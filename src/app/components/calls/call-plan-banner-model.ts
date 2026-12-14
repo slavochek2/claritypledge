@@ -1,6 +1,6 @@
 /**
  * @file call-plan-banner-model.ts
- * @description P1822 D6: what the in-call plan banner says. Pure: the server's plan state and the clock in, lines out.
+ * @description P1822 D6: what the in-call plan banner says. The server's plan state and the clock in, lines out; the store-app check is the only thing it reads itself.
  * Plain wording, never "kicked out" or "because you didn't pay"; each line says what ends, when, and (for the host)
  * offers the one Upgrade action.
  */

@@ -3,7 +3,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import ts from 'typescript';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
 const store = vi.hoisted(() => ({ inApp: false }));
@@ -21,14 +22,14 @@ import { dismissTranscriptionPlanLimit, signalTranscriptionPlanLimit } from '@/a
 
 const wrap = (ui: React.ReactElement) => render(<MemoryRouter>{ui}</MemoryRouter>);
 
-async function showCall(graced: boolean, ending: boolean) {
+async function showCall(graced: boolean, ending: boolean, isHost = true) {
   const at = (ms: number) => new Date(Date.now() + ms).toISOString();
   fetchCallPlanState.mockResolvedValue({
-    is_host: true, host_limited: true,
+    is_host: isHost, host_limited: true,
     ends_at: ending ? at(540_000) : null,
     grace: graced ? [{ user_id: 'b', name: 'Ben', until: at(300_000) }] : [],
   });
-  wrap(<CallPlanBanner conversationId="conv" userId="a" active />);
+  wrap(<CallPlanBanner conversationId="conv" userId={isHost ? 'a' : 'b'} active />);
   await act(async () => { await vi.advanceTimersByTimeAsync(0); });
 }
 
@@ -59,6 +60,24 @@ const SURFACES: { name: string; show: () => Promise<void> | void; appText: strin
 beforeEach(() => { vi.useFakeTimers(); fetchCallPlanState.mockReset(); });
 afterEach(() => { act(() => dismissTranscriptionPlanLimit()); vi.useRealTimers(); store.inApp = false; });
 
+describe('the call lines together, and the third person\'s own line', () => {
+  it('host with both lines: no link or upgrade wording in the app, one button in a browser', async () => {
+    store.inApp = true;
+    await showCall(true, true);
+    expect(screen.getByTestId('call-plan-banner').textContent).toBe('The call will end for Ben in 5:00.Free calls end after 90 minutes. This call ends in 9:00.');
+    cleanup();
+    store.inApp = false;
+    await showCall(true, true);
+    expect(screen.getAllByRole('link')).toHaveLength(1);
+  });
+  it('the third person sees only when their time ends', async () => {
+    store.inApp = true;
+    await showCall(true, false, false);
+    expect(screen.getByTestId('call-plan-banner').textContent).toBe("Your time in this call ends in 5:00. The host's free plan allows one-on-one calls.");
+    expect(screen.queryAllByRole('link')).toEqual([]);
+  });
+});
+
 describe.each(SURFACES)('$name', ({ show, appText, browserText }) => {
   it('store app: says the limit, with no link and no upgrade or Premium wording', async () => {
     store.inApp = true;
@@ -76,15 +95,17 @@ describe.each(SURFACES)('$name', ({ show, appText, browserText }) => {
 
 /*
  * Guard. Every source file that leads to a payment (a pricing, offers or donate path, a Stripe address, the checkout
- * call, the upgrade button's parts or the words "upgrade to") must call isStoreApp(), or be listed with its reason.
+ * call, the upgrade button's parts, the menu data that holds Pricing, or words like "upgrade to") must call isStoreApp(), or be listed with its reason.
  * It reads files, so it cannot tell whether a file that already has the check also covers a second link added there.
  */
 const PAYMENT = new RegExp([
   String.raw`['"\x60](https?://[^'"\x60\s]*)?/(pricing|offers|program|donate)(?![\w-])`,
+  String.raw`['"\x60]/(subscribe|upgrade|checkout)(?![\w-])`,
   String.raw`(buy|billing|checkout)\.stripe\.com`,
-  String.raw`\b(UPGRADE_LABEL|upgradeHref|PRICING_PATHS|PlansSection|OffersSection|CUSTOMER_PORTAL_URL)\b`,
+  String.raw`\b(UPGRADE_LABEL|upgradeHref|PRICING_PATHS|PUBLIC_NAV_GROUPS|PlansSection|OffersSection|CUSTOMER_PORTAL_URL)\b`,
   String.raw`data/checkout-service`,
-  String.raw`\b[Uu]pgrade to\b`,
+  String.raw`\b[Uu]pgrade (to|your|now|for)\b`,
+  String.raw`\b([Gg]et|[Gg]o|[Tt]ry|[Bb]uy|[Ss]ubscribe to) Premium\b`,
 ].join('|'));
 const CHECK = /\bisStoreApp\(\)/;
 const NO_CHECK_NEEDED: Record<string, string> = {
@@ -92,17 +113,22 @@ const NO_CHECK_NEEDED: Record<string, string> = {
   'src/app/components/landing/plans-config.ts': 'addresses only; shown by PlansSection on the guarded pricing page',
   'src/app/components/landing/plans-section.tsx': 'shown only by PricingPage, which checks',
   'src/app/components/plans/upgrade-prompt-model.ts': 'label and address only; shown by UpgradePrompt, which checks',
-  'src/app/components/layout/nav-links.ts': 'list of paths used to tell which page is open, not links',
+  'src/app/components/layout/nav-links.ts': 'menu and path data only; every menu is drawn by NavigationMenuItems, which checks',
   'src/app/components/layout/simple-navigation.tsx': 'compares the current path, links nowhere',
-  'src/app/components/layout/app-shell/shell-nav.ts': 'compares the current path, links nowhere',
+  'src/app/components/layout/app-shell/shell-nav.ts': 'works out which menu items to leave out and compares the current path, links nowhere',
   'src/app/routes/landing-redirects.ts': 'redirects into the guarded pricing page',
   'src/auth/redirect-allowlist.ts': 'paths allowed after sign-in, not links',
   'src/lib/donate-links.ts': 'addresses only; used by the donate page, which checks',
   'src/lib/stripe-links.ts': 'checks an address, links nowhere',
 };
 
-const stripComments = (code: string) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
+// The compiler removes the comments, so '/donate/*' inside a string never hides the code after it.
+const stripComments = (code: string) => ts.transpileModule(code, {
+  fileName: 'x.tsx',
+  compilerOptions: { removeComments: true, jsx: ts.JsxEmit.Preserve, target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext, verbatimModuleSyntax: true },
+}).outputText;
 const paysWithoutCheck = (code: string) => {
+  if (!PAYMENT.test(code)) return false;
   const c = stripComments(code);
   return PAYMENT.test(c) && !CHECK.test(c);
 };
@@ -128,6 +154,7 @@ describe('a payment link outside the store-app check', () => {
     'src/app/components/plans/upgrade-prompt.tsx',
     'src/app/components/calls/call-plan-banner-model.ts',
     'src/app/pages/pricing-page.tsx',
+    'src/app/components/layout/navigation-menu-items.tsx',
   ])('is caught when %s loses its check', (file) => {
     const code = readFileSync(join(process.cwd(), file), 'utf8');
     expect(paysWithoutCheck(code)).toBe(false);
@@ -142,6 +169,9 @@ describe('a payment link outside the store-app check', () => {
     `<a href="https://buy.stripe.com/abc">Pay</a>`,
     `<Link to="/donate/15">Give</Link>`,
     `<p>Upgrade to Premium</p>`,
+    `<p>Get Premium</p>`,
+    `const r = '/donate/*';\nconst a = <Link to="/pricing">Plans</Link>; /* note */`,
+    `PUBLIC_NAV_GROUPS.map((g) => g.label)`,
     `// isStoreApp() is checked elsewhere\n<Link to="/pricing">Plans</Link>`,
   ])('is caught in a new file: %s', (code) => {
     expect(paysWithoutCheck(code)).toBe(true);

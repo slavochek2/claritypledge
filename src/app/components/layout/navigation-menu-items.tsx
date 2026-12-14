@@ -40,7 +40,8 @@ import {
 import { useNavAuthState } from '@/hooks/use-nav-auth-state';
 import { useInstallMenuAction } from '@/hooks/use-pwa-install';
 import { UseCasesDropdownEntry, UseCasesMobileEntry } from './use-cases-entry';
-import { EVENTS_NAV_TO, PUBLIC_NAV_GROUPS, isEventsNavActive } from './nav-links';
+import { isStoreApp } from '@/lib/store-app';
+import { EVENTS_NAV_TO, PRICING_PATHS, PUBLIC_NAV_GROUPS, isEventsNavActive } from './nav-links';
 
 /** The signed-in account block. Not part of PUBLIC_NAV_GROUPS: these three carry test
  *  ids, a sign-out handler and no icon-from-data, so they stay hand-written — the same
@@ -178,6 +179,11 @@ function visibleGroups(omit: readonly string[], flat: boolean) {
   return flat ? (items.length > 0 ? [{ label: '', items }] : []) : kept;
 }
 
+/** P1840: the Android store app's menu links to no payment page (P1738 D7, D20). */
+function withStoreAppOmissions(omit: readonly string[]): readonly string[] {
+  return isStoreApp() ? [...omit, ...PRICING_PATHS] : omit;
+}
+
 interface NavigationMenuItemsProps {
   onSignOut: () => void;
   includeTestIds?: boolean;
@@ -227,7 +233,7 @@ export function NavigationMenuItems({
   // and only the account block branches.
   const { showUserMenu, showPublicCTAs } = useNavAuthState();
   const { pathname } = useLocation();
-  const groups = visibleGroups(omitDestinations, flat);
+  const groups = visibleGroups(withStoreAppOmissions(omitDestinations), flat);
 
   const handleItemClick = () => {
     onItemClick?.();

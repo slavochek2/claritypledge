@@ -18,7 +18,7 @@ reproduce_artifact:
   test_file: src/tests/p1840-store-app-no-upgrade.test.tsx
   root_cause: "UpgradePrompt and the call line text never checked isStoreApp(), so the P1822 payment offer showed inside the Android app"
   confidence: high
-  surfaces_in_scope: [call-grace-line, call-length-line, transcription-limit, mirror-limit]
+  surfaces_in_scope: [call-grace-line, call-length-line, transcription-limit, mirror-limit, pricing-menu-item]
   surfaces_deferred: []
   reproduced_at: 2026-12-14
   fix_shape: decided
@@ -52,6 +52,8 @@ Found by reading the code on `main` on 2026-12-14. Confirmed the same day by a t
 
 The transcription limit notice and the Mirror monthly limit show the same button.
 
+The website menu inside the app also lists "Pricing" (added by P1828), which goes to the home page. Found during the fix, by a parallel session.
+
 **Reproduction rate:** expected every time, from the code.
 
 ## Expected Behavior
@@ -69,6 +71,7 @@ The app shows the upgrade text and a button that goes to the home page.
 - `src/app/components/plans/upgrade-prompt.tsx`: the one button all three places use
 - `src/app/components/calls/call-plan-banner-model.ts`: the call line's text says "upgrade to Premium"
 - `src/app/components/plans/TranscriptionLimitNotice.tsx`, `src/app/pages/chat/MirrorReplyState.tsx`: the other two users
+- `src/app/components/layout/navigation-menu-items.tsx`: the menu with the Pricing item
 - `src/lib/store-app.ts`: `isStoreApp()`, the existing check
 
 ## Severity
@@ -84,6 +87,7 @@ Selling Premium inside the app through Google Play billing is separate work and 
 ## Acceptance Criteria
 
 - [ ] In the store app, none of the three limit messages shows an upgrade button or the word "upgrade" (unit tests with `isStoreApp()` true)
-- [ ] In a browser, all three are unchanged (unit tests with it false)
+- [ ] In the store app, no menu links to a pricing page (unit tests over each menu form, signed in and signed out)
+- [ ] In a browser, all of them are unchanged (unit tests with it false)
 - [ ] A test fails if a new component links to `/pricing` without the store-app check
 - [ ] Looked at inside the Android app on a phone
