@@ -1,10 +1,10 @@
 // P1840: the menus carry no Pricing link inside the Android store app (P1738 D7, D20); browsers keep it (P1828).
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { cleanup, render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { NavigationMenuItems } from '@/app/components/layout/navigation-menu-items';
-import { PRICING_PATHS } from '@/app/components/layout/nav-links';
+import { NAV_LINKS, PRICING_PATHS } from '@/app/components/layout/nav-links';
 
 const store = vi.hoisted(() => ({ inApp: false }));
 const auth = vi.hoisted(() => ({ signedIn: false }));
@@ -31,7 +31,7 @@ function menuLinks(variant: 'mobile' | 'sheet' | 'dropdown', flat: boolean): str
   return [...document.querySelectorAll('a')].map((a) => a.getAttribute('href') ?? '');
 }
 
-afterEach(() => { store.inApp = false; auth.signedIn = false; });
+afterEach(() => { cleanup(); store.inApp = false; auth.signedIn = false; });
 
 describe.each([
   ['mobile', false], ['sheet', true], ['dropdown', false], ['dropdown', true],
@@ -46,4 +46,9 @@ describe.each([
   it('browser: Pricing is there', () => {
     expect(menuLinks(variant, flat)).toContain('/pricing');
   });
+});
+
+// The footer draws NAV_LINKS without a store-app check, so no payment page may be added there.
+it('footer links hold no payment page', () => {
+  expect(NAV_LINKS.map((l) => l.to as string).filter((to) => [...PRICING_PATHS, '/donate'].includes(to))).toEqual([]);
 });

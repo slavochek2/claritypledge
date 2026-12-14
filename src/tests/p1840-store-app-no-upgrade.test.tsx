@@ -104,7 +104,7 @@ const PAYMENT = new RegExp([
   String.raw`(buy|billing|checkout)\.stripe\.com`,
   String.raw`\b(UPGRADE_LABEL|upgradeHref|PRICING_PATHS|PUBLIC_NAV_GROUPS|PlansSection|OffersSection|CUSTOMER_PORTAL_URL)\b`,
   String.raw`data/checkout-service`,
-  String.raw`\b[Uu]pgrade (to|your|now|for)\b`,
+  String.raw`(?<![\w-])[Uu]pgrade(?![\w-])`,
   String.raw`\b([Gg]et|[Gg]o|[Tt]ry|[Bb]uy|[Ss]ubscribe to) Premium\b`,
 ].join('|'));
 const CHECK = /\bisStoreApp\(\)/;
@@ -117,6 +117,7 @@ const NO_CHECK_NEEDED: Record<string, string> = {
   'src/app/components/layout/simple-navigation.tsx': 'compares the current path, links nowhere',
   'src/app/components/layout/app-shell/shell-nav.ts': 'works out which menu items to leave out and compares the current path, links nowhere',
   'src/app/routes/landing-redirects.ts': 'redirects into the guarded pricing page',
+  'src/app/pages/TreePage.tsx': 'index of design pages; names the upgrade prompt test page',
   'src/auth/redirect-allowlist.ts': 'paths allowed after sign-in, not links',
   'src/lib/donate-links.ts': 'addresses only; used by the donate page, which checks',
   'src/lib/stripe-links.ts': 'checks an address, links nowhere',
@@ -170,6 +171,7 @@ describe('a payment link outside the store-app check', () => {
     `<Link to="/donate/15">Give</Link>`,
     `<p>Upgrade to Premium</p>`,
     `<p>Get Premium</p>`,
+    `<Button>Upgrade</Button>`,
     `const r = '/donate/*';\nconst a = <Link to="/pricing">Plans</Link>; /* note */`,
     `PUBLIC_NAV_GROUPS.map((g) => g.label)`,
     `// isStoreApp() is checked elsewhere\n<Link to="/pricing">Plans</Link>`,
