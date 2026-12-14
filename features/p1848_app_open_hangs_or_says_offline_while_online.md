@@ -99,7 +99,7 @@ See the evidence table.
 - `src/app/components/offline/offline-strip-episodes.ts`: no cause, no visible time
 - Pages that render `NeedsConnection`: feed, stake, groups, point, story, letter, event detail and the event room (`grep -rln NeedsConnection src`)
 
-**Android app:** it loads the live site (`MainActivity.java`, `setServerUrl`), so it has the same defects and a web fix reaches it without a store release. Its storage is separate from Chrome's, so a Chrome tab should not block it; a stalled token refresh and the false "Offline" should. From reading the code, not tested on a device.
+**Android app:** it loads the live site (`MainActivity.java`, `setServerUrl`), so it has the same defects and a web fix reaches it without a store release. Its storage is separate from Chrome's, so a Chrome tab should not block it (the P1738 note that the app shares Chrome's lock was about the earlier proof shell, which ran inside Chrome); a stalled token refresh and the false "Offline" should. Tested on a device after the fix only.
 
 ## Severity
 
@@ -170,13 +170,14 @@ unfixed code once the harness follows the configured server; the rest had drifte
 
 ## Acceptance Criteria
 
-- [ ] With another tab holding the auth lock, `/` and `/feed` show content, and "offline" never appears
-- [ ] With the token refresh unanswered, a signed-in person sees content or an honest loading state within a stated limit, is never told they are offline, and is still signed in afterwards
-- [ ] With data answers delayed to 5.5 s, 8 s and 12 s, `/feed`, `/events/:slug` and a story never show "offline", do not flip between states, and send no more data requests than a normal load
-- [ ] With the connection really down, or hanging so that the probe fails too, "You're offline" still appears (the offline suite passes: `npx playwright test --config e2e/offline/playwright.config.ts`)
-- [ ] The new regression tests fail on the code before the fix
-- [ ] The strip event carries cause, starting network state and visible time; the app-open event arrives with its waiting phase and its surface (website, PWA, Android app)
-- [ ] On a real Android phone, opened 10 times each after more than an hour in the background (PWA with Chrome tabs open, and the Android app): no false "offline" and no endless loading screen
+- [x] With another tab holding the auth lock, `/` and `/feed` show content, and "offline" never appears **Evidence:** offline suite row 3; real phone, 10 of 10 opens at 0.9 to 1.8 s with the lock held before and after.
+- [x] With the token refresh unanswered, a signed-in person sees content or an honest loading state within a stated limit, is never told they are offline, and is still signed in afterwards **Evidence:** offline suite row 4 (limits 8, 12 and 20 s; notice at 15 s; session kept).
+- [x] With data answers delayed to 5.5 s, 8 s and 12 s, `/feed`, `/events/:slug` and a story never show "offline", do not flip between states, and send no more data requests than a normal load **Evidence:** offline suite row 2, at 5.5, 8 and 12 s.
+- [x] With the connection really down, or hanging so that the probe fails too, "You're offline" still appears (the offline suite passes: `npx playwright test --config e2e/offline/playwright.config.ts`) **Evidence:** 49 of 49 offline tests. In the complete run two failed: one when the Mac's Wi-Fi really dropped (system log, 17:58:24), one on an outdated assertion, changed with proof; each passed twice afterwards.
+- [x] The new regression tests fail on the code before the fix **Evidence:** see Reproduced; the delay, lock and refresh tests failed before the fix.
+- [x] The strip event carries cause, starting network state and visible time; the app-open event arrives with its waiting phase and its surface (website, PWA, Android app) **Evidence:** unit tests of both events; arrival in Mixpanel is checked after the push, because the test site sends no analytics.
+- [x] On a real Android phone (Galaxy S22 Ultra, test site), opened 10 times each: no false "offline" and no endless loading screen. **Evidence 2026-12-14:** Android test app, cold start with an expired sign-in: 10 of 10, content at 1.9 to 2.5 s, still signed in. Chrome with a stuck tab: 10 of 10. The hour in the background was simulated by expiring the stored sign-in.
+- [ ] `[post-deploy]` The same on the installed PWA with Chrome tabs open (it only opens the live site)
 - [ ] `[post-deploy]` Two weeks of events: number of "Offline" episodes with cause "deadline" is 0, and time to content is reported per surface
 
 ## Related
