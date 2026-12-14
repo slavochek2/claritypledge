@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 413
 severity: high
@@ -11,7 +11,6 @@ exec_model: opus
 exec_effort: high
 tags: [calls, hidden-tab, realtime, observability]
 disclosure: public
-delivery_stage: ship
 date_resolved: '2026-12-14'
 root_cause: The join of an answered one-on-one call waited for a visible window, and was refused once the window was hidden
 resolution: That one join goes ahead in a hidden window; every failed join is recorded
@@ -25,6 +24,7 @@ reproduce_artifact:
   reproduced_at: 2026-12-14
 spec_review_hash: 7f96c06b71e0158e3a1b6ccaf325040f745253dd6e2ec470755e6d021bf309ca
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-14
 ---
 
 # P1847: A one-on-one call waits, or ends for both, when a person's window is hidden after the answer
