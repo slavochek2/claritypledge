@@ -145,7 +145,7 @@ export function LetterReadingPage() {
   const [consentError, setConsentError] = useState<string | null>(null);
 
   /** Show the stored copy of this letter (read-only public reading), or needs-connection. */
-  const showOfflineCopy = useCallback(async (): Promise<void> => {
+  const showOfflineCopy = useCallback(async (slow = false): Promise<void> => {
     if (!deliveryId) return;
     recordNetworkTrouble(); // the next successful request is a reconnect → the page re-reads
     const hit = await peekOfflineCache<PublicLetter>('letter', deliveryId);
@@ -161,7 +161,7 @@ export function LetterReadingPage() {
     setPublicPredictions(new Map((hit.data.predictions ?? []).map(p => [p.story_id, p.prediction])));
     setOfflineMiss(false);
     setOfflineCachedAt(hit.storedAt);
-    setOfflineSlow(false);
+    setOfflineSlow(slow);
     setPageState('ready_public');
   }, [deliveryId]);
 

@@ -11,6 +11,7 @@ import { _resetProbeForTesting } from '@/lib/supabase-probe';
 import { _resetAuthRefreshLimitForTesting, AUTH_REFRESH_LIMIT_MS, withAuthRefreshLimit } from '@/lib/auth-refresh-limit';
 import { _resetSentAsNobodyForTesting, noteSignIn, withSentAsNobody } from '@/lib/sent-as-nobody';
 import { useReconnectKey } from '@/app/hooks/use-reconnect-key';
+import { useLetterOfflineDeadline } from '@/app/hooks/use-letter-offline-deadline';
 import { createClient } from '@supabase/supabase-js';
 import { createAppOpen, GIVE_UP_MS, readScreen, type AppOpenDeps, type OpenPhase, type OpenScreen } from '@/lib/app-open';
 import { NeedsConnection, NEEDS_CONNECTION_DEFAULT_TITLE, NEEDS_CONNECTION_SLOW_TITLE } from '@/app/components/offline/needs-connection';
@@ -351,5 +352,36 @@ describe('the app-open event', () => {
     document.body.innerHTML = `<div id="root">${html}</div>`;
     expect(readScreen()).toBe(expected);
     document.body.innerHTML = '';
+  });
+});
+
+describe('P1848: a letter whose data never comes', () => {
+  const open = async (health: () => Promise<Response>, ms: number) => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', vi.fn(health));
+    const show = vi.fn(async (_slow?: boolean) => {});
+    const state = { current: 'loading' };
+    renderHook(() => useLetterOfflineDeadline('loading', state, show, 0));
+    await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    return { show, state };
+  };
+
+  it('server answers: waits 15 s, then shows the saved letter as updating', async () => {
+    const { show } = await open(ok, 11_000);
+    expect(show).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(4_100); });
+    expect(show.mock.calls).toEqual([[true]]);
+  });
+
+  it('server silent: shows the saved letter as offline after about 5 s', async () => {
+    const { show } = await open(never, 5_200);
+    expect(show.mock.calls).toEqual([[false]]);
+  });
+
+  it('the letter came meanwhile: the saved one is not shown', async () => {
+    const { show, state } = await open(ok, 6_000);
+    state.current = 'ready';
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+    expect(show).not.toHaveBeenCalled();
   });
 });
