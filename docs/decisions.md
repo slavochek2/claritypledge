@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-14 [product]: The pricing page says who each plan is for and marks the one you have (P1841)
+
+**Context:** A comparison with Google's AI plans page. Our exact limits, compared row by row, read better than Google's wording. But our page never said who a plan is for, and a Premium member was still offered "Subscribe".
+**Decision:** Keep the offer, the row-by-row table and the single filled button. Add a headline about the outcome ("Make sure you understood each other"), one line per plan saying who it is for, "Cancel any time. Your guests join free." under Subscribe, and what the Mirror agent is. A signed-in person sees "Your plan", and a Premium member gets "Manage subscription" in place of Subscribe. While the plan is unknown, or could not be read, Subscribe stays.
+**Alternatives rejected:** Hiding Subscribe until the plan is known (a failed read would stop someone from buying). Google's "higher limits" style of wording (our numbers are the stronger part).
+**Consequences:** A Premium member sees Subscribe for a moment while the plan loads. The copy is UNTESTED with visitors. Falsifier: people still ask who Premium is for, or whether their guests have to pay, after reading the page.
+**References:** [P1841](../features/done/2026-06-10/p1841_pricing_page_says_who_each_plan_is_for.md) · [P1794](../features/done/2026-06-10/p1794_three_plan_pricing_page.md)
+
 ## 2026-12-14 [technical]: Sign-in tests open the link the email carries; a run with the really sent email comes before pushing sign-in changes (P1086)
 
 **Context:** The browser tests for signing in by email link did not run. Six were `test.skip` from the commit that created them (2025-12-01), with no reason recorded, and would not have caught a broken link: they injected a password session. Two more opened the `action_link` from `admin.generateLink`, which the PKCE client refuses, and timed out since at least August.
