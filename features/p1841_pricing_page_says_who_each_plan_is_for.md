@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: story
 rank: 413
 workstream: growth
@@ -74,14 +74,22 @@ Copy is verbatim and founder-approved.
 
 ## Acceptance Criteria
 
-- [ ] A visitor sees the new headline and subline, one "For…" line on each card, and "Let's talk" on Custom.
-- [ ] Choosing Yearly shows "$290/year" with "about $24 a month"; Monthly does not show that line.
-- [ ] "Cancel any time. Your guests join free." sits under the Subscribe button, and cancelling is mentioned nowhere else in the plans' notes.
-- [ ] The Mirror row on Free and Premium explains what it is.
-- [ ] A signed-in Premium member sees "Your plan" on Premium and "Manage subscription" instead of Subscribe.
-- [ ] A signed-in Free member sees "Your plan" on Free, "Open chats", and a working Subscribe button.
-- [ ] If the plan cannot be read, Subscribe still shows and works.
-- [ ] No sideways scroll at 320, 375, 1024 and 1440 px, no text cut off in the screenshots, and at 1024 and 1440 px the three buttons share the same top edge.
+- [x] A visitor sees the new headline and subline, one "For…" line on each card, and "Let's talk" on Custom.
+- [x] Choosing Yearly shows "$290/year" with "about $24 a month"; Monthly does not show that line.
+- [x] "Cancel any time. Your guests join free." sits under the Subscribe button, and cancelling is mentioned nowhere else in the plans' notes.
+- [x] The Mirror row on Free and Premium explains what it is.
+- [x] A signed-in Premium member sees "Your plan" on Premium and "Manage subscription" instead of Subscribe.
+- [x] A signed-in Free member sees "Your plan" on Free, "Open chats", and a working Subscribe button.
+- [x] If the plan cannot be read, Subscribe still shows and works.
+- [x] No sideways scroll at 320, 375, 1024 and 1440 px, no text cut off in the screenshots, and at 1024 and 1440 px the three buttons share the same top edge.
+
+Evidence: `src/tests/p1841-pricing-current-plan.test.tsx`, `src/tests/p1794-pricing-plans.test.tsx`, `e2e/p1794-pricing.spec.ts` (widths, button tops at 1024 and 1440, a real new account marked Free); screenshots signed out, Free and Premium (the Premium answer stubbed in the browser) at phone and desktop widths, with a separate visual check.
+
+## Known Limitations (from the /finish review, set aside)
+
+- A Premium member sees Subscribe for a moment until the plan is read; the cards then shrink slightly. The buy button must stay while the plan is unknown.
+- If that read fails and a Premium member presses Subscribe, the card says "You're already on Premium" with a manage link, but the button stays. No second charge is possible.
+- Button alignment is measured automatically only when signed out; the signed-in states were checked by screenshot.
 
 ## Related
 
