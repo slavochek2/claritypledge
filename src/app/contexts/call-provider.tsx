@@ -351,7 +351,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   useCloseScreenWhenShut(busy || ringingOut || (call.status === 'failed' && !!call.failure && !dismissed) || leftCall !== null, setScreenOpen);
   const live = useBarLive(conversationId, call.status === 'in-call' || call.status === 'reconnecting', panelShown);
 
-  const upload = useUploadView(uploads.progress, busy);
+  const upload = useUploadView(uploads.progress, busy, recording.snapshot.mine.kind === 'recording');
   const value = useMemo<CallContextValue>(
     () => ({ call, account, conversationId, lastConversationId: target, endReason, running, readChat, start: startRoom, leave, left: leftCall, rejoin, closeLeft, panelShown, showPanel, barSlots, registerBarSlot, dismissed, dismiss, live, direct, ring, screenOpen, setScreenOpen, recording, uploads: uploads.progress, upload }),
     [call, account, conversationId, target, endReason, running, readChat, startRoom, leave, leftCall, rejoin, closeLeft, panelShown, showPanel, barSlots, registerBarSlot, dismissed, dismiss, live, direct, ring, screenOpen, recording, uploads.progress, upload],

@@ -204,6 +204,16 @@ describe('P1799 uploader', () => {
     expect(sign).toHaveBeenCalledTimes(1);
   });
 
+  it('progress counts the confirmed part of a segment that is still being sent', async () => {
+    const left: number[] = [];
+    uploader = makeUploader({ onProgress: (p) => left.push(p.pendingBytes) });
+    await save({ seq: 0, bytes: 1000 });
+    putQueue = [{ status: 308, range: 'bytes=0-399' }, { status: 200, range: null }];
+    uploader.start();
+    await waitFor(async () => (await pending()).length === 0 && left.at(-1) === 0, 'sent');
+    expect(left).toContain(600);
+  });
+
   it('6. a 308 with a shorter committed range resends from the committed offset', async () => {
     pacingInput = { phase: 'in-call', quality: 'excellent' };
     putQueue = [{ status: 308, range: 'bytes=0-131071' }, { status: 200, range: null }];

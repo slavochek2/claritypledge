@@ -113,7 +113,8 @@ Then three lines:
    goes ahead while the tab is hidden: at most 3 `call-pass` requests for that one join, with backoff. A Rejoin, a
    group call and every background read still wait until the tab is shown.
    Before such a join the app also reads once whether the call is being recorded, and once whether it is transcribed
-   (P1799: nobody joins a recorded call without the notice): 2 reads, never repeated.
+   (P1799: nobody joins a recorded call without the notice): 2 reads before it
+   connects; once connected it reads its recording state as every call does.
    Fifth (founder decision 2026-12-08, P1799): a call recording keeps working while its tab is
    hidden, during the call and after it, until that recording's segments are sent. Covered: uploading
    its segments (sound and picture), signing each segment (again only after a failed try), one clock

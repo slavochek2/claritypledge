@@ -16,7 +16,7 @@
  * its segments are left locally, the queue sends one finish report with its segment counts per span (finish-ledger.ts).
  */
 import { PICTURE_PIECE_LIMIT_MS, PictureTrial, nextPieceLength, pacingDecision, waitAfterPiece, type PacingInput } from './upload-pacing';
-import type { SegmentId, SegmentMeta, SegmentStore } from './segment-store';
+import { segmentKey, type SegmentId, type SegmentMeta, type SegmentStore } from './segment-store';
 import type { FinishLedger, LedgerSpan } from './finish-ledger';
 
 /** A segment the signer refused for good: dropped, never retried ('exists': it is already in the bucket, so it counts as sent). */
@@ -80,9 +80,13 @@ const idOf = (m: SegmentMeta): SegmentId => ({
 interface UploadSession {
   url: string;
   at: number | null;
+  /** The last offset the server confirmed, for the progress shown. */
+  done: number;
 }
 
 export class RecordingUploader {
+  /** The queue as last listed. */
+  private pending: SegmentMeta[] = [];
   private running = false;
   private stopped = false;
   private wake: (() => void) | null = null;
@@ -129,6 +133,12 @@ export class RecordingUploader {
     return woken;
   }
 
+  /** What is left, without the part of a half-sent segment that is already there. */
+  private progress(): void {
+    const left = this.pending.reduce((n, m) => n + m.bytes - (this.sessions.get(segmentKey(m))?.done ?? 0), 0);
+    this.d.onProgress?.({ pendingBytes: left, pendingSegments: this.pending.length });
+  }
+
   private async loop(): Promise<void> {
     if (!this.purged) {
       this.purged = true;
@@ -137,7 +147,8 @@ export class RecordingUploader {
     }
     while (!this.stopped) {
       const pending = await this.d.store.pending(this.d.userId);
-      this.d.onProgress?.({ pendingBytes: pending.reduce((n, m) => n + m.bytes, 0), pendingSegments: pending.length });
+      this.pending = pending;
+      this.progress();
       // Finish r6: nothing is reported finished while segments may be there unseen.
       if (!this.d.store.mayHoldMore) await this.finishOwed(pending);
       const next = this.nextOf(pending);
@@ -227,6 +238,8 @@ export class RecordingUploader {
       if (res.status === 308) {
         offset = committedOffset(res.range);
         session.at = offset;
+        session.done = offset;
+        this.progress();
       } else if (res.status === 404 || res.status === 410) {
         this.sessions.delete(key);
         throw new Error(`upload session ended (${res.status})`);
@@ -254,7 +267,7 @@ export class RecordingUploader {
       if (known.at >= 0) return known;
       this.sessions.delete(key); // expired, or already finished: start again
     }
-    const started: UploadSession = { url: (await this.d.sign(m)).uploadUrl, at: 0 };
+    const started: UploadSession = { url: (await this.d.sign(m)).uploadUrl, at: 0, done: 0 };
     this.sessions.set(key, started);
     return started;
   }

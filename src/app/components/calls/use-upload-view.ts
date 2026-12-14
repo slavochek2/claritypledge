@@ -1,7 +1,7 @@
 /**
  * @file use-upload-view.ts
  * @description P1799 Solution §6: what is left to upload after a call, as a percentage and an estimate, for the call screen's
- * end and the page's top bar. While anything is unsent, closing the tab asks the browser for its leave warning; browsers
+ * end and the page's top bar. While this device records or anything is unsent, closing the tab asks the browser for its leave warning; browsers
  * may skip it, and the segments then resume at the next visit (the guarantee).
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -33,10 +33,11 @@ function useLeaveWarning(pending: boolean): void {
 }
 
 /** Null while there is nothing to say: in a call, or nothing left to upload. */
-export function useUploadView(uploads: UploadProgress, inCall: boolean): UploadView | null {
+export function useUploadView(uploads: UploadProgress, inCall: boolean, recording = false): UploadView | null {
   const { pendingBytes, pendingSegments } = uploads;
   const pending = pendingSegments > 0;
-  useLeaveWarning(pending);
+  // While this device records there is always up to 10 s not stored yet, whatever the queue says.
+  useLeaveWarning(pending || recording);
   const shown = pending && !inCall;
   /** The whole: what was left when the call ended, plus what was still being saved then. */
   const whole = useRef<{ bytes: number; last: number; at: number } | null>(null);

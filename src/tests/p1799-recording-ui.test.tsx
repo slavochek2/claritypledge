@@ -429,8 +429,8 @@ describe('CallRecordingPill', () => {
 
 describe('what is left to upload after a call (founder 2026-12-14)', () => {
   type Pending = { pendingSegments: number; pendingBytes: number; unsaved?: boolean };
-  function Upload({ uploads, inCall = false, screenOpen = false, part }: { uploads: Pending; inCall?: boolean; screenOpen?: boolean; part: 'card' | 'bar' }) {
-    const upload = useUploadView(uploads, inCall);
+  function Upload({ uploads, inCall = false, recording = false, screenOpen = false, part }: { uploads: Pending; inCall?: boolean; recording?: boolean; screenOpen?: boolean; part: 'card' | 'bar' }) {
+    const upload = useUploadView(uploads, inCall, recording);
     return (
       <CallContext.Provider value={{ upload, screenOpen } as CallContextValue}>
         {part === 'card' ? <RecordingUploadCard /> : <RecordingUploadBar />}
@@ -496,6 +496,12 @@ describe('what is left to upload after a call (founder 2026-12-14)', () => {
     expect(screen.getByTestId('recording-upload-bar').className).not.toMatch(/fixed|absolute/);
     rerender(<Upload part="bar" uploads={{ pendingSegments: 1, pendingBytes: 10 }} screenOpen />);
     expect(screen.queryByTestId('recording-upload-bar')).toBeNull();
+  });
+
+  it('warns before the tab closes while this device records, even with nothing queued', () => {
+    const add = vi.spyOn(window, 'addEventListener');
+    render(<Upload part="bar" uploads={{ pendingSegments: 0, pendingBytes: 0 }} inCall recording />);
+    expect(add.mock.calls.filter((c) => c[0] === 'beforeunload')).toHaveLength(1);
   });
 
   it('warns before the tab closes only while something is pending', () => {
