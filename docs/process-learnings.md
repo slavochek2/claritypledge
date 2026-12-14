@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 544
+**Next ID:** 545
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -5882,7 +5882,7 @@ Left after P1834's two review rounds (verdict FINISH, written down not fixed): c
 **Status:** proposed
 **due:** week
 
-Once the S25 shows Play build 2 (versionCode 2), run the spec's "Checked after the push" section against claritypledge.com (links from mail, chat, calendar and Chrome; the banner; sign-in; payments) plus the call checks with a second phone, ticking each in features/done/2026-06-10/p1738_android_app_with_ringing_calls.md. Also get the founder's call on the banner: overlay the top nav or push the page down. Droppable if the Android app is withdrawn from Play.
+Done 2026-12-14 on a Samsung phone with Play build 2: calls ring when the phone is locked, can be answered, and go on with the screen off; no Pricing in the menu. Still open: run the spec's "Checked after the push" section against claritypledge.com (links from mail, chat, calendar and Chrome; the banner; sign-in; payments) plus the call checks with a second phone, ticking each in features/done/2026-06-10/p1738_android_app_with_ringing_calls.md. Also get the founder's call on the banner: overlay the top nav or push the page down. Droppable if the Android app is withdrawn from Play.
 
 ---
 
@@ -5965,17 +5965,6 @@ P1837 shipped with placeholder copy, marked FOUNDER DECISION in src/app/pages/ch
 **due:** week
 
 scripts/classify-dirty-files.sh calls emit (near line 83) before it is defined, so git-quoted filenames print "emit: command not found" and are left out of the classification while it exits 0. Seen 2026-12-12 with three 0-byte stray files named "<path> <blob-hash>" (dated 2026-12-09, origin unknown, still in the tree). Done when those names are reported as UNKNOWN and the strays are removed or explained.
-
----
-
-## Send the Android app to Google for review
-
-**ID:** INBOX-523
-**Date:** 2026-12-13
-**Status:** proposed
-**due:** week
-
-Read in Play Console 2026-12-14: internal testing only, nothing submitted, 10 of 12 setup tasks done. Order: (1) P1840 is fixed on main, push it, (2) the phone checks in INBOX-513, (3) the founder fills in app category and contact details and the store listing, (4) create the production release and send it for review, (5) after Google approves and the app is public, turn on the Google Play button of the app page (P1761). Done when the review request is sent; results arrive by mail to ops@ and in Play Console.
 
 ---
 
@@ -6143,5 +6132,16 @@ e2e/p1711-chat-calls.spec.ts, "A starts transcribing in the call", expects more 
 **due:** month
 
 `src/tests/p1711-use-call-commit-gap.test.tsx`, "control: no unmount, the same pass", waits a fixed 20 ms for the microphone request. It usually comes within 1 ms, but on a busy machine one of 30 runs took 23 ms on the code from before P1847, so the fixed wait is the cause and not that change. It failed 3 times in about 55 runs on 2026-12-14. Fix: wait until the request happens, with a longer limit, and prove the test still fails when the join stops before the microphone. Droppable once 100 runs under load pass.
+
+---
+
+## Act on Google's answer about the Android app
+
+**ID:** INBOX-544
+**Date:** 2026-12-14
+**Status:** proposed
+**due:** week
+
+In review since 2026-12-14 (production, build 2, all countries). Google says usually within 7 days; the answer comes by mail to ops@ and in Play Console, Publishing overview. Approval publishes the app at once. Then: (1) on a phone that never had the app, get it from Play, check that Android's notification question appears after sign-in and that a call shows full screen while locked, (2) turn on the Google Play button of the app page (P1761). If Google refuses, file what it names. Done when both checks are made and the button is live.
 
 ---
