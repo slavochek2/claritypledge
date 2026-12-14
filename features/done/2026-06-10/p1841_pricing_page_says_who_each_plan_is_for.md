@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 413
 workstream: growth
 created_date: '2026-12-14'
 tags: [pricing, plans, copy, landing]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -15,6 +14,7 @@ driver: heuristic
 related: [p1794, p1822, p1840]
 spec_review_hash: b97e8854900c7d51a21672df0d330915489a4f42db46bea24c5dc25f107ef103
 spec_review_vendors: [gemini]
+completed_at: 2026-12-14
 ---
 
 # P1841: The pricing page says who each plan is for and which one you have
