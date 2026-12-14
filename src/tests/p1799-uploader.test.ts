@@ -214,6 +214,36 @@ describe('P1799 uploader', () => {
       expect(sleeps.filter((ms) => ms > 1900 && ms < 2000).length).toBeGreaterThan(0);
     });
 
+    it('(finish r1) what an upload reached before this call says nothing about this one: the picture waits for a new measurement', async () => {
+      uplink(40e6);
+      await save({ seq: 0, bytes: 600 * KIB });
+      uploader.start();
+      await waitFor(async () => (await pending()).length === 0, 'sent at full speed after the last call');
+      uplink(1e6); // the next call, on a slower network
+      pacingInput = { phase: 'in-call', quality: 'good' };
+      await flush(5);
+      const before = putCalls().length;
+      await save({ seq: 1, bytes: 600 * KIB });
+      uploader.poke();
+      await flush(30);
+      expect(putCalls().length).toBe(before);
+    });
+
+    it('(finish r1) the call ends during a long wait after a slow piece: the queue goes on at once', async () => {
+      pacingInput = { phase: 'in-call', quality: 'good' };
+      uplink(20e3); // a 60 s piece
+      uploader.stop();
+      uploader = makeUploader({ sleep: (ms) => new Promise((r) => { sleeps.push(ms); if (ms < 4000) setTimeout(r, 0); }) });
+      await save({ seq: 0, bytes: 150 * KIB, track: 'audio' });
+      await save({ seq: 1, bytes: 150 * KIB, track: 'audio' });
+      uploader.start();
+      await waitFor(() => sleeps.some((ms) => ms > 4000), 'the wait began');
+      expect(Math.max(...sleeps)).toBeLessThanOrEqual(30_000);
+      pacingInput = { phase: 'after-call' };
+      uploader.poke();
+      await waitFor(async () => (await pending()).length === 0, 'sent after the call');
+    });
+
     it('an uplink that slows down while the picture is being sent stops it; the sound still goes', async () => {
       pacingInput = { phase: 'in-call', quality: 'good' };
       uplink(20e6);

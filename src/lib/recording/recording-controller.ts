@@ -319,6 +319,8 @@ export class RecordingController implements RecordingTap {
   private async startCamera(rec: DeviceRecorder, source: MediaStreamTrack): Promise<void> {
     const start = ++this.cameraStart;
     this.raised = true;
+    // No copy may be live while the camera changes size: a camera first seen before its publish finished is told again.
+    void rec.stopCamera();
     // A camera that cannot reach 1080 or 720 records at its own maximum.
     await this.resize?.(this.reduced ? RECORDING_CAMERA_CONSTRAINTS_720 : RECORDING_CAMERA_CONSTRAINTS).catch(() => false);
     if (start !== this.cameraStart || this.recorder !== rec || this.cameraSource !== source || source.readyState !== 'live') return;

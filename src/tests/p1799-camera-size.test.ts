@@ -8,6 +8,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cameraOnSteps, switchCameraSteps } from '@/lib/calls/call-mic';
+import { resizeCamera } from '@/lib/calls/call-camera-size';
 import { releaseCamera } from '@/lib/calls/call-session';
 import { CALL_CAMERA_CONSTRAINTS, emptySession, type CallRoom } from '@/lib/calls/call-config';
 import { COUNTDOWN_MS, RecordingController, type RecordingApi } from '@/lib/recording/recording-controller';
@@ -124,6 +125,8 @@ async function call() {
     liveTracks: (c = camera) => c.tracks.filter((t) => t.readyState === 'live') };
 }
 
+const ctrlStart = (h: Awaited<ReturnType<typeof call>>) => { void h.record(); };
+
 describe('P1799: the recorded picture on a real camera', () => {
   it('a recording started with the camera on is written at 1920x1080 while the call still sends 640x360', async () => {
     const h = await call();
@@ -211,6 +214,53 @@ describe('P1799: the recorded picture on a real camera', () => {
     await flush();
     expect(h.liveTracks()).toHaveLength(0);
     expect(h.spans).toEqual([]);
+  });
+
+  it('(finish r1) the camera dies while it is being raised: it is turned off and said so', async () => {
+    const h = await call();
+    await h.cameraOn();
+    let open!: () => void;
+    h.camera.gate = new Promise((r) => { open = r; });
+    await h.record();
+    h.camera.tracks.forEach((t) => t.stop());
+    open();
+    await flush();
+    expect(h.view.setCameraOn).toHaveBeenLastCalledWith(false);
+    expect(h.view.setCameraSendFailed).toHaveBeenLastCalledWith(true);
+    expect(h.s.cameraSource).toBeNull();
+  });
+
+  it('(finish r1) a camera that never answers the new size: the call gets its copy back and a switch still works', async () => {
+    const h = await call();
+    await h.cameraOn();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      h.camera.gate = new Promise(() => undefined);
+      ctrlStart(h);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(h.sent()).toMatchObject({ readyState: 'live' });
+      const other = new Camera();
+      const switched = switchCameraSteps(h.s, h.room, other.open() as unknown as MediaStreamTrack);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await switched).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('(finish r1) recording starts while the camera is still being published: it is written at 1920x1080 in the end', async () => {
+    const h = await call();
+    const track = h.camera.open() as unknown as MediaStreamTrack;
+    h.s.cameraSource = track;
+    h.s.videoTracks.push(track);
+    const resize = (want: MediaTrackConstraints) => resizeCamera(h.s, h.room, track, want);
+    h.ctrl.camera(track, resize); // not published yet: cannot be raised
+    await h.record();
+    await h.room.localParticipant.publishTrack(h.camera.open() as unknown as MediaStreamTrack);
+    h.s.videoTracks.push(h.sent() as unknown as MediaStreamTrack);
+    h.ctrl.camera(track, resize);
+    await flush();
+    expect(h.spans.at(-1)).toEqual({ size: '1920x1080', state: 'recording' });
   });
 
   it('the call cannot take the new copy: the camera is turned off and said so, never left as a frozen picture', async () => {

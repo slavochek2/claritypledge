@@ -4,7 +4,7 @@
  * notice, and the call line's recordings.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, within, waitFor, cleanup } from '@testing-library/react';
+import { act, render, screen, within, waitFor, cleanup } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 
@@ -617,6 +617,15 @@ describe('CallLineRecordings', () => {
     expect(screen.getByText('Delete this recording for everyone?')).toBeInTheDocument();
   });
 
+  it('(finish r1) a call that ends in a chat already showing an older call gets its Recording row', async () => {
+    h.list.mockResolvedValue([]);
+    const { rerender } = render(<CallLineRecordings conversationId="conv-open" callId="old" nameOf={() => null} />);
+    await waitFor(() => expect(h.list).toHaveBeenCalledTimes(1));
+    h.list.mockResolvedValue([{ ...base, callId: 'new' }]);
+    rerender(<><CallLineRecordings conversationId="conv-open" callId="old" nameOf={() => null} /><CallLineRecordings conversationId="conv-open" callId="new" nameOf={() => null} /></>);
+    expect(await screen.findByTestId('call-recording-entry')).toBeInTheDocument();
+  });
+
   it('(review r1) a chat nothing shows is forgotten: showing it again reads it again', async () => {
     h.list.mockResolvedValue([{ ...base, combineState: 'waiting', stoppedAt: null, devicesFinished: 0 }]);
     const id = conv();
@@ -662,6 +671,19 @@ describe('Record panel: recording is part of Premium, by the host of the call (f
     planState.mockRejectedValue(new Error('offline'));
     panel();
     expect(await screen.findByTestId('record-panel-start')).toBeInTheDocument();
+  });
+
+  it('(finish r1) a plan read that never answers leaves Start after 3 s', () => {
+    vi.useFakeTimers();
+    try {
+      planState.mockReturnValue(new Promise(() => {}));
+      panel();
+      expect(screen.queryByTestId('record-panel-start')).toBeNull();
+      act(() => { vi.advanceTimersByTime(3_000); });
+      expect(screen.getByTestId('record-panel-start')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('the server refusing the start for the plan says the same, and the question closes', async () => {

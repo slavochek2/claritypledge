@@ -195,6 +195,7 @@ export class RecordingUploader {
   private purged = false;
   /** What the last piece large enough to tell reached (bits a second), or null before the first. */
   private measuredBps: number | null = null;
+  private lastPhase: PacingInput['phase'] = 'after-call';
 
   constructor(private readonly d: UploaderDeps) {}
 
@@ -220,9 +221,14 @@ export class RecordingUploader {
     this.wake?.();
   }
 
-  private async pause(ms: number): Promise<void> {
-    await Promise.race([this.d.sleep(ms), new Promise<void>((r) => { this.wake = r; })]);
+  /** Waits `ms`; true when it was woken before that. */
+  private async pause(ms: number): Promise<boolean> {
+    const woken = await Promise.race([
+      this.d.sleep(ms).then(() => false),
+      new Promise<boolean>((r) => { this.wake = () => r(true); }),
+    ]);
     this.wake = null;
+    return woken;
   }
 
   private async loop(): Promise<void> {
@@ -266,7 +272,11 @@ export class RecordingUploader {
 
   /** The next segment to send. During a call the sound goes before the picture; with nothing allowed, the queue waits. */
   private nextOf(pending: SegmentMeta[]): SegmentMeta | undefined {
-    if (this.d.pacing().phase === 'after-call') return pending[0];
+    const { phase } = this.d.pacing();
+    // Finish r1 (Gemini 3): a call may run on another network than the uploads before it, so it measures its own.
+    if (phase === 'in-call' && this.lastPhase !== 'in-call') this.measuredBps = null;
+    this.lastPhase = phase;
+    if (phase === 'after-call') return pending[0];
     return [...pending.filter((m) => m.track === 'audio'), ...pending].find((m) => this.decide(m).send);
   }
 
@@ -353,8 +363,12 @@ export class RecordingUploader {
 
   /** The wait after a piece, the last one of a segment included, so segments do not run into each other during a call. */
   private async rest(tookMs: number): Promise<void> {
-    const ms = waitAfterPiece(this.d.pacing(), tookMs);
-    if (ms > 0) await this.d.sleep(ms);
+    const until = this.now() + waitAfterPiece(this.d.pacing(), tookMs);
+    // A new segment wakes the queue too, and waits its turn; the end of the call or a stop ends the wait.
+    for (let left = until - this.now(); left > 0; left = until - this.now()) {
+      const woken = await this.pause(left);
+      if (!woken || this.stopped || this.d.pacing().phase === 'after-call') return;
+    }
   }
 
   /** The stored offset of a session, or -1 when the session no longer exists or is already complete. */

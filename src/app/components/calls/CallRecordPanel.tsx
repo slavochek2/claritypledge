@@ -95,6 +95,8 @@ function LivePart({ recording, transcribe }: { recording: CallRecording; transcr
 }
 
 type PlanLimit = 'host' | 'other' | null;
+/** A plan read slower than this leaves Start; a late answer still replaces it. */
+const PLAN_READ_MS = 3000;
 
 /**
  * Recording is Premium by the call's host. Read when the panel opens ('reading' until then, so Start never flashes up
@@ -106,11 +108,12 @@ function usePlanLimit(recording: CallRecording, conversationId?: string) {
     if (!conversationId) return;
     let here = true;
     setLimit('reading');
+    const giveUp = setTimeout(() => setLimit((l) => (l === 'reading' ? null : l)), PLAN_READ_MS);
     fetchCallPlanState(conversationId).then(
       (s) => { if (here) setLimit(s.host_limited ? (s.is_host ? 'host' : 'other') : null); },
       () => { if (here) setLimit(null); },
     );
-    return () => { here = false; };
+    return () => { here = false; clearTimeout(giveUp); };
   }, [conversationId]);
   const start: CallRecording['start'] = async () => {
     const r = await recording.start();

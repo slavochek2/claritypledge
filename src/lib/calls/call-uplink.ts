@@ -34,6 +34,19 @@ export function cpuLimitedIn(report: { forEach(cb: (v: unknown) => void): void }
   return limited;
 }
 
+/**
+ * Whether the laptop has not kept up for two readings in a row. The fallback to 720p lasts the whole recording, and
+ * raising the camera pauses sending for a moment, which can look like a slow laptop in one reading.
+ */
+export function lastingCpuLimit(): (limited: boolean) => boolean {
+  let before = false;
+  return (limited) => {
+    const lasting = limited && before;
+    before = limited;
+    return lasting;
+  };
+}
+
 /** Reads a joined call's quality and whether the laptop keeps up. */
 export async function readUplink(room: CallRoom | null): Promise<CallUplink | null> {
   if (!room) return null;

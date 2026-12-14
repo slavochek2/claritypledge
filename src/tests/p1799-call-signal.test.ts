@@ -3,7 +3,7 @@
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { sendRecordingNudge, onRecordingNudge, RECORDING_TOPIC, NUDGE_MIN_GAP_MS } from '@/lib/calls/call-signal';
-import { cpuLimitedIn, readUplink } from '@/lib/calls/call-uplink';
+import { cpuLimitedIn, lastingCpuLimit, readUplink } from '@/lib/calls/call-uplink';
 import type { CallRoom } from '@/lib/calls/call-config';
 
 type Handler = (payload: Uint8Array, who: unknown, kind: unknown, topic?: string) => void;
@@ -139,6 +139,13 @@ describe('readUplink', () => {
     expect((await readUplink(roomWith('good', report)))?.cpuLimited).toBe(true);
     const bw = new Map<string, unknown>([['o', { type: 'outbound-rtp', kind: 'video', qualityLimitationReason: 'bandwidth' }]]);
     expect((await readUplink(roomWith('good', bw)))?.cpuLimited).toBe(false);
+  });
+});
+
+describe('lastingCpuLimit (finish r1, Opus 7)', () => {
+  it('one slow reading is not a slow laptop; two in a row are', () => {
+    const lasting = lastingCpuLimit();
+    expect([true, false, true, true].map(lasting)).toEqual([false, false, false, true]);
   });
 });
 

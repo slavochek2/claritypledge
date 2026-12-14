@@ -52,9 +52,12 @@ export function pacingDecision(input: PacingInput, track: SegmentTrack, measured
   return { send: true, pieceBytes: PIECE_SMALL };
 }
 
+/** A stalled piece, or a laptop that slept during one, must not hold the queue for minutes. */
+export const MAX_IN_CALL_WAIT_MS = 30_000;
+
 /** How long to wait after a piece that took `tookMs`. */
 export function waitAfterPiece(input: PacingInput, tookMs: number): number {
-  return input.phase === 'after-call' ? 0 : Math.max(MIN_IN_CALL_WAIT_MS, Math.ceil(tookMs * WAIT_PER_PIECE));
+  return input.phase === 'after-call' ? 0 : Math.min(MAX_IN_CALL_WAIT_MS, Math.max(MIN_IN_CALL_WAIT_MS, Math.ceil(tookMs * WAIT_PER_PIECE)));
 }
 
 /** The bytes of the next piece of an object: whole pieces, except the object's last. */

@@ -66,7 +66,8 @@ export function useCallRecordings(conversationId: string, callId: string | null)
     const e = entryOf(conversationId);
     e.listeners.add(setList);
     if (e.list) setList(e.list);
-    else void read(conversationId, e);
+    // Always: the list may be older than this line (a call that ended in a chat left open). Lines shown together share one read.
+    void read(conversationId, e);
     return () => {
       e.listeners.delete(setList);
       if (e.listeners.size > 0) return;

@@ -17,7 +17,7 @@ import {
   startRecording, startSpan, stopRecording,
 } from '@/app/data/call-recordings';
 import { onRecordingNudge, sendRecordingNudge } from '@/lib/calls/call-signal';
-import { readUplink } from '@/lib/calls/call-uplink';
+import { lastingCpuLimit, readUplink } from '@/lib/calls/call-uplink';
 import type { UseCall } from '@/lib/calls/use-call';
 import { recordingDeviceId } from '@/lib/recording/device-id';
 import { isPhoneOrTablet } from '@/lib/recording/device-kind';
@@ -205,11 +205,12 @@ export function useCallRecording(args: {
     }
     pacing.current = { phase: 'in-call', quality: 'unknown' };
     let alive = true;
+    const lasting = lastingCpuLimit();
     const read = async () => {
       const u = await uplink().catch(() => null);
       if (!alive || !u) return;
       pacing.current = { phase: 'in-call', quality: u.quality };
-      controller.current?.cpuPressure(u.cpuLimited);
+      controller.current?.cpuPressure(lasting(u.cpuLimited));
     };
     void read();
     const t = setInterval(() => { void read(); }, UPLINK_POLL_MS);
