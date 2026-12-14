@@ -1,5 +1,5 @@
 ---
-status: week
+status: in-progress
 type: bug
 rank: 412
 severity: high
@@ -10,8 +10,15 @@ exec_model: opus
 exec_effort: high
 tags: [calls, clarify, mirror, silent-failure]
 disclosure: public
-delivery_stage: create-bug
-pipeline_ran: [create-bug]
+delivery_stage: fix
+pipeline_ran: [create-bug, reproduce, fix]
+root_cause: a repeated press was counted only on wide windows, the call's own chat did not count after New meeting's opening move, and a busy answer or a moved page ended without the Mirror
+reproduce_artifact:
+  test_file: src/tests/p1846-clarify-in-call.test.tsx
+  confidence: high
+  surfaces_in_scope: [recording Clarify, chat Clarify and New point, message Clarify]
+  surfaces_deferred: []
+  reproduced_at: '2026-12-14'
 ---
 
 # P1846: In a call, Clarify often shows nothing although the draft is made
@@ -79,10 +86,16 @@ Nothing opens. Cases 1 and 2 also show no message.
 
 ## Acceptance Criteria
 
-- [ ] Under 1024 px, pressing Clarify again after returning to the call shows the Mirror again
-- [ ] After New meeting, pressing Clarify shows the Mirror, wide and narrow
-- [ ] Pressing Clarify while a draft is being made opens that draft
-- [ ] A press whose answer arrives after the page moved or the button went away shows a message
-- [ ] All of the above have tests that failed before the fix
-- [ ] Seen working in a real two-person call on TEST at 375 px, about 750 px and desktop: first press, close, return to the call, press again, press during a draft, and the same from New meeting
-- [ ] Existing call and Clarify tests still pass
+- [x] Under 1024 px, pressing Clarify again after returning to the call shows the Mirror again. Evidence: unit tests (recording, chat and message Clarify) and the live run at 375 and 750 px.
+- [x] After New meeting, pressing Clarify shows the Mirror, wide and narrow. Evidence: unit tests and the live New meeting run at 375, 750 and 1280 px.
+- [x] Pressing Clarify while a draft is being made opens that draft. Evidence: unit tests, and in the live run the server answered `busy` and the same thread opened with "Drafting…".
+- [x] A press whose answer arrives after the page moved or the button went away shows a message. Evidence: unit tests for page moved, button gone, and New point.
+- [x] All of the above have tests that failed before the fix. Evidence: 11 of the first 17 tests failed on the old code; the live spec failed 3 of 3 on it (375 px both call types, New meeting at 1280 px). Message Clarify on a phone over another page was found in review, with its own failing test first.
+- [x] Seen working in a real two-person call on TEST at 375 px, about 750 px and desktop: first press, close, return to the call, press again, press during a draft, and the same from New meeting. Evidence: `P1846_LIVE=1 npx playwright test --project=chromium e2e/p1846-clarify-in-call.spec.ts`, 6 of 6, twice on the final design. The transcript lines were written by the test (fake audio has no words) and the start of the last draft was held back. TEST ran another branch's call functions during the run; this change touches none.
+- [x] Existing call and Clarify tests still pass. Evidence: 132 related test files, 2373 tests, and the pre-commit run on the fix commit.
+- [ ] Browser check owed: a call on a real phone in its browser, transcribing, signed in: press Clarify, see the Mirror, return to the call, press again, see it again; the call's bottom buttons are fully visible (P1830)
+
+## Written down, not fixed
+
+- On a slow connection the recording Clarify button is usable again while a `busy` press is still finding the draft. A fast second press repeats the request and opens the same draft.
+- Pressing Clarify in the moment New meeting moves to its own chat shows the busy message; the next press opens the draft.
