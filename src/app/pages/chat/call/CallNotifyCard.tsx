@@ -10,7 +10,8 @@ import { createPortal } from 'react-dom';
 import { BellRing } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { callBusy, useRoomCall, type CallContextValue } from '@/app/contexts/call-context';
-import { askNotifications, notifyPermission, type NotifyPermission } from '@/lib/calls/call-notify';
+import { notifyPermission, type NotifyPermission } from '@/lib/calls/call-notify';
+import { turnOnAlerts } from '@/lib/web-push-registration';
 import { isIOSDevice } from '@/lib/device/is-ios';
 import { CALL_SCREEN_COPY } from './call-screen-copy';
 import { hideCard, noteCallEnded, offerAccount, subscribeCard } from './call-notify-card-state';
@@ -44,10 +45,10 @@ export function CallNotifyCard() {
   const offered = useSyncExternalStore(subscribeCard, offerAccount, () => null);
   if (!ctx?.account || offered !== ctx.account || isIOSDevice()) return null;
   // Hidden, not unmounted, during a call or ring: a refusal given then still shows its note afterwards (review round 1).
-  return createPortal(<Card key={offered} shown={!inCallOrRinging(ctx)} />, document.body);
+  return createPortal(<Card key={offered} account={offered} shown={!inCallOrRinging(ctx)} />, document.body);
 }
 
-function Card({ shown }: { shown: boolean }) {
+function Card({ shown, account }: { shown: boolean; account: string }) {
   const [perm, setPerm] = useState<NotifyPermission>(() => notifyPermission());
   const [asked, setAsked] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -85,7 +86,8 @@ function Card({ shown }: { shown: boolean }) {
     setAsked(true);
     setAsking(true);
     askingNow.current = true;
-    void askNotifications().then((answer) => {
+    // P1812: also registers this browser for push (P1816 calls the same function).
+    void turnOnAlerts(account).then((answer) => {
       askingNow.current = false;
       setRefocus(document.activeElement === turnOn.current);
       setAsking(false);

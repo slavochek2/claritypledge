@@ -46,6 +46,7 @@ describe('P1283 — expected jobs derived from migrations', () => {
     // P1762: 20261204073304 adds p1762_demo_daily_wipe, the daily clean-up of the reviewer demo accounts; 20261204100704 adds p1762_demo_off_sweep, the every-minute sign-out while the demo switch is off.
     // P1822: 20261211101351 adds plan_reconcile, the daily Stripe plan reconcile.
     // P1813: 20261209102654 adds chat_media_sweep, the 10-minute photo sweep (stale uploads, purge queue).
+    // P1812: 20261214161348 adds message_push, the every-minute check for phone alerts (a request only when one is due).
     expect(Object.keys(jobs).sort()).toEqual([
       'call_recording_tick',
       'canvas_draft_material_expire',
@@ -58,6 +59,7 @@ describe('P1283 — expected jobs derived from migrations', () => {
       'cleanup_stale_live_invites',
       'cleanup_transcribe_clip_rate_limits',
       'dispatch_event_emails',
+      'message_push',
       'p1762_demo_daily_wipe',
       'p1762_demo_off_sweep',
       'plan_reconcile',
@@ -414,6 +416,7 @@ describe('P1283 — defects found by adversarial review (codex, 2026-09-09)', ()
       'cleanup_stale_live_invites',
       'cleanup_transcribe_clip_rate_limits',
       'dispatch_event_emails',
+      'message_push',
       'p1762_demo_daily_wipe',
       'p1762_demo_off_sweep',
       'plan_reconcile',
@@ -526,6 +529,7 @@ describe('P1283 — non-executable SQL must never create an expectation', () => 
       cleanup_stale_live_invites: '0 * * * *',
       cleanup_transcribe_clip_rate_limits: '*/15 * * * *',
       dispatch_event_emails: '*/30 * * * *',
+      message_push: '* * * * *',
       push_registrations_sweep: '41 3 * * *',
       reports_daily: '23 3 * * *',
       send_message_alerts: '*/5 * * * *',

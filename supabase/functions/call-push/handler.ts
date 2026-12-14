@@ -3,8 +3,15 @@
 // the person called. 'stop': send the same phones a stop message, so the call screen gives way to a visible notice.
 // Who may ring, and every outcome, is P1711's (D9); this file adds delivery only. A failed send never fails the ring.
 //
-// Everything here is testable with fakes; index.ts holds env, the database client and Firebase.
+// P1812 adds the same two for browsers (Web Push), and a third kind, 'messages': claim what is due and push it.
+// A browser never gets the lock-screen ring token. Browser pushes run beside the phones' and never delay or fail them.
+//
+// Everything here is testable with fakes; index.ts holds env, the database client, Firebase and the VAPID keys.
 import { secretMatches } from '../_shared/secret-matches.ts';
+import { shownName } from '../_shared/message-alert-email.ts';
+import { devicesOf, messages, noDashes, type SendOutcome, WEB_COPY, type WebDeps, webFanOut } from './web.ts';
+
+export { messageCopy, type SendOutcome, WEB_COPY, type WebDevice, type WebSendOpts } from './web.ts';
 
 export interface PushConfig {
   /** The shared secret the database trigger sends as x-push-secret (vault chat_call_push_secret). */
@@ -13,12 +20,8 @@ export interface PushConfig {
   ownOrigin?: string;
 }
 
-export type SendOutcome = 'sent' | 'unregistered' | 'failed';
-
-export interface PushDeps {
+export interface PushDeps extends WebDeps {
   config: PushConfig | null;
-  /** Service-role RPC. Throws on error. */
-  rpc: (fn: string, args: Record<string, unknown>) => Promise<unknown>;
   /** One Firebase message to one phone. Never throws. */
   send: (token: string, data: Record<string, string>, ttlSeconds: number) => Promise<SendOutcome>;
   /** 32 random bytes. */
@@ -82,6 +85,7 @@ interface RingRow {
   ring_until: string;
   server_now: string;
   tokens: unknown;
+  web?: unknown; // absent on an old database
 }
 
 interface StopRow {
@@ -91,6 +95,8 @@ interface StopRow {
   caller_name: unknown;
   reason: string;
   tokens: unknown;
+  web?: unknown;
+  web_unnamed?: unknown;
 }
 
 async function fanOut(deps: PushDeps, tokens: string[], data: Record<string, string>, ttl: number) {
@@ -112,7 +118,7 @@ async function fanOut(deps: PushDeps, tokens: string[], data: Record<string, str
   return { sent, failed, dropped };
 }
 
-export async function ring(deps: PushDeps, callId: string): Promise<{ phones: number; sent: number } | null> {
+export async function ring(deps: PushDeps, callId: string): Promise<{ phones: number; sent: number; web?: number; webSent?: number } | null> {
   const token = base64url(deps.randomBytes());
   const hash = await deps.sha256(token);
   const row = (await deps.rpc('chat_call_push_ring', { p_call: callId, p_token_hash: '\\x' + hex(hash) })) as RingRow | null;
@@ -133,13 +139,27 @@ export async function ring(deps: PushDeps, callId: string): Promise<{ phones: nu
     now: String(now),
     token,
   };
-  const r = await fanOut(deps, tokens, data, ttl);
+  // Browsers get their own payload: no ring token (it unlocks answering from a lock screen, for the app only).
+  const devices = deps.web ? devicesOf(row.web) : [];
+  const webPayload = {
+    type: 'ring',
+    call: row.call_id,
+    conv: row.conversation_id,
+    title: WEB_COPY.ringTitle(shownName(displayName(row.caller_name))), // a brand-like name never speaks as us
+    body: WEB_COPY.ringBody,
+    url: `/chats/c/${row.conversation_id}`,
+  };
+  const [r, w] = await Promise.all([
+    fanOut(deps, tokens, data, ttl),
+    webFanOut(deps, devices.map((device) => ({ device, payload: webPayload, opts: { ttlSeconds: ttl, urgency: 'high', topic: noDashes(row.call_id) } }))),
+  ]);
   // One line per ring; refusals and ids of people are never logged, tokens never.
-  deps.log(`call-push ring: phones=${tokens.length} sent=${r.sent} failed=${r.failed} dropped=${r.dropped}`);
-  return { phones: tokens.length, sent: r.sent };
+  deps.log(`call-push ring: phones=${tokens.length} sent=${r.sent} failed=${r.failed} dropped=${r.dropped}` +
+    (devices.length ? ` web=${devices.length} webSent=${w.sent} webFailed=${w.failed} webDropped=${w.dropped}` : ''));
+  return devices.length ? { phones: tokens.length, sent: r.sent, web: devices.length, webSent: w.sent } : { phones: tokens.length, sent: r.sent };
 }
 
-export async function stop(deps: PushDeps, callId: string): Promise<{ phones: number; sent: number } | null> {
+export async function stop(deps: PushDeps, callId: string): Promise<{ phones: number; sent: number; web?: number; webSent?: number } | null> {
   const row = (await deps.rpc('chat_call_push_stop', { p_call: callId })) as StopRow | null;
   if (!row) return null;
   const tokens = tokensOf(row.tokens);
@@ -151,26 +171,64 @@ export async function stop(deps: PushDeps, callId: string): Promise<{ phones: nu
     caller: displayName(row.caller_name),
     reason: row.reason === 'answered' || row.reason === 'declined' ? row.reason : 'missed',
   };
-  const r = await fanOut(deps, tokens, data, STOP_TTL_SECONDS);
-  if (r.failed > 0 || r.dropped > 0) {
-    deps.log(`call-push stop: phones=${tokens.length} sent=${r.sent} failed=${r.failed} dropped=${r.dropped}`);
+  const devices = deps.web ? devicesOf(row.web) : [];
+  const name = shownName(displayName(row.caller_name));
+  const unnamed = row.web_unnamed === true; // blocked since it rang: the ending names nobody
+  const webReason = unnamed ? 'ended' : data.reason;
+  const title = unnamed ? WEB_COPY.endedTitle
+    : data.reason === 'answered' ? WEB_COPY.answeredTitle
+    : data.reason === 'declined' ? WEB_COPY.declinedTitle
+    : WEB_COPY.missedTitle(name);
+  const webPayload = {
+    type: 'stop',
+    call: row.call_id,
+    conv: row.conversation_id,
+    reason: webReason,
+    title,
+    body: WEB_COPY.stopBody,
+    url: `/chats/c/${row.conversation_id}`,
+  };
+  const [r, w] = await Promise.all([
+    fanOut(deps, tokens, data, STOP_TTL_SECONDS),
+    webFanOut(deps, devices.map((device) => ({ device, payload: webPayload, opts: { ttlSeconds: STOP_TTL_SECONDS, urgency: 'high', topic: noDashes(row.call_id) } }))),
+  ]);
+  if (r.failed > 0 || r.dropped > 0 || w.failed > 0 || w.dropped > 0) {
+    deps.log(`call-push stop: phones=${tokens.length} sent=${r.sent} failed=${r.failed} dropped=${r.dropped}` +
+      (devices.length ? ` web=${devices.length} webSent=${w.sent} webFailed=${w.failed} webDropped=${w.dropped}` : ''));
   }
-  return { phones: tokens.length, sent: r.sent };
+  return devices.length ? { phones: tokens.length, sent: r.sent, web: devices.length, webSent: w.sent } : { phones: tokens.length, sent: r.sent };
+}
+
+const reply = (status: number, body: Record<string, unknown>) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+async function answerMessages(deps: PushDeps): Promise<Response> {
+  // Before any database call: message_push_claim marks messages as pushed, so claiming with no sender would lose them.
+  if (!deps.web) return reply(503, { error: 'web_not_configured' });
+  if (deps.web.ready && !(await deps.web.ready())) {
+    deps.log('call-push messages: VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY are not one pair, nothing claimed');
+    return reply(503, { error: 'web_keys' });
+  }
+  try {
+    return reply(200, { ok: true, ...(await messages(deps)) });
+  } catch (err) {
+    deps.log(`call-push messages: failed (${err instanceof Error ? err.name : typeof err})`);
+    return reply(500, { error: 'failed' });
+  }
 }
 
 export async function handlePush(req: Request, deps: PushDeps): Promise<Response> {
-  const reply = (status: number, body: Record<string, unknown>) =>
-    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   if (req.method !== 'POST') return reply(405, { error: 'method' });
   if (!deps.config) return reply(503, { error: 'not_configured' });
   if (!secretMatches(req.headers.get('x-push-secret') ?? '', deps.config.secret)) return reply(401, { error: 'secret' });
-  let body: { kind?: unknown; call?: unknown };
+  let body: { kind?: unknown; call?: unknown } | null;
   try {
     body = await req.json();
   } catch {
     return reply(400, { error: 'body' });
   }
-  const { kind, call } = body;
+  const { kind, call } = body ?? {};
+  if (kind === 'messages') return await answerMessages(deps);
   if ((kind !== 'ring' && kind !== 'stop') || typeof call !== 'string' || !UUID.test(call)) return reply(400, { error: 'body' });
   try {
     const out = kind === 'ring' ? await ring(deps, call) : await stop(deps, call);

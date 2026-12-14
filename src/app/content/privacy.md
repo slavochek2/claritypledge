@@ -279,8 +279,19 @@ their messages are refused. Blocking does not hide either of you in a group or e
 belong to.
 
 **Read status.** Read markers are visible only to you, across your own devices. Other people never
-see whether you have read their messages. We do not send email or notifications about messages.
-Incoming calls can notify you (see Calls in Clarity Chat).
+see whether you have read their messages. We use your own marker to leave messages you have read out of
+message alerts. Incoming calls can notify you too (see Calls in Clarity Chat).
+
+**Phone alerts.** If you allow notifications, this browser gets an address from its maker's push service (Google,
+Apple, Mozilla or Microsoft). We store that address, its encryption keys, whether the device is Android, iPhone or a
+computer, and the sign-in it belongs to. We use them to send an alert when someone writes to you directly, replies to
+you, posts in an event chat from 24 hours before the event until it is over, or calls you, also when Clarity is
+closed. The alert shows who it is from and the start of the message, which can be visible on a locked
+screen. When someone you never wrote to messages you for the first time, it shows only their name. The content is
+encrypted, so the push service delivers it without being able to read it; it does see that an alert was sent to this
+browser and when. We ask only when you press Turn on. Signing out in this browser removes the address, we send nothing to a
+sign-in that has ended, and we delete an address not refreshed for 90 days. Muting a chat stops its alerts. You can also turn notifications off for
+this site in your browser.
 
 **Editing and deleting.** When you edit a message, the new text replaces the old one; we do not
 keep earlier versions. When you delete a message, its text, attachment and any copy it carried
@@ -386,8 +397,9 @@ the Clarity tab is in the background, naming the caller if their name has arrive
 also vibrates while the tab is in view, and a background tab's title switches to a calling message that can name the
 caller. On an iPhone
 or iPad the open page shows a notice instead, with no ringtone, vibration, title change or notification. We ask for that
-permission only when you press Turn on, never when a page loads. A call
-can only reach you while a Clarity page is open.
+permission only when you press Turn on, never when a page loads. If you allowed
+notifications, a call can also reach this browser while Clarity is closed (see Phone alerts); otherwise
+it can only reach you while a Clarity page is open.
 
 **Transcribing during a call.** A call itself is not transcribed. Anyone in the chat can start
 transcribing from the chat or from the call screen, in any chat that can be transcribed. When someone in the call starts
@@ -580,6 +592,7 @@ by the person's name, never the bare name on its own.
 | Provider | What for | Data | Where |
 |---|---|---|---|
 | Supabase | Database, authentication, real-time sync, server functions | All account and content data | United States (AWS us-east-1) |
+| Your browser's push service (Google, Apple, Mozilla or Microsoft, depending on the browser) | Delivers phone alerts you turned on | The push address it gave your browser, when an alert is sent, and the alert itself, encrypted so the service cannot read it | The provider's global infrastructure |
 | LiveKit (LiveKit Cloud) | Audio and video calls in chats | Live audio and video; account identifier, display name and a sign-in identifier; a random call identifier; IP address and connection data | Audio and video: LiveKit's nearest servers, not stored. Connection records: European Union (Frankfurt), kept up to 60 days; service logs and a copy with shortened IP addresses: United States (see International Transfers) |
 | Brevo | Delivers sign-in emails | Email address, sign-in link | European Union |
 | Google (Sign-In) | Optional sign-in | Google account email, name, picture | Google's global infrastructure |

@@ -99,7 +99,8 @@ export async function closeCallNotice(callId: string): Promise<void> {
   if (!reg) return;
   try {
     const list = await reg.getNotifications({ tag });
-    list.forEach((x) => x.close());
+    // P1812: a "Missed call" the worker put under this tag stays.
+    list.filter((x) => (x.data as { kind?: unknown } | null)?.kind !== 'ended').forEach((x) => x.close());
   } catch {
     // nothing to close
   }

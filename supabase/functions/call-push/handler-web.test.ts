@@ -1,0 +1,290 @@
+// Deno test: deno test --config supabase/functions/deno.json -A supabase/functions/call-push/
+//
+// P1812: browser pushes from call-push. Each refusal sits next to the same request succeeding (the control).
+import { assert, assertEquals, assertFalse, assertMatch } from 'https://deno.land/std@0.224.0/assert/mod.ts';
+import { base64url, handlePush, messageCopy, ring, stop, STOP_TTL_SECONDS, WEB_COPY, type PushDeps, type SendOutcome, type WebDevice, type WebSendOpts } from './handler.ts';
+import { CLAIM_SIZE, messages } from './web.ts';
+
+const SECRET = 'x'.repeat(40);
+const CALL = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+const CONV = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const CONV2 = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+const CALLEE = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const dev = (n: string): WebDevice => ({ endpoint: `https://fcm.googleapis.com/fcm/send/${n}`, p256dh: 'P' + n, auth: 'A' + n });
+
+type WebSent = { device: WebDevice; payload: Record<string, unknown>; opts: WebSendOpts };
+
+function fakes(opts: {
+  ringRow?: unknown; stopRow?: unknown; claim?: unknown; web?: 'none' | 'ok';
+  webOutcome?: (d: WebDevice) => SendOutcome | 'throw'; phoneOutcome?: (t: string) => SendOutcome;
+} = {}) {
+  const phones: { token: string; data: Record<string, string> }[] = [];
+  const webSent: WebSent[] = [];
+  const rpcs: { fn: string; args: Record<string, unknown> }[] = [];
+  const logs: string[] = [];
+  const deps: PushDeps = {
+    config: { secret: SECRET },
+    rpc: (fn, args) => {
+      rpcs.push({ fn, args });
+      if (fn === 'chat_call_push_ring') return Promise.resolve(opts.ringRow ?? null);
+      if (fn === 'chat_call_push_stop') return Promise.resolve(opts.stopRow ?? null);
+      if (fn === 'message_push_claim') return Promise.resolve(opts.claim ?? []);
+      return Promise.resolve(null);
+    },
+    send: (token, data) => {
+      phones.push({ token, data });
+      return Promise.resolve(opts.phoneOutcome ? opts.phoneOutcome(token) : 'sent');
+    },
+    web: opts.web === 'none' ? null : {
+      send: (device, payload, o) => {
+        webSent.push({ device, payload: payload as Record<string, unknown>, opts: o });
+        const out = opts.webOutcome ? opts.webOutcome(device) : 'sent';
+        return out === 'throw' ? Promise.reject(new Error('boom ' + device.endpoint)) : Promise.resolve(out);
+      },
+    },
+    randomBytes: () => new Uint8Array(32).fill(7),
+    sha256: (t) => crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)).then((b) => new Uint8Array(b)),
+    log: (l) => logs.push(l),
+  };
+  return { deps, phones, webSent, rpcs, logs };
+}
+
+const post = (body: unknown) =>
+  new Request('http://x/call-push', { method: 'POST', headers: { 'x-push-secret': SECRET }, body: JSON.stringify(body) });
+
+const RING = {
+  call_id: CALL, conversation_id: CONV, callee: CALLEE, caller_name: ' Ana  Lima ', caller_photo: null, video: false,
+  ring_until: '2026-12-08T10:00:45Z', server_now: '2026-12-08T10:00:00Z', tokens: ['tokA'], web: [dev('1'), dev('2')],
+};
+const STOP = (reason: string, extra: Record<string, unknown> = {}) =>
+  ({ call_id: CALL, conversation_id: CONV, callee: CALLEE, caller_name: 'Ana', reason, tokens: ['tokA'], web: [dev('1')], ...extra });
+const ITEM = (o: Record<string, unknown> = {}) => ({
+  conversation_id: CONV, conversation_kind: 'dm', conversation_title: null, event_title: null, author_id: CALLEE, author_name: 'Ana Lima',
+  body: 'See you at 9', forward_body: null, attachment_kind: null, is_voice: false, recipient_wrote_here: true, count: 1, web: [dev('1')], ...o,
+});
+
+Deno.test('ring: browsers get the payload, with the call as topic and the ring ttl; the phones still ring', async () => {
+  const f = fakes({ ringRow: RING });
+  const res = await handlePush(post({ kind: 'ring', call: CALL }), f.deps);
+  assertEquals(res.status, 200);
+  assertEquals(f.phones.length, 1);
+  assertEquals(f.webSent.length, 2);
+  const w = f.webSent[0];
+  assertEquals(w.payload, { type: 'ring', call: CALL, conv: CONV, title: 'Ana Lima is calling you', body: 'Open Clarity to answer', url: `/chats/c/${CONV}` });
+  assertEquals(w.opts, { ttlSeconds: 45, urgency: 'high', topic: CALL.replace(/-/g, '') });
+});
+
+Deno.test('ring: the lock-screen ring token is in no browser payload (control: the phone has it)', async () => {
+  const f = fakes({ ringRow: RING });
+  await handlePush(post({ kind: 'ring', call: CALL }), f.deps);
+  const ringToken = base64url(new Uint8Array(32).fill(7));
+  assertEquals(f.phones[0].data.token, ringToken);
+  assertFalse(JSON.stringify(f.webSent).includes(ringToken));
+  assertFalse('token' in f.webSent[0].payload);
+  assertFalse('for' in f.webSent[0].payload);
+});
+
+Deno.test('ring: web null means exactly today: no browser send, same response shape, a web column is ignored', async () => {
+  const f = fakes({ ringRow: RING, web: 'none' });
+  const res = await handlePush(post({ kind: 'ring', call: CALL }), f.deps);
+  assertEquals(await res.json(), { ok: true, phones: 1, sent: 1 });
+  assertEquals(f.webSent.length, 0);
+  // an old database has no web column: the phones ring and nothing breaks
+  const old = fakes({ ringRow: { ...RING, web: undefined } });
+  const res2 = await handlePush(post({ kind: 'ring', call: CALL }), old.deps);
+  assertEquals(await res2.json(), { ok: true, phones: 1, sent: 1 });
+  assertEquals(old.webSent.length, 0);
+});
+
+Deno.test('ring: a throwing browser sender does not stop the phones; an unregistered browser is dropped by its endpoint', async () => {
+  const f = fakes({
+    ringRow: { ...RING, tokens: ['tokA', 'tokB'] },
+    webOutcome: (d) => (d.endpoint.endsWith('/1') ? 'throw' : 'unregistered'),
+  });
+  const res = await handlePush(post({ kind: 'ring', call: CALL }), f.deps);
+  assertEquals(res.status, 200);
+  assertEquals(f.phones.map((p) => p.token), ['tokA', 'tokB']);
+  const drops = f.rpcs.filter((r) => r.fn === 'web_push_drop').map((r) => r.args.p_endpoints);
+  assertEquals(drops, [[dev('2').endpoint]]);
+  // logs: counts only
+  const log = f.logs.join('\n');
+  assertFalse(log.includes('fcm.googleapis.com'));
+  assertFalse(log.includes('boom'));
+  assertMatch(log, /webFailed=1 webDropped=1/);
+});
+
+Deno.test('ring: a slow browser does not delay the phone', async () => {
+  const f = fakes({ ringRow: RING });
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  f.deps.web = { send: async () => { await gate; return 'sent'; } };
+  const pending = handlePush(post({ kind: 'ring', call: CALL }), f.deps);
+  await new Promise((r) => setTimeout(r, 20));
+  assertEquals(f.phones.length, 1); // the phone went out while the browsers are still waiting
+  release();
+  assertEquals((await pending).status, 200);
+});
+
+Deno.test('stop: titles per reason, topic and ttl; unnamed overrides all three', async () => {
+  const want: Record<string, [string, string]> = {
+    missed: ['Missed call from Ana', 'missed'],
+    answered: ['Answered on another device', 'answered'],
+    declined: ['Call declined', 'declined'],
+  };
+  for (const [reason, [title, r]] of Object.entries(want)) {
+    const f = fakes({ stopRow: STOP(reason) });
+    await handlePush(post({ kind: 'stop', call: CALL }), f.deps);
+    assertEquals(f.webSent[0].payload, { type: 'stop', call: CALL, conv: CONV, reason: r, title, body: '', url: `/chats/c/${CONV}` });
+    assertEquals(f.webSent[0].opts, { ttlSeconds: STOP_TTL_SECONDS, urgency: 'high', topic: CALL.replace(/-/g, '') });
+    // control: an unnamed ending says nothing of the caller whatever the reason
+    const u = fakes({ stopRow: STOP(reason, { web_unnamed: true }) });
+    await handlePush(post({ kind: 'stop', call: CALL }), u.deps);
+    assertEquals(u.webSent[0].payload.title, 'Call ended');
+    assertEquals(u.webSent[0].payload.reason, 'ended');
+    assertFalse(JSON.stringify(u.webSent[0].payload).includes('Ana'));
+    // the phones are untouched by the flag
+    assertEquals(u.phones[0].data.caller, 'Ana');
+  }
+});
+
+Deno.test('stop: web null sends nothing to browsers', async () => {
+  const f = fakes({ stopRow: STOP('missed'), web: 'none' });
+  assertEquals((await handlePush(post({ kind: 'stop', call: CALL }), f.deps)).status, 200);
+  assertEquals(f.webSent.length, 0);
+  assertEquals(f.phones.length, 1);
+});
+
+Deno.test('messages: web null means 503 and NO claim (the claim marks messages pushed); with a sender it claims', async () => {
+  const off = fakes({ web: 'none', claim: [ITEM()] });
+  const res = await handlePush(post({ kind: 'messages' }), off.deps);
+  assertEquals(res.status, 503);
+  assertEquals((await res.json()).error, 'web_not_configured');
+  assertEquals(off.rpcs.length, 0);
+  const on = fakes({ claim: [ITEM()] });
+  assertEquals((await handlePush(post({ kind: 'messages' }), on.deps)).status, 200);
+  assertEquals(on.rpcs[0], { fn: 'message_push_claim', args: { p_limit: 10 } });
+  assertEquals(on.webSent.length, 1);
+});
+
+Deno.test('messages: the secret is still required, and ring and stop still need a call id', async () => {
+  const f = fakes({ claim: [ITEM()] });
+  const bad = new Request('http://x', { method: 'POST', headers: { 'x-push-secret': 'no' }, body: '{"kind":"messages"}' });
+  assertEquals((await handlePush(bad, f.deps)).status, 401);
+  assertEquals(f.rpcs.length, 0);
+  assertEquals((await handlePush(post({ kind: 'ring' }), f.deps)).status, 400);
+  assertEquals((await handlePush(post({ kind: 'bogus' }), f.deps)).status, 400);
+});
+
+Deno.test('messages: direct chat shows the sender, first contact hides the text, count appends', async () => {
+  const f = fakes({ claim: [
+    ITEM({ conversation_id: CONV }),
+    ITEM({ conversation_id: CONV2, recipient_wrote_here: false, count: 3 }),
+  ] });
+  await handlePush(post({ kind: 'messages' }), f.deps);
+  const [a, b] = f.webSent;
+  assertEquals(a.payload, { type: 'message', conv: CONV, title: 'Ana Lima', body: 'See you at 9', url: `/chats/c/${CONV}` });
+  assertEquals(a.opts, { ttlSeconds: 600, urgency: 'high', topic: CONV.replace(/-/g, '') });
+  assertEquals(b.payload.body, 'Sent you a first message (+2 more)');
+  assertFalse(JSON.stringify(b.payload).includes('See you at 9'));
+});
+
+Deno.test('messageCopy: group and event titles, fallbacks, brand-like names, defanged links', () => {
+  const base = { conversation_id: CONV, trigger: 'direct', dm_other_name: null, author_id: 'u', forward_body: null, attachment_kind: null, is_voice: false, recipient_wrote_here: true, body: 'hi', conversation_title: null, event_title: null };
+  assertEquals(messageCopy({ ...base, conversation_kind: 'group', conversation_title: 'Book club', author_name: 'Ana' }, 1).title, 'Ana · Book club');
+  assertEquals(messageCopy({ ...base, conversation_kind: 'group', author_name: 'Ana' }, 1).title, 'Ana · your group');
+  assertEquals(messageCopy({ ...base, conversation_kind: 'event', event_title: 'Sunday hike', author_name: 'Ana' }, 1).title, 'Ana · Sunday hike');
+  assertEquals(messageCopy({ ...base, conversation_kind: 'event', author_name: 'Ana' }, 1).title, 'Ana · your event');
+  assertEquals(messageCopy({ ...base, conversation_kind: 'dm', author_name: 'Clarity Pledge' }, 1).title, 'A member');
+  assertEquals(messageCopy({ ...base, conversation_kind: 'dm', author_name: 'Ana', body: 'see https://evil.com/x' }, 1).body, 'see evil[.]com/x');
+  assertEquals(messageCopy({ ...base, conversation_kind: 'dm', author_name: 'Ana', is_voice: true, body: null }, 2).body, 'Voice message (+1 more)');
+  assert(WEB_COPY.ringBody.length > 0);
+});
+
+Deno.test('messages: twenty at a time, an unregistered browser is dropped, a bad conversation id is skipped, the log has counts only', async () => {
+  const many = Array.from({ length: 25 }, (_, i) => dev(String(i)));
+  const f = fakes({ claim: [ITEM({ web: many }), ITEM({ conversation_id: 'not-a-uuid' }), ITEM({ web: [] })] });
+  let inFlight = 0;
+  let peak = 0;
+  f.deps.web = {
+    send: async (d) => {
+      inFlight++;
+      peak = Math.max(peak, inFlight);
+      await new Promise((r) => setTimeout(r, 5));
+      inFlight--;
+      return d.endpoint.endsWith('/3') ? 'unregistered' : 'sent';
+    },
+  };
+  const res = await handlePush(post({ kind: 'messages' }), f.deps);
+  assertEquals(await res.json(), { ok: true, items: 1, devices: 25, sent: 24 });
+  assertEquals(peak, 20);
+  assertEquals(f.rpcs.filter((r) => r.fn === 'web_push_drop').map((r) => r.args.p_endpoints), [[dev('3').endpoint]]);
+  assertEquals(f.logs, ['call-push messages: items=1 devices=25 sent=24 failed=0 dropped=1']);
+});
+
+Deno.test('messages: a throwing sender is counted as failed; a database failure is 500 with the error type only', async () => {
+  const f = fakes({ claim: [ITEM()], webOutcome: () => 'throw' });
+  assertEquals((await handlePush(post({ kind: 'messages' }), f.deps)).status, 200);
+  assertMatch(f.logs.join(''), /failed=1/);
+  const g = fakes();
+  g.deps.rpc = () => Promise.reject(Object.assign(new Error('has ' + CALLEE), { name: 'rpc_message_push_claim_x' }));
+  assertEquals((await handlePush(post({ kind: 'messages' }), g.deps)).status, 500);
+  assertFalse(g.logs.join('').includes(CALLEE));
+  assert(g.logs.join('').includes('rpc_message_push_claim_x'));
+});
+
+Deno.test('a caller named like the product is shown as a member in browser pushes, an ordinary name as itself (control)', async () => {
+  for (const [caller, shown] of [['Clarity Pledge', 'A member'], ['Ana Lima', 'Ana Lima']]) {
+    const titles: string[] = [];
+    const row = {
+      call_id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', conversation_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', callee: 'b',
+      caller_name: caller, caller_photo: null, video: false, reason: 'missed', tokens: [],
+      ring_until: '2026-12-08T10:00:45Z', server_now: '2026-12-08T10:00:00Z',
+      web: [{ endpoint: 'https://fcm.googleapis.com/fcm/send/abcdefgh', p256dh: 'p', auth: 'a' }],
+    };
+    const deps: PushDeps = {
+      config: { secret: 'x'.repeat(40) },
+      web: { send: (_d, payload) => { titles.push((payload as { title: string }).title); return Promise.resolve('sent'); } },
+      rpc: () => Promise.resolve(row),
+      send: () => Promise.resolve('sent'),
+      randomBytes: () => new Uint8Array(32),
+      sha256: () => Promise.resolve(new Uint8Array(32)),
+      log: () => {},
+    };
+    await ring(deps, row.call_id);
+    await stop(deps, row.call_id);
+    assertEquals(titles, [`${shown} is calling you`, `Missed call from ${shown}`]);
+  }
+});
+
+Deno.test('messages: a run claims again while claims come back full, stops on a short one, and starts no claim after 20 seconds', async () => {
+  const full = Array.from({ length: CLAIM_SIZE }, () => ITEM());
+  const run = async (answers: unknown[][], clock: () => number) => {
+    const f = fakes();
+    let n = 0;
+    f.deps.rpc = (fn) => Promise.resolve(fn === 'message_push_claim' ? answers[n++] ?? [] : null);
+    const out = await messages(f.deps, clock);
+    return { claims: n, out };
+  };
+  const still = await run([full, full, [ITEM()], full], () => 0);
+  assertEquals(still, { claims: 3, out: { items: 21, devices: 21, sent: 21 } });
+  let t = 0;
+  const slow = await run([full, full, full, full], () => (t += 15_000)); // 15 s after the first claim, 30 s after the second
+  assertEquals(slow.claims, 2);
+});
+
+Deno.test('messages: many dead addresses cost one delete request', async () => {
+  const f = fakes({ claim: [ITEM({ web: [dev('1'), dev('2')] }), ITEM({ conversation_id: CONV2, web: [dev('3')] })], webOutcome: () => 'unregistered' });
+  await handlePush(post({ kind: 'messages' }), f.deps);
+  const drops = f.rpcs.filter((r) => r.fn === 'web_push_drop');
+  assertEquals(drops.length, 1);
+  assertEquals(drops[0].args.p_endpoints, [dev('1').endpoint, dev('2').endpoint, dev('3').endpoint]);
+});
+
+Deno.test('messages: keys that are not a pair claim nothing (control: a pair claims)', async () => {
+  for (const [ok, status, claims] of [[false, 503, 0], [true, 200, 1]] as const) {
+    const f = fakes({ claim: [ITEM()] });
+    f.deps.web!.ready = () => Promise.resolve(ok);
+    assertEquals((await handlePush(post({ kind: 'messages' }), f.deps)).status, status);
+    assertEquals(f.rpcs.filter((r) => r.fn === 'message_push_claim').length, claims);
+  }
+});

@@ -17,6 +17,7 @@
  * Mounted once above the routes so the Home badge in the sidebar and the phone bottom bar works on
  * every page, not only on Home. It stays idle inside ?embed=true, /live* and /transcribe*.
  */
+import { markReadAndClear } from './mark-read';
 import { isTranscriptionAppend, patchRow } from './chat-refetch';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useChatLayerPlace } from '@/app/contexts/call-presence';
@@ -27,7 +28,6 @@ import {
   blockUser,
   getMyChats,
   setChatState,
-  markRead as markReadRpc,
   sendMessage as sendMessageRpc,
   subscribeToChat,
   unblockUser,
@@ -324,7 +324,7 @@ function ChatProviderInner({ userId, enabled, listShown, children }: { userId: s
   );
   const markRead = useCallback(
     (conversationId: string, throughMessageId?: string) =>
-      runOp(conversationId, { read: true }, () => markReadRpc(conversationId, throughMessageId ? { throughMessageId } : undefined), true),
+      runOp(conversationId, { read: true }, () => markReadAndClear(conversationId, throughMessageId), true),
     [runOp],
   );
 

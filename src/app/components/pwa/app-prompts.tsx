@@ -7,6 +7,7 @@
 import { AppUpdatePrompt } from '@/app/components/pwa/app-update-prompt';
 import { StoreAppUpdateGate } from '@/app/components/pwa/store-app-update-gate';
 import { StoreAppPushRegistration } from '@/app/components/pwa/store-app-push-registration';
+import { WebPushRegistration } from '@/app/components/pwa/web-push-registration';
 import { OpenInAppBanner } from '@/app/components/pwa/open-in-app-banner';
 
 export function AppPrompts() {
@@ -15,6 +16,7 @@ export function AppPrompts() {
       <AppUpdatePrompt />
       <StoreAppUpdateGate />
       <StoreAppPushRegistration />
+      <WebPushRegistration />
       <OpenInAppBanner />
     </>
   );

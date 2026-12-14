@@ -70,7 +70,7 @@ export const CALL_SCREEN_COPY = {
   notifyOffer: 'Get a notification when someone calls and this tab is hidden?', // P1770, founder 2026-12-03
   newMessages: (n: number) => `${n} new messages`, // [copy]
   notifyTurnOn: 'Turn on', // [copy]
-  onlyWhileOpen: 'Calls ring only while Clarity is open in a browser tab.', // [copy]
+  onlyWhileOpen: 'Without notifications, calls ring only while Clarity is open in a browser tab.', // [copy]
   notifyNotNow: 'Not now', // P1770
   notifyClose: 'Close', // [copy]
   stopTranscribing: 'Stop transcribing', // [copy] the call screen's Transcribe while it is on

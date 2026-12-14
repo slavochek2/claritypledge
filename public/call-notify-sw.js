@@ -6,6 +6,8 @@
 self.addEventListener('notificationclick', (event) => {
   const tag = event.notification.tag || '';
   if (!tag.startsWith('call-')) return;
+  // P1812: the ending of a call (data.kind 'ended') is handled by push-sw.js.
+  if (event.notification.data && event.notification.data.kind === 'ended') return;
   event.notification.close();
   const raw = event.notification.data && event.notification.data.url;
   const path = typeof raw === 'string' && raw.startsWith('/') && !raw.startsWith('//') ? raw : '/';

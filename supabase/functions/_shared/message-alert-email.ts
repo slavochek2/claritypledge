@@ -108,7 +108,7 @@ export function isBrandLikeName(raw: string | null | undefined): boolean {
 }
 
 /** A name safe to show: brand-like names become 'A member' so a stranger cannot speak as us. */
-function shownName(raw: string | null | undefined): string {
+export function shownName(raw: string | null | undefined): string {
   return isBrandLikeName(raw) ? 'A member' : sanitiseDisplayName(raw);
 }
 
@@ -137,7 +137,7 @@ function oneLine(s: string): string {
   return replaceControls(s, ' ').replace(/\s+/g, ' ').trim();
 }
 
-function safeText(raw: string): string {
+export function safeText(raw: string): string {
   return truncateCodePoints(defangLinks(oneLine(normaliseText(raw))), PREVIEW_MAX);
 }
 
@@ -160,7 +160,7 @@ function chatLabel(item: AlertItem): string {
   return safeText(item.conversation_title ?? '') || 'your group';
 }
 
-function isFirstContact(item: AlertItem): boolean {
+export function isFirstContact(item: AlertItem): boolean {
   return item.conversation_kind === 'dm' && item.recipient_wrote_here === false;
 }
 
