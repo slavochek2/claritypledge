@@ -8,8 +8,12 @@ import { defineConfig, devices } from '@playwright/test';
 import * as dotenv from 'dotenv';
 import * as path from 'path';
 import { BASE_URL, BUILD_ROOT, OFFLINE_PORT, REPO_ROOT } from './paths';
+import { refuseKeychainLaunch } from '../../scripts/check-browser-keychain.mjs';
 
 dotenv.config({ path: path.resolve(REPO_ROOT, '.env.test.local') });
+
+// A browser started by hand without --use-mock-keychain opens a macOS password dialog.
+refuseKeychainLaunch();
 
 export default defineConfig({
   testDir: '.',

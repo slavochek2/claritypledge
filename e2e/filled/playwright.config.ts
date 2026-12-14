@@ -12,6 +12,7 @@ import * as path from 'path';
 import { isLocalSupabaseUrl } from '../helpers/e2e-namespace';
 import { isTestProjectUrl } from '../../scripts/sweep-e2e-test-users';
 import { BASE_URL, FILLED_DIST, FILLED_PORT, FILLED_ROOT, REPO_ROOT } from './paths';
+import { refuseKeychainLaunch } from '../../scripts/check-browser-keychain.mjs';
 
 dotenv.config({ path: path.resolve(REPO_ROOT, '.env.test.local') });
 
@@ -19,6 +20,9 @@ dotenv.config({ path: path.resolve(REPO_ROOT, '.env.test.local') });
 if (!isTestProjectUrl(process.env.VITE_SUPABASE_URL) && !isLocalSupabaseUrl(process.env.VITE_SUPABASE_URL)) {
   throw new Error('filled harness: VITE_SUPABASE_URL is not the test project or a local one');
 }
+
+// A browser started by hand without --use-mock-keychain opens a macOS password dialog.
+refuseKeychainLaunch();
 
 export default defineConfig({
   testDir: '.',

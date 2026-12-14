@@ -17,6 +17,7 @@ import { loadTestIndex, loadTestRefusal, loadTestPort } from './scripts/lib/e2e-
 import { isTestProjectUrl } from './scripts/sweep-e2e-test-users';
 import { testTargetConfigError } from './scripts/lib/test-target.mjs';
 import { refuseHostedTestRun } from './scripts/lib/hosted-test-guard.mjs';
+import { refuseKeychainLaunch } from './scripts/check-browser-keychain.mjs';
 
 // Load test environment variables from .env.test.local
 const __filename = fileURLToPath(import.meta.url);
@@ -57,6 +58,9 @@ if (LOAD_TEST) {
   if (refusal) throw new Error(`[P1607] ${refusal}`);
 }
 const PORT = LOAD_TEST ? loadTestPort(getWorktreePort(), LOAD_TEST) : getWorktreePort();
+
+// A test that starts Chromium by hand without --use-mock-keychain opens a macOS password dialog. Refuse before any browser starts.
+refuseKeychainLaunch();
 
 // P1541: TEST is the smallest Supabase size and every session on this machine shares it. Hosted TEST: one run at
 // a time across this repository's worktrees: a second run waits (bounded, exit 75 when the wait runs out) and says who holds the lock.

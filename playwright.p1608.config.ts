@@ -11,6 +11,7 @@ import { guardTestDbRun } from './scripts/lib/e2e-test-db-lock.mjs';
 import { isTestProjectUrl } from './scripts/sweep-e2e-test-users';
 import { testTargetConfigError } from './scripts/lib/test-target.mjs';
 import { p1608Refusal } from './scripts/lib/p1608-guard.mjs';
+import { refuseKeychainLaunch } from './scripts/check-browser-keychain.mjs';
 
 /**
  * P1608: the transcription end-to-end test's OWN Playwright config. Run it only through
@@ -50,6 +51,9 @@ const storageState = buildE2EStorageState(
   path.resolve(__dirname, '.private', 'test-auth', 'local.json'),
   path.resolve(__dirname, '.private', 'test-auth'),
 );
+
+// A browser started by hand without --use-mock-keychain opens a macOS password dialog.
+refuseKeychainLaunch();
 
 export default defineConfig({
   testDir: './e2e/live',

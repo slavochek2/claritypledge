@@ -2543,6 +2543,23 @@ else
 fi
 echo ""
 
+# 18c2. A browser started by hand without --use-mock-keychain opens a macOS password dialog on the
+# founder's screen. The Playwright configs run the same check before a test run; this covers the rest.
+# The hook is main's copy of this file but the checker comes from the committing checkout, so a branch
+# older than the checker has none: skip it there, never fail the commit (2026-12-14: it blocked P1846).
+echo ">>> Checking for browser launches that open a keychain dialog..."
+KEYCHAIN_CHECK="$(git rev-parse --show-toplevel)/scripts/check-browser-keychain.mjs"
+if [ ! -f "$KEYCHAIN_CHECK" ]; then
+    echo -e "${YELLOW}  Skipped: this branch predates scripts/check-browser-keychain.mjs${NC}"
+elif node "$KEYCHAIN_CHECK" --staged \
+    && { ! grep -q 'check-browser-keychain\.mjs$' <<< "$STAGED_FILES" || node "$(dirname "$KEYCHAIN_CHECK")/test-check-browser-keychain.mjs"; }; then
+    echo -e "${GREEN}✓ No browser launch without --use-mock-keychain${NC}"
+else
+    echo -e "${RED}✗ Browser keychain check failed (message above)${NC}"
+    ERRORS=$((ERRORS + 1))
+fi
+echo ""
+
 # 18d. Account figures / token shapes in new spec+doc lines (P1526) — WARN only.
 #
 # Incident 2026-10-20: a spec was committed with an account's usage totals and a token's prefix and

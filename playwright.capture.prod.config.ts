@@ -11,6 +11,7 @@
 import { defineConfig, devices } from '@playwright/test';
 import * as fs from 'fs';
 import * as path from 'path';
+import { refuseKeychainLaunch } from './scripts/check-browser-keychain.mjs';
 
 const SIZE = { width: 1920, height: 1080 };
 const PROD_AUTH = path.resolve('.private/test-auth/prod.json');
@@ -21,6 +22,9 @@ if (!fs.existsSync(PROD_AUTH)) {
       '  Run:  ! node scripts/video/save-prod-auth.mjs  (log in as yourself), then re-run capture.\n'
   );
 }
+
+// A browser started by hand without --use-mock-keychain opens a macOS password dialog.
+refuseKeychainLaunch();
 
 export default defineConfig({
   testDir: './scripts/video/captures/prod',
