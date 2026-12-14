@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 412
 severity: high
@@ -10,7 +10,6 @@ exec_model: opus
 exec_effort: high
 tags: [calls, clarify, mirror, silent-failure]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-bug, reproduce, fix, ship]
 root_cause: a repeated press was counted only on wide windows, the call's own chat did not count after New meeting's opening move, and a busy answer or a moved page ended without the Mirror
 reproduce_artifact:
@@ -19,6 +18,7 @@ reproduce_artifact:
   surfaces_in_scope: [recording Clarify, chat Clarify and New point, message Clarify]
   surfaces_deferred: []
   reproduced_at: '2026-12-14'
+completed_at: 2026-12-14
 ---
 
 # P1846: In a call, Clarify often shows nothing although the draft is made
