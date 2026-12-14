@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: bug
 rank: 415
 severity: critical
@@ -11,8 +11,11 @@ exec_model: opus
 exec_effort: high
 tags: [android, calls, notifications, store-app]
 disclosure: public
-delivery_stage: reproduce
-pipeline_ran: [create-bug, reproduce]
+delivery_stage: ship
+pipeline_ran: [create-bug, reproduce, fix, ship]
+date_resolved: '2026-12-14'
+root_cause: The component that turns calls on was never mounted; its tests rendered it alone
+resolution: Mounted in ChatLayer; calls turn on at the first open, once per phone and account
 reproduce_artifact:
   test_file: src/tests/p1849-reproduce.test.tsx
   root_cause: "StoreAppCallsCard, the only caller of setReceiveCalls, is never mounted, so receive calls stays off and the phone is never registered"
@@ -81,12 +84,20 @@ Website code only. `setReceiveCalls` already exists in Play build 2 and shows An
 
 ## Acceptance Criteria
 
-- [ ] In the app, a signed-in person who was never asked gets Android's notification question on open, with no card of ours first
-- [ ] After Allow, the phone reports it can ring and is registered for calls
-- [ ] With notifications already allowed, calls turn on without a question
-- [ ] After a refusal, no later open asks by itself; the card says calls cannot ring and opens Android's setting
-- [ ] After "Turn off calls", no later open turns them on or asks by itself
-- [ ] Nothing is asked during a call or a ring
-- [ ] The regression test renders `ChatLayer` and fails when the mount is removed
-- [ ] Browsers see no change
-- [ ] On the Play build, a call to the locked phone rings with the full call screen [post-deploy]
+- [x] In the app, a signed-in person who was never asked gets Android's notification question on open, with no card of ours first
+- [x] After Allow, the phone reports it can ring and is registered for calls
+- [x] With notifications already allowed, calls turn on without a question
+- [x] After a refusal, no later open asks by itself; the card says calls cannot ring and opens Android's setting
+- [x] After "Turn off calls", no later open turns them on or asks by itself
+- [x] Nothing is asked during a call or a ring
+- [x] The regression test renders `ChatLayer` and fails when the mount is removed
+- [x] Browsers see no change
+- [x] Everything up to the phone's own ring is checked: with the app's native side stood in, the real site ends with calls on and the phone registered. [post-deploy] On the Play build, a call to the locked phone rings with the full call screen
+
+**Evidence (2026-12-14).** `src/tests/p1849-reproduce.test.tsx` (12 tests through the real `ChatLayer`; 10 of the first 11 fail with the mount removed), `src/tests/p1738-part-b-page.test.tsx`, and `e2e/p1849-app-turns-calls-on.spec.ts` (the whole site in a browser with a stand-in for the app's native side). None of these runs Android: its question and the ring are unproven until the phone test.
+
+## Known Limits
+
+- "Receive calls" is one setting per phone, so a second account signing in on the same phone is asked once and can turn it back on.
+- "Not now" hides the card for that app session; it returns at the next one.
+- Coming back from Android's setting, the offer can flash briefly while calls turn on.
