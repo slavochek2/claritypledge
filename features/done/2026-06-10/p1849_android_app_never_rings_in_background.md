@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 415
 severity: critical
@@ -11,7 +11,6 @@ exec_model: opus
 exec_effort: high
 tags: [android, calls, notifications, store-app]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-bug, reproduce, fix, ship]
 date_resolved: '2026-12-14'
 root_cause: The component that turns calls on was never mounted; its tests rendered it alone
@@ -23,13 +22,14 @@ reproduce_artifact:
   surfaces_in_scope: [chat-layer]
   surfaces_deferred: []
   reproduced_at: 2026-12-14
+completed_at: 2026-12-14
 ---
 
 # P1849: The Android app never rings when it is closed or the phone is locked
 
 ## Summary
 
-Nothing in the app ever turns on "receive calls", so the phone is never registered for calls and no call rings unless the app is open on screen. Ringing in the background is what [P1738](done/2026-06-10/p1738_android_app_with_ringing_calls.md) built the app for, and what its two Google Play declarations describe. It blocks the Play submission.
+Nothing in the app ever turns on "receive calls", so the phone is never registered for calls and no call rings unless the app is open on screen. Ringing in the background is what [P1738](p1738_android_app_with_ringing_calls.md) built the app for, and what its two Google Play declarations describe. It blocks the Play submission.
 
 ## Root Cause
 
@@ -80,7 +80,7 @@ Website code only. `setReceiveCalls` already exists in Play build 2 and shows An
 3. After a refusal, the card says calls cannot ring and opens Android's notification setting, because Android stops showing its question after refusals and a button that asks again would do nothing. Coming back with notifications on turns calls on.
 4. "Turn off calls" counts as an answer: no question by itself later, and the card closes for that app session.
 
-[P1770](done/2026-06-10/p1770_call_notification_card_after_first_call.md) asks browsers on a card after a first call. That decision is for browsers and stays; inside the app its card does not show, because the app's web view has no browser notifications.
+[P1770](p1770_call_notification_card_after_first_call.md) asks browsers on a card after a first call. That decision is for browsers and stays; inside the app its card does not show, because the app's web view has no browser notifications.
 
 ## Acceptance Criteria
 
