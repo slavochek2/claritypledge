@@ -46,6 +46,8 @@ The speed half of the founder's 2026-10-28 ask. The consistency half is **P1586*
 
   A reviewer's sourcemap attribution puts the removable part near 250 KB minified. It is unverified here, so this spec sets no size target until B0 measures it.
 - **Two cheap levers are open.** The Supabase preconnect in `index.html:47` has no `crossorigin`, so the anonymous CORS fetches supabase-js makes may not reuse it (UNVERIFIED; B0 checks connection reuse). `calendar.google.com` is preconnected on every page (`index.html:215`) though only two pages embed it.
+- **Update 2026-12-14: the entry file is now 2,105 KB raw, 651 KB gzipped** (prod, `index-CFPuitqW.js`), against 1,059 KB and 314 KB above (that was a local build, so part of the gap may be build flags; what grew is not yet known). Measured on prod with nothing cached: the loading screen lasted 4.0 s at 1.6 Mbps and 15.1 s at 400 kbps. If that download stalls, the loading screen has no limit and no message (36 s observed).
+- **An installed PWA pays this after a deploy.** The worker always takes the page from the network when online (P838), and that page names the new build's files. Prod had 8 to 10 deploys a day on 2026-12-08 to 12-11. P1416 now offers "New version available, tap to refresh", so opening the installed version at once is possible. [FOUNDER DECISION: open the installed version at once and offer the new one, or keep always waiting for the newest]
 - Signed-in pages were not measured (no session in the headless browser). They add session, profile and nav reads in front of everything above (UNVERIFIED until B0).
 
 > **Founder framing, verbatim (2026-10-28):** "speed of loading of all pages because things are pretty slow"
