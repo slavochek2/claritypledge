@@ -20,6 +20,7 @@ import { isInRoundPair, type ListeningCheck, type ListeningRound } from '@/app/d
 import { SharedUnderstandingInfo } from './SharedUnderstandingInfo';
 import { RoundBadgeOutcome } from './RoundBadgeOutcome';
 import { useRoundBadge } from './use-round-badge';
+import { TOPIC_OPEN_FULL } from './round-topics';
 import { LISTENING_GAME_UI, questionClass, roundTopicKind, type RoundTopicKind } from './call-listening-copy';
 
 /** Ten dots: black to where the person started, blue what they gained since, hollow what they lost (founder, P1767). */
@@ -354,9 +355,10 @@ export function PostRevealLiveSliders({ round, check1, checks = [], viewerId, na
   }, [celebrating, onCelebrating]);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 max-sm:[@media(max-height:700px)]:gap-1.5">
-      {/* Information scrolls if the screen is short; your slider (or the 10/10 view) below never leaves the screen. */}
-      <div className={celebrating ? 'flex shrink-0 flex-col gap-3' : 'flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto [@media(max-height:700px)]:gap-1.5'} data-testid="listening-round-info">
+    <div className={cn('flex min-h-0 flex-1 flex-col gap-3 max-sm:[@media(max-height:700px)]:gap-1.5', TOPIC_OPEN_FULL)}>
+      {/* Information scrolls if the screen is short; your slider (or the 10/10 view) below never leaves the screen, except
+          while the point is open: then it shows in full and the panel scrolls (P1843). */}
+      <div className={celebrating ? 'flex shrink-0 flex-col gap-3' : cn('flex min-h-10 flex-1 flex-col gap-3 overflow-y-auto [@media(max-height:700px)]:gap-1.5', TOPIC_OPEN_FULL)} data-testid="listening-round-info">
         {/* The success view carries its own journey; one journey on screen at a time. */}
         {!celebrating && (
           <RoundJourneyCard viewer={viewer} speakerName={speakerName} listenerName={listenerName} check1={check1} liveBelief={belief} liveConfidence={confidence} />

@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import {
   acceptListeningRound,
   cancelListeningRound,
@@ -36,6 +37,7 @@ import { ActivePreRevealSection, PendingSection, PostRevealLiveSliders } from '.
 import { ListeningPanelHeader } from './ListeningPanelHeader';
 import { ListeningRoundPanel } from './ListeningRoundPanel';
 import { RoundTopic } from './RoundTopic';
+import { TOPIC_OPEN_FULL } from './round-topics';
 import { useRoundNames } from './use-round-names';
 
 interface Props {
@@ -268,9 +270,10 @@ function RoundBodyContent({
   const showPostReveal = (round.status === 'active' || round.status === 'ended') && revealed && check1;
   const topic = <RoundTopic round={round} viewerId={viewerId} topicPreview={topicPreview} />;
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 [@media(max-height:700px)]:gap-1.5 overflow-y-auto px-3 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] [@media(max-height:700px)]:pt-1.5 [@media(max-height:700px)]:pb-[max(0.375rem,env(safe-area-inset-bottom))]">
-      {/* P1778: a story card is tall; it scrolls in its own area so the actions below stay on screen (P1767). */}
-      {!showPostReveal && <div className="flex min-h-0 flex-col overflow-y-auto" data-testid="listening-round-topic-area">{topic}</div>}
+    <div data-testid="listening-round-panel-scroll" className="flex min-h-0 flex-1 flex-col gap-3 [@media(max-height:700px)]:gap-1.5 overflow-y-auto px-3 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] [@media(max-height:700px)]:pt-1.5 [@media(max-height:700px)]:pb-[max(0.375rem,env(safe-area-inset-bottom))]">
+      {/* P1778: a story card is tall; it scrolls in its own area so the actions below stay on screen (P1767).
+          P1843: never less than the closed line; opened from its line it shows in full and the panel scrolls instead. */}
+      {!showPostReveal && <div className={cn('flex min-h-0 flex-col [&:not(:empty)]:min-h-10 overflow-y-auto', TOPIC_OPEN_FULL)} data-testid="listening-round-topic-area">{topic}</div>}
       {/* UAT 3: the panel's actions (your number, Submit, Waiting / Cancel) sit at the bottom, never at the top. */}
       {(round.status === 'pending' || (round.status === 'active' && !revealed)) && (
         <div className="mt-auto flex shrink-0 flex-col gap-3" data-testid="listening-round-actions">

@@ -299,7 +299,9 @@ function CompactPinnedTile({
     >
       {listening.isRinging && <TileRingBadge />}
       <div className="relative min-w-0 flex-1 overflow-hidden rounded-lg bg-muted/30">
-        <div className="flex h-full w-full items-center justify-center">
+        {/* P1843: out of the flow, so the role card sets the tile's height, never the picture: an upright phone camera made
+            the tiles so tall that the round under them left the screen. */}
+        <div className="absolute inset-0 flex items-center justify-center">
           {tile.video ? (
             // eslint-disable-next-line jsx-a11y/media-has-caption -- live call video: there is no caption source
             <video ref={videoRef} data-testid="call-video" autoPlay playsInline muted={tile.isLocal} className="h-full w-full object-cover" />

@@ -63,9 +63,9 @@ for (const [w, h] of [[370, 674], [375, 667], [320, 640], [390, 844]] as const) 
       await line.click({ timeout: 5_000 });
       await expect(line).toHaveAttribute('aria-expanded', 'true');
       await expect(page.getByTestId('listening-round-point-card')).toBeVisible();
-      await expect.poll(async () => { const s = await shownInPanel(page, 'listening-round-topic'); return s.whole > 80 ? s.whole - s.shown : -999; }).toBeGreaterThanOrEqual(0);
-      const s = await shownInPanel(page, 'listening-round-topic');
-      expect(s.whole - s.shown, `shown ${s.shown} of ${s.whole}`).toBeLessThanOrEqual(1);
+      const card = () => shownInPanel(page, 'listening-round-topic');
+      await expect.poll(async () => (await card()).whole).toBeGreaterThan(80);
+      await expect.poll(async () => { const s = await card(); return s.whole - s.shown; }).toBeLessThanOrEqual(1);
       // What is below the point is a scroll away, not lost.
       if (phase === 'listener-answer') {
         const submit = page.getByRole('button', { name: 'Submit' });
@@ -79,6 +79,8 @@ for (const [w, h] of [[370, 674], [375, 667], [320, 640], [390, 844]] as const) 
       await line.scrollIntoViewIfNeeded();
       await line.click();
       await expect(line).toHaveAttribute('aria-expanded', 'false');
+      if (w > 320 && phase === 'listener-answer') await expect(page.getByRole('button', { name: 'Submit' })).toBeInViewport({ ratio: 1 });
+      if (phase === 'active-round') await expect(page.getByRole('slider')).toBeInViewport();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(w);
     });
   }
@@ -97,3 +99,15 @@ for (const [w, h] of [[370, 674], [320, 640], [390, 844]] as const) {
     await expect(page.getByRole('slider')).toBeInViewport();
   });
 }
+
+test('opened in a short window, then enlarged: the card scrolls in its own area again and the actions stay on screen', async ({ page }) => {
+  await open(page, 1280, 640, 'listener-answer');
+  const area = page.getByTestId('listening-round-topic-area');
+  const overflow = () => area.evaluate((el) => getComputedStyle(el).overflowY);
+  await page.getByTestId('listening-topic-line').click();
+  await expect.poll(overflow).toBe('visible');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.getByTestId('listening-topic-line')).toBeHidden();
+  await expect.poll(overflow).toBe('auto');
+  await expect(page.getByRole('button', { name: 'Submit' })).toBeInViewport({ ratio: 1 });
+});

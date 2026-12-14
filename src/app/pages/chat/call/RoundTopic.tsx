@@ -57,7 +57,7 @@ export function RoundTopic({ round, viewerId, topicPreview }: { round: Listening
   // A story with an id is read by its card, so a watcher with no preview text yet still gets it; a story known only by a preview needs the words.
   if (kind === 'story' && !text && !round.storyId) return null;
   return (
-    <div className="shrink-0" data-testid="listening-round-topic">
+    <div className="shrink-0" data-testid="listening-round-topic" data-topic-open={open ? '' : undefined}>
       <button
         type="button"
         data-testid="listening-topic-line"
