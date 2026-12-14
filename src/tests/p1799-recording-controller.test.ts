@@ -490,4 +490,15 @@ describe('RecordingController (P1799)', () => {
     expect(kinds.indexOf('countdown')).toBeLessThan(kinds.indexOf('recording'));
     expect(h.snapshots.some((s) => s.live?.recordingId === REC)).toBe(true);
   });
+
+  it('14. once the call has closed it, a stop still on its way tells the screen nothing', async () => {
+    const h = setup();
+    await h.startRecording();
+    const stopping = h.ctrl.pressStop();
+    const closing = h.ctrl.dispose();
+    const told = h.snapshots.length;
+    await Promise.all([stopping, closing]);
+    await flush();
+    expect(h.snapshots).toHaveLength(told);
+  });
 });

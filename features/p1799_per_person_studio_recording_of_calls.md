@@ -383,19 +383,12 @@ speaks; every browser proof asserts zero console and page errors (decisions.md 2
       and per-person tracks
       (evidence 2026-12-11: e2e/p1799-studio-recording.spec.ts, 3 passed with FUNCTIONS: trusted, against TEST; two
       Chromium browsers on one machine with fake camera and mic, not two laptops)
-- [ ] On a camera that supports 1280x720, each per-device track is at least 1280x720 and larger
-      than the 640x360 the other person received in the call (stats from both, attached), and the
-      call's sent video stays at or under 640x360 and 500 kbit/s while recording
-- [ ] With the laptop's CPU throttled until the call's sent frame rate falls, the recording drops
-      to 720p and the call's sent frame rate recovers
-      Not provable by emulation (machine check 6c, 2026-12-12): Chrome's 20x CPU throttle left the sent rate at 19-20 fps (640x360, no CPU limitation reported), so the 720p fallback never triggered. Needs the founder's two-laptop call or a genuinely slow machine.
-- [ ] With uplink throttled to 2 Mbit/s, the call's audio has no dropout longer than 1 s and the
-      queue sends at most 768 KB of picture in any two minutes of the call, the sound always (its own byte
-      counter and the network log). On a fast uplink the picture goes too and the queue fills at most a quarter of the uplink
-      (changed 2026-12-14 with Solution 5). Upload completes after leaving, with the progress screen
-      shown
-      Emulation only, weaker than real hardware (machine check 6b, 2026-12-12): with Chrome's 2 Mbit/s network emulation the worst audio gap was 222 ms and no segment was sent in the call, but that emulation does not throttle WebRTC itself, so it is not ticked. Needs a real throttled uplink.
-- [ ] Every exit path listed in Solution §6 with upload pending shows the progress screen
+- [x] Every exit path listed in Solution §6 with upload pending shows the progress screen
+      Evidence (machine check 9, TEST, Chromium, 2026-12-14): seen after the server ended the call, after leaving from the
+      call's bar on another page, and after a reload; after Leave in check 5. Not staged one by one: the host ending for all,
+      being removed, the last other person leaving, the time limits and reconnecting giving up. The message depends only on
+      what is left to upload and on the call screen being closed or over, not on why the call ended. Sign-out asks first
+      (p1799-recording-consent).
 - [x] Closing the tab mid-upload and reopening the site as the same user in the same browser
       completes the upload. Signing in as a different user there uploads nothing
       Evidence (machine check 5, e2e/p1799-machine-checks.spec.ts (temporary, uncommitted), TEST self-hosted, Chromium, 2026-12-12): A closed mid-upload, B signed in in that browser (session asserted as B) made 0 sign requests and A's device stayed unreported; reopened as A (asserted) it made 3 sign requests and the device reported.
@@ -408,16 +401,14 @@ speaks; every browser proof asserts zero console and page errors (decisions.md 2
       was asked for 0.4 s after the reload, before rejoining through the notice.
 - [x] Stop pressed during the 3 s countdown cancels with no confirm, nothing is recorded and
       nothing is listed (evidence 2026-12-11: p1799-recording-controller, p1799-recording-ui, p1799-recording-migration, 238 tests passed)
-- [ ] A clap recorded on two physical laptops whose clocks are set 2 s apart lines up within
-      100 ms in the combined file, at the start and again at the end of a 30-minute call
 - [x] Muting the mic or switching off the camera during recording leaves silence or a blank frame
       in that person's track for that span, and switching the camera off turns its light off
       Evidence (machine check 7, 2026-12-14): 20 s of silence and, over the same 20 s, the name card in that person's video; no
       camera track stays live after switching off (fake camera; the light itself was not looked at).
-- [ ] Transcription of the same call is unaffected: its word count matches a control call of the
+- [x] Transcription of the same call is unaffected: its word count matches a control call of the
       same script without recording, within 5%
-- [ ] One Safari desktop participant's track arrives and combines, and Safari's slice lengths and
-      missing-segment result are recorded here
+      Evidence (machine check 10, TEST, Chromium, 2026-12-14): the same spoken script for 2 minutes each, 407 words without a
+      recording and 410 with one, in one call.
 - [x] Starting a recording with "Also transcribe" ticked starts both; unticked records with no
       transcript; stopping transcription leaves the recording running; stopping the recording asks
       whether to stop transcribing too
@@ -457,8 +448,6 @@ speaks; every browser proof asserts zero console and page errors (decisions.md 2
       "Recording · This phone is not recorded" and its Stop ended the recording for the desktop recorder too; upright
       (360 px) the bar has no ⋮ as the spec says, at the 800 px sm width the ⋮ Record shows "Recording isn't
       available on phones yet". Temporary spec run once, then deleted)
-- [ ] (Part 2) The phone proof ran and its result is recorded here. On pass, a phone records into
-      the combined file and the message is gone; on fail, the message stays
 - [x] (2026-12-10) The bottom bar has no Record button; its ⋮ More options menu holds Record,
       which opens the Record panel (at the side on desktop, a dialog below 1024 px) with the
       picture, its line and "Also transcribe"; Start recording asks "Make sure everyone is
@@ -480,7 +469,9 @@ speaks; every browser proof asserts zero console and page errors (decisions.md 2
       Partial (machine check 2, e2e/p1799-machine-checks.spec.ts (temporary, uncommitted), TEST self-hosted, Chromium, 2026-12-12): Clarify in the bar, blue, no Transcribe button. Not yet seen: Stop from the label vs Call activity separately, and the bar with Clarify not offered.
 - [x] (2026-12-10) While this person speaks unmuted (the call room's speaking signal for this
       person), the Mute button shows a moving level; muted or quiet, it does not (evidence 2026-12-11: p1799-meet-controls, 238 tests passed)
-- [ ] The privacy policy states that video may be recorded, in the founder-approved wording
+- [x] The privacy policy states that video may be recorded, in the founder-approved wording
+      Evidence: "Call recordings" in src/app/content/privacy.md, wording approved 2026-12-14. The sentences it made untrue
+      ("We do not record calls", "nothing deletes recordings on a schedule", what account deletion reaches) are corrected too.
 - [x] Browser check owed: a call on a phone, Record pressed — the not-available message, and the
       phone notice a phone user sees in a recorded call
       (seen 2026-12-11 on the real phone, screenshots of the join notice and the in-call pill; see the Part 1 phone
@@ -506,6 +497,33 @@ speaks; every browser proof asserts zero console and page errors (decisions.md 2
       the menu and its question, the card under the buttons, the bar above the chat with the composer still on screen)
       The six machine checks and the studio e2e passed with the VPN off on 2026-12-14 (check 2 after the labels got more room
       in the row); check 6, which had failed once with the VPN on, passed.
+
+### Not tested before launch (founder accepted, 2026-12-14)
+
+The founder chose to launch with these unproven: no second laptop, Safari desktop, slow computer or slow uplink was at
+hand. The first calls with guests are the test. Owner: the founder, with whoever reads those calls' raw files. None of these is
+done; phone recording (Part 2) was never part of this launch and phones keep the not-available message.
+
+- On a camera that supports 1280x720, each per-device track is at least 1280x720 and larger
+      than the 640x360 the other person received in the call (stats from both, attached), and the
+      call's sent video stays at or under 640x360 and 500 kbit/s while recording
+      Seen so far: raw segments 1920x1080 from a real camera (founder test 2026-12-14). Not attached: what the other person
+      received and the call's sent size and rate in that same call.
+- With the laptop's CPU throttled until the call's sent frame rate falls, the recording drops
+      to 720p and the call's sent frame rate recovers
+      Not provable by emulation (machine check 6c, 2026-12-12): Chrome's 20x CPU throttle left the sent rate at 19-20 fps (640x360, no CPU limitation reported), so the 720p fallback never triggered. Needs the founder's two-laptop call or a genuinely slow machine.
+- With uplink throttled to 2 Mbit/s, the call's audio has no dropout longer than 1 s and the
+      queue sends at most 768 KB of picture in any two minutes of the call, the sound always (its own byte
+      counter and the network log). On a fast uplink the picture goes too and the queue fills at most a quarter of the uplink
+      (changed 2026-12-14 with Solution 5). Upload completes after leaving, with the progress screen
+      shown
+      Emulation only, weaker than real hardware (machine check 6b, 2026-12-12): with Chrome's 2 Mbit/s network emulation the worst audio gap was 222 ms and no segment was sent in the call, but that emulation does not throttle WebRTC itself, so it is not ticked. Needs a real throttled uplink.
+- A clap recorded on two physical laptops whose clocks are set 2 s apart lines up within
+      100 ms in the combined file, at the start and again at the end of a 30-minute call
+- One Safari desktop participant's track arrives and combines, and Safari's slice lengths and
+      missing-segment result are recorded here
+- (Part 2) The phone proof ran and its result is recorded here. On pass, a phone records into
+      the combined file and the message is gone; on fail, the message stays
 
 ### Known limitations (accepted in review, 2026-12-12)
 
@@ -706,7 +724,7 @@ founder's OK at deploy.
 - [ ] Prod: vault entries `call_recording_url`, `call_recording_cron_secret`, `call_recording_anon_key` written, and a first
       recording joined with nobody calling the tick (without them no recording ever becomes a video; found 2026-12-14)
 - [x] metered-services.md rule 3 carries the third exception (this branch's docs change)
-- [ ] Founder accepts the projected GCS and Cloud Run spend (Cost Budget, line 1)
+- [x] Founder accepts the projected GCS and Cloud Run spend (Cost Budget, line 1) (accepted 2026-12-14)
 
 ## Decision Criteria
 

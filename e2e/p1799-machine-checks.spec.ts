@@ -11,7 +11,10 @@
  *   6. CPU throttling and a 2 Mbit/s uplink (Chrome emulation: weaker evidence than real hardware);
  *   7. a reload mid-recording keeps the device and sends what it had stored; mute and camera off leave silence and the
  *      name card in that person's video and release the camera; an expired recording is gone from the bucket and the chat;
- *   8. uploads go on during and after the call in a window that is really hidden (minimised, not emulated).
+ *   8. uploads go on during and after the call in a window that is really hidden (minimised, not emulated);
+ *   9. the upload message shows when the server ends the call, when the call is left from its bar on another page, and after
+ *      a reload;
+ *  10. the transcript of the same speech holds as many words with a recording running as without one (real transcription).
  * Evidence (screenshots, JSON) goes to test-results/p1799-machine/.
  *
  * Run: E2E_FN_ENV_FILE=... E2E_REQUIRE_FUNCTIONS=1 npx playwright test --project=chromium e2e/p1799-machine-checks.spec.ts
@@ -19,13 +22,15 @@
 // e2e-exclusive: the call allow list is read by every run's call checks, the call engine is shared, and the tick is a server-wide function.
 import { chromium, test, expect, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { readFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { supabaseAdmin } from './helpers/supabase-admin';
 import { createTestUser, deleteTestUser, setTestSession, type TestUser } from './helpers/test-user';
 import { isTestProjectUrl } from './helpers/e2e-namespace';
 import { createTestOrganization, createTestMembership, type TestOrganization } from './helpers/test-organization';
 import { RUN, adminConversation, signIn, sleep } from './helpers/test-chat';
 import { CdpBrowser } from './helpers/cdp-window';
+import { words, writeSpeechWav } from './helpers/p1688-proof';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? '';
 const ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY ?? '';
@@ -894,6 +899,83 @@ test('8. uploads go on during and after the call in a window that is really hidd
     expect(sent(leftAt), 'pieces sent while hidden, after the call').toBeGreaterThan(0);
   } finally {
     await chrome.close();
+  }
+  await closeAll();
+});
+
+test('9. the upload message shows however the call ends', async () => {
+  test.skip(!want('9'));
+  const a = await openAs(A, `/chats/c/${conv}`);
+  a.on('dialog', (d) => void d.accept().catch(() => undefined));
+  // Nothing can be sent, so there is always something left to upload.
+  await a.route(/\/functions\/v1\/call-recording/, (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{}' }));
+  const message = a.getByTestId(/^recording-upload-(card|bar)$/);
+  const shown: Record<string, string | null> = {};
+  const see = async (name: string) => {
+    await expect(message, name).toBeVisible({ timeout: 60_000 });
+    shown[name] = await message.getAttribute('data-testid');
+    await shot(a, `9-${name}`);
+  };
+
+  // The server ends the call for everyone (its time limit, the host, nobody left: one path in the app, the engine's disconnect).
+  await joinCall(a);
+  await startRecording(a, false);
+  await sleep(15_000);
+  await endCalls();
+  await expect(screen(a).and(a.locator('[data-mode="group"]')), 'the call is over here too').toHaveCount(0, { timeout: 4 * 60_000 });
+  await see('server-ended');
+  await expect(pill(a), 'nothing is said to be recording any more').toHaveCount(0, { timeout: 5_000 });
+
+  // Left from the call's bar while on another page of the app.
+  await a.goto(`/chats/c/${conv}`);
+  await see('after-a-reload');
+  await joinCall(a);
+  await startRecording(a, false);
+  await sleep(12_000);
+  await a.getByTestId('call-minimise').click();
+  await a.getByRole('link', { name: 'Events' }).first().click();
+  await expect(a).toHaveURL(/\/events/, { timeout: 20_000 });
+  await a.getByTestId('call-bar-end').click();
+  await see('left-on-another-page');
+  note('9.shown', shown);
+  await closeAll();
+});
+
+test('10. a recording does not change how many words the transcript holds', async () => {
+  test.skip(!want('10'));
+  const wav = writeSpeechWav();
+  const chrome = await chromium.launch({ args: ['--use-mock-keychain', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required', `--use-file-for-fake-audio-capture=${wav}`] });
+  try {
+    const context = await chrome.newContext({ viewport: { width: 1280, height: 800 }, baseURL: test.info().project.use.baseURL });
+    const a = await context.newPage();
+    await setTestSession(a, A.email);
+    await a.goto(`/chats/c/${conv}`);
+    await joinCall(a);
+    const count = async (record: boolean) => {
+      const since = new Date().toISOString();
+      if (record) await startRecording(a, true);
+      else await a.getByTestId('call-transcribe').click();
+      await expect(tpill(a)).toBeVisible({ timeout: 30_000 });
+      await sleep(120_000);
+      if (record) await stopRecording(a, { alsoStopTranscribing: true });
+      else await pressInActivity(a, 'call-transcribe-stop');
+      await expect(tpill(a)).toHaveCount(0, { timeout: 120_000 });
+      const { data: rooms, error } = await supabaseAdmin.from('transcribe_rooms').select('id').eq('conversation_id', conv).gte('created_at', since);
+      expect(error).toBeNull();
+      expect(rooms, 'one transcript').toHaveLength(1);
+      await sleep(15_000);
+      const { data: rows } = await supabaseAdmin.from('transcribe_messages').select('text').eq('room_id', rooms![0].id);
+      return words((rows ?? []).map((x) => String(x.text ?? '')).join(' ')).length;
+    };
+    const without = await count(false);
+    const withRecording = await count(true);
+    note('10.words', { without, withRecording });
+    expect(without, 'the speech was transcribed').toBeGreaterThan(150);
+    expect(withRecording, 'within 5% of the transcript without a recording').toBeGreaterThanOrEqual(without * 0.95);
+  } finally {
+    await chrome.close();
+    rmSync(dirname(wav), { recursive: true, force: true });
+    await supabaseAdmin.from('transcribe_rooms').delete().eq('conversation_id', conv);
   }
   await closeAll();
 });

@@ -504,7 +504,7 @@ export function SettingsPage() {
               <p>
                 <span className="font-medium text-foreground">Erased:</span> your profile, your
                 stories and positions, endorsements you received, event registrations, letters
-                you sent, and your login. Your name is removed from sessions and agreements you
+                you sent, your call recordings, and your login. Your name is removed from sessions and agreements you
                 shared with others.
               </p>
               <p>

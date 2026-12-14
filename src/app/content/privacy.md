@@ -354,8 +354,20 @@ the call. Your account identifier and that sign-in identifier are attached to yo
 the apps of the other people in the call receive them too; they are not shown to anyone. The
 chat's own identifier and its messages are never sent to LiveKit. LiveKit also
 receives your IP address and connection details. LiveKit passes the audio and video on live and
-keeps them only as long as it takes to deliver them. We do not record calls: the passes we issue
-cannot start a recording, and we never start one.
+keeps them only as long as it takes to deliver them.
+
+**Call recordings.** Anyone in a call can start a recording, except from a phone. Everyone in the
+call is told, sees "Recording" while it runs, and can stop it for everyone. Each person's camera and
+microphone are recorded on their own computer, uploaded to private Google Cloud storage in the
+United States and joined into one video. Phones are not recorded, but a computer's microphone can
+pick up other voices. LiveKit does not record the call.
+
+Everyone who was in the call while it was recorded can download the joined video and each person's
+separate video. We delete recordings after 90 days. The person who started one can delete it for
+everyone sooner. We cannot delete copies people have already downloaded.
+
+If you delete your account, your own recorded files are removed and the joined video is made again
+without you. Your voice may remain where someone else's microphone picked it up.
 
 **What we store.** For each call: which chat it was in, who started it, whether it was a video
 call, when it rang, was answered and ended, why it ended, and how many people were in it. For each
@@ -571,7 +583,7 @@ by the person's name, never the bare name on its own.
 | LiveKit (LiveKit Cloud) | Audio and video calls in chats | Live audio and video; account identifier, display name and a sign-in identifier; a random call identifier; IP address and connection data | Audio and video: LiveKit's nearest servers, not stored. Connection records: European Union (Frankfurt), kept up to 60 days; service logs and a copy with shortened IP addresses: United States (see International Transfers) |
 | Brevo | Delivers sign-in emails | Email address, sign-in link | European Union |
 | Google (Sign-In) | Optional sign-in | Google account email, name, picture | Google's global infrastructure |
-| Google Cloud (Storage, Cloud Run, Cloud Functions) | Audio, images, transcription service we run | Recordings, transcripts, voice profiles, images | United States |
+| Google Cloud (Storage, Cloud Run, Cloud Functions) | Audio, call videos, images, transcription and video-joining services we run | Recordings, including call videos, transcripts, voice profiles, images | United States |
 | Google Gemini API | AI story guide (`/create`) replies; generated banners; live and saved transcription in transcribe rooms; mirror agent answers and portraits; canvas drafts | AI story-guide text; event/story titles and descriptions; recorded voice segments; chat messages and copies, with authors' names, sent to a mirror agent; files, web page text and messages given to draft a canvas | Google's global infrastructure |
 | Mailgun | Letters, agreement, event, newsletter, sign-in and message alert emails | Email address, sender name, links; for message alerts, who wrote and the first ~140 characters of each message | European Union |
 | Ghost (self-hosted) | Blog and newsletter | Subscriber name and email | United States (Google Cloud) |
@@ -646,7 +658,8 @@ Under the GDPR you can:
 - **Rectification** (Art. 16) — edit your profile at any time; ask us to correct anything else.
 - **Erasure** (Art. 17) — delete your account yourself from the Settings page. Deletion runs
   immediately and removes your profile and sign-in identity, your stories and the positions
-  and history behind them, the letters you sent and your explain-back recordings, the
+  and history behind them, the letters you sent and your explain-back recordings, your call
+  recordings (see Calls in Clarity Chat), the
   transcripts of every session you took part in, any session nobody else joined, your voice
   profile, your partner agreements, your event registrations, your terms-acceptance and
   session-consent records, your mirror agent chat, the words and attachments of your Clarity Chat messages (including copies others
@@ -656,8 +669,8 @@ Under the GDPR you can:
   session you shared with someone else — that session remains theirs, without your name and
   without its transcript. We keep one audit row holding the deleted account's identifier and
   nothing else, so that we can show an erasure was carried out. Two things this deletion does
-  not reach and that we delete on request instead: the audio files themselves, which live in
-  file storage rather than in the database, and the profiles our analytics and error-tracking
+  not reach and that we delete on request instead: other audio files, such as those of live sessions
+  and transcripts, which live in file storage rather than in the database, and the profiles our analytics and error-tracking
   providers hold about you. Call records stop naming you as the person who started a call, call
   connection records that hold your account identifier are deleted on their own schedule, by the
   regular clean-up once 35 days have passed since the call ended (see Calls in Clarity Chat), and
@@ -690,8 +703,8 @@ happens at once and cannot be undone.
 Can't sign in? Email privacy AT claritypledge DOT com from your account's address. We answer within
 30 days.
 
-- **Deleted:** your profile and sign-in, stories, letters you sent, explain-back recordings, transcripts,
-  voice profile, consent records, and the words of your messages. Stored audio files, and what our
+- **Deleted:** your profile and sign-in, stories, letters you sent, explain-back recordings, call recordings, transcripts,
+  voice profile, consent records, and the words of your messages. Other stored audio files, and what our
   analytics and error-tracking providers hold about you, are deleted when you ask by email.
 - **Kept without your name:** points and events other people use, sessions and direct messages you
   shared with someone, and one record that the deletion happened.
@@ -700,7 +713,7 @@ The full list is under Your Rights, Erasure.
 
 ## Data Retention
 
-We do not delete what you have written or recorded on a timer. It stays available to you for
+Apart from call recordings, we do not delete what you have written or recorded on a timer. It stays available to you for
 as long as you have an account, because that is what makes it worth writing; you can delete
 any of it whenever you want, and all of it by deleting your account.
 
@@ -710,7 +723,9 @@ any of it whenever you want, and all of it by deleting your account.
   exists, subject to the survival rules above for community data.
 - **Audio recordings, transcripts and voice profiles** — kept for as long as your account
   exists, so that you can go back to your own sessions, and deleted when you ask us. There is
-  no fixed retention period and nothing deletes recordings on a schedule.
+  no fixed retention period and nothing deletes them on a schedule.
+- **Call recordings** — deleted 90 days after the recording stops, or earlier if the person who
+  started it deletes it (see Calls in Clarity Chat).
 - **Explain-back recordings** — kept while the letter exists.
 - **Clarity Chat messages** — kept until the author deletes them or their account, or the group
   or event they belong to is deleted. Leaving a group or cancelling an RSVP ends your access but

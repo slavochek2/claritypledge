@@ -126,7 +126,8 @@ export class RecordingController implements RecordingTap {
   private set(next: Partial<RecordingSnapshot>): void {
     if ('live' in next) this.live = next.live ?? null;
     if (next.mine) this.mine = next.mine;
-    this.d.onChange(this.snapshot());
+    // The call has closed it: a stop still on its way must not bring the label back on screen.
+    if (!this.disposed) this.d.onChange(this.snapshot());
   }
 
   private timer(fn: () => void, ms: number): unknown {
