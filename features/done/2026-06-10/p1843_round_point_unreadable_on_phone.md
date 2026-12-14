@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 414
 severity: high
@@ -11,7 +11,6 @@ exec_model: opus
 exec_effort: medium
 tags: [calls, listening-game, mobile, layout]
 disclosure: public
-delivery_stage: ship
 date_resolved: '2026-12-14'
 root_cause: the topic area was the only part of the round panel allowed to shrink, and an upright camera set the height of the pinned tiles
 pipeline_ran: [create-bug, reproduce, fix, finish, ship]
@@ -22,6 +21,7 @@ reproduce_artifact:
   surfaces_in_scope: [listener answering, speaker waiting, both sliders live, pinned tiles with an upright camera]
   surfaces_deferred: []
   reproduced_at: 2026-12-14
+completed_at: 2026-12-14
 ---
 
 # P1843: On a phone, the point of a listening round cannot be read
