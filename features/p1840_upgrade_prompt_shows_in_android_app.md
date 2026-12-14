@@ -1,10 +1,13 @@
 ---
-status: in-progress
+status: qa
 type: bug
 rank: 412
 severity: high
 workstream: growth
 date_reported: '2026-12-14'
+date_resolved: '2026-12-14'
+root_cause: "New payment links (P1822 limit messages, P1828 Pricing menu item) did not use the store-app check"
+resolution: "The upgrade button, the upgrade sentence and the Pricing menu item are hidden in the app; a test fails on a payment link in a file without the check"
 created_date: '2026-12-14'
 drafted_by: opus
 exec_model: sonnet
@@ -86,8 +89,12 @@ Selling Premium inside the app through Google Play billing is separate work and 
 
 ## Acceptance Criteria
 
-- [ ] In the store app, none of the three limit messages shows an upgrade button or the word "upgrade" (unit tests with `isStoreApp()` true)
-- [ ] In the store app, no menu links to a pricing page (unit tests over each menu form, signed in and signed out)
-- [ ] In a browser, all of them are unchanged (unit tests with it false)
-- [ ] A test fails if a new component links to `/pricing` without the store-app check
-- [ ] Looked at inside the Android app on a phone
+- [x] In the store app, none of the three limit messages shows an upgrade button or the word "upgrade" (unit tests with `isStoreApp()` true)
+- [x] In the store app, no menu links to a pricing page (unit tests over each menu form, signed in and signed out)
+- [x] In a browser, all of them are unchanged (unit tests with it false)
+- [x] A test fails if a new component links to `/pricing` without the store-app check
+- [x] Looked at with the app marker set, in Chrome at phone and desktop widths, 2026-12-14: the limit messages had no link (the same page without the marker had four) and the open menu had no Pricing. Not seen in the installed app, which loads the live site. [post-deploy] Look at the menu inside the Android app on a phone
+
+## Known Limits
+
+- The guard test matches known payment paths and wording in `.ts` and `.tsx` files. It misses a second link added to a file that already has the check, an address built from a variable origin, billing words it does not list, and text in JSON or markdown.
