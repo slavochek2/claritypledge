@@ -93,14 +93,17 @@ after the call if needed. A post-call job combines the people into one file.
 2. **The camera is opened larger while recording; the call's data does not change.** The tab keeps
    **one camera opening** (the source). From now on the call publishes a **copy** of it held at
    640x360 and at most 500 kbit/s, exactly as P1711 D5 estimates, so the call's data and LiveKit
-   usage are unchanged whatever the source does. While this device records, the source's size is
-   raised in place (a constraint change on the same opening, not a re-open) to up to 1920x1080, or
-   1280x720 when the laptop cannot keep up (the call's sent frame rate falls or the browser reports
-   CPU pressure). The recording takes a second copy at the source's size. When recording ends the
-   source returns to 640x360. A camera that cannot reach 1280x720 records at its own maximum.
-   Proved in /dev so far: a copy keeps its own size when the source is raised and stays live after
-   the source stops (Chromium, fake camera, 2026-12-08). Still to prove in /dev on a real 1080p
-   webcam: the raise causes no visible stall in the call's video.
+   usage are unchanged whatever the source does. While this device records, the source is raised to up
+   to 1920x1080, or 1280x720 when the laptop cannot keep up (the call's sent frame rate falls or the
+   browser reports CPU pressure), and the recording takes a second copy at the source's size. When
+   recording ends the source returns to 640x360. A camera that cannot reach 1280x720 records at its
+   own maximum.
+   **How it is resized (corrected 2026-12-14 on a real camera):** Chrome gives 640x480 when a camera
+   is asked for more while any copy of it is live, and a recorder writes the camera's own size, not
+   its copy's. So each resize lets every copy go, changes the source, makes new copies and swaps the
+   call's sent one. Measured: raw file 1920x1080, sent copy 640x360, the call's picture still for
+   about 0.35 s when recording starts and 0.28 s when it ends. Opening large for every call instead
+   cost 21% of a core against 17%, and the same camera opened twice gave 640x480: both rejected.
 3. **Two recorders per device, no drawing stage.**
    - **A sound recorder** runs for the whole recording, from its own copy of the microphone (the
      single owner, P1688) through an audio graph (source, then a gain set to zero while the call is
@@ -135,13 +138,14 @@ after the call if needed. A post-call job combines the people into one file.
 5. **A separate video upload queue that never delays audio.** Video does not join the in-memory
    audio queue. Each segment is one object, sent as a resumable upload in pieces of 256 KiB (the
    storage service's smallest piece) up to 8 MiB. **During the call** the queue uploads only while
-   the call's connection quality is good **and** the call connection's estimate of available
-   outgoing bitrate (`availableOutgoingBitrate` in its statistics) is at least 8 Mbit/s, so one
-   256 KiB piece occupies the uplink for at most a quarter of a second. It then sends one 256 KiB
-   piece and waits so its average stays at a quarter of that estimate; every wait is at least 1 s,
-   so a hidden tab's slowed timers do not change the rate. A missing estimate (it can vanish while
-   the camera is off) counts as too low. The connection-quality signal is not read anywhere in
-   `src` today; this spec wires it up. On a slow uplink, nothing uploads during the call. **After
+   the call's connection quality is good, **the sound segments first** (160 KB every 10 s, whatever
+   the uplink). The picture goes only once an upload has reached 2.5 Mbit/s, so a 256 KiB piece takes
+   under a second; every upload measures again, so an uplink that slows down stops the picture within
+   one piece. After each piece the queue waits three times what the piece took, at least 1 s, so it
+   fills at most a quarter of the uplink and a hidden tab's slowed timers only make it slower.
+   (Corrected 2026-12-14: the rule was an `availableOutgoingBitrate` of 8 Mbit/s or more. Chrome caps
+   that figure at about twice what the call may send, 996 kbit/s here, so nothing ever left during a
+   call.) **After
    the call** there is no call to protect, so it sends at full speed in 8 MiB pieces, each starting
    when the last finishes, with no timers between them. Uploads continue while the tab is hidden:
    founder exception to metered-services rule 3, 2026-12-08 (bounded below).
@@ -211,9 +215,8 @@ after the call if needed. A post-call job combines the people into one file.
       call sweep uses (pg_cron, then a SQL gate, then pg_net to an edge function), and that edge
       function starts the job. The check is local to the database and costs no request when there
       is nothing to do.
-11. **Where the download lives.** On the chat's call line, the line shows "Recording: still
-    arriving (n of m)" (devices) and then a download list (combined file and each device's track,
-    named for its person). Session History is
+11. **Where the download lives.** Under the chat's call line, one Recording row per recording (see
+    "Call line redesign", 2026-12-14); while devices are sending it says "Still arriving (n of m)". Session History is
     P1797's to shape. Today it lists a call only when it was transcribed (through its transcribe
     room); P1797 decides whether recordings join it.
 12. **Retention.** Each recording's expiry is its stop time plus 90 days (set on the recording row,
@@ -346,7 +349,7 @@ message in "Two parts" above), privacy policy wording — drafts shown before us
 |---|---|---|
 | On a phone, a second video encoder (call plus recorder), the audio tap and the recorder share one microphone and a limited hardware encoder | MITIGATE | Part 1 is desktop only. Part 2's proof runs exactly this load before phones get it |
 | Encoding the call and a 1080p recording at once overloads slow laptops and hurts the call | MITIGATE | Fall back to 720p when the call's sent frame rate falls or CPU pressure is reported; measure on a low-end laptop |
-| An upload saturates a slow uplink before the quality signal reacts | MITIGATE | During the call, upload only on an uplink estimated at 8 Mbit/s or more, one 256 KiB piece at a time, averaging a quarter of the estimate; otherwise wait for the call to end |
+| An upload saturates a slow uplink before the quality signal reacts | MITIGATE | During the call, one 256 KiB piece at a time, filling at most a quarter of the uplink; the picture only where the last upload reached 2.5 Mbit/s, otherwise it waits for the call to end |
 | IndexedDB quota, or Safari evicting or lacking it (private browsing) | MITIGATE | Upload during the call when possible. On a quota error or no IndexedDB, say "recording may not survive closing this tab", never silently |
 | Someone never returns, so a device never finishes | ACCEPT | Combine after 24 h with what exists; re-run if it arrives later |
 | Phones record nothing, so a phone caller's face and voice are absent while they see the indicator and can Stop | ACCEPT | Founder ruling 2026-12-08; their notices say so; until Part 2 passes |
@@ -385,9 +388,9 @@ speaks; every browser proof asserts zero console and page errors (decisions.md 2
       to 720p and the call's sent frame rate recovers
       Not provable by emulation (machine check 6c, 2026-12-12): Chrome's 20x CPU throttle left the sent rate at 19-20 fps (640x360, no CPU limitation reported), so the 720p fallback never triggered. Needs the founder's two-laptop call or a genuinely slow machine.
 - [ ] With uplink throttled to 2 Mbit/s, the call's audio has no dropout longer than 1 s and the
-      video queue sends no bytes during the call (its own byte counter and the network log). On an
-      unthrottled uplink estimated at 8 Mbit/s or more, its average during the call stays at or
-      under a quarter of the estimate. Upload completes after leaving, with the progress screen
+      queue sends no picture bytes during the call, sound only (its own byte counter and the network
+      log). On a fast uplink the picture goes too and the queue fills at most a quarter of the uplink
+      (changed 2026-12-14 with Solution 5). Upload completes after leaving, with the progress screen
       shown
       Emulation only, weaker than real hardware (machine check 6b, 2026-12-12): with Chrome's 2 Mbit/s network emulation the worst audio gap was 222 ms and no segment was sent in the call, but that emulation does not throttle WebRTC itself, so it is not ticked. Needs a real throttled uplink.
 - [ ] Every exit path listed in Solution §6 with upload pending shows the progress screen
@@ -531,19 +534,29 @@ Timing on longer calls (simulated with `fit_span` and 5 to 60 ms arrival jitter)
    swapping the published track; a second opening of the same camera; the CPU and battery cost of opening large for every
    call, recorded or not. The fix must also hold after a camera switch, off and on, and the 720p fallback. A fake
    camera cannot prove it: check on a real camera, and read the raw segments, not the finished file.
+   **Fixed 2026-12-14** (Solution 2; `call-camera-size.ts`, `p1799-camera-size.test.ts`): the way it is done was measured
+   on the real camera; the finished code still has to be seen on it, 1080p and the 720p fallback, in the next founder call.
 2. **Joining never starts by itself.** The minute check needs the vault entries `call_recording_url`,
    `call_recording_cron_secret` and `call_recording_anon_key`. TEST has none, so each tick skips with only a warning; the
    e2e suites call the tick themselves and cannot see it. This call was joined by calling the tick by hand. Add them on
    TEST, then prove that a recording is joined with nobody calling the tick. Prod: added to the checklist below.
+   **Added on TEST and proven 2026-12-14**: `e2e/p1799-studio-recording.spec.ts` no longer calls the tick, and its recording
+   was verified and joined by the minute check alone.
 3. **Recording must be Premium only.** `/pricing` (live) already sells "Video recording" as Premium, with a dash for
    Free, and P1822 item 6 names recording as a limit, but `call_recording_start` checks no plan. Refuse a new recording
    when `_plan_limited(_plan_call_host(call))` is true: the host's plan counts, as for the other call limits (decisions.md
    2026-12-12). The server refuses and the Record panel shows the upgrade message. Show the wording to the founder
    first; no "kicked out" or "you didn't pay" (P1822 D6), and no upgrade link in the Android app (P1840).
+   **Fixed 2026-12-14** (migration `20261214090000`, db-schema test 0, studio e2e step 1b). Founder-approved wording: the
+   host, "Video recording is part of Premium." with "Upgrade to Premium"; anyone else, "The host's free plan doesn't
+   include video recording." A recording already running goes on and can be joined.
 4. **The second person started about 6.6 s after the first** (spans start 05:38:47.4 and 05:38:54.1). Expected about 1 s
    plus the countdown. Not investigated: the data-channel nudge may not have arrived, or its window was in the background.
-5. **First uploads left about 85 s into the recording.** Pacing explains slow video, but audio waited as well. Not
-   investigated; check against Solution 5.
+   **Checked 2026-12-14, no change:** with both windows on screen the second starts 139 ms after the first (studio e2e, now
+   asserted under 3 s). A window that is hidden or fully covered waits until it is shown, on purpose, so nobody is recorded
+   before seeing the notice; that is the likely cause on one Mac, not proven for that call.
+5. **First uploads left about 85 s into the recording.** In fact nothing left before the call ended (first object stored
+   2.6 s after it): the uplink estimate can never reach the old threshold. **Fixed 2026-12-14**: Solution 5.
 
 **Call line redesign (founder, 2026-12-14, with a screenshot).** Verbatim: "The download buttons are weird as hell" ·
 "delete recording is a very different one than download the rest" · "what do you mean by track?" · "now it looks like five

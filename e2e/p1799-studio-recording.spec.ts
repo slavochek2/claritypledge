@@ -4,19 +4,19 @@
  * - while the host (A) is on the free plan, the Record panel says recording is Premium, to each in their words;
  * - A records, both see "<A> started recording" then "Recording"; a call_recordings row exists in state 'recording';
  * - B leaves and rejoins mid-recording and is asked "This call is being recorded" with Join / Leave first;
- * - B, who did not start it, stops it (one confirm); both pills go; every device's upload is reported; the verification tick and the real
+ * - B, who did not start it, stops it (one confirm); both pills go; every device's upload is reported; the database's minute check and the real
  *   Cloud Run combine finish; both people's call lines offer the combined download plus one separate video per person (B signs one too); the combined MP4
  *   downloads, is video/mp4 and large enough, and (when ffprobe exists) has one video stream of 15-40 s;
  * - Stop pressed during the 3 s countdown cancels at once with no stop dialog and nothing is listed.
  * Chromium's fake devices are the people's camera and microphone. It spends real engine participant-minutes and a real
- * combine job. Needs the call-recording edge function deployed to TEST and CALL_RECORDING_CRON_SECRET (or
- * E2E_FN_ENV_FILE naming a KEY=value file holding it).
+ * combine job. Needs the call-recording edge function deployed to TEST and the vault entries its minute check reads
+ * (migration 20261209093802 names them): the test never calls the tick itself.
  *
  * Run: E2E_REQUIRE_FUNCTIONS=1 npx playwright test --project=chromium e2e/p1799-studio-recording.spec.ts
  */
 // e2e-exclusive: the call allow list is read by every run's call checks, the call engine is shared, and the tick is a server-wide function.
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { supabaseAdmin } from './helpers/supabase-admin';
 import { createTestUser, deleteTestUser, setTestSession, type TestUser } from './helpers/test-user';
@@ -25,7 +25,6 @@ import { createTestOrganization, createTestMembership, type TestOrganization } f
 import { RUN, adminConversation, signIn, sleep } from './helpers/test-chat';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? '';
-const ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY ?? '';
 const PROD_REF = 'besjtuodziykmjidubzw';
 const OUT_DIR = 'test-results/p1799';
 
@@ -94,19 +93,6 @@ async function joinCall(p: Page) {
 async function leaveCall(p: Page) {
   await p.getByTestId('chat-call-leave').click();
   await expect(screen(p)).toHaveAttribute('data-mode', 'left', { timeout: 20_000 });
-}
-
-/** The cron secret's value, from the environment or the named env file. Never logged. */
-function cronSecret(): string | null {
-  const direct = process.env.CALL_RECORDING_CRON_SECRET;
-  if (direct) return direct;
-  const file = process.env.E2E_FN_ENV_FILE;
-  if (!file) return null;
-  for (const line of readFileSync(file, 'utf8').split('\n')) {
-    const m = /^\s*CALL_RECORDING_CRON_SECRET\s*=\s*(.*)\s*$/.exec(line);
-    if (m) return (m[1] ?? '').replace(/^['"]|['"]$/g, '') || null;
-  }
-  return null;
 }
 
 interface RecRow { id: string; combine_state: string; outputs: Array<{ kind: string; index: number; bytes: number }> | null }
@@ -178,10 +164,7 @@ test('smoke: page loads and has no console errors', async () => {
 });
 
 test('A records a call with B: both see it, B rejoins through the notice, Stop asks once, everything is uploaded and combined, and the combined MP4 downloads', async () => {
-  test.setTimeout(20 * 60_000);
-  const secret = cronSecret();
-  test.skip(!secret, 'no CALL_RECORDING_CRON_SECRET in the environment and no E2E_FN_ENV_FILE holding it: the verification tick cannot be driven');
-
+  test.setTimeout(25 * 60_000);
   // 1. Both join; A turns the camera on.
   await joinCall(pageA);
   pageB = await openAs(browserRef, B, `/chats/c/${conv}`);
@@ -206,6 +189,11 @@ test('A records a call with B: both see it, B rejoins through the notice, Stop a
   await pageA.getByTestId('chat-call-camera').click();
   await expect(pageA.getByTestId('chat-call-camera')).toHaveAttribute('aria-label', /turn camera off/i, { timeout: 15_000 });
 
+  let sentInCall = 0;
+  pageA.on('response', (res) => {
+    if (res.request().method() === 'PUT' && res.url().startsWith('https://storage.googleapis.com/') && res.status() === 200) sentInCall++;
+  });
+
   // 2. A presses Record; both see the countdown notice, then the "Recording" pill.
   await startRecordingAsA();
   for (const p of [pageA, pageB]) {
@@ -218,6 +206,17 @@ test('A records a call with B: both see it, B rejoins through the notice, Stop a
   await expect.poll(async () => (await recordingRows()).map((r) => r.combine_state), { timeout: 15_000 }).toEqual(['recording']);
   recordingId = (await recordingRows())[0]?.id ?? '';
   expect(recordingId).not.toBe('');
+  // Founder test 2026-12-14, item 4: with both windows on screen the second person starts with the first, not seconds after.
+  let starts: number[] = [];
+  await expect.poll(async () => {
+    const { data } = await supabaseAdmin.from('call_recording_spans').select('user_id, started_server').eq('recording_id', recordingId).eq('track', 'audio').eq('span', 0);
+    starts = (data ?? []).map((s) => Date.parse(s.started_server as string)).sort((x, y) => x - y);
+    return starts.length;
+  }, { timeout: 20_000 }).toBe(2);
+  console.log(`P1799 second device started ${starts[1] - starts[0]} ms after the first`);
+  expect(starts[1] - starts[0], 'ms between the two starts').toBeLessThan(3_000);
+  // Item 5: the sound leaves while the call is still on (before 2026-12-14 nothing did).
+  await expect.poll(() => sentInCall, { timeout: 40_000, message: 'uploads stored during the call' }).toBeGreaterThan(0);
 
   // 3. B leaves and rejoins: the notice comes first, Join goes in.
   await leaveCall(pageB);
@@ -253,21 +252,15 @@ test('A records a call with B: both see it, B rejoins through the notice, Stop a
     return (data ?? []).length >= 2 && (data ?? []).every((d) => d.reported_at !== null);
   }, { timeout: 3 * 60_000, intervals: [2_000] }).toBe(true);
 
-  // 6. Drive verification and the combine with the tick, every 20 s, until the recording is done.
-  const deadline = Date.now() + 12 * 60_000;
+  // 6. Nobody calls the tick: the database's own minute check verifies the uploads and starts the combine (item 2).
+  const deadline = Date.now() + 15 * 60_000;
   let state = '';
   while (Date.now() < deadline) {
-    const res = await fetch(`${SUPABASE_URL}/functions/v1/call-recording`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', apikey: ANON_KEY, Authorization: `Bearer ${ANON_KEY}`, 'x-cron-secret': secret! },
-      body: JSON.stringify({ mode: 'tick' }),
-    });
-    expect(res.status, 'the tick was accepted (401 means the secret is wrong)').toBe(200);
     state = (await recordingRows()).find((r) => r.id === recordingId)?.combine_state ?? '';
     if (state === 'done' || state === 'failed') break;
-    await sleep(20_000);
+    await sleep(10_000);
   }
-  expect(state, 'combine reached done within 12 minutes').toBe('done');
+  expect(state, 'combine reached done within 15 minutes').toBe('done');
   const outputs = (await recordingRows()).find((r) => r.id === recordingId)!.outputs ?? [];
   expect(outputs[0]?.kind, 'download index 0 is the combined file').toBe('combined');
 
