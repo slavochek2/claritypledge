@@ -7,14 +7,15 @@
  *     shown without the strip;
  *   - remembers "nothing stored, no network" so it renders the needs-connection body, never a
  *     spinner;
- *   - re-reads on reconnect, but only while what is on screen is not live (`reconnectKey` stays 0
- *     otherwise, so a live page never refetches on a sibling's reconnect).
+ *   - re-reads on reconnect, but only while what is on screen is not live (`reconnectKey` does not
+ *     change otherwise, so a live page never refetches on a sibling's reconnect).
  *
  * `apply(read)` takes a `ReadResult` and returns its data (or null for `offline`), setting the
  * two flags accordingly.
  */
 import { useCallback, useState } from 'react';
-import { useConnectivity, useOfflinePageReport } from '@/app/contexts/offline-status-context';
+import { useOfflinePageReport } from '@/app/contexts/offline-status-context';
+import { useReconnectKey } from '@/app/hooks/use-reconnect-key';
 import type { ReadResult } from '@/lib/offline-read-cache';
 
 export function useOfflineReadState() {
@@ -22,8 +23,7 @@ export function useOfflineReadState() {
   const [offlineMiss, setOfflineMiss] = useState(false);
   const [slow, setSlow] = useState(false);
   useOfflinePageReport(cachedAt === null ? null : { kind: 'cached', storedAt: cachedAt, slow });
-  const { reconnectTick } = useConnectivity();
-  const reconnectKey = cachedAt !== null || offlineMiss ? reconnectTick : 0;
+  const reconnectKey = useReconnectKey(cachedAt !== null || offlineMiss);
 
   const apply = useCallback(<T,>(read: ReadResult<T>): T | null => {
     if (read.source === 'offline') {

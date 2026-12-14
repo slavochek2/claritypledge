@@ -35,6 +35,8 @@ let failedStarts: number[] = [];
 /** Start numbers of recent requests the server answered with trouble (5xx, 429, status 0). */
 let troubleStarts: number[] = [];
 const MAX_FAILED_STARTS = 500;
+/** When the last data request (REST or function) got its answer. 0: none yet this load (P1848). */
+let dataAnsweredAt = 0;
 const listeners = new Set<Listener>();
 
 function notify(): void {
@@ -153,6 +155,24 @@ export function subscribeNetworkOutcome(listener: Listener): () => void {
   return () => listeners.delete(listener);
 }
 
+/** Has any request reached the server in this page load? Without one there is no proof of being online. */
+export function networkEverSucceeded(): boolean {
+  return lastSuccessSeq > 0;
+}
+
+/**
+ * P1848: when the last data request was answered (ms epoch, 0 for never). A page whose reads run one after
+ * another on a slow network is still making progress, however long the whole takes; one with no answer at all
+ * for many seconds is stuck. Sign-in and probe requests do not count: they can answer while the data does not.
+ */
+export function lastDataAnswerAt(): number {
+  return dataAnsweredAt;
+}
+
+function requestUrl(input: RequestInfo | URL): string {
+  return typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+}
+
 /** Wrap a fetch so every call's outcome is recorded. The response/rejection passes through untouched. */
 export function withNetworkOutcome(baseFetch: typeof fetch): typeof fetch {
   return async (input, init) => {
@@ -163,7 +183,10 @@ export function withNetworkOutcome(baseFetch: typeof fetch): typeof fetch {
       // "reconnect" that re-reads a page showing its cached copy, which gets the same 5xx, falls
       // back to the cache again — a loop paced only by the round trip.
       if (isServerTroubleStatus(res.status)) recordServerTrouble(startedAt);
-      else recordNetworkSuccess(startedAt);
+      else {
+        if (!requestUrl(input).includes('/auth/v1/')) dataAnsweredAt = Date.now();
+        recordNetworkSuccess(startedAt);
+      }
       return res;
     } catch (err) {
       if (!isAbort(err)) recordNetworkFailure(startedAt);
@@ -180,5 +203,6 @@ export function _resetNetworkOutcomeForTesting(): void {
   lastSuccessSeq = 0;
   failedStarts = [];
   troubleStarts = [];
+  dataAnsweredAt = 0;
   listeners.clear();
 }

@@ -35,6 +35,7 @@ import {
   signOutViaUi,
   visitOnline,
   warmServiceWorker,
+  supabasePattern,
 } from './harness';
 
 const RUN = Date.now();
@@ -193,7 +194,7 @@ test('AC11: after sign-out, the previous user’s cached data is not shown offli
 test('AC12: captive portal (browser says online, Supabase unreachable) — cached page shows with the strip', async ({ browser }) => {
   const { context, page } = await freshPage(browser);
   await visitOnline(page, `/story/${story.id}`, story.content);
-  await context.route(/\.supabase\.co\//, (route) => route.abort('internetdisconnected'));
+  await context.route(supabasePattern(), (route) => route.abort('internetdisconnected'));
   expect(await page.evaluate(() => navigator.onLine)).toBe(true);
   await page.goto(`/story/${story.id}`);
   await expect(page.getByText(story.content).first()).toBeVisible();
@@ -227,7 +228,7 @@ test('Invariant: the service worker never stores Supabase responses', async ({ b
   await visitOnline(page, `/point/${point.id}`, point.statement);
   const urls = await cachedUrls(page);
   expect(urls.length, 'probe sanity: the service worker cached something').toBeGreaterThan(0);
-  expect(urls.filter((u) => /supabase\.co/.test(u))).toEqual([]);
+  expect(urls.filter((u) => supabasePattern().test(u))).toEqual([]);
   await context.close();
 });
 

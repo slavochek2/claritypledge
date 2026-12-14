@@ -23,7 +23,14 @@ if (!PORT || !ROOT) {
 }
 
 const vercel = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'vercel.json'), 'utf8'));
-const globalHeaders = (vercel.headers || []).find((h) => h.source === '/(.*)')?.headers || [];
+// The deployed policy allows *.supabase.co. A harness build talks to TEST, which may live elsewhere (P1576): allow
+// that one origin here, or the browser refuses every read and the suite tests a blocked page (found by P1848).
+const testUrl = process.env.VITE_SUPABASE_URL && new URL(process.env.VITE_SUPABASE_URL);
+const globalHeaders = ((vercel.headers || []).find((h) => h.source === '/(.*)')?.headers || []).map((h) =>
+  testUrl && h.key.toLowerCase() === 'content-security-policy'
+    ? { ...h, value: h.value.replaceAll('https://*.supabase.co', `https://*.supabase.co ${testUrl.origin}`).replaceAll('wss://*.supabase.co', `wss://*.supabase.co wss://${testUrl.host}`) }
+    : h,
+);
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',

@@ -498,7 +498,7 @@ export function StakePage({ tag: tagProp, embedded = false, pointsOnly = false, 
         ) : offlineRead.offlineMiss ? (
           <NeedsConnection onRetry={() => void fetchData()} />
         ) : error ? (
-          <div className="py-12 text-center">
+          <div data-page-stuck className="py-12 text-center">
             <p className="mb-4 text-muted-foreground">{error}</p>
             <button
               onClick={() => void fetchData()}

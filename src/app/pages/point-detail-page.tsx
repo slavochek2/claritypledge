@@ -40,7 +40,9 @@ import { Button } from '@/components/ui/button';
 import { useReturnState } from '@/app/hooks/use-return-state';
 import { PointDetailFooter } from './PointDetailFooter';
 import { readThrough } from '@/lib/offline-read-cache';
-import { useConnectivity, useOfflinePageReport } from '@/app/contexts/offline-status-context';
+import { useOfflinePageReport } from '@/app/contexts/offline-status-context';
+import { useReconnectKey } from '@/app/hooks/use-reconnect-key';
+import { resolvePageId } from '@/app/data/page-id';
 import { NeedsConnection } from '@/app/components/offline/needs-connection';
 import { useOnlineWriteGuard, writeFailureMessage } from '@/app/hooks/use-online-write-guard';
 import { networkMark } from '@/lib/network-outcome';
@@ -89,7 +91,6 @@ export function PointDetailPage() {
   const [slow, setSlow] = useState(false);
   useOfflinePageReport(cachedAt === null ? null : { kind: 'cached', storedAt: cachedAt, slow });
   const canWrite = useOnlineWriteGuard(cachedAt !== null);
-  const { reconnectTick } = useConnectivity();
   // P502: Anonymous position state — visual only, no count adjustment
   const [anonPosition, setAnonPositionState] = useState<PositionType | null>(null);
   const [linkedStories, setLinkedStories] = useState<Map<string, StoryWithAuthor[]>>(new Map());
@@ -120,7 +121,7 @@ export function PointDetailPage() {
   });
 
   // Re-read on reconnect only when what is on screen is not live.
-  const reconnectKey = cachedAt !== null || error === 'offline' ? reconnectTick : 0;
+  const reconnectKey = useReconnectKey(cachedAt !== null || error === 'offline');
 
   useEffect(() => {
     let cancelled = false;
@@ -132,22 +133,14 @@ export function PointDetailPage() {
       }
 
       // Resolve slug (e.g. "st1", "st3-a") to UUID, or use id directly
-      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
-      let pointId: string | null = id;
-      if (!isUuid) {
-        // late: resolves to an id and redirects; the page's own read below carries the strip.
-        const slug = await readThrough('point-slug', id, () => resolvePointSlug(id));
+      const pointId = await resolvePageId('point-slug', id, resolvePointSlug, late => {
         if (cancelled) return;
-        if (slug.source === 'offline') {
-          setError('offline');
-          setLoading(false);
-          return;
-        }
-        pointId = slug.data;
-      }
-
-      if (!pointId) {
-        setError('not_found');
+        if (late) navigate(`/point/${late}${window.location.search}`, { replace: true });
+        else setError('not_found');
+      });
+      if (cancelled) return;
+      if (!pointId || pointId === 'offline') {
+        setError(pointId ? 'offline' : 'not_found');
         setLoading(false);
         return;
       }
@@ -197,8 +190,8 @@ export function PointDetailPage() {
             if (cancelled) return;
             setCachedAt(null);
             setSlow(false);
+            setError(late ? null : 'not_found'); // no row: deleted, or no longer visible
             if (late) show(late);
-            else setError('not_found'); // deleted, or no longer visible
           },
         });
         if (cancelled) return;

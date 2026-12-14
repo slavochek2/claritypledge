@@ -8,7 +8,7 @@ import { FocusHeader } from '@/app/components/layout/focus-header';
 
 export function PointDetailSkeleton({ isEmbed, fallback }: { isEmbed: boolean; fallback: string }) {
   return (
-    <div className="max-w-2xl mx-auto px-4 py-8">
+    <div data-page-skeleton className="max-w-2xl mx-auto px-4 py-8">
       {/* P1364 UX Notes — loading: the top Back only (no pill until the content renders). */}
       {!isEmbed && <FocusHeader fallback={fallback} />}
       {/* Skeleton for point card */}

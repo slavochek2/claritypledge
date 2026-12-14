@@ -50,13 +50,16 @@ import {
   signIn,
   visitOnline,
   warmServiceWorker,
+  supabasePattern,
 } from './harness';
 
 const RUN = Date.now();
 const NOT_FOUND = /not found|doesn't exist|does not exist/i;
 const NEEDS_INTERNET = /needs internet/i;
-const SUPABASE = /\.supabase\.co\//;
-const SUPABASE_REST = /\.supabase\.co\/rest\//;
+/** A write that was SENT and got no answer: its outcome is unknown, and the app says so (P1420, decisions.md 2026-10-05). */
+const UNCONFIRMED = /couldn't confirm that was saved/i;
+const SUPABASE = supabasePattern();
+const SUPABASE_REST = supabasePattern('rest/');
 
 let author: TestUser;
 let voter: TestUser;
@@ -153,7 +156,7 @@ test('defect 1 (Y-H1): only the point request fails, siblings succeed — cached
     },
   );
   await page.goto(`/point/${point.id}`);
-  await expect(page.getByText(point.statement).first()).toBeVisible();
+  await expect(page.getByText(point.statement).filter({ visible: true }).first()).toBeVisible();
   await expect(page.getByText(STRIP_CACHED).first()).toBeVisible();
   await expect(page.getByText(NOT_FOUND)).toHaveCount(0);
   expect(aborted).toBeGreaterThan(0);
@@ -162,7 +165,7 @@ test('defect 1 (Y-H1): only the point request fails, siblings succeed — cached
   await context.unrouteAll({ behavior: 'ignoreErrors' });
   await goOffline(context);
   await gotoOffline(page, `/point/${point.id}`);
-  await expect(page.getByText(point.statement).first()).toBeVisible();
+  await expect(page.getByText(point.statement).filter({ visible: true }).first()).toBeVisible();
   await expect(page.getByText(STRIP_CACHED).first()).toBeVisible();
   await context.close();
 });
@@ -176,7 +179,7 @@ test('defect 2 (A6): never-visited story, Supabase hangs without an error — ne
   await context.close();
 });
 
-test('defects 7+8: captive portal, first write on a story — needs-internet message, vote not left selected', async ({ browser }) => {
+test('defects 7+8: captive portal, first write on a story — could-not-confirm message, vote not left selected', async ({ browser }) => {
   const { story, point } = await storyWithPoint('captive');
   const { context, page } = await freshPage(browser);
   await signIn(page, voter.email);
@@ -187,7 +190,7 @@ test('defects 7+8: captive portal, first write on a story — needs-internet mes
   const agree = page.getByTestId('agree-group').first();
   await expect(agree).toHaveAttribute('aria-pressed', 'false');
   await agree.click();
-  await expect.poll(toasts, { timeout: 15_000 }).toEqual(expect.arrayContaining([expect.stringMatching(NEEDS_INTERNET)]));
+  await expect.poll(toasts, { timeout: 15_000 }).toEqual(expect.arrayContaining([expect.stringMatching(UNCONFIRMED)]));
   await page.waitForTimeout(3_000);
   await expect(agree).toHaveAttribute('aria-pressed', 'false');
   expect((await toasts()).filter((t) => /failed to save/i.test(t))).toEqual([]);
@@ -210,7 +213,7 @@ test('defect 8: connection drops after load, a vote on a story — blocked and n
   await context.close();
 });
 
-test('defects 7+8: captive portal, first write on a point page — needs-internet message, vote not left selected', async ({ browser }) => {
+test('defects 7+8: captive portal, first write on a point page — could-not-confirm message, vote not left selected', async ({ browser }) => {
   const point = await createTestPoint(author.user.id, { statement: `P1369 reg captive point page ${RUN}` });
   points.push(point);
   const { context, page } = await freshPage(browser);
@@ -221,7 +224,7 @@ test('defects 7+8: captive portal, first write on a point page — needs-interne
   const agree = page.getByTestId('agree-group').first();
   await expect(agree).toHaveAttribute('aria-pressed', 'false');
   await agree.click();
-  await expect.poll(toasts, { timeout: 15_000 }).toEqual(expect.arrayContaining([expect.stringMatching(NEEDS_INTERNET)]));
+  await expect.poll(toasts, { timeout: 15_000 }).toEqual(expect.arrayContaining([expect.stringMatching(UNCONFIRMED)]));
   await page.waitForTimeout(3_000);
   await expect(agree).toHaveAttribute('aria-pressed', 'false');
   expect((await toasts()).filter((t) => /failed to save/i.test(t))).toEqual([]);
@@ -274,7 +277,7 @@ test('no request storm: one request failing persistently while its siblings succ
   expect(counts.pointRequests, 'requests for the failing point row in 15s').toBeLessThanOrEqual(20);
   expect(counts.supabaseRest, 'all Supabase REST requests in 15s').toBeLessThanOrEqual(80);
   // The page still shows the cached copy with the strip — bounded, not given up.
-  await expect(page.getByText(point.statement).first()).toBeVisible();
+  await expect(page.getByText(point.statement).filter({ visible: true }).first()).toBeVisible();
   await expect(page.getByText(STRIP_CACHED).first()).toBeVisible();
   await context.close();
 });
@@ -295,7 +298,7 @@ async function visitInApp(page: Page, url: string, visibleText: string | RegExp)
     history.pushState({}, '', u);
     dispatchEvent(new PopStateEvent('popstate'));
   }, url);
-  await expect(page.getByText(visibleText).first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(visibleText).filter({ visible: true }).first()).toBeVisible({ timeout: 30_000 });
   await page.waitForLoadState('networkidle');
   await page.waitForTimeout(1_000);
 }
@@ -332,7 +335,8 @@ async function stakedPoint(label: string) {
   return { tag, point: p };
 }
 
-test('R1: captive portal, a vote on a /stake card — needs-internet message, not left selected', async ({ browser }) => {
+test('R1: captive portal, a vote on a /stake card — could-not-confirm message, not left selected', async ({ browser }) => {
+  test.setTimeout(180_000);
   const { tag, point } = await stakedPoint('stakecap');
   const { context, page } = await freshPage(browser);
   await signIn(page, voter.email);
@@ -342,7 +346,8 @@ test('R1: captive portal, a vote on a /stake card — needs-internet message, no
   const agree = page.getByTestId('agree-group').first();
   await expect(agree).toHaveAttribute('aria-pressed', 'false');
   await agree.click();
-  await expect.poll(toasts, { timeout: 15_000 }).toEqual(expect.arrayContaining([expect.stringMatching(NEEDS_INTERNET)]));
+  // P1420: the app re-reads the outcome for about a minute before it gives up and reverts.
+  await expect.poll(toasts, { timeout: 90_000 }).toEqual(expect.arrayContaining([expect.stringMatching(UNCONFIRMED)]));
   await page.waitForTimeout(2_000);
   await expect(agree).toHaveAttribute('aria-pressed', 'false');
   expect((await toasts()).filter((t) => /failed to save/i.test(t))).toEqual([]);
@@ -350,16 +355,16 @@ test('R1: captive portal, a vote on a /stake card — needs-internet message, no
 });
 
 test('R1: the save hangs (no answer, nothing fails) on a /feed card — the vote does not stay looking saved', async ({ browser }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   const { tag, point } = await stakedPoint('feedhang');
   const { context, page } = await freshPage(browser);
   await signIn(page, voter.email);
   // The feed filtered to this point's tag, so the card is on the first screen.
-  await visitOnline(page, `/feed?tag=${tag}`, point.statement);
+  await visitOnline(page, `/feed?tab=points&tag=${tag}`, point.statement);
   const toasts = await collectToasts(page);
   // Only the write hangs: a captive portal that swallows the POST and never answers.
   await context.route(
-    (url) => /\.supabase\.co\/rest\//.test(url.href),
+    (url) => SUPABASE_REST.test(url.href),
     (route) => (route.request().method() === 'GET' ? route.continue() : new Promise(() => {})),
   );
   const card = page.getByTestId(`feed-point-card-${point.id}`);
@@ -367,8 +372,9 @@ test('R1: the save hangs (no answer, nothing fails) on a /feed card — the vote
   await expect(agree).toHaveAttribute('aria-pressed', 'false');
   await agree.click();
   await expect(agree).toHaveAttribute('aria-pressed', 'true'); // optimistic while in flight
-  await expect(agree).toHaveAttribute('aria-pressed', 'false', { timeout: 25_000 });
-  expect(await toasts()).toEqual(expect.arrayContaining([expect.stringMatching(NEEDS_INTERNET)]));
+  // P1420: while the request is still out, an old value means "not landed yet"; it settles within about a minute.
+  await expect(agree).toHaveAttribute('aria-pressed', 'false', { timeout: 90_000 });
+  expect(await toasts()).toEqual(expect.arrayContaining([expect.stringMatching(UNCONFIRMED)]));
   await context.close();
 });
 
@@ -381,7 +387,7 @@ test('R5: signed in, a visited point reopens offline even though the profile nev
   const sawNeedsConnection = await watchForNeedsConnection(page);
   await goOffline(context);
   await gotoOffline(page, `/point/${point.id}`);
-  await expect(page.getByText(point.statement).first()).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(point.statement).filter({ visible: true }).first()).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText(STRIP_CACHED).first()).toBeVisible();
   expect(await sawNeedsConnection(), 'the nothing-stored body never showed for a stored page').toBe(false);
   await context.close();
@@ -395,7 +401,7 @@ test('R5: signed in, offline on a stored point page, a vote is the needs-interne
   await visitInApp(page, `/point/${point.id}`, point.statement);
   await goOffline(context);
   await gotoOffline(page, `/point/${point.id}`);
-  await expect(page.getByText(point.statement).first()).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(point.statement).filter({ visible: true }).first()).toBeVisible({ timeout: 10_000 });
   const toasts = await collectToasts(page);
   const agree = page.getByTestId('agree-group').first();
   await agree.click();
@@ -412,7 +418,7 @@ test('R5: signed in, a visited /stake list reopens offline', async ({ browser })
   const sawNeedsConnection = await watchForNeedsConnection(page);
   await goOffline(context);
   await gotoOffline(page, `/stake/${tag}`);
-  await expect(page.getByText(point.statement).first()).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(point.statement).filter({ visible: true }).first()).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText(STRIP_CACHED).first()).toBeVisible();
   expect(await sawNeedsConnection(), 'the nothing-stored body never showed for a stored list').toBe(false);
   await context.close();
@@ -429,7 +435,7 @@ test('R6: story page, captive portal — the selection AND the count are back to
   const toasts = await collectToasts(page);
   await context.route(SUPABASE, (route) => route.abort('internetdisconnected'));
   await agree.click();
-  await expect.poll(toasts, { timeout: 15_000 }).toEqual(expect.arrayContaining([expect.stringMatching(NEEDS_INTERNET)]));
+  await expect.poll(toasts, { timeout: 15_000 }).toEqual(expect.arrayContaining([expect.stringMatching(UNCONFIRMED)]));
   await page.waitForTimeout(2_000);
   await expect(agree).toHaveAttribute('aria-pressed', 'false');
   expect((await agree.innerText()).trim(), 'the agree count after the failed vote').toBe(before);

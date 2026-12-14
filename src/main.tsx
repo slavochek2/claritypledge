@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import * as Sentry from "@sentry/react";
 import "@/lib/mixpanel"; // Initialize Mixpanel + fire test event
 import { startEngagementTracking } from "@/lib/engagement";
+import { startAppOpenTracking } from "@/lib/app-open";
 import {
   sentryBeforeSend,
   sentryBeforeBreadcrumb,
@@ -97,6 +98,8 @@ function Main() {
 installNavTrace();
 // P1669: visible-time heartbeat so a reader's visit has a length in Mixpanel (production only).
 startEngagementTracking();
+// P1848: how long this open took to show content, and what it waited for (production only).
+startAppOpenTracking();
 
 // P1364: record, before the router mounts, whether this tab held a page before the app's
 // first entry — the only moment `history.length` means that (see use-go-back.ts).

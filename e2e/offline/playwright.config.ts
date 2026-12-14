@@ -37,7 +37,7 @@ export default defineConfig({
     cwd: REPO_ROOT,
     url: `${BASE_URL}/__bench/health`,
     reuseExistingServer: false,
-    env: { OFFLINE_PORT: String(OFFLINE_PORT), OFFLINE_BUILD_ROOT: BUILD_ROOT },
+    env: { OFFLINE_PORT: String(OFFLINE_PORT), OFFLINE_BUILD_ROOT: BUILD_ROOT, VITE_SUPABASE_URL: process.env.VITE_SUPABASE_URL! },
     timeout: 30_000,
   },
   outputDir: path.resolve(REPO_ROOT, 'test-results/offline'),

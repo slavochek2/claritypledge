@@ -299,7 +299,7 @@ export function PopMenu({ at, items, label, onClose, reactions }: { at: { x: num
 /** Pulsing rows shaped like the chat list. */
 export function ListSkeleton() {
   return (
-    <div role="status" aria-busy="true" aria-label="Loading chats" className="divide-y">
+    <div role="status" aria-busy="true" aria-label="Loading chats" data-page-skeleton className="divide-y">
       {Array.from({ length: 6 }, (_, i) => (
         <div key={i} className="flex items-center gap-3 px-3 py-3">
           <Skeleton className="h-12 w-12 shrink-0 rounded-full" />
@@ -316,7 +316,7 @@ export function ListSkeleton() {
 /** Pulsing message rows. */
 export function MessagesSkeleton() {
   return (
-    <div role="status" aria-busy="true" aria-label="Loading messages" className="space-y-4 px-4 py-4">
+    <div role="status" aria-busy="true" aria-label="Loading messages" data-page-skeleton className="space-y-4 px-4 py-4">
       <MessageRowsSkeleton />
     </div>
   );

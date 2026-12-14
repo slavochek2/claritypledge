@@ -1,8 +1,9 @@
 import { AdminReportsPage, AdminUsersPage, AdminTopicsPage } from "@/app/pages/admin-lazy";
 import { BrowserRouter as Router, Routes, Route, Navigate, useParams, useLocation } from "react-router-dom";
-import { lazy, Suspense, ReactNode, useState, useEffect } from "react";
+import { lazy, Suspense, ReactNode, useEffect } from "react";
 import { ClarityPageLoader } from "@/components/ui/clarity-loader";
 import * as Sentry from "@sentry/react";
+import { noteCodePending } from "@/lib/app-open";
 import { HelmetProvider } from "react-helmet-async";
 import { ClarityLandingLayout } from "@/app/layouts/clarity-landing-layout";
 import { signInRoutes } from "@/app/routes/sign-in-routes";
@@ -21,11 +22,10 @@ import { ScrollToTop } from "@/app/components/scroll-to-top";
 import { useClearListReturnCacheOnAuthChange } from "@/lib/list-return-cache";
 import { useClearLinkTokensOnAuthChange } from "@/lib/canvas-link-token";
 import { PwaInstallProvider } from "@/hooks/use-pwa-install";
-import { OfflineStatusProvider, useConnectivity } from "@/app/contexts/offline-status-context";
-import { letterCodeRead } from "@/app/data/offline-reads-letters";
+import { OfflineStatusProvider } from "@/app/contexts/offline-status-context";
+import { useLetterCode } from "@/app/routes/use-letter-code";
 import { AppRouteEffects } from "@/app/components/layout/app-route-effects";
 import { AppPrompts } from "@/app/components/pwa/app-prompts";
-import { readThrough } from "@/lib/offline-read-cache";
 import { NeedsConnection } from "@/app/components/offline/needs-connection";
 import { TermsAcceptanceGate } from "@/app/components/auth/terms-acceptance-gate";
 import { ChatRedirect, DocDetailRedirect, FeedTagRedirect } from "@/app/routes/legacy-redirects";
@@ -142,39 +142,9 @@ function ListReturnCacheAuthReset() {
   return null;
 }
 
-// P772: resolve shortcodes like /letter/st5 to the latest sealed delivery UUID
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 export function LetterRoute() {
   const { id = "" } = useParams<{ id: string }>();
-  const [resolved, setResolved] = useState<string | null>(null);
-  const [notFound, setNotFound] = useState(false);
-  // P1369 Scope v2: offline and never resolved on this device — needs-connection, not a spinner.
-  const [offlineMiss, setOfflineMiss] = useState(false);
-  const { reconnectTick } = useConnectivity();
-  const reconnectKey = offlineMiss ? reconnectTick : 0;
-  const isUUID = UUID_RE.test(id);
-
-  useEffect(() => {
-    if (isUUID) return;
-    let cancelled = false;
-    // P856 local aliases first (e.g. /letter/ck), then the RPC (full doc titles only) — both in
-    // letterCodeRead, read through the offline cache so a resolved code works offline (P1369).
-    const r = letterCodeRead(id);
-    // late: no saved-copy strip here — a resolved code is the same answer late or not.
-    readThrough(r.type, r.id, r.fetch).then(
-      (read) => {
-        if (cancelled) return;
-        if (read.source === 'offline') setOfflineMiss(true);
-        else if (read.data) setResolved(read.data);
-        else setNotFound(true);
-      },
-      () => {
-        if (!cancelled) setNotFound(true);
-      },
-    );
-    return () => { cancelled = true; };
-  }, [id, isUUID, reconnectKey]);
+  const { isUUID, resolved, notFound, offlineMiss } = useLetterCode(id);
 
   if (!isUUID && !resolved && offlineMiss) {
     return (
@@ -199,6 +169,7 @@ export function LetterRoute() {
 
 // Loading fallback for lazy routes
 function PageLoader() {
+  useEffect(noteCodePending, []); // P1848: this fallback shows only while a page's code downloads
   return <ClarityPageLoader />;
 }
 

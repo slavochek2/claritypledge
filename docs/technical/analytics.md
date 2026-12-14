@@ -1040,7 +1040,10 @@ episodes and biases criteria 2 and 3 toward "no change".
 |----------|------|-------------|
 | `first_state` | string | `slow` ("Saved copy · updating…"), `offline_cached` ("Offline · saved copy…") or `offline` ("Offline") |
 | `last_state` | string | Same values: what the strip said last |
-| `duration_ms` | number | How long the strip was on screen |
+| `duration_ms` | number | How long the strip was on screen, background time included |
+| `visible_ms` | number | P1848. The part of `duration_ms` during which the tab was visible: what a person could see |
+| `cause` | string | P1848. Why the strip said what it said last: `slow`, `browser_offline` (the browser reports no network), `probe_failed` (the reachability check was refused), `probe_silent` (it got no answer), `request_failed`, or `deadline` (it said "offline" though nothing failed: a false offline, expected count 0). A slow connection whose check got no answer either is `probe_silent`: the accepted limit of P1848, so watch that share too |
+| `navigator_online_start` | boolean | P1848. `navigator.onLine` when the episode began |
 | `ended_by` | string | `cleared` (it went away) or `unmount` (the strip component left while showing) |
 | `start_route` / `end_route` | string | Known top-level route (`/story`, `/feed`, ...), `/` for the root, `other` for anything else. The event's own properties never carry a raw path, id or query. Mixpanel's automatic `$current_url` on every event still carries the page URL (with the P1669 chat-id scrubbing), as it does for every other event |
 | `navigator_online` | boolean | `navigator.onLine` when the episode ended |
@@ -1072,6 +1075,25 @@ subset; below 30, report counts and decide nothing. Thresholds are proposals
 4. **None of the above:** report episodes per week, `start_route` breakdown and duration, and no change.
 
 ---
+
+### `app_open` (P1848)
+One event per page load that starts visible: how long until the app showed content, and what it waited for.
+Sent by `src/lib/app-open.ts` straight to the SDK, so it carries no page path beyond the reduced route. Tagged bots
+send nothing. A load that starts in the background sends nothing.
+
+| Property | Type | Description |
+|----------|------|-------------|
+| `outcome` | string | `content` (content on screen), `left` (the person hid or closed the page first, sent by beacon) or `gave_up` (still no content after 60 s) |
+| `duration_ms` | number | From the start of the navigation to that outcome |
+| `waited_for` | string | The longest phase: `code` (the app's or the page's code), `sign_in` (restoring the stored session and the person's profile) or `data` |
+| `code_ms` / `sign_in_ms` / `data_ms` | number | Time in each phase; they add up to `duration_ms` (sampled every 100 ms) |
+| `saw_offline` / `saw_slow` | boolean | "You're offline", or "This is taking longer than usual." on the page body, showed during the open |
+| `surface` | string | `website`, `pwa` (installed from the browser) or `android_app` (the store app) |
+| `start_route` | string | Known top-level route, as in `offline_strip_episode` |
+| `navigator_online_start` | boolean | `navigator.onLine` when the app's code started |
+
+**Reading it:** median and 90th percentile of `duration_ms` for `outcome = content`, by `surface`; share of `left` and
+`gave_up`; `waited_for` of the slowest tenth. `left` is a person who gave up, so leaving it out flatters the result.
 
 ## Page views and visit length (P1669)
 

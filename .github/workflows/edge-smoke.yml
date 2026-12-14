@@ -48,7 +48,7 @@ jobs:
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: '20'
+          node-version: '22'
 
       # No npm ci and no secrets: the smoke uses only global fetch and sends no
       # credentials. Fewer moving parts between the schedule and the probe.

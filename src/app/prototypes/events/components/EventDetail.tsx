@@ -85,7 +85,8 @@ import { BannerDisplay, BannerControls, useBanner } from '@/app/components/share
 import { analytics } from '@/lib/mixpanel';
 import { eventTypeOf, trackRsvpCompleted } from '../rsvp-analytics';
 import { readThrough } from '@/lib/offline-read-cache';
-import { useConnectivity, useOfflinePageReport } from '@/app/contexts/offline-status-context';
+import { useOfflinePageReport } from '@/app/contexts/offline-status-context';
+import { useReconnectKey } from '@/app/hooks/use-reconnect-key';
 import { NeedsConnection } from '@/app/components/offline/needs-connection';
 import {
   useOnlineWriteGuard,
@@ -170,8 +171,7 @@ export function EventDetail() {
   const [slow, setSlow] = useState(false);
   useOfflinePageReport(cachedAt === null ? null : { kind: 'cached', storedAt: cachedAt, slow });
   const canWrite = useOnlineWriteGuard(cachedAt !== null);
-  const { reconnectTick } = useConnectivity();
-  const reconnectKey = cachedAt !== null || offlineMiss ? reconnectTick : 0;
+  const reconnectKey = useReconnectKey(cachedAt !== null || offlineMiss);
 
   // Fetch event and RSVP status
   useEffect(() => {
@@ -222,6 +222,7 @@ export function EventDetail() {
             if (cancelled) return;
             setCachedAt(null);
             setSlow(false);
+            setOfflineMiss(false);
             setEvent(late?.eventData ?? null);
             setIsRsvpd(late?.rsvpd ?? false);
           },

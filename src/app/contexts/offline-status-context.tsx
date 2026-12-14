@@ -34,14 +34,14 @@ import {
 } from 'react';
 import {
   isSupabaseUnreachable,
-  networkMark,
-  networkSucceededSince,
-  recordNetworkFailure,
-  recordNetworkSuccess,
+  networkEverSucceeded,
   subscribeNetworkOutcome,
 } from '@/lib/network-outcome';
+import { lastProbeFailureKind, probeSupabase } from '@/lib/supabase-probe';
 import { formatSeenAge } from '@/lib/format-seen-age';
 import { useAuth } from '@/auth';
+
+export { probeSupabase, PROBE_FAILURE_COOLDOWN_MS, _resetProbeForTesting } from '@/lib/supabase-probe';
 
 /** `slow`: the copy is on screen because the network was slow, not because a request failed
  * (P1337) — the page replaces it when the late answer arrives. */
@@ -87,74 +87,6 @@ function useNavigatorOnline(): boolean {
 
 function useSupabaseUnreachable(): boolean {
   return useSyncExternalStore(subscribeNetworkOutcome, isSupabaseUnreachable, () => false);
-}
-
-const PROBE_TIMEOUT_MS = 8_000;
-
-/**
- * One request that answers "can Supabase be reached?"; any HTTP response means yes. Exported for
- * P1420: a write blocked only by an earlier failure probes first instead of refusing outright. Bounded: on a
- * network that hangs instead of failing, no answer in time is a "no" (and the next probe asks again).
- */
-/** P1420: after a failed probe, callers within this window reuse its answer instead of asking again. */
-export const PROBE_FAILURE_COOLDOWN_MS = 2_000;
-let probeInFlight: Promise<boolean> | null = null;
-let lastProbeFailedAt = 0;
-/** Outcome-sequence mark taken when the last failed probe settled: a later success voids the cooldown. */
-let lastProbeFailedMark = 0;
-
-export function probeSupabase(timeoutMs = PROBE_TIMEOUT_MS): Promise<boolean> {
-  // One shared probe: several writes (or the 20s timer) asking at once send ONE request.
-  if (probeInFlight) return probeInFlight;
-  // A success sent after that failed probe means its answer is stale: ask again.
-  if (
-    lastProbeFailedAt &&
-    Date.now() - lastProbeFailedAt < PROBE_FAILURE_COOLDOWN_MS &&
-    !networkSucceededSince(lastProbeFailedMark)
-  ) {
-    return Promise.resolve(false);
-  }
-  const probe = runProbe(timeoutMs).then((ok) => {
-    lastProbeFailedAt = ok ? 0 : Date.now();
-    lastProbeFailedMark = ok ? 0 : networkMark();
-    return ok;
-  });
-  probeInFlight = probe.finally(() => {
-    probeInFlight = null;
-  });
-  return probeInFlight;
-}
-
-/** Test-only. */
-export function _resetProbeForTesting(): void {
-  probeInFlight = null;
-  lastProbeFailedAt = 0;
-  lastProbeFailedMark = 0;
-}
-
-async function runProbe(timeoutMs: number): Promise<boolean> {
-  const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-  if (!url) return false;
-  // P1739: the gateway answers an unkeyed request 401, which the browser logs as a red resource error.
-  // A missing key still sends the check, unkeyed: a missing key must never read as "unreachable".
-  const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
-  const startedAt = networkMark();
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    await fetch(`${url.replace(/\/$/, '')}/auth/v1/health`, {
-      cache: 'no-store',
-      signal: controller.signal,
-      ...(anonKey ? { headers: { apikey: anonKey } } : {}),
-    });
-    recordNetworkSuccess(startedAt);
-    return true;
-  } catch {
-    recordNetworkFailure(startedAt);
-    return false;
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 export function OfflineStatusProvider({ children }: { children: ReactNode }) {
@@ -315,6 +247,17 @@ export function useConnectivityAndAuthSettled(): { offline: boolean; reconnectTi
   const { offline, reconnectTick } = useConnectivity();
   const { sessionChecked, isLoading } = useAuth();
   return { offline, reconnectTick, authSettled: (sessionChecked && !isLoading) || offline };
+}
+
+/**
+ * P1848: may a page that has nothing to show say "You're offline"? Yes when the outage is confirmed, or when
+ * nothing has answered in this page load (no proof of a connection). No while the server is known to answer:
+ * then the page is only slow, and says that instead.
+ */
+export function useSayOffline(): boolean {
+  const { offline } = useOfflineStatus();
+  const unreachable = useSupabaseUnreachable();
+  return offline || !networkEverSucceeded() || (unreachable && lastProbeFailureKind() !== null);
 }
 
 /** Re-render every minute so "5 min ago" stays true while the strip is up. */

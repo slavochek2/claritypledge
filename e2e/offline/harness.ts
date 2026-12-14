@@ -34,7 +34,16 @@ export async function warmServiceWorker(page: Page) {
   throw new Error('offline harness: the service worker never answered a navigation');
 }
 
-const SUPABASE = /\.supabase\.co\//;
+/**
+ * Matches requests to the backend the harness build talks to (`path` e.g. `rest/`). Built from the env, never a
+ * literal host: TEST moved off *.supabase.co (P1576), and a hard-coded host then matches nothing, so every
+ * abort, hang and request count in this suite silently tests nothing (found by P1848).
+ */
+export function supabasePattern(path = ''): RegExp {
+  const { origin } = new URL(process.env.VITE_SUPABASE_URL!);
+  return new RegExp(`^${origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/${path}`);
+}
+const SUPABASE = supabasePattern();
 
 /**
  * Go offline for real. Playwright's context.setOffline() blocks the page's requests and flips
@@ -66,10 +75,13 @@ export async function settleServiceWorker(page: Page) {
   );
 }
 
-/** Open a page online and let every read (and any cache write) settle. */
+/**
+ * Open a page online and let every read (and any cache write) settle. Visible matches only: a card also carries
+ * its statement in a hidden label, which comes first in the page.
+ */
 export async function visitOnline(page: Page, url: string, visibleText: string | RegExp) {
   await page.goto(url);
-  await expect(page.getByText(visibleText).first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(visibleText).filter({ visible: true }).first()).toBeVisible({ timeout: 30_000 });
   await page.waitForLoadState('networkidle');
   await page.waitForTimeout(1_000);
 }

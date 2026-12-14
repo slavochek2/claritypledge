@@ -50,6 +50,8 @@ import { analytics } from '@/lib/mixpanel';
 import { uploadStoryImage } from '@/app/data/story-image-service';
 import { readThrough } from '@/lib/offline-read-cache';
 import { useConnectivity, useOfflinePageReport } from '@/app/contexts/offline-status-context';
+import { useReconnectKey } from '@/app/hooks/use-reconnect-key';
+import { resolvePageId } from '@/app/data/page-id';
 import { NeedsConnection } from '@/app/components/offline/needs-connection';
 import { useOnlineWriteGuard, writeFailureMessage } from '@/app/hooks/use-online-write-guard';
 import { networkMark } from '@/lib/network-outcome';
@@ -613,7 +615,7 @@ export function StoryDetailPage() {
   // P1337: whether each copy is on screen only because the network was slow.
   const [storySlow, setStorySlow] = useState(false);
   const [extrasSlow, setExtrasSlow] = useState(false);
-  const { offline, reconnectTick } = useConnectivity();
+  const { offline } = useConnectivity();
   const pageCachedAt =
     storyCachedAt === null && extrasCachedAt === null
       ? null
@@ -626,7 +628,7 @@ export function StoryDetailPage() {
   // (the cache is keyed by the stored session, not by this context).
   const authGateOpen = !authLoading || offline;
   // Re-read on reconnect only when what is on screen is not live.
-  const reconnectKey = pageCachedAt !== null || error === 'offline' ? reconnectTick : 0;
+  const reconnectKey = useReconnectKey(pageCachedAt !== null || error === 'offline');
   const hasTrackedView = useRef(false);
 
   // P132: Position data state
@@ -702,22 +704,13 @@ export function StoryDetailPage() {
       }
 
       // Resolve slug (e.g. "st1", "st7") to UUID, or use id directly
-      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
-      let storyId: string | null = id;
-      if (!isUuid) {
-        // late: resolves to an id and redirects; the page's own read below carries the strip.
-        const slug = await readThrough('story-slug', id, () => resolveStorySlug(id));
-        if (cancelled) return;
-        if (slug.source === 'offline') {
-          setError('offline');
-          setLoading(false);
-          return;
-        }
-        storyId = slug.data;
-      }
-
-      if (!storyId) {
-        setError('not_found');
+      const storyId = await resolvePageId('story-slug', id, resolveStorySlug, late => {
+        if (!cancelled && late) navigate(`/story/${late}${window.location.search}`, { replace: true });
+        else if (!cancelled) setError('not_found');
+      });
+      if (cancelled) return;
+      if (!storyId || storyId === 'offline') {
+        setError(storyId ? 'offline' : 'not_found');
         setLoading(false);
         return;
       }
@@ -809,10 +802,10 @@ export function StoryDetailPage() {
               setError('not_found'); // deleted, or no longer visible
               return;
             }
-            const before = shownPointIds;
+            setError(null); // P1848: it may replace the "taking longer" or offline page
             setStory(late);
             // The extras follow the story's points: re-read them when the late story's differ.
-            if (late.points.map(p => p.id).join(',') !== before) void loadExtras(late);
+            if (late.points.map(p => p.id).join(',') !== shownPointIds) void loadExtras(late);
           },
         });
         if (cancelled) return;

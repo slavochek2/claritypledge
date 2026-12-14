@@ -70,7 +70,7 @@ afterEach(() => {
 });
 
 describe('offline strip episodes (P1677)', () => {
-  it('slow -> cleared: one event with all 7 properties and the faked duration', () => {
+  it('slow -> cleared: one event with all its properties and the faked duration', () => {
     const v = mount(null, '/feed');
     v.set(slowCopy());
     advance(6_000);
@@ -80,10 +80,13 @@ describe('offline strip episodes (P1677)', () => {
       first_state: 'slow',
       last_state: 'slow',
       duration_ms: 6_000,
+      visible_ms: 6_000,
+      cause: 'slow',
       ended_by: 'cleared',
       start_route: '/feed',
       end_route: '/feed',
       navigator_online: true,
+      navigator_online_start: true,
     });
   });
 
@@ -98,7 +101,7 @@ describe('offline strip episodes (P1677)', () => {
     const props = sent();
     expect(props).toMatchObject({ first_state: 'slow', last_state: 'offline_cached', duration_ms: 20_000, ended_by: 'cleared' });
     expect(Object.keys(props).sort()).toEqual(
-      ['duration_ms', 'end_route', 'ended_by', 'first_state', 'last_state', 'navigator_online', 'start_route'],
+      ['cause', 'duration_ms', 'end_route', 'ended_by', 'first_state', 'last_state', 'navigator_online', 'navigator_online_start', 'start_route', 'visible_ms'],
     );
   });
 

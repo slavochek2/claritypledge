@@ -10,6 +10,8 @@
  *
  * This separation prevents race conditions from multiple onAuthStateChange events.
  */
+import { noteAuthSettled } from '@/lib/app-open';
+import { noteSignIn } from '@/lib/sent-as-nobody';
 import { createContext, useContext, useState, useEffect, useRef, useCallback, useMemo, ReactNode } from 'react';
 import { Session } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
@@ -228,6 +230,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
         setSession(newSession);
         noteAppSession(newSession);
+        noteSignIn(!!newSession); // P1848: reads answered as if nobody were signed in are read again
         dropProfileNotOwnedBy(newSession);
       }
     );
@@ -375,6 +378,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
     setSession(null);
     noteAppSession(null);
   }, []);
+
+  // P1848: the app-open event splits the wait into code, sign-in and data.
+  useEffect(() => {
+    if (sessionChecked && !isLoading) noteAuthSettled();
+  }, [sessionChecked, isLoading]);
 
   // P537: useMemo prevents context consumers from re-rendering when values haven't changed
   const contextValue = useMemo(

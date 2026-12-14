@@ -7,7 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 export function ProfileContentSkeleton() {
   return (
-    <div className="space-y-4 transition-opacity duration-300" data-testid="profile-content-skeleton">
+    <div className="space-y-4 transition-opacity duration-300" data-testid="profile-content-skeleton" data-page-skeleton>
       <Skeleton className="h-24 rounded-lg" />
       <Skeleton className="h-24 rounded-lg" />
       <Skeleton className="h-24 rounded-lg" />

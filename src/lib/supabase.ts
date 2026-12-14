@@ -1,6 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
 import { withRoomCodeHeader } from './room-capability';
 import { withNetworkOutcome } from './network-outcome';
+import { withAuthRefreshLimit } from './auth-refresh-limit';
+import { withSentAsNobody } from './sent-as-nobody';
 // P1297: imported BEFORE createClient runs, so its boot read of the stored token
 // (authTokenStoredAtBoot) happens before auth-js's recovery can remove a refused session.
 import { authStorageKey } from '@/auth/stored-session';
@@ -16,6 +18,9 @@ export const supabase = createClient(
   supabaseUrl,
   supabaseAnonKey,
   {
+    // P1848: supabase-js 2.120 would silently retry a failed read for up to 7 s. Off: readThrough owns recovery, and
+    // it needs a failure to surface at once (a saved copy shows immediately when offline).
+    db: { retry: false },
     auth: {
       flowType: 'pkce',
       // P1297: the value supabase-js would derive anyway, named so the provider reads the same key.
@@ -26,7 +31,12 @@ export const supabase = createClient(
     // P1369: every request's outcome is recorded, because "offline" means a request failed,
     // not what navigator.onLine says — see network-outcome.ts.
     global: {
-      fetch: withNetworkOutcome(withRoomCodeHeader(supabaseUrl, (input, init) => fetch(input, init))),
+      fetch: withNetworkOutcome(
+        withSentAsNobody(
+          withAuthRefreshLimit(withRoomCodeHeader(supabaseUrl, (input, init) => fetch(input, init))),
+          supabaseAnonKey,
+        ),
+      ),
     },
   }
 );

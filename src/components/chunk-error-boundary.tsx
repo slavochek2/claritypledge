@@ -62,7 +62,7 @@ export function ChunkErrorFallback() {
     };
   }, []);
   if (reachable === null) return <ClarityPageLoader />;
-  if (!reachable) return <NeedsConnection />;
+  if (!reachable) return <NeedsConnection confirmedOffline />;
   return <StaleChunkPrompt />;
 }
 

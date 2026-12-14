@@ -16,7 +16,7 @@ import { Link } from "react-router-dom";
 import { CalendarDaysIcon, LandmarkIcon } from "lucide-react";
 import { homeRead, HOME_GROUP_SLUG, type HomeHighlights } from "@/app/data/offline-reads";
 import { readThrough } from "@/lib/offline-read-cache";
-import { useConnectivity } from "@/app/contexts/offline-status-context";
+import { useReconnectKey } from "@/app/hooks/use-reconnect-key";
 import type { EventWithHost } from "@/app/types";
 import type { Organization } from "@/app/data/organizations-service.interface";
 import { EventCard } from "@/app/prototypes/events/components/EventCard";
@@ -48,8 +48,7 @@ function useHomeHighlights() {
   const [fromCache, setFromCache] = useState(false);
   // P1408 (review): re-read on reconnect while what is shown is a saved copy or an error, as the
   // feed does — otherwise the rail stays stale until the page remounts.
-  const { reconnectTick } = useConnectivity();
-  const reconnectKey = fromCache || data === "error" ? reconnectTick : 0;
+  const reconnectKey = useReconnectKey(fromCache || data === "error");
   useEffect(() => {
     let cancelled = false;
     // P1407: through the offline cache, like the feed — offline shows the last-seen copy.

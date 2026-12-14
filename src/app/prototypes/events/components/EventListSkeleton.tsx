@@ -11,6 +11,7 @@ export function EventListSkeleton() {
       role="status"
       aria-label="Loading events"
       data-testid="event-list-skeleton"
+      data-page-skeleton
       className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3"
     >
       {[0, 1, 2].map((i) => (

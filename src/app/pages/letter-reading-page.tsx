@@ -56,14 +56,9 @@ import { publicLetterRead, type PublicLetter } from '@/app/data/offline-reads-le
 import { peekOfflineCache, readThrough, rememberOffline } from '@/lib/offline-read-cache';
 import { networkFailedSince, networkMark, recordNetworkTrouble } from '@/lib/network-outcome';
 import { useConnectivityAndAuthSettled, useOfflinePageReport } from '@/app/contexts/offline-status-context';
+import { useReconnectKey } from '@/app/hooks/use-reconnect-key';
+import { useLetterOfflineDeadline } from '@/app/hooks/use-letter-offline-deadline';
 import { NeedsConnection } from '@/app/components/offline/needs-connection';
-
-/**
- * P1369 Scope v2 ("nothing ever spins forever"): if the letter has not loaded after this long —
- * the network hangs, or auth is stuck refreshing a token offline — the page shows the copy it
- * last showed (with the strip) or the needs-connection body.
- */
-const LETTER_OFFLINE_DEADLINE_MS = 5_000;
 
 // ============================================================================
 // TYPES
@@ -116,8 +111,8 @@ export function LetterReadingPage() {
   const offlineCachedAtRef = useRef<number | null>(null);
   useEffect(() => { offlineCachedAtRef.current = offlineCachedAt; }, [offlineCachedAt]);
   useOfflinePageReport(offlineCachedAt === null ? null : { kind: 'cached', storedAt: offlineCachedAt, slow: offlineSlow });
-  const { reconnectTick, authSettled } = useConnectivityAndAuthSettled(); // P1297: authSettled opens offline
-  const offlineReconnectKey = offlineCachedAt !== null || offlineMiss ? reconnectTick : 0;
+  const { authSettled } = useConnectivityAndAuthSettled(); // P1297: authSettled opens offline
+  const offlineReconnectKey = useReconnectKey(offlineCachedAt !== null || offlineMiss);
 
   const [letter, setLetter] = useState<ClarityLetter | null>(null);
   const [snapshots, setSnapshots] = useState<LetterStorySnapshot[]>([]);
@@ -170,17 +165,7 @@ export function LetterReadingPage() {
     setPageState('ready_public');
   }, [deliveryId]);
 
-  // Nothing spins forever: after the deadline, a page still loading shows the stored copy. When
-  // the browser already says it is offline there is nothing to wait for: the load below is gated
-  // on auth settling, which offline can take the whole deadline (P1369 review R7).
-  useEffect(() => {
-    if (pageState !== 'loading' || offlineMiss) return;
-    const browserOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
-    const t = setTimeout(() => {
-      if (pageStateRef.current === 'loading') void showOfflineCopy();
-    }, browserOffline ? 0 : LETTER_OFFLINE_DEADLINE_MS);
-    return () => clearTimeout(t);
-  }, [pageState, offlineMiss, showOfflineCopy, offlineReconnectKey]);
+  useLetterOfflineDeadline(offlineMiss ? null : pageState, pageStateRef, showOfflineCopy, offlineReconnectKey);
 
   // P710: PKCE client does not extract implicit-flow hash tokens automatically.
   // If a magic-link CTA brought the user here, the session is in the URL hash.

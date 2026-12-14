@@ -14,7 +14,7 @@ vi.mock('@/lib/offline-read-cache', () => ({
   clearOfflineReadCacheWithin: () => { h.order.push('cache'); return Promise.resolve(); },
 }));
 
-import { signOut } from '@/app/data/sign-out';
+import { SIGN_OUT_ANSWER_BOUND_MS, signOut } from '@/app/data/sign-out';
 import { signOut as signOutFromApi } from '@/app/data/api';
 import { onBeforeSignOut, SIGN_OUT_MARK_MS, signOutsStarted, signOutUnderWay, whileSigningOut } from '@/app/data/before-sign-out';
 
@@ -61,6 +61,20 @@ describe('P1711 sign-out ends the calls first (review round 5h, Opus F3)', () =>
     onBeforeSignOut(step)();
     await signOut();
     expect(step).not.toHaveBeenCalled();
+  });
+  it('P1848: a sign-out the server did not answer still ends the session on this device', async () => {
+    h.signOut.mockResolvedValueOnce({ error: new Error('offline') });
+    await signOut();
+    expect(h.signOut.mock.calls).toEqual([[undefined], [{ scope: 'local' }]]);
+  });
+  it('P1848: a server that never answers holds the sign-out for a bounded time, then this device is signed out', async () => {
+    vi.useFakeTimers();
+    h.signOut.mockImplementation(() => new Promise(() => {}));
+    const done = signOut();
+    await vi.advanceTimersByTimeAsync(SIGN_OUT_ANSWER_BOUND_MS);
+    expect(h.signOut.mock.calls).toEqual([[undefined], [{ scope: 'local' }]]);
+    await vi.advanceTimersByTimeAsync(SIGN_OUT_ANSWER_BOUND_MS);
+    await done;
   });
   it('control: the scope is passed on, and api.ts still exports the same sign-out', async () => {
     await signOut({ scope: 'local' });

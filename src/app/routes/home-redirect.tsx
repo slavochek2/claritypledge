@@ -20,7 +20,7 @@ import { useHomeReadiness } from "./home-readiness";
 /** The profile could not be read (or took too long): say so, and let the person try again. */
 function HomeProfileError({ onRetry }: { onRetry: () => void }) {
   return (
-    <div role="alert" className="mx-auto flex max-w-md flex-col items-center gap-4 px-6 py-24 text-center">
+    <div role="alert" data-page-stuck className="mx-auto flex max-w-md flex-col items-center gap-4 px-6 py-24 text-center">
       <p className="text-base text-foreground">We could not load your account. Check your connection and try again.</p>
       <Button className="min-h-10 rounded-lg" onClick={onRetry}>
         Try again

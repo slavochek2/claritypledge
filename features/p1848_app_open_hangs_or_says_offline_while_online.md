@@ -1,5 +1,5 @@
 ---
-status: week
+status: in-progress
 type: bug
 rank: 414
 severity: high
@@ -11,8 +11,17 @@ exec_model: opus
 exec_effort: high
 tags: [offline, pwa, auth, loading]
 disclosure: public
-delivery_stage: create-bug
-pipeline_ran: [create-bug]
+delivery_stage: reproduce
+pipeline_ran: [create-bug, reproduce]
+reproduce_artifact:
+  test_file: e2e/offline/p1848-app-open.spec.ts
+  root_cause: "every read waits without limit for the auth library's cross-tab lock or an unanswered token refresh; readThrough then says offline after 4.5 s of silence without asking whether the server is reachable"
+  confidence: high
+  surfaces_in_scope: [root-redirect, feed, stake, groups, point, story, letter, letter-code, event-detail, event-room]
+  surfaces_deferred: []
+  reproduced_at: 2026-12-14
+  fix_shape: open
+  fix_shape_why: "upgrade to the lockless auth library vs a custom lock with a time limit on the current version"
 ---
 
 # P1848: Opening the app hangs on the loading screen, or says "You're offline", while the internet works
@@ -106,6 +115,46 @@ See the evidence table.
 3. **Record enough to prove it.** Add to the strip event: cause (browser offline, failed request and probe, deadline), network state at the *start*, and visible time. Add one event per app open: time to content, and what it waited for (code, sign-in, data), and whether it ran as website, installed PWA or Android app.
 
 **Not here:** the size of the app's main file and the wait after a deploy ([P1587](p1587_page_speed.md)).
+
+### Reproduced (2026-12-14, production build against TEST)
+
+`e2e/offline/p1848-app-open.spec.ts`, one test per row of the evidence table. Before the fix: the three delay tests show
+`loading, offline, loading, offline, …` (12 s: no content within 68 s), the held lock and the unanswered refresh end in no
+content and no notice; the control and the "really down" case pass. With the fix: 7 of 7 pass.
+
+**The offline suite itself was blind.** Since TEST moved off `*.supabase.co` (P1576), the production security policy made
+the browser refuse every read, and the suite's network patterns matched nothing. 30 of its 42 older tests pass on the
+unfixed code once the harness follows the configured server; the rest had drifted from later UI and P1420 decisions.
+
+### Decisions in the fix
+
+- **Wait limit:** the token refresh request is cut off after 8 s, then 12 s, then 20 s, and retried by the auth library (it
+  starts no new try after 30 s). A busy answer (409, 429) counts as no answer, so it never signs anyone out. A
+  page says "This is taking longer than usual." at 15 s at the latest.
+- **Offline question:** asked after 1.5 s of silence, answered by 4.5 s. If the server answers, the same read goes on until
+  15 s pass without any data answer (60 s at most). **Accepted limit:** when the check gets no answer either within that
+  time, the app still says "offline" (the P1369 rule that a dead network ends in a clear state within 6 s), and the page
+  repairs itself when the read's answer arrives.
+- **Answered as nobody:** after a failed refresh the new library sends reads without the person's sign-in for up to a
+  minute. Such an answer is never stored, never "not found" and never "offline"; the read is repeated when the sign-in is
+  back.
+- **Sign out** waits 5 s for the server at most, then signs out this device.
+- **Words:** no new copy. The slow page uses the page loader's existing sentence.
+
+## Cost Budget
+
+| Measure | Per user | Per hour | Per test run |
+|---|---|---|---|
+| Mixpanel `app_open` | 1 per page load x 1 event = 1 | no timer | 0 (bots and dev send none) |
+| Supabase health check | at most 1 per read with nothing saved that is silent for 1.5 s, shared by all reads in flight: 1 to 2 per slow open, 0 on a normal one | no timer added | same |
+| Token refresh | up to 3 in 41 s when unanswered, then none for 60 s, instead of 1 that never ends | as before | as before |
+
+1. **Fits the plan limit today?** Yes for what this adds: page loads per month x 1 event against Mixpanel Free's 1M events
+   ([registry](../docs/technical/metered-services.md)). A page load already sends at least two events.
+2. **Fits at 10x?** Yes on the same formula. Nothing here grows with time on the page: each event is sent once per load, and
+   the health check is single-flight with a 2 s pause after a failure.
+3. No upgrade needed. **Guards:** `src/tests/p1848-app-open.test.tsx` (sent once) and
+   `e2e/offline/p1848-app-open.spec.ts` (no more data requests than a normal load).
 
 ## Acceptance Criteria
 

@@ -17,6 +17,7 @@ const capture = vi.hoisted(() => ({ phase: 'idle', barVisible: false, isCapturin
 vi.mock('@/app/contexts/room-capture-context', () => ({ useRoomCapture: () => capture }));
 vi.mock('@/app/contexts/offline-status-context', () => ({
   useConnectivity: () => ({ offline: false, reconnectTick: 0 }),
+  useSayOffline: () => true,
   useOfflineStripShown: () => false,
   useOfflinePageReport: () => {},
 }));

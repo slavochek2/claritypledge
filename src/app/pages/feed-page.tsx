@@ -671,7 +671,7 @@ export function FeedPage() {
           ) : offlineRead.offlineMiss ? (
             <NeedsConnection onRetry={() => void fetchData()} />
           ) : error ? (
-            <div className="text-center py-12">
+            <div data-page-stuck className="text-center py-12">
               <p className="text-muted-foreground mb-4">{error}</p>
               <button
                 onClick={fetchData}

@@ -13,6 +13,21 @@ const SIGN_OUT_CACHE_CLEAR_BOUND_MS = 2_000;
 /** P1711: longest a sign-out waits for this person's calls to be ended (a cancel, a hang-up). */
 const SIGN_OUT_CALLS_BOUND_MS = 2_000;
 
+/** P1848: longest a sign-out waits for the server's answer. */
+export const SIGN_OUT_ANSWER_BOUND_MS = 5_000;
+
+async function answeredWithin(request: Promise<{ error: unknown }>): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const silent = new Promise<false>((resolve) => {
+    timer = setTimeout(() => resolve(false), SIGN_OUT_ANSWER_BOUND_MS);
+  });
+  try {
+    return await Promise.race([request.then((r) => !r?.error), silent]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Signs the current user out of the application.
  * @returns {Promise<void>}
@@ -30,6 +45,10 @@ export async function signOut(options: { scope?: 'global' | 'local' } = {}) {
   // Review round 5m coverage (Gemini 5): Call and Accept do nothing until the sign-out settles.
   await whileSigningOut(async () => {
     await Promise.all([clearOfflineReadCacheWithin(SIGN_OUT_CACHE_CLEAR_BOUND_MS), runBeforeSignOut(SIGN_OUT_CALLS_BOUND_MS)]);
-    await supabase.auth.signOut(options.scope ? { scope: options.scope } : undefined);
+    // P1848: without an answer from the server auth-js keeps the stored session, and the next load on this device would be
+    // signed in again. Sign out here at least; the other devices could not be reached. `local` removes the session
+    // before it sends anything, so its own request may go unanswered too.
+    const ended = await answeredWithin(supabase.auth.signOut(options.scope ? { scope: options.scope } : undefined));
+    if (!ended && options.scope !== 'local') await answeredWithin(supabase.auth.signOut({ scope: 'local' }));
   });
 }

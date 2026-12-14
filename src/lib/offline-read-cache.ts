@@ -25,8 +25,10 @@
  *   - A genuine "not found" deletes the entry: revoked or deleted content is not kept around to
  *     be shown later. Genuine means THIS read reached the server — no request it started failed —
  *     judged per read, never from the app-wide last outcome (a sibling's success proves nothing).
- *   - Nothing hangs forever: with no cached copy, a network that hangs without failing ends in
- *     `offline` (needs-connection) after UNCACHED_DEADLINE_MS (Scope v2: "within a few seconds").
+ *   - SILENCE IS NOT AN OUTAGE (P1848). With no cached copy, a read that gets no answer asks a small probe
+ *     first. Server reachable: the read goes on (SLOW_GIVE_UP_MS without any data answer ends it).
+ *   - Nothing hangs forever: with no cached copy, a network that hangs without failing, the probe included,
+ *     ends in `offline` (needs-connection) after UNCACHED_DEADLINE_MS (Scope v2: "within a few seconds").
  *   - Capped per resource type and aged out after 30 days. The only pre-download is the fixed
  *     offline pack (offline-pack.ts, Scope v2), written through `prefetchThrough` under the same
  *     keys the pages read.
@@ -43,6 +45,9 @@ import {
   recordNetworkTrouble,
   serverTroubleSince,
 } from './network-outcome';
+import { type Entry, IndexedDbEntryStore, MemoryEntryStore, type OfflineEntryStore } from './offline-entry-store';
+import { onlineQuestion, type Outcome, type ReadContext, SLOW_GIVE_UP_MS, waitWhileOnline, within } from './offline-read-wait';
+import { readAgainSignedIn, sentAsNobodySince } from './sent-as-nobody';
 
 export type OfflineResourceType =
   | 'story'
@@ -92,8 +97,8 @@ export const NETWORK_DEADLINE_MS = 4_000;
 
 /**
  * With nothing cached, how long a read waits before giving up on a network that hangs without
- * failing (no error ever arrives). It then resolves to the needs-connection state; if the answer
- * comes later, that success is a reconnect and the page re-reads.
+ * failing (no error ever arrives), the reachability probe included. It then resolves to the
+ * needs-connection state; if the answer comes later, it is delivered to the page (`onLate`).
  */
 export const UNCACHED_DEADLINE_MS = 4_500;
 
@@ -102,144 +107,11 @@ export type ReadResult<T> =
   | { source: 'cache'; data: T; storedAt: number; slow?: boolean }
   | { source: 'offline' };
 
-/**
- * P1337: a cached copy shown only because the network was SLOW (no request failed) is not
- * "offline" (founder, 2026-10-05: "it says saved copy from 40 minutes ago but the internet
- * works"). The read keeps waiting in the background, and its own late, complete answer goes to
- * the page that asked (`ReadOptions.onLate`) — no re-read, so a network that stays slow cannot
- * turn it into a loop, and the answer keeps that read's place in the page's own ordering. Only an
- * answer that never comes within SLOW_GIVE_UP_MS counts as unreachable.
- */
-export const SLOW_GIVE_UP_MS = 15_000;
+export { SLOW_GIVE_UP_MS };
 
-interface Entry {
-  key: string;
-  type: OfflineResourceType;
-  data: unknown;
-  storedAt: number;
-}
+// ─── Store ───────────────────────────────────────────────────────────────────
 
-/** The storage behind the cache — IndexedDB in the browser, memory where it is unavailable. */
-export interface OfflineEntryStore {
-  get(key: string): Promise<Entry | undefined>;
-  put(entry: Entry): Promise<void>;
-  delete(key: string): Promise<void>;
-  listType(type: OfflineResourceType): Promise<Array<{ key: string; storedAt: number }>>;
-  clear(): Promise<void>;
-  /** Last resort when `clear` fails: remove the whole backing database. */
-  destroy?(): Promise<void>;
-}
-
-// ─── Stores ──────────────────────────────────────────────────────────────────
-
-const DB_NAME = 'clarity-offline-reads';
-const STORE = 'entries';
-
-function requestToPromise<T>(req: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
-
-class IndexedDbEntryStore implements OfflineEntryStore {
-  private db: Promise<IDBDatabase> | null = null;
-
-  private open(): Promise<IDBDatabase> {
-    if (!this.db) {
-      const opening: Promise<IDBDatabase> = new Promise<IDBDatabase>((resolve, reject) => {
-        const req = indexedDB.open(DB_NAME, 1);
-        req.onupgradeneeded = () => {
-          const store = req.result.createObjectStore(STORE, { keyPath: 'key' });
-          store.createIndex('type', 'type');
-        };
-        req.onsuccess = () => {
-          const db = req.result;
-          // Another tab deleting the cache (sign-out clear fallback) must never be blocked by
-          // this connection: close it and reopen lazily on the next read (/finish review, P1369).
-          db.onversionchange = () => {
-            db.close();
-            if (this.db === opening) this.db = null; // never drop a newer connection
-          };
-          resolve(db);
-        };
-        req.onerror = () => reject(req.error);
-        req.onblocked = () => reject(new Error('offline-read-cache: open blocked'));
-      });
-      this.db = opening;
-      // A failed open is retried on the next call rather than cached forever.
-      opening.catch(() => {
-        if (this.db === opening) this.db = null;
-      });
-    }
-    return this.db;
-  }
-
-  private async tx(mode: IDBTransactionMode): Promise<IDBObjectStore> {
-    const db = await this.open();
-    return db.transaction(STORE, mode).objectStore(STORE);
-  }
-
-  async get(key: string) {
-    return requestToPromise((await this.tx('readonly')).get(key)) as Promise<Entry | undefined>;
-  }
-
-  async put(entry: Entry) {
-    await requestToPromise((await this.tx('readwrite')).put(entry));
-  }
-
-  async delete(key: string) {
-    await requestToPromise((await this.tx('readwrite')).delete(key));
-  }
-
-  async listType(type: OfflineResourceType) {
-    const all = (await requestToPromise((await this.tx('readonly')).index('type').getAll(type))) as Entry[];
-    return all.map((e) => ({ key: e.key, storedAt: e.storedAt }));
-  }
-
-  async clear() {
-    await requestToPromise((await this.tx('readwrite')).clear());
-  }
-
-  /** indexedDB.deleteDatabase — needs no open connection, so it also works when `open` is broken. */
-  async destroy() {
-    const open = this.db;
-    this.db = null;
-    if (open) {
-      try {
-        (await open).close();
-      } catch {
-        /* an open that failed has nothing to close */
-      }
-    }
-    await new Promise<void>((resolve, reject) => {
-      const req = indexedDB.deleteDatabase(DB_NAME);
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error);
-      // onblocked: only a connection without the versionchange close (an old build) can block;
-      // the delete then completes when that tab closes, and clear-pending keeps reads off meanwhile.
-    });
-  }
-}
-
-export class MemoryEntryStore implements OfflineEntryStore {
-  private map = new Map<string, Entry>();
-  async get(key: string) {
-    return this.map.get(key);
-  }
-  async put(entry: Entry) {
-    this.map.set(entry.key, entry);
-  }
-  async delete(key: string) {
-    this.map.delete(key);
-  }
-  async listType(type: OfflineResourceType) {
-    return [...this.map.values()].filter((e) => e.type === type).map((e) => ({ key: e.key, storedAt: e.storedAt }));
-  }
-  async clear() {
-    this.map.clear();
-  }
-}
+export { MemoryEntryStore, type OfflineEntryStore };
 
 let store: OfflineEntryStore =
   typeof indexedDB !== 'undefined' ? new IndexedDbEntryStore() : new MemoryEntryStore();
@@ -585,20 +457,8 @@ async function writeLocked(key: string, type: OfflineResourceType, data: unknown
   }
 }
 
-type Outcome<T> = { ok: true; data: T | null } | { ok: false; error: unknown };
-
 /** A lookup in a wedged IndexedDB must not hold the read: after this long it counts as a miss. */
 const CACHE_LOOKUP_TIMEOUT_MS = 2_000;
-
-function within<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  return Promise.race([
-    p,
-    new Promise<T>((resolve) => {
-      timer = setTimeout(() => resolve(fallback), ms);
-    }),
-  ]).finally(() => clearTimeout(timer));
-}
 
 export interface ReadOptions<T = unknown> {
   deadlineMs?: number;
@@ -661,6 +521,65 @@ export async function readThrough<T>(
   return { ...result, data: applyOwnWrites(type, `${owner}|${type}|${id}`, result.data, patchMark) } as ReadResult<T>;
 }
 
+/**
+ * File a clean answer; a real "not found" (deleted, or no longer visible) removes the saved copy. Only for a read made
+ * AS the cache owner (`key`): a private row read before the profile loaded is "not found" for anon, not for its owner.
+ */
+function storeAnswer(read: ReadContext<never>, key: string | null, data: unknown): void {
+  if (key && data == null) void store.delete(key).catch(() => undefined);
+  else if (key) void write(key, read.type, data, read.gen, read.patchMark);
+}
+
+/** A complete, clean answer that came after the page was already told something: store it, and hand it to the page. */
+async function acceptLate<T>(read: ReadContext<T>, data: T | null, deliver: boolean): Promise<void> {
+  const { type, id, gen, patchMark, options } = read;
+  const key = await read.writeKeyP;
+  const owner = await read.ownerP;
+  if (gen !== generation) return; // signed out meanwhile: neither stored nor shown
+  storeAnswer(read, key, data);
+  // Same rule as storing: a result fetched for another viewer than the stored session's is
+  // not delivered either (the page has moved on to a different identity).
+  if (!deliver || !options.onLate || !viewerMatchesOwner(owner ?? '', options)) return;
+  // P1420: the page gets the late rows with the viewer's own writes since this read began
+  // applied, exactly as an on-time answer does — a slow read never brings a removed position back.
+  const shown = data != null && owner ? applyOwnWrites(type, `${owner}|${type}|${id}`, data, patchMark) : data;
+  try {
+    options.onLate(shown);
+  } catch (err) {
+    console.error('[offline-read-cache] onLate failed:', err);
+  }
+}
+
+/** Send the read and look for its saved copy, side by side. */
+function openRead<T>(type: OfflineResourceType, id: string, fetcher: () => Promise<T | null>, options: ReadOptions<T>, patchMark: number) {
+  const gen = generation;
+  // The owner is read synchronously here (the identity this read is sent as); only the room-code
+  // digest is awaited, and the network request does not wait for it.
+  const blocked = isOfflineClearPending(); // a failed sign-out clear: no cached rows at all
+  const ownerP = offlineCacheOwner();
+  const keyP: Promise<string | null> = ownerP.then((owner) => (owner === null || blocked ? null : `${owner}|${type}|${id}`));
+  const writeKeyP: Promise<string | null> = Promise.all([keyP, ownerP]).then(([key, owner]) =>
+    key && owner !== null && viewerMatchesOwner(owner, options) ? key : null,
+  );
+  const read: ReadContext<T> = { type, id, gen, patchMark, ownerP, writeKeyP, options };
+  const fetchP: Promise<Outcome<T>> = fetcher().then(
+    (data) => ({ ok: true as const, data }),
+    (error) => ({ ok: false as const, error }),
+  );
+  const cachedP: Promise<Entry | undefined> = keyP
+    .then((key) => (key ? within(store.get(key), CACHE_LOOKUP_TIMEOUT_MS, undefined) : undefined))
+    .then((e) => (isFresh(e) ? e : undefined))
+    .catch(() => undefined);
+  return { read, fetchP, cachedP };
+}
+
+/** A complete, clean answer in time: the truth, stored (or, for "not found", the saved copy removed). */
+async function acceptLive<T>(read: ReadContext<T>, outcome: Outcome<T>): Promise<ReadResult<T>> {
+  if (!outcome.ok) throw outcome.error; // a real error, not connectivity
+  storeAnswer(read, await read.writeKeyP, outcome.data);
+  return { source: 'network', data: outcome.data };
+}
+
 async function readThroughInner<T>(
   type: OfflineResourceType,
   id: string,
@@ -673,31 +592,19 @@ async function readThroughInner<T>(
   const gen = generation;
   const mark = networkMark();
   const startedAt = Date.now();
-  // The owner is read synchronously here (the identity this read is sent as); only the room-code
-  // digest is awaited, and the network request does not wait for it.
-  const blocked = isOfflineClearPending(); // a failed sign-out clear: no cached rows at all
-  const ownerP = offlineCacheOwner();
-  const keyP: Promise<string | null> = ownerP.then((owner) => (owner === null || blocked ? null : `${owner}|${type}|${id}`));
-  /** The key this read's result may be WRITTEN under (null: show it, never store it). */
-  const writeKeyP: Promise<string | null> = Promise.all([keyP, ownerP]).then(([key, owner]) =>
-    key && owner !== null && viewerMatchesOwner(owner, options) ? key : null,
-  );
-
-  const fetchP: Promise<Outcome<T>> = fetcher().then(
-    (data) => ({ ok: true as const, data }),
-    (error) => ({ ok: false as const, error }),
-  );
-
-  const cachedP: Promise<Entry | undefined> = keyP
-    .then((key) => (key ? within(store.get(key), CACHE_LOOKUP_TIMEOUT_MS, undefined) : undefined))
-    .then((e) => (isFresh(e) ? e : undefined))
-    .catch(() => undefined);
+  const { read, fetchP, cachedP } = openRead(type, id, fetcher, options, patchMark);
+  const isOnline = onlineQuestion(mark, startedAt, deadlineMs, uncachedDeadlineMs, fetchP, cachedP);
 
   /** A request that started during this read never reached the server, or got a 5xx/429/0. */
   const failed = () => networkFailedSince(mark) || serverTroubleSince(mark);
 
   /** Set when this read's give-up bound marked the app unreachable (fromCacheSlow). */
   let gaveUp = false;
+
+  /** Read once more when the sign-in is back (only a page that takes late answers can show it). */
+  const againSignedIn = () => {
+    if (options.onLate) readAgainSignedIn(`${type}|${id}`, fetcher, ownWriteMark, (data, since) => acceptLate({ ...read, patchMark: since }, data, true));
+  };
 
   const storeLate = (deliver = false) => {
     // A late answer, if it ever arrives complete and clean, still refreshes the cache — and, when
@@ -711,28 +618,11 @@ async function readThroughInner<T>(
         return;
       }
       if (o.data == null && !deliver) return; // a stray late null decides nothing
-      const key = await writeKeyP;
       if (gen !== generation) return; // signed out meanwhile: neither stored nor shown
       // The answer came after this read gave up: the server is reachable after all.
       if (gaveUp) recordNetworkSuccess();
-      if (key) {
-        // A clean late "not found" (deleted, or no longer visible) removes the saved copy, just
-        // as an on-time one does — but only for a read made as the cache owner (writeKey).
-        if (o.data == null) void store.delete(key).catch(() => undefined);
-        else void write(key, type, o.data, gen, patchMark);
-      }
-      // Same rule as storing: a result fetched for another viewer than the stored session's is
-      // not delivered either (the page has moved on to a different identity).
-      if (!deliver || !options.onLate || !viewerMatchesOwner((await ownerP) ?? '', options)) return;
-      // P1420: the page gets the late rows with the viewer's own writes since this read began
-      // applied, exactly as an on-time answer does — a slow read never brings a removed position back.
-      const owner = await ownerP;
-      const shown = o.data != null && owner ? applyOwnWrites(type, `${owner}|${type}|${id}`, o.data, patchMark) : o.data;
-      try {
-        options.onLate(shown);
-      } catch (err) {
-        console.error('[offline-read-cache] onLate failed:', err);
-      }
+      if (sentAsNobodySince(mark)) againSignedIn();
+      else await acceptLate(read, o.data, deliver);
     });
   };
 
@@ -762,6 +652,32 @@ async function readThroughInner<T>(
     return { source: 'offline' };
   };
 
+  /**
+   * Part of this read failed and nothing is stored. Ask before answering, so the page knows whether to say
+   * "You're offline" (P1848); either way the app is marked unreachable, so the page re-reads on the next success.
+   */
+  const unanswered = async (): Promise<ReadResult<T>> => {
+    await isOnline();
+    return offline();
+  };
+  /** No answer in all the time it had. It may still come: it then replaces what the page says by itself. */
+  const noAnswer = (online: boolean): ReadResult<T> => {
+    gaveUp = !online;
+    storeLate(true);
+    return online ? { source: 'offline' } : offline();
+  };
+  /**
+   * P1848: the server answered, but as if nobody were signed in (sent-as-nobody.ts). Not offline, and not the truth
+   * either: never stored, never "not found". A saved copy is better; the signed-in answer follows through `onLate`.
+   */
+  const answeredAsNobody = async (o: Outcome<T>): Promise<ReadResult<T>> => {
+    againSignedIn();
+    const cached = await cachedP;
+    if (cached) return { source: 'cache', data: cached.data as T, storedAt: cached.storedAt, slow: true };
+    if (!o.ok) throw o.error;
+    return o.data != null ? { source: 'network', data: o.data } : { source: 'offline' };
+  };
+
   let outcome = await within<Outcome<T> | 'deadline'>(fetchP, deadlineMs, 'deadline');
 
   if (outcome === 'deadline') {
@@ -771,28 +687,18 @@ async function readThroughInner<T>(
       storeLate();
       return fromCache(cached);
     }
-    if (failed()) return offline();
+    if (failed()) return unanswered();
     // Nothing to show instead: give the network longer, but not forever — a network that hangs
     // without failing must still end in the needs-connection state.
     outcome = await within<Outcome<T> | 'deadline'>(fetchP, uncachedDeadlineMs - deadlineMs, 'deadline');
     if (outcome === 'deadline') {
-      storeLate();
-      return offline();
+      const waited = await waitWhileOnline(fetchP, isOnline, startedAt, options.slowGiveUpMs);
+      if ('online' in waited) return noAnswer(waited.online);
+      outcome = waited;
     }
   }
 
-  if (!failed()) {
-    if (!outcome.ok) throw outcome.error; // a real error, not connectivity
-    const writeKey = await writeKeyP;
-    if (outcome.data != null) {
-      if (writeKey) void write(writeKey, type, outcome.data, gen, patchMark);
-    } else if (writeKey) {
-      // Only a read made AS the owner may conclude "not found" for the owner's copy (a private
-      // row read before the profile loaded is "not found" for anon, not for its owner).
-      void store.delete(writeKey).catch(() => undefined); // a real not-found: don't keep it around
-    }
-    return { source: 'network', data: outcome.data };
-  }
+  if (!failed()) return sentAsNobodySince(mark) ? answeredAsNobody(outcome) : acceptLive(read, outcome);
 
   // Part of this read never reached the server, so its result may be partial (or a false null).
   // It is never stored, and a null is never "not found".
@@ -805,7 +711,7 @@ async function readThroughInner<T>(
   const cached = await cachedP;
   if (cached) return fromCache(cached); // a complete copy beats a partial live one
   if (outcome.ok && outcome.data != null) return { source: 'network', data: outcome.data };
-  return offline();
+  return unanswered();
 }
 
 /**
@@ -837,7 +743,7 @@ export async function prefetchThrough<T>(
     timeoutMs,
     'deadline',
   );
-  if (outcome === 'deadline' || !outcome.ok || outcome.data == null || networkFailedSince(mark) || serverTroubleSince(mark)) {
+  if (outcome === 'deadline' || !outcome.ok || outcome.data == null || networkFailedSince(mark) || serverTroubleSince(mark) || sentAsNobodySince(mark)) {
     return skipped;
   }
   // The owner may have changed while the fetch ran (sign-in/out): never file rows under another key.

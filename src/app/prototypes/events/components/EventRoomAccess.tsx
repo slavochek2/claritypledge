@@ -23,7 +23,8 @@ import { untilVisible } from '@/app/data/event-list-reads';
 import { whenVisible } from '@/app/prototypes/events/when-visible';
 import type { EventRoomSelf, EventWithHost } from '@/app/types';
 import { readThrough, rememberOffline } from '@/lib/offline-read-cache';
-import { useConnectivity, useOfflinePageReport } from '@/app/contexts/offline-status-context';
+import { useOfflinePageReport } from '@/app/contexts/offline-status-context';
+import { useReconnectKey } from '@/app/hooks/use-reconnect-key';
 import { withDeadline } from '@/lib/with-deadline';
 
 export interface EventRoomAccess {
@@ -67,8 +68,7 @@ export function useEventRoomAccess(): EventRoomAccess {
   const [offline, setOffline] = useState(false);
   const [slow, setSlow] = useState(false);
   useOfflinePageReport(cachedAt === null ? null : { kind: 'cached', storedAt: cachedAt, slow });
-  const { reconnectTick } = useConnectivity();
-  const reconnectKey = cachedAt !== null || offline ? reconnectTick : 0;
+  const reconnectKey = useReconnectKey(cachedAt !== null || offline);
 
   useEffect(() => {
     if (!slug) {
@@ -102,6 +102,7 @@ export function useEventRoomAccess(): EventRoomAccess {
           if (cancelled) return;
           setCachedAt(null);
           setSlow(false);
+          setOffline(false);
           setEvent(late?.event ?? null);
           setIsRegistered(late?.registered ?? false);
         },
