@@ -5,6 +5,7 @@
  * offers the one Upgrade action.
  */
 import type { CallPlanState } from '@/app/data/plan-service';
+import { isStoreApp } from '@/lib/store-app';
 
 /** How often the plan state is read while in a call. */
 export const CALL_PLAN_POLL_MS = 15_000;
@@ -24,7 +25,13 @@ export function formatCountdown(ms: number): string {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
 
-export function planBannerLines(state: CallPlanState, userId: string | null, nowMs: number): PlanBannerLine[] {
+/** P1840: in the Android store app the host's line says what ends and when, and never mentions upgrading (P1738 D7). */
+export function planBannerLines(
+  state: CallPlanState,
+  userId: string | null,
+  nowMs: number,
+  storeApp: boolean = isStoreApp(),
+): PlanBannerLine[] {
   if (!state.host_limited) return [];
   const lines: PlanBannerLine[] = [];
   for (const g of state.grace ?? []) {
@@ -33,7 +40,7 @@ export function planBannerLines(state: CallPlanState, userId: string | null, now
     if (state.is_host) {
       lines.push({
         key: `grace-${g.user_id}`,
-        message: `The call will end for ${g.name} in ${formatCountdown(left)}. To keep them in group calls, upgrade to Premium.`,
+        message: `The call will end for ${g.name} in ${formatCountdown(left)}.${storeApp ? '' : ' To keep them in group calls, upgrade to Premium.'}`,
         showUpgrade: true,
       });
     } else if (g.user_id === userId) {

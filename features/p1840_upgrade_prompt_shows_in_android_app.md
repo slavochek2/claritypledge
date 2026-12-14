@@ -1,5 +1,5 @@
 ---
-status: week
+status: in-progress
 type: bug
 rank: 412
 severity: high
@@ -11,9 +11,17 @@ exec_model: sonnet
 exec_effort: medium
 tags: [android, upgrade, pricing, google-play]
 disclosure: public
-delivery_stage: create-bug
-pipeline_ran: [create-bug]
+delivery_stage: fix
+pipeline_ran: [create-bug, reproduce, fix]
 related: [p1822, p1738]
+reproduce_artifact:
+  test_file: src/tests/p1840-store-app-no-upgrade.test.tsx
+  root_cause: "UpgradePrompt and the call line text never checked isStoreApp(), so the P1822 payment offer showed inside the Android app"
+  confidence: high
+  surfaces_in_scope: [call-grace-line, call-length-line, transcription-limit, mirror-limit]
+  surfaces_deferred: []
+  reproduced_at: 2026-12-14
+  fix_shape: decided
 ---
 
 # P1840: The Android app shows "Upgrade to Premium", which leads nowhere and breaks Google's payment rule
@@ -28,7 +36,7 @@ The upgrade messages P1822 added show inside the Android store app too. The butt
 
 `UpgradePrompt` never checks `isStoreApp()`. P1738 hid every payment button in the app (D7, D15) and guarded `/pricing`, `/offers` and `/donate`. P1822 was built alongside it and added a new payment button that this guard does not cover. P1738 D20 records the rule: no "links, messaging, advertisements, or other calls to action" that lead to payment outside Google Play (read 2026-12-10; re-read it when fixing).
 
-Found by reading the code on `main` on 2026-12-14. Not yet seen on a phone.
+Found by reading the code on `main` on 2026-12-14. Confirmed the same day by a test that renders each message with the store-app check on: the button showed in all four (the call has two lines), and the third-person line said "upgrade to Premium". Not yet seen on a phone.
 
 ## Invariants
 
@@ -50,7 +58,7 @@ The transcription limit notice and the Mirror monthly limit show the same button
 
 In the store app the person is told what the limit is and when the call ends for someone, with no upgrade button and no mention of upgrading. Browsers are unchanged.
 
-`[FOUNDER DECISION: the app wording. Proposal for the call line: "The call will end for {name} in 5:00." The transcription and Mirror lines already work without the button.]`
+App wording: the call line is "The call will end for {name} in 5:00.", the approved browser line without its upgrade sentence. The transcription and Mirror lines stay as they are, without the button. Built on the founder's instruction of 2026-12-14 to finish this without asking; the wording itself was the agent's proposal.
 
 ## Actual Behavior
 

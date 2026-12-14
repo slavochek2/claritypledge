@@ -1,0 +1,154 @@
+// P1840: the Android store app shows no upgrade button and no upgrade wording; browsers keep both. A new file that
+// links to a payment page or uses the upgrade label must carry the store-app check (P1738 D7, D20).
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+
+const store = vi.hoisted(() => ({ inApp: false }));
+vi.mock('@/lib/store-app', async (orig) => ({ ...(await orig<typeof import('@/lib/store-app')>()), isStoreApp: () => store.inApp }));
+const fetchCallPlanState = vi.fn();
+vi.mock('@/app/data/plan-service', () => ({ fetchCallPlanState: (...a: unknown[]) => fetchCallPlanState(...a) }));
+vi.mock('@/app/pages/chat/mirror-state', () => ({
+  useMirror: () => ({ statusFor: () => 'plan_limit', requestReply: vi.fn() }),
+}));
+
+import { CallPlanBanner } from '@/app/components/calls/CallPlanBanner';
+import { TranscriptionLimitNotice } from '@/app/components/plans/TranscriptionLimitNotice';
+import { MirrorReplyState } from '@/app/pages/chat/MirrorReplyState';
+import { dismissTranscriptionPlanLimit, signalTranscriptionPlanLimit } from '@/app/contexts/room-capture-plan-limit';
+
+const wrap = (ui: React.ReactElement) => render(<MemoryRouter>{ui}</MemoryRouter>);
+
+async function showCall(graced: boolean, ending: boolean) {
+  const at = (ms: number) => new Date(Date.now() + ms).toISOString();
+  fetchCallPlanState.mockResolvedValue({
+    is_host: true, host_limited: true,
+    ends_at: ending ? at(540_000) : null,
+    grace: graced ? [{ user_id: 'b', name: 'Ben', until: at(300_000) }] : [],
+  });
+  wrap(<CallPlanBanner conversationId="conv" userId="a" active />);
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+}
+
+const SURFACES: { name: string; show: () => Promise<void> | void; appText: string; browserText: string }[] = [
+  {
+    name: 'call line about the third person', show: () => showCall(true, false),
+    appText: 'The call will end for Ben in 5:00.',
+    browserText: 'The call will end for Ben in 5:00. To keep them in group calls, upgrade to Premium.',
+  },
+  {
+    name: 'call length line', show: () => showCall(false, true),
+    appText: 'Free calls end after 90 minutes. This call ends in 9:00.',
+    browserText: 'Free calls end after 90 minutes. This call ends in 9:00.',
+  },
+  {
+    name: 'transcription limit',
+    show: () => { wrap(<TranscriptionLimitNotice />); act(() => signalTranscriptionPlanLimit()); },
+    appText: "This month's transcription time is used up.",
+    browserText: "This month's transcription time is used up.",
+  },
+  {
+    name: 'Mirror monthly limit', show: () => { wrap(<MirrorReplyState messageId="m1" name="Mirror" />); },
+    appText: "You've used this month's Mirror messages.",
+    browserText: "You've used this month's Mirror messages.",
+  },
+];
+
+beforeEach(() => { vi.useFakeTimers(); fetchCallPlanState.mockReset(); });
+afterEach(() => { act(() => dismissTranscriptionPlanLimit()); vi.useRealTimers(); store.inApp = false; });
+
+describe.each(SURFACES)('$name', ({ show, appText, browserText }) => {
+  it('store app: says the limit, with no link and no upgrade or Premium wording', async () => {
+    store.inApp = true;
+    await show();
+    expect(screen.getByText(appText)).toBeTruthy();
+    expect(screen.queryAllByRole('link')).toEqual([]);
+    expect(document.body.textContent).not.toMatch(/upgrad|premium/i);
+  });
+  it('browser: unchanged, with the Upgrade button', async () => {
+    await show();
+    expect(screen.getByText(browserText)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Upgrade to Premium' }).getAttribute('href')).toBe('/pricing');
+  });
+});
+
+/*
+ * Guard. Every source file that leads to a payment (a pricing, offers or donate path, a Stripe address, the checkout
+ * call, the upgrade button's parts or the words "upgrade to") must call isStoreApp(), or be listed with its reason.
+ * It reads files, so it cannot tell whether a file that already has the check also covers a second link added there.
+ */
+const PAYMENT = new RegExp([
+  String.raw`['"\x60](https?://[^'"\x60\s]*)?/(pricing|offers|program|donate)(?![\w-])`,
+  String.raw`(buy|billing|checkout)\.stripe\.com`,
+  String.raw`\b(UPGRADE_LABEL|upgradeHref|PRICING_PATHS|PlansSection|OffersSection|CUSTOMER_PORTAL_URL)\b`,
+  String.raw`data/checkout-service`,
+  String.raw`\b[Uu]pgrade to\b`,
+].join('|'));
+const CHECK = /\bisStoreApp\(\)/;
+const NO_CHECK_NEEDED: Record<string, string> = {
+  'src/App.tsx': 'route table only; each payment page redirects itself home in the app',
+  'src/app/components/landing/plans-config.ts': 'addresses only; shown by PlansSection on the guarded pricing page',
+  'src/app/components/landing/plans-section.tsx': 'shown only by PricingPage, which checks',
+  'src/app/components/plans/upgrade-prompt-model.ts': 'label and address only; shown by UpgradePrompt, which checks',
+  'src/app/components/layout/nav-links.ts': 'list of paths used to tell which page is open, not links',
+  'src/app/components/layout/simple-navigation.tsx': 'compares the current path, links nowhere',
+  'src/app/components/layout/app-shell/shell-nav.ts': 'compares the current path, links nowhere',
+  'src/app/routes/landing-redirects.ts': 'redirects into the guarded pricing page',
+  'src/auth/redirect-allowlist.ts': 'paths allowed after sign-in, not links',
+  'src/lib/donate-links.ts': 'addresses only; used by the donate page, which checks',
+  'src/lib/stripe-links.ts': 'checks an address, links nowhere',
+};
+
+const stripComments = (code: string) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
+const paysWithoutCheck = (code: string) => {
+  const c = stripComments(code);
+  return PAYMENT.test(c) && !CHECK.test(c);
+};
+
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) return p === join(process.cwd(), 'src/tests') ? [] : sourceFiles(p);
+    return /\.tsx?$/.test(e.name) && !/\.(test|spec)\.tsx?$/.test(e.name) ? [p] : [];
+  });
+}
+
+describe('a payment link outside the store-app check', () => {
+  const unchecked = sourceFiles(join(process.cwd(), 'src'))
+    .filter((p) => paysWithoutCheck(readFileSync(p, 'utf8')))
+    .map((p) => relative(process.cwd(), p));
+
+  it('exists only in the listed files, and the list has no stale entry', () => {
+    expect(unchecked.sort()).toEqual(Object.keys(NO_CHECK_NEEDED).sort());
+  });
+
+  it.each([
+    'src/app/components/plans/upgrade-prompt.tsx',
+    'src/app/components/calls/call-plan-banner-model.ts',
+    'src/app/pages/pricing-page.tsx',
+  ])('is caught when %s loses its check', (file) => {
+    const code = readFileSync(join(process.cwd(), file), 'utf8');
+    expect(paysWithoutCheck(code)).toBe(false);
+    expect(paysWithoutCheck(code.replaceAll('isStoreApp()', 'false'))).toBe(true);
+  });
+
+  it.each([
+    `<Link to="/pricing">Plans</Link>`,
+    `<Link to='/pricing?period=yearly'>Plans</Link>`,
+    'navigate(`/pricing`)',
+    `<a href="https://claritypledge.com/pricing">Plans</a>`,
+    `<a href="https://buy.stripe.com/abc">Pay</a>`,
+    `<Link to="/donate/15">Give</Link>`,
+    `<p>Upgrade to Premium</p>`,
+    `// isStoreApp() is checked elsewhere\n<Link to="/pricing">Plans</Link>`,
+  ])('is caught in a new file: %s', (code) => {
+    expect(paysWithoutCheck(code)).toBe(true);
+  });
+
+  it('lets a checked link and an unrelated path through', () => {
+    expect(paysWithoutCheck(`isStoreApp() ? null : <Link to="/pricing">Plans</Link>`)).toBe(false);
+    expect(paysWithoutCheck(`<Link to="/events">Events</Link>`)).toBe(false);
+  });
+});
