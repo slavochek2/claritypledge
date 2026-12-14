@@ -38,11 +38,12 @@ export function EventCard({ event, isLoggedIn = false, userId, isUserGoing = fal
       data-testid="event-card"
     >
       {/* Banner image - 16:9, only when bannerUrl is set. P1417: phones get the small copy; the grey
-          slot shows while it loads and stays if every source fails. */}
+          slot shows while it loads and stays if every source fails. The phone banner (about 2:1) fits
+          this slot; the middle of the desktop strip (5.6:1) cuts people out of a group photo. */}
       {event.bannerUrl && (
         <div className="w-full aspect-video overflow-hidden bg-muted" data-testid="event-card-banner">
           <BannerImage
-            src={event.bannerUrl}
+            src={event.bannerMobileUrl ?? event.bannerUrl}
             alt={event.title}
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
             sizes="(min-width: 1024px) 400px, 50vw"

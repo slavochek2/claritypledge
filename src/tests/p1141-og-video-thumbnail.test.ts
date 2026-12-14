@@ -42,7 +42,10 @@ describe('p1141 DW-5 — the crawler card', () => {
 
   it('the other card types keep their banner_url behaviour, untouched', () => {
     const plain = OG.match(/image: \(row\.banner_url as string\) \|\| DEFAULT_IMAGE,/g) ?? [];
-    expect(plain.length).toBeGreaterThanOrEqual(2); // event + point
+    expect(plain.length).toBeGreaterThanOrEqual(1); // point
+    // Events prefer their phone banner (founder, 2026-12-14; behaviour in event-preview-phone-banner.test.tsx).
+    const event = OG.match(/image: \(row\.banner_url \? \(row\.banner_mobile_url as string\) : ''\) \|\| \(row\.banner_url as string\) \|\| DEFAULT_IMAGE,/g) ?? [];
+    expect(event).toHaveLength(1);
   });
 
   it('the derivation itself resolves a real thumbnail for a real watch URL', () => {

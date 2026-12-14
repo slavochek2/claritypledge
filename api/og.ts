@@ -161,7 +161,8 @@ async function ogForEvent(slug: string): Promise<OgData | null> {
   return {
     title: `${(row.title as string) || 'Event'} | ClarityPledge`,
     description: desc,
-    image: (row.banner_url as string) || DEFAULT_IMAGE,
+    // Same pick as EventCard: the phone banner's shape survives a preview crop, the desktop strip's does not.
+    image: (row.banner_url ? (row.banner_mobile_url as string) : '') || (row.banner_url as string) || DEFAULT_IMAGE,
     url: `${BASE_URL}/events/${slug}`,
     type: 'article',
     // P1603: a hidden event's card works from its link, and tells search engines to leave the page out.
