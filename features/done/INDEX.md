@@ -78,6 +78,7 @@ Last updated: 2026-12-14
 - **P609** (Mar 30) Free Mode Slider Sync — `confirmedLiveStateRef` not updated during in-flight Realtime merges; partner slider values overwrote on next optimistic write. Also shipped: P612 header CTA reload, P613 toast top-center, P614 mode switcher prop forwarding
 
 ## Clarity Chat
+- **P1845** (Dec 26) Plan-limit notices during calls — draw call notices inside the call screen; test by keyboard and with the other cards open
 - **P1837** (Dec 12) Group polish after New group — run the existing e2e specs of any screen you change; key header dialogs by conversation.
 - **P1800** (Dec 26) New group from Chats — cap read from people_per_call; adds share the P1820 daily budget via the checked add path.
 - **P1748** (Dec 26) New meeting from Chats: invite by email or link, everyone joins with an account — a branch-only edge function vanishes from shared TEST on any main landing; re-probe with a real send before each handoff.
