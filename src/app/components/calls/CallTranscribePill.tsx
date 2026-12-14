@@ -26,7 +26,7 @@ const PILL_BTN = 'inline-flex min-h-10 shrink-0 items-center justify-center gap-
 /** P1783 (founder, 2026-12-04): the pill says what the blue bar says, in the bar's short words. All is well: "Transcribing",
  *  on wide screens only. A warning (mic lost, no sound, not recording, audio not reaching us, live text stalled) shows on
  *  every screen, in red, so nobody talks for ten minutes into a dead mic. */
-function PillStatus({ phase }: { phase: string }) {
+function PillStatus({ phase, named }: { phase: string; named: boolean }) {
   const status = useCaptureStatus();
   const { roomId } = useRoomCapture();
   // Founder 2026-11-27, kept from the blue bar: someone who joined on their own is told who started it ("Anna is
@@ -58,7 +58,7 @@ function PillStatus({ phase }: { phase: string }) {
         // changed", "Stopping…") shows on every screen too; a warning is the one drawn in red.
         className={status.warn
           ? 'truncate rounded-full bg-red-600 px-2 py-0.5 font-semibold text-white'
-          : status.kind === 'running' ? 'hidden truncate font-medium text-white/85 sm:inline' : 'truncate font-medium text-white/85'}
+          : status.kind === 'running' ? `${named ? 'inline' : 'hidden sm:inline'} truncate font-medium text-white/85` : 'truncate font-medium text-white/85'}
       >
         {words}
       </span>
@@ -80,7 +80,8 @@ function PillReconnect() {
   );
 }
 
-export function CallTranscribePill({ onOpenRoom, onStop }: { onOpenRoom: () => void; onStop?: () => unknown }) {
+/** `named`: a row of the Call activity list, which says "Transcribing" on a phone too. */
+export function CallTranscribePill({ onOpenRoom, onStop, named = false }: { onOpenRoom: () => void; onStop?: () => unknown; named?: boolean }) {
   const { open, stopping, phase } = useRoomCapture();
   const question = useStopQuestion(onStop);   // P1783: this Stop ends it for everyone, so it asks first
   const handleOpenRoom = () => {
@@ -93,7 +94,7 @@ export function CallTranscribePill({ onOpenRoom, onStop }: { onOpenRoom: () => v
       data-testid="call-transcribe-pill"
       className="pointer-events-auto inline-flex min-h-11 max-w-full items-center gap-1 rounded-full bg-black/40 px-1.5 py-1 sm:gap-1.5 sm:px-2 text-xs text-white backdrop-blur"
     >
-      <PillStatus phase={phase} />
+      <PillStatus phase={phase} named={named} />
       <PillReconnect />
       {onStop && (
         <button

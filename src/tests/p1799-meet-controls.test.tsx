@@ -293,7 +293,7 @@ describe('Speaking on the Mute button', () => {
 describe("A meeting call's one-row top bar (P1825) with a recording", () => {
   const row = (recording: CallRecording | undefined, barVisible: boolean) => render(
     <MeetingTopRow topHeader="" model={{ mode: 'group', conversationId: 'c1', name: 'Meeting', status: '1:00' } as never} barVisible={barVisible}
-      tr={{ transcribe: tr(false), otherName: null } as never} minimise={vi.fn()} people={null} recording={recording} />,
+      tr={{ transcribe: tr(false), otherName: null } as never} minimise={vi.fn()} people={null} recording={recording!} hideName={false} />,
   );
   it('says the call is recorded, with Stop, though nothing is transcribed', () => {
     row(rec(live), false);

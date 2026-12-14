@@ -130,7 +130,7 @@ export function CallActivityLabels({ recording, transcribe, barVisible, onOpenRo
       onPointerEnter={(e) => hover(e, true)} onPointerLeave={(e) => hover(e, false)}>
       {shrunk && <ShrunkToggle transcribing={barVisible} recording={recShown} open={open} onToggle={toggle} />}
       <Labels shrunk={shrunk} open={open}>
-        {barVisible && <CallTranscribePill onOpenRoom={onOpenRoom} onStop={onStopTranscribing} />}
+        {barVisible && <CallTranscribePill onOpenRoom={onOpenRoom} onStop={onStopTranscribing} named={shrunk} />}
         <CallRecordingPill recording={recording} transcribe={transcribe} underTranscribing={shrunk && barVisible} />
       </Labels>
     </div>

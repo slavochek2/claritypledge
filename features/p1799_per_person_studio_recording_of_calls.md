@@ -515,7 +515,6 @@ speaks; every browser proof asserts zero console and page errors (decisions.md 2
   sweep ends that call.
 - In a desktop window about 320 px wide the control bar is wider than the window, so Mute and Leave are cut at the edges.
   Main has the same seven buttons; phones have no Share screen.
-- The stop question's close button sits tight against its title (polish).
 - For the two-laptop test the second laptop must open the site as `localhost`, through an SSH forward of the worktree's
   port: TEST's functions and the recordings bucket accept only listed dev addresses, so a Tailscale web address is refused.
 

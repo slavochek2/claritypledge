@@ -32,6 +32,13 @@ describe('the call pill says what the blue bar said', () => {
     expect(status.className).not.toMatch(/\bhidden\b/);
   });
 
+  it('running and unnamed, says Transcribing on a phone only as a row of the Call activity list', () => {
+    const view = render(<CallTranscribePill onOpenRoom={vi.fn()} onStop={vi.fn()} />);
+    expect(screen.getByTestId('call-transcribe-pill-status').className).toMatch(/(^|\s)hidden(\s|$)/);
+    view.rerender(<CallTranscribePill onOpenRoom={vi.fn()} onStop={vi.fn()} named />);
+    expect(screen.getByTestId('call-transcribe-pill-status').className).not.toMatch(/\bhidden\b/);
+  });
+
   it('a warning wins over the name, and "No sound" shows in red', () => {
     h.starter = 'Anna';
     h.capture = { ...base, inputSilent: true };

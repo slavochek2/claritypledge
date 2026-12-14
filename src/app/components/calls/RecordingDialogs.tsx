@@ -92,7 +92,7 @@ export function StopRecordingDialog({ open, onOpenChange, transcribing, onStop }
     <Dialog open={open} onOpenChange={close}>
       <DialogContent className="sm:max-w-sm" data-testid="record-stop-dialog" role="alertdialog" aria-describedby={undefined}>
         <DialogHeader>
-          <DialogTitle>{RECORDING_COPY.stopQuestion}</DialogTitle>
+          <DialogTitle className="pr-6 leading-snug">{RECORDING_COPY.stopQuestion}</DialogTitle>
         </DialogHeader>
         {transcribing && (
           <label htmlFor={boxId} className="flex min-h-10 items-center gap-3 text-sm">
