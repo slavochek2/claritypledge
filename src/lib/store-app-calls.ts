@@ -3,7 +3,8 @@
  * @description P1738 Part B: the page's side of the store app's ringing. Each call goes to the app's StoreShell plugin,
  * which only answers the trusted page; outside the app, or with an older app build, every call is a no-op.
  * - setAccount: who is signed in here (a ring for anyone else shows nothing) and the anon key the lock-screen Decline uses.
- * - receive-calls settings: read, turn on or off (on asks for notification permission), open Android's own setting.
+ * - receive-calls settings: read, turn on or off (on asks for notification permission), open Android's own setting;
+ *   and whether this account was already asked on this phone.
  * - callState: the call connected or ended (starts or stops the app's ongoing-call service).
  * - onCallHold: a phone call put the Clarity call on hold, or ended and resumed it.
  * - takeAnswerMarker: the `#answer=<call>` the app opens after Accept on its call screen.
@@ -63,6 +64,19 @@ export async function readCallSettings(): Promise<CallSettings | null> {
 export async function setReceiveCalls(on: boolean): Promise<CallSettings | null> {
   const s = shell();
   return settingsOf(await quietly(() => s?.setReceiveCalls?.({ on })));
+}
+
+// P1849: whether this account was already asked on this phone to receive calls. One entry per account.
+const askedKey = (userId: string) => `cp_calls_asked:${userId}`;
+export function wasCallsAsked(userId: string): boolean {
+  try { return localStorage.getItem(askedKey(userId)) !== null; } catch { return false; }
+}
+/** False when it could not be stored. */
+export function noteCallsAsked(userId: string): boolean {
+  try { localStorage.setItem(askedKey(userId), '1'); return true; } catch { return false; }
+}
+export function forgetCallsAsked(userId: string): void {
+  try { localStorage.removeItem(askedKey(userId)); } catch { /* storage unavailable: nothing was stored */ }
 }
 
 export async function openCallSetting(which: 'notifications' | 'fullScreen'): Promise<void> {

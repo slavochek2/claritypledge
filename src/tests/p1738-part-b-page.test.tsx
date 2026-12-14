@@ -21,7 +21,7 @@ vi.mock('@/app/contexts/call-context', async (orig) => ({ ...(await orig<object>
 
 import { __resetStoreAppForTests } from '@/lib/store-app';
 import {
-  onCallHold, openCallSetting, readCallSettings, reportCallState, setAppAccount, setReceiveCalls,
+  noteCallsAsked, onCallHold, openCallSetting, readCallSettings, reportCallState, setAppAccount, setReceiveCalls,
   storeAppCanRingCalls, takeAnswerMarker, __resetHandoverForTests,
 } from '@/lib/store-app-calls';
 import { useStoreAppCall } from '@/app/contexts/use-store-app-call';
@@ -510,9 +510,11 @@ describe('StoreAppCallsCard', () => {
     expect(shell.getInfo).not.toHaveBeenCalled();
   });
 
-  it('receive calls off: the offer, and "Receive calls" turns it on', async () => {
+  // P1849 (founder, 2026-12-14): the app asks by itself once; the offer is what is left for someone already asked.
+  it('receive calls off, already asked: the offer, and "Receive calls" turns it on', async () => {
+    noteCallsAsked('user-1');
     const shell = installApp({
-      getInfo: vi.fn(async () => settings({})),
+      getInfo: vi.fn(async () => settings({ notificationsEnabled: true })),
       setReceiveCalls: vi.fn(async () => settings({ receiveCalls: true, notificationsEnabled: true, fullScreenAllowed: true, canRing: true })),
     });
     render(<StoreAppCallsCard />);
@@ -523,7 +525,8 @@ describe('StoreAppCallsCard', () => {
   });
 
   it('"Not now" hides the offer and persists across a remount', async () => {
-    installApp({ getInfo: vi.fn(async () => settings({})) });
+    noteCallsAsked('user-1');
+    installApp({ getInfo: vi.fn(async () => settings({ notificationsEnabled: true })) });
     const first = render(<StoreAppCallsCard />);
     await screen.findByText(COPY.offer);
     fireEvent.click(screen.getByRole('button', { name: COPY.notNow }));

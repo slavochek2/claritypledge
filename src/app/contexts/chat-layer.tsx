@@ -14,6 +14,7 @@ import { CallAutoTranscribe } from '@/app/components/calls/CallAutoTranscribe';
 import { IncomingCall } from '@/app/components/calls/IncomingCall';
 import { MeetingWaitingWatcher } from '@/app/pages/chat/meeting/MeetingWaitingWatcher';
 import { CallNotifyCard } from '@/app/pages/chat/call/CallNotifyCard';
+import { StoreAppCallsCard } from '@/app/components/pwa/StoreAppCallsCard';
 import { CallProvider } from './call-provider';
 import { useTranscriptStopsWithCall } from './use-call-end-notices';
 
@@ -41,6 +42,8 @@ export function ChatLayer({ children }: { children: ReactNode }) {
         <IncomingCall />
         {/* P1770: after a connected call ends, the one question about call notifications. */}
         <CallNotifyCard />
+        {/* P1849: inside the Android app, turns calls on at the first open, and says when they cannot ring. */}
+        <StoreAppCallsCard />
       </CallProvider>
     </ChatProvider>
   );
