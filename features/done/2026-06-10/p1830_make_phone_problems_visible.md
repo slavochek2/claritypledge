@@ -1,12 +1,11 @@
 ---
-status: in-progress
+status: all-done
 type: task
 rank: 406
 workstream: infrastructure
 created_date: '2026-12-11'
 tags: [mobile, analytics, session-recording, qa]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, finish, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: anomaly
 spec_review_hash: 8b01460a9ed08cae2520aa4a04b5826cc7f8adee6802b28b3bcdaf5c282d61c3
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-14
 ---
 
 # P1830: Make phone problems visible
@@ -147,7 +147,7 @@ After the strip, the address bar shows `/live/r/<alias>`. The alias is random, r
 
 #### Cost budget (dropped with Part 2b)
 
-Part 2b calls Supabase from timers, so this applies ([metered-services.md](../docs/technical/metered-services.md), "When this applies"). Response size measured on TEST: about 350 bytes per call (headers 345 to 347 bytes, body 2 to 24 bytes).
+Part 2b calls Supabase from timers, so this applies ([metered-services.md](../../../docs/technical/metered-services.md), "When this applies"). Response size measured on TEST: about 350 bytes per call (headers 345 to 347 bytes, body 2 to 24 bytes).
 
 | Measure | Per user | Per hour | Per test run |
 |---|---|---|---|
