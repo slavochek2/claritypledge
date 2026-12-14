@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 529
+**Next ID:** 539
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -2755,16 +2755,7 @@ Reviewed 2026-12-04 (weekly): keep - no later decision found closing it; unverif
 
 ---
 
-## Edge-function CORS accepts dev ports for every worktree slot (w11+)
-
-**ID:** INBOX-219
-**Date:** 2026-10-22
-**Status:** proposed
-**due:** week
-
-supabase/functions/_shared/cors.ts DEV_ORIGIN_RE accepts only 5001, 5100-5999 and 6050, but slots w11+ get 5000+N*100 (w14 = 6400), so every function call from those slots is CORS-blocked and e2e/p1300-terms-popup.spec.ts smoke fails on console errors. Extend the regex and src/tests/inbox205-cors-dev-ports.test.ts to every port scripts/lib/worktree-port.mjs hands out, then redeploy. Droppable if slots above w10 are retired. Found in P1544 QA, 2026-10-22.
-
----
+<!-- Resolved 2026-12-14: "Edge-function CORS accepts dev ports for every worktree slot" - cors.ts uses the generated dev-origins.ts set (P1705), slot ports up to 6900 -->
 
 ## Fix p1512-chat-live smoke: group General channel missing from the chat list
 
@@ -2774,6 +2765,8 @@ supabase/functions/_shared/cors.ts DEV_ORIGIN_RE accepts only 5001, 5100-5999 an
 **due:** week
 
 e2e/p1512-chat-live.spec.ts fails at line 198 on main: the group's General channel row never appears in user A's chat list, so the 14 serial tests after the smoke never run. Reproduced 2026-10-23 with main's app code (control run during P1554); P1543 (one community, online group hidden) is the first suspect. Fix via /reproduce then /fix; done when the file runs green, droppable if the file is retired. Until then the two P1554 Rename steps in that file (now via the About window) are unexercised.
+
+Reviewed 2026-12-14 (weekly): keep: the smoke test still asserts the General channel row; not run today, unverified
 
 ---
 
@@ -2799,6 +2792,8 @@ From the P1535 visual QA, 2026-10-24: the owner name in the panel owner row trun
 
 create-spec SKILL.md (Done-When section, "[post-deploy] is a CLAUSE") says a criterion with no pre-deploy half "is a deploy step: put it in ## Pre-deploy Checklist, which gate 3.5 owns". Gate 3.5 fails on any unticked box there, and a step that needs the merged code (push, redeploy, image rebuild, prod smoke) cannot be ticked before the merge. Hit on 2026-10-26: five such items blocked /ship until moved to a "Post-deploy verification" section, the convention 15 shipped specs already use. Fix: point that sentence at a Post-deploy verification section (not gated by /ship), keep Pre-deploy Checklist for steps applied before the merge. Skill file edit, lands on main.
 
+Reviewed 2026-12-14 (weekly): keep: create-spec.md line 227 still sends post-merge steps to the Pre-deploy Checklist
+
 ---
 
 ## Alert workflows copied from edge-smoke.yml lack GH_REPO, persist-credentials: false and a concurrency group
@@ -2821,6 +2816,8 @@ P1567 (2026-10-26) found by Codex probe that an alert step whose gh calls infer 
 
 Three button problems already on main, seen in the P1568 screenshot sweep, not caused by it. Settings shows a disabled blue Save Changes with No changes to save in the initial state (dead control, P955 rule), and at 320 the hint wraps under it. The top-bar Tools button is a tinted bordered button that matches no button rule and outweighs the page's real primary on Events and Live. On Live at phone width, Join next to the code input reads as plain gray text, not a button. Done when each follows the Button Decision Rules in docs/design-system.md; droppable if those pages are redesigned.
 
+Reviewed 2026-12-14 (weekly): keep: settings-page.tsx still renders No changes to save; the other two breaks not checked
+
 ---
 
 ## pre-commit ESLint step re-stages working-tree content after --fix
@@ -2832,6 +2829,8 @@ Three button problems already on main, seen in the P1568 screenshot sweep, not c
 
 scripts/pre-commit-checks.sh section 2 runs `eslint --fix` on staged files and then `git add`s them, which stages the WORKING TREE copy, including any unstaged edit (a co-tenant's or your own) in those files. Same class as P1279. Found while building P1566, deferred there by its spec. Done when the fix runs on index blobs or the re-stage is removed; droppable if commits move entirely to worktrees.
 
+Reviewed 2026-12-14 (weekly): keep: pre-commit-checks.sh lines 195-196 still run eslint --fix then git add
+
 ---
 
 ## p1512-shell test fails under CPU load
@@ -2842,6 +2841,8 @@ scripts/pre-commit-checks.sh section 2 runs `eslint --fix` on staged files and t
 **due:** week
 
 src/tests/p1512-shell.test.tsx ("signed out, the public menu is exactly as before") failed once in a pre-commit run while the machine was busy with other node jobs, and passed on the run before. Likely a timing-sensitive wait. Done when it is made deterministic; droppable if it does not recur in a month of hook runs.
+
+Reviewed 2026-12-14 (weekly): keep: recurrence not measured; a load-related run failed p1512-shell on 2026-11-23
 
 ---
 
@@ -2876,6 +2877,8 @@ src/app/pages/landing-v4.tsx imports @/app/prototypes/shared/types and @/app/pro
 
 A whole-file Gemini 4 Argon read of src/app/pages/chat/mirror-provider.tsx on 2026-10-26 (an older copy, before P1564) claimed 1 HIGH and 3 MEDIUM. HIGH: switching accounts without a reload can carry the previous user's mirror state and in-flight loads across. MEDIUM: status loads requested before the availability check are dropped; loadStatuses resets the staleness clock of running jobs; New portrait releases its lock while a job is still running. None was verified against current main. Done when each is confirmed with a failing test and filed, or disproved; droppable if the provider is rewritten.
 
+Reviewed 2026-12-14 (weekly): keep: mirror-provider findings not tested against current main, unverified
+
 ---
 
 
@@ -2887,6 +2890,8 @@ A whole-file Gemini 4 Argon read of src/app/pages/chat/mirror-provider.tsx on 20
 **due:** week
 
 The installed hook is main's pre-commit-checks.sh, but it sources scripts/lib/privacy-figure-scan.sh from the committing worktree's toplevel. A worktree behind main lacks privacy_spend_scan, the call fails with "command not found", and `|| true` turns that into a green check (seen 2026-10-26 committing P1566 from a worktree 51 commits behind). Done when the hook sources its libs from its own location or fails closed on a missing function; droppable if hooks stop sourcing worktree-relative libs.
+
+Reviewed 2026-12-14 (weekly): keep: pre-commit-checks.sh line 2556 still sources the lib from the committing worktree
 
 ---
 
@@ -2901,16 +2906,7 @@ P1536 lets the mirror link a reworded canvas point to its predecessor (supersede
 
 ---
 
-## Run the self-hosted test server's reachability and certificate checks on a schedule
-
-**ID:** INBOX-236
-**Date:** 2026-10-27
-**Status:** proposed
-**due:** week
-
-P1557. scripts/selfhosted/health.sh checks reachability and certificate over public HTTPS, no credentials. Move those two into a scheduled GitHub workflow that opens an issue on failure. Until then /day's cp.selfhosted check reads them, a knowing stopgap per .claude/rules/skills.md (recurring checks). Disk and WAL need a gcloud login no workflow holds, so they stay in /day.
-
----
+<!-- Resolved 2026-12-14: "Run the self-hosted test server checks on a schedule" - .github/workflows/selfhosted-health.yml runs on a cron, last green run 2026-12-13 -->
 
 ## Fix two checks already failing on main: day registry control and decisions.md dead links
 
@@ -2920,6 +2916,8 @@ P1557. scripts/selfhosted/health.sh checks reachability and certificate over pub
 **due:** week
 
 Found during P1557, not caused by it. scripts/test-p1399-day-registry.sh fails on main: "weekly/SKILL.md has no recommending line with --risk". docs/decisions.md on main has 5 dead links to the p1566 and p1575 specs, which now live under features/done/. Any branch that merges main trips the doc-link ratchet on these.
+
+Reviewed 2026-12-14 (weekly): keep: test-p1399-day-registry.sh still exits 1; decisions.md still has 4 old-path lines
 
 ---
 
@@ -5269,7 +5267,7 @@ Codex, 2026-12-04, P1765. "Watch demo video" and the manifesto's contents button
 
 ## P1791 post-push: confirm the stalled-producer mail stops; decide on a reliable trigger for production checks
 
-**ID:** INBOX-P1791
+**ID:** INBOX-535
 **Date:** 2026-12-04
 **Status:** proposed
 **due:** week
@@ -5291,7 +5289,7 @@ Found by P1785's last review round and its skill walk; all fail safe today (at w
 
 ## Test lanes delete chat_voice_anon_key, which canvas drafts and mirror replies also need
 
-**ID:** INBOX-P1790-VOICEKEY
+**ID:** INBOX-536
 **Date:** 2026-12-04
 **Status:** proposed
 **due:** month
@@ -5766,9 +5764,8 @@ On a 320 px wide phone the call screen's control row overflows: Mute sits 20 px 
 ---
 
 ## Chat list call mark can stay green after an offline spell
-## See who is in a chat: members list from the chat header (meetings, groups, channels)
 
-**ID:** INBOX-505
+**ID:** INBOX-537
 **Date:** 2026-12-10
 **Status:** proposed
 **due:** week
@@ -5777,8 +5774,25 @@ The running-call map (useRunningCalls in src/app/contexts/call-provider.tsx) is 
 
 ---
 
-## Clean up unregistered held guest accounts once P1809 ships
+## See who is in a chat: members list from the chat header (meetings, groups, channels)
+
+**ID:** INBOX-505
+**Date:** 2026-12-10
+**Status:** proposed
+**due:** week
+
 Founder UAT of P1748, 2026-12-10: pressing a meeting chat's title should show everyone in it, and the same is missing for groups and channels ("how can i see all people inside a given channel/group-chat/meeting-chat?"). No spec covers it; P1825 is admission only. Done when /create-spec files it for every chat kind.
+
+---
+
+## Clean up unregistered held guest accounts once P1809 ships
+
+**ID:** INBOX-538
+**Date:** 2026-12-10
+**Status:** proposed
+**due:** month
+
+P1809 creates held (unregistered) accounts for meeting guests. Deferred: once held accounts exceed a few hundred, delete unregistered accounts unused for 30 days (30 is a placeholder, founder may change). Check the count monthly after P1809 ships.
 
 ---
 
@@ -5787,9 +5801,6 @@ Founder UAT of P1748, 2026-12-10: pressing a meeting chat's title should show ev
 **ID:** INBOX-506
 **Date:** 2026-12-10
 **Status:** proposed
-**due:** month
-
-P1809 creates held (unregistered) accounts for meeting guests. Deferred: once held accounts exceed a few hundred, delete unregistered accounts unused for 30 days (30 is a placeholder, founder may change). Check the count monthly after P1809 ships.
 **due:** week
 
 Founder screenshots of /settings on a :6300 dev server (a different checkout than P1748's), 2026-12-10: (1) "Could not load all of your notification settings." with Try again, a real failure, needs /reproduce; (2) "Withdraw my pledge" is red text, founder asks whether it should be a blue button; (3) "Show my reports" shows when the person has no reports. (2) and (3) are [FOUNDER DECISION]. Done when (1) is reproduced or ruled environment-only and (2)/(3) are decided.
@@ -5815,6 +5826,8 @@ P1748 UAT, 2026-12-10: the agent told the founder email invites were fixed after
 **due:** week
 
 A phone user hit `auth_callback_failed` twice on 2026-12-10 in the test-call event room before Google sign-in worked. Check whether it matches P1240 (mobile session loss) or P1297 (signed-in user bounced to login on cold load), using Sentry/Mixpanel for that date. Filed 2026-12-11 during P1830 spec work.
+
+Evidence 2026-12-14 (weekly insight): 5 auth_callback_failed events from 4 people in the week of 2026-12-07 (4 no_session, 1 profile_upsert_failed); all 4 also have a successful sign-in or a new account that week, so nobody was locked out. 2026-12-03 to 05 had 5 more. The profile_upsert_failed (2026-12-08 10:45 UTC, Edge on Android) came in the same second as three 'permission denied for function' Sentry errors (JAVASCRIPT-REACT-4E, 44, 42), which fits requests sent without a session (hypothesis, not proven). Sentry: JAVASCRIPT-REACT-31.
 
 ---
 
@@ -5984,16 +5997,7 @@ The CLI is brew-pinned at 2.117.0. Per the v3 release notes, db push targets the
 
 ---
 
-## Seven browser tests fail on main: sign-up after a letter, landing page, nav label
-
-**ID:** INBOX-526
-**Date:** 2026-12-14
-**Status:** proposed
-**due:** week
-
-Found 2026-12-14, identical before and after the package update. p684-signup-flow UAT-8, 9, 13+15 and 14 wait for a "Rate this story" dialog that never shows; landing-no-horizontal-scroll P987 and the unsent-message test; live-page-auth-gate P66 nav label. Check the sign-up four first: decide whether the flow broke or the tests are out of date. Drop when each is fixed or removed with a reason.
-
----
+<!-- Resolved 2026-12-14: "Seven browser tests fail on main: sign-up after a letter, landing page, nav label" — all seven tests updated with P1842; the sign-up check also found and fixed the Google sign-up bug, see decisions.md 2026-12-14 [technical] (P1842) -->
 
 ## Look at the P1840 fix inside the Android app once it is live
 
@@ -6014,5 +6018,71 @@ After the push that carries P1840, open the installed Android app on a phone: th
 **due:** week
 
 On 2026-12-14 two sessions claimed P1840 five minutes apart with different slugs, and both built the fix. Nothing warned either one; the clash showed up only by chance, and then the ship gates refused because two branches matched. Make claim fail, naming the slot and session, when a live lock or an unmerged feature/pN-* or fix/pN-* branch already exists.
+
+---
+
+## P1830: confirm the hidden-button report arrives in Mixpanel from the live site
+
+**ID:** INBOX-529
+**Date:** 2026-12-14
+**Status:** proposed
+**due:** week
+
+After P1830 is pushed and live, make one visit on a real phone with a main button pushed out of view, then check in Mixpanel that primary_action_offscreen arrived once, with no room code or token in any property. Mixpanel never loads on localhost, so this is the only open proof. Evidence so far is in the P1830 done spec. Droppable once the event has been seen from any real phone.
+
+---
+
+## Founder answer needed: the /create-spec check proposed after P1830
+
+**ID:** INBOX-530
+**Date:** 2026-12-14
+**Status:** proposed
+**due:** week
+
+Choose A or B. A (recommended): a question about how to build a large part also offers leaving it out, and names the other screen where the same activity runs. B: look for a newer decision that replaces the older screen and ask about it. See docs/decisions.md 2026-12-14, Before building a large part. Then edit the skill and remove the proposed label. Droppable if the founder declines both.
+
+---
+
+## Founder answer needed: CLAUDE.md and lean-canvas.md still present /live as the core product
+
+**ID:** INBOX-531
+**Date:** 2026-12-14
+**Status:** proposed
+**due:** week
+
+The focus moved to meeting rooms and calls (decisions.md 2026-12-12, P1830). CLAUDE.md Reference Guide and the matching line in docs/lean-canvas.md still name /live. Draft new wording for the founder, then apply it through the claude-md gate and docs-strategy-update. Droppable if the founder wants /live kept as the description.
+
+---
+
+## Investigate meeting replays and write a spec (P1830 step 2)
+
+**ID:** INBOX-532
+**Date:** 2026-12-14
+**Status:** proposed
+**due:** week
+
+Founder asked for this after P1830 ships. The meeting link page /m/:code turns recording off because the address holds a private code. Find the smallest way to get replays without leaking the code or changing how people join. P1825 already has ask-to-join, a waiting screen and host Admit. No building: first tell the founder in plain words what they get, what changes for users and what they must test. Droppable if the founder no longer wants replays.
+
+---
+
+## Check whether a call tile goes black with two separate devices
+
+**ID:** INBOX-533
+**Date:** 2026-12-14
+**Status:** proposed
+**due:** week
+
+Reported 2026-12-14: a video tile turned black while a listening round point was being picked. Both accounts were on one computer and one camera, in two browser windows. Not reproduced on TEST with stand-in cameras (P1843). Repeat with the second person on a phone. A black tile there is a bug to file; no black tile closes this note.
+
+---
+
+## Run two letter tests that may still expect the old rating dialog
+
+**ID:** INBOX-534
+**Date:** 2026-12-14
+**Status:** proposed
+**due:** week
+
+Found during P1842, not run. e2e/a11y/p696-accessibility.spec.ts (around line 153) looks for a "Rate this story" drawer, the screen that made the four p684 tests out of date; e2e/p719-reproduce.spec.ts covers the same step and may be affected too. Done when both pass or are updated with proof; droppable if the files are retired.
 
 ---
