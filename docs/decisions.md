@@ -22,6 +22,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Consequences:** Test a new call notice by keyboard and together with the other cards that can be open, not alone. Not checked: the "wants to join" popup on a real phone, an iPhone, Samsung Internet, and an allowance really running out during a call. Falsifier: a host on a phone reports a call button cut off while a card or notice is open.
 **References:** [P1845](../features/done/2026-06-10/p1845_plan_limit_notices.md) · P1822 · P1825 · P1830
 
+## 2026-12-14 [product]: A one-on-one call the person just placed or accepted joins even while its window is hidden (P1847)
+
+**Context:** The caller's window is often hidden when the answer comes: they call, then switch to another window. The join waited until that window was shown again, so the other person sat alone for 12 to 16 s in three of four measured calls. A window hidden just after Accept failed the join, showed "The call cannot start right now." and ended the call for both. Both were reproduced on TEST with windows that were really hidden.
+**Decision:** The join requests of a call the person just placed or accepted go ahead while the window is hidden: at most three `call-pass` requests for that one join. This is the fourth exception to metered-services rule 3. A Rejoin, a group call and every background read still wait. Each failed join sends one Mixpanel event, `call_join_failed`, with its reason and time only.
+**Alternatives rejected:** Keeping the wait and telling the caller to come back (the other person is already waiting). Lifting the rule for every join (a Rejoin or group call leaves nobody waiting on an unanswered promise). A timed re-read while a ring goes out (no evidence that a missed "answered" event caused these delays).
+**Consequences:** A hidden tab can now hold a live microphone in a call it was already placing or accepting. The event cannot reach the calls before it. Falsifier: after this is live, callers still get their pass more than 5 s after the answer (`chat_calls.answered_at` against `chat_call_passes.issued_at`).
+**References:** [P1847](../features/p1847_direct_call_waits_for_hidden_window.md) · 2026-11-24 (P1711) · [metered-services.md](technical/metered-services.md) rule 3
+
 ## 2026-12-14 [technical]: A failed save keeps the reader on the page with a retry; the sign-up save is tested against real row permissions (P1842)
 
 **Context:** A reader who answered a public letter and then signed up with Google bounced between two pages and lost the answers. The save read the letter before the reader had permission to read it, and each page handled the failure by sending the reader to the other. P935's test covered this path with a mocked save, so the refusal never showed. The failure was not reported to Sentry either, so how many readers met it is unknown.

@@ -24,7 +24,7 @@ import { useCallDevices } from './use-call-devices';
 import { useCallShare } from './use-call-share';
 import { useCameraOnJoin } from './use-camera-on-join';
 import { useCallEnds } from './use-call-ends';
-import { requestCallPass } from './call-pass';
+import { EVEN_HIDDEN, requestCallPass } from './call-pass';
 // P1749: this hook is in the app shell (ChatLayer -> CallProvider). It imports only call-config.ts, which needs no
 // engine value; the engine and everything that uses it load through call-runtime.ts when a call joins.
 import {
@@ -44,6 +44,8 @@ import {
   type UseCall,
   type UseCallDeps,
   type UseCallOptions,
+  joinsWhileHidden,
+  pageHiddenFor,
 } from './call-config';
 
 import { loadCallRuntime, passWithEngine, releaseAny, releaseLateAny, runtime } from './call-loader';
@@ -68,7 +70,7 @@ export type { CallFailure, JoinOptions, CallStatus, CallTile, CallRoom, RemoteGo
 // The engine's log level is set in call-runtime.ts, when the engine loads.
 
 const defaultDeps: UseCallDeps = {
-  requestPass: (id, signal) => requestCallPass(id, { signal }),
+  requestPass: (id, signal, evenHidden) => requestCallPass(id, { signal, ...(evenHidden && EVEN_HIDDEN) }),
   acquireMic,
   // P1777: the remembered camera as a wish, the default if it is gone.
   openCamera: () => openWithWish('cam', CALL_CAMERA_CONSTRAINTS),
@@ -226,7 +228,7 @@ export function useCall(options: UseCallOptions): UseCall {
     engineLoad.catch(() => undefined);
 
     try {
-      const result = await passWithEngine(engineLoad, () => !stale(), () => deps.requestPass(conversationId, mine.abort.signal));
+      const result = await passWithEngine(engineLoad, () => !stale(), () => deps.requestPass(conversationId, mine.abort.signal, joinsWhileHidden(opts)));
       if (stale()) return;
       if (!result.ok) return await end(result.reason);
       // Review round 1 (Codex 8): the pass names its call; a direct join connects only to the call it was asked for.
@@ -251,8 +253,8 @@ export function useCall(options: UseCallOptions): UseCall {
       watchMic(mine, clone);
 
       // Rule 3: a hidden page opens no connection. The pass request already refuses one, and the microphone
-      // prompt can outlast the page being shown.
-      if (document.visibilityState === 'hidden') return await end('unavailable');
+      // prompt can outlast the page being shown. P1847: but for a one-on-one call the person just placed or accepted.
+      if (pageHiddenFor(opts)) return await end('unavailable');
       const room = deps.createRoom(CALL_ROOM_OPTIONS);
       mine.room = room;
       mine.shareAllowed = result.pass.share === true;

@@ -285,6 +285,25 @@ describe('P1688 call hook: join and the engine contract', () => {
     expect(rig.mic.clones.every((c) => c.readyState === 'ended')).toBe(true);
   });
 
+  // New (P1847): a one-on-one call the person just placed or accepted; the test above is the control.
+  it('a call just placed or accepted: it passes that to the pass request and connects from a hidden page', async () => {
+    const rig = makeRig();
+    rig.requestPass.mockResolvedValue({ ok: true, pass: { ...PASS.pass, callId: 'call1' } } as never);
+    const hook = mount(rig);
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    await act(async () => { await hook.result.current.join('chat-1', { callId: 'call1' }); });
+    expect(rig.requestPass).toHaveBeenCalledWith('chat-1', expect.any(AbortSignal), true);
+    expect(hook.result.current.status).toBe('in-call');
+    // A Rejoin of the same call does not.
+    const again = makeRig();
+    again.requestPass.mockResolvedValue({ ok: true, pass: { ...PASS.pass, callId: 'call1' } } as never);
+    const other = mount(again);
+    await act(async () => { await other.result.current.join('chat-1', { callId: 'call1', rejoin: true }); });
+    expect(again.requestPass).toHaveBeenCalledWith('chat-1', expect.any(AbortSignal), false);
+    expect(again.createRoom).not.toHaveBeenCalled();
+    expect(other.result.current.failure).toBe('unavailable');
+  });
+
   it('goes idle -> joining -> in-call and shows the local tile', async () => {
     const rig = makeRig();
     const hook = mount(rig);

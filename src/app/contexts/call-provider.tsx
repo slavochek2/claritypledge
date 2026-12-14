@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from '@/auth';
 import { announceCallStarting, setCallHoldsMic } from '@/lib/audio/mic-owner';
-import { requestCallPass } from '@/lib/calls/call-pass';
+import { EVEN_HIDDEN, requestCallPass } from '@/lib/calls/call-pass';
 import { signOutUnderWay } from '@/app/data/before-sign-out';
 import { ROOM_CALL_MAX_MS, useCall, type JoinOptions, type UseCall, type UseCallDeps } from '@/lib/calls/use-call';
 import { startVisiblePoll } from '@/lib/visible-poll';
@@ -24,6 +24,7 @@ import { ringLive } from './direct-call-shared';
 import { useRingSignals } from './use-ring-signals';
 import { useStoreAppCallFor } from './use-store-app-call';
 import { useAfterLeave } from './use-after-leave';
+import { useReportJoinFailure } from './use-report-join-failure';
 import { AloneCheckDialog } from '@/app/components/calls/AloneCheckDialog';
 
 /** How often the call bar's transcribing line re-reads while visible (D10: the chat's own poll stops off screen). */
@@ -196,12 +197,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const callIdRef = useRef<string | null>(null);
   /** The direct call the last start was for (null for a group or event call): told apart from a new call in the same chat. */
   const targetCallRef = useRef<string | null>(null);
-  const requestPass = useCallback<UseCallDeps['requestPass']>(async (id, signal) => {
-    const result = await requestCallPass(id, { signal });
+  const requestPass = useCallback<UseCallDeps['requestPass']>(async (id, signal, evenHidden) => {
+    const result = await requestCallPass(id, { signal, ...(evenHidden && EVEN_HIDDEN) });
     if (result.ok) callIdRef.current = result.pass.callId ?? null;
     return result;
   }, []);
-  const call = useCall({ signedIn, maxCallMs: ROOM_CALL_MAX_MS, hiddenMaxMs: null, requestPass });
+  const call = useReportJoinFailure(useCall({ signedIn, maxCallMs: ROOM_CALL_MAX_MS, hiddenMaxMs: null, requestPass }));
   // The chat the last Call press was for. Read as "this call's chat" only while the call holds the microphone.
   const [target, setTarget] = useState<string | null>(null);
   const [endReason, setEndReason] = useState<ChatCallEndReason | null>(null);

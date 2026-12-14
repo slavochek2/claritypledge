@@ -238,9 +238,10 @@ export function useDirectCallFlow(d: DirectFlowDeps): DirectFlow {
     }
   }, [d.engineStatus, d.cameraOn, releaseHeld, heldMic, heldCam, wantVideo, setPreMuted, setPreview, awaiting, joinMedia, joinVideo, rejoined, owed]);
 
-  /** Connects to an answered direct call. A hidden tab waits until it is shown (the pass is refused while hidden). */
+  /** Connects to an answered direct call. P1847: a call just placed or accepted connects even in a hidden tab, or the other
+   *  person waits alone; a Rejoin there waits until the tab is shown (metered-services rule 3). */
   /** `video`: the caller's own choice (an Accept's, review round 5c Opus L-1); otherwise the held media's. */
-  const connectTo = useCallback((callId: string, conversationId: string, video?: boolean, rejoin = false) => {
+  const connectTo = useCallback((callId: string, conversationId: string, video?: boolean, rejoin = false, waits = rejoin) => {
     rejoined.current = rejoin ? callId : null;
     // Switching from another direct call (End and accept, or a call back while in one): that one ends for both (D21).
     const old = directRef.current;
@@ -272,10 +273,9 @@ export function useDirectCallFlow(d: DirectFlowDeps): DirectFlow {
       // screen is the engine's own and is not undone when the call connects.
       const muted = preMutedRef.current;
       clearPreMute();
-      void dRef.current.connect(conversationId, { muted, callId });
+      void dRef.current.connect(conversationId, { muted, callId, ...(waits && { rejoin: true }) });
     };
-    // Review round 6b (quality ratchet): one expression, so passing endedCall to the timers keeps this file in its limit.
-    void (document.visibilityState === 'hidden' ? whenVisible(go) : go());
+    void (waits ? whenVisible(go) : go());
   }, [merge, preMutedRef, clearPreMute, wantVideo, ending, awaiting, joinMedia, joinVideo, rejoined, owed, outRef, setOutgoing]);
 
   // ── the caller ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -345,7 +345,7 @@ export function useDirectCallFlow(d: DirectFlowDeps): DirectFlow {
         // answered (on another device of mine, D8) and this joins it: a failure there only leaves (review round 5i, Opus F1).
         // Review round 5k (Codex 1): a last-moment answer to my own expired ring, handed to this ring (leftToRing), is
         // this tab's call too, so a failed join hangs it up rather than leave the other person waiting alone.
-        connectTo(id, conversationId, undefined, !res.answeredHere && leftToRing.current?.id !== id);
+        connectTo(id, conversationId, undefined, !res.answeredHere && leftToRing.current?.id !== id, false);
         return;
       }
       if (res.status === 'busy' || res.status === 'ended') {

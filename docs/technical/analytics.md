@@ -1259,6 +1259,21 @@ channel." Leave it as-is; do not conflate the two.
 
 ---
 
+## Calls
+
+### `call_join_failed`
+
+A call join that failed before it connected (P1847), one-on-one or group. Sent by `src/app/contexts/use-report-join-failure.ts`.
+It carries no names, chat ids or content; the chat id in the page address is replaced with `[id]` by the P1669 hook.
+Not sent when the person leaves while it connects, or when a connected call drops later.
+
+| Property | Meaning |
+|---|---|
+| `reason` | The join's failure (`CallFailure` in `src/lib/calls/call-config.ts`), or `unavailable_while_hidden` for `unavailable` while the page was hidden (the page was refused, or the server could not; the event cannot tell which) |
+| `after_ms` | Milliseconds from the start of the join to the failure |
+
+---
+
 ## Known event gaps (open)
 
 Carried forward from P578 when it closed on 2026-08-14. These are **not** recoverable by the

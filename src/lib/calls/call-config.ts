@@ -104,7 +104,13 @@ export interface JoinOptions {
   callId?: string;
   /** P1825: turn the camera on once this join reaches 'in-call' (a guest's choice made while waiting). */
   camera?: boolean;
+  /** P1847: a Rejoin of a direct call, which waits for the page to be shown like any other join. */
+  rejoin?: boolean;
 }
+
+/** P1847: only a one-on-one call just placed or accepted is joined while the page is hidden (`callId` names such a call). */
+export const joinsWhileHidden = (opts?: JoinOptions) => !!opts?.callId && !opts.rejoin;
+export const pageHiddenFor = (opts?: JoinOptions) => !joinsWhileHidden(opts) && document.visibilityState === 'hidden';
 
 /** The mic and camera choices the last start() in a chat joined with (P1825). */
 export interface LastJoinChoice {
@@ -200,7 +206,7 @@ export interface RemoteAudio {
 }
 
 export interface UseCallDeps {
-  requestPass: (conversationId: string, signal: AbortSignal) => Promise<CallPassResult>;
+  requestPass: (conversationId: string, signal: AbortSignal, evenHidden?: boolean) => Promise<CallPassResult>;
   acquireMic: () => Promise<MediaStream>;
   openCamera: () => Promise<MediaStream>;
   createRoom: (options: RoomOptions) => CallRoom;

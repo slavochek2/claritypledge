@@ -348,11 +348,12 @@ describe('P1711 the person called', () => {
   });
 
   // Review round 1 (Codex 8): a join put off until the tab is shown runs only if the call is still on.
-  it('answered while the tab is hidden and ended before it is shown: no connect when the tab comes back', async () => {
+  // P1847: only a Rejoin still waits for the tab; a call just placed or accepted connects at once (p1847 tests).
+  it('a Rejoin waiting for a hidden tab, its call ended before the tab is shown: no connect when the tab comes back', async () => {
     const s = setup();
-    await ringOut(s);
-    setVisibility('hidden');
     await emit(ringingRow({ rangAt: iso(T0 + 1000), answeredAt: iso(T0 + 4000) }));
+    setVisibility('hidden');
+    act(() => s.flow().rejoinDirect('call1', 'c1', false));
     expect(s.d.connect).not.toHaveBeenCalled();
     await emit(ringingRow({ rangAt: iso(T0 + 1000), answeredAt: iso(T0 + 4000), endedAt: iso(T0 + 6000), endReason: 'hung_up' }));
     setVisibility('visible');
@@ -360,15 +361,15 @@ describe('P1711 the person called', () => {
     expect(s.d.connect).not.toHaveBeenCalled();
   });
 
-  it('control: answered while the tab is hidden, the connect runs when the tab is shown', async () => {
+  it('control: a Rejoin waiting for a hidden tab runs when the tab is shown', async () => {
     const s = setup();
-    await ringOut(s);
-    setVisibility('hidden');
     await emit(ringingRow({ rangAt: iso(T0 + 1000), answeredAt: iso(T0 + 4000) }));
+    setVisibility('hidden');
+    act(() => s.flow().rejoinDirect('call1', 'c1', false));
     expect(s.d.connect).not.toHaveBeenCalled();
     setVisibility('visible');
     await flush();
-    expect(s.d.connect).toHaveBeenCalledWith('c1', { muted: false, callId: 'call1' });
+    expect(s.d.connect).toHaveBeenCalledWith('c1', { muted: false, callId: 'call1', rejoin: true });
   });
 
   it('decline sends decline and hides the card', async () => {
@@ -887,14 +888,14 @@ describe('P1711 review round 4 (Gemini): the direct flow', () => {
     Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: gum } });
   });
 
-  it('Gemini 1: hanging up an answered call whose join waits for the tab to be shown lets the microphone go', async () => {
+  it('Gemini 1: hanging up an answered call whose join has not reached the engine lets the microphone go', async () => {
     const s = setup();
     const mic = trackedStream();
     h.acquireMic.mockImplementation(() => Promise.resolve(mic.s));
     await ringOut(s);
     setVisibility('hidden');
     await emit(ringingRow({ rangAt: iso(T0 + 1000), answeredAt: iso(T0 + 4000) }));
-    expect(s.d.connect).not.toHaveBeenCalled();
+    expect(s.d.connect).toHaveBeenCalledTimes(1); // P1847: no wait for the tab; the engine is still idle
     act(() => s.flow().hangUpDirect());
     expect(mic.stop).toHaveBeenCalled();
     expect(sent('hang_up', 'call1')).toHaveLength(1);
@@ -1185,7 +1186,7 @@ describe('P1711 review round 5: the direct flow', () => {
     await emit(answered({ video: true }));
     await emit(answered({ video: true, endedAt: iso(T0 + 5000), endReason: 'hung_up' }));
     setVisibility('visible');
-    expect(s.d.connect).not.toHaveBeenCalled();
+    expect(s.d.connect).toHaveBeenCalledTimes(1); // P1847: asked for at once; the call ended before the engine took it
     // A group call joined now.
     engine(s, 'joining');
     engine(s, 'in-call');

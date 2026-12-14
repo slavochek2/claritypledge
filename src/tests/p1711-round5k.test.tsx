@@ -785,7 +785,7 @@ describe('P1711 an expiry the server says came early takes the call back (review
     await setHidden(true);
     await expired();
     await answer(1, joined());
-    expect(s.d.connect).not.toHaveBeenCalled(); // the call is this tab's; only the join waits for the tab (connectTo)
+    expect(s.d.connect).toHaveBeenCalledTimes(1); // P1847: the call is this tab's, and its join does not wait for the tab
     pageClose();
     expect(unloads('call1')).toEqual(['hang_up']);
   });
