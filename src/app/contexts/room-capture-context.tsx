@@ -51,7 +51,7 @@ import {
   prewarmSlicePath,
   sendAudioSlice,
 } from '@/app/data/transcribe-service';
-import { stoppedFor } from './room-capture-plan-limit';
+import { stoppedFor, thenCheckUsage } from './room-capture-plan-limit';
 import { SliceRefusedError, type MovedTo, type SliceDestination } from '@/app/data/transcribe-slice-destination';
 import { STOPPED_ELSEWHERE_NOTICE } from '@/app/components/session/capture-copy';
 import { useRefusalFollow, useRoomMove } from './room-capture-move';
@@ -285,7 +285,7 @@ export function RoomCaptureProvider({ children }: { children: ReactNode }) {
     if (!h.stream) return;
     const gen = genRef.current;
     const send = createSerialSender(
-      (wav, sequence) => sendAudioSlice(roomId, sequence, wav),
+      (wav, sequence) => thenCheckUsage(sendAudioSlice(roomId, sequence, wav), storedRef.current?.userId),
       {
         onSuccess: (_sequence, told) => {
           dispatch({ type: 'SLICE_SUCCEEDED' });

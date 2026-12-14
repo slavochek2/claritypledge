@@ -14,31 +14,34 @@ export function UpgradePrompt({
   period,
   testId = 'upgrade-prompt',
   className = '',
-  onDark = false,
   align = 'center',
   showButton = true,
+  buttonVariant = 'default',
+  onUpgrade,
 }: {
   message: string;
   period?: 'monthly' | 'yearly';
   testId?: string;
   className?: string;
-  /** On the dark call screen the text is white. */
-  onDark?: boolean;
-  /** 'start' inside a left-aligned thread (Mirror); 'center' on the call screen and in the notice. */
+  /** 'start' inside a left-aligned thread (Mirror); 'center' in the floating notices. */
   align?: 'center' | 'start';
-  /** Several messages at once share one Upgrade action: only the last carries the button. */
+  /** False when there is nothing to offer: a Premium member, or a plan not read (P1845). */
   showButton?: boolean;
+  /** 'outline' (blue-bordered) for the early warning, where nothing has stopped (P1845). */
+  buttonVariant?: 'default' | 'outline';
+  /** Runs as the link is followed, so a floating notice does not stay over /pricing. */
+  onUpgrade?: () => void;
 }) {
   return (
     <div
       role="status"
       data-testid={testId}
-      className={`flex flex-col gap-2 text-sm ${align === 'start' ? 'items-start text-left' : 'items-center text-center'} ${onDark ? 'text-white' : 'text-muted-foreground'} ${className}`}
+      className={`flex flex-col gap-2 text-sm ${align === 'start' ? 'items-start text-left' : 'items-center text-center'} text-muted-foreground ${className}`}
     >
       <p className="text-balance">{message}</p>
       {showButton && !isStoreApp() && (
-        <Button asChild className="min-h-10">
-          <Link to={upgradeHref(period)} data-testid={`${testId}-upgrade`}>{UPGRADE_LABEL}</Link>
+        <Button asChild variant={buttonVariant} className="min-h-10">
+          <Link to={upgradeHref(period)} onClick={onUpgrade} data-testid={`${testId}-upgrade`}>{UPGRADE_LABEL}</Link>
         </Button>
       )}
     </div>

@@ -1,0 +1,37 @@
+/**
+ * @file CallPlanLines.tsx
+ * @description P1845: the in-call plan notice as drawn. One panel: what ends and when in bold, the reason under it, and
+ * for the host one Upgrade button (beside the text on desktop, under it on a phone). No button in the Android app.
+ */
+import { Link } from 'react-router-dom';
+import { Button } from '@/components/ui/button';
+import { isStoreApp } from '@/lib/store-app';
+import { UPGRADE_LABEL, upgradeHref } from '@/app/components/plans/upgrade-prompt-model';
+import type { PlanBannerLine } from './call-plan-banner-model';
+
+export function CallPlanLines({ lines }: { lines: PlanBannerLine[] }) {
+  const offer = lines.some((l) => l.showUpgrade) && !isStoreApp();
+  return (
+    <div className="px-3">
+      <div
+        data-testid="call-plan-banner"
+        className="mx-auto flex w-full max-w-xl flex-col gap-3 rounded-lg bg-neutral-800 p-3 text-left text-white sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-4"
+      >
+        {/* Many extra people on a short phone: the list scrolls, the button stays. */}
+        <div className="flex max-h-[40dvh] min-w-0 flex-col gap-2 overflow-y-auto">
+          {lines.map((l) => (
+            <div key={l.key} role="status" data-testid={`call-plan-${l.key}`}>
+              <p className="text-balance break-words text-sm font-semibold tabular-nums">{l.message}</p>{' '}
+              {l.detail && <p className="text-sm text-neutral-300">{l.detail}</p>}
+            </div>
+          ))}
+        </div>
+        {offer && (
+          <Button asChild className="min-h-10 w-full shrink-0 sm:w-auto">
+            <Link to={upgradeHref()} data-testid="call-plan-upgrade">{UPGRADE_LABEL}</Link>
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}

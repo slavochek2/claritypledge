@@ -4,7 +4,7 @@
  * about it (thinking, could not answer, capped, terms, or a voice note it cannot transcribe).
  */
 import { Button } from '@/components/ui/button';
-import { UpgradePrompt } from '@/app/components/plans/upgrade-prompt';
+import { PlanLimitPrompt } from '@/app/components/plans/PlanLimitPrompt';
 import { MirrorMark } from './chat-kit';
 import { useMirror } from './mirror-state';
 
@@ -38,7 +38,7 @@ export function MirrorReplyState({ messageId, name }: { messageId: string; name:
     );
   }
   if (status === 'plan_limit') {
-    return <UpgradePrompt testId="mirror-plan-limit" align="start" className="mt-1" message="You've used this month's Mirror messages." />;
+    return <PlanLimitPrompt kind="mirror" align="start" className="mt-1" />;
   }
   if (status === 'capped') {
     return (

@@ -5,7 +5,7 @@
  */
 import { useEffect, useState } from 'react';
 import { fetchCallPlanState, type CallPlanState } from '@/app/data/plan-service';
-import { UpgradePrompt } from '@/app/components/plans/upgrade-prompt';
+import { CallPlanLines } from './CallPlanLines';
 import { CALL_PLAN_POLL_MS, planBannerLines } from './call-plan-banner-model';
 
 export type CallPlanBannerProps = { conversationId: string | null; userId: string | null; active: boolean };
@@ -58,16 +58,5 @@ export function CallPlanBanner({ conversationId, userId, active }: CallPlanBanne
   }, [ticking]);
 
   if (lines.length === 0) return null;
-  return (
-    <div className="flex flex-col items-center gap-2 px-4 text-center" data-testid="call-plan-banner">
-      {lines.map((l, i) =>
-        l.showUpgrade ? (
-          <UpgradePrompt key={l.key} onDark testId={`call-plan-${l.key}`} message={l.message}
-            showButton={!lines.slice(i + 1).some((n) => n.showUpgrade)} />
-        ) : (
-          <p key={l.key} role="status" data-testid={`call-plan-${l.key}`} className="text-sm text-white">{l.message}</p>
-        ),
-      )}
-    </div>
-  );
+  return <CallPlanLines lines={lines} />;
 }

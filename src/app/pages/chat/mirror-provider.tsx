@@ -30,6 +30,7 @@ import { MirrorContext, type MirrorContextValue, type MirrorReplyStatus, type Po
 import { canvasSendsSettled, isCanvasThread } from './canvas-thread-registry';
 import { clarifyStartsSettled, isClarifyThread } from './clarify-run';
 import { isAskable } from './mirror-clarify';
+import { checkPlanUsage } from '@/app/components/plans/plan-usage-warning';
 
 /** A job still "running" this long after it was created died with its request: offer Try again. */
 const STALE_RUNNING_MS = 3 * 60_000;
@@ -185,6 +186,7 @@ function MirrorEngine({ chat, onValue }: { chat: ChatContextValue; onValue: (v: 
           switch (state) {
             case 'done':
               setStatus(id, undefined);
+              void checkPlanUsage('mirror', userId);
               resync(); // the answer is stored; read it now in case its live copy was missed
               break;
             case 'running':
@@ -223,7 +225,7 @@ function MirrorEngine({ chat, onValue }: { chat: ChatContextValue; onValue: (v: 
         },
       );
     },
-    [setStatus, resync, recheck],
+    [setStatus, resync, recheck, userId],
   );
 
   // Availability arrived: ask for the messages that came in before it (or forget them when the mirror is off).
@@ -285,6 +287,7 @@ function MirrorEngine({ chat, onValue }: { chat: ChatContextValue; onValue: (v: 
         if (m.kind === 'agent' && m.replyToId) {
           answered.current.add(m.replyToId);
           setStatus(m.replyToId, undefined);
+          if (asked.current.has(m.replyToId)) void checkPlanUsage('mirror', userId); // P1845: an answer used one message
           return;
         }
         if (!isAskable(m, userId, mirrorIdRef.current) || asked.current.has(m.id) || isCanvasThread(m.threadRootId) || isClarifyThread(m.threadRootId) || isClarifyThread(m.id)) return;

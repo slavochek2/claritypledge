@@ -151,7 +151,7 @@ test('B sees their own grace line counting down, with no Upgrade link', async ()
   await expect(line).toContainText(/^Your time in this call ends in [0-5]:\d{2}\. The host's free plan allows one-on-one calls\.$/);
   await expect(line.getByRole('link')).toHaveCount(0);
   const re = /ends in (\d):(\d{2})\./;
-  await expect(pageB.getByTestId(`${'call-plan-grace-'}${B.user.id}-upgrade`)).toHaveCount(0);
+  await expect(pageB.getByTestId('call-plan-upgrade')).toHaveCount(0);
   await expect(pageB.getByTestId('call-screen').getByRole('link', { name: /upgrade/i })).toHaveCount(0);
   await expect(pageB.getByRole('link', { name: /upgrade/i })).toHaveCount(0);
   await expect(pageB.getByRole('button', { name: /upgrade/i })).toHaveCount(0);
@@ -169,7 +169,7 @@ test('the host sees B listed as graced, with Upgrade to Premium linking to /pric
   const hBefore = secs(await line.textContent(), hre);
   await expect.poll(async () => secs(await line.textContent(), hre), { timeout: 15_000 }).toBeLessThan(hBefore);
   await expect(line).toContainText(/^The call will end for Bobby .+ in [0-5]:\d{2}\. To keep them in group calls, upgrade to Premium\./);
-  const link = pageH.getByTestId(`call-plan-grace-${B.user.id}-upgrade`);
+  const link = pageH.getByTestId('call-plan-upgrade');
   await expect(link).toBeVisible();
   await expect(link).toHaveText('Upgrade to Premium');
   await expect(link).toHaveAttribute('href', '/pricing');
@@ -177,6 +177,29 @@ test('the host sees B listed as graced, with Upgrade to Premium linking to /pric
   await expect(pageH.getByTestId(`call-plan-grace-${A.user.id}`)).toHaveCount(0);
   await expect(pageH.getByTestId(`call-plan-grace-${H.user.id}`)).toHaveCount(0);
   await shoot(pageH, 'host');
+});
+
+test('P1845: the early warning shows over the call screen and can be dismissed there', async () => {
+  await pageH.route('**/rest/v1/rpc/my_plan', (route) => route.request().method() === 'OPTIONS' ? route.fallback() : route.fulfill({
+    status: 200,
+    json: {
+      plan: 'free', enforced: true, mirror_used: 0, mirror_limit: 100, transcription_minutes_used: 200, transcription_minutes_limit: 240,
+      call_minutes_limit: 90, people_per_call_limit: 2,
+    },
+  }));
+  // The call in the app's own module that an accepted transcription slice makes; nothing is transcribed here.
+  await pageH.evaluate(async (userId) => {
+    const path = '/src/app/components/plans/plan-usage-warning.ts';
+    const mod = await import(/* @vite-ignore */ path) as { checkPlanUsage: (kind: string, userId: string) => Promise<void> };
+    await mod.checkPlanUsage('transcription', userId);
+  }, H.user.id);
+  const warning = pageH.getByTestId('plan-usage-warning');
+  await expect(warning).toContainText("You've used most of this month's transcription time.");
+  await shoot(pageH, 'host-warning');
+  await warning.getByRole('button', { name: 'Not now' }).click();
+  await expect(warning).toHaveCount(0);
+  await expect(pageH.getByTestId('call-screen')).toBeVisible();
+  await pageH.unroute('**/rest/v1/rpc/my_plan');
 });
 
 test('A sees no grace line', async () => {
@@ -217,9 +240,9 @@ test('the host sees the 90-minute notice once the call ends within 10 minutes', 
     return notice.isVisible();
   }, { timeout: 60_000, intervals: [2_000, 5_000] }).toBe(true);
   const text = (await notice.textContent()) ?? '';
-  expect(text).toMatch(/^Free calls end after 90 minutes\. This call ends in \d+:\d{2}\./);
+  expect(text).toMatch(/^This call ends in \d+:\d{2}\. Free calls end after 90\sminutes\./);
   expect(secs(text, /ends in (\d+):(\d{2})\./), 'within 10 minutes').toBeLessThanOrEqual(10 * 60);
-  const up = pageH.getByTestId('call-plan-call-end-upgrade');
+  const up = pageH.getByTestId('call-plan-upgrade');
   await expect(up).toBeVisible();
   await expect(up).toHaveText(/Upgrade/);
   // The notice is the host's: neither guest sees it.

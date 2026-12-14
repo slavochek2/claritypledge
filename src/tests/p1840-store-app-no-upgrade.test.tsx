@@ -10,7 +10,9 @@ import { MemoryRouter } from 'react-router-dom';
 const store = vi.hoisted(() => ({ inApp: false }));
 vi.mock('@/lib/store-app', async (orig) => ({ ...(await orig<typeof import('@/lib/store-app')>()), isStoreApp: () => store.inApp }));
 const fetchCallPlanState = vi.fn();
-vi.mock('@/app/data/plan-service', () => ({ fetchCallPlanState: (...a: unknown[]) => fetchCallPlanState(...a) }));
+const FREE_USED_UP = { plan: 'free', enforced: true, mirror_used: 100, mirror_limit: 100, transcription_minutes_used: 240, transcription_minutes_limit: 240 };
+vi.mock('@/app/data/plan-service', () => ({ fetchCallPlanState: (...a: unknown[]) => fetchCallPlanState(...a), fetchMyPlan: () => Promise.resolve(FREE_USED_UP) }));
+vi.mock('@/auth', () => ({ useAuth: () => ({ user: { id: 'a' } }) }));
 vi.mock('@/app/pages/chat/mirror-state', () => ({
   useMirror: () => ({ statusFor: () => 'plan_limit', requestReply: vi.fn() }),
 }));
@@ -37,21 +39,21 @@ const SURFACES: { name: string; show: () => Promise<void> | void; appText: strin
   {
     name: 'call line about the third person', show: () => showCall(true, false),
     appText: 'The call will end for Ben in 5:00.',
-    browserText: 'The call will end for Ben in 5:00. To keep them in group calls, upgrade to Premium.',
+    browserText: 'To keep them in group calls, upgrade to Premium.',
   },
   {
     name: 'call length line', show: () => showCall(false, true),
-    appText: 'Free calls end after 90 minutes. This call ends in 9:00.',
-    browserText: 'Free calls end after 90 minutes. This call ends in 9:00.',
+    appText: 'This call ends in 9:00.',
+    browserText: 'This call ends in 9:00.',
   },
   {
     name: 'transcription limit',
-    show: () => { wrap(<TranscriptionLimitNotice />); act(() => signalTranscriptionPlanLimit()); },
+    show: async () => { wrap(<TranscriptionLimitNotice />); await act(async () => signalTranscriptionPlanLimit()); },
     appText: "This month's transcription time is used up.",
     browserText: "This month's transcription time is used up.",
   },
   {
-    name: 'Mirror monthly limit', show: () => { wrap(<MirrorReplyState messageId="m1" name="Mirror" />); },
+    name: 'Mirror monthly limit', show: async () => { await act(async () => { wrap(<MirrorReplyState messageId="m1" name="Mirror" />); }); },
     appText: "You've used this month's Mirror messages.",
     browserText: "You've used this month's Mirror messages.",
   },
@@ -64,7 +66,7 @@ describe('the call lines together, and the third person\'s own line', () => {
   it('host with both lines: no link or upgrade wording in the app, one button in a browser', async () => {
     store.inApp = true;
     await showCall(true, true);
-    expect(screen.getByTestId('call-plan-banner').textContent).toBe('The call will end for Ben in 5:00.Free calls end after 90 minutes. This call ends in 9:00.');
+    expect(screen.getByTestId('call-plan-banner').textContent).toBe('The call will end for Ben in 5:00. This call ends in 9:00. Free calls end after 90\u00a0minutes.');
     cleanup();
     store.inApp = false;
     await showCall(true, true);

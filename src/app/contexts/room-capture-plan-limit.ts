@@ -5,6 +5,7 @@
  * notice on screen until the person dismisses it.
  */
 import { useSyncExternalStore } from 'react';
+import { checkPlanUsage } from '@/app/components/plans/plan-usage-warning';
 import { isHardStopError } from './room-capture-storage';
 
 /** The slice sender's error text for a 402 plan_limit: `transcribe-slice 402: plan_limit`. */
@@ -30,6 +31,13 @@ export function stoppedFor(err: unknown, stop: (reason: string) => void): boolea
   const reason = hardStopReason(err);
   if (reason) stop(reason);
   return reason !== null;
+}
+
+/** An accepted slice used up transcription time, so the early warning is checked after it (P1845). */
+export async function thenCheckUsage<T>(sent: Promise<T>, userId: string | undefined): Promise<T> {
+  const told = await sent;
+  void checkPlanUsage('transcription', userId);
+  return told;
 }
 
 let shown = false;

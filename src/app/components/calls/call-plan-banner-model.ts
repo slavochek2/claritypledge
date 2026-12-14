@@ -14,7 +14,10 @@ export const CALL_END_NOTICE_MS = 10 * 60_000;
 
 export interface PlanBannerLine {
   key: string;
+  /** What ends and when. */
   message: string;
+  /** The reason or the way out, shown smaller under it (P1845). */
+  detail?: string;
   /** The host's lines carry the Upgrade button; the graced person's line does not. */
   showUpgrade: boolean;
 }
@@ -40,23 +43,28 @@ export function planBannerLines(
     if (state.is_host) {
       lines.push({
         key: `grace-${g.user_id}`,
-        message: `The call will end for ${g.name} in ${formatCountdown(left)}.${storeApp ? '' : ' To keep them in group calls, upgrade to Premium.'}`,
+        message: `The call will end for ${g.name} in ${formatCountdown(left)}.`,
         showUpgrade: true,
       });
     } else if (g.user_id === userId) {
       lines.push({
         key: `grace-${g.user_id}`,
-        message: `Your time in this call ends in ${formatCountdown(left)}. The host's free plan allows one-on-one calls.`,
+        message: `Your time in this call ends in ${formatCountdown(left)}.`,
+        detail: "The host's free plan allows one-on-one calls.",
         showUpgrade: false,
       });
     }
   }
+  // Said once, under the last person, however many are counting down.
+  const lastPerson = lines[lines.length - 1];
+  if (state.is_host && lastPerson && !storeApp) lastPerson.detail = 'To keep them in group calls, upgrade to Premium.';
   if (state.is_host && state.ends_at) {
     const left = Date.parse(state.ends_at) - nowMs;
     if (Number.isFinite(left) && left > 0 && left <= CALL_END_NOTICE_MS) {
       lines.push({
         key: 'call-end',
-        message: `Free calls end after 90 minutes. This call ends in ${formatCountdown(left)}.`,
+        message: `This call ends in ${formatCountdown(left)}.`,
+        detail: 'Free calls end after 90\u00a0minutes.',
         showUpgrade: true,
       });
     }
