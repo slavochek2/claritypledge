@@ -18,9 +18,9 @@ import {
   deleteTestUser,
   setTestSession,
   generateTestEmail,
-  generateMagicLinkUrl,
   type TestUser,
 } from './helpers/test-user';
+import { generateMagicLinkUrl } from './helpers/email-link';
 import {
   createTestOrganization,
   deleteTestOrganization,
@@ -183,12 +183,8 @@ test.describe('P1076: Org invite link — /org/:slug', () => {
 });
 
 // Separate describe block — not serial-chained after the auto-join test above.
-// That test depends on a shared test-Supabase OTP/magic-link environment issue
-// (also breaks e2e/integration/p458-auth-callback-position.spec.ts, unrelated
-// to P1076 code) and can time out. Under `mode: 'serial'`, a timeout there
-// skips every later test in the same block, then Playwright's retry re-runs
-// the whole block from the top — so these two tests never got a chance to
-// pass or fail on their own. They only need `org`/`member`, not any state
+// Under `mode: 'serial'`, a failure there skips every later test in the same
+// block, so these two tests would never pass or fail on their own. They only need `org`/`member`, not any state
 // left behind by the tests above, so they get their own fixtures here.
 test.describe('P1076: Org invite link — post-join banner', () => {
   test.describe.configure({ mode: 'serial' });
@@ -235,6 +231,8 @@ test.describe('P1076: Org invite link — post-join banner', () => {
     try {
       await supabaseAdmin.from('membership').insert({ org_id: org.id, user_id: alreadyMember.user.id });
       await setTestSession(page, alreadyMember.email);
+      // Back returns the way the person came (P1512), so come from the group page.
+      await page.goto(`/groups/${org.slug}`);
       await page.goto(`/groups/${org.slug}/join`);
       await expect(page).toHaveURL(new RegExp(`/groups/${org.slug}/join$`), { timeout: 10000 });
 

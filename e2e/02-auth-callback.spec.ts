@@ -4,92 +4,45 @@
  * E2E Test: Auth Callback & Profile Creation
  *
  * This is the CRITICAL test that verifies the Writer (AuthCallbackPage):
- * 1. New user: Creates profile after magic link click
- * 2. Existing user: Redirects to profile without creating duplicate
- * 3. Profile redirect works correctly
+ * 1. Existing user: signs in by email link, keeps the one profile unchanged
+ * 2. A used link shows an error and signs nobody in
+ * 3. A callback with a bad or missing token does not crash
  *
- * This test uses admin helpers to simulate magic link clicks.
+ * The new-user half (the callback creates the profile) is in 01-signup-flow.spec.ts.
  */
 
 import { test, expect } from '@playwright/test';
-import { createTestUser, deleteTestUser, setTestSession, TestUser } from './helpers/test-user';
+import { createTestUser, deleteTestUser } from './helpers/test-user';
+import { generateMagicLinkUrl, inFreshBrowser, openEmailLink, signedInUserId } from './helpers/email-link';
+import { supabaseAdmin } from './helpers/supabase-admin';
 
 test.describe('Auth Callback & Profile Creation', () => {
-  test.skip('should create profile for NEW user after magic link', async ({ page }) => {
-    const testName = `New User ${Date.now()}`;
-    const testEmail = `e2e-new-${Date.now()}@gmail.com`;
-
-    // Step 1: Manually trigger signup (simulate form submission)
-    // We use admin API to create auth user but NOT profile
-    // This simulates the state right after clicking magic link
-
-    let testUser: TestUser | undefined;
-
+  test('an existing person keeps their one profile, and a used link says so in another browser', async ({ browser, baseURL }) => {
+    test.setTimeout(90_000);
+    const user = await createTestUser({ name: 'Email Link Returner', role: 'Senior Engineer' });
+    const profile = async () => {
+      const { data, error } = await supabaseAdmin.from('profiles').select('id, name, slug, role, has_pledged').eq('email', user.email);
+      expect(error).toBeNull();
+      return data;
+    };
     try {
-      // Create test user (this simulates clicking the magic link)
-      testUser = await createTestUser({
-        name: testName,
-        email: testEmail,
-        role: 'Test Engineer',
+      const before = await profile();
+      expect(before).toHaveLength(1);
+      const link = await generateMagicLinkUrl(user.email, `${baseURL}/auth/callback?source=login`);
+
+      await inFreshBrowser(browser, baseURL!, async (page) => {
+        await openEmailLink(page, link);
+        expect(await signedInUserId(page)).toBe(user.user.id);
       });
+      expect(await profile()).toEqual(before);
 
-      console.log(`[TEST] Created test user with slug: ${testUser.slug}`);
-
-      // Step 2: Set session directly in browser (bypasses URL token detection)
-      // This also navigates to / and waits for auth state to load
-      await setTestSession(page, testEmail);
-
-      // Step 3: Wait for redirect to profile page
-      // The app should detect the session and redirect to /p/{slug}
-      await expect(page).toHaveURL(new RegExp(`/p/${testUser.slug}`), { timeout: 10000 });
-
-      // Step 5: Verify profile page loaded
-      await expect(page.getByText(testName)).toBeVisible({ timeout: 5000 });
-
-      // Verify we're seeing the profile (not an error page)
-      await expect(page.getByText(/clarity pledge/i)).toBeVisible();
-
-    } finally {
-      // Cleanup
-      if (testUser) {
-        await deleteTestUser(testUser.user.id);
-      }
-    }
-  });
-
-  test.skip('should redirect EXISTING user without creating duplicate profile', async ({ page }) => {
-    const testName = `Existing User ${Date.now()}`;
-    const testEmail = `e2e-existing-${Date.now()}@gmail.com`;
-
-    let testUser: TestUser | undefined;
-
-    try {
-      // Step 1: Create user (simulating they signed up before)
-      testUser = await createTestUser({
-        name: testName,
-        email: testEmail,
-        role: 'Senior Engineer',
+      await inFreshBrowser(browser, baseURL!, async (page) => {
+        await page.goto(link);
+        await expect(page.getByRole('heading', { name: "This link can't be used" })).toBeVisible({ timeout: 15_000 });
+        expect(await signedInUserId(page)).toBeNull();
       });
-
-      console.log(`[TEST] Created existing user with slug: ${testUser.slug}`);
-
-      // Step 2: Set session directly in browser (simulating login)
-      // This also navigates to / and waits for auth state
-      await setTestSession(page, testEmail);
-
-      // Step 3: Should redirect to EXISTING profile
-      await expect(page).toHaveURL(new RegExp(`/p/${testUser.slug}`), { timeout: 10000 });
-
-      // Step 5: Verify profile page shows correct data
-      await expect(page.getByText(testName)).toBeVisible({ timeout: 5000 });
-
-      // The profile should already exist - not be created again
-      // (We can't easily verify "no duplicate" in E2E, but unit tests cover this)
-
     } finally {
-      if (testUser) {
-        await deleteTestUser(testUser.user.id);
-      }
+      await deleteTestUser(user.user.id);
     }
   });
 

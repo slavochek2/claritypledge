@@ -1,5 +1,5 @@
 ---
-status: backlog
+status: qa
 type: bug
 disclosure: public
 rank: 215
@@ -8,8 +8,11 @@ workstream: testing
 date_reported: '2026-08-14'
 created_date: '2026-08-14'
 tags: [e2e, auth, magic-link, pkce, test-infrastructure]
-delivery_stage: create-bug
-pipeline_ran: [create-bug]
+delivery_stage: fix
+pipeline_ran: [create-bug, fix]
+date_resolved: '2026-12-14'
+root_cause: the tests opened an implicit-flow link that the PKCE client refuses; six more link tests were skipped from their first commit
+resolution: tests open the same /auth/verify address the emails carry; opt-in test for the really sent email
 ---
 
 # P1086: E2E magic-link tests time out — AuthCallbackPage lacks the PKCE hash-token fallback that letter-reading-page.tsx already has
@@ -57,18 +60,31 @@ The page never navigates away from the magic-link redirect target. No session is
 
 **Medium** — blocks automated verification of any "signed-out visitor completes signup via magic link" scenario (currently just p1076's auto-join AC and p458's regression test). No confirmed production user impact: real self-service signup uses a different, working code path. Workaround exists: manual/phone testing of the real flow.
 
-## Fix Approach
+## Fix (2026-12-14)
 
-Two directions, not yet decided between:
+Test-side only (direction 1 of the two first considered). Direction 2, hash handling in
+`AuthCallbackPage.tsx`, is not needed: since P1325 the emails link to `/auth/verify`, so the tests
+open that address too. No file under `src/` changes.
 
-1. **Fix the test helper** — change `generateMagicLinkUrl()` (or add a new helper) to simulate a real self-service signup confirmation link instead of an admin-generated implicit-flow one, so the test exercises the actual code path real users hit. Lower blast radius (test-only change).
-2. **Add Pattern B to `AuthCallbackPage.tsx`** — mirror `letter-reading-page.tsx`'s hash-token `setSession()` gate, making the page robust to both PKCE-code and implicit-hash redirects. Matches the general rule in the P710 decision ("any new page that may be reached via admin magic link... must implement Pattern B") and would make the existing tests pass as originally written. Higher blast radius — the file's own header requires E2E test approval before modification.
+**Scope added by the founder, 2026-12-14:** the tests for signing in by email link were switched off.
+Six tests in `01-signup-flow`, `02-auth-callback` and `03-login-flow` were `test.skip` in the commit
+that created them (a047f86c2, 2025-12-01), with no reason given, and never ran. They could not have
+caught a broken link: each injected a password session and waited for a redirect from the home page.
 
-Recommend starting with option 1 and running `/reproduce` to confirm which one actually closes the gap before committing to a direction.
+- `e2e/helpers/email-link.ts` builds the address the email templates produce.
+- Four link tests replace the six skips (several repeated each other): sign-up, the pledge form, returning person plus a used link, log-in.
+- `e2e/real-mail-sign-in.spec.ts` opens the link from the email really sent (opt-in, `REAL_MAIL=1`).
+- Three stale tests in the same two files were corrected: two looked for the redirect list in a file it left (P1223), one expected Back to go to a page the person had not come from (P1512).
+
+**Limits:** the everyday tests mint the token, so only the opt-in test sees a broken template or undelivered mail. Both run against TEST and the dev server, not production.
 
 ## Acceptance Criteria
 
-- [ ] `e2e/integration/p458-auth-callback-position.spec.ts` "Full magic-link round-trip" passes
-- [ ] `e2e/p1076-org-invite-link.spec.ts` "auto-join: signed-out visitor completes signup via magic link..." passes
-- [ ] No change to `signup-page.tsx` or any real-user-facing signup behavior (confirmed by the existing p1010/p1076 regression suites staying green)
-- [ ] If `AuthCallbackPage.tsx` is modified: re-run `/finish` review per its file-header requirement
+- [x] `e2e/integration/p458-auth-callback-position.spec.ts` "Full magic-link round-trip" passes
+- [x] `e2e/p1076-org-invite-link.spec.ts` "auto-join: signed-out visitor completes signup via magic link..." passes
+- [x] No change to `signup-page.tsx` or any real-user-facing signup behavior (no `src/` file in the diff)
+- [x] No `test.skip` is left in `01-signup-flow`, `02-auth-callback`, `03-login-flow`
+- [x] The new tests fail when sign-in is broken: with the token not redeemed all three fail; with the hand-off to the profile step removed the sign-up test fails (checked before the pledge variant was added)
+- [x] Sign-up and log-in work with the link from the email actually sent, on the packages from fd5b4d95a
+
+**Evidence, 2026-12-14:** before, 5 failed, 6 skipped, 27 passed; after, 37 passed, 0 skipped, with `REAL_MAIL=1`.

@@ -22,7 +22,9 @@
 import { test, expect } from '@playwright/test';
 import { supabaseAdmin } from '../helpers/supabase-admin';
 import { createClient } from '@supabase/supabase-js';
-import { createTestUser, generateTestEmail, deleteTestUser, generateMagicLinkUrl } from '../helpers/test-user';
+import { createTestUser, generateTestEmail, deleteTestUser } from '../helpers/test-user';
+import { generateMagicLinkUrl } from '../helpers/email-link';
+import { isSafeRedirectPath } from '../../src/auth/redirect-allowlist';
 import { createTestPoint, deleteTestPoint, type TestPoint } from '../helpers/test-point';
 import type { TestUser } from '../helpers/test-user';
 
@@ -47,57 +49,16 @@ test.describe('P458: ALLOWED_REDIRECT_PREFIXES — /point/ and /chat must be pre
   // Without /point/ in the list, the post-auth redirect falls through to /events
   // instead of returning the user to the point they came from.
   //
-  // We test this by reading the source code directly — no runtime needed.
-  // (A runtime test would require intercepting the redirect, which is more fragile.)
+  // The list moved from AuthCallbackPage.tsx to redirect-allowlist.ts (P1223), so ask the check
+  // the callback page itself calls, not the source text.
 
-  test('/point/ prefix is in ALLOWED_REDIRECT_PREFIXES (Decision 6 applied)', async () => {
-    const { readFileSync } = await import('fs');
-    const { resolve } = await import('path');
-
-    const authCallbackPath = resolve(process.cwd(), 'src/auth/AuthCallbackPage.tsx');
-    let source: string;
-    try {
-      source = readFileSync(authCallbackPath, 'utf-8');
-    } catch {
-      test.skip(true, 'AuthCallbackPage.tsx not found — cannot verify ALLOWED_REDIRECT_PREFIXES');
-      return;
-    }
-
-    // Find the ALLOWED_REDIRECT_PREFIXES array in the source
-    const match = source.match(/ALLOWED_REDIRECT_PREFIXES\s*=\s*\[([^\]]+)\]/);
-    expect(
-      match,
-      'ALLOWED_REDIRECT_PREFIXES constant not found in AuthCallbackPage.tsx'
-    ).not.toBeNull();
-
-    const prefixList = match![1];
-    expect(
-      prefixList,
-      'ALLOWED_REDIRECT_PREFIXES must include /point/ — required for P458 position-gate redirect to work'
-    ).toContain('/point/');
+  test('a /point/<id> return address is accepted (Decision 6 applied)', () => {
+    expect(isSafeRedirectPath('/point/316a5588-5a06-48e1-93da-1e6c683647fa')).toBe(true);
   });
 
-  test('/chat prefix is in ALLOWED_REDIRECT_PREFIXES (open-chat action requires it)', async () => {
-    const { readFileSync } = await import('fs');
-    const { resolve } = await import('path');
-
-    const authCallbackPath = resolve(process.cwd(), 'src/auth/AuthCallbackPage.tsx');
-    let source: string;
-    try {
-      source = readFileSync(authCallbackPath, 'utf-8');
-    } catch {
-      test.skip(true, 'AuthCallbackPage.tsx not found — cannot verify ALLOWED_REDIRECT_PREFIXES');
-      return;
-    }
-
-    const match = source.match(/ALLOWED_REDIRECT_PREFIXES\s*=\s*\[([^\]]+)\]/);
-    expect(match, 'ALLOWED_REDIRECT_PREFIXES constant not found').not.toBeNull();
-
-    const prefixList = match![1];
-    expect(
-      prefixList,
-      'ALLOWED_REDIRECT_PREFIXES must include /chat — required for open-chat Scope B action'
-    ).toContain('/chat');
+  test('a /chat return address is accepted (open-chat action requires it)', () => {
+    expect(isSafeRedirectPath('/chat')).toBe(true);
+    expect(isSafeRedirectPath('/not-a-root'), 'control: an unknown root is refused').toBe(false);
   });
 });
 
@@ -449,11 +410,10 @@ test.describe('P458: Full magic-link round-trip — position auto-save', () => {
     // Generate a real magic link that redirects to our callback with action params
     const magicLinkUrl = await generateMagicLinkUrl(user.email, callbackUrl);
 
-    // Navigate to the magic link — Supabase verifies the token and redirects
-    // to our callback URL with auth tokens in the hash fragment
+    // Open it as the emailed link: /auth/verify redeems the token, then hands off to our callback
     await page.goto(magicLinkUrl);
 
-    // Wait for the full chain: Supabase verify → redirect to callback → process → redirect to point
+    // Wait for the full chain: /auth/verify → callback → process → redirect to point
     await page.waitForURL(/\/point\//, { timeout: 30000 });
     expect(page.url()).toContain(`/point/${point.id}`);
 

@@ -7,11 +7,15 @@
  * 1. User fills out pledge form
  * 2. Form submission (magic link sent)
  * 3. Success page displayed
- * 4. Form validation works
+ * 4. The emailed link, opened in another browser, signs the person in and creates their profile
+ * 5. Form validation works
  */
 
 import { test, expect } from '@playwright/test';
-import { createTestUser, deleteTestUser, setTestSession, TestUser } from './helpers/test-user';
+import { deleteTestUsers, generateTestEmail } from './helpers/test-user';
+import { appEmailLink, inFreshBrowser, openEmailLink, requestPledgeEmail, requestSignupEmail, signedInUserId } from './helpers/email-link';
+import { recordCreatedUser } from './helpers/run-ledger';
+import { supabaseAdmin } from './helpers/supabase-admin';
 
 test.describe('Signup Flow', () => {
 
@@ -45,67 +49,40 @@ test.describe('Signup Flow', () => {
     await expect(nameInput).toBeFocused();
   });
 
-  test.skip('should complete signup with Admin API', async ({ page }) => {
-    const testName = 'E2E Test User';
-    const testEmail = `e2e-signup-${Date.now()}@gmail.com`;
-    let testUser: TestUser | undefined;
+  for (const { what, request, pledged } of [
+    { what: 'creates an account', request: requestSignupEmail, pledged: false },
+    { what: 'signs the pledge', request: requestPledgeEmail, pledged: true },
+  ]) {
+    test(`a new person ${what} by email link, opened in another browser`, async ({ page, browser, baseURL }) => {
+      test.setTimeout(90_000);
+      const name = 'Email Link Newcomer';
+      const email = generateTestEmail();
+      let userId: string | undefined;
+      try {
+        const callback = await request(page, name, email);
+        const { data: link, error } = await supabaseAdmin.auth.admin.generateLink({ type: 'magiclink', email, options: { redirectTo: callback } });
+        expect(error).toBeNull();
+        userId = link.user!.id;
+        recordCreatedUser(userId);
+        const before = await supabaseAdmin.from('profiles').select('id').eq('email', email);
+        expect(before.error).toBeNull();
+        expect(before.data, 'no profile until the link is opened').toEqual([]);
 
-    try {
-      // Create user via Admin API (bypasses form submission)
-      testUser = await createTestUser({
-        name: testName,
-        email: testEmail,
-        role: 'QA Engineer',
-      });
+        await inFreshBrowser(browser, baseURL!, async (other) => {
+          await openEmailLink(other, appEmailLink(link.properties!.hashed_token, callback));
+          expect(await signedInUserId(other)).toBe(userId);
+        });
 
-      // Set session in browser
-      await setTestSession(page, testEmail);
-
-      // Navigate to home
-
-      // Should redirect to profile
-      await expect(page).toHaveURL(new RegExp(`/p/${testUser.slug}`), { timeout: 10000 });
-
-      // Verify profile loaded
-      await expect(page.getByText(testName)).toBeVisible();
-
-    } finally {
-      if (testUser) {
-        await deleteTestUser(testUser.user.id);
+        const after = await supabaseAdmin.from('profiles').select('id, name, slug, is_verified, has_pledged').eq('email', email);
+        expect(after.error).toBeNull();
+        expect(after.data).toHaveLength(1);
+        expect(after.data![0]).toMatchObject({ id: userId, name, is_verified: true, has_pledged: pledged });
+        expect(after.data![0]!.slug).toMatch(/^email-link-newcomer/);
+      } finally {
+        if (userId) await deleteTestUsers([userId]);
       }
-    }
-  });
-
-  test.skip('should handle duplicate signup with Admin API', async ({ page }) => {
-    const testName = 'E2E Duplicate User';
-    const testEmail = `e2e-duplicate-${Date.now()}@gmail.com`;
-    let testUser: TestUser | undefined;
-
-    try {
-      // Create user first time
-      testUser = await createTestUser({
-        name: testName,
-        email: testEmail,
-        role: 'Tester',
-      });
-
-      // Set session - simulates successful login
-      await setTestSession(page, testEmail);
-
-      // Navigate to home
-
-      // Should redirect to existing profile (not create duplicate)
-      await expect(page).toHaveURL(new RegExp(`/p/${testUser.slug}`), { timeout: 10000 });
-
-      // Verify profile loaded
-      await expect(page.getByText(testName)).toBeVisible();
-
-    } finally {
-      if (testUser) {
-        await deleteTestUser(testUser.user.id);
-      }
-    }
-  });
+    });
+  }
 
   test('should validate form fields', async ({ page }) => {
     await page.goto('/sign-pledge');

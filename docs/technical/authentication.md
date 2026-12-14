@@ -85,19 +85,13 @@ This is the **critical transaction handler** that runs after both magic link ver
 12. **Post-auth actions**, in this order: `action=rsvp` (P61) · `action=join-org` (P1076/P1193) · batch-restore anonymous positions from `localStorage` (P502) · link anonymous letter completions from `sessionStorage` (P581) · `action=set-position` (P458) · `action=start-story` / `open-chat` (P458)
 13. Redirect to `redirect` param if it passes the allowlist, otherwise **`/feed`**
 
-**Step 2 depends on how the link was minted (P1086).** The Supabase client is
-`flowType: 'pkce'` (`src/lib/supabase.ts:15`). A link from `signInWithEmail`/`signInWithOtp` (real self-service
-signup, login, pledge) produces a `?code=...` PKCE link, which `detectSessionInUrl`
-resolves automatically — step 2 "just works." A link from `supabaseAdmin.auth.admin
-.generateLink()` (server-side, no browser `code_verifier` available) can only produce
-an implicit-flow `#access_token=...` hash link, which the PKCE client does **not**
-auto-detect — session never resolves, step 2 hangs. `letter-reading-page.tsx`
-implements "Pattern B" for this (explicit `setSession()` from the hash, see
-2026-04-15 [technical] entry in `decisions.md`); `AuthCallbackPage` does not, because
-no real production flow routes an admin-generated link here today. If one ever does
-(or if an E2E test simulates "click the email link" via `generateLink()` instead of
-the real client-side send), it needs Pattern B too — see `e2e/helpers/test-user.ts`
-`generateMagicLinkUrl()` and `features/p1086_*.md`.
+**Email links do not arrive here directly (P1325).** They open `/auth/verify?token_hash=…`
+(`AuthVerifyPage.tsx`), which redeems the token and hands off to this page with the session in
+place. The raw `action_link` from `supabaseAdmin.auth.admin.generateLink()` is different: it returns
+an implicit `#access_token=…` address, which the `flowType: 'pkce'` client refuses, so step 2 never
+resolves. Never send or open that one; build the `/auth/verify` address from `hashed_token` (tests:
+`e2e/helpers/email-link.ts`, P1086). `letter-reading-page.tsx` handles the hash itself ("Pattern B",
+`decisions.md` 2026-04-15 [technical]).
 
 **`source` parameter routing:**
 

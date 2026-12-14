@@ -29,7 +29,7 @@ E2E tests in this project use Playwright to test the full stack — from browser
 - Tests create real database records (using service_role key)
 - Tests clean up after themselves (delete test data in afterEach)
 - Tests run in parallel (`fullyParallel`, 3 workers locally, 2 in CI — `playwright.config.ts`); a spec that depends on order needs `test.describe.configure({ mode: 'serial' })`
-- Tests use password-based auth (more reliable than magic links)
+- Tests use password-based auth, except the ones about signing in, which open the app's own email link (see below)
 
 ---
 
@@ -554,10 +554,20 @@ test('authenticated user can access /live', async ({ browser }) => {
 **Keep `accepted_terms_version` in sync with `CURRENT_TERMS_VERSION`.**
 `createTestUser()` sets `accepted_terms_version` on the test profile so the "Updated Terms" modal is skipped in E2E tests. This value is hardcoded in `e2e/helpers/test-user.ts` — when `CURRENT_TERMS_VERSION` in `src/lib/constants.ts` is bumped, the test helper must be updated to match, or every authenticated test will see a blocking terms modal. Symptom: test navigates to a page after `setTestSession()` but all assertions fail because the terms modal covers the content.
 
-**Never use admin-generated magic links to simulate auth in PKCE mode.**
-`supabaseAdmin.auth.admin.generateLink({ type: 'magiclink' })` generates a token tied to a different PKCE challenge than the one the browser stored from any prior `signInWithOtp` call. Navigating to the admin link results in "Link Expired or Invalid" — the code exchange fails because `code_verifier` doesn't match.
+**Never open the `action_link` from `admin.generateLink`. Open the app's email link.**
+`action_link` answers with `#access_token=…`, which the PKCE client refuses, so the test waits until it times out (P1086). The emails link to `/auth/verify?token_hash=…`, which works in any browser (P1325). `e2e/helpers/email-link.ts` builds that address:
 
-Use `setTestSession()` instead. It uses password-based auth (no PKCE), injects the session directly into localStorage, and works reliably across all confirm/callback flows.
+- `generateMagicLinkUrl(email, callbackUrl)` — a link for an existing auth user
+- `requestSignupEmail()` / `requestLoginEmail()` — submit the real form and return the callback the app asked for
+- `openEmailLink()` + `inFreshBrowser()` + `signedInUserId()` — open it on "another device" and check who is signed in
+
+For a test that only needs a signed-in person, use `setTestSession()`.
+
+**Before pushing a change to sign-in, its packages or the email templates**, also run the test that opens the email that was really sent. It reads TEST's mail catcher, so it needs gcloud access to the TEST VM and is off otherwise:
+
+```bash
+REAL_MAIL=1 npx playwright test --project=chromium e2e/real-mail-sign-in.spec.ts
+```
 
 ---
 

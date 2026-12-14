@@ -7,11 +7,13 @@
  * 1. Login page displays correctly
  * 2. Email submission works
  * 3. Success message shown
- * 4. Navigation to login page works
+ * 4. The emailed link, opened in another browser, signs the person in
+ * 5. Navigation to login page works
  */
 
 import { test, expect } from '@playwright/test';
-import { createTestUser, deleteTestUser, setTestSession, TestUser } from './helpers/test-user';
+import { createTestUser, deleteTestUser } from './helpers/test-user';
+import { generateMagicLinkUrl, inFreshBrowser, openEmailLink, requestLoginEmail, signedInUserId } from './helpers/email-link';
 
 test.describe('Login Flow', () => {
   test('should display login page correctly', async ({ page }) => {
@@ -28,33 +30,20 @@ test.describe('Login Flow', () => {
     await expect(page.getByRole('button', { name: /sign up/i })).toBeVisible();
   });
 
-  test.skip('should login existing user with Admin API', async ({ page }) => {
-    const testName = 'Login Test User';
-    const testEmail = `e2e-login-${Date.now()}@gmail.com`;
-    let testUser: TestUser | undefined;
-
+  test('an existing person logs in by email link, opened in another browser', async ({ page, browser, baseURL }) => {
+    test.setTimeout(90_000);
+    const user = await createTestUser({ name: 'Email Link Login' });
     try {
-      // Create existing user
-      testUser = await createTestUser({
-        name: testName,
-        email: testEmail,
+      const callback = await requestLoginEmail(page, user.email);
+      await inFreshBrowser(browser, baseURL!, async (other) => {
+        await openEmailLink(other, await generateMagicLinkUrl(user.email, callback));
+        expect(await signedInUserId(other)).toBe(user.user.id);
+        // The session is usable, not just stored: a signed-in person is sent out of /login.
+        await other.goto('/login');
+        await expect(other).toHaveURL(new RegExp(`/p/${user.slug}$`), { timeout: 15_000 });
       });
-
-      // Set session directly in browser (bypasses form submission)
-      await setTestSession(page, testEmail);
-
-      // Navigate to home - should redirect to profile
-
-      // Should redirect to user's profile
-      await expect(page).toHaveURL(new RegExp(`/p/${testUser.slug}`), { timeout: 10000 });
-
-      // Verify profile page loaded
-      await expect(page.getByText(testName)).toBeVisible();
-
     } finally {
-      if (testUser) {
-        await deleteTestUser(testUser.user.id);
-      }
+      await deleteTestUser(user.user.id);
     }
   });
 
@@ -73,42 +62,6 @@ test.describe('Login Flow', () => {
     // Either way, shouldn't crash
     const body = await page.locator('body').textContent();
     expect(body).toBeTruthy();
-  });
-
-  test.skip('should complete full re-login flow', async ({ page }) => {
-    const testName = `Relogin User ${Date.now()}`;
-    const testEmail = `e2e-relogin-${Date.now()}@gmail.com`;
-    let testUser: TestUser | undefined;
-
-    try {
-      // Step 1: Create existing user
-      testUser = await createTestUser({
-        name: testName,
-        email: testEmail,
-        role: 'Returning User',
-      });
-
-      console.log(`[TEST] Created user for re-login test: ${testUser.slug}`);
-
-      // Step 2: Set session in browser (simulates successful login)
-      await setTestSession(page, testEmail);
-
-      // Step 3: Navigate to home
-
-      // Step 4: Should redirect to profile
-      await expect(page).toHaveURL(new RegExp(`/p/${testUser.slug}`), { timeout: 10000 });
-
-      // Step 5: Profile should display
-      await expect(page.getByText(testName)).toBeVisible({ timeout: 5000 });
-
-      // Step 6: User menu should be visible (indicating logged in)
-      await expect(page.getByRole('button', { name: /menu/i })).toBeVisible();
-
-    } finally {
-      if (testUser) {
-        await deleteTestUser(testUser.user.id);
-      }
-    }
   });
 
   test('should navigate from login to signup', async ({ page }) => {
