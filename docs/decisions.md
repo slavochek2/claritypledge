@@ -19,7 +19,7 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Context:** In a listening round on a phone, the topic area was the only part allowed to shrink, so an opened point showed 40 to 141 of its 229 px. An upright camera made each pinned tile 332 px tall and left the round 1 px. The page used by the layout tests hid the second cause: its stand-in video had no frames, so it had no camera shape.
 **Decision:** While the point is open, its box stops shrinking and the whole panel scrolls; Submit may go below the edge until the point is closed. This applies only at the sizes where the toggle line shows, so a window enlarged afterwards gets the P1767 layout back. The tile's video is taken out of the layout flow. The P1843 test feeds real landscape and upright pictures.
 **Alternatives rejected:** Keeping Submit on screen while the point is open (nothing is left to read the point in). Fitting everything at 320x640 (needs smaller video tiles, a separate design choice).
-**Consequences:** At 320x640 the slider and Submit start below the panel's edge. Falsifier: people in a round on a phone open the point and then cannot find Submit.
+**Consequences:** At 320x640 the slider and Submit start below the panel's edge. At 360x643 (a Galaxy S22 Ultra in Chrome) Submit ends 27 px below it even with the point closed. Falsifier: people in a round on a phone open the point and then cannot find Submit.
 **References:** [P1843](../features/p1843_round_point_unreadable_on_phone.md) · 2026-12-04 (P1767)
 
 ---

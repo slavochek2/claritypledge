@@ -95,11 +95,16 @@ The draft's picker (`ListeningTopicPicker`) has its own height for the opened ca
 - [x] The P1767 layout tests pass, including the one that failed on main. _Evidence: with the new spec, 116 passed._
 - [x] Wide windows look as before: the card scrolls in its own area, also after a short window is enlarged. _Evidence: the
       resize case, and the P1767 cases at 768 to 1440 px wide._
-- [ ] Browser check owed: `/tree/_gate/listening-game?kind=dm&video=1&point=1&phase=listener-answer` on a real Android
-      phone: the call's red button is inside the visible area (`scripts/phone-check-android.mjs ... --expect leave`).
+- [x] Browser check owed: the Listener's answering screen on a real Android phone. _Seen 2026-12-14 on the phone's Chrome, 360x643
+      visible: `phone-check-android.mjs ... --expect leave` exit 0, the red button is inside the visible area (583 to 631 of
+      643), tiles and round panel are on screen. The point's text was empty there because the page ran without the
+      tests' stand-in data. Not looked at on the phone: the opened point._
 
 ## Not fixed here
 
 The same report asked why a tile "turns black when selecting a card". Not reproduced: in a real two-person call on TEST with
 stand-in cameras, all tiles kept their picture from before the card to the live round. Both accounts used one Mac
 camera, in two browser windows, so a shared camera is the leading guess, unproven.
+
+At 360x643 with the point closed, Submit ends 27 px below the panel's edge, one short scroll away. On main it was 232 px
+below with an upright camera; with a landscape one it was on screen, but the point's line was not visible at all.
