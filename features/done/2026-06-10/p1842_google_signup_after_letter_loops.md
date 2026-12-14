@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 414
 severity: high
@@ -13,7 +13,6 @@ exec_model: opus
 exec_effort: high
 tags: [letters, signup, google, rls]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-bug, reproduce, fix, ship]
 reproduce_artifact:
   test_file: e2e/p1842-reproduce.spec.ts
@@ -21,6 +20,7 @@ reproduce_artifact:
   confidence: high
   surfaces_in_scope: [google-signup-return, failed-save-on-signup, signed-in-without-answers]
   reproduced_at: 2026-12-14
+completed_at: 2026-12-14
 ---
 
 # P1842: Google sign-up after reading a public letter loops forever and loses the answers
