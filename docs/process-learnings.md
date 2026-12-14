@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 539
+**Next ID:** 542
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6084,5 +6084,38 @@ Reported 2026-12-14: a video tile turned black while a listening round point was
 **due:** week
 
 Found during P1842, not run. e2e/a11y/p696-accessibility.spec.ts (around line 153) looks for a "Rate this story" drawer, the screen that made the four p684 tests out of date; e2e/p719-reproduce.spec.ts covers the same step and may be affected too. Done when both pass or are updated with proof; droppable if the files are retired.
+
+---
+
+## A ring in a visible tab has no timed re-read of the call's state
+
+**ID:** INBOX-539
+**Date:** 2026-12-14
+**Status:** proposed
+**due:** week
+
+While a one-on-one call rings, the caller's tab learns of the answer only from the live event or a channel resubscribe; nothing re-reads on a timer. P1847 looked for a call delayed this way and found none, so it was not changed. Add a bounded re-read (visible tab only, within the metered-services rules) if a caller with a visible window is seen connecting more than 5 s after the answer. Droppable if that has not been seen by the end of January 2027.
+
+---
+
+## The calls e2e expects an Attach dialog the chat panel no longer opens
+
+**ID:** INBOX-540
+**Date:** 2026-12-14
+**Status:** proposed
+**due:** week
+
+e2e/p1711-chat-calls.spec.ts, "desktop: Chat opens the chat panel with the composer beside the call", waits for a dialog named Attach that never appears. It fails the same with and without the P1847 change. The file runs in order, so this also stops every later test in it. Find out whether the Attach button changed on purpose (then fix the test, with proof) or broke inside a call (then file a bug).
+
+---
+
+## Call bar tells the person transcribing that they themselves are transcribing
+
+**ID:** INBOX-541
+**Date:** 2026-12-14
+**Status:** proposed
+**due:** week
+
+Seen in the P1846 live run at 375 px (New meeting, call shrunk after Clarify): for a moment the host who started transcription reads "{own name} is transcribing" in place of their own transcription bar. `use-call-transcribe.ts` says the line is for someone else. Done when a person never sees their own name there, or droppable if it cannot be reproduced.
 
 ---
