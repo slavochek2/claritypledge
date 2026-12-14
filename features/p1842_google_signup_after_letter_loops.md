@@ -10,13 +10,13 @@ exec_model: opus
 exec_effort: high
 tags: [letters, signup, google, rls]
 disclosure: public
-delivery_stage: reproduce
-pipeline_ran: [create-bug, reproduce]
+delivery_stage: fix
+pipeline_ran: [create-bug, reproduce, fix]
 reproduce_artifact:
   test_file: e2e/p1842-reproduce.spec.ts
   root_cause: "submitLetterResponseAuthenticated reads clarity_letters.sender_id before the reader is a receiver, so row permissions refuse it; signup and confirm pages then send the reader back and forth"
   confidence: high
-  surfaces_in_scope: [google-signup-return, failed-save-on-signup]
+  surfaces_in_scope: [google-signup-return, failed-save-on-signup, signed-in-without-answers]
   reproduced_at: 2026-12-14
 ---
 
@@ -58,7 +58,8 @@ The throw is not reported to Sentry, so the absence of Sentry issues says nothin
 | New, signs up by email, opens the link in another browser | Saved, ends on "Your answers are on their way" |
 | Already signed in before opening the letter | Rating saved (opening the letter makes them a receiver) |
 | Signs in after answering, same tab (Google) | Loops, nothing saved. **In scope** |
-| Same, and the save fails for any other reason | Same loop, from reading the code. **In scope** |
+| Same, and the save fails for any other reason | Same loop. **In scope** |
+| Signed in on the confirm page, with no stored reply and no answers in this tab (an email link whose reply has expired, for example) | Same loop, found while fixing. **In scope** |
 
 ## Expected Behavior
 
@@ -72,6 +73,7 @@ Endless redirect; no delivery, rating or position is stored.
 
 - `src/app/data/letters-service.ts` — `submitLetterResponseAuthenticated`, order of the letter read and the delivery call
 - `src/app/pages/signup-page.tsx` — signed-in guard effect, `catch` branch
+- `src/app/pages/letter-response-confirm-page.tsx` — where an expired reply sends the reader
 
 ## Severity
 
@@ -79,12 +81,14 @@ Endless redirect; no delivery, rating or position is stored.
 
 ## Fix Approach
 
-Create the delivery first, then read `sender_id`: the reader is a receiver by then, so the existing policy admits the read. No permission or schema change. On a failed save, stay on `/signup` with the existing error wording and a retry.
+Create the delivery first, then read `sender_id`: the reader is a receiver by then, so the existing policy admits the read. No permission or schema change. On a failed save, stay on `/signup` with the existing error wording and a retry; a retry skips answers that were already stored. When this tab holds no answers, the confirm page opens the letter instead of `/signup`.
 
 ## Acceptance Criteria
 
 - [ ] After answering a public letter and returning signed in through Google's callback, the reader lands on "Your answers are on their way"
 - [ ] The rating and the position they gave are stored under their own account
 - [ ] When saving fails, the reader sees an error and a "Try again" button, the address stops changing, and trying again saves the answers
+- [ ] When a save stored only part of the answers, trying again stores the rest and duplicates nothing
+- [ ] A signed-in reader with no stored reply and no answers in the tab lands on the letter, not in a loop
 - [ ] Email sign-up and already-signed-in readers still work
 - [ ] Regression test passes: `e2e/p1842-reproduce.spec.ts`

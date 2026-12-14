@@ -465,7 +465,7 @@ describe('P1692: a new reader of a redirect target, or a new address segment fil
   });
 
   it('CONTROL on the real file: undoing the sign-up page\'s edit makes the segment scan object', () => {
-    const signup = readFileSync(join(SRC, 'app/pages/signup-page.tsx'), 'utf8');
+    const signup = readFileSync(join(SRC, 'app/pages/use-letter-reply-save.ts'), 'utf8'); // moved out of signup-page.tsx by P1842
     const fixed = '`/letter/${pathSegment(letterId)}/confirm`';
     expect(signup.split(fixed).length - 1, 'the fixed expression must be in the real file exactly once').toBe(1);
     expect(parameterSegmentSites(signup)).toEqual([]);

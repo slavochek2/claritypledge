@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CheckCircle2Icon, InfoIcon, RefreshCwIcon } from "lucide-react";
 import { signInWithEmail } from "@/app/data/api";
-import { requestLetterResponseSignin, submitLetterResponseAuthenticated } from "@/app/data/letters-service";
+import { requestLetterResponseSignin } from "@/app/data/letters-service";
 import { CURRENT_TERMS_VERSION } from "@/lib/constants";
 import { rememberSignupTick } from "@/app/data/signup-tick";
 import { POSITION_VALUES, type PositionType } from "@/app/types";
@@ -21,8 +21,9 @@ import { getPositionVerb } from "@/lib/auth-gate-utils";
 import { GoogleAuthButton } from "@/app/components/auth/google-auth-button";
 import { useAuth } from "@/auth";
 import { isSafeReturnPath } from "@/auth/redirect-allowlist";
-import { pathSegment, profilePath } from "@/lib/profile-path";
-import { ClarityPageLoader } from "@/components/ui/clarity-loader";
+import { profilePath } from "@/lib/profile-path";
+import { LetterReplySaving } from "./letter-reply-saving";
+import { useLetterReplySave } from "./use-letter-reply-save";
 
 function readAuthGateParams(searchParams: URLSearchParams) {
   const found: Record<string, string> = {};
@@ -58,9 +59,37 @@ function noteLinkSent(email: string, event: string, detail?: { source: string })
   analytics.track(event, detail);
 }
 
-export function SignupPage() {
+// P935: An authenticated user must never see the anonymous "Save your responses"
+// gate. login-page.tsx bounces logged-in users out of /login; this is the /signup
+// equivalent. For a letter-response gate, submit the buffered draft directly
+// (mirrors letter-reading-page's authenticated path) and forward to the confirm
+// page — never re-render the create-account form, which would silently drop the
+// user's responses. A failed save stays here with a retry (P1842).
+function useSignedInExit() {
   const location = useLocation();
   const navigate = useNavigate();
+  const { user, sessionChecked, isLoading } = useAuth();
+  const { save, failed, retry, attempt } = useLetterReplySave();
+
+  useEffect(() => {
+    if (!sessionChecked || isLoading || !user) return;
+    const params = new URLSearchParams(location.search);
+    if (save(params)) return;
+
+    // Non-letter signup: bounce out the same way login-page.tsx does.
+    // P1692: only a target the shared check accepts; anything else falls back to the person's own page.
+    const redirect = params.get('redirect');
+    navigate(
+      isSafeReturnPath(redirect) ? redirect : user.slug ? profilePath(user.slug) : '/',
+      { replace: true },
+    );
+  }, [user, sessionChecked, isLoading, location.search, navigate, save, attempt]);
+
+  return { failed, retry };
+}
+
+export function SignupPage() {
+  const location = useLocation();
   const { user, sessionChecked, isLoading } = useAuth();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -70,6 +99,7 @@ export function SignupPage() {
   const [isResending, setIsResending] = useState(false);
   const [resendSuccess, setResendSuccess] = useState(false);
   const [resendError, setResendError] = useState("");
+  const letterReply = useSignedInExit();
 
   // Check for message param (e.g., redirected from login with no account)
   const searchParams = new URLSearchParams(location.search);
@@ -88,74 +118,6 @@ export function SignupPage() {
       message_type: message,
     });
   }, [message]);
-
-  // P935: An authenticated user must never see the anonymous "Save your responses"
-  // gate. login-page.tsx bounces logged-in users out of /login; this is the /signup
-  // equivalent. For a letter-response gate, submit the buffered draft directly
-  // (mirrors letter-reading-page's authenticated path) and forward to the confirm
-  // page — never re-render the create-account form, which would silently drop the
-  // user's responses. create_letter_delivery is idempotent (P707), so a StrictMode
-  // double-invoke is safe.
-  useEffect(() => {
-    if (!sessionChecked || isLoading || !user) return;
-    const params = new URLSearchParams(location.search);
-
-    if (params.get('source') === 'letter-response') {
-      const letterId = params.get('letterId') ?? '';
-      // P1692: the id is data read off the address, so it becomes exactly one segment of the confirm address.
-      const confirmRedirect = letterId ? `/letter/${pathSegment(letterId)}/confirm` : '/';
-      const draftJson = letterId
-        ? sessionStorage.getItem(`letter-response-draft-${letterId}`)
-        : null;
-
-      if (!draftJson) {
-        // Nothing buffered (already submitted, or stale link) — just forward.
-        navigate(confirmRedirect, { replace: true });
-        return;
-      }
-
-      let draft: {
-        letterId?: string; // present in the stored shape (letter-reading-page) but unused here
-        ratings: Array<{ storyId: string; rating: number }>;
-        positions: Array<{ pointId: string; position: string }>;
-      };
-      try {
-        draft = JSON.parse(draftJson);
-      } catch {
-        navigate(confirmRedirect, { replace: true });
-        return;
-      }
-
-      // Draft stores the string PositionType (not numeric) — pass it through as-is,
-      // exactly like letter-reading-page's authenticated onComplete path.
-      submitLetterResponseAuthenticated(
-        letterId,
-        draft.ratings,
-        draft.positions.map((p) => ({ pointId: p.pointId, position: p.position })),
-        CURRENT_TERMS_VERSION,
-      )
-        .then(() => {
-          sessionStorage.removeItem(`letter-response-draft-${letterId}`);
-          navigate(confirmRedirect, { replace: true });
-        })
-        .catch((err: unknown) => {
-          console.error('[signup-page] submitLetterResponseAuthenticated error:', err);
-          // Draft intentionally NOT cleared on error — forward to the confirm page,
-          // which can re-submit it from sessionStorage. create_letter_delivery is
-          // idempotent (P707), so a re-attempt is safe.
-          navigate(confirmRedirect, { replace: true });
-        });
-      return;
-    }
-
-    // Non-letter signup: bounce out the same way login-page.tsx does.
-    // P1692: only a target the shared check accepts; anything else falls back to the person's own page.
-    const redirect = params.get('redirect');
-    const safeRedirect = isSafeReturnPath(redirect)
-      ? redirect
-      : user.slug ? profilePath(user.slug) : '/';
-    navigate(safeRedirect, { replace: true });
-  }, [user, sessionChecked, isLoading, location.search, navigate]);
 
   // Reset form state when user navigates to this page
   useEffect(() => {
@@ -252,11 +214,11 @@ export function SignupPage() {
     }
   };
 
-  // P935: An authenticated user is being redirected by the guard effect above —
+  // P935: An authenticated user is being redirected by useSignedInExit —
   // render a loader instead of the anonymous gate so the create-account form never
   // flashes (and a logged-in user never sees a "Continue with Google" prompt).
   if (sessionChecked && !isLoading && user) {
-    return <ClarityPageLoader />;
+    return <LetterReplySaving failed={letterReply.failed} onRetry={letterReply.retry} />;
   }
 
   if (isSubmitted) {

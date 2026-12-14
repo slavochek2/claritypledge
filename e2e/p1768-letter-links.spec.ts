@@ -125,8 +125,7 @@ test('private letter: two popups, one answer closes both', async ({ page }) => {
   await expect(dialogs(page)).toHaveCount(0);
 });
 
-// Their reply itself is not saved (an older bug: the page may not read the letter's sender), so this
-// checks the terms only, and that the unsaved reply is still in the browser.
+// P1842: the reply is saved too, and only then leaves the browser.
 test('Google reader of a public letter: asked once, saved once', async ({ page, baseURL }) => {
   const u = await newAccount({ full_name: 'Terms Tester', picture: 'https://example.com/p.png', iss: 'https://accounts.google.com' });
   await page.goto('/about');
@@ -137,7 +136,8 @@ test('Google reader of a public letter: asked once, saved once', async ({ page, 
   expect(await saved(u.id)).toEqual(nothing);
   await accept(page);
   await expect.poll(() => saved(u.id), { timeout: 20_000 }).toEqual(accepted);
-  expect(await page.evaluate((id) => sessionStorage.getItem(`letter-response-draft-${id}`), publicLetter)).not.toBeNull();
+  await expect.poll(async () => (await supabaseAdmin.from('story_verifications').select('listener_rating').eq('story_id', storyId).eq('listener_id', u.id)).data, { timeout: 20_000 }).toEqual([{ listener_rating: 7 }]);
+  await expect.poll(() => page.evaluate((id) => sessionStorage.getItem(`letter-response-draft-${id}`), publicLetter), { timeout: 20_000 }).toBeNull();
   await page.goto('/events');
   await staysQuiet(page, u.id);
 });

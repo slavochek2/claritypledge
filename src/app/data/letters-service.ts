@@ -7,6 +7,7 @@
 import * as Sentry from '@sentry/react';
 import { FunctionsHttpError, type PostgrestError } from '@supabase/supabase-js';
 import { logDbError, noteNoSessionSuppression, throwDbError } from './db-error-logger';
+import { insertSkippingSaved, type PositionEntry, type RatingEntry } from './letter-reply-rows';
 import { earCountOf, type HasEarsCount } from './ear-count';
 import { extractHashtags } from '@/lib/utils';
 import type {
@@ -987,9 +988,6 @@ export async function confirmLetterResponse(
   return { ok: true };
 }
 
-interface RatingEntry { storyId: string; rating: number }
-interface PositionEntry { pointId: string; position: number | string }
-
 /**
  * P684 AD4 Flow 4: Submit letter response for already-authenticated one-to-many readers.
  * No email round-trip — user is already signed in. Performs inline sequential inserts
@@ -1019,18 +1017,7 @@ export async function submitLetterResponseAuthenticated(
 
   const user = session.user;
 
-  // 1. Fetch the letter to get sender_id (needed for story_verifications.speaker_id)
-  const { data: letterData, error: letterError } = await supabase
-    .from('clarity_letters')
-    .select('sender_id')
-    .eq('id', letterId)
-    .single();
-
-  if (letterError || !letterData) {
-    throw new Error(`Failed to fetch letter: ${letterError?.message}`);
-  }
-
-  // 2. Create delivery via SECURITY DEFINER RPC
+  // 1. Create delivery via SECURITY DEFINER RPC
   //    (letter_deliveries has WITH CHECK(false) RLS; direct client inserts always fail)
   //    RPC is idempotent: returns existing delivery_id if already submitted.
   const { data: deliveryId, error: deliveryError } = await supabase
@@ -1054,6 +1041,19 @@ export async function submitLetterResponseAuthenticated(
     throw new Error(`Failed to create delivery: ${deliveryError?.message}`);
   }
 
+  // 2. Fetch the letter to get sender_id (needed for story_verifications.speaker_id).
+  //    P1842: only AFTER the delivery exists. The letter's read policy admits the sender and its
+  //    receivers, and the call above is what makes a first-time reader a receiver.
+  const { data: letterData, error: letterError } = await supabase
+    .from('clarity_letters')
+    .select('sender_id')
+    .eq('id', letterId)
+    .single();
+
+  if (letterError || !letterData) {
+    throwDbError('submitLetterResponseAuthenticated.letter', letterError, `Failed to fetch letter: ${letterError?.message}`);
+  }
+
   // 3. Insert story_verifications rows from ratings
   if (ratings.length > 0) {
     const verificationRows = ratings.map((r) => ({
@@ -1068,9 +1068,10 @@ export async function submitLetterResponseAuthenticated(
       delivery_id: deliveryId, // P1150: required by the INSERT policy; keys P1067's dedup index
     }));
 
-    const { error: ratingsError } = await supabase
-      .from('story_verifications')
-      .insert(verificationRows);
+    const ratingsError = await insertSkippingSaved(
+      verificationRows,
+      (rows) => supabase.from('story_verifications').insert(rows),
+    );
     clearListReturnCache(); // P1364: an own write to a cached table — Back must not serve the pre-write list (understoodCount)
 
     if (ratingsError) {
@@ -1105,9 +1106,10 @@ export async function submitLetterResponseAuthenticated(
       };
     });
 
-    const { error: positionsError } = await supabase
-      .from('letter_point_responses')
-      .insert(positionRows);
+    const positionsError = await insertSkippingSaved(
+      positionRows,
+      (rows) => supabase.from('letter_point_responses').insert(rows),
+    );
 
     if (positionsError) {
       throwDbError('submitLetterResponseAuthenticated.positions', positionsError, `Failed to insert positions: ${positionsError.message}`);

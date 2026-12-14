@@ -168,6 +168,12 @@ export function LetterResponseConfirmPage() {
   // render and waits for senderName to resolve before navigating.
   useEffect(() => {
     if (pageState !== 'expired') return;
+    // P1842: with no answers in this tab the sign-up page has nothing to save and would send the
+    // reader straight back here, forever. Open the letter instead, so they can answer it.
+    if (letterId && !sessionStorage.getItem(`letter-response-draft-${letterId}`)) {
+      navigate(`/letter/${letterId}`, { replace: true });
+      return;
+    }
     // P935: carry redirect so an authenticated user (or one who logs in from the
     // gate) is forwarded back to the confirm page rather than stranded on the gate.
     const confirmRedirect = letterId ? `/letter/${letterId}/confirm` : '/';

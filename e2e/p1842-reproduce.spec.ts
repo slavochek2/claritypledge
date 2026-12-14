@@ -120,3 +120,38 @@ test('a failed save says so, stops, keeps the answers, and a retry saves them', 
   await expect(done(page)).toBeVisible({ timeout: 25_000 });
   expect(await stored()).toEqual(saved());
 });
+
+test('signed in with nothing stored and no answers in this tab: the letter opens, no endless redirect', async ({ page, baseURL }) => {
+  let confirms = 0;
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().includes('/functions/v1/confirm-letter-response')) confirms += 1;
+  });
+
+  await returnFromGoogle(page, baseURL!);
+
+  await expect(page).toHaveURL(new RegExp(`/letter/${letterId}$`), { timeout: 25_000 });
+  const before = confirms;
+  await page.waitForTimeout(3000);
+  expect(confirms, 'the page must not keep asking on its own').toBe(before);
+  await expect(page).toHaveURL(new RegExp(`/letter/${letterId}$`));
+});
+
+test('a save that stored the rating but not the position is finished by the retry, without a second rating', async ({ page, baseURL }) => {
+  let refuse = true;
+  await page.route('**/rest/v1/letter_point_responses*', (route) =>
+    refuse && route.request().method() === 'POST'
+      ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"refused by the test"}' })
+      : route.continue());
+
+  await leaveDraft(page);
+  await returnFromGoogle(page, baseURL!);
+
+  const retry = page.getByRole('button', { name: 'Try again' });
+  await expect(retry).toBeVisible({ timeout: 25_000 });
+  expect(await stored()).toEqual({ ...saved(), positions: [] });
+
+  refuse = false;
+  await retry.click();
+  await expect(done(page)).toBeVisible({ timeout: 25_000 });
+  expect(await stored()).toEqual(saved());
+});
