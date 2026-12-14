@@ -508,6 +508,63 @@ speaks; every browser proof asserts zero console and page errors (decisions.md 2
 - For the two-laptop test the second laptop must open the site as `localhost`, through an SSH forward of the worktree's
   port: TEST's functions and the recordings bucket accept only listed dev addresses, so a Tailscale web address is refused.
 
+## Founder test 2026-12-14: results and the remaining work
+
+One Mac, the real FaceTime camera, Chrome and Brave signed in as two people, TEST self-hosted, a direct call of 1 min 58 s,
+recording `58a0ce1d-86d2-4257-8f7f-8d7809fb345c`. The founder has one laptop, so "two physical laptops" stays open and is
+checked on the first real call with a guest.
+
+**Worked.** Both devices recorded; every segment arrived (10 and 9 a track); the joined video and both tracks downloaded
+from both browsers, byte-identical to the stored files. Sound offset between the two tracks 9 to 35 ms (limit 100 ms) by
+cross-correlation of speech and claps. Muting left silence in that person's track. Joining took about 3 minutes.
+Timing on longer calls (simulated with `fit_span` and 5 to 60 ms arrival jitter): worst error 50 ms at 1.4 min,
+9 ms at 10 min, 7 ms at 30 min, 5 ms at 180 min.
+
+**Found, in the order to fix:**
+
+1. **Picture is 640x480, not 1080p (blocks launch).** The finished files are 1920x1080 only because the job scales them up:
+   `ffprobe` on the raw segments reads 640x480 on both devices. Cause reproduced on the same camera in Chrome: raising a
+   camera with `applyConstraints` while a clone of it is live gives 640x480 (Solution 2's design); without a clone it gives
+   1920x1080; opened at 1920x1080 first, the original stays 1920x1080 and a clone held to the call's constraints gives
+   640x360. So Solution 2's "raised in place" does not work on a real camera in Chrome, and the 2026-12-08 proof with
+   the fake camera did not show it. Not yet tried: releasing the call's copy, raising, then making a new copy and
+   swapping the published track; a second opening of the same camera; the CPU and battery cost of opening large for every
+   call, recorded or not. The fix must also hold after a camera switch, off and on, and the 720p fallback. A fake
+   camera cannot prove it: check on a real camera, and read the raw segments, not the finished file.
+2. **Joining never starts by itself.** The minute check needs the vault entries `call_recording_url`,
+   `call_recording_cron_secret` and `call_recording_anon_key`. TEST has none, so each tick skips with only a warning; the
+   e2e suites call the tick themselves and cannot see it. This call was joined by calling the tick by hand. Add them on
+   TEST, then prove that a recording is joined with nobody calling the tick. Prod: added to the checklist below.
+3. **Recording must be Premium only.** `/pricing` (live) already sells "Video recording" as Premium, with a dash for
+   Free, and P1822 item 6 names recording as a limit, but `call_recording_start` checks no plan. Refuse a new recording
+   when `_plan_limited(_plan_call_host(call))` is true: the host's plan counts, as for the other call limits (decisions.md
+   2026-12-12). The server refuses and the Record panel shows the upgrade message. Show the wording to the founder
+   first; no "kicked out" or "you didn't pay" (P1822 D6), and no upgrade link in the Android app (P1840).
+4. **The second person started about 6.6 s after the first** (spans start 05:38:47.4 and 05:38:54.1). Expected about 1 s
+   plus the countdown. Not investigated: the data-channel nudge may not have arrived, or its window was in the background.
+5. **First uploads left about 85 s into the recording.** Pacing explains slow video, but audio waited as well. Not
+   investigated; check against Solution 5.
+
+**Call line redesign (founder, 2026-12-14, with a screenshot).** Verbatim: "The download buttons are weird as hell" ·
+"delete recording is a very different one than download the rest" · "what do you mean by track?" · "now it looks like five
+different functions, and they're weirdly arranged" · "maybe they should be like one download as zip file" · "do we need to
+display the size of it" · "I guess I trust you to do it well". Replaces the download list in Solution 11:
+
+- One row per recording, the same shape as the chat's Transcript row beside it: icon, **Recording**, date and length, and
+  one link, **Download video** with its size. It is its own row, not inside the transcript: a call can have either without
+  the other.
+- A "more" button on the row holds the rest: a **Separate videos** group with one entry per person, named by the person
+  only, with its size; then, apart from those and for the starter only, **Delete recording**.
+- The word "track" appears nowhere a person can read it.
+- Files are named for people: other person or meeting title, date, and the person for a separate video. Today they are
+  `call-recording-combined.mp4` and `call-recording-track-1.mp4`.
+- No zip: MP4 does not get smaller, a zip doubles what is stored and sent, and most people want one video.
+- Still arriving, could not be put together, and download failed keep their lines, in the same row.
+
+**What was on screen is not in these files.** The founder asked "where are the metadata? We discussed metadata that need to
+be present". That is [P1807](p1807_record_the_interface_alongside_call_recordings.md) (decided 2026-12-09, built right after
+this). Until it ships, calls record faces and voices only, and the panel as it looked cannot be recovered later.
+
 ## Cost Budget
 
 Prices from the registry in `docs/technical/metered-services.md` (GCS and Cloud Run rows carry
@@ -571,12 +628,14 @@ founder's OK at deploy.
 
 - [x] TEST: bucket `claritypledge-recordings-test` with CORS (Range, Content-Range) and a 120-day
       lifecycle rule; Cloud Run job `recording-combine-test`; migrations applied; the minute check
-      scheduled (its vault entries wait for the lane install after ship)
+      scheduled. Its vault entries are missing, so it does nothing (founder test 2026-12-14, item 2)
 - [ ] Prod (founder OK first): private recordings bucket, CORS for prod and preview origins, the
       120-day lifecycle rule as a backstop
 - [ ] Prod: combine job deployed as a Cloud Run job, service account limited to the recordings bucket
 - [ ] Prod: the `call-recording` and `call-pass` edge functions deployed and stamped
 - [ ] Prod: migrations (recording tables, the minute check with its expiry) applied
+- [ ] Prod: vault entries `call_recording_url`, `call_recording_cron_secret`, `call_recording_anon_key` written, and a first
+      recording joined with nobody calling the tick (without them no recording ever becomes a video; found 2026-12-14)
 - [x] metered-services.md rule 3 carries the third exception (this branch's docs change)
 - [ ] Founder accepts the projected GCS and Cloud Run spend (Cost Budget, line 1)
 
