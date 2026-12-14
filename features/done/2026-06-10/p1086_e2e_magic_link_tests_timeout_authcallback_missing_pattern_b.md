@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 disclosure: public
 rank: 215
@@ -8,11 +8,11 @@ workstream: testing
 date_reported: '2026-08-14'
 created_date: '2026-08-14'
 tags: [e2e, auth, magic-link, pkce, test-infrastructure]
-delivery_stage: fix
 pipeline_ran: [create-bug, fix]
 date_resolved: '2026-12-14'
 root_cause: the tests opened an implicit-flow link that the PKCE client refuses; six more link tests were skipped from their first commit
 resolution: tests open the same /auth/verify address the emails carry; opt-in test for the really sent email
+completed_at: 2026-12-14
 ---
 
 # P1086: E2E magic-link tests time out — AuthCallbackPage lacks the PKCE hash-token fallback that letter-reading-page.tsx already has
