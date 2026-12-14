@@ -1,0 +1,90 @@
+---
+status: in-progress
+type: bug
+rank: 414
+severity: high
+date_reported: 2026-12-14
+created_date: 2026-12-14
+drafted_by: opus
+exec_model: opus
+exec_effort: high
+tags: [letters, signup, google, rls]
+disclosure: public
+delivery_stage: reproduce
+pipeline_ran: [create-bug, reproduce]
+reproduce_artifact:
+  test_file: e2e/p1842-reproduce.spec.ts
+  root_cause: "submitLetterResponseAuthenticated reads clarity_letters.sender_id before the reader is a receiver, so row permissions refuse it; signup and confirm pages then send the reader back and forth"
+  confidence: high
+  surfaces_in_scope: [google-signup-return, failed-save-on-signup]
+  reproduced_at: 2026-12-14
+---
+
+# P1842: Google sign-up after reading a public letter loops forever and loses the answers
+
+## Summary
+
+A reader who answers a public letter and then signs up with Google bounces between `/signup` and `/letter/:id/confirm` without end, and their answers are never saved. Found from INBOX-526.
+
+## Root Cause
+
+Two defects that combine:
+
+1. `submitLetterResponseAuthenticated` (`src/app/data/letters-service.ts`) first reads `sender_id` from `clarity_letters`. The read policy admits only the sender or an existing receiver. A first-time reader is neither until `create_letter_delivery` runs, which is the step after. The read returns 406 and the function throws.
+2. `signup-page.tsx` catches that and forwards to the confirm page, on the belief that the confirm page can re-submit the browser's draft. It cannot since P1768 (commit 6cf3c48f6): it only asks the server, which answers 410 because no reply is stored, and it then returns the reader to `/signup`.
+
+P935 covered this path with a mocked save, so the refusal was invisible. A comment in `e2e/p1768-letter-links.spec.ts` notes the unsaved reply as "an older bug".
+
+The throw is not reported to Sentry, so the absence of Sentry issues says nothing about how many readers met it.
+
+## Invariants
+
+- A failed save must never navigate automatically to a page that can send the reader back to retry it.
+- The browser's draft is removed only after the answers are saved.
+
+## Reproduction Steps
+
+1. Signed out, open a sealed one-to-many letter at `/letter/:id`
+2. Open it, rate the story, tap Continue; `/signup` shows "Save your responses"
+3. Tap "Continue with Google" and complete sign-in (reproduced by returning through `/auth/callback` with the same redirect, in the same tab; Google's own screen was not driven)
+4. Observe: the address alternates between `/letter/:id/confirm` and `/signup`; after a while "This is taking longer than usual"
+
+**Evidence (TEST, 2026-12-14):** in about 20 seconds, 41 confirm calls answered 410 and 80 letter reads answered 406. No delivery or rating stored.
+
+## Scenario Audit
+
+| Reader | Result on TEST, 2026-12-14 |
+|---|---|
+| New, signs up by email, opens the link in another browser | Saved, ends on "Your answers are on their way" |
+| Already signed in before opening the letter | Rating saved (opening the letter makes them a receiver) |
+| Signs in after answering, same tab (Google) | Loops, nothing saved. **In scope** |
+| Same, and the save fails for any other reason | Same loop, from reading the code. **In scope** |
+
+## Expected Behavior
+
+The answers are saved and the reader lands on the letter's "Your answers are on their way" page. If saving fails, the page says so and offers another try, with the answers kept.
+
+## Actual Behavior
+
+Endless redirect; no delivery, rating or position is stored.
+
+## Affected Files
+
+- `src/app/data/letters-service.ts` — `submitLetterResponseAuthenticated`, order of the letter read and the delivery call
+- `src/app/pages/signup-page.tsx` — signed-in guard effect, `catch` branch
+
+## Severity
+
+**High** — one of the two sign-up choices on this page loses the reader's answers.
+
+## Fix Approach
+
+Create the delivery first, then read `sender_id`: the reader is a receiver by then, so the existing policy admits the read. No permission or schema change. On a failed save, stay on `/signup` with the existing error wording and a retry.
+
+## Acceptance Criteria
+
+- [ ] After answering a public letter and returning signed in through Google's callback, the reader lands on "Your answers are on their way"
+- [ ] The rating and the position they gave are stored under their own account
+- [ ] When saving fails, the reader sees an error and a "Try again" button, the address stops changing, and trying again saves the answers
+- [ ] Email sign-up and already-signed-in readers still work
+- [ ] Regression test passes: `e2e/p1842-reproduce.spec.ts`
