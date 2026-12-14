@@ -6,6 +6,16 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-14 [technical]: Sign-in tests open the link the email carries; a run with the really sent email comes before pushing sign-in changes (P1086)
+
+**Context:** The browser tests for signing in by email link did not run. Six were `test.skip` from the commit that created them (2025-12-01), with no reason recorded, and would not have caught a broken link: they injected a password session. Two more opened the `action_link` from `admin.generateLink`, which the PKCE client refuses, and timed out since at least August.
+**Decision:** Tests open `/auth/verify?token_hash=…`, the address the email templates have carried since P1325, through `e2e/helpers/email-link.ts`. They cover account creation, the pledge form, a returning person, a used link, and log-in, each in a second browser. `REAL_MAIL=1` runs one more that opens the email TEST really sent; run it before pushing a change to sign-in, its packages or the email templates.
+**Alternatives rejected:** Accepting the `action_link` shape in `AuthCallbackPage` (changes production code for a link no person receives). Running the real-email test every time (it needs gcloud access to the TEST server).
+**Consequences:** The everyday tests mint the token, so a broken template or undelivered mail shows only in the opt-in run. Nothing here checks production mail. Falsifier: a broken email sign-in reaches production while these tests pass.
+**References:** [P1086](../features/done/2026-06-10/p1086_e2e_magic_link_tests_timeout_authcallback_missing_pattern_b.md) · 2026-09-16 (P1325) · 2026-08-16 "An E2E magic-link test that times out"
+
+---
+
 ## 2026-12-14 [technical]: A test finds payment links that lack the Android app check, and lists each exception with its reason (P1840)
 
 **Context:** P1738 hid every payment button in the Android app. Within days two features added new ones without the check: the P1822 limit messages and the P1828 Pricing menu item. The second was not in the bug report, and two outside reviewers missed it; a parallel session found it. The first version of the new test had even listed the menu's data file as "not links".
