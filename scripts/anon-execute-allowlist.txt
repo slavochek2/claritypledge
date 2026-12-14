@@ -163,3 +163,9 @@ lookup_contact_code(text)                     # a signed-out visitor opens /conn
 # SECURITY INVOKER: the caller's own RLS applies, so a signed-out visitor reads only public rows.
 get_point_movement_rows(uuid)                 # a signed-out visitor opens a public point and its Changes panel loads (P1061) — src/app/components/movement/point-movement-block.tsx:154
 get_story_movement_rows(uuid[])               # a signed-out visitor opens the public stake feed and story "N moved" counts load (P1061) — src/app/data/offline-reads.ts:58
+
+# --- 2026-12-14: the lock-screen path of an incoming call (P1738) ---
+# The phone shows the ring before the app has a session. The only authority is the call's own ring token (43 random
+# characters, stored hashed, dead once the call is answered, ended or past its ring time); every refusal is the same error.
+# It can mark the call as ringing or decline it, nothing else. Founder kept the grant on 2026-12-14.
+chat_call_ring_token_act(uuid,text,text)      # a locked phone reports ringing or declines a call, signed out (P1738) — android/app/android/app/src/main/java/com/claritypledge/app/CallRing.java:316

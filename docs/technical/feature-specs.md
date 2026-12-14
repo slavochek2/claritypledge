@@ -376,7 +376,7 @@ When multiple worktrees create features simultaneously, `p{N}` numbers can colli
 | Type | Location |
 |------|----------|
 | Technical docs | `docs/technical/` |
-| Product learnings | `docs/learnings/` |
+| Deferred work and friction | `docs/process-learnings.md` (via `/note`) |
 | Founder stories / raw interview material | `content/stories/` |
 | Blog posts (lifecycle-tracked) | `content/blog/` |
 | Founder voice guide | `content/voice.md` |

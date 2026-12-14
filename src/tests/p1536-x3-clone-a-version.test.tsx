@@ -9,7 +9,7 @@
  *  - other base untouched: pending, replaced only in the first Send's transaction (and a stale revision asks again, the text kept)
  * plus: the intent is consumed once, tap then cancel writes nothing, and a page that is not the viewer's own drops the intent instead of keeping it.
  */
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
 import { CLONE_INTENT_KEY } from '@/lib/canvas-hrefs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -85,6 +85,9 @@ import { resetCanvasThreads } from '@/app/pages/chat/canvas-thread-registry';
 import { resetUnresolvedFirstSends } from '@/app/pages/canvas/workspace-next-draft';
 import { clearLinkTokens } from '@/lib/canvas-link-token';
 import { clearListReturnCache } from '@/lib/list-return-cache';
+
+// On a busy machine a render can land after the default 1000 ms wait (2026-12-14, full suite); alone it passes. Same as p1512-chat-ui.
+configure({ asyncUtilTimeout: 5000 });
 
 const summary: ChatSummary = {
   conversationId: CONV, kind: 'mirror', title: 'Mira', other: null, org: null, event: null, ownerFirstName: 'Ana',

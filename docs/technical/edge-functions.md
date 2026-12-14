@@ -24,7 +24,7 @@ const ALLOWED_ORIGIN = Deno.env.get('ALLOWED_ORIGIN') ?? 'https://claritypledge.
 const corsHeaders = { 'Access-Control-Allow-Origin': ALLOWED_ORIGIN, ... };
 ```
 
-The helper (`supabase/functions/_shared/cors.ts`) accepts any recognized origin per-request: all dev worktree ports (w0=5001, w1=5100…w7=5700), Vercel preview URLs, and prod. The pre-commit check enforces this pattern — a function that declares a local `corsHeaders` object without importing `buildCorsHeaders` will be blocked.
+The helper (`supabase/functions/_shared/cors.ts`) accepts any recognized origin per-request: the dev ports of every worktree slot (generated into `_shared/dev-origins.ts`), Vercel preview URLs, and prod. The pre-commit check enforces this pattern — a function that declares a local `corsHeaders` object without importing `buildCorsHeaders` will be blocked.
 
 ## Shared modules
 

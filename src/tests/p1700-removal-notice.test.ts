@@ -6,8 +6,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { notifyRemoval, type RemovalDeps } from '../../supabase/functions/_shared/removal-notice';
 
-vi.mock('https://deno.land/std@0.168.0/http/server.ts', () => ({}));
-
 type Row = { event_id: string; user_id: string; had_registration: boolean; notified_at: string | null; scheduled_message_ids: Record<string, string> | null };
 
 const EVENT = { id: 'ev', title: 'Sales Mastermind', datetime: '2026-11-20T18:00:00Z', timezone: 'UTC', host_id: 'host' };

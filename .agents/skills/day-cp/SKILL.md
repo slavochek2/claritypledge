@@ -1144,6 +1144,8 @@ Three-phase per-user intelligence. Enriches the Supabase data from Wave 2 with b
 "$DAY_STEP" check cp.mixpanel <ok|skipped|problem|not-run> --detail "4 users looked up" --step cp.w2b
 ```
 
+**`not-run` is only for a server that did not answer** (not configured, or unreachable after the self-repair sequence, named in the detail). "Not run this pass" is not a reason: when the Mixpanel tools load and there was a real user, look the users up before recording (2026-12-11: the drill was skipped by choice and the founder had to ask for it).
+
 - `✓ Mixpanel: checked (N users drilled)` — connected, real users narrated
 - `✓ Mixpanel: not called — no real users this run (nothing to drill, not a failure)` — the quiet-day case; connection was never needed, so the REPORT block says `mixpanel: not-used`, never `ok`
 - `✓ Mixpanel: self-healed (cleared stale OAuth), N drilled` — repair succeeded

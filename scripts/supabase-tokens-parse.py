@@ -10,7 +10,7 @@ should exist. /day already visits the dashboard in Chrome for the usage check; t
 Usage: supabase-tokens-parse.py [--warn-days N] [--today YYYY-MM-DD] [FILE]   (stdin when no FILE)
 Output, redirect-safe by design (no angle brackets or pipes, .claude/rules/shell-safety.md).
 Never prints any part of a token string, masked or not (P1526): only names and dates.
-  TOKEN <state> <expires YYYY-MM-DD or never> <days left or -> <name>
+  TOKEN <state> <expires YYYY-MM-DD, never or unknown> <days left or -> <name>
         state: ok | expiring | expired | legacy
   TOKENS: <ok|problem|not-run> <plain detail>
 Exit 0 ok, 1 problem (any expired, expiring within N days, or LEGACY), 2 not-run (no token rows:
@@ -20,7 +20,8 @@ import argparse, datetime as dt, re, sys
 
 MASK_RE = re.compile(r"^sbp_\S*[•*]{3,}\S*$")
 # "22 minutes ago 19 Jan 2027", "3 hours ago Never", "Never used Never"
-EXP_RE = re.compile(r"(Never|\d{1,2} [A-Z][a-z]{2} \d{4})\s*$")
+# "19 days ago Expired": once a key lapses the page shows the word instead of a date (2026-12-14)
+EXP_RE = re.compile(r"(Never|Expired|\d{1,2} [A-Z][a-z]{2} \d{4})\s*$")
 
 
 HEADERS = {"TOKEN", "LAST USED", "EXPIRES"}
@@ -82,7 +83,7 @@ def parse(text, today, warn_days):
         if not m and len(below) >= 2:
             # Two-line form only: the second line is the expiry and NOTHING else ("Never" or a date),
             # so a following token's name ("Never expires deploy") can never be borrowed.
-            if re.fullmatch(r"Never|\d{1,2} [A-Z][a-z]{2} \d{4}", below[1]):
+            if re.fullmatch(r"Never|Expired|\d{1,2} [A-Z][a-z]{2} \d{4}", below[1]):
                 m = re.match(r".*", below[1])
         if not m and legacy:
             # Fail closed: a LEGACY badge is a finding even when its dates cannot be read.
@@ -90,6 +91,9 @@ def parse(text, today, warn_days):
             continue
         if not name or not m:
             unreadable.append(i)
+            continue
+        if m.group(0).strip() == "Expired":
+            rows.append(("legacy" if legacy else "expired", "unknown", "-", safe_name(name)))
             continue
         if m.group(0).strip() == "Never":
             exp, days = None, None

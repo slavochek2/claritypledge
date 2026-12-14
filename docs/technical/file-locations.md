@@ -11,7 +11,7 @@
 | Feature specs | `features/p{N}_{slug}.md` | `/create-spec` |
 | E2E tests | `e2e/p{N}-{description}.spec.ts` | Created during `/dev` |
 | Technical docs | `docs/technical/{name}.md` | Manual (ask first) |
-| Strategic docs | `docs/{name}.md` or `docs/milestones/` | Manual (ask first) |
+| Strategic docs | `docs/{name}.md` | Manual (ask first) |
 | Blog content | `content/blog/{slug}.md` | `/prepare-blog` |
 | Migration scripts | `scripts/archive/migrations/YYYYMMDD-{name}.{js,mjs,cjs,sh}` | Manual |
 | User feedback / session observations | `.private/docs/user-feedback.md` | Append dated entry |
@@ -112,7 +112,6 @@ docs/technical/debugging.md         docs/technical/worktree-setup.md
 - Trade-offs: `docs/decisions.md`
 - Philosophy: `docs/philosophy.md`
 - Evidence: `docs/theory-of-change.md`
-- Milestones: `docs/milestones/m{N}-{name}.md`
 
 **Always ask first:** "Should I update `docs/{name}.md`?"
 

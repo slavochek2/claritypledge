@@ -42,6 +42,12 @@ check "expiring within 21d? no (53d)" 1 '^TOKEN ok 2026-12-13 53 cp daily drift'
 check "expiring at 60d window"        1 '^TOKEN expiring 2026-12-13 53 cp daily drift' "$T/bad" --warn-days 60
 check "expired flagged"               1 '^TOKEN expired 2026-10-01 -20 old one$' "$T/bad"
 check "summary names the classes"     1 '^TOKENS: problem 1 full-access \(LEGACY\): cli_someone@host_123; 1 expired: old one$' "$T/bad"
+# 2026-12-14: a lapsed key reads "Expired" where the date was; the whole page went uncertified.
+{ echo "$HEAD"; row "healthy" "22 minutes ago 19 Jan 2027"; row "lapsed key" "19 days ago Expired"; } > "$T/lapsed"
+check "the word Expired is an expired row" 1 '^TOKEN expired unknown - lapsed key$' "$T/lapsed"
+check "and the page stays certified"       1 '^TOKENS: problem 1 expired: lapsed key$' "$T/lapsed"
+{ echo "$HEAD"; printf '\nlapsed two\n\nsbp_dddd********wwww\n\n19 days ago\n\nExpired\n'; row "healthy" "22 minutes ago 19 Jan 2027"; } > "$T/lapsed2"
+check "Expired on its own line"            1 '^TOKENS: problem 1 expired: lapsed two$' "$T/lapsed2"
 # Review findings 2026-10-21 (Codex, Gemini), each reproduced before the fix:
 printf 'sbp_FAKEPREFIX********FAKESUFFIX\nsbp_aaaa********zzzz\n22 minutes ago 19 Jan 2027\n' > "$T/leak"
 check "key-like name is withheld"     1 '^TOKENS: problem 2 token row' "$T/leak"

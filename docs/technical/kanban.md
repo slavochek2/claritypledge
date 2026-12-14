@@ -25,14 +25,14 @@ kanban logs       # View logs
 **Configuration:** Ports are defined in `tools/kanban/config.ts` (single source of truth). All consumers import from this config:
 - `vite.config.ts` — imports `KANBAN_CONFIG.ports.frontend`
 - `server/api.ts` — imports `KANBAN_CONFIG.ports.api`
-- `scripts/run-once.sh` — reads from `config.cjs` via Node
+- `tools/kanban/scripts/run-once.sh` — reads from `config.cjs` via Node
 - `scripts/kanban.sh` — reads from `config.cjs` via Node
 
 **To change ports:** Edit `tools/kanban/config.ts` only. All consumers update automatically.
 
 ## Debugging
 
-**Logs:** `/tmp/kanban.log` — captures both client and server output via `tee` in `scripts/run-once.sh`. Kept specifically so intermittent 500s can be diagnosed after the fact.
+**Logs:** `/tmp/kanban.log` — captures both client and server output via `tee` in `tools/kanban/scripts/run-once.sh`. Kept specifically so intermittent 500s can be diagnosed after the fact.
 
 **When the board shows "Failed to fetch features" + 500s on `/api/features/*`:**
 
