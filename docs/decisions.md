@@ -6,13 +6,6 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
-## 2026-12-14 [technical]: A test that would open a keychain dialog is refused before any browser starts
-
-**Context:** A new e2e helper started Chromium with `spawn()` and without `--use-mock-keychain`, so each run put an unexplained macOS password dialog on the founder's screen (three between 14:39 and 14:45). The agent-side guard added the night before reads commands and the scripts they name; a launch inside a module loaded by `playwright test` was its accepted gap, and it was hit within a day.
-**Decision:** `scripts/check-browser-keychain.mjs` scans `e2e/` and `scripts/`, untracked files included. All five Playwright configs call it before a browser starts, and pre-commit runs it on staged files. It prevents the dialog rather than explaining it, because a test browser never needs the keychain. A launch that does need it carries a `keychain-ok: <reason>` comment.
-**Alternatives rejected:** Commit-time only (the dialog appears on the first run, before any commit). An explanation card, as for our own key requests (explains a prompt that should not exist). Widening the agent-side guard to follow imports (every command would pay for it).
-**Consequences:** It is a text check tuned to miss rather than block: its first version refused three existing scripts that start no browser. If the scan itself fails, tests still run with a warning. Known misses are listed in the file header. The installed pre-commit hook is the main checkout's working copy, so an uncommitted edit there is live for every worktree: the first version called a script older branches lack and blocked another session's commits twice. A hook must skip a helper that the committing checkout does not have. Falsifier: the macOS log shows "displaying keychain prompt" for "Google Chrome for Testing" from a Playwright run on a checkout that has this check.
-
 ## 2026-12-14 [technical]: Every Clarify press in a call opens the Mirror or shows a message, and a press while a draft is being made opens that draft (P1846)
 
 **Context:** In a call, Clarify often showed nothing although the server made the draft. Repeated presses were counted only on wide windows. After New meeting the page moves to the meeting's own chat under the open call screen (P1820), and the Mirror wiring still expected the page the screen had opened over. A "busy" answer carried no thread, so nothing opened.
@@ -35,7 +28,7 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Decision:** The join requests of a call the person just placed or accepted go ahead while the window is hidden: at most three `call-pass` requests for that one join. This is the fourth exception to metered-services rule 3. A Rejoin, a group call and every background read still wait. Each failed join sends one Mixpanel event, `call_join_failed`, with its reason and time only.
 **Alternatives rejected:** Keeping the wait and telling the caller to come back (the other person is already waiting). Lifting the rule for every join (a Rejoin or group call leaves nobody waiting on an unanswered promise). A timed re-read while a ring goes out (no evidence that a missed "answered" event caused these delays).
 **Consequences:** A hidden tab can now hold a live microphone in a call it was already placing or accepting. The event cannot reach the calls before it. Falsifier: after this is live, callers still get their pass more than 5 s after the answer (`chat_calls.answered_at` against `chat_call_passes.issued_at`).
-**References:** [P1847](../features/p1847_direct_call_waits_for_hidden_window.md) · 2026-11-24 (P1711) · [metered-services.md](technical/metered-services.md) rule 3
+**References:** [P1847](../features/done/2026-06-10/p1847_direct_call_waits_for_hidden_window.md) · 2026-11-24 (P1711) · [metered-services.md](technical/metered-services.md) rule 3
 
 ## 2026-12-14 [technical]: A failed save keeps the reader on the page with a retry; the sign-up save is tested against real row permissions (P1842)
 

@@ -6,6 +6,7 @@ Last updated: 2026-12-14
 ---
 
 ## Live Session / Real-time
+- **P1847** (Dec 14) A one-on-one call connects from a hidden window — test calls with a really minimised window, not a stubbed visibility flag
 - **P1846** (Dec 14) Clarify in a call shows the Mirror on every press — a repeated press leaves the address unchanged, so count presses, not addresses
 - **P1835** (Dec 11) Live screen clipped by phone toolbar — `h-screen h-dvh` resolves to 100vh (Tailwind order); viewport bugs need a real phone, emulation can't fail
 - **P1802** (Dec 09) Muting in a call also pauses your transcript — each recorder numbers slices from 0; a duplicate-send check must split per recorder

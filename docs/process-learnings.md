@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 542
+**Next ID:** 544
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6117,5 +6117,27 @@ e2e/p1711-chat-calls.spec.ts, "desktop: Chat opens the chat panel with the compo
 **due:** week
 
 Seen in the P1846 live run at 375 px (New meeting, call shrunk after Clarify): for a moment the host who started transcription reads "{own name} is transcribing" in place of their own transcription bar. `use-call-transcribe.ts` says the line is for someone else. Done when a person never sees their own name there, or droppable if it cannot be reproduced.
+
+---
+
+## In a call at 375 px the transcribing person's name is cut to 16 px
+
+**ID:** INBOX-542
+**Date:** 2026-12-14
+**Status:** proposed
+**due:** week
+
+e2e/p1711-chat-calls.spec.ts, "A starts transcribing in the call", expects more than 40 px of the starter's name in the bar at 375 px and gets 15.6. It fails the same with and without the P1847 change. Either give the name room or, if the new bar layout is intended, change the test with proof. Droppable once that test passes.
+
+---
+
+## p1711-use-call-commit-gap: the control test sometimes fails on a busy machine
+
+**ID:** INBOX-543
+**Date:** 2026-12-14
+**Status:** proposed
+**due:** month
+
+`src/tests/p1711-use-call-commit-gap.test.tsx`, "control: no unmount, the same pass", waits a fixed 20 ms for the microphone request. It usually comes within 1 ms, but on a busy machine one of 30 runs took 23 ms on the code from before P1847, so the fixed wait is the cause and not that change. It failed 3 times in about 55 runs on 2026-12-14. Fix: wait until the request happens, with a longer limit, and prove the test still fails when the join stops before the microphone. Droppable once 100 runs under load pass.
 
 ---
