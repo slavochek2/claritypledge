@@ -50,7 +50,7 @@ test('the first open asks once and turns calls on, with no card', async ({ brows
     await page.reload();
     await expect(page.getByRole('navigation').first()).toBeVisible();
     expect((await phone(page)).asked).toBe(1);
-    await expect(page.getByRole('region', { name: 'Receive calls' })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: /calls/i })).toHaveCount(0);
   } finally {
     await cleanup();
   }
@@ -62,7 +62,7 @@ test('after a refusal the app says calls cannot ring, and a later open does not 
     await fakeApp(context, { receiveCalls: false, notificationsEnabled: false, fullScreenAllowed: true }, false);
     const page = await context.newPage();
     await page.goto('/chats');
-    const card = page.getByRole('region', { name: 'Receive calls' });
+    const card = page.getByRole('region', { name: 'Calls cannot ring on this phone.' });
     await expect(card).toContainText('Calls cannot ring on this phone.');
     await expect(page.getByRole('navigation').first()).toBeVisible();
     for (const width of [375, 320, 1280]) {

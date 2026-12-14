@@ -91,13 +91,13 @@ describe('P1849: the app turns calls on at the first open after sign-in', () => 
     const p = installPhone({}, () => new Promise<boolean>((r) => { allow = r; }));
     render(tree());
     await waitFor(() => expect(p.asked).toHaveBeenCalledTimes(1));
-    expect(screen.queryByRole('region', { name: COPY.turnOn })).toBeNull();
+    expect(screen.queryByRole('region', { name: /calls/i })).toBeNull();
     h.registerThisPhone.mockClear();
     await act(async () => { allow(true); });
     await settle();
     expect(p.read().canRing).toBe(true);
     expect(h.registerThisPhone).toHaveBeenCalledWith('A');
-    expect(screen.queryByRole('region', { name: COPY.turnOn })).toBeNull();
+    expect(screen.queryByRole('region', { name: /calls/i })).toBeNull();
   });
 
   it('with notifications already allowed, calls turn on without a question', async () => {
@@ -143,7 +143,7 @@ describe('P1849: the app turns calls on at the first open after sign-in', () => 
     fireEvent.click(await screen.findByRole('button', { name: COPY.turnOff }));
     await settle();
     expect(p.phone.receiveCalls).toBe(false);
-    expect(screen.queryByRole('region', { name: COPY.turnOn })).toBeNull();
+    expect(screen.queryByRole('region', { name: /calls/i })).toBeNull();
     await reopen();
     await comeBack();
     expect(p.phone.receiveCalls).toBe(false);
@@ -163,11 +163,14 @@ describe('P1849: the app turns calls on at the first open after sign-in', () => 
 
   it('an app that could not ask (the request failed) asks at the next open', async () => {
     const p = installPhone();
-    p.shell.setReceiveCalls.mockRejectedValueOnce(new Error('closing'));
+    const works = p.shell.setReceiveCalls.getMockImplementation()!;
+    p.shell.setReceiveCalls.mockRejectedValue(new Error('closing'));
     render(tree());
     await waitFor(() => expect(p.shell.setReceiveCalls).toHaveBeenCalledTimes(1));
     await settle();
     await comeBack();
+    expect(p.shell.setReceiveCalls).toHaveBeenCalledTimes(1); // once per open, not in a loop
+    p.shell.setReceiveCalls.mockImplementation(works);
     await reopen();
     expect(p.asked).toHaveBeenCalledTimes(1);
     expect(p.read().canRing).toBe(true);
@@ -182,6 +185,23 @@ describe('P1849: the app turns calls on at the first open after sign-in', () => 
     await reopen();
     await reopen();
     expect(p.asked).toHaveBeenCalledTimes(2);
+  });
+
+  it('"Not now" after a visit to the settings takes back the wish to turn calls on, and counts for this account only', async () => {
+    const p = installPhone({}, () => false);
+    render(tree());
+    fireEvent.click(await screen.findByRole('button', { name: COPY.openSetting }));
+    await comeBack();
+    fireEvent.click(screen.getByRole('button', { name: COPY.notNow }));
+    p.phone.notificationsEnabled = true;
+    await comeBack();
+    expect(p.phone.receiveCalls).toBe(false);
+    p.phone.notificationsEnabled = false;
+    cleanup(); // the same app session, another account
+    h.auth.user = { id: 'B' };
+    h.auth.session = { user: { id: 'B' } };
+    render(tree());
+    expect(await screen.findByText(COPY.cannotRing)).toBeTruthy();
   });
 
   it('signing out while the question is open does not register the phone for the person who left', async () => {
@@ -214,6 +234,6 @@ describe('P1849: the app turns calls on at the first open after sign-in', () => 
     await settle();
     expect(p.shell.getInfo).not.toHaveBeenCalled();
     expect(p.shell.setReceiveCalls).not.toHaveBeenCalled();
-    expect(screen.queryByRole('region', { name: COPY.turnOn })).toBeNull();
+    expect(screen.queryByRole('region', { name: /calls/i })).toBeNull();
   });
 });

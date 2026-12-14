@@ -531,7 +531,7 @@ describe('StoreAppCallsCard', () => {
     await screen.findByText(COPY.offer);
     fireEvent.click(screen.getByRole('button', { name: COPY.notNow }));
     expect(screen.queryByText(COPY.offer)).toBeNull();
-    expect(sessionStorage.getItem('cp_receive_calls_card_closed')).toBe('1');
+    expect(sessionStorage.getItem('cp_receive_calls_card_closed:user-1')).toBe('1');
     first.unmount();
     const { container } = render(<StoreAppCallsCard />);
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
@@ -548,7 +548,7 @@ describe('StoreAppCallsCard', () => {
   });
 
   it('hidden during a call or a ring (review round 3)', async () => {
-    installApp({ getInfo: vi.fn(async () => settings({ receiveCalls: false, notificationsEnabled: true, fullScreenAllowed: true })) });
+    const shell = installApp({ getInfo: vi.fn(async () => settings({ receiveCalls: false, notificationsEnabled: true, fullScreenAllowed: true })) });
     h.ctx.value = idleCtx('user-1', 'in-call');
     const { container, rerender } = render(<StoreAppCallsCard />);
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
@@ -556,6 +556,8 @@ describe('StoreAppCallsCard', () => {
     h.ctx.value = idleCtx('user-1', 'idle', { callId: 'c' });
     rerender(<StoreAppCallsCard />);
     expect(container).toBeEmptyDOMElement();
+    // P1849: nor is anything asked meanwhile.
+    expect(shell.setReceiveCalls).not.toHaveBeenCalled();
     h.ctx.value = idleCtx('user-1');
     rerender(<StoreAppCallsCard />);
     expect(await screen.findByText(COPY.offer)).toBeTruthy();
@@ -581,7 +583,7 @@ describe('StoreAppCallsCard', () => {
   });
 
   it('the cannot-ring card is not hidden by an earlier "Not now"', async () => {
-    sessionStorage.setItem('cp_receive_calls_card_closed', '1');
+    sessionStorage.setItem('cp_receive_calls_card_closed:user-1', '1');
     installApp({ getInfo: vi.fn(async () => settings({ receiveCalls: true })) });
     render(<StoreAppCallsCard />);
     expect(await screen.findByText(COPY.cannotRing)).toBeTruthy();

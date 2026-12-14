@@ -17,7 +17,10 @@ import { registerThisPhone } from '@/lib/push-registration';
 import { STORE_APP_CALLS_COPY } from './store-app-calls-copy';
 import { noteCallsAsked, openCallSetting, readCallSettings, setReceiveCalls, storeAppCanRingCalls, wasCallsAsked, forgetCallsAsked, type CallSettings } from '@/lib/store-app-calls';
 
-const DISMISS_KEY = 'cp_receive_calls_card_closed';
+const dismissKey = (userId: string) => `cp_receive_calls_card_closed:${userId}`;
+function closedThisSession(userId: string): boolean {
+  try { return sessionStorage.getItem(dismissKey(userId)) === '1'; } catch { return false; }
+}
 
 const CARD =
   'fixed inset-x-2 top-[calc(7rem+env(safe-area-inset-top))] z-40 flex flex-col gap-3 rounded-lg border bg-background p-4 text-sm text-foreground shadow-lg sm:left-auto sm:right-4 sm:w-80';
@@ -87,13 +90,13 @@ export function StoreAppCallsCard() {
   // As CallNotifyCard: hidden during a call or a ring (review round 3).
   const callOrRing = !!ctx && (callBusy(ctx.call.status) || ctx.direct.incoming !== null || ctx.direct.outgoing !== null);
   const { settings, busy, change } = usePhoneCalls(userId);
-  const [closed, setClosed] = useState(() => {
-    try { return sessionStorage.getItem(DISMISS_KEY) === '1'; } catch { return false; }
-  });
+  const [closedFor, setClosedFor] = useState<string | null>(null);
   /** The account whose one automatic question is open now: no card of ours meanwhile. */
   const [askingFor, setAskingFor] = useState<string | null>(null);
   /** Who went to Android's notification setting from the card: back with notifications on, calls turn on. */
   const wentToSettings = useRef<string | null>(null);
+  /** Who this page load already asked: a request the app failed waits for the next open, never a loop. */
+  const triedFor = useRef<string | null>(null);
 
   useEffect(() => {
     if (!userId || !settings) return;
@@ -107,7 +110,8 @@ export function StoreAppCallsCard() {
     }
     // Noted before asking, so an app closed on the open question does not ask again. Without storage nothing is asked
     // by itself: it could not be remembered, and the card offers it instead.
-    if (document.hidden || wasCallsAsked(userId) || !noteCallsAsked(userId)) return;
+    if (document.hidden || triedFor.current === userId || wasCallsAsked(userId) || !noteCallsAsked(userId)) return;
+    triedFor.current = userId;
     setAskingFor(userId);
     void change(true).then((s) => {
       if (!s) forgetCallsAsked(userId); // the app could not ask: the next open tries again
@@ -118,12 +122,13 @@ export function StoreAppCallsCard() {
   if (!userId || !settings || settings.canRing || callOrRing || askingFor === userId) return null;
 
   const close = () => {
-    setClosed(true);
+    setClosedFor(userId);
+    wentToSettings.current = null;
     // For this app session only: the card is the one place to turn calls on, so it comes back next time (review round 2).
-    try { sessionStorage.setItem(DISMISS_KEY, '1'); } catch { /* storage unavailable: closed for this page load */ }
+    try { sessionStorage.setItem(dismissKey(userId), '1'); } catch { /* storage unavailable: closed for this page load */ }
   };
 
-  if (!settings.receiveCalls && closed) return null;
+  if (!settings.receiveCalls && (closedFor === userId || closedThisSession(userId))) return null;
   if (!settings.receiveCalls && settings.notificationsEnabled) {
     return (
       <div role="region" aria-label={STORE_APP_CALLS_COPY.turnOn} className={CARD}>
@@ -147,7 +152,7 @@ export function StoreAppCallsCard() {
     void change(false);
   };
   return (
-    <div role="region" aria-label={STORE_APP_CALLS_COPY.turnOn} className={CARD}>
+    <div role="region" aria-label={STORE_APP_CALLS_COPY.cannotRing} className={CARD}>
       <p className="font-medium">{STORE_APP_CALLS_COPY.cannotRing}</p>
       <p>{which === 'notifications' ? STORE_APP_CALLS_COPY.needNotifications : STORE_APP_CALLS_COPY.needFullScreen}</p>
       <div className="flex gap-2">
