@@ -1,10 +1,13 @@
 ---
-status: in-progress
+status: qa
 type: bug
 rank: 414
 severity: high
 date_reported: 2026-12-14
 created_date: 2026-12-14
+date_resolved: 2026-12-14
+root_cause: "The letter was read before the reader had permission to read it, and a failed save sent the reader between two pages"
+resolution: "Create the delivery first; a failed save stays on the sign-up page with a retry; no answers in the tab opens the letter"
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -85,10 +88,22 @@ Create the delivery first, then read `sender_id`: the reader is a receiver by th
 
 ## Acceptance Criteria
 
-- [ ] After answering a public letter and returning signed in through Google's callback, the reader lands on "Your answers are on their way"
-- [ ] The rating and the position they gave are stored under their own account
-- [ ] When saving fails, the reader sees an error and a "Try again" button, the address stops changing, and trying again saves the answers
-- [ ] When a save stored only part of the answers, trying again stores the rest and duplicates nothing
-- [ ] A signed-in reader with no stored reply and no answers in the tab lands on the letter, not in a loop
-- [ ] Email sign-up and already-signed-in readers still work
-- [ ] Regression test passes: `e2e/p1842-reproduce.spec.ts`
+- [x] After answering a public letter and returning signed in through Google's callback, the reader lands on "Your answers are on their way"
+- [x] The rating and the position they gave are stored under their own account
+- [x] When saving fails, the reader sees an error and a "Try again" button, the address stops changing, and trying again saves the answers
+- [x] When a save stored only part of the answers, trying again stores the rest and duplicates nothing
+- [x] A signed-in reader with no stored reply and no answers in the tab lands on the letter, not in a loop
+- [x] Email sign-up and already-signed-in readers still work
+- [x] Regression test passes: `e2e/p1842-reproduce.spec.ts`
+
+## Resolution
+
+**Evidence (TEST, 2026-12-14):** `e2e/p1842-reproduce.spec.ts` 4 of 4; a one-off browser run covered email sign-up opened in a second browser and an already signed-in reader, both stored the rating; unit suite 20,459 passed. The failed-save screen was seen at 320, 375 and 1280 px. Google's own screen was not driven, and nothing was checked on prod.
+
+**Test changed with the fix:** the Google test in `e2e/p1768-letter-links.spec.ts` asserted that the reply stays unsaved. It now asserts that it is saved, and fails with the fix removed.
+
+**Known limitations (review, not fixed):**
+
+- The delivery is marked completed before the answers are stored (older than this bug). If a save fails and the reader opens the link in another tab, that tab shows the letter as answered.
+- When the letter's own sender signs in, "Try again" cannot succeed. The site menu stays on screen.
+- A profile refresh while the failed-save screen is shown tries the save again in the background. It skips answers already stored.
