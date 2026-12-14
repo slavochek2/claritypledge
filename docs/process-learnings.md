@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 527
+**Next ID:** 529
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6003,5 +6003,27 @@ The CLI is brew-pinned at 2.117.0. Per the v3 release notes, db push targets the
 **due:** week
 
 Found 2026-12-14, identical before and after the package update. p684-signup-flow UAT-8, 9, 13+15 and 14 wait for a "Rate this story" dialog that never shows; landing-no-horizontal-scroll P987 and the unsent-message test; live-page-auth-gate P66 nav label. Check the sign-up four first: decide whether the flow broke or the tests are out of date. Drop when each is fixed or removed with a reason.
+
+---
+
+## Look at the P1840 fix inside the Android app once it is live
+
+**ID:** INBOX-527
+**Date:** 2026-12-14
+**Status:** proposed
+**due:** week
+
+After the push that carries P1840, open the installed Android app on a phone: the menu should have no Pricing item, and a plan limit message should have no upgrade button. Checked so far only in a desktop browser with the app marker set. Done when seen on a phone.
+
+---
+
+## git-ops.sh claim should refuse a P-number another session already holds
+
+**ID:** INBOX-528
+**Date:** 2026-12-14
+**Status:** proposed
+**due:** week
+
+On 2026-12-14 two sessions claimed P1840 five minutes apart with different slugs, and both built the fix. Nothing warned either one; the clash showed up only by chance, and then the ship gates refused because two branches matched. Make claim fail, naming the slot and session, when a live lock or an unmerged feature/pN-* or fix/pN-* branch already exists.
 
 ---

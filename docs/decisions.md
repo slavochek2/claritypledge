@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-14 [technical]: A test finds payment links that lack the Android app check, and lists each exception with its reason (P1840)
+
+**Context:** P1738 hid every payment button in the Android app. Within days two features added new ones without the check: the P1822 limit messages and the P1828 Pricing menu item. The second was not in the bug report, and two outside reviewers missed it; a parallel session found it. The first version of the new test had even listed the menu's data file as "not links".
+**Decision:** The check sits where the thing is drawn: `UpgradePrompt` for the button, `NavigationMenuItems` for the menu, the page itself for `/pricing`. `src/tests/p1840-store-app-no-upgrade.test.tsx` reads every source file under `src`, finds payment paths, Stripe addresses, upgrade wording and the menu data, and fails unless the file calls `isStoreApp()` or is listed with a reason. A listed file that no longer matches also fails. Shared menu data counts as a payment link, so each component that draws it must check or be listed.
+**Alternatives rejected:** Relying on `/pricing` sending people home in the app (the link and its wording still show, which Google's rule covers). Checking at each place that uses the button (the next one forgets).
+**Consequences:** A new payment link in a new file fails the tests until it is checked or listed. Not caught: a second link in a file that already has the check, new billing words, and text in JSON or markdown. Falsifier: a payment offer seen in the app that this test passed.
+**References:** [P1840](../features/done/2026-06-10/p1840_upgrade_prompt_shows_in_android_app.md) · [P1738](../features/p1738_android_app_with_ringing_calls.md)
+
 ## 2026-12-14 [process]: Package updates are tried in a worktree with its own install, and failures are compared with the old packages
 
 **Context:** All worktrees share main's `node_modules`, so an update tried there reaches every running session. An all-at-once in-range update failed 28 tests that passed on the old packages, although the build was green.
