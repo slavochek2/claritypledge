@@ -5924,9 +5924,13 @@ Two tests in src/tests/p1757-same-day-and-duplicate.test.tsx ("rejects a start 1
 **ID:** INBOX-517
 **Date:** 2026-12-12
 **Status:** proposed
-**due:** week
+**due:** month
 
-P1805 nearly reverted P1787's chat_call_issue_pass on prod: its migration re-created the function from a pre-P1787 body and ship-check only reports text clashes. Add a check that lists functions a branch migration re-creates and flags any that main re-created after the merge base. Done when ship-check prints that warning on a replay of P1805's branch; drop if no second case appears in a month.
+P1805 nearly reverted P1787's chat_call_issue_pass on prod: its migration re-created the function from a pre-P1787 body and ship-check only reports text clashes. A second case came the same day: P1805's repair dropped P1822's grace and Free call cap (on TEST only; restored in P1822). Reviews caught both before users were affected.
+
+**Corrected 2026-12-14, founder decision: not now, no spec.** Do not build the version first filed here (flag functions main re-created after the merge base): replayed on both cases, it goes silent once the branch is rebased and missed P1822. Build this instead: ship-check warns when the branch's newest definition of a function has an earlier migration timestamp than main's newest definition. Replayed, it flags P1805 and P1822 even after a rebase and goes quiet once each was fixed. Known limits: it misses a newer-dated migration built from an old body (the P952 kind), so the compare-by-hand rule (decisions.md 2026-12-12, P1805) stays; the pattern occurs in 9 of 373 past cross-feature redefinitions and only 3 were matched to documented problems, so expect some false alarms.
+
+Build it when an overwritten rule reaches users, or when reviews catch another case after 2026-12-14. Done when ship-check prints the warning on replays of both branches and stays quiet on their fixed tips. Drop if neither trigger has happened by the monthly review.
 
 ---
 
