@@ -14,7 +14,7 @@ import type { CallContextValue } from '@/app/contexts/call-context';
 const h = vi.hoisted(() => ({
   ctx: { value: null as unknown },
   desktop: { value: true },
-  svc: { getMeetingInfo: vi.fn(), getWaiting: vi.fn(), letIn: vi.fn(), letInAll: vi.fn(), declineAsk: vi.fn() },
+  svc: { getMeetingInfo: vi.fn(), getWaiting: vi.fn(), letIn: vi.fn(), letInAll: vi.fn(), declineAsk: vi.fn(), getGuestIds: vi.fn(async () => []) },
   knock: vi.fn(),
 }));
 vi.mock('@/app/data/meeting-service', () => ({ ...h.svc, meetingUrl: (c: string) => `https://x.test/m/${c}`, sendMeetingInvite: vi.fn(), makeNewMeetingLink: vi.fn() }));

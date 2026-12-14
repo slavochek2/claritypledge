@@ -12,6 +12,7 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/auth';
 import { useNavAuthState } from '@/hooks/use-nav-auth-state';
+import { isHeldSession } from '@/app/data/guest-account';
 
 export type HomeReadiness = 'pending' | 'signed-in' | 'signed-out' | 'profile-error';
 
@@ -22,7 +23,9 @@ export function useHomeReadiness(): { state: HomeReadiness; retry: () => void } 
   const { sessionChecked, hasSession, isLoading, showUserMenu } = useNavAuthState();
   // The raw profile: the nav state hides it unless the person is verified, and an unverified person
   // is signed OUT here, not in error.
-  const { refreshProfile, user: profile } = useAuth();
+  const { refreshProfile, user: profile, session } = useAuth();
+  // P1809: a guest's held account has a profile but is not verified (no email). It still opens its meeting's chat.
+  const heldReady = isHeldSession(session) && !!profile;
   const pending = !sessionChecked || (hasSession && isLoading);
   const [stalled, setStalled] = useState(false);
 
@@ -37,7 +40,7 @@ export function useHomeReadiness(): { state: HomeReadiness; retry: () => void } 
 
   let state: HomeReadiness;
   if (pending) state = stalled ? 'profile-error' : 'pending';
-  else if (showUserMenu) state = 'signed-in';
+  else if (showUserMenu || heldReady) state = 'signed-in';
   else if (hasSession && !profile) state = 'profile-error';
   else state = 'signed-out';
 

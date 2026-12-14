@@ -51,11 +51,16 @@ export const MEETING_COPY = {
 /** P1852: the calendar event's title. [FOUNDER DECISION at UAT: copy] */
 export const calendarTitle = (host: string | null) => (host?.trim() ? `${host.trim()}'s meeting` : 'Meeting');
 
-/** P1825 §3: the chip's text,"1 guest waiting" / "{n} guests waiting". */
+/** P1809: the label beside a held account's name. */
+export const GUEST_LABEL = 'guest';
+/** P1809: a name with the guest label, "Ana (guest)", for sentences. */
+export const nameWithGuest = (name: string, isGuest: boolean | undefined) => (isGuest ? `${name} (${GUEST_LABEL})` : name);
+
+/** P1825 §3: the chip's text, "1 guest waiting" / "{n} guests waiting". */
 export const guestsWaitingText = (n: number) => (n === 1 ? '1 guest waiting' : `${n} guests waiting`);
 /** P1825 §3: the popup's line for the people who just asked. */
-export const wantsToJoinText = (people: ReadonlyArray<{ name: string | null }>) => {
-  const first = people[0]?.name ?? 'Someone';
+export const wantsToJoinText = (people: ReadonlyArray<{ name: string | null; isGuest?: boolean }>) => {
+  const first = nameWithGuest(people[0]?.name ?? 'Someone', people[0]?.isGuest);
   if (people.length <= 1) return `${first} wants to join this call`;
   if (people.length === 2) return `${first} and 1 other want to join`;
   return `${first} and ${people.length - 1} others want to join`;

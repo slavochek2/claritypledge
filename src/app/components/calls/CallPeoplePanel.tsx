@@ -13,7 +13,7 @@ import { filterPeople, type CallPerson } from './use-call-people';
 const HEAD_BTN = 'flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 const ROW = 'flex min-h-11 items-center gap-3 rounded-md px-3 py-1.5';
 
-function PersonRow({ person }: { person: CallPerson }) {
+function PersonRow({ person, isGuest, linkable }: { person: CallPerson; isGuest: boolean; linkable: boolean }) {
   const content = (
     <>
       <GravatarAvatar
@@ -24,6 +24,7 @@ function PersonRow({ person }: { person: CallPerson }) {
         size="sm"
       />
       <span className={`min-w-0 flex-1 truncate text-sm font-medium ${person.slug ? 'text-blue-700 underline-offset-2 group-hover:underline' : ''}`}>{person.name}</span>
+      {isGuest && <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground" data-testid="guest-label">guest</span>}
       {person.isLocal && <span className="shrink-0 text-xs text-muted-foreground">You</span>}
       {person.micMuted && (
         <span className="shrink-0 text-muted-foreground">
@@ -35,7 +36,7 @@ function PersonRow({ person }: { person: CallPerson }) {
   );
   return (
     <li data-testid="call-people-row" data-identity={person.identity}>
-      {person.slug ? (
+      {person.slug && linkable ? (
         <a
           href={profilePath(person.slug)}
           target="_blank"
@@ -57,8 +58,10 @@ function PersonRow({ person }: { person: CallPerson }) {
  * `waiting`: P1825, the host's "Waiting to be admitted" section, above the search and outside its filter. While `waitingShown`
  * the heading reads "People" without a count and the in-call list gets its own "In the meeting (n)" subheading.
  */
-export function CallPeoplePanel({ people, onClose, mobileDrawer, action, waiting, waitingShown = false }: { people: CallPerson[]; onClose: () => void; mobileDrawer?: boolean; action?: ReactNode; waiting?: ReactNode; waitingShown?: boolean }) {
+export function CallPeoplePanel({ people, onClose, mobileDrawer, action, waiting, waitingShown = false, guestIds, profileLinks = true }: { people: CallPerson[]; onClose: () => void; mobileDrawer?: boolean; action?: ReactNode; waiting?: ReactNode; waitingShown?: boolean; guestIds?: ReadonlySet<string>; profileLinks?: boolean }) {
   const [query, setQuery] = useState('');
+  // P1809 D4: a guest's held account has nowhere to go outside its meeting, so its panel is given no profile links.
+  const linkable = profileLinks;
   const shown = filterPeople(people, query);
   const root = useRef<HTMLElement>(null);
   // Focus moves into the list when it opens (review: Codex 10): on a phone it covers the call, so Tab and Escape act here.
@@ -107,7 +110,7 @@ export function CallPeoplePanel({ people, onClose, mobileDrawer, action, waiting
           <p className="px-3 py-2 text-sm text-muted-foreground">Nobody by that name</p>
         ) : (
           <ul className="flex flex-col gap-0.5">
-            {shown.map((p) => <PersonRow key={p.identity} person={p} />)}
+            {shown.map((p) => <PersonRow key={p.identity} person={p} isGuest={guestIds?.has(p.identity) === true} linkable={linkable} />)}
           </ul>
         )}
       </div>

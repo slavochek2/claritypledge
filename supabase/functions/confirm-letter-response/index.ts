@@ -24,8 +24,7 @@
  */
 
 import { createClient } from '@supabase/supabase-js';
-import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
-import { buildCorsHeaders } from '../_shared/cors.ts';
+import { buildCorsHeaders, stdServe as serve } from '../_shared/members-only-serve.ts'; // P1809: refuses a guest
 import { lettersOwnEntries } from './own-entries.ts';
 
 // ── Constants ─────────────────────────────────────────────────────────────────

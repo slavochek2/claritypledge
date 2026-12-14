@@ -11,6 +11,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { buildCorsHeaders } from '../_shared/cors.ts';
+import { guestNotAllowed, isHeldAccount } from '../_shared/guest.ts';
 import { gateRequest } from '../_shared/user-call-gates.ts';
 import { applyStops, clearStops } from '../_shared/email-stop-apply.ts';
 import { isNotificationPreference } from '../_shared/email-stops.ts';
@@ -36,6 +37,7 @@ serve(async (req: Request) => {
   const { data: auth, error: authError } = await db.auth.getUser(header.slice('Bearer '.length));
   const userId = auth?.user?.id;
   if (authError || !userId) return json({ error: 'Unauthorized' }, 401);
+  if (isHeldAccount(auth.user)) return guestNotAllowed(cors); // P1809
 
   let body: { action?: unknown; preference?: unknown; enabled?: unknown } = {};
   try {

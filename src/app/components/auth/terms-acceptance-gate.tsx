@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { reportUnlessBlip } from '@/lib/report-unless-blip';
 import { useAuth } from '@/auth/AuthContext';
+import { HeldSessionGate } from '@/app/components/guest/HeldSessionGate';
+import { isHeldSession } from '@/app/data/guest-account';
 import { needsTermsAcceptance, recordTermsAcceptance } from '@/app/data/api';
 import { getAcceptedTermsVersion } from '@/app/data/terms-accepted';
 import { useOnTermsAccepted } from '@/app/data/terms-accepted-event';
@@ -47,7 +49,9 @@ function isGateExempt(pathname: string): boolean {
 }
 
 export function TermsAcceptanceGate({ children }: TermsAcceptanceGateProps) {
-  const { user, isLoading, signOut } = useAuth();
+  const { user, session, isLoading, signOut } = useAuth();
+  // P1809: a held account accepted the current terms at the door (guest_enter); the server refuses it everything else.
+  const held = isHeldSession(session);
   const location = useLocation();
   const [showDialog, setShowDialog] = useState(false);
   const [prompt, setPrompt] = useState<TermsPrompt>({ mode: 'block', missed: [] });
@@ -63,7 +67,7 @@ export function TermsAcceptanceGate({ children }: TermsAcceptanceGateProps) {
     // Don't react to transient auth churn (session re-validation flips isLoading
     // back to true mid-flight) — that would make the modal disappear before the
     // user can act.
-    if (isLoading || isExemptPath) return;
+    if (isLoading || isExemptPath || held) return;
     if (!user) {
       setShowDialog(false);
       gateShownTrackedRef.current = null;
@@ -94,7 +98,7 @@ export function TermsAcceptanceGate({ children }: TermsAcceptanceGateProps) {
     return () => {
       cancelled = true;
     };
-  }, [user, isLoading, isExemptPath]);
+  }, [user, isLoading, isExemptPath, held]);
 
   // Answered in another popup on this page. A read still on its way must not open this one again.
   useOnTermsAccepted(user?.id, () => {
@@ -147,7 +151,8 @@ export function TermsAcceptanceGate({ children }: TermsAcceptanceGateProps) {
 
   return (
     <>
-      {children}
+      {/* P1809 D4: a guest's held account sees "Sign up to continue" on any route outside its meeting. */}
+      <HeldSessionGate>{children}</HeldSessionGate>
       {/* The banner is fixed, so an in-app link to a legal page would otherwise carry it along. */}
       {prompt.mode === 'notice' && showDialog && !isExemptPath && (
         <TermsNoticeBanner onDismiss={handleDismissNotice} isLoading={isAccepting} />

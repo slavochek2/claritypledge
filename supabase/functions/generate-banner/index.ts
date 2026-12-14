@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { buildCorsHeaders } from '../_shared/cors.ts';
+import { buildCorsHeaders, serve } from '../_shared/members-only-serve.ts'; // P1809: refuses a guest
 import { storeSmallCopy, scheduleSmallCopy, removeBannerAndSmallCopy } from '../_shared/banner-small.ts';
 import { ownedBannerPath } from '../_shared/banner-path.ts';
 import {
@@ -290,7 +290,7 @@ async function cleanupOldBanner(
 
 // ── Entry point ───────────────────────────────────────────────────────────────
 
-Deno.serve(async (req: Request) => {
+serve(async (req: Request) => {
   const corsHeaders = buildCorsHeaders(req);
 
   if (req.method === 'OPTIONS') {

@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { useAuth } from '@/auth';
+import { isHeldSession } from '@/app/data/guest-account';
 import { announceCallStarting, setCallHoldsMic } from '@/lib/audio/mic-owner';
 import { EVEN_HIDDEN, requestCallPass } from '@/lib/calls/call-pass';
 import { ROOM_CALL_MAX_MS, useCall, type JoinOptions, type UseCall, type UseCallDeps } from '@/lib/calls/use-call';
@@ -255,7 +256,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   // person until the next one's arrives (chat-provider.tsx keys on the session the same way).
   const { session } = useAuth();
   const account = session?.user?.id ?? null;
-  const signedIn = account !== null;
+  const [signedIn, held] = [account !== null, isHeldSession(session)];
   const { callIdRef, requestPass } = usePassRequest();
   /** The direct call the last start was for (null for a group or event call): told apart from a new call in the same chat. */
   const targetCallRef = useRef<string | null>(null);
@@ -354,8 +355,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
   const upload = useUploadView(uploads.progress, busy, recording.snapshot.mine.kind === 'recording');
   const value = useMemo<CallContextValue>(
-    () => ({ call, account, conversationId, lastConversationId: target, endReason, running, readChat, start: startRoom, leave, left: leftCall, rejoin, closeLeft, panelShown, showPanel, barSlots, registerBarSlot, dismissed, dismiss, live, direct, ring, screenOpen, setScreenOpen, recording, uploads: uploads.progress, upload }),
-    [call, account, conversationId, target, endReason, running, readChat, startRoom, leave, leftCall, rejoin, closeLeft, panelShown, showPanel, barSlots, registerBarSlot, dismissed, dismiss, live, direct, ring, screenOpen, recording, uploads.progress, upload],
+    () => ({ call, account, held, conversationId, lastConversationId: target, endReason, running, readChat, start: startRoom, leave, left: leftCall, rejoin, closeLeft, panelShown, showPanel, barSlots, registerBarSlot, dismissed, dismiss, live, direct, ring, screenOpen, setScreenOpen, recording, uploads: uploads.progress, upload }),
+    [call, account, held, conversationId, target, endReason, running, readChat, startRoom, leave, leftCall, rejoin, closeLeft, panelShown, showPanel, barSlots, registerBarSlot, dismissed, dismiss, live, direct, ring, screenOpen, recording, uploads.progress, upload],
   );
   return (
     <CallContext.Provider value={value}>

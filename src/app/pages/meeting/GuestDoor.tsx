@@ -1,0 +1,94 @@
+/**
+ * @file GuestDoor.tsx
+ * @description P1809 D7: the door of a meeting link for someone with no account, copied from Google Meet. Door 1: "Continue as
+ * guest", or sign in. Door 2: a name, the terms tick, "Ask to join".
+ */
+import { ArrowLeft } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { ConsentCheckbox } from '@/app/components/legal/consent-checkbox';
+import { GUEST_NAME_MAX } from '@/app/data/guest-account';
+import { PRIMARY_ACTION_ATTR, usePrimaryActionWatch } from '@/lib/offscreen-action-detector';
+import type { GuestEntry } from './use-guest-entry';
+import { DOOR_COPY } from './door-copy';
+
+const DOOR_ACTIONS = ['meeting-continue-guest', 'meeting-sign-in', 'meeting-create-account'] as const;
+const NAME_ACTIONS = ['guest-ask-to-join'] as const;
+
+/** Door 1. */
+export function DoorChoice({ onGuest, onGo }: { onGuest: () => void; onGo: (to: 'login' | 'signup') => void }) {
+  // P1830: the first screen a guest without an account meets on their phone.
+  usePrimaryActionWatch('meeting-link-signed-out', '/m/:code', DOOR_ACTIONS);
+  return (
+    <>
+      <h1 className="text-2xl font-bold text-foreground">{DOOR_COPY.heading}</h1>
+      <div className="flex w-full flex-col gap-3">
+        <Button size="lg" className="w-full" onClick={onGuest} data-testid="door-continue-guest" {...{ [PRIMARY_ACTION_ATTR]: 'meeting-continue-guest' }}>
+          {DOOR_COPY.continueGuest}
+        </Button>
+        <p className="text-sm text-muted-foreground">{DOOR_COPY.orSignIn}</p>
+        <Button size="lg" variant="outline" className="w-full" onClick={() => onGo('login')} {...{ [PRIMARY_ACTION_ATTR]: 'meeting-sign-in' }}>
+          {DOOR_COPY.signIn}
+        </Button>
+        <Button size="lg" variant="outline" className="w-full" onClick={() => onGo('signup')} {...{ [PRIMARY_ACTION_ATTR]: 'meeting-create-account' }}>
+          {DOOR_COPY.createAccount}
+        </Button>
+      </div>
+    </>
+  );
+}
+
+/** Back from the name to door 1: a step inside the page, with the look and place of the page's own Back. */
+export function DoorBack({ onBack }: { onBack: () => void }) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      onClick={onBack}
+      className="-ml-2 mb-4 inline-flex min-h-11 items-center gap-1 px-3 text-sm text-muted-foreground hover:text-foreground"
+      data-testid="door-back"
+    >
+      <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+      {DOOR_COPY.back}
+    </Button>
+  );
+}
+
+/** Door 2. Its Back (to door 1) is the page's own, drawn by the page. */
+export function DoorName({ entry }: { entry: GuestEntry }) {
+  usePrimaryActionWatch('meeting-link-guest-name', '/m/:code', NAME_ACTIONS);
+  const { error } = entry;
+  const problem = error === 'name' ? DOOR_COPY.missingName : error === 'tick' ? DOOR_COPY.missingTick : error === 'failed' ? DOOR_COPY.failed : null;
+  return (
+    <form
+      className="flex w-full flex-col gap-4 text-left"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void entry.submit();
+      }}
+      data-testid="door-name"
+    >
+      <h1 className="text-center text-2xl font-bold text-foreground">{DOOR_COPY.nameHeading}</h1>
+      <Input
+        value={entry.name}
+        onChange={(e) => entry.setName(e.target.value)}
+        maxLength={GUEST_NAME_MAX}
+        placeholder={DOOR_COPY.nameLabel}
+        aria-label={DOOR_COPY.nameLabel}
+        autoComplete="name"
+        disabled={entry.busy}
+        className="h-11"
+        data-testid="door-name-input"
+      />
+      <ConsentCheckbox checked={entry.ticked} onCheckedChange={entry.setTicked} disabled={entry.busy} note="" />
+      <Button type="submit" size="lg" className="w-full" disabled={entry.busy} data-testid="door-ask" {...{ [PRIMARY_ACTION_ATTR]: 'guest-ask-to-join' }}>
+        {DOOR_COPY.ask}
+      </Button>
+      {problem && (
+        <p className="text-center text-sm text-red-600" role="alert" data-testid="door-error">
+          {problem}
+        </p>
+      )}
+    </form>
+  );
+}

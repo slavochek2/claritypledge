@@ -7,11 +7,13 @@
 import { useEffect } from 'react';
 import { useAuth } from '@/auth/AuthContext';
 import { registerThisPhone } from '@/lib/push-registration';
+import { isHeldSession } from '@/app/data/guest-account';
 import { setAppAccount } from '@/lib/store-app-calls';
 
 export function StoreAppPushRegistration() {
   const { session, isLoading } = useAuth();
-  const userId = session?.user?.id ?? null;
+  // P1809: a held account is not registered for push or ringing: the server refuses it outside its meeting.
+  const userId = isHeldSession(session) ? null : (session?.user?.id ?? null);
   useEffect(() => {
     // While the saved sign-in is still being restored there is no session yet; that is not a sign-out.
     if (isLoading) return;

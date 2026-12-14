@@ -1281,6 +1281,12 @@ CREATE POLICY "Stories readable by visibility"
 
 ---
 
+## Guests' held accounts (P1809)
+
+`profiles.email` may be NULL, for held accounts only (trigger `zz_p1809_email_required`); code that mails people must skip a NULL
+email. Every table with row security outside `_held_tables()` carries the restrictive policy `p1809_no_held_accounts`; a new table
+needs it too. Rules and lists: [authentication.md](authentication.md#held-accounts-meeting-guests-p1809).
+
 ## Reports: Remove and Restrict (P1763)
 
 Migrations `20261204015718_p1763_report_remove.sql` and `20261204015720_p1763_report_restrict.sql`. The admin decides a report with `admin_decide_report(id, status)`; that calls the steps below. Only the admin may call them (`assert_admin()`).

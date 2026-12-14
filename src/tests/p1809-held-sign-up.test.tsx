@@ -1,0 +1,215 @@
+/**
+ * @file p1809-held-sign-up.test.tsx
+ * @description P1809 D3: "Sign up" from a held account ADDS a login to the same account (linkIdentity, updateUser) and never goes
+ * through signInWithOtp / signUp / signInWithOAuth; a taken login offers a normal "Sign in"; the after-call screen and the host's
+ * guest label.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
+
+const auth = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
+vi.mock('@/auth', () => ({ useAuth: () => auth.value }));
+const sb = vi.hoisted(() => ({
+  linkIdentity: vi.fn(),
+  updateUser: vi.fn(),
+  signInWithOtp: vi.fn(),
+  signUp: vi.fn(),
+  signInWithOAuth: vi.fn(),
+  rpc: vi.fn(),
+}));
+vi.mock('@/lib/supabase', () => ({
+  supabase: { auth: { linkIdentity: sb.linkIdentity, updateUser: sb.updateUser, signInWithOtp: sb.signInWithOtp, signUp: sb.signUp, signInWithOAuth: sb.signInWithOAuth }, rpc: sb.rpc },
+}));
+
+import { HeldSignUpPanel } from '@/app/components/guest/HeldSignUpPanel';
+import { AfterLeaveActions } from '@/app/components/calls/AfterLeaveActions';
+import { CallPeoplePanel } from '@/app/components/calls/CallPeoplePanel';
+import { getWaiting, getGuestIds } from '@/app/data/meeting-service';
+import { wantsToJoinText } from '@/app/pages/chat/meeting/meeting-copy';
+import { rememberGuestCode } from '@/app/data/guest-scope';
+
+const signOut = vi.fn(() => Promise.resolve());
+const held = { user: { id: 'h', is_anonymous: true } };
+
+function Where() {
+  const l = useLocation();
+  return <div data-testid="where">{l.pathname + l.search}</div>;
+}
+function renderPanel(returnTo = '/chats/c/conv-1') {
+  return render(
+    <MemoryRouter initialEntries={['/x']}>
+      <Routes>
+        <Route path="/x" element={<HeldSignUpPanel returnTo={returnTo} />} />
+        <Route path="*" element={<Where />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+const noSecondAccount = () => {
+  expect(sb.signInWithOtp).not.toHaveBeenCalled();
+  expect(sb.signUp).not.toHaveBeenCalled();
+  expect(sb.signInWithOAuth).not.toHaveBeenCalled();
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  localStorage.clear();
+  auth.value = { session: held, user: { id: 'h' }, signOut };
+  sb.linkIdentity.mockResolvedValue({ data: {}, error: null });
+  sb.updateUser.mockResolvedValue({ data: {}, error: null });
+});
+
+describe('Sign up from a held account', () => {
+  it('Google links the identity to the same account, back through the sign-up callback to the meeting chat', async () => {
+    renderPanel('/chats/c/conv-1');
+    fireEvent.click(screen.getByRole('button', { name: 'Sign up' }));
+    fireEvent.click(screen.getByTestId('held-sign-up-google'));
+    await waitFor(() => expect(sb.linkIdentity).toHaveBeenCalledTimes(1));
+    const arg = sb.linkIdentity.mock.calls[0]![0];
+    expect(arg.provider).toBe('google');
+    const url = new URL(arg.options.redirectTo);
+    expect(url.pathname).toBe('/auth/callback');
+    expect(url.searchParams.get('source')).toBe('signup');
+    expect(url.searchParams.get('redirect')).toBe('/chats/c/conv-1');
+    noSecondAccount();
+  });
+
+  it('email adds the address to the same account with an emailed link, not a new sign-in', async () => {
+    renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'Sign up' }));
+    fireEvent.change(screen.getByTestId('held-sign-up-email'), { target: { value: ' ana@example.com ' } });
+    fireEvent.click(screen.getByTestId('held-sign-up-send'));
+    await waitFor(() => expect(sb.updateUser).toHaveBeenCalledTimes(1));
+    expect(sb.updateUser.mock.calls[0]![0]).toEqual({ email: 'ana@example.com' });
+    expect(new URL(sb.updateUser.mock.calls[0]![1].emailRedirectTo).searchParams.get('source')).toBe('signup');
+    expect(await screen.findByTestId('held-sign-up-sent')).toBeTruthy();
+    noSecondAccount();
+  });
+
+  it('an email that is not an address is refused in place, with no call', () => {
+    renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'Sign up' }));
+    fireEvent.change(screen.getByTestId('held-sign-up-email'), { target: { value: 'nope' } });
+    fireEvent.click(screen.getByTestId('held-sign-up-send'));
+    expect(screen.getByTestId('held-sign-up-error')).toBeTruthy();
+    expect(sb.updateUser).not.toHaveBeenCalled();
+  });
+
+  it('a Google identity that belongs to another account offers a normal Sign in', async () => {
+    sb.linkIdentity.mockResolvedValue({ data: null, error: { code: 'identity_already_exists', message: 'Identity is already linked' } });
+    renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'Sign up' }));
+    fireEvent.click(screen.getByTestId('held-sign-up-google'));
+    expect(await screen.findByTestId('held-sign-up-taken')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeTruthy();
+    noSecondAccount();
+  });
+
+  it('an email that belongs to another account offers a normal Sign in', async () => {
+    sb.updateUser.mockResolvedValue({ data: null, error: { code: 'email_exists', message: 'A user with this email address has already been registered' } });
+    renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'Sign up' }));
+    fireEvent.change(screen.getByTestId('held-sign-up-email'), { target: { value: 'ana@example.com' } });
+    fireEvent.click(screen.getByTestId('held-sign-up-send'));
+    expect(await screen.findByTestId('held-sign-up-taken')).toBeTruthy();
+  });
+
+  it('Sign in is a normal sign-in: the held session ends locally, /login opens, and it returns to the meeting link', async () => {
+    rememberGuestCode('CODE22CODE22CODE22CODE2');
+    renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'Sign up' }));
+    fireEvent.click(screen.getByTestId('held-sign-in'));
+    expect((await screen.findByTestId('where')).textContent).toBe('/login?redirect=%2Fm%2FCODE22CODE22CODE22CODE2');
+    expect(signOut).toHaveBeenCalledWith({ scope: 'local' });
+    noSecondAccount();
+  });
+});
+
+describe('After the call', () => {
+  const ctx = (held = true): never => ({ held, left: { ended: false }, rejoin: vi.fn(), closeLeft: vi.fn() }) as never;
+  const model = { mode: 'left', conversationId: 'conv-1', chat: { kind: 'circle' } } as never;
+
+  it('a guest gets Rejoin and "Sign up to keep this" with a Sign up button', () => {
+    render(
+      <MemoryRouter>
+        <AfterLeaveActions ctx={ctx()} model={model} goToChat={vi.fn()} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('button', { name: 'Rejoin' })).toBeTruthy();
+    expect(screen.getByText('Sign up to keep this')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sign up' })).toBeTruthy();
+  });
+
+  it('a registered person is not offered the sign-up', () => {
+    render(
+      <MemoryRouter>
+        <AfterLeaveActions ctx={ctx(false)} model={model} goToChat={vi.fn()} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('button', { name: 'Rejoin' })).toBeTruthy();
+    expect(screen.queryByText('Sign up to keep this')).toBeNull();
+  });
+});
+
+describe('The host sees "guest"', () => {
+  it('circle_waiting is_guest reaches the waiting person', async () => {
+    sb.rpc.mockResolvedValue({
+      data: [
+        { profile_id: 'a', name: 'Ana', avatar_url: null, avatar_color: null, has_pledged: false, requested_at: 't', is_guest: true },
+        { profile_id: 'b', name: 'Bo', avatar_url: null, avatar_color: null, has_pledged: false, requested_at: 't', is_guest: false },
+      ],
+      error: null,
+    });
+    const people = await getWaiting('conv-1');
+    expect(people.map((p) => p.isGuest)).toEqual([true, false]);
+  });
+
+  it('the popup line carries the label for a guest only', () => {
+    expect(wantsToJoinText([{ name: 'Ana', isGuest: true }])).toBe('Ana (guest) wants to join this call');
+    expect(wantsToJoinText([{ name: 'Bo', isGuest: false }])).toBe('Bo wants to join this call');
+  });
+
+  it('circle_guests ids are read, and a refusal is no labels', async () => {
+    sb.rpc.mockResolvedValueOnce({ data: ['a', 'c'], error: null });
+    expect(await getGuestIds('conv-1')).toEqual(['a', 'c']);
+    sb.rpc.mockResolvedValueOnce({ data: null, error: { code: '42501' } });
+    expect(await getGuestIds('conv-1')).toEqual([]);
+  });
+
+  const person = (identity: string, name: string, slug: string | null) => ({ identity, name, isLocal: false, micMuted: false, slug, avatarUrl: null, avatarColor: null, hasPledged: false });
+
+  it('the people panel marks a guest, and a registered viewer still gets profile links', () => {
+    auth.value = { session: { user: { id: 'r', is_anonymous: false } } };
+    render(<CallPeoplePanel people={[person('a', 'Ana', 'ana'), person('b', 'Bo', 'bo')]} guestIds={new Set(['a'])} onClose={vi.fn()} />);
+    expect(screen.getAllByTestId('guest-label')).toHaveLength(1);
+    expect(screen.getAllByRole('link')).toHaveLength(2);
+  });
+
+  it('a guest viewing the people panel gets no profile links (they lead outside the meeting)', () => {
+    render(<CallPeoplePanel people={[person('a', 'Ana', 'ana'), person('b', 'Bo', 'bo')]} guestIds={new Set(['a'])} profileLinks={false} onClose={vi.fn()} />);
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+    expect(screen.getByText('Bo')).toBeTruthy();
+  });
+});
+
+describe('The meeting panel gives a guest no profile links', () => {
+  it('MeetingPeoplePanel passes profileLinks=false when the call context says held, true otherwise', async () => {
+    const { MeetingPeoplePanel } = await import('@/app/pages/chat/meeting/MeetingPeoplePanel');
+    const { CallContext } = await import('@/app/contexts/call-context');
+    const people = [{ identity: 'b', name: 'Bo', isLocal: false, micMuted: false, slug: 'bo', avatarUrl: null, avatarColor: null, hasPledged: false }];
+    sb.rpc.mockResolvedValue({ data: [], error: null });
+    const view = (held: boolean) => (
+      <CallContext.Provider value={{ held } as never}>
+        <MemoryRouter>
+          <MeetingPeoplePanel conversationId={null} chat={null} people={people} onClose={vi.fn()} />
+        </MemoryRouter>
+      </CallContext.Provider>
+    );
+    const { unmount } = render(view(true));
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+    unmount();
+    render(view(false));
+    expect(screen.getAllByRole('link')).toHaveLength(1);
+  });
+});

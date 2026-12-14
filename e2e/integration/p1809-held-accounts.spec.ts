@@ -1,0 +1,284 @@
+/**
+ * @file p1809-held-accounts.spec.ts
+ * @description P1809: a guest is a held (anonymous) account, denied by default. Against the real TEST server, through the
+ * anon key like the app: the door, the waiting list, what a guest may and may not reach, whose call a guest's call is, and
+ * the claim (an email added to the held account keeps its id, its meeting and its messages). Each refusal sits next to a
+ * passing control. No browser page.
+ *
+ * Run: npx playwright test --project=integration e2e/integration/p1809-held-accounts.spec.ts
+ */
+import { test, expect } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { supabaseAdmin } from '../helpers/supabase-admin';
+import { createTestUser, deleteTestUsers, generateTestEmail, type TestUser } from '../helpers/test-user';
+import { anonClient, collect, closeAll, fireUntil, ok, refused, purgeChatFor, signIn, type SignedIn } from '../helpers/test-chat';
+import { testDbSql } from '../helpers/test-db-sql';
+
+test.describe.configure({ mode: 'serial', timeout: 180_000 });
+
+const supabaseUrl = process.env.VITE_SUPABASE_URL ?? '';
+const anonKey = process.env.VITE_SUPABASE_ANON_KEY ?? '';
+const TERMS = 'v2.1';
+const GUEST_HINT = 'p1809_guest';
+
+interface Meeting { conversation_id: string; code: string }
+
+const users: TestUser[] = [];
+const guests: string[] = [];
+const chats: string[] = [];
+let host: SignedIn;
+let other: SignedIn;
+let guest: SignedIn;
+let meeting: Meeting;
+let otherMeeting: Meeting;
+
+async function newGuest(name: string): Promise<SignedIn> {
+  const client = anonClient();
+  const { data, error } = await client.auth.signInAnonymously();
+  if (error || !data.user || !data.session) throw new Error(`anonymous sign-in: ${error?.message}`);
+  guests.push(data.user.id);
+  client.realtime.setAuth(data.session.access_token);
+  await ok(client.rpc('guest_enter', { p_name: name, p_terms_version: TERMS }), 'guest_enter');
+  return { client, userId: data.user.id };
+}
+
+async function newMeeting(who: SignedIn): Promise<Meeting> {
+  const m = await ok<Meeting>(who.client.rpc('circle_create', {}), 'circle_create');
+  chats.push(m.conversation_id);
+  return m;
+}
+
+async function guestRefused(p: PromiseLike<{ data: unknown; error: { message: string; code?: string; hint?: string } | null }>, what: string) {
+  const e = (await refused(p, what)) as { code?: string; hint?: string };
+  expect(e.code, what).toBe('42501');
+  expect(e.hint, what).toBe(GUEST_HINT);
+}
+
+const state = (c: SupabaseClient, code: string) =>
+  ok<{ state: string; conversation_id: string | null }>(c.rpc('circle_peek', { p_code: code }), 'circle_peek');
+
+test.beforeAll(async () => {
+  const [h, o] = [await createTestUser({ name: 'E2E Host P1809' }), await createTestUser({ name: 'E2E Other P1809' })];
+  users.push(h, o);
+  host = await signIn(h);
+  other = await signIn(o);
+  meeting = await newMeeting(host);
+  otherMeeting = await newMeeting(other);
+});
+
+test.afterAll(async () => {
+  await purgeChatFor([...users.map((u) => u.user.id), ...guests], chats);
+  for (const id of guests) await supabaseAdmin.auth.admin.deleteUser(id);
+  await deleteTestUsers(users.map((u) => u.user.id));
+});
+
+test('the door: a name and the accepted terms make a profile with no email', async () => {
+  guest = await newGuest('  Anna   Guest ');
+  const { data } = await supabaseAdmin.from('profiles')
+    .select('name,email,has_pledged,is_verified,accepted_terms_version').eq('id', guest.userId).single();
+  expect(data).toEqual({ name: 'Anna Guest', email: null, has_pledged: false, is_verified: false, accepted_terms_version: TERMS });
+  const { data: terms } = await supabaseAdmin.from('terms_acceptances')
+    .select('terms_version,acceptance_mode,accepted_at').eq('user_id', guest.userId);
+  expect(terms).toHaveLength(1);
+  expect(terms![0]).toMatchObject({ terms_version: TERMS, acceptance_mode: 'explicit' });
+  expect(terms![0].accepted_at).toBeTruthy();
+
+  // Twice is the same account and one record; a bad name and a bad version are refused; a registered person is refused.
+  await ok(guest.client.rpc('guest_enter', { p_name: 'Anna Guest', p_terms_version: TERMS }), 'again');
+  expect((await refused(guest.client.rpc('guest_enter', { p_name: '  ', p_terms_version: TERMS }), 'blank name')).code).toBe('22023');
+  expect((await refused(guest.client.rpc('guest_enter', { p_name: 'x'.repeat(61), p_terms_version: TERMS }), 'long name')).code).toBe('22023');
+  expect((await refused(guest.client.rpc('guest_enter', { p_name: 'Anna', p_terms_version: '' }), 'no terms')).code).toBe('22023');
+  expect((await refused(host.client.rpc('guest_enter', { p_name: 'Host', p_terms_version: TERMS }), 'registered')).code).toBe('42501');
+});
+
+test('only a held account may have no email', async () => {
+  const { error } = await supabaseAdmin.from('profiles').update({ email: null }).eq('id', host.userId);
+  expect(error?.code).toBe('23502');
+});
+
+test('a link alone seats nobody; the host sees the wait marked guest and lets them in', async () => {
+  expect((await state(guest.client, meeting.code)).state).toBe('can_ask');
+  // Not a member yet: the chat is closed to them.
+  await refused(guest.client.rpc('circle_info', { p_conversation: meeting.conversation_id }), 'info before admission');
+  await refused(guest.client.rpc('send_chat_message', { p_conversation: meeting.conversation_id, p_body: 'early' }), 'message before admission');
+
+  expect((await ok<{ state: string }>(guest.client.rpc('circle_ask', { p_code: meeting.code }), 'ask')).state).toBe('waiting');
+  // A registered person waits beside them, unmarked.
+  await ok(other.client.rpc('circle_ask', { p_code: meeting.code }), 'other asks');
+  const waiting = await ok<Array<{ profile_id: string; name: string; is_guest: boolean }>>(
+    host.client.rpc('circle_waiting', { p_conversation: meeting.conversation_id }), 'waiting');
+  expect(waiting.map((w) => [w.profile_id, w.name, w.is_guest])).toEqual([
+    [guest.userId, 'Anna Guest', true],
+    [other.userId, 'E2E Other P1809', false],
+  ]);
+  await ok(host.client.rpc('circle_decline', { p_conversation: meeting.conversation_id, p_profile: other.userId }), 'decline other');
+
+  expect(await ok(host.client.rpc('circle_let_in', { p_conversation: meeting.conversation_id, p_profile: guest.userId }), 'let in')).toBe('ok');
+  expect(await state(guest.client, meeting.code)).toMatchObject({ state: 'member', conversation_id: meeting.conversation_id });
+  expect(await ok(host.client.rpc('circle_guests', { p_conversation: meeting.conversation_id }), 'guests')).toEqual([guest.userId]);
+  // Nobody outside the meeting learns who its guests are.
+  expect(await ok(other.client.rpc('circle_guests', { p_conversation: meeting.conversation_id }), 'guests, outsider')).toEqual([]);
+});
+
+test('inside the meeting a guest sends and reads messages, live too', async () => {
+  await ok(host.client.rpc('send_chat_message', { p_conversation: meeting.conversation_id, p_body: 'welcome' }), 'host sends');
+  await ok(guest.client.rpc('send_chat_message', { p_conversation: meeting.conversation_id, p_body: 'hello from a guest' }), 'guest sends');
+  const rows = await ok<Array<{ body: string }>>(
+    guest.client.from('chat_messages').select('body').eq('conversation_id', meeting.conversation_id), 'guest reads');
+  expect(rows.map((r) => r.body)).toEqual(expect.arrayContaining(['welcome', 'hello from a guest']));
+
+  const live = await collect(guest.client, 'guest');
+  try {
+    let n = 0;
+    const got = await fireUntil(
+      () => Promise.resolve(host.client.rpc('send_chat_message', { p_conversation: meeting.conversation_id, p_body: `live ${n++}` })),
+      () => live.messages.some((m) => String(m.new.body).startsWith('live')));
+    expect(got, 'the guest receives live messages').toBe(true);
+  } finally {
+    await closeAll(live);
+  }
+});
+
+test('another chat is refused: reading, writing and live', async () => {
+  await ok(other.client.rpc('send_chat_message', { p_conversation: otherMeeting.conversation_id, p_body: 'secret' }), 'control');
+  const read = await ok<unknown[]>(
+    guest.client.from('chat_messages').select('id').eq('conversation_id', otherMeeting.conversation_id), 'read other');
+  expect(read).toEqual([]);
+  expect((await refused(guest.client.rpc('send_chat_message', { p_conversation: otherMeeting.conversation_id, p_body: 'x' }), 'write other')).code).toBe('42501');
+  await refused(guest.client.rpc('circle_info', { p_conversation: otherMeeting.conversation_id }), 'info other');
+  expect(await ok(guest.client.rpc('circle_members', { p_conversation: otherMeeting.conversation_id }), 'members other')).toEqual([]);
+  expect((await state(guest.client, otherMeeting.code)).conversation_id).toBeNull();
+});
+
+test('everything outside the meeting is refused by the server', async () => {
+  const c = guest.client;
+  // Functions a registered person may call.
+  await guestRefused(c.rpc('circle_create', {}), 'start a meeting');
+  await guestRefused(c.rpc('start_dm', { p_other: host.userId }), 'start a direct chat');
+  await guestRefused(c.rpc('search_profiles', { p_query: 'e2e' }), 'search people');
+  await guestRefused(c.rpc('circle_add_person', { p_conversation: meeting.conversation_id, p_profile: other.userId }), 'add a person');
+  await guestRefused(c.rpc('circle_new_link', { p_conversation: meeting.conversation_id }), 'make a link');
+  await guestRefused(c.rpc('upsert_my_profile', { p_data: { name: 'x', slug: 'x' } }), 'write a profile');
+  // The GraphQL endpoint is a second way to the same tables.
+  const { data: s } = await c.auth.getSession();
+  const gql = (token: string) => fetch(`${process.env.VITE_SUPABASE_URL}/graphql/v1`, {
+    method: 'POST',
+    headers: { apikey: process.env.VITE_SUPABASE_ANON_KEY!, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ query: '{ eventsCollection(first: 1) { edges { node { id } } } }' }),
+  }).then((r) => r.text());
+  expect(await gql(s.session!.access_token)).not.toMatch(/"node"/);
+  // Tables.
+  await guestRefused(c.from('events').select('id').limit(1), 'read events');
+  await guestRefused(c.from('organization').select('id').limit(1), 'read groups');
+  await guestRefused(c.from('profiles').update({ name: 'x' }).eq('id', guest.userId).select('id'), 'edit a profile');
+  await guestRefused(c.from('points').insert({ statement: 'x', first_validator_id: guest.userId }).select('id'), 'create a point');
+  // Profiles: only people of the meeting.
+  const seen = await ok<Array<{ id: string }>>(c.from('profiles').select('id').in('id', [guest.userId, host.userId, other.userId]), 'profiles');
+  expect(seen.map((p) => p.id).sort()).toEqual([guest.userId, host.userId].sort());
+  expect(await ok(c.rpc('get_profile_by_id', { p_id: other.userId }), 'outsider profile')).toBeNull();
+  expect(await ok(c.rpc('get_profile_by_id', { p_id: host.userId }), 'host profile')).toMatchObject({ id: host.userId, email: null });
+  // Control: the same calls by a registered person are not caught by the guest rules.
+  await ok(other.client.from('events').select('id').limit(1), 'registered reads events');
+  expect((await ok<Array<{ id: string }>>(other.client.from('profiles').select('id').in('id', [host.userId, other.userId]), 'registered reads profiles')).length).toBe(2);
+});
+
+test('a closed table cannot be read through an open one, nor through storage', async () => {
+  // profiles is open to a guest, event_rsvps is not: the embedded rows must be empty whatever exists.
+  const { data, error } = await guest.client.from('profiles').select('id, event_rsvps(*)').eq('id', host.userId);
+  if (error) expect(['42501', 'PGRST200', 'PGRST201']).toContain(error.code);
+  else expect((data as unknown as Array<{ event_rsvps: unknown[] }>)[0].event_rsvps).toEqual([]);
+  const { data: files } = await guest.client.storage.from('avatars').list('');
+  expect(files ?? []).toEqual([]);
+  const up = await guest.client.storage.from('avatars').upload(`${guest.userId}/${randomUUID()}.png`, new Blob(['x'], { type: 'image/png' }));
+  expect(up.error).toBeTruthy();
+});
+
+test('the rules cover every table and function there is (derived from the live catalog)', async () => {
+  const rows = (await testDbSql(`
+    SELECT c.relname AS t, c.relname = ANY (public._held_tables()) AS listed,
+           EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname = 'public' AND p.tablename = c.relname
+                    AND p.policyname = 'p1809_no_held_accounts' AND p.permissive = 'RESTRICTIVE' AND p.cmd = 'ALL') AS closed
+      FROM pg_class c
+     WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r','p','v','m','f')
+       AND (has_any_column_privilege('authenticated', c.oid, 'select') OR has_any_column_privilege('authenticated', c.oid, 'insert')
+            OR has_any_column_privilege('authenticated', c.oid, 'update') OR has_table_privilege('authenticated', c.oid, 'delete'))`)) as
+    Array<{ t: string; listed: boolean; closed: boolean }>;
+  expect(rows.find((r) => r.t === 'events')).toMatchObject({ closed: true, listed: false });
+  expect(rows.find((r) => r.t === 'chat_messages')).toMatchObject({ closed: false, listed: true });
+  expect(rows.filter((r) => r.listed === r.closed).map((r) => r.t), 'a new table must get the p1809_no_held_accounts policy or a place in _held_tables()').toEqual([]);
+
+  const gone = (await testDbSql(`SELECT f FROM unnest(public._held_functions()) f
+    WHERE NOT EXISTS (SELECT 1 FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname = f)`)) as Array<{ f: string }>;
+  expect(gone, 'a listed function that does not exist').toEqual([]);
+});
+
+test('a guest is never found or messaged from outside', async () => {
+  const { data } = await supabaseAdmin.from('profiles').select('slug').eq('id', guest.userId).single();
+  const slug = (data as { slug: string }).slug;
+  expect(await ok(other.client.rpc('find_profile_by_handle', { p_handle: slug }), 'by handle')).toEqual([]);
+  expect(await ok(other.client.rpc('can_message_by_handle', { p_handle: slug, p_expected: guest.userId }), 'can message')).toBe(false);
+  expect(await ok(host.client.rpc('can_message_profile', { p_other: guest.userId }), 'host can message')).toBe(false);
+});
+
+test('a guest never becomes the host, and a call they open is the host\'s call', async () => {
+  const h2 = await newMeeting(host);
+  const g2 = await newGuest('Second Guest');
+  await ok(g2.client.rpc('circle_ask', { p_code: h2.code }), 'ask');
+  await ok(host.client.rpc('circle_let_in', { p_conversation: h2.conversation_id, p_profile: g2.userId }), 'let in');
+  const { error } = await supabaseAdmin.rpc('chat_call_issue_pass', { p_uid: g2.userId, p_conversation: h2.conversation_id, p_session: randomUUID() });
+  // The site-wide call meter or sweep may refuse on TEST; that is not what this test is about.
+  test.info().annotations.push({ type: 'pass', description: error ? `${error.code} ${error.message}` : 'issued' });
+  expect(error, error?.message).toBeNull();
+  const { data: call } = await supabaseAdmin.from('chat_calls').select('id,started_by').eq('conversation_id', h2.conversation_id).single();
+  expect((call as { started_by: string }).started_by).toBe(host.userId);
+  await supabaseAdmin.from('chat_calls').delete().eq('id', (call as { id: string }).id);
+
+  await ok(host.client.rpc('circle_leave', { p_conversation: h2.conversation_id }), 'host leaves');
+  expect(await ok(g2.client.rpc('circle_info', { p_conversation: h2.conversation_id }), 'info')).toMatchObject({ is_host: false, members: 1 });
+  const alone = await supabaseAdmin.rpc('chat_call_issue_pass', { p_uid: g2.userId, p_conversation: h2.conversation_id, p_session: randomUUID() });
+  expect(alone.error?.code, 'no host left: no new call').toBe('CC008');
+  // The link of a meeting with no host seats nobody.
+  expect((await state(other.client, h2.code)).state).toBe('gone');
+});
+
+test('signing up keeps the account: same id, meeting and messages, and the guest rules lift', async () => {
+  const email = generateTestEmail();
+  // As the app does it: the same PKCE client asks for the mail, the mailed link is opened, and the code it returns is exchanged.
+  const held = await guest.client.auth.getSession();
+  const kept = new Map<string, string>();
+  const browser = createClient(supabaseUrl, anonKey, { auth: { flowType: 'pkce', autoRefreshToken: false, detectSessionInUrl: false, persistSession: true,
+    storage: { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v), removeItem: (k) => void kept.delete(k) } } });
+  await browser.auth.setSession({ access_token: held.data.session?.access_token ?? '', refresh_token: held.data.session?.refresh_token ?? '' });
+  const { error } = await browser.auth.updateUser({ email });
+  expect(error).toBeNull();
+  const [{ t }] = (await testDbSql(`SELECT email_change_token_new AS t FROM auth.users WHERE id = '${guest.userId}'`)) as Array<{ t: string }>;
+  const opened = await fetch(`${supabaseUrl}/auth/v1/verify?type=email_change&token=${t}`, { redirect: 'manual', headers: { apikey: anonKey } });
+  const code = new URL(opened.headers.get('location') ?? 'http://none').searchParams.get('code');
+  expect(code, 'the mailed link returns a code').toBeTruthy();
+  const { data: rec } = await supabaseAdmin.auth.admin.getUserById(guest.userId);
+  test.info().annotations.push({ type: 'is_anonymous after claim', description: String(rec.user?.is_anonymous) });
+  expect(rec.user?.is_anonymous).toBe(false);
+  // Browsers signed in before the link was opened are signed out (someone else may have typed this address into their guest account).
+  const old = await guest.client.auth.refreshSession();
+  expect(old.error, 'the old session must not survive the claim').not.toBeNull();
+  // The link's code opens a new session in the browser that asked, on the same account.
+  const { data: back, error: be } = await browser.auth.exchangeCodeForSession(code ?? '');
+  expect(be).toBeNull();
+  guest = { client: browser, userId: guest.userId };
+  expect(back.user?.id).toBe(guest.userId);
+
+  // The database fills the email in by itself: the mailed link may be opened in a browser our return page has no session in.
+  const { data: filled } = await supabaseAdmin.from('profiles').select('email,is_verified').eq('id', guest.userId).single();
+  expect(filled).toEqual({ email, is_verified: true });
+  await ok(guest.client.rpc('upsert_my_profile', { p_data: { name: 'Anna Guest', slug: `e2e-p1809-${guest.userId.slice(0, 8)}`, accepted_terms_version: TERMS } }), 'profile');
+  const { data: p } = await supabaseAdmin.from('profiles').select('email').eq('id', guest.userId).single();
+  expect((p as { email: string }).email).toBe(email);
+  const mine = await ok<Array<{ body: string }>>(
+    guest.client.from('chat_messages').select('body').eq('conversation_id', meeting.conversation_id).eq('author_id', guest.userId), 'messages kept');
+  expect(mine.map((m) => m.body)).toContain('hello from a guest');
+  await ok(guest.client.from('events').select('id').limit(1), 'reads events now');
+  const own = await ok<Meeting>(guest.client.rpc('circle_create', {}), 'starts a meeting now');
+  chats.push(own.conversation_id);
+  expect(await ok(host.client.rpc('circle_guests', { p_conversation: meeting.conversation_id }), 'guests')).toEqual([]);
+});

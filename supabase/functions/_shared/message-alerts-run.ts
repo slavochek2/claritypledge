@@ -130,15 +130,22 @@ async function recordOutcome(deps: RunDeps, id: string, result: AlertSendOutcome
   }
 }
 
+/** Why this address is not mailed, or null. P1809: a member with no email (a guest) is never mailed, nor an address like "null". */
+function refusedRecipient(to: unknown, isProd: boolean, allow: Set<string>): string | null {
+  if (typeof to !== 'string' || !to.trim()) return 'recipient has no email address';
+  return !isProd && !allow.has(to.toLowerCase()) ? 'non-production: recipient not on the test allowlist' : null;
+}
+
 /** One email: allowlist, hand-over re-check, live items, build, send, record. */
 async function processEmail(id: string, deps: RunDeps, allow: Set<string>, counts: RunCounts, nowIso: string) {
   const { rpc, send, isProd, linkBase, log } = deps;
   const env = rows(await call(rpc, 'message_alert_email_envelope', { p_email: id }))[0] as unknown as Envelope | undefined;
   if (!env) return;
-  if (!isProd && !allow.has(String(env.to_email).toLowerCase())) {
-    await call(rpc, 'message_alert_cancel', { p_email: id, p_reason: 'non-production: recipient not on the test allowlist' });
+  const refused = refusedRecipient(env.to_email, isProd, allow);
+  if (refused) {
+    await call(rpc, 'message_alert_cancel', { p_email: id, p_reason: refused });
     counts.cancelled++;
-    log('cancelled non-allowlisted', { email_id: id });
+    log('cancelled', { email_id: id, reason: refused });
     return;
   }
   if ((await call(rpc, 'message_alert_begin_send', { p_email: id, p_now: nowIso })) !== true) return;

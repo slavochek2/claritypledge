@@ -3,6 +3,7 @@ import { withRoomCodeHeader } from './room-capability';
 import { withNetworkOutcome } from './network-outcome';
 import { withAuthRefreshLimit } from './auth-refresh-limit';
 import { withSentAsNobody } from './sent-as-nobody';
+import { withGuestRefusal } from './guest-refusal';
 // P1297: imported BEFORE createClient runs, so its boot read of the stored token
 // (authTokenStoredAtBoot) happens before auth-js's recovery can remove a refused session.
 import { authStorageKey } from '@/auth/stored-session';
@@ -33,7 +34,7 @@ export const supabase = createClient(
     global: {
       fetch: withNetworkOutcome(
         withSentAsNobody(
-          withAuthRefreshLimit(withRoomCodeHeader(supabaseUrl, (input, init) => fetch(input, init))),
+          withAuthRefreshLimit(withRoomCodeHeader(supabaseUrl, withGuestRefusal((input, init) => fetch(input, init)))),
           supabaseAnonKey,
         ),
       ),

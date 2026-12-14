@@ -30,6 +30,7 @@
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { buildCorsHeaders } from '../_shared/cors.ts';
+import { guestNotAllowed, isHeldAccount } from '../_shared/guest.ts';
 import { callerHasCurrentTerms, TERMS_NOT_ACCEPTED_BODY, TERMS_NOT_ACCEPTED_STATUS } from '../_shared/terms-gate.ts';
 import { readLinkText } from '../_shared/canvas-material.ts';
 import { STUB_HEADER, geminiCaller, resolveEnabled, stubAllowed, stubCaller } from '../_shared/canvas-model.ts';
@@ -97,7 +98,7 @@ function internalDeps(cors: Record<string, string>): InternalDeps {
 }
 
 /** The signed-in caller of a browser request, or null for a missing, malformed or rejected token. */
-async function verifiedUser(req: Request): Promise<{ id: string } | null> {
+async function verifiedUser(req: Request): Promise<{ id: string; is_anonymous?: boolean } | null> {
   const authHeader = req.headers.get('Authorization');
   if (!authHeader?.startsWith('Bearer ')) return null;
   const anon = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false } });
@@ -121,6 +122,7 @@ Deno.serve(async (req: Request) => {
 
   const user = await verifiedUser(req);
   if (!user) return json({ error: 'Unauthorized' }, 401, cors);
+  if (isHeldAccount(user)) return guestNotAllowed(cors); // P1809
 
   const multipart = (req.headers.get('content-type') ?? '').toLowerCase().startsWith('multipart/form-data');
   let body: Record<string, unknown> = {};

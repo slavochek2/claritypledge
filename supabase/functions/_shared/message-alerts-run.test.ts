@@ -197,3 +197,15 @@ Deno.test('rejected finishes rejected with the error', async () => {
   assertEquals(fin.args.p_outcome, 'rejected');
   assertEquals(fin.args.p_error, 'provider refused');
 });
+
+Deno.test('P1809: a recipient with no email address is cancelled, never sent, never addressed as "null"', async () => {
+  for (const isProd of [true, false]) {
+    const s = setup({ toEmail: '' });
+    const r = await s.run(() => Promise.resolve({ outcome: 'sent', providerId: 'mg1' }), isProd);
+    assertEquals(s.sends(), 0);
+    assertEquals(r.sent, 0);
+    const cancel = s.calls.find((c) => c.fn === 'message_alert_cancel')!;
+    assertEquals(cancel.args.p_reason, 'recipient has no email address');
+    assertEquals(fns(s.calls).includes('message_alert_begin_send'), false);
+  }
+});

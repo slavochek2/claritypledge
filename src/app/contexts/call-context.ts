@@ -14,6 +14,8 @@ import type { UploadView } from '@/app/components/calls/use-upload-view';
 export interface CallContextValue {
   /** The call's state machine (status, tiles, mute, camera...). */
   call: UseCall;
+  /** P1809: the signed-in account is a guest's held account (meeting only); its screens offer the sign-up and no profile links. */
+  held?: boolean;
   /** The signed-in account, or null. Answers read for one account (whether a chat offers the call) are not shown to the
    * next (review round 14, GLM 6). */
   account: string | null;

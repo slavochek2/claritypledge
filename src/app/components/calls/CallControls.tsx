@@ -32,8 +32,8 @@ const IN_CALL_ACTIONS = ['leave'] as const;
 
 const ICON = 'h-5 w-5 sm:h-6 sm:w-6';
 const ROW = 'flex items-end justify-center gap-4 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 sm:gap-6';
-/** Fits up to 6 compact 44px controls cleanly inside 320px without wrapping or clipping; sm+ widens to 56px with labels. */
-const IN_CALL_ROW = 'flex items-end justify-center gap-1 px-1.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 sm:gap-5 sm:px-4 sm:pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pt-3';
+/** Fits 7 compact 44px controls inside 320px (no gaps below 360px, P1809) without wrapping or clipping; sm+ widens to 56px with labels. */
+const IN_CALL_ROW = 'flex items-end justify-center gap-1 px-1.5 max-[359px]:gap-0 max-[359px]:px-1 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 sm:gap-5 sm:px-4 sm:pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pt-3';
 
 function Gap() {
   return <span aria-hidden="true" className="hidden w-1 sm:inline-block sm:w-4" />;

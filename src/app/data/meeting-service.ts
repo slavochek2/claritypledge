@@ -39,6 +39,8 @@ export interface WaitingPerson {
   avatarColor: string | null;
   hasPledged: boolean;
   requestedAt: string;
+  /** P1809: a held account (a guest who has not signed up). */
+  isGuest?: boolean;
 }
 
 /** circle_let_in: ok · blocked (a block with a member; show only "{name} can't join") · full · gone (no such wait). */
@@ -142,7 +144,15 @@ export async function getWaiting(conversationId: string): Promise<WaitingPerson[
     avatarColor: str(r.avatar_color),
     hasPledged: Boolean(r.has_pledged),
     requestedAt: String(r.requested_at),
+    isGuest: r.is_guest === true,
   }));
+}
+
+/** P1809: which members are still held accounts (guests who have not signed up). Members only; any failure is no labels. */
+export async function getGuestIds(conversationId: string): Promise<string[]> {
+  const { data, error } = await supabase.rpc('circle_guests', { p_conversation: conversationId });
+  if (error) return [];
+  return ((data ?? []) as unknown[]).map((v) => (typeof v === 'string' ? v : String((v as Record<string, unknown>)?.circle_guests ?? ''))).filter(Boolean);
 }
 
 export async function letIn(conversationId: string, profileId: string): Promise<LetInResult> {

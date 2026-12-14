@@ -217,7 +217,7 @@ export function DeviceMenu({ sections, actions, variant, tone = 'dark', classNam
           data-testid={variant === 'sheet' ? 'device-menu-all' : `device-menu-${sections[0]}`}
           className={cn(
             'flex shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2',
-            variant === 'arrow' ? 'h-10 w-10' : 'h-12 w-12',
+            variant === 'arrow' ? 'h-10 w-10' : 'h-12 w-12 max-[359px]:h-11 max-[359px]:w-11',
             TRIGGER_TONE[tone],
             className,
           )}

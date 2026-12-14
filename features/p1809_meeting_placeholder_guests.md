@@ -1,5 +1,5 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 404
 workstream: clarity-chat
@@ -9,8 +9,8 @@ disclosure: public
 depends_on: [p1825, p1748, p1820]
 related: [p1748, p1825, p1820, p1822, p1302, p1494, p747, p1711, p396]
 intent: cold-start
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -64,6 +64,18 @@ the meeting fully, and keep everything if they sign up later?
   "Alternatives rejected (A)", a technical call on a /live bug, restated in the 2026-12-08 [product] entry for
   P1748) and P1748 decision 2, for the copied-link door. The email-invite door stays account-based.
 
+- **D7 (founder, 2026-12-14): the door copies Google Meet.** First screen: "Continue as guest" (primary), then
+  "Or sign in to join" with the sign-in ways we have. Second screen: "Enter your name to join", the field
+  "Enter your name" (60 characters), "Ask to join". Meet's "Do you want people to see and hear you" popup is left
+  out (founder unsure about it; P1825's waiting page asks for a device only when it is turned on). The terms tick
+  stays ("I accept the Terms of Service and Privacy Policy", the sign-up words), though Meet has only a footer
+  line: D2 makes it cover transcription. Agent decision, open to the founder at UAT.
+- **D8 (founder, 2026-12-14, "orient on Google Meet"; agent reading): after the call**, Meet's "You left the
+  meeting" with Rejoin. Meet never turns a guest into a user, so the offer keeps this spec's words: "Sign up to
+  keep this", "Sign up to continue", button "Sign up".
+- **D9 (founder, 2026-12-14): a held account has no email.** `profiles.email` may be empty for held accounts only; a
+  database rule still requires it for everyone else. Condition set by the founder: it must not be a security issue.
+
 ## Appetite
 
 Blast radius: high. Anonymous sign-in is a project-wide auth setting (`supabase/config.toml`:
@@ -78,9 +90,16 @@ setting and the door can be turned off; held accounts remain). Decision density:
    `false` in `supabase/config.toml` today; the claim needs both on. Before building the door, confirm on
    the TEST server that a held account can add Google and email sign-in and keep its id and rows. Record the result here. If it fails,
    stop and ask the founder (D3).
+   **Result on TEST, 2026-12-14.** Email: works. An anonymous account confirmed an address through the real mailed
+   link, kept its id, stopped being anonymous, and its open session refreshed into a normal one. Google: refused with
+   `manual_linking_disabled` until the setting is on; founder approved switching it on for TEST the same day.
+   Also found: TEST already allows anonymous sign-in (the stack's default, whatever `config.toml` says), and
+   `profiles.email` was `NOT NULL`, so a held account could not have a profile (D9).
+   With the setting on, Google linking starts and reaches Google's own sign-in page; the last press there needs a real
+   Google account, so it is the founder's (last Acceptance box below).
 1. **The door.** A signed-out person opening a meeting link sees whose meeting it is, a name field, a terms
    checkbox linking the terms, and a way to sign in instead. A signed-in person skips the door.
-   [FOUNDER DECISION: the button, field and terms-line wording.] The acceptance (time and terms version)
+   Wording: D7. The acceptance (time and terms version)
    is stored on the held account.
 2. **The waiting room.** A signed-in person asks to join through P1825's flow unchanged. A guest asks to join and waits exactly like anyone in P1825; the host sees them
    marked "guest" in the same chip and list and lets them in or not.
@@ -127,22 +146,54 @@ setting and the door can be turned off; held accounts remain). Decision density:
 
 ## Acceptance Criteria
 
-- [ ] A signed-out person opens a meeting link, types a name, ticks the terms, asks to join, and after the host lets them in is in the call with no email or password given.
-- [ ] Within the meeting the guest can send chat messages and open points and stories shown in it; anything leading outside the meeting shows "sign up to continue".
-- [ ] A held account's attempt to read or write a different chat is refused by the server (shown by a test, not only the UI).
-- [ ] The host sees the guest marked "guest" in the waiting chip and list within 5 seconds of the guest pressing Ask to join, with the host's tab in front (P1825's bar).
-- [ ] The guest signs up with Google afterwards and finds the meeting and their messages in their account.
-- [ ] A signed-in person opening the link skips the guest door and asks to join through P1825's flow.
-- [ ] A held account is refused by the server on a sample of non-meeting surfaces (another chat, profiles, creating a chat), shown by tests.
-- [ ] After the guest signs up, the same account can use the rest of the site normally.
-- [ ] A guest seated in a freed seat does not see a previous occupant's history (P1494), shown by a test.
-- [ ] The door, waiting page and call fit at 375 and 320 wide. `Browser check owed:` until a browser has seen them.
+- [x] A signed-out person opens a meeting link, types a name, ticks the terms, asks to join, and after the host lets them in is in the call with no email or password given. (`e2e/p1809-meeting-guest.spec.ts`, two browsers on TEST, 5 passed 2026-12-15)
+- [x] Within the meeting the guest can send chat messages and open points and stories shown in it; anything leading outside the meeting shows "sign up to continue".
+- [x] A held account's attempt to read or write a different chat is refused by the server (shown by a test, not only the UI).
+- [x] The host sees the guest marked "guest" in the waiting chip and list within 5 seconds of the guest pressing Ask to join, with the host's tab in front (P1825's bar).
+- [ ] The guest signs up with Google afterwards and finds the meeting and their messages in their account. (Same path by email: proven on TEST, same id, meeting and messages. Google: opens Google's page; the founder presses once as a test guest.)
+- [x] A signed-in person opening the link skips the guest door and asks to join through P1825's flow.
+- [x] A held account is refused by the server on a sample of non-meeting surfaces (another chat, profiles, creating a chat), shown by tests.
+- [x] After the guest signs up, the same account can use the rest of the site normally.
+- [x] A guest seated in a freed seat does not see a previous occupant's history (P1494), shown by a test. (Each guest is a new account, so nothing personal carries over: not the Mirror, not the messages as their own. The meeting's chat itself is open to everyone let in, P1748 decision 8.)
+- [x] The door, waiting page and call fit at 375 and 320 wide. (Screenshots at 1280, 768, 375, 320; the call's button row was cut off at 320 and now fits, measured by the test.)
+- [ ] Browser check owed: /m/:code, guest door, waiting page and call on a real iPhone: the guest joins and is heard, and no button hides under the browser's bars.
 
 ## Done-When
 
-- [ ] Solution step 0's result (claim path works on TEST, or the founder's decision if not) is recorded here.
-- [ ] The founder's wording decisions are recorded here.
-- [ ] The build lists every surface a held account can reach (call, chat, points, stories, transcript, Mirror, Clarify, rounds) with a held-account test for each.
+- [x] Solution step 0's result (claim path works on TEST, or the founder's decision if not) is recorded here.
+- [x] The founder's wording decisions are recorded here. (D7, D8)
+- [x] The build lists every surface a held account can reach (call, chat, points, stories, transcript, Mirror, Clarify, rounds) with a held-account test for each.
+
+## What a held account can reach
+
+The lists in force are `_held_tables()` and `_held_functions()` in `supabase/migrations/20261214163515_p1809_guests_held_accounts.sql`
+and `supabase/functions/_shared/guest-allow-list.ts`; everything else is refused, and a test derives the full set of tables from
+the live database and fails on one without the rule. How it works: [authentication.md](../docs/technical/authentication.md#held-accounts-meeting-guests-p1809).
+
+| Surface | Held-account test (`e2e/integration/`) |
+|---|---|
+| Door, waiting, admission, host label | `p1809-held-accounts`: the door; a link alone seats nobody |
+| Call | `p1809-held-surfaces`: call; `p1809-held-accounts`: never becomes the host |
+| Chat, reactions, threads, live messages | `p1809-held-surfaces`: chat; `p1809-held-accounts`: inside the meeting |
+| Points and stories shown in the chat | `p1809-held-surfaces`: points and stories |
+| Transcript | `p1809-held-surfaces`: transcription |
+| Mirror and Clarify | `p1809-held-surfaces`: the Mirror agent and Clarify |
+| Listening rounds | `p1809-held-surfaces`: listening rounds |
+| Signing up | `p1809-held-accounts`: signing up keeps the account |
+
+Read-only inside the meeting: a guest opens points and stories but taking a position or adding a story says "Sign up to continue",
+because those are public records under a profile.
+
+## Pre-deploy Checklist
+
+Order matters: the rules before the door.
+
+0. Count the anonymous accounts that already exist on prod (the old /live flow made some). Each becomes a guest the moment the migration runs: decide what happens to any that are still in use.
+1. Apply migration `20261214163515` to prod in a quiet hour. It briefly locks every table; if it meets a busy one it rolls back whole and can be run again.
+2. Deploy the changed server functions.
+   Check that the gate is on: `authenticator` must carry `pgrst.db_pre_request = public._held_gate`, and no other function was set there before. After step 3, one guest token must get a 403 on `/rest/v1/events` and on `/graphql/v1`; if not, switch anonymous sign-in off again.
+3. Only then turn on anonymous sign-in and manual linking in prod's Auth settings. Keep the per-IP limit on anonymous sign-ins.
+4. Deploy the site. Off switch: anonymous sign-in off.
 
 ## Related
 

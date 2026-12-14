@@ -5,6 +5,7 @@
 
 import { createClient } from '@supabase/supabase-js';
 import { buildCorsHeaders, resolveAllowedOrigin } from '../_shared/cors.ts';
+import { denyHeldAccount } from '../_shared/guest.ts';
 import { stripeApi } from '../_shared/stripe.ts';
 import { handleStripeCheckout } from './handler.ts';
 
@@ -19,7 +20,9 @@ const STRIPE_PRICE_YEARLY = Deno.env.get('STRIPE_PRICE_YEARLY') ?? '';
 const anon = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false } });
 const service = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
 
-Deno.serve((req) =>
+// P1809: a held account (guest) cannot buy; refused before any Stripe call.
+Deno.serve(async (req) =>
+  (await denyHeldAccount(req, buildCorsHeaders(req), async (token) => (await anon.auth.getUser(token)).data.user)) ??
   handleStripeCheckout(req, {
     stripe: STRIPE_SECRET_KEY === KEY_OFF ? null : stripeApi(STRIPE_SECRET_KEY),
     priceMonthly: STRIPE_PRICE_MONTHLY,

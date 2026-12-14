@@ -16,12 +16,14 @@ import { useChat } from '../chat-state';
 import { useMeetingWaiting } from './meeting-waiting-store';
 import { useHostRecheck } from './use-host-waiting';
 import { useMeetingInfo } from './use-meeting-info';
+import { GUEST_LABEL } from './meeting-copy';
 
 function Row({ person, busy, onLetIn, onDecline }: { person: WaitingPerson; busy: boolean; onLetIn: () => void; onDecline: () => void }) {
   return (
     <li className="flex min-h-12 items-center gap-2 py-1">
       <GravatarAvatar name={person.name ?? 'Someone'} photoUrl={person.avatarUrl ?? undefined} avatarColor={person.avatarColor ?? '#3B82F6'} isPledger={person.hasPledged} size="sm" />
       <span className="min-w-0 flex-1 truncate text-sm font-medium">{person.name ?? 'Someone'}</span>
+      {person.isGuest && <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-normal text-muted-foreground" data-testid="guest-label">{GUEST_LABEL}</span>}
       <Button size="sm" className="min-h-10" onClick={onLetIn} aria-busy={busy} disabled={busy}>Let in</Button>
       <Button size="sm" variant="outline" className="min-h-10" onClick={onDecline} aria-busy={busy} disabled={busy}>Decline</Button>
     </li>

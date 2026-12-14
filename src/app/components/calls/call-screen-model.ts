@@ -29,6 +29,7 @@ export const AFTER_LEAVE_COPY = {
   rejoin: 'Rejoin',
   backToEvent: 'Back to event',
   backToChat: 'Back to chat',
+  signUpToKeep: 'Sign up to keep this', // P1809 D8: shown to a guest's held account only
 } as const; // [copy]
 
 export type ScreenMode = 'ringing' | 'outcome' | 'refused' | 'connecting' | 'direct' | 'group' | 'ended' | 'left';
@@ -98,7 +99,7 @@ function refusedText(
 
 function leftModel(left: NonNullable<CallContextValue['left']>, chats: readonly ChatSummary[]): ScreenModel {
   const chat = chats.find((c) => c.conversationId === left.conversationId);
-  const isEvent = chat?.kind === 'event';
+  const isEvent = chat?.kind === 'event' || chat?.kind === 'circle'; // P1809 D8: a meeting chat reads "You left the meeting" like an event
   const stillOn = left.lost ? ROOM_CALL_COPY.ends.connection_lost : isEvent ? AFTER_LEAVE_COPY.leftMeeting : AFTER_LEAVE_COPY.leftCall;
   const message = left.ended ? (isEvent ? AFTER_LEAVE_COPY.meetingEnded : AFTER_LEAVE_COPY.callEnded) : stillOn;
   return { conversationId: left.conversationId, chat, name: chatName(chat), direct: false, mode: 'left', status: '', message };

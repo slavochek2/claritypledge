@@ -1,6 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
-import { buildCorsHeaders } from '../_shared/cors.ts';
+import { buildCorsHeaders, stdServe as serve } from '../_shared/members-only-serve.ts'; // P1809: refuses a guest
 import { removedResponse } from '../_shared/removal-email.ts';
 import {
   buildCancellation,
@@ -77,7 +76,8 @@ async function handleRsvp(supabase: SupabaseClient, eventId: string, userId: str
     .eq('id', userId)
     .single();
 
-  if (!profile?.email) throw new Error('Profile email not found');
+  // P1809: a person with no email (a guest) has nobody to mail: skipped, never an exception.
+  if (!profile?.email?.trim()) return;
 
   const email = profile.email;
   const profileName = profile.name as string | null;

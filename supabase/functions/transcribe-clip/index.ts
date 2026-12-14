@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { buildCorsHeaders } from '../_shared/cors.ts';
+import { denyHeldAccount } from '../_shared/guest.ts';
 import { transcribeWav } from '../_shared/gemini-transcribe.ts';
 import { CLIP_RATE_LIMIT, handleTranscribeClip } from './handler.ts';
 
@@ -23,7 +24,12 @@ const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '
 // whose target project is missing it).
 const GEMINI_CHAT_VOICE_API_KEY = Deno.env.get('GEMINI_CHAT_VOICE_API_KEY') ?? '';
 
-Deno.serve((req: Request) =>
+// P1809: dictation is not part of the meeting: a held account (guest) is refused before any work or cost.
+Deno.serve(async (req: Request) =>
+  (await denyHeldAccount(req, buildCorsHeaders(req), async (token) => {
+    const { data: { user } } = await createClient(SUPABASE_URL, SUPABASE_ANON_KEY).auth.getUser(token);
+    return user;
+  })) ??
   handleTranscribeClip(req, {
     corsHeaders: buildCorsHeaders(req),
     envReady: !!(SUPABASE_URL && SUPABASE_ANON_KEY && SUPABASE_SERVICE_ROLE_KEY && GEMINI_CHAT_VOICE_API_KEY),

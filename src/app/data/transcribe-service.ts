@@ -11,7 +11,7 @@
  */
 import { supabase } from '@/lib/supabase';
 import type { PersonRef } from '@/app/types';
-import { createClaritySession } from './api';
+import { mintRecordingSession } from './recording-session';
 // Shared with slice-recorder.ts: the same defect appeared at three layers of this feature,
 // so the deadline lives in one place rather than three copies that drift.
 import { withDeadline } from '@/lib/with-deadline';
@@ -203,7 +203,7 @@ export async function createRoom(profileId: string, displayName: string, consent
   // id to discard. The row may or may not exist server-side; that is the orphan case the
   // comment below is already about, and guessing an id does not improve it.
   const session = await withDeadline(
-    createClaritySession(displayName, profileId, false),
+    mintRecordingSession(displayName, profileId),
     ROOM_ENTRY_TIMEOUT_MS,
     'creating the session record',
   ).catch(rethrowAsUnreachable('[transcribe] creating the session record'));
@@ -362,7 +362,7 @@ export async function getRoomByCode(code: string): Promise<TranscribeRoom | null
  */
 export async function joinRoom(roomId: string, profileId: string, displayName: string, consentGiven: boolean): Promise<TranscribeRoomMember> {
   const session = await withDeadline(
-    createClaritySession(displayName, profileId, false),
+    mintRecordingSession(displayName, profileId),
     ROOM_ENTRY_TIMEOUT_MS,
     'creating the session record',
   ).catch(rethrowAsUnreachable('[transcribe] creating the session record'));

@@ -70,7 +70,7 @@ export function RoundButton({
   testId?: string;
   dotLabel?: string;
   autoFocus?: boolean;
-  /** P1711: a 48 px circle below the sm width, so the five in-call controls fit at 320 px; 56 px from sm up. */
+  /** P1711: a 48 px circle below the sm width (44 px below 360 px, so the seven in-call controls fit at 320 px, P1809); 56 px from sm up. */
   narrow?: boolean;
   /** P1830: marks this as the screen's primary action for the offscreen detector. */
   primaryAction?: string;
@@ -103,7 +103,7 @@ export function RoundButton({
         }}
         className={cn(
           'relative flex shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-900',
-          small ? 'h-11 w-11' : narrow ? 'h-12 w-12 sm:h-14 sm:w-14' : 'h-14 w-14',
+          small ? 'h-11 w-11' : narrow ? 'h-12 w-12 sm:h-14 sm:w-14 max-[359px]:h-11 max-[359px]:w-11' : 'h-14 w-14',
           TONES[tone][0],
           // No hover change on a press that does nothing (review round 5, Gemini 5); it still takes keyboard focus, and the
           // pointer, so its tooltip still shows while it waits (review round 20, Codex 4).

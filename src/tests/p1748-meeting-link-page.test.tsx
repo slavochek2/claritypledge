@@ -51,11 +51,11 @@ describe('MeetingLinkPage', () => {
     expect(svc.peekMeeting).not.toHaveBeenCalled();
   });
 
-  it('signed out: Sign in (primary) and Create an account both carry the redirect', async () => {
+  it('signed out: the door (P1809 D7): Continue as guest, then Sign in and Create an account, both carrying the redirect', async () => {
     auth.value = { user: null, isLoading: false, sessionChecked: true };
     renderAt();
-    expect(screen.getByText('Sign in to join this meeting')).toBeTruthy();
-    expect(buttons()).toHaveLength(2);
+    expect(screen.getByText('Join the meeting')).toBeTruthy();
+    expect(buttons().map((b) => b.textContent)).toEqual(['Continue as guest', 'Sign in', 'Create an account']);
     fireEvent.click(screen.getByRole('button', { name: 'Create an account' }));
     expect((await screen.findByTestId('where')).textContent).toBe('/signup');
     expect(svc.peekMeeting).not.toHaveBeenCalled();

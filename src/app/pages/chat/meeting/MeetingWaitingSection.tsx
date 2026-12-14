@@ -12,7 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { GravatarAvatar } from '@/components/ui/gravatar-avatar';
 import type { WaitingPerson } from '@/app/data/meeting-service';
 import { ChatContext } from '../chat-state';
-import { MEETING_COPY, moreOptionsText } from './meeting-copy';
+import { GUEST_LABEL, MEETING_COPY, moreOptionsText } from './meeting-copy';
 import { useHostWaiting } from './use-host-waiting';
 
 function WaiterRow({ person, disabled, onAdmit, onDeny }: { person: WaitingPerson; disabled: boolean; onAdmit: () => void; onDeny: () => void }) {
@@ -21,6 +21,7 @@ function WaiterRow({ person, disabled, onAdmit, onDeny }: { person: WaitingPerso
     <li className="flex min-h-12 items-center gap-2 py-1" data-testid="call-waiting-row">
       <GravatarAvatar name={name} photoUrl={person.avatarUrl ?? undefined} avatarColor={person.avatarColor ?? undefined} isPledger={person.hasPledged} size="sm" />
       <span className="min-w-0 flex-1 truncate text-sm font-medium">{name}</span>
+      {person.isGuest && <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground" data-testid="guest-label">{GUEST_LABEL}</span>}
       <Button type="button" variant="link" className="min-h-10 px-2 text-blue-700" onClick={onAdmit} disabled={disabled} aria-busy={disabled}>{MEETING_COPY.admit}</Button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>

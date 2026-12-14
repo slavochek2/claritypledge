@@ -1,6 +1,7 @@
 /** P1748: wiring for the meeting-invite handler (handler.ts says what each action does and why). */
 import { createClient } from '@supabase/supabase-js';
 import { buildCorsHeaders } from '../_shared/cors.ts';
+import { isHeldAccount } from '../_shared/guest.ts';
 import { hashTicket, newTicket } from '../_shared/event-links.ts';
 import { sendEmail } from '../_shared/email-helpers.ts';
 import { linkBaseFor } from '../_shared/link-base.ts';
@@ -25,7 +26,8 @@ Deno.serve((req: Request) =>
     appUrl: linkBaseFor(req),
     getUserId: async (token) => {
       const { data: { user }, error } = await anon.auth.getUser(token);
-      return error || !user ? null : user.id;
+      // P1809: a guest invites nobody, so counts as not signed in here; opening an emailed invite needs no sign-in and still works.
+      return error || !user || isHeldAccount(user) ? null : user.id;
     },
     rpc: async (fn, args) => {
       const { data, error } = await service.rpc(fn, args);

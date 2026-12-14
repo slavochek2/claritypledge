@@ -1,7 +1,7 @@
 /**
  * @file MeetingLinkPage.tsx
- * @description P1748: the page a meeting link opens (/m/:code; an 8-hex code is the older short event link). Signed out: sign in or create an account first, then
- * come back here. Signed in: a member goes straight into the meeting's call (founder UAT 2026-12-10: a meeting link opens
+ * @description P1748: the page a meeting link opens (/m/:code; an 8-hex code is the older short event link). Signed out (P1809): the
+ * door, "Continue as guest" with a name and the terms, or sign in first and come back here. Signed in: a member goes straight into the meeting's call (founder UAT 2026-12-10: a meeting link opens
  * the meeting, like Meet, not the chat); anyone else can ask to join and waits until the
  * host lets them in. Every decision is the server's (circle_peek / circle_ask); this page only shows the answer.
  */
@@ -11,6 +11,9 @@ import type { GuestHandle } from './use-guest-preview';
 import { analytics } from '@/lib/mixpanel';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '@/auth';
+import { isHeldSession } from '@/app/data/guest-account';
+import { DoorBack, DoorChoice, DoorName } from './GuestDoor';
+import { useGuestEntry } from './use-guest-entry';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { GravatarAvatar } from '@/components/ui/gravatar-avatar';
@@ -23,12 +26,11 @@ import { ShortMeetingRedirect } from '@/app/prototypes/events/components/ShortMe
 
 const POLL_MS = 4000;
 const MEETING_ACTIONS = ['ask-to-join'] as const;
-const SIGNED_OUT_ACTIONS = ['meeting-sign-in', 'meeting-create-account'] as const;
 
-function Shell({ children, testId }: { children: ReactNode; testId: string }) {
+function Shell({ children, testId, back }: { children: ReactNode; testId: string; back?: ReactNode }) {
   return (
     <div className="mx-auto w-full max-w-sm px-4 py-4">
-      <FocusHeader fallback="/chats" />
+      {back ?? <FocusHeader fallback="/chats" />}
       <section className="flex min-h-[50vh] flex-col items-center justify-center gap-5 text-center" data-testid={testId}>
         {children}
       </section>
@@ -88,20 +90,21 @@ function useApplyPeek(setPeek: (p: MeetingPeek) => void, guest: MutableRefObject
   );
 }
 
-function SignedOut({ onGo }: { onGo: (to: 'login' | 'signup') => void }) {
-  // P1830: the first screen a guest without an account meets on their phone.
-  usePrimaryActionWatch('meeting-link-signed-out', '/m/:code', SIGNED_OUT_ACTIONS);
+type GuestEntry = ReturnType<typeof useGuestEntry>;
+
+/** P1809: while the press runs the door stays, whatever the sign-in and profile reads are doing underneath it. */
+function showsDoor(entry: GuestEntry, authReady: boolean, signedIn: boolean): boolean {
+  return entry.busy || (authReady && !signedIn);
+}
+
+/** The door (P1809 D7). A held account with no profile yet (back before pressing "Ask to join") goes straight to the name. */
+function SignedOutDoor({ entry, held, onGo }: { entry: GuestEntry; held: boolean; onGo: (to: 'login' | 'signup') => void }) {
+  const [step, setStep] = useState<'choice' | 'name'>('choice');
+  const naming = entry.busy || held || step === 'name';
+  const canGoBack = naming && !entry.busy && !held;
   return (
-    <Shell testId="meeting-link-signed-out">
-      <h1 className="text-2xl font-bold text-foreground">Sign in to join this meeting</h1>
-      <div className="flex w-full flex-col gap-3">
-        <Button size="lg" className="w-full" onClick={() => onGo('login')} {...{ [PRIMARY_ACTION_ATTR]: 'meeting-sign-in' }}>
-          Sign in
-        </Button>
-        <Button size="lg" variant="outline" className="w-full" onClick={() => onGo('signup')} {...{ [PRIMARY_ACTION_ATTR]: 'meeting-create-account' }}>
-          Create an account
-        </Button>
-      </div>
+    <Shell testId="meeting-link-signed-out" back={canGoBack ? <DoorBack onBack={() => setStep('choice')} /> : undefined}>
+      {naming ? <DoorName entry={entry} /> : <DoorChoice onGuest={() => setStep('name')} onGo={onGo} />}
     </Shell>
   );
 }
@@ -123,7 +126,7 @@ function useWaitingPoll(waiting: boolean, code: string, apply: (p: MeetingPeek) 
 
 function MeetingLinkScreen({ code }: { code: string }) {
   const navigate = useNavigate();
-  const { user, isLoading, sessionChecked } = useAuth();
+  const { user, session, isLoading, sessionChecked } = useAuth();
   const [peek, setPeek] = useState<MeetingPeek | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -153,12 +156,21 @@ function MeetingLinkScreen({ code }: { code: string }) {
   const apply = useCallback((p: MeetingPeek) => {
     if (mounted.current) applyPeek(p);
   }, [applyPeek]);
+  // P1809: the door's press. After it the account exists even when the ask failed, so the page then reads the meeting.
+  const readAgain = useCallback(() => setReload((n) => n + 1), []);
+  const entry = useGuestEntry({ code, apply, action, onAccountReady: readAgain });
+  const entryBusy = entry.busyRef;
+  const entryHandled = entry.handledRef;
   // P1830: '/m/:code' is this page's route pattern in App.tsx (never the live path); active while "Ask to join" shows.
   usePrimaryActionWatch('meeting-link', '/m/:code', MEETING_ACTIONS, peek?.state === 'can_ask');
 
   // First look, once signed in.
   useEffect(() => {
-    if (!valid || !signedIn) return;
+    if (!valid || !signedIn || entryBusy.current) return; // the door's own press reads the meeting itself
+    if (entryHandled.current) {
+      entryHandled.current = false; // the press already answered; this run is only the sign-in change it caused
+      return;
+    }
     let live = true;
     const at = action.current;
     setFailed(false);
@@ -169,16 +181,18 @@ function MeetingLinkScreen({ code }: { code: string }) {
     return () => {
       live = false;
     };
-  }, [code, valid, signedIn, apply, reload]);
+  }, [code, valid, signedIn, apply, reload, entryBusy, entryHandled]);
 
   // While waiting: look again every few seconds, only while the tab is visible.
   useWaitingPoll(peek?.state === 'waiting', code, apply, action);
 
   if (!valid) return <Gone />;
 
-  if (!authReady) return <LoadingSkeleton />;
+  if (showsDoor(entry, authReady, signedIn)) {
+    return <SignedOutDoor entry={entry} held={isHeldSession(session)} onGo={(to) => navigate(`/${to}?redirect=${redirect}`)} />;
+  }
 
-  if (!signedIn) return <SignedOut onGo={(to) => navigate(`/${to}?redirect=${redirect}`)} />;
+  if (!authReady) return <LoadingSkeleton />;
 
   if (failed && !peek) {
     return (

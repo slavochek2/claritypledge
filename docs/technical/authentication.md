@@ -203,6 +203,27 @@ Since P396 (2026-02-19) there is **no unverified-profile state**. `getOrCreateGu
 
 ---
 
+## Held accounts: meeting guests (P1809)
+
+A signed-out person who opens a meeting link (`/m/:code`) and picks "Continue as guest" gets a **held account**: a Supabase
+anonymous user (`is_anonymous` in the token, role `authenticated`) with a `profiles` row, no email, and the accepted terms version.
+This is the one exception to "two user states" above.
+
+- **Making one:** `enterAsGuest` (`src/app/data/guest-account.ts`): `signInAnonymously`, then the RPC `guest_enter`.
+- **Claiming it:** `linkIdentity` (Google) or `updateUser({ email })`. Both keep the same user id, so everything stays theirs. Never
+  `signInWithOtp`, `signUp` or `signInWithOAuth` from a held session: each makes a second account. A trigger on `auth.users` copies
+  the confirmed email to the profile; `/auth/callback?source=signup` then gives it a real handle in place of `guest-<hex>`.
+- **What it may reach is an allow list, denied by default.** `_held_gate()` runs before every REST request (`pgrst.db_pre_request`
+  on the `authenticator` role) and lets a held account through only to `_held_tables()` (reads) and `_held_functions()`. A
+  restrictive policy `p1809_no_held_accounts` refuses it on every other table (this also covers Realtime, Storage and GraphQL),
+  and server functions refuse it unless listed in `supabase/functions/_shared/guest-allow-list.ts`.
+- **A new function or table is closed to guests** until it is added to those lists. A new table needs the policy too:
+  `e2e/integration/p1809-held-accounts.spec.ts` fails and names any table that lacks it.
+- **In the app:** `HeldSessionGate` shows "Sign up to continue" outside the meeting; a press the server refuses (hint
+  `p1809_guest`) opens the same offer (`src/lib/guest-refusal.ts`).
+- **Emergency off switch:** turn anonymous sign-in off in the Auth settings. To remove only the request check:
+  `ALTER ROLE authenticator RESET pgrst.db_pre_request; NOTIFY pgrst, 'reload config';` (the policies stay).
+
 ## Live Session Cleanup on Sign-Out
 
 `AuthContext.signOut()` cleans up an active live session before calling `supabase.auth.signOut()`.

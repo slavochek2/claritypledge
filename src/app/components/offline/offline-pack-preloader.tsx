@@ -6,16 +6,18 @@
  */
 import { useEffect } from 'react';
 import { useAuth } from '@/auth';
+import { isHeldSession } from '@/app/data/guest-account';
 
 /** Let the page's own reads go first. */
 const START_DELAY_MS = 3_000;
 
 export function OfflinePackPreloader() {
-  const { sessionChecked, isLoading, user } = useAuth();
+  const { sessionChecked, isLoading, user, session } = useAuth();
+  const held = isHeldSession(session); // P1809: the pack reads the person's own lists; a held account has none and the server refuses them
   const userId = user?.id;
 
   useEffect(() => {
-    if (!sessionChecked || isLoading) return;
+    if (!sessionChecked || isLoading || held) return;
     let cancelled = false;
     let idleId: number | undefined;
     let running = false;
@@ -58,7 +60,7 @@ export function OfflinePackPreloader() {
       const w = window as Window & { cancelIdleCallback?: (id: number) => void };
       if (idleId !== undefined) w.cancelIdleCallback?.(idleId);
     };
-  }, [sessionChecked, isLoading, userId]);
+  }, [sessionChecked, isLoading, userId, held]);
 
   return null;
 }

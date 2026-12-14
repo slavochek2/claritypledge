@@ -30,6 +30,7 @@ import { AlertCircleIcon } from "lucide-react";
 import { ClarityPageLoader } from "@/components/ui/clarity-loader";
 import { consumeTermsNonce, readSavedTerms } from "./signup-terms";
 import { isSafeRedirectPath } from "./redirect-allowlist";
+import { escapeLikePattern, escapeRegex, keptSlug } from "./callback-slug";
 import { CURRENT_PLEDGE_VERSION } from "@/app/content/pledge-version";
 import { CURRENT_COA_VERSION } from "@/app/content/coa-versions";
 import { analytics, isInternalAccount } from "@/lib/mixpanel";
@@ -46,16 +47,6 @@ import { loadPointsService } from "@/app/data/load-on-demand";
 
 /** Maximum retry attempts for slug conflicts before using timestamp fallback */
 const MAX_SLUG_RETRIES = 3;
-
-/** Escape special characters for use in regex patterns */
-function escapeRegex(str: string): string {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-/** Escape special characters for use in PostgreSQL LIKE patterns */
-function escapeLikePattern(str: string): string {
-  return str.replace(/[%_\\]/g, '\\$&');
-}
 
 export function AuthCallbackPage() {
   const navigate = useNavigate();
@@ -223,7 +214,7 @@ export function AuthCallbackPage() {
 
       // P736: All authed registrations generate a slug (including /live).
       // For existing users, preserve their slug.
-      let slug: string | null = existingProfile?.slug || null;
+      let slug: string | null = keptSlug(existingProfile?.slug);
       // P985: romanize the name to ASCII (李明 → "li-ming"), reused at every slug site
       // below. Computed only when a new slug is needed (signup, or self-heal of a legacy
       // empty slug) — never on a returning-user login that already has a slug — so the
