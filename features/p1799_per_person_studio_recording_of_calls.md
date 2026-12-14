@@ -423,8 +423,12 @@ speaks; every browser proof asserts zero console and page errors (decisions.md 2
       whether to stop transcribing too
       Evidence (machine check 2, e2e/p1799-machine-checks.spec.ts (temporary, uncommitted), TEST self-hosted, Chromium, 2026-12-12): ticked started recording and transcribing; stopping transcription kept recording; Stop asked about transcribing and stopped both; unticked recorded only.
 - [x] Someone joining a call already recording sees the notice with Join / Leave before entering (evidence 2026-12-11: p1799-recording-consent, 238 tests passed)
-- [ ] A recording past its expiry (stop time plus 90 days; the minute check run as of 91 days
+- [x] A recording past its expiry (stop time plus 90 days; the minute check run as of 91 days
       later) is gone from the bucket and its download is no longer offered, not left as a dead link
+      Evidence (machine check 7, TEST, VPN off, 2026-12-14): expiry is set to the stop time plus 90 days; with this recording's
+      expiry moved into the past, the minute check removed it, every earlier signed link answered 404, no new link was signed
+      and the chat no longer offered it. The date was moved instead of running the check as of 91 days later, which would
+      have expired every recording on TEST.
 - [x] A person's fourth device in one recording records nothing and says "Not recorded on this
       device" (founder 2026-12-09: the cap of 3 stays)
       Evidence (machine check 3, e2e/p1799-machine-checks.spec.ts (temporary, uncommitted), TEST self-hosted, Chromium, 2026-12-12): devices 1-3 each added a device row (3 rows); device 4 showed "Not recorded on this device" and added none.
