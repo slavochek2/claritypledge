@@ -166,7 +166,8 @@ def scan_published(out, key_b, url_b, own_pages):
     for dirpath, _, files in os.walk(out):
         for name in files:
             data = open(os.path.join(dirpath, name), 'rb').read()
-            if b'sb_secret_' in data:
+            # A key, not the bare prefix: supabase-js 2.120 carries the prefix itself in its key-type check (P1848).
+            if re.search(rb'sb_secret_[A-Za-z0-9_-]{6,}', data):
                 sys.exit(f'build-test-host: the built {name} contains a secret-style key; refusing to publish')
             # The proof's other credential: a Google service-account key file, or its private key.
             if re.search(rb'-----BEGIN [A-Z ]*PRIVATE KEY-----|"private_key"\s*:|"type"\s*:\s*"service_account"', data):
