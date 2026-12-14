@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 550
+**Next ID:** 553
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6187,5 +6187,38 @@ Step 6c of /ship runs prod-smoke-test.mjs, which reads a locked key, but the ste
 **due:** week
 
 On 2026-12-14 a hike was published from the script in publish-run step 8 and was public for a few minutes before the founder said it should be hidden. The skill never asks, and its slug recipe (6 random characters) is the one for public events. The app gives a hidden event a 16-character random ending (P1603, hiddenSlugEnding). Proposed: step 7.5 states "public or hidden" with the draft, and step 8 sets is_hidden and the long ending when hidden. Needs the founder's ok because it edits a skill.
+
+---
+
+## Guest sign-up: small gaps from the P1809 review
+
+**ID:** INBOX-550
+**Date:** 2026-12-14
+**Status:** proposed
+**due:** month
+
+After P1809 ships: let a guest correct a mistyped email after "We sent a link" without a reload; show the sign-up offer when dictation in Clarify is refused; say something useful when the mailed link is opened on another device. Droppable if guests rarely sign up.
+
+---
+
+## Count guest accounts monthly
+
+**ID:** INBOX-551
+**Date:** 2026-12-14
+**Status:** proposed
+**due:** month
+
+P1809 leaves one held account per guest. Once it is live, count them each month; above about 300, decide on a clean-up of guests who never signed up. Droppable if P1809 does not ship.
+
+---
+
+## p1757 tests fail when the run crosses midnight
+
+**ID:** INBOX-552
+**Date:** 2026-12-14
+**Status:** proposed
+**due:** week
+
+Two p1757 unit tests failed on 2026-12-15 only because the full suite ran past midnight; they pass on a rerun. Pin the clock in them. Droppable if already pinned.
 
 ---
