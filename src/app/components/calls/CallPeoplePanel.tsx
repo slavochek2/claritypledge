@@ -23,7 +23,7 @@ function PersonRow({ person, isGuest, linkable }: { person: CallPerson; isGuest:
         isPledger={person.hasPledged}
         size="sm"
       />
-      <span className={`min-w-0 flex-1 truncate text-sm font-medium ${person.slug ? 'text-blue-700 underline-offset-2 group-hover:underline' : ''}`}>{person.name}</span>
+      <span className={`min-w-0 flex-1 truncate text-sm font-medium ${person.slug && linkable ? 'text-blue-700 underline-offset-2 group-hover:underline' : ''}`}>{person.name}</span>
       {isGuest && <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground" data-testid="guest-label">guest</span>}
       {person.isLocal && <span className="shrink-0 text-xs text-muted-foreground">You</span>}
       {person.micMuted && (

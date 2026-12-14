@@ -844,6 +844,44 @@ DROP POLICY IF EXISTS p1809_held_sees_meeting_rooms ON public.transcribe_room_tr
 CREATE POLICY p1809_held_sees_meeting_rooms ON public.transcribe_room_transcription_jobs AS RESTRICTIVE FOR SELECT TO authenticated
   USING (NOT (SELECT public._is_held_caller()) OR public._held_sees_room(room_id));
 
+-- The cleaned transcript goes through functions that ask for the recording seat only; a guest must also still be in the meeting.
+CREATE OR REPLACE FUNCTION public.get_my_clean_transcript(p_room_id uuid)
+ RETURNS TABLE(job_id uuid, member_id uuid, display_name text, chunk_ms bigint, text text, incomplete boolean)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  SELECT t.job_id, t.member_id, tm.display_name, t.chunk_ms, t.text, t.member_id = ANY (j.incomplete_member_ids)
+    FROM public.transcribe_room_members me
+    JOIN public.transcribe_round_clean_jobs j
+      ON EXISTS (SELECT 1 FROM jsonb_array_elements(j.seats) s WHERE s ->> 'member_id' = me.id::text)
+    JOIN public.transcribe_clean_texts t ON t.job_id = j.id
+    JOIN public.transcribe_room_members tm ON tm.id = t.member_id
+   WHERE me.room_id = p_room_id AND me.profile_id = auth.uid() AND auth.uid() IS NOT NULL
+     AND (NOT public._is_held_caller() OR public._held_sees_room(p_room_id)) -- P1809
+     -- only the caller's OWN span in the room (first Continue to end of capture): a chunk is 60 s long, so it counts from the
+     -- moment its end passes the join. A late joiner never gets the text from before they were there.
+     AND t.chunk_ms + 60000 > (extract(epoch FROM me.joined_at) * 1000)::bigint
+     AND t.chunk_ms < (extract(epoch FROM COALESCE(me.capture_ended_at, now())) * 1000)::bigint
+   ORDER BY t.chunk_ms, t.member_id;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.get_my_clean_transcript_sections(p_room_id uuid)
+ RETURNS TABLE(job_id uuid, kind text, place text, round_no integer, table_no integer, window_start timestamp with time zone)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  SELECT j.id, j.kind, j.place, er.round_no, j.table_no, j.window_start
+    FROM public.transcribe_room_members me
+    JOIN public.transcribe_round_clean_jobs j
+      ON EXISTS (SELECT 1 FROM jsonb_array_elements(j.seats) s WHERE s ->> 'member_id' = me.id::text)
+    LEFT JOIN public.event_rounds er ON er.id = j.round_id
+   WHERE me.room_id = p_room_id AND me.profile_id = auth.uid() AND auth.uid() IS NOT NULL
+     AND (NOT public._is_held_caller() OR public._held_sees_room(p_room_id)) -- P1809
+   ORDER BY j.window_start, j.id;
+$function$;
+
 DROP POLICY IF EXISTS p1809_no_held_accounts ON storage.objects;
 CREATE POLICY p1809_no_held_accounts ON storage.objects AS RESTRICTIVE FOR ALL TO authenticated
   USING (NOT (SELECT public._is_held_caller())) WITH CHECK (NOT (SELECT public._is_held_caller()));

@@ -225,12 +225,28 @@ test('a guest the host removes stops recording and loses the live transcript at 
     p_display_name: 'Removed Guest', p_session_id: session, p_consent: true, p_event_id: null, p_new_code: code, p_conversation_id: m }), 'enter');
   const sees = () => ok<unknown[]>(g.client.from('transcribe_rooms').select('id').eq('id', room), 'room');
   const ended = async () => (await supabaseAdmin.from('transcribe_room_members').select('capture_ended_at').eq('room_id', room).eq('profile_id', g.userId).single()).data?.capture_ended_at;
+  // A cleaned piece of text from their own time in the room.
+  const seat = (await supabaseAdmin.from('transcribe_room_members').select('id').eq('room_id', room).eq('profile_id', g.userId).single()).data?.id;
+  const at = new Date().toISOString();
+  const job = await supabaseAdmin.from('transcribe_round_clean_jobs').insert({ kind: 'room', place: 'session', conversation_id: m, room_id: room, status: 'completed',
+    not_before: new Date(Date.now() + 3_600_000).toISOString(), window_start: at, window_end: at, seats: [{ member_id: seat }] }).select('id').single();
+  expect(job.error?.message).toBeUndefined();
+  const jobId = (job.data as { id: string }).id;
+  const text = await supabaseAdmin.from('transcribe_clean_texts').insert({ job_id: jobId, member_id: seat, chunk_ms: Date.now() - 1000, text: 'said in the meeting' });
+  expect(text.error?.message).toBeUndefined();
+  const clean = () => ok<unknown[]>(g.client.rpc('get_my_clean_transcript', { p_room_id: room }), 'clean text');
+  const sections = () => ok<unknown[]>(g.client.rpc('get_my_clean_transcript_sections', { p_room_id: room }), 'sections');
+  expect(await clean()).toHaveLength(1);
+  expect(await sections()).toHaveLength(1);
   expect(await sees()).toHaveLength(1);
   expect(await ended()).toBeNull();
   expect(await ok(host.client.rpc('circle_remove', { p_conversation: m, p_profile: g.userId }), 'remove')).toBe('ok');
   expect(await sees()).toHaveLength(0);
   expect(await ok<unknown[]>(g.client.from('transcribe_room_members').select('id').eq('room_id', room), 'members')).toHaveLength(0);
   expect(await ended()).not.toBeNull();
+  expect(await clean(), 'the cleaned text').toHaveLength(0);
+  expect(await sections(), 'its sections').toHaveLength(0);
+  await supabaseAdmin.from('transcribe_round_clean_jobs').delete().eq('id', jobId);
 });
 
 test('the name the host let in stays, and invisible characters are not a name', async () => {
