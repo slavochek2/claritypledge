@@ -8,19 +8,24 @@
  *      re-run, and the download list updates;
  *   5. the "Uploading your recording" card, then the bar, at 320 / 375 / 768 / 1280; closing the tab mid-upload and reopening as the same
  *      user finishes the upload, a different user in that browser uploads nothing;
- *   6. CPU throttling and a 2 Mbit/s uplink (Chrome emulation: weaker evidence than real hardware).
+ *   6. CPU throttling and a 2 Mbit/s uplink (Chrome emulation: weaker evidence than real hardware);
+ *   7. a reload mid-recording keeps the device and sends what it had stored; mute and camera off leave silence and the
+ *      name card in that person's video and release the camera; an expired recording is gone from the bucket and the chat;
+ *   8. uploads go on during and after the call in a window that is really hidden (minimised, not emulated).
  * Evidence (screenshots, JSON) goes to test-results/p1799-machine/.
  *
  * Run: E2E_FN_ENV_FILE=... E2E_REQUIRE_FUNCTIONS=1 npx playwright test --project=chromium e2e/p1799-machine-checks.spec.ts
  */
 // e2e-exclusive: the call allow list is read by every run's call checks, the call engine is shared, and the tick is a server-wide function.
-import { test, expect, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { chromium, test, expect, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { spawnSync } from 'node:child_process';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { supabaseAdmin } from './helpers/supabase-admin';
 import { createTestUser, deleteTestUser, setTestSession, type TestUser } from './helpers/test-user';
 import { isTestProjectUrl } from './helpers/e2e-namespace';
 import { createTestOrganization, createTestMembership, type TestOrganization } from './helpers/test-organization';
 import { RUN, adminConversation, signIn, sleep } from './helpers/test-chat';
+import { CdpBrowser } from './helpers/cdp-window';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? '';
 const ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY ?? '';
@@ -723,5 +728,172 @@ test('6. CPU throttling and a 2 Mbit/s uplink (Chrome emulation, weaker than rea
   await expect.poll(async () => (await devices(recId)).find((d) => d.user_id === A.user.id)?.reported_at ?? null, { timeout: 8 * 60_000, intervals: [5_000] }).not.toBeNull();
   expect(puts.filter((x) => x.at >= tLeave).length, 'positive control: the upload matcher sees the after-call uploads').toBeGreaterThan(0);
   note('6d.afterLeave', { cardSeen, secondsFromLeaveToReport: (Date.now() - tLeave) / 1000 });
+  await closeAll();
+});
+
+/** Keeps every camera track the page opens or copies, so a test can see whether the camera is still held (its light). */
+const CAMERA_TRACKER = () => {
+  const w = window as unknown as { __cams: MediaStreamTrack[] };
+  w.__cams = [];
+  const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+  navigator.mediaDevices.getUserMedia = async (c) => { const m = await open(c); w.__cams.push(...m.getVideoTracks()); return m; };
+  const clone = MediaStreamTrack.prototype.clone;
+  MediaStreamTrack.prototype.clone = function () { const t = clone.call(this); if (t.kind === 'video') w.__cams.push(t); return t; };
+};
+const liveCameras = (p: Page) => p.evaluate(() => (window as unknown as { __cams: MediaStreamTrack[] }).__cams.filter((t) => t.readyState === 'live').length);
+
+/** The stretches ffmpeg finds, as [start, end] in seconds. */
+function stretches(file: string, filter: string[], name: 'silence' | 'freeze'): Array<[number, number]> {
+  const out = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', file, ...filter, '-f', 'null', '-'], { encoding: 'utf8' });
+  expect(out.status, `ffmpeg ${name}`).toBe(0);
+  const read = (k: string) => [...out.stderr.matchAll(new RegExp(`${name}_${k}:\\s*([0-9.]+)`, 'g'))].map((m) => Number(m[1]));
+  const ends = read('end');
+  return read('start').map((st, i) => [st, ends[i] ?? Infinity]);
+}
+
+async function cameraOn(p: Page) {
+  await p.getByTestId('chat-call-camera').click();
+  await expect(p.getByTestId('chat-call-camera')).toHaveAttribute('aria-label', /turn camera off/i, { timeout: 15_000 });
+}
+
+test('7. a reload keeps the device; mute and camera off leave silence and the name card; an expired recording is gone', async () => {
+  test.skip(!want('7'));
+  const [a] = await pair();
+  await a.addInitScript(CAMERA_TRACKER);
+  // Before the reload nothing can be sent, so what was recorded until then is only in this browser.
+  const block = (r: import('@playwright/test').Route) => r.fulfill({ status: 503, contentType: 'application/json', body: '{}' });
+  await a.route(/\/functions\/v1\/call-recording/, block);
+  await cameraOn(a);
+  await startRecording(a, false);
+  const recId = (await recordings()).at(-1)!.id;
+  await sleep(25_000);
+  const before = (await devices(recId)).filter((d) => d.user_id === A.user.id).map((d) => d.device_id);
+  expect(before).toHaveLength(1);
+
+  const signs: Array<{ at: number; body: string }> = [];
+  a.on('request', (r) => { if (/functions\/v1\/call-recording/.test(r.url()) && r.method() === 'POST') signs.push({ at: Date.now(), body: r.postData() ?? '' }); });
+  a.on('dialog', (d) => void d.accept().catch(() => undefined)); // the browser's own leave warning
+  await a.unroute(/\/functions\/v1\/call-recording/);
+  const reloadedAt = Date.now();
+  await a.reload();
+  // "At once": the stored pieces go before this person is back in the call.
+  await expect.poll(() => signs.filter((s) => s.body.includes('sign-upload')).length, { timeout: 45_000 }).toBeGreaterThan(0);
+  note('7.firstStoredPieceAskedMsAfterReload', signs.find((s) => s.body.includes('sign-upload'))!.at - reloadedAt);
+  await a.getByTestId('chat-call-control').click();
+  const notice = a.getByTestId('record-join-notice');
+  await expect(notice).toBeVisible({ timeout: 30_000 });
+  await notice.getByTestId('record-join-join').click();
+  await expect(screen(a)).toHaveAttribute('data-mode', 'group', { timeout: 45_000 });
+  await expect(pill(a)).toBeVisible({ timeout: 20_000 });
+  const spansOfA = async () => {
+    const { data, error } = await supabaseAdmin.from('call_recording_spans').select('span, track, device_id').eq('recording_id', recId).eq('device_id', before[0]!).eq('track', 'audio');
+    if (error) throw new Error(error.message);
+    return (data ?? []).map((x) => x.span as number).sort((x, y) => x - y);
+  };
+  await expect.poll(spansOfA, { timeout: 40_000, message: 'a second stretch on the same device' }).toEqual([0, 1]);
+  const after = (await devices(recId)).filter((d) => d.user_id === A.user.id).map((d) => d.device_id);
+  note('7.deviceKept', { before, after, spans: await spansOfA() });
+  expect(after, 'the same one device, so the same tile').toEqual(before);
+
+  // Camera and microphone on, then both off for 20 s, then on again.
+  await cameraOn(a);
+  await sleep(12_000);
+  expect(await liveCameras(a), 'the tracker sees the camera in use').toBeGreaterThan(0);
+  await a.getByTestId('chat-call-mute').click();
+  await a.getByTestId('chat-call-camera').click();
+  await expect(a.getByTestId('chat-call-camera')).toHaveAttribute('aria-label', /turn camera on/i, { timeout: 15_000 });
+  await expect.poll(() => liveCameras(a), { timeout: 5_000, message: 'nothing holds the camera' }).toBe(0);
+  await sleep(20_000);
+  await a.getByTestId('chat-call-mute').click();
+  await cameraOn(a);
+  await sleep(12_000);
+  await stopRecording(a);
+  await leaveCall(a);
+  await expect.poll(async () => { await tick(); return (await devices(recId)).every((d) => d.finished_at !== null); }, { timeout: 5 * 60_000, intervals: [10_000] }).toBe(true);
+  let rec = (await recordings()).find((r) => r.id === recId)!;
+  for (let i = 0; i < 45 && rec.combine_state !== 'done' && rec.combine_state !== 'failed'; i++) {
+    await tick();
+    await sleep(15_000);
+    rec = (await recordings()).find((r) => r.id === recId)!;
+  }
+  expect(rec.combine_state).toBe('done');
+
+  // A's own video while both were off: silence, and a still picture (the name card, Solution 4; the fake camera never
+  // stands still, so a camera still recorded there would fail this).
+  const sa = await signIn(A);
+  const sign = (index: number) => sa.client.functions.invoke('call-recording', { body: { mode: 'sign-download', recording_id: recId, index } });
+  const urls: string[] = [];
+  for (const index of (rec.outputs ?? []).keys()) {
+    const { data, error } = await sign(index);
+    expect(error, `sign-download ${index}`).toBeNull();
+    urls.push((data as { url: string }).url);
+  }
+  const mine = urls.find((u) => decodeURIComponent(u).includes(`track-${A.user.id}-`));
+  expect(mine, "A's own video").toBeTruthy();
+  const file = `${OUT}/7-track-a.mp4`;
+  writeFileSync(file, Buffer.from(await (await fetch(mine!)).arrayBuffer()));
+  const silence = stretches(file, ['-vn', '-af', 'silencedetect=noise=-50dB:d=15'], 'silence');
+  const still = stretches(file, ['-an', '-vf', 'freezedetect=n=-50dB:d=15'], 'freeze');
+  note('7.offStretches', { silence, still });
+  const overlap = silence.some(([s1, e1]) => still.some(([s2, e2]) => Math.min(e1, e2) - Math.max(s1, s2) >= 15));
+  expect(overlap, 'silence and a still picture at the same time for at least 15 s').toBe(true);
+
+  // Expiry. Only this recording's own date is moved: a tick "as of" 91 days later would expire every recording on TEST.
+  const { data: row } = await supabaseAdmin.from('call_recordings').select('stopped_at, expires_at').eq('id', recId).single();
+  expect(Date.parse(row!.expires_at) - Date.parse(row!.stopped_at), 'kept for 90 days').toBe(90 * 24 * 3600_000);
+  await a.goto(`/chats/c/${conv}`);
+  await expect(await newestDownloads(a)).toBeVisible();
+  const offered = await a.getByTestId('call-recording-download').count();
+  const { error: moved } = await supabaseAdmin.from('call_recordings').update({ expires_at: new Date(Date.now() - 60_000).toISOString() }).eq('id', recId);
+  expect(moved).toBeNull();
+  await expect.poll(async () => {
+    await tick();
+    const { data } = await supabaseAdmin.from('call_recordings').select('purged_at').eq('id', recId).maybeSingle();
+    return data?.purged_at ?? null;
+  }, { timeout: 2 * 60_000, intervals: [5_000] }).not.toBeNull();
+  const statuses = await Promise.all(urls.map(async (u) => (await fetch(u, { headers: { Range: 'bytes=0-10' } })).status));
+  expect((await sign(0)).error, 'no new download is signed').not.toBeNull();
+  await a.reload();
+  await expect(a.getByTestId('chat-call-control')).toBeVisible({ timeout: 30_000 });
+  await expect(a.getByTestId('call-recording-download')).toHaveCount(offered - 1, { timeout: 30_000 });
+  note('7.expired', { oldLinks: statuses, offeredBefore: offered, offeredAfter: offered - 1 });
+  expect(statuses.every((x) => x === 404), 'the files are gone from the bucket').toBe(true);
+  await shot(a, '7-after-expiry');
+  await closeAll();
+});
+
+test('8. uploads go on during and after the call in a window that is really hidden', async ({ baseURL }) => {
+  test.skip(!want('8'));
+  const { key, value } = await sessionFor(A);
+  const chrome = await CdpBrowser.launch(chromium.executablePath());
+  try {
+    const a = await chrome.openWindow(`${baseURL}/chats/c/${conv}`, { [key]: value });
+    const mode = (m: string) => `document.querySelector('[data-testid="call-screen"]')?.getAttribute('data-mode') === '${m}'`;
+    await a.click('chat-call-control', 60_000);
+    await a.until('A in the call', mode('group'), 45_000);
+    await a.click('chat-call-camera');
+    const b = await openAs(B, `/chats/c/${conv}`);
+    await joinCall(b);
+    await expect(b.getByTestId('call-people')).toContainText('2', { timeout: 30_000 });
+    await startRecording(b, false);
+    const recId = (await recordings()).at(-1)!.id;
+    await expect.poll(async () => (await devices(recId)).some((d) => d.user_id === A.user.id), { timeout: 20_000 }).toBe(true);
+    await a.minimise();
+    const hiddenAt = Date.now();
+    const sent = (from: number) => a.requests.filter((r) => r.method === 'PUT' && r.at > from).length;
+    await sleep(45_000);
+    expect(await a.visibility()).toBe('hidden');
+    const inCall = sent(hiddenAt);
+    await stopRecording(b);
+    const leftAt = Date.now();
+    await a.click('chat-call-leave');
+    await expect.poll(async () => (await devices(recId)).find((d) => d.user_id === A.user.id)?.reported_at ?? null, { timeout: 5 * 60_000, intervals: [3_000] }).not.toBeNull();
+    expect(await a.visibility(), 'never shown again').toBe('hidden');
+    note('8.hiddenUploads', { inCall, afterCall: sent(leftAt), reportedAfterMs: Date.now() - leftAt });
+    expect(inCall, 'pieces sent while hidden, in the call').toBeGreaterThan(0);
+    expect(sent(leftAt), 'pieces sent while hidden, after the call').toBeGreaterThan(0);
+  } finally {
+    await chrome.close();
+  }
   await closeAll();
 });

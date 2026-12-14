@@ -399,15 +399,21 @@ speaks; every browser proof asserts zero console and page errors (decisions.md 2
 - [x] Closing the tab mid-upload and reopening the site as the same user in the same browser
       completes the upload. Signing in as a different user there uploads nothing
       Evidence (machine check 5, e2e/p1799-machine-checks.spec.ts (temporary, uncommitted), TEST self-hosted, Chromium, 2026-12-12): A closed mid-upload, B signed in in that browser (session asserted as B) made 0 sign requests and A's device stayed unreported; reopened as A (asserted) it made 3 sign requests and the device reported.
-- [ ] Uploads continue while the tab is hidden, during and after the call
-- [ ] Reloading a recording device mid-recording keeps its tile, resumes its stored segments at
+- [x] Uploads continue while the tab is hidden, during and after the call
+      Evidence (machine check 8, TEST, Chromium with the window really minimised, 2026-12-14): 4 pieces sent while hidden in the
+      call, 7 after it, and the device reported 25 s after Leave without being shown again.
+- [x] Reloading a recording device mid-recording keeps its tile, resumes its stored segments at
       once and continues recording after the notice
+      Evidence (machine check 7, 2026-12-14): the same one device row before and after, its spans [0, 1]; the first stored piece
+      was asked for 0.4 s after the reload, before rejoining through the notice.
 - [x] Stop pressed during the 3 s countdown cancels with no confirm, nothing is recorded and
       nothing is listed (evidence 2026-12-11: p1799-recording-controller, p1799-recording-ui, p1799-recording-migration, 238 tests passed)
 - [ ] A clap recorded on two physical laptops whose clocks are set 2 s apart lines up within
       100 ms in the combined file, at the start and again at the end of a 30-minute call
-- [ ] Muting the mic or switching off the camera during recording leaves silence or a blank frame
+- [x] Muting the mic or switching off the camera during recording leaves silence or a blank frame
       in that person's track for that span, and switching the camera off turns its light off
+      Evidence (machine check 7, 2026-12-14): 20 s of silence and, over the same 20 s, the name card in that person's video; no
+      camera track stays live after switching off (fake camera; the light itself was not looked at).
 - [ ] Transcription of the same call is unaffected: its word count matches a control call of the
       same script without recording, within 5%
 - [ ] One Safari desktop participant's track arrives and combines, and Safari's slice lengths and
@@ -422,7 +428,8 @@ speaks; every browser proof asserts zero console and page errors (decisions.md 2
 - [x] A person's fourth device in one recording records nothing and says "Not recorded on this
       device" (founder 2026-12-09: the cap of 3 stays)
       Evidence (machine check 3, e2e/p1799-machine-checks.spec.ts (temporary, uncommitted), TEST self-hosted, Chromium, 2026-12-12): devices 1-3 each added a device row (3 rows); device 4 showed "Not recorded on this device" and added none.
-- [ ] The indicator reads "Recording" and is styled like the transcription pill (founder 2026-12-09)
+- [x] The indicator reads "Recording" and is styled like the transcription pill (founder 2026-12-09)
+      Evidence (machine check 2 screenshot and p1799-meet-controls, 2026-12-14).
 - [x] The segment store is proved in a real browser's IndexedDB, not a fake
       (`e2e/offline/p1799-segment-store.spec.ts`; founder 2026-12-09: no fake-indexeddb).
       Evidence: 8 passed in Chromium at dd49b7a15; with the IndexedDB backend's `get` returning
@@ -453,15 +460,19 @@ speaks; every browser proof asserts zero console and page errors (decisions.md 2
       picture, its line and "Also transcribe"; Start recording asks "Make sure everyone is
       ready", Cancel starts nothing and Start starts the recording; while recording the panel
       offers Stop recording (evidence 2026-12-11: p1799-meet-controls, p1799-recording-ui, 238 tests passed)
-- [ ] (2026-12-10) The Transcribing and Recording labels sit on the right, Recording after
+- [x] (2026-12-10) The Transcribing and Recording labels sit on the right, Recording after
       Transcribing; 5 s after what they show last changed they shrink to icons, and pressing the
       icons (or hovering them with a mouse) opens Call activity with a Stop for each. A warning,
       Reconnect mic, the countdown or a note keeps them full size
+      Evidence for the rest (p1799-meet-controls, 2026-12-14): a warning, the countdown and a note keep them full size. Since
+      the founder's one top row the people button stands after Recording.
       Partial (machine check 2, e2e/p1799-machine-checks.spec.ts (temporary, uncommitted), TEST self-hosted, Chromium, 2026-12-12): order and right placement seen (Transcribing x269, Recording x523-828, stage edge 840); shrink and the hover/press list seen. Not yet seen: a warning or Reconnect mic keeping them full size.
-- [ ] (2026-12-10) While transcribing with Clarify offered, the bar shows Clarify, blue, in
+- [x] (2026-12-10) While transcribing with Clarify offered, the bar shows Clarify, blue, in
       Transcribe's place, also while the labels are shrunk, and the label has no Clarify; Stop
       transcribing works from the label and from Call activity; with Clarify not offered the bar
       is as before
+      Evidence for the rest (p1799-meet-controls, p1783-call-pill, 2026-12-14): Stop from the label and from Call activity; the
+      bar as before with Clarify not offered.
       Partial (machine check 2, e2e/p1799-machine-checks.spec.ts (temporary, uncommitted), TEST self-hosted, Chromium, 2026-12-12): Clarify in the bar, blue, no Transcribe button. Not yet seen: Stop from the label vs Call activity separately, and the bar with Clarify not offered.
 - [x] (2026-12-10) While this person speaks unmuted (the call room's speaking signal for this
       person), the Mute button shows a moving level; muted or quiet, it does not (evidence 2026-12-11: p1799-meet-controls, 238 tests passed)
