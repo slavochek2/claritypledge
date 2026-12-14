@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: story
 rank: 414
 workstream: growth
@@ -106,13 +106,13 @@ No early warning or allowance notice states a number of minutes or messages: the
 
 ## Acceptance Criteria
 
-- [ ] At 80% of transcription or Mirror use a person sees one warning, can dismiss it ("Not now" on Free, "OK" on Premium and in the Android app), and does not see it again that month after a reload.
-- [ ] Below 80%, at 100%, or with limits switched off there is no early warning.
-- [ ] Hitting a limit on Free shows today's message and "Upgrade to Premium".
-- [ ] A Premium member never sees "Upgrade to Premium", at the warning or at the limit.
-- [ ] A guest stopped by the host's used-up allowance is told it is the host's, with no upgrade.
-- [ ] In the Android app none of these notices mentions upgrading or Premium.
-- [ ] The host's call notice reads clearly at 320, 375 and 1280 px: each countdown in a bold line of its own, "90 minutes" unbroken, one button.
+- [x] At 80% of transcription or Mirror use a person sees one warning, can dismiss it ("Not now" on Free, "OK" on Premium and in the Android app), and does not see it again that month after a reload. Evidence: p1845-plan-usage-warning.spec.ts (Free and Premium, reload); p1845 unit tests (Android app, both allowances).
+- [x] Below 80%, at 100%, or with limits switched off there is no early warning. Evidence: p1845 unit tests: 79, 80, 99, 100 and 120 of 100, and limits off.
+- [x] Hitting a limit on Free shows today's message and "Upgrade to Premium". Evidence: p1845-plan-usage-warning.spec.ts for Mirror; p1845 unit test for transcription.
+- [x] A Premium member never sees "Upgrade to Premium", at the warning or at the limit. Evidence: p1845-plan-usage-warning.spec.ts and unit tests for both allowances, warning and limit.
+- [x] A guest stopped by the host's used-up allowance is told it is the host's, with no upgrade. Evidence: p1822-call-prompts.spec.ts shows it over a real call (signal raised by the test, not by a real refusal); unit tests for Free and Premium guests.
+- [x] In the Android app none of these notices mentions upgrading or Premium. Evidence: p1840-store-app-no-upgrade and p1845 unit tests; not run in the Android app itself.
+- [x] The host's call notice reads clearly at 320, 375 and 1280 px: each countdown in a bold line of its own, "90 minutes" unbroken, one button. Evidence: screenshots of a real three-person call at 320, 375 and 1280 px. Not checked on a real phone: needs a signed-in call there.
 
 ## Related
 
