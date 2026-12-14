@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 524
+**Next ID:** 527
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -5939,17 +5939,6 @@ P1837 shipped with placeholder copy, marked FOUNDER DECISION in src/app/pages/ch
 
 ---
 
-## Run the approved package and tool updates once no other session is building
-
-**ID:** INBOX-520
-**Date:** 2026-12-12
-**Status:** proposed
-**due:** week
-
-Approved 2026-12-12, deferred because all worktrees share one node_modules. Batch 1: npm audit fix (no --force) and npm update within ranges, then type check, tests, build, browser check of sign-in and main flows, then /finish. Batch 2: brew upgrade gh ffmpeg yt-dlp rclone auto-editor tmux, and update the Codex and Gemini CLIs (record current versions first).
-Excluded: major upgrades, restic, libpq, llama.cpp. Supabase CLI is brew-pinned at 2.117.0; 3.x needs its own spec (db push defaults to local, affecting scripts/migrate.sh; deploy and secrets need --yes; config.toml [inbucket] becomes [local_smtp]). Drop when both batches are done.
-
----
 
 ## Fix classify-dirty-files.sh dropping git-quoted filenames
 
@@ -5981,5 +5970,38 @@ Done 2026-12-14: both old Premium payment links are off, the exempt list is set 
 **due:** week
 
 Read in Play Console 2026-12-14: internal testing only, nothing submitted, 10 of 12 setup tasks done. Order: (1) fix P1840, (2) the phone checks in INBOX-513, (3) the founder fills in app category and contact details and the store listing, (4) create the production release and send it for review, (5) after Google approves and the app is public, turn on the Google Play button of the app page (P1761). Done when the review request is sent; results arrive by mail to ops@ and in Play Console.
+
+---
+
+## Update the packages held back on 2026-12-14
+
+**ID:** INBOX-524
+**Date:** 2026-12-14
+**Status:** proposed
+**due:** month
+
+The 2026-12-14 package update (fd5b4d95a) left these at old versions. Supabase client 2.120 fails 18 tests (p1386, p1542, p1562): find out whether that is the app or the test mocks. React 19.3 plus Radix UI updates fail 9 more (p1508 snapshots, p1517, p1711 outside click). jsdom 27.4 with its cssstyle fails p1705. eslint-plugin-react-refresh 0.4.26 adds lint warnings. npm audit still shows 18, mostly needing major upgrades. Update one group at a time in a worktree with its own npm ci. Drop when all four groups are updated or deliberately kept.
+
+---
+
+## Spec the Supabase CLI 3 upgrade and unpin it
+
+**ID:** INBOX-525
+**Date:** 2026-12-14
+**Status:** proposed
+**due:** month
+
+The CLI is brew-pinned at 2.117.0. Per the v3 release notes, db push targets the local database unless given --remote (scripts/migrate.sh passes no target), functions deploy and secrets set need --yes when unattended, and config.toml [inbucket] must become [local_smtp]. Fix scripts and config first, then upgrade and prove a migration lands on TEST. Drop if the CLI is replaced.
+
+---
+
+## Seven browser tests fail on main: sign-up after a letter, landing page, nav label
+
+**ID:** INBOX-526
+**Date:** 2026-12-14
+**Status:** proposed
+**due:** week
+
+Found 2026-12-14, identical before and after the package update. p684-signup-flow UAT-8, 9, 13+15 and 14 wait for a "Rate this story" dialog that never shows; landing-no-horizontal-scroll P987 and the unsent-message test; live-page-auth-gate P66 nav label. Check the sign-up four first: decide whether the flow broke or the tests are out of date. Drop when each is fixed or removed with a reason.
 
 ---

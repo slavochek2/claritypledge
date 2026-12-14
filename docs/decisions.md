@@ -6,6 +6,16 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-14 [process]: Package updates are tried in a worktree with its own install, and failures are compared with the old packages
+
+**Context:** All worktrees share main's `node_modules`, so an update tried there reaches every running session. An all-at-once in-range update failed 28 tests that passed on the old packages, although the build was green.
+**Decision:** Try an update in a worktree that has its own `npm ci`. Roll suspects back one at a time, hold what breaks, and run each failing test on the old packages before blaming the update. Only a passing lockfile goes to main, followed by one `npm ci` while no session is building or testing. Landed in fd5b4d95a: `npm audit` 48 to 18.
+**Alternatives rejected:** Updating in the shared install (breaks other sessions). Dropping the whole update because some packages fail (leaves known vulnerabilities open).
+**Consequences:** React, Radix UI, the Supabase client, jsdom and eslint-plugin-react-refresh stay at old versions (INBOX-524). The Supabase CLI stays pinned until its version 3 changes have a spec (INBOX-525). Falsifier: a regression on main traced to this lockfile.
+**References:** INBOX-520 (closed), INBOX-524, INBOX-525, INBOX-526
+
+---
+
 ## 2026-12-14 [process]: A live payment path is checked with a one-use 100% off code, not a real purchase (P1822)
 
 **Context:** P1822's launch list asked the founder to buy Premium, then refund it. The founder declined to pay for their own product. Test mode cannot show whether the live keys, webhook secret and price ids are right.
