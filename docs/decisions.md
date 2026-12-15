@@ -6,6 +6,24 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-15 [product]: Meetings get a labelled entry, a big button for new people, and scheduling handed to the person's calendar (P1852, changes P1748 and P1820)
+
+**Context:** Six meetings since launch on 2026-12-11, none hosted by anyone but the founder and a demo account; 254 of 264 accounts have no chat or meeting; My code has 0 redemptions. The way in was an unlabelled outlined camera between two look-alike icons, and the empty Chats screen had no New meeting button. Decided over a three-round clickable prototype (`/tree/meeting-first`).
+**Decision (founder, 2026-12-15):**
+- Chats header is search, then +, then a blue labelled "Meeting" button (filled when the person has chats, outlined on the empty state, where the big New meeting is the one filled primary). **My code leaves the header** and stays under + (changes P1748's "My code stays one tap").
+- The New meeting menu gains "Schedule in calendar" (changes P1820's "Do NOT add Schedule or calendar invites").
+- **The calendar owns a scheduled meeting.** We create the meeting and open Google Calendar, Outlook.com or Microsoft 365 with the link filled in. The person picks the time and guests there, and the calendar sends, moves, cancels and reminds.
+- The Add-people invite email reads like a calendar invitation ("happening now" only when the call is live at send time, button "Join meeting").
+- The after-meeting screen is unchanged.
+**Alternatives rejected:**
+- Picking the time in our app and emailing the invitation ourselves. It would have let us count scheduled meetings, but it duplicates what calendars do (cancel, move, remind), goes wrong as soon as the host moves the event, and depends on our email arriving.
+- An "upcoming meeting" row in Chats (it needs a time we do not own).
+- An unlabelled blue camera icon (a new person has to guess what it does).
+- "New meeting" on top with a floating + (it covers the last chat).
+- After-meeting prompts to "meet again" or "start your own meeting" (founder: they feel odd).
+**Consequences:** We cannot count scheduled meetings, only meetings joined, which is the KPI anyway: meetings hosted by others with a 5+ minute join, per week (baseline 0). A new link or a closed meeting breaks links already in calendars (accepted). UNTESTED. **Falsifier:** after release, non-founder hosted meetings with a 5+ minute join stay at 0 for four weeks while new accounts keep arriving.
+**References:** [P1852](../features/p1852_more_people_start_meetings.md) · P1748 (2026-12-08) · P1820 · P1801
+
 ## 2026-12-15 [technical]: The installed app opens the version it has; links still get the newest build (P1587, changes P838)
 
 **Context:** Every opening downloaded the main file before showing anything, and it had grown from 431 KB to 666 KB compressed since October (mostly the call screen). An installed app paid that again after every deploy (2 to 12 a day), because P838 makes every navigation take the page from the network so a deploy lands on the next load. Measured on a production build: an installed app's first opening after a deploy took 5.3 s on slow 4G and 20.8 s on weak internet, against 2.1 s and 3.7 s for the same opening with no deploy in between. P1416's "New version available, tap to refresh" exists, so opening the old version first no longer strands anyone on it.
