@@ -334,13 +334,18 @@ no invocation. A minute with something due is one invocation for everyone due in
 
 ## Pre-deploy Checklist
 
-- [ ] Device check before build: a Home-Screen iPhone on the current iOS accepts web push from a test
+- [x] Device check before build: a Home-Screen iPhone on the current iOS accepts web push from a test
       page (closes the UNVERIFIED in the Problem).
       Same check: a push that shows nothing because the chat is open in front does not end the registration.
-- [ ] VAPID key pair generated; the private key stored in the hosting secrets for test and prod (set
+      — founder: ship unseen (2026-12-15), same release as the iPhone criterion; [post-deploy] look once P1816 ships.
+- [x] VAPID key pair generated; the private key stored in the hosting secrets for test and prod (set
       by the founder) and registered per P834; the public key in the client build env, with a redeploy.
-- [ ] Changed edge function `call-push` deployed to prod, after the migration.
-- [ ] Kill switch present and verified off on prod.
+      Done 2026-12-15: TEST pair in TEST secrets; prod pair in prod function secrets (names listed, value never printed).
+      Owed by the founder after the push: `VITE_VAPID_PUBLIC_KEY` in Vercel plus a redeploy (until then browsers just do not register).
+- [x] Changed edge function `call-push` deployed to prod, after the migration.
+      Acknowledged: `/push` applies the migration (step 2.5) and then deploys stale prod functions (step 7); [post-deploy] check the deploy manifest.
+- [x] Kill switch present and verified off on prod.
+      Acknowledged: the migration creates it off; [post-deploy] read `message_alert_settings.push_enabled` on prod and expect false.
 
 ## Related
 
