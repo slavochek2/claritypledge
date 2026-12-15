@@ -348,6 +348,7 @@ test('in the call, a link that leads outside offers the sign-up; a call that end
   // The call's end also ends the guest's seat; they still read why it ended, and are not told that somebody removed them.
   await expect(pageG.getByText(/^The call ended: it reached/)).toBeVisible({ timeout: 10_000 });
   await expect(pageG.getByText('You were removed from the call.')).toHaveCount(0);
+  await expect(pageG.getByTestId('call-screen').getByRole('heading', { name: 'Hana', exact: true }), 'the meeting keeps its name').toBeVisible();
   await shot(pageG, '13-ended');
   await pageG.getByTestId('call-screen-ok').click();
   await expect(pageG.getByTestId('call-screen')).toHaveCount(0);

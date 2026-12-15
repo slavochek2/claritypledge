@@ -11,6 +11,7 @@ import { useOfflineStripShown } from '@/app/contexts/offline-status-context';
 import { claimRoomBar } from '@/app/components/session/room-bar-owner';
 import { LiveSessionAnnouncer } from '@/app/components/session/LiveSessionText';
 import { ChatContext } from '@/app/pages/chat/chat-state';
+import { useKeptChat } from './use-kept-chat';
 import { chatPath } from '@/app/pages/chat/chat-view-model';
 import { useRecordingOff } from '@/app/pages/chat/use-chat-home';
 import { DESKTOP_QUERY, useMediaQuery } from '@/app/hooks/use-media-query';
@@ -372,7 +373,8 @@ export function CallScreen() {
   const chat = useContext(ChatContext);
   useMinimiseOnNavigation(ctx);
   const now = useNow(Boolean(ctx?.screenOpen));
-  const model = ctx && chat ? screenModel(ctx, chat.chats, now) : null;
+  const chats = useKeptChat(ctx, chat?.chats);
+  const model = ctx && chat ? screenModel(ctx, chats, now) : null;
   const open = Boolean(ctx?.screenOpen && model);
   useWakeLock(open && (model?.mode === 'ringing' || model?.mode === 'connecting' || model?.mode === 'direct' || model?.mode === 'group'));
   const recordingOff = useRecordingOff(open);
