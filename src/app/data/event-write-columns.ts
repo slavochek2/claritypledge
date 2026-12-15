@@ -7,7 +7,6 @@ import type { UpdateEventInput } from './events-service.interface';
 
 function addHikeColumns(out: Record<string, unknown>, data: UpdateEventInput): void {
   if (data.hikeRegistration !== undefined) out.hike_registration = data.hikeRegistration; // P1675 R18
-  if (data.ridesInChat !== undefined) out.rides_in_chat = data.ridesInChat; // P1811
 }
 
 export function eventUpdateColumns(data: UpdateEventInput): Record<string, unknown> {

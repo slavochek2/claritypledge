@@ -1,6 +1,6 @@
 /**
  * @file use-still-here.ts
- * @description P1811: for a tap that opens the hike chat only after a network call. `mark()` remembers where the tap started;
+ * @description P1811: for a tap that opens the event chat only after a network call. `mark()` remembers where the tap started;
  * the returned check is true only while the person is still on that page, so a slow answer never pulls them back from another.
  */
 import { useEffect, useRef } from 'react';

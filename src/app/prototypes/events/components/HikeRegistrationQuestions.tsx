@@ -77,10 +77,7 @@ export function hikeMissingKeys(
 
 export function HikeRegistrationQuestions({
   open, datetime, minutes, busy, onCancel, onSubmit, signedIn = true, initial = null, nowOnly = false, asks = DEFAULT_HIKE_ASKS,
-  ridesInChat = false,
 }: {
-  /** P1811: this hike arranges rides in its own chat, so the ride lines point there, not to WhatsApp. */
-  ridesInChat?: boolean;
   /** UAT round 1 R6: which optional questions this event asks (both by default). */
   asks?: HikeAsks;
   open: boolean;
@@ -208,7 +205,7 @@ export function HikeRegistrationQuestions({
                 <ChoiceRow key={o.value} name={`${id}-t`} checked={transport === o.value} label={o.label} onSelect={() => chooseTransport(o.value)} testId={`hike-transport-${o.value}`} errorId={rowError('transport')} />
               ))}
               {transport === 'need_ride' && (
-                <p className="text-sm text-muted-foreground" data-testid="hike-ride-line">{ridesInChat ? copy.HIKE_CHAT_NEED_RIDE_LINE : copy.HIKE_NEED_RIDE_LINE}</p>
+                <p className="text-sm text-muted-foreground" data-testid="hike-ride-line">{copy.HIKE_CHAT_NEED_RIDE_LINE}</p>
               )}
               {errorLine('transport', copy.HIKE_MISSING.transport)}
             </div>
@@ -225,7 +222,7 @@ export function HikeRegistrationQuestions({
               />
               {errorLine('seats', copy.HIKE_MISSING.seats)}
               {seats !== null && seats >= 1 && (
-                <p className="mt-2 text-sm text-muted-foreground" data-testid="hike-whatsapp-line">{ridesInChat ? copy.HIKE_CHAT_FREE_SEATS_LINE : copy.HIKE_WHATSAPP_FREE_SEATS_LINE}</p>
+                <p className="mt-2 text-sm text-muted-foreground" data-testid="hike-whatsapp-line">{copy.HIKE_CHAT_FREE_SEATS_LINE}</p>
               )}
             </div>
           )}
@@ -254,7 +251,7 @@ export function HikeRegistrationQuestions({
               {help && ROLE_TEXT[help] && (
                 <div className="space-y-2 text-sm text-muted-foreground" data-testid="hike-role-instructions">
                   <p className="font-medium text-foreground" data-testid="hike-role-heading">{copy.hikeRoleHeading(ROLE_LABEL[help] ?? '')}</p>
-                  {(ridesInChat && help === 'transport_lead' ? [copy.HIKE_CHAT_ROLE_TRANSPORT_LEAD] : ROLE_TEXT[help])?.map(line => <p key={line}>{line}</p>)}
+                  {(help === 'transport_lead' ? [copy.HIKE_CHAT_ROLE_TRANSPORT_LEAD] : ROLE_TEXT[help])?.map(line => <p key={line}>{line}</p>)}
                 </div>
               )}
               </div>

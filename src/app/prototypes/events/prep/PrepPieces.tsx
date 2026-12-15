@@ -27,8 +27,9 @@ import { useMyRegistrationArrival } from '../use-my-arrival';
 import { recipeForEvent } from '../series-recipes';
 import type { Progress } from './prep-plan';
 import { isHikeLayout, parseHikeDetails } from '../hike/hike-utils';
-import { ridesInChat } from '../rides/ride-offer';
+import { EVENT_CHAT_LABEL, RIDES_NEWS_LINE, ridesOn } from '../rides/ride-offer';
 import { RidesGroupLine } from '../rides/RidesGroupLine';
+import { useOpenEventChat } from '../rides/use-open-event-chat';
 import { readEventChatOpenedHint, useGroupChatOpened, type GroupChatSurface } from '../use-group-chat-opened';
 
 export const eventPageUrl = (slug: string) => `${window.location.origin}/events/${slug}`;
@@ -100,7 +101,7 @@ export function GroupChatButton({ url }: { url: string }) {
 }
 
 /** The group chat's brand glyph, WhatsApp's own green (the one recognisable mark, never a filled button). */
-function ChatGlyph({ url }: { url: string }) {
+export function ChatGlyph({ url }: { url: string }) {
   const { provider } = classifyGroupChat(url);
   const glyph = provider === 'whatsapp' ? WHATSAPP_GLYPH : provider === 'telegram' ? TELEGRAM_GLYPH : null;
   return glyph ? (
@@ -223,7 +224,9 @@ function prepCalendarEvent(event: EventWithHost, atDoors: boolean) {
   };
 }
 
-export function RegisteredBlock({ event, groupChatUrl, viewerId, viewerPending = false, surface = 'registration_thankyou' }: {
+export function RegisteredBlock({ event, groupChatUrl, viewerId, viewerPending = false, surface = 'registration_thankyou', children }: {
+  /** P1811 (founder, option A): the ride card, right under the success and before the links. */
+  children?: React.ReactNode;
   event: EventWithHost;
   groupChatUrl: string | null;
   viewerId: string | null;
@@ -279,12 +282,14 @@ export function RegisteredBlock({ event, groupChatUrl, viewerId, viewerPending =
           {hikeArrivalCardLine(event)}
         </p>
       )}
+      {children}
       <RegisteredLinks
         calendar={beforeStart && !(arrival === undefined && recipeForEvent(event).registration === 'hike') ? calendarEvent : null}
         chat={chat ? { url: groupChatUrl, onOpen: () => markOpened(surface) } : null}
         keepChatPlace={keepChatPlace}
         share={beforeStart}
-        ridesEventId={ridesInChat(event) ? event.id : null}
+        ridesEventId={ridesOn(event) ? event.id : null}
+        eventId={event.id}
         chatOpened={opened === true}
         shareOpen={shareOpen}
         onShare={() => void share()}
@@ -299,7 +304,9 @@ export function RegisteredBlock({ event, groupChatUrl, viewerId, viewerPending =
  * chat's caption under it. The chat's place is decided once by the caller (round 10b): kept, it stays (unseen while not
  * shown), so nothing moves; not kept (opened before), it never shows. Calendar and Share only before the start (null).
  */
-function RegisteredLinks({ calendar, chat, keepChatPlace, share, shareOpen, onShare, ridesEventId, chatOpened }: {
+function RegisteredLinks({ calendar, chat, keepChatPlace, share, shareOpen, onShare, ridesEventId, chatOpened, eventId }: {
+  /** P1811: every event has its own chat; its link sits beside Add to calendar. */
+  eventId: string;
   calendar: ComponentProps<typeof AddToCalendarMenu>['event'] | null;
   chat: { url: string; onOpen: () => void } | null;
   keepChatPlace: boolean;
@@ -313,7 +320,7 @@ function RegisteredLinks({ calendar, chat, keepChatPlace, share, shareOpen, onSh
   chatOpened: boolean;
 }) {
   const chatPlace = !!chat || keepChatPlace;
-  if (!calendar && !chatPlace && !share && !ridesEventId) return null;
+  const openEventChat = useOpenEventChat(eventId);
   // The dots only from 640px, where the row always fits on one line: on a phone a wrapped row would start a line with
   // a dot, so there the links are spaced instead (one line at 375px, two at 320px, none starting with a separator).
   const dot = (visible = true) => (
@@ -323,19 +330,16 @@ function RegisteredLinks({ calendar, chat, keepChatPlace, share, shareOpen, onSh
     <>
       <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 sm:gap-x-3" data-testid="registered-links">
         {calendar && <AddToCalendarMenu event={calendar} trigger="link" />}
-        {/* The dot before the chat follows the chat: invisible while its place is only held (Gemini review). */}
-        {calendar && chatPlace && dot(!!chat)}
-        {chat ? (
-          <GroupChatQuietLink url={chat.url} label={classifyGroupChat(chat.url).label.replace(/^Join /, '')} onOpen={chat.onOpen} testId="registered-chat" />
-        ) : keepChatPlace && (
-          // Codex review (P1595): the real link, invisible — its glyph, gap and weight hold the exact footprint, so the
-          // row never rewraps (and the button below never moves) when the link resolves.
-          <span className="invisible" aria-hidden="true" data-testid="registered-chat-pending">
-            <GroupChatQuietLink url="https://chat.whatsapp.com/" label="WhatsApp group" />
-          </span>
-        )}
-        {/* Visible only after something visible: with the calendar waiting and the chat place only held, no dot beside the gap. */}
-        {share && (calendar || chatPlace) && dot(!!calendar || !!chat)}
+        {calendar && dot()}
+        <button
+          type="button"
+          onClick={() => void openEventChat()}
+          className="inline-flex min-h-10 items-center whitespace-nowrap text-sm font-medium text-foreground underline underline-offset-4 hover:text-muted-foreground"
+          data-testid="registered-event-chat"
+        >
+          {EVENT_CHAT_LABEL}
+        </button>
+        {share && dot()}
         {share && (
           <button
             type="button"
@@ -347,8 +351,25 @@ function RegisteredLinks({ calendar, chat, keepChatPlace, share, shareOpen, onSh
             Share
           </button>
         )}
+        {/* P1811: the WhatsApp group comes last (it carries last-minute news); held, its place sits at the row's end. */}
+        {/* The dot before the chat follows the chat: invisible while its place is only held (Gemini review). */}
+        {chatPlace && dot(!!chat)}
+        {chat ? (
+          <GroupChatQuietLink url={chat.url} label={classifyGroupChat(chat.url).label.replace(/^Join /, '')} onOpen={chat.onOpen} testId="registered-chat" />
+        ) : keepChatPlace && (
+          // Codex review (P1595): the real link, invisible — its glyph, gap and weight hold the exact footprint, so the
+          // row never rewraps (and the button below never moves) when the link resolves.
+          <span className="invisible" aria-hidden="true" data-testid="registered-chat-pending">
+            <GroupChatQuietLink url="https://chat.whatsapp.com/" label="WhatsApp group" />
+          </span>
+        )}
       </div>
-      {ridesEventId ? <RidesGroupLine eventId={ridesEventId} withGroup={chatPlace && !chatOpened} className="-mt-2 [text-wrap:balance]" /> : chatPlace && (
+      {/* P1811: on a hike with rides the Event chat link above carries the rides, so the WhatsApp line keeps only its news. */}
+      {ridesEventId ? chatPlace && !chatOpened && (
+        <p className={cn('-mt-2 text-xs text-muted-foreground [text-wrap:balance]', !chat && 'invisible')} aria-hidden={!chat || undefined} data-testid="rides-news-line">
+          {RIDES_NEWS_LINE}
+        </p>
+      ) : chatPlace && (
         <p className={cn('-mt-2 text-xs text-muted-foreground [text-wrap:balance]', !chat && 'invisible')} aria-hidden={!chat || undefined} data-testid="group-chat-line">
           Last-minute changes, questions, lifts.
         </p>
@@ -421,7 +442,7 @@ export function EventBox({
         {!(arrival === undefined && recipeForEvent(event).registration === 'hike') && <AddToCalendarMenu event={calendarEvent} />}
         {groupChatUrl && <GroupChatButton url={groupChatUrl} />}
       </div>
-      {groupChatUrl && (ridesInChat(event) ? <RidesGroupLine eventId={event.id} withGroup /> : <GroupChatLine url={groupChatUrl} plain={plainChatLine} />)}
+      {groupChatUrl && (ridesOn(event) ? <RidesGroupLine eventId={event.id} withGroup /> : <GroupChatLine url={groupChatUrl} plain={plainChatLine} />)}
       {/* P1387 (founder, 2026-10-02): "Share" on the same line as the icons — on screens ≥640px. P1403:
           one shared row; below 640px the label takes its own line so all six buttons fit at 320px. */}
       <EventShareRow title={event.title} url={pageUrl} testId={`${testId}-share`} className="border-t border-border pt-3" />

@@ -62,10 +62,11 @@ export function PrepConfirm({ event, groupChatUrl }: { event: EventWithHost; gro
     return (
       <main className="mx-auto max-w-2xl px-4 pt-6 pb-20" data-testid="p1336-confirm">
         {/* Round 10b: the session's id, the one LearnInvitation and the chat-opened flags use (the profile can lag). */}
-        <RegisteredBlock event={event} groupChatUrl={groupChatUrl} viewerId={session?.user?.id ?? user?.id ?? null} viewerPending={viewerPending} />
+        <RegisteredBlock event={event} groupChatUrl={groupChatUrl} viewerId={session?.user?.id ?? user?.id ?? null} viewerPending={viewerPending}>
+          {/* P1811 (founder, option A): the ride card first, right under the success. */}
+          <RideOffer event={event} viewerId={session?.user?.id ?? user?.id ?? null} secondary className="mt-4 w-full max-w-sm text-left" />
+        </RegisteredBlock>
         <LearnInvitation event={event} className="mt-6" />
-        {/* P1811: under the invitation, so the page's one primary button never moves when the offer arrives. */}
-        <RideOffer event={event} viewerId={session?.user?.id ?? user?.id ?? null} secondary className="mx-auto mt-8 max-w-sm" />
       </main>
     );
   }

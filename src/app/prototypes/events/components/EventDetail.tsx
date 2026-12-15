@@ -5,7 +5,7 @@ import { MissingNoIndex } from '@/app/components/missing-no-index';
 import { FocusHeader } from '@/app/components/layout/focus-header';
 import { renderEventDescription } from '@/lib/markdown';
 import { shouldShowRsvpRepeat, type RsvpTrigger } from '../rsvp-repeat';
-import { shareOrCopy, profilePath } from '@/lib/utils';
+import { profilePath } from '@/lib/utils';
 import { toast } from 'sonner';
 import { takeHiddenRsvpRefusal } from '@/app/data/event-hidden-rsvp';
 import { isSessionMismatch } from '@/lib/session-guard';
@@ -21,20 +21,17 @@ import {
   Copy,
   Ear,
   RefreshCw,
-  Share2,
   UserMinus,
 } from 'lucide-react';
 import { EventLocationRow, eventLocationState, ONLINE_LINK_AFTER_REGISTER, ONLINE_LINK_AFTER_REGISTER_SHORT, postRsvpDestination } from './EventLocationRow';
 import { safeRedirectOrNull } from '@/auth/redirect-allowlist';
 import { MobileTooltip } from '@/app/components/shared/mobile-tooltip';
 import { EventPageGroupChat } from './EventPageGroupChat';
-import { ridesInChat } from '../rides/ride-offer';
 import { RideOffer } from '../rides/RideOffer';
 import { HiddenEventMark } from './HiddenEventMark';
 import { SEO } from '@/app/components/seo';
 import { OrgFooterNote } from './OrgFooterNote';
 import { ImageLightbox } from '@/app/components/shared/image-lightbox';
-import { ShareDialog } from '@/app/components/shared/ShareDialog';
 import { EventShareRow } from './EventShareRow';
 import { Button } from '@/components/ui/button';
 import { eventsService } from '@/app/data/events-service';
@@ -126,8 +123,6 @@ export function EventDetail() {
   const [event, setEvent] = useState<EventWithHost | null>(null);
   const [loading, setLoading] = useState(true);
   const [isRsvpd, setIsRsvpd] = useState(false);
-  const [copyState, setCopyState] = useState<'idle' | 'copied'>('idle');
-  const [shareOpen, setShareOpen] = useState(false);
   // P1194: fetched separately from the event — the service returns null for anyone
   // who is not the host or registered, so this state never holds a value we hide.
   const [groupChatUrl, setGroupChatUrl] = useState<string | null>(null);
@@ -736,34 +731,16 @@ export function EventDetail() {
     }
   };
 
-  // Founder 2026-10-04: desktop gets the share window (visible link + copy) instead of a silent
-  // copy; phones keep the native share sheet, which is already the best sharing surface there.
   const shareUrl = `${window.location.origin}/events/${event.slug}`;
-  const handleShare = async () => {
-    // Same rule as EventShareRow: the system share sheet only on a touch phone; desktop (Mac
-    // Chrome/Safari included) gets the window with the visible link and QR (founder 2026-10-01).
-    const touchShareSheet = typeof navigator !== 'undefined' && typeof navigator.share === 'function'
-      && !!window.matchMedia?.('(pointer: coarse)').matches;
-    if (!touchShareSheet) {
-      setShareOpen(true);
-      return;
-    }
-    const result = await shareOrCopy(event.title, shareUrl);
-    if (result === 'copied') {
-      setCopyState('copied');
-      setTimeout(() => setCopyState('idle'), 2000);
-    } else if (result === 'failed') {
-      toast.error('Could not copy link');
-    }
-    // 'shared' → native sheet handled it
-    // 'dismissed' → user cancelled, no-op
-  };
 
   // P1414: hasEnded, not isPast — once the night is over, "help pick the topic" is wrong.
   const voteShown = showsTopicVote(event, hasEnded);
 
   // P844: RSVP affordance hidden for host and cancelled events (sticky bar, mobile inline card, desktop card all gated)
   const rsvpAffordanceHidden = !!isHost || isCancelled || profilePending; // P1819: nothing until the profile says who this is
+
+  // P1811: a member (registered, or the host) gets the action block (calendar + Event chat) in place of the calendar button.
+  const isMember = isRsvpd || !!isHostOfEvent;
 
   // The notice shows once per viewport: in the card slot only (the sticky bar is not rendered for a removed viewer).
   const renderRsvpButton = (trigger: RsvpTrigger) => removalPending ? null : removed ? (
@@ -852,6 +829,7 @@ export function EventDetail() {
   };
 
   const { locationInfo, isOnlineEvent, locationGated } = eventLocationState(event, isRsvpd, !!isHost);
+  const memberCalendar = !hasEnded && !isCancelled && !locationGated && !calendarHeld ? calendarEventData : null;
 
   return (
     <div className="min-h-screen bg-background">
@@ -967,17 +945,8 @@ export function EventDetail() {
               {/* P1603: a hidden event's host is reminded on the page; crawlers are told not to index it. */}
               {event.isHidden && <SEO title={event.title} url={`/events/${event.slug}`} noIndex />}
               {isHost && event.isHidden && <HiddenEventMark className="mb-3" />}
-              {/* Title + Share */}
-              <div className="flex items-start justify-between gap-2 mb-4">
+              <div className="mb-4">
                 <h1 className="text-2xl md:text-3xl font-bold">{event.title}</h1>
-                <button
-                  onClick={handleShare}
-                  className="flex-shrink-0 flex items-center gap-1 text-muted-foreground hover:text-foreground transition-colors mt-1.5"
-                  aria-label="Share event"
-                >
-                  <Share2 className="w-4 h-4" />
-                  <span className="text-sm">{copyState === 'copied' ? 'Copied!' : 'Share'}</span>
-                </button>
               </div>
 
               {/* P1403 (founder 2026-10-04, AllTrails order): who organises it, then photos from
@@ -1116,7 +1085,7 @@ export function EventDetail() {
                   30-minute event kept offering it for 11.5h after it ended. This is the one
                   place the widened window bought nothing, so it does not get it. */}
               {/* R19: a hike's meeting-point people start 15 minutes early; no link with a guessed start while the answer is read. */}
-              {!hasEnded && !isCancelled && !locationGated && (calendarHeld ? null : (
+              {!isMember && !hasEnded && !isCancelled && !locationGated && (calendarHeld ? null : (
                 <div className="relative mb-6" ref={calendarMenuRef}>
                   <Button
                     variant="outline"
@@ -1232,7 +1201,7 @@ export function EventDetail() {
                   Cutting it off the moment a hike ends is the opposite of what the block
                   is for. Staying open longer is the feature here, not the leak. */}
               {!isPast && !isCancelled && (
-                <EventPageGroupChat event={event} groupChatUrl={groupChatUrl} viewerId={user?.id} member={isRsvpd || !!isHostOfEvent} hasEnded={hasEnded} />
+                <EventPageGroupChat event={event} groupChatUrl={groupChatUrl} viewerId={user?.id} member={isMember} calendar={memberCalendar} />
               )}
 
               {/* Description - Markdown rendered (safe renderer strips raw HTML; P1352 allows images only from our own storage) */}
@@ -1544,7 +1513,6 @@ export function EventDetail() {
           initial={registration.hikePrefill}
           nowOnly={registration.nowOnly}
           asks={hikeAsksOf(event)}
-          ridesInChat={ridesInChat(event)}
           onCancel={registration.cancel}
           onSubmit={registration.submitHike}
         />
@@ -1626,14 +1594,6 @@ export function EventDetail() {
         variant="default"
         onConfirm={confirmUncancelEvent}
         isLoading={isActionLoading}
-      />
-
-      <ShareDialog
-        open={shareOpen}
-        onOpenChange={setShareOpen}
-        type="event"
-        url={shareUrl}
-        title={event.title}
       />
 
       {lightbox && (

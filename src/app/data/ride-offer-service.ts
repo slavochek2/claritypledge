@@ -40,7 +40,7 @@ async function guardPerson(profileId: string): Promise<void> {
   if (!(await guardSeatWrite(profileId))) throw new Error('The sign-in could not be checked');
 }
 
-/** Posts the text in the hike chat as this person; resolves with the chat's id (also when it was already posted). */
+/** Posts the text in the event chat as this person; resolves with the chat's id (also when it was already posted). */
 export async function postRideOffer(eventId: string, profileId: string, body: string): Promise<string> {
   await guardPerson(profileId);
   const { data, error } = await supabase.rpc('post_ride_offer', { p_event: eventId, p_body: body });

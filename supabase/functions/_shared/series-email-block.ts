@@ -27,7 +27,7 @@ import { eventFlow, isHike } from './event-flow.ts';
 import { MM_CANVAS_LINE, MM_CANVAS_LINE_OBSERVER, mastermindPrepAtEvent } from './mastermind-prep-email.ts';
 
 /** The event columns that choose the block; selected by the senders. */
-export type SeriesEventRow = EventRow & { series_slug?: string | null; flow?: string | null; canvas_timing?: string | null; rides_in_chat?: boolean | null; hike_registration?: string | null };
+export type SeriesEventRow = EventRow & { series_slug?: string | null; flow?: string | null; canvas_timing?: string | null; hike_registration?: string | null };
 
 const SERIES_EMAIL_LINES: Record<string, (ctx: { observer: boolean; canvasAtEvent: boolean }) => string[]> = {
   // P1529 E4 [FOUNDER DECISION: copy, builder's wording from the spec]: canvas at the event (default) = preparation is required and the canvas is made together there.
@@ -151,9 +151,9 @@ export function hikeEmailParts(a: HikeEmailAnswers, ridesChat = false): { top: s
   };
 }
 
-/** P1811: the host's switch is on and the form asks how people are coming (server twin of ridesInChat in the app). */
+/** P1811: the form asks how people are coming, so rides are arranged in the event chat (server twin of ridesOn in the app). */
 export const eventRidesInChat = (e: SeriesEventRow): boolean =>
-  e.rides_in_chat === true && (e.hike_registration === 'when_transport' || e.hike_registration === 'all');
+  (e.hike_registration === 'when_transport' || e.hike_registration === 'all');
 
 /** P1675 3c: the lines a hike confirmation adds, without the role heading. 'other' and an unknown help value add nothing. */
 export function hikeEmailLines(a: HikeEmailAnswers): string[] {

@@ -9,8 +9,9 @@ import { eventsService } from '@/app/data/events-service';
 import type { EventWithHost } from '@/app/types';
 import { formatDate, formatTime, getEventRoomUrl } from '../utils';
 import { classifyLocation, getLocationDisplayLabel, safeLinkHref, type LocationClassification } from '../location-utils';
-import { GroupChatBlock } from './GroupChatBlock';
-import { AddToCalendarMenu } from './AddToCalendarMenu';
+import { EventActionBlock } from './EventActionBlock';
+import { RideOffer } from '../rides/RideOffer';
+import { useAuth } from '@/auth';
 import { PrepConfirm } from '../prep/PrepConfirm';
 import { EventShareRow } from './EventShareRow';
 import { isHikeLayout, parseHikeDetails } from '../hike/hike-utils';
@@ -70,6 +71,9 @@ export function RsvpConfirm() {
   // Round 10b (Codex): a read that FAILED is not "this event does not exist" — it gets its own state with a retry.
   const [loadFailed, setLoadFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const { user, session } = useAuth();
+  // P1811: the ride card on screen: nobody is pulled away from it mid-typing.
+  const [rideCardShown, setRideCardShown] = useState(false);
 
   // Fetch event data
   useEffect(() => {
@@ -122,13 +126,14 @@ export function RsvpConfirm() {
     // P1194: don't pull the page out from under someone reading a group chat
     // invite they have not tapped yet.
     if (groupChatUrl) return;
+    if (rideCardShown) return;
 
     const timer = setTimeout(() => {
       backToEvent();
     }, AUTO_REDIRECT_DELAY_MS);
 
     return () => clearTimeout(timer);
-  }, [backToEvent, event, groupChatUrl]);
+  }, [backToEvent, event, groupChatUrl, rideCardShown]);
 
   // Loading state
   if (loading) {
@@ -240,12 +245,12 @@ export function RsvpConfirm() {
             </div>
           </div>
 
+          {/* P1811: a hike that arranges rides in its event chat asks right here, before the other actions. */}
+          <RideOffer event={event} viewerId={session?.user?.id ?? user?.id ?? null} secondary className="mb-6" onVisibleChange={setRideCardShown} />
+
           {/* Actions */}
           <div className="space-y-3">
-            {/* P1194: the group chat is the one action here that is time-sensitive — first. */}
-            <GroupChatBlock url={groupChatUrl} />
-
-            <AddToCalendarMenu event={calendarEventData} />
+            <EventActionBlock eventId={event.id} calendar={calendarEventData} groupChatUrl={groupChatUrl} />
 
             {/* P1403 (founder 2026-10-04): the same share row as the prep confirmation, so every
                 event can be passed on right after registering, not only prepared ones. */}
@@ -275,7 +280,7 @@ export function RsvpConfirm() {
           </div>
 
           {/* Auto-redirect notice — suppressed when a group chat invite is on screen (P1194) */}
-          {!groupChatUrl && (
+          {!groupChatUrl && !rideCardShown && (
             <p className="text-xs text-muted-foreground mt-6">
               Redirecting to event page in a few seconds...
             </p>

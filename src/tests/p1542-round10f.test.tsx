@@ -180,23 +180,26 @@ describe('6: the WhatsApp place is decided per event', () => {
     ctl.hikeWhen = () => never();
     render(<MemoryRouter><RegisteredBlock event={hike('event-a')} groupChatUrl={null} viewerId="user-id-1234" /></MemoryRouter>);
     const dots = [...screen.getByTestId('registered-links').querySelectorAll('span[aria-hidden="true"]')].filter((d) => d.textContent === '·');
-    expect(dots.filter((d) => !d.className.split(' ').includes('invisible'))).toHaveLength(0);
+    // P1811: Event chat · Share, then the held WhatsApp place last: its dot is invisible, so no visible dot sits beside the gap.
+    expect(dots.filter((d) => !d.className.split(' ').includes('invisible'))).toHaveLength(1);
+    expect(dots[dots.length - 1].className.split(' ')).toContain('invisible');
     expect(screen.getByTestId('registered-share')).toBeTruthy();
   });
   it('Gemini (P1595): while the chat place is only held, the dot before it is invisible too — never two dots around a gap', async () => {
     render(<MemoryRouter><RegisteredBlock event={hike('event-a')} groupChatUrl={null} viewerId="user-id-1234" /></MemoryRouter>);
     await screen.findByTestId('add-to-calendar-link');
     const dots = [...screen.getByTestId('registered-links').querySelectorAll('span[aria-hidden="true"]')].filter((d) => d.textContent === '·');
-    expect(dots).toHaveLength(2);
-    expect(dots.filter((d) => !d.className.split(' ').includes('invisible'))).toHaveLength(1); // only "· Share"
+    expect(dots).toHaveLength(3); // P1811: calendar · Event chat · Share · [held WhatsApp]
+    expect(dots.filter((d) => !d.className.split(' ').includes('invisible'))).toHaveLength(2);
+    expect(dots[dots.length - 1].className.split(' ')).toContain('invisible');
   });
-  it('control: with the chat link shown, both dots are visible', async () => {
+  it('control: with the chat link shown, every dot is visible', async () => {
     ctl.chatOpened = () => Promise.resolve({ ok: true, opened: false });
     render(<MemoryRouter><RegisteredBlock event={hike('event-a')} groupChatUrl="https://chat.whatsapp.com/abc" viewerId="user-id-1234" /></MemoryRouter>);
     await screen.findByTestId('registered-chat');
     await screen.findByTestId('add-to-calendar-link');
     const dots = [...screen.getByTestId('registered-links').querySelectorAll('span[aria-hidden="true"]')].filter((d) => d.textContent === '·');
-    expect(dots.filter((d) => !d.className.split(' ').includes('invisible'))).toHaveLength(2);
+    expect(dots.filter((d) => !d.className.split(' ').includes('invisible'))).toHaveLength(3); // P1811: every dot, the one before WhatsApp included
   });
   it('P1595 (Codex): the kept place is the real link, invisible — same glyph and label, so the row never rewraps', () => {
     render(<MemoryRouter><RegisteredBlock event={hike('event-a')} groupChatUrl={null} viewerId="user-id-1234" /></MemoryRouter>);

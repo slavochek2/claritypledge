@@ -81,6 +81,24 @@ drivers find each other without the founder in the middle?
   counterproductive"*).
 - **D5.** No alerts are posted into WhatsApp (*"We don't do any alerts on WhatsApp, honestly"*).
 
+## Resolved Decisions
+
+**Founder, 2026-12-15, after the first look at the built version.** These replace the parts of the
+Solution below that disagree with them:
+
+- **R1. No switch.** Rides go to the event chat on every social hike whose form asks the transport
+  question. The "Arrange rides" box, its column and its help text are gone; the server rule reads only
+  the hike's registration questions.
+- **R2. One name: "Event chat".** Every event already has its own chat, so it is called "Event chat"
+  everywhere. "Hike chat" is gone from every screen and email.
+- **R3. The ride card comes first on the success screen**, right under "You're registered", for drivers
+  and for people who need a ride. The person writes the place and time; the box starts empty with a
+  hint. Drivers: "Offer your free seats" / "Offer seats". Riders: "Find a ride" / "Find a ride". No
+  "nothing is sent until" line.
+- **R4. WhatsApp stays, small.** Members see "Add to calendar" and "Event chat" side by side, then a
+  small WhatsApp link for last-minute news on the day. Rides go to the event chat only.
+- **R5. The top Share button on the event page is removed**; the share row with icons stays.
+
 ## Solution
 
 ### 1. Later registrants see earlier ride posts (P1817)
@@ -275,9 +293,9 @@ Applies because the offer reads again after a reconnect and the e2e test creates
 
 ## Acceptance Criteria
 
-- [x] The switch appears only on hikes, defaults off, and with it off the hike renders exactly as before
-      (snapshot of every surface in Solution 5).
-      — evidence: p1811-rides-switch.test.tsx (hikes only, default off); p1811-ride-offer.test.tsx renders every surface in both states; e2e "with the switch off"
+- [x] (R1) There is no switch: a social hike that asks the transport question takes ride posts; any other
+      hike or event renders as before.
+      — evidence: p1811-rides-switch.test.tsx (no switch on the form; on/off by the questions alone); e2e "with the switch off" now a hike without the transport question; TEST server rule reads no column (checked 2026-12-15)
 - [x] With it on, a car driver with free seats sees the driver offer on the event page; Post sends the
       composed text into the event chat under their name, and a double tap sends one message.
       — evidence: e2e "a driver registers" (double click, one message) and "the server itself" (two calls at once, one message)
@@ -292,8 +310,18 @@ Applies because the offer reads again after a reconnect and the e2e test creates
       — evidence: e2e "no answer a person can give at registration posts anything" (31 combinations of transport, seats and role)
 - [x] A rider who registers after a driver's post reads that post in the hike chat (with P1817 on main).
       — evidence: e2e "a rider who registers later finds the post"
-- [x] The switch is offered only on hikes whose form asks the transport question.
+- [x] (R1) Ride posts are on exactly for hikes whose form asks the transport question.
       — evidence: p1811-rides-switch.test.tsx, all four presets
+- [x] (R2) No screen or email says "hike chat"; the chat is "Event chat".
+      — evidence: grep of src, supabase/functions, e2e is empty outside tests that assert its absence; p1811-ride-offer.test.tsx; p1811-hike-rides-email.test.ts
+- [x] (R3) On the hike success screen the ride card sits right under "You're registered", empty, with the
+      founder's wording for drivers and riders; an empty Post sends nothing and asks for where and when.
+      — evidence: screenshots confirm-car / confirm-need_ride at 1280, 768, 390, 320; p1811-ride-offer.test.tsx
+- [x] (R4) Registered members see Add to calendar beside Event chat, and the WhatsApp group as a small
+      link for last-minute news.
+      — evidence: p1811-ride-offer.test.tsx (registered-event-chat, event page open-event-chat); screenshots event-line at 1280, 375, 320
+- [x] (R5) The event page has no Share button beside the title; the share row stays.
+      — evidence: screenshots event-* at four widths
 - [x] Every line in Solution 5 reads the new copy with the switch on and the old copy without it (a
       description already copied into an event keeps its stored text); the
       rewritten p1194 guard tests pass.
@@ -318,9 +346,11 @@ Applies because the offer reads again after a reconnect and the e2e test creates
 ## Pre-deploy Checklist
 
 - [x] P1817 and P1810 are shipped (in `features/done/`) before this ships.
-- [ ] Founder decisions above answered and recorded.
+- [ ] Founder decisions above answered and recorded. Answered 2026-12-15: R1 to R5. Still open: the
+      registration form's driver, rider and transport lead lines (builder's wording), and whether
+      `/publish-run`'s hike description template drops its WhatsApp rides line.
 
-Order: the migration must be on prod before `send-event-emails` is deployed. The function reads the new column, so the other way round breaks the confirmation email of every event.
+Order: the migration must be on prod before the app is deployed, because the ride card posts through its new database functions. `send-event-emails` reads no new column any more, so it has no ordering constraint.
 
 ## Related
 

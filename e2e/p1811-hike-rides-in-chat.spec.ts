@@ -1,7 +1,8 @@
 /**
- * P1811: on a hike with "Arrange rides in the hike chat" on, registering posts nothing; the event page offers the post the
- * person's own answers call for; posting stores it once and opens the chat; a rider who registers later finds it from the event
- * page; and other attendees still cannot read anyone's answers. The last test is the same hike with the switch off.
+ * P1811: on a hike whose form asks transport (automatic, there is no switch), registering posts nothing; the confirm page and event
+ * page offer the post the person's own answers call for (an empty box, never prefilled); posting stores it once and opens the
+ * event chat; a rider who registers later finds it from the event page; and other attendees still cannot read anyone's answers.
+ * One test covers a hike whose form does not ask transport: no offer, and the server refuses.
  */
 import { test, expect, type Page } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
@@ -9,7 +10,7 @@ import { createTestUser, deleteTestUser, setTestSession, type TestUser } from '.
 import { createTestEvent, deleteTestEvent, type TestEvent } from './helpers/test-event';
 import { supabaseAdmin } from './helpers/supabase-admin';
 
-const POST = "I'm driving and have 2 free seats. Leaving from Nimman at 7:00.";
+const POST = "I'm driving and have 2 free seats. Nimman, 7:00";
 
 const messages = async (eventId: string) => {
   const { data: chat, error: chatError } = await supabaseAdmin.from('chat_conversations').select('id').eq('event_id', eventId).eq('kind', 'event').maybeSingle();
@@ -55,17 +56,17 @@ test.describe.serial('P1811 — hike rides in the event chat', () => {
       await createTestUser({ name: 'P1811 Rider' }), await createTestUser({ name: 'P1811 Walker' }),
     ];
     const start = new Date(Date.now() + 6 * 24 * 3600 * 1000);
-    const make = async (title: string, rides: boolean) => {
+    const make = async (title: string, hikeRegistration: string) => {
       const e = await createTestEvent(host.user.id, start, { title, isHidden: true, location: 'Test cafe, Chiang Mai' });
-      const { error } = await supabaseAdmin.from('events').update({ flow: 'social-hike', hike_registration: 'all', rides_in_chat: rides }).eq('id', e.id);
+      const { error } = await supabaseAdmin.from('events').update({ flow: 'social-hike', hike_registration: hikeRegistration }).eq('id', e.id);
       expect(error).toBeNull();
       const { error: chatError } = await supabaseAdmin.from('event_private_info').insert({ event_id: e.id, group_chat_url: 'https://chat.whatsapp.com/p1811test' });
       expect(chatError).toBeNull();
       return e;
     };
-    event = await make('P1811 Ride hike', true);
-    plain = await make('P1811 Plain hike', false);
-    rules = await make('P1811 Rules hike', true);
+    event = await make('P1811 Ride hike', 'all');
+    plain = await make('P1811 Plain hike', 'when');
+    rules = await make('P1811 Rules hike', 'all');
   });
 
   test.afterAll(async () => {
@@ -77,22 +78,22 @@ test.describe.serial('P1811 — hike rides in the event chat', () => {
     test.setTimeout(120_000);
     await setTestSession(page, driver.email);
     const said = await register(page, event, 'car', 2);
-    expect(said).toContain('Post your free seats in the hike chat');
+    expect(said).toContain('Post your free seats in the event chat');
     expect(await messages(event.id)).toHaveLength(0);
     // The confirm page shows the same offer as a secondary action.
     await expect(page.getByTestId('ride-offer')).toBeVisible({ timeout: 15_000 });
 
     await page.goto(`/events/${event.slug}`);
-    await expect(page.getByTestId('rides-group-line')).toContainText('Rides: in the hike chat.', { timeout: 20_000 });
-    await page.getByTestId('ride-offer-place').fill('Nimman');
-    await page.getByTestId('ride-offer-time').fill('7:00');
+    await expect(page.getByTestId('open-event-chat')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('ride-offer-text')).toHaveValue('');
+    await page.getByTestId('ride-offer-text').fill('Nimman, 7:00');
     await page.getByTestId('ride-offer-post').dblclick();
     await expect(page).toHaveURL(/\/chats\/c\//, { timeout: 20_000 });
     await expect(page.getByText(POST).filter({ visible: true }).first()).toBeVisible({ timeout: 20_000 });
     expect(await messages(event.id)).toEqual([{ body: POST, author_id: driver.user.id }]);
 
     await page.goto(`/events/${event.slug}`);
-    await expect(page.getByTestId('rides-group-line')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('open-event-chat')).toBeVisible({ timeout: 20_000 });
     await page.waitForTimeout(1500);
     await expect(page.getByTestId('ride-offer')).toHaveCount(0);
   });
@@ -106,19 +107,19 @@ test.describe.serial('P1811 — hike rides in the event chat', () => {
     await page.waitForLoadState('networkidle');
     await expect(page.getByTestId('ride-offer')).toHaveCount(0);
     await page.goto(`/events/${event.slug}`);
-    await expect(page.getByTestId('ride-offer-text')).toHaveValue('I need a ride.', { timeout: 20_000 });
+    await expect(page.getByTestId('ride-offer-text')).toHaveValue('', { timeout: 20_000 });
     await page.getByTestId('ride-offer-not-now').click();
     await expect(page.getByTestId('ride-offer')).toHaveCount(0);
-    await page.getByTestId('open-hike-chat').click();
+    await page.getByTestId('open-event-chat').click();
     await expect(page).toHaveURL(/\/chats\/c\//, { timeout: 20_000 });
     await expect(page.getByText(POST).filter({ visible: true }).first()).toBeVisible({ timeout: 20_000 });
     await page.goto(`/events/${event.slug}`);
-    await expect(page.getByTestId('rides-group-line')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('open-event-chat')).toBeVisible({ timeout: 20_000 });
     await page.waitForTimeout(1500);
     await expect(page.getByTestId('ride-offer')).toHaveCount(0);
     // Answered on the event page: settled on the confirm page too.
     await page.goto(`/events/${event.slug}/confirm`);
-    await expect(page.getByTestId('rides-group-line')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('registered-event-chat')).toBeVisible({ timeout: 20_000 });
     await page.waitForTimeout(1500);
     await expect(page.getByTestId('ride-offer')).toHaveCount(0);
     expect(await messages(event.id)).toHaveLength(1);
@@ -129,7 +130,7 @@ test.describe.serial('P1811 — hike rides in the event chat', () => {
     await setTestSession(page, walker.email);
     await register(page, event, 'bike_or_foot');
     await page.goto(`/events/${event.slug}`);
-    await expect(page.getByTestId('rides-group-line')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('open-event-chat')).toBeVisible({ timeout: 20_000 });
     await page.waitForTimeout(1500);
     await expect(page.getByTestId('ride-offer')).toHaveCount(0);
 
@@ -144,16 +145,18 @@ test.describe.serial('P1811 — hike rides in the event chat', () => {
     expect(await messages(event.id)).toHaveLength(1);
   });
 
-  test('with the switch off the hike reads as before: WhatsApp lines, no offer, no link, and the server refuses', async ({ page }) => {
+  test('a hike whose form does not ask transport: no offer, and the server refuses', async ({ page }) => {
     test.setTimeout(120_000);
     await setTestSession(page, driver.email);
-    const said = await register(page, plain, 'car', 2);
-    expect(said).toContain("Post your free seats in the hike's WhatsApp group");
     await page.goto(`/events/${plain.slug}`);
-    await expect(page.getByTestId('group-chat-block')).toContainText('Last-minute changes, questions, lifts.', { timeout: 20_000 });
+    await page.getByTestId('rsvp-button').filter({ visible: true }).click({ timeout: 20_000 });
+    await expect(page.getByTestId('hike-transport-car')).toHaveCount(0);
+    await page.getByTestId('hike-when-event').click();
+    await page.getByTestId('hike-registration-submit').click();
+    await expect(page).toHaveURL(new RegExp(`/events/${plain.slug}/confirm`), { timeout: 20_000 });
+    await page.goto(`/events/${plain.slug}`);
     await page.waitForTimeout(1500);
     await expect(page.getByTestId('ride-offer')).toHaveCount(0);
-    await expect(page.getByTestId('open-hike-chat')).toHaveCount(0);
     const refused = await (await clientOf(page)).rpc('post_ride_offer', { p_event: plain.id, p_body: 'x' });
     expect(refused.error?.code).toBe('22023');
     expect(await messages(plain.id)).toHaveLength(0);
@@ -207,11 +210,11 @@ test.describe.serial('P1811 — hike rides in the event chat', () => {
     expect(await messages(event.id)).toEqual(before);
   });
 
-  test('the host opens the hike chat from the event page too', async ({ page }) => {
+  test('the host opens the event chat from the event page too', async ({ page }) => {
     test.setTimeout(120_000);
     await setTestSession(page, host.email);
     await page.goto(`/events/${event.slug}`);
-    await page.getByTestId('open-hike-chat').click({ timeout: 20_000 });
+    await page.getByTestId('open-event-chat').click({ timeout: 20_000 });
     await expect(page).toHaveURL(/\/chats\/c\//, { timeout: 20_000 });
     await expect(page.getByText(POST).filter({ visible: true }).first()).toBeVisible({ timeout: 20_000 });
   });

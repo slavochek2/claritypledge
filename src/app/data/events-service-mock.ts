@@ -35,7 +35,6 @@ export function mockHasGroupChat(eventId: string): boolean {
 
 // P1675 R6: the hike question settings an edit saved, per event (a Map for the same reason as the group chat link).
 const mockHikeRegistrations = new Map<string, HikeRegistration>();
-const mockRidesInChat = new Map<string, boolean>(); // P1811
 // P1746: meeting mode stored per event (same pattern as hike registrations).
 const mockMeetingModes = new Map<string, EventMeetingMode>();
 
@@ -53,7 +52,6 @@ function toEventWithHost(mock: MockEvent): EventWithHost {
     meetingMode: mockMeetingModes.get(mock.id) ?? 'in_person', // P1746
     hasGroupChat: mockGroupChatUrls.has(mock.id), // P1194
     hikeRegistration: hikeRegistrationOf({ hikeRegistration: mockHikeRegistrations.get(mock.id) }), // P1675 R18: absent means all
-    ridesInChat: mockRidesInChat.get(mock.id) === true, // P1811
     hostId: mock.hostId,
     hostName: mock.hostName,
     hostSlug: mock.hostSlug,
@@ -222,7 +220,6 @@ export const mockEventsService: EventsService = {
     if (data.maxAttendees !== undefined) event.maxAttendees = data.maxAttendees ?? undefined;
     if (data.groupChatUrl !== undefined) setMockGroupChatUrl(eventId, data.groupChatUrl);
     if (data.hikeRegistration !== undefined) mockHikeRegistrations.set(eventId, data.hikeRegistration);
-    if (data.ridesInChat !== undefined) mockRidesInChat.set(eventId, data.ridesInChat); // P1811
     if (data.meetingMode !== undefined) mockMeetingModes.set(eventId, data.meetingMode);
 
     return true;

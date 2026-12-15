@@ -104,23 +104,27 @@ describe('GroupChatBlock', () => {
   });
 });
 
-// P1811 narrows the one-line rule of 2026-09-11 to every event except a hike whose host switched rides to the hike chat.
-describe('the one group-chat line, on every event without the rides switch', () => {
+// P1811: a hike that asks about transport keeps rides in the event chat automatically (no switch); every other event keeps the one line.
+describe('the locked group-chat line, and the member block on every event', () => {
   const event = (over: object) => ({ id: 'e', hasGroupChat: true, datetime: '2099-01-01T00:00:00Z', ...over }) as unknown as EventWithHost;
+  const LOCKED = "Register and you'll get an invitation to our private WhatsApp group, right here. Last-minute changes, questions, and getting there. If you need a lift, just ask.";
+  const ridesLocked = "Register and you'll get an invitation to our private WhatsApp group, right here. Announcements, photos, and last-minute messages on the day. Rides are arranged in the event chat.";
   it.each([
-    ['a hike, switch off', { flow: 'social-hike', hikeRegistration: 'all', ridesInChat: false }],
-    ['a hike, switch never set', { flow: 'social-hike', hikeRegistration: 'all' }],
-    ['a hike that does not ask about transport', { flow: 'social-hike', hikeRegistration: 'when', ridesInChat: true }],
-    ['a Clarity Night', { flow: 'clarity-night', ridesInChat: true }],
-    ['a plain event', { ridesInChat: true }],
-  ])('%s', (_name, over) => {
+    ['a hike that does not ask about transport', { flow: 'social-hike', hikeRegistration: 'when' }, LOCKED],
+    ['a Clarity Night', { flow: 'clarity-night' }, LOCKED],
+    ['a plain event', {}, LOCKED],
+    ['a hike that asks about transport', { flow: 'social-hike', hikeRegistration: 'all' }, ridesLocked],
+    ['a hike, form never set (asks everything)', { flow: 'social-hike' }, ridesLocked],
+  ])('%s', (_name, over, lockedText) => {
     const page = (member: boolean, url: string | null) => render(
-      <MemoryRouter><EventPageGroupChat event={event(over)} groupChatUrl={url} viewerId={undefined} member={member} hasEnded={false} /></MemoryRouter>,
+      <MemoryRouter><EventPageGroupChat event={event(over)} groupChatUrl={url} viewerId={undefined} member={member} calendar={null} /></MemoryRouter>,
     );
     const locked = page(false, null);
-    expect(locked.container.textContent).toBe("Register and you'll get an invitation to our private WhatsApp group, right here. Last-minute changes, questions, and getting there. If you need a lift, just ask.");
+    expect(locked.container.textContent).toBe(lockedText);
     locked.unmount();
     const open = page(true, 'https://chat.whatsapp.com/abc');
+    expect(screen.getByTestId('open-event-chat')).toHaveTextContent('Event chat');
+    expect(screen.getByTestId('group-chat-link')).toHaveTextContent('WhatsApp group: last-minute news on the day');
     expect(open.container.textContent).not.toMatch(/hike chat/i);
   });
 });
