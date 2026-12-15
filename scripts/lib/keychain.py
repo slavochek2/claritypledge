@@ -18,6 +18,9 @@ Subcommands (service = the keychain service name; account = $USER):
   exists <service>    0 if present, 1 if not — never decrypts, never prompts
   acl <service>...    prints trusted-app count per item — never prompts
   delete <service>    removes the item
+  repair-identity <service>...
+                      re-tag items so macOS asks once per read, not twice; asks
+                      for the login password in the terminal, never reads a value
 
 Override approval (P1444) — a dedicated item whose VALUE is meaningless; reading
 it is the point, because the read raises the keychain dialog:
@@ -36,8 +39,10 @@ import os
 import subprocess
 import sys
 import fcntl
+import getpass
 import hashlib
 import json
+import plistlib
 import pwd
 import signal
 import re
@@ -2007,6 +2012,7 @@ def cmd_acl(services):
                          "judge whether the gate is intact; refusing to guess\n")
         return 3
     worst = 0
+    asks_twice = 0
     for service in services:
         entries = _acl_entries(service)
         shape = _shape(entries)
@@ -2015,6 +2021,8 @@ def cmd_acl(services):
             worst = max(worst, 1)
         elif shape == reference:
             print("%-44s OK gate-intact" % service)
+            if _partitions(_find(service, want_password=False)[1]) != APPLE_PARTITION:
+                asks_twice += 1
         else:
             names = [n for e in entries if e["apps"] for n in e["apps"]]
             wide = sum(1 for e in entries if e["apps"] is None and not e["error"])
@@ -2028,7 +2036,124 @@ def cmd_acl(services):
                           "(wide-open ACLs=%d)" % wide)
             print("%-44s DEFEATED %s" % (service, detail))
             worst = 2
+    if asks_twice:
+        print("NOTE: %d item(s) will raise TWO dialogs per read (made by another "
+              "Python build).\n      Still locked. Fix once, in a terminal: "
+              "./scripts/keyring.sh repair-identity" % asks_twice)
     return worst
+
+
+# --- One dialog per read: the item's partition list -------------------------
+#
+# Besides its ACL, every item records which code identity created it (its
+# "partition list"). A reader with another identity gets a SECOND password dialog
+# after the first is approved. Homebrew's Python is ad-hoc signed, so its identity
+# is a hash of that exact build: the 3.14 -> 3.15 upgrade on 2026-12-12 made every
+# read ask twice. Apple's /usr/bin/python3 is always "apple:", so this file runs
+# under it. The partition list never replaces the ACL dialog: the empty ACL still
+# demands a human on every read.
+APPLE_PYTHON = "/usr/bin/python3"
+APPLE_PARTITION = ["apple:"]
+
+sec.SecKeychainItemSetAccessWithPassword.restype = c_uint32
+sec.SecKeychainItemSetAccessWithPassword.argtypes = [c_void_p, c_void_p, c_uint32, c_char_p]
+sec.SecACLSetContents.restype = c_uint32
+sec.SecACLSetContents.argtypes = [c_void_p, c_void_p, c_void_p, c_uint32]
+cf.CFStringGetCString.restype = ctypes.c_ubyte
+cf.CFStringGetCString.argtypes = [c_void_p, c_char_p, c_long, c_uint32]
+
+
+def _partition_acl(item):
+    """(access, acl, applist, selector, partitions) of an item, or None. Never prompts."""
+    access, acls = c_void_p(), c_void_p()
+    if _signed(sec.SecKeychainItemCopyAccess(item, byref(access))) != 0:
+        return None
+    if _signed(sec.SecAccessCopyACLList(access, byref(acls))) != 0:
+        return None
+    for i in range(cf.CFArrayGetCount(acls)):
+        acl = cf.CFArrayGetValueAtIndex(acls, i)
+        applist, desc, selector = c_void_p(), c_void_p(), c_uint32()
+        if _signed(sec.SecACLCopyContents(acl, byref(applist), byref(desc),
+                                          byref(selector))) != 0 or not desc:
+            continue
+        buf = ctypes.create_string_buffer(65536)
+        if not cf.CFStringGetCString(desc, buf, len(buf), KCF_UTF8):
+            continue
+        try:
+            parts = plistlib.loads(bytes.fromhex(buf.value.decode()))["Partitions"]
+        except Exception:
+            continue   # an ordinary ACL: its description is a label, not a hex plist
+        return access, acl, applist, selector.value, list(parts)
+    return None
+
+
+def _partitions(item):
+    found = _partition_acl(item)
+    return found[4] if found else None
+
+
+def _set_apple_partition(item, password):
+    """Replace only the partition list. The value is never decrypted."""
+    found = _partition_acl(item)
+    if found is None:
+        return -1
+    access, acl, applist, selector, _ = found
+    text = plistlib.dumps({"Partitions": APPLE_PARTITION}).hex().encode()
+    desc = cf.CFStringCreateWithCString(None, text, KCF_UTF8)
+    st = _signed(sec.SecACLSetContents(acl, applist, desc, selector))
+    if st != 0:
+        return st
+    return _signed(sec.SecKeychainItemSetAccessWithPassword(
+        item, access, len(password), password))
+
+
+def cmd_repair_identity(services):
+    if not sys.stdin.isatty():
+        sys.stderr.write("keychain: repair-identity asks for your login password, so run "
+                         "it yourself in a terminal\n")
+        return 1
+    todo = []
+    for service in services:
+        st, item, _, _ = _find(service, want_password=False)
+        if st == 0 and _partitions(item) != APPLE_PARTITION:
+            todo.append((service, item))
+    if not todo:
+        print("Nothing to repair: every enrolled item already asks once.")
+        return 0
+    print("%d item(s) ask twice per read. Your login password re-tags them; no key "
+          "is read." % len(todo))
+    password = getpass.getpass("Mac login password: ").encode()
+    # A failure must come back as a status, not as one more dialog.
+    sec.SecKeychainSetUserInteractionAllowed(ctypes.c_ubyte(0))
+    for n, (service, item) in enumerate(todo):
+        before = _shape(_acl_entries(service))
+        st = _set_apple_partition(item, password)
+        if st != 0:
+            # Stop at the first: a wrong password would otherwise be tried on each.
+            sys.stderr.write("keychain: stopped at %s (OSStatus %d%s); %d of %d repaired\n" % (
+                service, st, ", wrong password" if st == ERR_AUTH_FAILED else "", n, len(todo)))
+            return 3
+        after = _find(service, want_password=False)[1]
+        if _partitions(after) != APPLE_PARTITION or _shape(_acl_entries(service)) != before:
+            sys.stderr.write("keychain: %s did not verify after the change; run "
+                             "keyring.sh verify\n" % service)
+            return 3
+        print("%-44s repaired" % service)
+    return 0
+
+
+def _use_apple_python():
+    """Re-run this file under Apple's Python (see above). Same pid, same stdio."""
+    if "cp_apple" in sys._xoptions or sys.platform != "darwin":
+        return
+    if not os.access(APPLE_PYTHON, os.X_OK):
+        sys.stderr.write("keychain: %s is missing, so macOS may ask twice\n" % APPLE_PYTHON)
+        return
+    # Homebrew's launcher leaves this set, and it misdirects another Python.
+    os.environ.pop("__PYVENV_LAUNCHER__", None)
+    sys.stderr.flush()
+    os.execv(APPLE_PYTHON, [APPLE_PYTHON, "-X", "cp_apple", os.path.abspath(__file__)]
+             + sys.argv[1:])
 
 
 def cmd_delete(service):
@@ -2085,6 +2210,8 @@ def main(argv):
         return cmd_acl(args)
     if verb == "delete" and len(args) == 1:
         return cmd_delete(args[0])
+    if verb == "repair-identity" and args:
+        return cmd_repair_identity(args + [APPROVAL_SERVICE])
     if verb == "approval-enroll" and not args:
         return cmd_approval_enroll()
     if verb == "approval-acl" and not args:
@@ -2101,4 +2228,5 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    _use_apple_python()
     sys.exit(main(sys.argv))

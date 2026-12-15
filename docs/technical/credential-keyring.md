@@ -116,6 +116,20 @@ keyring_require SOME_KEY          # once, at the top
 Repeated identical requests collapse in `requests` with an `[x5]` marker, so the
 pattern is visible rather than buried.
 
+### One read asks for the password twice
+
+macOS checks two things per read: the item's access list, then the code identity that created it.
+Homebrew's Python gets a new identity with every upgrade, so after one, every read raised a second
+dialog (2026-12-12). `keychain.py` therefore runs itself under Apple's `/usr/bin/python3`, whose
+identity does not change. `./scripts/keyring.sh verify` says if any item still asks twice; fix them
+all with one login-password entry, in a terminal:
+
+```bash
+./scripts/keyring.sh repair-identity
+```
+
+It changes the identity tag only. No key is read, and every read still needs your approval.
+
 ## Never click "Always Allow"
 
 The authorization dialog offers **Allow**, **Deny** and **Always Allow**.

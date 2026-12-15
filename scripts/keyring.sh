@@ -20,6 +20,7 @@
 #      enroll-from a temp file filled from the password-manager copy — see
 #      docs/technical/credential-keyring.md § Recovery, P1322.)
 #     ./scripts/keyring.sh verify            report whether the gate still fires (no dialog)
+#     ./scripts/keyring.sh repair-identity   make each read ask once, not twice (your terminal only)
 #     ./scripts/keyring.sh status            enrolled / not-enrolled per registered key
 #     ./scripts/keyring.sh list              registered critical key names
 #     ./scripts/keyring.sh requests [N]      who asked for what, and why — last N requests
@@ -261,6 +262,14 @@ _keyring_cmd_verify() {
   return $rc
 }
 
+_keyring_cmd_repair_identity() {
+  local svcs=() k
+  while IFS= read -r k; do svcs+=("$(keyring_service_name "$k")"); done \
+    < <(keyring_keys) || return 1
+  [[ ${#svcs[@]} -gt 0 ]] || { echo "keyring: registry is empty" >&2; return 1; }
+  python3 "$KEYRING_PY" repair-identity "${svcs[@]}"
+}
+
 _keyring_cmd_status() {
   local k svc
   while IFS= read -r k; do
@@ -353,6 +362,7 @@ if [[ "${BASH_SOURCE[0]:-}" == "${0}" ]]; then
     enroll)   shift; _keyring_cmd_enroll "$@" ;;
     enroll-from) shift; _keyring_cmd_enroll_from "$@" ;;
     verify)   _keyring_cmd_verify ;;
+    repair-identity) _keyring_cmd_repair_identity ;;
     status)   _keyring_cmd_status ;;
     list)     keyring_keys ;;
     requests) shift; _keyring_cmd_requests "$@" ;;
@@ -360,6 +370,6 @@ if [[ "${BASH_SOURCE[0]:-}" == "${0}" ]]; then
     approve-enroll) _keyring_cmd_approve_enroll ;;
     approve-verify) _keyring_cmd_approve_verify ;;
     hud-build) shift; _keyring_cmd_hud_build "$@" ;;
-    *) sed -n '2,32p' "${BASH_SOURCE[0]:-$0}" | sed 's/^# \{0,1\}//'; exit 1 ;;
+    *) sed -n '2,33p' "${BASH_SOURCE[0]:-$0}" | sed 's/^# \{0,1\}//'; exit 1 ;;
   esac
 fi
