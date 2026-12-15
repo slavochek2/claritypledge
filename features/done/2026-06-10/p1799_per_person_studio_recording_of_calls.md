@@ -739,7 +739,9 @@ secrets and vault entries are set by hand in the same push session, then one rec
       and the chain proven: one hand-triggered tick reached `call-recording` and got 200 with `errors: 0`, so the address,
       the tick secret and the function's settings all match. Not yet seen on prod: a real recording joined with nobody
       calling the tick; that needs two people and a Premium host, so it is the founder's next real call
-- [ ] Browser check owed: the founder's first real recorded call on prod becomes one video by itself (proven on TEST 2026-12-14)
+- [x] Browser check owed: the founder's first real recorded call on prod becomes one video by itself. Seen 2026-12-15:
+      recording 6e8e17ba stopped 13:46:03, `combine_state: done` at 13:47:00 with nobody calling the tick; one track,
+      since both windows were the founder's. Screen notes from that call: INBOX-553
 
 ## Decision Criteria
 

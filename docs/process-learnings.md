@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 553
+**Next ID:** 554
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6240,5 +6240,16 @@ P1809 leaves one held account per guest. Once it is live, count them each month;
 **due:** week
 
 Two p1757 unit tests failed on 2026-12-15 only because the full suite ran past midnight; they pass on a rerun. Pin the clock in them. Droppable if already pinned.
+
+---
+
+## P1799 recording screens: four changes from the founder's first prod recording (2026-12-15)
+
+**ID:** INBOX-553
+**Date:** 2026-12-15
+**Status:** proposed
+**due:** week
+
+From the founder's prod test call, screenshots at 20:44 and 20:45. (1) After Start, the Record this call panel stays open; should it close itself? (2) In the Call activity drop-down, the recording row has a plain dot where transcribing has its moving wave, and its stop button sits apart from the label; make the two rows match, and decide whether the wave belongs in the top-right pill or is hidden. (3) Upload progress shows both a percentage and time left; drop the percentage and keep the bar and the time left. (4) Putting video together has no progress; call it Processing video, with a bar and, if it can be known, minutes left. Done when a spec (change request on P1799) is filed or the founder drops these.
 
 ---
