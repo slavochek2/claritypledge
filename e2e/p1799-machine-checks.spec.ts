@@ -196,6 +196,9 @@ async function stopRecording(p: Page, opts: { alsoStopTranscribing?: boolean } =
   await expect(d).toHaveCount(0, { timeout: 15_000 });
   await expect(pill(p)).toHaveCount(0, { timeout: 20_000 });
 }
+/** The label says "Stopping…" until the last audio is saved, at most END_CAP_MS (90 s, audio-upload-budget.ts). These checks
+ *  block those uploads, so a Stop with a piece queued takes all of it. */
+const STOP_SAVED_MS = 100_000;
 /** Keeps transcription cheap: slices and their uploads are refused (as p1711 does). */
 async function stubTranscriptionUploads(p: Page) {
   await p.route(/\/functions\/v1\/(transcribe-slice|gcs-signed-url)/, (r) => r.fulfill({ status: 503, body: '{}' }));
@@ -394,11 +397,13 @@ test('2. Also transcribe: ticked starts both; stopping transcription keeps recor
   await a.keyboard.press('Escape');
 
   // Stopping transcription leaves the recording running.
+  // P1783: Stop asks only when someone else is in the transcript. Wait until B is, so it always asks (B joins on its own
+  // a moment after A, and a Stop before that ends it at once).
+  // Attached, not visible: B's labels may have shrunk by now.
+  await expect(tpill(b)).toBeAttached({ timeout: 30_000 });
   await pressInActivity(a, 'call-transcribe-stop');
-  const confirmT = a.getByTestId('transcribe-stop-confirm');
-  // Stopping transcription may or may not ask first; wait for the question briefly instead of a single read.
-  if (await confirmT.waitFor({ state: 'visible', timeout: 3_000 }).then(() => true, () => false)) await confirmT.click();
-  await expect(tpill(a)).toHaveCount(0, { timeout: 20_000 });
+  await a.getByTestId('stop-confirm-stop').click({ timeout: 10_000 });
+  await expect(tpill(a)).toHaveCount(0, { timeout: STOP_SAVED_MS });
   await sleep(2_000);
   await expect(pill(a)).toBeVisible();
   note('2.stopTranscribeKeepsRecording', true);
@@ -414,7 +419,7 @@ test('2. Also transcribe: ticked starts both; stopping transcription keeps recor
   await d.getByTestId('record-also-stop-transcribing').click();
   await d.getByTestId('record-stop-confirm').click();
   await expect(pill(a)).toHaveCount(0, { timeout: 20_000 });
-  await expect(tpill(a)).toHaveCount(0, { timeout: 20_000 });
+  await expect(tpill(a)).toHaveCount(0, { timeout: STOP_SAVED_MS });
   note('2.stopAsksAndStopsBoth', true);
 
   // Unticked: recording only; the stop question has no transcription box.

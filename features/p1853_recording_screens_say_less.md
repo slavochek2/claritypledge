@@ -13,7 +13,7 @@ drafted_by: opus
 exec_model: opus
 exec_effort: medium
 driver: anomaly
-spec_review_hash: 936244099c495e9815ebe089adc847bd8257d0f2933721e2b66b9c7a571668e5
+spec_review_hash: b753e48f29cab9bb5ac769b43d8e62f6adf99a663e5b27d5cb76ea222e2dfacf
 spec_review_vendors: [gemini, openrouter]
 ---
 
@@ -199,12 +199,12 @@ P1799 tests that name the old dot, percentage or sentence.
 ## Cost Budget
 
 The existing 30 s check (P1799) is unchanged and makes no request in a hidden tab. Added to it: two small Supabase reads
-(the start, the server's clock), only while a recording in the open chat is being joined: at once when a recording starts
-being joined, then at most once in 5 minutes per chat, however many are joined together. Polling, because the join reports only its end. Assumed volume, as in P1799: 10 recorded hours a month, 2 people.
+(the start, the server's clock), only while a recording in the open chat is being joined: at once each time a recording
+starts being joined, otherwise at most once in 5 minutes per chat. Polling, because the join reports only its end. Assumed volume, as in P1799: 10 one-hour recordings a month, 2 people on 2 devices.
 
 | Measure | Per user | Per hour | Per test run |
 |---|---|---|---|
-| Requests | an hour's recording joins in about 110 min: a read at once and every 5 min = 23 x 2 = 46 if the chat stays open and visible throughout | 2 people x 46 = 92 per recorded hour | 2 min join x 2 people x 2 = 4 |
+| Requests | an hour's recording joins in about 110 min: a read at once and every 5 min = 23 x 2 = 46 if the chat stays open and visible throughout | 2 people x 46 = 92 per recorded hour | 2 min join: 1 read x 2 requests x 2 people = 4 |
 | Egress (bytes) | 46 x about 1 KB = 46 KB | 92 KB | 4 KB |
 | Log lines | 0: a failed read is not logged, it falls back to the title alone | 0 | 0 |
 | Service unit x price | 0: within the plan's included requests | 0 | 0 |
