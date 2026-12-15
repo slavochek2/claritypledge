@@ -6,6 +6,16 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-15 [product]: "You're registered" comes first for every event; required preparation belongs to the event (P1855)
+
+**Context:** The founder registered and saw no confirmation: "it went straight to your introduction, which is weird." In the code, "now" on a hike or mastermind form and a registration from an online event's room skip the confirmation, and a Clarity Night's confirmation leads with the preparation question.
+**Decision:** Every registration a person makes on an event's page, or by signing up from it, lands on "You're registered". Preparation sits below it, marked required or optional, and never replaces it. Someone who answered "now" gets the button there, one tap away. Required belongs to the event, read in one place from what the host already sets, because some future events will require it and some will not. Today: required for hikes that ask their questions, Clarity Nights with preparation on, and masterminds; optional for one-tap hikes. The mark never blocks anyone.
+**Alternatives rejected:** Keeping "now" as a direct jump (people cannot tell that registering worked). Fixing the rule per series (the founder expects it to vary by event). A new host setting (no event needs one yet).
+**Consequences:** Decided, not built. Until P1855 ships the app behaves as before. Reverses part of 2026-11-17 (P1675) and 2026-10-02 (P1387). Signing up from an online event's room also fails to register the person; found by reading the code, no report of it happening, fixed in P1855. **UNTESTED. Falsifier:** on the next 2 hikes after it ships, a smaller share of the people who answered "now" start the introduction than before.
+**References:** [p1855](../features/p1855_registered_comes_first_for_every_event.md)
+
+---
+
 ## 2026-12-15 [product]: Meetings get a labelled entry, a big button for new people, and scheduling handed to the person's calendar (P1852, changes P1748 and P1820)
 
 **Context:** Six meetings since launch on 2026-12-11, none hosted by anyone but the founder and a demo account; 254 of 264 accounts have no chat or meeting; My code has 0 redemptions. The way in was an unlabelled outlined camera between two look-alike icons, and the empty Chats screen had no New meeting button. Decided over a three-round clickable prototype (`/tree/meeting-first`).
@@ -2228,6 +2238,8 @@ The withdrawal of the film's claim from public writing stands.
 **References:** [p1631](../features/p1631_mirror_drafts_reviewable_point_set.md) · [p1688](../features/p1688_in_app_audio_video_calls_in_rooms.md) · [docs/events/badges/](events/badges/) · 2026-11-09 [product] (role card) · 2026-09-28 [product] (online fishbowl) · 2026-11-02, 2026-11-06, 2026-11-10 [product]
 **Details private:** .private/docs/decisions.md 2026-11-17 "The change-lead session waits for our own call: named contacts, list and costs"
 ## 2026-11-17 [product]: Every hike is a Clarity Hike, and registering commits to the short introduction (P1675)
+
+**Reversed in part 2026-12-15, see "'You're registered' comes first for every event; required preparation belongs to the event (P1855)" (decided, not built yet). Still in force: everything except "now" going straight into the introduction.**
 
 **Reversed in part 2026-12-03, see "The hike form says why it asks, and volunteering is a Yes/No (P1773)". Still in force: the required introduction and the stored answers.**
 
@@ -5779,6 +5791,8 @@ DEV-gated, unreachable on prod, kept.
 **References:** [p1336-registration-prep.spec.ts](../e2e/p1336-registration-prep.spec.ts), [playwright.config.ts](../playwright.config.ts)
 
 ## 2026-10-02 [product]: On a phone, the preparation scrolls its content and pins its action — one rule for every step (P1387)
+
+**Reversed in part 2026-12-15, see "'You're registered' comes first for every event; required preparation belongs to the event (P1855)" (decided, not built yet). Still in force: everything except the preparation question leading the confirmation screen.**
 
 **Context:** The founder, on a phone: "there are multiple parts and I scroll only one part." Measured under iPhone emulation: every preparation step scrolled 80px of blank space (the layout padded for a bottom menu that those routes hide), the confirm screen pinned a panel over 44-72% of the screen, and the long steps kept a stacked bar of 134-166px under the fixed step header. A first fix made everything inline; the founder then found that steps which ask for an action lost their sense of progress ("0 of 7 answered" and Continue at the end of a 9-screen list).
 **Decision:** One rule, decided across four founder rounds the same day:

@@ -12,7 +12,7 @@ drafted_by: opus
 exec_model: opus
 exec_effort: high
 driver: anomaly
-spec_review_hash: edaa73be2f62afcf98cb4ac6c14e336c085898d0bfdae14c22e049ba6ea31e33
+spec_review_hash: ab9a980438056c21a0874bdc7679cde0f30d32bfe775c0eae04e4e30f9dd7f5c
 spec_review_vendors: [codex, gemini, openrouter]
 ---
 
@@ -40,7 +40,8 @@ for every event. Preparation is offered below it, marked required or optional. I
 | Online event, registered from its room's "register first" screen (`returnTo`), signed in | The room | **Skipped** |
 | The same, signing up on the way | The event page, **not registered** | None, and no message |
 
-The order in the Clarity Night and mastermind rows applies while preparation is unfinished and its state has loaded.
+Every row but the last two is without a `returnTo`, which takes precedence in every flow. The order in the Clarity
+Night and mastermind rows applies while preparation is unfinished and its state has loaded.
 
 So there are three defects:
 
@@ -55,13 +56,13 @@ So there are three defects:
    by reading the code and running that line, not yet in a browser.
 
 This differs from the first report, which had hikes confirming and Clarity Nights skipping. A hike confirms only when
-the answer is not "now", and a Clarity Night does open the confirmation page but leads with the preparation. The
-founder will name the event they registered for; that tells us which defect they met. The rule covers both.
+the answer is not "now", and a Clarity Night does open the confirmation page but leads with the preparation. Which
+of the two the founder met is not known, and the rule covers both.
 
 ## Appetite
 
 Blast radius: high, every event registration passes through this. Reversibility: high, client code only, no
-migration. Decision density: a few, listed under Open Questions.
+migration. Decision density: a few, all answered on 2026-12-15.
 
 ## Solution
 
@@ -76,7 +77,13 @@ link. All the routes that skip it today are covered:
 - a mastermind waiting-list request that turns into a place because one opened meanwhile.
 
 **Signing up from a room registers the person.** The callback reads the slug from the path alone and carries the checked
-`returnTo` through to the confirmation.
+`returnTo` through to the confirmation, including when it first sends the person back to the event page (`?action=rsvp`):
+hikes, the meeting questions and waiting-list requests finish registering there. Signing in again after a lost session
+uses the same callback and is covered too.
+
+**The confirmation checks the place.** Today `/confirm` says "You're registered" to anyone who opens its address. Someone
+without a place goes to the event page instead. A registration that just succeeded is shown at once, without waiting for
+that check.
 
 **One order on that page, for every flow:**
 
@@ -84,7 +91,7 @@ link. All the routes that skip it today are covered:
 2. The quiet links: calendar, group chat, share.
 3. The preparation, if the event has one: marked required or optional, why, how long, one button.
 
-The hike's page (`RegisteredBlock`, then `LearnInvitation`) already has this order and is the model. Clarity Night and
+The hike's page (`RegisteredBlock`, then `LearnInvitation`) already has this order and is the model, except for when its button hides (see Invariants). Clarity Night and
 mastermind move to it. Each keeps its own preparation words, its reminder link and the calendar, chat and share links it
 shows today. The page has one `h1`.
 
@@ -92,7 +99,9 @@ shows today. The page has one `h1`.
 Nothing moves them on automatically. Their hike card says "Required for this hike.", never "We'll remind you by email".
 
 **Someone who came from the room** sees "Join the room" as the main button while the room is open, with any preparation
-below as the secondary one. Before it opens (45 minutes before the start) the page says when, and preparation leads.
+below as the secondary one. On a phone "Prepare now" is then not pinned. Before it opens
+(45 minutes before the start) the page says when, and preparation leads. Only a `returnTo` to the room gets this button,
+and an external meeting keeps its own availability, which has no such window.
 
 **Required or optional comes from one function of the event**, not from each screen's own condition. It sets the mark
 only. `PrepBlock`'s existing `required` switch must not be reused for it: that switch also hides the reminder and shows
@@ -104,7 +113,12 @@ the mastermind's Clarity Canvas text.
 | Hike with one-tap registration | Optional | Already said on its card (P1595) |
 | Clarity Night with preparation on | Required | Founder, this request. Today it asks "Do you have 15 minutes to prepare for the event?" |
 | Mastermind, canvas made at the event | Required | Already said on its page (P1529 E4) |
-| Mastermind, canvas made at home | [FOUNDER DECISION: required or optional. Today it is asked as a question] | |
+| Mastermind, canvas made at home | Required | Founder, 2026-12-15. Today it is asked as a question |
+
+Required belongs to the event, not to the series for good. Founder, 2026-12-15: "Some events will be required, some
+events will be not required." So the function reads what the host already sets on the event (preparation on or off, the
+hike's questions, the canvas timing), and the table is its result today. If a host later needs to choose directly, that
+setting is read in this one function.
 
 ## Invariants
 
@@ -113,8 +127,10 @@ the mastermind's Clarity Canvas text.
 - On an event whose preparation is required, the button shows unless the plan is known to be complete. "Unfinished"
   means a step of this event's plan is not done; a failed or slow read counts as unfinished. Today the hike's card hides
   its button from members of the organising group, from people who learned elsewhere, and when a read fails or times out
-  (`PrepRoom.tsx:253, 269`), which would leave someone who answered "now" with no way on.
-- A hiker who already finished every step elsewhere is still recorded as finished. Opening the preparation does that
+  (`PrepRoom.tsx:253, 269`), which would leave someone who answered "now" with no way on. The
+  card's remembered answer in the browser must not hide it either. Clarity Night and mastermind also draw nothing while
+  loading or after a failed read (`PrepConfirm.tsx`); the button shows there too.
+- A hiker who already finished every step elsewhere is still recorded as finished, now by the confirmation itself. Opening the preparation does that
   today (`use-auto-finish.ts`); without it the 24-hour reminder would ask them to start.
 - The mark describes the preparation. It does not block: nobody is turned away from a hike (2026-11-17, P1675), and
   the room's preparation gate keeps its "join without" choice (2026-10-01, P1336).
@@ -135,11 +151,13 @@ the mastermind's Clarity Canvas text.
 
 - Main heading on every flow: "You're registered" (the hike's and the founder's spelling; two other screens say
   "You're Registered!").
-- [FOUNDER DECISION: the Clarity Night line that replaces the question, now that it is required. Proposed, from the
-  mastermind's existing words: "Do your 15-minute preparation".]
-- [FOUNDER DECISION: the words of the required mark. The hike card and the mastermind page each have their own today.
-  Proposed: keep each one's wording.]
-- [FOUNDER DECISION: the label of the button to the room after registering from it. Proposed: "Join the room".]
+- The line that replaces the question, for a Clarity Night and for a mastermind with the canvas made at home: "Do your
+  {minutes}-minute preparation", with the minutes each shows today (15 for a Clarity Night).
+- The required mark keeps the hike card's and the mastermind page's current words. On a Clarity Night and a
+  home-canvas mastermind that line is the mark; their "why" text stays as it is today.
+- The button to the room: "Join the room".
+
+The founder accepted these on 2026-12-15.
 
 ## Risks / Non-Goals
 
@@ -156,11 +174,14 @@ the mastermind's Clarity Canvas text.
   and the stored answers stay.
 - P1675 R20: the mastermind's "now" goes straight to the preparation.
 - 2026-10-02 (P1387): on the confirmation screen the preparation question leads. Its pinned-action rule stays.
+- P1542 (rounds 6 and 10): the hike card hides its button from members, people who learned elsewhere and slow reads. That
+  stays only where preparation is optional.
 
-Record the reversal in `docs/decisions.md` when this ships.
+Recorded in `docs/decisions.md` 2026-12-15 (P1855).
 
 **Non-Goals**
 
+- Do NOT add a host setting for required or optional.
 - Do NOT change the registration forms, their questions or the stored answers.
 - Do NOT change the preparation's steps or the room's gates.
 - Do NOT change the emails. They already open with "You're registered for …" (P1380).
@@ -173,8 +194,8 @@ Record the reversal in `docs/decisions.md` when this ships.
 - [ ] Registering for a hike with "I'll do it now" shows "You're registered" first, with the introduction marked
       required and its button below. Same when signing up on the way.
 - [ ] Registering for a mastermind with "now" does the same. Same when signing up on the way.
-- [ ] Registering for a Clarity Night shows "You're registered" as the main heading, above the preparation, which is
-      marked required.
+- [ ] Registering for a Clarity Night shows "You're registered" as the main heading, above "Do your 15-minute
+      preparation".
 - [ ] A one-tap hike shows the same page with the learning marked optional.
 - [ ] An event without preparation shows "You're registered" and no preparation.
 - [ ] Registering from an online event's open room shows "You're registered", then one tap opens the room. Same when
@@ -188,18 +209,16 @@ Record the reversal in `docs/decisions.md` when this ships.
 
 - [ ] One test covers every **successful** registration: each flow, each form answer, one-tap and asking hikes, meeting
       questions, preparation on and off, both canvas timings; each signed in and signing up; with and without `returnTo`.
+      The two exceptions under Non-Goals are left out.
       It fails if any lands anywhere but `/confirm`, or if "You're registered" is not first there. It is seen failing on
       today's code for both "now" answers, for `returnTo` and for Clarity Night's order.
-- [ ] Someone refused (full, cancelled, removed) or left on the waiting list never sees "You're registered".
+- [ ] Someone refused (full, cancelled, removed) or left on the waiting list never sees "You're registered", also when
+      they open `/confirm` directly.
+- [ ] A hiker who did every step elsewhere is recorded as finished without opening the preparation.
 - [ ] The tests that assert the old destination, heading or order are updated, each naming this spec. Known:
       `p1529-auto-rsvp-destination`, `p1675-hike-registration-step`, `p1675-r19-surfaces`, `p1675-r10-stated-minutes`,
       `p1441-uat`, `p1336-registration-prep`, `p1387-mobile-prep-one-page`.
-- [ ] The reversal is recorded in `docs/decisions.md`.
-
-## Open Questions
-
-1. Which event did the founder register for? It confirms which defect they met. It does not change the rule.
-2. The [FOUNDER DECISION] items above: the home-canvas mastermind's mark, and three pieces of wording.
+- [x] The reversal is recorded in `docs/decisions.md` (2026-12-15).
 
 ## Related
 
