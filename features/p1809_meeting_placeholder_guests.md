@@ -248,6 +248,12 @@ its live test). Services: Supabase (registry row "Supabase, Free plan") and Live
 | Service unit: transcription (Gemini, only while the guest's transcript is on) | 60 min x $0.005 a minute ($0.003 audio + $0.002 text, registry) x 14 / 13 (each 13 s slice repeats 1 s) = $0.32. Charged to the host's monthly allowance (Free 240 minutes, Premium 2,400), so a guest adds no allowance of their own | $0.32 x guests transcribing in that hour | On for about 2.5 minutes x $0.0054 = about $0.01 |
 | Service unit: Mirror and Clarify replies (Gemini) | At most $0.105 reserved a reply, or $0.225 in a Clarify thread over a whole transcript; usually about $0.04 (P1547). A guest has a Free person's allowance (D11): 100 replies a month, and at most $2 a day | All guests share everyone's ceiling for replies, $5 a day | 2 Clarify presses, at most 2 x $0.225 = $0.45 |
 
+Signed-out visitors who never become guests (added at review round 7). Every visible signed-out opening of a meeting link asks
+for the host's name once (`circle_door`): also a dead link, a visitor who leaves, and one who chooses Sign in. With V such
+openings a month: V requests and V API log lines. Bytes: 17 body + 343 headers = 360 measured on TEST for a dead link; a working
+one adds the host's name, so at most 1 KB each, V x 1 KB a month. Against 5 GB that is room for 5 million openings; at 10x today's
+use it stays far below. Nothing repeats it: one request per opening, none from a hidden tab.
+
 The check on every request (`_held_gate`) adds no request and no egress: it reads the caller's token and returns at once for a
 registered or signed-out person. The migration's triggers write nothing new except closing what a guest leaves open.
 
@@ -272,8 +278,9 @@ registered or signed-out person. The migration's triggers write nothing new exce
 - After the call, "Sign up" with a Google login that already has an account comes back to the meeting link; "Sign in" from there
   returns to that link, not to Chats.
 - While the camera opens on the join screens, its button still says "Turn on camera"; a second press cancels it.
-- A guest who presses "Ask to join" and switches tab at once still knocks from the hidden tab: one request per press. The
-  profile read waits until they are back. [FOUNDER DECISION: accept that one request as an exception to metered rule 3; open]
+- A guest who presses "Ask to join" and switches tab at once still knocks from the hidden tab: at most two requests per press (the
+  account's name, then the knock). Every profile read waits until they are back, and is dropped if they leave the page.
+  [FOUNDER DECISION: accept those two requests as an exception to metered rule 3; open]
 - If the last registered person leaves the meeting chat, guests still in it keep the chat but nobody is host.
 - A guest who closes the call tab without pressing Leave stays in the meeting chat until the call ends (its time limit, or the
   room empties); the server has no per-person call presence to end it sooner.

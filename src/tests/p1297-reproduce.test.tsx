@@ -79,13 +79,13 @@ const SESSION = () => ({
 const STORAGE_KEY = authStorageKey() ?? 'sb-proj-auth-token';
 
 type Snap = { user: unknown; isLoading: boolean; sessionChecked: boolean };
-type Ctx = Snap & { signOut: () => Promise<void>; refreshProfile: () => Promise<void> };
+type Ctx = Snap & { signOut: () => Promise<void>; refreshProfile: (options?: { whileVisible?: AbortSignal }) => Promise<void> };
 let AuthProvider: React.ComponentType<{ children: React.ReactNode }>;
 let useAuth: () => Ctx;
 /** The provider's signOut, as the last render saw it. */
 let ctxSignOut: () => Promise<void> = async () => {};
 /** The provider's refreshProfile, as the last render saw it. */
-let ctxRefresh: () => Promise<void> = async () => {};
+let ctxRefresh: Ctx['refreshProfile'] = async () => {};
 
 beforeEach(async () => {
   vi.clearAllMocks();
@@ -742,6 +742,34 @@ describe('P1297 — review round 2 guards', () => {
     expect(ended).toBe(true);
     expect(m.get().user).toEqual(PROFILE);
   });
+
+  // P1809: a guest's press asks for its profile while visible only. A guest has no email, so a success reads twice.
+  it.each([['a failing read', transient, 1], ['an email-less read', { success: true, data: NO_EMAIL }, 1]] as const)(
+    'refreshProfile({ whileVisible }): %s answered after the tab was hidden asks nothing more until it is shown, and nothing once aborted (rule 3)',
+    async (_what, answer, first) => {
+      const s = seed();
+      getSession.mockResolvedValue({ data: { session: s }, error: null });
+      getProfileResult.mockResolvedValue({ success: false, error: 'not_found' });
+      vi.useFakeTimers();
+      mount();
+      await act(async () => { authCallback?.('INITIAL_SESSION', s); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      for (const abort of [false, true]) {
+        getProfileResult.mockClear();
+        getSession.mockClear();
+        getProfileResult.mockImplementation(async () => { if (getProfileResult.mock.calls.length === 1) setVisibility('hidden'); return answer; });
+        const stop = new AbortController();
+        await act(async () => { void ctxRefresh({ whileVisible: stop.signal }).catch(() => undefined); });
+        await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+        expect(getProfileResult).toHaveBeenCalledTimes(first);
+        expect(getSession).not.toHaveBeenCalled();
+        if (abort) stop.abort();
+        await act(async () => { setVisibility('visible'); await vi.advanceTimersByTimeAsync(5_000); });
+        if (abort) expect(getProfileResult).toHaveBeenCalledTimes(first);
+        else expect(getProfileResult.mock.calls.length).toBeGreaterThan(first);
+      }
+    },
+  );
 
   it('refreshProfile: an email-less read never replaces a profile with one, and needs a session otherwise', async () => {
     const s = seed();

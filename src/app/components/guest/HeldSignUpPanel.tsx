@@ -63,9 +63,21 @@ export function HeldSignUpPanel({ returnTo, secondary = false, taken = false, si
   const signIn = async () => {
     if (busy) return; // a sign-up is on its way: ending the session now would lose it
     const code = lastGuestCode();
-    await signOut({ scope: 'local' }).catch(() => undefined);
+    setBusy(true);
+    setError(null);
+    try {
+      await signOut({ scope: 'local' });
+    } catch {
+      return settle({ kind: 'error' }); // still signed in as the guest: the login page would only send them back
+    }
     navigate(`/login?redirect=${encodeURIComponent(signInTo ?? (code ? `/m/${code}` : '/feed'))}`);
   };
+
+  const problem = error && (
+    <p className="text-sm text-red-600" role="alert" data-testid="held-sign-up-error">
+      {error}
+    </p>
+  );
 
   if (phase === 'closed') {
     return (
@@ -78,6 +90,7 @@ export function HeldSignUpPanel({ returnTo, secondary = false, taken = false, si
             Sign in
           </Button>
         )}
+        {problem}
       </>
     );
   }
@@ -97,7 +110,7 @@ export function HeldSignUpPanel({ returnTo, secondary = false, taken = false, si
           That login already belongs to an account. Sign in to use it.
         </p>
       )}
-      <Button size="lg" variant={phase === 'taken' ? 'outline' : 'default'} className="w-full" onClick={google} disabled={busy} data-testid="held-sign-up-google">
+      <Button size="lg" variant={phase === 'taken' || secondary ? 'outline' : 'default'} className="w-full" onClick={google} disabled={busy} data-testid="held-sign-up-google">
         Continue with Google
       </Button>
       <form
@@ -123,12 +136,8 @@ export function HeldSignUpPanel({ returnTo, secondary = false, taken = false, si
           Email me a link
         </Button>
       </form>
-      {error && (
-        <p className="text-sm text-red-600" role="alert" data-testid="held-sign-up-error">
-          {error}
-        </p>
-      )}
-      <Button type="button" size="lg" variant={phase === 'taken' ? 'default' : 'outline'} className="w-full" onClick={signIn} disabled={busy} data-testid="held-sign-in">
+      {problem}
+      <Button type="button" size="lg" variant={phase === 'taken' && !secondary ? 'default' : 'outline'} className="w-full" onClick={signIn} disabled={busy} data-testid="held-sign-in">
         Sign in
       </Button>
     </div>

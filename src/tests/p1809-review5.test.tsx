@@ -1,4 +1,5 @@
 /** P1809, review round 5 and the live test after it: hidden tabs, a dead link's camera, a lost camera, Sign in after the call, a guest whose profile did not load. */
+import { readFileSync } from 'node:fs';
 import { useSyncExternalStore } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -17,6 +18,8 @@ vi.mock('@/app/contexts/call-context', async (orig) => ({ ...(await orig<object>
 
 import { MeetingLinkPage } from '@/app/pages/meeting/MeetingLinkPage';
 import { AfterEndOffer, AfterLeaveActions } from '@/app/components/calls/AfterLeaveActions';
+import { whenVisible } from '@/auth/stored-session';
+import { buttonVariants } from '@/components/ui/button';
 import { screenModel } from '@/app/components/calls/call-screen-model';
 import { fakeCall, fakeCtx } from './helpers/p1711-call-fakes';
 
@@ -94,7 +97,7 @@ describe('Ask to join', () => {
     const set = (next: Partial<typeof now>) => { now = { ...now, ...next }; act(() => subs.forEach((fn) => fn())); };
     auth.use = function useFakeAuth() {
       const seen = useSyncExternalStore((fn) => { subs.add(fn); return () => subs.delete(fn); }, () => now);
-      return { ...signedOut, ...seen, refreshProfile: async () => { if (seen.session && loads()) set({ user: { id: 'held-1', name: 'Gina' } }); } };
+      return { ...signedOut, ...seen, refreshProfile: async (o?: { whileVisible?: AbortSignal }) => { if (o?.whileVisible) await whenVisible(o.whileVisible); if (seen.session && loads()) set({ user: { id: 'held-1', name: 'Gina' } }); } };
     };
     entry.enterAsGuest.mockImplementation(async () => { if (!now.session) set({ session: HELD }); });
   };
@@ -138,6 +141,38 @@ describe('Ask to join', () => {
     expect(reads).toBe(1);
   });
 
+  it('a person who switches tab and then leaves the page: no profile read when they are back', async () => {
+    let reads = 0;
+    likeAuthContext(() => { reads += 1; return true; });
+    const signsIn = entry.enterAsGuest.getMockImplementation()!;
+    entry.enterAsGuest.mockImplementation(async () => { await signsIn(); visibility('hidden'); });
+    const view = link();
+    fill();
+    press('Ask to join');
+    await waitFor(() => expect(svc.askToJoin).toHaveBeenCalledTimes(1));
+    await act(async () => { await Promise.resolve(); });
+    view.unmount();
+    visibility('visible');
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); await new Promise((r) => setTimeout(r, 20)); });
+    expect(reads).toBe(0);
+  });
+
+  it('a knock that fails in a hidden tab: once back, the profile is there and the page reads the meeting', async () => {
+    likeAuthContext(() => true);
+    svc.askToJoin.mockRejectedValue(new Error('offline'));
+    svc.peekMeeting.mockResolvedValue({ state: 'can_ask', conversationId: null, host: { name: 'Hana', avatarUrl: null, avatarColor: null, hasPledged: false } });
+    const signsIn = entry.enterAsGuest.getMockImplementation()!;
+    entry.enterAsGuest.mockImplementation(async () => { await signsIn(); visibility('hidden'); });
+    link();
+    fill();
+    press('Ask to join');
+    await waitFor(() => expect(svc.askToJoin).toHaveBeenCalledTimes(1));
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(svc.peekMeeting).not.toHaveBeenCalled();
+    await act(async () => { visibility('visible'); document.dispatchEvent(new Event('visibilitychange')); });
+    await waitFor(() => expect(svc.peekMeeting).toHaveBeenCalledTimes(1));
+  });
+
   it('says so when the profile did not load, and a second press goes on', async () => {
     let ok = false;
     likeAuthContext(() => ok);
@@ -176,4 +211,36 @@ describe('a guest who pressed Leave', () => {
     render(<MemoryRouter initialEntries={[`/m/${CODE}`]}><AfterLeaveActions ctx={ctx} model={model} goToChat={vi.fn()} /></MemoryRouter>);
     expect(screen.queryByRole('button', { name: 'Rejoin' }) !== null).toBe(rejoin);
   });
+});
+
+describe('the after-call offer', () => {
+  const offer = () => render(<MemoryRouter initialEntries={[`/m/${CODE}`]}><AfterEndOffer ctx={{ held: true, call: { status: 'failed', failure: 'ended' } } as never} /><Where /></MemoryRouter>);
+
+  it('a sign-out that throws keeps the person here with a message, and a second press goes on', async () => {
+    const signOut = vi.fn().mockRejectedValueOnce(new Error('lock')).mockResolvedValue(undefined);
+    auth.use = () => ({ ...signedOut, signOut });
+    offer();
+    press('Sign up');
+    press('Sign in');
+    expect((await screen.findByRole('alert')).textContent).toBe("We couldn't do that. Please try again.");
+    expect(screen.getByTestId('where').textContent).toBe(`/m/${CODE}`);
+    press('Sign in');
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/login?redirect=%2Fchats'));
+  });
+
+  it('opened, it adds no second filled button under OK', () => {
+    offer();
+    press('Sign up');
+    const filled = buttonVariants({ variant: 'default' }).split(' ').filter((c) => c.startsWith('bg-') && !buttonVariants({ variant: 'outline' }).split(' ').includes(c));
+    expect(filled.length).toBeGreaterThan(0);
+    for (const b of screen.getAllByRole('button')) expect(filled.filter((c) => b.classList.contains(c)), b.textContent ?? '').toEqual([]);
+  });
+});
+
+it('every function the door migration opens to signed-out people is on the grant allowlist', () => {
+  const sql = readFileSync('supabase/migrations/20261215150933_p1809_meeting_door_host.sql', 'utf8');
+  const open = [...sql.matchAll(/^GRANT EXECUTE ON FUNCTION public\.(\S+) TO [^;]*\banon\b/gm)].map((m) => m[1]);
+  expect(open).toEqual(['circle_door(text)']);
+  const listed = readFileSync('scripts/anon-execute-allowlist.txt', 'utf8').split('\n').filter((l) => !l.startsWith('#')).map((l) => l.replace(/\s+#.*$/, '').trim());
+  expect(listed).toEqual(expect.arrayContaining(open));
 });

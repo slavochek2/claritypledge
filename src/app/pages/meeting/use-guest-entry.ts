@@ -1,12 +1,11 @@
 /**
  * @file use-guest-entry.ts
  * @description P1809: the door's one press. "Ask to join" needs a name and the terms tick; then, in order: the held
- * account (reused if one is already signed in), its profile (guest_enter), the profile read into the app, and the ask.
+ * account (reused if one is already signed in), its profile (guest_enter), and then together the profile read into the app and the ask.
  * One press leads to the waiting screen; a double press and a retry never make a second account (enterAsGuest).
  */
-import { useCallback, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react';
 import { useAuth } from '@/auth';
-import { whenVisible } from '@/lib/visible-poll';
 import { cleanGuestName, enterAsGuest } from '@/app/data/guest-account';
 import { rememberGuestCode } from '@/app/data/guest-scope';
 import { askToJoin, type MeetingPeek } from '@/app/data/meeting-service';
@@ -42,6 +41,12 @@ export function useGuestEntry(opts: {
   useLayoutEffect(() => {
     latest.current = auth;
   });
+  const left = useRef(new AbortController()); // aborted once the page is gone: its press reads nothing more
+  useEffect(() => {
+    const page = new AbortController();
+    left.current = page;
+    return () => page.abort();
+  }, []);
   const [entered, setEntered] = useState(false);
   const [name, setName] = useState('');
   const [ticked, setTicked] = useState(false);
@@ -58,22 +63,22 @@ export function useGuestEntry(opts: {
     setBusy(true);
     setError(null);
     let accountReady = false;
+    const gone = left.current;
     try {
       await enterAsGuest(name);
-      const hidden = document.visibilityState === 'hidden'; // they switched tab: knock now, read the profile when they are back
-      if (!hidden) await latest.current.refreshProfile();
       accountReady = true;
       rememberGuestCode(code);
       action.current += 1; // a read that started before this press never undoes it
-      const answer = await askToJoin(code);
-      if (hidden) {
-        await new Promise<void>((shown) => whenVisible(shown));
-        await latest.current.refreshProfile();
-      }
+      // The profile's reads wait for a visible tab; the knock does not wait for them, so the host sees it at once.
+      const profile = latest.current.refreshProfile({ whileVisible: gone.signal });
+      const [asked, read] = await Promise.allSettled([askToJoin(code), profile]);
+      if (asked.status === 'rejected') throw asked.reason;
+      if (read.status === 'rejected') throw read.reason;
       handledRef.current = !latest.current.user; // a sign-in already shown starts no look: the flag would swallow the next one
-      apply(answer);
+      apply(asked.value);
       setEntered(true);
     } catch {
+      if (gone.signal.aborted) return;
       setError('failed');
       if (accountReady) onAccountReady();
     } finally {

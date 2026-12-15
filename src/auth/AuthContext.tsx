@@ -29,6 +29,8 @@ import {
   markDeliberateSignOut,
   clearDeliberateSignOut,
   recentDeliberateSignOut,
+  waitForRetry,
+  whenVisible,
 } from './stored-session';
 import { trackUnexplainedSessionLoss, clearSessionScopedState, isUnchosenSessionEnd } from './session-end';
 import { fetchProfileRound, restoreProfile } from './profile-restore';
@@ -41,7 +43,8 @@ interface AuthState {
   sessionChecked: boolean;
   /** P520: pass `{ scope: 'local' }` after account erasure — the server session no longer exists */
   signOut: (options?: { scope?: 'global' | 'local' }) => Promise<void>;
-  refreshProfile: () => Promise<void>;
+  /** P1809: with `whileVisible`, every request in it waits for a visible tab, and an abort rejects it (metered-services rule 3). */
+  refreshProfile: (options?: { whileVisible?: AbortSignal }) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -250,8 +253,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   // Shared profile fetch logic with retry for transient errors.
   // Uses getProfileResult to distinguish "not found" (no retry) from "server error" (retry).
-  const fetchProfileForUser = useCallback(async (id: string): Promise<Profile | null> => {
-    const result = await fetchProfileRound(id);
+  const fetchProfileForUser = useCallback(async (id: string, whileVisible?: AbortSignal): Promise<Profile | null> => {
+    const result = await (whileVisible ? fetchProfileRound(id, undefined, whileVisible, waitForRetry) : fetchProfileRound(id));
     return result.success ? result.data : null;
   }, []);
 
@@ -316,20 +319,24 @@ export function AuthProvider({ children }: AuthProviderProps) {
   }, [userId, sessionChecked]);
 
   // P537: useCallback keeps refreshProfile reference stable across renders
-  const refreshProfile = useCallback(async () => {
+  const refreshProfile = useCallback(async (options: { whileVisible?: AbortSignal } = {}) => {
+    const { whileVisible } = options;
     if (!userId) {
       return;
     }
 
-    let profile = await fetchProfileForUser(userId);
+    if (whileVisible) await whenVisible(whileVisible);
+    let profile = await fetchProfileForUser(userId, whileVisible);
 
     // P1297: a read without the owner's email may have gone out with no usable token (the anon
     // key). Never let it replace a profile that has one; otherwise confirm a session exists and
     // read once more, as the restore loop does.
     if (profile && !profile.email) {
       if (previousUserRef.current?.email) return;
+      if (whileVisible) await whenVisible(whileVisible);
       const { data } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
       if (!data.session || currentUserIdRef.current !== userId) return;
+      if (whileVisible) await whenVisible(whileVisible);
       // One read, so the confirmation covers exactly the read it was made for.
       const again = await fetchProfileRound(userId, 1);
       profile = again.success ? again.data : null;

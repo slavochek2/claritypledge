@@ -169,3 +169,7 @@ get_story_movement_rows(uuid[])               # a signed-out visitor opens the p
 # characters, stored hashed, dead once the call is answered, ended or past its ring time); every refusal is the same error.
 # It can mark the call as ringing or decline it, nothing else. Founder kept the grant on 2026-12-14.
 chat_call_ring_token_act(uuid,text,text)      # a locked phone reports ringing or declines a call, signed out (P1738) — android/app/android/app/src/main/java/com/claritypledge/app/CallRing.java:316
+
+# --- The meeting door (P1809) ---
+# Answers only whether the link works and the host's name, to someone holding the 22-character link code.
+circle_door(text)                             # a signed-out visitor opens /m/:code and sees who invited them (P1809) — src/app/data/meeting-service.ts:123
