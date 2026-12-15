@@ -77,7 +77,7 @@ Sunday day hike. Everyone welcome, bring your friends and family. Part of the [C
 
 > [BEST CAFE QUOTE]
 
-**Need a ride, or have free seats?** Say so in the WhatsApp group after registering. A transport lead coordinates, and sharing is cheaper.
+**Need a ride, or have free seats?** After registering, post it in the Event chat ("Offer seats" or "Find a ride"). Sharing is cheaper.
 
 ## What to expect
 
@@ -207,7 +207,7 @@ instead of explaining OpenStreetMap; sun cream and long trousers; terms and phot
   that block ships its own copy in both states — the locked one reads *"Register and you'll get an
   invitation to our private WhatsApp group, right here. Last-minute changes, questions, and
   getting there. If you need a lift, just ask."* (One line for every in-person event since
-  2026-09-11; the lift offer is what carries the hike's rides.) A pointer line in the description is that same sentence
+  2026-09-11. Since P1811 the hike's rides go to the Event chat, not WhatsApp; WhatsApp is a small link for last-minute news.) A pointer line in the description is that same sentence
   twice, back to back, which is how it read on 2026-09-07 before it was removed. Let the component
   speak; end the description with the terms.
 - No em dashes in the prose. Short sentences. Facts stay, framing goes.
