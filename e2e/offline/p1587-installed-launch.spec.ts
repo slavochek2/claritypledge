@@ -8,7 +8,7 @@
  * 2. A link or browser tab after the same deploy still gets the new build (P838 for links).
  * 3. A main-file download that stalls shows the page loader's "taking longer" notice with Reload, never "offline".
  */
-import { test, expect } from '@playwright/test';
+import { test, expect, type Route } from '@playwright/test';
 import { deploy, newAppContext, runningBuild, setServerDown, settleServiceWorker, warmServiceWorker, CHUNK_ERROR } from './harness';
 
 const UPDATE_PROMPT = 'New version available, tap to refresh.';
@@ -71,7 +71,8 @@ test('a stalled main-file download: "taking longer" and Reload after 15 s, never
   const context = await newAppContext(browser);
   const page = await context.newPage();
   // A fresh visitor (no worker yet), so the page's own request for the entry is the one held.
-  await page.route(/\/assets\/index-[^/]+\.js$/, () => { /* never answered */ });
+  const held: Route[] = [];
+  await page.route(/\/assets\/index-[^/]+\.js$/, (route) => { held.push(route); /* never answered */ });
   await page.goto('/', { waitUntil: 'commit' });
   const notice = page.getByText('This is taking longer than usual.');
   await expect(notice).toBeHidden();
@@ -83,7 +84,12 @@ test('a stalled main-file download: "taking longer" and Reload after 15 s, never
 
   // Reload with the file answering: the app opens and the notice goes with the loader.
   await page.unroute(/\/assets\/index-[^/]+\.js$/);
-  await page.getByRole('button', { name: 'Reload' }).click();
+  // A request held open forever would keep the old page from unloading; a real stall ends when the page is replaced.
+  for (const route of held) await route.abort().catch(() => {});
+  // Dispatched, not clicked: the reload replaces the page under the click, and Playwright's click then waits on a page
+  // that no longer exists.
+  await page.getByRole('button', { name: 'Reload' }).dispatchEvent('click');
+  await page.waitForLoadState('load');
   await expect(page.locator('#root')).not.toBeEmpty({ timeout: 20_000 });
   await expect(notice).toBeHidden();
   await context.close();

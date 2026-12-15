@@ -116,7 +116,7 @@ export interface AppUpdateWatcherOptions {
   checkAtStart?: boolean;
 }
 
-type Trigger = 'start' | 'resume' | 'poll' | 'online' | 'controllerchange';
+type Trigger = 'start' | 'resume' | 'poll' | 'online' | 'controllerchange' | 'stale';
 
 /**
  * P1587: a file this version needs is gone from the server (a deploy removed it, and it was never saved on this
@@ -124,6 +124,8 @@ type Trigger = 'start' | 'resume' | 'poll' | 'online' | 'controllerchange';
  * Dispatched on window by code that loads such a file outside a route (chat-layer.tsx's call overlays).
  */
 export const APP_STALE_FILE_EVENT = 'clarity:app-stale-file';
+/** Vite's own event for a failed dynamic import (any `import()` in the app, including the services loaded at first use). */
+export const VITE_PRELOAD_ERROR = 'vite:preloadError';
 
 /**
  * Checks on resume (`visibilitychange` → visible, plus `pageshow` / `focus` while visible, which is
@@ -147,8 +149,6 @@ export function startAppUpdateWatcher({
   let inFlight = false;
   /** A signal that arrived while a check was out; one more check runs after it (a takeover must not be lost). */
   let again: Trigger | null = null;
-  /** A file of this version is gone: the offer stands even when the fingerprint check says nothing changed. */
-  let staleFile = false;
   let pending = false;
   let lastCheckAt = Number.NEGATIVE_INFINITY;
 
@@ -169,7 +169,7 @@ export function startAppUpdateWatcher({
       pending = true;
       // The connection may have dropped while the request was out; a poll never re-offers.
       if (!isOffline() && !(trigger === 'poll' && wasPending)) onUpdateAvailable();
-    } else if (pending && !staleFile) {
+    } else if (pending) {
       pending = false;
       onUpdateHidden?.();
     }
@@ -216,12 +216,10 @@ export function startAppUpdateWatcher({
     if (pending) onUpdateHidden?.();
   };
   const onControllerChange = () => void run('controllerchange');
-  const onStaleFile = () => {
-    if (stopped || isOffline()) return;
-    staleFile = true;
-    pending = true;
-    onUpdateAvailable();
-  };
+  // A file of this version failed to download. Usually a deploy removed it (an installed app opened its own version),
+  // and then the check finds the newer build and offers it at once. A brief network failure finds nothing newer and
+  // offers nothing: a refresh would bring the same version back (P1587 review).
+  const onStaleFile = () => void run('stale');
   const interval = setInterval(() => {
     if (document.visibilityState === 'visible') void run('poll');
   }, pollMs);
@@ -232,6 +230,8 @@ export function startAppUpdateWatcher({
   window.addEventListener('online', onOnline);
   window.addEventListener('offline', onOffline);
   window.addEventListener(APP_STALE_FILE_EVENT, onStaleFile);
+  // Vite fires this when any import() fails: a service loaded at first use (P1587) is gone after a deploy too.
+  window.addEventListener(VITE_PRELOAD_ERROR, onStaleFile);
   const sw = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined;
   sw?.addEventListener('controllerchange', onControllerChange);
   if (checkAtStart) void run('start');
@@ -246,5 +246,6 @@ export function startAppUpdateWatcher({
     window.removeEventListener('offline', onOffline);
     sw?.removeEventListener('controllerchange', onControllerChange);
     window.removeEventListener(APP_STALE_FILE_EVENT, onStaleFile);
+    window.removeEventListener(VITE_PRELOAD_ERROR, onStaleFile);
   };
 }

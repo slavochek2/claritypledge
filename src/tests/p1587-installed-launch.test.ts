@@ -79,6 +79,14 @@ describe('P1587: the installed app opens its own version at once', () => {
     expect((await willFetch(launch)({ request })).url).toBe(request.url);
   });
 
+  it('a cache lookup that never answers sends the launch to the network within a bound (no wait without a limit)', async () => {
+    vi.stubGlobal('caches', { keys: () => new Promise(() => {}) });
+    const request = new Request(`${APP_ORIGIN}/?pwa=1`);
+    const started = Date.now();
+    expect((await willFetch(launch)({ request })).url).toBe(request.url);
+    expect(Date.now() - started).toBeLessThan(3000);
+  });
+
   it('if the precached shell still does not answer, the network does (the plugin after the fallback)', async () => {
     const plugin = launch.options?.plugins?.[0] as { handlerDidError: (o: { request: Request }) => Promise<Response | undefined> };
     const fetchMock = vi.fn().mockResolvedValue(new Response('<html>B'));
@@ -193,18 +201,39 @@ describe('P1587: an installed launch checks for a newer build at once', () => {
     stop();
   });
 
-  it('a file of this version gone from the server: offered at once, and not withdrawn by a same-fingerprint check', async () => {
+  it('a file of this version gone from the server: checked at once, and offered when a newer build exists', async () => {
+    const { startAppUpdateWatcher, APP_STALE_FILE_EVENT } = await import('@/lib/app-update-check');
+    const check = vi.fn().mockResolvedValue(true);
+    const offer = vi.fn();
+    const stop = startAppUpdateWatcher({ onUpdateAvailable: offer, checkForNewerBuild: check });
+    window.dispatchEvent(new Event(APP_STALE_FILE_EVENT));
+    await vi.waitFor(() => expect(offer).toHaveBeenCalledTimes(1));
+    expect(check).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it('a brief download failure on the current build offers nothing (a refresh would bring the same version)', async () => {
     const { startAppUpdateWatcher, APP_STALE_FILE_EVENT } = await import('@/lib/app-update-check');
     const check = vi.fn().mockResolvedValue(false);
     const offer = vi.fn();
-    const hide = vi.fn();
-    const stop = startAppUpdateWatcher({ onUpdateAvailable: offer, onUpdateHidden: hide, checkForNewerBuild: check });
+    const stop = startAppUpdateWatcher({ onUpdateAvailable: offer, checkForNewerBuild: check });
     window.dispatchEvent(new Event(APP_STALE_FILE_EVENT));
-    expect(offer).toHaveBeenCalledTimes(1);
-    window.dispatchEvent(new Event('online'));
-    await vi.waitFor(() => expect(check).toHaveBeenCalled());
+    await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(1));
     await new Promise((r) => setTimeout(r, 10));
-    expect(hide).not.toHaveBeenCalled();
+    expect(offer).not.toHaveBeenCalled();
     stop();
+  });
+
+  it("any failed import() (Vite's preload error, e.g. a service loaded at first use) is the same signal", async () => {
+    const { startAppUpdateWatcher, VITE_PRELOAD_ERROR } = await import('@/lib/app-update-check');
+    const check = vi.fn().mockResolvedValue(true);
+    const offer = vi.fn();
+    const stop = startAppUpdateWatcher({ onUpdateAvailable: offer, checkForNewerBuild: check });
+    window.dispatchEvent(new Event(VITE_PRELOAD_ERROR));
+    await vi.waitFor(() => expect(offer).toHaveBeenCalledTimes(1));
+    stop();
+    window.dispatchEvent(new Event(VITE_PRELOAD_ERROR));
+    await new Promise((r) => setTimeout(r, 10));
+    expect(check).toHaveBeenCalledTimes(1);
   });
 });

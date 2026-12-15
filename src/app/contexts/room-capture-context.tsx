@@ -281,10 +281,11 @@ export function RoomCaptureProvider({ children }: { children: ReactNode }) {
 
   const startSlices = useCallback(async (roomId: string) => {
     const h = media.current;
-    if (!h.stream) return;
     const gen = genRef.current;
-    // P1587: the recorder loads when a capture starts, keeping it out of the file every opening downloads.
+    // P1587: the recorder loads when a capture starts, keeping it out of the file every opening downloads. The download
+    // is a wait, so the stream is checked after it: the capture may have stopped or restarted meanwhile.
     const { createSerialSender, createSliceRecorder } = await import('@/lib/audio/slice-recorder');
+    if (genRef.current !== gen || !h.stream) return;
     const send = createSerialSender(
       (wav, sequence) => thenCheckUsage(sendAudioSlice(roomId, sequence, wav), storedRef.current?.userId),
       {

@@ -29,5 +29,9 @@ export default async function globalSetup() {
   }
   const bIndex = fs.readFileSync(path.join(b, 'index.html'), 'utf8');
   if (!/-b\.js/.test(bIndex)) throw new Error('offline harness: build B entry is not renamed; deploy swap would be vacuous');
+  // P1587: B must look like a new version to the P1416 check, or every "New version available" assertion is vacuous.
+  const fingerprint = (html: string) => /<meta name="app-build" content="([^"]*)"/.exec(html)?.[1];
+  const aPrint = fingerprint(fs.readFileSync(path.join(a, 'index.html'), 'utf8'));
+  if (!aPrint || aPrint === fingerprint(bIndex)) throw new Error('offline harness: build B carries the same app-build fingerprint as A');
   deploy('a');
 }

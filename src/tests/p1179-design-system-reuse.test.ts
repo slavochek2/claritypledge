@@ -15,11 +15,10 @@ const SRC = readFileSync(
   resolve(process.cwd(), 'src/app/components/layout/event-links-menu.tsx'),
   'utf8'
 );
-/** P1587: the phone sheet moved to its own file, loaded after the app opens; the same rules apply to it. */
-const SHEET_SRC = readFileSync(
-  resolve(process.cwd(), 'src/app/components/layout/event-links-sheet.tsx'),
-  'utf8'
-);
+/** P1587: the phone sheet, the shared panel body and the row classes moved to their own files; the same rules apply to them. */
+const SHEET_SRC = ['event-links-sheet.tsx', 'event-links-parts.tsx', 'event-links-classes.ts']
+  .map(f => readFileSync(resolve(process.cwd(), 'src/app/components/layout', f), 'utf8'))
+  .join('\n');
 
 describe('P1179 UI-1 — built from the existing design system', () => {
   it('takes the room\'s existing navy/44px treatment from the shared /meet module, not a local copy', () => {

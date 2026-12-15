@@ -8,6 +8,8 @@
  * when first drawn.
  *
  * Loading starts when the page has loaded and gone quiet, or at once when `now` is true (the person asked for it).
+ * A failed download is tried again a few times on its own, and when `now` turns true, the connection comes back, or
+ * the tab is shown again.
  * Offline, a failure is tried again when the connection or the tab comes back. Online, a failure means this
  * version's file is gone from the server (an installed app opened its version after a deploy, and the file was never
  * saved on the device): only a refresh brings it back, so the app's "New version available" offer is made at once
@@ -17,6 +19,9 @@ import { useEffect, useState, type ComponentType } from 'react';
 import { APP_STALE_FILE_EVENT } from '@/lib/app-update-check';
 
 type Loader<P> = () => Promise<{ default: ComponentType<P> }>;
+
+/** After a failed download, tried again after these waits (and on reconnect, a shown tab or a tap). */
+const RETRY_DELAYS_MS = [2000, 10000, 30000];
 
 /** Runs `fn` once the page has loaded and the main thread is idle (at most 2 s after load). */
 function afterOpening(fn: () => void): () => void {
@@ -52,6 +57,8 @@ export function useDeferredComponent<P>(load: Loader<P>, { now = false }: { now?
     if (Component || !wanted) return;
     let cancelled = false;
     let inFlight = false;
+    let failures = 0;
+    let retry: ReturnType<typeof setTimeout> | undefined;
     const attempt = () => {
       if (inFlight || document.visibilityState === 'hidden') return;
       inFlight = true;
@@ -59,7 +66,10 @@ export function useDeferredComponent<P>(load: Loader<P>, { now = false }: { now?
         (m) => { if (!cancelled) setComponent(() => m.default); },
         () => {
           inFlight = false;
-          if (!cancelled && navigator.onLine !== false) window.dispatchEvent(new Event(APP_STALE_FILE_EVENT));
+          if (cancelled) return;
+          if (navigator.onLine !== false) window.dispatchEvent(new Event(APP_STALE_FILE_EVENT));
+          // One dropped request on a moving phone must not lose the part for the whole visit: a few more tries.
+          if (failures < RETRY_DELAYS_MS.length) retry = setTimeout(attempt, RETRY_DELAYS_MS[failures++]);
         },
       );
     };
@@ -68,12 +78,14 @@ export function useDeferredComponent<P>(load: Loader<P>, { now = false }: { now?
     document.addEventListener('visibilitychange', attempt);
     return () => {
       cancelled = true;
+      if (retry !== undefined) clearTimeout(retry);
       window.removeEventListener('online', attempt);
       document.removeEventListener('visibilitychange', attempt);
     };
-    // `load` is a module-level import() each caller passes inline; it never changes what it loads.
+    // `load` is a module-level import() each caller passes inline; it never changes what it loads. `now` is here so a
+    // tap after a failed download tries again at once, instead of leaving a button that does nothing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [Component, wanted]);
+  }, [Component, wanted, now]);
 
   return Component;
 }

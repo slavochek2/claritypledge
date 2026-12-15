@@ -64,7 +64,12 @@ export function entrySizeBudgetPlugin(): Plugin {
     apply: 'build',
     // writeBundle, reading the files as written: at generateBundle the entry is still missing what later steps add
     // (the preload map, Sentry's debug ids), measured 18 KB compressed short of the file a phone downloads.
-    writeBundle(options, bundle) {
+    // Last and alone (`order: 'post'`, `sequential`): Rollup runs this hook in parallel across plugins, and a plugin that
+    // rewrites chunk files here must have finished before they are measured.
+    writeBundle: {
+      order: 'post',
+      sequential: true,
+      handler(options, bundle) {
       const dir = options.dir ?? 'dist';
       const files: Record<string, ChunkLike> = {};
       for (const [name, out] of Object.entries(bundle)) {
@@ -85,6 +90,7 @@ export function entrySizeBudgetPlugin(): Plugin {
         this.error(result.message);
       }
       this.info(result.message);
+      },
     },
   };
 }

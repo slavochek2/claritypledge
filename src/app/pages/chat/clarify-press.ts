@@ -6,7 +6,7 @@
  */
 import type { Location, NavigateFunction } from 'react-router-dom';
 import { toast } from 'sonner';
-import type { StartClarifyChatResult } from '@/app/data/clarify-service';
+import { getActiveClarifyThread, type StartClarifyChatResult } from '@/app/data/clarify-service';
 import { CLARIFY_BUSY_TOAST, CLARIFY_FAILED_TOAST, CLARIFY_NOTHING_YET_TOAST } from './clarify-copy';
 import { runClarifyDraft, touchClarifyThread, trackClarifyStart } from './clarify-run';
 import { clarifyPanelPushed, clarifyPushState, withClarifyPanel } from './clarify-panel';
@@ -44,7 +44,7 @@ function openMirror(p: ClarifyPress, rootId: string): boolean {
 
 /** The thread of the draft being made; null when it has just finished or cannot be read (the busy message is shown instead). */
 async function activeThread(): Promise<string | null> {
-  try { return await (await import('@/app/data/clarify-service')).getActiveClarifyThread(); } catch { return null; }
+  try { return await getActiveClarifyThread(); } catch { return null; }
 }
 
 export function pressClarify(p: ClarifyPress): void {

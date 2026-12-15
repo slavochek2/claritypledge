@@ -11,7 +11,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { runtimeCaching, createShellPrecache, JS_CACHE_MAX_ENTRIES, type RuntimeCachingRule } from '@/pwa/workbox-config';
+import { runtimeCaching, createShellPrecache, FRAME_PART_MODULES, JS_CACHE_MAX_ENTRIES, type RuntimeCachingRule } from '@/pwa/workbox-config';
 
 const APP_ORIGIN = 'https://claritypledge.com';
 
@@ -111,8 +111,15 @@ describe('P1369: the app shell boots offline from one build', () => {
 });
 
 describe('P1369: precache holds exactly the shell chunks', () => {
-  type Bundle = Record<string, { type: 'chunk'; fileName: string; isEntry: boolean; imports: string[] } | { type: 'asset'; fileName: string }>;
+  type Bundle = Record<string, { type: 'chunk'; fileName: string; isEntry: boolean; imports: string[]; facadeModuleId?: string } | { type: 'asset'; fileName: string }>;
+  // P1587: every real build has the frame parts that load just after opening; each is its own chunk.
+  const parts: Bundle = Object.fromEntries(FRAME_PART_MODULES.map((m, i) => {
+    const fileName = `assets/part${i}-P.js`;
+    return [fileName, { type: 'chunk' as const, fileName, isEntry: false, imports: i === 0 ? ['assets/part-dep-Q.js'] : [], facadeModuleId: `/repo/${m}` }];
+  }));
+  parts['assets/part-dep-Q.js'] = { type: 'chunk', fileName: 'assets/part-dep-Q.js', isEntry: false, imports: [] };
   const bundle: Bundle = {
+    ...parts,
     'assets/index-A.js': { type: 'chunk', fileName: 'assets/index-A.js', isEntry: true, imports: ['assets/vendor-B.js'] },
     'assets/vendor-B.js': { type: 'chunk', fileName: 'assets/vendor-B.js', isEntry: false, imports: [] },
     'assets/story-page-C.js': { type: 'chunk', fileName: 'assets/story-page-C.js', isEntry: false, imports: ['assets/vendor-B.js'] },
@@ -124,19 +131,35 @@ describe('P1369: precache holds exactly the shell chunks', () => {
     { url: 'assets/vendor-B.js', revision: null, size: 1 },
     { url: 'assets/story-page-C.js', revision: null, size: 1 },
     { url: 'assets/index-D.css', revision: null, size: 1 },
+    ...Object.keys(parts).map((url) => ({ url, revision: null, size: 1 })),
   ];
+  const partFiles = Object.keys(parts);
 
   function run(b: Bundle) {
     const { plugin, manifestTransform } = createShellPrecache();
-    (plugin.generateBundle as unknown as (o: unknown, b: Bundle) => void).call({}, {}, b);
+    const ctx = { error: (m: string) => { throw new Error(m); } };
+    (plugin.generateBundle as unknown as (o: unknown, b: Bundle) => void).call(ctx, {}, b);
     return manifestTransform(entries as never);
   }
 
   it('keeps index.html, CSS and the entry + its static imports; drops lazy route chunks', async () => {
     const result = await run(bundle);
     expect(result.manifest.map((e) => e.url).sort()).toEqual(
-      ['assets/index-A.js', 'assets/index-D.css', 'assets/vendor-B.js', 'index.html'].sort(),
+      ['assets/index-A.js', 'assets/index-D.css', 'assets/vendor-B.js', 'index.html', ...partFiles].sort(),
     );
+  });
+
+  it('P1587: keeps the frame parts that load after opening, with their own imports, so an installed app has them', async () => {
+    const urls = (await run(bundle)).manifest.map((e) => e.url);
+    for (const f of partFiles) expect(urls).toContain(f);
+    expect(urls).toContain('assets/part-dep-Q.js');
+    expect(urls).not.toContain('assets/story-page-C.js');
+  });
+
+  it('P1587: fails the build when a frame part has no chunk of its own (renamed or moved)', () => {
+    const b: Bundle = { ...bundle };
+    delete b['assets/part1-P.js'];
+    expect(() => run(b)).toThrow(/frame parts with no chunk/);
   });
 
   it('fails the build when the shell set was never computed (would be a blank page offline)', async () => {

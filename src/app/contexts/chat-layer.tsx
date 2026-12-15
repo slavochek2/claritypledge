@@ -23,7 +23,7 @@ function CallEndNotices() {
  * about a sixth of the main file). The providers above stay in the main file, so the ring and call state exist from
  * the first render. Loading starts at once, not when the page goes quiet: a call can already be ringing.
  */
-function CallLayerOverlays() {
+function DeferredCallOverlays() {
   const Overlays = useDeferredComponent(() => import('./call-layer-overlays'), { now: true });
   return Overlays ? <Overlays /> : null;
 }
@@ -37,7 +37,7 @@ export function ChatLayer({ children }: { children: ReactNode }) {
         {children}
         {/* P1711, P1796, P1825, P1770, P1849: the call screen, floating window, waiting list, incoming call, the call
             cards and the transcript joiner, drawn above every page (call-layer-overlays.tsx). */}
-        <CallLayerOverlays />
+        <DeferredCallOverlays />
       </CallProvider>
     </ChatProvider>
   );

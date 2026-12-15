@@ -135,7 +135,7 @@ Add `crossorigin` to the Supabase preconnect if B0's trace shows the connection 
 
 Only the main file's size (part of B3) and the wait after a deploy. P1848's rules hold: never "offline" while online, no wait without a limit.
 
-**Measured 2026-12-15** (production build with the live service flags, phone profile, shaped proxy, signed out, median of 3; raw results in the session scratchpad, method in decisions.md 2026-12-15):
+**Measured 2026-12-15** (production build with the live service flags, phone profile, shaped proxy, signed out, median of 3. Method: a production `vite build`, served locally behind a proxy that shapes bandwidth and latency to the rows below; each opening timed from navigation to the first content paint; the after-deploy case rebuilds with a changed entry and opens again with the old service worker still installed):
 
 | `/`, time to content | first visit | opening again | first open after a deploy | live site, first visit |
 |---|---|---|---|---|
@@ -145,12 +145,14 @@ Only the main file's size (part of B3) and the wait after a deploy. P1848's rule
 
 The main file was 666 KB compressed (431 KB in October, same build flags). The libraries barely changed; our own code went from 419 KB to 1,110 KB raw, mostly the call screen and what it pulls in. `app_open` (P1848, 3 days, early data): website median 1.6 s (14 people), PWA 0.8 s and Android app 1.8 s (one person each).
 
-**Founder decisions 2026-12-15:** target 450 KB compressed; the build fails above 460 KB. The fonts the offline copy downloads on a first visit (about 2.8 MB) are filed for later, not in this part.
+**Founder decisions 2026-12-15:** target 450 KB gzip; the build fails above 460 KB gzip. Measured after this part: 448.1 KB gzip (the size check's own line in `vite build`). The fonts the offline copy downloads on a first visit (about 2.8 MB) are filed for later, not in this part.
 
 1. **The installed app opens its own version.** The manifest's start_url is `/?pwa=1` with `id: '/'`; the service worker answers that navigation from its precached shell, and the app removes the parameter on boot. Links and tabs keep P838 (decisions.md 2026-12-15).
-2. **Smaller main file.** The call screen, incoming call, call cards and transcript joiner load right after opening (the providers stay, so the ring and call state exist from the first render); Sentry's session replay is added after opening; eager chains to list services, the links-menu drawer and room capture are cut. The auth landing pages stay in the main file (P1257).
+2. **Smaller main file.** The call screen, incoming call, call cards, transcript joiner, the phone Tools sheet and the iPhone install steps load right after opening. They join the precache (`FRAME_PART_MODULES`), so an installed app on an old version or a phone offline early still has them; a failed download retries and, if a newer build exists, offers it (the providers stay, so the ring and call state exist from the first render); Sentry's session replay is added after opening; eager chains to list services, the links-menu drawer and room capture are cut. The auth landing pages stay in the main file (P1257).
 3. **A stalled main-file download** shows "This is taking longer than usual." with Reload after 15 s, from index.html itself.
-4. **Size check:** `src/pwa/entry-size-budget.ts` fails the build over the limit, counting the entry and every chunk it statically imports.
+4. **Size check:** `src/pwa/entry-size-budget.ts` fails the build over the limit, counting the entry and every chunk it statically imports (JS only, gzip, KiB).
+
+**Known limits.** Existing iOS home-screen installs keep the start_url they were installed with (`/`) until reinstalled. An existing Android install (WebAPK) picks up the new start_url only after Chrome's own manifest update check, which can take days. Until then both keep the old behaviour, which is no worse than today. The Android store app loads its own start address and is unchanged by B6. Both platform facts are from documentation, not tested here.
 
 ## Risks / Non-Goals
 
@@ -177,13 +179,14 @@ The main file was 666 KB compressed (431 KB in October, same build flags). The l
 
 **B6, the app's opening:**
 
-- [ ] The main file (entry closure) is at most 460 KB compressed in `vite build` output, and the build fails above it (failure shown by a real build over the limit).
+- [ ] The main file (entry closure) is at most 460 KB gzip in `vite build` output (target 450), and the build fails above it: shown by a real production build over the limit exiting non-zero with the size check's message.
 - [ ] After a deploy, the installed app's launch opens the installed version at once, shows "New version available, tap to refresh.", and the next launch is on the new version (`e2e/offline/p1587-installed-launch.spec.ts`).
 - [ ] After the same deploy a link or tab gets the new build (same file).
 - [ ] A stalled main-file download shows "This is taking longer than usual." and Reload after 15 s, never "offline" (same file).
 - [ ] The full offline suite passes, P1848's tests included: `npx playwright test --config e2e/offline/playwright.config.ts`.
 - [ ] Opening times measured again on the new build with the same method, and on claritypledge.com after deploy `[post-deploy]`.
-- [ ] The founder has opened the installed PWA and the Android app on their phone after a deploy.
+- [ ] Browser check owed: any page while the main file is stalled (index.html loading screen after 15 s) at 375, 320 and desktop, light and dark: the notice sits under the mark, the Reload button is blue-bordered and at least 40 px tall, nothing overlaps.
+- [ ] Founder's phone check, on an Android PWA installed (or reinstalled) after this deploy: after the next deploy, the launch shows the app within a few seconds with no "offline", "New version available, tap to refresh." appears, and tapping it (or the next launch) opens the new version. The Android store app still opens as before.
 
 **The rest of P1587:**
 

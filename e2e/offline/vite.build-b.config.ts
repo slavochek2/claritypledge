@@ -16,6 +16,17 @@ export default async () => {
       ? await (base as unknown as ConfigFn)({ command: 'build', mode: 'production' })
       : (base as UserConfig);
   return mergeConfig(resolved, {
+    // P1587: a real deploy changes the app's code, so its <meta name="app-build"> fingerprint differs and the
+    // P1416 check offers the new version. B is built from the same sources, so mark its fingerprint as changed.
+    plugins: [
+      {
+        name: 'offline-build-b-fingerprint',
+        transformIndexHtml: {
+          order: 'post' as const,
+          handler: (html: string) => html.replace(/(<meta name="app-build" content=")([^"]*)"/, '$1$2-b"'),
+        },
+      },
+    ],
     build: {
       rollupOptions: {
         output: {

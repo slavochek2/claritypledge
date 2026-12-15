@@ -9,7 +9,9 @@
  * 1. THE APP BOOTS OFFLINE, FROM ONE BUILD. The precache holds `index.html` (with a revision) and
  *    exactly the JS the shell statically needs — the entry chunk and its static imports, computed
  *    from the bundle by `createShellPrecache`. A service worker version therefore always has a
- *    shell and that shell's own chunks, from the same build, installed atomically. Lazy route
+ *    shell and that shell's own chunks, from the same build, installed atomically. P1587 adds the
+ *    frame parts that load just after opening (FRAME_PART_MODULES: call controls, Tools sheet,
+ *    install steps, terms prompt), since they are part of every page, not of one route. Lazy route
  *    chunks are NOT precached (nothing is pre-downloaded); they are cached as they are used.
  *    A route whose chunk was never fetched shows "needs a connection" offline (App.tsx
  *    ChunkErrorFallback), never the "Refresh" chunk error, which would loop.
@@ -122,13 +124,17 @@ export const runtimeCaching: RuntimeCachingRule[] = [
             try {
               // Only the precache (workbox-precache-v2-<scope>), never another cache: the fallback reads the precache.
               const store = (globalThis as { caches?: CacheStorageLike }).caches;
-              if (store) {
+              const lookUp = async () => {
+                if (!store) return false;
                 for (const name of await store.keys()) {
                   if (!name.startsWith('workbox-precache')) continue;
                   const cache = await store.open(name);
-                  if (await cache.match('/index.html', { ignoreSearch: true })) hasShell = true;
+                  if (await cache.match('/index.html', { ignoreSearch: true })) return true;
                 }
-              }
+                return false;
+              };
+              // Bounded (P1848, no wait without a limit): a lookup that does not answer sends the open to the network.
+              hasShell = await Promise.race([lookUp(), new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 1500))]);
             } catch {
               hasShell = false;
             }
@@ -144,7 +150,8 @@ export const runtimeCaching: RuntimeCachingRule[] = [
           // the browser's own error page while online (P1848).
           handlerDidError: async ({ request }: { request: Request }) => {
             try {
-              return await fetch(request.url, { credentials: 'same-origin' });
+              // Bounded like every wait at opening (P1848): a hung network ends in the browser's error page, not forever.
+              return await fetch(request.url, { credentials: 'same-origin', signal: AbortSignal.timeout(10000) });
             } catch {
               return undefined;
             }
@@ -244,8 +251,24 @@ export const runtimeCaching: RuntimeCachingRule[] = [
  * static-import closure from the final bundle; the manifest transform then drops every other JS
  * file from the precache manifest (CSS, fonts, SVG and index.html pass through untouched).
  */
+/**
+ * P1587: parts of the frame around every page that load just after the app opens instead of with it. They join the
+ * shell precache (downloaded by the worker in the background, never on the opening's path) so an installed app that
+ * opened its own version after a deploy, or a phone that went offline early, still has its call controls, its Tools
+ * sheet, its install steps and its terms prompt. Matched against the module that starts each chunk. Not every lazy
+ * import: route pages stay out on purpose (invariant 1).
+ */
+export const FRAME_PART_MODULES = [
+  'src/app/contexts/call-layer-overlays.tsx',
+  'src/app/components/layout/event-links-sheet.tsx',
+  'src/app/components/pwa/ios-install-drawer.tsx',
+  'src/app/content/terms-prompt.ts',
+] as const;
+
 export function createShellPrecache(): { plugin: Plugin; manifestTransform: ManifestTransform } {
   const shell = new Set<string>();
+  /** The module that starts each shell chunk, so a failure names code, not a hash. */
+  const startsWith = new Map<string, string>();
 
   const plugin: Plugin = {
     name: 'p1369-shell-precache',
@@ -257,11 +280,26 @@ export function createShellPrecache(): { plugin: Plugin; manifestTransform: Mani
         const out = bundle[fileName];
         if (!out || out.type !== 'chunk') return;
         shell.add(fileName);
+        if (out.facadeModuleId) startsWith.set(fileName, out.facadeModuleId);
         for (const dep of out.imports) visit(dep);
       };
       for (const out of Object.values(bundle)) {
         if (out.type === 'chunk' && out.isEntry) visit(out.fileName);
       }
+      // The modules a chunk holds; its starting module is not always set (a chunk loaded only by import() can lack it).
+      const holds = (out: (typeof bundle)[string], m: string) =>
+        out.type === 'chunk' && [out.facadeModuleId ?? '', ...(out.moduleIds ?? [])].some((id) => id.endsWith(m));
+      const parts = Object.values(bundle).filter((out) => FRAME_PART_MODULES.some((m) => holds(out, m)));
+      // A part missing from the build (renamed or moved) must fail here, not be silently absent offline.
+      const found = FRAME_PART_MODULES.filter((m) => parts.some((out) => holds(out, m)));
+      const lost = FRAME_PART_MODULES.filter((m) => !found.includes(m));
+      if (lost.length) {
+        const message = `p1369-shell-precache: frame parts with no chunk of their own: ${lost.join(', ')}`;
+        // Printed as well as thrown: the service-worker plugin's closing step still runs and its error would hide this one.
+        console.error(`\n${message}\n`);
+        this.error(message);
+      }
+      for (const out of parts) visit(out.fileName);
     },
   };
 
@@ -273,7 +311,7 @@ export function createShellPrecache(): { plugin: Plugin; manifestTransform: Mani
     const manifest = entries.filter((e) => !e.url.endsWith('.js') || shell.has(e.url));
     const missing = [...shell].filter((f) => !manifest.some((e) => e.url === f));
     if (missing.length) {
-      throw new Error(`p1369-shell-precache: shell chunks absent from the precache glob: ${missing.join(', ')}`);
+      throw new Error(`p1369-shell-precache: shell chunks absent from the precache glob: ${missing.map((f) => `${f} (${startsWith.get(f) ?? 'shared chunk'})`).join(', ')}`);
     }
     return { manifest, warnings: [] };
   };
