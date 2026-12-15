@@ -97,11 +97,17 @@ function refusedText(
     : { message: CALL_SCREEN_COPY.tooManyReady, canCallAgain: true };
 }
 
+/** Whether the call they left is known to be over. P1809: a guest who pressed Leave is out of the meeting, so their tab sees no running
+ *  call whether or not it goes on: never "ended". Rejoin goes to the meeting link, which says what is true. */
+export function leftIsOver(left: NonNullable<CallContextValue['left']>, held: boolean): boolean {
+  return left.ended && (!held || left.lost);
+}
+
 function leftModel(left: NonNullable<CallContextValue['left']>, chats: readonly ChatSummary[], held: boolean): ScreenModel {
   const chat = chats.find((c) => c.conversationId === left.conversationId);
   const isEvent = chat?.kind === 'event' || chat?.kind === 'circle' || held; // (a guest's only call is a meeting, and once they left, it is off their list) P1809 D8: a meeting chat reads "You left the meeting" like an event
   const stillOn = left.lost ? ROOM_CALL_COPY.ends.connection_lost : isEvent ? AFTER_LEAVE_COPY.leftMeeting : AFTER_LEAVE_COPY.leftCall;
-  const message = left.ended ? (isEvent ? AFTER_LEAVE_COPY.meetingEnded : AFTER_LEAVE_COPY.callEnded) : stillOn;
+  const message = leftIsOver(left, held) ? (isEvent ? AFTER_LEAVE_COPY.meetingEnded : AFTER_LEAVE_COPY.callEnded) : stillOn;
   return { conversationId: left.conversationId, chat, name: chatName(chat), direct: false, mode: 'left', status: '', message };
 }
 

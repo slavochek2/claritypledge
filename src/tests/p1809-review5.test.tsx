@@ -16,7 +16,9 @@ vi.mock('@/app/data/guest-account', async (orig) => ({ ...(await orig<object>())
 vi.mock('@/app/contexts/call-context', async (orig) => ({ ...(await orig<object>()), useRoomCall: () => room }));
 
 import { MeetingLinkPage } from '@/app/pages/meeting/MeetingLinkPage';
-import { AfterEndOffer } from '@/app/components/calls/AfterLeaveActions';
+import { AfterEndOffer, AfterLeaveActions } from '@/app/components/calls/AfterLeaveActions';
+import { screenModel } from '@/app/components/calls/call-screen-model';
+import { fakeCall, fakeCtx } from './helpers/p1711-call-fakes';
 
 const stop = vi.fn();
 const ended: Array<() => void> = [];
@@ -154,4 +156,24 @@ it('Sign in from "Host your own meetings" opens Chats, not the meeting that is o
   press('Sign up');
   press('Sign in');
   await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/login?redirect=%2Fchats'));
+});
+
+// The live test: leaving takes a guest out of the meeting, so this tab no longer sees its running call, and that read as "ended".
+describe('a guest who pressed Leave', () => {
+  const after = (held: boolean, lost: boolean) => fakeCtx({
+    held, screenOpen: true, conversationId: null, closeLeft: vi.fn(), rejoin: vi.fn(), call: fakeCall({ status: 'idle' }),
+    left: { conversationId: 'c1', muted: false, cameraOn: false, directCallId: null, lost, ended: true },
+  } as never);
+  it.each([
+    ['a guest who left', true, false, 'You left the meeting', true],
+    ['a guest whose connection was lost', true, true, 'This meeting has ended.', false],
+    ['a registered person', false, false, 'This meeting has ended.', false],
+  ] as const)('%s, with no running call in sight', (_who, held, lost, words, rejoin) => {
+    svc.leaveMeeting.mockResolvedValue(undefined);
+    const ctx = after(held, lost);
+    const model = screenModel(ctx, [{ conversationId: 'c1', kind: 'circle', title: 'Garden plans' } as never], 0)!;
+    expect(model.message).toBe(words);
+    render(<MemoryRouter initialEntries={[`/m/${CODE}`]}><AfterLeaveActions ctx={ctx} model={model} goToChat={vi.fn()} /></MemoryRouter>);
+    expect(screen.queryByRole('button', { name: 'Rejoin' }) !== null).toBe(rejoin);
+  });
 });

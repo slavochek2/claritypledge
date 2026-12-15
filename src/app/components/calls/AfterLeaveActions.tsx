@@ -17,7 +17,7 @@ import { HeldSignUpPanel } from '@/app/components/guest/HeldSignUpPanel';
 import { lastGuestCode, meetingCodeOfPath } from '@/app/data/guest-scope';
 import { leaveMeeting } from '@/app/data/meeting-service';
 import { CHATS_PATH } from '@/app/components/layout/app-shell/shell-nav';
-import { AFTER_LEAVE_COPY, type ScreenModel } from './call-screen-model';
+import { AFTER_LEAVE_COPY, leftIsOver, type ScreenModel } from './call-screen-model';
 
 const BACK = 'min-h-11 min-w-32'; // colour from the outline variant (P1568)
 
@@ -88,7 +88,7 @@ export function AfterLeaveActions({ ctx, model, goToChat }: {
   return (
     <>
     <div className="flex flex-wrap items-center justify-center gap-3" data-testid="call-after-leave">
-      {!left.ended && (!out || code) && (
+      {!leftIsOver(left, held) && (!out || code) && (
         <Button
           type="button"
           data-testid="call-rejoin"
