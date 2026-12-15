@@ -10,9 +10,10 @@ const auth = vi.hoisted(() => ({ use: () => ({}) as Record<string, unknown> }));
 vi.mock('@/auth', () => ({ useAuth: () => auth.use() }));
 const svc = vi.hoisted(() => ({ peekMeeting: vi.fn(), askToJoin: vi.fn(), cancelAsk: vi.fn(), peekDoor: vi.fn(), leaveMeeting: vi.fn() }));
 vi.mock('@/app/data/meeting-service', async (orig) => ({ ...(await orig<object>()), ...svc }));
+const room = vi.hoisted(() => ({ start: async () => undefined, screenOpen: false }));
 const entry = vi.hoisted(() => ({ enterAsGuest: vi.fn() }));
 vi.mock('@/app/data/guest-account', async (orig) => ({ ...(await orig<object>()), ...entry }));
-vi.mock('@/app/contexts/call-context', async (orig) => ({ ...(await orig<object>()), useRoomCall: () => ({ start: vi.fn(async () => undefined), screenOpen: false }) }));
+vi.mock('@/app/contexts/call-context', async (orig) => ({ ...(await orig<object>()), useRoomCall: () => room }));
 
 import { MeetingLinkPage } from '@/app/pages/meeting/MeetingLinkPage';
 import { AfterEndOffer } from '@/app/components/calls/AfterLeaveActions';
@@ -22,17 +23,19 @@ const ended: Array<() => void> = [];
 const track = { stop, addEventListener: (_: string, fn: () => void) => ended.push(fn) };
 const signedOut = { user: null, session: null, isLoading: false, sessionChecked: true, signOut: vi.fn(async () => undefined), refreshProfile: vi.fn(async () => undefined) };
 const Where = () => { const l = useLocation(); return <div data-testid="where">{l.pathname + l.search}</div>; };
-const link = () => render(
+const page = () => (
   <MemoryRouter initialEntries={[`/m/${CODE}`]}>
     <Routes><Route path="/m/:code" element={<MeetingLinkPage />} /><Route path="*" element={<Where />} /></Routes>
-  </MemoryRouter>,
+  </MemoryRouter>
 );
+const link = () => render(page());
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const visibility = (v: string) => Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v });
 
 beforeEach(() => {
   vi.clearAllMocks();
   ended.length = 0;
+  room.screenOpen = false;
   visibility('visible');
   auth.use = () => signedOut;
   svc.peekDoor.mockResolvedValue({ state: 'open', hostName: 'Hana' });
@@ -100,6 +103,37 @@ describe('Ask to join', () => {
     fill();
     press('Ask to join');
     expect(await screen.findByText('Please wait until a meeting host brings you into the call')).toBeTruthy();
+  });
+
+  // The live test: the press left "already answered" behind, so the read after the call was skipped and Rejoin went nowhere.
+  it('the page reads the meeting again after the call', async () => {
+    likeAuthContext(() => true);
+    const view = link();
+    fill();
+    press('Ask to join');
+    await screen.findByText('Please wait until a meeting host brings you into the call');
+    expect(svc.peekMeeting).not.toHaveBeenCalled();
+    svc.peekMeeting.mockResolvedValue({ state: 'can_ask', conversationId: null, host: { name: 'Hana', avatarUrl: null, avatarColor: null, hasPledged: false } });
+    for (const open of [true, false]) { room.screenOpen = open; view.rerender(page()); }
+    expect(await screen.findByRole('button', { name: 'Ask to join' })).toBeTruthy();
+    expect(svc.peekMeeting).toHaveBeenCalledTimes(1);
+  });
+
+  it('a person who switches tab during the press still knocks, and the profile is read when they are back', async () => {
+    let reads = 0;
+    likeAuthContext(() => { reads += 1; return true; });
+    const signsIn = entry.enterAsGuest.getMockImplementation()!;
+    entry.enterAsGuest.mockImplementation(async () => { await signsIn(); visibility('hidden'); });
+    link();
+    fill();
+    press('Ask to join');
+    await waitFor(() => expect(svc.askToJoin).toHaveBeenCalledTimes(1));
+    await act(async () => { await Promise.resolve(); });
+    expect(reads).toBe(0);
+    visibility('visible');
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(await screen.findByText('Please wait until a meeting host brings you into the call')).toBeTruthy();
+    expect(reads).toBe(1);
   });
 
   it('says so when the profile did not load, and a second press goes on', async () => {

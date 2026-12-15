@@ -269,6 +269,11 @@ registered or signed-out person. The migration's triggers write nothing new exce
   redirect allowlist, such as `/prepare`) to the feed, and the part of an address after `#` is dropped.
 - The policy that lets a guest read an ended call was checked on TEST by hand in a rolled-back transaction (another guest, a
   registered person and a running call all get nothing); no stored test repeats the refusals.
+- After the call, "Sign up" with a Google login that already has an account comes back to the meeting link; "Sign in" from there
+  returns to that link, not to Chats.
+- While the camera opens on the join screens, its button still says "Turn on camera"; a second press cancels it.
+- A guest who presses "Ask to join" and switches tab at once still knocks from the hidden tab: one request per press. The
+  profile read waits until they are back. [FOUNDER DECISION: accept that one request as an exception to metered rule 3; open]
 - If the last registered person leaves the meeting chat, guests still in it keep the chat but nobody is host.
 - A guest who closes the call tab without pressing Leave stays in the meeting chat until the call ends (its time limit, or the
   room empties); the server has no per-person call presence to end it sooner.

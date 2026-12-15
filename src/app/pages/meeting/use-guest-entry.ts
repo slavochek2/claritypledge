@@ -6,6 +6,7 @@
  */
 import { useCallback, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react';
 import { useAuth } from '@/auth';
+import { whenVisible } from '@/lib/visible-poll';
 import { cleanGuestName, enterAsGuest } from '@/app/data/guest-account';
 import { rememberGuestCode } from '@/app/data/guest-scope';
 import { askToJoin, type MeetingPeek } from '@/app/data/meeting-service';
@@ -59,12 +60,17 @@ export function useGuestEntry(opts: {
     let accountReady = false;
     try {
       await enterAsGuest(name);
-      await latest.current.refreshProfile();
+      const hidden = document.visibilityState === 'hidden'; // they switched tab: knock now, read the profile when they are back
+      if (!hidden) await latest.current.refreshProfile();
       accountReady = true;
       rememberGuestCode(code);
       action.current += 1; // a read that started before this press never undoes it
       const answer = await askToJoin(code);
-      handledRef.current = true;
+      if (hidden) {
+        await new Promise<void>((shown) => whenVisible(shown));
+        await latest.current.refreshProfile();
+      }
+      handledRef.current = !latest.current.user; // a sign-in already shown starts no look: the flag would swallow the next one
       apply(answer);
       setEntered(true);
     } catch {
