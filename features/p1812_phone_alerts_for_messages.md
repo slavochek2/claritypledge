@@ -227,6 +227,10 @@ ships nobody on an iPhone can turn alerts on.
   governs delivery).
 - Do NOT change P1810's email rule other than adding the channel.
 
+- **Chrome itself may not be allowed to notify (seen on the founder's phone, 2026-12-15).** On Android, Chrome's own
+  notification permission can be off. Then the site prompt is followed by Android's "Allow Chrome to send you
+  notifications?"; refusing that one leaves the site "granted" with nothing ever shown, and the site cannot tell.
+
 ## Dependencies
 
 - **P1810's alert rule** and **P1738's registration store**: both on main (checked 2026-12-14).
@@ -251,9 +255,11 @@ ships nobody on an iPhone can turn alerts on.
 Boxes marked *test build* are verified on a deployed HTTPS test build (the service worker does not
 run in the local dev server); each names its `[post-deploy]` re-check on prod.
 
-- [ ] *Test build:* on an Android phone with Chrome fully closed, a direct message to a person who
+- [x] *Test build:* on an Android phone with Chrome fully closed, a direct message to a person who
       allowed notifications shows a notification within about 2 minutes; tapping it opens that chat.
       `[post-deploy]` re-check on prod with the founder's phone.
+      Evidence (2026-12-15, Galaxy S22 Ultra, Chrome 158, TEST sender with the TEST key pair, Chrome process stopped):
+      "Ann Sender · Phone check: are you there?" shown after 73 s and 60 s in two runs; the tap opened `/chats/c/<that chat>`.
 - [ ] *Test build:* on a Home-Screen iPhone with permission granted, the same works (P1816 owns the Home
       Screen instructions in a plain Safari tab). `[post-deploy]` re-check on prod.
 - [x] Pressing Turn on (P1770's card today, P1816's ask later) requests permission and registers the
@@ -275,8 +281,10 @@ run in the local dev server); each names its `[post-deploy]` re-check on prod.
       Evidence: SQL test 1g; integration spec (takeover); account-switch unit tests.
 - [x] Nothing is shown while a focused window already shows that chat.
       Evidence: `p1812-push-sw.test.ts`.
-- [ ] With every tab closed, an incoming call shows "… is calling you", which becomes "Missed call
+- [x] With every tab closed, an incoming call shows "… is calling you", which becomes "Missed call
       from …" when ringing ends unanswered; the call screen's "only while open" line is updated.
+      Evidence (2026-12-15, same phone, Chrome stopped): "Ann Sender is calling you · Open Clarity to answer" 4 s after the
+      ring, "Missed call from Ann Sender" 90 s later; the line now reads "Without notifications, calls ring only while…".
 - [x] The offline shell and the existing in-tab call notification still work (regression).
       Evidence: offline page opened with the network off on a production build; P1711 and P1770 tests pass.
 - [x] `message_push_set_enabled(false)` stops all message pushes and browser call pushes; the Android app
@@ -284,6 +292,8 @@ run in the local dev server); each names its `[post-deploy]` re-check on prod.
       Evidence: SQL test 2a, 6 and 7d; `handler-web.test.ts`.
 - [ ] Browser check owed: a real message banner and a ringing banner on screen, on desktop Chrome and on an Android
       phone with Chrome closed: wording, icon, and a tap that opens the chat.
+      Android half seen 2026-12-15 (screenshots: message banner with the Clarity icon, ringing banner, the chat after the tap);
+      desktop Chrome half still owed.
 
 ## Cost Budget
 
