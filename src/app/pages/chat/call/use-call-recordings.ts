@@ -51,6 +51,7 @@ function show(e: Entry, list: ShownRecording[]): void {
 const isJoining = (r: CallRecordingListing) => r.combineState === 'running' && r.outputs.length === 0;
 
 async function readJoinStarts(e: Entry): Promise<void> {
+  if (document.visibilityState === 'hidden') return; // a hidden tab makes no requests; the poll reads once it is shown
   const ids = (e.list ?? []).filter(isJoining).map((r) => r.recordingId);
   const now = Date.now();
   if (ids.length === 0 || (e.joinStartsReadAt !== null && now - e.joinStartsReadAt < JOIN_START_EVERY_MS)) return;

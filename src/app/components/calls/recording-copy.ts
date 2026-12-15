@@ -34,7 +34,7 @@ export const RECORDING_COPY = {
   /** DRAFT (2026-12-10): the shrunk labels' list title and the button that opens it. */
   callActivity: 'Call activity',
   /** P1853: the shrunk corner's name says what is on, in the labels' own words. */
-  showActivity: (on: string[]) => `${on.join(', ')}. Show call activity`,
+  showActivity: (on: string[]) => `${on.join(', ').replace(/…$/, '')}. Show call activity`,
   /** spec 2026-12-08: "Also start a transcript", ticked by default; on and locked while transcription runs. */
   alsoTranscribe: 'Also transcribe',
   /** spec 2026-12-08 (b): what everyone already in the call sees, with Stop. */

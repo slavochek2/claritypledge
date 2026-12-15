@@ -123,7 +123,7 @@ describe('one wave, no dot', () => {
     ['muted, recording', true, true, { pausedForMute: true }, 'Muted, Recording. Show call activity', 'true'],
     ['muted, not recording', false, true, { pausedForMute: true }, 'Muted. Show call activity', 'false'],
     ['paused, not recording', false, true, { phase: 'paused', manualPaused: true }, 'Paused. Show call activity', 'false'],
-    ['stopping, not recording', false, true, { stopping: true }, 'Stopping…. Show call activity', 'false'],
+    ['stopping, not recording', false, true, { stopping: true }, 'Stopping. Show call activity', 'false'],
   ])('the corner: %s', (_n, recording, bar, capture, name, moving) => {
     h.capture = capturing(capture);
     const { toggle, wave } = shrunk(rec(recording), bar);
@@ -210,6 +210,18 @@ describe('the chat\'s Recording row while the server joins the video', () => {
     await poll();
     expect(h.ages).toHaveBeenCalledTimes(2);
     expect(bar()).toBeGreaterThan(40);
+  });
+
+  it('a chat opened in a hidden tab asks for no start until the tab is shown', async () => {
+    const tab = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    h.list.mockResolvedValue([row()]);
+    h.ages.mockResolvedValue(new Map([['rec-1', 4.75 * MIN]]));
+    await open();
+    expect(h.ages).not.toHaveBeenCalled();
+    tab.mockRestore();
+    await poll(); // what the poll does the moment the tab is shown
+    expect(h.ages).toHaveBeenCalledTimes(1);
+    expect(bar()).toBe(45);
   });
 
   it('a join that failed and runs again starts its bar again', async () => {
