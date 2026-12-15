@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 554
+**Next ID:** 558
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6251,5 +6251,49 @@ Two p1757 unit tests failed on 2026-12-15 only because the full suite ran past m
 **due:** week
 
 From the founder's prod test call, screenshots at 20:44 and 20:45. (1) After Start, the Record this call panel stays open; should it close itself? (2) In the Call activity drop-down, the recording row has a plain dot where transcribing has its moving wave, and its stop button sits apart from the label; make the two rows match, and decide whether the wave belongs in the top-right pill or is hidden. (3) Upload progress shows both a percentage and time left; drop the percentage and keep the bar and the time left. (4) Putting video together has no progress; call it Processing video, with a bar and, if it can be known, minutes left. Done when a spec (change request on P1799) is filed or the founder drops these.
+
+---
+
+## P1587: decide whether the font precache should hold only the first screen's fonts
+
+**ID:** INBOX-554
+**Date:** 2026-12-15
+**Status:** proposed
+**due:** month
+
+The offline precache downloads about 2.8 MB of fonts on a first visit; the founder chose on 2026-12-15 to leave it out of the app-opening part. Done when a measured first visit decides keep or trim; droppable if first-visit data use is not a complaint by then.
+
+---
+
+## P1587: guard AbortSignal.timeout in the installed-launch network fallback
+
+**ID:** INBOX-555
+**Date:** 2026-12-15
+**Status:** proposed
+**due:** week
+
+In the service worker's installed-launch rule, handlerDidError calls AbortSignal.timeout without the feature check its sibling requestWillFetch has, so on iOS before 16 a launch with no precached shell shows the browser error page. Reached only when an installed worker has no shell. Done when the fallback builds its signal only where the feature exists.
+
+---
+
+## P1587: show something while a tapped Links sheet or install drawer is still loading
+
+**ID:** INBOX-556
+**Date:** 2026-12-15
+**Status:** proposed
+**due:** week
+
+These parts now load after opening; a tap during a slow download shows nothing for up to 15 s, then the retries run. Founder decision on the look and any words. Droppable if phone tests never show a noticeable wait.
+
+---
+
+## P1587: check whether a browser replays a failed part download until reload
+
+**ID:** INBOX-557
+**Date:** 2026-12-15
+**Status:** proposed
+**due:** month
+
+A reviewer claimed some engines remember a failed dynamic import and never fetch it again in that page, which would leave a part unavailable until reload after a dropped connection on a first visit. Not reproduced. Done when tested in Chrome and Safari; droppable if neither caches the failure.
 
 ---
