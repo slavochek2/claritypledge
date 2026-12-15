@@ -12,6 +12,7 @@
  *     policy, returns normally after a second failure). The ids are then forgotten.
  *  4. Send. If the send fails, returns null or throws, or anything after the claim throws, release the claim
  *     (notified_at back to NULL, only if it is still ours) so a later call can still send.
+ *  5. An account with no email address (a guest, P1809) is nothing to send: the claim is kept.
  * Every lookup fails closed.
  */
 type Result = PromiseLike<{ data: unknown; error: unknown }>;
@@ -111,8 +112,10 @@ export async function notifyRemoval(db: Db, deps: RemovalDeps, eventId: string, 
 
     const person = await (db.from('profiles') as Chain).select('email, name').eq('id', target).maybeSingle();
     const profile = person.data as { email?: string | null; name?: string | null } | null;
+    // P1809: a guest's account has no email address. That is nothing to send, not a failure: the claim stays, so no later call retries.
+    if (!person.error && !profile?.email) return 'nothing';
     if (person.error || !profile?.email) {
-      await deps.log({ eventId, profileId: target, messageId: null, errorMessage: 'no email address for the removed person' });
+      await deps.log({ eventId, profileId: target, messageId: null, errorMessage: 'the email address of the removed person could not be read' });
       await release();
       return 'failed';
     }

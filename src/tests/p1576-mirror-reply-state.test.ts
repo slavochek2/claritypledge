@@ -24,6 +24,12 @@ describe('requestMirrorReply', () => {
     invoke.mockResolvedValue(http(409, { code: 'TRANSCRIPT_FAILED' }));
     expect(await requestMirrorReply('m1')).toBe('transcript_failed');
   });
+  it('P1809: 403 guest_not_allowed -> cancelled (the sign-up opens, no "Try again"); any other 403 is still failed', async () => {
+    invoke.mockResolvedValue(http(403, { error: 'guest_not_allowed' }));
+    expect(await requestMirrorReply('m1')).toBe('cancelled');
+    invoke.mockResolvedValue(http(403, { error: 'forbidden' }));
+    expect(await requestMirrorReply('m1')).toBe('failed');
+  });
   it('CONTROL: the existing states still map (done, running, terms 409, 429 capped, unknown failed)', async () => {
     invoke.mockResolvedValue({ data: { state: 'done' }, error: null });
     expect(await requestMirrorReply('m1')).toBe('done');

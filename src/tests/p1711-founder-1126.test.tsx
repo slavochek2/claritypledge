@@ -515,6 +515,16 @@ describe('P1711 "Stop with the call" (founder, 2026-11-26)', () => {
     expect(endMyCapture).toHaveBeenCalledWith('r1');
     expect(h.toast).toHaveBeenCalledWith(CALL_SCREEN_COPY.transcriptStopped, { id: 'call-end' });
   });
+  // New (P1809): a guest's way to the chat closes with the call, so the line does not send them there.
+  it('a guest is told the transcript stopped, and not that it will be in a chat', () => {
+    h.ctx.value = fakeCtx(up({ held: true }));
+    const view = render(withChat(<Harness />));
+    h.capture.value = capturing('c1');
+    view.rerender(withChat(<Harness />));
+    h.ctx.value = fakeCtx({ ...ended, held: true });
+    view.rerender(withChat(<Harness />));
+    expect(h.toast).toHaveBeenCalledWith('Transcript stopped with the call.', { id: 'call-end' });
+  });
   // New (review round 53, Codex 2): the release after a hang-up can take seconds; the transcript stops as the call starts
   // leaving, not once it lands on idle, and the idle that follows does not stop it a second time.
   it('the transcript stops as the call starts leaving, once, before the release lands', () => {

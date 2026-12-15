@@ -176,8 +176,19 @@ describe('notifyRemoval', () => {
     expect(err.mock.calls.filter(c => String(c[0]).includes('claim not released'))).toHaveLength(1);
   });
 
-  it('a person with no email address releases the claim', async () => {
+  // Changed (P1809): an account with no email address is ordinary now (a guest). There is nothing to send, so it is not a failure
+  // the host sees, and a kept claim stops every later call from trying again.
+  it('a person with no email address: nothing to send, the claim stays, their scheduled emails are still cancelled', async () => {
     const { db, state } = fakeDb({ row: removed(), email: null });
+    const d = deps();
+    expect(await notifyRemoval(db, d, 'ev', 'host', 'ann')).toBe('nothing');
+    expect(state.row?.notified_at).not.toBeNull();
+    expect(d.sent).toHaveLength(0);
+    expect(d.cancelled.sort()).toEqual(['f-1', 'r-1', 's-1']);
+  });
+
+  it('control: an address that could not be read is a failure and releases the claim, so a retry sends', async () => {
+    const { db, state } = fakeDb({ row: removed(), failing: 'profiles' });
     expect(await notifyRemoval(db, deps(), 'ev', 'host', 'ann')).toBe('failed');
     expect(state.row?.notified_at).toBeNull();
   });

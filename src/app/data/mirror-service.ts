@@ -138,6 +138,8 @@ function replyState(status: number, data: Record<string, unknown>): MirrorReplyS
   if (status === 409 && data.code === 'TRANSCRIPT_FAILED') return 'transcript_failed';
   // P1536: the server made no job for this message (a change request in a published canvas thread, answered by the client): nothing to show.
   if (status === 404 && data.code === 'NOT_AVAILABLE') return 'cancelled';
+  // P1809: a guest no longer in the meeting. The job is closed and "Sign up to continue" opens (guest-refusal.ts): no "Try again".
+  if (status === 403 && data.error === 'guest_not_allowed') return 'cancelled';
   const s = data.state;
   if (s === 'transcribing' || s === 'transcript_failed' || s === 'plan_limit') return s;
   if (s === 'done' || s === 'running' || s === 'capped' || s === 'failed' || s === 'cancelled') return s;

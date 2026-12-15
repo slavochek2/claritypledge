@@ -16,7 +16,7 @@ export function SignUpToContinue() {
         <HeldSignUpPanel />
         {back !== '/feed' && (
           <Button asChild variant="outline" size="lg" className="w-full" data-testid="held-back-to-meeting">
-            <Link to={back}>{back.startsWith('/m/') ? 'Back' : 'Back to chat'}</Link>
+            <Link to={back}>Back</Link>
           </Button>
         )}
       </section>

@@ -75,6 +75,7 @@ export const CALL_SCREEN_COPY = {
   stopTranscribing: 'Stop transcribing', // [copy] the call screen's Transcribe while it is on
   /** Founder, 2026-11-26 ("Stop with the call"): shown to both people when the call ends with a transcript running. */
   transcriptStopped: 'Transcript stopped with the call. It will appear in the chat.', // [copy]
+  transcriptStoppedGuest: 'Transcript stopped with the call.', // [copy] P1809: a guest has no chat once the call is over
 } as const;
 
 export const CALL_HEADER_COPY = {

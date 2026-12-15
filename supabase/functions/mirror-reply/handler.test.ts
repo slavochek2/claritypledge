@@ -30,6 +30,7 @@ function deps(over: Partial<MirrorDeps> = {}, log: string[] = []): MirrorDeps {
     },
     fit: async () => ({ contents: [] }) as never,
     callModel: async () => ({ status: 200, body: GOOD_MODEL }),
+    cancelJob: async () => {},
     ...over,
   };
 }
@@ -142,4 +143,37 @@ Deno.test('the instruction clock: fit receives the handler clock (deps.now), and
   await handleMirrorReply(internal(SECRET), deps({ fit: async (_run, now) => { seen.push(now); return { contents: [] } as never; } }));
   assertEquals(seen[0], fixed);
   assertEquals(seen[1] instanceof Date && !Number.isNaN(seen[1].getTime()), true);
+});
+
+// P1809: a guest who left the meeting between the message and the answer. The database refuses the start with the hint
+// p1809_guest: the answer is the guest refusal, and the job is closed, never left queued. (The stored answer has no author, so
+// the guest rule never refuses that step.)
+const GUEST_REFUSED = { data: null, error: { code: '42501', hint: 'p1809_guest' } };
+const asUser = () => post({ Authorization: 'Bearer good' }, { message_id: MSG });
+const refusing = (step: string, error: typeof GUEST_REFUSED, log: string[]) => deps({
+  cancelJob: async (id) => { log.push(`cancel:${id}`); },
+  rpc: async (name) => {
+    log.push(name);
+    if (name === step) return error;
+    return name === '_mirror_begin_job' ? { data: RUN, error: null } : { data: null, error: null };
+  },
+}, log);
+
+Deno.test('guest: refused at the start is 403 guest_not_allowed and the queued job is cancelled', async () => {
+  for (const req of [asUser(), internal(SECRET)]) {
+    const log: string[] = [];
+    const res = await handleMirrorReply(req, refusing('_mirror_begin_job', GUEST_REFUSED, log));
+    assertEquals(res.status, 403);
+    assertEquals((await res.json()).error, 'guest_not_allowed');
+    assertEquals(log, ['_mirror_begin_job', `cancel:${JOB}`]);
+  }
+});
+
+Deno.test('guest control: any other database error is still 503 and closes nothing', async () => {
+  for (const step of ['_mirror_begin_job', '_mirror_complete_job']) {
+    const log: string[] = [];
+    const res = await handleMirrorReply(asUser(), refusing(step, { data: null, error: { code: '57014', hint: '' } }, log));
+    assertEquals(res.status, 503, step);
+    assertEquals(log.includes('_mirror_fail_job') || log.includes(`cancel:${JOB}`), false);
+  }
 });

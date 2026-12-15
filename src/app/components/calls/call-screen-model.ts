@@ -97,9 +97,9 @@ function refusedText(
     : { message: CALL_SCREEN_COPY.tooManyReady, canCallAgain: true };
 }
 
-function leftModel(left: NonNullable<CallContextValue['left']>, chats: readonly ChatSummary[]): ScreenModel {
+function leftModel(left: NonNullable<CallContextValue['left']>, chats: readonly ChatSummary[], held: boolean): ScreenModel {
   const chat = chats.find((c) => c.conversationId === left.conversationId);
-  const isEvent = chat?.kind === 'event' || chat?.kind === 'circle'; // P1809 D8: a meeting chat reads "You left the meeting" like an event
+  const isEvent = chat?.kind === 'event' || chat?.kind === 'circle' || held; // (a guest's only call is a meeting, and once they left, it is off their list) P1809 D8: a meeting chat reads "You left the meeting" like an event
   const stillOn = left.lost ? ROOM_CALL_COPY.ends.connection_lost : isEvent ? AFTER_LEAVE_COPY.leftMeeting : AFTER_LEAVE_COPY.leftCall;
   const message = left.ended ? (isEvent ? AFTER_LEAVE_COPY.meetingEnded : AFTER_LEAVE_COPY.callEnded) : stillOn;
   return { conversationId: left.conversationId, chat, name: chatName(chat), direct: false, mode: 'left', status: '', message };
@@ -111,7 +111,7 @@ export function screenModel(ctx: CallContextValue, chats: readonly ChatSummary[]
   if (out) return outgoingModel(out, chats, now);
   const { call } = ctx;
   // P1777 D3: after Leave, until the person acts. A Rejoin that failed lands on the end message below instead.
-  if (ctx.left && !callBusy(call.status)) return leftModel(ctx.left, chats);
+  if (ctx.left && !callBusy(call.status)) return leftModel(ctx.left, chats, ctx.held === true);
   const id = ctx.conversationId ?? (call.status === 'failed' ? ctx.lastConversationId : null);
   if (!id) return null;
   const chat = chats.find((c) => c.conversationId === id);

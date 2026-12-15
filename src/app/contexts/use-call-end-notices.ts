@@ -57,6 +57,11 @@ function endNotice(title: string, line: string | undefined): void {
   toast(title, { id: END_TOAST, description: line });
 }
 
+/** P1809: this tab's person is a guest: the chat the transcript goes to is closed to them once the call is over.
+ *  About the person, not the call, so the reset below (run as each call starts) leaves it alone. */
+let guestHere = false;
+const stoppedLine = () => (guestHere ? CALL_SCREEN_COPY.transcriptStoppedGuest : CALL_SCREEN_COPY.transcriptStopped);
+
 /** The other person ended this tab's direct call (D23). */
 export function announceOtherEnded(reason: ChatCallEndReason | null): void {
   playEndTone();
@@ -64,7 +69,7 @@ export function announceOtherEnded(reason: ChatCallEndReason | null): void {
   otherEndedAt = Date.now();
   const told = onScreen(transcriptToldAt);
   transcriptToldAt = null;
-  endNotice(INCOMING_COPY.ended, told ? CALL_SCREEN_COPY.transcriptStopped : undefined);
+  endNotice(INCOMING_COPY.ended, told ? stoppedLine() : undefined);
 }
 
 /** Transcribe or Join was pressed in this call's chat, on the call screen or in the chat: noted through
@@ -125,8 +130,8 @@ export function resetCallEndNotices(): void {
 /** `shown`: "The call has ended." is up for this call's end, so the transcript line goes under it. */
 function transcriptStoppedNotice(shown: boolean): void {
   transcriptToldAt = shown ? null : Date.now();
-  if (shown) endNotice(INCOMING_COPY.ended, CALL_SCREEN_COPY.transcriptStopped);
-  else endNotice(CALL_SCREEN_COPY.transcriptStopped, undefined);
+  if (shown) endNotice(INCOMING_COPY.ended, stoppedLine());
+  else endNotice(stoppedLine(), undefined);
 }
 
 function stopCapture(c: RoomCaptureContextValue): void {
@@ -286,6 +291,10 @@ export function useTranscriptStopsWithCall(): void {
   const chats = useContext(ChatContext)?.chats;
   // An event chat's capture may have been started from the event page, where it knows the event and not the chat.
   const eventIdOf = (id: string) => chats?.find((c) => c.conversationId === id)?.event?.id ?? null;
+  const held = ctx?.held === true;
+  useEffect(() => {
+    guestHere = held; // before the effects below, which say it
+  }, [held]);
   const status = ctx?.call.status ?? 'idle';
   const conversationId = ctx?.conversationId ?? null;
   const direct = !!ctx?.direct.directCallId;

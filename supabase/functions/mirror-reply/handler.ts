@@ -16,6 +16,7 @@
  */
 import { TERMS_NOT_ACCEPTED_BODY, TERMS_NOT_ACCEPTED_STATUS } from '../_shared/terms-gate.ts';
 import { authUserOrResponse, availabilityOrDisabledResponse, gateRequest, readJsonBody } from '../_shared/user-call-gates.ts';
+import { GUEST_HINT, guestNotAllowed } from '../_shared/guest.ts';
 import { MirrorRequestTooLarge, parseReply, type BeginRun, type GeminiRequest } from '../_shared/mirror-agent.ts';
 
 export const INTERNAL_SECRET_OFF = 'not-configured';
@@ -23,7 +24,7 @@ export const INTERNAL_HEADER = 'x-mirror-internal';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type Cors = Record<string, string>;
-type RpcResult = { data: unknown; error: { code?: string } | null };
+type RpcResult = { data: unknown; error: { code?: string; hint?: string } | null };
 
 export interface MirrorDeps {
   cors: Cors;
@@ -37,6 +38,8 @@ export interface MirrorDeps {
   requestReply(token: string, messageId: string): Promise<{ job_id: string | null; state: string } | null>;
   /** The job row (service role) for internal mode. */
   loadJob(jobId: string): Promise<{ owner_id: string; kind: string } | null>;
+  /** Ends a job that has not run (service role): it stays unanswered. */
+  cancelJob(jobId: string): Promise<void>;
   rpc(name: string, args: Record<string, unknown>): Promise<RpcResult>;
   /** Builds the request that fits the budget (counts tokens); throws MirrorRequestTooLarge. */
   fit(run: BeginRun, now: Date): Promise<GeminiRequest>;
@@ -87,6 +90,11 @@ async function failModelCall(d: MirrorDeps, jobId: string, run: BeginRun, httpSt
 /** begin -> fit -> one Gemini call -> complete or fail. Shared by the user and the internal entrance. */
 async function runJob(d: MirrorDeps, jobId: string): Promise<Response> {
   const { data: begun, error: beginError } = await d.rpc('_mirror_begin_job', { p_job: jobId });
+  // P1809: a guest who left the meeting since the message was sent. _mirror_fail_job closes a running job only; this one never ran.
+  if (beginError?.hint === GUEST_HINT) {
+    await d.cancelJob(jobId);
+    return guestNotAllowed(d.cors);
+  }
   if (beginError || !begun) {
     console.error('mirror-reply: begin failed', { code: beginError?.code });
     return json({ error: 'Service temporarily unavailable' }, 503, d.cors);

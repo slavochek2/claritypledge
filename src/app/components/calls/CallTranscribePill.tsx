@@ -83,12 +83,13 @@ function PillReconnect() {
   );
 }
 
-/** `named`: a row of the Call activity list, which says "Transcribing" on a phone too. */
-export function CallTranscribePill({ onOpenRoom, onStop, named = false }: { onOpenRoom: () => void; onStop?: () => unknown; named?: boolean }) {
+/** `named`: a row of the Call activity list, which says "Transcribing" on a phone too. `onOpenRoom` null (P1809 D11, a guest): the
+ *  room is outside the call screen, so there is no button to it. */
+export function CallTranscribePill({ onOpenRoom, onStop, named = false }: { onOpenRoom: (() => void) | null; onStop?: () => unknown; named?: boolean }) {
   const { open, stopping, phase } = useRoomCapture();
   const question = useStopQuestion(onStop);   // P1783: this Stop ends it for everyone, so it asks first
   const handleOpenRoom = () => {
-    onOpenRoom();
+    onOpenRoom?.();
     open();
   };
   return (
@@ -113,17 +114,19 @@ export function CallTranscribePill({ onOpenRoom, onStop, named = false }: { onOp
         </button>
       )}
       {onStop && <ConfirmStopDialog open={question.open} onOpenChange={question.setOpen} onStop={onStop} />}
-      <button
-        type="button"
-        disabled={stopping}
-        onClick={handleOpenRoom}
-        aria-label={LISTENING_GAME_UI.openTranscriptRoom}
-        title={LISTENING_GAME_UI.openTranscriptRoom}
-        data-testid="call-transcribe-open-room"
-        className={`${PILL_BTN} w-10 px-0`}
-      >
-        <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-      </button>
+      {onOpenRoom && (
+        <button
+          type="button"
+          disabled={stopping}
+          onClick={handleOpenRoom}
+          aria-label={LISTENING_GAME_UI.openTranscriptRoom}
+          title={LISTENING_GAME_UI.openTranscriptRoom}
+          data-testid="call-transcribe-open-room"
+          className={`${PILL_BTN} w-10 px-0`}
+        >
+          <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 }

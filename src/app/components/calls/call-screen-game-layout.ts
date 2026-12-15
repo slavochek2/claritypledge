@@ -21,14 +21,14 @@ export function gameCallKinds(model: ScreenModel) {
 }
 
 /**
- * D5: the phone drawer under the tiles; outside events
- * it opens for the round only, and the plain chat button leaves the call screen (P1711).
+ * D5: the phone drawer under the tiles. Where the chat stays in the call (events; a guest's call, P1809 D11) it holds the
+ * chat and the Mirror too; elsewhere it opens for the round only, and the plain chat button leaves the call screen (P1711).
  */
 export function gameLayout(o: {
-  inCall: boolean; isDesktop: boolean; isEventCall: boolean; isGameCall: boolean;
+  inCall: boolean; isDesktop: boolean; chatInCall: boolean; isGameCall: boolean;
   chatOpen: boolean; mirror: CallMirror | null; game: Game;
 }) {
-  const drawer = o.isEventCall
+  const drawer = o.chatInCall
     ? o.chatOpen || Boolean(o.mirror)
     : o.isGameCall && o.chatOpen && Boolean(o.game.openRoundThreadId || o.game.listening.drafting);
   return { mobileDrawer: o.inCall && !o.isDesktop && drawer };
@@ -45,7 +45,7 @@ export function hidesCallName(isEventCall: boolean, mobileDrawer: boolean): bool
 
 /** The call screen's game: its state and side panel (use-call-listening-wiring) and the layout it decides. */
 export function useCallGame(o: {
-  ctx: CallContextValue; model: ScreenModel; inCall: boolean; isDesktop: boolean; isEventCall: boolean; isGameCall: boolean;
+  ctx: CallContextValue; model: ScreenModel; inCall: boolean; isDesktop: boolean; isEventCall: boolean; chatInCall: boolean; isGameCall: boolean;
   userId: string; authors?: Record<string, ChatAuthor>; chatOpen: boolean; setChatOpen: (open: boolean) => void;
   panelKey: string; mirror: CallMirror | null;
 }) {

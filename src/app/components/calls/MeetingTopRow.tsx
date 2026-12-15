@@ -28,7 +28,7 @@ export function MeetingTopRow({ topHeader, model, barVisible, tr, minimise, peop
   model: ScreenModel;
   barVisible: boolean;
   tr: ReturnType<typeof useCallTranscribe>;
-  minimise: () => void;
+  minimise: (() => void) | null;
   people: ReactNode;
 }) {
   const { roomId, endMyCapture } = useRoomCapture();

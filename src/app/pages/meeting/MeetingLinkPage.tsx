@@ -3,9 +3,10 @@
  * @description P1748: the page a meeting link opens (/m/:code; an 8-hex code is the older short event link). Signed out (P1809): the
  * door, "Continue as guest" with a name and the terms, or sign in first and come back here. Signed in: a member goes straight into the meeting's call (founder UAT 2026-12-10: a meeting link opens
  * the meeting, like Meet, not the chat); anyone else can ask to join and waits until the
- * host lets them in. Every decision is the server's (circle_peek / circle_ask); this page only shows the answer.
+ * host lets them in. A guest (P1809 D11) stays on this page: their call lies over it, and it reads the meeting again once the
+ * call screen closes. Every decision is the server's (circle_peek / circle_ask); this page only shows the answer.
  */
-import { useCallback, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { GuestWaitingScreen } from './GuestWaitingScreen';
 import type { GuestHandle } from './use-guest-preview';
 import { analytics } from '@/lib/mixpanel';
@@ -20,7 +21,11 @@ import { GravatarAvatar } from '@/components/ui/gravatar-avatar';
 import { FocusHeader } from '@/app/components/layout/focus-header';
 import { askToJoin, cancelAsk, MEETING_CODE_RE, peekMeeting, type MeetingHost, type MeetingPeek } from '@/app/data/meeting-service';
 import { chatPath } from '@/app/pages/chat/chat-view-model';
+import { ChatContext } from '@/app/pages/chat/chat-state';
+import { rememberGuestCode } from '@/app/data/guest-scope';
+import { ensureChatListed } from '@/app/pages/chat/ensure-chat-listed';
 import { useRoomCall } from '@/app/contexts/call-context';
+import { AFTER_LEAVE_COPY } from '@/app/components/calls/call-screen-model';
 import { PRIMARY_ACTION_ATTR, usePrimaryActionWatch } from '@/lib/offscreen-action-detector';
 import { ShortMeetingRedirect } from '@/app/prototypes/events/components/ShortMeetingRedirect';
 
@@ -65,28 +70,46 @@ export function MeetingLinkPage() {
 
 /** A member goes into the meeting: the chat's route first, then the call in the same tick (the call screen minimises on a route change
  *  made while it is open; same order as NewMeetingDialog). start() joins the running call or starts one, like Join call. */
-function useApplyPeek(setPeek: (p: MeetingPeek) => void, guest: MutableRefObject<GuestHandle | null>) {
+function useApplyPeek(code: string, setPeek: (p: MeetingPeek) => void, guest: MutableRefObject<GuestHandle | null>, held: boolean) {
   const navigate = useNavigate();
   const call = useRoomCall();
   // The call context is a new object on every provider render; apply must not change with it (a changed apply re-runs the
   // first look, which would wipe the waiting screen).
   const callRef = useRef(call);
   callRef.current = call;
+  const heldRef = useRef(held);
+  heldRef.current = held;
+  const chat = useContext(ChatContext);
+  const chatRef = useRef(chat);
+  chatRef.current = chat;
+  // A guest's call starts by itself only when this page saw them outside and then let in. Opened while already in (a reload, a second
+  // tab), or after the call screen closed, it is their press (Rejoin): it opens the microphone, and may take the call from another tab.
+  const outside = useRef(false);
   return useCallback(
     (p: MeetingPeek) => {
-      if (p.state !== 'member' || !p.conversationId) return setPeek(p);
+      if (heldRef.current && p.state !== 'gone') rememberGuestCode(code);
+      if (p.state !== 'member' || !p.conversationId) {
+        outside.current = true;
+        return setPeek(p);
+      }
+      if (heldRef.current) {
+        setPeek(p);
+        if (!outside.current) return;
+        outside.current = false;
+        void ensureChatListed(chatRef.current, p.conversationId); // no chat page opens to read it: the call screen needs its name and chat
+      }
       // P1825: a guest who waited joins with their two choices, after the page has stopped its own tracks. The choices
       // survive the waiting screen going away (a Cancel racing the admit).
       const g = guest.current;
       const choices = g?.choices();
       g?.stopAll();
       guest.current = null;
-      navigate(chatPath(p.conversationId), { replace: true });
+      if (!heldRef.current) navigate(chatPath(p.conversationId), { replace: true });
       const c = callRef.current;
       const joined = choices ? c?.start(p.conversationId, { muted: !choices.micOn, camera: choices.camOn }) : c?.start(p.conversationId);
       joined?.catch(() => undefined); // Join call stays the retry
     },
-    [navigate, setPeek, guest],
+    [code, navigate, setPeek, guest],
   );
 }
 
@@ -109,19 +132,63 @@ function SignedOutDoor({ entry, held, onGo }: { entry: GuestEntry; held: boolean
   );
 }
 
+/** P1809 D11: the guest's call screen closed (after Leave, an ended call, a failed join): what the meeting says now. */
+function useReadAfterCall(held: boolean, readAgain: () => void) {
+  const open = useRoomCall()?.screenOpen === true;
+  const was = useRef(open);
+  useEffect(() => {
+    const closed = was.current && !open;
+    was.current = open;
+    if (closed && held) readAgain();
+  }, [open, held, readAgain]);
+}
+
 /** While waiting: look again every few seconds, only while the tab is visible. */
 function useWaitingPoll(waiting: boolean, code: string, apply: (p: MeetingPeek) => void, action: { current: number }) {
   useEffect(() => {
     if (!waiting) return;
+    let live = true; // two looks can overlap: one that answers after the wait is over is dropped
     const t = setInterval(() => {
       if (document.visibilityState !== 'visible') return;
       const at = action.current;
       peekMeeting(code)
-        .then((p) => at === action.current && apply(p)) // a read that started before a press never undoes it
+        .then((p) => live && at === action.current && apply(p)) // a read that started before a press never undoes it
         .catch(() => undefined);
     }, POLL_MS);
-    return () => clearInterval(t);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
   }, [waiting, code, apply, action]);
+}
+
+/** P1809 D11: a guest who is still let in, behind their call screen or after it closed. */
+function StillInMeeting({ peek, host }: { peek: MeetingPeek; host: string }) {
+  const call = useRoomCall();
+  return (
+    <Shell testId="meeting-link-member">
+      <HostAvatar host={peek.host} />
+      <h1 className="text-xl font-semibold text-foreground">{host} invited you to a meeting</h1>
+      {/* Under the call screen this page is covered, and "You left the meeting" has its own Rejoin. */}
+      {!call?.screenOpen && (
+        <Button size="lg" className="w-full" onClick={() => void call?.start(peek.conversationId ?? '').catch(() => undefined)}>
+          {AFTER_LEAVE_COPY.rejoin}
+        </Button>
+      )}
+    </Shell>
+  );
+}
+
+function Unreachable({ onRetry }: { onRetry: () => void }) {
+  return (
+    <Shell testId="meeting-link-offline">
+      <h1 className="text-2xl font-bold text-foreground">We couldn&apos;t reach the meeting</h1>
+      <p className="text-muted-foreground">Check your connection and try again.</p>
+      <Button size="lg" className="w-full" onClick={onRetry}>
+        Try again
+      </Button>
+    </Shell>
+  );
 }
 
 function MeetingLinkScreen({ code }: { code: string }) {
@@ -143,7 +210,8 @@ function MeetingLinkScreen({ code }: { code: string }) {
   const redirect = encodeURIComponent(`/m/${code}`);
 
   const guest = useRef<GuestHandle | null>(null); // the waiting screen's choices and its stop (P1825)
-  const applyPeek = useApplyPeek(setPeek, guest);
+  const held = isHeldSession(session);
+  const applyPeek = useApplyPeek(code, setPeek, guest, held);
   // A read or press answered after this screen went (another meeting's link, or the guest left) is ignored: it would
   // otherwise navigate back and start the old meeting (/finish round 4, Codex).
   const mounted = useRef(false);
@@ -158,6 +226,7 @@ function MeetingLinkScreen({ code }: { code: string }) {
   }, [applyPeek]);
   // P1809: the door's press. After it the account exists even when the ask failed, so the page then reads the meeting.
   const readAgain = useCallback(() => setReload((n) => n + 1), []);
+  useReadAfterCall(held, readAgain);
   const entry = useGuestEntry({ code, apply, action, onAccountReady: readAgain });
   const entryBusy = entry.busyRef;
   const entryHandled = entry.handledRef;
@@ -189,21 +258,13 @@ function MeetingLinkScreen({ code }: { code: string }) {
   if (!valid) return <Gone />;
 
   if (showsDoor(entry, authReady, signedIn)) {
-    return <SignedOutDoor entry={entry} held={isHeldSession(session)} onGo={(to) => navigate(`/${to}?redirect=${redirect}`)} />;
+    return <SignedOutDoor entry={entry} held={held} onGo={(to) => navigate(`/${to}?redirect=${redirect}`)} />;
   }
 
   if (!authReady) return <LoadingSkeleton />;
 
   if (failed && !peek) {
-    return (
-      <Shell testId="meeting-link-offline">
-        <h1 className="text-2xl font-bold text-foreground">We couldn&apos;t reach the meeting</h1>
-        <p className="text-muted-foreground">Check your connection and try again.</p>
-        <Button size="lg" className="w-full" onClick={() => setReload((n) => n + 1)}>
-          Try again
-        </Button>
-      </Shell>
-    );
+    return <Unreachable onRetry={readAgain} />;
   }
 
   if (!peek) return <LoadingSkeleton />;
@@ -249,6 +310,9 @@ function MeetingLinkScreen({ code }: { code: string }) {
   ) : null;
 
   switch (peek.state) {
+    // P1809 D11: a guest only (anyone else is on the chat page by now), seen once their call screen has closed.
+    case 'member':
+      return <StillInMeeting peek={peek} host={host} />;
     case 'can_ask':
       return (
         <Shell testId="meeting-link-can-ask">

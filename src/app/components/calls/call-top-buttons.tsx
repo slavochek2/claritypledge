@@ -26,7 +26,9 @@ export function LiveLine({ name, onJoin, starting = false }: { name: string; onJ
 /** The top-left pills (Minimise, Pop out): one look, so the two cannot drift apart. */
 const TOP_PILL = 'pointer-events-auto flex h-10 min-w-10 shrink-0 items-center justify-center gap-1 rounded-full bg-white/15 px-2 text-xs font-semibold text-white shadow backdrop-blur hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:pr-3';
 
-export function MinimiseButton({ onClick }: { onClick: () => void }) {
+/** P1809 D11: `onClick` null (a guest's call): no way out of the call screen, so no button. */
+export function MinimiseButton({ onClick }: { onClick: (() => void) | null }) {
+  if (!onClick) return null;
   return (
     <button
       type="button"

@@ -80,6 +80,16 @@ the meeting fully, and keep everything if they sign up later?
   message" or Mirror); a chat they are not in now shows "Sign up to continue", whose Back goes to the meeting link.
   Rejoin after Leave goes through the meeting link and asks the host again. A lost connection does not leave. This
   replaces D8's "Back to chat" for a guest.
+- **D11 (founder, 2026-12-15): for a guest the call screen is the whole product.**
+  1. No Minimise and no chat page, also during the call. Chat, threads, the Mirror and Clarify are used in the call screen's
+     panel, on a phone too. The chat page is not a guest's route any more: the guest stays on the meeting link, the call
+     screen lies over it, and it cannot be closed while the call is on. This replaces D10's "the guest's screens show only
+     the meeting chat". Anything in the panel that leads outside says "Sign up to continue" over the call, which goes on.
+  2. Limits: a guest counts as a free user, only during a live call. No extra limits. (Replaces D5's "draw on the host's
+     allowance" for the guest's own use.)
+  3. As in Google Meet, a guest may stay after the host leaves. The call ends on its hour or when the room is empty.
+  4. The screen after the call is the conversion moment. Its wording and layout, and improvements to the join screens, are
+     proposed to the founder first. [FOUNDER DECISION: after-call wording and layout; open]
 - **D9 (founder, 2026-12-14): a held account has no email.** `profiles.email` may be empty for held accounts only; a
   database rule still requires it for everyone else. Condition set by the founder: it must not be a security issue.
 
@@ -128,8 +138,8 @@ setting and the door can be turned off; held accounts remain). Decision density:
 - A guest is seated only by a host's press (P1825). A link alone never seats anyone.
 - A held account never becomes the meeting's host. P1748 picks the creator while a member, else the
   earliest member (`p1748_meeting_chats.sql`); that choice skips held accounts.
-- Leaving the call is not leaving the meeting chat: a guest keeps their place in the meeting chat, so
-  signing up later finds it (P1748 removes history access only on an explicit leave).
+- For a guest, leaving the call is leaving the meeting (D10). A lost connection is not.
+- A guest's call screen cannot be closed while their call is on, and no route shows them a chat page (D11).
 - Every chat, Clarify, round and call function a guest can reach is listed in the build and tested with
   a held account (P1748 decision 2's reason, docs/decisions.md 2026-12-08 [product]).
 - A freed or re-used seat never shows a previous occupant's history (private ruling 2026-11-02, P1494).
@@ -163,6 +173,8 @@ setting and the door can be turned off; held accounts remain). Decision density:
 - [x] After the guest signs up, the same account can use the rest of the site normally.
 - [x] A guest seated in a freed seat does not see a previous occupant's history (P1494), shown by a test. (Each guest is a new account, so nothing personal carries over: not the Mirror, not the messages as their own. The meeting's chat itself is open to everyone let in, P1748 decision 8.)
 - [x] The door, waiting page and call fit at 375 and 320 wide. (Screenshots at 1280, 768, 375, 320; the call's button row was cut off at 320 and now fits, measured by the test.)
+- [x] A guest has no way out of the call screen while the call is on (no Minimise, no Escape, no chat page), and has the meeting chat, threads, the Mirror and Clarify in its panel, at 1280 and at 375. (D11.1; live on TEST 2026-12-15, `e2e/p1809-meeting-guest.spec.ts` step 3, 7 of 7 steps passed. The same run leaves from a phone with Clarify open and the sign-up screen stays.)
+- [x] When the host leaves, the guest's call goes on. (D11.3; two browsers on TEST, 2026-12-15: 90 s after the host left, the guest was still in the call and its row was still open)
 - [ ] Browser check owed: /m/:code, guest door, waiting page and call on a real iPhone: the guest joins and is heard, and no button hides under the browser's bars.
 
 ## Done-When
@@ -203,18 +215,48 @@ Order matters: the rules before the door.
 4. Deploy the site. Off switch: anonymous sign-in off.
 5. On prod, join once as a guest and sign up by email from that account: it must keep its messages and stay signed in.
 
+## Cost Budget
+
+Added at /finish round 2 (Codex, HIGH: the change runs a check on every request, adds a kind of user and spends call minutes in
+its live test). Services: Supabase (registry row "Supabase, Free plan") and LiveKit (row "LiveKit Cloud, Build plan") in
+[metered-services.md](../docs/technical/metered-services.md). "Measured" is the live test's own count of the guest's browser on TEST
+(`TRAFFIC` lines of `e2e/p1809-meeting-guest.spec.ts`), recorded audio included in requests where it goes through our server.
+
+| Measure | Per user (one guest, one full meeting hour) | Per hour | Per test run |
+|---|---|---|---|
+| Requests | Door to the waiting screen: 30 (measured). In the call: 46 in 90 s (measured; 43 in another run) x 40 = 1,840. Waiting: one read every 4 s with the tab visible, unchanged from P1748. Total about 30 + 1,840 = 1,870 | 1,870 x guests in meetings in that hour | Guest's browser 265 (measured up to the last test) + about 60 for that test = about 325; host and member taken as the same each: 325 x 3 = 975. Users: 2 created through the admin API + 1 guest, all 3 deleted |
+| Egress (bytes) | 44,035 (measured) + 14,933 in 90 s (measured) x 40 = 597,320, so about 0.64 MB | 0.64 MB x guests in that hour | 148,836 (measured) x 3 browsers = about 0.45 MB, plus the last test's about 0.1 MB |
+| Log lines | A guest's page load provokes about 10 refused background reads (the gate's 403), 2 lines each (API and database) = 20. One load per visit, 2 with a reload: at most 40. Leaving adds 1 refused write = 2 | 42 x guests in that hour | About 8 page loads x 20 = 160, plus 4 |
+| Service unit: LiveKit participant-minutes | 60 (the server ends every call at its hour) | 60 x guests in that hour | About 4 minutes x 2 people = 8. Opt-in (`P1809_LIVE=1`), never in CI |
+
+The check on every request (`_held_gate`) adds no request and no egress: it reads the caller's token and returns at once for a
+registered or signed-out person. The migration's triggers write nothing new except closing what a guest leaves open.
+
+1. **Fits the plan limit today?** Yes. Supabase egress a month = 0.64 MB x guest-hours a month, against 5 GB: room for 5,000 / 0.64 =
+   about 7,800 guest-hours if nothing else used it. Each guest is one monthly active user of 50,000. LiveKit minutes a month =
+   60 x guest-hours, against 5,000 shared by everyone in calls; the server refuses new passes at 90% (4,500), so guests cannot
+   push the account past its cap.
+2. **Fits at 10x?** Supabase: yes, by the same formulas. LiveKit: not if guests and hosts together pass 4,500 / 60 = 75 person-hours
+   a month; then new calls are refused, with no surprise bill.
+3. **Upgrade if not:** LiveKit Cloud, Ship plan, from $50 a month for 150,000 participant-minutes (the paid-tier decision is P1750's).
+
 ## Known limits (review, 2026-12-15)
 
 - The mailed sign-up link works in the browser that asked for it. Opened on another device, the account is still confirmed, but the person has to sign in there with that email, and the first browser is signed out too. The site's other mailed links have the same limit.
 - After "We sent a link to…" a mistyped address can only be corrected by reloading the page.
 - If the last registered person leaves the meeting chat, guests still in it keep the chat but nobody is host.
 - A guest who closes the call tab without pressing Leave stays in the meeting chat until the call ends (its hour, or the
-  room empties); the server has no per-person call presence to end it sooner. Without browser storage, a guest who left
-  gets no Rejoin and goes back through the link.
-- When the host ends the call or removes a guest, a chat page the guest has open is not closed until they act or reload
-  (the server already refuses them). A very slow first Leave could land after a fast re-admission and take the guest out.
-- On a failed network read, a guest opening the meeting chat sees "Sign up to continue" rather than a retry; reloading
-  fixes it.
+  room empties); the server has no per-person call presence to end it sooner.
+- A guest who reloads the page, or opens the link in a second tab, while still let in gets a Rejoin button. The call never
+  starts by itself there: that would open the microphone, and a second tab takes the call over from the first.
+- If the host makes a new link during the call, a guest who then reloads sees "This meeting link no longer works" and needs the
+  new link. The old code is not kept, so the server cannot tell which meeting it meant.
+- Finishing an email sign-up during the call: the mailed link opens a new tab, which joins the meeting as the registered person
+  and takes the call over from the first tab.
+- Rejoin waits for the leave to land, at most 5 seconds. A leave slower than that could still land after a fast re-admission and
+  take the guest out.
+- A link in the chat to a thread or a message of this same meeting does nothing for a guest: the call's panel cannot open an
+  address. The app never makes such links; someone would have to copy one from a browser's address bar.
 - A guest who was removed can still change counters on their own ended recording seat, and upload to recording rows they made (at most 100 a day). They read nothing.
 
 ## Related

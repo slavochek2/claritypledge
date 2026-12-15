@@ -87,6 +87,12 @@ Deno.serve((req: Request) => {
       const { data } = await service.from('mirror_jobs').select('owner_id, kind').eq('id', jobId).maybeSingle();
       return (data as { owner_id: string; kind: string } | null) ?? null;
     },
+    cancelJob: async (jobId) => {
+      const { error } = await service.from('mirror_jobs')
+        .update({ state: 'cancelled', error_code: 'guest', finished_at: new Date().toISOString() })
+        .eq('id', jobId).eq('state', 'queued');
+      if (error) console.error('mirror-reply: cancel failed', { code: error.code });
+    },
     rpc: async (name, args) => await service.rpc(name, args),
     // P1547: the estimate selects; Gemini's free countTokens decides (UTF-8 bytes if it fails).
     fit: async (run, now) => (await fitMirrorRequest(run, geminiTokenCounter(MIRROR_GEMINI_API_KEY), now)).request,

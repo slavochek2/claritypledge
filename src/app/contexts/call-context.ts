@@ -94,6 +94,11 @@ export function useRoomCall(): CallContextValue | null {
   return useContext(CallContext);
 }
 
+/** P1809 D11: a guest's call screen cannot be closed while their call is on (the screen after it can). */
+export function guestStaysInCall(ctx: CallContextValue | null): boolean {
+  return ctx?.held === true && callBusy(ctx.call.status);
+}
+
 /** In a call, joining one, or ending one (the microphone is held). */
 export function callBusy(status: UseCall['status']): boolean {
   return status === 'joining' || status === 'in-call' || status === 'reconnecting' || status === 'leaving';

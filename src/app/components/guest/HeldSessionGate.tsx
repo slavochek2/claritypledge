@@ -4,16 +4,17 @@
  * session on any route outside the meeting sees "Sign up to continue" instead of the page (so the page's own reads never run).
  * Registered and signed-out people pass through untouched.
  */
-import { useEffect, useState, type ReactNode } from 'react';
-import { Navigate, useLocation } from 'react-router-dom';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Navigate, useLocation, useNavigationType } from 'react-router-dom';
 import { classifyCallbackFailure } from '@/auth/callback-failure';
 import { useIsHeldSession } from '@/app/hooks/use-held-session';
-import { chatIdOfPath, heldReturnPath, isHeldAllowedPath, rememberGuestChat } from '@/app/data/guest-scope';
+import { callBusy, useRoomCall } from '@/app/contexts/call-context';
+import { heldReturnPath, isHeldAllowedPath } from '@/app/data/guest-scope';
+import { chatPath } from '@/app/pages/chat/chat-view-model';
 import { GUEST_REFUSED_EVENT } from '@/lib/guest-refusal';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { HeldSignUpPanel } from './HeldSignUpPanel';
 import { SignUpToContinue } from './SignUpToContinue';
-import { HeldContext } from './held-context';
 
 /** Still a guest after the sign-up trip: they turned back at Google, or the login belongs to another account. Back to the meeting. */
 function BackFromSignUp() {
@@ -24,14 +25,28 @@ function BackFromSignUp() {
   return taken === null ? null : <Navigate to={heldReturnPath()} replace state={{ heldTaken: taken }} />;
 }
 
+/** D11: the guest's call lies over the meeting link and goes on. A press in it that leads outside comes back here with "Sign up
+ *  to continue" over the call; one that leads to this meeting's own chat (open in the panel) or the browser's Back says nothing. */
+function BackToCall({ onOutside }: { onOutside: () => void }) {
+  const { pathname } = useLocation();
+  const pressed = useNavigationType() !== 'POP';
+  const call = useRoomCall();
+  const own = call?.conversationId ? chatPath(call.conversationId) : null;
+  const outside = pressed && pathname !== own && !(own && pathname.startsWith(`${own}/`));
+  const say = useRef(outside ? onOutside : null); // read once: the redirect below changes the path
+  useEffect(() => {
+    say.current?.();
+    say.current = null;
+  }, []);
+  return <Navigate to={heldReturnPath()} replace />;
+}
+
 export function HeldSessionGate({ children }: { children: ReactNode }) {
   const held = useIsHeldSession();
   const { pathname, state } = useLocation();
   const taken = (state as { heldTaken?: boolean } | null)?.heldTaken === true; // set by the sign-up return page
-  const chatId = held ? chatIdOfPath(pathname) : null;
-  useEffect(() => {
-    if (chatId) rememberGuestChat(chatId);
-  }, [chatId]);
+  const call = useRoomCall();
+  const inCall = !!call && callBusy(call.call.status);
   const [refused, setRefused] = useState(false);
   useEffect(() => {
     if (held && taken) setRefused(true);
@@ -43,9 +58,9 @@ export function HeldSessionGate({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(GUEST_REFUSED_EVENT, show);
   }, [held]);
   if (held && pathname === '/auth/callback') return <BackFromSignUp />;
-  if (held && !isHeldAllowedPath(pathname)) return <SignUpToContinue />;
+  if (held && !isHeldAllowedPath(pathname)) return inCall && heldReturnPath() !== '/feed' ? <BackToCall onOutside={() => setRefused(true)} /> : <SignUpToContinue />;
   return (
-    <HeldContext.Provider value={held}>
+    <>
       {children}
       {held && (
         <Dialog open={refused} onOpenChange={setRefused}>
@@ -58,6 +73,6 @@ export function HeldSessionGate({ children }: { children: ReactNode }) {
           </DialogContent>
         </Dialog>
       )}
-    </HeldContext.Provider>
+    </>
   );
 }

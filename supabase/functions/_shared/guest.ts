@@ -9,6 +9,9 @@
 
 type Cors = Record<string, string>;
 
+/** The hint the database puts on every refusal of a held account (`_held_gate` and the table rules). */
+export const GUEST_HINT = 'p1809_guest';
+
 /** True when the VERIFIED user object is a held account. Missing user is not a held account (the caller's own 401 path handles it). */
 export function isHeldAccount(user: { is_anonymous?: boolean | null } | null | undefined): boolean {
   return user?.is_anonymous === true;

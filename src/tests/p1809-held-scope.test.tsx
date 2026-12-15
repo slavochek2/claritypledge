@@ -3,23 +3,27 @@
  * @description P1809 D4: the central gate lets a held account see only its meeting and the sign-in pages; a registered person and a
  * signed-out visitor pass through untouched. Plus the redirect the sign-up uses is one the callback accepts.
  */
+// Changed (founder, 2026-12-15, D11): a guest has no chat page; the meeting link is their only page inside the meeting.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
 
 const auth = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
 vi.mock('@/auth', () => ({ useAuth: () => auth.value }));
 const failure = vi.hoisted(() => ({ code: null as string | null }));
 vi.mock('@/auth/callback-failure', () => ({ classifyCallbackFailure: async () => ({ supabaseError: failure.code }) }));
 vi.mock('@/lib/supabase', () => ({ supabase: { auth: {} } }));
+const call = vi.hoisted(() => ({ value: null as unknown }));
+vi.mock('@/app/contexts/call-context', async (o) => ({ ...(await o<object>()), useRoomCall: () => call.value }));
 
 import { HeldSessionGate } from '@/app/components/guest/HeldSessionGate';
 import { GUEST_REFUSED_EVENT, withGuestRefusal } from '@/lib/guest-refusal';
-import { heldReturnPath, isHeldAllowedPath, chatIdOfPath, lastGuestChat, rememberGuestChat, rememberGuestCode } from '@/app/data/guest-scope';
+import { forgetGuestCode, heldReturnPath, isHeldAllowedPath, meetingCodeOfPath, rememberGuestCode } from '@/app/data/guest-scope';
 import { isSafeRedirectPath } from '@/auth/redirect-allowlist';
 import { chatPath } from '@/app/pages/chat/chat-view-model';
 
 const held = { user: { id: 'h', is_anonymous: true } };
+const LINK = '/m/AAAAAAAAAAAAAAAAAAAAAA';
 const registered = { user: { id: 'r', is_anonymous: false } };
 
 function at(path: string, state?: unknown) {
@@ -33,22 +37,33 @@ function at(path: string, state?: unknown) {
 }
 
 beforeEach(() => {
-  localStorage.clear();
+  forgetGuestCode();
+  call.value = null;
+  failure.code = null;
 });
 
 describe('isHeldAllowedPath', () => {
-  it.each(['/m/AAAAAAAAAAAAAAAAAAAAAA', '/chats/c/abc', '/chats/c/abc/t/def', '/terms-of-service', '/privacy-policy', '/login', '/signup', '/auth/callback'])('allows %s', (p) => {
+  it.each(['/m/AAAAAAAAAAAAAAAAAAAAAA', '/terms-of-service', '/privacy-policy', '/login', '/signup', '/auth/callback'])('allows %s', (p) => {
     expect(isHeldAllowedPath(p)).toBe(true);
   });
-  it.each(['/', '/feed', '/chats', '/chats/', '/me', '/p/ana', '/events', '/agreements/new/create', '/groups', '/chat', '/letter/1', '/m/', '/live'])('denies %s', (p) => {
+  it.each(['/', '/feed', '/chats', '/chats/', '/chats/c/abc', '/chats/c/abc/t/def', '/me', '/p/ana', '/events', '/agreements/new/create', '/groups', '/chat', '/letter/1', '/m/', '/live'])('denies %s', (p) => {
     expect(isHeldAllowedPath(p)).toBe(false);
   });
-  it('the chat route of a meeting is allowed', () => {
-    expect(isHeldAllowedPath(chatPath('conv-1'))).toBe(true);
-    expect(chatIdOfPath(chatPath('conv-1'))).toBe('conv-1');
+  it('the chat page of their own meeting is not a guest\'s route', () => {
+    expect(isHeldAllowedPath(chatPath('conv-1'))).toBe(false);
+  });
+  it('a broken code in an address (typed in a chat message) is no code, not a crash', () => {
+    expect(meetingCodeOfPath('/m/%')).toBeNull();
+    expect(meetingCodeOfPath('/m/CODE/extra')).toBeNull(); // not the meeting's page
+    expect(meetingCodeOfPath('/m/CODE/')).toBe('CODE');
+  });
+
+  it('reads the meeting code of a link, and nothing from any other page', () => {
+    expect(meetingCodeOfPath(LINK)).toBe('A'.repeat(22));
+    expect(meetingCodeOfPath('/feed')).toBeNull();
   });
   it('the sign-up return path is a redirect the callback accepts', () => {
-    expect(isSafeRedirectPath(chatPath('0b0f4f1e-4c0e-4f4b-9a5e-3c8f2a1d9e10'))).toBe(true);
+    expect(isSafeRedirectPath(LINK)).toBe(true);
   });
 });
 
@@ -67,11 +82,12 @@ describe('HeldSessionGate', () => {
     expect(screen.getByTestId('sign-up-to-continue')).toBeTruthy();
   });
 
-  it('a held session in its meeting sees the page, and the chat is remembered for sign-up', () => {
+  it('a held session on a chat page sees the prompt, with the way back to the meeting link', () => {
     auth.value = { session: held };
+    rememberGuestCode('CODE');
     at('/chats/c/conv-9');
-    expect(screen.getByTestId('page')).toBeTruthy();
-    expect(lastGuestChat()).toBe('conv-9');
+    expect(screen.queryByTestId('page')).toBeNull();
+    expect(screen.getByTestId('held-back-to-meeting').getAttribute('href')).toBe('/m/CODE');
   });
 
   it('a held session on the meeting link and the legal pages sees the page', () => {
@@ -100,29 +116,35 @@ describe('HeldSessionGate', () => {
 });
 
 describe('the way back and the refusal pop-up', () => {
-  it('returns to the chat, else to the meeting link, else to the feed', () => {
+  it('returns to the meeting link, else to the feed', () => {
     expect(heldReturnPath()).toBe('/feed');
     rememberGuestCode('CODE');
     expect(heldReturnPath()).toBe('/m/CODE');
-    rememberGuestChat('conv-9');
-    expect(heldReturnPath()).toBe('/chats/c/conv-9');
   });
 
-  it('"Sign up to continue" offers the way back to the meeting', () => {
-    auth.value = { session: held };
-    rememberGuestChat('conv-9');
-    at('/feed');
-    expect(screen.getByRole('link', { name: 'Back to chat' }).getAttribute('href')).toBe('/chats/c/conv-9');
+  it('with browser storage off, the way back is still the meeting link in this tab', () => {
+    const off = () => { throw new Error('off'); };
+    vi.stubGlobal('localStorage', { setItem: off, getItem: off, removeItem: off });
+    rememberGuestCode('CODE');
+    const back = heldReturnPath();
+    vi.unstubAllGlobals();
+    expect(back).toBe('/m/CODE');
+  });
+
+  it('another tab opening another meeting does not move this tab\'s way back', () => {
+    rememberGuestCode('MINE');
+    localStorage.setItem('cp-guest-meeting-code', 'OTHER');
+    expect(heldReturnPath()).toBe('/m/MINE');
   });
 
   it('a refused press opens the pop-up for a guest, never for a registered person', () => {
     auth.value = { session: registered };
-    const { unmount } = at('/chats/c/conv-9');
+    const { unmount } = at(LINK);
     act(() => void window.dispatchEvent(new Event(GUEST_REFUSED_EVENT)));
     expect(screen.queryByTestId('guest-refused')).toBeNull();
     unmount();
     auth.value = { session: held };
-    at('/chats/c/conv-9');
+    at(LINK);
     expect(screen.queryByTestId('guest-refused')).toBeNull();
     act(() => void window.dispatchEvent(new Event(GUEST_REFUSED_EVENT)));
     expect(screen.getByTestId('guest-refused')).toBeTruthy();
@@ -130,14 +152,14 @@ describe('the way back and the refusal pop-up', () => {
 
   it('back from Google with a login that belongs to another account: says so and offers Sign in', () => {
     auth.value = { session: held };
-    at('/chats/c/conv-9', { heldTaken: true });
+    at(LINK, { heldTaken: true });
     expect(screen.getByTestId('held-sign-up-taken')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeTruthy();
   });
 
   it.each([['identity_already_exists', true], ['access_denied', false]])('still a guest on the return page (%s): back in the meeting', async (code, says) => {
     failure.code = code;
-    rememberGuestChat('conv-9');
+    rememberGuestCode('A'.repeat(22));
     auth.value = { session: held };
     at('/auth/callback');
     expect(await screen.findByTestId('page')).toBeTruthy();
@@ -150,6 +172,9 @@ describe('the way back and the refusal pop-up', () => {
     ['a background read', 'https://x.test/rest/v1/events', 'GET', 'p1809_guest', 0],
     ['a background call', 'https://x.test/rest/v1/rpc/note_clarity_visit', 'POST', 'p1809_guest', 0],
     ['another refusal', 'https://x.test/rest/v1/rpc/start_dm', 'POST', 'blocked', 0],
+    ['the recording\'s own record, written when the guest leaves', 'https://x.test/rest/v1/ml_training_sessions', 'POST', 'p1809_guest', 0],
+    ['a Mirror answer', 'https://x.test/functions/v1/mirror-reply', 'POST', 'guest_not_allowed', 1],
+    ['another function', 'https://x.test/functions/v1/call-pass', 'POST', 'guest_not_allowed', 0],
   ])('%s: %s', async (_label, url, method, hint, times) => {
     const heard = vi.fn();
     window.addEventListener(GUEST_REFUSED_EVENT, heard);
@@ -159,5 +184,53 @@ describe('the way back and the refusal pop-up', () => {
     await new Promise((r) => setTimeout(r, 20));
     await waitFor(() => expect(heard).toHaveBeenCalledTimes(times));
     window.removeEventListener(GUEST_REFUSED_EVENT, heard);
+  });
+});
+
+describe('during the call (D11): the call goes on over the meeting link', () => {
+  let nav: NavigateFunction = () => undefined;
+  function Probe() {
+    nav = useNavigate();
+    return <output data-testid="where">{useLocation().pathname}</output>;
+  }
+  const inCall = (status: string) => {
+    auth.value = { session: held };
+    rememberGuestCode('A'.repeat(22));
+    call.value = { call: { status }, conversationId: 'conv-9' };
+    render(
+      <MemoryRouter initialEntries={['/feed', LINK]} initialIndex={1}>
+        <Probe />
+        <HeldSessionGate><div data-testid="page">page</div></HeldSessionGate>
+      </MemoryRouter>,
+    );
+  };
+  const go = (to: string | number) => act(async () => { await nav(to as string); });
+
+  it('a press that leads outside: back on the link, with "Sign up to continue" over the call', async () => {
+    inCall('in-call');
+    await go('/p/ana');
+    expect(screen.getByTestId('where').textContent).toBe(LINK);
+    expect(screen.getByTestId('guest-refused')).toBeTruthy();
+  });
+
+  it.each([`${chatPath('conv-9')}?m=1`, `${chatPath('conv-9')}/t/root-1`])('a press that leads to this meeting\'s own chat (%s): back on the link, no pop-up', async (to) => {
+    inCall('in-call');
+    await go(to);
+    expect(screen.getByTestId('where').textContent).toBe(LINK);
+    expect(screen.queryByTestId('guest-refused')).toBeNull();
+  });
+
+  it('the browser\'s Back: back on the link, no pop-up', async () => {
+    inCall('reconnecting');
+    await go(-1);
+    expect(screen.getByTestId('where').textContent).toBe(LINK);
+    expect(screen.queryByTestId('guest-refused')).toBeNull();
+  });
+
+  it('control: with no call, the same press shows the sign-up page', async () => {
+    inCall('idle');
+    await go('/p/ana');
+    expect(screen.getByTestId('where').textContent).toBe('/p/ana');
+    expect(screen.getByTestId('sign-up-to-continue')).toBeTruthy();
   });
 });

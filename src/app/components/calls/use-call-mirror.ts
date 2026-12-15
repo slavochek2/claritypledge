@@ -3,12 +3,13 @@
  * - on desktop, pressed in the open call screen, they keep the page the screen is over and add ?clarify=, so the call stays
  *   up and its side panel shows the Mirror's thread; its × (which removes ?clarify=) brings the call's chat back;
  * - on a phone they open the chat's page, so the call shrinks to its strip and the chat page's Mirror shows.
+ * - a guest's call screen never closes (P1809 D11): they always open in its panel, a phone's drawer included.
  * Only a Clarify asked for while the screen is up acts: a screen opened over an address that already names one does not
  * minimise itself, and its panel shows the Mirror only once Chat opens it, or once a press is counted (askCallMirror).
  */
 import { useContext, useEffect, useRef, useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router-dom';
-import { useRoomCall } from '@/app/contexts/call-context';
+import { guestStaysInCall, useRoomCall } from '@/app/contexts/call-context';
 import { DESKTOP_QUERY, useMediaQuery } from '@/app/hooks/use-media-query';
 import { chatPath, HOME } from '@/app/pages/chat/chat-view-model';
 import type { ChatSummary } from '@/app/data/chat-service';
@@ -45,7 +46,7 @@ export function useClarifyKeepsCall(): { current: boolean } {
   // Direct and group calls keep P1711's rule: desktop over /chats only.
   keeps.current = Boolean(
     call?.screenOpen &&
-      (isEventCall || (isDesktop && (pathname === HOME || pathname.startsWith(`${HOME}/`)))),
+      (isEventCall || guestStaysInCall(call) || (isDesktop && (pathname === HOME || pathname.startsWith(`${HOME}/`)))),
   );
   return keeps;
 }
@@ -70,7 +71,7 @@ interface Panel {
   chatOpen: boolean;
   openPanel: () => void;
   minimise: () => void;
-  /** P1725: event calls open Clarify inside the mobile bottom drawer while keeping pair tiles visible. */
+  /** P1725: event calls (and a guest's, P1809 D11) open Clarify inside the mobile bottom drawer while keeping pair tiles visible. */
   keepInCallOnMobile?: boolean;
 }
 

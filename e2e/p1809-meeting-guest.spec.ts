@@ -61,6 +61,28 @@ async function shot(p: Page, name: string, sizes: Array<[number, number]> = [[12
   await p.setViewportSize({ width: 1280, height: 800 });
 }
 
+/** The guest's seat in the meeting chat, from the server's own row. */
+async function seat(): Promise<'in' | 'left'> {
+  const { data, error } = await supabaseAdmin.from('chat_circle_members').select('left_at').eq('conversation_id', conv).eq('profile_id', guestId).single();
+  if (error) throw new Error(`seat: ${error.message}`);
+  return data.left_at === null ? 'in' : 'left';
+}
+
+/** The guest asks from the link, and the host, in the call, lets them in. */
+async function askAndLetIn(): Promise<void> {
+  await pageH.bringToFront();
+  await pageG.getByRole('button', { name: 'Ask to join' }).click();
+  await expect(pageG.getByTestId('guest-tile')).toBeVisible({ timeout: 15_000 });
+  const row = pageH.getByTestId('call-waiting-row');
+  const view = pageH.getByTestId('meeting-waiting-popup').getByRole('button', { name: 'View' });
+  await expect(row.or(view).first()).toBeVisible({ timeout: 15_000 });
+  if ((await row.count()) === 0) await view.click(); // no pop-up while the host's People list is open: it shows the row itself
+  await row.getByRole('button', { name: 'Admit', exact: true }).click();
+}
+
+/** Requests and answer bytes of the guest's browser to our server, for the spec's Cost Budget. */
+const traffic = { requests: 0, bytes: 0 };
+
 test.beforeAll(async ({ browser }) => {
   if (!SUPABASE_URL || !isTestProjectUrl(SUPABASE_URL)) throw new Error('p1809: VITE_SUPABASE_URL is not the TEST server; refusing to run');
   browserRef = browser;
@@ -89,6 +111,11 @@ test('the door: continue as guest, a name, the terms, and the waiting screen', a
   pageG.on('response', (r) => {
     if (r.url().startsWith(SUPABASE_URL) && r.status() >= 400) refusedCalls.push(`${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`);
   });
+  pageG.on('requestfinished', (r) => {
+    if (!r.url().startsWith(SUPABASE_URL)) return;
+    traffic.requests += 1;
+    void r.sizes().then((z) => { traffic.bytes += z.responseBodySize + z.responseHeadersSize; }).catch(() => undefined);
+  });
   pageG.on('pageerror', (e) => pageErrors.push(e.message));
   await expect(pageG.getByRole('heading', { name: 'Join the meeting' })).toBeVisible({ timeout: 30_000 });
   await expect(pageG.getByText('Or sign in to join')).toBeVisible();
@@ -115,6 +142,7 @@ test('the door: continue as guest, a name, the terms, and the waiting screen', a
   expect(guestId).not.toBe('');
   await expect(pageG.getByTestId('guest-refused')).toHaveCount(0);
   await shot(pageG, '3-waiting');
+  console.log('TRAFFIC door to waiting', JSON.stringify(traffic));
   console.log('REFUSED-DOOR', JSON.stringify([...new Set(refusedCalls)]));
 });
 
@@ -138,8 +166,9 @@ test('the host sees "guest" within 5 seconds and admits them; the guest is in th
   await expect(row.getByTestId('guest-label')).toHaveText('guest');
   await shot(pageH, '5-host-people');
   await row.getByRole('button', { name: 'Admit', exact: true }).click();
-  await expect(pageG).toHaveURL(new RegExp(`/chats/c/${conv}`), { timeout: 45_000 });
+  // Changed (founder, 2026-12-15, D11): the call screen is the whole product for a guest. They stay on the link, never on the chat's page.
   await expect(pageG.getByTestId('call-screen')).toBeVisible({ timeout: 45_000 });
+  await expect(pageG).toHaveURL(new RegExp(`/m/${code}$`));
   await expect(pageH.getByTestId('call-people-row').filter({ hasText: 'Gina Guest' }).getByTestId('guest-label')).toBeVisible({ timeout: 30_000 });
   await shot(pageG, '6-guest-in-call');
   await pageG.setViewportSize({ width: 320, height: 700 });
@@ -153,18 +182,105 @@ test('the host sees "guest" within 5 seconds and admits them; the guest is in th
   expect((data as { email: string | null }).email).toBeNull();
 });
 
+test('the guest has no way out of the call but Leave, and the chat and Clarify are in the call', async () => {
+  await ok(supabaseAdmin.from('chat_messages').insert({ conversation_id: conv, author_id: host.user.id, body: 'Hello from the host', kind: 'message' }).select('id'), 'host message');
+  for (const [width, height, panelId] of [[1280, 800, 'call-chat-panel'], [375, 812, 'call-mobile-drawer']] as const) {
+    await pageG.setViewportSize({ width, height });
+    await expect.poll(() => pageG.evaluate(() => window.innerWidth)).toBe(width);
+    await expect(pageG.getByTestId('call-minimise')).toHaveCount(0);
+    await pageG.keyboard.press('Escape');
+    await expect(pageG.getByTestId('call-screen')).toBeVisible();
+    const panel = pageG.getByTestId(panelId);
+    if ((await panel.count()) === 0) await pageG.getByTestId('call-chat').click();
+    await expect(panel, `${width}: the meeting chat opens in the call`).toBeVisible({ timeout: 15_000 });
+    await expect(panel.getByText('Hello from the host')).toBeVisible({ timeout: 30_000 });
+    await panel.getByRole('textbox').fill(`Guest at ${width}`);
+    await pageG.keyboard.press('Enter');
+    await expect(panel.getByText(`Guest at ${width}`)).toBeVisible({ timeout: 15_000 });
+    await expect.poll(async () => {
+      const { data } = await supabaseAdmin.from('chat_messages').select('id').eq('conversation_id', conv).eq('author_id', guestId).eq('body', `Guest at ${width}`);
+      return data?.length ?? 0;
+    }, { message: `${width}: the guest's message is stored`, timeout: 15_000 }).toBe(1);
+    await expect(pageG).toHaveURL(new RegExp(`/m/${code}`));
+    await shot(pageG, `6b-chat-${width}`, [[width, height]]);
+    await pageG.setViewportSize({ width, height });
+    await pageG.getByTestId('call-chat').click();
+    await expect(panel).toHaveCount(0);
+  }
+  await pageG.setViewportSize({ width: 1280, height: 800 });
+
+  // Clarify: the guest turns transcription on, one spoken line is written to the room (fake audio has no words), and the press opens the Mirror here.
+  await pageG.getByTestId('call-transcribe').click();
+  await expect(pageG.getByTestId('call-transcribe-clarify')).toBeVisible({ timeout: 60_000 });
+  const room = await ok<{ id: string }>(supabaseAdmin.from('transcribe_rooms').select('id').eq('conversation_id', conv).is('ended_at', null).single(), 'room');
+  const seat = await ok<{ id: string }>(supabaseAdmin.from('transcribe_room_members').select('id').eq('room_id', room.id).eq('profile_id', guestId).single(), 'seat');
+  await ok(supabaseAdmin.from('transcribe_messages').insert({ room_id: room.id, member_id: seat.id, text: 'I think we should hire before we cut the budget', spoken_at: new Date().toISOString() }).select('id'), 'line');
+  for (const [width, height] of [[1280, 800], [375, 812]] as const) {
+    await pageG.setViewportSize({ width, height });
+    await pageG.getByTestId('call-transcribe-clarify').click();
+    await expect(pageG.getByTestId('thread-panel').first(), `${width}: Clarify opens the Mirror`).toBeVisible({ timeout: 30_000 });
+    await expect(pageG.getByTestId('call-screen'), `${width}: the call stays`).toBeVisible();
+    await expect(pageG).toHaveURL(new RegExp(`/m/${code}`));
+    await shot(pageG, `6c-clarify-${width}`, [[width, height]]);
+  }
+  await pageG.setViewportSize({ width: 1280, height: 800 });
+});
+
+// Founder, 2026-12-15: like Google Meet, the people left stay in the call when the host leaves.
+test('the host leaves and the guest\'s call goes on', async () => {
+  await pageH.getByTestId('chat-call-leave').click();
+  await expect(pageH.getByText('You left the meeting')).toBeVisible({ timeout: 20_000 });
+  // Longer than the 60 s sweep tick, so a rule that ended the call on the host leaving would have run.
+  const before = { ...traffic };
+  await pageG.waitForTimeout(90_000);
+  console.log('TRAFFIC 90 s in the call', JSON.stringify({ requests: traffic.requests - before.requests, bytes: traffic.bytes - before.bytes }));
+  await expect(pageG.getByTestId('call-screen')).toBeVisible();
+  await expect(pageG.getByTestId('chat-call-leave')).toBeVisible();
+  const { data, error } = await supabaseAdmin.from('chat_calls').select('ended_at').eq('conversation_id', conv);
+  expect(error).toBeNull();
+  expect(data).toEqual([{ ended_at: null }]);
+  await shot(pageG, '6d-host-gone');
+});
+
 // Changed (founder, 2026-12-15): for a guest the call is the meeting. Leaving it leaves the meeting chat too.
 test('leaving the call ends the meeting for the guest: sign-up offered, no chat behind it', async () => {
+  // From a phone, with the Mirror open in the call: that press used to take the sign-up away with the panel.
+  await pageG.setViewportSize({ width: 375, height: 812 });
+  await expect(pageG.getByTestId('thread-panel').first()).toBeVisible();
   await pageG.getByTestId('chat-call-leave').click();
   await expect(pageG.getByText('You left the meeting')).toBeVisible({ timeout: 15_000 });
   await expect(pageG.getByText('Sign up to keep this')).toBeVisible();
   await expect(pageG.getByRole('button', { name: 'Rejoin' })).toBeVisible();
   await expect(pageG.getByTestId('call-left-back')).toHaveCount(0);
+  await expect(pageG.getByTestId('call-minimise')).toHaveCount(0);
+  await expect(pageG.getByText('It will appear in the chat')).toHaveCount(0);
   await shot(pageG, '7-left');
-  await expect.poll(async () => {
-    const { data } = await supabaseAdmin.from('chat_circle_members').select('left_at').eq('conversation_id', conv).eq('profile_id', guestId).single();
-    return data?.left_at !== null;
-  }, { timeout: 20_000 }).toBe(true);
+  await expect(pageG.getByText('You left the meeting'), 'the after-call screen stays').toBeVisible();
+  await expect.poll(seat, { timeout: 20_000 }).toBe('left');
+
+  // Rejoin asks the host again, and being let in puts them in the call without another press (review: Codex 2, Opus 1).
+  // The recording's last part is saved after Leave. Its refused record opened "Sign up to continue" over this screen by itself.
+  await pageG.waitForTimeout(5_000);
+  await expect(pageG.getByTestId('guest-refused'), 'no pop-up without a press').toHaveCount(0);
+  await pageG.getByTestId('call-rejoin').click({ timeout: 10_000 });
+  await expect(pageG.getByRole('button', { name: 'Ask to join' })).toBeVisible({ timeout: 15_000 });
+  await pageH.goto(`/chats/c/${conv}`); // the call ended when its last person left: the host starts it again
+  await pageH.getByTestId('chat-call-control').click({ timeout: 30_000 });
+  await expect(pageH.getByTestId('chat-call-leave')).toBeVisible({ timeout: 45_000 });
+  await askAndLetIn();
+  await expect(pageG.getByTestId('chat-call-leave'), 'let in again: in the call, no second Rejoin').toBeVisible({ timeout: 45_000 });
+  expect(await seat()).toBe('in');
+
+  // A reload never opens the microphone by itself: the page offers Rejoin (review: Opus 3).
+  await pageG.reload();
+  await expect(pageG.getByTestId('meeting-link-member').getByRole('button', { name: 'Rejoin' })).toBeVisible({ timeout: 30_000 });
+  await expect(pageG.getByTestId('call-screen')).toHaveCount(0);
+  await shot(pageG, '7b-reloaded');
+  await pageG.getByTestId('meeting-link-member').getByRole('button', { name: 'Rejoin' }).click();
+  await expect(pageG.getByTestId('chat-call-leave')).toBeVisible({ timeout: 45_000 });
+  await pageG.getByTestId('chat-call-leave').click();
+  await expect(pageG.getByText('You left the meeting')).toBeVisible({ timeout: 15_000 });
+  await expect.poll(seat, { timeout: 20_000 }).toBe('left');
   await pageG.goto(`/chats/c/${conv}`);
   await expect(pageG.getByRole('heading', { name: 'Sign up to continue' })).toBeVisible({ timeout: 30_000 });
   await expect(pageG.getByTestId('held-back-to-meeting')).toHaveAttribute('href', `/m/${code}`);
@@ -181,6 +297,7 @@ test('outside the meeting a guest sees "Sign up to continue"', async () => {
   await expect(pageG.getByTestId('held-sign-up-google')).toBeVisible();
   await shot(pageG, '10-sign-up-options');
   test.info().annotations.push({ type: 'refused', description: JSON.stringify([...new Set(refusedCalls)]) });
+  console.log('TRAFFIC whole visit', JSON.stringify(traffic));
   console.log('REFUSED', JSON.stringify([...new Set(refusedCalls)]), 'ERRORS', JSON.stringify(pageErrors));
   expect(pageErrors).toEqual([]);
 });
@@ -190,4 +307,29 @@ test('a signed-in person opening the link never sees the door', async () => {
   await expect(p.getByRole('button', { name: 'Ask to join' })).toBeVisible({ timeout: 30_000 });
   await expect(p.getByRole('button', { name: 'Continue as guest' })).toHaveCount(0);
   await expect(p.getByPlaceholder('Enter your name')).toHaveCount(0);
+});
+
+// Last: it ends the guest's session. A tap that leads outside says "Sign up to continue" over the call, and its "Sign in" must not
+// open the sign-in page unseen behind the call screen (review round 2, Gemini 2).
+test('in the call, a link that leads outside offers the sign-up; Sign in there ends the call and shows the sign-in page', async () => {
+  const outside = `${new URL(pageG.url()).origin}/p/ana`;
+  await ok(supabaseAdmin.from('chat_messages').insert({ conversation_id: conv, author_id: host.user.id, body: `See ${outside}`, kind: 'message' }).select('id'), 'link message');
+  await pageG.goto(`/m/${code}`);
+  await expect(pageG.getByRole('button', { name: 'Ask to join' })).toBeVisible({ timeout: 30_000 });
+  await askAndLetIn();
+  await expect(pageG.getByTestId('chat-call-leave')).toBeVisible({ timeout: 45_000 });
+  const panel = pageG.getByTestId('call-chat-panel');
+  if ((await panel.count()) === 0) await pageG.getByTestId('call-chat').click();
+  await panel.getByRole('link', { name: outside }).click({ timeout: 30_000 });
+  const popup = pageG.getByTestId('guest-refused');
+  await expect(popup).toBeVisible({ timeout: 10_000 });
+  await expect(pageG).toHaveURL(new RegExp(`/m/${code}$`));
+  await expect(pageG.getByTestId('call-screen')).toBeVisible();
+  await shot(pageG, '11-outside-in-call');
+  await popup.getByTestId('held-sign-up').click();
+  await popup.getByTestId('held-sign-in').click();
+  await expect(pageG).toHaveURL(/\/login\?redirect=/, { timeout: 15_000 });
+  await expect(pageG.getByTestId('call-screen')).toHaveCount(0);
+  await expect(pageG.getByTestId('guest-refused')).toHaveCount(0);
+  await shot(pageG, '12-sign-in');
 });
