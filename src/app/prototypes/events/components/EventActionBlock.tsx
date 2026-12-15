@@ -30,8 +30,8 @@ export function EventActionBlock({ eventId, calendar, groupChatUrl, onOpenGroup,
   const openChat = useOpenEventChat(eventId);
   const href = groupChatUrl ? safeLinkHref(groupChatUrl) : undefined;
   return (
-    <div className={className} data-testid="event-action-block">
-      <div className={`grid gap-2 [&>*]:min-w-0 [&_button]:h-auto [&_button]:min-h-10 [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-sm ${calendar ? 'grid-cols-2' : 'grid-cols-1'}`} data-testid="event-action-row">
+    <div className={`flex flex-col items-center ${className ?? ''}`} data-testid="event-action-block">
+      <div className={`grid w-full gap-2 [&>*]:min-w-0 [&_button]:h-auto [&_button]:min-h-10 [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-sm ${calendar ? 'grid-cols-2' : 'grid-cols-1'}`} data-testid="event-action-row">
         {calendar && <AddToCalendarMenu event={calendar} />}
         <Button variant="outline" className="min-h-10 w-full gap-2 text-sm" onClick={() => void openChat()} data-testid="open-event-chat">
           <MessagesSquare className="h-4 w-4 flex-shrink-0" aria-hidden="true" />

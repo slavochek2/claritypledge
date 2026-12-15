@@ -5,7 +5,7 @@
  * empty text is not sent. Posted or "Not now", it does not come back (kept on the server, so on every device).
  */
 import { useContext, useEffect, useId, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useChatNavigate } from '@/app/pages/chat/chat-hooks';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
@@ -71,7 +71,7 @@ function RideOfferCard({ event, viewerId, offer, secondary, className, onClose }
   event: EventWithHost; viewerId: string; offer: Offer; secondary: boolean; className?: string; onClose: () => void;
 }) {
   const id = useId();
-  const navigate = useNavigate();
+  const go = useChatNavigate();
   const chat = useContext(ChatContext);
   const stillHere = useStillHere();
   const [text, setText] = useState('');
@@ -95,7 +95,7 @@ function RideOfferCard({ event, viewerId, offer, secondary, className, onClose }
       const conversationId = await postRideOffer(event.id, viewerId, copy.composeRidePost(offer.kind, offer.seats, text));
       // A first-used chat is not in the shell's list yet. If this read fails, the chat page reads the list again itself.
       if (!chat?.chats.some((c) => c.conversationId === conversationId)) await chat?.refresh().catch(() => null);
-      if (here()) navigate(chatPath(conversationId));
+      if (here()) go(chatPath(conversationId), 'follow'); // Back returns to this page
     } catch {
       setBusy(false);
       setError(copy.RIDE_POST_FAILED);

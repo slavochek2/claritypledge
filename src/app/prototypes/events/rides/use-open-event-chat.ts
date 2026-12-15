@@ -4,7 +4,7 @@
  * not there yet. Shared by the action block's "Event chat" button and the rides line's link.
  */
 import { useContext, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useChatNavigate } from '@/app/pages/chat/chat-hooks';
 import { toast } from 'sonner';
 import { ChatContext } from '@/app/pages/chat/chat-state';
 import { chatPath } from '@/app/pages/chat/chat-view-model';
@@ -14,7 +14,8 @@ import { useStillHere } from './use-still-here';
 /** Opens the event's chat from the shell's chat list (every chat this person can read, not only the Inbox), read again on the
  *  tap when it is not there yet (that read also creates a first-used event chat). */
 export function useOpenEventChat(eventId: string) {
-  const navigate = useNavigate();
+  // 'follow': the chat gets a Back arrow to the page the person came from (chatNav), on desktop too.
+  const go = useChatNavigate();
   const chat = useContext(ChatContext);
   const stillHere = useStillHere();
   const opening = useRef(false);
@@ -24,7 +25,7 @@ export function useOpenEventChat(eventId: string) {
     const find = (chats: { kind: string; event?: { id: string } | null; conversationId: string }[] | null | undefined) =>
       chats?.find((c) => c.kind === 'event' && c.event?.id === eventId)?.conversationId;
     const known = find(chat?.chats);
-    if (known) return navigate(chatPath(known));
+    if (known) { go(chatPath(known), 'follow'); return; }
     const here = stillHere();
     opening.current = true;
     const read = async () => (await chat?.refresh().catch(() => null)) ?? null;
@@ -32,7 +33,7 @@ export function useOpenEventChat(eventId: string) {
     const found = find((await read()) ?? (await read()));
     opening.current = false;
     if (!here()) return;
-    if (found) navigate(chatPath(found));
+    if (found) go(chatPath(found), 'follow');
     else toast.error(RIDES_CHAT_FAILED);
   };
 }

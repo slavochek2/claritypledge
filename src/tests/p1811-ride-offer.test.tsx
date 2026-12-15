@@ -24,6 +24,7 @@ vi.mock('@/app/prototypes/events/use-group-chat-opened', async (orig) => ({
 }));
 
 import { ChatContext, type ChatContextValue } from '@/app/pages/chat/chat-state';
+import { hasWayBackElsewhere } from '@/app/pages/chat/chat-view-model';
 import { composeRidePost, ridePostPreview, rideOfferKind, ridesOn } from '@/app/prototypes/events/rides/ride-offer';
 import { RideOffer } from '@/app/prototypes/events/rides/RideOffer';
 import { EventPageGroupChat } from '@/app/prototypes/events/components/EventPageGroupChat';
@@ -42,7 +43,10 @@ const hike = (over: Partial<EventWithHost> = {}): EventWithHost => ({
 } as unknown as EventWithHost);
 
 const car = { transport: 'car', freeSeats: 2, help: null, rideOffer: null };
-function Where() { return <p data-testid="where">{useLocation().pathname}</p>; }
+function Where() {
+  const l = useLocation();
+  return <><p data-testid="where">{l.pathname}</p><p data-testid="way-back">{hasWayBackElsewhere(l.state) ? 'yes' : 'no'}</p></>;
+}
 const refresh = vi.fn();
 const show = (ui: React.ReactNode) => render(
   <ChatContext.Provider value={{ chats: [], refresh } as unknown as ChatContextValue}>
@@ -118,6 +122,7 @@ describe('the offer', () => {
     fireEvent.click(screen.getByTestId('ride-offer-post'));
     fireEvent.click(screen.getByTestId('ride-offer-post'));
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/chats/c/conv-1'));
+    expect(screen.getByTestId('way-back')).toHaveTextContent('yes');
     expect(service.postRideOffer).toHaveBeenCalledTimes(1);
     expect(service.postRideOffer).toHaveBeenCalledWith('ev-1', 'u-1', "I'm driving and have 2 free seats. Nimman, 7:00");
   });
@@ -306,6 +311,8 @@ describe('the way into the chat', () => {
     show(page());
     fireEvent.click(screen.getByTestId('open-event-chat'));
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/chats/c/conv-1'));
+    // Founder 2026-12-15: the chat shows a Back arrow to the event page it was opened from.
+    expect(screen.getByTestId('way-back')).toHaveTextContent('yes');
   });
   it('a list read overtaken by a newer one is read once more, not shown as an error', async () => {
     refresh.mockResolvedValueOnce(null).mockResolvedValueOnce([{ kind: 'event', event: { id: 'ev-1' }, conversationId: 'conv-9' }]);
