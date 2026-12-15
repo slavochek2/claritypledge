@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: story
 rank: 397
 workstream: events
@@ -323,7 +323,7 @@ Applies because the offer reads again after a reconnect and the e2e test creates
       — evidence: p1811-ride-offer.test.tsx (registered-event-chat, event page open-event-chat); screenshots event-line at 1280, 375, 320
 - [x] (R5) The event page has no Share button beside the title; the share row stays.
       — evidence: screenshots event-* at four widths
-- [ ] Browser check owed: /events/<ride hike>/confirm and the event page, signed in as a driver — the "Posted as: …" line sits above the empty box and reads right at 320px; and on a Clarity Night page as a member the old WhatsApp block and calendar button are unchanged (TEST server unreachable when this was built, 2026-12-15)
+- [x] Browser check owed: /events/<ride hike>/confirm and the event page, signed in as a driver — the "Posted as: …" line sits above the empty box and reads right at 320px; and on a Clarity Night page as a member the old WhatsApp block and calendar button are unchanged (TEST server unreachable when this was built, 2026-12-15) — founder looked 2026-12-15 on :5800 as the sample driver ("yes looks good"); back arrow and centred WhatsApp seen in the same look
 - [x] Every line in Solution 5 reads the new copy with the switch on and the old copy without it (a
       description already copied into an event keeps its stored text); the
       rewritten p1194 guard tests pass.
@@ -348,9 +348,10 @@ Applies because the offer reads again after a reconnect and the e2e test creates
 ## Pre-deploy Checklist
 
 - [x] P1817 and P1810 are shipped (in `features/done/`) before this ships.
-- [ ] Founder decisions above answered and recorded. Answered 2026-12-15: R1 to R5. Still open: the
+- [x] Founder decisions above answered and recorded. Answered 2026-12-15: R1 to R5. Still open: the
       registration form's driver, rider and transport lead lines (builder's wording), and whether
       `/publish-run`'s hike description template drops its WhatsApp rides line.
+  Closed 2026-12-15: founder accepted the registration-form wording as built ("okay with everything else"); the /publish-run template line moves to the next session.
 
 Order: the migration must be on prod before the app is deployed, because the ride card posts through its new database functions. `send-event-emails` reads no new column any more, so it has no ordering constraint.
 
