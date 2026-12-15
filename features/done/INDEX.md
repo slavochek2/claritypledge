@@ -1,11 +1,13 @@
 # Done Features Index
 
 Quick reference for past completed work. Consult when starting work on a related topic.
-Last updated: 2026-12-14
+Last updated: 2026-12-15
 
 ---
 
 ## Live Session / Real-time
+- **P1799** (Dec 15) Studio recording of calls, each person in their own browser — prove it on raw files from a real camera, not on a joined video
+
 - **P1849** (Dec 14) The Android app rings when locked — the card that turns calls on was tested alone but never mounted; test the mount point
 - **P1847** (Dec 14) A one-on-one call connects from a hidden window — test calls with a really minimised window, not a stubbed visibility flag
 - **P1846** (Dec 14) Clarify in a call shows the Mirror on every press — a repeated press leaves the address unchanged, so count presses, not addresses
