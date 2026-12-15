@@ -882,6 +882,23 @@ AS $function$
    ORDER BY j.window_start, j.id;
 $function$;
 
+-- The call is the meeting for a guest (founder, 2026-12-15): when the chat's call ends, its guests leave the meeting chat,
+-- so nothing of it stays open to them (chat, Mirror, Clarify, recording). A guest who presses Leave leaves it from the
+-- screen (circle_leave); this covers the call ending, and a guest who closed the tab instead.
+CREATE OR REPLACE FUNCTION public._held_call_ended()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+AS $$
+BEGIN
+  UPDATE public.chat_circle_members m SET left_at = now()
+   WHERE m.conversation_id = NEW.conversation_id AND m.left_at IS NULL AND public._is_held_account(m.profile_id);
+  RETURN NULL;
+END;
+$$;
+REVOKE ALL ON FUNCTION public._held_call_ended() FROM PUBLIC, anon, authenticated;
+DROP TRIGGER IF EXISTS p1809_held_call_ended ON public.chat_calls;
+CREATE TRIGGER p1809_held_call_ended AFTER UPDATE OF ended_at ON public.chat_calls
+  FOR EACH ROW WHEN (OLD.ended_at IS NULL AND NEW.ended_at IS NOT NULL) EXECUTE FUNCTION public._held_call_ended();
+
 DROP POLICY IF EXISTS p1809_no_held_accounts ON storage.objects;
 CREATE POLICY p1809_no_held_accounts ON storage.objects AS RESTRICTIVE FOR ALL TO authenticated
   USING (NOT (SELECT public._is_held_caller())) WITH CHECK (NOT (SELECT public._is_held_caller()));

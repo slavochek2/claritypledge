@@ -13,6 +13,7 @@ import { GUEST_REFUSED_EVENT } from '@/lib/guest-refusal';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { HeldSignUpPanel } from './HeldSignUpPanel';
 import { SignUpToContinue } from './SignUpToContinue';
+import { HeldContext } from './held-context';
 
 /** Still a guest after the sign-up trip: they turned back at Google, or the login belongs to another account. Back to the meeting. */
 function BackFromSignUp() {
@@ -44,7 +45,7 @@ export function HeldSessionGate({ children }: { children: ReactNode }) {
   if (held && pathname === '/auth/callback') return <BackFromSignUp />;
   if (held && !isHeldAllowedPath(pathname)) return <SignUpToContinue />;
   return (
-    <>
+    <HeldContext.Provider value={held}>
       {children}
       {held && (
         <Dialog open={refused} onOpenChange={setRefused}>
@@ -57,6 +58,6 @@ export function HeldSessionGate({ children }: { children: ReactNode }) {
           </DialogContent>
         </Dialog>
       )}
-    </>
+    </HeldContext.Provider>
   );
 }

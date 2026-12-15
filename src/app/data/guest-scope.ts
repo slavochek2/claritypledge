@@ -34,6 +34,15 @@ export function rememberGuestChat(conversationId: string): void {
   }
 }
 
+/** The guest is out of that meeting chat (left, or the call ended): "Back" and the sign-up return go to the meeting link. */
+export function forgetGuestChat(conversationId: string): void {
+  try {
+    if (localStorage.getItem(KEY) === conversationId) localStorage.removeItem(KEY);
+  } catch {
+    // Storage is off: nothing was kept.
+  }
+}
+
 export function lastGuestChat(): string | null {
   try {
     return localStorage.getItem(KEY);

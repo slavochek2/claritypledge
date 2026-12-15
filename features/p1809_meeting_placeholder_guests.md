@@ -73,6 +73,13 @@ the meeting fully, and keep everything if they sign up later?
 - **D8 (founder, 2026-12-14, "orient on Google Meet"; agent reading): after the call**, Meet's "You left the
   meeting" with Rejoin. Meet never turns a guest into a user, so the offer keeps this spec's words: "Sign up to
   keep this", "Sign up to continue", button "Sign up".
+- **D10 (founder, 2026-12-15): for a guest the call is the meeting.** "After ending the call ... the person cannot
+  continue." Pressing Leave also leaves the meeting chat, and when the chat's call ends every guest in it leaves (a
+  database trigger on `chat_calls.ended_at`). Out of the meeting, the server already refuses the chat, the Mirror, Clarify
+  and recording. The guest's screens show only the meeting chat (no chat list, so no "My code", "New meeting", "New
+  message" or Mirror); a chat they are not in now shows "Sign up to continue", whose Back goes to the meeting link.
+  Rejoin after Leave goes through the meeting link and asks the host again. A lost connection does not leave. This
+  replaces D8's "Back to chat" for a guest.
 - **D9 (founder, 2026-12-14): a held account has no email.** `profiles.email` may be empty for held accounts only; a
   database rule still requires it for everyone else. Condition set by the founder: it must not be a security issue.
 
@@ -201,6 +208,13 @@ Order matters: the rules before the door.
 - The mailed sign-up link works in the browser that asked for it. Opened on another device, the account is still confirmed, but the person has to sign in there with that email, and the first browser is signed out too. The site's other mailed links have the same limit.
 - After "We sent a link to…" a mistyped address can only be corrected by reloading the page.
 - If the last registered person leaves the meeting chat, guests still in it keep the chat but nobody is host.
+- A guest who closes the call tab without pressing Leave stays in the meeting chat until the call ends (its hour, or the
+  room empties); the server has no per-person call presence to end it sooner. Without browser storage, a guest who left
+  gets no Rejoin and goes back through the link.
+- When the host ends the call or removes a guest, a chat page the guest has open is not closed until they act or reload
+  (the server already refuses them). A very slow first Leave could land after a fast re-admission and take the guest out.
+- On a failed network read, a guest opening the meeting chat sees "Sign up to continue" rather than a retry; reloading
+  fixes it.
 - A guest who was removed can still change counters on their own ended recording seat, and upload to recording rows they made (at most 100 a day). They read nothing.
 
 ## Related

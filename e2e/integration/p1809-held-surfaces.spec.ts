@@ -260,3 +260,20 @@ test('the name the host let in stays, and invisible characters are not a name', 
   await ok(enter('E2E Host P1809S'), 'enters again');
   expect(await name()).toBe('Anna B');
 });
+
+test('when the call ends, its guests are out of the meeting: no chat, no Mirror', async () => {
+  const g = await newGuest('Ended Guest');
+  const m = await meetingWith(g);
+  const call = await supabaseAdmin.from('chat_calls').insert({ conversation_id: m, ends_at: new Date(Date.now() + 3_600_000).toISOString() }).select('id').single();
+  expect(call.error?.message).toBeUndefined();
+  const mirror = (await ok<Array<{ conversation_id: string; kind: string }>>(g.client.rpc('get_my_chats'), 'my chats')).find((c) => c.kind === 'mirror');
+  await ok(g.client.rpc('send_chat_message', { p_conversation: m, p_body: 'during the call' }), 'posts during the call');
+  await ok(g.client.rpc('send_chat_message', { p_conversation: mirror?.conversation_id, p_body: 'during the call' }), 'Mirror during the call');
+  expect((await supabaseAdmin.from('chat_calls').update({ ended_at: new Date().toISOString(), end_reason: 'empty' }).eq('id', (call.data as { id: string }).id)).error?.message).toBeUndefined();
+  await refused(g.client.rpc('send_chat_message', { p_conversation: m, p_body: 'after' }), 'posts in the meeting after the call');
+  const no = (await refused(g.client.rpc('send_chat_message', { p_conversation: mirror?.conversation_id, p_body: 'after' }), 'Mirror after the call')) as { hint?: string };
+  expect(no.hint).toBe('p1809_guest');
+  // The host is not a guest: still in the chat.
+  await ok(host.client.rpc('send_chat_message', { p_conversation: m, p_body: 'host after' }), 'the host stays');
+  await supabaseAdmin.from('chat_calls').delete().eq('conversation_id', m);
+});

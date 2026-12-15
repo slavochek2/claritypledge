@@ -130,15 +130,62 @@ describe('After the call', () => {
   const ctx = (held = true): never => ({ held, left: { ended: false }, rejoin: vi.fn(), closeLeft: vi.fn() }) as never;
   const model = { mode: 'left', conversationId: 'conv-1', chat: { kind: 'circle' } } as never;
 
-  it('a guest gets Rejoin and "Sign up to keep this" with a Sign up button', () => {
+  // Changed (founder, 2026-12-15): for a guest the call is the meeting. Leaving it leaves the meeting chat, there is no way
+  // back to the chat, and Rejoin asks the host again through the meeting link.
+  it('a guest who leaves is out of the meeting: no Back to chat, Rejoin goes to the meeting link, Sign up offered', async () => {
+    rememberGuestCode('CODE22CODE22CODE22CODE2');
+    sb.rpc.mockResolvedValue({ data: null, error: null });
     render(
-      <MemoryRouter>
-        <AfterLeaveActions ctx={ctx()} model={model} goToChat={vi.fn()} />
+      <MemoryRouter initialEntries={['/chats/c/conv-1']}>
+        <Routes>
+          <Route path="*" element={<><AfterLeaveActions ctx={ctx()} model={model} goToChat={vi.fn()} /><Where /></>} />
+        </Routes>
       </MemoryRouter>,
     );
-    expect(screen.getByRole('button', { name: 'Rejoin' })).toBeTruthy();
+    await waitFor(() => expect(sb.rpc).toHaveBeenCalledWith('circle_leave', { p_conversation: 'conv-1' }));
+    expect(screen.queryByTestId('call-left-back')).toBeNull();
     expect(screen.getByText('Sign up to keep this')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Sign up' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Rejoin' }));
+    expect((await screen.findByTestId('where')).textContent).toBe('/m/CODE22CODE22CODE22CODE2');
+  });
+
+  it('a failed leave is tried once more', async () => {
+    rememberGuestCode('CODE22CODE22CODE22CODE2');
+    sb.rpc.mockReset();
+    sb.rpc.mockResolvedValueOnce({ data: null, error: { message: 'network' } }).mockResolvedValue({ data: null, error: null });
+    render(<MemoryRouter><AfterLeaveActions ctx={ctx()} model={{ mode: 'left', conversationId: 'conv-2', chat: { kind: 'circle' } } as never} goToChat={vi.fn()} /></MemoryRouter>);
+    await waitFor(() => expect(sb.rpc.mock.calls.filter((c: unknown[]) => c[0] === 'circle_leave')).toHaveLength(2), { timeout: 4000 });
+  });
+
+  it('Leave, Rejoin, Leave again in the same meeting leaves twice; Rejoin cancels a pending retry', async () => {
+    rememberGuestCode('CODE22CODE22CODE22CODE2');
+    sb.rpc.mockReset();
+    sb.rpc.mockResolvedValue({ data: null, error: null });
+    const m = (mode: string) => ({ mode, conversationId: 'conv-3', chat: { kind: 'circle' } }) as never;
+    const leaves = () => sb.rpc.mock.calls.filter((c: unknown[]) => c[0] === 'circle_leave').length;
+    const view = render(<MemoryRouter><AfterLeaveActions ctx={ctx()} model={m('left')} goToChat={vi.fn()} /></MemoryRouter>);
+    await waitFor(() => expect(leaves()).toBe(1));
+    view.rerender(<MemoryRouter><AfterLeaveActions ctx={ctx()} model={m('group')} goToChat={vi.fn()} /></MemoryRouter>);
+    view.rerender(<MemoryRouter><AfterLeaveActions ctx={ctx()} model={m('left')} goToChat={vi.fn()} /></MemoryRouter>);
+    await waitFor(() => expect(leaves()).toBe(2));
+    // A failed leave, then Rejoin before the retry: no second try.
+    sb.rpc.mockResolvedValueOnce({ data: null, error: { message: 'network' } });
+    view.rerender(<MemoryRouter><AfterLeaveActions ctx={ctx()} model={m('group')} goToChat={vi.fn()} /></MemoryRouter>);
+    view.rerender(<MemoryRouter><AfterLeaveActions ctx={ctx()} model={m('left')} goToChat={vi.fn()} /></MemoryRouter>);
+    await waitFor(() => expect(leaves()).toBe(3));
+    view.rerender(<MemoryRouter><AfterLeaveActions ctx={ctx()} model={m('group')} goToChat={vi.fn()} /></MemoryRouter>);
+    await new Promise((r) => setTimeout(r, 2500));
+    expect(leaves()).toBe(3);
+  });
+
+  it('a guest whose connection dropped stays in the meeting and rejoins the call', () => {
+    sb.rpc.mockClear();
+    const c = { held: true, left: { ended: false, lost: true }, rejoin: vi.fn(), closeLeft: vi.fn() } as never;
+    render(<MemoryRouter><AfterLeaveActions ctx={c} model={model} goToChat={vi.fn()} /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'Rejoin' }));
+    expect((c as { rejoin: ReturnType<typeof vi.fn> }).rejoin).toHaveBeenCalled();
+    expect(sb.rpc).not.toHaveBeenCalledWith('circle_leave', expect.anything());
   });
 
   it('a registered person is not offered the sign-up', () => {
@@ -149,6 +196,7 @@ describe('After the call', () => {
     );
     expect(screen.getByRole('button', { name: 'Rejoin' })).toBeTruthy();
     expect(screen.queryByText('Sign up to keep this')).toBeNull();
+    expect(screen.getByTestId('call-left-back')).toBeTruthy();
   });
 });
 

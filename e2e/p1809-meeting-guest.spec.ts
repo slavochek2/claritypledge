@@ -153,21 +153,22 @@ test('the host sees "guest" within 5 seconds and admits them; the guest is in th
   expect((data as { email: string | null }).email).toBeNull();
 });
 
-test('leaving the call offers the sign-up and keeps the place; the chat works', async () => {
+// Changed (founder, 2026-12-15): for a guest the call is the meeting. Leaving it leaves the meeting chat too.
+test('leaving the call ends the meeting for the guest: sign-up offered, no chat behind it', async () => {
   await pageG.getByTestId('chat-call-leave').click();
   await expect(pageG.getByText('You left the meeting')).toBeVisible({ timeout: 15_000 });
   await expect(pageG.getByText('Sign up to keep this')).toBeVisible();
   await expect(pageG.getByRole('button', { name: 'Rejoin' })).toBeVisible();
+  await expect(pageG.getByTestId('call-left-back')).toHaveCount(0);
   await shot(pageG, '7-left');
-  await pageG.goto(`/chats/c/${conv}`);
-  const box = pageG.getByRole('textbox').last();
-  await box.fill('hello from Gina');
-  await box.press('Enter');
   await expect.poll(async () => {
-    const { data } = await supabaseAdmin.from('chat_messages').select('body').eq('conversation_id', conv).eq('author_id', guestId).eq('body', 'hello from Gina');
-    return data?.length;
-  }, { timeout: 20_000 }).toBe(1);
-  await shot(pageG, '8-chat');
+    const { data } = await supabaseAdmin.from('chat_circle_members').select('left_at').eq('conversation_id', conv).eq('profile_id', guestId).single();
+    return data?.left_at !== null;
+  }, { timeout: 20_000 }).toBe(true);
+  await pageG.goto(`/chats/c/${conv}`);
+  await expect(pageG.getByRole('heading', { name: 'Sign up to continue' })).toBeVisible({ timeout: 30_000 });
+  await expect(pageG.getByTestId('held-back-to-meeting')).toHaveAttribute('href', `/m/${code}`);
+  await shot(pageG, '8-chat-after');
 });
 
 test('outside the meeting a guest sees "Sign up to continue"', async () => {
