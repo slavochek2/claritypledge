@@ -17,6 +17,7 @@ import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { ConfirmStopDialog } from '@/app/components/session/confirm-stop-dialog';
 import { useStopQuestion } from '@/app/components/session/confirm-stop';
+import { CALL_WAVE_METER } from './call-wave-style';
 
 /** The blue bar's words for the same button (capture-controls.tsx / room-capture-bar.tsx). */
 const RECONNECT_MIC = 'Reconnect mic';
@@ -36,7 +37,7 @@ function PillStatus({ phase, named }: { phase: string; named: boolean }) {
     return (
       <span className="inline-flex min-w-0 items-center gap-2 pl-1.5 pr-0.5">
         {/* On a phone the name needs the meter's room (e2e: 36 px of name at 360 px with it). */}
-        {phase !== 'observing' && <span className="max-sm:hidden"><CaptureLevelMeter quiet active={phase === 'capturing' || phase === 'stalled'} /></span>}
+        {phase !== 'observing' && <span className={`max-sm:hidden ${CALL_WAVE_METER}`}><CaptureLevelMeter quiet active={phase === 'capturing' || phase === 'stalled'} /></span>}
         {/* Below 360 px the line does not fit beside Minimise and the buttons: as on the blue bar, it becomes a dot and
             stays readable to assistive tech. */}
         <span aria-hidden="true" data-testid="call-transcribe-pill-dot" className="hidden h-2.5 w-2.5 shrink-0 rounded-full bg-white/85 max-[359px]:inline-block" />
@@ -48,7 +49,7 @@ function PillStatus({ phase, named }: { phase: string; named: boolean }) {
   }
   const words = status.kind === 'running' ? LISTENING_GAME_UI.transcribing : SHORT[status.kind];
   return (
-    <span className="inline-flex min-w-0 items-center gap-2 pl-1.5 pr-0.5">
+    <span className={`inline-flex min-w-0 items-center gap-2 pl-1.5 pr-0.5 ${CALL_WAVE_METER}`}>
       {phase !== 'observing' && !status.warn && <CaptureLevelMeter quiet active={phase === 'capturing' || phase === 'stalled'} />}
       <span
         data-testid="call-transcribe-pill-status"

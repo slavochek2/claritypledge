@@ -28,6 +28,21 @@ export function recordingMeta(r: Pick<CallRecordingListing, 'startedAt' | 'stopp
   return r.stoppedAt ? `${when} · ${lengthText(Date.parse(r.stoppedAt) - Date.parse(r.startedAt))}` : when;
 }
 
+/**
+ * P1853: how long the server takes to join a recording: one video of everyone plus one per recorded device, each encoded over
+ * the whole length. Fitted to the finished recordings there are (all under 3 min); every one within 25%.
+ */
+export function predictedJoinMs(lengthMs: number, devices: number): number {
+  return 30_000 + 0.6 * lengthMs * (devices + 1);
+}
+
+/** How full the bar is, and the minutes left. Past the prediction the bar slows, never reaching 100, and the minutes go. */
+export function joinProgress(passedMs: number, predictedMs: number): { percent: number; minutesLeft: number | null } {
+  const passed = Math.max(0, passedMs);
+  if (passed >= predictedMs) return { percent: Math.floor(99 - (9 * predictedMs) / passed), minutesLeft: null };
+  return { percent: Math.floor((90 * passed) / predictedMs), minutesLeft: Math.ceil((predictedMs - passed) / 60_000) };
+}
+
 export interface SeparateVideo {
   output: RecordingOutput;
   who: string;

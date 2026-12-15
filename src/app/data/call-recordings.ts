@@ -146,6 +146,25 @@ export async function listCallRecordings(conversationId: string): Promise<CallRe
 }
 
 /**
+ * P1853: how long ago the server began joining each of these recordings, in ms by the server's clock, so a wrong computer
+ * clock does not matter. Null when it could not be read: nothing is logged, the row only leaves out its bar.
+ */
+export async function readJoinAges(recordingIds: string[]): Promise<Map<string, number> | null> {
+  try {
+    const [rows, clock] = await Promise.all([
+      supabase.from('call_recordings').select('id, combined_at').in('id', recordingIds),
+      supabase.rpc('recording_server_now', {}),
+    ]);
+    const now = Number(clock.data);
+    if (rows.error || clock.error || !now) return null;
+    const started = (rows.data ?? []).filter((r): r is { id: string; combined_at: string } => !!r.combined_at);
+    return new Map(started.map((r) => [r.id, Math.max(0, now - Date.parse(r.combined_at))]));
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Why the signer refused: 'gone' tells the device to delete its local copy (§7); 'exists' that the segment is already in
  * the bucket, so the copy goes as sent; 'not_yours' and the rest do not.
  */

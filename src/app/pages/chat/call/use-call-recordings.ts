@@ -4,18 +4,26 @@
  * chat (a chat shows many lines; each line picks its own call's recordings). Re-read every 30 s while the page is visible
  * and any recording is still arriving or being combined; a finished, combined list is not polled. A chat no call line shows
  * is forgotten, so a later visit reads it again.
+ * P1853: for a recording being joined, also when the join began, at most once in 5 minutes whether or not that worked.
  */
 import { useEffect, useState } from 'react';
-import { listCallRecordings, type CallRecordingListing } from '@/app/data/call-recordings';
+import { listCallRecordings, readJoinAges, type CallRecordingListing } from '@/app/data/call-recordings';
 import { startVisiblePoll } from '@/lib/visible-poll';
 
 const POLL_MS = 30_000;
+const JOIN_START_EVERY_MS = 5 * 60_000;
+
+export interface ShownRecording extends CallRecordingListing {
+  /** When the join began, by this computer's clock; null when no join runs or its start is not known. */
+  joinStartedAt: number | null;
+}
 
 interface Entry {
-  list: CallRecordingListing[] | null;
+  list: ShownRecording[] | null;
   reading: Promise<void> | null;
-  listeners: Set<(l: CallRecordingListing[]) => void>;
+  listeners: Set<(l: ShownRecording[]) => void>;
   stopPoll: (() => void) | null;
+  joinStartsReadAt: number | null;
 }
 
 const entries = new Map<string, Entry>();
@@ -28,19 +36,43 @@ export function stillOpen(r: CallRecordingListing): boolean {
 function entryOf(conversationId: string): Entry {
   let e = entries.get(conversationId);
   if (!e) {
-    e = { list: null, reading: null, listeners: new Set(), stopPoll: null };
+    e = { list: null, reading: null, listeners: new Set(), stopPoll: null, joinStartsReadAt: null };
     entries.set(conversationId, e);
   }
   return e;
 }
 
+function show(e: Entry, list: ShownRecording[]): void {
+  e.list = list;
+  e.listeners.forEach((l) => l(list));
+}
+
+/** Being joined, with nothing to download yet. */
+const isJoining = (r: CallRecordingListing) => r.combineState === 'running' && r.outputs.length === 0;
+
+async function readJoinStarts(e: Entry): Promise<void> {
+  const ids = (e.list ?? []).filter(isJoining).map((r) => r.recordingId);
+  const now = Date.now();
+  if (ids.length === 0 || (e.joinStartsReadAt !== null && now - e.joinStartsReadAt < JOIN_START_EVERY_MS)) return;
+  e.joinStartsReadAt = now;
+  const ages = await readJoinAges(ids);
+  if (!ages || !e.list) return;
+  const at = Date.now();
+  // The list may be newer than this answer by now: a recording no longer being joined keeps no start.
+  show(e, e.list.map((r) => {
+    const age = ages.get(r.recordingId);
+    return isJoining(r) && age !== undefined ? { ...r, joinStartedAt: at - age } : r;
+  }));
+}
+
 function read(conversationId: string, e: Entry): Promise<void> {
   e.reading ??= listCallRecordings(conversationId)
-    .then((list) => {
+    .then((fresh) => {
       if (entries.get(conversationId) !== e) return; // forgotten meanwhile: a later visit reads again
-      e.list = list;
-      e.listeners.forEach((l) => l(list));
-      const open = list.some(stillOpen);
+      const known = new Map(e.list?.map((r) => [r.recordingId, r.joinStartedAt]));
+      show(e, fresh.map((r) => ({ ...r, joinStartedAt: isJoining(r) ? known.get(r.recordingId) ?? null : null })));
+      void readJoinStarts(e);
+      const open = fresh.some(stillOpen);
       if (open && !e.stopPoll && e.listeners.size > 0) e.stopPoll = startVisiblePoll(() => { void read(conversationId, e); }, POLL_MS);
       if (!open && e.stopPoll) {
         e.stopPoll();
@@ -59,8 +91,8 @@ export function rereadRecordings(conversationId: string): Promise<void> {
 }
 
 /** This call's recordings, oldest first (a call recorded twice lists its parts in order). */
-export function useCallRecordings(conversationId: string, callId: string | null): CallRecordingListing[] {
-  const [list, setList] = useState<CallRecordingListing[]>(() => entries.get(conversationId)?.list ?? []);
+export function useCallRecordings(conversationId: string, callId: string | null): ShownRecording[] {
+  const [list, setList] = useState<ShownRecording[]>(() => entries.get(conversationId)?.list ?? []);
   useEffect(() => {
     if (!callId) return;
     const e = entryOf(conversationId);

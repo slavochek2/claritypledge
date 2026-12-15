@@ -14,6 +14,8 @@ import { RECORDING_COPY } from './recording-copy';
 import { StopRecordingDialog } from './RecordingDialogs';
 import { recordingNote, stopBoth } from './recording-actions';
 import type { TranscribeAction } from './CallControls';
+import { CallWave } from './CallWave';
+import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 
 const PILL_BTN = 'inline-flex min-h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/15 text-xs font-semibold text-white transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50';
 
@@ -27,7 +29,19 @@ function useSecondsLeft(endsAt: number | null): number {
   return endsAt === null ? 0 : Math.max(0, Math.ceil((endsAt - now) / 1000));
 }
 
-/** `underTranscribing`: a row of the Call activity list below the Transcribing row, whose Stop has a button after it. */
+/** P1853: in the list the label is as wide as "Transcribing" above it, so Stop stands right beside it and under the other Stop. */
+function PillLabel({ text, underTranscribing }: { text: string; underTranscribing: boolean }) {
+  return (
+    <span
+      data-as-wide-as={underTranscribing ? LISTENING_GAME_UI.transcribing : undefined}
+      className={`inline-flex min-w-0 flex-col font-medium ${underTranscribing ? 'after:invisible after:block after:h-0 after:overflow-hidden after:content-[attr(data-as-wide-as)]' : ''}`}
+    >
+      <span className="truncate text-white/85" data-testid="call-recording-pill-label">{text}</span>
+    </span>
+  );
+}
+
+/** `underTranscribing`: a row of the Call activity list below the Transcribing row. */
 export function CallRecordingPill({ recording, transcribe, underTranscribing = false }: { recording: CallRecording | undefined; transcribe: TranscribeAction | null; underTranscribing?: boolean }) {
   return recording ? <RecordingPill recording={recording} transcribe={transcribe} underTranscribing={underTranscribing} /> : null;
 }
@@ -45,11 +59,13 @@ function RecordingPill({ recording, transcribe, underTranscribing }: { recording
       role="status"
       data-testid="call-recording-pill"
       data-state={mine.kind}
-      className="pointer-events-auto inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-full bg-black/40 py-1 pl-2.5 pr-1.5 sm:pr-2 text-xs text-white backdrop-blur"
+      className="pointer-events-auto inline-flex min-h-11 max-w-full items-center gap-1 rounded-full bg-black/40 px-1.5 py-1 sm:gap-1.5 sm:px-2 text-xs text-white backdrop-blur"
     >
-      {/* As the transcription pill (P1725): it sits in the background of the call, a white dot rather than a red one. */}
-      <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-full bg-white/85" />
-      <span className="min-w-0 truncate font-medium text-white/85" data-testid="call-recording-pill-label">{label}</span>
+      {/* P1853: the transcription pill's shape and spacing, with a wave in place of a dot (founder). */}
+      <span className="inline-flex min-w-0 items-center gap-2 pl-1.5 pr-0.5">
+        <CallWave testId="call-recording-pill-wave" />
+        <PillLabel text={label} underTranscribing={underTranscribing} />
+      </span>
       {counting && <span className="tabular-nums text-white/70" data-testid="call-recording-countdown">{seconds}</span>}
       {note && <span className="min-w-0 truncate text-white/70" data-testid="call-recording-note">{note}</span>}
       <button
@@ -57,8 +73,7 @@ function RecordingPill({ recording, transcribe, underTranscribing }: { recording
         aria-label={RECORDING_COPY.stopRecording}
         title={RECORDING_COPY.stopRecording}
         data-testid="call-recording-stop"
-        // Founder 2026-12-14: the two Stops of the list line up.
-        className={`${PILL_BTN} ml-auto ${underTranscribing ? 'mr-11 sm:mr-[46px]' : ''}`}
+        className={PILL_BTN}
         // During the countdown Stop cancels at once with no question (spec §1); after it, one confirm.
         onClick={() => (counting ? void recording.stop() : setAsking(true))}
       >

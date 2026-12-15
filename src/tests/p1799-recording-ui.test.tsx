@@ -18,6 +18,7 @@ vi.mock('@/app/data/call-recordings', () => ({
   listCallRecordings: (...a: unknown[]) => h.list(...a),
   signRecordingDownload: (...a: unknown[]) => h.sign(...a),
   deleteRecording: (...a: unknown[]) => h.del(...a),
+  readJoinAges: () => Promise.resolve(null),
 }));
 vi.mock('@/lib/visible-poll', () => ({ startVisiblePoll: () => h.stopper }));
 
@@ -446,16 +447,17 @@ describe('what is left to upload after a call (founder 2026-12-14)', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it.each(['card', 'bar'] as const)('the %s says Uploading, how far, how long and what closing the tab does', (part) => {
+  it.each(['card', 'bar'] as const)('the %s says Uploading, a bar, how long and what closing the tab does', (part) => {
     vi.useFakeTimers();
     const { rerender } = render(<Upload part={part} uploads={{ pendingSegments: 4, pendingBytes: 1000 }} />);
     expect(screen.getByText('Uploading your recording')).toBeInTheDocument();
     expect(screen.getByText('Keep this tab open. If you close it, the upload continues next time you open Clarity Pledge in this browser.')).toBeInTheDocument();
-    expect(screen.getByTestId('recording-upload-amount')).toHaveTextContent(/^0%$/);
+    expect(screen.queryByTestId('recording-upload-time-left')).toBeNull(); // P1853: nothing to tell yet
     act(() => { vi.advanceTimersByTime(30_000); });
     rerender(<Upload part={part} uploads={{ pendingSegments: 3, pendingBytes: 750 }} />);
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25');
-    expect(screen.getByTestId('recording-upload-amount')).toHaveTextContent('25%, about 2 min left');
+    expect(screen.getByTestId('recording-upload-time-left')).toHaveTextContent(/^about 2 min left$/);
+    expect(screen.getByTestId(`recording-upload-${part}`)).not.toHaveTextContent('%');
   });
 
   it.each(['card', 'bar'] as const)('the %s promises nothing after closing the tab when part is only in memory', (part) => {
@@ -468,9 +470,9 @@ describe('what is left to upload after a call (founder 2026-12-14)', () => {
     const { rerender } = render(<Upload part="bar" uploads={{ pendingSegments: 2, pendingBytes: 2000 }} />);
     rerender(<Upload part="bar" uploads={{ pendingSegments: 1, pendingBytes: 1000 }} />);
     rerender(<Upload part="bar" uploads={{ pendingSegments: 2, pendingBytes: 3000 }} />);
-    expect(screen.getByTestId('recording-upload-amount')).toHaveTextContent(/^25%/);
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25');
     rerender(<Upload part="bar" uploads={{ pendingSegments: 1, pendingBytes: 1 }} />);
-    expect(screen.getByTestId('recording-upload-amount')).toHaveTextContent(/^99%/);
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '99');
   });
 
   it('on a stalled connection the time left grows instead of standing still', () => {
@@ -478,9 +480,9 @@ describe('what is left to upload after a call (founder 2026-12-14)', () => {
     const { rerender } = render(<Upload part="bar" uploads={{ pendingSegments: 2, pendingBytes: 1000 }} />);
     act(() => { vi.advanceTimersByTime(60_000); });
     rerender(<Upload part="bar" uploads={{ pendingSegments: 1, pendingBytes: 500 }} />);
-    expect(screen.getByTestId('recording-upload-amount')).toHaveTextContent('50%, about 1 min left');
+    expect(screen.getByTestId('recording-upload-time-left')).toHaveTextContent(/^about 1 min left$/);
     act(() => { vi.advanceTimersByTime(120_000); });
-    expect(screen.getByTestId('recording-upload-amount')).toHaveTextContent('50%, about 3 min left');
+    expect(screen.getByTestId('recording-upload-time-left')).toHaveTextContent(/^about 3 min left$/);
   });
 
   it('gives no time from the first seconds alone', () => {
@@ -488,7 +490,8 @@ describe('what is left to upload after a call (founder 2026-12-14)', () => {
     const { rerender } = render(<Upload part="bar" uploads={{ pendingSegments: 4, pendingBytes: 1000 }} />);
     act(() => { vi.advanceTimersByTime(1000); });
     rerender(<Upload part="bar" uploads={{ pendingSegments: 3, pendingBytes: 900 }} />);
-    expect(screen.getByTestId('recording-upload-amount')).toHaveTextContent(/^10%$/);
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '10');
+    expect(screen.queryByTestId('recording-upload-time-left')).toBeNull();
   });
 
   it('the bar is in the page flow, so it covers nothing, and gives way while the call screen is open', () => {
@@ -535,10 +538,10 @@ describe('CallLineRecordings', () => {
   });
 
   it.each([
-    ['once everyone has uploaded', { combineState: 'waiting' }, 'Putting the video together. This can take a while.'],
-    ['while it is joined without a device that never finished', { combineState: 'running', devicesFinished: 1 }, 'Putting the video together. This can take a while.'],
+    ['once everyone has uploaded', { combineState: 'waiting' }, 'Processing video'],
+    ['while it is joined without a device that never finished', { combineState: 'running', devicesFinished: 1 }, 'Processing video'],
     ['not while the call is still recorded', { combineState: 'waiting', stoppedAt: null }, 'Uploading (2 of 2 done)'],
-  ])('says the video is being put together: %s', async (_n, over, text) => {
+  ])('says the video is being processed: %s', async (_n, over, text) => {
     h.list.mockResolvedValue([{ ...base, ...over }]);
     render(<CallLineRecordings conversationId={conv()} callId="call-1" nameOf={() => null} />);
     expect(await screen.findByText(text)).toBeInTheDocument();

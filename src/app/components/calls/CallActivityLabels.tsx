@@ -2,19 +2,20 @@
  * @file CallActivityLabels.tsx
  * @description P1799 (founder 2026-12-10, as Google Meet): the call's "Transcribing" and "Recording" labels, on the right
  * of the top row, Recording after Transcribing (the founder's arrow). They show in full when something starts or changes,
- * then shrink to icons after 5 s; pressing the icons opens "Call activity", the same labels one per row, each with its
- * Stop; with a mouse, hovering them opens it too and leaving closes it, unless it was pressed. A label keeps its full size while it has something to say: a transcription warning (Reconnect mic among them), the
+ * then shrink to one small wave after 5 s (P1853); pressing it opens "Call activity", the same labels one per row, each with its
+ * Stop; with a mouse, hovering it opens it too and leaving closes it, unless it was pressed. A label keeps its full size while it has something to say: a transcription warning (Reconnect mic among them), the
  * recording's 3 s countdown, or its note ("Not recorded on this device").
  *
  * The labels stay mounted in one place whether shrunk or not, so a Stop question open in one of them survives the shrink.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { AudioLines, ChevronDown } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import type { CallRecording } from '@/app/contexts/use-call-recording';
-import { useCaptureStatus } from '@/app/components/session/capture-status';
+import { SHORT, useCaptureStatus, type CaptureStatusKind } from '@/app/components/session/capture-status';
 import type { TranscribeAction } from './CallControls';
 import { CallRecordingPill } from './CallRecordingControls';
 import { CallTranscribePill } from './CallTranscribePill';
+import { CallWave } from './CallWave';
 import { RECORDING_COPY } from './recording-copy';
 import { recordingNeedsFull, recordingShown } from './recording-actions';
 import { HOVER_CLOSE_MS, useShrinkAfter } from './use-shrink-after';
@@ -22,7 +23,7 @@ import { HOVER_CLOSE_MS, useShrinkAfter } from './use-shrink-after';
 const OPEN_DIALOG = '[role="dialog"][data-state="open"],[role="alertdialog"][data-state="open"]';
 
 /** Closes the open list on Escape or a press outside it. A press inside a dialog (a Stop question) is not outside.
- *  Escape gives focus back to the icons when it was inside the list. */
+ *  Escape gives focus back to the wave when it was inside the list. */
 function useCloseOutside(open: boolean, root: React.RefObject<HTMLDivElement | null>, close: () => void) {
   useEffect(() => {
     if (!open) return;
@@ -47,19 +48,24 @@ function useCloseOutside(open: boolean, root: React.RefObject<HTMLDivElement | n
   }, [open, root, close]);
 }
 
-function ShrunkToggle({ transcribing, recording, open, onToggle }: { transcribing: boolean; recording: boolean; open: boolean; onToggle: () => void }) {
+/** Transcription that is held: its wave stands still, so a muted person is not shown a moving "Transcribing" (P1853). */
+const HELD: ReadonlySet<CaptureStatusKind> = new Set<CaptureStatusKind>(['paused', 'autoPaused', 'muted', 'stopping']);
+
+/** P1853: one gray wave for whatever runs, transcription or recording; the button's name says which, in the labels' own words. */
+function ShrunkToggle({ transcription, recording, open, onToggle }: { transcription: CaptureStatusKind | null; recording: boolean; open: boolean; onToggle: () => void }) {
+  const name = RECORDING_COPY.showActivity([transcription && SHORT[transcription], recording && RECORDING_COPY.recording].filter((w): w is string => !!w));
+  const moving = recording || (transcription !== null && !HELD.has(transcription));
   return (
     <button
       type="button"
       data-testid="call-activity-toggle"
-      aria-label={RECORDING_COPY.showActivity}
-      title={RECORDING_COPY.showActivity}
+      aria-label={name}
+      title={name}
       aria-expanded={open}
       onClick={onToggle}
       className="pointer-events-auto inline-flex min-h-11 items-center gap-2 rounded-full bg-black/40 px-3 text-white backdrop-blur transition-colors hover:bg-black/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
     >
-      {transcribing && <AudioLines className="h-4 w-4" aria-hidden="true" data-testid="call-activity-icon-transcribing" />}
-      {recording && <span aria-hidden="true" data-testid="call-activity-icon-recording" className="h-3 w-3 rounded-full bg-red-500" />}
+      <CallWave small moving={moving} testId="call-activity-wave" />
       <ChevronDown className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
     </button>
   );
@@ -128,7 +134,7 @@ export function CallActivityLabels({ recording, transcribe, barVisible, onOpenRo
   return (
     <div ref={root} className="pointer-events-auto relative flex min-w-0 justify-end" data-testid="call-activity" data-shrunk={shrunk}
       onPointerEnter={(e) => hover(e, true)} onPointerLeave={(e) => hover(e, false)}>
-      {shrunk && <ShrunkToggle transcribing={barVisible} recording={recShown} open={open} onToggle={toggle} />}
+      {shrunk && <ShrunkToggle transcription={barVisible ? status.kind : null} recording={recShown} open={open} onToggle={toggle} />}
       <Labels shrunk={shrunk} open={open}>
         {barVisible && <CallTranscribePill onOpenRoom={onOpenRoom} onStop={onStopTranscribing} named={shrunk} />}
         <CallRecordingPill recording={recording} transcribe={transcribe} underTranscribing={shrunk && barVisible} />

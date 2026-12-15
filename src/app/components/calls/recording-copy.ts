@@ -33,7 +33,8 @@ export const RECORDING_COPY = {
   closePanel: 'Close recording',
   /** DRAFT (2026-12-10): the shrunk labels' list title and the button that opens it. */
   callActivity: 'Call activity',
-  showActivity: 'Show call activity',
+  /** P1853: the shrunk corner's name says what is on, in the labels' own words. */
+  showActivity: (on: string[]) => `${on.join(', ')}. Show call activity`,
   /** spec 2026-12-08: "Also start a transcript", ticked by default; on and locked while transcription runs. */
   alsoTranscribe: 'Also transcribe',
   /** spec 2026-12-08 (b): what everyone already in the call sees, with Stop. */
@@ -47,8 +48,9 @@ export const RECORDING_COPY = {
   stopping: 'Stopping…',
   /** DRAFT: the stop question when the server could not be told (this device has stopped). */
   stopFailed: "Couldn't stop the recording for everyone. Try again.",
-  /** Founder 2026-12-14: the Recording row while devices upload, then while the server joins the video. */
-  stillArriving: (n: number, m: number, joining: boolean) => (joining ? 'Putting the video together. This can take a while.' : `Uploading (${n} of ${m} done)`),
+  /** The Recording row while devices upload, then (P1853, founder) while the server joins the video. */
+  stillArriving: (n: number, m: number) => `Uploading (${n} of ${m} done)`,
+  processing: 'Processing video',
   /** DRAFT (founder decision open): the Record control on a phone or tablet (spec "Two parts" example wording). */
   phoneUnavailable: "Recording isn't available on phones yet",
   /** DRAFT: a phone's notice adds that the phone itself is not recorded. */
@@ -59,8 +61,12 @@ export const RECORDING_COPY = {
   notRecordedHere: 'Not recorded on this device',
   /** Founder 2026-12-14: what is left to upload after a call. */
   uploadingTitle: 'Uploading your recording',
-  uploadingAmount: (percent: number, minutesLeft: number | null) =>
-    (minutesLeft === null ? `${percent}%` : `${percent}%, about ${minutesLeft} min left`),
+  /** P1853 (founder): the bar shows how far, the words only how long. */
+  timeLeft: (minutes: number) => {
+    const h = Math.floor(minutes / 60);
+    const min = minutes % 60;
+    return `about ${[h > 0 && `${h} h`, (min > 0 || h === 0) && `${min} min`].filter(Boolean).join(' ')} left`;
+  },
   /** Some of it is only in this tab's memory (the browser's storage is full or blocked). */
   uploadingBodyUnsaved: "Keep this tab open until it's done. This browser couldn't save all of it, so closing the tab would lose part of your recording.",
   uploadingBody: 'Keep this tab open. If you close it, the upload continues next time you open Clarity Pledge in this browser.',

@@ -1,7 +1,7 @@
 /**
  * P1799 (founder 2026-12-10, UAT beside Google Meet): the call's controls as Meet's.
- * - "Transcribing" and "Recording" sit on the right, Recording after Transcribing, and shrink to icons 5 s after they last
- *   changed; the icons open "Call activity" with each label's Stop. A warning, the countdown or a note keeps them full.
+ * - "Transcribing" and "Recording" sit on the right, Recording after Transcribing, and shrink to one wave 5 s after they last
+ *   changed; it opens "Call activity" with each label's Stop. A warning, the countdown or a note keeps them full.
  * - Clarify moved from the transcription label to the bottom bar: it takes Transcribe's slot while transcribing with
  *   Clarify offered; without Clarify the slot is as before.
  * - Speaking shows on the Mute button.
@@ -68,15 +68,14 @@ describe('Transcribing and Recording labels (as Meet)', () => {
     expect(screen.queryByTestId('call-activity-toggle')).toBeNull();
   });
 
-  it('shrinks to icons after 5 s; the icons open Call activity with each Stop, and Escape closes it', () => {
+  it('shrinks to one wave after 5 s; it opens Call activity with each Stop, and Escape closes it', () => {
     vi.useFakeTimers();
     labels(rec(live));
     act(() => { vi.advanceTimersByTime(SHRINK_AFTER_MS - 1); });
     expect(screen.getByTestId('call-activity')).toHaveAttribute('data-shrunk', 'false');
     act(() => { vi.advanceTimersByTime(1); });
     const toggle = screen.getByTestId('call-activity-toggle');
-    expect(screen.getByTestId('call-activity-icon-transcribing')).toBeInTheDocument();
-    expect(screen.getByTestId('call-activity-icon-recording')).toBeInTheDocument();
+    expect(screen.getByTestId('call-activity-wave')).toBeInTheDocument(); // P1853: one wave for both
     expect(screen.getByTestId('call-activity-list').className).toContain('hidden');
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');

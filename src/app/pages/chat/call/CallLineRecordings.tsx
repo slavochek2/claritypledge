@@ -3,15 +3,17 @@
  * @description P1799 §11 as redesigned (founder 2026-12-14): under a call line, one row per recording, the shape of the
  * chat's Transcript row: icon, "Recording", its date and length, and one link, Download, which opens the list of videos:
  * everyone together, then each person's own, with their sizes. Beside it the starter has a quiet Delete (one confirm, §7).
- * While devices are still uploading, or when the video could not be put together, the row says so in the link's place.
+ * While devices are still uploading, while the server joins the video (with a predicted bar, P1853), or when the video
+ * could not be put together, the row says so in the link's place.
  * A discarded recording (nobody recorded anything) is never listed; an expired one is gone from the list. Every Download
  * press signs a new six-hour link (§8).
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ChevronDown, Video } from 'lucide-react';
-import { deleteRecording, signRecordingDownload, type CallRecordingListing, type RecordingOutput } from '@/app/data/call-recordings';
+import { deleteRecording, signRecordingDownload, type RecordingOutput } from '@/app/data/call-recordings';
 import { RECORDING_COPY } from '@/app/components/calls/recording-copy';
 import { DeleteRecordingDialog } from '@/app/components/calls/RecordingDialogs';
+import { RecordingProgress } from '@/app/components/calls/RecordingProgress';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -19,18 +21,18 @@ import { safeLinkHref } from '@/app/prototypes/events/location-utils';
 import { cn } from '@/lib/utils';
 import { ARTIFACT_DISC } from '../artifact-card-style';
 import { FOCUS_RING, HOVER } from '../chat-kit';
-import { fileNameFor, recordingMeta, sizeText, videosOf, type SeparateVideo } from './recording-row-model';
-import { rereadRecordings, useCallRecordings } from './use-call-recordings';
+import { fileNameFor, joinProgress, predictedJoinMs, recordingMeta, sizeText, videosOf, type SeparateVideo } from './recording-row-model';
+import { rereadRecordings, useCallRecordings, type ShownRecording } from './use-call-recordings';
 
 interface RowProps {
-  r: CallRecordingListing;
+  r: ShownRecording;
   conversationId: string;
   nameOf: (userId: string) => string | null;
   /** The other person or the meeting: the first word of a saved file's name. */
   chatName?: string;
 }
 
-function useDownload(r: CallRecordingListing, chatName?: string) {
+function useDownload(r: ShownRecording, chatName?: string) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const download = async (o: RecordingOutput, who?: string) => {
@@ -102,6 +104,34 @@ function DeleteLink({ onPress }: { onPress: () => void }) {
   );
 }
 
+/** The bar moves between two reads of the list, and when the connection drops. */
+const REDRAW_MS = 5000;
+
+/** P1853 (founder): the server reports no progress, so the bar runs on the time a recording of this length takes. No bar while
+ *  the join's start is not known. */
+function ProcessingBar({ r }: { r: ShownRecording }) {
+  const [now, setNow] = useState(() => Date.now());
+  const startedAt = r.joinStartedAt;
+  useEffect(() => {
+    if (startedAt === null) return;
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), REDRAW_MS);
+    return () => clearInterval(t);
+  }, [startedAt]);
+  const passed = r.combineState === 'waiting' ? 0 : startedAt !== null ? now - startedAt : null;
+  const progress = passed === null || r.stoppedAt === null
+    ? null
+    : joinProgress(passed, predictedJoinMs(Date.parse(r.stoppedAt) - Date.parse(r.startedAt), r.devicesTotal));
+  if (!progress) return null;
+  return (
+    // The bar's margin makes the row as high as the time beside it, so nothing moves when the time goes.
+    <div className="flex flex-wrap items-center gap-x-3 pt-1 text-sm text-muted-foreground">
+      <RecordingProgress percent={progress.percent} label={RECORDING_COPY.processing} className="my-1.5 min-w-16 max-w-60 flex-1 bg-blue-200" testId="call-recording-processing-bar" />
+      {progress.minutesLeft !== null && <p className="tabular-nums" data-testid="call-recording-time-left">{RECORDING_COPY.timeLeft(progress.minutesLeft)}</p>}
+    </div>
+  );
+}
+
 function RecordingRow({ r, conversationId, nameOf, chatName }: RowProps) {
   const [deleting, setDeleting] = useState(false);
   const { busy, failed, download } = useDownload(r, chatName);
@@ -112,6 +142,7 @@ function RecordingRow({ r, conversationId, nameOf, chatName }: RowProps) {
   // The server joins once every device is done, or a day after the stop without the missing ones.
   const joining = r.combineState === 'running' || (r.stoppedAt !== null && r.devicesTotal > 0 && r.devicesFinished >= r.devicesTotal);
   const gaveUp = !ready && r.combineState === 'failed';
+  const processing = !ready && !gaveUp && joining;
   const remove = async () => {
     const ok = await deleteRecording(r.recordingId);
     if (ok) await rereadRecordings(conversationId);
@@ -128,11 +159,13 @@ function RecordingRow({ r, conversationId, nameOf, chatName }: RowProps) {
         <div className="flex flex-wrap items-center gap-x-4">
           {ready && <DownloadMenu whole={whole} separate={separate} busy={busy} onDownload={(o, who) => void download(o, who)} />}
           {gaveUp && <p className="text-sm text-muted-foreground" data-testid="call-recording-failed">{RECORDING_COPY.combineFailed}</p>}
-          {!ready && !gaveUp && (
-            <p className="text-sm text-muted-foreground" data-testid="call-recording-arriving">{RECORDING_COPY.stillArriving(r.devicesFinished, r.devicesTotal, joining)}</p>
+          {processing && <p className="text-sm text-muted-foreground" data-testid="call-recording-processing">{RECORDING_COPY.processing}</p>}
+          {!ready && !gaveUp && !joining && (
+            <p className="text-sm text-muted-foreground" data-testid="call-recording-arriving">{RECORDING_COPY.stillArriving(r.devicesFinished, r.devicesTotal)}</p>
           )}
           {r.canDelete && <DeleteLink onPress={() => setDeleting(true)} />}
         </div>
+        {processing && <ProcessingBar r={r} />}
         {failed && <p className="text-sm text-destructive" role="alert" data-testid="call-recording-download-failed">{RECORDING_COPY.downloadFailed}</p>}
       </div>
       <DeleteRecordingDialog open={deleting} onOpenChange={setDeleting} onDelete={remove} />

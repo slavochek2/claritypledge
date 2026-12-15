@@ -4,13 +4,13 @@
  * place, so opening it closes the chat and the people list, and opening either of those closes it (one side panel at a
  * time). Below 1024 px it is a dialog over the call, and the chat drawer stays as it was. Closing it gives focus back to ⋮.
  */
-import { useCallback, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import type { PeopleWiring } from './use-call-screen-actions';
 
 export interface RecordPanelWiring {
   open: boolean;
   show: () => void;
-  /** Closed by its own close button or Escape: focus goes back to ⋮. */
+  /** Closed by its own close button, Escape, or a recording that started: focus goes back to ⋮. */
   close: () => void;
   /** Closed because another side panel opens: focus stays where the person pressed. */
   hide: () => void;
@@ -19,18 +19,31 @@ export interface RecordPanelWiring {
 export function useRecordPanel(isDesktop: boolean, people: PeopleWiring, setChatOpen: (open: boolean) => void, root: RefObject<HTMLDivElement | null>): RecordPanelWiring {
   const [open, setOpen] = useState(false);
   const { close: closePeople } = people;
+  const backToMore = useRef(false);
+  // P1853: only once the panel is gone, with the start question it holds. An open question keeps focus inside itself, and
+  // hands it back in a timer of its own when it goes, so this waits for that one.
+  useEffect(() => {
+    if (open || !backToMore.current) return;
+    backToMore.current = false;
+    const t = setTimeout(() => root.current?.querySelector<HTMLElement>('[data-testid="call-more"]')?.focus(), 0);
+    return () => clearTimeout(t);
+  }, [open, root]);
   const show = useCallback(() => {
     if (isDesktop) {
       closePeople();
       setChatOpen(false);
     }
+    backToMore.current = false;
     setOpen(true);
   }, [isDesktop, closePeople, setChatOpen]);
   const close = useCallback(() => {
+    backToMore.current = true;
     setOpen(false);
-    root.current?.querySelector<HTMLElement>('[data-testid="call-more"]')?.focus();
-  }, [root]);
-  const hide = useCallback(() => setOpen(false), []);
+  }, []);
+  const hide = useCallback(() => {
+    backToMore.current = false;
+    setOpen(false);
+  }, []);
   return { open, show, close, hide };
 }
 

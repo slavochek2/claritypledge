@@ -350,4 +350,5 @@ test('Stop during the 3 s countdown cancels at once with no dialog, and nothing 
   await pageA.goto(`/chats/c/${conv}`);
   await expect(pageA.getByTestId('call-recording-entry')).toHaveCount(1, { timeout: 30_000 });
   await expect(pageA.getByTestId('call-recording-arriving')).toHaveCount(0);
+  await expect(pageA.getByTestId('call-recording-processing')).toHaveCount(0);
 });

@@ -4,7 +4,7 @@
  * Record opens this panel. A side panel on desktop (it takes the chat panel's place, as People does); a dialog below
  * 1024 px. It holds a picture, one line on what is recorded and where it goes, "Also transcribe" (ticked by default, on
  * and locked while transcription runs), and Start recording, which asks "Make sure everyone is ready" first. While a
- * recording runs it says so and holds Stop recording. On a call whose host is on the free plan it says recording is part
+ * recording runs it says so and holds Stop recording. Once Start worked it closes by itself on every screen (P1853). On a call whose host is on the free plan it says recording is part
  * of Premium instead of offering Start.
  */
 import { useEffect, useId, useRef, useState } from 'react';
@@ -159,7 +159,6 @@ export function CallRecordPanel({ recording, transcribe, conversationId, onClose
       <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
         <DialogContent className="flex max-h-[90dvh] flex-col p-0 sm:max-w-md" data-testid="record-panel" aria-describedby={undefined}>
           <DialogTitle className="px-5 pt-5 text-base">{RECORDING_COPY.panelTitle}</DialogTitle>
-          {/* Review r2: below 1024 px the dialog covers the call, so it closes once the recording starts. */}
           <PanelBody recording={recording} transcribe={transcribe} conversationId={conversationId} onStarted={onClose} />
         </DialogContent>
       </Dialog>
@@ -188,7 +187,7 @@ export function CallRecordPanel({ recording, transcribe, conversationId, onClose
           <X className="h-5 w-5" aria-hidden="true" />
         </button>
       </div>
-      <PanelBody recording={recording} transcribe={transcribe} conversationId={conversationId} />
+      <PanelBody recording={recording} transcribe={transcribe} conversationId={conversationId} onStarted={onClose} />
     </aside>
   );
 }

@@ -341,6 +341,9 @@ test('2. Also transcribe: ticked starts both; stopping transcription keeps recor
 
   // Ticked: both start.
   await startRecording(a, true);
+  // P1853: the panel closes by itself and focus goes back to ⋮.
+  await expect(a.getByTestId('record-panel')).toHaveCount(0);
+  await expect(a.getByTestId('call-more')).toBeFocused();
   await expect(tpill(a)).toBeVisible({ timeout: 30_000 });
   note('2.tickedBoth', { recording: await pill(a).isVisible(), transcribing: await tpill(a).isVisible() });
 
@@ -353,9 +356,9 @@ test('2. Also transcribe: ticked starts both; stopping transcription keeps recor
   note('2.labelBoxes', { transcribing: tBox, recording: rBox, viewport: vw });
   expect(tBox && rBox && rBox.x > tBox.x, 'Recording sits after Transcribing').toBeTruthy();
   expect(tBox && rBox && Math.abs(rBox.y - tBox.y) < 4, 'both labels share one line').toBeTruthy();
-  // The stage ends where the Record panel begins (it stays open at the side after Start), else at the viewport's edge.
-  const panelBox = await a.getByTestId('record-panel').boundingBox().catch(() => null);
-  const stageRight = panelBox ? panelBox.x : vw;
+  // The Record panel closes itself after Start (P1853), so the stage ends at the viewport's edge.
+  await expect(a.getByTestId('record-panel')).toHaveCount(0);
+  const stageRight = vw;
   note('2.stageRight', stageRight);
   // Founder 2026-12-14: one row in every call, with the people button last, so Recording ends just before it.
   const peopleBox = await a.getByTestId('call-people-column').boundingBox();
@@ -364,8 +367,8 @@ test('2. Also transcribe: ticked starts both; stopping transcription keeps recor
   expect(tBox && tBox.x + tBox.width / 2 > stageRight / 4, 'labels are not on the left').toBeTruthy();
   await shot(a, '2-labels-full');
   await expect(a.getByTestId('call-activity')).toHaveAttribute('data-shrunk', 'true', { timeout: 12_000 });
-  await expect(a.getByTestId('call-activity-icon-transcribing')).toBeVisible();
-  await expect(a.getByTestId('call-activity-icon-recording')).toBeVisible();
+  await expect(a.getByTestId('call-activity-wave')).toBeVisible();
+  await expect(a.getByTestId('call-activity-toggle')).toHaveAccessibleName('Transcribing, Recording. Show call activity');
   await shot(a, '2-labels-shrunk');
   // A mouse that reaches the toggle opens the list by hovering; pressing then pins it. Playwright moves and presses in
   // the same instant, so hover first and let the list open before pressing (as a hand does).
@@ -376,6 +379,12 @@ test('2. Also transcribe: ticked starts both; stopping transcription keeps recor
   await expect(list).toBeVisible();
   await expect(list.getByTestId('call-transcribe-stop')).toBeVisible();
   await expect(list.getByTestId('call-recording-stop')).toBeVisible();
+  // P1853: both rows start with a wave, and the two Stops stand in one column right beside their labels.
+  await expect(list.getByTestId('call-recording-pill-wave')).toBeVisible();
+  const stopT = await list.getByTestId('call-transcribe-stop').boundingBox();
+  const stopR = await list.getByTestId('call-recording-stop').boundingBox();
+  note('2.stops', { transcribing: stopT, recording: stopR });
+  expect(stopT && stopR && Math.abs(stopT.x - stopR.x) <= 2, 'the two Stops line up').toBeTruthy();
   await shot(a, '2-call-activity-open');
   // Clarify: is it in the bar while transcribing (offered only once a draft is available)?
   const clarify = await a.getByTestId('call-clarify').isVisible().catch(() => false);

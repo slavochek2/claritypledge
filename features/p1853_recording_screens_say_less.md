@@ -1,5 +1,5 @@
 ---
-status: week
+status: in-progress
 type: change-request
 rank: 417
 workstream: live
@@ -7,8 +7,8 @@ created_date: '2026-12-15'
 changes: p1799
 tags: [redesign, recording, calls, p1799]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: medium
