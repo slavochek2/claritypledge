@@ -6,8 +6,8 @@ workstream: live
 created_date: '2026-12-08'
 tags: [recording, calls, video, upload]
 disclosure: public
-delivery_stage: dev
-pipeline_ran: [create-spec, dev, dev.2]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, dev.2, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -723,12 +723,18 @@ founder's OK at deploy.
       (2026-12-15: job `recording-combine` in us-central1, runs as `cp-recording-combine`, objectUser on that bucket only;
       the function's account `cp-call-recording` holds run.developer on the job. Its key and the function secrets are
       set at push)
+- [x] metered-services.md rule 3 carries the third exception (this branch's docs change)
+- [x] Founder accepts the projected GCS and Cloud Run spend (Cost Budget, line 1) (accepted 2026-12-14)
+
+## At push (after merge)
+
+These need the merged code on main: `/push` applies the migrations and deploys stale functions; the
+secrets and vault entries are set by hand in the same push session, then one recording is joined on prod.
+
 - [ ] Prod: the `call-recording` and `call-pass` edge functions deployed and stamped
 - [ ] Prod: migrations (recording tables, the minute check with its expiry) applied
 - [ ] Prod: vault entries `call_recording_url`, `call_recording_cron_secret`, `call_recording_anon_key` written, and a first
       recording joined with nobody calling the tick (without them no recording ever becomes a video; found 2026-12-14)
-- [x] metered-services.md rule 3 carries the third exception (this branch's docs change)
-- [x] Founder accepts the projected GCS and Cloud Run spend (Cost Budget, line 1) (accepted 2026-12-14)
 
 ## Decision Criteria
 
