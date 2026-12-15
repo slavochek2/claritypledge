@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: change-request
 rank: 417
 workstream: live
@@ -182,19 +182,19 @@ P1799 tests that name the old dot, percentage or sentence.
 
 ## Acceptance Criteria
 
-- [ ] On desktop, pressing Start closes the Record panel by itself and focus ends on ⋮ (seen in a real browser); a failed start keeps the question open with its error
-- [ ] "Recording" shows a gray moving wave and no dot, in the label, in the Call activity row and in the shrunk corner
-- [ ] The waves are at least 3:1 against the pill on the dark call screen, and both rows' waves are the same gray
-- [ ] In Call activity, Stop follows "Recording" at the row's gap; under an ordinary "Transcribing" row the two Stops' left edges differ by at most 2 px, at 320 and 1280 px
-- [ ] The shrunk corner shows one wave and names what is on; muted with no recording, it stands still and says "Muted", not "Transcribing"
-- [ ] With reduced motion set, the recording wave and the corner wave stand still
-- [ ] After a call, the upload card and the page bar show the bar and "about N min left" and no visible percentage; before a time is known, no time line
-- [ ] The chat's Recording row says "Processing video" with a bar and "about N min left", is within 2 percentage points of the same place after a reload, drops the minutes past the prediction, stays under 100%, and becomes Download when the video is ready
-- [ ] A join that fails and is retried starts its bar again
-- [ ] For the five measured recordings the prediction is within 25% of the measured time
-- [ ] If the start of the join cannot be read, the list still loads and the row says "Processing video" alone
-- [ ] Checked at 320, 375 and 1280 px: nothing overflows
-- [ ] P1799's other tests still pass
+- [x] On desktop, pressing Start closes the Record panel by itself and focus ends on ⋮ (seen in a real browser); a failed start keeps the question open with its error — live two-person call on TEST in Chromium (machine check 2: panel gone, ⋮ focused); failed start, machine check 1
+- [x] "Recording" shows a gray moving wave and no dot, in the label, in the Call activity row and in the shrunk corner — seen in the live call and at 320, 375 and 1280 px; unit tests
+- [x] The waves are at least 3:1 against the pill on the dark call screen, and both rows' waves are the same gray — both white at 60%, 7.26:1 on the dark pill, read from Chromium
+- [x] In Call activity, Stop follows "Recording" at the row's gap; under an ordinary "Transcribing" row the two Stops' left edges differ by at most 2 px, at 320 and 1280 px — same left edge at 320 (195/195), 375 (250/250) and 1280 px (1151/1151), and in the live call
+- [x] The shrunk corner shows one wave and names what is on; muted with no recording, it stands still and says "Muted", not "Transcribing" — live call for the moving wave and its name; muted and paused in unit tests
+- [x] With reduced motion set, the recording wave and the corner wave stand still — both waves report no animation in Chromium with reduced motion
+- [x] After a call, the upload card and the page bar show the bar and "about N min left" and no visible percentage; before a time is known, no time line — live upload on TEST at four widths (machine check 5); states with a time in Chromium and unit tests
+- [x] The chat's Recording row says "Processing video" with a bar and "about N min left", is within 2 percentage points of the same place after a reload, drops the minutes past the prediction, stays under 100%, and becomes Download when the video is ready — `e2e/p1853-processing-row.spec.ts` on TEST: reload, clock 3 min ahead, then Download; minutes past the prediction in unit tests
+- [x] A join that fails and is retried starts its bar again — unit test, which fails without the fix
+- [x] For the five measured recordings the prediction is within 25% of the measured time — unit test over the five
+- [x] If the start of the join cannot be read, the list still loads and the row says "Processing video" alone — unit tests for each kind of failure
+- [x] Checked at 320, 375 and 1280 px: nothing overflows — Chromium, rows, labels, card and bar
+- [x] P1799's other tests still pass — 340 unit tests; machine checks 1, 2, 5 and 9 on TEST
 
 ## Cost Budget
 
