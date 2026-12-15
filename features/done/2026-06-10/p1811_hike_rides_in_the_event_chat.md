@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 397
 workstream: events
 created_date: '2026-12-09'
 tags: [hikes, rides, chat, whatsapp]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: anomaly
 spec_review_hash: 447b039d82f36a98da60954d0d23f2758d3c89727ff9840bc9276c56ebbffea9
 spec_review_vendors: [codex, gemini, openrouter]
+completed_at: 2026-12-15
 ---
 
 # P1811: Hike rides are arranged in the event chat, not WhatsApp
@@ -262,7 +262,7 @@ switch.
 ## Cost Budget
 
 Applies because the offer reads again after a reconnect and the e2e test creates users
-([metered-services.md](../docs/technical/metered-services.md)). Estimated, not measured. No timer, poll or model call.
+([metered-services.md](../../../docs/technical/metered-services.md)). Estimated, not measured. No timer, poll or model call.
 
 | Measure | Per user | Per hour | Per test run |
 |---|---|---|---|
