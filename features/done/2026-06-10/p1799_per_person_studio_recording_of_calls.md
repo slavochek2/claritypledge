@@ -731,10 +731,15 @@ founder's OK at deploy.
 These need the merged code on main: `/push` applies the migrations and deploys stale functions; the
 secrets and vault entries are set by hand in the same push session, then one recording is joined on prod.
 
-- [ ] Prod: the `call-recording` and `call-pass` edge functions deployed and stamped
-- [ ] Prod: migrations (recording tables, the minute check with its expiry) applied
-- [ ] Prod: vault entries `call_recording_url`, `call_recording_cron_secret`, `call_recording_anon_key` written, and a first
-      recording joined with nobody calling the tick (without them no recording ever becomes a video; found 2026-12-14)
+- [x] Prod: the `call-recording` and `call-pass` edge functions deployed and stamped (2026-12-15: `call-pass` by /push at
+      b348df9ae; `call-recording` by hand, health PASS, manifest stamped; its four secrets set with the secrets-only key)
+- [x] Prod: migrations (recording tables, the minute check with its expiry) applied (/push step 2.5, 2026-12-15;
+      `call_recording_tick` runs every minute, status succeeded)
+- [x] Prod: vault entries `call_recording_url`, `call_recording_cron_secret`, `call_recording_anon_key` written (2026-12-15)
+      and the chain proven: one hand-triggered tick reached `call-recording` and got 200 with `errors: 0`, so the address,
+      the tick secret and the function's settings all match. Not yet seen on prod: a real recording joined with nobody
+      calling the tick; that needs two people and a Premium host, so it is the founder's next real call
+- [ ] Browser check owed: the founder's first real recorded call on prod becomes one video by itself (proven on TEST 2026-12-14)
 
 ## Decision Criteria
 

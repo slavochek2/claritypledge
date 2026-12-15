@@ -36,9 +36,10 @@
       "send-message-alerts": "f9352dff989226d189f1a79613cc6efa3d0226db6a28279ed5553492d0074315",
       "newsletter-subscription": "91595a5da44ba9046e2eae2955eeaaed0619f1312ead8746fb5d90385f0bd311",
       "stripe-checkout": "6d4a011cac8e71efaaf7a818f09e420941837d06e3b51f6142726b595475da36",
-      "stripe-webhook": "b408736500c11c98d8c3affb92f0411cab3ea1469e4e058f602e5db83e242d9d"
+      "stripe-webhook": "b408736500c11c98d8c3affb92f0411cab3ea1469e4e058f602e5db83e242d9d",
+      "call-recording": "23e86dfc6f01cad62e4395771bfc799bbd6b19c763449f5888b128b84dc9e74b"
     },
-    "functions_deployed_at": "2026-12-15T10:33:17Z",
+    "functions_deployed_at": "2026-12-15T13:38:38Z",
     "migrations": [
       "20250101",
       "20250117",
