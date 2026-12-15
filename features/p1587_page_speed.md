@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: story
 rank: 81
 workstream: foundation
@@ -78,58 +78,9 @@ The speed half of the founder's 2026-10-28 ask. The consistency half is **P1586*
 
 ## Solution
 
-### B0. Measure first, then set targets (gate)
+### B0 to B5: moved to P1854
 
-A measurement harness, extending `scripts/measure-idle-requests.mjs`, run on a **production build** with real-service flags:
-
-- **A route manifest**, one row per route in `App.tsx`: mode (public, signed in), viewer role, fixture it needs (a seeded event, a TEST user that is a member, attendee or host), expected destination, and a **main-content marker** (the element that means "the page is shown"). A redirect, login wall or 404 counts as the destination only when the manifest says so. Redirects, wildcard and DEV-only routes are listed and marked, never silently counted.
-- **Per route, recorded:**
-  - requests before the main-content marker, and identical requests (same URL, query and auth) made twice;
-  - **critical-path depth**, proven by gating: hold one response and record which requests do not start until it is released. This separates real dependencies from late effects. It is reported separately from observed waves;
-  - the entry closure (all JavaScript fetched before the route's own chunk) and the route's critical JavaScript;
-  - LCP with its breakdown (TTFB, resource load, render delay);
-  - main-thread time.
-- **States, declared per run:** cold (empty HTTP cache, no service worker, no IndexedDB) and warm; offline pack on and off (`OFFLINE_PACK_ALLOW_AUTOMATION_KEY`, because the pack is off under automation by default, `offline-pack.ts:41-52`). Network: a fixed-latency lane (fixture-backed responses, so timings repeat) and a real-network lane, kept apart.
-- Output: a report table plus raw traces under `.private/`, with commit, browser version and fixtures. Nothing in the repo root.
-
-**Gate:** the founder sees the baseline.
-
-[FOUNDER DECISION: targets, set from the baseline. Proposed starting points to react to:
-- critical-path depth of at most 2 database rounds before main content;
-- no identical request twice;
-- an entry closure the baseline shows is reachable;
-- a first-visit LCP for `/feed` and `/events/:slug` at a stated Lighthouse profile (version, device, network, cache state, median of 5).]
-
-### B1. The event page
-
-Pass the event's `org_id` to the organizer and footer-note reads instead of re-selecting it, read `organization` once, and run attendees, organization and series reads in parallel once the event is known. Separate what the main content needs (event, attendees) from optional sections (footer note, series blocks), which never block it. Expected: two database rounds before content, no new query types.
-
-### B2. Every other route over target
-
-For each route B0 shows over target, change query shape the same way: parallel instead of serial, ids passed instead of re-read, batched reads (`.in(...)`, as P1527's rail query does). `/feed` is in scope for depth, not for request count: its four events reads are different queries the founder accepted (P1527).
-
-### B3. The entry closure
-
-Break the eager chains named in Problem:
-
-- split `getProfileResult` out of `api.ts`;
-- move the constant out of `events-service-real`;
-- load `letterCodeRead` without pulling in `letters-service` (restoring the file's own stated rule), and the unread count without the whole service;
-- load the room capture, chat helpers and the drawer when used.
-
-The `@/auth` barrel is changed only with its e2e tests run and named in the PR.
-
-The budget is the **whole entry closure** (every byte fetched before the route chunk), not one file: moving code into another eager chunk is not a saving.
-
-Verify by the build's own output, before and after. Run the full offline suite: `npx playwright test --config e2e/offline/playwright.config.ts`, covering all three offline states, a build-A → build-B update, and a route whose module moved out of the shell (it must still work offline once visited, via `ROUTE_CHUNKS`).
-
-### B4. Signed-in boot and load-path auth calls
-
-From B0's signed-in traces, remove any boot read the page does not need. Four `supabase.auth.getUser()` calls can run on page load: `getCurrentUser` (`api.ts:531`), `organizations-service.ts:232`, and the guards `requireUserId` (`organizations-service.ts:79`) and `requireAuth` (`docs-service.ts:162`), which reads also pass through. Each is a request to the auth server whenever a session exists (decisions.md 2026-04-11). Where the trace shows one on a page load and it is a routine identity check, read `getSession()` instead. Keep `getUser()` on the 13 write paths. Test an expired session and a denied write on each changed path.
-
-### B5. Connections
-
-Add `crossorigin` to the Supabase preconnect if B0's trace shows the connection is not reused. Move the `calendar.google.com` preconnect to the pages that embed it (`intro-page.tsx`, `chiang-mai-page.tsx`). Evaluate starting a route's first read when its chunk is preloaded on hover (`src/app/routes/route-preload.ts`); adopt it only if B0 shows a gain and it adds no request a visitor would not have made.
+Founder decision 2026-12-15: the measure-first work (B0), the event page (B1), other routes (B2), what remains of the entry closure (B3), signed-in boot (B4) and connections (B5) moved word for word to `features/p1854_page_speed_beyond_opening.md`, so this spec closes with the app's opening (B6).
 
 ### B6. The app's opening (the first part to ship, scoped by the founder 2026-12-15)
 
@@ -186,18 +137,11 @@ The main file was 666 KB compressed (431 KB in October, same build flags). The l
 - [x] The full offline suite passes, P1848's tests included: `npx playwright test --config e2e/offline/playwright.config.ts`. Evidence: 53 passed, 0 failed, 0 flaky at 47913faa6 (JSON reporter), including the 4 tests of `p1587-installed-launch.spec.ts` and the 7 of `p1848-app-open.spec.ts`.
 - [x] Opening times measured again on the new build with the same method, and on claritypledge.com after deploy `[post-deploy]`. Evidence (local, median of 3, ms to content, before -> after): `/` repeat on slow 4G 2106 -> 536, weak 3669 -> 659; `/feed` first visit on slow 4G 6958 -> 5097, weak 24589 -> 18405; a tab after a deploy `/feed` slow 4G 6464 -> 4699, `/` slow 4G 5304 -> 5834 (the one slower case); no run showed "offline".
 - [x] Browser check owed: any page while the main file is stalled (index.html loading screen after 15 s) at 375, 320 and desktop, light and dark: the notice sits under the mark, the Reload button is blue-bordered and at least 40 px tall, nothing overlaps. Seen: 12 screenshots (6 sizes, plain and keyboard-focused) from the 47913faa6 build, reviewed by a separate visual reviewer: Reload 40 px, blue-bordered, focus ring visible, no overflow, one line at 320. A pre-existing dark-mode strip on the right edge (the loader is 360 px wide in a 375 px window, same on a build without this change) is outside this part and filed separately.
-- [ ] Founder's phone check, on an Android PWA installed (or reinstalled) after this deploy: after the next deploy, the launch shows the app within a few seconds with no "offline", "New version available, tap to refresh." appears, and tapping it (or the next launch) opens the new version. The Android store app still opens as before.
+- [x] Founder's phone check, on an Android PWA installed (or reinstalled) after this deploy: after the next deploy, the launch shows the app within a few seconds with no "offline", "New version available, tap to refresh." appears, and tapping it (or the next launch) opens the new version. The Android store app still opens as before. — founder: ship unseen, `[post-deploy]` look on phone (founder 2026-12-15: "Ship, then I test").
 
 **The rest of P1587:**
 
-- [ ] The B0 harness runs on a production build and outputs the report for every manifest route. The manifest lists every `App.tsx` route, each marked measured or excluded-with-reason. Controls prove the depth probe works: a known serial chain (today's `getEventBySlug` → `getEventAttendees`, `events-service-real.ts:424`) reads as depth ≥ 2, and two reads known to be independent read as depth 1. Raw traces are under `.private/`.
-- [ ] The founder has seen the baseline and the targets are written into this spec.
-- [ ] `/events/:slug`: critical-path depth before main content meets the target (expected 2), with no identical request twice (harness output before and after).
-- [ ] Every other route B0 showed over target meets it, or is listed under a founder scope decision.
-- [ ] The entry closure meets its target in `vite build` output and the harness. `npx playwright test --config e2e/offline/playwright.config.ts` passes with the cases named in B3.
-- [ ] Each changed `getUser()` call has an expired-session test and a denied-write test (where it guards a write) passing; the signed-in boot trace shows the removed requests gone.
-- [ ] `p1522-idle-request-budget`, the p1420 tests, the p1114/p1337 room suites and `src/tests/p1369-*` pass with request numbers no higher than before.
-- [ ] Lighthouse mobile first-visit LCP for `/feed` and `/events/:slug`, measured locally on the production build at the profile named in the targets, meets them. `[post-deploy]` Re-measure on prod without a VPN.
+B0 to B5's boxes moved to P1854 (founder decision 2026-12-15).
 
 ## Open Questions
 
