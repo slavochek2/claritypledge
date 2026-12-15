@@ -110,7 +110,7 @@ describe('P1593 return-visit nudge', () => {
     renderBar();
     expect(nudge()).toBeInTheDocument();
     await click(screen.getByRole('button', { name: /add clarity pledge to your home screen/i }));
-    expect(screen.getByText(/Add ClarityPledge to your Home Screen/)).toBeInTheDocument();
+    expect(await screen.findByText(/Add ClarityPledge to your Home Screen/)).toBeInTheDocument(); // P1587: the steps load after the app opens
   });
 
   it('installed (standalone): no nudge', () => {
@@ -126,7 +126,7 @@ describe('P1593 return-visit nudge', () => {
     renderBar();
     expect(nudge()).toBeInTheDocument();
     await click(screen.getByRole('button', { name: /add clarity pledge to your home screen/i }));
-    expect(screen.getByText(/Open your browser menu/)).toBeInTheDocument();
+    expect(await screen.findByText(/Open your browser menu/)).toBeInTheDocument(); // P1587: the steps load after the app opens
     expect(track).toHaveBeenCalledWith('pwa_install_instructions_shown', { source: 'return_nudge' });
   });
 
@@ -259,7 +259,7 @@ describe('P1593 prompt failures and long visits', () => {
     process.on('unhandledRejection', unhandled);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /add clarity pledge to your home screen/i })); });
     process.off('unhandledRejection', unhandled);
-    expect(screen.getByText(/Open your browser menu/)).toBeInTheDocument();
+    expect(await screen.findByText(/Open your browser menu/)).toBeInTheDocument(); // P1587: the steps load after the app opens
     expect(unhandled).not.toHaveBeenCalled();
   });
 
@@ -309,7 +309,7 @@ describe('P1593 install row call sites', () => {
     stage({ ua: IPHONE });
     renderIt();
     await click(row()!);
-    expect(screen.getByText(/Add ClarityPledge to your Home Screen/)).toBeInTheDocument();
+    expect(await screen.findByText(/Add ClarityPledge to your Home Screen/)).toBeInTheDocument(); // P1587: the steps load after the app opens
     expect(track).toHaveBeenCalledWith('pwa_install_prompted', { source: 'avatar_menu' });
   });
 
@@ -335,7 +335,7 @@ describe('P1593 avatar menu item', () => {
     stage({ ua: IPHONE });
     renderMenu();
     await click(item()!);
-    expect(screen.getByText(/Add ClarityPledge to your Home Screen/)).toBeInTheDocument();
+    expect(await screen.findByText(/Add ClarityPledge to your Home Screen/)).toBeInTheDocument(); // P1587: the steps load after the app opens
     expect(track).toHaveBeenCalledWith('pwa_install_prompted', { source: 'avatar_menu' });
   });
 
@@ -343,7 +343,7 @@ describe('P1593 avatar menu item', () => {
     stage({ ua: ANDROID });
     renderMenu();
     await click(item()!);
-    expect(screen.getByText(/Open your browser menu/)).toBeInTheDocument();
+    expect(await screen.findByText(/Open your browser menu/)).toBeInTheDocument(); // P1587: the steps load after the app opens
     fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
     const e = nativePrompt();
     // The closing drawer still marks the page aria-hidden while it animates out: find the row by text.
@@ -355,7 +355,7 @@ describe('P1593 avatar menu item', () => {
     stage({ ua: DESKTOP });
     renderMenu();
     await click(item()!);
-    expect(screen.getByText(/Open your browser menu/)).toBeInTheDocument();
+    expect(await screen.findByText(/Open your browser menu/)).toBeInTheDocument(); // P1587: the steps load after the app opens
   });
 
   it('installed: absent', () => {

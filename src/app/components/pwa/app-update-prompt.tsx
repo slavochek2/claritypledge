@@ -20,6 +20,7 @@ import { RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { Toaster } from '@/components/ui/sonner';
 import { startAppUpdateWatcher } from '@/lib/app-update-check';
+import { openedByInstalledLaunch } from '@/lib/installed-launch';
 import { useCallPresent } from '@/app/contexts/call-presence';
 
 /** [FOUNDER DECISION 2026-10-05] copy approved verbatim. */
@@ -107,7 +108,8 @@ export function AppUpdatePrompt({ enabled = import.meta.env.PROD }: { enabled?: 
       toast.dismiss(APP_UPDATE_TOAST_ID);
     };
     offerSoonRef.current = offerSoon;
-    const stop = startAppUpdateWatcher({ onUpdateAvailable: offerSoon, onUpdateHidden: hide });
+    // P1587: an installed launch opens the installed version, which may be older than the live one: check at once.
+    const stop = startAppUpdateWatcher({ onUpdateAvailable: offerSoon, onUpdateHidden: hide, checkAtStart: openedByInstalledLaunch() });
     return () => {
       stop();
       clearTimer();

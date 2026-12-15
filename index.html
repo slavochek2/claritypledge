@@ -37,6 +37,20 @@
       })();
     </script>
     <!-- P1515-HEAD-END -->
+    <!-- P1587: the installed app opens /?pwa=1 (the manifest start_url) so the service worker answers with the installed
+         version at once. Take the parameter out before anything else reads the address (first-address capture,
+         analytics, a copied link), and record that this page is an installed launch (src/lib/installed-launch.ts). -->
+    <script>
+      (function () {
+        try {
+          var u = new URL(window.location.href);
+          if (u.searchParams.get('pwa') !== '1') return;
+          u.searchParams.delete('pwa');
+          window.__installedLaunch = true;
+          window.history.replaceState(window.history.state, '', u.pathname + u.search + u.hash);
+        } catch (e) { /* the address keeps it; nothing depends on it being gone */ }
+      })();
+    </script>
     <link rel="icon" type="image/svg+xml" href="/clarity-favicon.svg" />
     <!-- viewport-fit=cover is required for env(safe-area-inset-*) to resolve to non-zero
          values; without it the bottom nav and other fixed-bottom UI are clipped behind the
@@ -438,6 +452,25 @@
       @media (prefers-reduced-motion: reduce) {
         #app-shell-loader svg { animation: none; }
       }
+      /* P1587: the same "taking longer" notice and Reload as the app's own page loader (SlowLoadNotice in
+         src/components/ui/clarity-loader.tsx), for a wait the app's code cannot report because it has not
+         arrived. Under the mark (32px to its edge + 8px gap), shown by the script below after 15 s. */
+      #app-shell-slow {
+        position: fixed; left: 0; right: 0; top: 50%; margin-top: 2.5rem;
+        display: none; flex-direction: column; align-items: center; gap: 0.75rem;
+        padding: 0 1.5rem; text-align: center;
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      }
+      #app-shell-loader[data-slow] #app-shell-slow { display: flex; }
+      #app-shell-slow p { margin: 0; font-size: 0.875rem; line-height: 1.25rem; color: #64748b; }
+      #app-shell-slow button {
+        min-height: 2.5rem; padding: 0 1rem; border-radius: 0.375rem; border: 1px solid #bfdbfe;
+        background: #fff; color: #2563eb; font: inherit; font-size: 0.875rem; font-weight: 500; cursor: pointer;
+      }
+      @media (prefers-color-scheme: dark) {
+        #app-shell-slow p { color: #94a3b8; }
+        #app-shell-slow button { background: #0a0a0a; border-color: #1e40af; color: #60a5fa; }
+      }
     </style>
     <div id="root"></div>
     <div id="app-shell-loader" data-app-shell-loader role="status" aria-label="Loading">
@@ -449,7 +482,23 @@
         <path d="M88 40.5 C 82 35 73 32 64 32 C 44 32 32 48 32 64 C 32 80 44 96 64 96 C 73 96 82 93 88 87.5"
               stroke="white" stroke-width="14" stroke-linecap="round" fill="none" />
       </svg>
+      <div id="app-shell-slow">
+        <p>This is taking longer than usual.</p>
+        <button type="button" onclick="location.reload()">Reload</button>
+      </div>
     </div>
+    <script>
+      // P1587: if the app's main file has not arrived after 15 s (the page loader's own deadline, P1586), say so
+      // and offer Reload, instead of a loading screen with no limit (P1848: no wait without a limit). Never
+      // "offline": this script cannot tell, and a slow download is not one. Once the app draws, #root has
+      // content and the CSS above hides the whole loader, this notice with it.
+      setTimeout(function () {
+        var root = document.getElementById('root');
+        var loader = document.getElementById('app-shell-loader');
+        // Only while the app has not drawn: once it has, its own loaders carry the deadline (P1586).
+        if (loader && root && (!root.hasChildNodes() || root.hasAttribute('data-filled'))) loader.setAttribute('data-slow', '');
+      }, Math.max(0, 15000 - (window.performance && performance.now ? performance.now() : 0)));
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

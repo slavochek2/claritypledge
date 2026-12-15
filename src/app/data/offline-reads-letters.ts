@@ -4,7 +4,7 @@
  * (see offline-reads.ts for the pattern). Separate from offline-reads.ts because App.tsx's
  * LetterRoute imports it, and the app shell must not pull in the list services.
  */
-import { getLetterForPublicReading, resolveLetterShortcode } from '@/app/data/letters-service';
+import type { getLetterForPublicReading } from '@/app/data/letters-service';
 import { letterShortCodes } from '@/app/data/short-links';
 import type { OfflineRead } from '@/app/data/offline-reads';
 
@@ -19,7 +19,7 @@ export function letterCodeRead(code: string): OfflineRead<string> {
   return {
     type: 'letter-code',
     id: lower,
-    fetch: async () => letterShortCodes[lower] ?? (await resolveLetterShortcode(code, LETTER_FOUNDER_SLUG)),
+    fetch: async () => letterShortCodes[lower] ?? (await (await import('@/app/data/letters-service')).resolveLetterShortcode(code, LETTER_FOUNDER_SLUG)),
   };
 }
 
@@ -30,6 +30,6 @@ export function publicLetterRead(letterId: string): OfflineRead<PublicLetter> {
   return {
     type: 'letter',
     id: letterId,
-    fetch: () => getLetterForPublicReading(letterId),
+    fetch: async () => (await import('@/app/data/letters-service')).getLetterForPublicReading(letterId),
   };
 }

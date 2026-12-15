@@ -1,5 +1,5 @@
 /** P1545: per-viewer cache for chat artifact attachment reads (kept apart from the card for fast refresh). */
-import { canvasService, type ChatArtifact } from '@/app/data/canvas-service';
+import type { ChatArtifact } from '@/app/data/canvas-service';
 import { subscribeCanvasRenamed } from '@/app/data/canvas-rename-events';
 
 type ArtifactKind = 'canvas' | 'letter';
@@ -39,7 +39,9 @@ export function loadArtifact(kind: ArtifactKind, id: string, viewerId: string): 
   const key = `${viewerId}|${kind}|${id}`;
   const hit = cache.get(key);
   if (hit && (hit.settledAt === null || Date.now() - hit.settledAt < ARTIFACT_ATTACHMENT_TTL_MS)) return hit.read;
-  const entry: Entry = { read: canvasService.getChatArtifact(kind, id), settledAt: null };
+  // P1587: loaded on the read, keeping the canvas service out of the file every opening downloads.
+  const read = import('@/app/data/canvas-service').then(({ canvasService }) => canvasService.getChatArtifact(kind, id));
+  const entry: Entry = { read, settledAt: null };
   cache.set(key, entry);
   entry.read.then(
     () => {

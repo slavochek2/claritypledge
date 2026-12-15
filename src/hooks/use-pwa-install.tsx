@@ -6,7 +6,7 @@
 import { useState, useEffect, useCallback, createContext, useContext, useRef, type ReactNode } from 'react';
 import { analytics } from '@/lib/mixpanel';
 import { isStoreApp } from '@/lib/store-app';
-import { IosInstallDrawer } from '@/app/components/pwa/ios-install-drawer';
+import { useDeferredComponent } from '@/app/hooks/use-deferred-component';
 import { isIOSDevice } from '@/lib/device/is-ios';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -224,9 +224,20 @@ export function PwaInstallProvider({ children }: { children: ReactNode }) {
       }}
     >
       {children}
-      <IosInstallDrawer open={instructions !== null} variant={instructions ?? 'generic'} onClose={() => setInstructions(null)} />
+      <DeferredInstallDrawer open={instructions !== null} variant={instructions ?? 'generic'} onClose={() => setInstructions(null)} />
     </PwaInstallContext.Provider>
   );
+}
+
+type InstallDrawerProps = { open: boolean; variant: 'ios' | 'generic'; onClose: () => void };
+
+/** P1587: the install steps (vaul's drawer) load after the app opens, or at the tap, not with every opening. */
+function DeferredInstallDrawer(props: InstallDrawerProps) {
+  const Drawer = useDeferredComponent<InstallDrawerProps>(
+    () => import('@/app/components/pwa/ios-install-drawer').then((m) => ({ default: m.IosInstallDrawer })),
+    { now: props.open },
+  );
+  return Drawer ? <Drawer {...props} /> : null;
 }
 
 // eslint-disable-next-line react-refresh/only-export-components

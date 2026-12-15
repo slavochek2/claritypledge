@@ -37,13 +37,18 @@ describe('shouldStartReplay', () => {
   });
 });
 
-describe('main.tsx adds the Replay integration only through that decision, before Sentry.init runs', () => {
+describe('main.tsx adds the Replay integration only through that decision', () => {
   const src = readFileSync(join(__dirname, '../main.tsx'), 'utf8');
+  const lazySrc = readFileSync(join(__dirname, '../lib/sentry-replay-lazy.ts'), 'utf8');
 
   it('the replay integration is behind shouldStartReplay(location)', () => {
-    expect(src).toMatch(/shouldStartReplay\(window\.location\.pathname, window\.location\.search, window\.location\.hash,[\s\S]*?__canvasLinkTokenLoad[\s\S]*?\)\s*\?\s*\[Sentry\.replayIntegration\(/);
-    // no unconditional replayIntegration anywhere else
-    expect([...src.matchAll(/Sentry\.replayIntegration\(/g)]).toHaveLength(1);
+    // P1587: replay loads from its own file after the app opens; the only way to it is behind the decision.
+    expect(src).toMatch(/if \(shouldStartReplay\(window\.location\.pathname, window\.location\.search, window\.location\.hash,[\s\S]*?__canvasLinkTokenLoad[\s\S]*?\)\)\s*\{[^}]*?import\("@\/lib\/sentry-replay-lazy"\)/);
+    expect([...src.matchAll(/sentry-replay-lazy/g)]).toHaveLength(1);
+    expect(src).not.toMatch(/replayIntegration\(/);
+    expect([...lazySrc.matchAll(/replayIntegration\(/g)]).toHaveLength(1);
+    expect(lazySrc).toMatch(/maskAllText: true/);
+    expect(lazySrc).toMatch(/blockAllMedia: true/);
     expect(src.indexOf('shouldStartReplay(')).toBeGreaterThan(src.indexOf('Sentry.init({'));
     expect(src).toMatch(/replaysOnErrorSampleRate:\s*1\.0/); // the sample rate is unchanged: the integration is what is withheld
   });

@@ -6,54 +6,56 @@
  * Fragment, so a function returning one is a valid child. Each route keeps its own same-line `import.meta.env.DEV &&`, and the groups below stay under the
  * complexity limit.
  */
+// P1587: each lazy() below is marked pure so the production build drops the unused ones: the dev-only routes are never
+// registered there, and without the mark the build keeps every one of these declarations in the file every opening downloads.
 import { lazy, type ComponentType, type ReactNode } from 'react';
 import { Route } from 'react-router-dom';
 import { ClarityLandingLayout } from '@/app/layouts/clarity-landing-layout';
 
-const ClarityPledgeLanding = lazy(() => import("@/app/pages/clarity-pledge-landing").then(m => ({ default: m.ClarityPledgeLanding })));
-const TreePage = lazy(() => import("@/app/pages/TreePage").then(m => ({ default: m.TreePage })));
-const GateFixtureExample = lazy(() => import("@/app/tree/_gate/example/GateFixture").then(m => ({ default: m.GateFixture })));
-const PlanPromptsFixture = lazy(() => import("@/app/tree/_gate/plan-prompts/GateFixture").then(m => ({ default: m.GateFixture })));
-const DesignPrivatePage = lazy(() => import("@/app/pages/design-private-page").then(m => ({ default: m.DesignPrivatePage })));
-const DesignButtonsPage = lazy(() => import("@/app/pages/design-buttons-page").then(m => ({ default: m.DesignButtonsPage })));
-const DesignBluePage = lazy(() => import("@/app/pages/design-blue-page").then(m => ({ default: m.DesignBluePage })));
-const GateFixtureTermsUpdate = lazy(() => import("@/app/tree/_gate/terms-update/GateFixture").then(m => ({ default: m.GateFixture })));
-const DesignAuditPage = lazy(() => import("@/app/pages/design-audit-page").then(m => ({ default: m.DesignAuditPage })));
-const LandingV2 = lazy(() => import("@/app/pages/landing-v2").then(m => ({ default: m.LandingV2 })));
-const LandingV3 = lazy(() => import("@/app/pages/landing-v3").then(m => ({ default: m.LandingV3 })));
-const LandingV4 = lazy(() => import("@/app/pages/landing-v4").then(m => ({ default: m.LandingV4 })));
-const LandingWatch = lazy(() => import("@/app/tree/landing-lab/watch/LandingWatch").then(m => ({ default: m.LandingWatch })));
-const LandingDo = lazy(() => import("@/app/tree/landing-lab/do/LandingDo").then(m => ({ default: m.LandingDo })));
-const LandingWild = lazy(() => import("@/app/tree/landing-lab/wild/LandingWild").then(m => ({ default: m.LandingWild })));
-const LandingFable = lazy(() => import("@/app/tree/landing-lab/fable/LandingFable").then(m => ({ default: m.LandingFable })));
-const LandingFableChange = lazy(() => import("@/app/tree/landing-lab/fable/LandingFableChange").then(m => ({ default: m.LandingFableChange })));
-const MeetingTypes = lazy(() => import("@/app/tree/meeting-types/MeetingTypes").then(m => ({ default: m.MeetingTypes })));
-const LandingFirst = lazy(() => import("@/app/tree/landing-lab/first/LandingFirst").then(m => ({ default: m.LandingFirst })));
-const PositionButtonsPrototype = lazy(() => import("@/app/pages/position-buttons-prototype").then(m => ({ default: m.PositionButtonsPrototype })));
-const P1336OnboardingPrototype = lazy(() => import("@/app/pages/prototypes/p1336-onboarding-prototype").then(m => ({ default: m.P1336OnboardingPrototype })));
-const ComparePositionsPrototype = lazy(() => import("@/app/pages/prototypes/p1337-compare-positions-prototype").then(m => ({ default: m.ComparePositionsPrototype })));
-const HostControlsPrototype = lazy(() => import("@/app/pages/prototypes/p1337-host-controls-prototype").then(m => ({ default: m.HostControlsPrototype })));
-const ProfileCompareEntryPrototype = lazy(() => import("@/app/pages/prototypes/p1337-profile-compare-entry-prototype").then(m => ({ default: m.ProfileCompareEntryPrototype })));
-const EventTranscriptionPrototype = lazy(() => import("@/app/prototypes/event-transcription/EventTranscriptionPrototype").then(m => ({ default: m.EventTranscriptionPrototype })));
-const ClarifyTopicsMockups = lazy(() => import("@/app/tree/clarify-topics/ClarifyTopicsMockups").then(m => ({ default: m.ClarifyTopicsMockups })));
-const LoadingDemoPage = lazy(() => import("@/app/pages/loading-demo-page").then(m => ({ default: m.LoadingDemoPage })));
-const UspContrastDemo = lazy(() => import("@/app/pages/usp-contrast-demo").then(m => ({ default: m.UspContrastDemo })));
-const NotFoundDrift = lazy(() => import("@/app/pages/not-found-page").then(m => ({ default: m.NotFoundDrift })));
-const NotFoundGlitch = lazy(() => import("@/app/pages/not-found-page").then(m => ({ default: m.NotFoundGlitch })));
-const NotFoundCompass = lazy(() => import("@/app/pages/not-found-page").then(m => ({ default: m.NotFoundCompass })));
-const NewLivePrototype = lazy(() => import("@/app/pages/prototypes/new-live-prototype").then(m => ({ default: m.NewLivePrototype })));
-const LinksMenuPrototype = lazy(() => import("@/app/pages/prototypes/links-menu-prototype").then(m => ({ default: m.LinksMenuPrototype })));
-const AdminUsersPrototype = lazy(() => import("@/app/pages/prototypes/admin-users-prototype").then(m => ({ default: m.AdminUsersPrototype })));
-const GateFixtureCanvasThread = lazy(() => import("@/app/tree/_gate/canvas-thread/GateFixture").then(m => ({ default: m.GateFixture })));
-const GateFixtureCanvasWorkspace = lazy(() => import("@/app/tree/_gate/canvas-workspace/GateFixture").then(m => ({ default: m.GateFixture })));
-const GateFixtureCanvasDraft = lazy(() => import("@/app/tree/_gate/canvas-draft/GateFixture").then(m => ({ default: m.GateFixture })));
-const GateFixturePositionMovement = lazy(() => import("@/app/tree/_gate/position-movement/GateFixture").then(m => ({ default: m.GateFixture })));
-const GateFixtureClarifyThread = lazy(() => import("@/app/tree/_gate/clarify-thread/GateFixture").then(m => ({ default: m.GateFixture })));
-const GateFixtureListeningGame = lazy(() => import('@/app/tree/_gate/listening-game/GateFixture').then(m => ({ default: m.GateFixture })));
+const ClarityPledgeLanding = /* @__PURE__ */ lazy(() => import("@/app/pages/clarity-pledge-landing").then(m => ({ default: m.ClarityPledgeLanding })));
+const TreePage = /* @__PURE__ */ lazy(() => import("@/app/pages/TreePage").then(m => ({ default: m.TreePage })));
+const GateFixtureExample = /* @__PURE__ */ lazy(() => import("@/app/tree/_gate/example/GateFixture").then(m => ({ default: m.GateFixture })));
+const PlanPromptsFixture = /* @__PURE__ */ lazy(() => import("@/app/tree/_gate/plan-prompts/GateFixture").then(m => ({ default: m.GateFixture })));
+const DesignPrivatePage = /* @__PURE__ */ lazy(() => import("@/app/pages/design-private-page").then(m => ({ default: m.DesignPrivatePage })));
+const DesignButtonsPage = /* @__PURE__ */ lazy(() => import("@/app/pages/design-buttons-page").then(m => ({ default: m.DesignButtonsPage })));
+const DesignBluePage = /* @__PURE__ */ lazy(() => import("@/app/pages/design-blue-page").then(m => ({ default: m.DesignBluePage })));
+const GateFixtureTermsUpdate = /* @__PURE__ */ lazy(() => import("@/app/tree/_gate/terms-update/GateFixture").then(m => ({ default: m.GateFixture })));
+const DesignAuditPage = /* @__PURE__ */ lazy(() => import("@/app/pages/design-audit-page").then(m => ({ default: m.DesignAuditPage })));
+const LandingV2 = /* @__PURE__ */ lazy(() => import("@/app/pages/landing-v2").then(m => ({ default: m.LandingV2 })));
+const LandingV3 = /* @__PURE__ */ lazy(() => import("@/app/pages/landing-v3").then(m => ({ default: m.LandingV3 })));
+const LandingV4 = /* @__PURE__ */ lazy(() => import("@/app/pages/landing-v4").then(m => ({ default: m.LandingV4 })));
+const LandingWatch = /* @__PURE__ */ lazy(() => import("@/app/tree/landing-lab/watch/LandingWatch").then(m => ({ default: m.LandingWatch })));
+const LandingDo = /* @__PURE__ */ lazy(() => import("@/app/tree/landing-lab/do/LandingDo").then(m => ({ default: m.LandingDo })));
+const LandingWild = /* @__PURE__ */ lazy(() => import("@/app/tree/landing-lab/wild/LandingWild").then(m => ({ default: m.LandingWild })));
+const LandingFable = /* @__PURE__ */ lazy(() => import("@/app/tree/landing-lab/fable/LandingFable").then(m => ({ default: m.LandingFable })));
+const LandingFableChange = /* @__PURE__ */ lazy(() => import("@/app/tree/landing-lab/fable/LandingFableChange").then(m => ({ default: m.LandingFableChange })));
+const MeetingTypes = /* @__PURE__ */ lazy(() => import("@/app/tree/meeting-types/MeetingTypes").then(m => ({ default: m.MeetingTypes })));
+const LandingFirst = /* @__PURE__ */ lazy(() => import("@/app/tree/landing-lab/first/LandingFirst").then(m => ({ default: m.LandingFirst })));
+const PositionButtonsPrototype = /* @__PURE__ */ lazy(() => import("@/app/pages/position-buttons-prototype").then(m => ({ default: m.PositionButtonsPrototype })));
+const P1336OnboardingPrototype = /* @__PURE__ */ lazy(() => import("@/app/pages/prototypes/p1336-onboarding-prototype").then(m => ({ default: m.P1336OnboardingPrototype })));
+const ComparePositionsPrototype = /* @__PURE__ */ lazy(() => import("@/app/pages/prototypes/p1337-compare-positions-prototype").then(m => ({ default: m.ComparePositionsPrototype })));
+const HostControlsPrototype = /* @__PURE__ */ lazy(() => import("@/app/pages/prototypes/p1337-host-controls-prototype").then(m => ({ default: m.HostControlsPrototype })));
+const ProfileCompareEntryPrototype = /* @__PURE__ */ lazy(() => import("@/app/pages/prototypes/p1337-profile-compare-entry-prototype").then(m => ({ default: m.ProfileCompareEntryPrototype })));
+const EventTranscriptionPrototype = /* @__PURE__ */ lazy(() => import("@/app/prototypes/event-transcription/EventTranscriptionPrototype").then(m => ({ default: m.EventTranscriptionPrototype })));
+const ClarifyTopicsMockups = /* @__PURE__ */ lazy(() => import("@/app/tree/clarify-topics/ClarifyTopicsMockups").then(m => ({ default: m.ClarifyTopicsMockups })));
+const LoadingDemoPage = /* @__PURE__ */ lazy(() => import("@/app/pages/loading-demo-page").then(m => ({ default: m.LoadingDemoPage })));
+const UspContrastDemo = /* @__PURE__ */ lazy(() => import("@/app/pages/usp-contrast-demo").then(m => ({ default: m.UspContrastDemo })));
+const NotFoundDrift = /* @__PURE__ */ lazy(() => import("@/app/pages/not-found-page").then(m => ({ default: m.NotFoundDrift })));
+const NotFoundGlitch = /* @__PURE__ */ lazy(() => import("@/app/pages/not-found-page").then(m => ({ default: m.NotFoundGlitch })));
+const NotFoundCompass = /* @__PURE__ */ lazy(() => import("@/app/pages/not-found-page").then(m => ({ default: m.NotFoundCompass })));
+const NewLivePrototype = /* @__PURE__ */ lazy(() => import("@/app/pages/prototypes/new-live-prototype").then(m => ({ default: m.NewLivePrototype })));
+const LinksMenuPrototype = /* @__PURE__ */ lazy(() => import("@/app/pages/prototypes/links-menu-prototype").then(m => ({ default: m.LinksMenuPrototype })));
+const AdminUsersPrototype = /* @__PURE__ */ lazy(() => import("@/app/pages/prototypes/admin-users-prototype").then(m => ({ default: m.AdminUsersPrototype })));
+const GateFixtureCanvasThread = /* @__PURE__ */ lazy(() => import("@/app/tree/_gate/canvas-thread/GateFixture").then(m => ({ default: m.GateFixture })));
+const GateFixtureCanvasWorkspace = /* @__PURE__ */ lazy(() => import("@/app/tree/_gate/canvas-workspace/GateFixture").then(m => ({ default: m.GateFixture })));
+const GateFixtureCanvasDraft = /* @__PURE__ */ lazy(() => import("@/app/tree/_gate/canvas-draft/GateFixture").then(m => ({ default: m.GateFixture })));
+const GateFixturePositionMovement = /* @__PURE__ */ lazy(() => import("@/app/tree/_gate/position-movement/GateFixture").then(m => ({ default: m.GateFixture })));
+const GateFixtureClarifyThread = /* @__PURE__ */ lazy(() => import("@/app/tree/_gate/clarify-thread/GateFixture").then(m => ({ default: m.GateFixture })));
+const GateFixtureListeningGame = /* @__PURE__ */ lazy(() => import('@/app/tree/_gate/listening-game/GateFixture').then(m => ({ default: m.GateFixture })));
 
-const OffersPage = lazy(() => import("@/app/pages/offers-page").then(m => ({ default: m.OffersPage })));
-const NewMeetingMockups = lazy(() => import("@/app/tree/new-meeting/NewMeetingMockups").then(m => ({ default: m.NewMeetingMockups })));
-const CallProofPage = lazy(() => import("@/app/tree/calls/CallProofPage").then(m => ({ default: m.CallProofPage })));
+const OffersPage = /* @__PURE__ */ lazy(() => import("@/app/pages/offers-page").then(m => ({ default: m.OffersPage })));
+const NewMeetingMockups = /* @__PURE__ */ lazy(() => import("@/app/tree/new-meeting/NewMeetingMockups").then(m => ({ default: m.NewMeetingMockups })));
+const CallProofPage = /* @__PURE__ */ lazy(() => import("@/app/tree/calls/CallProofPage").then(m => ({ default: m.CallProofPage })));
 
 type LazyRouteComponent = ComponentType<{ children: ReactNode }>;
 

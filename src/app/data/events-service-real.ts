@@ -61,12 +61,8 @@ function toReviewAuthor(
   };
 }
 
-export const EVENT_GRACE_HOURS = 12;
-
-/** Returns an ISO string for `now - EVENT_GRACE_HOURS`. */
-function getGraceCutoff(): string {
-  return new Date(Date.now() - EVENT_GRACE_HOURS * 60 * 60 * 1000).toISOString();
-}
+import { graceCutoffIso as getGraceCutoff } from '@/app/data/event-grace';
+export { EVENT_GRACE_HOURS } from '@/app/data/event-grace';
 
 // Debug logging - only in development
 const DEBUG = import.meta.env.DEV;

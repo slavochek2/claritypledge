@@ -61,9 +61,8 @@
  * the same reason: it must read as part of the nav, not as a second system.
  */
 
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from '@/components/ui/drawer';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -71,9 +70,11 @@ import {
   DropdownMenuItem,
 } from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { LayoutGrid as ToolsIcon } from 'lucide-react';
-import { ANSWER_BUTTON_CLASS } from '@/app/components/agreements/meeting-principle-view';
+import { useDeferredComponent } from '@/app/hooks/use-deferred-component';
+import { EntryText } from './event-links-parts';
+import { FEATURED_ENTRY_CLASS, TABS } from './event-links-classes';
+import type { EventLinksSheetProps } from './event-links-sheet';
 import { cn } from '@/lib/utils';
 import { analytics } from '@/lib/mixpanel';
 import { buildLinksMenu, eventSlugFromLocation, type LinksMenuEntry } from '@/app/data/event-links';
@@ -199,123 +200,6 @@ export interface EventLinksTriggerAppearance {
   tooltip?: string;
 }
 
-/** The three tabs, in render order. Values are the `group` field on every entry. */
-const TABS = [
-  // P1351: Tools first and open by default — founder, 2026-09-22: "put the tools first,
-  // points second and letters last."
-  { value: 'tools' as const, label: 'Tools' },
-  { value: 'points' as const, label: 'Points' },
-  { value: 'letters' as const, label: 'Letters' },
-];
-
-/**
- * The panel body — IDENTICAL at every breakpoint, which is the P1323 contract. Only the
- * chrome around it differs (sheet below `lg`, anchored dropdown at `lg` and up).
- *
- * `renderEntry` is injected because the two chromes wrap a row differently: the sheet uses
- * a plain button carrying ANSWER_BUTTON_CLASS, the dropdown uses the nav's own menu-item
- * treatment so it reads as part of the nav. The GROUPING and the tab state live here once.
- */
-function LinksMenuTabs({
-  entries,
-  renderEntry,
-}: {
-  entries: LinksMenuEntry[];
-  renderEntry: (entry: LinksMenuEntry, key: string) => React.ReactNode;
-}) {
-  const rootRef = useRef<HTMLDivElement>(null);
-  return (
-    <Tabs
-      ref={rootRef}
-      defaultValue="tools"
-      className="w-full"
-      // Start every tab at its TOP. The sheet's list scrolls, and the scroll position belongs to
-      // the scroll container, not to a tab — so switching from a scrolled Letters tab left Points
-      // scrolled too. Measured at 667x375 landscape (adversarial review, Gemini 3.8): after
-      // Letters scrolled to the bottom, Points opened at scrollTop 183 with `cmp7` 38px above
-      // the pinned switch, reading as a missing entry.
-      onValueChange={() => rootRef.current?.closest('nav')?.scrollTo({ top: 0 })}
-    >
-      {/* STICKY, measured necessary: at 320x568 the Letters tab is taller than the sheet, and
-          with the switch inside the scroll container, scrolling down to the ninth letter
-          scrolled Points / Letters / Tools off the top — changing tabs meant scrolling back
-          up first. Pinned under the title, the switch is reachable from any scroll position.
-          `bg-background` on the wrapper, not just the pill, so rows passing underneath do not
-          show through the pill's rounded corners and its padding. */}
-      <div className="sticky top-0 z-10 bg-background pb-2">
-        {/* h-12 list / h-10 triggers: the primitive's default (h-9 list, ~28px triggers) measured
-            about 32px tall on a phone — under the 40px touch target — in independent visual QA.
-            This switch is tapped standing, one-handed, mid-event; it gets a real target. */}
-        <TabsList className="grid h-12 w-full grid-cols-3" data-testid="event-links-tabs">
-          {TABS.map(t => (
-            <TabsTrigger key={t.value} value={t.value} className="h-10" data-testid={`event-links-tab-${t.value}`}>
-              {t.label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </div>
-      {TABS.map(t => (
-        <TabsContent
-          key={t.value}
-          value={t.value}
-          // mt-0: the pinned switch's wrapper already carries the gap (pb-2). The primitive's own
-          // mt-2 doubled it — visible as a loose band between the switch and the first row.
-          className="mt-0 flex flex-col gap-2"
-          data-testid={`event-links-panel-${t.value}`}
-        >
-          {entries
-            .filter(e => e.group === t.value)
-            .map((entry, i) => renderEntry(entry, `${entry.group}-${entry.label}-${i}`))}
-        </TabsContent>
-      ))}
-    </Tabs>
-  );
-}
-
-/**
- * A row's visible text. The `stN` hint trails the label at reduced weight — the codes are
- * internal taxonomy and may not LEAD (decisions.md: "do not surface them as primary labels
- * on outward-facing surfaces"), but they are what the founder says out loud in a room, so
- * dropping them entirely would make the menu unspeakable.
- *
- * `truncate` on the label, not on the row: at 320x568 a label is cut around 24-28
- * characters and the hint is what gets lost first if the row truncates as a whole. Keeping
- * the hint outside the truncating span means the code survives and the words give way,
- * which is the right way round for someone being told "tap st5".
- */
-/**
- * P1351: the lead Tools entry (the Clarity Session). OUTLINED blue, bold, same height as the
- * rows below. Round 2 made it a solid, taller blue row; the founder: "it overshadows the
- * following items". A blue border + blue text marks it as the main tool without drowning the rest.
- */
-/** A phone-sheet row: the desktop popover's menu-item look, at touch size. */
-const SHEET_ENTRY_CLASS =
-  'flex min-h-11 w-full items-center justify-between gap-2 rounded-md px-3 text-left text-sm font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
-
-const FEATURED_ENTRY_CLASS =
-  'border-2 border-blue-500 font-semibold text-blue-700 hover:bg-blue-50 focus:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950';
-
-function EntryText({ entry, wrap = false }: { entry: LinksMenuEntry; wrap?: boolean }) {
-  return (
-    <>
-      {/* min-w-0 lets the label shrink inside a flex row; without it neither truncation nor
-          wrapping engages and a long label pushes the code out of the panel instead.
-
-          `wrap` is for the PHONE SHEET. Measured at 320x568: four of the nine approved letter
-          labels truncated to "Agreement is not underst…" / "Grading your own underst…" —
-          cutting exactly the words that carry the meaning, on a list whose words ARE the
-          content. The sheet's rows are `min-h-11 py-4`, so they grow to two lines safely.
-          The desktop dropdown keeps `truncate` as a guard only: at w-80 every approved
-          label measured whole. */}
-      <span className={cn('min-w-0', wrap ? 'break-words leading-snug' : 'truncate')}>{entry.label}</span>
-      {/* The {' '} is for ASSISTIVE TECH, not layout (whitespace between flex items is not
-          rendered). Without it the text is "Agreement is not understandingst6" — the gap was a
-          CSS margin only. Chrome's accessibility tree happened to insert a space; an accessible-name
-          computation on the DOM did not (adversarial review, Codex Sol). */}
-      {entry.hint && <>{' '}<span className="ml-2 shrink-0 text-xs font-normal opacity-60">{entry.hint}</span></>}
-    </>
-  );
-}
 
 /**
  * The DESKTOP panel body. Same three segments and the same rows as the sheet — but built from
@@ -473,6 +357,15 @@ function EventLinksDropdown({
   );
 }
 
+/**
+ * P1587: the sheet loads once the app has opened (or at the first tap, whichever comes first) and is drawn closed
+ * until then, as before. Until it has loaded nothing is drawn: a tap opens it the moment it arrives.
+ */
+function DeferredLinksSheet(props: EventLinksSheetProps) {
+  const Sheet = useDeferredComponent(() => import('./event-links-sheet'), { now: props.open });
+  return Sheet ? <Sheet {...props} /> : null;
+}
+
 export function EventLinksMenu({
   enabled,
   children,
@@ -576,64 +469,9 @@ export function EventLinksMenu({
     <EventLinksOverrideContext.Provider value={setOverride}>
     <EventLinksContext.Provider value={ctxValue}>
       {children}
-      <Drawer open={open} onOpenChange={setOpen} forceSheet>
-        {/* P1310: the sheet is `fixed bottom-0 h-auto` (drawer.tsx), so it grows UPWARD
-            with no cap — past the top of a short phone once the list is long enough.
-            Measured at 320x568 with the 8th entry (Slides) added: the sheet ran to
-            -83px, taking the "Links" title and cmp7 off-screen. The same page on prod,
-            one entry shorter, clipped nothing — so this is a real ceiling that the
-            entry list had simply not reached yet, not a pre-existing defect. Capping
-            here rather than in drawer.tsx: this is the one sheet whose content is a
-            list that grows, and every other Drawer caller keeps its current behaviour.
-            The cap itself lives in index.css as `.event-links-sheet` — this file names
-            no height token of its own, which the P1179 design-system suite asserts by
-            scanning it, and a fix should meet that standard rather than relax it. */}
-        <DrawerContent data-testid="event-links-menu" data-shape="sheet" className="event-links-sheet px-4 pb-6">
-          {/* P1351: sr-only — a visible "Tools" title sat directly above the selected "Tools" tab (visual QA). */}
-          <DrawerTitle className="sr-only">Tools</DrawerTitle>
-          {/* Keeps the space the visible title used to take, so the grab handle clears the tabs. */}
-          <div aria-hidden="true" className="h-4 shrink-0" />
-          <DrawerDescription className="sr-only">
-            {eventSlug
-              ? 'Destinations for this event. The list does not change during the event.'
-              : 'Destinations for this session.'}
-          </DrawerDescription>
-          {/* The tabs and the entries scroll together; the title does not — so the heading
-              that names the sheet stays on screen no matter how long a tab's list is. With
-              the per-event group retired (P1323) the tallest case is a FIXED one: nine
-              letters. That is what makes AC-3b testable rather than data-dependent. */}
-          {/* Kept on ONE line deliberately: p1310-mobile-nav asserts the sheet's scroll
-              container as source text with `<nav className="[^"]*overflow-y-auto`, which
-              cannot span a line break. Wrapping these attributes fails a green test that is
-              pinning real behaviour (P1310's viewport cap), not formatting. */}
-          {/* min-h-0 flex-1: the list alone absorbs the fixed sheet height. Without it, a tab
-              whose list is taller than the space (Letters) made EVERY item in the sheet's flex
-              column shrink a little — drag handle included — so the title and switch rode up
-              2–3px on that tab only. Measured: nothing scrolled; the list height changed. */}
-          <nav className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain" aria-label={eventSlug ? 'Event links' : 'Links'}>
-            <LinksMenuTabs
-              entries={entries}
-              renderEntry={(entry, key) => (
-                <button
-                  key={key}
-                  type="button"
-                  data-testid="event-links-entry"
-                  onClick={() => ctxValue.go(entry)}
-                  // Ordinary rows read like the desktop popover's: plain, neutral, 44px. Only the
-                  // featured action keeps the room's outlined treatment, as it does on desktop.
-                  className={cn(
-                    entry.featured
-                      ? cn(ANSWER_BUTTON_CLASS, 'w-full rounded-md px-4 text-left flex items-center justify-between gap-2', FEATURED_ENTRY_CLASS)
-                      : SHEET_ENTRY_CLASS,
-                  )}
-                >
-                  <EntryText entry={entry} wrap />
-                </button>
-              )}
-            />
-          </nav>
-        </DrawerContent>
-      </Drawer>
+      {/* P1587: the phone sheet (vaul's drawer and the room's button styles) is its own file, loaded after the app
+          opens instead of with it; event-links-sheet.tsx. */}
+      <DeferredLinksSheet open={open} onOpenChange={setOpen} eventSlug={eventSlug} entries={entries} go={ctxValue.go} />
     </EventLinksContext.Provider>
     </EventLinksOverrideContext.Provider>
   );

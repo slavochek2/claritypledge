@@ -9,7 +9,7 @@ import { forgetSignupTick, saveSignupTick } from '@/app/data/signup-tick';
 import { TermsUpdateDialog } from '@/app/components/live-meeting/terms-update-dialog';
 import { TermsNoticeBanner } from '@/app/components/legal/terms-notice-banner';
 import { CURRENT_TERMS_VERSION } from '@/lib/constants';
-import { termsPrompt, type TermsPrompt } from '@/app/content/terms-prompt';
+import type { TermsPrompt } from '@/app/content/terms-prompt';
 import { analytics } from '@/lib/mixpanel';
 
 interface TermsAcceptanceGateProps {
@@ -77,7 +77,8 @@ export function TermsAcceptanceGate({ children }: TermsAcceptanceGateProps) {
       if (await saveSignupTick(userId).catch((err) => { reportAcceptFailure(err); return false; })) return;
       const accepted = await getAcceptedTermsVersion(userId);
       if (accepted === CURRENT_TERMS_VERSION) return; // accepted between the two reads
-      const next = termsPrompt(accepted);
+      // P1587: the terms history loads when a prompt is worked out, keeping it out of the file every opening downloads.
+      const next = (await import('@/app/content/terms-prompt')).termsPrompt(accepted);
       // Guard against user-switch races: if the user changed while the query
       // was in flight, discard the result rather than apply it to the wrong user.
       if (!cancelled && !answeredRef.current && user.id === userId) {

@@ -182,7 +182,8 @@ describe('P1310 — the room Links sheet has a ceiling', () => {
    * own scrolling on the list. The measurement itself is in the spec's ACs.
    */
   it('caps the sheet against the viewport and scrolls the entry list', () => {
-    const src = readFileSync(resolve(__dirname, '../app/components/layout/event-links-menu.tsx'), 'utf8');
+    // P1587: the sheet is its own file, loaded after the app opens.
+    const src = readFileSync(resolve(__dirname, '../app/components/layout/event-links-sheet.tsx'), 'utf8');
     const sheet = src.slice(src.indexOf('data-shape="sheet"'));
     expect(sheet).toMatch(/className="event-links-sheet/);
     expect(sheet.slice(0, sheet.indexOf('</nav>'))).toMatch(/<nav className="[^"]*overflow-y-auto/);

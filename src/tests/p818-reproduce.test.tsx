@@ -113,28 +113,30 @@ describe('P818 (via P1351): Tools → Start a Clarity Session on /live is not a 
     expect(screen.queryAllByRole('link', { name: /start a (session|clarity session)/i })).toHaveLength(0);
   });
 
-  it('the Tools entry on /live triggers navigate+reload', () => {
+  it('the Tools entry on /live triggers navigate+reload', async () => {
     render(
       <MemoryRouter initialEntries={['/live']}>
         <EventLinksMenu enabled><EventLinksButton /></EventLinksMenu>
       </MemoryRouter>
     );
     fireEvent.click(screen.getByTestId('event-links-button'));
-    const entry = screen.getAllByTestId('event-links-entry').find(e => e.textContent === 'Start a Clarity Session');
+    const entry = (await screen.findAllByTestId('event-links-entry')) // P1587: the sheet can arrive a moment after the tap
+      .find(e => e.textContent === 'Start a Clarity Session');
     expect(entry).toBeDefined();
     fireEvent.click(entry!);
     expect(mockNavigate).toHaveBeenCalledWith('/live', { replace: true });
     expect(reloadMock).toHaveBeenCalledTimes(1);
   });
 
-  it('control: the same entry from another page navigates normally, no reload', () => {
+  it('control: the same entry from another page navigates normally, no reload', async () => {
     render(
       <MemoryRouter initialEntries={['/feed']}>
         <EventLinksMenu enabled><EventLinksButton /></EventLinksMenu>
       </MemoryRouter>
     );
     fireEvent.click(screen.getByTestId('event-links-button'));
-    const entry = screen.getAllByTestId('event-links-entry').find(e => e.textContent === 'Start a Clarity Session');
+    const entry = (await screen.findAllByTestId('event-links-entry')) // P1587: the sheet can arrive a moment after the tap
+      .find(e => e.textContent === 'Start a Clarity Session');
     fireEvent.click(entry!);
     expect(mockNavigate).toHaveBeenCalledWith('/live');
     expect(reloadMock).not.toHaveBeenCalled();

@@ -108,7 +108,10 @@ export type PledgeVersion = keyof typeof PLEDGE_VERSIONS;
 
 // Default to current version. This is the single intended lever — every
 // default-rendering surface and write path resolves through this constant.
-export const CURRENT_PLEDGE_VERSION: PledgeVersion = 5;
+// P1587: the value lives in pledge-version.ts so callers that only need the number do not load the pledge text.
+import { CURRENT_PLEDGE_VERSION } from "./pledge-version";
+// eslint-disable-next-line react-refresh/only-export-components
+export { CURRENT_PLEDGE_VERSION };
 
 // ============================================================================
 // PLAIN TEXT VERSIONS (backwards compatible - tracks the current version)

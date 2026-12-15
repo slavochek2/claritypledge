@@ -2,8 +2,6 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '@/auth';
-import { getUnreadReceivedLetterCount } from '@/app/data/letters-service';
-import { canvasService } from '@/app/data/canvas-service';
 import { shareInFlight } from '@/lib/share-in-flight';
 
 /** Fired by the Artifacts page after the person opens an unread item, so the nav badge re-reads at once. */
@@ -32,6 +30,11 @@ export function useUnreadSharedCount(): { count: number } {
   const fetchCount = useCallback(async (userId: string) => {
     try {
       const total = await shareInFlight(`unread-shared:${userId}`, async () => {
+        // P1587: loaded here, not at the top, to keep both services out of the file every opening downloads.
+        const [{ getUnreadReceivedLetterCount }, { canvasService }] = await Promise.all([
+          import('@/app/data/letters-service'),
+          import('@/app/data/canvas-service'),
+        ]);
         const [letters, canvases] = await Promise.all([
           getUnreadReceivedLetterCount(userId),
           canvasService.listSharedWithMe().then(rows => rows.filter(r => r.unread).length).catch(() => 0),

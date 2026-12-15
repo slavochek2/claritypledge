@@ -140,7 +140,7 @@ describe('2026-09-07 / P1323 — off-event the menu carries the standard entries
     );
     await user.click(await screen.findByTestId('event-links-button'));
     // P1351: Tools is the default tab; select Points. Only its rows are in the DOM.
-    await user.click(screen.getByTestId('event-links-tab-points'));
+    await user.click(await screen.findByTestId('event-links-tab-points')); // P1587: the sheet can arrive a moment after the tap
     const labels = (await screen.findAllByTestId('event-links-entry')).map(e => e.textContent);
     expect(labels).toEqual([...STANDARD_STAKE_TAGS]);
     // P1323 R5: the group is retired, so the heading must be gone on EVERY tab, not just

@@ -16,9 +16,13 @@ import { installNavTrace } from "@/lib/nav-trace";
 import { stampHistoryBoot } from "@/app/hooks/use-go-back";
 import { retryPendingOfflineClear } from "@/lib/offline-read-cache";
 import { captureFirstAddress } from "@/lib/app-link-rules";
+import { removeInstalledLaunchParam } from "@/lib/installed-launch";
 import App from "./App";
 
 // P1738 Solution 11: the address the browser first opened, before any of the site's own forwarding.
+// P1587: index.html already removed the installed app's launch parameter; this is the safety net, run before the
+// first address is captured.
+removeInstalledLaunchParam();
 captureFirstAddress();
 import { ensureHomepageCanonical } from "@/app/components/seo-head";
 import "./index.css";
@@ -53,15 +57,6 @@ if (sentryDsn && import.meta.env.PROD) {
     // Performance monitoring
     integrations: [
       Sentry.browserTracingIntegration(),
-      // P1515: no Replay on a canvas load that carries its link token (`?k=`): the on-error buffer would
-      // upload the raw URL. Decided here, before init (src/lib/sentry-replay-guard.ts).
-      ...(shouldStartReplay(window.location.pathname, window.location.search, window.location.hash, (window as { __canvasLinkTokenLoad?: boolean }).__canvasLinkTokenLoad === true)
-        ? [Sentry.replayIntegration({
-          // Privacy: Mask all text and block media in replays
-          maskAllText: true,
-          blockAllMedia: true,
-        })]
-        : []),
     ],
 
     // Performance Monitoring - sample rate for production
@@ -71,6 +66,17 @@ if (sentryDsn && import.meta.env.PROD) {
     replaysSessionSampleRate: 0, // Disabled for privacy - only capture on errors
     replaysOnErrorSampleRate: 1.0, // 100% of sessions with errors (masked)
   });
+  // P1515: no Replay on a canvas load that carries its link token (`?k=`): the on-error buffer would
+  // upload the raw URL. Decided here, at startup (src/lib/sentry-replay-guard.ts).
+  // P1587: Replay is added once the app has opened, from its own file, instead of riding in the main file
+  // (about 40 KB compressed). An error in the first moment of an opening is still reported, without a replay.
+  if (shouldStartReplay(window.location.pathname, window.location.search, window.location.hash, (window as { __canvasLinkTokenLoad?: boolean }).__canvasLinkTokenLoad === true)) {
+    // After the page has loaded and gone quiet, so it never competes with the opening's own downloads.
+    const addReplay = () => import("@/lib/sentry-replay-lazy").then((m) => m.addSentryReplay(), () => { /* no replay this session */ });
+    const whenIdle = () => ("requestIdleCallback" in window ? window.requestIdleCallback(() => void addReplay(), { timeout: 5000 }) : setTimeout(addReplay, 2000));
+    if (document.readyState === "complete") whenIdle();
+    else window.addEventListener("load", whenIdle, { once: true });
+  }
 }
 
 // Make React and ReactDOM globally available immediately (not in useEffect)

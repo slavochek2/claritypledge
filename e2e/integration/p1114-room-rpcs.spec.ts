@@ -45,7 +45,7 @@ const SUPABASE_ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY!;
  */
 function readGraceHours(): number {
   const src = readFileSync(
-    fileURLToPath(new URL('../../src/app/data/events-service-real.ts', import.meta.url)),
+    fileURLToPath(new URL('../../src/app/data/event-grace.ts', import.meta.url)),
     'utf8',
   );
   // ^-anchored with /m deliberately: an UNANCHORED match also accepts the literal sitting
@@ -53,7 +53,7 @@ function readGraceHours(): number {
   // silently supply the wrong boundary while the real export had changed shape — and the
   // fixture would pass against a number nothing in the product uses.
   const m = src.match(/^export const EVENT_GRACE_HOURS = (\d+);/m);
-  if (!m) throw new Error('EVENT_GRACE_HOURS not found in events-service-real.ts — renamed?');
+  if (!m) throw new Error('EVENT_GRACE_HOURS not found in event-grace.ts — renamed?');
   return Number(m[1]);
 }
 

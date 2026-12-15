@@ -15,6 +15,7 @@ import { sizeTestWorkers, configShouldSize, dropInvalidMaxWorkersEnv } from './s
 import { UNIT_TEST_ENV } from './src/tests/unit-test-env'
 import { testFunctionsCheckPlugin } from './src/dev/test-functions-plugin'
 import { prerenderPlugin } from './scripts/prerender/plugin'
+import { entrySizeBudgetPlugin } from './src/pwa/entry-size-budget'
 
 // P1666: a unit run sees the same VITE_* values on a laptop as in CI, which has no env file and
 // no exports. envDir:false (below) keeps env files out; this drops VITE_* values exported in the
@@ -261,7 +262,11 @@ export default defineConfig({
         name: 'Clarity Pledge',
         short_name: 'Clarity',
         description: 'Verify shared understanding before you agree or disagree on high-stakes matters.',
-        start_url: '/',
+        // P1587: the id pins the installed app's identity to what it was when start_url was '/', so existing installs
+        // keep working; the launch parameter lets the service worker open the installed version at once
+        // (src/pwa/workbox-config.ts, invariant 2b). Must match INSTALLED_LAUNCH_PARAM there.
+        id: '/',
+        start_url: '/?pwa=1',
         scope: '/',
         display: 'standalone',
         orientation: 'portrait',
@@ -334,6 +339,8 @@ export default defineConfig({
         enabled: false, // Don't run SW in dev
       },
     }),
+    // P1587: the build fails when the code every opening downloads passes its size limit.
+    entrySizeBudgetPlugin(),
     // P1765: last, so the service worker's file list exists first. Writes dist/filled/<page>.html.
     prerenderPlugin(),
   ],

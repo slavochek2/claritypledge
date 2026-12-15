@@ -12,6 +12,7 @@
 import { sectionsForLevel, type MeetingTermsLevel } from '@/app/content/meeting-terms';
 import type { PrepPart, PrepPartRow, PrepStepKey } from '@/app/data/event-prep-service';
 import { LISTENING_GAME_COPY } from './listening-game';
+import { ALL_STEPS, type PlanStep } from './prep-steps';
 
 /** Bump one of these to re-show that part to everyone who completed an older version. */
 export const PART_VERSIONS: Record<PrepPart, number> = {
@@ -22,9 +23,7 @@ export const PART_VERSIONS: Record<PrepPart, number> = {
   listening_game: 1,
 };
 
-/** The steps after the plan screen, in order. */
-export type PlanStep = Exclude<PrepStepKey, 'plan'>;
-export const ALL_STEPS: PlanStep[] = ['welcome', 'story', 'game', 'principle', 'cmp7', 'stake', 'research'];
+export { ALL_STEPS, type PlanStep };
 
 /** The once-per-person part each whole step stands for. The principle step is every-event;
  * only its first screen (the intro clip) is the `principle_intro` part. */

@@ -20,7 +20,7 @@ import { CURRENT_TERMS_VERSION } from '@/lib/constants';
 import { hashIP, isValidUUID } from './consent-helpers';
 import { getRandomColor, signupMetadata } from './signup-metadata';
 export { consumePendingTermsAcceptance, recordTermsAcceptance } from './terms-records';
-import { CURRENT_PLEDGE_VERSION } from '@/app/content/pledge-text';
+import { CURRENT_PLEDGE_VERSION } from '@/app/content/pledge-version';
 import * as Sentry from '@sentry/react';
 import { logDbError } from './db-error-logger';
 import { clientHasSession, clientHoldsUser, guardSeatWrite, isAnonymousRlsDenial, SessionMismatchError } from '@/lib/session-guard';

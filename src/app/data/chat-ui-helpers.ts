@@ -7,11 +7,9 @@
  */
 
 import { supabase } from '@/lib/supabase';
-import { pointsService } from '@/app/data/points-service';
-import { storiesService } from '@/app/data/stories-service';
 import { filterByTags } from '@/lib/feed-utils';
 import type { ChatAttachmentKind } from './chat-mappers';
-import { getCanvasVersionCard, type CanvasVersionCardData } from './canvas-draft-service';
+import type { CanvasVersionCardData } from './canvas-draft-service';
 import type { PointSummary, PointWithUserPosition, StoryWithAuthor } from '@/app/types';
 
 /** What a message row needs to show who wrote it. */
@@ -73,12 +71,17 @@ export interface Shareable {
   canvas?: { name: string; title: string | null };
 }
 
+// P1587: the three services load on first use, keeping them out of the file every opening downloads.
+const loadPoints = async () => (await import('@/app/data/points-service')).pointsService;
+const loadStories = async () => (await import('@/app/data/stories-service')).storiesService;
+
 const STORY_TITLE_MAX = 80;
 const storyTitle = (s: StoryWithAuthor) =>
   s.content.length > STORY_TITLE_MAX ? `${s.content.slice(0, STORY_TITLE_MAX).trimEnd()}…` : s.content;
 
 /** The points a person holds and the stories they wrote, minus anything private (never offered for sharing). */
 export async function loadMyShareables(profileId: string): Promise<Shareable[]> {
+  const [pointsService, storiesService] = await Promise.all([loadPoints(), loadStories()]);
   const [points, stories] = await Promise.all([
     pointsService.getPointsForProfileDisplay(profileId, profileId),
     storiesService.getStoriesByAuthor(profileId),
@@ -127,14 +130,17 @@ export function filterShareables(items: Shareable[], query: string, kind: ChatAt
  */
 export async function loadAttachment(kind: ChatAttachmentKind, id: string, viewerId: string): Promise<Shareable | null> {
   if (kind === 'canvas_version') {
+    const { getCanvasVersionCard } = await import('./canvas-draft-service');
     const card = await getCanvasVersionCard(id, viewerId);
     return card ? { kind, id, title: card.label, tags: [], canvasVersion: card } : null;
   }
   if (kind === 'point') {
+    const pointsService = await loadPoints();
     const point = await pointsService.getPointWithUserPosition(id, viewerId);
     if (!point) return confirmHidden('points', id);
     return { kind, id, title: point.statement, tags: point.tags ?? [], point };
   }
+  const storiesService = await loadStories();
   const story = await storiesService.getStory(id);
   if (!story) return confirmHidden('stories', id);
   const linked = await storiesService.getPointsForStories([id], viewerId).catch(() => new Map<string, PointSummary[]>());

@@ -3,7 +3,7 @@
  * and the route shape. No React, no network, so every rule here is unit-tested directly.
  */
 
-import { EVENT_GRACE_HOURS } from '@/app/data/events-service-real';
+import { EVENT_GRACE_HOURS } from '@/app/data/event-grace';
 import { moreAdvancedVoice } from './voice-view';
 import { parseChatRoute } from './chat-route';
 import { isChatUnread, type ChatMessage, type ChatSummary } from '@/app/data/chat-mappers';

@@ -11,7 +11,7 @@
  */
 import type { Event } from '@/app/types';
 import type { PersonalAsk } from '@/app/data/event-close-service';
-import { ALL_STEPS, type PlanStep } from './prep/prep-plan';
+import { ALL_STEPS, type PlanStep } from './prep/prep-steps';
 
 /** The close steps a recipe can list. 'asks' stands for the personal asks Postgres still offers. */
 export type CloseStepId = 'score' | 'topics' | 'positions' | 'stance' | 'improve' | 'appreciate';

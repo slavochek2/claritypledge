@@ -15,30 +15,36 @@ const SRC = readFileSync(
   resolve(process.cwd(), 'src/app/components/layout/event-links-menu.tsx'),
   'utf8'
 );
+/** P1587: the phone sheet moved to its own file, loaded after the app opens; the same rules apply to it. */
+const SHEET_SRC = readFileSync(
+  resolve(process.cwd(), 'src/app/components/layout/event-links-sheet.tsx'),
+  'utf8'
+);
 
 describe('P1179 UI-1 — built from the existing design system', () => {
   it('takes the room\'s existing navy/44px treatment from the shared /meet module, not a local copy', () => {
     // P1336 moved the /meet constants into meeting-principle-view (shared with the onboarding).
-    expect(SRC).toMatch(/import\s*\{[^}]*ANSWER_BUTTON_CLASS[^}]*\}\s*from\s*['"]@\/app\/components\/agreements\/meeting-principle-view['"]/);
+    expect(SHEET_SRC).toMatch(/import\s*\{[^}]*ANSWER_BUTTON_CLASS[^}]*\}\s*from\s*['"]@\/app\/components\/agreements\/meeting-principle-view['"]/);
+    expect(SHEET_SRC).toContain('cn(ANSWER_BUTTON_CLASS');
   });
 
   it('uses the existing ui/drawer sheet primitive rather than a new overlay', () => {
-    expect(SRC).toMatch(/from\s*['"]@\/components\/ui\/drawer['"]/);
-    expect(SRC).toContain('<Drawer');
-    expect(SRC).toContain('DrawerContent');
+    expect(SHEET_SRC).toMatch(/from\s*['"]@\/components\/ui\/drawer['"]/);
+    expect(SHEET_SRC).toContain('<Drawer');
+    expect(SHEET_SRC).toContain('DrawerContent');
   });
 
   it('introduces no new colour — no raw hex literal anywhere in the component', () => {
-    const hexes = SRC.match(/#[0-9a-fA-F]{3,8}\b/g) ?? [];
+    const hexes = (SRC + SHEET_SRC).match(/#[0-9a-fA-F]{3,8}\b/g) ?? [];
     expect(hexes).toEqual([]);
   });
 
   it('introduces no new radius — no arbitrary rounded-[...] value', () => {
-    expect(SRC).not.toMatch(/rounded-\[/);
+    expect(SRC + SHEET_SRC).not.toMatch(/rounded-\[/);
   });
 
   it('introduces no new control height — the only height token is the shared 44px', () => {
-    const heights = SRC.match(/\b(?:min-)?h-\[[^\]]+\]/g) ?? [];
+    const heights = (SRC + SHEET_SRC).match(/\b(?:min-)?h-\[[^\]]+\]/g) ?? [];
     expect(heights.filter(h => !h.includes('44px'))).toEqual([]);
   });
 

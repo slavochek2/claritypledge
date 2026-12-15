@@ -8,13 +8,7 @@
 import type { ReactNode } from 'react';
 import { ChatProvider } from '@/app/pages/chat/chat-provider';
 import { CallBarFallback } from '@/app/components/calls/call-bar-slot';
-import { CallScreen } from '@/app/components/calls/CallScreen';
-import { CallFloatingWindowHost } from '@/app/components/calls/CallFloatingWindowHost';
-import { CallAutoTranscribe } from '@/app/components/calls/CallAutoTranscribe';
-import { IncomingCall } from '@/app/components/calls/IncomingCall';
-import { MeetingWaitingWatcher } from '@/app/pages/chat/meeting/MeetingWaitingWatcher';
-import { CallNotifyCard } from '@/app/pages/chat/call/CallNotifyCard';
-import { StoreAppCallsCard } from '@/app/components/pwa/StoreAppCallsCard';
+import { useDeferredComponent } from '@/app/hooks/use-deferred-component';
 import { CallProvider } from './call-provider';
 import { useTranscriptStopsWithCall } from './use-call-end-notices';
 
@@ -24,26 +18,26 @@ function CallEndNotices() {
   return null;
 }
 
+/**
+ * P1587: the call screen, incoming call and call cards load right after the app opens instead of with it (they were
+ * about a sixth of the main file). The providers above stay in the main file, so the ring and call state exist from
+ * the first render. Loading starts at once, not when the page goes quiet: a call can already be ringing.
+ */
+function CallLayerOverlays() {
+  const Overlays = useDeferredComponent(() => import('./call-layer-overlays'), { now: true });
+  return Overlays ? <Overlays /> : null;
+}
+
 export function ChatLayer({ children }: { children: ReactNode }) {
   return (
     <ChatProvider>
       <CallProvider>
         <CallEndNotices />
-        {/* P1711: joins and stops a call's transcript for this tab, with the screen open or minimised. */}
-        <CallAutoTranscribe />
         <CallBarFallback />
         {children}
-        {/* P1711 D21, D24: above every page (portals to the body): the call screen, and the incoming call above it. */}
-        <CallScreen />
-        {/* P1796: the floating call window, for the live call whether its screen is open or minimised. */}
-        <CallFloatingWindowHost />
-        {/* P1825: the host's waiting list for the whole meeting call, screen open, minimised or popped out. */}
-        <MeetingWaitingWatcher />
-        <IncomingCall />
-        {/* P1770: after a connected call ends, the one question about call notifications. */}
-        <CallNotifyCard />
-        {/* P1849: inside the Android app, turns calls on at the first open, and says when they cannot ring. */}
-        <StoreAppCallsCard />
+        {/* P1711, P1796, P1825, P1770, P1849: the call screen, floating window, waiting list, incoming call, the call
+            cards and the transcript joiner, drawn above every page (call-layer-overlays.tsx). */}
+        <CallLayerOverlays />
       </CallProvider>
     </ChatProvider>
   );

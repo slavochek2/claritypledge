@@ -70,7 +70,6 @@ import {
   writeStoredCapture,
   type StoredCapture,
 } from './room-capture-storage';
-import { createSerialSender, createSliceRecorder } from '@/lib/audio/slice-recorder';
 import { openCapturedRoom } from '@/app/data/event-chat-path';
 import { endGraceMs } from '@/lib/audio-upload-budget';
 import { startTapWithRetry, stillResuming } from './room-capture-tap';
@@ -284,6 +283,8 @@ export function RoomCaptureProvider({ children }: { children: ReactNode }) {
     const h = media.current;
     if (!h.stream) return;
     const gen = genRef.current;
+    // P1587: the recorder loads when a capture starts, keeping it out of the file every opening downloads.
+    const { createSerialSender, createSliceRecorder } = await import('@/lib/audio/slice-recorder');
     const send = createSerialSender(
       (wav, sequence) => thenCheckUsage(sendAudioSlice(roomId, sequence, wav), storedRef.current?.userId),
       {

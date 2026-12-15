@@ -108,9 +108,22 @@ export interface AppUpdateWatcherOptions {
   pollMs?: number;
   /** Injectable for tests. */
   checkForNewerBuild?: () => Promise<boolean | null>;
+  /**
+   * P1587: check once at start. True when the installed app's launch was answered from the installed version
+   * (src/lib/installed-launch.ts): that page may be older than the live build, and none of the other signals is
+   * certain to fire on a cold launch (pageshow passes before this starts, the new worker may never take over).
+   */
+  checkAtStart?: boolean;
 }
 
-type Trigger = 'resume' | 'poll' | 'online' | 'controllerchange';
+type Trigger = 'start' | 'resume' | 'poll' | 'online' | 'controllerchange';
+
+/**
+ * P1587: a file this version needs is gone from the server (a deploy removed it, and it was never saved on this
+ * device). Whatever the build fingerprint says, only a refresh brings working code, so the offer is made at once.
+ * Dispatched on window by code that loads such a file outside a route (chat-layer.tsx's call overlays).
+ */
+export const APP_STALE_FILE_EVENT = 'clarity:app-stale-file';
 
 /**
  * Checks on resume (`visibilitychange` → visible, plus `pageshow` / `focus` while visible, which is
@@ -128,9 +141,14 @@ export function startAppUpdateWatcher({
   minGapMs = APP_UPDATE_MIN_GAP_MS,
   pollMs = APP_UPDATE_POLL_MS,
   checkForNewerBuild = isNewerBuildLive,
+  checkAtStart = false,
 }: AppUpdateWatcherOptions): () => void {
   let stopped = false;
   let inFlight = false;
+  /** A signal that arrived while a check was out; one more check runs after it (a takeover must not be lost). */
+  let again: Trigger | null = null;
+  /** A file of this version is gone: the offer stands even when the fingerprint check says nothing changed. */
+  let staleFile = false;
   let pending = false;
   let lastCheckAt = Number.NEGATIVE_INFINITY;
 
@@ -145,6 +163,18 @@ export function startAppUpdateWatcher({
       .catch(() => {});
   };
 
+  /** Offers or withdraws the update after a check that could tell. */
+  const applyResult = (newer: boolean, trigger: Trigger, wasPending: boolean) => {
+    if (newer) {
+      pending = true;
+      // The connection may have dropped while the request was out; a poll never re-offers.
+      if (!isOffline() && !(trigger === 'poll' && wasPending)) onUpdateAvailable();
+    } else if (pending && !staleFile) {
+      pending = false;
+      onUpdateHidden?.();
+    }
+  };
+
   const run = async (trigger: Trigger) => {
     // Never offer offline: the tap would boot the precached shell, not the new build.
     if (stopped || isOffline()) return;
@@ -154,7 +184,10 @@ export function startAppUpdateWatcher({
       if (pending && trigger === 'resume') onUpdateAvailable();
       return;
     }
-    if (inFlight) return;
+    if (inFlight) {
+      if (!throttled) again = trigger;
+      return;
+    }
     inFlight = true;
     askServiceWorkerToUpdate();
     try {
@@ -162,18 +195,16 @@ export function startAppUpdateWatcher({
       const newer = await checkForNewerBuild();
       if (stopped || newer === null) return;
       lastCheckAt = Date.now();
-      if (newer) {
-        pending = true;
-        // The connection may have dropped while the request was out; a poll never re-offers.
-        if (!isOffline() && !(trigger === 'poll' && wasPending)) onUpdateAvailable();
-      } else if (pending) {
-        pending = false;
-        onUpdateHidden?.();
-      }
+      applyResult(newer, trigger, wasPending);
     } catch {
       // A throwing check is "can't tell".
     } finally {
       inFlight = false;
+      if (again && !stopped) {
+        const next = again;
+        again = null;
+        void run(next);
+      }
     }
   };
 
@@ -185,6 +216,12 @@ export function startAppUpdateWatcher({
     if (pending) onUpdateHidden?.();
   };
   const onControllerChange = () => void run('controllerchange');
+  const onStaleFile = () => {
+    if (stopped || isOffline()) return;
+    staleFile = true;
+    pending = true;
+    onUpdateAvailable();
+  };
   const interval = setInterval(() => {
     if (document.visibilityState === 'visible') void run('poll');
   }, pollMs);
@@ -194,8 +231,10 @@ export function startAppUpdateWatcher({
   window.addEventListener('focus', onResumeSignal);
   window.addEventListener('online', onOnline);
   window.addEventListener('offline', onOffline);
+  window.addEventListener(APP_STALE_FILE_EVENT, onStaleFile);
   const sw = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined;
   sw?.addEventListener('controllerchange', onControllerChange);
+  if (checkAtStart) void run('start');
 
   return () => {
     stopped = true;
@@ -206,5 +245,6 @@ export function startAppUpdateWatcher({
     window.removeEventListener('online', onOnline);
     window.removeEventListener('offline', onOffline);
     sw?.removeEventListener('controllerchange', onControllerChange);
+    window.removeEventListener(APP_STALE_FILE_EVENT, onStaleFile);
   };
 }

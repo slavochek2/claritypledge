@@ -3,7 +3,6 @@
  * "not known yet", never "off", a failed check is asked again). Every Clarify entry (message menu and hover bar, chat-row item, New point) shows only on exactly true.
  */
 import type { ChatSummary } from '@/app/data/chat-service';
-import { getClarifyAvailability } from '@/app/data/clarify-service';
 import { useAvailabilityProbe } from './use-availability-probe';
 
 let settled: boolean | null = null;
@@ -11,7 +10,8 @@ let inflight: Promise<boolean | null> | null = null;
 
 function ask(): Promise<boolean | null> {
   if (settled !== null) return Promise.resolve(settled);
-  inflight ??= getClarifyAvailability().then((on) => {
+  // P1587: loaded on the ask, keeping the clarify service out of the file every opening downloads.
+  inflight ??= import('@/app/data/clarify-service').then((m) => m.getClarifyAvailability()).then((on) => {
     inflight = null;
     if (on !== null) settled = on;
     return on;

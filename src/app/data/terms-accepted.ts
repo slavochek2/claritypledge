@@ -4,7 +4,7 @@ import { supabase } from '@/lib/supabase';
 import { needsTermsAcceptance } from '@/app/data/api';
 import { saveSignupTick } from '@/app/data/signup-tick';
 import { reportUnlessBlip } from '@/lib/report-unless-blip';
-import { termsPrompt, type TermsPrompt } from '@/app/content/terms-prompt';
+import type { TermsPrompt } from '@/app/content/terms-prompt';
 
 /** The version this person last accepted. Throws on a failed read: a blip must not look like a stale account. */
 export async function getAcceptedTermsVersion(userId: string): Promise<string | null> {
@@ -23,6 +23,8 @@ export async function blockingTermsPrompt(userId: string): Promise<TermsPrompt |
   // Agreed at sign-up, a moment ago: save that before asking.
   if (await saveSignupTick(userId).catch((err) => { reportUnlessBlip(err, { context: 'join-signup-terms' }); return false; })) return null;
   try {
+    // P1587: the terms history loads when a prompt is worked out, keeping it out of the file every opening downloads.
+    const { termsPrompt } = await import('@/app/content/terms-prompt');
     const prompt = termsPrompt(await getAcceptedTermsVersion(userId));
     return prompt.mode === 'block' ? prompt : null;
   } catch {

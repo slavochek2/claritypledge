@@ -1,5 +1,4 @@
 import { useState, useEffect } from "react";
-import { eventsService } from "@/app/data/events-service";
 import { getNextUpcomingWebinar } from "@/app/data/webinar-series";
 import type { EventWithHost } from "@/app/types";
 
@@ -21,7 +20,8 @@ let cachedUpcoming: Promise<EventWithHost[]> | null = null;
 
 function fetchUpcomingOnce(): Promise<EventWithHost[]> {
   if (!cachedUpcoming) {
-    cachedUpcoming = eventsService.getUpcomingEvents().catch((err) => {
+    // P1587: the events service loads on the first ask, keeping it out of the file every opening downloads.
+    cachedUpcoming = import('@/app/data/events-service').then(({ eventsService }) => eventsService.getUpcomingEvents()).catch((err) => {
       cachedUpcoming = null; // allow retry after a transient failure
       throw err;
     });

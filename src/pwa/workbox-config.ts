@@ -14,11 +14,19 @@
  *    A route whose chunk was never fetched shows "needs a connection" offline (App.tsx
  *    ChunkErrorFallback), never the "Refresh" chunk error, which would loop.
  *
- * 2. P838 HOLDS — a deploy lands on the next online load. Navigations are NetworkOnly: online,
- *    the shell always comes from the network, so it names the newest build's chunks. Only when
- *    the network fails (or hangs past the timeout) does the precached shell answer. Navigations
- *    are never runtime-cached per URL: a URL cached under an older build would point at chunks
- *    the newer worker already deleted — the blank-page failure, offline.
+ * 2. P838 HOLDS FOR LINKS AND TABS — a deploy lands on the next online load. Navigations are
+ *    NetworkOnly: online, the shell always comes from the network, so it names the newest build's
+ *    chunks. Only when the network fails (or hangs past the timeout) does the precached shell
+ *    answer. Navigations are never runtime-cached per URL: a URL cached under an older build would
+ *    point at chunks the newer worker already deleted — the blank-page failure, offline.
+ *
+ * 2b. P1587 CHANGES P838 FOR THE INSTALLED APP'S LAUNCH. The home-screen icon opens the manifest's
+ *    start_url, which carries INSTALLED_LAUNCH_PARAM. That one navigation is answered from this
+ *    worker's precached shell at once, without waiting for the network, so an opening after a
+ *    deploy no longer downloads the new main file first. The new build arrives the usual way: the
+ *    browser checks sw.js on the navigation, the new worker installs and takes over, and the P1416
+ *    check shows "New version available". Links and browser tabs never carry the parameter, so a
+ *    link to a page added in the latest deploy still gets the build that knows it.
  *
  * 3. P864 HOLDS — no navigation fallback to a non-precached URL. The fallback is `index.html`,
  *    which IS precached (precacheFallback resolves it through the precache, never a runtime cache).
@@ -43,9 +51,20 @@ type ManifestTransform = NonNullable<WorkboxOptions['manifestTransforms']>[numbe
 /** More than one whole build (~185 JS files), so an offline boot never finds its chunks evicted. */
 export const JS_CACHE_MAX_ENTRIES = 400;
 
+/** The query parameter the installed app's start_url carries (vite.config.ts manifest), and the app removes from
+ *  the address bar on boot (src/lib/installed-launch.ts). Written as a literal inside the rule below too (serialized
+ *  functions); src/tests/p1587-installed-launch.test.ts keeps the three in step. */
+export const INSTALLED_LAUNCH_PARAM = 'pwa';
+
 /** How long a navigation waits for the network before the precached shell answers. Written as a
  *  literal inside the plugin below (serialized functions cannot reference outer constants). */
 export const NAVIGATION_NETWORK_TIMEOUT_MS = 4000;
+
+/** The parts of Cache Storage the launch rule uses (the build's types have no DOM library). */
+interface CacheStorageLike {
+  keys(): Promise<string[]>;
+  open(name: string): Promise<{ match(url: string, options: { ignoreSearch: boolean }): Promise<unknown> }>;
+}
 
 /**
  * NOTE: urlPattern functions are serialized into sw.js with `toString()` — they must be
@@ -80,6 +99,56 @@ export const runtimeCaching: RuntimeCachingRule[] = [
         {
           handlerDidError: async ({ request }: { request: Request }) =>
             Response.redirect(new URL(`${new URL(request.url).pathname}/`, request.url).href, 302),
+        },
+      ],
+    },
+  },
+  // The installed app's launch (invariant 2b): the precached shell of THIS worker's build at once. Done as
+  // NetworkOnly whose request is refused before it is sent, so the same precacheFallback as the rule below answers
+  // with this build's index.html. If this worker has no shell precached (it never does after a completed install,
+  // but a missing entry must never mean a failed open), the request goes to the network like any navigation.
+  {
+    urlPattern: ({ url, sameOrigin, request }: { url: URL; sameOrigin: boolean; request: Request }) =>
+      sameOrigin && request.mode === 'navigate' && url.pathname === '/' && url.searchParams.get('pwa') === '1',
+    handler: 'NetworkOnly',
+    options: {
+      // Order matters: workbox-build adds plugins in this object's key order, and handlerDidError stops at the first
+      // plugin that returns a response. So the precached shell is tried first, then the network.
+      precacheFallback: { fallbackURL: 'index.html' },
+      plugins: [
+        {
+          requestWillFetch: async ({ request }: { request: Request }) => {
+            let hasShell = false;
+            try {
+              // Only the precache (workbox-precache-v2-<scope>), never another cache: the fallback reads the precache.
+              const store = (globalThis as { caches?: CacheStorageLike }).caches;
+              if (store) {
+                for (const name of await store.keys()) {
+                  if (!name.startsWith('workbox-precache')) continue;
+                  const cache = await store.open(name);
+                  if (await cache.match('/index.html', { ignoreSearch: true })) hasShell = true;
+                }
+              }
+            } catch {
+              hasShell = false;
+            }
+            if (hasShell) throw new Error('installed launch: answered from the precached shell');
+            try {
+              if (typeof AbortSignal === 'undefined' || typeof AbortSignal.timeout !== 'function') return request;
+              return new Request(request, { signal: AbortSignal.timeout(4000) });
+            } catch {
+              return request;
+            }
+          },
+          // Reached only when the precached shell did not answer after all: the open goes to the network, never to
+          // the browser's own error page while online (P1848).
+          handlerDidError: async ({ request }: { request: Request }) => {
+            try {
+              return await fetch(request.url, { credentials: 'same-origin' });
+            } catch {
+              return undefined;
+            }
+          },
         },
       ],
     },

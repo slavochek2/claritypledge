@@ -62,6 +62,8 @@ function renderAt(path: string, variant?: 'sheet' | 'dropdown') {
 
 async function open() {
   await userEvent.click(await screen.findByTestId('event-links-button'));
+  // P1587: the phone sheet loads after the app opens, so on a first tap it can arrive a moment later.
+  await screen.findByTestId('event-links-tabs');
 }
 
 /** P1351: Tools is the default tab now; most tests below start from Points. */

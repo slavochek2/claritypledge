@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '@/auth';
-import { getUnreadLetterCount } from '@/app/data/letters-service';
 import { shareInFlight } from '@/lib/share-in-flight';
 
 interface UnreadLetterCount {
@@ -33,7 +32,11 @@ export function useUnreadLetterCount(): UnreadLetterCount {
     if (!isMountedRef.current) return;
     setLoading(true);
     try {
-      const result = await shareInFlight(`unread-letters:${userId}`, () => getUnreadLetterCount(userId));
+      const result = await shareInFlight(`unread-letters:${userId}`, async () => {
+        // P1587: loaded here to keep the letters service out of the file every opening downloads.
+        const { getUnreadLetterCount } = await import('@/app/data/letters-service');
+        return getUnreadLetterCount(userId);
+      });
       if (isMountedRef.current && currentUserRef.current === userId) setCount(result);
     } catch {
       // Silently keep previous count on error

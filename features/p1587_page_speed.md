@@ -1,13 +1,13 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 81
 workstream: foundation
 created_date: '2026-10-28'
 tags: [performance, speed, bundle, queries]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -47,7 +47,7 @@ The speed half of the founder's 2026-10-28 ask. The consistency half is **P1586*
   A reviewer's sourcemap attribution puts the removable part near 250 KB minified. It is unverified here, so this spec sets no size target until B0 measures it.
 - **Two cheap levers are open.** The Supabase preconnect in `index.html:47` has no `crossorigin`, so the anonymous CORS fetches supabase-js makes may not reuse it (UNVERIFIED; B0 checks connection reuse). `calendar.google.com` is preconnected on every page (`index.html:215`) though only two pages embed it.
 - **Update 2026-12-14: the entry file is now 2,105 KB raw, 651 KB gzipped** (prod, `index-CFPuitqW.js`), against 1,059 KB and 314 KB above (that was a local build, so part of the gap may be build flags; what grew is not yet known). Measured on prod with nothing cached: the loading screen lasted 4.0 s at 1.6 Mbps and 15.1 s at 400 kbps. If that download stalls, the loading screen has no limit and no message (36 s observed).
-- **An installed PWA pays this after a deploy.** The worker always takes the page from the network when online (P838), and that page names the new build's files. Prod had 8 to 10 deploys a day on 2026-12-08 to 12-11. P1416 now offers "New version available, tap to refresh", so opening the installed version at once is possible. [FOUNDER DECISION: open the installed version at once and offer the new one, or keep always waiting for the newest]
+- **An installed PWA pays this after a deploy.** The worker always takes the page from the network when online (P838), and that page names the new build's files. Prod had 8 to 10 deploys a day on 2026-12-08 to 12-11. P1416 now offers "New version available, tap to refresh", so opening the installed version at once is possible. **Founder decision 2026-12-15: the installed app opens the version it has and offers the new one** (B6).
 - Signed-in pages were not measured (no session in the headless browser). They add session, profile and nav reads in front of everything above (UNVERIFIED until B0).
 
 > **Founder framing, verbatim (2026-10-28):** "speed of loading of all pages because things are pretty slow"
@@ -131,6 +131,27 @@ From B0's signed-in traces, remove any boot read the page does not need. Four `s
 
 Add `crossorigin` to the Supabase preconnect if B0's trace shows the connection is not reused. Move the `calendar.google.com` preconnect to the pages that embed it (`intro-page.tsx`, `chiang-mai-page.tsx`). Evaluate starting a route's first read when its chunk is preloaded on hover (`src/app/routes/route-preload.ts`); adopt it only if B0 shows a gain and it adds no request a visitor would not have made.
 
+### B6. The app's opening (the first part to ship, scoped by the founder 2026-12-15)
+
+Only the main file's size (part of B3) and the wait after a deploy. P1848's rules hold: never "offline" while online, no wait without a limit.
+
+**Measured 2026-12-15** (production build with the live service flags, phone profile, shaped proxy, signed out, median of 3; raw results in the session scratchpad, method in decisions.md 2026-12-15):
+
+| `/`, time to content | first visit | opening again | first open after a deploy | live site, first visit |
+|---|---|---|---|---|
+| fast | 1.3 s | 1.1 s | 1.2 s | 2.1 s |
+| slow 4G (1.6 Mbit/s, 150 ms) | 7.0 s | 2.1 s | 5.3 s | 9.8 s |
+| weak (400 kbit/s, 400 ms) | 26.7 s | 3.7 s | 20.8 s | 29.6 s |
+
+The main file was 666 KB compressed (431 KB in October, same build flags). The libraries barely changed; our own code went from 419 KB to 1,110 KB raw, mostly the call screen and what it pulls in. `app_open` (P1848, 3 days, early data): website median 1.6 s (14 people), PWA 0.8 s and Android app 1.8 s (one person each).
+
+**Founder decisions 2026-12-15:** target 450 KB compressed; the build fails above 460 KB. The fonts the offline copy downloads on a first visit (about 2.8 MB) are filed for later, not in this part.
+
+1. **The installed app opens its own version.** The manifest's start_url is `/?pwa=1` with `id: '/'`; the service worker answers that navigation from its precached shell, and the app removes the parameter on boot. Links and tabs keep P838 (decisions.md 2026-12-15).
+2. **Smaller main file.** The call screen, incoming call, call cards and transcript joiner load right after opening (the providers stay, so the ring and call state exist from the first render); Sentry's session replay is added after opening; eager chains to list services, the links-menu drawer and room capture are cut. The auth landing pages stay in the main file (P1257).
+3. **A stalled main-file download** shows "This is taking longer than usual." with Reload after 15 s, from index.html itself.
+4. **Size check:** `src/pwa/entry-size-budget.ts` fails the build over the limit, counting the entry and every chunk it statically imports.
+
 ## Risks / Non-Goals
 
 | Risk | Label | Note |
@@ -153,6 +174,18 @@ Add `crossorigin` to the Supabase preconnect if B0's trace shows the connection 
 - No migration, RPC, grant, RLS or table change.
 
 ## Done-When
+
+**B6, the app's opening:**
+
+- [ ] The main file (entry closure) is at most 460 KB compressed in `vite build` output, and the build fails above it (failure shown by a real build over the limit).
+- [ ] After a deploy, the installed app's launch opens the installed version at once, shows "New version available, tap to refresh.", and the next launch is on the new version (`e2e/offline/p1587-installed-launch.spec.ts`).
+- [ ] After the same deploy a link or tab gets the new build (same file).
+- [ ] A stalled main-file download shows "This is taking longer than usual." and Reload after 15 s, never "offline" (same file).
+- [ ] The full offline suite passes, P1848's tests included: `npx playwright test --config e2e/offline/playwright.config.ts`.
+- [ ] Opening times measured again on the new build with the same method, and on claritypledge.com after deploy `[post-deploy]`.
+- [ ] The founder has opened the installed PWA and the Android app on their phone after a deploy.
+
+**The rest of P1587:**
 
 - [ ] The B0 harness runs on a production build and outputs the report for every manifest route. The manifest lists every `App.tsx` route, each marked measured or excluded-with-reason. Controls prove the depth probe works: a known serial chain (today's `getEventBySlug` → `getEventAttendees`, `events-service-real.ts:424`) reads as depth ≥ 2, and two reads known to be independent read as depth 1. Raw traces are under `.private/`.
 - [ ] The founder has seen the baseline and the targets are written into this spec.

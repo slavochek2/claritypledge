@@ -25,24 +25,26 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
 import { resolveAvatarFields } from "./resolve-avatar-fields";
 import { useAuth } from "./useAuth";
+import { slugifyName, getProfile, rsvpToEvent, markSelfVerified, setMyPledge, replayLetterPositions } from "@/app/data/api";
 import { AlertCircleIcon } from "lucide-react";
 import { ClarityPageLoader } from "@/components/ui/clarity-loader";
-import { slugifyName, getProfile, rsvpToEvent, markSelfVerified, setMyPledge, replayLetterPositions } from "@/app/data/api";
 import { consumeTermsNonce, readSavedTerms } from "./signup-terms";
 import { isSafeRedirectPath } from "./redirect-allowlist";
-import { CURRENT_PLEDGE_VERSION } from "@/app/content/pledge-text";
+import { CURRENT_PLEDGE_VERSION } from "@/app/content/pledge-version";
 import { CURRENT_COA_VERSION } from "@/app/content/coa-versions";
 import { analytics, isInternalAccount } from "@/lib/mixpanel";
 import { parseAuthGateIntent, fromAuthGatePosition, isValidPointId } from "@/lib/auth-gate-utils";
 import { autoRsvpDestination } from "./auto-rsvp-destination";
 import { registerForEvent } from "@/app/data/event-registration";
-import { pointsService } from "@/app/data/points-service";
 import { getAllAnonPositions, clearAllAnonPositions } from "@/app/hooks/useAnonPosition";
 import { organizationsService } from "@/app/data/organizations-service";
 import { isSessionMismatch } from "@/lib/session-guard";
 import { reportCallbackFailure } from "./callback-failure";
 import { SignInDidNotFinish } from "./SignInDidNotFinish";
 import { useSignInAgain } from "@/app/hooks/useSignInAgain";
+
+// P1587: the points service loads where a saved position is restored (both uses below), keeping it out of the file every opening downloads.
+const loadPointsService = async () => (await import("@/app/data/points-service")).pointsService;
 
 /** Maximum retry attempts for slug conflicts before using timestamp fallback */
 const MAX_SLUG_RETRIES = 3;
@@ -595,7 +597,7 @@ export function AuthCallbackPage() {
             continue;
           }
           try {
-            await pointsService.setPosition(pointId, authUser.id, anonPositions[pointId]);
+            await (await loadPointsService()).setPosition(pointId, authUser.id, anonPositions[pointId]);
           } catch (err) {
             console.error('⚠️ P502: Failed to restore anon position for', pointId, err);
           }
@@ -655,7 +657,7 @@ export function AuthCallbackPage() {
           if (import.meta.env.DEV) console.log('📌 Auto-save position flow detected:', intent);
           setStatus("Saving your position...");
           try {
-            await pointsService.setPosition(intent.pointId, authUser.id, fromAuthGatePosition(intent.position));
+            await (await loadPointsService()).setPosition(intent.pointId, authUser.id, fromAuthGatePosition(intent.position));
             // eslint-disable-next-line no-console -- gated by import.meta.env.DEV; dev-only diagnostic (P1200)
             if (import.meta.env.DEV) console.log('✅ Position auto-saved:', intent.position);
             analytics.track('position_auto_saved', {
