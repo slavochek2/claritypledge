@@ -462,6 +462,7 @@ Last updated: 2026-12-15
 
 ## Events & Content
 
+- **P1811** (Dec 26) Hike rides in the Event chat, no host switch — open a chat from another page with the `follow` intent or desktop gets no Back arrow
 - **P1833** (Dec 26) Online events show visitor and host time — grep that a page renders a component before building on it (cards: P1839)
 - **P1819** (Dec 10) Event page: demo film, meeting questions at registration, high-stakes explainer, places left — the trigger refuses a seat without answers, so every insert path is covered; the banner reuses the /coach drawing
 - **P1773** (Dec 26) Hike form says why it asks; volunteering is a Yes/No — when a question's text changes, check every accessible name that reuses it.
