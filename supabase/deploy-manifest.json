@@ -26,7 +26,7 @@
       "transcribe-clip": "da0e5b84aca01ccce11fc71d182b195d910cdd7bb6dca3d88f3be76e1513deeb",
       "transcribe-slice": "5870f56d096712e5e7dfa04aec24876cb13a4d580609f2bf1b9d9eb30f1cc883",
       "clarify-draft": "454211d1f5cf81287d4f8f5ab49010dbac2514f2c3b3e522069b43716c354f73",
-      "call-pass": "e0b933024bd75abe4796434cdd907c1f663efa4893f87fa50eedf4d84200376e",
+      "call-pass": "e6ca45a6f5eeb30b6399b6382cddb90605671e666aad426cc8feb176fde67b44",
       "demo-login": "0d98f8f624ae9444760abf5810b7fb9ef8d13a1f9e95c3f73b2c616dedab3e2d",
       "chat-media": "6698486a230875511947eabc2e5e5256cc0089ae2018737af31b374b05c0103d",
       "meeting-invite": "fc07e9a12816b71dd336606033b93955a06cba9e073d5b2d33b1e8d9ba4fe397",
@@ -38,7 +38,7 @@
       "stripe-checkout": "6d4a011cac8e71efaaf7a818f09e420941837d06e3b51f6142726b595475da36",
       "stripe-webhook": "b408736500c11c98d8c3affb92f0411cab3ea1469e4e058f602e5db83e242d9d"
     },
-    "functions_deployed_at": "2026-12-12T16:22:53Z",
+    "functions_deployed_at": "2026-12-15T10:33:17Z",
     "migrations": [
       "20250101",
       "20250117",
