@@ -326,42 +326,58 @@ function RegisteredLinks({ calendar, chat, keepChatPlace, share, shareOpen, onSh
   const dot = (visible = true) => (
     <span aria-hidden="true" className={cn('hidden text-sm text-muted-foreground sm:inline', !visible && 'invisible')}>·</span>
   );
+  const chatLink = chat ? (
+    <GroupChatQuietLink url={chat.url} label={classifyGroupChat(chat.url).label.replace(/^Join /, '')} onOpen={chat.onOpen} testId="registered-chat" />
+  ) : keepChatPlace && (
+    // Codex review (P1595): the real link, invisible — its glyph, gap and weight hold the exact footprint, so the
+    // row never rewraps (and the button below never moves) when the link resolves.
+    <span className="invisible" aria-hidden="true" data-testid="registered-chat-pending">
+      <GroupChatQuietLink url="https://chat.whatsapp.com/" label="WhatsApp group" />
+    </span>
+  );
+  const shareButton = share && (
+    <button
+      type="button"
+      onClick={onShare}
+      aria-expanded={shareOpen}
+      className="inline-flex min-h-10 items-center whitespace-nowrap text-sm font-medium text-foreground underline underline-offset-4 hover:text-muted-foreground"
+      data-testid="registered-share"
+    >
+      Share
+    </button>
+  );
+  // Every event without rides keeps its row exactly as before P1811: calendar, WhatsApp group, Share.
+  if (!ridesEventId && !calendar && !chatPlace && !share) return null;
   return (
     <>
       <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 sm:gap-x-3" data-testid="registered-links">
         {calendar && <AddToCalendarMenu event={calendar} trigger="link" />}
-        {calendar && dot()}
-        <button
-          type="button"
-          onClick={() => void openEventChat()}
-          className="inline-flex min-h-10 items-center whitespace-nowrap text-sm font-medium text-foreground underline underline-offset-4 hover:text-muted-foreground"
-          data-testid="registered-event-chat"
-        >
-          {EVENT_CHAT_LABEL}
-        </button>
-        {share && dot()}
-        {share && (
-          <button
-            type="button"
-            onClick={onShare}
-            aria-expanded={shareOpen}
-            className="inline-flex min-h-10 items-center whitespace-nowrap text-sm font-medium text-foreground underline underline-offset-4 hover:text-muted-foreground"
-            data-testid="registered-share"
-          >
-            Share
-          </button>
-        )}
-        {/* P1811: the WhatsApp group comes last (it carries last-minute news); held, its place sits at the row's end. */}
-        {/* The dot before the chat follows the chat: invisible while its place is only held (Gemini review). */}
-        {chatPlace && dot(!!chat)}
-        {chat ? (
-          <GroupChatQuietLink url={chat.url} label={classifyGroupChat(chat.url).label.replace(/^Join /, '')} onOpen={chat.onOpen} testId="registered-chat" />
-        ) : keepChatPlace && (
-          // Codex review (P1595): the real link, invisible — its glyph, gap and weight hold the exact footprint, so the
-          // row never rewraps (and the button below never moves) when the link resolves.
-          <span className="invisible" aria-hidden="true" data-testid="registered-chat-pending">
-            <GroupChatQuietLink url="https://chat.whatsapp.com/" label="WhatsApp group" />
-          </span>
+        {ridesEventId ? (
+          <>
+            {calendar && dot()}
+            <button
+              type="button"
+              onClick={() => void openEventChat()}
+              className="inline-flex min-h-10 items-center whitespace-nowrap text-sm font-medium text-foreground underline underline-offset-4 hover:text-muted-foreground"
+              data-testid="registered-event-chat"
+            >
+              {EVENT_CHAT_LABEL}
+            </button>
+            {share && dot()}
+            {shareButton}
+            {/* P1811: the WhatsApp group comes last (it carries last-minute news); held, its place sits at the row's end. */}
+            {chatPlace && dot(!!chat)}
+            {chatLink}
+          </>
+        ) : (
+          <>
+            {/* The dot before the chat follows the chat: invisible while its place is only held (Gemini review). */}
+            {calendar && chatPlace && dot(!!chat)}
+            {chatLink}
+            {/* Visible only after something visible: with the calendar waiting and the chat place only held, no dot beside the gap. */}
+            {share && (calendar || chatPlace) && dot(!!calendar || !!chat)}
+            {shareButton}
+          </>
         )}
       </div>
       {/* P1811: on a hike with rides the Event chat link above carries the rides, so the WhatsApp line keeps only its news. */}

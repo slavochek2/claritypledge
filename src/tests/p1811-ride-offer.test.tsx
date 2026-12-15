@@ -24,7 +24,7 @@ vi.mock('@/app/prototypes/events/use-group-chat-opened', async (orig) => ({
 }));
 
 import { ChatContext, type ChatContextValue } from '@/app/pages/chat/chat-state';
-import { composeRidePost, rideOfferKind, ridesOn } from '@/app/prototypes/events/rides/ride-offer';
+import { composeRidePost, ridePostPreview, rideOfferKind, ridesOn } from '@/app/prototypes/events/rides/ride-offer';
 import { RideOffer } from '@/app/prototypes/events/rides/RideOffer';
 import { EventPageGroupChat } from '@/app/prototypes/events/components/EventPageGroupChat';
 import { EventBox, RegisteredBlock } from '@/app/prototypes/events/prep/PrepPieces';
@@ -80,6 +80,15 @@ describe('which hikes and which offer', () => {
     ['bike_or_foot', null, null, null], [null, null, null, null],
   ] as const)('%s, %s seats, help %s: %s', (transport, freeSeats, help, kind) => {
     expect(rideOfferKind({ transport: transport as never, freeSeats, help: help as never })).toBe(kind);
+  });
+
+  it('the preview line above the text box is the start of what is posted', () => {
+    for (const [kind, seats] of [['car', 2], ['car', 1], ['motorbike', 2], ['need_ride', 0], ['transport_lead', 0]] as const) {
+      const preview = ridePostPreview(kind, seats);
+      const lead = preview.replace(/^Posted as: \u201C/, '').replace(/ \u2026\u201D$/, '');
+      expect(composeRidePost(kind, seats, 'Nimman at 7:00').startsWith(`${lead} `)).toBe(true);
+    }
+    expect(ridePostPreview('car', 2)).toBe("Posted as: \u201CI'm driving and have 2 free seats. \u2026\u201D");
   });
 
   it('leads with the seats or the need, then the person\'s own words', () => {
@@ -233,13 +242,20 @@ describe.each([[true], [false]])('the WhatsApp lines, rides on: %s', (on) => {
 
   it('event page, registered: the Event chat button and the group as a small link, on every event', () => {
     const { container } = show(page());
+    expect(container.textContent).not.toContain('hike chat');
+    if (!on) {
+      // Not a ride hike: the presentation of before P1811, and no Event chat anywhere.
+      expect(screen.queryByTestId('open-event-chat')).toBeNull();
+      expect(screen.queryByTestId('event-action-block')).toBeNull();
+      expect(container.textContent).not.toContain('Event chat');
+      return;
+    }
     expect(screen.getByTestId('open-event-chat')).toHaveTextContent('Event chat');
     expect(screen.getByTestId('group-chat-link')).toHaveTextContent('WhatsApp group: last-minute news on the day');
-    expect(container.textContent).not.toContain('hike chat');
   });
   it('event page, no group at all: the Event chat button stays alone', () => {
     show(page({ groupChatUrl: null }));
-    expect(screen.getByTestId('open-event-chat')).toBeInTheDocument();
+    expect(screen.queryByTestId('open-event-chat') !== null).toBe(on);
     expect(screen.queryByTestId('group-chat-link')).toBeNull();
   });
   it('event page, not registered: the locked line, and no way into a chat they cannot read', () => {
@@ -251,14 +267,15 @@ describe.each([[true], [false]])('the WhatsApp lines, rides on: %s', (on) => {
   it('confirm page and the end of the preparation', () => {
     // Founder option A: Event chat beside the calendar on every registered screen; under WhatsApp only its news.
     const confirm = show(<RegisteredBlock event={event} groupChatUrl={WHATSAPP} viewerId="u-1" />);
-    expect(screen.getByTestId('registered-event-chat').textContent).toBe('Event chat');
+    if (on) expect(screen.getByTestId('registered-event-chat').textContent).toBe('Event chat');
+    else expect(screen.queryByTestId('registered-event-chat')).toBeNull();
     expect(confirm.container.textContent?.includes('Last-minute news on the day.')).toBe(on);
     expect(confirm.container.textContent?.includes(OLD_LINE)).toBe(!on);
     confirm.unmount();
     // Opened before: the WhatsApp link is gone, and so is its line on a hike with rides.
     opened.value = true;
     const again = show(<RegisteredBlock event={event} groupChatUrl={WHATSAPP} viewerId="u-1" />);
-    expect(screen.getByTestId('registered-event-chat')).toBeInTheDocument();
+    expect(screen.queryByTestId('registered-event-chat') !== null).toBe(on);
     expect(again.container.textContent?.includes('Last-minute')).toBe(!on);
     again.unmount();
     opened.value = false;

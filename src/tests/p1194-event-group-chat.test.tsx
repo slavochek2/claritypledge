@@ -110,12 +110,13 @@ describe('the locked group-chat line, and the member block on every event', () =
   const LOCKED = "Register and you'll get an invitation to our private WhatsApp group, right here. Last-minute changes, questions, and getting there. If you need a lift, just ask.";
   const ridesLocked = "Register and you'll get an invitation to our private WhatsApp group, right here. Announcements, photos, and last-minute messages on the day. Rides are arranged in the event chat.";
   it.each([
-    ['a hike that does not ask about transport', { flow: 'social-hike', hikeRegistration: 'when' }, LOCKED],
-    ['a Clarity Night', { flow: 'clarity-night' }, LOCKED],
-    ['a plain event', {}, LOCKED],
-    ['a hike that asks about transport', { flow: 'social-hike', hikeRegistration: 'all' }, ridesLocked],
-    ['a hike, form never set (asks everything)', { flow: 'social-hike' }, ridesLocked],
-  ])('%s', (_name, over, lockedText) => {
+    ['a hike that does not ask about transport', { flow: 'social-hike', hikeRegistration: 'when' }, LOCKED, false],
+    ['a hike with the optional form', { flow: 'social-hike', hikeRegistration: 'optional' }, LOCKED, false],
+    ['a Clarity Night', { flow: 'clarity-night' }, LOCKED, false],
+    ['a plain event', {}, LOCKED, false],
+    ['a hike that asks about transport', { flow: 'social-hike', hikeRegistration: 'all' }, ridesLocked, true],
+    ['a hike, form never set (asks everything)', { flow: 'social-hike' }, ridesLocked, true],
+  ])('%s', (_name, over, lockedText, rides) => {
     const page = (member: boolean, url: string | null) => render(
       <MemoryRouter><EventPageGroupChat event={event(over)} groupChatUrl={url} viewerId={undefined} member={member} calendar={null} /></MemoryRouter>,
     );
@@ -123,6 +124,13 @@ describe('the locked group-chat line, and the member block on every event', () =
     expect(locked.container.textContent).toBe(lockedText);
     locked.unmount();
     const open = page(true, 'https://chat.whatsapp.com/abc');
+    if (!rides) {
+      // Old presentation: the group-chat block alone, no action block, no Event chat.
+      expect(screen.queryByTestId('open-event-chat')).toBeNull();
+      expect(screen.queryByTestId('event-action-block')).toBeNull();
+      expect(open.container.textContent).not.toContain('Event chat');
+      return;
+    }
     expect(screen.getByTestId('open-event-chat')).toHaveTextContent('Event chat');
     expect(screen.getByTestId('group-chat-link')).toHaveTextContent('WhatsApp group: last-minute news on the day');
     expect(open.container.textContent).not.toMatch(/hike chat/i);

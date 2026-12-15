@@ -10,6 +10,9 @@ import type { EventWithHost } from '@/app/types';
 import { formatDate, formatTime, getEventRoomUrl } from '../utils';
 import { classifyLocation, getLocationDisplayLabel, safeLinkHref, type LocationClassification } from '../location-utils';
 import { EventActionBlock } from './EventActionBlock';
+import { GroupChatBlock } from './GroupChatBlock';
+import { AddToCalendarMenu } from './AddToCalendarMenu';
+import { ridesOn } from '../rides/ride-offer';
 import { RideOffer } from '../rides/RideOffer';
 import { useAuth } from '@/auth';
 import { PrepConfirm } from '../prep/PrepConfirm';
@@ -250,7 +253,15 @@ export function RsvpConfirm() {
 
           {/* Actions */}
           <div className="space-y-3">
-            <EventActionBlock eventId={event.id} calendar={calendarEventData} groupChatUrl={groupChatUrl} />
+            {ridesOn(event) ? (
+              <EventActionBlock eventId={event.id} calendar={calendarEventData} groupChatUrl={groupChatUrl} />
+            ) : (
+              <>
+                {/* P1194: the group chat is the one action here that is time-sensitive — first. */}
+                <GroupChatBlock url={groupChatUrl} />
+                <AddToCalendarMenu event={calendarEventData} />
+              </>
+            )}
 
             {/* P1403 (founder 2026-10-04): the same share row as the prep confirmation, so every
                 event can be passed on right after registering, not only prepared ones. */}

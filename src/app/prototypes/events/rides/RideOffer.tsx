@@ -118,7 +118,8 @@ function RideOfferCard({ event, viewerId, offer, secondary, className, onClose }
     <section className={cn('rounded-lg border border-border bg-card p-4 text-left', className)} aria-labelledby={`${id}-title`} data-testid="ride-offer">
       <h2 id={`${id}-title`} className="text-base font-semibold text-foreground" data-testid="ride-offer-title">{copy.RIDE_OFFER_TITLE[offer.kind]}</h2>
       <label htmlFor={`${id}-text`} className="sr-only">{copy.RIDE_TEXT_LABEL}</label>
-      <Textarea className="mt-3" ref={textRef} id={`${id}-text`} rows={3} maxLength={1000} value={text} readOnly={busy} onChange={(e) => { setText(e.target.value); if (error === copy.RIDE_TEXT_EMPTY) setError(null); }} placeholder={copy.RIDE_PLACEHOLDER[offer.kind]} data-testid="ride-offer-text" aria-describedby={error ? `${id}-error` : undefined} />
+      <p className="mt-3 text-xs text-muted-foreground" data-testid="ride-offer-preview">{copy.ridePostPreview(offer.kind, offer.seats)}</p>
+      <Textarea className="mt-1" ref={textRef} id={`${id}-text`} rows={3} maxLength={1000} value={text} readOnly={busy} onChange={(e) => { setText(e.target.value); if (error === copy.RIDE_TEXT_EMPTY) setError(null); }} placeholder={copy.RIDE_PLACEHOLDER[offer.kind]} data-testid="ride-offer-text" aria-describedby={error ? `${id}-error` : undefined} />
       {error && <p id={`${id}-error`} role="alert" className="mt-2 text-sm text-red-600" data-testid="ride-offer-error">{error}</p>}
       {/* On a phone the two stack full width: side by side they do not fit next to the card's edges. */}
       <div className="mt-3 grid gap-1 sm:flex sm:items-center sm:gap-2">

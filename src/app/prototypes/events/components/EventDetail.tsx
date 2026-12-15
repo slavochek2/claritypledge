@@ -28,6 +28,7 @@ import { safeRedirectOrNull } from '@/auth/redirect-allowlist';
 import { MobileTooltip } from '@/app/components/shared/mobile-tooltip';
 import { EventPageGroupChat } from './EventPageGroupChat';
 import { RideOffer } from '../rides/RideOffer';
+import { ridesOn } from '../rides/ride-offer';
 import { HiddenEventMark } from './HiddenEventMark';
 import { SEO } from '@/app/components/seo';
 import { OrgFooterNote } from './OrgFooterNote';
@@ -1085,7 +1086,7 @@ export function EventDetail() {
                   30-minute event kept offering it for 11.5h after it ended. This is the one
                   place the widened window bought nothing, so it does not get it. */}
               {/* R19: a hike's meeting-point people start 15 minutes early; no link with a guessed start while the answer is read. */}
-              {!isMember && !hasEnded && !isCancelled && !locationGated && (calendarHeld ? null : (
+              {!(isMember && ridesOn(event)) && !hasEnded && !isCancelled && !locationGated && (calendarHeld ? null : (
                 <div className="relative mb-6" ref={calendarMenuRef}>
                   <Button
                     variant="outline"
@@ -1201,7 +1202,7 @@ export function EventDetail() {
                   Cutting it off the moment a hike ends is the opposite of what the block
                   is for. Staying open longer is the feature here, not the leak. */}
               {!isPast && !isCancelled && (
-                <EventPageGroupChat event={event} groupChatUrl={groupChatUrl} viewerId={user?.id} member={isMember} calendar={memberCalendar} />
+                <EventPageGroupChat event={event} groupChatUrl={groupChatUrl} viewerId={user?.id} member={isMember} calendar={memberCalendar} hasEnded={hasEnded} />
               )}
 
               {/* Description - Markdown rendered (safe renderer strips raw HTML; P1352 allows images only from our own storage) */}

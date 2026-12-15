@@ -85,7 +85,7 @@ describe('P1256 — calendar and group chat are split ON PURPOSE, not by oversig
   it('Add to Calendar closes at the real end — a past DTEND helps nobody', () => {
     // A member's calendar (the action block) and a visitor's calendar button share the same end-of-event gate.
     expect(DETAIL).toContain('const memberCalendar = !hasEnded && !isCancelled && !locationGated');
-    expect(DETAIL).toContain('{!isMember && !hasEnded && !isCancelled && !locationGated && (');
+    expect(DETAIL).toContain('{!(isMember && ridesOn(event)) && !hasEnded && !isCancelled && !locationGated && (');
     expect(DETAIL).not.toContain('{!isPast && !isCancelled && !locationGated && (');
   });
 

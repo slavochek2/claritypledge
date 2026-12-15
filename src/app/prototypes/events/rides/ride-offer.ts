@@ -51,10 +51,16 @@ const seatsLine = (kind: RideOfferKind, seats: number): string => {
   return kind === 'transport_lead' ? "I need a ride too, and I'm the transport lead for this hike. If you need a ride, reply here." : 'I need a ride.';
 };
 
+/** The sentence the post starts with, shown to the person before they post (the one source for the preview and the post). */
+export const ridePostLead = (kind: RideOfferKind, seats: number): string => seatsLine(kind, seats);
+
 /** The post: the person's own words, led by the one fact the form already knows (seats, or that a ride is needed). */
 export function composeRidePost(kind: RideOfferKind, seats: number, text: string): string {
-  return `${seatsLine(kind, seats)} ${text.trim()}`.trim();
+  return `${ridePostLead(kind, seats)} ${text.trim()}`.trim();
 }
+
+/** The muted line above the text box: what the post will start with. */
+export const ridePostPreview = (kind: RideOfferKind, seats: number): string => `Posted as: \u201C${ridePostLead(kind, seats)} \u2026\u201D`;
 
 export const RIDE_TEXT_LABEL = 'Your message';
 export const RIDE_NOT_NOW = 'Not now';

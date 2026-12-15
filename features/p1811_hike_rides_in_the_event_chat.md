@@ -266,12 +266,13 @@ Applies because the offer reads again after a reconnect and the e2e test creates
 
 | Measure | Per user | Per hour | Per test run |
 |---|---|---|---|
-| Requests | 1 answers read x 2 pages (confirm, event) = 2, plus 1 post or dismiss and 1 chat-list read = 4 (2 list reads when the first one fails or is overtaken). A failed read adds 1 per reconnect. A hidden tab reads nothing | 0 on an idle page | Own calls: 5 registrations x 4 = 20, plus about 30 seeding and checking calls, plus the page loads; 4 users and 3 events created and deleted |
+| Requests | 1 answers read x 2 pages (confirm, event) = 2, plus 1 post or dismiss and 1 chat-list read = 4 (2 list reads when the first one fails or is overtaken). A failed read adds 1 per reconnect. A hidden tab reads nothing | 0 on an idle page | Own calls: the 31 answer combinations x 2 (remove the registration, register again) = 62, plus 5 registrations x 4 = 20, so 82, plus about 30 seeding and checking calls: about 112, plus the page loads; 4 users and 3 events created and deleted |
 | Egress | 3 small rows (under 1 KB each) + one chat list (about 10 KB, assumed) = about 13 KB | 0 | 5 x 13 KB = 65 KB, plus page loads |
 | Log lines | 0; 1 per refused post | 0 | 5 deliberate refusals = 5 |
 
 1. **Fits today?** `registrants of ride hikes a month x 13 KB`: 100 x 13 KB = 1.3 MB against 5 GB egress. Fits.
 2. **Fits at 10x?** 13 MB. Fits.
+3. **Test runs:** about 112 calls a run x 20 runs a month = about 2,240 calls, all on the TEST server, none on prod. Fits.
 
 ## Dependencies
 

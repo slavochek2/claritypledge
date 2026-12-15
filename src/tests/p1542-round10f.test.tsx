@@ -193,6 +193,17 @@ describe('6: the WhatsApp place is decided per event', () => {
     expect(dots.filter((d) => !d.className.split(' ').includes('invisible'))).toHaveLength(2);
     expect(dots[dots.length - 1].className.split(' ')).toContain('invisible');
   });
+  it('P1811 scope: a hike that is not a ride hike (when / optional) keeps the old row — no Event chat, the old dots', async () => {
+    for (const hikeRegistration of ['when', 'optional']) {
+      const { unmount } = render(<MemoryRouter><RegisteredBlock event={hike('event-a', { hikeRegistration })} groupChatUrl={null} viewerId="user-id-1234" /></MemoryRouter>);
+      await screen.findByTestId('add-to-calendar-link');
+      expect(screen.queryByTestId('registered-event-chat')).toBeNull();
+      const dots = [...screen.getByTestId('registered-links').querySelectorAll('span[aria-hidden="true"]')].filter((d) => d.textContent === '·');
+      expect(dots).toHaveLength(2); // calendar · [held WhatsApp] · Share, as before
+      expect(dots.filter((d) => !d.className.split(' ').includes('invisible'))).toHaveLength(1);
+      unmount();
+    }
+  });
   it('control: with the chat link shown, every dot is visible', async () => {
     ctl.chatOpened = () => Promise.resolve({ ok: true, opened: false });
     render(<MemoryRouter><RegisteredBlock event={hike('event-a')} groupChatUrl="https://chat.whatsapp.com/abc" viewerId="user-id-1234" /></MemoryRouter>);
