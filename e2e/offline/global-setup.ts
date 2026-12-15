@@ -32,6 +32,7 @@ export default async function globalSetup() {
   // P1587: B must look like a new version to the P1416 check, or every "New version available" assertion is vacuous.
   const fingerprint = (html: string) => /<meta name="app-build" content="([^"]*)"/.exec(html)?.[1];
   const aPrint = fingerprint(fs.readFileSync(path.join(a, 'index.html'), 'utf8'));
-  if (!aPrint || aPrint === fingerprint(bIndex)) throw new Error('offline harness: build B carries the same app-build fingerprint as A');
+  const bPrint = fingerprint(bIndex);
+  if (!aPrint || !bPrint || aPrint === bPrint) throw new Error('offline harness: build B carries the same app-build fingerprint as A');
   deploy('a');
 }

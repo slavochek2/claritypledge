@@ -15,6 +15,7 @@
  * saved on the device): only a refresh brings it back, so the app's "New version available" offer is made at once
  * (APP_STALE_FILE_EVENT in src/lib/app-update-check.ts).
  */
+import { withDeadline } from '@/lib/load-with-deadline';
 import { useEffect, useState, type ComponentType } from 'react';
 import { APP_STALE_FILE_EVENT } from '@/lib/app-update-check';
 
@@ -60,9 +61,11 @@ export function useDeferredComponent<P>(load: Loader<P>, { now = false }: { now?
     let failures = 0;
     let retry: ReturnType<typeof setTimeout> | undefined;
     const attempt = () => {
-      if (inFlight || document.visibilityState === 'hidden') return;
+      // A hidden tab waits to preload; a part already asked for (now) loads anyway, e.g. a call's transcript joiner.
+      if (inFlight || (!now && document.visibilityState === 'hidden')) return;
       inFlight = true;
-      load().then(
+      // Bounded: a download that never answers fails into the retries below instead of a control that never appears.
+      withDeadline(load()).then(
         (m) => { if (!cancelled) setComponent(() => m.default); },
         () => {
           inFlight = false;

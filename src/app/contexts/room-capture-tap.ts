@@ -4,6 +4,11 @@
  * The wait is short and jittered (it is a one-off setup, not a polling loop: at most 2 extra attempts per start).
  */
 
+import { withDeadline } from '@/lib/load-with-deadline';
+
+/** P1587: the recorder loads when a capture starts, bounded so a stalled download fails into the retry above. */
+export const loadSliceRecorder = () => withDeadline(import('@/lib/audio/slice-recorder'));
+
 export const TAP_START_ATTEMPTS = 3;
 const TAP_BACKOFF_MS = [500, 1_500];
 

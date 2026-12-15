@@ -237,3 +237,28 @@ describe('P1587: an installed launch checks for a newer build at once', () => {
     expect(check).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('P1587: the launch parameter leaves the address on boot', () => {
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+    delete (window as { __installedLaunch?: boolean }).__installedLaunch;
+  });
+
+  it('removeInstalledLaunchParam strips pwa=1, keeps the rest, and marks the launch', async () => {
+    const { removeInstalledLaunchParam, openedByInstalledLaunch } = await import('@/lib/installed-launch');
+    window.history.replaceState(null, '', '/?pwa=1&x=2#h');
+    expect(openedByInstalledLaunch()).toBe(false);
+    removeInstalledLaunchParam();
+    expect(window.location.pathname + window.location.search + window.location.hash).toBe('/?x=2#h');
+    expect(openedByInstalledLaunch()).toBe(true);
+  });
+
+  it('a link without the parameter is left alone and is not a launch', async () => {
+    const { removeInstalledLaunchParam, openedByInstalledLaunch } = await import('@/lib/installed-launch');
+    window.history.replaceState(null, '', '/events/x?pwa=0');
+    removeInstalledLaunchParam();
+    expect(window.location.search).toBe('?pwa=0');
+    expect(openedByInstalledLaunch()).toBe(false);
+  });
+});
+

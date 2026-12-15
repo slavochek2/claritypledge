@@ -105,4 +105,34 @@ describe('useDeferredComponent', () => {
       vi.useRealTimers();
     }
   });
+
+  it('a download that never answers counts as failed after the deadline, and is tried again', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      let calls = 0;
+      const load = vi.fn(() => {
+        calls += 1;
+        return calls === 1 ? new Promise<{ default: ComponentType }>(() => {}) : Promise.resolve({ default: Part });
+      });
+      render(<Host load={load} now />);
+      await act(async () => { await vi.advanceTimersByTimeAsync(14_000); });
+      expect(load).toHaveBeenCalledTimes(1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_000 + 2_000); });
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(screen.getByText('loaded part')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a part already asked for loads in a hidden tab; a preload waits for the tab to be shown', async () => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const asked = vi.fn(async () => ({ default: Part }));
+    render(<Host load={asked} now />);
+    expect(await screen.findByText('loaded part')).toBeInTheDocument();
+    const preload = vi.fn(async () => ({ default: Part }));
+    render(<Host load={preload} />);
+    await act(async () => { await new Promise(r => setTimeout(r, 2500)); });
+    expect(preload).not.toHaveBeenCalled();
+  });
 });
