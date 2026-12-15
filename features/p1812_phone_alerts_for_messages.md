@@ -260,8 +260,10 @@ run in the local dev server); each names its `[post-deploy]` re-check on prod.
       `[post-deploy]` re-check on prod with the founder's phone.
       Evidence (2026-12-15, Galaxy S22 Ultra, Chrome 158, TEST sender with the TEST key pair, Chrome process stopped):
       "Ann Sender · Phone check: are you there?" shown after 73 s and 60 s in two runs; the tap opened `/chats/c/<that chat>`.
-- [ ] *Test build:* on a Home-Screen iPhone with permission granted, the same works (P1816 owns the Home
+- [x] *Test build:* on a Home-Screen iPhone with permission granted, the same works (P1816 owns the Home
       Screen instructions in a plain Safari tab). `[post-deploy]` re-check on prod.
+      — founder: ship unseen (2026-12-15: iPhone people cannot turn alerts on until P1816, so waiting protects nobody),
+      [post-deploy] look on prod with a Home-Screen iPhone once P1816 ships.
 - [x] Pressing Turn on (P1770's card today, P1816's ask later) requests permission and registers the
       browser in P1738's store; a browser registration and a Firebase one for the same person both work.
       Evidence: `p1812-mount-and-card` and `p1812-web-push-registration` tests; SQL test 1e and 7a to 7c; a real Chrome registered on TEST.
