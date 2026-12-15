@@ -221,6 +221,9 @@ export function RsvpConfirm() {
             We've added you to the guest list. See you there!
           </p>
 
+          {/* P1811 R3: the ride card comes first, right under the success, before the event details. */}
+          <RideOffer event={event} viewerId={session?.user?.id ?? user?.id ?? null} secondary className="mb-6 text-left" onVisibleChange={setRideCardShown} />
+
           {/* Event Summary */}
           <div className="bg-muted/50 rounded-lg p-4 mb-6 text-left">
             <h2 className="font-semibold mb-3">{event.title}</h2>
@@ -244,9 +247,6 @@ export function RsvpConfirm() {
               />
             </div>
           </div>
-
-          {/* P1811: a hike that arranges rides in its event chat asks right here, before the other actions. */}
-          <RideOffer event={event} viewerId={session?.user?.id ?? user?.id ?? null} secondary className="mb-6" onVisibleChange={setRideCardShown} />
 
           {/* Actions */}
           <div className="space-y-3">

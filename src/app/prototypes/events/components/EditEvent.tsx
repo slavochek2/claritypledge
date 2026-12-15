@@ -262,7 +262,7 @@ export function EditEvent() {
       demoFilm,
       showsMeetingKinds,
       ...(event && eventFlow(event) === 'clarity-night' ? { asksMeetingQuestions } : {}), // P1819
-      ...(event && recipeForEvent(event).registration === 'hike' ? { hikeRegistration } : {}), // P1675 R18, P1811: a preset without the transport question writes false
+      ...(event && recipeForEvent(event).registration === 'hike' ? { hikeRegistration } : {}), // P1675 R18; P1811: the preset alone decides whether rides go to the event chat
       ...(event && eventFlow(event) === 'sales-mastermind' ? { canvasTiming } : {}), // P1529 E1
     });
 
