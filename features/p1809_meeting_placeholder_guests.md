@@ -88,6 +88,9 @@ the meeting fully, and keep everything if they sign up later?
   2. Limits: a guest counts as a free user, only during a live call. No extra limits. (Replaces D5's "draw on the host's
      allowance" for the guest's own use.)
   3. As in Google Meet, a guest may stay after the host leaves. The call ends on its hour or when the room is empty.
+     Checked 2026-12-15: the length comes from the host's plan, not one hour. A Free host's call ends after 90 minutes, any
+     other after 180 (`_plan_limits()`, `_chat_call_limits()`); it also ends when the room is empty. Someone alone for 20
+     minutes who does not press Stay is taken out (P1825).
   4. The screen after the call is the conversion moment. Its wording and layout, and improvements to the join screens, are
      proposed to the founder first. [FOUNDER DECISION: after-call wording and layout; open]
 - **D9 (founder, 2026-12-14): a held account has no email.** `profiles.email` may be empty for held accounts only; a
@@ -222,12 +225,14 @@ its live test). Services: Supabase (registry row "Supabase, Free plan") and Live
 [metered-services.md](../docs/technical/metered-services.md). "Measured" is the live test's own count of the guest's browser on TEST
 (`TRAFFIC` lines of `e2e/p1809-meeting-guest.spec.ts`), recorded audio included in requests where it goes through our server.
 
-| Measure | Per user (one guest, one full meeting hour) | Per hour | Per test run |
+| Measure | Per user (one guest, one hour in a meeting; a visit is at most 1.5 hours with a Free host, 3 hours otherwise) | Per hour | Per test run |
 |---|---|---|---|
 | Requests | Door to the waiting screen: 30 (measured). In the call: 46 in 90 s (measured; 43 in another run) x 40 = 1,840. Waiting: one read every 4 s with the tab visible, unchanged from P1748. Total about 30 + 1,840 = 1,870 | 1,870 x guests in meetings in that hour | Guest's browser 265 (measured up to the last test) + about 60 for that test = about 325; host and member taken as the same each: 325 x 3 = 975. Users: 2 created through the admin API + 1 guest, all 3 deleted |
 | Egress (bytes) | 44,035 (measured) + 14,933 in 90 s (measured) x 40 = 597,320, so about 0.64 MB | 0.64 MB x guests in that hour | 148,836 (measured) x 3 browsers = about 0.45 MB, plus the last test's about 0.1 MB |
 | Log lines | A guest's page load provokes about 10 refused background reads (the gate's 403), 2 lines each (API and database) = 20. One load per visit, 2 with a reload: at most 40. Leaving adds 1 refused write = 2 | 42 x guests in that hour | About 8 page loads x 20 = 160, plus 4 |
-| Service unit: LiveKit participant-minutes | 60 (the server ends every call at its hour) | 60 x guests in that hour | About 4 minutes x 2 people = 8. Opt-in (`P1809_LIVE=1`), never in CI |
+| Service unit: LiveKit participant-minutes | 60, so at most 90 a visit with a Free host and 180 otherwise | 60 x guests in that hour | About 4 minutes x 2 people = 8. Opt-in (`P1809_LIVE=1`), never in CI |
+| Service unit: transcription (Gemini, only while the guest's transcript is on) | 60 min x $0.005 a minute ($0.003 audio + $0.002 text, registry) x 14 / 13 (each 13 s slice repeats 1 s) = $0.32. Charged to the host's monthly allowance (Free 240 minutes, Premium 2,400), so a guest adds no allowance of their own | $0.32 x guests transcribing in that hour | On for about 2.5 minutes x $0.0054 = about $0.01 |
+| Service unit: Mirror and Clarify replies (Gemini) | At most $0.105 reserved a reply, or $0.225 in a Clarify thread over a whole transcript; usually about $0.04 (P1547). A guest has a Free person's allowance (D11): 100 replies a month, and at most $2 a day | All guests share everyone's ceiling for replies, $5 a day | 2 Clarify presses, at most 2 x $0.225 = $0.45 |
 
 The check on every request (`_held_gate`) adds no request and no egress: it reads the caller's token and returns at once for a
 registered or signed-out person. The migration's triggers write nothing new except closing what a guest leaves open.
@@ -236,8 +241,10 @@ registered or signed-out person. The migration's triggers write nothing new exce
    about 7,800 guest-hours if nothing else used it. Each guest is one monthly active user of 50,000. LiveKit minutes a month =
    60 x guest-hours, against 5,000 shared by everyone in calls; the server refuses new passes at 90% (4,500), so guests cannot
    push the account past its cap.
-2. **Fits at 10x?** Supabase: yes, by the same formulas. LiveKit: not if guests and hosts together pass 4,500 / 60 = 75 person-hours
-   a month; then new calls are refused, with no surprise bill.
+   Gemini: transcription spends the host's allowance, which exists without guests too. Mirror replies cannot pass the $5 a day
+   for everyone (P1604), so guests add no new ceiling; many guests could use it up for that day.
+2. **Fits at 10x?** Gemini: yes, the same two ceilings hold. Supabase: yes, by the same formulas. LiveKit: not if
+   guests and hosts together pass 4,500 / 60 = 75 person-hours a month; then new calls are refused, with no surprise bill.
 3. **Upgrade if not:** LiveKit Cloud, Ship plan, from $50 a month for 150,000 participant-minutes (the paid-tier decision is P1750's).
 
 ## Known limits (review, 2026-12-15)
@@ -245,7 +252,7 @@ registered or signed-out person. The migration's triggers write nothing new exce
 - The mailed sign-up link works in the browser that asked for it. Opened on another device, the account is still confirmed, but the person has to sign in there with that email, and the first browser is signed out too. The site's other mailed links have the same limit.
 - After "We sent a link to…" a mistyped address can only be corrected by reloading the page.
 - If the last registered person leaves the meeting chat, guests still in it keep the chat but nobody is host.
-- A guest who closes the call tab without pressing Leave stays in the meeting chat until the call ends (its hour, or the
+- A guest who closes the call tab without pressing Leave stays in the meeting chat until the call ends (its time limit, or the
   room empties); the server has no per-person call presence to end it sooner.
 - A guest who reloads the page, or opens the link in a second tab, while still let in gets a Rejoin button. The call never
   starts by itself there: that would open the microphone, and a second tab takes the call over from the first.
@@ -255,6 +262,10 @@ registered or signed-out person. The migration's triggers write nothing new exce
   and takes the call over from the first tab.
 - Rejoin waits for the leave to land, at most 5 seconds. A leave slower than that could still land after a fast re-admission and
   take the guest out.
+- If both tries of a guest's leave fail, the server still has them in the meeting, and Rejoin puts them back without asking the host.
+- A tap that leads outside from an open Mirror thread closes that thread in the panel; it opens again with Clarify or from the chat.
+- After a reload the address can keep `?clarify=` from before. An address with more path after the meeting code opens a "not found"
+  page in a new tab.
 - A link in the chat to a thread or a message of this same meeting does nothing for a guest: the call's panel cannot open an
   address. The app never makes such links; someone would have to copy one from a browser's address bar.
 - A guest who was removed can still change counters on their own ended recording seat, and upload to recording rows they made (at most 100 a day). They read nothing.
