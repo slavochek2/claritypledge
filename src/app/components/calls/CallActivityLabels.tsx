@@ -53,7 +53,7 @@ const HELD: ReadonlySet<CaptureStatusKind> = new Set<CaptureStatusKind>(['paused
 
 /** P1853: one gray wave for whatever runs, transcription or recording; the button's name says which, in the labels' own words. */
 function ShrunkToggle({ transcription, recording, open, onToggle }: { transcription: CaptureStatusKind | null; recording: boolean; open: boolean; onToggle: () => void }) {
-  const name = RECORDING_COPY.showActivity([transcription && SHORT[transcription], recording && RECORDING_COPY.recording].filter((w): w is string => !!w));
+  const name = RECORDING_COPY.showActivity([...(transcription ? [SHORT[transcription]] : []), ...(recording ? [RECORDING_COPY.recording] : [])]);
   const moving = recording || (transcription !== null && !HELD.has(transcription));
   return (
     <button
