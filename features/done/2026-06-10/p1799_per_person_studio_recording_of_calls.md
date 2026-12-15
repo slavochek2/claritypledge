@@ -14,6 +14,7 @@ driver: heuristic
 spec_review_hash: 177bc9afea731adef09d5f4aecef685e0825a9c187f85ccb33d64b01dd2e7870
 spec_review_vendors: [gemini, openrouter]
 completed_at: 2026-12-15
+superseded_by: p1853
 ---
 
 # P1799: Studio-quality recording of calls, recorded in each person's own browser
