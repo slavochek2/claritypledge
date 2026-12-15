@@ -1,12 +1,11 @@
 ---
-status: in-progress
+status: all-done
 type: story
 rank: 336
 workstream: live
 created_date: '2026-12-08'
 tags: [recording, calls, video, upload]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, dev.2, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: heuristic
 spec_review_hash: 177bc9afea731adef09d5f4aecef685e0825a9c187f85ccb33d64b01dd2e7870
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-15
 ---
 
 # P1799: Studio-quality recording of calls, recorded in each person's own browser
@@ -626,7 +626,7 @@ display the size of it" · "I guess I trust you to do it well". Replaces the dow
 - Uploading, being put together, could not be put together, and download failed keep their lines, in the same row.
 
 **What was on screen is not in these files.** The founder asked "where are the metadata? We discussed metadata that need to
-be present". That is [P1807](p1807_record_the_interface_alongside_call_recordings.md) (decided 2026-12-09, built right after
+be present". That is [P1807](../../p1807_record_the_interface_alongside_call_recordings.md) (decided 2026-12-09, built right after
 this). Until it ships, calls record faces and voices only, and the panel as it looked cannot be recovered later.
 
 ### After the test call (founder, 2026-12-14): results and five screen changes
