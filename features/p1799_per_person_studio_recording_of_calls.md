@@ -716,9 +716,13 @@ founder's OK at deploy.
 - [x] TEST: bucket `claritypledge-recordings-test` with CORS (Range, Content-Range) and a 120-day
       lifecycle rule; Cloud Run job `recording-combine-test`; migrations applied; the minute check
       scheduled. Its vault entries are missing, so it does nothing (founder test 2026-12-14, item 2)
-- [ ] Prod (founder OK first): private recordings bucket, CORS for prod and preview origins, the
-      120-day lifecycle rule as a backstop
-- [ ] Prod: combine job deployed as a Cloud Run job, service account limited to the recordings bucket
+- [x] Prod (founder OK first): private recordings bucket, CORS for prod and preview origins, the
+      120-day lifecycle rule as a backstop (founder OK 2026-12-15; `gs://claritypledge-recordings`, US-CENTRAL1,
+      `--check` reports no drift)
+- [x] Prod: combine job deployed as a Cloud Run job, service account limited to the recordings bucket
+      (2026-12-15: job `recording-combine` in us-central1, runs as `cp-recording-combine`, objectUser on that bucket only;
+      the function's account `cp-call-recording` holds run.developer on the job. Its key and the function secrets are
+      set at push)
 - [ ] Prod: the `call-recording` and `call-pass` edge functions deployed and stamped
 - [ ] Prod: migrations (recording tables, the minute check with its expiry) applied
 - [ ] Prod: vault entries `call_recording_url`, `call_recording_cron_secret`, `call_recording_anon_key` written, and a first
