@@ -232,12 +232,26 @@ describe('the chat\'s Recording row while the server joins the video', () => {
     h.list.mockResolvedValueOnce([row({ combineState: 'waiting' })]);
     await poll();
     expect(bar()).toBe(0);
-    await act(async () => { await vi.advanceTimersByTimeAsync(5 * MIN); });
     h.list.mockResolvedValueOnce([row()]);
     h.ages.mockResolvedValueOnce(new Map([['rec-1', 0]]));
     await poll();
     expect(h.ages).toHaveBeenCalledTimes(2);
     expect(bar()).toBe(0);
+  });
+
+  it('a second recording that starts being joined is asked about at once; after that both wait 5 minutes', async () => {
+    const second = { recordingId: 'rec-2', startedAt: '2026-12-09T10:06:00Z', stoppedAt: '2026-12-09T10:11:00Z' };
+    h.list.mockResolvedValueOnce([row(), row({ ...second, combineState: 'waiting' })]);
+    h.ages.mockResolvedValueOnce(new Map([['rec-1', 4.75 * MIN]]));
+    await open();
+    expect(h.ages).toHaveBeenCalledTimes(1);
+    h.list.mockResolvedValue([row(), row(second)]);
+    h.ages.mockResolvedValue(new Map([['rec-1', 4.75 * MIN], ['rec-2', 0]]));
+    await poll();
+    expect(h.ages).toHaveBeenLastCalledWith(['rec-1', 'rec-2']);
+    expect(screen.getAllByTestId('call-recording-processing-bar').map((b) => Number(b.getAttribute('aria-valuenow')))).toEqual([45, 0]);
+    await poll();
+    expect(h.ages).toHaveBeenCalledTimes(2);
   });
 
   it('a start that answers after the video is ready changes nothing; the row is Download', async () => {

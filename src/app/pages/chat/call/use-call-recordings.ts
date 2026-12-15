@@ -4,7 +4,8 @@
  * chat (a chat shows many lines; each line picks its own call's recordings). Re-read every 30 s while the page is visible
  * and any recording is still arriving or being combined; a finished, combined list is not polled. A chat no call line shows
  * is forgotten, so a later visit reads it again.
- * P1853: for a recording being joined, also when the join began, at most once in 5 minutes whether or not that worked.
+ * P1853: for a recording being joined, also when the join began: once as it starts being joined, then at most once in 5
+ * minutes whether or not that worked.
  */
 import { useEffect, useState } from 'react';
 import { listCallRecordings, readJoinAges, type CallRecordingListing } from '@/app/data/call-recordings';
@@ -24,6 +25,8 @@ interface Entry {
   listeners: Set<(l: ShownRecording[]) => void>;
   stopPoll: (() => void) | null;
   joinStartsReadAt: number | null;
+  /** The recordings being joined whose start was already asked for; one that is no longer being joined leaves. */
+  joinStartsAsked: string[];
 }
 
 const entries = new Map<string, Entry>();
@@ -36,7 +39,7 @@ export function stillOpen(r: CallRecordingListing): boolean {
 function entryOf(conversationId: string): Entry {
   let e = entries.get(conversationId);
   if (!e) {
-    e = { list: null, reading: null, listeners: new Set(), stopPoll: null, joinStartsReadAt: null };
+    e = { list: null, reading: null, listeners: new Set(), stopPoll: null, joinStartsReadAt: null, joinStartsAsked: [] };
     entries.set(conversationId, e);
   }
   return e;
@@ -54,8 +57,11 @@ async function readJoinStarts(e: Entry): Promise<void> {
   if (document.visibilityState === 'hidden') return; // a hidden tab makes no requests; the poll reads once it is shown
   const ids = (e.list ?? []).filter(isJoining).map((r) => r.recordingId);
   const now = Date.now();
-  if (ids.length === 0 || (e.joinStartsReadAt !== null && now - e.joinStartsReadAt < JOIN_START_EVERY_MS)) return;
+  e.joinStartsAsked = e.joinStartsAsked.filter((id) => ids.includes(id));
+  const allAsked = e.joinStartsAsked.length === ids.length;
+  if (allAsked && (ids.length === 0 || (e.joinStartsReadAt !== null && now - e.joinStartsReadAt < JOIN_START_EVERY_MS))) return;
   e.joinStartsReadAt = now;
+  e.joinStartsAsked = ids;
   const ages = await readJoinAges(ids);
   if (!ages || !e.list) return;
   const at = Date.now();

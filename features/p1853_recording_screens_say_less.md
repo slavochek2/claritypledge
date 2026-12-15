@@ -130,8 +130,8 @@ prediction uses the measured times.
    - The bar is 90% × passed / T until T, then 99% - 9% × T / passed: it slows, and never reaches 100%. Screen readers get the same value. Past T the minutes go
      away rather than promise something untrue.
    - The row redraws every 5 s by itself, with no request, so it moves between checks and when the connection drops.
-   - The start is read only for recordings the list just returned as being joined, with the existing 30 s check, at most once
-     in 5 minutes whether or not the read worked. It is forgotten when the recording is no longer being joined. A retried join
+   - The start is read only for recordings the list just returned as being joined, with the existing 30 s check: at once
+     when a recording starts being joined, then at most once in 5 minutes whether or not the read worked. It is forgotten when the recording is no longer being joined. A retried join
      has a new start, so a kept one must not outlive its run.
    - A failed read never fails the list. When the video is ready the row becomes Download at the next check.
 
@@ -166,7 +166,7 @@ The same two details in decisions.md 2026-12-14 [product] are replaced by the fo
 | Shrunk, recording and transcribing look the same at a glance | ACCEPT | Founder prefers a wave to a dot. The word shows for 5 s at every start and on joining, and one hover or press names it. The question before joining stays as P1799 built it, including letting people in when its lookup fails |
 | Corner contrast drops when bright video sits behind the translucent pill | ACCEPT | White at 60% is about 7:1 on the dark call screen. The pill's own background is P1799's and unchanged |
 | The prediction is off for long calls: the longest measured recording is 138 s | ACCEPT | The minutes disappear past the prediction and the bar never finishes early. Re-fit after the first recording over 20 min |
-| Reading the start adds requests to a timer | MITIGATE | At most once in 5 minutes while a join runs; see Cost Budget |
+| Reading the start adds requests to a timer | MITIGATE | Once as a join starts, then at most once in 5 minutes; see Cost Budget |
 
 **Non-Goals**
 - Do NOT change the combine job, the tick, the database or the upload.
@@ -199,8 +199,8 @@ P1799 tests that name the old dot, percentage or sentence.
 ## Cost Budget
 
 The existing 30 s check (P1799) is unchanged and makes no request in a hidden tab. Added to it: two small Supabase reads
-(the start, the server's clock), at most once in 5 minutes per open chat and only while a recording in it is being
-joined. Polling, because the join reports only its end. Assumed volume, as in P1799: 10 recorded hours a month, 2 people.
+(the start, the server's clock), only while a recording in the open chat is being joined: at once when a recording starts
+being joined, then at most once in 5 minutes per chat, however many are joined together. Polling, because the join reports only its end. Assumed volume, as in P1799: 10 recorded hours a month, 2 people.
 
 | Measure | Per user | Per hour | Per test run |
 |---|---|---|---|
