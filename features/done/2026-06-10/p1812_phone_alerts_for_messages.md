@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 398
 workstream: clarity-chat
 created_date: '2026-12-09'
 tags: [chat, notifications, web-push, calls]
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: heuristic
 spec_review_hash: 02bab2d8d11dc05ee3b6e7de67f8afdf73d23bd21c98e3b4023bab7b0bc1128c
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-15
 ---
 
 # P1812: Phone alerts for messages, asked for at the moment they matter
