@@ -248,24 +248,30 @@ its live test). Services: Supabase (registry row "Supabase, Free plan") and Live
 | Service unit: transcription (Gemini, only while the guest's transcript is on) | 60 min x $0.005 a minute ($0.003 audio + $0.002 text, registry) x 14 / 13 (each 13 s slice repeats 1 s) = $0.32. Charged to the host's monthly allowance (Free 240 minutes, Premium 2,400), so a guest adds no allowance of their own | $0.32 x guests transcribing in that hour | On for about 2.5 minutes x $0.0054 = about $0.01 |
 | Service unit: Mirror and Clarify replies (Gemini) | At most $0.105 reserved a reply, or $0.225 in a Clarify thread over a whole transcript; usually about $0.04 (P1547). A guest has a Free person's allowance (D11): 100 replies a month, and at most $2 a day | All guests share everyone's ceiling for replies, $5 a day | 2 Clarify presses, at most 2 x $0.225 = $0.45 |
 
-Signed-out visitors who never become guests (added at review round 7). Every visible signed-out opening of a meeting link asks
-for the host's name once (`circle_door`): also a dead link, a visitor who leaves, and one who chooses Sign in. With V such
-openings a month: V requests and V API log lines. Bytes: 17 body + 343 headers = 360 measured on TEST for a dead link; a working
-one adds the host's name, so at most 1 KB each, V x 1 KB a month. Against 5 GB that is room for 5 million openings; at 10x today's
-use it stays far below. Nothing repeats it: one request per opening, none from a hidden tab.
+Signed-out visitors who never become guests (review rounds 7 and 8). Every visible signed-out opening of a meeting link asks for
+the host's name once (`circle_door`): also a dead link, a visitor who leaves, and one who chooses Sign in. With V such openings a
+month: V requests, V API log lines, V x 1 KB of egress (17 body + 343 headers = 360 bytes measured on TEST for a dead link; a
+working one adds the host's name). Nothing repeats it, and a hidden tab asks nothing.
+
+API log lines of the guests themselves: one per request, so 1,871 a guest-hour beside the 42 refusal lines in the table, = 1,913.
 
 The check on every request (`_held_gate`) adds no request and no egress: it reads the caller's token and returns at once for a
 registered or signed-out person. The migration's triggers write nothing new except closing what a guest leaves open.
 
-1. **Fits the plan limit today?** Yes. Supabase egress a month = 0.64 MB x guest-hours a month, against 5 GB: room for 5,000 / 0.64 =
-   about 7,800 guest-hours if nothing else used it. Each guest is one monthly active user of 50,000. LiveKit minutes a month =
-   60 x guest-hours, against 5,000 shared by everyone in calls; the server refuses new passes at 90% (4,500), so guests cannot
-   push the account past its cap.
+1. **Fits the plan limit today?** Yes. With H guest-hours and V signed-out openings a month, the feature adds to the organisation's
+   existing use E (egress) and L (log ingestion), both without this feature:
+   - Egress: E + H x 0.64 MB + V x 1 KB, against 5 GB.
+   - Log ingestion: L + (H x 1,913 + V) lines x 1 KB (line size assumed, not measured), against the limit on the dashboard.
+   LiveKit bounds H: the server refuses new passes at 4,500 of 5,000 minutes, so H is at most 4,500 / 60 = 75. Taking V = 10,000:
+   egress + 75 x 0.64 MB + 10 MB = + 58 MB; logs + (143,475 + 10,000) x 1 KB = + 153 MB. Checked against the latest private reading of
+   E and L, carried to a full cycle: both fit. Each guest is one monthly active user of 50,000.
    Gemini: transcription spends the host's allowance, which exists without guests too. Mirror replies cannot pass the $5 a day
    for everyone (P1604), so guests add no new ceiling; many guests could use it up for that day.
-2. **Fits at 10x?** Gemini: yes, the same two ceilings hold. Supabase: yes, by the same formulas. LiveKit: not if
-   guests and hosts together pass 4,500 / 60 = 75 person-hours a month; then new calls are refused, with no surprise bill.
+2. **Fits at 10x?** Gemini: yes, the same two ceilings hold. LiveKit: not if guests and hosts together pass 75 person-hours a month;
+   then new calls are refused, with no surprise bill. Supabase: ten times the openings (V = 100,000: + 100 MB of egress and of logs)
+   still fits with today's other use; ten times everything, the existing use included, does not fit the Free plan.
 3. **Upgrade if not:** LiveKit Cloud, Ship plan, from $50 a month for 150,000 participant-minutes (the paid-tier decision is P1750's).
+   Supabase, Pro plan, from $25 a month with 250 GB of egress.
 
 ## Known limits (review, 2026-12-15)
 

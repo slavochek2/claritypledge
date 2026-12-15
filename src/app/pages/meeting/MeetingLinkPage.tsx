@@ -12,6 +12,7 @@ import { GuestTile } from './GuestTile';
 import { useDoorHost } from './use-door-host';
 import { useGuestPreview, type GuestHandle } from './use-guest-preview';
 import { analytics } from '@/lib/mixpanel';
+import { whenVisible } from '@/lib/visible-poll';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '@/auth';
 import { isHeldSession } from '@/app/data/guest-account';
@@ -305,11 +306,14 @@ function MeetingLinkScreen({ code }: { code: string }) {
     const at = action.current;
     setFailed(false);
     setPeek(null); // another link's state never shows while this one is read (P1748 review round 14)
-    peekMeeting(code)
-      .then((p) => live && at === action.current && apply(p))
-      .catch(() => live && setFailed(true));
+    const cancel = whenVisible(() => {
+      peekMeeting(code)
+        .then((p) => live && at === action.current && apply(p))
+        .catch(() => live && setFailed(true));
+    });
     return () => {
       live = false;
+      cancel();
     };
   }, [code, valid, signedIn, apply, reload, entryBusy, entryHandled]);
 
@@ -359,9 +363,12 @@ function MeetingLinkScreen({ code }: { code: string }) {
       setPeek((p) => (p ? { ...p, state: 'can_ask' } : p));
       // The host may have let you in, declined, or made a new link since the last poll: follow what is true now,
       // unless the person has pressed something since (P1748 review round 13).
-      peekMeeting(code)
-        .then((p) => mine === action.current && p.state !== 'waiting' && apply(p))
-        .catch(() => undefined);
+      whenVisible(() => {
+        if (!mounted.current || mine !== action.current) return;
+        peekMeeting(code)
+          .then((p) => mine === action.current && p.state !== 'waiting' && apply(p))
+          .catch(() => undefined);
+      });
     } catch {
       setFailed(true);
     } finally {

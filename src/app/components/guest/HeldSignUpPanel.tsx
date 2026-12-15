@@ -82,11 +82,11 @@ export function HeldSignUpPanel({ returnTo, secondary = false, taken = false, si
   if (phase === 'closed') {
     return (
       <>
-        <Button size="lg" variant={secondary ? 'outline' : 'default'} className="w-full" data-testid="held-sign-up" onClick={() => setPhase('options')}>
+        <Button size="lg" variant={secondary ? 'outline' : 'default'} className="w-full" data-testid="held-sign-up" disabled={busy} onClick={() => { setError(null); setPhase('options'); }}>
           Sign up
         </Button>
         {signInFirst && (
-          <Button size="lg" variant="outline" className="w-full" data-testid="held-sign-in" onClick={signIn}>
+          <Button size="lg" variant="outline" className="w-full" data-testid="held-sign-in" disabled={busy} onClick={signIn}>
             Sign in
           </Button>
         )}

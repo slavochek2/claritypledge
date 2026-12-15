@@ -18,6 +18,7 @@ vi.mock('@/app/contexts/call-context', async (orig) => ({ ...(await orig<object>
 
 import { MeetingLinkPage } from '@/app/pages/meeting/MeetingLinkPage';
 import { AfterEndOffer, AfterLeaveActions } from '@/app/components/calls/AfterLeaveActions';
+import { SignUpToContinue } from '@/app/components/guest/SignUpToContinue';
 import { whenVisible } from '@/auth/stored-session';
 import { buttonVariants } from '@/components/ui/button';
 import { screenModel } from '@/app/components/calls/call-screen-model';
@@ -173,6 +174,51 @@ describe('Ask to join', () => {
     await waitFor(() => expect(svc.peekMeeting).toHaveBeenCalledTimes(1));
   });
 
+  it('a person who leaves while the account is being made never knocks', async () => {
+    likeAuthContext(() => true);
+    let made!: () => void;
+    entry.enterAsGuest.mockImplementation(() => new Promise<void>((r) => { made = r; }));
+    const view = link();
+    fill();
+    press('Ask to join');
+    view.unmount();
+    await act(async () => { made(); await new Promise((r) => setTimeout(r, 20)); });
+    expect(svc.askToJoin).not.toHaveBeenCalled();
+  });
+
+  it('a knock that fails after the tab was hidden reads the meeting only once it is shown', async () => {
+    likeAuthContext(() => true);
+    let fail!: (e: Error) => void;
+    svc.askToJoin.mockImplementation(() => new Promise((_, no) => { fail = no; }));
+    svc.peekMeeting.mockResolvedValue({ state: 'can_ask', conversationId: null, host: { name: 'Hana', avatarUrl: null, avatarColor: null, hasPledged: false } });
+    link();
+    fill();
+    press('Ask to join');
+    await waitFor(() => expect(svc.askToJoin).toHaveBeenCalledTimes(1));
+    visibility('hidden');
+    await act(async () => { fail(new Error('offline')); await new Promise((r) => setTimeout(r, 20)); });
+    expect(svc.peekMeeting).not.toHaveBeenCalled();
+    await act(async () => { visibility('visible'); document.dispatchEvent(new Event('visibilitychange')); });
+    await waitFor(() => expect(svc.peekMeeting).toHaveBeenCalledTimes(1));
+  });
+
+  it('Cancel answered after the tab was hidden: the follow-up read waits until it is shown', async () => {
+    likeAuthContext(() => true);
+    let done!: () => void;
+    svc.cancelAsk.mockImplementation(() => new Promise<void>((r) => { done = r; }));
+    svc.peekMeeting.mockResolvedValue({ state: 'can_ask', conversationId: null, host: { name: 'Hana', avatarUrl: null, avatarColor: null, hasPledged: false } });
+    link();
+    fill();
+    press('Ask to join');
+    await screen.findByText('Please wait until a meeting host brings you into the call');
+    press('Cancel');
+    visibility('hidden');
+    await act(async () => { done(); await new Promise((r) => setTimeout(r, 20)); });
+    expect(svc.peekMeeting).not.toHaveBeenCalled();
+    await act(async () => { visibility('visible'); document.dispatchEvent(new Event('visibilitychange')); });
+    await waitFor(() => expect(svc.peekMeeting).toHaveBeenCalledTimes(1));
+  });
+
   it('says so when the profile did not load, and a second press goes on', async () => {
     let ok = false;
     likeAuthContext(() => ok);
@@ -226,6 +272,19 @@ describe('the after-call offer', () => {
     expect(screen.getByTestId('where').textContent).toBe(`/m/${CODE}`);
     press('Sign in');
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/login?redirect=%2Fchats'));
+  });
+
+  it('"Sign up to continue": both buttons wait while signing out, and a failure is gone once Sign up is opened', async () => {
+    let fail!: (e: Error) => void;
+    const signOut = vi.fn(() => new Promise<undefined>((_, no) => { fail = no; }));
+    auth.use = () => ({ ...signedOut, signOut });
+    render(<MemoryRouter initialEntries={['/events']}><SignUpToContinue /></MemoryRouter>);
+    press('Sign in');
+    for (const name of ['Sign in', 'Sign up']) expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled, name).toBe(true);
+    await act(async () => fail(new Error('lock')));
+    expect(screen.getByRole('alert')).toBeTruthy();
+    press('Sign up');
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('opened, it adds no second filled button under OK', () => {

@@ -29,8 +29,10 @@ import {
   markDeliberateSignOut,
   clearDeliberateSignOut,
   recentDeliberateSignOut,
+  unconfirmedRetryDelayMs,
   waitForRetry,
   whenVisible,
+  withJitter,
 } from './stored-session';
 import { trackUnexplainedSessionLoss, clearSessionScopedState, isUnchosenSessionEnd } from './session-end';
 import { fetchProfileRound, restoreProfile } from './profile-restore';
@@ -45,6 +47,16 @@ interface AuthState {
   signOut: (options?: { scope?: 'global' | 'local' }) => Promise<void>;
   /** P1809: with `whileVisible`, every request in it waits for a visible tab, and an abort rejects it (metered-services rule 3). */
   refreshProfile: (options?: { whileVisible?: AbortSignal }) => Promise<void>;
+}
+
+/** The waits of one `whileVisible` refresh: visible tab only, doubling and spread (metered-services rules 3 and 4). */
+function spreadWaits(): (ms: number, signal: AbortSignal) => Promise<void> {
+  let round = 0;
+  return (_ms, signal) => waitForRetry(withJitter(unconfirmedRetryDelayMs(round++)), signal);
+}
+
+function stopIfAborted(signal: AbortSignal | undefined): void {
+  if (signal?.aborted) throw new DOMException('aborted', 'AbortError');
 }
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -254,7 +266,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   // Shared profile fetch logic with retry for transient errors.
   // Uses getProfileResult to distinguish "not found" (no retry) from "server error" (retry).
   const fetchProfileForUser = useCallback(async (id: string, whileVisible?: AbortSignal): Promise<Profile | null> => {
-    const result = await (whileVisible ? fetchProfileRound(id, undefined, whileVisible, waitForRetry) : fetchProfileRound(id));
+    const result = await (whileVisible ? fetchProfileRound(id, undefined, whileVisible, spreadWaits()) : fetchProfileRound(id));
     return result.success ? result.data : null;
   }, []);
 
@@ -327,6 +339,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
     if (whileVisible) await whenVisible(whileVisible);
     let profile = await fetchProfileForUser(userId, whileVisible);
+    stopIfAborted(whileVisible);
 
     // P1297: a read without the owner's email may have gone out with no usable token (the anon
     // key). Never let it replace a profile that has one; otherwise confirm a session exists and
@@ -339,6 +352,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       if (whileVisible) await whenVisible(whileVisible);
       // One read, so the confirmation covers exactly the read it was made for.
       const again = await fetchProfileRound(userId, 1);
+      stopIfAborted(whileVisible);
       profile = again.success ? again.data : null;
     }
     // P1297/P1560: commit only if the session still belongs to the user it was fetched for.

@@ -771,6 +771,47 @@ describe('P1297 — review round 2 guards', () => {
     },
   );
 
+  it('refreshProfile({ whileVisible }) in an outage: three reads, the waits doubling and spread (rule 4)', async () => {
+    const s = seed();
+    getSession.mockResolvedValue({ data: { session: s }, error: null });
+    getProfileResult.mockResolvedValue({ success: false, error: 'not_found' });
+    vi.useFakeTimers();
+    mount();
+    await act(async () => { authCallback?.('INITIAL_SESSION', s); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    getProfileResult.mockClear();
+    getProfileResult.mockResolvedValue(transient);
+    const random = vi.spyOn(Math, 'random').mockReturnValue(1); // the longest spread: +20 %
+    let ended = false;
+    await act(async () => { void ctxRefresh({ whileVisible: new AbortController().signal }).then(() => { ended = true; }); });
+    const readsAfter = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); return getProfileResult.mock.calls.length; };
+    expect([await readsAfter(0), await readsAfter(1_190), await readsAfter(20), await readsAfter(2_380), await readsAfter(20), await readsAfter(600_000)]).toEqual([1, 1, 2, 2, 3, 3]);
+    expect(ended).toBe(true);
+    random.mockRestore();
+  });
+
+  it('refreshProfile({ whileVisible }): aborted during a wait or during a read, it rejects and stores nothing', async () => {
+    const s = seed();
+    getSession.mockResolvedValue({ data: { session: s }, error: null });
+    getProfileResult.mockResolvedValue({ success: false, error: 'not_found' });
+    const m = mount();
+    await act(async () => { authCallback?.('INITIAL_SESSION', s); });
+    await waitFor(() => expect(m.get().isLoading).toBe(false));
+    getProfileResult.mockResolvedValue(transient);
+    const waiting = new AbortController();
+    let outcome = '';
+    await act(async () => { void ctxRefresh({ whileVisible: waiting.signal }).then(() => { outcome = 'resolved'; }, () => { outcome = 'rejected'; }); });
+    await act(async () => { waiting.abort(); });
+    expect(outcome).toBe('rejected');
+    for (const at of [1, 2]) {
+      getProfileResult.mockClear();
+      const stop = new AbortController();
+      getProfileResult.mockImplementation(async () => { if (getProfileResult.mock.calls.length === at) stop.abort(); return { success: true, data: NO_EMAIL }; });
+      await act(async () => { await expect(ctxRefresh({ whileVisible: stop.signal })).rejects.toThrow(); });
+      expect(m.get().user).toBeNull();
+    }
+  });
+
   it('refreshProfile: an email-less read never replaces a profile with one, and needs a session otherwise', async () => {
     const s = seed();
     getSession.mockResolvedValue({ data: { session: s }, error: null });

@@ -66,6 +66,7 @@ export function useGuestEntry(opts: {
     const gone = left.current;
     try {
       await enterAsGuest(name);
+      if (gone.signal.aborted) return; // they left meanwhile: no knock for someone who is not there
       accountReady = true;
       rememberGuestCode(code);
       action.current += 1; // a read that started before this press never undoes it
