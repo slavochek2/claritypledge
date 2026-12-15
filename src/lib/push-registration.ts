@@ -13,6 +13,8 @@
  */
 import { supabase } from '@/lib/supabase';
 import { getStoreAppInfo } from '@/lib/store-app';
+import { afterFailure, inFailureWait } from '@/lib/registration-backoff';
+export { RETRY_AFTER_MS, RETRY_MAX_MS } from '@/lib/registration-backoff';
 
 type AppInfo = { version?: unknown; notificationsEnabled?: unknown; canRing?: unknown; token?: unknown };
 type StoreShell = { getInfo?: (opts: { token: boolean }) => Promise<AppInfo> };
@@ -21,10 +23,6 @@ export type RegisterResult = 'registered' | 'unregistered' | 'already' | 'skippe
 
 /** Re-register after this long, so a phone left open keeps its row fresh. */
 export const REREGISTER_AFTER_MS = 24 * 60 * 60 * 1000;
-/** After a failed server call, wait this long before the next one; it doubles with each failure in a row. */
-export const RETRY_AFTER_MS = 5 * 60 * 1000;
-/** The longest wait after failures. */
-export const RETRY_MAX_MS = 6 * 60 * 60 * 1000;
 
 const STORAGE_KEY = 'cp_push_registration';
 /** How long a lookup may be running before another page asks again. */
@@ -100,23 +98,9 @@ function sameAsSent(sent: Sent | null, userId: string, token: string, registered
   return !!sent && now >= sent.at && sent.userId === userId && sent.token === token && sent.registered === registered && now - sent.at < REREGISTER_AFTER_MS;
 }
 
-/** In the wait after a failure. A failure time in the future (the clock was moved back) does not count. */
-function inFailureWait(m: Memory, now: number): boolean {
-  return m.failedAt <= now && now - m.failedAt < m.waitMs;
-}
-
-/** The wait plus a random part, so many phones do not retry together; at the six-hour cap the random part goes below it. */
-function waitAfter(base: number): number {
-  // Near the cap the random part goes below it, so it can never pass six hours.
-  if (base * 1.2 >= RETRY_MAX_MS) return RETRY_MAX_MS - Math.floor(Math.random() * RETRY_MAX_MS / 5);
-  return base + Math.floor(Math.random() * base / 5);
-}
-
 function recordFailure(now: number): 'failed' {
   const m = readMemory();
-  const failures = m.failures + 1;
-  const base = Math.min(RETRY_AFTER_MS * 2 ** (failures - 1), RETRY_MAX_MS);
-  writeMemory({ ...m, failedAt: now, failures, waitMs: waitAfter(base) });
+  writeMemory({ ...m, ...afterFailure(m, now) });
   return 'failed';
 }
 

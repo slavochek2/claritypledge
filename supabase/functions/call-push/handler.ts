@@ -118,6 +118,11 @@ async function fanOut(deps: PushDeps, tokens: string[], data: Record<string, str
   return { sent, failed, dropped };
 }
 
+/** The answer to a ring or a stop: web counts only when browsers were asked. */
+function pushSummary(phones: number, sent: number, web: number, webSent: number) {
+  return web ? { phones, sent, web, webSent } : { phones, sent };
+}
+
 export async function ring(deps: PushDeps, callId: string): Promise<{ phones: number; sent: number; web?: number; webSent?: number } | null> {
   const token = base64url(deps.randomBytes());
   const hash = await deps.sha256(token);
@@ -156,7 +161,7 @@ export async function ring(deps: PushDeps, callId: string): Promise<{ phones: nu
   // One line per ring; refusals and ids of people are never logged, tokens never.
   deps.log(`call-push ring: phones=${tokens.length} sent=${r.sent} failed=${r.failed} dropped=${r.dropped}` +
     (devices.length ? ` web=${devices.length} webSent=${w.sent} webFailed=${w.failed} webDropped=${w.dropped}` : ''));
-  return devices.length ? { phones: tokens.length, sent: r.sent, web: devices.length, webSent: w.sent } : { phones: tokens.length, sent: r.sent };
+  return pushSummary(tokens.length, r.sent, devices.length, w.sent);
 }
 
 export async function stop(deps: PushDeps, callId: string): Promise<{ phones: number; sent: number; web?: number; webSent?: number } | null> {
@@ -196,7 +201,7 @@ export async function stop(deps: PushDeps, callId: string): Promise<{ phones: nu
     deps.log(`call-push stop: phones=${tokens.length} sent=${r.sent} failed=${r.failed} dropped=${r.dropped}` +
       (devices.length ? ` web=${devices.length} webSent=${w.sent} webFailed=${w.failed} webDropped=${w.dropped}` : ''));
   }
-  return devices.length ? { phones: tokens.length, sent: r.sent, web: devices.length, webSent: w.sent } : { phones: tokens.length, sent: r.sent };
+  return pushSummary(tokens.length, r.sent, devices.length, w.sent);
 }
 
 const reply = (status: number, body: Record<string, unknown>) =>

@@ -14,7 +14,8 @@ import { getStoreAppInfo } from '@/lib/store-app';
 import { askNotifications, notifyPermission, type NotifyPermission } from '@/lib/calls/call-notify';
 import { isIOSDevice } from '@/lib/device/is-ios';
 import { signOutUnderWay } from '@/app/data/before-sign-out';
-import { REREGISTER_AFTER_MS, RETRY_AFTER_MS, RETRY_MAX_MS } from '@/lib/push-registration';
+import { REREGISTER_AFTER_MS } from '@/lib/push-registration';
+import { afterFailure, inFailureWait } from '@/lib/registration-backoff';
 
 export type WebPushResult = 'registered' | 'already' | 'skipped' | 'failed';
 
@@ -115,20 +116,9 @@ function pageHidden(): boolean {
   return typeof document !== 'undefined' && document.hidden;
 }
 
-function inFailureWait(m: Memory, now: number): boolean {
-  return m.failedAt <= now && now - m.failedAt < m.waitMs;
-}
-
-function waitAfter(base: number): number {
-  if (base * 1.2 >= RETRY_MAX_MS) return RETRY_MAX_MS - Math.floor(Math.random() * RETRY_MAX_MS / 5);
-  return base + Math.floor(Math.random() * base / 5);
-}
-
 function recordFailure(now: number): 'failed' {
   const m = readMemory();
-  const failures = m.failures + 1;
-  const base = Math.min(RETRY_AFTER_MS * 2 ** (failures - 1), RETRY_MAX_MS);
-  writeMemory({ ...m, failedAt: now, failures, waitMs: waitAfter(base) });
+  writeMemory({ ...m, ...afterFailure(m, now) });
   return 'failed';
 }
 
