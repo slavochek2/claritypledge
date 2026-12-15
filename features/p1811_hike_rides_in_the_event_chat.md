@@ -1,5 +1,5 @@
 ---
-status: qa
+status: in-progress
 type: story
 rank: 397
 workstream: events
@@ -323,6 +323,7 @@ Applies because the offer reads again after a reconnect and the e2e test creates
       — evidence: p1811-ride-offer.test.tsx (registered-event-chat, event page open-event-chat); screenshots event-line at 1280, 375, 320
 - [x] (R5) The event page has no Share button beside the title; the share row stays.
       — evidence: screenshots event-* at four widths
+- [ ] Browser check owed: /events/<ride hike>/confirm and the event page, signed in as a driver — the "Posted as: …" line sits above the empty box and reads right at 320px; and on a Clarity Night page as a member the old WhatsApp block and calendar button are unchanged (TEST server unreachable when this was built, 2026-12-15)
 - [x] Every line in Solution 5 reads the new copy with the switch on and the old copy without it (a
       description already copied into an event keeps its stored text); the
       rewritten p1194 guard tests pass.
