@@ -204,7 +204,7 @@ test.describe.serial('P1811 — hike rides in the event chat', () => {
           p_slug: event.slug, p_when: 'event', p_transport: transport, p_free_seats: seats, p_help: help, p_help_other: help === 'other' ? 'Snacks' : null,
         });
         expect(error, `${transport} ${seats} ${help}`).toBeNull();
-        expect(data, `${transport} ${seats} ${help}`).not.toBe('already');
+        expect(data, `${transport} ${seats} ${help}`).toBe('ok');
       }
     }
     expect(await messages(event.id)).toEqual(before);
