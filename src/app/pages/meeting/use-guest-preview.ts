@@ -1,13 +1,14 @@
 /**
  * @file use-guest-preview.ts
- * @description P1825: the guest's own preview while they wait to be let in. The mic is a choice only (the page never opens the
+ * @description P1825: the guest's own preview before the call. Held by the page (P1809: shown from the first screen on), `shown` while a
+ * screen with the tile is up; the microphone choice outlives a screen without it. The mic is a choice only (the page never opens the
  * microphone); the camera opens a video track only when turned on. Every track this page opened is stopped when the
- * waiting screen goes away (effect cleanup) and, synchronously, by `stopAll` before the call starts.
+ * tile goes away (effect cleanup) and, synchronously, by `stopAll` before the call starts.
  */
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { HINT_BLOCKED, HINT_NO_CAMERA, HINT_NO_MICROPHONE } from './guest-waiting-copy';
 
-/** What the page needs from the waiting screen when the host lets the guest in. */
+/** What the page needs when the host lets the guest in. */
 export interface GuestHandle {
   /** The guest's two choices, as they stand now. */
   choices: () => { micOn: boolean; camOn: boolean };
@@ -39,7 +40,9 @@ async function micHintNow(): Promise<string | null> {
   return null;
 }
 
-export function useGuestPreview(handle: MutableRefObject<GuestHandle | null>) {
+export type GuestPreview = ReturnType<typeof useGuestPreview>;
+
+export function useGuestPreview(handle: MutableRefObject<GuestHandle | null>, shown: boolean) {
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(false);
   const [stream, setStream] = useState<MediaStream | null>(null);
@@ -70,6 +73,7 @@ export function useGuestPreview(handle: MutableRefObject<GuestHandle | null>) {
   }, [release]);
 
   useEffect(() => {
+    if (!shown) return;
     alive.current = true;
     const latest = () => ({ ...choicesRef.current });
     handle.current = { choices: latest, stopAll };
@@ -86,9 +90,11 @@ export function useGuestPreview(handle: MutableRefObject<GuestHandle | null>) {
       // The choices outlive the screen (a Cancel that races an admit still joins as chosen); the tracks do not.
       const last = latest();
       release();
+      setStream(null);
+      setCamOn(false);
       handle.current = { choices: () => ({ ...last }), stopAll: () => undefined };
     };
-  }, [handle, release, stopAll]);
+  }, [handle, release, stopAll, shown]);
 
   const toggleMic = useCallback(() => {
     if (micHint) return;
@@ -124,5 +130,5 @@ export function useGuestPreview(handle: MutableRefObject<GuestHandle | null>) {
     }
   }, [stopAll]);
 
-  return { micOn, camOn, stream, micHint, camHint, toggleMic, toggleCamera };
+  return { micOn, camOn, stream, micHint, camHint, toggleMic, toggleCamera, stopAll };
 }

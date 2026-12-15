@@ -29,7 +29,7 @@ export const AFTER_LEAVE_COPY = {
   rejoin: 'Rejoin',
   backToEvent: 'Back to event',
   backToChat: 'Back to chat',
-  signUpToKeep: 'Sign up to keep this', // P1809 D8: shown to a guest's held account only
+  hostYourOwn: 'Host your own meetings', // P1809 (founder, 2026-12-15): shown to a guest's held account only
 } as const; // [copy]
 
 export type ScreenMode = 'ringing' | 'outcome' | 'refused' | 'connecting' | 'direct' | 'group' | 'ended' | 'left';

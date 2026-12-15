@@ -6,7 +6,7 @@
  * P1809 (founder, 2026-12-15): for a guest the call is the meeting. Pressing Leave also leaves the meeting chat, so the
  * chat, the Mirror and recording close at once (the server refuses them outside a meeting). No way back to the chat; Rejoin
  * goes back through the meeting link and asks the host again. A lost connection does not leave: Rejoin there is the call's.
- * D11: a guest has no chat page, so never "Back to chat"; signing up returns to the meeting link.
+ * D11: a guest has no chat page, so never "Back to chat"; signing up from here lands on Chats, to start a meeting.
  */
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -16,6 +16,7 @@ import { chatPath } from '@/app/pages/chat/chat-view-model';
 import { HeldSignUpPanel } from '@/app/components/guest/HeldSignUpPanel';
 import { lastGuestCode, meetingCodeOfPath } from '@/app/data/guest-scope';
 import { leaveMeeting } from '@/app/data/meeting-service';
+import { CHATS_PATH } from '@/app/components/layout/app-shell/shell-nav';
 import { AFTER_LEAVE_COPY, type ScreenModel } from './call-screen-model';
 
 const BACK = 'min-h-11 min-w-32'; // colour from the outline variant (P1568)
@@ -48,6 +49,26 @@ function useLeaveTheMeeting(out: boolean, id: string) {
     go();
   };
   return { asking, whenLeft };
+}
+
+/** P1809 (founder, 2026-12-15): what a guest is offered once the call is over. It lands on Chats, where New meeting is. */
+function HostYourOwn() {
+  return (
+    <div className="mx-auto mt-4 flex w-full max-w-xs flex-col items-center gap-3 text-center" data-testid="call-after-leave-sign-up">
+      <p className="text-base font-semibold">{AFTER_LEAVE_COPY.hostYourOwn}</p>
+      <HeldSignUpPanel secondary returnTo={CHATS_PATH} />
+    </div>
+  );
+}
+
+/** The call ended by itself (its time limit, the month's limit) or took the guest out of it. A failure of their own connection or
+ *  microphone is no end of the meeting. */
+const ENDED_BY_ITSELF: ReadonlySet<string | null> = new Set(['ended', 'removed', 'time_limit']);
+
+/** The same offer when the call ended by itself. */
+export function AfterEndOffer({ ctx }: { ctx: CallContextValue }) {
+  const { status, failure } = ctx.call;
+  return ctx.held === true && status === 'failed' && ENDED_BY_ITSELF.has(failure) ? <HostYourOwn /> : null;
 }
 
 export function AfterLeaveActions({ ctx, model, goToChat }: {
@@ -104,12 +125,7 @@ export function AfterLeaveActions({ ctx, model, goToChat }: {
         </Button>
       )}
     </div>
-    {held && (
-      <div className="mx-auto mt-4 flex w-full max-w-xs flex-col items-center gap-3 text-center" data-testid="call-after-leave-sign-up">
-        <p className="text-base font-semibold">{AFTER_LEAVE_COPY.signUpToKeep}</p>
-        <HeldSignUpPanel secondary returnTo={code ? `/m/${encodeURIComponent(code)}` : undefined} />
-      </div>
-    )}
+    {held && <HostYourOwn />}
     </>
   );
 }

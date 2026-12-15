@@ -71,7 +71,7 @@ function meeting(state?: string) {
 }
 
 describe('P1830 screens wired to the offscreen detector', () => {
-  it.each(['meeting-continue-guest', 'meeting-sign-in', 'meeting-create-account'])('meeting link, signed out: %s', async (action) => {
+  it.each(['meeting-continue-guest', 'meeting-sign-in'])('meeting link, signed out: %s', async (action) => {
     // Only this button is outside; the other one sits inside the visible area.
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
       const top = this.getAttribute('data-primary-action') === action ? 651 : 300;

@@ -1,37 +1,42 @@
 /**
  * @file GuestDoor.tsx
  * @description P1809 D7: the door of a meeting link for someone with no account, copied from Google Meet. Door 1: "Continue as
- * guest", or sign in. Door 2: a name, the terms tick, "Ask to join".
+ * guest", or sign in; since the founder's 2026-12-15 review it names the host and has one sign-in choice (an account can be made there). Door 2: a name, the terms tick, "Ask to join".
  */
+import type { ReactNode } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
 import { ConsentCheckbox } from '@/app/components/legal/consent-checkbox';
 import { GUEST_NAME_MAX } from '@/app/data/guest-account';
+import type { MeetingDoor } from '@/app/data/meeting-service';
 import { PRIMARY_ACTION_ATTR, usePrimaryActionWatch } from '@/lib/offscreen-action-detector';
 import type { GuestEntry } from './use-guest-entry';
 import { DOOR_COPY } from './door-copy';
 
-const DOOR_ACTIONS = ['meeting-continue-guest', 'meeting-sign-in', 'meeting-create-account'] as const;
+const DOOR_ACTIONS = ['meeting-continue-guest', 'meeting-sign-in'] as const;
 const NAME_ACTIONS = ['guest-ask-to-join'] as const;
 
-/** Door 1. */
-export function DoorChoice({ onGuest, onGo }: { onGuest: () => void; onGo: (to: 'login' | 'signup') => void }) {
+/** Door 1: who invites, the person's own tile, and the two ways in. `door` is null until the server says whose meeting it is. */
+export function DoorChoice({ door, tile, onGuest, onSignIn }: { door: MeetingDoor | null; tile: ReactNode; onGuest: () => void; onSignIn: () => void }) {
   // P1830: the first screen a guest without an account meets on their phone.
   usePrimaryActionWatch('meeting-link-signed-out', '/m/:code', DOOR_ACTIONS);
   return (
     <>
-      <h1 className="text-2xl font-bold text-foreground">{DOOR_COPY.heading}</h1>
+      {door ? (
+        <h1 className="max-w-full break-words text-xl font-semibold text-foreground">{door.hostName ? DOOR_COPY.invited(door.hostName) : DOOR_COPY.heading}</h1>
+      ) : (
+        <Skeleton className="h-7 w-56" />
+      )}
+      {tile}
       <div className="flex w-full flex-col gap-3">
         <Button size="lg" className="w-full" onClick={onGuest} data-testid="door-continue-guest" {...{ [PRIMARY_ACTION_ATTR]: 'meeting-continue-guest' }}>
           {DOOR_COPY.continueGuest}
         </Button>
         <p className="text-sm text-muted-foreground">{DOOR_COPY.orSignIn}</p>
-        <Button size="lg" variant="outline" className="w-full" onClick={() => onGo('login')} {...{ [PRIMARY_ACTION_ATTR]: 'meeting-sign-in' }}>
+        <Button size="lg" variant="outline" className="w-full" onClick={onSignIn} {...{ [PRIMARY_ACTION_ATTR]: 'meeting-sign-in' }}>
           {DOOR_COPY.signIn}
-        </Button>
-        <Button size="lg" variant="outline" className="w-full" onClick={() => onGo('signup')} {...{ [PRIMARY_ACTION_ATTR]: 'meeting-create-account' }}>
-          {DOOR_COPY.createAccount}
         </Button>
       </div>
     </>
@@ -55,7 +60,7 @@ export function DoorBack({ onBack }: { onBack: () => void }) {
 }
 
 /** Door 2. Its Back (to door 1) is the page's own, drawn by the page. */
-export function DoorName({ entry }: { entry: GuestEntry }) {
+export function DoorName({ entry, tile }: { entry: GuestEntry; tile: ReactNode }) {
   usePrimaryActionWatch('meeting-link-guest-name', '/m/:code', NAME_ACTIONS);
   const { error } = entry;
   const problem = error === 'name' ? DOOR_COPY.missingName : error === 'tick' ? DOOR_COPY.missingTick : error === 'failed' ? DOOR_COPY.failed : null;
@@ -68,7 +73,8 @@ export function DoorName({ entry }: { entry: GuestEntry }) {
       }}
       data-testid="door-name"
     >
-      <h1 className="text-center text-2xl font-bold text-foreground">{DOOR_COPY.nameHeading}</h1>
+      <h1 className="text-center text-xl font-semibold text-foreground">{DOOR_COPY.nameHeading}</h1>
+      {tile}
       <Input
         value={entry.name}
         onChange={(e) => entry.setName(e.target.value)}

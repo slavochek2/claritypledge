@@ -91,8 +91,22 @@ the meeting fully, and keep everything if they sign up later?
      Checked 2026-12-15: the length comes from the host's plan, not one hour. A Free host's call ends after 90 minutes, any
      other after 180 (`_plan_limits()`, `_chat_call_limits()`); it also ends when the room is empty. Someone alone for 20
      minutes who does not press Stay is taken out (P1825).
-  4. The screen after the call is the conversion moment. Its wording and layout, and improvements to the join screens, are
-     proposed to the founder first. [FOUNDER DECISION: after-call wording and layout; open]
+  4. The screen after the call is the conversion moment: see D12.
+- **D12 (founder, 2026-12-15): the after-call offer and the join screens.** Replaces D8's "Sign up to keep this" and D7's two
+  sign-in buttons.
+  1. After the call a guest is offered "Host your own meetings" with "Sign up". It lands on Chats, where New meeting is (agent
+     decision: the offer is to start a meeting, so it does not return to the one that is over).
+  2. The same offer shows when the call ends by itself (its time limit, the month's limit, or the guest taken out of it).
+     The call's end also ends the guest's seat, so a guest may read the ended call's row (only that, only a call they were
+     in): the screen says why the call ended, not "You were removed from the call".
+  3. Join screens, like Meet: the person's own tile with microphone and camera from the first screen on, nothing asked of the
+     device until they turn the camera on, and the choices hold into the call; no site header or footer; one "Sign in" (an
+     account is made from there); "{host} invited you to a meeting" before any account exists. The terms checkbox stays.
+     The name comes from `circle_door`, the one thing a signed-out person can read with a link: the host's display name, or that
+     the link is dead.
+  4. Found by the founder the same day: a browser left signed in as a guest shows "Sign up to continue" on every page, the home
+     page too, and "Sign in" was hidden behind "Sign up". "Sign in" is now on that screen and goes to the page they opened.
+     [FOUNDER DECISION: should the home page end a leftover guest session instead; open]
 - **D9 (founder, 2026-12-14): a held account has no email.** `profiles.email` may be empty for held accounts only; a
   database rule still requires it for everyone else. Condition set by the founder: it must not be a security issue.
 
@@ -211,7 +225,7 @@ because those are public records under a profile.
 Order matters: the rules before the door.
 
 0. Count the anonymous accounts that already exist on prod (the old /live flow made some). Each becomes a guest the moment the migration runs: decide what happens to any that are still in use.
-1. Apply migration `20261214163515` to prod in a quiet hour. It briefly locks every table; if it meets a busy one it rolls back whole and can be run again.
+1. Apply migration `20261214163515` to prod in a quiet hour. It briefly locks every table; if it meets a busy one it rolls back whole and can be run again. Then `20261215150933` (the host's name on the door) and `20261215155020` (a guest reads why their call ended); both only add, and go before the app code.
 2. Deploy the changed server functions.
    Check that the gate is on: `authenticator` must carry `pgrst.db_pre_request = public._held_gate`, and no other function was set there before. After step 3, one guest token must get a 403 on `/rest/v1/events` and on `/graphql/v1`; if not, switch anonymous sign-in off again.
 3. Only then turn on anonymous sign-in and manual linking in prod's Auth settings. Keep the per-IP limit on anonymous sign-ins.
@@ -227,7 +241,7 @@ its live test). Services: Supabase (registry row "Supabase, Free plan") and Live
 
 | Measure | Per user (one guest, one hour in a meeting; a visit is at most 1.5 hours with a Free host, 3 hours otherwise) | Per hour | Per test run |
 |---|---|---|---|
-| Requests | Door to the waiting screen: 30 (measured). In the call: 46 in 90 s (measured; 43 in another run) x 40 = 1,840. Waiting: one read every 4 s with the tab visible, unchanged from P1748. Total about 30 + 1,840 = 1,870 | 1,870 x guests in meetings in that hour | Guest's browser 265 (measured up to the last test) + about 60 for that test = about 325; host and member taken as the same each: 325 x 3 = 975. Users: 2 created through the admin API + 1 guest, all 3 deleted |
+| Requests | Door to the waiting screen: 30 (measured), plus 1 for the host's name (D12). In the call: 46 in 90 s (measured; 43 in another run) x 40 = 1,840. Waiting: one read every 4 s with the tab visible, unchanged from P1748. Total about 31 + 1,840 = 1,871 | 1,871 x guests in meetings in that hour | Guest's browser 265 (measured up to the last test) + about 60 for that test = about 325; host and member taken as the same each: 325 x 3 = 975. Users: 2 created through the admin API + 1 guest, all 3 deleted |
 | Egress (bytes) | 44,035 (measured) + 14,933 in 90 s (measured) x 40 = 597,320, so about 0.64 MB | 0.64 MB x guests in that hour | 148,836 (measured) x 3 browsers = about 0.45 MB, plus the last test's about 0.1 MB |
 | Log lines | A guest's page load provokes about 10 refused background reads (the gate's 403), 2 lines each (API and database) = 20. One load per visit, 2 with a reload: at most 40. Leaving adds 1 refused write = 2 | 42 x guests in that hour | About 8 page loads x 20 = 160, plus 4 |
 | Service unit: LiveKit participant-minutes | 60, so at most 90 a visit with a Free host and 180 otherwise | 60 x guests in that hour | About 4 minutes x 2 people = 8. Opt-in (`P1809_LIVE=1`), never in CI |

@@ -14,10 +14,12 @@ import { heldReturnPath, lastGuestCode } from '@/app/data/guest-scope';
 
 type Phase = 'closed' | 'options' | 'email-sent' | 'taken';
 
-export function HeldSignUpPanel({ returnTo, secondary = false, taken = false }: {
+export function HeldSignUpPanel({ returnTo, secondary = false, taken = false, signInTo }: {
   returnTo?: string;
   /** The screen already has its one filled button (Rejoin): "Sign up" is the blue-bordered one. */
   secondary?: boolean;
+  /** "Sign in" is offered at once, beside "Sign up", and goes here afterwards. */
+  signInTo?: string;
   /** Google answered that the login belongs to another account. */
   taken?: boolean;
 }) {
@@ -60,14 +62,21 @@ export function HeldSignUpPanel({ returnTo, secondary = false, taken = false }: 
     if (busy) return; // a sign-up is on its way: ending the session now would lose it
     const code = lastGuestCode();
     await signOut({ scope: 'local' }).catch(() => undefined);
-    navigate(`/login?redirect=${encodeURIComponent(code ? `/m/${code}` : '/feed')}`);
+    navigate(`/login?redirect=${encodeURIComponent(signInTo ?? (code ? `/m/${code}` : '/feed'))}`);
   };
 
   if (phase === 'closed') {
     return (
-      <Button size="lg" variant={secondary ? 'outline' : 'default'} className="w-full" data-testid="held-sign-up" onClick={() => setPhase('options')}>
-        Sign up
-      </Button>
+      <>
+        <Button size="lg" variant={secondary ? 'outline' : 'default'} className="w-full" data-testid="held-sign-up" onClick={() => setPhase('options')}>
+          Sign up
+        </Button>
+        {signInTo && (
+          <Button size="lg" variant="outline" className="w-full" data-testid="held-sign-in" onClick={signIn}>
+            Sign in
+          </Button>
+        )}
+      </>
     );
   }
 

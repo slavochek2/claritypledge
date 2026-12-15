@@ -113,6 +113,19 @@ export async function peekMeeting(code: string): Promise<MeetingPeek> {
   return toPeek(data);
 }
 
+/** What a signed-out person learns from a link: whether it works, and the host's name. */
+export interface MeetingDoor {
+  state: 'open' | 'gone';
+  hostName: string | null;
+}
+
+export async function peekDoor(code: string): Promise<MeetingDoor> {
+  const { data, error } = await supabase.rpc('circle_door', { p_code: code });
+  if (error) fail('circle_door', error);
+  const row = (data ?? {}) as Record<string, unknown>;
+  return { state: row.state === 'gone' ? 'gone' : 'open', hostName: str(row.host_name)?.trim() || null };
+}
+
 export async function askToJoin(code: string): Promise<MeetingPeek> {
   const { data, error } = await supabase.rpc('circle_ask', { p_code: code });
   if (error) fail('circle_ask', error);

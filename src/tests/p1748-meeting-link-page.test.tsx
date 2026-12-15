@@ -8,7 +8,7 @@ import { MemoryRouter, Routes, Route, useLocation, useNavigate } from 'react-rou
 
 const auth = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
 vi.mock('@/auth', () => ({ useAuth: () => auth.value }));
-const svc = vi.hoisted(() => ({ peekMeeting: vi.fn(), askToJoin: vi.fn(), cancelAsk: vi.fn() }));
+const svc = vi.hoisted(() => ({ peekMeeting: vi.fn(), askToJoin: vi.fn(), cancelAsk: vi.fn(), peekDoor: vi.fn(async () => ({ state: 'open', hostName: null })) }));
 vi.mock('@/app/data/meeting-service', async (orig) => ({ ...(await orig<object>()), ...svc }));
 vi.mock('@/lib/supabase', () => ({ supabase: {} }));
 const analyticsMock = vi.hoisted(() => ({ stopSessionRecording: vi.fn() }));
@@ -37,6 +37,8 @@ function renderAt(code = CODE) {
   );
 }
 const buttons = () => screen.queryAllByRole('button');
+/** The page's own buttons, without the tile's two icon toggles. */
+const named = () => buttons().map((b) => b.textContent).filter(Boolean);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -51,13 +53,12 @@ describe('MeetingLinkPage', () => {
     expect(svc.peekMeeting).not.toHaveBeenCalled();
   });
 
-  it('signed out: the door (P1809 D7): Continue as guest, then Sign in and Create an account, both carrying the redirect', async () => {
+  // Changed (P1809, founder 2026-12-15): one sign-in choice (an account is made from there); the screens before the call carry the person's tile.
+  it('signed out: the door (P1809 D7): Continue as guest, then one Sign in, and no read of the meeting', async () => {
     auth.value = { user: null, isLoading: false, sessionChecked: true };
     renderAt();
-    expect(screen.getByText('Join the meeting')).toBeTruthy();
-    expect(buttons().map((b) => b.textContent)).toEqual(['Continue as guest', 'Sign in', 'Create an account']);
-    fireEvent.click(screen.getByRole('button', { name: 'Create an account' }));
-    expect((await screen.findByTestId('where')).textContent).toBe('/signup');
+    expect(await screen.findByText('Join the meeting')).toBeTruthy();
+    expect(named()).toEqual(['Continue as guest', 'Sign in']);
     expect(svc.peekMeeting).not.toHaveBeenCalled();
   });
 
@@ -87,7 +88,7 @@ describe('MeetingLinkPage', () => {
     svc.askToJoin.mockResolvedValue(peek('waiting'));
     renderAt();
     expect(await screen.findByText('Ada Lovelace invited you to a meeting')).toBeTruthy();
-    expect(buttons().map((b) => b.textContent)).toEqual(['Ask to join']);
+    expect(named()).toEqual(['Ask to join']);
     fireEvent.click(screen.getByRole('button', { name: 'Ask to join' }));
     expect(await screen.findByText('Please wait until a meeting host brings you into the call')).toBeTruthy();
     expect(svc.askToJoin).toHaveBeenCalledWith(CODE);

@@ -144,20 +144,21 @@ describe('After the call', () => {
     );
     await waitFor(() => expect(sb.rpc).toHaveBeenCalledWith('circle_leave', { p_conversation: 'conv-1' }));
     expect(screen.queryByTestId('call-left-back')).toBeNull();
-    expect(screen.getByText('Sign up to keep this')).toBeTruthy();
+    expect(screen.getByText('Host your own meetings')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Sign up' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Rejoin' }));
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/m/CODE22CODE22CODE22CODE2'));
   });
 
-  it('D11: signing up from there returns to the meeting link, never to the chat page', async () => {
+  // Changed (founder, 2026-12-15): the offer is "Host your own meetings", so it lands where a meeting is started, whatever the link.
+  it('signing up from there lands on Chats, not on the meeting that is over', async () => {
     rememberGuestCode('CODE22CODE22CODE22CODE2');
     sb.rpc.mockResolvedValue({ data: null, error: null });
     render(<MemoryRouter><AfterLeaveActions ctx={ctx()} model={model} goToChat={vi.fn()} /></MemoryRouter>);
     fireEvent.click(screen.getByRole('button', { name: 'Sign up' }));
     fireEvent.click(screen.getByTestId('held-sign-up-google'));
     await waitFor(() => expect(sb.linkIdentity).toHaveBeenCalledTimes(1));
-    expect(new URL(sb.linkIdentity.mock.calls[0]![0].options.redirectTo).searchParams.get('redirect')).toBe('/m/CODE22CODE22CODE22CODE2');
+    expect(new URL(sb.linkIdentity.mock.calls[0]![0].options.redirectTo).searchParams.get('redirect')).toBe('/chats');
   });
 
   it('with browser storage off, Rejoin still goes to the link the guest is on', async () => {
@@ -169,16 +170,6 @@ describe('After the call', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Rejoin' }));
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/m/CODE33CODE33CODE33CODE3'));
-  });
-
-  it('signing up there returns to the meeting they are on, not to one remembered from before', async () => {
-    rememberGuestCode('CODE22CODE22CODE22CODE2');
-    sb.rpc.mockResolvedValue({ data: null, error: null });
-    render(<MemoryRouter initialEntries={['/m/CODE33CODE33CODE33CODE3']}><AfterLeaveActions ctx={ctx()} model={model} goToChat={vi.fn()} /></MemoryRouter>);
-    fireEvent.click(screen.getByRole('button', { name: 'Sign up' }));
-    fireEvent.click(screen.getByTestId('held-sign-up-google'));
-    await waitFor(() => expect(sb.linkIdentity).toHaveBeenCalledTimes(1));
-    expect(new URL(sb.linkIdentity.mock.calls[0]![0].options.redirectTo).searchParams.get('redirect')).toBe('/m/CODE33CODE33CODE33CODE3');
   });
 
   // Review round 2 (Codex 1): pressed before the leave had landed, the link still said "let in", and the late leave took them out.
@@ -257,7 +248,7 @@ describe('After the call', () => {
       </MemoryRouter>,
     );
     expect(screen.getByRole('button', { name: 'Rejoin' })).toBeTruthy();
-    expect(screen.queryByText('Sign up to keep this')).toBeNull();
+    expect(screen.queryByText('Host your own meetings')).toBeNull();
     expect(screen.getByTestId('call-left-back')).toBeTruthy();
   });
 });

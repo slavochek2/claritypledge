@@ -8,23 +8,27 @@
  */
 import { useCallback, useContext, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { GuestWaitingScreen } from './GuestWaitingScreen';
-import type { GuestHandle } from './use-guest-preview';
+import { GuestTile } from './GuestTile';
+import { useDoorHost } from './use-door-host';
+import { useGuestPreview, type GuestHandle } from './use-guest-preview';
 import { analytics } from '@/lib/mixpanel';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '@/auth';
 import { isHeldSession } from '@/app/data/guest-account';
 import { DoorBack, DoorChoice, DoorName } from './GuestDoor';
+import { DOOR_COPY } from './door-copy';
 import { useGuestEntry } from './use-guest-entry';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { GravatarAvatar } from '@/components/ui/gravatar-avatar';
 import { FocusHeader } from '@/app/components/layout/focus-header';
-import { askToJoin, cancelAsk, MEETING_CODE_RE, peekMeeting, type MeetingHost, type MeetingPeek } from '@/app/data/meeting-service';
+import { askToJoin, cancelAsk, MEETING_CODE_RE, peekMeeting, type MeetingDoor, type MeetingHost, type MeetingPeek } from '@/app/data/meeting-service';
 import { chatPath } from '@/app/pages/chat/chat-view-model';
 import { ChatContext } from '@/app/pages/chat/chat-state';
 import { rememberGuestCode } from '@/app/data/guest-scope';
 import { ensureChatListed } from '@/app/pages/chat/ensure-chat-listed';
 import { useRoomCall } from '@/app/contexts/call-context';
+import { RoomCaptureBarClaimSilent } from '@/app/components/session/room-capture-bar';
 import { AFTER_LEAVE_COPY } from '@/app/components/calls/call-screen-model';
 import { PRIMARY_ACTION_ATTR, usePrimaryActionWatch } from '@/lib/offscreen-action-detector';
 import { ShortMeetingRedirect } from '@/app/prototypes/events/components/ShortMeetingRedirect';
@@ -32,11 +36,16 @@ import { ShortMeetingRedirect } from '@/app/prototypes/events/components/ShortMe
 const POLL_MS = 4000;
 const MEETING_ACTIONS = ['ask-to-join'] as const;
 
+/** The page has no site header or footer (founder, 2026-12-15, like Meet). Back is for a registered person only: a guest has nowhere
+ *  to go back to. `back` is the door's own step back. */
 function Shell({ children, testId, back }: { children: ReactNode; testId: string; back?: ReactNode }) {
+  const { user, session } = useAuth();
+  const covered = useRoomCall()?.screenOpen === true; // the call screen over the page says itself that a recording runs
   return (
-    <div className="mx-auto w-full max-w-sm px-4 py-4">
-      {back ?? <FocusHeader fallback="/chats" />}
-      <section className="flex min-h-[50vh] flex-col items-center justify-center gap-5 text-center" data-testid={testId}>
+    <div className="mx-auto w-full max-w-sm px-4 pb-4 pt-[max(1rem,env(safe-area-inset-top))]">
+      {covered && <RoomCaptureBarClaimSilent />}
+      {back ?? (user && !isHeldSession(session) ? <FocusHeader fallback="/chats" /> : null)}
+      <section className="flex min-h-[80dvh] flex-col items-center justify-center gap-5 text-center" data-testid={testId}>
         {children}
       </section>
     </div>
@@ -113,6 +122,9 @@ function useApplyPeek(code: string, setPeek: (p: MeetingPeek) => void, guest: Mu
   );
 }
 
+/** The screens with the person's own tile: the door, "Ask to join", and waiting. */
+const hasTile = (door: boolean, peek: MeetingPeek | null) => door || peek?.state === 'can_ask' || peek?.state === 'waiting';
+
 type GuestEntry = ReturnType<typeof useGuestEntry>;
 
 /** P1809: while the press runs the door stays, whatever the sign-in and profile reads are doing underneath it. */
@@ -121,13 +133,13 @@ function showsDoor(entry: GuestEntry, authReady: boolean, signedIn: boolean): bo
 }
 
 /** The door (P1809 D7). A held account with no profile yet (back before pressing "Ask to join") goes straight to the name. */
-function SignedOutDoor({ entry, held, onGo }: { entry: GuestEntry; held: boolean; onGo: (to: 'login' | 'signup') => void }) {
+function SignedOutDoor({ entry, held, door, tile, onSignIn }: { entry: GuestEntry; held: boolean; door: MeetingDoor | null; tile: ReactNode; onSignIn: () => void }) {
   const [step, setStep] = useState<'choice' | 'name'>('choice');
   const naming = entry.busy || held || step === 'name';
   const canGoBack = naming && !entry.busy && !held;
   return (
     <Shell testId="meeting-link-signed-out" back={canGoBack ? <DoorBack onBack={() => setStep('choice')} /> : undefined}>
-      {naming ? <DoorName entry={entry} /> : <DoorChoice onGuest={() => setStep('name')} onGo={onGo} />}
+      {naming ? <DoorName entry={entry} tile={tile} /> : <DoorChoice door={door} tile={tile} onGuest={() => setStep('name')} onSignIn={onSignIn} />}
     </Shell>
   );
 }
@@ -168,7 +180,7 @@ function StillInMeeting({ peek, host }: { peek: MeetingPeek; host: string }) {
   return (
     <Shell testId="meeting-link-member">
       <HostAvatar host={peek.host} />
-      <h1 className="text-xl font-semibold text-foreground">{host} invited you to a meeting</h1>
+      <h1 className="text-xl font-semibold text-foreground">{DOOR_COPY.invited(host)}</h1>
       {/* Under the call screen this page is covered, and "You left the meeting" has its own Rejoin. */}
       {!call?.screenOpen && (
         <Button size="lg" className="w-full" onClick={() => void call?.start(peek.conversationId ?? '').catch(() => undefined)}>
@@ -191,6 +203,55 @@ function Unreachable({ onRetry }: { onRetry: () => void }) {
   );
 }
 
+/** What the meeting says about this signed-in person, once it was read. */
+function MeetingState({ peek, tile, busy, error, onAsk, onCancel }: {
+  peek: MeetingPeek;
+  tile: ReactNode;
+  busy: boolean;
+  error: ReactNode;
+  onAsk: () => void;
+  onCancel: () => void;
+}) {
+  const host = peek.host?.name?.trim() || 'Someone';
+  switch (peek.state) {
+    // P1809 D11: a guest only (anyone else is on the chat page by now), seen once their call screen has closed.
+    case 'member':
+      return <StillInMeeting peek={peek} host={host} />;
+    case 'can_ask':
+      return (
+        <Shell testId="meeting-link-can-ask">
+          <h1 className="max-w-full break-words text-xl font-semibold text-foreground">{DOOR_COPY.invited(host)}</h1>
+          {tile}
+          <Button size="lg" className="w-full" onClick={onAsk} disabled={busy} {...{ [PRIMARY_ACTION_ATTR]: 'ask-to-join' }}>
+            Ask to join
+          </Button>
+          {error}
+        </Shell>
+      );
+    case 'waiting':
+      return (
+        <Shell testId="meeting-link-waiting">
+          <GuestWaitingScreen tile={tile} onCancel={onCancel} busy={busy} error={error} />
+        </Shell>
+      );
+    case 'declined':
+      return (
+        <Shell testId="meeting-link-declined">
+          <HostAvatar host={peek.host} />
+          <h1 className="text-xl font-semibold text-foreground">{host} didn&apos;t let you in</h1>
+        </Shell>
+      );
+    case 'full':
+      return (
+        <Shell testId="meeting-link-full">
+          <h1 className="text-xl font-semibold text-foreground">This meeting is full</h1>
+        </Shell>
+      );
+    default:
+      return <Gone />;
+  }
+}
+
 function MeetingLinkScreen({ code }: { code: string }) {
   const navigate = useNavigate();
   const { user, session, isLoading, sessionChecked } = useAuth();
@@ -209,7 +270,7 @@ function MeetingLinkScreen({ code }: { code: string }) {
   const authReady = sessionChecked && !isLoading;
   const redirect = encodeURIComponent(`/m/${code}`);
 
-  const guest = useRef<GuestHandle | null>(null); // the waiting screen's choices and its stop (P1825)
+  const guest = useRef<GuestHandle | null>(null); // the tile's choices and its stop (P1825)
   const held = isHeldSession(session);
   const applyPeek = useApplyPeek(code, setPeek, guest, held);
   // A read or press answered after this screen went (another meeting's link, or the guest left) is ignored: it would
@@ -255,10 +316,15 @@ function MeetingLinkScreen({ code }: { code: string }) {
   // While waiting: look again every few seconds, only while the tab is visible.
   useWaitingPoll(peek?.state === 'waiting', code, apply, action);
 
-  if (!valid) return <Gone />;
+  const atDoor = valid && showsDoor(entry, authReady, signedIn);
+  const door = useDoorHost(code, atDoor && !session);
+  const preview = useGuestPreview(guest, hasTile(atDoor, peek));
+  const tile = <GuestTile preview={preview} name={user?.name ?? entry.name} />;
 
-  if (showsDoor(entry, authReady, signedIn)) {
-    return <SignedOutDoor entry={entry} held={held} onGo={(to) => navigate(`/${to}?redirect=${redirect}`)} />;
+  if (!valid || (atDoor && !entry.busy && door?.state === 'gone')) return <Gone />;
+
+  if (atDoor) {
+    return <SignedOutDoor entry={entry} held={held} door={door} tile={tile} onSignIn={() => navigate(`/login?redirect=${redirect}`)} />;
   }
 
   if (!authReady) return <LoadingSkeleton />;
@@ -268,8 +334,6 @@ function MeetingLinkScreen({ code }: { code: string }) {
   }
 
   if (!peek) return <LoadingSkeleton />;
-
-  const host = peek.host?.name?.trim() || 'Someone';
 
   const ask = async () => {
     action.current += 1;
@@ -290,6 +354,7 @@ function MeetingLinkScreen({ code }: { code: string }) {
     setFailed(false);
     try {
       await cancelAsk(code);
+      preview.stopAll(); // the tile stays, with the camera off
       setPeek((p) => (p ? { ...p, state: 'can_ask' } : p));
       // The host may have let you in, declined, or made a new link since the last poll: follow what is true now,
       // unless the person has pressed something since (P1748 review round 13).
@@ -309,43 +374,7 @@ function MeetingLinkScreen({ code }: { code: string }) {
     </p>
   ) : null;
 
-  switch (peek.state) {
-    // P1809 D11: a guest only (anyone else is on the chat page by now), seen once their call screen has closed.
-    case 'member':
-      return <StillInMeeting peek={peek} host={host} />;
-    case 'can_ask':
-      return (
-        <Shell testId="meeting-link-can-ask">
-          <HostAvatar host={peek.host} />
-          <h1 className="text-xl font-semibold text-foreground">{host} invited you to a meeting</h1>
-          <Button size="lg" className="w-full" onClick={ask} disabled={busy} {...{ [PRIMARY_ACTION_ATTR]: 'ask-to-join' }}>
-            Ask to join
-          </Button>
-          {error}
-        </Shell>
-      );
-    case 'waiting':
-      return (
-        <Shell testId="meeting-link-waiting">
-          <GuestWaitingScreen handle={guest} onCancel={cancel} busy={busy} error={error} />
-        </Shell>
-      );
-    case 'declined':
-      return (
-        <Shell testId="meeting-link-declined">
-          <HostAvatar host={peek.host} />
-          <h1 className="text-xl font-semibold text-foreground">{host} didn&apos;t let you in</h1>
-        </Shell>
-      );
-    case 'full':
-      return (
-        <Shell testId="meeting-link-full">
-          <h1 className="text-xl font-semibold text-foreground">This meeting is full</h1>
-        </Shell>
-      );
-    default:
-      return <Gone />;
-  }
+  return <MeetingState peek={peek} tile={tile} busy={busy} error={error} onAsk={ask} onCancel={cancel} />;
 }
 
 function Gone() {

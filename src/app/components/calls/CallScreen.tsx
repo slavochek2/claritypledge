@@ -16,7 +16,7 @@ import { useRecordingOff } from '@/app/pages/chat/use-chat-home';
 import { DESKTOP_QUERY, useMediaQuery } from '@/app/hooks/use-media-query';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { CallStage } from './CallStage';
-import { AfterLeaveActions } from './AfterLeaveActions';
+import { AfterEndOffer, AfterLeaveActions } from './AfterLeaveActions';
 import { CallPeopleButton } from './CallPeopleButton';
 import { LiveLine, MinimiseButton, PopOutButton } from './call-top-buttons';
 import { MeetingTopRow } from './MeetingTopRow';
@@ -195,6 +195,7 @@ function CallScreenMainColumn({
           userId={userId}
           authorNames={game.authorNames}
           compactStage={mobileDrawer && Boolean(game.listening.activeRound)}
+          afterEnd={<AfterEndOffer ctx={ctx} />}
           afterLeave={<AfterLeaveActions ctx={ctx} model={model} goToChat={goToChat} />}
           listeningExtras={game.listening.enabled ? {
             onReviewPrinciple: () => game.setPrincipleOpen(true),

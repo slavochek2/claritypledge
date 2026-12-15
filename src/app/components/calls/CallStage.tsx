@@ -334,6 +334,8 @@ export function CallStage(props: {
   listeningExtras?: Omit<StageListeningExtras, 'participantIds'>;
   /** P1777 D3: the actions under "You left" (mode `left`). */
   afterLeave?: ReactNode;
+  /** P1809: a guest's offer under the end message (mode `ended`). */
+  afterEnd?: ReactNode;
 }) {
   const { model, call, preview, onOk } = props;
   // P1776 (D4): a one-on-one call with the game on is the meeting room stage from the start; without it, today's layout.
@@ -355,6 +357,7 @@ export function CallStage(props: {
         {model.mode === 'ended' && (
           <Button data-testid="call-screen-ok" className="min-h-11 min-w-24" onClick={onOk}>{ROOM_CALL_COPY.dismiss}</Button>
         )}
+        {model.mode === 'ended' && props.afterEnd}
         {model.mode === 'left' && props.afterLeave}
         {/* Also while ringing the next person: the page's own bar is under this screen. Draws nothing with nothing to upload. */}
         <RecordingUploadCard />

@@ -2,7 +2,7 @@
  * @file p1809-meeting-guest.spec.ts
  * @description P1809 end to end on TEST: a signed-out person opens a meeting link, types a name, accepts the terms, waits, is let
  * in by a host who sees "guest", and is in the call with no email or password. Then the edges: outside the meeting they see
- * "Sign up to continue"; leaving offers "Sign up to keep this"; a signed-in person never sees the door.
+ * "Sign up to continue"; leaving offers "Host your own meetings"; a signed-in person never sees the door.
  *
  * Opt-in (it spends a few real call-engine participant-minutes):
  *   P1809_LIVE=1 npx playwright test --project=chromium e2e/p1809-meeting-guest.spec.ts
@@ -54,7 +54,10 @@ async function shot(p: Page, name: string, sizes: Array<[number, number]> = [[12
   for (const [w, h] of sizes) {
     await p.setViewportSize({ width: w, height: h });
     await expect.poll(() => p.evaluate(() => window.innerWidth)).toBe(w);
-    expect(await p.evaluate(() => document.documentElement.scrollWidth), `${name} fits at ${w}`).toBeLessThanOrEqual(w);
+    const wide = await p.evaluate(() => (document.documentElement.scrollWidth <= window.innerWidth ? [] : [...document.querySelectorAll('*')]
+      .filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1)
+      .map((e) => `${e.tagName}#${e.getAttribute('data-testid') ?? ''}.${String(e.getAttribute('class')).slice(0, 90)} right=${Math.round(e.getBoundingClientRect().right)} ${getComputedStyle(e).position}`)));
+    expect(wide, `${name} fits at ${w}`).toEqual([]);
     await p.waitForTimeout(400);
     await p.screenshot({ path: `${dir}/${name}-${w}.png` });
   }
@@ -72,7 +75,7 @@ async function seat(): Promise<'in' | 'left'> {
 async function askAndLetIn(): Promise<void> {
   await pageH.bringToFront();
   await pageG.getByRole('button', { name: 'Ask to join' }).click();
-  await expect(pageG.getByTestId('guest-tile')).toBeVisible({ timeout: 15_000 });
+  await expect(pageG.getByText('Please wait until a meeting host brings you into the call')).toBeVisible({ timeout: 15_000 });
   const row = pageH.getByTestId('call-waiting-row');
   const view = pageH.getByTestId('meeting-waiting-popup').getByRole('button', { name: 'View' });
   await expect(row.or(view).first()).toBeVisible({ timeout: 15_000 });
@@ -117,7 +120,14 @@ test('the door: continue as guest, a name, the terms, and the waiting screen', a
     void r.sizes().then((z) => { traffic.bytes += z.responseBodySize + z.responseHeadersSize; }).catch(() => undefined);
   });
   pageG.on('pageerror', (e) => pageErrors.push(e.message));
-  await expect(pageG.getByRole('heading', { name: 'Join the meeting' })).toBeVisible({ timeout: 30_000 });
+  // Founder, 2026-12-15: the first screen names the host, has the person's own tile, one sign-in choice and no site header.
+  await expect(pageG.getByRole('heading', { name: 'Hana Host invited you to a meeting' })).toBeVisible({ timeout: 30_000 });
+  await expect(pageG.getByTestId('guest-tile')).toBeVisible();
+  await expect(pageG.getByRole('button', { name: 'Create an account' })).toHaveCount(0);
+  await expect(pageG.getByRole('navigation')).toHaveCount(0);
+  await expect(pageG.getByRole('contentinfo')).toHaveCount(0);
+  await pageG.getByRole('button', { name: 'Turn on camera' }).click();
+  await expect(pageG.getByTestId('guest-preview')).toBeVisible();
   await expect(pageG.getByText('Or sign in to join')).toBeVisible();
   await shot(pageG, '1-door');
   await pageG.getByRole('button', { name: 'Continue as guest' }).click();
@@ -134,7 +144,8 @@ test('the door: continue as guest, a name, the terms, and the waiting screen', a
 
   await pageG.getByRole('checkbox').click();
   await pageG.getByRole('button', { name: 'Ask to join' }).click();
-  await expect(pageG.getByTestId('guest-tile')).toBeVisible({ timeout: 30_000 });
+  await expect(pageG.getByText('Please wait until a meeting host brings you into the call')).toBeVisible({ timeout: 30_000 });
+  await expect(pageG.getByTestId('guest-preview'), 'the camera chosen on the first screen is still on').toBeVisible();
   guestId = await pageG.evaluate(() => {
     const k = Object.keys(localStorage).find((x) => x.endsWith('-auth-token'));
     return k ? (JSON.parse(localStorage.getItem(k)!) as { user: { id: string } }).user.id : '';
@@ -156,7 +167,7 @@ test('the host sees "guest" within 5 seconds and admits them; the guest is in th
   await expect(pageH.getByTestId('meeting-waiting-chip')).toBeHidden({ timeout: 20_000 });
   await pageH.bringToFront();
   await pageG.getByRole('button', { name: 'Ask to join' }).click();
-  await expect(pageG.getByTestId('guest-tile')).toBeVisible({ timeout: 15_000 });
+  await expect(pageG.getByText('Please wait until a meeting host brings you into the call')).toBeVisible({ timeout: 15_000 });
   await expect(pageH.getByTestId('meeting-waiting-popup')).toContainText('guest', { timeout: 5_000 });
   await expect(pageH.getByTestId('meeting-waiting-chip')).toHaveAttribute('aria-label', '1 guest waiting', { timeout: 5_000 });
   await shot(pageH, '4-host-popup', [[1280, 800]]);
@@ -249,7 +260,7 @@ test('leaving the call ends the meeting for the guest: sign-up offered, no chat 
   await expect(pageG.getByTestId('thread-panel').first()).toBeVisible();
   await pageG.getByTestId('chat-call-leave').click();
   await expect(pageG.getByText('You left the meeting')).toBeVisible({ timeout: 15_000 });
-  await expect(pageG.getByText('Sign up to keep this')).toBeVisible();
+  await expect(pageG.getByText('Host your own meetings')).toBeVisible();
   await expect(pageG.getByRole('button', { name: 'Rejoin' })).toBeVisible();
   await expect(pageG.getByTestId('call-left-back')).toHaveCount(0);
   await expect(pageG.getByTestId('call-minimise')).toHaveCount(0);
@@ -309,9 +320,8 @@ test('a signed-in person opening the link never sees the door', async () => {
   await expect(p.getByPlaceholder('Enter your name')).toHaveCount(0);
 });
 
-// Last: it ends the guest's session. A tap that leads outside says "Sign up to continue" over the call, and its "Sign in" must not
-// open the sign-in page unseen behind the call screen (review round 2, Gemini 2).
-test('in the call, a link that leads outside offers the sign-up; Sign in there ends the call and shows the sign-in page', async () => {
+// Last: it ends the guest's session. A tap that leads outside says "Sign up to continue" over the call, and the call goes on.
+test('in the call, a link that leads outside offers the sign-up; a call that ends by itself offers it too; Sign in is one press from any page', async () => {
   const outside = `${new URL(pageG.url()).origin}/p/ana`;
   await ok(supabaseAdmin.from('chat_messages').insert({ conversation_id: conv, author_id: host.user.id, body: `See ${outside}`, kind: 'message' }).select('id'), 'link message');
   await pageG.goto(`/m/${code}`);
@@ -326,9 +336,26 @@ test('in the call, a link that leads outside offers the sign-up; Sign in there e
   await expect(pageG).toHaveURL(new RegExp(`/m/${code}$`));
   await expect(pageG.getByTestId('call-screen')).toBeVisible();
   await shot(pageG, '11-outside-in-call');
-  await popup.getByTestId('held-sign-up').click();
-  await popup.getByTestId('held-sign-in').click();
-  await expect(pageG).toHaveURL(/\/login\?redirect=/, { timeout: 15_000 });
+  await pageG.keyboard.press('Escape'); // closes the pop-up only
+  await expect(popup).toHaveCount(0);
+  await expect(pageG.getByTestId('chat-call-leave')).toBeVisible();
+
+  // The server ends the call at its time limit, counted from the start (so the start moves back): the same offer (founder, 2026-12-15).
+  const started = new Date(Date.now() - 4 * 3600_000).toISOString();
+  await ok(supabaseAdmin.from('chat_calls').update({ started_at: started, ends_at: new Date(Date.now() - 1000).toISOString() }).eq('conversation_id', conv).is('ended_at', null).select('id'), 'time limit passed');
+  await expect(pageG.getByTestId('call-screen-ok')).toBeVisible({ timeout: 120_000 });
+  await expect(pageG.getByText('Host your own meetings')).toBeVisible();
+  // The call's end also ends the guest's seat; they still read why it ended, and are not told that somebody removed them.
+  await expect(pageG.getByText(/^The call ended: it reached/)).toBeVisible({ timeout: 10_000 });
+  await expect(pageG.getByText('You were removed from the call.')).toHaveCount(0);
+  await shot(pageG, '13-ended');
+  await pageG.getByTestId('call-screen-ok').click();
+  await expect(pageG.getByTestId('call-screen')).toHaveCount(0);
+
+  // A browser left signed in as a guest, on any page: Sign in is one press, and goes to the page they opened.
+  await pageG.goto('/feed');
+  await pageG.getByTestId('held-sign-in').click({ timeout: 30_000 });
+  await expect(pageG).toHaveURL(/\/login\?redirect=%2Ffeed$/, { timeout: 15_000 });
   await expect(pageG.getByTestId('call-screen')).toHaveCount(0);
   await expect(pageG.getByTestId('guest-refused')).toHaveCount(0);
   await shot(pageG, '12-sign-in');

@@ -691,8 +691,8 @@ export default function ClarityPledgeApp() {
         */}
         {emailContinueRoutes()}
 
-        {/* P1748: a meeting link. A focus page (own Back, no bottom bar). */}
-        <Route path="/m/:code" element={<ClarityLandingLayout surface="product"><LazyRoute><MeetingLinkPage /></LazyRoute></ClarityLandingLayout>} />
+        {/* P1748: a meeting link. No site header or footer, like Meet (P1809). */}
+        <Route path="/m/:code" element={<ClarityLandingLayout surface="product" chromeFree><LazyRoute><MeetingLinkPage /></LazyRoute></ClarityLandingLayout>} />
 
         <Route path="/auth/app-return" element={<ClarityLandingLayout surface="public" logoOnly><AppReturnPage /></ClarityLandingLayout>} />
 

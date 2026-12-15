@@ -9,7 +9,7 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 
 const auth = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
 vi.mock('@/auth', () => ({ useAuth: () => auth.value }));
-const svc = vi.hoisted(() => ({ peekMeeting: vi.fn(), askToJoin: vi.fn(), cancelAsk: vi.fn() }));
+const svc = vi.hoisted(() => ({ peekMeeting: vi.fn(), askToJoin: vi.fn(), cancelAsk: vi.fn(), peekDoor: vi.fn() }));
 vi.mock('@/app/data/meeting-service', async (orig) => ({ ...(await orig<object>()), ...svc }));
 const sb = vi.hoisted(() => ({
   session: null as null | { user: { id: string; is_anonymous: boolean } },
@@ -63,6 +63,7 @@ beforeEach(() => {
     return { data: {}, error: null };
   });
   sb.rpc.mockResolvedValue({ data: { id: 'held-1' }, error: null });
+  svc.peekDoor.mockResolvedValue({ state: 'open', hostName: null });
   svc.askToJoin.mockResolvedValue(peek('waiting'));
   svc.peekMeeting.mockResolvedValue(peek('can_ask'));
   auth.value = { user: null, session: null, isLoading: false, sessionChecked: true, refreshProfile };
@@ -73,15 +74,16 @@ beforeEach(() => {
 });
 
 describe('P1809 door', () => {
-  it('door 1 offers Continue as guest, then the sign-in ways', () => {
+  // Changed (founder, 2026-12-15): one sign-in choice, and the person's own tile with its two toggles.
+  it('door 1 offers Continue as guest, then one way to sign in', async () => {
     renderPage();
-    expect(screen.getByText('Join the meeting')).toBeTruthy();
+    expect(await screen.findByText('Join the meeting')).toBeTruthy();
     expect(screen.getByText('Or sign in to join')).toBeTruthy();
-    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Continue as guest', 'Sign in', 'Create an account']);
+    expect(screen.getAllByRole('button').map((b) => b.textContent || b.getAttribute('aria-label'))).toEqual(['Turn off microphone', 'Turn on camera', 'Continue as guest', 'Sign in']);
     expect(svc.peekMeeting).not.toHaveBeenCalled();
   });
 
-  it('door 2: name field, the terms tick, Ask to join, and a way back to door 1', () => {
+  it('door 2: name field, the terms tick, Ask to join, and a way back to door 1', async () => {
     renderPage();
     toDoor2();
     expect(screen.getByText('Enter your name to join')).toBeTruthy();
@@ -91,7 +93,7 @@ describe('P1809 door', () => {
     expect(screen.getByText(/I accept the/)).toBeTruthy();
     expect(screen.queryByText(/We'll create an account/)).toBeNull();
     fireEvent.click(screen.getByTestId('door-back'));
-    expect(screen.getByText('Join the meeting')).toBeTruthy();
+    expect(await screen.findByText('Join the meeting')).toBeTruthy();
   });
 
   it('a blank (spaces only) name is refused in place, before any account exists', () => {
@@ -252,7 +254,7 @@ describe('P1809 D11: the guest stays on the meeting link, the call lies over it'
   it('let in: the call starts, the page stays, and the chat list is read again for the call screen\'s name and chat', async () => {
     asGuest();
     await letIn();
-    expect(room.value.start).toHaveBeenCalledWith('conv-1');
+    expect(room.value.start).toHaveBeenCalledWith('conv-1', { muted: false, camera: false }); // the tile's two choices
     expect(screen.queryByTestId('elsewhere')).toBeNull();
     expect(refresh).toHaveBeenCalledTimes(1);
   });
