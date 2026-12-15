@@ -4,6 +4,7 @@
  * only (a signed-in one reads the meeting itself). A failed look keeps the door usable, without the name.
  */
 import { useEffect, useState } from 'react';
+import { whenVisible } from '@/lib/visible-poll';
 import { peekDoor, type MeetingDoor } from '@/app/data/meeting-service';
 
 /** Null until the server answers. */
@@ -12,11 +13,14 @@ export function useDoorHost(code: string, ask: boolean): MeetingDoor | null {
   useEffect(() => {
     if (!ask) return;
     let live = true;
-    peekDoor(code)
-      .catch((): MeetingDoor => ({ state: 'open', hostName: null }))
-      .then((d) => live && setDoor(d));
+    const cancel = whenVisible(() => {
+      void peekDoor(code)
+        .catch((): MeetingDoor => ({ state: 'open', hostName: null }))
+        .then((d) => live && setDoor(d));
+    });
     return () => {
       live = false;
+      cancel();
     };
   }, [code, ask]);
   return door;

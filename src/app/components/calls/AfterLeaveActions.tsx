@@ -56,7 +56,7 @@ function HostYourOwn() {
   return (
     <div className="mx-auto mt-4 flex w-full max-w-xs flex-col items-center gap-3 text-center" data-testid="call-after-leave-sign-up">
       <p className="text-base font-semibold">{AFTER_LEAVE_COPY.hostYourOwn}</p>
-      <HeldSignUpPanel secondary returnTo={CHATS_PATH} />
+      <HeldSignUpPanel secondary returnTo={CHATS_PATH} signInTo={CHATS_PATH} />
     </div>
   );
 }

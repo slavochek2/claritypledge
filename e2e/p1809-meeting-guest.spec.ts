@@ -54,9 +54,9 @@ async function shot(p: Page, name: string, sizes: Array<[number, number]> = [[12
   for (const [w, h] of sizes) {
     await p.setViewportSize({ width: w, height: h });
     await expect.poll(() => p.evaluate(() => window.innerWidth)).toBe(w);
-    const wide = await p.evaluate(() => (document.documentElement.scrollWidth <= window.innerWidth ? [] : [...document.querySelectorAll('*')]
+    const wide = await p.evaluate(() => (document.documentElement.scrollWidth <= window.innerWidth ? [] : [`document ${document.documentElement.scrollWidth} wide`, ...[...document.querySelectorAll('*')]
       .filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1)
-      .map((e) => `${e.tagName}#${e.getAttribute('data-testid') ?? ''}.${String(e.getAttribute('class')).slice(0, 90)} right=${Math.round(e.getBoundingClientRect().right)} ${getComputedStyle(e).position}`)));
+      .map((e) => `${e.tagName}#${e.getAttribute('data-testid') ?? ''}.${String(e.getAttribute('class')).slice(0, 90)} right=${Math.round(e.getBoundingClientRect().right)} ${getComputedStyle(e).position}`)]));
     expect(wide, `${name} fits at ${w}`).toEqual([]);
     await p.waitForTimeout(400);
     await p.screenshot({ path: `${dir}/${name}-${w}.png` });

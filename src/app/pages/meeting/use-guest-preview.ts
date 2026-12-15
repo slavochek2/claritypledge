@@ -120,6 +120,8 @@ export function useGuestPreview(handle: MutableRefObject<GuestHandle | null>, sh
       if (mine === seq.current) pending.current = false;
       if (!alive.current || mine !== seq.current) return stopTracks(s); // turned off, or the page is gone, meanwhile
       streamRef.current = s;
+      // Unplugged, or taken by another app: the tile shows it as off (a stop of our own fires no 'ended').
+      s.getTracks().forEach((t) => t.addEventListener?.('ended', () => streamRef.current === s && stopAll()));
       choicesRef.current.camOn = true;
       setStream(s);
       setCamOn(true);

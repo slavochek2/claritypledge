@@ -4,7 +4,7 @@
  * account (reused if one is already signed in), its profile (guest_enter), the profile read into the app, and the ask.
  * One press leads to the waiting screen; a double press and a retry never make a second account (enterAsGuest).
  */
-import { useCallback, useRef, useState, type MutableRefObject } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react';
 import { useAuth } from '@/auth';
 import { cleanGuestName, enterAsGuest } from '@/app/data/guest-account';
 import { rememberGuestCode } from '@/app/data/guest-scope';
@@ -34,7 +34,14 @@ export function useGuestEntry(opts: {
   onAccountReady: () => void;
 }): GuestEntry {
   const { code, apply, action, onAccountReady } = opts;
-  const { refreshProfile } = useAuth();
+  // The press outlives the render it was made in: the sign-in it causes gives a new refreshProfile, and the old one, made with
+  // nobody signed in, does nothing.
+  const auth = useAuth();
+  const latest = useRef(auth);
+  useLayoutEffect(() => {
+    latest.current = auth;
+  });
+  const [entered, setEntered] = useState(false);
   const [name, setName] = useState('');
   const [ticked, setTicked] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -52,13 +59,14 @@ export function useGuestEntry(opts: {
     let accountReady = false;
     try {
       await enterAsGuest(name);
-      await refreshProfile();
+      await latest.current.refreshProfile();
       accountReady = true;
       rememberGuestCode(code);
       action.current += 1; // a read that started before this press never undoes it
       const answer = await askToJoin(code);
       handledRef.current = true;
       apply(answer);
+      setEntered(true);
     } catch {
       setError('failed');
       if (accountReady) onAccountReady();
@@ -66,7 +74,9 @@ export function useGuestEntry(opts: {
       busyRef.current = false;
       setBusy(false);
     }
-  }, [name, ticked, refreshProfile, code, action, apply, onAccountReady]);
+  }, [name, ticked, code, action, apply, onAccountReady]);
 
-  return { name, setName, ticked, setTicked, busy, busyRef, handledRef, error, submit };
+  // The account is there but its profile did not load: the door would stay up without a word. A second press goes on.
+  const stalled = entered && !busy && !auth.user;
+  return { name, setName, ticked, setTicked, busy, busyRef, handledRef, error: error ?? (stalled ? 'failed' : null), submit };
 }

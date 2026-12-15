@@ -265,6 +265,10 @@ registered or signed-out person. The migration's triggers write nothing new exce
 
 - The mailed sign-up link works in the browser that asked for it. Opened on another device, the account is still confirmed, but the person has to sign in there with that email, and the first browser is signed out too. The site's other mailed links have the same limit.
 - After "We sent a link to…" a mistyped address can only be corrected by reloading the page.
+- "Sign in" on "Sign up to continue" names the page they opened, but the sign-in callback sends some pages (those not on its
+  redirect allowlist, such as `/prepare`) to the feed, and the part of an address after `#` is dropped.
+- The policy that lets a guest read an ended call was checked on TEST by hand in a rolled-back transaction (another guest, a
+  registered person and a running call all get nothing); no stored test repeats the refusals.
 - If the last registered person leaves the meeting chat, guests still in it keep the chat but nobody is host.
 - A guest who closes the call tab without pressing Leave stays in the meeting chat until the call ends (its time limit, or the
   room empties); the server has no per-person call presence to end it sooner.

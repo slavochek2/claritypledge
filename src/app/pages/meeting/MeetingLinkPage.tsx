@@ -318,10 +318,11 @@ function MeetingLinkScreen({ code }: { code: string }) {
 
   const atDoor = valid && showsDoor(entry, authReady, signedIn);
   const door = useDoorHost(code, atDoor && !session);
-  const preview = useGuestPreview(guest, hasTile(atDoor, peek));
+  const gone = !valid || (atDoor && !entry.busy && door?.state === 'gone');
+  const preview = useGuestPreview(guest, !gone && hasTile(atDoor, peek)); // a dead link turns the camera off
   const tile = <GuestTile preview={preview} name={user?.name ?? entry.name} />;
 
-  if (!valid || (atDoor && !entry.busy && door?.state === 'gone')) return <Gone />;
+  if (gone) return <Gone />;
 
   if (atDoor) {
     return <SignedOutDoor entry={entry} held={held} door={door} tile={tile} onSignIn={() => navigate(`/login?redirect=${redirect}`)} />;
