@@ -42,9 +42,9 @@ import { isSessionMismatch } from "@/lib/session-guard";
 import { reportCallbackFailure } from "./callback-failure";
 import { SignInDidNotFinish } from "./SignInDidNotFinish";
 import { useSignInAgain } from "@/app/hooks/useSignInAgain";
+import { loadPointsService } from "@/app/data/load-on-demand";
 
 // P1587: the points service loads where a saved position is restored (both uses below), keeping it out of the file every opening downloads.
-const loadPointsService = async () => (await import("@/app/data/points-service")).pointsService;
 
 /** Maximum retry attempts for slug conflicts before using timestamp fallback */
 const MAX_SLUG_RETRIES = 3;

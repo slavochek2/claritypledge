@@ -7,6 +7,7 @@
 import type { getLetterForPublicReading } from '@/app/data/letters-service';
 import { letterShortCodes } from '@/app/data/short-links';
 import type { OfflineRead } from '@/app/data/offline-reads';
+import { loadLettersModule } from './load-on-demand';
 
 // ─── letters ─────────────────────────────────────────────────────────────────
 
@@ -19,7 +20,7 @@ export function letterCodeRead(code: string): OfflineRead<string> {
   return {
     type: 'letter-code',
     id: lower,
-    fetch: async () => letterShortCodes[lower] ?? (await (await import('@/app/data/letters-service')).resolveLetterShortcode(code, LETTER_FOUNDER_SLUG)),
+    fetch: async () => letterShortCodes[lower] ?? (await (await loadLettersModule()).resolveLetterShortcode(code, LETTER_FOUNDER_SLUG)),
   };
 }
 
@@ -30,6 +31,6 @@ export function publicLetterRead(letterId: string): OfflineRead<PublicLetter> {
   return {
     type: 'letter',
     id: letterId,
-    fetch: async () => (await import('@/app/data/letters-service')).getLetterForPublicReading(letterId),
+    fetch: async () => (await loadLettersModule()).getLetterForPublicReading(letterId),
   };
 }

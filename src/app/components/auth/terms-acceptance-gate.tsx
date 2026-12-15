@@ -11,6 +11,7 @@ import { TermsNoticeBanner } from '@/app/components/legal/terms-notice-banner';
 import { CURRENT_TERMS_VERSION } from '@/lib/constants';
 import type { TermsPrompt } from '@/app/content/terms-prompt';
 import { analytics } from '@/lib/mixpanel';
+import { loadTermsPromptModule } from '@/app/data/load-on-demand';
 
 interface TermsAcceptanceGateProps {
   children: ReactNode;
@@ -78,7 +79,7 @@ export function TermsAcceptanceGate({ children }: TermsAcceptanceGateProps) {
       const accepted = await getAcceptedTermsVersion(userId);
       if (accepted === CURRENT_TERMS_VERSION) return; // accepted between the two reads
       // P1587: the terms history loads when a prompt is worked out, keeping it out of the file every opening downloads.
-      const next = (await import('@/app/content/terms-prompt')).termsPrompt(accepted);
+      const next = (await loadTermsPromptModule()).termsPrompt(accepted);
       // Guard against user-switch races: if the user changed while the query
       // was in flight, discard the result rather than apply it to the wrong user.
       if (!cancelled && !answeredRef.current && user.id === userId) {

@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { getNextUpcomingWebinar } from "@/app/data/webinar-series";
 import type { EventWithHost } from "@/app/types";
+import { loadEventsModule } from '@/app/data/load-on-demand';
 
 /**
  * Single source of truth for "is there a next Clarity Experiment to join?" (P969).
@@ -21,7 +22,7 @@ let cachedUpcoming: Promise<EventWithHost[]> | null = null;
 function fetchUpcomingOnce(): Promise<EventWithHost[]> {
   if (!cachedUpcoming) {
     // P1587: the events service loads on the first ask, keeping it out of the file every opening downloads.
-    cachedUpcoming = import('@/app/data/events-service').then(({ eventsService }) => eventsService.getUpcomingEvents()).catch((err) => {
+    cachedUpcoming = loadEventsModule().then(({ eventsService }) => eventsService.getUpcomingEvents()).catch((err) => {
       cachedUpcoming = null; // allow retry after a transient failure
       throw err;
     });

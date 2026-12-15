@@ -11,6 +11,7 @@ import { filterByTags } from '@/lib/feed-utils';
 import type { ChatAttachmentKind } from './chat-mappers';
 import type { CanvasVersionCardData } from './canvas-draft-service';
 import type { PointSummary, PointWithUserPosition, StoryWithAuthor } from '@/app/types';
+import { loadCanvasDraftModule, loadPointsModule, loadStoriesModule } from './load-on-demand';
 
 /** What a message row needs to show who wrote it. */
 export interface ChatAuthor {
@@ -72,8 +73,8 @@ export interface Shareable {
 }
 
 // P1587: the three services load on first use, keeping them out of the file every opening downloads.
-const loadPoints = async () => (await import('@/app/data/points-service')).pointsService;
-const loadStories = async () => (await import('@/app/data/stories-service')).storiesService;
+const loadPoints = async () => (await loadPointsModule()).pointsService;
+const loadStories = async () => (await loadStoriesModule()).storiesService;
 
 const STORY_TITLE_MAX = 80;
 const storyTitle = (s: StoryWithAuthor) =>
@@ -130,7 +131,7 @@ export function filterShareables(items: Shareable[], query: string, kind: ChatAt
  */
 export async function loadAttachment(kind: ChatAttachmentKind, id: string, viewerId: string): Promise<Shareable | null> {
   if (kind === 'canvas_version') {
-    const { getCanvasVersionCard } = await import('./canvas-draft-service');
+    const { getCanvasVersionCard } = await loadCanvasDraftModule();
     const card = await getCanvasVersionCard(id, viewerId);
     return card ? { kind, id, title: card.label, tags: [], canvasVersion: card } : null;
   }

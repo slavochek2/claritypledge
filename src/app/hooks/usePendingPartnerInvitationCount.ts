@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '@/auth';
 import { shareInFlight } from '@/lib/share-in-flight';
+import { loadAgreementsModule } from '@/app/data/load-on-demand';
 
 interface PendingPartnerInvitationCount {
   count: number;
@@ -42,7 +43,7 @@ export function usePendingPartnerInvitationCount(): PendingPartnerInvitationCoun
     try {
       const invitations = await shareInFlight(`incoming-invitations:${profileId}:${email}`, async () => {
         // P1587: loaded here to keep the agreements service out of the file every opening downloads.
-        const { agreementsService } = await import('@/app/data/agreements-service');
+        const { agreementsService } = await loadAgreementsModule();
         return agreementsService.getIncomingInvitations(email, profileId);
       });
       if (isMountedRef.current && currentUserRef.current === (profileId ?? null)) setCount(invitations.length);
