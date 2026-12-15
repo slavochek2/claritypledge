@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: story
 rank: 398
 workstream: clarity-chat
@@ -292,10 +292,11 @@ run in the local dev server); each names its `[post-deploy]` re-check on prod.
 - [x] `message_push_set_enabled(false)` stops all message pushes and browser call pushes; the Android app
       still rings (P1738's own configuration).
       Evidence: SQL test 2a, 6 and 7d; `handler-web.test.ts`.
-- [ ] Browser check owed: a real message banner and a ringing banner on screen, on desktop Chrome and on an Android
+- [x] Browser check owed: a real message banner and a ringing banner on screen, on desktop Chrome and on an Android
       phone with Chrome closed: wording, icon, and a tap that opens the chat.
       Android half seen 2026-12-15 (screenshots: message banner with the Clarity icon, ringing banner, the chat after the tap);
-      desktop Chrome half still owed.
+      Desktop half seen 2026-12-15: banner "Ann Sender · Phone check: are you there?" with the Clarity icon on the founder's
+      Mac (confirmed by the founder; needed Do Not Disturb off and Chrome's second macOS notification entry on).
 
 ## Cost Budget
 
