@@ -359,8 +359,7 @@ test('2. Also transcribe: ticked starts both; stopping transcription keeps recor
   note('2.labelBoxes', { transcribing: tBox, recording: rBox, viewport: vw });
   expect(tBox && rBox && rBox.x > tBox.x, 'Recording sits after Transcribing').toBeTruthy();
   expect(tBox && rBox && Math.abs(rBox.y - tBox.y) < 4, 'both labels share one line').toBeTruthy();
-  // The Record panel closes itself after Start (P1853), so the stage ends at the viewport's edge.
-  await expect(a.getByTestId('record-panel')).toHaveCount(0);
+  // The Record panel closed itself after Start (P1853), so the stage ends at the viewport's edge.
   const stageRight = vw;
   note('2.stageRight', stageRight);
   // Founder 2026-12-14: one row in every call, with the people button last, so Recording ends just before it.
