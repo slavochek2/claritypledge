@@ -356,7 +356,7 @@ chat's own identifier and its messages are never sent to LiveKit. LiveKit also
 receives your IP address and connection details. LiveKit passes the audio and video on live and
 keeps them only as long as it takes to deliver them.
 
-**Call recordings.** Anyone in a call can start a recording, except from a phone. Everyone in the
+**Call recordings.** If the call's host has Premium, anyone in the call can start a recording, except from a phone or tablet. Everyone in the
 call is told, sees "Recording" while it runs, and can stop it for everyone. Each person's camera and
 microphone are recorded on their own computer, uploaded to private Google Cloud storage in the
 United States and joined into one video. Phones are not recorded, but a computer's microphone can
