@@ -18,12 +18,17 @@ export function loopNotices(loop: DayLoop | undefined): { kind: 'escalated' | 's
   }
   const ev = loop.evaluated
   if (ev && !ev.hidden) {
-    const why = { expired: 'the record has expired', worse: 'the reading is worse than the record allows', unmeasurable: 'the reading could not be measured', 'fixed-returned': 'it was marked fixed and is reported again', 'owner-moved': 'the in-flight work on it stopped moving' }[ev.why_shown ?? 'expired']
+    const why = { expired: 'the record has expired', worse: 'the reading is worse than the record allows', unmeasurable: 'the reading could not be measured', 'fixed-returned': 'it was marked fixed and is reported again', 'owner-moved': 'the in-flight work on it stopped moving', changed: 'the facts changed', 'needs-you': 'it needs you' }[ev.why_shown ?? 'expired']
     out.push({ kind: 'evaluated', text: `Earlier verdict: ${ev.verdict}, ${ev.cause} (${day(ev.at)}), shown because ${why}.` })
   }
-  if (loop.sent) {
-    const n = loop.sent.attempts && loop.sent.attempts > 1 ? `, ${loop.sent.attempts} times` : ''
-    out.push({ kind: 'sent', text: loop.sent.outcome === 'still-open' ? `Agent sent ${day(loop.sent.at)}${n}, not fixed.` : `Sent ${day(loop.sent.at)}, the agent never started.` })
+  // P1860 R4: the new question says why it is asked, in place of the last send
+  if (loop.tries?.ask) {
+    out.push({ kind: 'sent', text: `Tried ${loop.tries.count} times in 30 days, and it is back.` })
+  } else if (loop.sent) {
+    // P1860 R3: `attempts` counts sends under the label; `tries` counts those for this same problem
+    const times = loop.tries?.count ?? loop.sent.attempts ?? 1
+    const n = times > 1 ? `, ${times} times` : ''
+    out.push({ kind: 'sent', text: loop.sent.outcome === 'still-open' && loop.tries?.count === 0 ? `Agent last sent ${day(loop.sent.at)}, for an earlier problem of this kind.` : loop.sent.outcome === 'still-open' ? `Agent sent ${day(loop.sent.at)}${n}, not fixed.` : `Sent ${day(loop.sent.at)}, the agent never started.` })
   }
   if (o && !loop.escalated) {
     const bits = [o.unshipped ? 'a fix exists and has not shipped' : '', o.since ? `since ${o.since}` : '', o.last_commit_at ? `last commit ${ago(o.idle_days)}` : ''].filter(Boolean)
@@ -37,5 +42,3 @@ export function waitingText(loop: DayLoop | undefined): string {
   const o = loop?.owner
   return o ? `Waiting on ${o.label}${o.last_commit_at ? `, last commit ${ago(o.idle_days)}` : ''}` : 'Waiting'
 }
-
-export { evaluatedSummary } from '../../lib/day'

@@ -6,26 +6,31 @@
 // from a card into the statements never moves the page.
 
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { evaluatedSummary, loopNotices, waitingText } from './loops'
-import { OWN, cardDetail, cardState, isAnswered, isInsightCard, daysOpen, technicalDetail, type CardState, type ConnectionView, type DayReport, type DayView, type IssueView } from '../../lib/day'
-import { CheckRow, Phrases, StatusIcon } from './status'
-import { checkStatus, connectionStatus, listSummary } from './statusWords'
+import { AgentCard } from './AgentCard'
+import { IssueAbc, IssueMore } from './IssueFacts'
+import { loopNotices } from './loops'
+import { OWN, cardState, hasAgentCard, isAnswered, isInsightCard, daysOpen, type CardState, type CheckView, type ConnectionView, type DayReport, type DayView, type IssueView } from '../../lib/day'
+import { CheckRow, StatusIcon } from './status'
+import { connectionStatus, listSummary, shortDate } from './statusWords'
 import { safeUrl, type CarriedNoteView } from './api'
 import { NewPeople } from './People'
-import { type DestKind, DEST_WORD, buildChecklist, summaryParts, type Checklist as ChecklistT, type ChecklistRow } from './checklist'
+import { agentRowLabel, buildChecklist, type Checklist as ChecklistT } from './checklist'
 import { ListPane, type ListRow } from './ListPane'
 
 interface Props {
   report: DayReport
   view: DayView
   readOnly: boolean
-  /** every active card in the main deck: the pager walks these (P1755) */
+  /** the founder's own cards: the pager walks these, then the agent card, then the statements (P1860) */
   issues: IssueView[]
   index: number
   /** true after a first send on the latest run, so note/carried copy names "Send" instead of "Start fixing" */
   followUp?: boolean
-  /** open the card for this fingerprint in the main deck; pass focus=true from keyboard jumps (checklist) */
-  onJump: (fp: string, focus?: boolean) => void
+  /** open the founder card with this fingerprint */
+  onJump: (fp: string) => void
+  /** P1860: the agent card is the open item */
+  agentOpen: boolean
+  onAgent: () => void
   /** the option shown selected ('' = none): optimistic click, the custom answer, the written decision, else the recommended one */
   selected: (issue: IssueView) => string
   draftOf: (issue: IssueView) => string
@@ -34,8 +39,6 @@ interface Props {
   onDraftBlur: (issue: IssueView) => void
   /** bumped each time the custom answer is picked: focus its box */
   ownFocus: number
-  /** bumped when jumping to a card from outside the list (e.g. bottom checklist): move keyboard focus to the card */
-  cardFocus?: number
   onFix: (c: ConnectionView) => void
   onUndoFix: (c: ConnectionView) => void
   onBringBack: (fp: string) => void
@@ -64,10 +67,6 @@ export interface StatementRows {
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
-const shortDate = (iso: string) => {
-  const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? iso.slice(0, 10) : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
-}
 /** "09:14" in the founder's local time. */
 const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 
@@ -131,15 +130,15 @@ function noteState(issue: IssueView, st: CardState, readOnly: boolean, followUp:
   return { label, where: `Goes to the fixing agent when you press ${followUp ? 'Send' : 'Start fixing'}` }
 }
 
-/** P1468: the list shows when the queue holds two rows or more (cards + the parked row + statements). */
-const listShown = (cards: number, parked: number, statements: number) => cards + (parked > 0 ? 1 : 0) + statements >= 2
+/** P1468: the list shows when the queue holds two rows or more (cards, the agent card, the parked row, statements). */
+const listShown = (cards: number, agent: boolean, parked: number, statements: number) => cards + (agent ? 1 : 0) + (parked > 0 ? 1 : 0) + statements >= 2
 
 /**
  * Every card of the set the pager walks, with its state (P1432); beside the card on a wide area
  * (P1435). Parked cards live outside the pager, so they are one row that opens the Parked section.
  * P1468: the statements follow under a `Stories` divider — one list, whichever item is open.
  */
-function CardList(p: { issues: IssueView[]; index: number; cardOpen: boolean; sent: Props['sent']; parked: number; onJump: (fp: string) => void; onParked: () => void; statements: StatementRows }) {
+function CardList(p: { issues: IssueView[]; index: number; cardOpen: boolean; sent: Props['sent']; agent?: { label: string; current: boolean; onClick: () => void }; parked: number; onJump: (fp: string) => void; onParked: () => void; statements: StatementRows }) {
   const states = p.issues.map((i) => cardState(i, p.sent))
   // P1673: a weekly insight is listed first but is not one of the day's cards: it does not count in the totals
   const need = states.filter((st, k) => !isDone(st) && !isInsightCard(p.issues[k])).length
@@ -159,7 +158,10 @@ function CardList(p: { issues: IssueView[]; index: number; cardOpen: boolean; se
       current={p.cardOpen ? Math.min(p.index, p.issues.length - 1) : -1}
       summary={listSummary(need + p.statements.open, p.issues.filter((i) => !isInsightCard(i)).length + p.statements.rows.length)}
       onPick={(k) => p.onJump(p.issues[k].fp)}
-      extra={p.parked > 0 ? { title: `${p.parked} parked`, word: 'Parked', attrs: { 'data-list-parked': '' }, onClick: p.onParked } : undefined}
+      extras={[
+        ...(p.agent ? [{ key: 'agent', mark: '⚙', title: p.agent.label, word: '', current: p.agent.current, attrs: { 'data-list-agent': '' }, onClick: p.agent.onClick }] : []),
+        ...(p.parked > 0 ? [{ key: 'parked', title: `${p.parked} parked`, word: 'Parked', attrs: { 'data-list-parked': '' }, onClick: p.onParked }] : []),
+      ]}
       section={p.statements.rows.length ? { label: 'Stories', rows: p.statements.rows, current: p.statements.current, onPick: p.statements.onPick } : undefined}
     />
   )
@@ -179,8 +181,9 @@ export function DailyReport(p: Props) {
   useEffect(() => {
     if (parkedAsk) parkedRef.current?.scrollIntoView({ block: 'nearest' })
   }, [parkedAsk])
-  const cardList = listShown(p.issues.length, view.parked.length, p.statements.rows.length)
-  const checklist = buildChecklist(view, p.sent)
+  const agent = hasAgentCard(view)
+  const cardList = listShown(p.issues.length, agent, view.parked.length, p.statements.rows.length)
+  const checklist = buildChecklist(view)
   const openParked = () => {
     if (p.statement) p.onCards()
     setParkedOpen(true)
@@ -190,14 +193,16 @@ export function DailyReport(p: Props) {
   return (
     // P1609: the checklist sits full-width below the cards, so working a card never needs a scroll up
     <div className="d-rgrid collapsed">
+      <NoCardBox checklist={checklist} readOnly={readOnly} onFix={p.onFix} onUndoFix={p.onUndoFix} />
       <section className="d-issues" aria-label="Issues">
         <div className={cardList ? 'd-md' : 'd-md d-single'}>
           {cardList && (
             <CardList
               issues={p.issues}
               index={p.index}
-              cardOpen={!p.statement}
+              cardOpen={!p.statement && !p.agentOpen}
               sent={p.sent}
+              agent={agent ? { label: agentRowLabel(view), current: p.agentOpen, onClick: p.onAgent } : undefined}
               parked={view.parked.length}
               onJump={p.onJump}
               statements={p.statements}
@@ -206,10 +211,25 @@ export function DailyReport(p: Props) {
           )}
           {/* P1468: the open item, in one box (review F2: no narrower column for a statement) */}
           <div className="d-mdmain">
-            {p.statement ?? <IssueCard {...p} />}
+            {p.statement ??
+              (p.agentOpen ? (
+                <AgentCard
+                  view={view}
+                  startedAt={p.report.started_at}
+                  readOnly={readOnly}
+                  followUp={!!p.followUp}
+                  sent={p.sent}
+                  selected={p.selected}
+                  draftOf={p.draftOf}
+                  onChoose={p.onChoose}
+                  onDraft={p.onDraft}
+                  onDraftBlur={p.onDraftBlur}
+                  onBringBack={p.onBringBack}
+                />
+              ) : (
+                <IssueCard {...p} />
+              ))}
             {!readOnly && <CarriedNotes notes={p.carried ?? []} open={carriedOpen} setOpen={setCarriedOpen} followUp={!!p.followUp} />}
-            <Waiting view={view} />
-            <Evaluated view={view} />
             {p.statement && p.afterStatement}
             {/* every founder card parked: there is no card view to open, so Parked sits under the statement (Codex re-review).
                 Bring back from there asks for the card view, as the parked row does, so the returned card opens (review) */}
@@ -232,15 +252,10 @@ export function DailyReport(p: Props) {
       <Checklist
         checklist={checklist}
         report={p.report}
-        readOnly={readOnly}
         open={statusOpen}
         onToggle={() => setStatusOpen((o) => !o)}
         peopleOpen={peopleOpen}
         onPeople={() => setPeopleOpen((o) => !o)}
-        onJump={(fp) => p.onJump(fp, true)}
-        onParked={openParked}
-        onFix={p.onFix}
-        onUndoFix={p.onUndoFix}
       />
       {peopleOpen && (
         <div className="d-card d-peoplebox" data-people-box>
@@ -260,49 +275,51 @@ function unpushed(report: DayReport) {
 }
 
 /**
- * P1609: every check once, saying where its problem went. The summary line counts destinations and
- * is the one toggle (left triangle, it never moves); the list opens beneath it: connections with
- * their Fix, problems by destination, then passes. New people and unpushed commits are chips on the
- * line, not status.
+ * P1860 R7: what no card carries, above the queue because it is not just "worked": a broken connection
+ * with its Fix and the checks it blocks, and a failing check that has no card (a defect of the board).
  */
-function Checklist(p: {
-  checklist: ChecklistT
-  report: DayReport
-  readOnly: boolean
-  open: boolean
-  onToggle: () => void
-  peopleOpen: boolean
-  onPeople: () => void
-  onJump: (fp: string) => void
-  onParked: () => void
-  onFix: (c: ConnectionView) => void
-  onUndoFix: (c: ConnectionView) => void
-}) {
+function NoCardBox({ checklist: cl, readOnly, onFix, onUndoFix }: { checklist: ChecklistT; readOnly: boolean; onFix: (c: ConnectionView) => void; onUndoFix: (c: ConnectionView) => void }) {
+  // on a phone the box is one line until it is opened, so the open card stays on the first screen;
+  // wider, the line is not shown and the rows always are (day.css)
+  const [open, setOpen] = useState(false)
+  if (!cl.broken.length && !cl.noCard.length) return null
+  const names = [...cl.broken.map((b) => b.connection.label), ...cl.noCard.map((x) => x.label)]
+  return (
+    <section className={`d-spanel open d-nocard${open ? ' shown' : ''}`} aria-label="Needs attention" data-no-card-box>
+      <button type="button" className="d-fold d-nctog" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <span className="d-tri">▶</span>
+        <span>Not working: {names.join(', ')}</span>
+      </button>
+      {cl.broken.map(({ connection: c, blocked }) => (
+        <div key={c.id} data-fail={`c:${c.id}`}>
+          <ConnectionRow c={c} blocked={blocked} readOnly={readOnly} onFix={onFix} onUndo={onUndoFix} />
+        </div>
+      ))}
+      {cl.noCard.map((check) => (
+        <CheckRow key={check.id} c={check} extra=" · No card: report this" />
+      ))}
+    </section>
+  )
+}
+
+/**
+ * P1860 R7: the bottom list is what worked, then what was skipped and why. The line is the one
+ * toggle; new people and unpushed commits are chips on it.
+ */
+function Checklist(p: { checklist: ChecklistT; report: DayReport; open: boolean; onToggle: () => void; peopleOpen: boolean; onPeople: () => void }) {
   const { checklist: cl, report } = p
-  const parts = summaryParts(cl.counts)
-  const queued = cl.connections.filter((c) => c.fix_queued).length
   const newPeople = report.people?.length ?? 0
-  const underOf = (id: string) => cl.rows.filter((r) => r.connection === id)
-  const loose = cl.rows.filter((r) => r.dest.kind !== 'fix')
-  const problems = loose.filter((r) => r.dest.kind !== 'ok' && r.dest.kind !== 'skipped')
-  const passes = loose.filter((r) => r.dest.kind === 'ok')
-  const skipped = loose.filter((r) => r.dest.kind === 'skipped')
+  const rows = cl.worked.length + cl.skipped.length
+  if (!rows && !newPeople && !unpushed(report)) return null
   return (
     <div className="d-checklist">
       <div className="d-sline" data-status-line>
-        <button type="button" className="d-slt wrap" aria-expanded={p.open} data-status-toggle onClick={p.onToggle}>
-          <span className="d-tri">▶</span>
-          <span>
-            <Phrases
-              items={parts.map((x) => (
-                <span key={x.kind} className={x.kind === 'none' || x.kind === 'reconnect' || (x.kind === 'card' && cl.counts.card > 0) ? 'need' : undefined} data-sum={x.kind}>
-                  {x.text}
-                </span>
-              ))}
-            />
-          </span>
-        </button>
-        {queued > 0 && <span className="d-chip">{plural(queued, 'connection fix', 'connection fixes')} in Start fixing</span>}
+        {rows > 0 && (
+          <button type="button" className="d-slt wrap" aria-expanded={p.open} data-status-toggle onClick={p.onToggle}>
+            <span className="d-tri">▶</span>
+            <span>{cl.worked.length ? `${plural(cl.worked.length, 'check')} worked` : `${plural(cl.skipped.length, 'check')} skipped`}</span>
+          </button>
+        )}
         <span className="d-sgap" />
         {newPeople > 0 && (
           <button type="button" className="d-chip" aria-expanded={p.peopleOpen} data-people-chip onClick={p.onPeople}>
@@ -312,32 +329,16 @@ function Checklist(p: {
         {unpushed(report) && <span className="d-chip">{unpushed(report)}</span>}
       </div>
       {p.open && (
-        <aside className="d-status" aria-label="Checklist">
+        <aside className="d-status" aria-label="Checks that worked">
           <div className="d-spanel open" data-checklist>
-            {cl.connections.map((c) => (
-              <div key={c.id} className="d-fgroup" data-fail={`c:${c.id}`}>
-                <ConnectionRow c={c} readOnly={p.readOnly} onFix={p.onFix} onUndo={p.onUndoFix} />
-                {underOf(c.id).map((r) => (
-                  <div key={r.check.id} className="d-srow d-under" data-check={r.check.id} data-dest="fix">
-                    <span className="d-tx">
-                      <span>{r.check.label}</span>
-                    </span>
-                    <span className="d-dest">{DEST_WORD.fix}</span>
-                  </div>
-                ))}
-              </div>
-            ))}
-            {problems.map((r) => (
-              <ProblemRow key={r.check.id} r={r} onJump={p.onJump} onParked={p.onParked} />
-            ))}
-            {passes.map((r) => (
-              <div key={r.check.id} className="d-srow d-pass" data-check={r.check.id} data-dest="ok">
+            {cl.worked.map((c) => (
+              <div key={c.id} className="d-srow d-pass" data-check={c.id}>
                 <StatusIcon status="ok" />
-                <span className="d-tx">{r.check.label}</span>
+                <span className="d-tx">{c.label}</span>
               </div>
             ))}
-            {skipped.map((r) => (
-              <CheckRow key={r.check.id} c={r.check} />
+            {cl.skipped.map((c) => (
+              <CheckRow key={c.id} c={c} />
             ))}
           </div>
         </aside>
@@ -346,63 +347,7 @@ function Checklist(p: {
   )
 }
 
-/** Destinations that live in a folded section on this page: the row scrolls there and opens it. */
-const SECTION_OF: Partial<Record<DestKind, string>> = { waiting: '[data-waiting-list]', accepted: '[data-evaluated-list]' }
-
-function openSection(selector: string) {
-  const box = document.querySelector(selector)
-  box?.scrollIntoView({ block: 'nearest' })
-  const fold = box?.querySelector<HTMLButtonElement>('.d-fold[aria-expanded="false"]')
-  fold?.click()
-}
-
-function ProblemRow({ r, onJump, onParked }: { r: ChecklistRow; onJump: (fp: string) => void; onParked: () => void }) {
-  const { check, dest } = r
-  const word = DEST_WORD[dest.kind]
-  const fp = dest.fp
-  const section = SECTION_OF[dest.kind]
-  const action = fp ? () => onJump(fp) : dest.kind === 'parked' ? onParked : section ? () => openSection(section) : undefined
-  const body = (
-    <>
-      <StatusIcon status={check.status} hideWord />
-      <span className="d-tx">
-        <b>{check.label}</b>
-        <span className="d-w">
-          <span className="d-word need" data-status-word>
-            {checkStatus(check.status).word}
-          </span>
-          {check.detail ? ` · ${check.detail}` : ''}
-        </span>
-      </span>
-      <span className="d-destbox">
-        {action ? (
-          <span className="d-link sm" data-dest-link>
-            {word} ›
-          </span>
-        ) : (
-          <span className={`d-dest ${dest.kind === 'none' ? 'need' : ''}`} data-dest-word>
-            {word}
-          </span>
-        )}
-        {dest.more > 0 && <span className="d-more"> +{dest.more} more</span>}
-      </span>
-    </>
-  )
-  if (action) {
-    return (
-      <button type="button" className="d-srow d-sbtn" data-check={check.id} data-dest={dest.kind} data-fail={`k:${check.id}`} onClick={action}>
-        {body}
-      </button>
-    )
-  }
-  return (
-    <div className="d-srow" data-check={check.id} data-dest={dest.kind} data-fail={`k:${check.id}`}>
-      {body}
-    </div>
-  )
-}
-
-function ConnectionRow({ c, readOnly, onFix, onUndo }: { c: ConnectionView; readOnly: boolean; onFix: (c: ConnectionView) => void; onUndo: (c: ConnectionView) => void }) {
+function ConnectionRow({ c, blocked, readOnly, onFix, onUndo }: { c: ConnectionView; blocked: CheckView[]; readOnly: boolean; onFix: (c: ConnectionView) => void; onUndo: (c: ConnectionView) => void }) {
   const s = connectionStatus(c.state)
   const url = safeUrl(c.fix_url)
   if (c.fix_queued) {
@@ -438,7 +383,10 @@ function ConnectionRow({ c, readOnly, onFix, onUndo }: { c: ConnectionView; read
       </span>
       <span className="d-tx">
         <b>{c.label}</b>
-        <span className="d-w">{c.why ?? s.word.toLowerCase()}</span>
+        <span className="d-w">
+          {c.why ?? s.word.toLowerCase()}
+          {blocked.length > 0 && <span data-blocked={blocked.map((x) => x.id).join(' ')}> · Not checked: {blocked.map((x) => x.label).join(', ')}</span>}
+        </span>
       </span>
       {!readOnly &&
         (url ? (
@@ -459,13 +407,6 @@ function ConnectionRow({ c, readOnly, onFix, onUndo }: { c: ConnectionView; read
 
 const reviewLabel = (r: string) => (r === 'weekly' ? 'Weekly review' : 'Monthly review')
 
-function firstSeen(issue: IssueView, runStartedAt: string): string {
-  if (!issue.first_seen) return 'Not known'
-  const days = daysOpen(issue.first_seen, runStartedAt)
-  const ago = days === null ? null : days === 0 ? 'today' : `${plural(days, 'day')} ago`
-  return [shortDate(issue.first_seen), ago].filter(Boolean).join(' · ')
-}
-
 function IssueCard(p: Props) {
   const { report, readOnly, issues } = p
   const [moreOpen, setMoreOpen] = useState<Record<string, boolean>>({})
@@ -477,23 +418,13 @@ function IssueCard(p: Props) {
    */
   const arrival = useRef<{ fp: string; done: boolean } | null>(null)
   const focusRef = useRef<HTMLTextAreaElement | null>(null)
-  const cardRef = useRef<HTMLElement | null>(null)
   const issue = issues[Math.min(p.index, issues.length - 1)]
   const sel = issue ? p.selected(issue) : null
-  const tech = issue ? technicalDetail(issue) : null
-  const detail = issue ? cardDetail(issue).show : {}
-  // P1673: a weekly insight's own link, only when it is a safe one
-  const insightHref = issue ? safeUrl(issue.insight_link) : null
 
   // Focus the custom answer's box only when it is picked — never when paging lands here.
   useEffect(() => {
     if (p.ownFocus) focusRef.current?.focus({ preventScroll: true })
   }, [p.ownFocus])
-
-  // Move keyboard focus onto the card when jumped to from outside (e.g. bottom checklist).
-  useEffect(() => {
-    if (p.cardFocus) cardRef.current?.focus({ preventScroll: true })
-  }, [p.cardFocus])
 
   if (!issue) {
     return (
@@ -590,7 +521,7 @@ function IssueCard(p: Props) {
     // P1463 round 3: an answered card is its answer — the reasoning is one click away
     const chosen = issue.decision?.option_id === OWN ? ownText || 'Your answer' : (issue.options.find((o) => o.id === issue.decision?.option_id)?.label ?? 'Your answer')
     return (
-      <article className="d-card d-focus d-folded" ref={cardRef} tabIndex={-1} data-issue={issue.fp} data-folded>
+      <article className="d-card d-focus d-folded" data-issue={issue.fp} data-folded>
         {head}
         <StateLine st={st} readOnly={readOnly} followUp={!!p.followUp} note={note} />
         <h2>{issue.title}</h2>
@@ -610,7 +541,7 @@ function IssueCard(p: Props) {
 
   return (
     <>
-      <article className="d-card d-focus" ref={cardRef} tabIndex={-1} data-issue={issue.fp}>
+      <article className="d-card d-focus" data-issue={issue.fp}>
         {head}
         <StateLine st={st} readOnly={readOnly} followUp={!!p.followUp} note={note} />
         {loopNotices(issue.loop).map((n) => (
@@ -619,95 +550,11 @@ function IssueCard(p: Props) {
           </div>
         ))}
         <h2>{issue.title}</h2>
-        {/* P1445 F: a field that only restates the title (or a field above it) is not shown */}
-        {(detail.point_a || detail.obstacle || detail.point_b) && (
-          <dl className="d-abc">
-            {detail.point_a && (
-              <div>
-                <dt>Point A</dt>
-                <dd>{detail.point_a}</dd>
-              </div>
-            )}
-            {detail.obstacle && (
-              <div>
-                <dt>Obstacle</dt>
-                <dd>{detail.obstacle}</dd>
-              </div>
-            )}
-            {detail.point_b && (
-              <div>
-                <dt>Point B</dt>
-                <dd>{detail.point_b}</dd>
-              </div>
-            )}
-          </dl>
-        )}
+        <IssueAbc issue={issue} />
         <button type="button" className="d-morebtn" aria-expanded={more} onClick={() => setMoreOpen((m) => ({ ...m, [issue.fp]: !more }))}>
           <span className="d-tri">▶</span>More info
         </button>
-        {more && (
-          <dl className="d-moreinfo">
-            {issue.options[issue.recommended_index]?.why && (
-              <div>
-                <dt>Why recommended</dt>
-                <dd>{issue.options[issue.recommended_index].why}</dd>
-              </div>
-            )}
-            {!issue.insight_key && (
-              <div>
-                <dt>First seen</dt>
-                <dd>{firstSeen(issue, report.started_at)}</dd>
-              </div>
-            )}
-            {issue.source && (
-              <div>
-                <dt>Source</dt>
-                <dd>{issue.source}</dd>
-              </div>
-            )}
-            {detail.evidence_text && (
-              <div>
-                <dt>What the check found</dt>
-                <dd>{detail.evidence_text}</dd>
-              </div>
-            )}
-            {detail.more_info && (
-              <div>
-                <dt>Details</dt>
-                <dd className={issue.insight_key ? 'd-preline' : undefined}>{detail.more_info}</dd>
-              </div>
-            )}
-            {insightHref && (
-              <div>
-                <dt>Where to look</dt>
-                <dd>
-                  <a className="d-link sm d-tap" href={insightHref} target="_blank" rel="noopener noreferrer">
-                    Open the link
-                  </a>
-                </dd>
-              </div>
-            )}
-            {tech && (
-              <div>
-                <dt>Technical detail</dt>
-                <dd className="d-tech" data-technical>
-                  <span>
-                    <b>Title</b> {tech.title}
-                  </span>
-                  <span>
-                    <b>Point A</b> {tech.point_a}
-                  </span>
-                  <span>
-                    <b>Obstacle</b> {tech.obstacle}
-                  </span>
-                  <span>
-                    <b>Point B</b> {tech.point_b}
-                  </span>
-                </dd>
-              </div>
-            )}
-          </dl>
-        )}
+        {more && <IssueMore issue={issue} startedAt={report.started_at} />}
         <div className={`d-opts ${readOnly ? 'ro' : ''}`} role="radiogroup" aria-label="Options">
           {issue.options.map((o, i) =>
             option(
@@ -790,53 +637,6 @@ function Parked({ view, readOnly, onBringBack, open, setOpen, boxRef }: { view: 
                 Bring back
               </button>
             )}
-          </div>
-        ))}
-    </div>
-  )
-}
-
-/** P1605: faults an earlier record already evaluated. One line with the breakdown; the rows open from it. */
-function Evaluated({ view }: { view: DayView }) {
-  const [open, setOpen] = useState(false)
-  if (!view.evaluated.length) return null
-  return (
-    <div className="d-card d-waiting" data-evaluated-list>
-      <button type="button" className="d-fold" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className="d-tri">▶</span>
-        {evaluatedSummary(view.evaluated)}
-      </button>
-      {open &&
-        view.evaluated.map((x) => (
-          <div className="d-row" key={x.fp} data-evaluated={x.fp}>
-            <span className="d-tx">
-              <span className="d-ptitle">{x.title}</span>
-              <span className="d-w">
-                {x.loop?.evaluated?.verdict}, {x.loop?.evaluated?.cause}, until {x.loop?.evaluated?.expires}
-              </span>
-            </span>
-          </div>
-        ))}
-    </div>
-  )
-}
-
-/** P1578 C: what only waits on in-flight work. One collapsed row each, no question, never sent. */
-function Waiting({ view }: { view: DayView }) {
-  const [open, setOpen] = useState(false)
-  if (!view.waiting.length) return null
-  return (
-    <div className="d-card d-waiting" data-waiting-list>
-      <button type="button" className="d-fold" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className="d-tri">▶</span>Waiting on in-flight work ({view.waiting.length})
-      </button>
-      {open &&
-        view.waiting.map((x) => (
-          <div className="d-row" key={x.fp} data-waiting={x.fp}>
-            <span className="d-tx">
-              <span className="d-ptitle">{x.title}</span>
-              <span className="d-w">{waitingText(x.loop)}</span>
-            </span>
           </div>
         ))}
     </div>

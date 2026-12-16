@@ -5,6 +5,10 @@ describe('the words a card says about its loop', () => {
   const owner = { kind: 'branch' as const, ref: 'fix/x', label: 'fix/x', state: 'live' as const, since: '2026-10-26', last_commit_at: '2026-10-26T09:00:00Z', idle_days: 1, unshipped: true }
   it('says an agent was sent and it is not fixed, with the count', () => {
     expect(loopNotices({ sent: { outcome: 'still-open', at: '2026-10-26T06:30:55Z', run_id: 'r', sent_id: 's', attempts: 4 } })[0].text).toBe('Agent sent 2026-10-26, 4 times, not fixed.')
+    // P1860 R3: counted per problem, not per label; 0 = the sends were for another problem of this kind
+    const sent = { outcome: 'still-open' as const, at: '2026-10-26T06:30:55Z', run_id: 'r', sent_id: 's', attempts: 9 }
+    expect(loopNotices({ sent, tries: { count: 1 } })[0].text).toBe('Agent sent 2026-10-26, not fixed.')
+    expect(loopNotices({ sent, tries: { count: 0 } })[0].text).toBe('Agent last sent 2026-10-26, for an earlier problem of this kind.')
     expect(loopNotices({ sent: { outcome: 'never-started', at: '2026-10-26T06:30:55Z', run_id: 'r', sent_id: 's' } })[0].text).toBe('Sent 2026-10-26, the agent never started.')
   })
   it('names the owner, whether the fix has shipped, and its age', () => {

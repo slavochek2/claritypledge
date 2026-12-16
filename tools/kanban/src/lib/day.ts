@@ -48,6 +48,15 @@ export const OTHER = 'other'
 
 /** The ids a report may never offer: the page owns them. */
 const PAGE_ONLY = [OWN, ASK, OTHER]
+// P1860 R4: the answers of a card an agent failed at twice. Only the board offers them; a check that
+// files one of these ids loses that option.
+export const RETRY_OTHER = 'retry-other'
+export const ACCEPT_90 = 'accept-90'
+export const DROP_CHECK = 'drop-check'
+const TRY_IDS = [RETRY_OTHER, ACCEPT_90, DROP_CHECK]
+export const ACCEPT_DAYS = 90
+/** answers that are never sent to an agent */
+const STAYS_HERE = [PARK, ACCEPT_90]
 
 // P1673: weekly insights (P1640) are shown as ordinary finding cards. They are not in the report
 // file: the server adds them to the latest run when it reads it (`withInsights`).
@@ -232,11 +241,26 @@ export interface DayLoop {
   suppressed?: boolean
   /** P1605: an earlier record evaluated this fault's cause (set only when its check ran this pass) */
   evaluated?: LoopEvaluated
+  /** P1860: how often an agent was sent for this same problem; absent on reports rendered before it */
+  tries?: LoopTries
+}
+
+/** P1860 R4: failed tries at the SAME problem in the last 30 days (scripts/day-loops.ts). */
+export interface LoopTries {
+  count: number
+  /** YYYY-MM-DD of the first and last of them */
+  first?: string
+  last?: string
+  /** "Try another way" was itself one of them */
+  other?: boolean
+  /** two or more, and the card may ask: the founder gets the new question */
+  ask?: boolean
 }
 
 export type EvaluatedVerdict = 'fixed' | 'false' | 'accepted'
 export const EVALUATED_VERDICTS: EvaluatedVerdict[] = ['fixed', 'false', 'accepted']
-export type EvaluatedWhy = 'expired' | 'worse' | 'unmeasurable' | 'fixed-returned' | 'owner-moved'
+export type EvaluatedWhy = 'expired' | 'worse' | 'unmeasurable' | 'fixed-returned' | 'owner-moved' | 'changed' | 'needs-you'
+export const EVALUATED_WHYS: EvaluatedWhy[] = ['expired', 'worse', 'unmeasurable', 'fixed-returned', 'owner-moved', 'changed', 'needs-you']
 
 export interface LoopEvaluated {
   id: string
@@ -248,6 +272,8 @@ export interface LoopEvaluated {
   /** true: left off the flow and counted; false: shown with the earlier verdict beside it */
   hidden: boolean
   why_shown?: EvaluatedWhy
+  /** P1860: the founder's own answer (Accept it / Drop the check), not an agent's verdict */
+  by_founder?: boolean
 }
 
 /** P1605: one ledger line, written by day-evaluated.ts when a fix session ends. */
@@ -845,7 +871,7 @@ function readOptions(x: unknown): DayOption[] {
   let recommended = false
   for (const o of x) {
     if (!isObj(o) || typeof o.id !== 'string' || !OPTION_ID.test(o.id) || !str(o.label)) continue
-    if (PAGE_ONLY.includes(o.id) || seen.has(o.id)) continue // page-only ids, duplicates
+    if (PAGE_ONLY.includes(o.id) || TRY_IDS.includes(o.id) || seen.has(o.id)) continue // ids only the page offers, duplicates
     seen.add(o.id)
     const opt: DayOption = { id: o.id, label: o.label as string }
     // Only the founder parks: Park is never preselected. At most one recommendation.
@@ -959,8 +985,21 @@ function readLoopEvaluated(x: unknown): LoopEvaluated | undefined {
   const cause = oneLine(x.cause, 200)
   if (!cause || !validDay(x.expires) || !isoDay(x.at) || typeof x.hidden !== 'boolean') return undefined
   const e: LoopEvaluated = { id: x.id, cause, verdict: x.verdict as EvaluatedVerdict, expires: x.expires, at: x.at as string, hidden: x.hidden }
-  if (['expired', 'worse', 'unmeasurable', 'fixed-returned', 'owner-moved'].includes(x.why_shown as string)) e.why_shown = x.why_shown as EvaluatedWhy
+  if (EVALUATED_WHYS.includes(x.why_shown as EvaluatedWhy)) e.why_shown = x.why_shown as EvaluatedWhy
+  if (x.by_founder === true) e.by_founder = true
   return e
+}
+
+function readLoopTries(x: unknown): LoopTries | undefined {
+  if (!isObj(x)) return undefined
+  const n = num(x.count)
+  if (n === undefined || n < 0) return undefined
+  const t: LoopTries = { count: Math.floor(n) }
+  if (validDay(x.first)) t.first = x.first
+  if (validDay(x.last)) t.last = x.last
+  if (x.other === true) t.other = true
+  if (x.ask === true && t.count >= 2) t.ask = true
+  return t
 }
 
 function readLoops(x: unknown): DayLoops | undefined {
@@ -991,6 +1030,8 @@ function readLoops(x: unknown): DayLoops | undefined {
       if (c.suppressed === true && owner) card.suppressed = true
       const ev = readLoopEvaluated(c.evaluated)
       if (ev) card.evaluated = ev
+      const tries = readLoopTries(c.tries)
+      if (tries) card.tries = tries
       if (Object.keys(card).length) cards[fp] = card
     }
   }
@@ -1517,17 +1558,6 @@ export function parseEvaluated(text: string): EvaluatedLine[] {
   return out
 }
 
-/** P1605: "3 already evaluated: 2 accepted, 1 false". The breakdown keeps "accepted" visible. */
-export function evaluatedSummary(items: { loop?: DayLoop }[]): string {
-  const by = new Map<string, number>()
-  for (const i of items) {
-    const v = i.loop?.evaluated?.verdict ?? 'unknown'
-    by.set(v, (by.get(v) ?? 0) + 1)
-  }
-  const parts = ['accepted', 'false', 'fixed'].filter((v) => by.has(v)).map((v) => `${by.get(v)} ${v}`)
-  return `${items.length} already evaluated: ${parts.join(', ')}`
-}
-
 /** P1578: the outcome lines of decisions.jsonl, in file order. Anything that is not exactly one is skipped. */
 export function parseOutcomes(text: string): OutcomeLine[] {
   const out: OutcomeLine[] = []
@@ -1808,6 +1838,7 @@ function synthesise(c: DayCheck): DayIssue {
  *    exists to avoid); with nothing else to choose, "leave it with <owner>" is the answer.
  */
 export function loopOptions(options: DayOption[], loop: DayLoop | undefined): DayOption[] {
+  if (loop?.tries?.ask && !loop.owner) return triedOptions(loop.tries)
   if (!loop?.owner) return options
   const clear = (o: DayOption): DayOption => {
     const { recommended: _r, why: _w, ...rest } = o
@@ -1828,6 +1859,19 @@ export function loopOptions(options: DayOption[], loop: DayLoop | undefined): Da
   const live = kept.filter((o) => o.id !== PARK)
   if (!live.length) return [{ id: 'leave', label: `Leave it with ${loop.owner.label}`, recommended: true }, ...kept]
   return kept.some((o) => o.recommended && o.id !== PARK) ? kept : kept.map((o) => (o === live[0] ? { ...o, recommended: true } : o))
+}
+
+/**
+ * P1860 R4: two tries at the same problem did not hold, so "give it to the agent" again is not the
+ * question any more. When another way was tried too, accepting it is the recommendation.
+ */
+function triedOptions(tries: LoopTries): DayOption[] {
+  return [
+    { id: RETRY_OTHER, label: 'Try another way: find out why the earlier fixes did not hold', agent: true, ...(tries.other ? {} : { recommended: true }) },
+    { id: ACCEPT_90, label: `Accept it: don't ask for ${ACCEPT_DAYS} days`, ...(tries.other ? { recommended: true } : {}) },
+    { id: DROP_CHECK, label: 'Drop the check: stop it from raising this' },
+    { id: PARK, label: 'Park: stop asking until I bring it back' },
+  ]
 }
 
 function toView(issue: DayIssue, report: DayReport, checks: Map<string, DayCheck>, synthetic: boolean): IssueView {
@@ -2113,7 +2157,7 @@ export function buildView(report: DayReport, lines: DayDecision[], history: RunT
       issues.push(issue)
     } else if (!now && prior?.option_id === PARK && !lapsedInsightPark(issue, prior, started)) {
       parked.push({ ...issue, parked: { at: prior.at, run_id: prior.run_id, text: prior.text } })
-    } else if (issue.loop?.evaluated?.hidden) {
+    } else if (issue.loop?.evaluated?.hidden && !(issue.loop.evaluated.by_founder && now?.remove)) {
       evaluated.push(issue)
     } else if (issue.loop?.waiting) {
       waiting.push(issue)
@@ -2196,14 +2240,18 @@ export function isAgentWork(issue: IssueView): boolean {
   if (isInsightCard(issue)) return false
   // P1578: an agent was sent for this and it is still here. Sending the same thing again unasked is
   // the loop this spec closes; the founder can still choose it.
-  if (issue.loop?.sent?.outcome === 'still-open') return false
+  // P1860 R4: one failed try goes out again by itself; after two the founder gets a new question. The
+  // count is per problem, not per label. A report rendered before P1860 has no count: the old rule.
+  const tries = issue.loop?.tries
+  if (tries ? tries.ask : issue.loop?.sent?.outcome === 'still-open') return false
   return issue.options[issue.recommended_index]?.agent === true
 }
 
-/** Cards nobody has answered whose recommendation is not agent work: not sent, shown as "still yours". */
-export function stillYours(view: DayView): IssueView[] {
-  return view.issues.filter((i) => !i.decision && !isAgentWork(i))
-}
+/** P1860 R1: the founder's own cards, one pager step each; everything else is a row of the agent card. */
+export const founderCards = (view: DayView): IssueView[] => view.issues.filter((i) => !isAgentWork(i))
+export const agentRows = (view: DayView): IssueView[] => view.issues.filter((i) => isAgentWork(i))
+/** P1860 R1: the agent card has something to show. */
+export const hasAgentCard = (view: DayView): boolean => agentRows(view).length + view.evaluated.length + view.waiting.length + view.owned.length > 0
 
 /**
  * P1707: the founder's answer is on the page but not in the file yet: typed note text, or a pick
@@ -2214,7 +2262,7 @@ export function stillYours(view: DayView): IssueView[] {
 export function queuedOnPage(i: IssueView, choice: string | undefined, draft: string): boolean {
   if (i.decision || isAgentWork(i)) return false
   if (choice === OWN) return !!draft.trim()
-  return choice !== undefined && choice !== PARK
+  return choice !== undefined && !STAYS_HERE.includes(choice)
 }
 
 /**
@@ -2254,7 +2302,7 @@ export function collect(view: DayView, alreadySent: ReadonlySet<string> = new Se
   const issues = view.issues
     .map((issue) => ({ issue, ...effective(issue) }))
     // P1707: insight cards are sent like any card; the prompt fences their analytics text (insightBlock)
-    .filter((x) => x.option_id !== PARK && (x.written || isAgentWork(x.issue)) && !sentBefore(alreadySent, x.issue, x))
+    .filter((x) => !STAYS_HERE.includes(x.option_id) && (x.written || isAgentWork(x.issue)) && !sentBefore(alreadySent, x.issue, x))
   // A Fix decision outlives the breakage it answered: send it only while the connection is still broken.
   const broken = new Set(view.connections.filter((c) => connectionBroken(c.state)).map((c) => c.id))
   const connections = Object.values(view.connection_fixes).filter((d) => broken.has(d.target) && !alreadySent.has(sentKey.connection(d.target)))
@@ -2327,7 +2375,7 @@ export function carriedNotes(lines: DayDecision[], report: DayReport, receipts: 
   for (const runs of perRun.values()) {
     let notes: DayDecision[] = []
     for (const d of runs.values()) {
-      if (!d.remove && d.option_id === PARK) notes = []
+      if (!d.remove && STAYS_HERE.includes(d.option_id ?? '')) notes = []
       else if (!d.remove && NOTE_IDS.includes(d.option_id ?? '') && d.text?.trim()) notes.push(d)
     }
     pending.push(...notes)
@@ -2396,7 +2444,7 @@ export type CardState =
 export function cardState(issue: IssueView, sent: Readonly<Record<string, string>> = {}): CardState {
   const x = effective(issue)
   const recommended = issue.options[issue.recommended_index]?.label ?? ''
-  if (x.option_id !== PARK && (x.written || isAgentWork(issue))) {
+  if (!STAYS_HERE.includes(x.option_id) && (x.written || isAgentWork(issue))) {
     const keys = [sentKey.option(issue.fp, x.option_id, x.text)]
     const raw = issue.decision?.option_id
     if (raw !== undefined && raw !== x.option_id) keys.push(sentKey.option(issue.fp, raw, x.text))
@@ -2422,6 +2470,8 @@ export interface ListRow {
   /** the dot's look when not done: 'before' | 'agent' | 'open' */
   kind: string
   word: string
+  /** the word is news, so it shows even where the row's place in the list already says its state */
+  alert?: boolean
   attrs?: Record<string, string>
 }
 
@@ -2451,6 +2501,7 @@ export function statementRows(statements: DayStatement[], view: DayView, unsaved
       done: p !== null || story,
       kind: 'open',
       // P1440: a story without a position is kept (answered, not rated); a typed one not saved says so
+      ...(unsaved(x.id) ? { alert: true } : {}),
       word: unsaved(x.id) ? 'Unsaved' : p === null ? (story ? 'Story, no position' : 'Not rated') : LIST_POSITION_WORDS[p],
       attrs: { 'data-list-statement': x.id, 'data-list-state': unsaved(x.id) ? 'unsaved' : p === null ? (story ? 'story' : 'unrated') : 'rated' },
     }
@@ -2649,16 +2700,31 @@ export function buildPrompt(
 
   const label = (x: Collected['issues'][number]) =>
     x.option_id === OWN ? x.text ?? '' : x.issue.options.find((o) => o.id === x.option_id)?.label ?? x.option_id
-  const decided = c.issues.filter((x) => !(x.option_id === OWN && x.is_question) && !x.issue.options.find((o) => o.id === x.option_id)?.agent)
+  // P1860: a note on an agent row is an addition to the work, so the row keeps its details and carries it
+  const noted = (x: Collected['issues'][number]) => x.option_id === OWN && !x.is_question && isAgentWork(x.issue)
+  const decided = c.issues.filter((x) => !(x.option_id === OWN && x.is_question) && !noted(x) && !x.issue.options.find((o) => o.id === x.option_id)?.agent)
   if (decided.length) {
     L.push('', 'I decided (carry these out, or tell me what is needed from me):')
-    for (const x of decided) L.push(`- ${original(x.issue).title} → ${cont(label(x))}`)
+    for (const x of decided) {
+      L.push(
+        x.option_id === DROP_CHECK
+          ? `- ${original(x.issue).title} → Drop the check: change ${x.issue.check ?? x.issue.fp.split(':')[0]} so it stops raising ${x.issue.fp}, and say what is no longer watched`
+          : `- ${original(x.issue).title} → ${cont(label(x))}`,
+      )
+    }
   }
 
-  const agent = c.issues.filter((x) => x.issue.options.find((o) => o.id === x.option_id)?.agent)
+  const agent = c.issues.filter((x) => noted(x) || x.issue.options.find((o) => o.id === x.option_id)?.agent)
   if (agent.length) {
     L.push('', 'Fix these yourself:')
-    agent.forEach((x, i) => L.push(...issueBlock(x.issue, i + 1)))
+    agent.forEach((x, i) => {
+      L.push(...issueBlock(x.issue, i + 1))
+      if (noted(x)) L.push(`   My note: ${cont(x.text ?? '')}`)
+      if (x.option_id === RETRY_OTHER) {
+        const t = x.issue.loop?.tries
+        L.push(`   Try another way: ${t ? `${t.count} tries since ${t.first ?? 'last month'} did not hold` : 'earlier tries did not hold'}. Before changing anything, find out what was tried and why it did not hold, then fix the cause instead.`)
+      }
+    })
   }
 
   if (insights.length) {

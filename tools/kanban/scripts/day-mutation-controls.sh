@@ -6,15 +6,20 @@
 # never touched (no git checkout/restore, no in-place edits), so a running board is unaffected.
 #
 # Usage: ./scripts/day-mutation-controls.sh        exit 0 = every control fired
+#        ONLY='P1860|Rule 1' ./scripts/day-mutation-controls.sh   only the controls whose label matches
 set -u
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO="$(cd "$HERE/../.." && pwd)"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/day-mut.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
 fresh() {
-  rm -rf "$WORK/k"
-  mkdir -p "$WORK/k"
+  rm -rf "$WORK/repo"
+  mkdir -p "$WORK/repo/tools/kanban"
+  ln -sfn "$WORK/repo/tools/kanban" "$WORK/k"
+  # the tests that read the repo around the board need it there; linked, and only ever read
+  for x in "$REPO"/*; do [ "$(basename "$x")" = tools ] || ln -s "$x" "$WORK/repo/$(basename "$x")"; done
   (cd "$HERE" && tar --exclude ./node_modules --exclude ./coverage --exclude ./test-results -cf - .) | (cd "$WORK/k" && tar -xf -)
   ln -s "$HERE/node_modules" "$WORK/k/node_modules"
 }
@@ -35,6 +40,7 @@ mutate() {
 
 fails=0
 control() { # control <label> <test-filter> <file> <perl-substitution> [test-file]
+  [ -z "${ONLY:-}" ] || printf '%s' "$1" | grep -Eq "$ONLY" || return 0
   fresh
   if ! mutate "$3" "$4"; then
     echo "BROKEN CONTROL  $1 — the mutation did not apply (pattern drifted)"; fails=$((fails + 1)); return
@@ -57,7 +63,7 @@ control "Rule 3: newer schema → plain text" "newer \\(or older\\) schema" \
 control "Rule 3: malformed rows dropped and counted" "drops malformed rows" \
   src/lib/day.ts 's/drop\.n\+\+\n      continue/continue/'
 control "Rule 1: fixed lasts until the fault recurs (v1 behaviour)" "RULE 1" \
-  src/lib/day.ts 's/else if \(!now && prior\?\.option_id === PARK\)/else if (!now \&\& prior)/'
+  src/lib/day.ts 's/else if \(!now && prior\?\.option_id === PARK && /else if (!now \&\& prior \&\& /'
 control "Rule 1: a later run's decision does not leak back" "LATER run" \
   src/lib/day.ts 's/else if \(Date\.parse\(d\.at\) < started\)/else/'
 control "Park is never preselected" "cannot recommend Park" \
@@ -183,7 +189,7 @@ control "Render: Park is always offered" "Park, last, never recommended" \
 # Phase C: Start fixing launch (rule 9), guarded by server/__tests__/day-launch.test.ts.
 L=server/__tests__/day-launch.test.ts
 control "Launch: only the board's origin" "cross-origin POST is refused" \
-  server/day.ts 's/if \(!fromBoard\(req\)\) return/if (false) return/' "$L"
+  server/day.ts 's/if \(!fromBoard\(req\)\) return/if (false) return/g' "$L"
 control "Launch: JSON only" "text/plain POST is refused" \
   server/day.ts 's/if \(!isJson\(req\)\) return res\.status\(415\)\.json\(\{ error: .JSON only. \}\)\n    const body = req\.body as Record/const body = req.body as Record/' "$L"
 control "Launch: the body names the run and nothing else" "carrying prompt text" \
@@ -191,7 +197,7 @@ control "Launch: the body names the run and nothing else" "carrying prompt text"
 control "Launch: at most one a minute" "within a minute does not launch" \
   server/day.ts 's/now\.getTime\(\) - Date\.parse\(l\.at\) < LAUNCH_EVERY_MS/false/' "$L"
 control "Launch: after a send only changes go out" "only what changed goes out" \
-  server/day.ts 's/const c = collect\(view, sent\.items, ledger\)/const c = collect(view, new Set(), ledger)/' "$L"
+  server/day.ts 's/const c = collect\(view, sent\.items, ledger, carried\)/const c = collect(view, new Set(), ledger, carried)/' "$L"
 control "Launch: a failed launch is recorded as failed and cleaned up" "failed launch records nothing" \
   server/day.ts 's/        cleanup\(\)\n        await appendLine/        await appendLine/' "$L"
 control "Launch: the send is reserved before spawning" "reserved \\(pending\\) BEFORE" \
@@ -231,10 +237,8 @@ control "Phase D 1B: Start fixing does not send an unopened founder choice" "1B 
   src/lib/day.ts 's/\(x\.written \|\| isAgentWork\(x\.issue\)\) && //' "$L"
 control "Phase D 1B: the run, the prompt and the count follow collect" "1B — the run, the prompt" \
   src/lib/day.ts 's/\(x\.written \|\| isAgentWork\(x\.issue\)\) && //'
-control "Phase D 1B: only accepted cards and agent work are written on Start" "pendingPreselected writes agent work" \
-  src/lib/day.ts 's/\(accepted\.has\(i\.fp\) \|\| isAgentWork\(i\)\)/true/'
-control "Phase D 1B: an answered card is not still yours" "stillYours lists" \
-  src/lib/day.ts 's/!i\.decision && !isAgentWork\(i\)/!isAgentWork(i)/'
+control "Phase D 1B: only accepted cards and agent work are written on Start" "pendingPreselected writes only unanswered" \
+  src/lib/day.ts 's/!i\.decision && isAgentWork\(i\)\)\n    \.map/!i.decision)\n    .map/'
 control "Phase D 1B: the card counts the agent-work split" "CARD — ≤ 25 lines" \
   $D 's/    agentWork && `\$\{agentWork\} an agent can fix`,\n//' $R
 # 4. readings link to notes
@@ -271,13 +275,13 @@ control "Phase D: the overlay's length limits hold" "a malformed overlay is a da
 control "Phase D: a check nobody wrote up takes the overlay too" "a check nobody wrote up is a card" \
   $D 's/if \(unwritten\.length\) \{/if (false) {/' $R
 control "Phase D: --phase issues writes nothing" "phase issues prints" \
-  $D 's/    return 0\n  \}\n  const \{ report, plainUnmatched, plainRejected \}/  }\n  const { report, plainUnmatched, plainRejected }/' $R
+  $D 's/    return 0\n  \}\n  \/\/ P1468: goals are read/  }\n  \/\/ P1468: goals are read/' $R
 control "Phase D: --phase issues shows the producer's own words" "phase issues prints" \
   $D 's/    dataFiles\.delete\(.plain.\)\n//' $R
 control "Phase D: --phase issues cuts the evidence to 600" "phase issues cuts" \
   $D 's/MAX_EVIDENCE_FOR_PLAIN_PASS = 600/MAX_EVIDENCE_FOR_PLAIN_PASS = 6000/' $R
 control "Phase D: a cloud key keeps its why, cut to 120" "KEYWHY" \
-  src/lib/day.ts 's/const line = oneLine\(why, MAX_KEY_WHY\)/const line = typeof why === "string" ? why : undefined/'
+  src/lib/day.ts 's/scrubIds\(oneLine\(why, MAX_KEY_WHY\)\)/(typeof why === "string" ? why : undefined)/'
 control "Phase D: --phase issues needs no other arguments" "bare runbook invocation" \
   scripts/day-render.ts 's/    ledger: join\(homedir\(\), .\.claude-day-ledger.\),/    ledger: join(homedir(), ".claude-day-ledger-x"),/' "$R"
 Q=server/__tests__/day-quota.test.ts
@@ -340,18 +344,18 @@ control "Phase D: an answer belongs to its own run" "scoped to their run" \
 # Rule 10: plant a product import in the board and require the guard to fire.
 fresh
 printf "import { createClient } from '@supabase/supabase-js'\nexport const probe = createClient\n" >"$WORK/k/src/lib/__probe.ts"
-if run_test "imports no product code"; then echo "MISSED          Rule 10: product import guard"; fails=$((fails + 1)); else echo "RED as expected Rule 10: product import guard"; fi
+if run_test "the real board source: approved renderers"; then echo "MISSED          Rule 10: product import guard"; fails=$((fails + 1)); else echo "RED as expected Rule 10: product import guard"; fi
 
 # P1605: an evaluated record hides a card only within its expiry, only when its check ran, and only
 # while the reading stays within its threshold. Guarded by server/__tests__/day-evaluated.test.ts.
 E=server/__tests__/day-evaluated.test.ts
 L=scripts/day-loops.ts
 control "P1605: a record past its expiry stops hiding" "an expired record shows the card" \
-  $L "s/else if \(new Date\(report\.started_at\)\.toISOString\(\)\.slice\(0, 10\) > rec\.expires\) why = 'expired'/else if (false) why = 'expired'/" $E
+  $L "s/else if \(day > rec\.expires\) why = 'expired'/else if (false) why = 'expired'/" $E
 control "P1605: a check that did not run never satisfies a record" "that is not-run" \
   $L 's/if \(!ran\) return null/if (false) return null/' $E
 control "P1605: a worse reading breaks through" "a worse reading shows the card" \
-  $L 's/else if \(v\.reading > rec\.threshold\) why = .worse./else if (false) why = "worse"/' $E
+  $L 's/else if \(rec\.threshold !== undefined && \(v\.reading as number\) > rec\.threshold\) why = .worse./else if (false) why = "worse"/' $E
 control "P1605: a record dated after the run is ignored" "dated after the run" \
   $L 's/ \|\| !\(Date\.parse\(r\.at\) < now\.getTime\(\)\)//' $E
 control "P1605: the CLI refuses an expiry more than 90 days ahead" "over 90 days ahead" \
@@ -360,15 +364,15 @@ control "P1605: the CLI refuses an expiry more than 90 days ahead" "over 90 days
 control "P1605: the report reader keeps the evaluated annotation" "parse round trip" \
   src/lib/day.ts 's/const ev = readLoopEvaluated\(c\.evaluated\)/const ev = undefined as LoopEvaluated | undefined/' $E
 control "P1605: buildView stops hiding an evaluated card" "an accepted record: no card" \
-  src/lib/day.ts 's/else if \(issue\.loop\?\.evaluated\?\.hidden\) \{/else if (false) {/' $E
+  src/lib/day.ts 's/else if \(issue\.loop\?\.evaluated\?\.hidden && /else if (false \&\& /' $E
 control "P1605: a check: fingerprint can be matched" "a synthetic check: card" \
-  $L "s/ \|\| v\.fp\.startsWith\('check:'\)//" $E
+  $L "s/if \(v\.fp\.startsWith\('check:'\)\) return null/if (false) return null/" $E
 control "P1605: a fixed record stops resurfacing" "marked fixed that is reported again" \
   $L "s/if \(rec\.verdict === 'fixed'\) why = 'fixed-returned'/if (false) why = 'fixed-returned'/" $E
 control "P1605: an idle owner no longer breaks through a record" "owner stopped moving" \
-  $L 's/if \(ev\?\.hidden && card\.escalated\)/if (false)/' $E
+  $L 's/if \(ev && card\.escalated && /if (false \&\& ev \&\& /' $E
 control "P1605: expiry compares the raw local date" "UTC day of a" \
-  $L 's/new Date\(report\.started_at\)\.toISOString\(\)\.slice\(0, 10\)/report.started_at.slice(0, 10)/' $E
+  $L 's/const day = new Date\(report\.started_at\)\.toISOString\(\)\.slice\(0, 10\)/const day = report.started_at.slice(0, 10)/g' $E
 control "P1605: record recency compares strings" "compares instants" \
   $L 's/Date\.parse\(r\.at\) > Date\.parse\(rec\.at\)/r.at > rec.at/' $E
 control "P1605: an impossible date passes" "impossible date" \
@@ -376,14 +380,42 @@ control "P1605: an impossible date passes" "impossible date" \
 control "P1605: the CLI accepts more fingerprints than the reader keeps" "51 fingerprints" \
   scripts/day-evaluated.ts 's/fps\.length > MAX_EVALUATED_FPS/false/; s/\.length !== 1\) return refuse/.length !== 1 \&\& false) return refuse/' $E
 control "P1605: the prompt omits the fingerprints" "exact fingerprint of every" \
-  src/lib/day.ts 's/\.\.\.evaluatedFingerprints\(c\.issues\.map\(\(x\) => x\.issue\)\),//' $E
+  src/lib/day.ts 's/\.\.\.evaluatedFingerprints\(all\.issues\.map\(\(x\) => x\.issue\), c\.carried\),//' $E
 
+
+# P1860: a verdict hides only the problem it judged and never the founder's card; two failed tries ask
+# the founder. Guarded by server/__tests__/day-p1860.test.ts.
+X=server/__tests__/day-p1860.test.ts
+control "P1860 R3: a kind verdict no longer looks at the facts" "new fact" \
+  scripts/day-same.ts 's/return \[\.\.\.today\]\.every\(\(x\) => before\.has\(x\)\)/return true/' $X
+control "P1860 R3: no facts counts as the same problem" "no facts on either side" \
+  scripts/day-same.ts 's/if \(!before\.size \|\| !today\.size\) return false/if (false) return false/' $X
+control "P1860 R3: last month's budget verdict hides this month's" "only within its month" \
+  scripts/day-same.ts 's/return !MONTHLY\.test\(fp\) \|\| /return true || /' $X
+control "P1860 R3: a weekly to-do is treated as one named thing" "only looks like a name" \
+  scripts/day-same.ts 's/const NAMED: readonly RegExp\[\] = \[/const NAMED: readonly RegExp[] = [\n  \/^cp\\.weekly:\/,/' $X
+control "P1860 R3: a verdict hides a card that needs the founder" "is never hidden" \
+  $L "s/else if \(needsFounder\(v, rec, past\.decisions\)\) why = 'needs-you'/else if (false) why = 'needs-you'/" $X
+control "P1860 R4: an agent's failed send stays the agent's for ever" "the founder.s question, and nothing is sent" \
+  $L 's/if \(tries\.count >= 2 && /if (tries.count >= 99 \&\& /' $X
+control "P1860 R4: a launch that never started counts as a try" "never started" \
+  $L "s/\.filter\(\(l\) => l\.state === 'started' && l\.run_id !== report\.pass_id/.filter((l) => l.run_id !== report.pass_id/" $X
+control "P1860 R4: a try at another problem counts" "another problem under the same label" \
+  $L 's/    if \(!sameProblem\(v\.fp, \{ at: s\.at, finding[^\n]*\n//' $X
+control "P1860 R4: Accept it never ends" "day 91" \
+  $L 's/if \(mine && day <= mine\.ev\.expires && /if (mine \&\& /' $X
+control "P1860 R4: a dropped check hides before anyone was told" "only once a launch carried it" \
+  $L 's/    if \(!past\.receipts\.some\([^\n]*\n//' $X
+control "P1860 R1: the new question is sent unasked" "the founder.s question, and nothing is sent" \
+  src/lib/day.ts "s/if \(tries \? tries\.ask : /if (tries ? false : /" $X
+control "P1860 R7: a failing check with no card goes unsaid" "only the check with no card" \
+  src/components/day/checklist.ts 's/noCard,/noCard: [],/' server/__tests__/day-checklist.test.ts
 
 # The unbroken copy must be green.
 fresh
 if run_test ""; then echo "GREEN           unmodified copy: all day tests pass"; else echo "UNEXPECTED RED  unmodified copy"; tail -30 "$WORK/out.txt"; fails=$((fails + 1)); fi
 if run_test "" "$R"; then echo "GREEN           unmodified copy: all day-render tests pass"; else echo "UNEXPECTED RED  unmodified copy (day-render)"; tail -30 "$WORK/out.txt"; fails=$((fails + 1)); fi
-for f in server/__tests__/day-evaluated.test.ts server/__tests__/day-launch.test.ts server/__tests__/day-pipeline.test.ts server/__tests__/day-reflection-history.test.ts; do
+for f in server/__tests__/day-p1860.test.ts server/__tests__/day-checklist.test.ts server/__tests__/day-evaluated.test.ts server/__tests__/day-launch.test.ts server/__tests__/day-pipeline.test.ts server/__tests__/day-reflection-history.test.ts; do
   if run_test "" "$f"; then echo "GREEN           unmodified copy: $f passes"; else echo "UNEXPECTED RED  unmodified copy ($f)"; tail -30 "$WORK/out.txt"; fails=$((fails + 1)); fi
 done
 

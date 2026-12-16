@@ -1,8 +1,8 @@
 // P1399: Reflection — one "change" statement at a time in the product's point-card look, with
 // its Disagree / Unsure / Agree control on the product's 7-level scale (-3 … 3).
 // P1440: the story box is there with or without a position (a story alone is an answer), its draft
-// lives in DayPage and only Accept saves it (a typed story that is not saved says so here and in the
-// list), each story says where it is (not sent / sent n× / stuck / done), and stories from earlier
+// lives in DayPage, which saves it as it is typed (P1860; a story that could not be saved says so here
+// and in the list), each story says where it is (not sent / sent n× / stuck / done), and stories from earlier
 // days that are still open are listed below.
 // P1468: this file draws the statement CARD only — the list, the status line and the agent panel
 // around it are the Daily report's, the same as around a card. The agent's stance moved into its
@@ -66,10 +66,14 @@ interface Props {
   runId: string
   /** P1440: the ledger entries the server sent with the run */
   stories: StoryEntry[]
-  /** the story text being typed for a statement, if any (saved only by Accept) */
+  /** the story text being typed for a statement, if any */
   draftOf: (id: string) => string | undefined
   /** the box says something the saved story does not */
   unsaved: (id: string) => boolean
+  /** its last save failed */
+  notSaved: (id: string) => boolean
+  /** the founder left the story box */
+  onLeave: (id: string) => void
   /** stories (run, statement) with a Mark done / Send again in flight */
   busy: ReadonlySet<string>
   onDraft: (id: string, text: string) => void
@@ -93,7 +97,7 @@ export function EarlierStoriesOf({ stories, runId, readOnly, busy, onMarkDone, o
   return earlier.length > 0 ? <EarlierStories entries={earlier} readOnly={readOnly} busy={busy} onMarkDone={onMarkDone} onResend={onResend} /> : null
 }
 
-function StatementCard({ s, portal, view, readOnly, onPosition, onRemove, runId, stories, draftOf, unsaved, busy, onDraft, onMarkDone, onResend }: Props & { s: DayStatement; portal: HTMLElement | null }) {
+function StatementCard({ s, portal, view, readOnly, onPosition, onRemove, runId, stories, draftOf, unsaved, notSaved, busy, onDraft, onLeave, onMarkDone, onResend }: Props & { s: DayStatement; portal: HTMLElement | null }) {
   const d = view.reflection[s.id]
   const entry = stories.find((e) => e.run_id === runId && e.target === s.id)
   const pos = statementPosition(view, s.id)
@@ -141,11 +145,11 @@ function StatementCard({ s, portal, view, readOnly, onPosition, onRemove, runId,
         {s.agent && theirs && <AgentStory agent={s.agent} />}
         {/* the founder's own answer, then its state: the board's, not CP's — together under the footer */}
         <div className="d-founder">
-          {(boxOpen || readOnly) && <Story id={s.id} saved={saved} draft={draft} readOnly={readOnly} focus={adding} onDraft={onDraft} />}
-          {unsaved(s.id) && (
-            // Accept is right below in the bar; why Done waits is in Done's own tooltip
-            <p className="d-unsaved" data-story-unsaved>
-              Not saved
+          {(boxOpen || readOnly) && <Story id={s.id} saved={saved} draft={draft} readOnly={readOnly} focus={adding} onDraft={onDraft} onLeave={onLeave} />}
+          {/* P1860: said only when a save failed; while one is on its way there is nothing to do about it */}
+          {notSaved(s.id) && (
+            <p className="d-unsaved" role="alert" data-story-unsaved>
+              Not saved. Your text is kept here.
             </p>
           )}
           {entry && (
@@ -153,7 +157,7 @@ function StatementCard({ s, portal, view, readOnly, onPosition, onRemove, runId,
               entry={entry}
               readOnly={readOnly}
               busy={busy}
-              blocked={unsaved(s.id) ? 'Accept the edited story first: Done would close the version saved before.' : undefined}
+              blocked={unsaved(s.id) ? 'The edited story is not saved yet: Done would close the version saved before.' : undefined}
               onMarkDone={onMarkDone}
               onResend={onResend}
             />
@@ -317,6 +321,7 @@ function Story({
   readOnly,
   focus,
   onDraft,
+  onLeave,
 }: {
   id: string
   saved: string
@@ -325,6 +330,7 @@ function Story({
   /** P1468: opened by `+ Add a story` — take the focus */
   focus: boolean
   onDraft: (id: string, text: string) => void
+  onLeave: (id: string) => void
 }) {
   const text = draft ?? saved
   // The box grows with its text instead of scrolling inside the page (the board has one scroller).
@@ -354,6 +360,7 @@ function Story({
         placeholder="What happened that makes you think so?"
         value={text}
         onChange={(e) => onDraft(id, e.target.value)}
+        onBlur={() => onLeave(id)}
       />
     </div>
   )

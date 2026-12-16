@@ -1,0 +1,331 @@
+import { describe, it, expect } from 'vitest'
+import {
+  ACCEPT_90,
+  DROP_CHECK,
+  RETRY_OTHER,
+  agentRows,
+  allIssues,
+  buildPrompt,
+  buildView,
+  collect,
+  decisionTargetExists,
+  founderCards,
+  isAgentWork,
+  parseDecisions,
+  parseLaunches,
+  parseReport,
+  pendingPreselected,
+  validateDecisionInput,
+  type DayDecision,
+  type DayIssue,
+  type DayOption,
+  type DayReport,
+  type EvaluatedLine,
+} from '../../src/lib/day'
+import { applyLoops, type GitFacts } from '../../scripts/day-loops'
+import { factsOf, namesOneThing, sameProblem } from '../../scripts/day-same'
+import { loopNotices } from '../../src/components/day/loops'
+
+/**
+ * P1860: the Day page shows only what needs the founder. Everything goes through the real applyLoops
+ * and buildView, as the runner and the board do. Every text here is invented (public repo).
+ */
+
+const KIND = 'cp.mail:mail:unread'
+const NAMED = 'cp.ops:ops:issue-47'
+const NO_GIT: GitFacts = { ok: true, branches: [], specs: [] }
+const PARK_OPT: DayOption = { id: 'park', label: 'Park: stop asking until I bring it back' }
+const AGENT: DayOption[] = [{ id: 'agent', label: 'Give to the agent', agent: true, recommended: true }, PARK_OPT]
+const MINE: DayOption[] = [{ id: 'revoke', label: 'Revoke it', recommended: true }, { id: 'keep', label: 'Keep it' }, PARK_OPT]
+const WAIT = (label = 'Wait for P1809 to ship'): DayOption[] => [{ id: 'wait', label, recommended: true }, { id: 'apply', label: 'Apply it now' }, PARK_OPT]
+
+const issue = (fp: string, over: Partial<DayIssue> = {}): DayIssue => ({
+  fp,
+  topic: 'T',
+  check: fp.split(':')[0],
+  title: 'Mail 481 is unread',
+  point_a: 'Mail 481 has waited.',
+  obstacle: 'Nobody read it.',
+  point_b: 'It is handled.',
+  options: AGENT,
+  ...over,
+})
+function run(day: string, issues: DayIssue[], over: Partial<DayReport> = {}): DayReport {
+  const checks = [...new Set(issues.map((i) => i.check as string))].map((id) => ({ id, label: id, status: 'problem' as const }))
+  const p = parseReport(JSON.parse(JSON.stringify({ schema: 2, pass_id: `run-${day}`, started_at: `${day}T05:00:00Z`, state: 'complete', connections: [], checks, issues, ...over })))
+  if (p.kind !== 'ok') throw new Error(`fixture did not parse: ${p.kind}`)
+  return p.report
+}
+const rec = (over: Partial<EvaluatedLine> = {}): EvaluatedLine => ({ kind: 'evaluated', id: 'ev-1', fps: [KIND], cause: 'a newsletter', verdict: 'accepted', expires: '2026-12-31', at: '2026-12-01T09:00:00.000Z', ...over })
+const choice = (day: string, fp: string, option_id: string, over: Partial<DayDecision> = {}): DayDecision => ({ kind: 'option', target: fp, option_id, run_id: `run-${day}`, at: `${day}T06:00:00.000Z`, ...over })
+/** a launch as the board writes it: the items on the pending line, then "started" on a line of its own */
+const launch = (day: string, items: string[], started = true) =>
+  parseLaunches(
+    [
+      { kind: 'sent', id: `s-${day}`, run_id: `run-${day}`, state: 'pending', items, at: `${day}T07:00:00.000Z` },
+      ...(started ? [{ kind: 'sent', id: `s-${day}`, run_id: `run-${day}`, state: 'started', at: `${day}T07:00:01.000Z` }] : []),
+    ]
+      .map((l) => JSON.stringify(l))
+      .join('\n'),
+  )
+const sentTo = (fp: string, option = 'agent') => [`option:${fp}:${option}:`]
+
+type Inputs = Partial<Parameters<typeof applyLoops>[1]>
+function page(report: DayReport, inp: Inputs = {}, today: DayDecision[] = []) {
+  applyLoops(report, { receipts: [], outcomes: [], earlier: [], git: NO_GIT, now: new Date(report.started_at), ...inp })
+  // what the board reads is the file, so every assertion goes through a round trip
+  const p = parseReport(JSON.parse(JSON.stringify(report)))
+  if (p.kind !== 'ok') throw new Error('unreadable')
+  const view = buildView(p.report, [...(inp.decisions ?? []), ...today])
+  const where = (fp: string) =>
+    (['issues', 'evaluated', 'waiting', 'owned', 'parked'] as const).filter((k) => view[k].some((i) => i.fp === fp)).map((k) => (k === 'issues' ? (isAgentWork(view.issues.find((i) => i.fp === fp)!) ? 'agent' : 'founder') : k))
+  return { report: p.report, view, where, card: (fp: string) => allIssues(p.report).find((i) => i.fp === fp)! }
+}
+
+describe('R3: the same problem', () => {
+  const at = (day: string, over: Partial<DayIssue> = {}) => ({ at: `${day}T05:00:00Z`, finding: issue(KIND, over) })
+
+  it('facts are numbers, ids, P-numbers, paths and quoted text, in the producer’s own words', () => {
+    const f = factsOf({ title: 'x', point_a: 'y', evidence_text: 'P1809 changed src/app/a.ts, "Demo login used", 170 rules, 0ad428a7', technical: { title: 'issue 47', point_a: '', obstacle: '', point_b: '' } })
+    expect([...f].sort()).toEqual(['0ad428a7', '170', '47', 'demo login used', 'p1809', 'src/app/a.ts'])
+    // the plain-language title is not read when the producer's is there
+    expect(factsOf({ title: 'Mail 999', point_a: '', technical: { title: 'mail 481', point_a: '', obstacle: '', point_b: '' } })).toEqual(new Set(['481']))
+  })
+  it('a kind: the same when every fact of today was judged, not when one is new', () => {
+    expect(sameProblem(KIND, at('2026-12-01', { title: 'Mails 481, 482', point_a: 'two' }), at('2026-12-02'))).toBe(true)
+    expect(sameProblem(KIND, at('2026-12-01'), at('2026-12-02', { title: 'Mails 481, 482' }))).toBe(false)
+  })
+  it('a kind with no facts on either side, or never seen, is not the same', () => {
+    const bare = { title: 'Mail is unread', point_a: 'It waits.' }
+    expect(sameProblem(KIND, at('2026-12-01', bare), at('2026-12-02'))).toBe(false)
+    expect(sameProblem(KIND, at('2026-12-01'), at('2026-12-02', bare))).toBe(false)
+    expect(sameProblem(KIND, at('2026-12-01', bare), at('2026-12-02', bare))).toBe(false)
+    expect(sameProblem(KIND, { at: '2026-12-01T05:00:00Z' }, at('2026-12-02'))).toBe(false)
+  })
+  it('a named thing is the same whatever the words; a budget only within its month', () => {
+    expect(sameProblem(NAMED, at('2026-12-01'), at('2026-12-02', { title: 'Something else entirely, 9' }))).toBe(true)
+    const b = 'disp.budgets:budgets:over-80:key1'
+    expect(sameProblem(b, at('2026-12-01'), at('2026-12-28', { title: '95%' }))).toBe(true)
+    expect(sameProblem(b, at('2026-11-30'), at('2026-12-01'))).toBe(false)
+  })
+  it('a label that only looks like a name is a kind', () => {
+    for (const fp of ['cp.weekly:weekly:action:2.10.1:gitleaks-1', KIND, 'cp.rls:rls:new-policies', 'cp.reflect:kdd:uncaptured', 'cp.brand-new:x:thing-12']) expect(namesOneThing(fp), fp).toBe(false)
+    for (const fp of [NAMED, 'cp.tokens:tokens:expired:abc', 'cp.holds:hold:p1632', 'check:cp.ops']) expect(namesOneThing(fp), fp).toBe(true)
+  })
+})
+
+describe('R3: a verdict hides only the problem it judged', () => {
+  const judged = run('2026-12-01', [issue(KIND)])
+
+  it('same facts: known. A new fact: the agent’s again, and the row says why', () => {
+    expect(page(run('2026-12-02', [issue(KIND)]), { earlier: [judged], evaluated: [rec()] }).where(KIND)).toEqual(['evaluated'])
+    const changed = page(run('2026-12-02', [issue(KIND, { title: 'Mail 982 is unread' })]), { earlier: [judged], evaluated: [rec()] })
+    expect(changed.where(KIND)).toEqual(['agent'])
+    expect(loopNotices(changed.card(KIND).loop)[0].text).toContain('shown because the facts changed')
+  })
+  it('no earlier report carries it: shown', () => {
+    expect(page(run('2026-12-02', [issue(KIND)]), { earlier: [], evaluated: [rec()] }).where(KIND)).toEqual(['agent'])
+  })
+  it('the report judged is the newest one at or before the record, not a later one', () => {
+    const later = run('2026-12-02', [issue(KIND, { title: 'Mail 982 is unread' })])
+    expect(page(run('2026-12-03', [issue(KIND, { title: 'Mail 982 is unread' })]), { earlier: [judged, later], evaluated: [rec()] }).where(KIND)).toEqual(['agent'])
+  })
+  it('a threshold decides by the reading, not by the facts', () => {
+    const now = (reading: number) => page(run('2026-12-02', [issue(KIND, { title: 'Mail 982 is unread', reading })]), { earlier: [judged], evaluated: [rec({ threshold: 5 })] })
+    expect(now(5).where(KIND)).toEqual(['evaluated'])
+    expect(now(6).card(KIND).loop?.evaluated?.why_shown).toBe('worse')
+  })
+
+  it.each([
+    ['needs your yes', { needs_yes: true }],
+    ['recommends something only the founder does', { options: MINE }],
+  ])('a card that %s is never hidden', (_n, over) => {
+    const r = page(run('2026-12-02', [issue(NAMED, over)]), { earlier: [run('2026-12-01', [issue(NAMED, over)])], evaluated: [rec({ fps: [NAMED] })] })
+    expect(r.where(NAMED)).toEqual(['founder'])
+    expect(loopNotices(r.card(NAMED).loop)[0].text).toContain('shown because it needs you')
+  })
+  it('a recommended wait is hidden only after the founder chose to wait', () => {
+    const waits = { options: WAIT('Wait for the next release') }
+    const go = (decisions: DayDecision[]) => page(run('2026-12-02', [issue(NAMED, waits)]), { earlier: [run('2026-12-01', [issue(NAMED, waits)])], evaluated: [rec({ fps: [NAMED] })], decisions }).where(NAMED)
+    expect(go([])).toEqual(['founder'])
+    expect(go([choice('2026-12-01', NAMED, 'wait')])).toEqual(['evaluated'])
+    expect(go([choice('2026-12-01', NAMED, 'wait'), choice('2026-12-01', NAMED, 'wait', { option_id: undefined, remove: true, at: '2026-12-01T06:01:00.000Z' })].slice(1))).toEqual(['founder'])
+  })
+
+  const live: GitFacts = { ok: true, branches: [{ name: 'feature/p1809-guests', tip_at: '2026-12-02T04:00:00Z', first_at: '2026-11-20T00:00:00Z', unshipped: true, subjects: [] }], specs: [] }
+  it('a card that recommends waiting on live work folds under Waiting, found from the option’s P-number, with or without a verdict', () => {
+    const w = issue(NAMED, { options: WAIT(), needs_yes: true })
+    expect(page(run('2026-12-02', [w]), { git: live }).where(NAMED)).toEqual(['waiting'])
+    expect(page(run('2026-12-02', [w]), { git: live, earlier: [run('2026-12-01', [w])], evaluated: [rec({ fps: [NAMED] })] }).where(NAMED)).toEqual(['waiting'])
+  })
+  it('with a live owner, a resurfaced card that recommends anything else still shows', () => {
+    const own = issue(NAMED, { title: 'P1809 left 12 rules', needs_yes: true, options: [{ id: 'apply', label: 'Apply it', recommended: true }, { id: 'wait', label: 'Wait for it' }, PARK_OPT] })
+    const r = page(run('2026-12-02', [own]), { git: live, earlier: [run('2026-12-01', [own])], evaluated: [rec({ fps: [NAMED] })] })
+    expect(r.where(NAMED)).toEqual(['founder'])
+  })
+})
+
+describe('R4: two failed tries make a new question', () => {
+  const D = ['2026-12-01', '2026-12-04', '2026-12-08'] as const
+  const today = '2026-12-10'
+  const same = (fp = KIND) => D.map((d) => run(d, [issue(fp)]))
+  const sends = (days: readonly string[], fp = KIND, option = 'agent') => days.flatMap((d) => launch(d, sentTo(fp, option)))
+  const go = (inp: Inputs, over: Partial<DayIssue> = {}, fp = KIND) => page(run(today, [issue(fp, over)]), { earlier: same(fp), ...inp })
+
+  it('one failed try: still the agent’s, and it goes out again by itself', () => {
+    const r = go({ receipts: sends([D[0]]) })
+    expect(r.card(KIND).loop?.tries).toEqual({ count: 1, first: D[0], last: D[0] })
+    expect(r.where(KIND)).toEqual(['agent'])
+    expect(collect(r.view).issues.map((x) => [x.issue.fp, x.option_id])).toEqual([[KIND, 'agent']])
+    expect(pendingPreselected(r.view).map((d) => d.target)).toEqual([KIND])
+  })
+  it('two, one of them recorded as fixed in between: the founder’s question, and nothing is sent unasked', () => {
+    const r = go({ receipts: sends([D[0], D[2]]), evaluated: [rec({ verdict: 'fixed', at: `${D[0]}T09:00:00.000Z` })] })
+    expect(r.card(KIND).loop?.tries).toEqual({ count: 2, first: D[0], last: D[2], ask: true })
+    expect(r.where(KIND)).toEqual(['founder'])
+    const c = r.card(KIND)
+    expect(c.options.map((o) => o.id)).toEqual([RETRY_OTHER, ACCEPT_90, DROP_CHECK, 'park'])
+    expect(c.options[c.recommended_index].id).toBe(RETRY_OTHER)
+    expect(loopNotices(c.loop).map((n) => n.text)).toContain('Tried 2 times in 30 days, and it is back.')
+    expect(collect(r.view).issues).toEqual([])
+    expect(pendingPreselected(r.view)).toEqual([])
+  })
+  it('two sends of one run are one try', () => {
+    expect(go({ receipts: [...launch(D[0], sentTo(KIND)), ...launch(D[0], sentTo(KIND)).map((l) => ({ ...l, id: 'again' }))] }).card(KIND).loop?.tries?.count).toBe(1)
+  })
+  it.each([
+    ['a launch that never started', { receipts: [...launch(D[0], sentTo(KIND), false), ...launch(D[2], sentTo(KIND))] }],
+    ['a verdict of accepted before the next send', { receipts: sends([D[0], D[2]]), evaluated: [rec({ at: `${D[0]}T09:00:00.000Z`, expires: '2026-12-05' })] }],
+    ['a verdict of false with no send after it', { receipts: sends([D[0], D[2]]), evaluated: [rec({ verdict: 'false' as const, at: `${D[2]}T09:00:00.000Z`, expires: '2026-12-09' })] }],
+    ['the founder’s choice to wait', { receipts: [...sends([D[0]], KIND, 'wait'), ...sends([D[2]])] }],
+    ['a try more than 30 days ago', { receipts: [...launch('2026-11-09', sentTo(KIND)), ...launch(D[2], sentTo(KIND))], earlier: [run('2026-11-09', [issue(KIND)]), ...same()] }],
+  ])('%s does not count', (_n, inp) => {
+    const r = go(inp as Inputs)
+    expect(r.card(KIND).loop?.tries).toMatchObject({ count: 1 })
+    expect(r.card(KIND).loop?.tries?.ask).toBeUndefined()
+  })
+  it('tries at another problem under the same label do not count', () => {
+    const r = go({ receipts: sends([D[0], D[2]]) }, { title: 'Mail 982 is unread' })
+    expect(r.card(KIND).loop?.tries).toEqual({ count: 0 })
+    expect(r.where(KIND)).toEqual(['agent'])
+  })
+  it('after another way failed too, accepting it is recommended', () => {
+    const c = go({ receipts: [...sends([D[0]]), ...sends([D[2]], KIND, RETRY_OTHER)] }).card(KIND)
+    expect(c.options[c.recommended_index].id).toBe(ACCEPT_90)
+  })
+  it('the founder’s own cards and a fault with an owner keep their question', () => {
+    expect(go({ receipts: sends([D[0], D[2]], NAMED) }, { options: MINE }, NAMED).card(NAMED).options.map((o) => o.id)).toEqual(['revoke', 'keep', 'park'])
+    const owned: GitFacts = { ok: true, branches: [{ name: 'feature/p1809-guests', tip_at: `${today}T04:00:00Z`, first_at: `${D[0]}T00:00:00Z`, unshipped: true, subjects: [] }], specs: [] }
+    expect(go({ receipts: sends([D[0], D[2]]), git: owned }, { title: 'Mail 481 waits for P1809' }).card(KIND).options.map((o) => o.id)).not.toContain(RETRY_OTHER)
+  })
+  it('a check cannot file the three ids', () => {
+    const r = run(today, [issue(KIND, { options: [{ id: RETRY_OTHER, label: 'x' }, { id: ACCEPT_90, label: 'y' }, { id: DROP_CHECK, label: 'z' }, ...MINE] })])
+    expect(r.issues[0].options.map((o) => o.id)).toEqual(['revoke', 'keep', 'park'])
+  })
+  it('the prompt asks why the earlier tries did not hold before anything is touched', () => {
+    const r = page(run(today, [issue(KIND)]), { earlier: same(), receipts: sends([D[0], D[2]]) }, [choice(today, KIND, RETRY_OTHER)])
+    const p = buildPrompt(r.report, r.view)
+    expect(p).toContain(`Try another way: 2 tries since ${D[0]} did not hold`)
+  })
+  it('a report written before this change keeps the old rule: a failed send is not sent again unasked', () => {
+    const r = run(today, [issue(KIND)], { loops: { git: 'ok', resolved: [], cards: { [KIND]: { sent: { at: `${D[0]}T07:00:00.000Z`, outcome: 'still-open', attempts: 1, run_id: `run-${D[0]}`, sent_id: 's' } } } } } as unknown as Partial<DayReport>)
+    const v = buildView(r, [])
+    expect(founderCards(v).map((i) => i.fp)).toEqual([KIND])
+    expect(v.issues[0].options.map((o) => o.id)).toEqual(['agent', 'park'])
+  })
+
+  describe('the founder’s own answer holds for 90 days', () => {
+    const tried = { receipts: sends([D[0], D[2]]) }
+    const reports = [...same(), run(today, [issue(KIND)])]
+    const onDay = (day: string, decisions: DayDecision[], receipts = tried.receipts, over: Partial<DayIssue> = {}) => page(run(day, [issue(KIND, over)]), { earlier: reports, receipts, decisions })
+    const accepted = [choice(today, KIND, ACCEPT_90)]
+
+    it('Accept it: the server takes it, nothing is sent', () => {
+      const r = go(tried)
+      expect(decisionTargetExists(r.report, { kind: 'option', target: KIND, option_id: ACCEPT_90 })).toBe(true)
+      expect(validateDecisionInput({ kind: 'option', target: KIND, option_id: ACCEPT_90 }).ok).toBe(true)
+      const after = page(run(today, [issue(KIND)]), { earlier: same(), ...tried }, accepted)
+      expect(collect(after.view).count).toBe(0)
+      expect(buildPrompt(after.report, after.view)).not.toContain('Mail 481')
+    })
+    it.each([['the next run', '2026-12-11'], ['day 89', '2027-03-09']])('%s: known, as the founder’s', (_n, day) => {
+      const r = onDay(day, accepted)
+      expect(r.where(KIND)).toEqual(['evaluated'])
+      expect(r.card(KIND).loop?.evaluated).toMatchObject({ by_founder: true, cause: 'you accepted it', expires: '2027-03-10' })
+    })
+    it('day 91, new facts, a needs-yes card, or taking it back: not hidden', () => {
+      expect(onDay('2027-03-11', accepted).where(KIND)).toEqual(['agent'])
+      expect(onDay('2026-12-11', accepted, tried.receipts, { title: 'Mail 982 is unread' }).where(KIND)).toEqual(['agent'])
+      expect(onDay('2026-12-11', accepted, tried.receipts, { needs_yes: true }).where(KIND)).toEqual(['founder'])
+      expect(onDay('2026-12-11', [...accepted, { kind: 'option', target: KIND, remove: true, run_id: `run-${today}`, at: `${today}T08:00:00.000Z` }]).where(KIND)).toEqual(['founder'])
+    })
+    it('Bring back on a later run shows the question again at once', () => {
+      const back: DayDecision = { kind: 'option', target: KIND, remove: true, run_id: 'run-2026-12-11', at: '2026-12-11T06:00:00.000Z' }
+      const r = page(run('2026-12-11', [issue(KIND)]), { earlier: reports, receipts: tried.receipts, decisions: accepted }, [back])
+      expect(r.where(KIND)).toEqual(['founder'])
+    })
+    it('Drop the check is sent as the founder’s decision, and hides only once a launch carried it', () => {
+      const drop = [choice(today, KIND, DROP_CHECK)]
+      const now = page(run(today, [issue(KIND)]), { earlier: same(), ...tried }, drop)
+      expect(buildPrompt(now.report, now.view)).toContain(`Drop the check: change cp.mail so it stops raising ${KIND}`)
+      expect(onDay('2026-12-11', drop).where(KIND)).toEqual(['founder'])
+      expect(onDay('2026-12-11', drop, [...tried.receipts, ...launch(today, sentTo(KIND, DROP_CHECK), false)]).where(KIND)).toEqual(['founder'])
+      const r = onDay('2026-12-11', drop, [...tried.receipts, ...launch(today, sentTo(KIND, DROP_CHECK))])
+      expect(r.where(KIND)).toEqual(['evaluated'])
+    })
+  })
+})
+
+describe('R1: every fault has exactly one place', () => {
+  it('founder card, agent row, known, waiting, in an open spec, parked: the page’s set is the report’s set', () => {
+    const faults = [
+      issue('a.mine:a:b', { options: MINE }),
+      issue('a.bot:a:b'),
+      issue(NAMED),
+      issue('a.wait:a:b', { options: WAIT() }),
+      issue('cp.quota:quota:p1:log-ingestion', { title: 'P1810 caps the logs' }),
+      issue('a.park:a:b', { options: MINE }),
+    ]
+    const git: GitFacts = {
+      ok: true,
+      branches: [{ name: 'feature/p1809-guests', tip_at: '2026-12-02T04:00:00Z', first_at: '2026-11-20T00:00:00Z', unshipped: true, subjects: [] }],
+      specs: [{ pnum: 'p1810', open: true, created: '2026-11-25', last_commit_at: '2026-12-01T00:00:00Z', title: 'Cap the logs', text: 'day-owns: cp.quota:quota:p1:log-ingestion' }],
+    }
+    const r = page(run('2026-12-02', faults), { git, earlier: [run('2026-12-01', faults)], evaluated: [rec({ fps: [NAMED] })], decisions: [choice('2026-12-01', 'a.park:a:b', 'park')] })
+    const places = Object.fromEntries(allIssues(r.report).map((i) => [i.fp, r.where(i.fp)]))
+    expect(places).toEqual({
+      'a.mine:a:b': ['founder'],
+      'a.bot:a:b': ['agent'],
+      [NAMED]: ['evaluated'],
+      'a.wait:a:b': ['waiting'],
+      'cp.quota:quota:p1:log-ingestion': ['owned'],
+      'a.park:a:b': ['parked'],
+    })
+  })
+})
+
+describe('R1: a note and a Park on an agent row', () => {
+  const X = 'a.one:x:y'
+  const Y = 'a.two:x:y'
+  const Z = 'a.three:x:y'
+  const report = run('2026-12-02', [issue(X, { title: 'One' }), issue(Y, { title: 'Two' }), issue(Z, { title: 'Three' })])
+  const lines = [choice('2026-12-02', X, 'own', { text: 'Only the staging one' }), choice('2026-12-02', Y, 'park')]
+  const view = buildView(report, lines)
+
+  it('both stay rows of the card today', () => {
+    expect(agentRows(view).map((i) => i.fp).sort()).toEqual([X, Y, Z].sort())
+  })
+  it('the untouched row and the note go out, the parked one does not', () => {
+    expect(collect(view).issues.map((x) => [x.issue.fp, x.option_id]).sort()).toEqual([[X, 'own'], [Z, 'agent']].sort())
+  })
+  it('the noted row keeps its details in the prompt, with the note', () => {
+    const p = buildPrompt(report, view)
+    const fixes = p.slice(p.indexOf('Fix these'))
+    expect(fixes).toContain('One')
+    expect(fixes).toContain('My note: Only the staging one')
+    expect(p).not.toContain('Two')
+  })
+  it('the decisions file holds one line per action', () => {
+    expect(parseDecisions(lines.map((l) => JSON.stringify(l)).join('\n')).lines).toHaveLength(2)
+  })
+})

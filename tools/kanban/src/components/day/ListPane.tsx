@@ -4,14 +4,20 @@
 // again after a pick.
 // P1468: ONE list for the whole queue — the cards, the parked row, then a `Stories` divider (a
 // label, never a control) and the statements — the same rows whichever item is open.
+// P1860 R5: an answered item leaves the list. They are one row, "✓ N answered", that opens in place; the
+// open item always shows.
 
-import { useId, useState } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import type { ListRow } from '../../lib/day'
 
 export type { ListRow }
 
-/** the parked row: not a card, it opens the Parked section */
+/** a row that is not a card: the agent card's, or the parked row that opens the Parked section */
 interface Extra {
+  key: string
+  /** the mark in the dot's place */
+  mark?: string
+  current?: boolean
   title: string
   word: string
   attrs: Record<string, string>
@@ -35,12 +41,12 @@ interface Props {
   /** the folded line on a narrow area, e.g. "3 still need you · 16 items" */
   summary: string
   onPick: (k: number) => void
-  /** the row after the cards that is not a card (the parked row) */
-  extra?: Extra
+  /** rows after the cards that are not cards */
+  extras?: Extra[]
   section?: Section
 }
 
-export function ListPane({ label, rows, current, summary, onPick, extra, section }: Props) {
+export function ListPane({ label, rows, current, summary, onPick, extras = [], section }: Props) {
   const [open, setOpen] = useState(false)
   const rowsId = useId()
   const row = (r: ListRow, isCurrent: boolean, pick: () => void) => (
@@ -61,7 +67,8 @@ export function ListPane({ label, rows, current, summary, onPick, extra, section
         <span className="d-clt" title={r.title}>
           {r.title}
         </span>
-        <span className="d-clw">{r.word}</span>
+        {/* P1860: the list holds what is not answered, so saying it on every row only cuts the titles short */}
+        <span className={r.kind === 'open' && !r.done && !r.alert ? 'd-sr' : 'd-clw'}>{r.word}</span>
       </button>
     </li>
   )
@@ -72,34 +79,58 @@ export function ListPane({ label, rows, current, summary, onPick, extra, section
         {summary}
       </button>
       <ul className="d-clrows" id={rowsId}>
-        {rows.map((r, k) => row(r, k === current, () => onPick(k)))}
-        {extra && (
-          <li>
+        <Rows rows={rows} current={current} row={(r, k) => row(r, k === current, () => onPick(k))} name="cards" />
+        {extras.map((x) => (
+          <li key={x.key}>
             <button
               type="button"
               className="d-clrow"
-              {...extra.attrs}
+              aria-current={x.current ? 'true' : undefined}
+              {...x.attrs}
               onClick={() => {
                 setOpen(false)
-                extra.onClick()
+                x.onClick()
               }}
             >
-              <span className="d-sdot parked" aria-hidden="true" />
-              <span className="d-clt">{extra.title}</span>
-              <span className="d-clw">{extra.word}</span>
+              <span className={`d-sdot ${x.mark ? 'mark' : 'parked'}`} aria-hidden="true">
+                {x.mark}
+              </span>
+              <span className="d-clt">{x.title}</span>
+              <span className="d-clw">{x.word}</span>
             </button>
           </li>
-        )}
+        ))}
         {section && (
           <>
             {/* P1468: the divider names the second half; it is not a control */}
             <li className="d-clsec d-cldiv" data-list-divider>
               <span className="d-clt">{section.label}</span>
             </li>
-            {section.rows.map((r, k) => row(r, k === section.current, () => section.onPick(k)))}
+            <Rows rows={section.rows} current={section.current} row={(r, k) => row(r, k === section.current, () => section.onPick(k))} name="stories" />
           </>
         )}
       </ul>
     </nav>
+  )
+}
+
+/** The unanswered rows and the open one, then the answered ones behind one row. */
+function Rows({ rows, current, row, name }: { rows: ListRow[]; current: number; row: (r: ListRow, k: number) => ReactNode; name: string }) {
+  const [open, setOpen] = useState(false)
+  const at = rows.map((r, k) => ({ r, k }))
+  const folded = at.filter(({ r, k }) => r.done && k !== current)
+  return (
+    <>
+      {at.filter(({ r, k }) => !r.done || k === current).map(({ r, k }) => row(r, k))}
+      {folded.length > 0 && (
+        <li>
+          <button type="button" className="d-clrow d-cldone" aria-expanded={open} data-list-answered={name} onClick={() => setOpen((o) => !o)}>
+            <span className="d-tri">▶</span>
+            <span className="d-clt">✓ {folded.length} answered</span>
+          </button>
+        </li>
+      )}
+      {open && folded.map(({ r, k }) => row(r, k))}
+    </>
   )
 }

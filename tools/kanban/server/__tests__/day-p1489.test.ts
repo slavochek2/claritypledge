@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { allIssues, buildView, collect, compareIssues, connectionBroken, isAgentWork, parseReport, stillYours, type DayCheck, type DayDecision, type DayIssue, type DayReport, type IssueView } from '../../src/lib/day'
+import { allIssues, buildView, collect, compareIssues, connectionBroken, isAgentWork, parseReport, founderCards, type DayCheck, type DayDecision, type DayIssue, type DayReport, type IssueView } from '../../src/lib/day'
 import { PROD_OPTIONS_NOTE, buildChecks, buildIssues, buildReport, checkOutcomes, parseLedger, parseManifest, parseRegistry, renderCard, run as runRender, type Registries } from '../../scripts/day-render'
 import { run as contextRun, storyLine } from '../../scripts/day-reflection-context'
 import { run as checkRun } from '../../scripts/day-reflection-check'
@@ -154,7 +154,7 @@ describe('P1489 §2: a prod change is a founder decision (needs_yes)', () => {
     expect(i.more_info).toBe(PROD_OPTIONS_NOTE)
     const v = viewOf(i)
     expect(isAgentWork(v.issues[0])).toBe(false)
-    expect(stillYours(v).map((x) => x.fp)).toEqual(['cp.prod:prod:behind'])
+    expect(founderCards(v).map((x) => x.fp)).toEqual(['cp.prod:prod:behind'])
     expect(collect(v).issues).toHaveLength(0) // unanswered: Start fixing does not send it
   })
   it('Invariant: even when the producer recommends an agent option, the card is not agent work and is not sent unanswered', () => {

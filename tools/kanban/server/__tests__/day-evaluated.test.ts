@@ -52,6 +52,20 @@ function render(records: EvaluatedLine[] | undefined, mutate: (r: DayReport) => 
 }
 const shown = (v: ReturnType<typeof render>['view'], fp: string) => v.issues.find((i) => i.fp === fp)
 const hiddenIn = (v: ReturnType<typeof render>['view'], fp: string) => v.evaluated.find((i) => i.fp === fp)
+/** P1860 R3: a kind label hides only the problem that was judged. These give both runs the same agent finding. */
+const FINDING = { title: 'Item 4481 is late', point_a: 'Item 4481 is late.', technical: undefined, needs_yes: undefined, evidence_text: undefined, options: [{ id: 'agent', label: 'Give it to the agent', agent: true, recommended: true }, { id: 'park', label: 'Park' }] } as unknown as Partial<DayIssue>
+const asJudged = (...fps: string[]) => (r: DayReport) => {
+  for (const fp of fps) {
+    const i = r.issues.find((x) => x.fp === fp)
+    if (i) Object.assign(i, FINDING)
+    else r.issues.push({ ...clone(r.issues[0]), ...FINDING, fp, check: undefined } as DayIssue)
+  }
+}
+const judgedRun = (...fps: string[]) => {
+  const r = clone(R26)
+  asJudged(...fps)(r)
+  return { earlier: [r] }
+}
 const check = (r: DayReport, id: string) => r.checks.find((c) => c.id === id) as DayReport['checks'][number]
 const issue = (r: DayReport, fp: string) => r.issues.find((i) => i.fp === fp) as DayIssue
 
@@ -66,13 +80,17 @@ describe('P1605 matching and hiding', () => {
     const { view, report } = render([rec()])
     expect(shown(view, A)).toBeUndefined()
     expect(hiddenIn(view, A)?.loop?.evaluated).toMatchObject({ hidden: true, verdict: 'accepted', cause: 'one-off benchmark' })
-    const card = renderCard(report, view, { kanbanUrl: 'http://x' })
-    expect(card).toContain('1 already evaluated: 1 accepted')
+    // P1860 R1: the terminal card no longer counts what nobody has to act on; the detailed output lists it
+    expect(renderCard(report, view, { kanbanUrl: 'http://x' })).not.toContain('already evaluated')
+    expect(renderDetail(report, view, { kanbanUrl: 'http://x' })).toMatch(/Known, nothing to do\n {2}- .*\(accepted, until 2026-11-10\)/)
   })
 
-  it('the count keeps the breakdown: 2 accepted, 1 false', () => {
-    const { report, view } = render([rec(), rec({ id: 'ev-2', fps: [B] }), rec({ id: 'ev-3', fps: [C], verdict: 'false' })])
-    expect(renderCard(report, view, { kanbanUrl: 'http://x' })).toContain('3 already evaluated: 2 accepted, 1 false')
+  it('each known fault is listed with its own verdict: 2 accepted, 1 false (P1860 R1: no count on the terminal card)', () => {
+    const { report, view } = render([rec(), rec({ id: 'ev-2', fps: [B] }), rec({ id: 'ev-3', fps: [C], verdict: 'false' })], asJudged(B, C), judgedRun(B, C))
+    const known = renderDetail(report, view, { kanbanUrl: 'http://x' }).split('Known, nothing to do')[1].split('\n\n')[0]
+    expect(known.match(/\(accepted, until/g)).toHaveLength(2)
+    expect(known.match(/\(false alarm, until|\(false, until/g)).toHaveLength(1)
+    expect(renderCard(report, view, { kanbanUrl: 'http://x' })).not.toContain('already evaluated')
   })
 
   it('a worse reading shows the card with the earlier verdict', () => {
@@ -151,7 +169,7 @@ describe('P1605 matching and hiding', () => {
   it('one record covers two fault keys; the renamed fault in the second fp is hidden', () => {
     const { view } = render([rec({ fps: ['cp.testdb:testdb:old-name', A] })])
     expect(hiddenIn(view, A)).toBeDefined()
-    const two = render([rec({ fps: [A, B] })])
+    const two = render([rec({ fps: [A, B] })], asJudged(B), judgedRun(B))
     expect(hiddenIn(two.view, A)).toBeDefined()
     expect(hiddenIn(two.view, B)).toBeDefined()
   })
@@ -415,7 +433,7 @@ describe('P1605 a record that no longer holds beats a live owner', () => {
   })
   it('the detailed output carries the count and the earlier verdict', () => {
     const hid = render([rec()])
-    expect(renderDetail(hid.report, hid.view, { kanbanUrl: 'http://x' })).toContain('1 already evaluated: 1 accepted')
+    expect(renderDetail(hid.report, hid.view, { kanbanUrl: 'http://x' })).toContain('Known, nothing to do')
     const back = render([rec({ expires: '2026-10-26' })])
     expect(renderDetail(back.report, back.view, { kanbanUrl: 'http://x' })).toContain('Earlier verdict: accepted, one-off benchmark')
   })
@@ -436,7 +454,9 @@ describe('P1736 a finding filed by a step with no check row', () => {
   })
 
   it('an accepted record hides it and counts it', () => {
-    const { view } = render([rec({ fps: [D] })], withDispatcherFinding)
+    const judged = clone(R26)
+    judged.issues.push({ ...clone(judged.issues[0]), ...FINDING, fp: D, check: undefined } as DayIssue)
+    const { view } = render([rec({ fps: [D] })], (r) => { withDispatcherFinding(r); asJudged(D)(r) }, { earlier: [judged] })
     expect(shown(view, D)).toBeUndefined()
     expect(hiddenIn(view, D)?.loop?.evaluated).toMatchObject({ hidden: true, verdict: 'accepted' })
   })

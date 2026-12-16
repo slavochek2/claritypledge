@@ -27,7 +27,7 @@ import {
   pendingPreselected,
   queuedOnPage,
   sentKey,
-  stillYours,
+  founderCards,
   withInsights,
   type DayDecision,
   type DayReport,
@@ -95,7 +95,7 @@ describe('P1707 insight cards: an actionable choice, not a technical question', 
     expect(collect(v).issues.some((x) => x.issue.fp === card.fp)).toBe(false)
     expect(pendingPreselected(v).some((d) => d.target === card.fp)).toBe(false)
     // so the page lists it as still the founder's: never silently unsent
-    expect(stillYours(v).some((i) => i.fp === card.fp)).toBe(true)
+    expect(founderCards(v).some((i) => i.fp === card.fp)).toBe(true)
     // one press (or Accept) on the default sends it to the agent
     const picked = buildView(r, [opt(card.fp, INSIGHT_LOOK)])
     expect(collect(picked).issues.find((x) => x.issue.fp === card.fp)).toMatchObject({ option_id: INSIGHT_LOOK, written: true })

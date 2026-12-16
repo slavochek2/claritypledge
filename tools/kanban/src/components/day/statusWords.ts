@@ -32,3 +32,9 @@ export function connectionStatus(s: ConnectionState) {
  * statements not answered). Review F12: when every item still needs the founder, the count is said once.
  */
 export const listSummary = (open: number, total: number) => (open === 0 ? `All ${total} answered` : open === total ? `${open} still need you` : `${open} still need you · ${total} items`)
+
+/** "16 Dec" */
+export const shortDate = (iso: string) => {
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? iso.slice(0, 10) : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+}

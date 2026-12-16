@@ -24,9 +24,9 @@ import {
   pendingPreselected,
   cardState,
   sentKey,
+  founderCards,
   quotaHistory,
   runWarnings,
-  stillYours,
   technicalDetail,
   validateDecisionInput,
   type DayDecision,
@@ -659,14 +659,12 @@ describe('day v2 Phase D: what Start fixing sends (decision 1B)', () => {
     expect(c2.issues.some((x) => x.issue.fp === 'spec:letters-waiting')).toBe(false)
   })
 
-  it('1B — stillYours lists the unanswered cards whose recommendation is not agent work (they are not sent)', () => {
+  it('1B — founderCards (P1860) lists the cards whose recommendation is not agent work (not sent unanswered)', () => {
     const r = ok(synthReport())
-    expect(stillYours(buildView(r, [])).map((i) => i.fp).sort()).toEqual([...FOUNDER].sort())
-    const v = buildView(r, [line({ target: 'spec:letters-waiting', option_id: 'after' })])
-    expect(stillYours(v).map((i) => i.fp)).not.toContain('spec:letters-waiting')
-    expect(stillYours(v)).toHaveLength(3)
-    // an agent-work card is never "still yours"
-    expect(stillYours(buildView(r, [])).some((i) => isAgentWork(i))).toBe(false)
+    expect(founderCards(buildView(r, [])).map((i) => i.fp).sort()).toEqual([...FOUNDER].sort())
+    // answered, it stays a step of the pager
+    expect(founderCards(buildView(r, [line({ target: 'spec:letters-waiting', option_id: 'after' })]))).toHaveLength(4)
+    expect(founderCards(buildView(r, [])).some((i) => isAgentWork(i))).toBe(false)
   })
 
   it('1B — pendingPreselected writes only unanswered agent work (P1432: founder cards are written when answered); never Park, never an answered card', () => {
@@ -829,7 +827,7 @@ describe('day v2 Phase D: the synthetic run exercises the new rules', () => {
     expect(v.issues.some((i) => i.recommendation_confidence !== undefined && !!i.risk && i.evidence === 'verified')).toBe(true)
     expect(v.issues.some((i) => i.recommendation_confidence === undefined && !i.synthetic)).toBe(true)
     expect(v.issues.filter((i) => isAgentWork(i)).length).toBeGreaterThanOrEqual(3)
-    expect(stillYours(v).length).toBeGreaterThanOrEqual(3)
+    expect(founderCards(v).length).toBeGreaterThanOrEqual(3)
     const plain = v.issues.filter((i) => i.technical)
     expect(plain.length).toBeGreaterThanOrEqual(2)
     for (const i of plain) expect(i.technical!.title).not.toBe(i.title)

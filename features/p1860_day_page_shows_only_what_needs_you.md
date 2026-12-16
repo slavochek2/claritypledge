@@ -1,5 +1,5 @@
 ---
-status: week
+status: in-progress
 type: change-request
 drafted_by: opus
 exec_model: opus
@@ -14,8 +14,10 @@ tags:
   - day-page
   - kanban
 created_date: 2026-12-16
-delivery_stage: change-request
-pipeline_ran: [change-request]
+delivery_stage: dev
+pipeline_ran: [change-request, dev]
+spec_review_hash: c27d3a50b15c70e7f684202567cdb0b3427b68a05996ab4ae1f17b7da134253f
+spec_review_vendors: [gemini, openrouter]
 ---
 
 # P1860: The Day page shows only what needs you, and an old verdict cannot hide a new problem
@@ -32,7 +34,7 @@ pipeline_ran: [change-request]
 
 ## Problem Statement
 
-The founder opens the Day page to answer what needs him, hand off the rest, and trust that nothing is hidden. On the 2026-12-16 run he paged through 14 cards. 9 recommended "Give to the agent"; 5 needed his own choice. Another 18 were folded under "18 already evaluated: 15 accepted, 3 false", under a story card.
+The founder opens the Day page to answer what needs them, hand off the rest, and trust that nothing is hidden. On the 2026-12-16 run they paged through 14 cards. 9 recommended "Give to the agent"; 5 needed their own choice. Another 18 were folded under "18 already evaluated: 15 accepted, 3 false", under a story card.
 
 > "the list of issues grows so big that it's hard to see. And then I have to click, I click open, and then there are more issues that are hidden and that's a bit weird."
 
@@ -42,7 +44,7 @@ The founder opens the Day page to answer what needs him, hand off the rest, and 
 
 Screenshot annotations, 2026-12-16: "list grows huge..", "what is the value of this?!" (the evaluated line), "these are not seen by me!!" (problem rows marked Accepted), "i think we need to put here only what works?" (the checklist), "i expect my issues here?".
 
-Measured on the founder's day data, runs 2026-12-02 to 2026-12-16: 137 cards answered; 89 of them recommended the agent, and on 75 of those he kept the recommendation.
+Measured on the founder's day data, runs 2026-12-02 to 2026-12-16: 137 cards answered; 89 of them recommended the agent, and on 75 of those they kept the recommendation.
 
 ## Jobs To Be Done
 
@@ -54,8 +56,8 @@ Measured on the founder's day data, runs 2026-12-02 to 2026-12-16: 137 cards ans
 
 - `view.issues` is the pager (`DayPage.tsx`, `issues = view?.issues`). Agent work and founder choices are mixed in it.
 - `ListPane.tsx` renders every row, answered ones included, at two lines each.
-- `evaluate()` (`scripts/day-loops.ts`) matches a record by fingerprint only. `hidden` is true until `expires`, unless a `threshold` is set and the finding carries a `reading`. No finding carries one today (P1605 Known limitations).
-- `isAgentWork()` (`lib/day.ts`) returns false after one failed send, so the card asks the founder the same question again, with "Give to the agent" recommended again.
+- `evaluate()` (`scripts/day-loops.ts`) matches a record by fingerprint only. `hidden` is true until `expires`, unless a `threshold` is set and the reading is missing or above it. Few findings carry one (the quota check does).
+- `isAgentWork()` (`lib/day.ts`) returns false once a send resolved `still-open`, so the card asks the founder the same question again.
 - `Checklist` in `DailyReport.tsx` lists connections, problems, passes and skips.
 - The footer shows "N still yours", "N of M rated" with a bar, "N unsaved" and a key hint.
 
@@ -79,57 +81,69 @@ Measured on the founder's day data, runs 2026-12-02 to 2026-12-16: 137 cards ans
 
 ### R1. One card per thing that needs the founder; one card for the agent
 
-The pager holds: founder cards, then one agent card, then the statements.
+The pager holds: founder cards, then one agent card, then the statements. "k of N" counts those steps.
 
 - **Founder card:** any active issue where `isAgentWork` is false.
-- **Agent card** (title "The agent takes these"): every issue where `isAgentWork` is true, answered or not. Each row shows its title and state, opens its details (Point A, Obstacle, Point B, evidence), and offers **Add a note** and **Park**. Rows need no click: Start fixing sends them, as today.
-- The same card ends with the folds that were separate boxes: **Known, nothing to do (N)**, each with who concluded it, why, and until when, and **Waiting on in-flight work (N)**. The "already evaluated" line is gone from the page and the terminal card.
-- The agent card exists when it has at least one row, known or waiting item. It never counts as needing the founder. The page never opens on it while a founder card is unanswered.
+- **Agent card** (title "The agent takes these"): every issue where `isAgentWork` is true, answered or not. A row shows its title and state, opens its details, and offers **Add a note** and **Park**. A noted row stays on the card. A row parked today stays in place marked Parked, with an undo; from the next run it is under Parked, as today. Rows need no click: Start fixing sends them, as today.
+- The same card ends with one fold each for **Known, nothing to do** (who concluded it, why, until when), **Waiting on work in progress** and **In an open spec**. The "already evaluated" line is gone from the page and the terminal card.
+- The card exists when it has a row or a fold. It never counts as needing the founder. The page opens on it only when it is the only step, Accept & next skips it, and the number keys do nothing on it.
 
-### R2. Same cause, one card
+### R2. Same cause, one group
 
-Founder cards that share a `cause` and offer the same option ids are one pager step: the first card's text, then "Also covers: …" with the other titles. One answer writes one decision line per covered fault, in one request. Findings of `disp.budgets` with no cause share one. In the agent card the same groups are one row.
+Rows of the agent card that share a `cause`, or a check when there is no cause, sit under one heading. Each row keeps its own note and Park.
+
+Founder cards are **not** merged; those with one cause stay next to each other, as today. The founder approved merging on 2026-12-16; measured afterwards, no two founder cards shared a cause in the last nine runs, and one answer could approve a change whose text was not on screen. He was told of the change the same day.
 
 ### R3. A verdict hides a problem only while it is the same problem
 
-In `evaluate()`, an `accepted` or `false` record hides a card only when all hold:
+One pure function, `sameProblem(fp, then, now)`, answers "is this the problem that was judged?":
 
-1. **Not expired, threshold not passed** (unchanged).
-2. **Same facts.**
-   - A fault key that names one thing is the same by its name. A key names one thing when it has three or more parts, or its last part ends in a digit; a last part of `unknown` never names one thing.
-   - Any other key names a kind. Then every fact in today's evidence must already be in the evidence of the report the verdict was about: the newest report that carries the fault, started at or before the record. Facts are numbers, commit ids, P-numbers, identifiers, paths and quoted text, read by one pure function. Missing evidence on either side proves nothing, so the card shows.
-3. **It does not need the founder.** The card's recommended option is the agent's, or it is `wait` and the founder himself chose `wait` on this fault at or before the record. A card marked `needs_yes` with any other recommendation shows.
+- **Named labels.** An explicit list of label patterns names one lasting thing: a token, a held spec, a numbered ops issue, a Sentry issue, a quota of one project, a budget of one key, and a few standing conditions (the calendar could not be verified, the backup is stale). These are the same by name. A budget label is the same only within the calendar month it was judged in.
+- **Every other label names a kind.** Then every fact in today's finding must be among the facts of the finding that was judged. Facts are numbers, ids, P-numbers, paths and quoted text, read from the title, Point A and evidence in the producer's wording. If either finding has no facts, it is not the same.
 
-A card that fails 2 or 3 shows with the earlier verdict beside it ("Earlier verdict … shown because it is not the same problem" / "… because it needs you"). Agent work that resurfaces lands in the agent card, so a strict test costs the founder one row, not a card. A live in-flight owner still folds a resurfaced wait card under Waiting.
+A label missing from the list is a kind, so a mistake shows a card and never hides one.
+
+`evaluate()` hides a card under an `accepted` or `false` record only when all hold: not expired; a threshold with a reading is not passed, and then the reading decides instead of the facts; `sameProblem` against the newest report that carries the fault and started at or before the record; and the card does not need the founder. It needs the founder when it is `needs_yes`, a weekly insight, or its recommended option (read before `loopOptions`) is not the agent's. A hidden card asks no R4 question. One exception: a recommended `wait` that the founder chose on this fault, at or before the record.
+
+A card that resurfaces says why: "Earlier verdict … shown because the facts changed" or "… because it needs you"; an expired record or a worse reading says so, as today.
+
+A card whose recommended option is `wait` folds under Waiting while what it waits for is live, with or without a verdict: it asks nothing, and it stays listed with its owner. The owner is found as today, and also from a P-number in that option's label. A resurfaced card with any other recommendation shows.
 
 The P1655 fold rules (`cap-verified`, `retiring-key`) are evidence from the same run, so they are unchanged.
 
 ### R4. Two failed tries make a new question
 
-- A **try** is a send of this fault to an agent in the 30 days before this run, on an earlier run. The fault being reported again means the try did not hold, whether it was never fixed or came back.
-- With one failed try the card stays agent work and goes out again by itself.
-- With two or more it is a founder card with a notice naming the count, and these options in place of the usual ones:
-  - **Try another way** (recommended): the agent must find why the earlier fixes did not hold before touching it. The prompt says so.
-  - **Accept it: don't ask for 90 days.** Nothing is sent. The fault is listed under Known as the founder's own decision.
-  - **Drop the check.** Sent as the founder's decision to stop this check from filing the fault; also hidden for 90 days.
+A **try** is an earlier run, in the 30 days before this one, whose Start fixing really started and carried this fault to an agent. It failed when the same problem (`sameProblem`) is reported now, whether or not it was recorded as fixed in between. It does not count when the last verdict recorded between it and the next send (or this run) was `accepted` or `false`, or when the choice was `wait`, `drop-check` or `accept-90`.
+
+- One failed try: the card stays agent work and goes out again by itself.
+- Two or more: a founder card, "Tried N times in 30 days, and it is back", with these options:
+  - **Try another way** (recommended, `retry-other`). The prompt names the earlier tries and asks why they did not hold before anything is touched. When a "Try another way" is itself among the failed tries, "Accept it" is recommended instead.
+  - **Accept it: don't ask for 90 days** (`accept-90`). Nothing is sent.
+  - **Drop the check** (`drop-check`). Sent as the founder's decision.
   - Park, as on every card.
-- Weekly insights, `needs_yes` cards and cards whose recommendation was never the agent's keep their own options.
+- Not applied to weekly insights, `needs_yes` cards, cards whose recommended option is not the agent's, or a fault with an owner.
+
+Mechanics:
+- `applyLoops` stamps `loop.tries` (count, dates, whether another way was tried). `loopOptions` swaps the options, so the page, the server's check of an answer and the prompt agree. `isAgentWork` is false for a question, and with a stamp it no longer looks at `still-open`. A report without the stamp keeps the old rule.
+- The three ids are new and no check may file them.
+- `accept-90` is left out of what Start fixing counts and sends, like Park, and withdraws earlier unsent notes on the card.
+- `accept-90` and a delivered `drop-check` read as the founder's own record for 90 days: listed under Known, bound by `sameProblem`, ahead of an agent's record, and never hiding a `needs_yes` card. Known offers Bring back on them. A `drop-check` no launch carried hides nothing.
 
 ### R5. Answered cards fold to one line
 
-The list shows unanswered items and the open one. Answered cards are one row, "✓ N answered", that expands in place. The agent card is one row: "Agent: N". Statements follow the same rule.
+Answered means answered or sent on this run; a fault that came back is unanswered. The list shows unanswered items and the open one. Answered cards are one row, "✓ N answered", that expands in place. Accept & next goes to the next unanswered card, then to the first unanswered statement. The agent card is one row: "Agent: N". Statements follow the same rule.
 
 ### R6. The footer says one thing
 
 Removed: "N still yours", "N of M rated" and its bar, "N unsaved", the key hint. The pager's "k of N" is the one count. No bottom bar on Stats and Analytics. (P1471 R1, R6.)
 
-A typed story saves as it is typed (after a pause, and on leaving the box). Start fixing first saves any story still unsaved and sends nothing if that save fails. Accept leaves statements. (P1471 F2, founder-approved 2026-10-14.)
+A typed story saves as it is typed (after a pause, and on leaving the box). A save never replaces text in the box, text typed during a save is kept and saved next, and an emptied box saves only on leaving it or on Start fixing. Start fixing first saves any story still unsaved and sends nothing if that save fails. Accept leaves statements. (P1471 F2, founder-approved 2026-10-14.)
 
 ### R7. The bottom list is only what worked
 
-"N of M checks worked", opening to the passes. New people and unpushed commits stay as chips on that line.
+"N checks worked", opening to the passes, then the checks skipped today with their reason. New people and unpushed commits stay as chips on that line.
 
-What it loses moves up, so nothing disappears: a broken connection, with its Fix, and a failing check that has no card ("No card: report this") sit in a box above the queue whenever there is one.
+What it loses moves up, so nothing disappears: a broken connection, with its Fix and the checks it blocks, and a failing check that has no card ("No card: report this") sit in a box above the queue whenever there is one. On a phone that box is one line ("Not working: …") that opens, so the open card stays on the first screen.
 
 **After (2026-12-16, shape only):**
 ```
@@ -139,8 +153,8 @@ What it loses moves up, so nothing disappears: a broken connection, with its Fix
 [ ⚙ Agent: 9                          ]
 [ ▶ ✓ 3 answered                      ]
 [ Stories                             ]
-[ ▶ 29 of 48 checks worked                                                ]
-‹ Previous  1 of 8  Next ›  [Accept & next]                [Start fixing] [⧉]
+[ ▶ 29 checks worked                                                      ]
+‹ Previous  1 of 9  Next ›  [Accept & next]                [Start fixing] [⧉]
 ```
 
 ## Predecessor Sections Superseded
@@ -154,6 +168,8 @@ What it loses moves up, so nothing disappears: a broken connection, with its Fix
 | P1605 Solution 2 | "A match within its expiry and threshold is left off the flow and counted in one line" | Superseded | R3, and R1 for the line |
 | P1578 | An agent's failed send is never sent again unasked | Partially superseded (founder, 2026-12-16) | R4: one more try, then a new question |
 | P1609 Solution 1-4 | The checklist states each problem's destination | Superseded | R7, R1 |
+| P1655, P1605 | Records match by fingerprint for their whole life | Superseded | R3 |
+| P1435, P1440, P1449, P1463, P1468 | Footer counters, key hint, Accept on a story, answered rows in full | Superseded | R5, R6 |
 | P1471 R2, R4 (Accept tint, empty Start fixing), R5, Fit wording | Never built | Dropped from this spec | Task inbox note |
 
 ## Invariants
@@ -174,11 +190,11 @@ New:
 
 ## What Stays the Same
 
-Card content and its options (except R4), Park, Bring back, the custom answer, carried notes, read-only earlier runs, the Monitoring, Stats and Analytics bodies, how `/day` collects checks and files findings, the fix prompt's rules, and `decisions.jsonl` (no new line kinds, no rewrite).
+Card content and its options (except R4), Park, Bring back, the custom answer, carried notes, read-only earlier runs, the Monitoring, Stats and Analytics bodies, how `/day` collects checks and files findings, the fix prompt's rules (R4 adds lines for its own answers), and `decisions.jsonl` (no new line kinds, no rewrite).
 
 ## Surfaces in Scope
 
-**In scope:** `tools/kanban/src/lib/day.ts`, `tools/kanban/scripts/day-loops.ts`, `tools/kanban/scripts/day-render.ts` (terminal card wording only), `tools/kanban/src/components/day/` (`DayPage`, `DailyReport`, `ListPane`, `ReflectionTab`, `checklist.ts`, `loops.ts`, `day.css`, a new agent card), and their tests.
+**In scope:** `tools/kanban/src/lib/day.ts`, `tools/kanban/scripts/day-loops.ts`, `tools/kanban/scripts/day-render.ts` (terminal wording), `tools/kanban/src/components/day/` (`DayPage`, `DailyReport`, `ListPane`, `ReflectionTab`, `checklist.ts`, `loops.ts`, `day.css`, a new agent card), their tests, and `tools/kanban/scripts/day-mutation-controls.sh`.
 
 **Out of scope:** the `/day` skill files and `~/.claude/scripts`, the Board, Focus, Content and Pipeline pages, any product (`src/`) code.
 
@@ -186,7 +202,7 @@ Card content and its options (except R4), Park, Bring back, the custom answer, c
 
 | Risk | Label | Note |
 |---|---|---|
-| Evidence is written by a model, so the same problem in other words shows again | ACCEPT | It lands in the agent card. The failure is one extra row, never a hidden problem |
+| Evidence is written by a model, so the same problem in other words shows again | ACCEPT | Agent work returns as one row; a card recommending `wait` on nothing live returns as a card. The failure is extra attention, never a hidden problem |
 | A kind-key verdict repeats the same numbers for a different problem and still hides it | MITIGATE | All facts must match, and the record still expires |
 | Agent failures go unseen in the agent card | MITIGATE | R4 brings the second failure to the founder |
 | "Drop the check" needs an agent to edit a check | ACCEPT | It is sent as the founder's decision and hidden 90 days meanwhile |
@@ -197,23 +213,24 @@ Card content and its options (except R4), Park, Bring back, the custom answer, c
 
 - [ ] 1. With 3 agent items and 2 founder items, the pager has 2 founder cards and 1 agent card, then the statements.
 - [ ] 2. In the agent card, a note and a Park on a row each write exactly one decision line for that fault; Start fixing sends the untouched rows and the note, not the parked row.
-- [ ] 3. Every fingerprint in a report is on the page exactly once as a founder card, a covered card, an agent row, known, waiting, parked or in an open spec. Asserted over a fixture with all seven.
-- [ ] 4. Three founder cards with one cause and equal option ids are one pager step; one answer writes three decision lines. With different option ids they stay separate.
-- [ ] 5. A kind-key verdict hides the fault when today's facts are all in the judged report's evidence, and shows it when one is new, when either evidence is missing, or when no earlier report carries it.
-- [ ] 6. A thing-key verdict still hides its fault when the wording changes.
-- [ ] 7. A verdict never hides a card whose recommendation is the founder's to make, except `wait` after the founder chose `wait`.
-- [ ] 8. One failed try stays agent work and is sent again. Two tries in 30 days, including one that was fixed and came back, show the new question. Accept sends nothing and hides for 90 days; on day 91 it shows.
-- [ ] 9. The list shows no answered row until "✓ N answered" is opened, except the open item.
-- [ ] 10. The bottom bar has no "still", "rated", "unsaved" or "move" text, and is absent on Stats and Analytics.
-- [ ] 11. A typed story is in the decisions file without Accept, and a Start fixing pressed right after typing includes it.
-- [ ] 12. The bottom list has only passing checks. With a broken connection, its Fix is above the queue and works. A failing check with no card is shown above the queue.
-- [ ] 13. An earlier report, written before this change, still renders, with the old rule for its sends.
-- [ ] 14. The real 2026-12-16 report, rendered from a copy of the day data, is screenshotted at desktop and 375px and shown to the founder beside his two screenshots. A separate reviewer checks the screenshots against `.claude/rules/visual-qa.md`.
-- [ ] 15. `npx vitest run` in `tools/kanban` and the Day e2e suite pass. Assertions changed are only those a row of the superseded table names.
+- [ ] 3. Every fingerprint of `allIssues(report)` is reachable on the page exactly once: founder card, agent row, known, waiting, in an open spec, or parked. Asserted over a fixture with all six.
+- [ ] 4. Agent rows with one cause sit under one heading; founder cards with one cause are separate, adjacent steps.
+- [ ] 5. A kind verdict hides the fault when today's facts are all among the judged finding's, and shows it when one is new, when either side has no facts, or when no earlier report carries it.
+- [ ] 6. A named label still hides when the wording changes. A budget verdict from last month does not hide this month's. A `weekly:action` label is a kind.
+- [ ] 7. A verdict never hides a `needs_yes` card, an insight, an R4 question or a founder's choice, except `wait` after the founder chose `wait`. Asserted on where the card lands, with a live owner present.
+- [ ] 8. One failed try stays agent work and is sent again. Two, including one fixed in between, show the new question. New facts under a kind label, a launch that never started, and an accepted verdict do not count. After a failed "Try another way", Accept is recommended.
+- [ ] 9. `accept-90` is saved by the server, sends nothing, hides the same problem on the next run and on day 89 and shows it on day 91. `drop-check` is in the prompt, hides only after a started launch carried it. The stamps survive `parseReport`.
+- [ ] 10. The list shows no answered row until "✓ N answered" is opened, except the open item. Accept & next lands on the next unanswered item, over answered ones and the agent card.
+- [ ] 11. The bottom bar has no "still", "rated", "unsaved" or "move" text, and is absent on Stats and Analytics.
+- [ ] 12. A typed story is in the decisions file without Accept. Text typed during a slow save is kept and saved. Start fixing pressed right after typing includes it, and a failed save stops the launch.
+- [ ] 13. The bottom list has only passing and skipped checks. A broken connection, its Fix and its blocked checks are above the queue, and so is a failing check with no card.
+- [ ] 14. A report written before this change still renders, with the old rule for its sends.
+- [ ] 15. The real 2026-12-16 report, rendered from a copy of the day data, is screenshotted at desktop, 375px and 320px and shown to the founder beside their two screenshots. A separate reviewer's written verdict against `.claude/rules/visual-qa.md` is recorded here.
+- [ ] 16. `npx vitest run` in `tools/kanban`, the Day e2e suite and the mutation controls pass. Changed assertions are only those a row of the superseded table names.
 
 ## Falsifier
 
-Two weeks of runs. The design failed if the founder cards per run do not fall below half of the issues shown today (baseline, 2026-12-02 to 12-16: 17 per run), or if the founder finds a real problem under "Known".
+Replaying these rules over the nine runs from 2026-12-01 to 12-16 gives about 8 founder cards per run (7 on 12-16), where the old page showed about 15. The design failed if, over two weeks of runs, founder cards average more than 10, if a `needs_yes` fault is ever under Known, or if the founder finds a real problem there.
 
 ## Next Steps
 

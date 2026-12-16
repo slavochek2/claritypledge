@@ -15,9 +15,9 @@ import {
   decisionTargetExists,
   insightIssue,
   isInsightCard,
+  founderCards,
   parseReport,
   pendingPreselected,
-  stillYours,
   validateDecisionInput,
   withInsights,
   type DayReport,
@@ -115,7 +115,7 @@ describe('P1673 insight cards in the view', () => {
     const base = viewOf([])
     const withI = viewOf([insight('a'), insight('b')])
     expect(collect(withI).count).toBe(collect(base).count)
-    expect(stillYours(withI).length).toBe(stillYours(base).length + 2)
+    expect(founderCards(withI).length).toBe(founderCards(base).length + 2)
   })
 
   it('an answered insight is sent to the agent with the founder note (P1707)', () => {

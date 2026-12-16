@@ -129,19 +129,24 @@ describe('A: the agent loop closes', () => {
     expect(card && isAgentWork(card)).toBe(true)
   })
 
-  it('a card re-raised after an agent attempt says so, is not agent work, and ranks above a fresh card', () => {
+  it('a card re-raised after an agent attempt says so and ranks above a fresh card; two tries at one problem make a new question (P1860 R4)', () => {
     const report = clone(R27)
     run(report, NO_GIT)
     const view = buildView(report, [], [])
     const card = view.issues.find((i) => i.fp === 'check:disp.8a')
     expect(card?.loop?.sent).toMatchObject({ outcome: 'still-open', at: '2026-10-26T06:30:55.411Z' })
     expect(card && isAgentWork(card)).toBe(false)
+    // sent on 10-24 and on 10-26, still reported: the question changes
+    expect(card?.loop?.tries).toMatchObject({ count: 2, first: '2026-10-24', last: '2026-10-26', ask: true })
+    expect(card?.options.map((o) => o.id)).toEqual(['retry-other', 'accept-90', 'drop-check', 'park'])
     // every card the agent was sent for on 10-26 and that is still reported carries that history
     const sentFps = ['check:disp.8a', 'disp.triage:triage:digest-stale', 'disp.0d:day:previous-pass-incomplete']
     for (const fp of sentFps) {
       const i = view.issues.find((x) => x.fp === fp)
       expect(i?.loop?.sent?.outcome, fp).toBe('still-open')
-      expect(i && isAgentWork(i), fp).toBe(false)
+      // P1860: no proof that these two are the problem that was sent, so nothing was tried at them yet
+      if (fp !== 'check:disp.8a') expect(i?.loop?.tries?.count, fp).toBe(0)
+      expect(i && isAgentWork(i), fp).toBe(fp !== 'check:disp.8a')
     }
     // ranked above a fresh one of the same tier
     const fresh = view.issues.find((i) => i.fp === 'cp.testdb:testdb:slow')

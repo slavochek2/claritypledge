@@ -55,7 +55,6 @@ import {
   parseLaunches,
   parseOutcomes,
   parseEvaluated,
-  evaluatedSummary,
   parseReport,
   readLiveKit,
   type OutcomeLine,
@@ -851,7 +850,6 @@ export function renderCard(report: DayReport, view: DayView, opts: CardOptions):
     checkOutcomes(view.counts),
     view.parked.length && `${view.parked.length} parked`,
     view.waiting.length && `${view.waiting.length} waiting on in-flight work`,
-    view.evaluated.length && evaluatedSummary(view.evaluated),
   ].filter(Boolean)
   const L = [header(report, opts.timeZone), counts.join(' · ')]
   const shown = view.issues.slice(0, CARD_ISSUES)
@@ -891,7 +889,10 @@ export function renderDetail(report: DayReport, view: DayView, opts: CardOptions
     L.push('', 'Parked')
     for (const p of view.parked) L.push(`  - ${plain(p.title, 200)} (parked ${p.parked.at.slice(0, 10)})`)
   }
-  if (view.evaluated.length) L.push('', evaluatedSummary(view.evaluated))
+  if (view.evaluated.length) {
+    L.push('', 'Known, nothing to do')
+    for (const i of view.evaluated) L.push(`  - ${plain(i.title, 200)} (${i.loop?.evaluated?.verdict}, until ${i.loop?.evaluated?.expires})`)
+  }
   L.push('', 'Checks')
   for (const c of view.checks) L.push(`  ${plain(c.label, 80)}: ${checkStatus(c.status).word}${c.detail ? ` — ${plain(c.detail, 200)}` : ''}`)
   L.push('', `Decide on the Day page: ${plain(opts.kanbanUrl, 200)} → Day`)

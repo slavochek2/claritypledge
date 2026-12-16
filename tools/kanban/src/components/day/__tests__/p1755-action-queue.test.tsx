@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
   allIssues,
-  buildView,
+  buildView, founderCards,
   collect,
   parseReport,
   pendingPreselected,
@@ -88,19 +88,18 @@ describe('P1755: failing health checks become primary actionable cards', () => {
     expect(collect(parked).issues.map((x) => x.issue.fp)).not.toContain('check:tests')
   })
 
-  it('renders promoted check cards inside .d-issues with Give to the agent pre-selected and no secondary AgentList', () => {
+  it('P1860 R1: checks the agent takes are rows of the one agent card, each with a note and Park', () => {
     const report = makeReport(checks)
     const view = buildView(report, [])
-    const idx = view.issues.findIndex((i) => i.fp === 'check:tests')
-    expect(idx).toBeGreaterThanOrEqual(0)
+    expect(founderCards(view)).toEqual([])
 
     const html = renderToStaticMarkup(
       <DailyReport
         report={report}
         view={view}
         readOnly={false}
-        issues={view.issues}
-        index={idx}
+        issues={founderCards(view)}
+        index={0}
         followUp={false}
         onJump={noop}
         selected={(i) => i.decision?.option_id ?? i.options[i.recommended_index]?.id ?? ''}
@@ -115,36 +114,31 @@ describe('P1755: failing health checks become primary actionable cards', () => {
         sent={{}}
         statements={{ rows: [], current: -1, open: 0, onPick: noop }}
         onCards={noop}
+        agentOpen
+        onAgent={noop}
       />,
     )
 
     expect(html).toContain('class="d-issues"')
-    expect(html).toContain('data-issue="check:tests"')
-    expect(html).toContain('Give to the agent')
-    expect(html).toContain('Park: stop asking until I bring it back')
-    expect(html).toMatch(/<input[^>]*checked=""[^>]*value="agent"|<input[^>]*value="agent"[^>]*checked=""/)
-    // No secondary AgentList accordion hiding promoted checks
-    expect(html).not.toContain('data-agent-list')
-    // No redundant Fit not rated badge on synthetic check cards
-    expect(html).not.toContain('Fit not rated')
-    // Every promoted check appears in the sidebar card list
+    expect(html).toContain('The agent takes these')
+    // every promoted check is a row of the card, with its two actions, and none is a list row of its own
     for (const fp of ['check:tests', 'check:scraper', 'check:dbpriv']) {
-      expect(html).toContain(`data-list-card="${fp}"`)
+      expect(html).toContain(`data-agent-row="${fp}"`)
+      expect(html).not.toContain(`data-list-card="${fp}"`)
     }
+    expect(html.match(/>Add a note</g)).toHaveLength(3)
+    expect(html.match(/>Park</g)).toHaveLength(3)
   })
 
-  it('maps every non-passing check in the bottom checklist to its card fingerprint for onJump(fp)', () => {
+  it('P1860 R7: a failing check with a card is not repeated outside the cards', () => {
     const report = okReport(synthReport())
     const view = buildView(report, [])
-    const cl = buildChecklist(view, {})
-
-    for (const row of cl.rows) {
-      if (row.check.status === 'ok' || row.check.status === 'skipped') continue
-      if (row.dest.kind === 'fix') continue // covered by a broken connection with its own Fix button
-      expect(row.dest.kind, row.check.id).toBe('card')
-      expect(row.dest.fp, row.check.id).toBeTruthy()
-      expect(view.issues.some((i) => i.fp === row.dest.fp), row.check.id).toBe(true)
-    }
+    const cl = buildChecklist(view)
+    const failing = view.checks.filter((c) => c.status !== 'ok' && c.status !== 'skipped')
+    expect(failing.length).toBeGreaterThan(0)
+    expect(cl.noCard).toEqual([])
+    const blocked = cl.broken.flatMap((b) => b.blocked.map((c) => c.id))
+    for (const c of failing) expect(view.issues.some((i) => i.check === c.id), c.id).toBe(!blocked.includes(c.id))
   })
 
   it('attaches canonical Give to the agent (recommended) to already-written Park-only issues in buildView', () => {
@@ -170,14 +164,13 @@ describe('P1755: failing health checks become primary actionable cards', () => {
   it('names Send instead of Start fixing on unsent agent cards when followUp is true', () => {
     const report = makeReport(checks)
     const view = buildView(report, [])
-    const idx = view.issues.findIndex((i) => i.fp === 'check:tests')
     const html = renderToStaticMarkup(
       <DailyReport
         report={report}
         view={view}
         readOnly={false}
-        issues={view.issues}
-        index={idx}
+        issues={founderCards(view)}
+        index={0}
         followUp
         onJump={noop}
         selected={(i) => i.options[i.recommended_index]?.id ?? ''}
@@ -192,9 +185,11 @@ describe('P1755: failing health checks become primary actionable cards', () => {
         sent={{}}
         statements={{ rows: [], current: -1, open: 0, onPick: noop }}
         onCards={noop}
+        agentOpen
+        onAgent={noop}
       />,
     )
-    expect(html).toContain('Goes with Send unless changed')
-    expect(html).not.toContain('Goes with Start fixing')
+    expect(html).toContain('They go out when you press Send.')
+    expect(html).not.toContain('Start fixing')
   })
 })

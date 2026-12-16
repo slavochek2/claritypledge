@@ -57,14 +57,29 @@ async function runView(page: Page, id = LATEST_ID) {
     collectedCount: number
   }
 }
-/** P1755: every active issue (including failing/not-run/unproven checks) lives in the main card deck. */
+/** P1860 R1: the founder's cards are the deck; everything the agent takes is rows of the ONE agent card. */
 const isAgent = (i: ViewIssue) => i.options[i.recommended_index]?.agent === true
-const yoursOf = (v: { view: { issues: ViewIssue[] } }) => v.view.issues
-const founderOf = (v: { view: { issues: ViewIssue[] } }) => v.view.issues.filter((i) => !isAgent(i))
+const yoursOf = (v: { view: { issues: ViewIssue[] } }) => v.view.issues.filter((i) => !isAgent(i))
+const founderOf = yoursOf
 const agentOf = (v: { view: { issues: ViewIssue[] } }) => v.view.issues.filter(isAgent)
 const card = (page: Page) => page.locator('.d-focus')
 const cardTitle = (page: Page) => card(page).locator('h2')
 const listRow = (page: Page, fp: string) => page.locator(`[data-list-card="${fp}"]`)
+/** P1860 R5: answered rows are behind "✓ N answered"; open it when the row is not on the list. */
+async function pickRow(page: Page, row: Locator, half: 'cards' | 'stories') {
+  await page.locator('[data-card-list] li').first().waitFor({ state: 'attached' })
+  const fold = page.locator(`[data-list-answered="${half}"]`)
+  if (!(await row.count()) && (await fold.getAttribute('aria-expanded')) === 'false') await fold.click()
+  await row.click()
+}
+const openCard = (page: Page, fp: string) => pickRow(page, listRow(page, fp), 'cards')
+const openStmt = (page: Page, id: string) => pickRow(page, page.locator(`[data-card-list] [data-list-statement="${id}"]`), 'stories')
+/** P1860 R1: the agent card, from its row in the list */
+async function openAgentCard(page: Page) {
+  await page.locator('[data-list-agent]').click()
+  await expect(page.locator('[data-agent-card]')).toBeVisible()
+}
+const agentRow = (page: Page, fp: string) => page.locator(`[data-agent-row="${fp}"]`)
 const nextBtn = (page: Page) => page.locator('[data-bottom-bar]').getByRole('button', { name: /^Next/ })
 /** P1432: Accept is its own button, split from Next; it writes the recommended answer at once. */
 const acceptBtn = (page: Page) => page.locator('[data-bottom-bar] [data-accept]')
@@ -84,10 +99,16 @@ async function collapseSidebar(page: Page) {
   await expect.poll(async () => Math.round((await rectOf(page.locator('.day-root'), 'day root')).x)).toBe(44)
 }
 const startCount = async (page: Page) => Number(must(await startBtn(page).getAttribute('data-send-count'), 'Start fixing count'))
-/** P1463: no "Cards X of N resolved" bar — the card list's ✓ rows are the progress */
-const answeredRows = (page: Page) => page.locator('[data-card-list] .d-clrow .d-sdot.done')
-/** P1468: the agent's work is named once, in its panel — the bottom bar has no link (count must be 0) */
-const agentLink = (page: Page) => page.locator('[data-bottom-bar] [data-agent-link]')
+/** P1860 R5: the answered cards — the one on screen, plus those counted in "✓ N answered" */
+async function expectAnswered(page: Page, n: number) {
+  await expect
+    .poll(async () => {
+      const folded = await page.locator('[data-list-answered="cards"]').allInnerTexts()
+      const open = await page.locator('[data-card-list] [data-list-card] .d-sdot.done').count()
+      return open + Number(folded[0]?.match(/(\d+) answered/)?.[1] ?? 0)
+    })
+    .toBe(n)
+}
 /** P1468: the founder's story box opens from CP's "+ Add a story" when there is no story or draft yet */
 const storyBox = (page: Page) => page.locator('.d-cpcard').getByRole('textbox', { name: 'Your story' })
 const addStoryBtn = (page: Page) => page.locator('.d-cpcard').getByRole('button', { name: 'Add a story for this point' })
@@ -99,9 +120,12 @@ async function fillStory(page: Page, text: string) {
   await openStory(page)
   await storyBox(page).fill(text)
 }
-/** The seed run's statements: they follow all active cards in the one queue (P1463 / P1755). */
+/** The seed run's statements: they follow the cards in the one queue (P1463). */
 const STMTS = 4
-const SEED_CARDS = 13
+/** P1860 R1: 4 founder cards, then the one agent card. */
+const SEED_FOUNDER = 4
+const AGENT_CARD = 1
+const SEED_CARDS = SEED_FOUNDER + AGENT_CARD
 /** a statement's place in the queue: after the seed's cards */
 const stmtPos = (k: number) => `${SEED_CARDS + k} of ${SEED_CARDS + STMTS}`
 /** P1463 round 3: a card answered before you arrived is folded to its answer — Change (or Show the card) opens it */
@@ -117,7 +141,11 @@ async function unfold(page: Page) {
  */
 async function openReflection(page: Page) {
   const rows = page.locator('[data-card-list] [data-list-statement]')
-  await rows.first().waitFor({ state: 'attached' })
+  await page.locator('[data-list-divider]').waitFor({ state: 'attached' })
+  if (!(await rows.count())) {
+    // every statement is answered: the first one, from behind the fold
+    await page.locator('[data-list-answered="stories"]').click()
+  }
   const states = await rows.evaluateAll((els) => els.map((e) => e.getAttribute('data-list-state')))
   // an earlier run is read-only: the Reflection row opened its first statement there
   const readOnly = (await page.locator('[data-bottom-bar] .d-ro').count()) > 0
@@ -146,8 +174,7 @@ const openStatus = async (page: Page) => {
 const OWN_LABEL = 'Your answer or question…'
 const ownRow = (page: Page) => card(page).locator('.d-optrow').filter({ hasText: OWN_LABEL })
 const ownBox = (page: Page) => card(page).getByRole('textbox', { name: 'Your answer or question' })
-const stillYours = (page: Page) => page.locator('[data-still-yours]')
-/** P1755: secondary agent-work accordion was retired — all failing checks live in the main deck */
+/** P1755: the secondary agent-work accordion stays retired */
 const agentList = (page: Page) => page.locator('[data-agent-list]')
 /** The seed's Stats has one series; this adds one the run did not collect (a placeholder to measure). */
 const withUncollectedSeries = (b: RunBody) =>
@@ -188,7 +215,7 @@ test.describe('header', () => {
   test('three tabs (P1463: Reflection is in the Daily report queue), one switcher below, no tab repeats its own name as a heading', async ({ page }) => {
     await openDay(page)
     const tabs = page.getByRole('tab')
-    await expect(page.locator('.d-tabs .d-tl')).toHaveText(['Daily report', 'Stats', 'Monitoring'])
+    await expect(page.locator('.d-tabs .d-tl')).toHaveText(['Daily report', 'Stats', 'Analytics', 'Monitoring'])
     await expect(page.locator('[data-run-date]')).toHaveText('Sun 4 Oct')
     for (const name of ['Daily report', 'Stats', 'Monitoring']) {
       await page.locator('.d-tabs').getByRole('tab', { name, exact: true }).click()
@@ -201,37 +228,29 @@ test.describe('header', () => {
 })
 
 test.describe('status panel', () => {
-  test('P1609: the checklist lists every check once, problems first, each saying where its problem went', async ({ page }) => {
+  test('P1860 R7: the bottom list holds each passing and skipped check once; a failing check is a card or sits above the queue, never both and never here', async ({ page }) => {
     await openDay(page, 'unknown')
     await openStatus(page)
     const panel = page.locator('.d-status')
-    for (const c of [...CHECKS.map((c) => c.id), 'mystery']) await expect(panel.locator(`[data-check="${c}"]`)).toHaveCount(1)
-    await expect(panel.locator('[data-check="site"]')).toHaveAttribute('data-dest', 'ok')
+    const { view } = await runView(page)
+    const seen = await panel.locator('[data-check]').evaluateAll((els) => els.map((e) => e.getAttribute('data-check')))
+    const ids = (f: (st: string) => boolean) => view.checks.filter((c: { status: string }) => f(c.status)).map((c: { id: string }) => c.id)
+    expect(seen).toEqual([...ids((st) => st === 'ok'), ...ids((st) => st === 'skipped')])
+    expect(ids((st) => st !== 'ok' && st !== 'skipped').length).toBeGreaterThan(0) // known-bad control
     await expect(panel.locator('[data-check="video"] [data-status-word]')).toHaveText('Skipped')
     await expect(panel.locator('[data-check="video"] .d-w')).toHaveText('Skipped · not scheduled today')
-    await expect(panel.locator('[data-check="mystery"] [data-status-word]')).toHaveText('Not proven')
     // the retired design: no "Didn't work" list, no Collapse link, no Worked fold
     await expect(page.locator('[data-fails-head]')).toHaveCount(0)
     await expect(page.getByText(/Didn’t work/)).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Collapse', exact: true })).toHaveCount(0)
     await expect(panel.locator('.d-sfold')).toHaveCount(0)
-    // every non-passing check names a destination; none is a dead row
-    const { view } = await runView(page)
-    const broken = view.connections.filter((c: { state: string }) => c.state !== 'ok').map((c: { id: string }) => c.id)
-    expect(broken.length).toBeGreaterThan(0) // known-bad control: the seed has a broken connection
-    const bad = view.checks.filter((c: { status: string }) => c.status !== 'ok' && c.status !== 'skipped')
-    for (const c of bad) {
-      const row = panel.locator(`[data-check="${c.id}"]`)
-      await expect(row).toHaveAttribute('data-dest', /^(card|agent|answered|waiting|parked|accepted|fix)$/)
-      await expect(row).not.toContainText('No card')
-    }
-    // a broken connection carries what it breaks: Chat groups sits under Beeper, not on its own
-    await expect(panel.locator('[data-fail="c:beeper"] [data-check="chats"]')).toHaveCount(1)
-    await expect(panel.locator('[data-check="chats"]')).toHaveAttribute('data-dest', 'fix')
-    // P1755: clicking a non-passing check in the bottom checklist opens its card in the main deck
-    await panel.locator('[data-check="mystery"] [data-dest-link]').click()
-    await expect(cardTitle(page)).toContainText('Mystery check')
-    await expect(card(page).locator('.d-opt[data-option="agent"] input')).toBeChecked()
+    // a broken connection carries what it breaks: Chat groups sits under Beeper, above the queue
+    const top = page.locator('[data-no-card-box]')
+    await expect(top.locator('[data-fail="c:beeper"] [data-blocked="chats"]')).toHaveText(/Not checked: Chat groups$/)
+    await expect(top).not.toContainText('No card')
+    // a check with a status the board does not know is the agent's
+    await openAgentCard(page)
+    await expect(page.locator('[data-agent-row*="mystery"]')).toContainText('Mystery check')
   })
 
   test('P1609: the checklist sits after the cards and the agent work; its summary line is the one toggle and stays put', async ({ page }) => {
@@ -246,7 +265,7 @@ test.describe('status panel', () => {
     expect(await yOf(issues)).toBeLessThan(await yOf(line))
     await expect(page.locator('.d-status')).toHaveCount(0) // folded by default
     const toggle = page.locator('[data-status-toggle]')
-    await expect(toggle).toHaveText(/\d+ for you.*\d+ clean/)
+    await expect(toggle).toHaveText(/^▶\d+ checks worked$/)
     const topOf = () => toggle.evaluate((e) => e.getBoundingClientRect().top - (document.querySelector('.d-issues')?.getBoundingClientRect().top ?? 0)) // relative to the cards: a click may scroll the viewport
     const before = await topOf()
     await toggle.click()
@@ -260,11 +279,10 @@ test.describe('status panel', () => {
     await expect(page.locator('.d-status')).toHaveCount(0)
   })
 
-  test('Fix records the decision, never shows ✓, and the panel collapses to a line that reopens', async ({ page, context }) => {
+  test('Fix records the decision and never shows ✓; the connections stand above the queue with nothing to open (P1860 R7)', async ({ page, context }) => {
     await context.route('https://sentry.io/**', (r) => r.fulfill({ status: 200, body: 'signin' }))
     await openDay(page)
-    await openStatus(page)
-    const panel = page.locator('.d-status')
+    const panel = page.locator('[data-no-card-box]')
     const sentryFix = panel.locator('[data-connection="sentry"]').getByRole('link', { name: 'Fix' })
     await expect(sentryFix).toHaveAttribute('rel', 'noopener noreferrer')
     await expect(sentryFix).toHaveAttribute('target', '_blank')
@@ -277,16 +295,10 @@ test.describe('status panel', () => {
     expect(lines()[0]).toMatchObject({ kind: 'connection', target: 'sentry' })
 
     await panel.locator('[data-connection="beeper"]').getByRole('button', { name: 'Fix' }).click()
-    await page.locator('[data-status-toggle]').click() // the summary line is the one toggle
-    await expect(page.locator('.d-status')).toHaveCount(0)
-    const line = page.locator('.d-sline')
-    await expect(line).toContainText('2 connection fixes in Start fixing')
-    await expect(line.locator('.d-chip').filter({ hasText: 'connection fixes' })).not.toContainText('✓')
-    await expect(line).toContainText('12 unpushed commits')
+    await expect(panel.locator('[data-connection="beeper"]')).toContainText('Fix in Start fixing')
     expect(lines()).toHaveLength(2)
-
-    await page.locator('[data-status-toggle]').click()
-    await expect(page.locator('.d-status')).toBeVisible()
+    await expect(page.locator('.d-sline')).toContainText('12 unpushed commits')
+    await openStatus(page)
     await page.locator('[data-status-toggle]').click()
     await expect(page.locator('.d-status')).toHaveCount(0)
     await expect(page.locator('.d-sline')).toBeVisible()
@@ -327,9 +339,8 @@ test.describe('new people', () => {
     await openDay(page, 'connected')
     // P1463: one chip per fact, in this order, no separators
     const chips = page.locator('.d-sline > *')
-    await expect(chips.first()).toHaveText(/^▶\d+ for you · \d+ clean/) // P1609 / P1755: destinations, not failures
+    await expect(chips.first()).toHaveText(/^▶\d+ checks worked$/) // P1860 R7
     await expect(page.locator('[data-status-fails], [data-status-failed]')).toHaveCount(0)
-    await expect(page.locator('.d-sline')).not.toContainText('worked')
     await expect(page.locator('[data-people-chip]')).toHaveText('3 new people')
     await expect(page.locator('.d-sline .d-chip').last()).toHaveText(/^\d+ unpushed commits$/)
     for (const t of await page.locator('.d-sline .d-chip').allInnerTexts()) expect(t).not.toContain('·')
@@ -362,19 +373,19 @@ test.describe('issues', () => {
     const v = await runView(page)
     const yours = yoursOf(v)
     expect(yours.length).toBeGreaterThan(1)
-    // the seed the queue constants describe (P1463 / P1755): all cards (incl. promoted failing checks), then statements
-    expect(yours.length).toBe(SEED_CARDS)
+    // the seed the queue constants describe: the founder's cards, the agent card, then statements
+    expect(yours.length).toBe(SEED_FOUNDER)
+    expect(agentOf(v).length).toBeGreaterThan(1)
     expect(v.report.reflection?.statements.length).toBe(STMTS)
-    await expect(page.locator('.d-bpos')).toHaveText(`1 of ${yours.length + STMTS}`)
+    await expect(page.locator('.d-bpos')).toHaveText(`1 of ${SEED_CARDS + STMTS}`)
     await expect(cardTitle(page)).toHaveText(yours[0].title)
-    await expect(card(page).locator('.d-pill.urg')).toHaveText('Urgent')
     await expect(card(page).locator('dt')).toHaveText(['Point A', 'Obstacle', 'Point B'])
     const rec = card(page).locator('.d-opt').filter({ hasText: yours[0].options[yours[0].recommended_index].label })
     await expect(rec).toContainText('Recommended')
     await expect(rec.locator('input')).toBeChecked()
 
     await card(page).getByRole('button', { name: /More info/ }).click()
-    await expect(card(page).locator('.d-moreinfo')).toContainText('Agent can compare and merge before Tuesday.')
+    await expect(card(page).locator('.d-moreinfo')).toContainText('Asked 2 days ago.')
 
     // Ask/Other are one option: a text box that writes nothing until it has text
     await ownRow(page).click()
@@ -385,10 +396,14 @@ test.describe('issues', () => {
       await expect(cardTitle(page)).toHaveText(yours[i].title)
       if (i < yours.length - 1) await nextBtn(page).click()
     }
-    // P1463: the last card pages on into the statements; Accept (its own button) is enabled and says it moves on
-    await expect(nextBtn(page)).toBeEnabled()
+    // the last founder card: Accept is enabled and says it moves on; Next goes to the agent card, then the statements
     await expect(acceptBtn(page)).toHaveAttribute('aria-label', 'Accept and next')
     await expect(acceptBtn(page)).toBeEnabled()
+    await nextBtn(page).click()
+    await expect(page.locator('[data-agent-card]')).toBeVisible()
+    await expect(acceptBtn(page)).toHaveCount(0)
+    await nextBtn(page).click()
+    await expect(page.locator('[data-statement]')).toBeVisible()
   })
 
   test('Previous / Next and ← → move between cards and write nothing', async ({ page }) => {
@@ -396,7 +411,7 @@ test.describe('issues', () => {
     const { view } = await runView(page)
     const yours = yoursOf({ view })
     // put one line in the file so "unchanged" is about bytes, not just existence
-    await card(page).locator('.d-optrow').filter({ hasText: 'Roll back now' }).click()
+    await card(page).locator('.d-optrow').filter({ hasText: 'Agent drafts, you send' }).click()
     await expect.poll(() => lines().length).toBe(1)
     const before = fileText()
 
@@ -411,7 +426,7 @@ test.describe('issues', () => {
     await expect(cardTitle(page)).toHaveText(yours[0].title)
     // arrows on a focused radio page too, instead of changing the answer (the answered card opens with Change)
     await unfold(page)
-    await card(page).locator('.d-opt').filter({ hasText: 'Roll back now' }).locator('input').focus()
+    await card(page).locator('.d-opt').filter({ hasText: 'Agent drafts, you send' }).locator('input').focus()
     await page.keyboard.press('ArrowRight')
     await expect(cardTitle(page)).toHaveText(yours[1].title)
     // typing in a text box is left alone
@@ -421,7 +436,7 @@ test.describe('issues', () => {
 
     await page.waitForTimeout(300)
     expect(fileText()).toBe(before)
-    await expect(page.locator('[data-progress]')).toHaveCount(0) // P1463: no progress bar on the Daily report
+    await expect(page.locator('[data-progress]')).toHaveCount(0)
   })
 
   test('the bottom bar does not move when More info or the custom answer expands', async ({ page }) => {
@@ -469,16 +484,16 @@ test.describe('issues', () => {
 
   test('picking an option appends exactly one line, and a reload keeps it', async ({ page }) => {
     await openDay(page)
-    await card(page).locator('.d-optrow').filter({ hasText: 'Roll back now' }).click()
+    await card(page).locator('.d-optrow').filter({ hasText: 'Agent drafts, you send' }).click()
     await expect.poll(() => lines().length).toBe(1)
-    expect(lines()[0]).toMatchObject({ kind: 'option', target: 'rules:live-not-on-main', option_id: 'rollback', run_id: '2026-10-04T05-37-45Z' })
+    expect(lines()[0]).toMatchObject({ kind: 'option', target: 'replies:event-post', option_id: 'draft', run_id: '2026-10-04T05-37-45Z' })
     await reopen(page)
-    await listRow(page, 'rules:live-not-on-main').click() // P1435: a reload opens on the first card still open
+    await openCard(page, 'replies:event-post') // P1435: a reload opens on the first card still open
     // P1463: answered before you arrived, the card is its answer; Change shows the pick kept
-    await expect(card(page).locator('[data-chosen]')).toContainText('You chose: Roll back now')
+    await expect(card(page).locator('[data-chosen]')).toContainText('You chose: Agent drafts, you send')
     await unfold(page)
-    await expect(card(page).locator('.d-opt').filter({ hasText: 'Roll back now' }).locator('input')).toBeChecked()
-    await expect(answeredRows(page)).toHaveCount(1)
+    await expect(card(page).locator('.d-opt').filter({ hasText: 'Agent drafts, you send' }).locator('input')).toBeChecked()
+    await expectAnswered(page, 1)
   })
 
   test('keys 1–9 pick the Nth option and write one line', async ({ page }) => {
@@ -497,10 +512,10 @@ test.describe('issues', () => {
     await openDay(page)
     const v = await runView(page)
     const [c0, c1, c2] = founderOf(v)
-    await listRow(page, c0.fp).click()
+    await openCard(page, c0.fp)
     await acceptBtn(page).click() // writes the first founder card's preselected answer at once (P1432)
     await expect.poll(() => lines().length).toBe(1)
-    await listRow(page, c1.fp).click()
+    await openCard(page, c1.fp)
     await ownRow(page).click()
     const QUESTION = 'Is the room error the same bug as last week?'
     await ownBox(page).fill(QUESTION)
@@ -677,7 +692,7 @@ test.describe('monitoring, stats, reflection', () => {
     await page.locator('.d-tabs').getByRole('tab', { name: 'Daily report' }).click()
     await openStatus(page)
     // P1609: one row each in the checklist
-    for (const c of CHECKS) await expect(page.locator(`.d-status [data-check="${c.id}"]`)).toHaveCount(1)
+    for (const c of CHECKS.filter((x) => x.status === 'ok' || x.status === 'skipped')) await expect(page.locator(`.d-status [data-check="${c.id}"]`)).toHaveCount(1)
     await page.locator('.d-tabs').getByRole('tab', { name: 'Monitoring' }).click()
 
     await page.getByRole('button', { name: /^Google Cloud/ }).click()
@@ -1191,8 +1206,7 @@ test.describe('monitoring, stats, reflection', () => {
     await expect.poll(async () => {
       const t = await rectOf(note.getByRole('button').first(), 'note title')
       const top = await rectOf(page.locator('.d-topbar'), 'header')
-      const bar = await rectOf(page.locator('[data-bottom-bar]'), 'bar')
-      return t.y >= top.y + top.height - 1 && t.y + t.height <= bar.y + 1
+      return t.y >= top.y + top.height - 1 && t.y + t.height <= must(page.viewportSize(), 'viewport').height + 1
     }).toBe(true)
     // a second click keeps it open
     await linked.click()
@@ -1210,11 +1224,9 @@ test.describe('monitoring, stats, reflection', () => {
     await expect(addStoryBtn(page)).toBeVisible()
     await expect.poll(() => lines().at(-1)?.position).toBe(2)
     await fillStory(page, 'Spent Tuesday on a feature instead of calls.')
-    // P1440 review: a story is saved by Accept only (leaving the box saves nothing)
-    await page.locator('[data-bottom-bar] [data-accept]').click()
+    // P1860 R6: a story saves itself
     await expect.poll(() => lines().at(-1)?.story).toBe('Spent Tuesday on a feature instead of calls.')
-    await expect(page.locator('.d-bpos')).toHaveText(stmtPos(2))
-    await page.locator('[data-bottom-bar]').getByRole('button', { name: /^Previous/ }).click()
+    await expect(page.locator('.d-bpos')).toHaveText(stmtPos(1))
     await cardR.locator('[data-testid=agree-group]').click()
     await page.getByRole('option', { name: /Strongly Agree/ }).click()
     await expect.poll(() => lines().at(-1)?.position).toBe(3)
@@ -1226,8 +1238,6 @@ test.describe('monitoring, stats, reflection', () => {
     expect(lines().at(-1)).toEqual(expect.objectContaining({ kind: 'reflection', target: 'c1', story: 'Spent Tuesday on a feature instead of calls.' }))
     expect(lines().at(-1)?.position).toBeUndefined()
     expect(lines().at(-1)?.remove).toBeUndefined()
-    // a story alone is answered, not rated (P1440 review O5)
-    await expect(page.locator('[data-progress]')).toHaveText('0 of 4 rated · 1 story only')
 
     // keyboard: next statement, 3 = Agree (2), 3 again = Strongly agree (3)
     await page.locator('.d-pst').click()
@@ -1240,17 +1250,13 @@ test.describe('monitoring, stats, reflection', () => {
     await page.keyboard.press('3')
     await expect.poll(() => lines().at(-1)?.position).toBe(3)
     await expect(page.locator('.d-cpcard [aria-pressed=true]')).toHaveText('Agree+')
-    await expect(page.locator('[data-progress]')).toHaveText('1 of 4 rated · 1 story only')
   })
 
   test('a weekly-review run shows its badge and its items in Issues and Reflection', async ({ page }) => {
     await openDay(page, 'weekly')
     await expect(page.locator('.d-subrow .d-runbadge')).toHaveText('Weekly review')
-    await card(page).waitFor()
-    const { view } = await runView(page)
-    const i = yoursOf({ view }).findIndex((x) => x.fp === 'weekly:reach-target')
-    expect(i).toBeGreaterThanOrEqual(0)
-    for (let k = 0; k < i; k++) await nextBtn(page).click()
+    await openCard(page, 'weekly:reach-target')
+    await expect(card(page)).toHaveAttribute('data-issue', 'weekly:reach-target')
     await expect(card(page).locator('.d-topic .d-runbadge')).toHaveText('Weekly review')
     await openReflection(page)
     for (let k = 0; k < 4; k++) await nextBtn(page).click()
@@ -1260,11 +1266,8 @@ test.describe('monitoring, stats, reflection', () => {
   test('a monthly-review run shows its badge and its proposals in Issues and Reflection', async ({ page }) => {
     await openDay(page, 'monthly')
     await expect(page.locator('.d-subrow .d-runbadge')).toHaveText('Monthly review')
-    await card(page).waitFor()
-    const { view } = await runView(page)
-    const i = yoursOf({ view }).findIndex((x) => x.fp === 'monthly:archive-stale-specs')
-    expect(i).toBeGreaterThanOrEqual(0)
-    for (let k = 0; k < i; k++) await nextBtn(page).click()
+    await openCard(page, 'monthly:archive-stale-specs')
+    await expect(card(page)).toHaveAttribute('data-issue', 'monthly:archive-stale-specs')
     await expect(card(page).locator('.d-topic .d-runbadge')).toHaveText('Monthly review')
     await openReflection(page)
     for (let k = 0; k < 4; k++) await nextBtn(page).click()
@@ -1279,10 +1282,11 @@ test.describe('review round 1', () => {
     await acceptBtn(page).click()
     await acceptBtn(page).click()
     // Accept wrote the two cards left behind; the empty box must not add a third
-    await expect(answeredRows(page)).toHaveCount(2)
+    await expect(page.locator('.d-bpos')).toHaveText(/^3 of/)
+    await expectAnswered(page, 2)
     await ownRow(page).click()
     await expect(ownBox(page)).toBeFocused()
-    await expect(answeredRows(page)).toHaveCount(2)
+    await expectAnswered(page, 2)
     await prevBtn(page).click()
     await prevBtn(page).click()
     await expect(page.locator('.d-bpos')).toHaveText(/^1 of/)
@@ -1294,7 +1298,7 @@ test.describe('review round 1', () => {
     await ownBox(page).fill('Which guests hit it?')
     await cardTitle(page).click()
     await expect.poll(() => lines().length).toBe(3)
-    await expect(answeredRows(page)).toHaveCount(3)
+    await expectAnswered(page, 3)
   })
 
   test('paging past an issue answered with your own text is not trapped in its text box; ↑ ↓ on a radio change nothing', async ({ page }) => {
@@ -1352,7 +1356,7 @@ test.describe('review round 1', () => {
       join(DAY_E2E_DIR, 'reports', `${NEWER_ID}.json`),
       JSON.stringify(synthReport({ pass_id: NEWER_ID, started_at: '2026-10-05T05:00:00Z', finished_at: '2026-10-05T05:30:00Z' })),
     )
-    await card(page).locator('.d-optrow').filter({ hasText: 'Roll back now' }).click()
+    await card(page).locator('.d-optrow').filter({ hasText: 'Agent drafts, you send' }).click()
     await expect(page.locator('[data-newer]')).toContainText('A newer run is here.')
     expect(fileText()).toBe('')
     await page.locator('[data-newer]').getByRole('button', { name: 'Open it' }).click()
@@ -1394,7 +1398,7 @@ test.describe('review round 2', () => {
     await openStatus(page)
     expect(await page.locator('.day-root').innerText()).not.toContain('Skipped on purpose')
     await expect(page.locator('[data-check="video"]').first()).toHaveAttribute('title', 'Skipped on purpose')
-    const weights = await page.locator('.d-status .d-btn.xs').evaluateAll((els) => els.map((e) => getComputedStyle(e).fontWeight + '/' + getComputedStyle(e).fontSize))
+    const weights = await page.locator('[data-no-card-box] .d-btn.xs').evaluateAll((els) => els.map((e) => getComputedStyle(e).fontWeight + '/' + getComputedStyle(e).fontSize))
     expect(weights).toHaveLength(2)
     expect(weights[0]).toBe(weights[1])
   })
@@ -1487,22 +1491,6 @@ test.describe('review round 3', () => {
     })
   }
 
-  test('320px: the progress text never sits under Start fixing', async ({ page }) => {
-    await page.setViewportSize({ width: 320, height: 640 })
-    await openDay(page)
-    await collapseSidebar(page)
-    // P1468: the agent link is gone (its panel names the work); "N still yours" is the progress text
-    await expect(agentLink(page)).toHaveCount(0)
-    const prog = await rectOf(stillYours(page), 'still yours')
-    // P1468 review F12: the same words as on a desktop ("N still yours"), never a short "yours: N"
-    const founder = founderOf(await runView(page))
-    await expect(stillYours(page)).toHaveText(`${founder.length} still yours`)
-    expect(await stillYours(page).evaluate((e) => ({ size: getComputedStyle(e).fontSize, after: getComputedStyle(e, '::after').content }))).toEqual({ size: '12px', after: 'none' })
-    const start = await rectOf(startBtn(page), 'Start fixing')
-    const overlap = prog.x < start.x + start.width && start.x < prog.x + prog.width && prog.y < start.y + start.height && start.y < prog.y + prog.height
-    expect(overlap).toBe(false)
-  })
-
   test('status lines never carry a separator (P1463: chips wrap whole, nothing dangles)', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 760 })
     await openDay(page)
@@ -1584,7 +1572,7 @@ test.describe('Start fixing opens a terminal (Phase C)', () => {
     const h0 = (await rectOf(page.locator('[data-bottom-bar]'), 'bar')).height
     const at = '2026-10-05T06:12:00Z'
     await sentState(page, at, 0)
-    await pick(page, 'Roll back now') // any write re-reads the run, now patched
+    await pick(page, 'Agent drafts, you send') // any write re-reads the run, now patched
     await expect(page.locator('[data-launch="sent"] .d-ts')).toHaveText(`Sent ${await clockOf(page, at)}`)
     await expect(page.locator('[data-launch="sent"] .d-tl')).toBeHidden()
     expect((await rectOf(page.locator('[data-bottom-bar]'), 'bar')).height).toBeLessThanOrEqual(h0 + 0.5)
@@ -1740,17 +1728,17 @@ test.describe('Phase D: one custom option', () => {
     )
     await page.getByRole('button', { name: 'Previous run' }).click()
     await expect(page.locator('[data-run-date]')).toHaveText('Sat 3 Oct')
-    await listRow(page, 'replies:event-post').click()
+    await openCard(page, 'replies:event-post')
     await expect(card(page).locator('[data-chosen]')).toContainText('old question?') // P1463: folded on a read-only run too
     await unfold(page)
     await expect(card(page).locator('[data-own-text]')).toHaveText('old question?')
     await expect(card(page).locator('textarea')).toHaveCount(0)
     expect(await card(page).locator('input[type=radio]:enabled').count()).toBe(0)
-    // an agent-default card answered on an earlier run stays in the unified pager with its text
-    await listRow(page, 'sentry:room-ended').click()
-    await expect(cardTitle(page)).toHaveText('Some guests may be turned away on Tuesday')
-    await unfold(page)
-    await expect(card(page).locator('[data-own-text]')).toHaveText('old other answer')
+    // P1860 R1: the agent's item answered on an earlier run is a row of the agent card, with its text
+    await openAgentCard(page)
+    await expect(agentRow(page, 'sentry:room-ended')).toContainText('Some guests may be turned away on Tuesday')
+    await expect(page.locator('[data-agent-card]')).toContainText('old other answer')
+    await expect(page.locator('[data-agent-card]').getByRole('button', { name: /^(Add a note|Change note|Park|Undo)/ })).toHaveCount(0)
     await expect(agentList(page)).toHaveCount(0)
   })
 })
@@ -1765,7 +1753,7 @@ test.describe('Phase D: fit, risk and cause on the card', () => {
     await openDay(page)
     const rec = (label: string) => card(page).locator('.d-opt').filter({ hasText: label })
     // 1 · no fit rated on a written finding: never a made-up number; the cause was suspected
-    await listRow(page, 'replies:event-post').click()
+    await openCard(page, 'replies:event-post')
     await expect(cardTitle(page)).toHaveText('Replies waiting on your event post')
     await expect(rec('I’ll reply today').locator('.d-rec')).toHaveText('Recommended · Fit not rated')
     await expect(card(page).locator('.d-risk')).toHaveCount(0)
@@ -1777,17 +1765,17 @@ test.describe('Phase D: fit, risk and cause on the card', () => {
     })
     for (const c of colours) expect(['rgb(22, 163, 74)', 'rgb(22, 101, 52)', 'rgb(217, 119, 6)', 'rgb(146, 64, 14)', 'rgb(255, 251, 235)', 'rgb(240, 253, 244)']).not.toContain(c)
     // 2 · fit 95, no risk written, cause checked: no tag
-    await listRow(page, 'credits:baseline').click()
+    await openCard(page, 'credits:baseline')
     await expect(rec('I’ll read it today').locator('.d-rec')).toHaveText('Recommended · Fit 95%')
     await expect(card(page).locator('.d-risk')).toHaveCount(0)
     await expect(card(page).locator('.d-cause')).toHaveCount(0)
     // 3 · fit 70
-    await listRow(page, 'spec:letters-waiting').click()
+    await openCard(page, 'spec:letters-waiting')
     await expect(rec('Ship today').locator('.d-rec')).toHaveText('Recommended · Fit 70%')
     await card(page).getByRole('button', { name: /More info/ }).click()
     await expect(card(page).locator('.d-moreinfo dt')).not.toContainText(['Technical detail']) // this card was not rewritten
     // 4 · fit 70, a main risk right under the recommended option, no cause tag (nothing was said about it)
-    await listRow(page, 'question:rehearsal').click()
+    await openCard(page, 'question:rehearsal')
     await expect(cardTitle(page)).toHaveText('Do a practice run before the first pilot?')
     const r = rec('One 45-min run with 4 people')
     await expect(r.locator('.d-rec')).toHaveText('Recommended · Fit 70%')
@@ -1810,19 +1798,23 @@ test.describe('Phase D: fit, risk and cause on the card', () => {
     await expect(tech).toContainText('First pilot runs cleanly.')
   })
 
-  test('P1755: failing check cards appear directly in the main deck with full options and no AgentList accordion', async ({ page }) => {
+  test('P1860 R1: a failing check is a row of the agent card; opened, it has the facts a card has', async ({ page }) => {
     await openDay(page)
     await expect(agentList(page)).toHaveCount(0)
-    await listRow(page, 'check:tests').click()
-    await expect(cardTitle(page)).toHaveText('Tests: 3 of 412 failing')
-    await expect(card(page).locator('.d-opt[data-option="agent"]')).toContainText('Give to the agent')
-    await expect(card(page).locator('.d-opt[data-option="agent"] input')).toBeChecked()
-    await expect(card(page).locator('.d-opt[data-option="park"]')).toContainText('Park: stop asking until I bring it back')
-    await expect(card(page).locator('.d-rec')).toHaveText('Recommended')
+    await expect(listRow(page, 'check:tests')).toHaveCount(0)
+    await openAgentCard(page)
+    const row = agentRow(page, 'check:tests')
+    await expect(row).toContainText('Tests: 3 of 412 failing')
+    await expect(row.locator('[data-agent-detail]')).toHaveCount(0)
+    await row.locator('.d-atoggle').click()
+    await expect(row.locator('dt').filter({ hasText: 'Obstacle' }).first()).toBeVisible()
+    await expect(row.locator('dt').filter({ hasText: 'Point B' }).first()).toBeVisible()
+    await expect(row.getByRole('button', { name: /^Park/ })).toBeVisible()
+    await expect(row.getByRole('button', { name: /^Add a note/ })).toBeVisible()
   })
 })
 
-test.describe('Phase D: Accept writes, Start fixing sends what you answered, the rest is still yours', () => {
+test.describe('Phase D: Accept writes, Start fixing sends what you answered', () => {
   test('on an unanswered card "Accept & next" sits beside Next; answered cards have no Accept', async ({ page }) => {
     await openDay(page)
     const v = await runView(page)
@@ -1840,36 +1832,38 @@ test.describe('Phase D: Accept writes, Start fixing sends what you answered, the
     // back on the first, which was accepted: answered, so no Accept
     await prevBtn(page).click()
     await expect(acceptBtn(page)).toHaveCount(0)
-    // P1755: every active card is in the unified pager; no secondary agent list
-    await expect(page.locator('.d-bpos')).toHaveText(`1 of ${yours.length + STMTS}`)
+    await expect(page.locator('.d-bpos')).toHaveText(`1 of ${SEED_CARDS + STMTS}`)
     await expect(agentList(page)).toHaveCount(0)
   })
 
-  test('the last card can be accepted: written at once, Start fixing includes it, and (P1463) the queue goes on into the statements', async ({ page }) => {
+  test('the last card can be accepted: written at once, Start fixing includes it, and (P1860 R5) it goes to the next card nobody answered, then to the statements', async ({ page }) => {
     await openDay(page)
     const v = await runView(page)
     const yours = yoursOf(v)
     const base = agentOf(v).length
-    const total = yours.length + STMTS
     const last = must(yours.at(-1), 'last card')
-    await listRow(page, last.fp).click()
-    await expect(page.locator('.d-bpos')).toHaveText(`${yours.length} of ${total}`)
+    await openCard(page, last.fp)
+    await expect(page.locator('.d-bpos')).toHaveText(`${yours.length} of ${SEED_CARDS + STMTS}`)
     expect(fileText()).toBe('') // paging wrote nothing
-    await expect(acceptBtn(page)).toBeEnabled()
     await expect(acceptBtn(page)).toHaveAttribute('aria-label', 'Accept and next')
     await expect(startBtn(page)).toHaveAttribute('data-send-count', String(base))
     await acceptBtn(page).click()
     await expect.poll(() => lines().length).toBe(1)
-    // last card in seed is an agent-default check card, so accepting it confirms it without changing base send count
-    await expect(startBtn(page)).toHaveAttribute('data-send-count', String(isAgent(last) ? base : base + 1))
-    // P1463: the last card's Accept & next moves on to the first statement, like Next
-    await expect(page.locator('.d-bpos')).toHaveText(`${yours.length + 1} of ${total}`)
+    await expect(startBtn(page)).toHaveAttribute('data-send-count', String(base + 1))
+    await expect(cardTitle(page)).toHaveText(yours[0].title) // from the top: three are still open
+    for (let k = 0; k < yours.length - 1; k++) {
+      await expect(cardTitle(page)).toHaveText(yours[k].title)
+      await acceptBtn(page).click()
+    }
+    // all answered: over the agent card, to the first statement
+    await expect(page.locator('.d-bpos')).toHaveText(stmtPos(1))
     await expect(page.locator('[data-statement]')).toBeVisible()
-    // and Previous comes back to the card, now answered (folded to its answer)
+    // Previous: the agent card, then the last card, now answered (folded to its answer)
     await prevBtn(page).click()
-    await expect(page.locator('.d-bpos')).toHaveText(`${yours.length} of ${total}`)
+    await expect(page.locator('[data-agent-card]')).toBeVisible()
+    await prevBtn(page).click()
     await expect(card(page).locator('[data-chosen]')).toBeVisible()
-    expect(lines()).toHaveLength(1) // paging wrote nothing
+    expect(lines()).toHaveLength(yours.length) // paging wrote nothing
   })
 
   test('P1463 Codex review: a slow Accept on the last card never pulls you back after you paged on into the statements', async ({ page }) => {
@@ -1884,8 +1878,7 @@ test.describe('Phase D: Accept writes, Start fixing sends what you answered, the
       await route.continue()
     })
     await acceptBtn(page).click()
-    await nextBtn(page).click()
-    await nextBtn(page).click()
+    for (let k = 0; k < 3; k++) await nextBtn(page).click() // the agent card, then two statements
     await expect(page.locator('.d-bpos')).toHaveText(stmtPos(2))
     release()
     await expect.poll(() => lines().length).toBe(1)
@@ -1894,22 +1887,19 @@ test.describe('Phase D: Accept writes, Start fixing sends what you answered, the
   })
 
   // P1432 replaces "Next accepts in the page only": Accept writes one line per card at once; → and Next write nothing.
-  test('"Accept & next" writes one option line per card at once; → and Next write nothing; "N still yours" jumps to the first unanswered founder card', async ({ page }) => {
+  test('"Accept & next" writes one option line per card at once; → and Next write nothing; a card only paged past is not sent', async ({ page }) => {
     await openDay(page)
     const v = await runView(page)
-    const all = yoursOf(v)
     const founder = founderOf(v)
     const base = agentOf(v).length
     expect(base).toBeGreaterThan(0)
     await expect(startBtn(page)).toHaveAttribute('data-send-count', String(base))
-    await expect(stillYours(page)).toHaveText(`${founder.length} still yours`)
 
-    await listRow(page, founder[0].fp).click()
+    await openCard(page, founder[0].fp)
     await acceptBtn(page).click()
     await expect.poll(() => lines().length).toBe(1)
     await expect(startBtn(page)).toHaveAttribute('data-send-count', String(base + 1))
-    await expect(stillYours(page)).toHaveText(`${founder.length - 1} still yours`)
-    await listRow(page, founder[1].fp).click()
+    await openCard(page, founder[1].fp)
     await acceptBtn(page).click()
     await expect.poll(() => lines().length).toBe(2)
     await expect(startBtn(page)).toHaveAttribute('data-send-count', String(base + 2))
@@ -1927,14 +1917,6 @@ test.describe('Phase D: Accept writes, Start fixing sends what you answered, the
     await page.waitForTimeout(300)
     expect(fileText()).toBe(before)
     await expect(startBtn(page)).toHaveAttribute('data-send-count', String(base + 2))
-    await expect(stillYours(page)).toHaveText(`${founder.length - 2} still yours`)
-
-    // the link jumps to the first founder card nobody answered: not the two that were accepted
-    await stillYours(page).click()
-    const idx2 = all.findIndex((x) => x.fp === founder[2].fp)
-    await expect(page.locator('.d-bpos')).toHaveText(`${idx2 + 1} of ${all.length + STMTS}`)
-    await expect(cardTitle(page)).toHaveText(founder[2].title)
-    await expect(card(page).locator('[data-state]')).toHaveAttribute('data-state', 'open')
 
     // sending adds only the agent work; the two accepts are already in the file
     await startBtn(page).click()
@@ -1949,28 +1931,24 @@ test.describe('Phase D: Accept writes, Start fixing sends what you answered, the
   test('clicking the answer that is already selected counts it; an explicit pick counts too', async ({ page }) => {
     await openDay(page)
     const founder = founderOf(await runView(page))
-    await listRow(page, founder[0].fp).click()
+    await openCard(page, founder[0].fp)
     await card(page).locator('.d-opt').filter({ hasText: 'I’ll reply today' }).locator('input').click()
     await expect.poll(() => lines().length).toBe(1)
     expect(lines()[0]).toMatchObject({ target: founder[0].fp, option_id: 'reply' })
-    await expect(stillYours(page)).toHaveText(`${founder.length - 1} still yours`)
-    await listRow(page, founder[1].fp).click()
+    await openCard(page, founder[1].fp)
     await card(page).locator('.d-optrow').filter({ hasText: 'Park: stop asking' }).click()
-    await expect(stillYours(page)).toHaveText(`${founder.length - 2} still yours`)
   })
 
-  test('an unsaved custom answer is counted and not "still yours"; an empty one is neither', async ({ page }) => {
+  test('an unsaved custom answer is counted; an empty one is not', async ({ page }) => {
     await openDay(page)
     const v = await runView(page)
     const founder = founderOf(v)
     const base = agentOf(v).length
-    await listRow(page, founder[0].fp).click()
+    await openCard(page, founder[0].fp)
     await ownRow(page).click()
     await expect(startBtn(page)).toHaveAttribute('data-send-count', String(base))
-    await expect(stillYours(page)).toHaveText(`${founder.length} still yours`)
     await ownBox(page).fill('A real answer')
     await expect(startBtn(page)).toHaveAttribute('data-send-count', String(base + 1))
-    await expect(stillYours(page)).toHaveText(`${founder.length - 1} still yours`)
   })
 
   for (const [width, height] of [[1440, 900], [375, 812], [320, 640]] as const) {
@@ -1981,12 +1959,10 @@ test.describe('Phase D: Accept writes, Start fixing sends what you answered, the
       const yours = yoursOf(await runView(page))
       const bar = page.locator('[data-bottom-bar]')
       const h0 = (await rectOf(bar, 'bar')).height
-      await expect(stillYours(page)).toBeVisible()
-      expect((await rectOf(stillYours(page), 'still yours')).height, 'hit area').toBeGreaterThanOrEqual(40)
-      // nothing in the bar overlaps: progress, still-yours link, Start fixing
+      // nothing in the bar overlaps: the pager, Accept, Start fixing, the copy icon
       const boxes = async () => {
         const out: [string, { x: number; y: number; width: number; height: number }][] = []
-        for (const [n, l] of [['agent', agentLink(page)], ['still', stillYours(page)], ['start', startBtn(page)]] as const) {
+        for (const [n, l] of [['prev', prevBtn(page)], ['next', nextBtn(page)], ['accept', acceptBtn(page)], ['start', startBtn(page)], ['copy', page.getByRole('button', { name: 'Copy prompt' })]] as const) {
           if (await l.count()) out.push([n, await rectOf(l.first(), n)])
         }
         return out
@@ -2000,57 +1976,42 @@ test.describe('Phase D: Accept writes, Start fixing sends what you answered, the
           expect(overlap, `${bs[i][0]} / ${bs[j][0]}`).toBe(false)
         }
       }
-      // accept every card: the link goes away, the bar keeps its height
+      // accept every card: Accept goes away, the bar never grows
       for (let k = 0; k < yours.length; k++) {
         await acceptBtn(page).click()
         await expect.poll(() => lines().length).toBe(k + 1)
       }
-      await expect(stillYours(page)).toHaveCount(0)
-      expect(Math.abs((await rectOf(bar, 'bar')).height - h0)).toBeLessThan(0.5)
+      await expect(acceptBtn(page)).toHaveCount(0)
+      expect((await rectOf(bar, 'bar')).height).toBeLessThanOrEqual(h0 + 0.5)
       // and the full-width state with More info open does not move it either (P1463: the last Accept went on to the statements)
       await prevBtn(page).click()
+      await prevBtn(page).click() // over the agent card
       await unfold(page)
+      const h1 = (await rectOf(bar, 'bar')).height
       await card(page).getByRole('button', { name: /More info/ }).click()
-      expect(Math.abs((await rectOf(bar, 'bar')).height - h0)).toBeLessThan(0.5)
+      expect(Math.abs((await rectOf(bar, 'bar')).height - h1)).toBeLessThan(0.5)
     })
   }
 })
 
-test.describe('P1755: failing health checks are elevated into first-class decision cards', () => {
-  test('every problem/not-run/unproven check appears in the main Cards pager with Give to the agent (pre-selected) and Park; Start fixing respects Park', async ({ page }) => {
+test.describe('P1860 R1: failing health checks are rows of the agent card', () => {
+  test('every problem/not-run/unproven check is a row with a note and Park; Start fixing respects Park', async ({ page }) => {
     await openDay(page)
-    const v = await runView(page)
-    const all = yoursOf(v)
-    const agents = agentOf(v)
-    await expect(page.locator('.d-bpos')).toHaveText(`1 of ${all.length + STMTS}`)
+    const agents = agentOf(await runView(page))
+    await expect(page.locator('.d-bpos')).toHaveText(`1 of ${SEED_CARDS + STMTS}`)
     await expect(agentList(page)).toHaveCount(0)
     await expect(startBtn(page)).toHaveAttribute('data-send-count', String(agents.length))
-
-    // Spot-check a problem check (Tests), an unproven check (Key spend feed), and a high-severity check (Backup · repo C)
+    await openAgentCard(page)
+    await expect(page.locator('[data-agent-row]')).toHaveCount(agents.length)
+    // a problem check (Tests), an unproven check (Key spend feed), and a high-severity check (Backup · repo C)
     for (const fp of ['check:tests', 'check:keyspend', 'check:bk-c']) {
-      await listRow(page, fp).click()
-      await expect(card(page)).toHaveAttribute('data-issue', fp)
-      await expect(card(page).locator('.d-opt[data-option="agent"]')).toContainText('Give to the agent')
-      await expect(card(page).locator('.d-opt[data-option="agent"] input')).toBeChecked()
-      await expect(card(page).locator('.d-opt[data-option="park"]')).toContainText('Park: stop asking until I bring it back')
-      await expect(acceptBtn(page)).toBeVisible()
+      await expect(agentRow(page, fp)).toHaveAttribute('data-agent-state', 'agent')
+      await expect(agentRow(page, fp).getByRole('button', { name: /^Add a note/ })).toBeVisible()
     }
-
-    // Parking a promoted check removes it from the Start fixing send count
-    await card(page).locator('.d-opt[data-option="park"] .d-optrow').click()
+    // parking one takes it out of what is sent
+    await agentRow(page, 'check:bk-c').getByRole('button', { name: /^Park/ }).click()
     await expect.poll(() => lines().length).toBe(1)
     await expect(startBtn(page)).toHaveAttribute('data-send-count', String(agents.length - 1))
-  })
-
-  test('clicking any non-passing check in the bottom checklist opens its card in the main deck and scrolls it into view', async ({ page }) => {
-    await openDay(page)
-    await openStatus(page)
-    await page.locator('.d-status [data-check="bk-c"]').click()
-    await expect(card(page)).toHaveAttribute('data-issue', 'check:bk-c')
-    await expect(cardTitle(page)).toContainText('Backup · repo C')
-    await expect(card(page).locator('.d-opt[data-option="agent"] input')).toBeChecked()
-    await expect(card(page)).toBeInViewport()
-    await expect(card(page)).toBeFocused()
   })
 
   test('on a phone the unified deck and checklist fit without horizontal scroll', async ({ page }) => {
@@ -2065,7 +2026,7 @@ test.describe('P1755: failing health checks are elevated into first-class decisi
 
 test.describe('narrow widths', () => {
   for (const width of [375, 320]) {
-    test(`no horizontal scroll inside the page at ${width}px; Status is a strip that opens`, async ({ page }) => {
+    test(`no horizontal scroll inside the page at ${width}px; the bottom list is a strip that opens`, async ({ page }) => {
       await page.setViewportSize({ width, height: 760 })
       await openDay(page)
       await collapseSidebar(page)
@@ -2082,9 +2043,9 @@ test.describe('narrow widths', () => {
       await page.locator('.d-tabs').getByRole('tab', { name: 'Daily report' }).click()
       // P1463: Status is one line until opened
       await expect(page.locator('.d-sline')).toBeVisible()
-      await expect(page.locator('.d-spanel')).toHaveCount(0)
+      await expect(page.locator('[data-checklist]')).toHaveCount(0)
       await page.locator('[data-status-toggle]').click()
-      await expect(page.locator('.d-spanel')).toBeVisible()
+      await expect(page.locator('[data-checklist]')).toBeVisible()
       const nb = await rectOf(nextBtn(page), 'Next')
       expect(nb.height).toBeGreaterThanOrEqual(44)
     })
@@ -2146,11 +2107,11 @@ test.describe('P1432: every card says whether it is answered, and Accept is save
     await reopen(page)
     // P1435: the page opens on the first card that still needs you; the answered one is a click away
     await expect(cardTitle(page)).toHaveText(yours[1].title)
-    await listRow(page, first.fp).click()
+    await openCard(page, first.fp)
     await expect(cardTitle(page)).toHaveText(first.title)
     await expect(stateOf(page)).toHaveAttribute('data-state', 'answered')
     await expect(stateOf(page)).toHaveText(/^✓Your answer · saved \d\d:\d\d$/)
-    await expect(answeredRows(page)).toHaveCount(1)
+    await expectAnswered(page, 1)
     await expect(listRow(page, first.fp)).toHaveAttribute('data-list-state', 'answered')
     await expect(listRow(page, yours[1].fp)).toHaveAttribute('data-list-state', 'open')
     await expect(startBtn(page)).toHaveAttribute('data-send-count', String(base + 1))
@@ -2158,7 +2119,7 @@ test.describe('P1432: every card says whether it is answered, and Accept is save
     // the same answer already sent: it is not counted again, and the card says Sent
     writeFileSync(DECISIONS, fileText() + receipt('launch-1', [optionKey(first.fp, rec.id)], 'started'))
     await reopen(page)
-    await listRow(page, first.fp).click()
+    await openCard(page, first.fp)
     await expect(stateOf(page)).toHaveAttribute('data-state', 'sent')
     await expect(stateOf(page)).toHaveText(/^✓Sent \d\d:\d\d$/)
     await expect(listRow(page, first.fp)).toHaveAttribute('data-list-state', 'sent')
@@ -2174,11 +2135,11 @@ test.describe('P1432: every card says whether it is answered, and Accept is save
     // known-bad control: a failed launch holding this exact answer
     writeFileSync(DECISIONS, fileText() + receipt('launch-f', [optionKey(first.fp, rec.id)], 'failed'))
     await reopen(page)
-    await listRow(page, first.fp).click()
+    await openCard(page, first.fp)
     await expect(stateOf(page)).toHaveAttribute('data-state', 'answered')
     writeFileSync(DECISIONS, fileText() + receipt('launch-s', [optionKey(first.fp, rec.id)], 'started'))
     await reopen(page)
-    await listRow(page, first.fp).click()
+    await openCard(page, first.fp)
     await expect(stateOf(page)).toHaveAttribute('data-state', 'sent')
     // a new answer after the send is not what was sent
     await unfold(page)
@@ -2261,7 +2222,7 @@ test.describe('P1432: every card says whether it is answered, and Accept is save
     writeFileSync(DECISIONS, JSON.stringify({ kind: 'option', target: both.fp, option_id: opt.id, run_id: earlier.report.pass_id, at }) + '\n')
 
     await reopen(page)
-    await listRow(page, both.fp).click()
+    await openCard(page, both.fp)
     await expect(cardTitle(page)).toHaveText(both.title)
     await expect(stateOf(page)).toHaveAttribute('data-state', 'before')
     await expect(stateOf(page)).toHaveText(`Back again · you answered on 3 Oct: ${opt.label}`)
@@ -2270,7 +2231,7 @@ test.describe('P1432: every card says whether it is answered, and Accept is save
     // the earlier run, read-only: that card answered
     await page.getByRole('button', { name: 'Previous run' }).click()
     await expect(page.locator('[data-run-date]')).toHaveText('Sat 3 Oct')
-    await listRow(page, both.fp).click()
+    await openCard(page, both.fp)
     await expect(cardTitle(page)).toHaveText(both.title)
     await expect(stateOf(page)).toHaveAttribute('data-state', 'answered')
     await expect(stateOf(page)).toHaveText(/^✓Answered on this run · \d\d:\d\d$/)
@@ -2292,7 +2253,7 @@ test.describe('P1432: every card says whether it is answered, and Accept is save
     await list.locator('[data-list-parked]').click()
     await expect(page.locator('.d-parked:not([data-agent-list]) .d-fold')).toHaveAttribute('aria-expanded', 'true')
     await list.locator('[data-list-card]').nth(2).click()
-    await expect(page.locator('.d-bpos')).toHaveText(`3 of ${yours.length - 1 + STMTS}`)
+    await expect(page.locator('.d-bpos')).toHaveText(`3 of ${yours.length - 1 + AGENT_CARD + STMTS}`)
     await expect(list.locator('[data-list-card]').nth(2)).toHaveAttribute('aria-current', 'true')
     expect(lines()).toHaveLength(1) // opening Parked and jumping write nothing
   })
@@ -2369,9 +2330,10 @@ test.describe('P1435: see what needs you and decide without scrolling', () => {
     await expect(rows.first()).toContainText('Unsure')
     await expect(rows.first()).toHaveAttribute('data-list-state', 'rated')
     await expect(tog).toHaveText(`▶${yours.length + 3} still need you · ${yours.length + 4} items`)
-    await rows.nth(2).click()
+    await openStmt(page, 'c3')
     await expect(page.locator('.d-bpos')).toHaveText(stmtPos(3))
-    await expect(rows.nth(2)).toHaveAttribute('aria-current', 'true')
+    await expect(page.locator('[data-list-statement="c3"]')).toHaveAttribute('aria-current', 'true')
+    await expect(page.locator('[data-list-answered="stories"]')).toContainText('✓ 1 answered') // P1860 R5
     // a reload opens on the first statement not rated
     await reopen(page)
     await reflTab(page).click()
@@ -2389,15 +2351,16 @@ test.describe('P1435: see what needs you and decide without scrolling', () => {
   })
 
   // P1468: the "✓ All N rated" head is gone — the rows' ✓ say it (P1463 point 9), and the folded line counts only the cards left
-  test('when every statement is rated, each row says so with its ✓ and the folded line counts only the cards left', async ({ page }) => {
+  test('when every statement is rated, they fold into one line (P1860 R5), each with its ✓, and the folded list counts only the cards left', async ({ page }) => {
     await openDay(page)
     const yours = yoursOf(await runView(page))
     await reflTab(page).click()
     for (let k = 0; k < 4; k++) {
-      await page.locator('[data-list-statement]').nth(k).click()
+      await openStmt(page, `c${k + 1}`)
       await page.locator('.d-cpcard [data-testid=agree-group]').click()
-      await expect(page.locator('[data-list-statement]').nth(k)).toHaveAttribute('data-list-state', 'rated')
+      await expect(page.locator(`[data-list-statement="c${k + 1}"]`)).toHaveAttribute('data-list-state', 'rated')
     }
+    await page.locator('[data-list-answered="stories"]').click()
     await expect(page.locator('[data-list-statement] .d-sdot.done')).toHaveCount(4)
     await expect(page.locator('[data-card-list] .d-cltog')).toHaveText(`▶${yours.length} still need you · ${yours.length + 4} items`)
   })
@@ -2413,7 +2376,7 @@ test.describe('P1435: see what needs you and decide without scrolling', () => {
       await expect(tog).toHaveText(line)
       await expect(listRow(page, yours[0].fp)).toBeHidden()
       await tog.click()
-      await listRow(page, yours[1].fp).click()
+      await openCard(page, yours[1].fp)
       await expect(cardTitle(page)).toHaveText(yours[1].title)
       await expect(listRow(page, yours[1].fp)).toBeHidden()
       await reflTab(page).click()
@@ -2438,106 +2401,93 @@ test.describe('P1440: stories reach the agent', () => {
   const EARLIER_PASS = '2026-10-03T05-05-00Z'
   const writeLines = (ls: object[]) => writeFileSync(DECISIONS, ls.map((l) => JSON.stringify(l)).join('\n') + '\n')
   const refl = (target: string, extra: object, run_id = LATEST_PASS, at = '2026-10-04T09:00:00.000Z') => ({ kind: 'reflection', target, run_id, at, ...extra })
+  /** P1860 R6: stories save themselves, so a story that is NOT saved exists only while saving fails */
+  const failSaves = (page: Page) => page.route('**/api/day/decisions', (r) => r.fulfill({ status: 500, json: { error: 'Failed to record decisions' } }))
 
-  test('a story with no position is saved by Accept, says "Story, no position" and "not sent yet", and is answered, not rated', async ({ page }) => {
+  test('a story with no position saves itself, says "Story, no position" and "not sent yet", and is answered, not rated', async ({ page }) => {
     await openDay(page)
     await reflTab(page).click()
     await fillStory(page, STORY)
-    await page.locator('.d-pst').click() // leaving the box saves nothing (P1440 review)
-    await page.waitForTimeout(300)
-    expect(fileText()).toBe('')
-    await acceptBtn(page).click()
-    await expect(bpos(page)).toHaveText(stmtPos(2))
-    expect(reflLines()).toHaveLength(1)
+    await expect.poll(() => reflLines().length).toBe(1)
     expect(reflLines()[0]).toEqual(expect.objectContaining({ kind: 'reflection', target: 'c1', story: STORY }))
     expect(reflLines()[0].position).toBeUndefined()
+    await expect(bpos(page)).toHaveText(stmtPos(1)) // saving never moves you
     const row = page.locator('[data-list-statement="c1"]')
-    await expect(row).toContainText('Story, no position')
     await expect(row).toHaveAttribute('data-list-state', 'story')
     await expect(row.locator('.d-sdot')).toHaveClass(/done/)
-    // P1468: the list's head is gone; its folded line counts a story-only statement as answered (3 of 4 still open)
+    // P1468: the folded line counts a story-only statement as answered (3 of 4 still open)
     const yours = yoursOf(await runView(page))
     await expect(page.locator('[data-card-list] .d-cltog')).toHaveText(`▶${yours.length + 3} still need you · ${yours.length + 4} items`)
-    await expect(page.locator('[data-progress]')).toHaveText('0 of 4 rated · 1 story only')
-    await prevBtn(page).click()
     await expect(page.locator('.d-cpcard [data-story-line]')).toHaveText('Not sent')
-    // O4: emptying a saved story and pressing Accept deletes it (no position: the answer goes)
+    // O4: emptying a saved story deletes it once you leave it (no position: the answer goes)
     await fillStory(page, '')
-    await acceptBtn(page).click()
+    await nextBtn(page).click()
     await expect.poll(() => reflLines().at(-1)?.remove).toBe(true)
     expect(reflLines()).toHaveLength(2)
     await prevBtn(page).click()
     await expect(page.locator('.d-cpcard [data-story-line]')).toHaveCount(0)
   })
 
-  test('O3: Accept is offered only when there is something to save, writes once, and on the last statement saves and stays', async ({ page }) => {
+  test('P1860 R6 (was O3): a statement has no Accept; a pick and a story are one answer, kept together', async ({ page }) => {
     await openDay(page)
     await reflTab(page).click()
-    await expect(acceptBtn(page)).toHaveCount(0) // nothing picked or typed
+    await expect(acceptBtn(page)).toHaveCount(0)
     await page.locator('.d-cpcard [data-testid=disagree-group]').click() // a pick is saved at once …
     await expect.poll(() => reflLines().length).toBe(1)
-    await expect(acceptBtn(page)).toHaveCount(0) // … so there is nothing left to accept
-    await fillStory(page, STORY) // typed, never left
-    await expect(acceptBtn(page)).toHaveAttribute('aria-label', 'Accept and next')
-    await acceptBtn(page).click()
-    await expect(bpos(page)).toHaveText(stmtPos(2))
-    expect(reflLines()).toHaveLength(2)
+    await fillStory(page, STORY) // … and a story a second after the typing stops
+    await expect(acceptBtn(page)).toHaveCount(0)
+    await expect.poll(() => reflLines().length).toBe(2)
     expect(reflLines()[1]).toEqual(expect.objectContaining({ target: 'c1', position: -2, story: STORY }))
-    await prevBtn(page).click()
-    await expect(acceptBtn(page)).toHaveCount(0) // saved as shown: nothing to accept
-    // the last statement: Accept saves and stays
-    await page.locator('[data-list-statement="c4"]').click()
+    await openStmt(page, 'c4')
     await fillStory(page, 'Invented story for the last statement.')
-    await expect(acceptBtn(page)).toHaveAttribute('aria-label', 'Accept')
-    await acceptBtn(page).click()
     await expect.poll(() => reflLines().length).toBe(3)
     await expect(bpos(page)).toHaveText(stmtPos(4))
     await expect(acceptBtn(page)).toHaveCount(0)
   })
 
-  test('a failed Accept stays on the statement, says so, and keeps the typed story', async ({ page }) => {
+  test('a story that cannot be saved stays on the page and says so; typing again saves it', async ({ page }) => {
     await openDay(page)
     await reflTab(page).click()
-    await page.route('**/api/day/decisions', (r) => r.fulfill({ status: 500, json: { error: 'Failed to record decisions' } }))
+    await failSaves(page)
     await fillStory(page, STORY)
-    // the page re-reads the run after a failed write: only once that has landed can a wrong move show
-    const reread = page.waitForResponse((r) => r.url().includes('/api/day/runs/'))
-    await acceptBtn(page).click()
+    await expect(page.locator('[data-story-unsaved]')).toHaveText('Not saved. Your text is kept here.')
     await expect(page.locator('.d-toast')).toHaveText('Not saved: Failed to record decisions')
-    await reread
-    await page.waitForTimeout(200)
     await expect(bpos(page)).toHaveText(stmtPos(1))
     await expect(storyBox(page)).toHaveValue(STORY)
-    await expect(page.locator('[data-story-unsaved]')).toBeVisible()
+    await expect(page.locator('[data-list-statement="c1"]')).toContainText('Unsaved')
     expect(fileText()).toBe('')
+    await page.unroute('**/api/day/decisions')
+    await storyBox(page).fill(`${STORY} Again.`)
+    await expect.poll(() => reflLines().map((l) => l.story)).toEqual([`${STORY} Again.`])
+    await expect(page.locator('[data-story-unsaved]')).toHaveCount(0)
   })
 
-  test('Next, Previous, the statement list and the tabs never write a typed story', async ({ page }) => {
+  test('Next, the statement list and the tabs each save a typed story once, on the way out', async ({ page }) => {
     await openDay(page)
     await reflTab(page).click()
-    await fillStory(page, STORY)
+    await fillStory(page, 'Invented story, left by Next.')
     await nextBtn(page).click()
     await expect(bpos(page)).toHaveText(stmtPos(2))
-    await prevBtn(page).click()
-    await expect(bpos(page)).toHaveText(stmtPos(1))
-    await expect(storyBox(page)).toHaveValue(STORY) // the draft is kept on the page
-    await page.locator('[data-list-statement="c3"]').click()
+    await fillStory(page, 'Invented story, left by the list.')
+    await openStmt(page, 'c3')
     await expect(bpos(page)).toHaveText(stmtPos(3))
-    await page.locator('[data-list-statement="c1"]').click()
-    await storyBox(page).focus()
+    await fillStory(page, 'Invented story, left by a tab.')
     await page.locator('.d-tabs').getByRole('tab', { name: 'Stats' }).click()
-    await page.keyboard.press('Tab')
-    await page.waitForTimeout(300)
-    expect(fileText()).toBe('')
+    await expect.poll(() => reflLines().length).toBe(3)
+    await page.waitForTimeout(1300) // the typing pause has passed too: still one line each
+    expect(reflLines().map((l) => [l.target, l.story])).toEqual([
+      ['c1', 'Invented story, left by Next.'],
+      ['c2', 'Invented story, left by the list.'],
+      ['c3', 'Invented story, left by a tab.'],
+    ])
   })
 
-  test('O1 + O2: a typed story is kept across runs and reloads, and shows as not saved on the card, the list and the bar', async ({ page }) => {
+  test('O1 + O2: a story that could not be saved is kept across runs and reloads, and is saved when saving works again', async ({ page }) => {
     await openDay(page)
     await reflTab(page).click()
+    await failSaves(page)
     await fillStory(page, STORY)
-    await expect(page.locator('.d-cpcard [data-story-unsaved]')).toHaveText('Not saved')
-    await expect(page.locator('[data-list-statement="c1"]')).toContainText('Unsaved')
-    await expect(page.locator('[data-unsaved-stories]')).toHaveText('1 unsaved')
+    await expect(page.locator('.d-cpcard [data-story-unsaved]')).toBeVisible()
     // another run and back: still there
     await page.getByRole('button', { name: 'Previous run' }).click()
     await expect(page.locator('[data-run-date]')).toHaveText('Sat 3 Oct')
@@ -2545,34 +2495,25 @@ test.describe('P1440: stories reach the agent', () => {
     await expect(page.locator('[data-run-date]')).toHaveText('Sun 4 Oct')
     await reflTab(page).click()
     await expect(storyBox(page)).toHaveValue(STORY)
-    // a reload: still there
-    await reopen(page)
-    await reflTab(page).click()
-    await expect(storyBox(page)).toHaveValue(STORY)
-    await expect(page.locator('[data-unsaved-stories]')).toBeVisible()
-    // Start fixing never writes a draft
-    await startBtn(page).click() // exact name: P1468's agent panel (now under statements too) starts "Start fixing also sends these"
-    await expect(page.locator('.d-toast')).toBeVisible()
     expect(reflLines()).toHaveLength(0)
-    // Accept saves it, and the draft is gone (also from the browser's storage)
-    await reflTab(page).click()
-    await page.locator('[data-list-statement="c1"]').click()
-    await acceptBtn(page).click()
-    await expect.poll(() => reflLines().length).toBe(1)
-    await expect(page.locator('[data-unsaved-stories]')).toHaveCount(0)
+    // saving works again: a reload brings the text back and saves it
+    await page.unroute('**/api/day/decisions')
+    await reopen(page)
+    await expect.poll(() => reflLines().map((l) => l.story)).toEqual([STORY])
     // the page clears its draft when the save RESPONSE arrives, which is after the server wrote the
     // line: poll, never read once (P1445 — a single read raced the response under load)
     await expect.poll(() => page.evaluate(() => localStorage.getItem('day:story-drafts') ?? '')).not.toContain('two tries')
     await reopen(page)
-    await reflTab(page).click()
-    await page.locator('[data-list-statement="c1"]').click()
+    await openStmt(page, 'c1')
     await expect(storyBox(page)).toHaveValue(STORY)
     await expect(page.locator('[data-story-unsaved]')).toHaveCount(0)
+    expect(reflLines()).toHaveLength(1)
   })
 
   test('a draft kept in storage never comes back over a story saved after it (storage failing in between)', async ({ page }) => {
     await openDay(page)
     await reflTab(page).click()
+    await failSaves(page) // A is never saved, so its draft stays in storage
     await fillStory(page, 'Invented draft A, kept in storage.')
     await expect.poll(() => page.evaluate(() => localStorage.getItem('day:story-drafts') ?? '')).toContain('draft A')
     // storage starts refusing writes: the stored copy is stuck at A
@@ -2584,39 +2525,18 @@ test.describe('P1440: stories reach the agent', () => {
         throw new Error('SecurityError')
       }
     })
-    await fillStory(page, 'Invented story B, the one accepted.')
-    await acceptBtn(page).click()
+    await page.unroute('**/api/day/decisions')
+    await fillStory(page, 'Invented story B, the one saved.')
     await expect.poll(() => reflLines().length).toBe(1)
-    expect(reflLines()[0]).toEqual(expect.objectContaining({ target: 'c1', story: 'Invented story B, the one accepted.' }))
+    expect(reflLines()[0]).toEqual(expect.objectContaining({ target: 'c1', story: 'Invented story B, the one saved.' }))
     expect(await page.evaluate(() => localStorage.getItem('day:story-drafts') ?? '')).toContain('draft A') // the stale copy is still there
     await reopen(page) // a fresh page: storage works again and still holds A
     await reflTab(page).click()
-    await page.locator('[data-list-statement="c1"]').click()
-    await expect(storyBox(page)).toHaveValue('Invented story B, the one accepted.')
+    await openStmt(page, 'c1')
+    await expect(storyBox(page)).toHaveValue('Invented story B, the one saved.')
     await expect(page.locator('[data-story-unsaved]')).toHaveCount(0)
-    await expect(page.locator('[data-unsaved-stories]')).toHaveCount(0)
-    await expect(acceptBtn(page)).toHaveCount(0)
-  })
-
-  test('text typed while an Accept is being saved is kept as a new unsaved edit, never dropped', async ({ page }) => {
-    await openDay(page)
-    await reflTab(page).click()
-    await page.locator('[data-list-statement="c4"]').click() // the last statement: Accept saves and stays
-    await page.route('**/api/day/decisions', async (r) => {
-      await new Promise((res) => setTimeout(res, 500))
-      await r.continue()
-    })
-    await fillStory(page, 'Invented story, first part.')
-    await acceptBtn(page).click()
-    await fillStory(page, 'Invented story, first part. Second part typed during the save.')
-    await expect.poll(() => reflLines().length).toBe(1)
-    await page.waitForTimeout(300)
-    await expect(storyBox(page)).toHaveValue('Invented story, first part. Second part typed during the save.')
-    await expect(page.locator('[data-story-unsaved]')).toBeVisible()
-    await reopen(page)
-    await reflTab(page).click()
-    await page.locator('[data-list-statement="c4"]').click()
-    await expect(storyBox(page)).toHaveValue('Invented story, first part. Second part typed during the save.')
+    await page.waitForTimeout(1300)
+    expect(reflLines()).toHaveLength(1) // nor is the stale copy saved over it
   })
 
   test('each story says where it is; Mark done closes it once; earlier open stories are listed by name until marked', async ({ page }) => {
@@ -2628,11 +2548,8 @@ test.describe('P1440: stories reach the agent', () => {
     await expect(earlier).toContainText('Earlier stories (1)')
     await expect(earlier).toContainText('Invented story from an earlier day.')
     await expect(earlier.locator('[data-story-line]')).toHaveText('Not sent')
-    // this run's story: saved by Accept, then marked done on its card
+    // this run's story: it saves itself, then is marked done on its card
     await fillStory(page, STORY)
-    await acceptBtn(page).click()
-    await expect(bpos(page)).toHaveText(stmtPos(2))
-    await prevBtn(page).click()
     await expect(page.locator('.d-cpcard [data-story-line]')).toHaveText('Not sent')
     // O5: a slow Mark done clicked twice posts once
     let posts = 0
@@ -2654,27 +2571,26 @@ test.describe('P1440: stories reach the agent', () => {
     expect(lines().at(-1)).toEqual(expect.objectContaining({ kind: 'story_done', run_id: EARLIER_PASS, target: 'c2' }))
     // editing a done story reopens it once saved
     await fillStory(page, `${STORY} And one more line.`)
-    await acceptBtn(page).click()
-    await prevBtn(page).click()
     await expect(page.locator('.d-cpcard [data-story-line]')).toHaveText('Not sent')
   })
 
-  test('O5: Mark done waits while the card has an unsaved story, and says why', async ({ page }) => {
+  test('O5: Mark done waits while the card has a story that is not saved, and says why', async ({ page }) => {
     await openDay(page)
     writeLines([refl('c1', { position: 2, story: STORY })])
     await reopen(page)
     await reflTab(page).click()
-    await page.locator('[data-list-statement="c1"]').click()
+    await openStmt(page, 'c1')
     await expect(page.locator('.d-cpcard [data-story-done]')).toBeEnabled()
+    await failSaves(page)
     await fillStory(page, `${STORY} Edited.`)
     await expect(page.locator('.d-cpcard [data-story-done]')).toBeDisabled()
     // one line says both, and it outweighs the grey state line (review visual 4)
     const marker = page.locator('.d-cpcard [data-story-unsaved]')
-    await expect(marker).toHaveText('Not saved')
+    await expect(marker).toHaveText('Not saved. Your text is kept here.')
     await expect(page.locator('.d-cpcard [data-story-done-hint]')).toHaveCount(0)
     // the reason lives on the disabled Done only (tooltip and accessible name)
-    await expect(page.locator('.d-cpcard [data-story-done]')).toHaveAttribute('title', /Accept the edited story first/)
-    await expect(page.locator('.d-cpcard [data-story-done]')).toHaveAccessibleName(/^Mark done: .*Accept the edited story first/)
+    await expect(page.locator('.d-cpcard [data-story-done]')).toHaveAttribute('title', /The edited story is not saved yet/)
+    await expect(page.locator('.d-cpcard [data-story-done]')).toHaveAccessibleName(/^Mark done: .*The edited story is not saved yet/)
     const look = (sel: string) => page.locator(sel).evaluate((e) => ({ color: getComputedStyle(e).color, weight: getComputedStyle(e).fontWeight }))
     expect(await look('.d-cpcard [data-story-unsaved]')).toEqual({ color: 'rgb(146, 64, 14)', weight: '600' }) // --amber-800, the "needs you" colour
     expect((await look('.d-cpcard [data-story-state]')).color).not.toBe('rgb(146, 64, 14)')
@@ -2689,7 +2605,7 @@ test.describe('P1440: stories reach the agent', () => {
     ])
     await reopen(page)
     await reflTab(page).click()
-    await page.locator('[data-list-statement="c1"]').click()
+    await openStmt(page, 'c1')
     const chip = page.locator('.d-cpcard [data-story-line]')
     await expect(chip).toHaveText('Done · answered ⓘ')
     await expect(page.locator('.d-cpcard [data-story-note]')).toHaveCount(0) // no standing line
@@ -2705,7 +2621,7 @@ test.describe('P1440: stories reach the agent', () => {
     await reopen(page)
     await page.getByRole('button', { name: 'Previous run' }).click()
     await expect(page.locator('[data-run-date]')).toHaveText('Sat 3 Oct')
-    await reflTab(page).click()
+    await openStmt(page, 'c1')
     await expect(page.locator('.d-cpcard [data-story-line]')).toHaveText('Not sent')
     await expect(page.locator('.d-story-ro')).toHaveText('Invented story on the earlier run.')
     await expect(page.locator('[data-story-done], [data-story-resend]')).toHaveCount(0)
@@ -2714,7 +2630,7 @@ test.describe('P1440: stories reach the agent', () => {
   test.describe('on a phone (touch, 375px)', () => {
     test.use({ hasTouch: true, viewport: { width: 375, height: 760 } })
 
-    test('O7: typing a story then tapping Next writes nothing; tapping Accept writes exactly one line', async ({ page }) => {
+    test('O7: typing a story then tapping Next, or a row of the folded list, writes exactly one line', async ({ page }) => {
       await openDay(page)
       await collapseSidebar(page)
       await reflTab(page).tap()
@@ -2722,28 +2638,16 @@ test.describe('P1440: stories reach the agent', () => {
       await fillStory(page, STORY)
       await nextBtn(page).tap()
       await expect(bpos(page)).toHaveText(stmtPos(2))
-      await page.waitForTimeout(300)
-      expect(fileText()).toBe('')
-      await prevBtn(page).tap()
-      await expect(storyBox(page)).toHaveValue(STORY)
-      await acceptBtn(page).tap()
-      await expect(bpos(page)).toHaveText(stmtPos(2))
-      await page.waitForTimeout(300)
-      expect(reflLines()).toHaveLength(1)
+      await expect.poll(() => reflLines().length).toBe(1)
       expect(reflLines()[0]).toEqual(expect.objectContaining({ target: 'c1', story: STORY }))
-    })
-
-    test('O7: the folded statement list never writes a typed story', async ({ page }) => {
-      await openDay(page)
-      await collapseSidebar(page)
-      await reflTab(page).tap()
       await openStory(page, 'tap')
-      await fillStory(page, STORY)
+      await fillStory(page, 'Invented second story.')
       await page.locator('[data-card-list] .d-cltog').tap()
       await page.locator('[data-list-statement="c3"]').tap()
       await expect(bpos(page)).toHaveText(stmtPos(3))
-      await page.waitForTimeout(300)
-      expect(fileText()).toBe('')
+      await expect.poll(() => reflLines().length).toBe(2)
+      await page.waitForTimeout(1300)
+      expect(reflLines().map((l) => l.target)).toEqual(['c1', 'c2'])
     })
   })
 
@@ -2765,9 +2669,7 @@ test.describe('P1440: stories reach the agent', () => {
           if (!e.offsetParent && getComputedStyle(e).position !== 'fixed') continue
           const b = e.getBoundingClientRect()
           if (!b.width) continue
-          // .d-still widens its tap area with a -6px side margin, on purpose
-          const slack = e.classList.contains('d-still') ? 7 : 1
-          if (b.left < r.left - slack || b.right > r.right + slack) bad.push(`${e.className || e.tagName} spills out of ${cell.className} (${Math.round(b.left)}–${Math.round(b.right)} in ${Math.round(r.left)}–${Math.round(r.right)})`)
+          if (b.left < r.left - 1 || b.right > r.right + 1) bad.push(`${e.className || e.tagName} spills out of ${cell.className} (${Math.round(b.left)}–${Math.round(b.right)} in ${Math.round(r.left)}–${Math.round(r.right)})`)
           if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflow !== 'visible') bad.push(`${e.className || e.tagName} clips its text`)
         }
       })
@@ -2779,13 +2681,12 @@ test.describe('P1440: stories reach the agent', () => {
       await page.setViewportSize({ width, height })
       await openDay(page)
       if (width < 500) await collapseSidebar(page)
+      expect(await barOverflow(page), 'a card').toEqual([])
       await reflTab(page).click()
+      await failSaves(page)
       await fillStory(page, STORY)
-      await expect(page.locator('[data-unsaved-stories]')).toBeVisible()
-      expect(await barOverflow(page), 'reflection').toEqual([])
-      await page.locator('.d-tabs').getByRole('tab', { name: 'Daily report', exact: true }).click()
-      await expect(page.locator('[data-unsaved-stories]')).toBeVisible()
-      expect(await barOverflow(page), 'daily report').toEqual([])
+      await expect(page.locator('[data-story-unsaved]')).toBeVisible()
+      expect(await barOverflow(page), 'a statement').toEqual([])
     })
   }
 
@@ -2880,7 +2781,7 @@ test.describe('P1445 D: the reflection card is CP\'s point card, with "Agent on 
     // the founder's own control is untouched by the agent's view
     await expect(page.locator('.d-cpcard [data-position-control] [aria-pressed=true]')).toHaveCount(0)
     // a statement without one shows no agent row
-    await page.locator('[data-list-statement="c1"]').click()
+    await openStmt(page, 'c1')
     await expect(page.locator('.d-cpcard [data-agent-view], .d-cpcard [data-agent-owner]')).toHaveCount(0)
   })
 })
@@ -2932,7 +2833,7 @@ test.describe('P1449: the reflection card is CP\'s profile point card with CP\'s
   test('P1468: no owner row above the statement; the avatar, AGENT on Slava and the stance head the agent\'s story', async ({ page }) => {
     await openDay(page)
     await reflTab(page).click()
-    await page.locator('[data-list-statement="c2"]').click()
+    await openStmt(page, 'c2')
     await expect(page.locator('.d-cpcard [data-testid=point-owner-row]')).toHaveCount(0)
     await toggle(page).click()
     const head = page.locator('.d-cpcard [data-agent-view]')
@@ -2948,19 +2849,19 @@ test.describe('P1449: the reflection card is CP\'s profile point card with CP\'s
   test('the footer shows CP\'s "Their story" toggle, closed by default, with no Details; a statement without an agent view has none', async ({ page }) => {
     await openDay(page)
     await reflTab(page).click()
-    await page.locator('[data-list-statement="c2"]').click()
+    await openStmt(page, 'c2')
     await expect(toggle(page)).toHaveText('Their story')
     await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false')
     await expect(page.locator('.d-cpcard [data-agent-view]')).toHaveCount(0)
     await expect(page.locator('.d-cpcard [data-testid=point-card-footer]').getByRole('button', { name: /Details/ })).toHaveCount(0)
-    await page.locator('[data-list-statement="c1"]').click()
+    await openStmt(page, 'c1')
     await expect(toggle(page)).toHaveCount(0)
   })
 
   test('opened: CP\'s story in the thread line — avatar + AGENT byline, prose with no tier labels, supporting quotes with no timecode; paging closes it', async ({ page }) => {
     await openDay(page)
     await reflTab(page).click()
-    await page.locator('[data-list-statement="c2"]').click()
+    await openStmt(page, 'c2')
     await toggle(page).click()
     await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true')
     const row = page.locator('.d-cpcard [data-agent-view]')
@@ -2978,8 +2879,8 @@ test.describe('P1449: the reflection card is CP\'s profile point card with CP\'s
     await expect(row.getByTestId('story-video-quote-timecode')).toHaveCount(0)
     await expect(row.locator('details')).toHaveCount(0)
     await expect(page.locator('.d-cpcard [data-position-control] [aria-pressed=true]')).toHaveCount(0)
-    await page.locator('[data-list-statement="c1"]').click()
-    await page.locator('[data-list-statement="c2"]').click()
+    await openStmt(page, 'c1')
+    await openStmt(page, 'c2')
     await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false')
   })
 
@@ -2993,7 +2894,7 @@ test.describe('P1449: the reflection card is CP\'s profile point card with CP\'s
     })
     await openDay(page)
     await reflTab(page).click()
-    await page.locator('[data-list-statement="c2"]').click()
+    await openStmt(page, 'c2')
     await expect(page.locator('.d-cpcard [data-testid=point-owner-row]')).toHaveCount(0) // P1468: no owner row
     await toggle(page).click()
     await expect(page.locator('.d-cpcard [data-agent-view] [data-testid=gravatar-avatar] img')).toHaveAttribute('src', 'https://example.invalid/agent.png')
@@ -3002,7 +2903,7 @@ test.describe('P1449: the reflection card is CP\'s profile point card with CP\'s
   test('a selected position button is visible: Disagree / Unsure / Agree each get a solid background and readable text (computed)', async ({ page }) => {
     await openDay(page)
     await reflTab(page).click()
-    await page.locator('[data-list-statement="c1"]').click()
+    await openStmt(page, 'c1')
     for (const g of ['disagree', 'unsure', 'agree']) {
       const btn = page.locator(`.d-cpcard [data-testid=${g}-group]`)
       await btn.click()
@@ -3023,7 +2924,7 @@ test.describe('P1449: the reflection card is CP\'s profile point card with CP\'s
     await page.setViewportSize({ width: 1280, height: 900 })
     await openDay(page)
     await reflTab(page).click()
-    await page.locator('[data-list-statement="c2"]').click()
+    await openStmt(page, 'c2')
     await toggle(page).click() // P1468: the probed pieces live in the agent's story
     await page.mouse.move(0, 0)
     const board = await probeStyles(page, '.d-cpcard')
@@ -3049,7 +2950,7 @@ test.describe('P1449: the reflection card is CP\'s profile point card with CP\'s
   test('CP\'s grey box holds only pin, statement and position buttons; the founder\'s story box and chip sit under it; no 1·2·3 row', async ({ page }) => {
     await openDay(page)
     await reflTab(page).click()
-    await page.locator('[data-list-statement="c2"]').click()
+    await openStmt(page, 'c2')
     const box = page.locator('.d-cpcard .bg-gray-50').first()
     await expect(box.locator('[data-position-control]')).toHaveCount(1)
     // P1468: the founder's box opens from "+ Add a story" in the card's footer, under the grey box
@@ -3103,11 +3004,13 @@ test.describe('P1468: one list, one top, for cards and stories', () => {
     const yours = yoursOf(await runView(page))
     expect(yours.length).toBeGreaterThanOrEqual(2)
     const last = must(yours.at(-1), 'last card')
-    await listRow(page, last.fp).click()
+    await openCard(page, last.fp)
     await expect(cardTitle(page)).toHaveText(last.title)
     await expect(page.locator('[data-card-list]')).toHaveCount(1)
     await expect(page.locator('[data-status-line]')).toHaveCount(1)
     const onCard = await positions(page)
+    await nextBtn(page).click()
+    await expect(page.locator('[data-agent-card]')).toBeVisible()
     await nextBtn(page).click()
     await expect(page.locator('[data-statement]')).toBeVisible()
     await expect(page.locator('.d-bpos')).toHaveText(stmtPos(1))
@@ -3154,7 +3057,7 @@ test.describe('P1468: one list, one top, for cards and stories', () => {
     expect(order).toEqual([...yours.map(() => 'card'), 'divider', ...Array(STMTS).fill('statement')])
     await expect(list(page).locator('[aria-current=true]')).toHaveCount(1)
     await expect(list(page).locator('[aria-current=true]')).toHaveAttribute('data-list-card', yours[0].fp)
-    await stmtRow(page, 'c3').click()
+    await openStmt(page, 'c3')
     await expect(page.locator('[data-statement="c3"]')).toBeVisible()
     expect(await counts()).toEqual(onCard)
     await expect(list(page).locator('[aria-current=true]')).toHaveCount(1)
@@ -3170,26 +3073,31 @@ test.describe('P1468: one list, one top, for cards and stories', () => {
     writeFileSync(DECISIONS, JSON.stringify({ kind: 'option', target: all[0].fp, option_id: 'park', run_id: earlier.report.pass_id, at }) + '\n')
     await reopen(page)
     const yours = all.slice(1)
-    const n = yours.length + STMTS
-    await stmtRow(page, 'c2').click()
+    const toAgent = yours.length + AGENT_CARD
+    const n = toAgent + STMTS
+    await openStmt(page, 'c2')
     await expect(page.locator('[data-statement="c2"]')).toBeVisible()
-    await expect(page.locator('.d-bpos')).toHaveText(`${yours.length + 2} of ${n}`)
-    await listRow(page, yours[1].fp).click()
+    await expect(page.locator('.d-bpos')).toHaveText(`${toAgent + 2} of ${n}`)
+    await openCard(page, yours[1].fp)
     await expect(cardTitle(page)).toHaveText(yours[1].title)
     await expect(page.locator('.d-bpos')).toHaveText(`2 of ${n}`)
     const last = must(yours.at(-1), 'last card')
-    await listRow(page, last.fp).click()
+    await openCard(page, last.fp)
+    await page.keyboard.press('ArrowRight')
+    await expect(page.locator('[data-agent-card]')).toBeVisible()
     await page.keyboard.press('ArrowRight')
     await expect(page.locator('[data-statement="c1"]')).toBeVisible()
-    await expect(page.locator('.d-bpos')).toHaveText(`${yours.length + 1} of ${n}`)
+    await expect(page.locator('.d-bpos')).toHaveText(`${toAgent + 1} of ${n}`)
+    await page.keyboard.press('ArrowLeft')
     await page.keyboard.press('ArrowLeft')
     await expect(cardTitle(page)).toHaveText(last.title)
+    await page.keyboard.press('ArrowRight')
     await page.keyboard.press('ArrowRight')
     await expect(page.locator('[data-statement="c1"]')).toBeVisible()
     // the divider is a label: clicking it changes nothing
     await list(page).locator('[data-list-divider]').click()
     await expect(page.locator('[data-statement="c1"]')).toBeVisible()
-    await expect(page.locator('.d-bpos')).toHaveText(`${yours.length + 1} of ${n}`)
+    await expect(page.locator('.d-bpos')).toHaveText(`${toAgent + 1} of ${n}`)
     // the parked row, from a statement: the card view, Parked open and on screen — one click
     await list(page).locator('[data-list-parked]').click()
     await expect(card(page)).toBeVisible()
@@ -3229,6 +3137,7 @@ test.describe('P1468: one list, one top, for cards and stories', () => {
   // under the statement directly, so nothing has asked for the card view before Bring back
   test('AC3 (review): every founder card parked, one statement — Bring back from the Parked fold under the statement opens the returned card', async ({ page }) => {
     await patchRun(page, (b) => {
+      if (b.view) b.view.issues = b.view.issues.filter((i) => !isAgent(i)) // no agent card either
       const r = b.report?.reflection
       if (r) r.statements = r.statements.filter((x) => x.id === 'c2')
     })
@@ -3324,7 +3233,7 @@ test.describe('P1468: one list, one top, for cards and stories', () => {
   test('AC4 (review F1): founder cards and statements — a statement opened, Stats, then Daily report: the same statement is still open', async ({ page }) => {
     await openDay(page)
     expect(yoursOf(await runView(page)).length).toBeGreaterThan(0)
-    await stmtRow(page, 'c3').click()
+    await openStmt(page, 'c3')
     await expect(page.locator('[data-statement="c3"]')).toBeVisible()
     await expect(page.locator('.d-bpos')).toHaveText(stmtPos(3))
     await page.locator('.d-tabs').getByRole('tab', { name: 'Stats' }).click()
@@ -3338,7 +3247,7 @@ test.describe('P1468: one list, one top, for cards and stories', () => {
 
   test('AC5: no agent row above the point; with "Their story" open, the AGENT byline and the agent\'s stance are inside it', async ({ page }) => {
     await openDay(page)
-    await stmtRow(page, 'c2').click()
+    await openStmt(page, 'c2')
     await expect(page.locator('.d-cpcard [data-agent-owner], .d-cpcard [data-testid=point-owner-row]')).toHaveCount(0)
     await page.locator('.d-cpcard [data-testid=point-story-expander]').click()
     const view = page.locator('.d-cpcard [data-agent-view]')
@@ -3349,7 +3258,7 @@ test.describe('P1468: one list, one top, for cards and stories', () => {
 
   test('AC6: no saved story and no draft: "+ Add a story" and no box; a click opens the box, focused, and the button goes', async ({ page }) => {
     await openDay(page)
-    await stmtRow(page, 'c1').click()
+    await openStmt(page, 'c1')
     await expect(addStory(page)).toHaveText('+ Add a story')
     expect((await rectOf(addStory(page), '+ Add a story')).height, 'hit area (visual-qa: ≥ 40px)').toBeGreaterThanOrEqual(40)
     await expect(page.locator('.d-cpcard textarea')).toHaveCount(0)
@@ -3359,33 +3268,19 @@ test.describe('P1468: one list, one top, for cards and stories', () => {
     expect(lines()).toHaveLength(0) // opening the box writes nothing
   })
 
-  test('AC7: a saved story or a draft (even one emptied over a saved story) opens the box on arrival; a box opened and left untouched closes again after paging', async ({ page }) => {
+  test('AC7: a saved story opens the box on arrival; a box opened and left untouched closes again after paging', async ({ page }) => {
     await openDay(page)
     writeLines([refl('c1', { story: 'Invented saved story.' })])
     await reopen(page)
-    await stmtRow(page, 'c1').click()
+    await openStmt(page, 'c1')
     await expect(box(page)).toHaveValue('Invented saved story.')
     await expect(addStory(page)).toHaveCount(0)
-    // emptied over the saved story: unsaved, so it is a draft and stays open
-    await box(page).fill('')
-    await stmtRow(page, 'c3').click()
-    await stmtRow(page, 'c1').click()
-    await expect(box(page)).toHaveValue('')
-    await expect(addStory(page)).toHaveCount(0)
-    // a draft on a statement with nothing saved
-    await stmtRow(page, 'c3').click()
-    await addStory(page).click()
-    await box(page).fill('Invented draft.')
-    await stmtRow(page, 'c4').click()
-    await stmtRow(page, 'c3').click()
-    await expect(box(page)).toHaveValue('Invented draft.')
-    await expect(addStory(page)).toHaveCount(0)
     // opened, untouched, paged away and back: the button again
-    await stmtRow(page, 'c4').click()
+    await openStmt(page, 'c4')
     await addStory(page).click()
     await expect(box(page)).toBeVisible()
-    await stmtRow(page, 'c3').click()
-    await stmtRow(page, 'c4').click()
+    await openStmt(page, 'c3')
+    await openStmt(page, 'c4')
     await expect(addStory(page)).toBeVisible()
     await expect(page.locator('.d-cpcard textarea')).toHaveCount(0)
     expect(lines()).toHaveLength(1) // none of it wrote
@@ -3395,19 +3290,17 @@ test.describe('P1468: one list, one top, for cards and stories', () => {
   // as part of theirs — the agent's story now follows its toggle, then the founder's own box under a "Your story" label
   test('AC7b: point → position → footer row → agent story → "Your story" box → "Not saved" → chip; no agent: the row holds only "+ Add a story"; no ledger entry: no chip', async ({ page }) => {
     await openDay(page)
-    await stmtRow(page, 'c1').click()
+    await openStmt(page, 'c1')
     const footer = page.locator('.d-cpcard [data-testid=point-card-footer]')
     await expect(footer.getByRole('button')).toHaveCount(1)
     await expect(footer.getByRole('button')).toHaveAccessibleName('Add a story for this point')
     await expect(page.locator('.d-cpcard [data-story-line]')).toHaveCount(0)
     // c2 (has an agent): a saved story makes the chip, an edit after it makes "Not saved"
-    await stmtRow(page, 'c2').click()
+    await openStmt(page, 'c2')
     await addStory(page).click()
     await box(page).fill('Invented story.')
-    await acceptBtn(page).click()
-    await expect(page.locator('[data-statement="c3"]')).toBeVisible()
-    await prevBtn(page).click()
     await expect(page.locator('.d-cpcard [data-story-line]')).toHaveText('Not sent')
+    await page.route('**/api/day/decisions', (r) => r.fulfill({ status: 500, json: { error: 'Failed to record decisions' } }))
     await box(page).fill('Invented story, edited.')
     await expect(page.locator('.d-cpcard [data-story-unsaved]')).toBeVisible()
     await page.locator('.d-cpcard [data-testid=point-story-expander]').click()
@@ -3426,17 +3319,17 @@ test.describe('P1468: one list, one top, for cards and stories', () => {
     await reopen(page)
     await page.getByRole('button', { name: 'Previous run' }).click()
     await expect(page.locator('[data-run-date]')).toHaveText('Sat 3 Oct')
-    await stmtRow(page, 'c1').click()
+    await openStmt(page, 'c1')
     await expect(page.locator('.d-cpcard .d-story-ro')).toHaveText('Invented story on the earlier run.')
     await expect(page.locator('.d-cpcard textarea')).toHaveCount(0)
     await expect(addStory(page)).toHaveCount(0)
-    await stmtRow(page, 'c3').click()
+    await openStmt(page, 'c3')
     await expect(page.locator('[data-statement="c3"]')).toBeVisible()
     await expect(page.locator('.d-cpcard textarea')).toHaveCount(0)
     await expect(addStory(page)).toHaveCount(0)
   })
 
-  test('AC9 (P1755): no secondary agent panel; after a send, sent agent cards show ✓ in the unified list', async ({ page }) => {
+  test('AC9 (P1860 R1): no secondary agent panel; after a send, the agent card says each row was sent', async ({ page }) => {
     await openDay(page)
     const agents = agentOf(await runView(page))
     expect(agents.length).toBeGreaterThan(1)
@@ -3444,9 +3337,12 @@ test.describe('P1468: one list, one top, for cards and stories', () => {
     await expect(agentList(page)).toHaveCount(0)
     writeFileSync(DECISIONS, fileText() + receipt('launch-all', agents.map(agentKey)))
     await reopen(page)
+    await openAgentCard(page)
     for (const a of agents) {
-      await expect(listRow(page, a.fp)).toHaveAttribute('data-list-state', 'sent')
+      await expect(agentRow(page, a.fp)).toHaveAttribute('data-agent-state', 'sent')
+      await expect(agentRow(page, a.fp)).toContainText(/Sent \d\d:\d\d/)
     }
+    await expect(page.locator('[data-agent-card]')).not.toContainText('They go out when you press')
   })
 
   test('AC9b (P1755): after a first send, with founder answers queued and n agent cards not sent, the button reads "Send {a+n} changes"', async ({ page }) => {
@@ -3459,25 +3355,14 @@ test.describe('P1468: one list, one top, for cards and stories', () => {
     writeFileSync(DECISIONS, receipt('launch-1', sent.map(agentKey)))
     await reopen(page)
     // a = 2: two founder cards answered (Accept writes at once)
-    await listRow(page, founder[0].fp).click()
+    await openCard(page, founder[0].fp)
     await acceptBtn(page).click()
     await expect.poll(() => lines().filter((l) => l.kind === 'option').length).toBe(1)
-    await listRow(page, founder[1].fp).click()
+    await openCard(page, founder[1].fp)
     await acceptBtn(page).click()
     await expect.poll(() => lines().filter((l) => l.kind === 'option').length).toBe(2)
     await expect(page.getByRole('button', { name: `Send ${2 + n} change${2 + n === 1 ? '' : 's'}` })).toBeVisible()
     await expect(startBtn(page)).toHaveCount(0)
-  })
-
-  test('AC10 (P1755): clicking a failing check in the bottom checklist opens its card in the main deck — from a statement too', async ({ page }) => {
-    await openDay(page)
-    await stmtRow(page, 'c1').click()
-    await expect(page.locator('[data-statement="c1"]')).toBeVisible()
-    await openStatus(page)
-    await page.locator('.d-status [data-check="bk-c"] [data-dest-link]').click()
-    await expect(card(page)).toHaveAttribute('data-issue', 'check:bk-c')
-    await expect(cardTitle(page)).toContainText('Backup · repo C')
-    await expect(page.locator('[data-statement="c1"]')).toHaveCount(0)
   })
 
   test('AC11: Stats shows no "From this run", no daily note and no chat tile, on a run that still carries every one of them', async ({ page }) => {
@@ -3597,7 +3482,7 @@ test.describe('P1468: one list, one top, for cards and stories', () => {
       const tog = list(page).locator('.d-cltog')
       await expect(tog).toHaveText(want)
       await tog.click()
-      await stmtRow(page, 'c1').click()
+      await openStmt(page, 'c1')
       await expect(page.locator('[data-statement="c1"]')).toBeVisible()
       await expect(tog).toHaveText(want)
       await expect(stmtRow(page, 'c1')).toBeHidden() // a pick folds it again
@@ -3651,12 +3536,13 @@ test.describe('P1578: loops and the Supabase source', () => {
     // an agent was sent and it did not work: the board says so, and Start fixing does not send it unasked
     expect(sent.loop?.sent?.outcome).toBe('still-open')
     await expect(page.getByRole('button', { name: /^Start fixing$/ })).toHaveAttribute('data-send-count', String(agentOf(v).filter((i) => i.fp !== sentFp).length))
-    await listRow(page, sentFp).click()
+    await openCard(page, sentFp)
     await expect(page.locator('[data-loop="sent"]')).toContainText('not fixed')
-    const waiting = page.locator('[data-waiting-list]')
-    await expect(waiting).toBeVisible()
+    await openAgentCard(page)
+    const waiting = page.locator('[data-agent-fold="waiting"]')
+    await expect(waiting).toContainText('Waiting on work in progress (1)')
     await waiting.getByRole('button').click()
-    await expect(page.locator(`[data-waiting="${waitFp}"]`)).toContainText('Waiting on fix/in-flight-x')
+    await expect(waiting.locator(`[data-fold-row="${waitFp}"]`)).toContainText('Waiting on fix/in-flight-x')
   })
 
   test('Monitoring has a Supabase source: per-metric usage, test-database answer time, one shared-quota line', async ({ page }) => {

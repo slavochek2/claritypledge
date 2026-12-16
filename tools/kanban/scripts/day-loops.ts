@@ -9,6 +9,8 @@
 //      the fault key as a branch name. No text similarity, no grouping of distinct Sentry issues.
 //   C. Waiting on in-flight work. A card that offers "wait" and has a live owner is collapsed as
 //      "waiting on <owner>"; when the owner has had no commit in 7 days (or is gone) it escalates.
+//   D. Whether an earlier verdict still hides a card, and how often an agent already tried (P1860):
+//      both are about the same PROBLEM, not the same label (day-same.ts).
 //
 // Everything is written into the report as annotations (`report.loops`); the board only renders
 // them. The ledger stays append-only: outcomes and waits are new lines, never rewrites.
@@ -23,9 +25,15 @@ import { execFileSync } from 'child_process'
 import { existsSync, readFileSync, readdirSync } from 'fs'
 import { join } from 'path'
 import {
+  ACCEPT_90,
+  ACCEPT_DAYS,
+  DROP_CHECK,
   OWNER_STALE_DAYS,
+  PARK,
+  RETRY_OTHER,
   allIssues,
   connectionBroken,
+  isInsightCard,
   type DayDecision,
   type DayIssue,
   type DayLoop,
@@ -33,14 +41,17 @@ import {
   type DayReport,
   type EvaluatedLine,
   type EvaluatedWhy,
+  type IssueView,
   type LoopEvaluated,
   type LaunchReceipt,
   type LoopOutcome,
   type LoopOwner,
   type LoopResolved,
+  type LoopTries,
   type OutcomeLine,
 } from '../src/lib/day'
 import { FP_ALIASES } from './day-fp-aliases'
+import { sameProblem, type Finding } from './day-same'
 
 const DAY_MS = 86_400_000
 /** The checks whose fault, owned by an open spec, is not raised as a card at all (spec D). */
@@ -216,7 +227,9 @@ export function ownerFor(issue: DayIssue, facts: GitFacts, now: Date): LoopOwner
   if (!facts.ok) return null
   // P-numbers count from the card's identity and headline only: the explanation fields mention
   // past work ("regressed after P1442") that does not own the fault.
-  const pTokens = new Set([...ownerText(issue).matchAll(/\bP(\d{3,5})\b/g)].map((m) => `p${m[1]}`))
+  // P1860: "Wait for P1809 to ship" names its owner too, when waiting is what the card recommends.
+  const waitLabel = issue.options.find((o) => o.recommended && o.id === 'wait')?.label ?? ''
+  const pTokens = new Set([...`${ownerText(issue)} ${waitLabel}`.matchAll(/\bP(\d{3,5})\b/g)].map((m) => `p${m[1]}`))
   const short = sentryShortId(issue)
   const causePhrase = issue.cause ? tokensOf(issue.cause.split(':').pop() ?? '') : []
   const keyPhrase = tokensOf(issue.fp.split(':').pop() ?? '')
@@ -306,12 +319,92 @@ export function foldRule(report: DayReport, v: DayIssue, now: Date): LoopEvaluat
   return { id: `rule-${rule}`, cause, verdict: 'accepted', expires: new Date(report.started_at).toISOString().slice(0, 10), at: now.toISOString(), hidden: true }
 }
 
+/** What a record or a send is compared against: the runs that carried the fault. */
+interface Past {
+  earlier: readonly DayReport[]
+  decisions: readonly DayDecision[]
+  receipts: readonly LaunchReceipt[]
+}
+
+const isFp = (issueFp: string, fp: string) => issueFp === fp || FP_ALIASES[issueFp] === fp
+
+/** Each earlier report is searched once per fault of today's; its cards are built once. */
+const cardsOf = new WeakMap<DayReport, IssueView[]>()
+/** The fault as a given run reported it; undefined when that run did not carry it. */
+function seenIn(report: DayReport | undefined, fp: string): Finding | undefined {
+  if (!report) return undefined
+  if (!cardsOf.has(report)) cardsOf.set(report, allIssues(report))
+  return cardsOf.get(report)?.find((i) => isFp(i.fp, fp))
+}
+
+/** The newest run that carried the fault and started at or before `at`: what a verdict was about. */
+function judged(earlier: readonly DayReport[], fp: string, at: string): Finding | undefined {
+  const upto = Date.parse(at)
+  const carried = earlier.filter((r) => Date.parse(r.started_at) <= upto).sort((a, b) => b.started_at.localeCompare(a.started_at))
+  for (const r of carried) {
+    const s = seenIn(r, fp)
+    if (s) return s
+  }
+  return undefined
+}
+
+const optionLines = (decisions: readonly DayDecision[], fp: string) => decisions.filter((d) => d.kind === 'option' && isFp(d.target, fp))
+/** The option the producer recommended, before the loop changes what the card offers. */
+const recommendedOf = (v: IssueView) => v.options[v.recommended_index]
+
+/**
+ * P1860 R3: is this the founder's to answer? A verdict never hides such a card. The one exception is a
+ * recommended `wait` the founder chose on this fault by the time of the record.
+ */
+function needsFounder(v: IssueView, rec: EvaluatedLine, decisions: readonly DayDecision[]): boolean {
+  const o = recommendedOf(v)
+  if (o?.id === 'wait') return !optionLines(decisions, v.fp).some((d) => !d.remove && d.option_id === 'wait' && Date.parse(d.at) <= Date.parse(rec.at))
+  return v.needs_yes === true || isInsightCard(v) || o?.agent !== true
+}
+
+const addDays = (iso: string, n: number) => new Date(Date.parse(iso) + n * DAY_MS).toISOString().slice(0, 10)
+
+/**
+ * P1860 R4: "Accept it" and a delivered "Drop the check" are the founder's own record for 90 days,
+ * read from their last choice on the card. A dropped check nobody was told about hides nothing.
+ */
+function founderRecord(v: IssueView, past: Past, now: Date): { ev: LoopEvaluated; about?: Finding } | null {
+  if (v.needs_yes) return null
+  const last = optionLines(past.decisions, v.fp).filter((d) => Date.parse(d.at) < now.getTime()).pop()
+  if (!last || last.remove || (last.option_id !== ACCEPT_90 && last.option_id !== DROP_CHECK)) return null
+  if (last.option_id === DROP_CHECK) {
+    const key = `option:${last.target}:${DROP_CHECK}:`
+    if (!past.receipts.some((l) => l.state === 'started' && l.run_id === last.run_id && l.items.includes(key))) return null
+  }
+  return {
+    ev: {
+      id: last.option_id,
+      cause: last.option_id === ACCEPT_90 ? 'you accepted it' : 'you dropped this check',
+      verdict: 'accepted',
+      expires: addDays(last.at, ACCEPT_DAYS),
+      at: last.at,
+      hidden: true,
+      by_founder: true,
+    },
+    about: seenIn(past.earlier.find((r) => r.pass_id === last.run_id), v.fp),
+  }
+}
+
+/** A `check:` card IS the report that its check gave no result, so the founder's answer about it holds. */
+const checkLooked = (report: DayReport, v: IssueView) => v.fp.startsWith('check:') || checkRan(report, v)
+
 /**
  * P1605: has an earlier record evaluated this issue's cause? Null (no annotation at all, the card
  * behaves exactly as before) when no record matches OR the issue's check did not run this pass:
  * "did not look" never satisfies a record. Otherwise the annotation says whether the card hides.
+ * P1860 R3: it hides only while the problem is the one that was judged, and never a card that is the
+ * founder's to answer.
  */
-export function evaluate(report: DayReport, v: DayIssue, records: readonly EvaluatedLine[], now: Date): LoopEvaluated | null {
+export function evaluate(report: DayReport, v: IssueView, records: readonly EvaluatedLine[], now: Date, past: Past): LoopEvaluated | null {
+  const day = new Date(report.started_at).toISOString().slice(0, 10)
+  const today = { finding: v, at: report.started_at }
+  const mine = founderRecord(v, past, now)
+  if (mine && day <= mine.ev.expires && checkLooked(report, v) && sameProblem(v.fp, { at: mine.ev.at, finding: mine.about }, today)) return mine.ev
   if (v.fp.startsWith('check:')) return null
   let rec: EvaluatedLine | undefined
   for (const r of records) {
@@ -323,12 +416,51 @@ export function evaluate(report: DayReport, v: DayIssue, records: readonly Evalu
   if (!ran) return null
   let why: EvaluatedWhy | undefined
   if (rec.verdict === 'fixed') why = 'fixed-returned'
-  else if (new Date(report.started_at).toISOString().slice(0, 10) > rec.expires) why = 'expired'
-  else if (rec.threshold !== undefined) {
-    if (typeof v.reading !== 'number' || !Number.isFinite(v.reading)) why = 'unmeasurable'
-    else if (v.reading > rec.threshold) why = 'worse'
-  }
+  else if (day > rec.expires) why = 'expired'
+  else if (rec.threshold !== undefined && (typeof v.reading !== 'number' || !Number.isFinite(v.reading))) why = 'unmeasurable'
+  else if (rec.threshold !== undefined && (v.reading as number) > rec.threshold) why = 'worse'
+  else if (needsFounder(v, rec, past.decisions)) why = 'needs-you'
+  // a threshold with a reading says how bad is still fine: the number itself is then not a new fact
+  else if (rec.threshold === undefined && !sameProblem(v.fp, { at: rec.at, finding: judged(past.earlier, v.fp, rec.at) }, today)) why = 'changed'
   return { id: rec.id, cause: rec.cause, verdict: rec.verdict, expires: rec.expires, at: rec.at, hidden: !why, ...(why ? { why_shown: why } : {}) }
+}
+
+const TRY_WINDOW_DAYS = 30
+/** choices that did not hand the fault to an agent to fix */
+const NOT_A_TRY = ['wait', PARK, ACCEPT_90, DROP_CHECK]
+
+/**
+ * P1860 R4: how often an agent was really sent for this same problem in the last 30 days, and it is
+ * reported again. One try per run. A send the agent answered with "accepted" or "false" was not a
+ * failed fix, and neither was one for another problem under the same label.
+ */
+export function failedTries(report: DayReport, v: IssueView, records: readonly EvaluatedLine[], past: Past): LoopTries {
+  const started = Date.parse(report.started_at)
+  const today = { finding: v, at: report.started_at }
+  const known = new Set([v.fp, ...Object.keys(FP_ALIASES).filter((f) => FP_ALIASES[f] === v.fp)])
+  const sends = past.receipts
+    .filter((l) => l.state === 'started' && l.run_id !== report.pass_id && Date.parse(l.at) < started)
+    .flatMap((l) => l.items.map((item) => ({ l, p: parseSentItem(item, known) })))
+    .filter((x) => x.p && known.has(x.p.fp) && !NOT_A_TRY.includes(x.p.option_id))
+    .map((x) => ({ at: x.l.at, run_id: x.l.run_id, option_id: x.p?.option_id }))
+    .sort((a, b) => a.at.localeCompare(b.at))
+  const runs = new Map<string, string>()
+  let other = false
+  sends.forEach((s, k) => {
+    const at = Date.parse(s.at)
+    if (at < started - TRY_WINDOW_DAYS * DAY_MS) return
+    const until = k + 1 < sends.length ? Date.parse(sends[k + 1].at) : started
+    const verdict = records
+      .filter((r) => r.fps.some((f) => known.has(f)) && Date.parse(r.at) > at && Date.parse(r.at) <= until)
+      .sort((a, b) => a.at.localeCompare(b.at))
+      .pop()
+    if (verdict && verdict.verdict !== 'fixed') return
+    if (!sameProblem(v.fp, { at: s.at, finding: seenIn(past.earlier.find((r) => r.pass_id === s.run_id), v.fp) }, today)) return
+    if (!runs.has(s.run_id)) runs.set(s.run_id, s.at)
+    if (s.option_id === RETRY_OTHER) other = true
+  })
+  const days = [...runs.values()].map((x) => new Date(x).toISOString().slice(0, 10)).sort()
+  return { count: days.length, ...(days.length ? { first: days[0], last: days[days.length - 1] } : {}), ...(other ? { other: true } : {}) }
 }
 
 /**
@@ -348,12 +480,17 @@ export function applyLoops(report: DayReport, inp: LoopInputs): { lines: Outcome
   const prevCard = (fp: string): DayLoop | undefined => before[0]?.loops?.cards?.[fp]
   const prevOwner = (fp: string): LoopOwner | undefined => prevCard(fp)?.owner
 
+  const past: Past = { earlier: inp.earlier, decisions: inp.decisions ?? [], receipts: inp.receipts }
   const cards: Record<string, DayLoop> = {}
   const waits: { fp: string; owner: string }[] = []
   for (const v of views) {
     const card: DayLoop = {}
-    let ev = evaluate(report, v, inp.evaluated ?? [], inp.now)
+    let ev = evaluate(report, v, inp.evaluated ?? [], inp.now, past)
+    const tries = failedTries(report, v, inp.evaluated ?? [], past)
     if (sent[v.fp]) card.sent = sent[v.fp]
+    // stamped whenever an agent was sent, so the page knows the count is per problem (0 = another problem)
+    if (sent[v.fp] || tries.count) card.tries = tries
+    const waitsOnly = recommendedOf(v)?.id === 'wait'
     const hasWait = v.options.some((o) => o.id === 'wait')
     let owner = ownerFor(v, inp.git, inp.now)
     if (!owner && inp.git.ok) {
@@ -365,6 +502,8 @@ export function applyLoops(report: DayReport, inp: LoopInputs): { lines: Outcome
       card.owner = owner
       if (hasWait && owner.state === 'live') {
         card.waiting = true
+        // P1860 R3: a card that only recommends waiting on live work asks nothing, whatever a verdict says
+        if (waitsOnly) ev = null
         if (!ev) waits.push({ fp: v.fp, owner: owner.ref }) // with a record it is either hidden or a full card: it waits on nothing
       } else if (hasWait) {
         card.escalated = { why: owner.state === 'gone' ? 'gone' : 'idle', ...(owner.idle_days !== undefined ? { days: owner.idle_days } : {}) }
@@ -379,13 +518,16 @@ export function applyLoops(report: DayReport, inp: LoopInputs): { lines: Outcome
       if (hasWait && !card.escalated && last?.escalated && last.owner) card.escalated = last.escalated
     }
     // P1578 first: an owner that stopped moving breaks through a record, so the escalation is seen
-    if (ev?.hidden && card.escalated) ev = { ...ev, hidden: false, why_shown: 'owner-moved' }
+    if (ev && card.escalated && (ev.hidden || ev.why_shown === 'changed' || ev.why_shown === 'needs-you')) ev = { ...ev, hidden: false, why_shown: 'owner-moved' }
     if (ev) card.evaluated = ev
     // A record that no longer holds shows the card (spec): a live owner must not fold it away again.
     if (ev && !ev.hidden) {
       delete card.waiting
       delete card.suppressed
     }
+    // P1860 R4: the new question. An owner, the founder's own cards and a card an agent's verdict hides
+    // keep theirs; one the founder accepted is the question again if they bring it back.
+    if (tries.count >= 2 && !card.owner && (!ev?.hidden || ev.by_founder) && !v.needs_yes && !isInsightCard(v) && recommendedOf(v)?.agent === true) tries.ask = true
     if (Object.keys(card).length) cards[v.fp] = card
   }
   const loops: DayLoops = { git: inp.git.ok ? 'ok' : 'failed', resolved, cards }

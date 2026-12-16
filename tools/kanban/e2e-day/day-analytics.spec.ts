@@ -172,6 +172,9 @@ test('report: a note on an insight survives a reload, is counted on Start fixing
   await page.reload()
   await run
   // the page opens on the first card that still needs an answer; the answered insight stays in the list
+  // (P1860 R5: behind "✓ 1 answered"; at phone width the whole list is folded behind its summary line)
+  await page.locator('[data-card-list] .d-cltog').click()
+  await page.locator('[data-list-answered="cards"]').click()
   await expect(page.locator('[data-list-card^="insight:"]')).toHaveAttribute('data-list-state', 'answered')
   // P1707 round 2: ticked like any answered card
   await expect(page.locator('[data-list-card^="insight:"] .d-sdot')).toHaveText('✓')
@@ -243,9 +246,12 @@ test('report: a long unbroken carried note wraps at 320px (P1707)', async ({ pag
   writeFileSync(join(DAY_E2E_DIR, 'decisions.jsonl'), JSON.stringify({ kind: 'option', target: 'credits:baseline', option_id: 'own', text: long, run_id: EARLIER_ID, at: '2026-10-03T06:00:00Z' }) + '\n')
   await page.goto('/')
   await page.locator('button').filter({ hasText: /^\W*Day$/u }).first().click()
+  await page.locator('button[title="Collapse sidebar"]').click()
+  await expect.poll(async () => Math.round((await page.locator('.day-root').boundingBox())?.x ?? -1)).toBe(44)
   const box = page.locator('[data-carried-notes]')
   await box.getByRole('button').click()
-  const text = box.getByText(long, { exact: true })
+  const text = box.locator('[data-carried-text]')
+  await expect(text).toHaveText(`Your note: ${long}`)
   await expect(text).toBeVisible()
   const clipped = await text.evaluate((el) => el.scrollWidth > el.clientWidth + 1 || el.getBoundingClientRect().right > (el.closest('[data-carried-notes]') as HTMLElement).getBoundingClientRect().right + 1)
   expect(clipped).toBe(false)
@@ -259,8 +265,11 @@ test('report: a folded note with a long URL wraps at 320px (P1707)', async ({ pa
   writeFileSync(join(DAY_E2E_DIR, 'decisions.jsonl'), JSON.stringify({ kind: 'option', target: 'credits:baseline', option_id: 'own', text: long, run_id: LATEST_ID, at: '2026-10-04T08:00:00Z' }) + '\n')
   await page.goto('/')
   await page.locator('button').filter({ hasText: /^\W*Day$/u }).first().click()
+  await page.locator('button[title="Collapse sidebar"]').click()
+  await expect.poll(async () => Math.round((await page.locator('.day-root').boundingBox())?.x ?? -1)).toBe(44)
   // at phone width the card list is folded behind its summary line
   await page.locator('[data-card-list] .d-cltog').click()
+  await page.locator('[data-list-answered="cards"]').click()
   await page.locator('[data-list-card="credits:baseline"]').click()
   const text = page.locator('article[data-issue="credits:baseline"] [data-chosen]').getByText(long, { exact: true })
   await expect(text).toBeVisible()

@@ -1,16 +1,16 @@
 // P1399: the Day page shell — tabs, the day switcher, warnings, and the sticky bottom bar
-// (pager · progress · Start fixing). Spec §3 and §7 are the contract.
+// (pager · Start fixing). Spec §3 and §7 are the contract.
 //
 // Writes (rule 5): picking an option, "Accept & next" / "Accept" (P1432: written at once, like a
-// pick), rating, a story (on blur, if changed — but never a blur caused by paging: only Accept writes
-// a typed story then, P1440), a budget raise or undo, a connection Fix, the custom answer's text (on
+// pick), rating, a typed story (P1860: after a pause, on leaving the box and before Start fixing
+// sends), a budget raise or undo, a connection Fix, the custom answer's text (on
 // blur), Bring back, a story's Mark done / Send again (P1440), and the batch on Start fixing / copy
 // (the unanswered agent work). Paging NEVER writes and never accepts: Previous, Next, ← and → and
 // the statement list only move.
 //
 // PRIVACY: report content lives only in React state, and nothing is logged. The one exception is
 // the founder's own unsaved story drafts (P1440 review O1): they are kept in this browser's
-// localStorage, so a reload does not lose what he typed, and removed once Accept saved them.
+// localStorage until they are saved, so a reload does not lose what he typed.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import {
@@ -18,11 +18,13 @@ import {
   PARK,
   cardState,
   clearPosition,
+  founderCards,
+  hasAgentCard,
+  isAgentWork,
   isAnswered,
   pendingPreselected,
   queuedOnPage,
   statementRows,
-  stillYours,
   storyAnswer,
   type ConnectionView,
   type DayView,
@@ -44,7 +46,8 @@ type Tab = 'report' | 'stats' | 'analytics' | 'monitoring'
 // one queue. Tabs are for looking only.
 // P1468 review F1: which half of the queue is open (cards or statements) is its own state, not a tab
 // value — so Stats → Daily report comes back to the statement that was open.
-type Half = 'cards' | 'statements'
+// P1860: the agent card is its own step between the two.
+type Half = 'cards' | 'agent' | 'statements'
 const TABS: [Tab, string][] = [
   ['report', 'Daily report'],
   ['stats', 'Stats'],
@@ -61,6 +64,9 @@ const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour:
 const isFree = (id: string | undefined): id is typeof OWN => id === OWN
 type WriteResult = { ok: true } | { ok: false; status: number; message: string }
 
+/** A position or a story: either answers a statement (P1440). */
+const statementAnswered = (v: DayView, id: string) => typeof v.reflection[id]?.position === 'number' || !!v.reflection[id]?.story
+
 /** True when a key press is typing, so ← → and 1–9 must be left alone. */
 function isTyping(el: EventTarget | null): boolean {
   if (!(el instanceof HTMLElement)) return false
@@ -74,7 +80,7 @@ function isTyping(el: EventTarget | null): boolean {
  * P1440 review O1: unsaved story drafts survive a reload. Storage may be missing or refuse: then they
  * live in memory only. Each draft records the saved version it was typed against (`base`: the
  * story's edited_at, '' when none was saved). A stored copy can be stale — storage that failed after
- * an Accept still holds the text that Accept replaced — so a draft whose base is no longer the saved
+ * a save still holds the text that save replaced — so a draft whose base is no longer the saved
  * version is dropped, never offered over the newer story (Codex re-review).
  */
 interface StoryDraft {
@@ -82,7 +88,7 @@ interface StoryDraft {
   base: string
 }
 const DRAFTS_KEY = 'day:story-drafts'
-/** An Accept of this draft is in flight: its base is taken from the next run payload. */
+/** A save of this draft is in flight: its base is the version that save makes. */
 const REBASE = '\u0000rebase'
 function readDrafts(): Record<string, StoryDraft> {
   try {
@@ -114,6 +120,9 @@ const CopyIcon = () => (
   </svg>
 )
 
+/** P1860 R6: a typed story is saved this long after the last key. */
+const STORY_PAUSE_MS = 1000
+
 export function DayPage() {
   const [index, setIndex] = useState<DayIndex | null>(null)
   const [indexErr, setIndexErr] = useState<string | null>(null)
@@ -122,22 +131,27 @@ export function DayPage() {
   const [runErr, setRunErr] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('report')
   const [half, setHalf] = useState<Half>('cards')
-  /** where the pager is in the card deck (P1755: every active issue, including failing checks, is a card) */
+  /** where the pager is in the founder's cards */
   const [idx, setIdx] = useState({ yours: 0 })
   const idxRef = useRef(idx)
   idxRef.current = idx
   const [reflIdx, setReflIdx] = useState(0)
-  const reflIdxRef = useRef(reflIdx)
-  reflIdxRef.current = reflIdx
   /**
-   * P1440: story text being typed, per (run, statement). Only Accept saves it — leaving the box,
-   * paging, the list, a tab or another run never does (P1440 review: blur-saving wrote stories the
-   * founder had not accepted, on touch above all). Kept across runs and reloads until accepted.
+   * P1440: story text being typed, per (run, statement), kept across runs and reloads until it is
+   * saved. The ref is the truth an async save reads; the state is its copy for rendering.
    */
   const [storyDrafts, setStoryDrafts] = useState<Record<string, StoryDraft>>(readDrafts)
+  const draftsRef = useRef(storyDrafts)
+  const editDrafts = useCallback((f: (d: Record<string, StoryDraft>) => Record<string, StoryDraft>) => {
+    const next = f(draftsRef.current)
+    if (next === draftsRef.current) return
+    draftsRef.current = next
+    setStoryDrafts(next)
+  }, [])
   useEffect(() => writeDrafts(storyDrafts), [storyDrafts])
+  /** the stories (by draft key) whose last save failed: they say so, and wait for the next key, leaving the box or Start fixing */
+  const [failedStories, setFailedStories] = useState<ReadonlySet<string>>(new Set())
   const [ownFocus, setOwnFocus] = useState(0)
-  const [cardFocus, setCardFocus] = useState(0)
   const [choice, setChoice] = useState<Record<string, string>>({})
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [toast, setToast] = useState<{ text: string; action?: { label: string; run: () => void } } | null>(null)
@@ -159,6 +173,8 @@ export function DayPage() {
   const runIdRef = useRef<string | null>(null)
   runIdRef.current = runId
   const latestRef = useRef<string | null>(null)
+  /** the last payload of the run on screen, readable before React renders it */
+  const payloadRef = useRef<RunPayload | null>(null)
 
   const say = useCallback((text: string, action?: { label: string; run: () => void }) => {
     setToast({ text, action })
@@ -200,6 +216,7 @@ export function DayPage() {
       try {
         const r = await getRun(id)
         if (runIdRef.current !== id) return null // the founder already switched runs
+        payloadRef.current = r
         setRun(r)
         setRunErr(null)
         if (!r.isLatest && id === latestRef.current) void checkNewer()
@@ -214,6 +231,7 @@ export function DayPage() {
 
   useEffect(() => {
     if (!runId) return
+    payloadRef.current = null
     setRun(null)
     setHalf('cards')
     setIdx({ yours: 0 })
@@ -227,10 +245,10 @@ export function DayPage() {
       // P1435: open on the first card, and the first statement, that still needs the founder
       if (r?.kind !== 'ok' || !r.isLatest || runIdRef.current !== runId) return
       const sent = r.sentItems ?? {}
-      const y = r.view.issues.findIndex((i) => !isAnswered(cardState(i, sent)))
+      const y = founderCards(r.view).findIndex((i) => !isAnswered(cardState(i, sent)))
       if (y > 0) setIdx((s) => ({ ...s, yours: y }))
       // a story alone is an answer too (P1440)
-      const k = (r.report.reflection?.statements ?? []).findIndex((x) => typeof r.view.reflection[x.id]?.position !== 'number' && !r.view.reflection[x.id]?.story)
+      const k = (r.report.reflection?.statements ?? []).findIndex((x) => !statementAnswered(r.view, x.id))
       if (k > 0) setReflIdx(k)
       // P1463: every card answered (or none) and a statement still open — the queue opens there.
       // (A run with no founder card at all opens on its statements whatever their state: see `sec`.)
@@ -241,17 +259,22 @@ export function DayPage() {
   const ok = run?.kind === 'ok' ? run : null
   const view: DayView | null = ok?.view ?? null
   const readOnly = !ok || !ok.isLatest
-  // P1755: every active issue (including failing/not-run/unproven checks) lives in the main card deck.
-  const issues = useMemo(() => view?.issues ?? [], [view])
+  // P1860 R1: one step per card that needs the founder; everything else is on the agent card.
+  const issues = useMemo(() => (view ? founderCards(view) : []), [view])
+  const agentCard = !!view && hasAgentCard(view)
   const issueIdx = idx.yours
   const setIssueIdx = useCallback((i: number) => setIdx({ yours: i }), [])
   const statements = useMemo(() => ok?.report.reflection?.statements ?? [], [ok])
   /**
-   * P1468 review F1: the open half of the queue, on the Daily report tab — the statements when the
-   * founder chose them, or when the run has no founder card (otherwise a lone statement, answered or
-   * not, had no way in: no list for one item, nothing to page to).
+   * P1468 review F1: the open part of the queue, on the Daily report tab. What the founder chose, if
+   * the run has it; else the first part it has (cards, then statements). The agent card asks nothing,
+   * so the page opens on it only when there is nothing else (P1860 R1).
    */
-  const sec: Half | null = tab !== 'report' ? null : statements.length > 0 && (half === 'statements' || issues.length === 0) ? 'statements' : 'cards'
+  const sec: Half | null = useMemo(() => {
+    if (tab !== 'report') return null
+    const has: Record<Half, boolean> = { cards: issues.length > 0, statements: statements.length > 0, agent: agentCard }
+    return has[half] ? half : has.cards ? 'cards' : has.statements ? 'statements' : has.agent ? 'agent' : 'cards'
+  }, [tab, half, issues.length, statements.length, agentCard])
   // read by an Accept whose save finished after the founder moved to another section (P1463 Codex review)
   const secRef = useRef(sec)
   secRef.current = sec
@@ -334,17 +357,29 @@ export function DayPage() {
     [choice, drafts],
   )
 
+  /** Takes back this run's answer, and what was picked or typed on the page for it. */
+  const bringBack = useCallback(
+    (fp: string) => {
+      const without = (d: Record<string, string>) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== fp))
+      setChoice(without)
+      setDrafts(without)
+      void write([{ kind: 'option', target: fp, remove: true }])
+    },
+    [write],
+  )
+
   const draftBlur = useCallback(
     (i: IssueView) => {
       if (!view || readOnly) return
+      // P1860: a note on an agent row is optional, so emptying a saved one takes it back
+      if (isAgentWork(i) && choice[i.fp] === OWN && i.decision?.option_id === OWN && drafts[i.fp] !== undefined && !drafts[i.fp].trim()) return bringBack(i.fp)
       void write(unsavedFree({ ...view, issues: [i] }))
     },
-    [view, readOnly, unsavedFree, write],
+    [view, readOnly, unsavedFree, write, choice, drafts, bringBack],
   )
 
   const fix = useCallback((c: ConnectionView) => void write([{ kind: 'connection', target: c.id }]), [write])
   const undoFix = useCallback((c: ConnectionView) => void write([{ kind: 'connection', target: c.id, remove: true }]), [write])
-  const bringBack = useCallback((fp: string) => void write([{ kind: 'option', target: fp, remove: true }]), [write])
   const raise = useCallback(
     async (target: string, amount: number): Promise<string | null> => {
       const r = await write([{ kind: 'budget', target, amount, scope: 'monthly' }], { quiet: true })
@@ -358,7 +393,13 @@ export function DayPage() {
   )
   const undoRaise = useCallback((target: string) => void write([{ kind: 'budget', target, remove: true }]), [write])
 
-  const storyOf = useCallback((id: string) => stories.current[id] ?? view?.reflection[id]?.story ?? '', [view])
+  // Both read the newest payload, not the rendered one: a save that follows another must not use the
+  // answer from before it.
+  const savedAnswer = useCallback(
+    (id: string) => (payloadRef.current?.kind === 'ok' ? payloadRef.current.view.reflection[id] : view?.reflection[id]),
+    [view],
+  )
+  const storyOf = useCallback((id: string) => stories.current[id] ?? savedAnswer(id)?.story ?? '', [savedAnswer])
   /**
    * P1435: a position just written, until the reload after it lands. The view only learns of a
    * write after the save AND the reload, so a quick second key press read the old position and
@@ -367,10 +408,10 @@ export function DayPage() {
   const posOf = useCallback(
     (id: string) => {
       if (pending.current.has(id)) return pending.current.get(id) ?? null
-      const v = view?.reflection[id]?.position
+      const v = savedAnswer(id)?.position
       return typeof v === 'number' ? v : null
     },
-    [view],
+    [savedAnswer],
   )
   const remember = useCallback(
     (id: string, position: number | null, done: Promise<unknown>) => {
@@ -397,29 +438,103 @@ export function DayPage() {
   const storyDraftOf = useCallback((id: string): string | undefined => storyDrafts[draftKey(id)]?.text, [storyDrafts, draftKey])
   /** The saved version a draft is typed against: the story's edited_at on this run, '' when none is saved. */
   const baseOf = useCallback((id: string) => ok?.stories?.find((e) => e.run_id === passId && e.target === id)?.edited_at ?? '', [ok, passId])
+  const failedRef = useRef(failedStories)
+  failedRef.current = failedStories
+  const storyTimers = useRef(new Map<string, number>())
+  const savingStories = useRef(new Map<string, Promise<boolean>>())
+  const saveRef = useRef<(id: string, leaving?: boolean) => Promise<boolean>>(() => Promise.resolve(true))
+  const scheduleStory = useCallback((k: string, id: string) => {
+    window.clearTimeout(storyTimers.current.get(k))
+    storyTimers.current.set(
+      k,
+      window.setTimeout(() => void saveRef.current(id), STORY_PAUSE_MS),
+    )
+  }, [])
   const setStoryDraft = useCallback(
-    (id: string, text: string) => setStoryDrafts((d) => ({ ...d, [draftKey(id)]: { text, base: d[draftKey(id)]?.base ?? baseOf(id) } })),
-    [draftKey, baseOf],
+    (id: string, text: string) => {
+      const k = draftKey(id)
+      editDrafts((d) => ({ ...d, [k]: { text, base: d[k]?.base ?? baseOf(id) } }))
+      setFailedStories((f) => (f.has(k) ? new Set([...f].filter((x) => x !== k)) : f))
+      scheduleStory(k, id)
+    },
+    [draftKey, baseOf, editDrafts, scheduleStory],
   )
+  /**
+   * P1860 R6: save the story as it is typed now, with the position it has now. True when nothing is
+   * left to save. It never touches the text in the box: what is typed while a save runs stays a draft,
+   * rebased onto the saved version, and is saved next. An emptied box deletes the story, so that waits
+   * until the founder leaves the box (`leaving`).
+   */
+  const saveStory = useCallback(
+    (id: string, leaving = false): Promise<boolean> => {
+      const k = draftKey(id)
+      window.clearTimeout(storyTimers.current.get(k))
+      storyTimers.current.delete(k)
+      const running = savingStories.current.get(k)
+      if (running) return leaving ? running.then((ok) => ok && saveRef.current(id, true)) : running
+      const draft = draftsRef.current[k]
+      const story = draft?.text.trim() ?? ''
+      if (readOnly || !draft || story === storyOf(id).trim() || (!story && !leaving)) return Promise.resolve(true)
+      const prev = stories.current[id]
+      stories.current[id] = story
+      editDrafts((d) => ({ ...d, [k]: { ...d[k], base: REBASE } }))
+      const saving = write([storyAnswer(id, posOf(id), story)]).then((r) => {
+        savingStories.current.delete(k)
+        const here = runIdRef.current === runId
+        if (!r.ok && here) {
+          if (prev === undefined) stories.current = Object.fromEntries(Object.entries(stories.current).filter(([x]) => x !== id))
+          else stories.current[id] = prev
+        }
+        if (!r.ok) setFailedStories((f) => new Set(f).add(k))
+        const now = draftsRef.current[k]
+        if (!now) return r.ok
+        const p = here && payloadRef.current?.kind === 'ok' ? payloadRef.current : null
+        const base = !r.ok ? draft.base : p ? (p.stories?.find((e) => e.run_id === p.report.pass_id && e.target === id)?.edited_at ?? '') : REBASE
+        // the page shows the saved text itself once the payload says the same
+        const same = r.ok && !!p && now.text === (p.view.reflection[id]?.story ?? '')
+        editDrafts((d) => (same ? Object.fromEntries(Object.entries(d).filter(([x]) => x !== k)) : { ...d, [k]: { text: now.text, base } }))
+        if (r.ok && here && now.text.trim() !== story) scheduleStory(k, id)
+        return r.ok
+      })
+      savingStories.current.set(k, saving)
+      return saving
+    },
+    [draftKey, readOnly, storyOf, posOf, write, runId, editDrafts, scheduleStory],
+  )
+  saveRef.current = saveStory
+  /** Every story typed on this run, saved now. False when one could not be. */
+  const flushStories = useCallback(async (): Promise<boolean> => {
+    const results = await Promise.all(statements.map((x) => saveRef.current(x.id, true)))
+    return results.every(Boolean)
+  }, [statements])
+  const flushRef = useRef(flushStories)
+  flushRef.current = flushStories
+  // leaving the page (another board section) saves what was typed, like leaving the box
+  useEffect(() => () => void flushRef.current(), [])
+  /** Switching runs saves first: the box unmounts without a blur. */
+  const openRun = useCallback((id: string) => {
+    void flushRef.current()
+    setRunId(id)
+  }, [])
   // Each run payload checks this run's drafts against what is saved now: a draft typed against an
-  // older version, or one that says what is saved, is dropped; one whose Accept was in flight takes
-  // the version the payload names.
+  // older version, or one that says exactly what is saved, is dropped; one whose save was interrupted
+  // (a reload) takes the version the payload names. A draft being saved is that save's to settle. What
+  // is left over (typed before a reload) is saved like anything typed now.
   useEffect(() => {
     if (!ok) return
     const pass = ok.report.pass_id
     const prefix = `${pass}\u0000`
-    setStoryDrafts((d) => {
+    editDrafts((d) => {
       let changed = false
       const next: Record<string, StoryDraft> = {}
       for (const [k, v] of Object.entries(d)) {
-        if (!k.startsWith(prefix)) {
+        if (!k.startsWith(prefix) || savingStories.current.has(k)) {
           next[k] = v
           continue
         }
         const id = k.slice(prefix.length)
         const base = ok.stories?.find((e) => e.run_id === pass && e.target === id)?.edited_at ?? ''
-        const saved = ok.view.reflection[id]?.story ?? ''
-        if ((v.base !== REBASE && v.base !== base) || v.text.trim() === saved.trim()) {
+        if (v.text === (ok.view.reflection[id]?.story ?? '') || (v.base !== REBASE && v.base !== base)) {
           changed = true
           continue
         }
@@ -428,12 +543,17 @@ export function DayPage() {
       }
       return changed ? next : d
     })
-  }, [ok])
+    if (!ok.isLatest) return
+    for (const k of Object.keys(draftsRef.current)) {
+      if (k.startsWith(prefix) && !savingStories.current.has(k) && !storyTimers.current.has(k) && !failedRef.current.has(k)) scheduleStory(k, k.slice(prefix.length))
+    }
+  }, [ok, editDrafts, scheduleStory])
   /** The story as it would be saved now: what is being typed, else the last one saved. */
   const storyNow = useCallback((id: string) => (storyDraftOf(id) ?? storyOf(id)).trim(), [storyDraftOf, storyOf])
   /** Typed but not saved: the box says something other than the saved story (P1440 review O2). */
   const isUnsaved = useCallback((id: string) => !readOnly && storyDraftOf(id) !== undefined && storyNow(id) !== storyOf(id).trim(), [readOnly, storyDraftOf, storyNow, storyOf])
-  const unsavedIds = statements.filter((s) => isUnsaved(s.id)).map((s) => s.id)
+  /** Its last save failed, and nothing was typed since. */
+  const notSaved = useCallback((id: string) => isUnsaved(id) && failedStories.has(draftKey(id)), [isUnsaved, failedStories, draftKey])
 
   /** P1440: Mark done (outcome "acted") or Send again, in click order with the other writes; one at a time per story. */
   const storyBusy = useRef(new Set<string>())
@@ -479,18 +599,14 @@ export function DayPage() {
     if (top.getBoundingClientRect().top < cr.top) container.scrollTop = 0
   }, [])
 
-  /**
-   * Open the card for a fingerprint in the main deck, bring the card viewer into view,
-   * and move keyboard focus onto the card when requested (e.g. checklist jump).
-   */
+  /** Open a founder card. */
   const jumpTo = useCallback(
-    (fp: string, focusCard = false) => {
+    (fp: string) => {
       const y = issues.findIndex((x) => x.fp === fp)
       if (y >= 0) {
         setIdx({ yours: y })
         setHalf('cards')
         scrollToCards()
-        if (focusCard) setCardFocus((n) => n + 1)
       }
       setTab('report')
     },
@@ -499,10 +615,10 @@ export function DayPage() {
 
   /** The founder's answer is on the page but not in the file yet: typed text, or a pick still being written (P1707: insight cards too). */
   const queuedLocally = useCallback((i: IssueView) => queuedOnPage(i, choice[i.fp], drafts[i.fp] ?? ''), [choice, drafts])
+  /** Stories typed a moment ago: Start fixing saves and sends them, so they count before they are saved. */
+  const typedStories = statements.filter((s) => isUnsaved(s.id) && storyNow(s.id) && !ok?.stories?.some((e) => e.run_id === passId && e.target === s.id && e.state !== 'done')).length
   /** The button counts what will actually be sent: the server's count + what is only on the page. */
-  const sendCount = (ok?.collectedCount ?? 0) + (view ? view.issues.filter(queuedLocally).length : 0)
-  /** Unopened founder choices: not sent, listed as "still yours". */
-  const yoursLeft = view ? stillYours(view).filter((i) => !queuedLocally(i)) : []
+  const sendCount = (ok?.collectedCount ?? 0) + (view ? view.issues.filter(queuedLocally).length : 0) + typedStories
 
   // ---- Start fixing / copy (rule 3) -------------------------------------------------------
 
@@ -510,8 +626,9 @@ export function DayPage() {
   const startFixing = useCallback(
     async (mode: 'start' | 'copy') => {
       if (!runId || readOnly || busy || !view) return
-      // A custom answer with no text is not an answer: send the founder back to it.
-      const empty = view.issues.find((i) => freeEmpty(i))
+      // A custom answer with no text is not an answer: send the founder back to it. (An agent row's note
+      // is optional: left empty, the row goes out as it is.)
+      const empty = issues.find((i) => freeEmpty(i))
       if (empty) {
         say('Write your answer or question first, or pick another answer')
         jumpTo(empty.fp)
@@ -519,6 +636,8 @@ export function DayPage() {
       }
       setBusy(true)
       try {
+        // a story that cannot be saved stops the launch: it would be left out of what is sent
+        if (!(await flushStories())) return
         const pendingWrite = inFlightWrite.current
         await chain.current
         if (pendingWrite && !(await pendingWrite).ok) return
@@ -528,7 +647,8 @@ export function DayPage() {
           throw new Error('a newer run is here')
         }
         const free = unsavedFree(fresh.view)
-        const freeFps = new Set(Object.entries(choice).filter(([, v]) => isFree(v)).map(([fp]) => fp))
+        const typed = new Set(free.map((d) => d.target))
+        const freeFps = new Set(issues.filter((i) => isFree(choice[i.fp])).map((i) => i.fp).concat([...typed]))
         const preselected = pendingPreselected(fresh.view).filter((d) => !freeFps.has(d.target))
         const batch = [...free, ...preselected]
         if (batch.length) await postDecisions(runId, batch)
@@ -566,7 +686,7 @@ export function DayPage() {
         await reload(runId)
       }
     },
-    [runId, readOnly, busy, view, freeEmpty, unsavedFree, choice, jumpTo, reload, say, checkNewer],
+    [runId, readOnly, busy, view, issues, freeEmpty, unsavedFree, choice, jumpTo, reload, say, checkNewer, flushStories],
   )
   startRef.current = startFixing
 
@@ -576,9 +696,11 @@ export function DayPage() {
     () =>
       sec === 'cards' && issues.length
         ? { i: Math.min(issueIdx, issues.length - 1), n: issues.length, lab: 'issue' }
-        : sec === 'statements'
-          ? { i: Math.min(reflIdx, statements.length - 1), n: statements.length, lab: 'statement' }
-          : null,
+        : sec === 'agent'
+          ? { i: 0, n: 1, lab: 'card' }
+          : sec === 'statements'
+            ? { i: Math.min(reflIdx, statements.length - 1), n: statements.length, lab: 'statement' }
+            : null,
     [sec, issues.length, issueIdx, reflIdx, statements.length],
   )
 
@@ -587,42 +709,42 @@ export function DayPage() {
     const cur = sec === 'cards' && !readOnly ? issues[nav?.i ?? -1] : undefined
     return !!cur && !cur.decision && !isAnswered(cardState(cur, ok?.sentItems ?? {})) && choice[cur.fp] === undefined && !!cur.options[cur.recommended_index] && cur.options[cur.recommended_index].id !== PARK
   }, [sec, readOnly, issues, nav, choice, ok])
-  /**
-   * P1440 / spec E: on Reflection, Accept is offered when there is something to save. A position is
-   * saved the moment it is picked, so that is a story typed (or emptied) and not saved yet (review O3:
-   * Accept on a card already saved wrote the same line again).
-   */
-  const reflCur = sec === 'statements' && !readOnly && nav ? statements[nav.i] : undefined
-  const reflAccepting = !!reflCur && isUnsaved(reflCur.id)
-
-  /**
-   * P1463: the one queue the bottom bar walks — the founder's cards, then the statements. `nav`
-   * stays the position inside the current section; `queue` is the position in the whole run.
-   */
+  /** P1463, P1860: the one queue the bottom bar walks: the founder's cards, the agent card, the statements. */
+  const agentSteps = agentCard ? 1 : 0
   const queue = useMemo(() => {
-    if (!nav || !sec) return nav
-    const n = issues.length + statements.length
-    return { i: (sec === 'statements' ? issues.length : 0) + nav.i, n, lab: nav.lab }
-  }, [nav, sec, issues.length, statements.length])
-  /** Pure paging: never writes, never accepts (rule 5). */
+    if (!nav) return nav
+    const before = sec === 'statements' ? issues.length + agentSteps : sec === 'agent' ? issues.length : 0
+    return { i: before + nav.i, n: issues.length + agentSteps + statements.length }
+  }, [nav, sec, issues.length, agentSteps, statements.length])
+  /** Pure paging: never accepts (rule 5). */
   const page = useCallback(
     (dir: -1 | 1) => {
       if (!queue) return
       const to = queue.i + dir
       if (to < 0 || to >= queue.n) return
-      if (sec) {
-        if (to < issues.length) {
-          setHalf('cards')
-          setIssueIdx(to)
-        } else {
-          setHalf('statements')
-          setReflIdx(to - issues.length)
-        }
+      if (to < issues.length) {
+        setHalf('cards')
+        setIssueIdx(to)
+      } else if (to < issues.length + agentSteps) setHalf('agent')
+      else {
+        setHalf('statements')
+        setReflIdx(to - issues.length - agentSteps)
       }
       scrollToCards()
     },
-    [queue, sec, issues.length, setIssueIdx, scrollToCards],
+    [queue, issues.length, agentSteps, setIssueIdx, scrollToCards],
   )
+  /** P1860 R5: what Accept & next goes to: the next unanswered card (after this one, then from the top), else the first unanswered statement. */
+  const nextOpen = useMemo((): { half: Half; at: number } | null => {
+    if (sec !== 'cards' || !nav || !view) return null
+    const sent = ok?.sentItems ?? {}
+    for (let step = 1; step < issues.length; step++) {
+      const at = (nav.i + step) % issues.length
+      if (!isAnswered(cardState(issues[at], sent))) return { half: 'cards', at }
+    }
+    const at = statements.findIndex((x) => !statementAnswered(view, x.id))
+    return at >= 0 ? { half: 'statements', at } : null
+  }, [sec, nav, view, ok, issues, statements])
 
   /**
    * "Accept & next" / "Accept" (P1432): writes the recommended answer at once, exactly like picking
@@ -643,60 +765,16 @@ export function DayPage() {
       setChoice((c) => ({ ...c, [cur.fp]: rec }))
       const r = await write([{ kind: 'option', target: cur.fp, option_id: rec }])
       // move on only if the founder is still on that card: paging during the save wins
-      if (r.ok && runIdRef.current === runId && secRef.current === 'cards' && idxRef.current.yours === at) {
-        if (at + 1 < issues.length) {
-          setIdx((s) => ({ ...s, yours: at + 1 }))
-          scrollToCards()
-        } else if (statements.length) {
-          // P1463: the last card's Accept & next goes on to the statements, as Next does
-          setHalf('statements')
-          setReflIdx(0)
-          scrollToCards()
-        }
+      if (r.ok && nextOpen && runIdRef.current === runId && secRef.current === 'cards' && idxRef.current.yours === at) {
+        setHalf(nextOpen.half)
+        if (nextOpen.half === 'cards') setIssueIdx(nextOpen.at)
+        else setReflIdx(nextOpen.at)
+        scrollToCards()
       }
     } finally {
       acceptingNow.current = false
     }
-  }, [accepting, nav, issues, write, runId, statements.length, scrollToCards])
-
-  /**
-   * Reflection "Accept & next" / "Accept": writes the founder's own position and the story as it is
-   * now (typed or saved) in one write, waits for it, and moves on only when it was saved and the
-   * founder is still on that statement. A failed write stays on the card with the error shown.
-   * There is no recommended position: it never saves anything the founder did not pick or type.
-   */
-  const acceptStatement = useCallback(
-    async (clicks = 1) => {
-      if (!reflCur || !reflAccepting || !nav || acceptingNow.current || clicks > 1) return
-      const at = nav.i
-      const id = reflCur.id
-      const typed = storyDraftOf(id)
-      const story = storyNow(id)
-      const prev = stories.current[id]
-      acceptingNow.current = true
-      const k = draftKey(id)
-      // the save moves the story to a new version: whatever is typed meanwhile is rebased onto it
-      setStoryDrafts((d) => (d[k] ? { ...d, [k]: { ...d[k], base: REBASE } } : d))
-      try {
-        stories.current[id] = story
-        const r = await write([storyAnswer(id, posOf(id), story)])
-        if (!r.ok) {
-          if (prev === undefined) stories.current = Object.fromEntries(Object.entries(stories.current).filter(([k]) => k !== id))
-          else stories.current[id] = prev
-          return
-        }
-        // saved: the draft goes, unless the founder kept typing while it was being written
-        setStoryDrafts((d) => (d[k]?.text !== typed ? d : Object.fromEntries(Object.entries(d).filter(([key]) => key !== k))))
-        if (runIdRef.current === runId && reflIdxRef.current === at && at + 1 < statements.length) {
-          setReflIdx(at + 1)
-          scrollToCards()
-        }
-      } finally {
-        acceptingNow.current = false
-      }
-    },
-    [reflCur, reflAccepting, nav, storyDraftOf, draftKey, storyNow, posOf, write, runId, statements.length, scrollToCards],
-  )
+  }, [accepting, nav, issues, write, runId, nextOpen, setIssueIdx, scrollToCards])
 
   // ---- keyboard: ← → page, 1–9 choose, 1 2 3 rate ---------------------------------------
 
@@ -763,12 +841,26 @@ export function DayPage() {
   const latestId = index.latestId ?? runs[0].id
   const reviews = ok?.report.reviews ?? summary?.reviews ?? []
   const when = dayLabel(ok?.report.started_at ?? summary?.startedAt)
-  const firstYours = yoursLeft[0]
-  // rated = has a position; a story alone is kept but is not a rating (P1440)
-  // rated = has a position; a story alone is answered (with a story) but not rated (P1440 review O5)
-  const rated = statements.filter((s) => typeof view?.reflection[s.id]?.position === 'number').length
-  const storyOnly = statements.filter((s) => typeof view?.reflection[s.id]?.position !== 'number' && !!view?.reflection[s.id]?.story).length
-  const firstUnsaved = statements.findIndex((s) => s.id === unsavedIds[0])
+
+  const hasBar = tab === 'report' || tab === 'monitoring'
+  const toastBox = toast && (
+    <div className="d-toast" role="status">
+      {toast.text}
+      {toast.action && (
+        <button
+          type="button"
+          className="d-toastact"
+          onClick={() => {
+            const run = toast.action?.run
+            setToast(null)
+            run?.()
+          }}
+        >
+          {toast.action.label}
+        </button>
+      )}
+    </div>
+  )
 
   return (
     <div className="day-root" ref={rootRef}>
@@ -786,11 +878,11 @@ export function DayPage() {
           </div>
           <div className="d-subrow">
             <div className="d-days">
-              <button type="button" aria-label="Previous run" disabled={pos >= runs.length - 1} onClick={() => setRunId(runs[pos + 1].id)}>
+              <button type="button" aria-label="Previous run" disabled={pos >= runs.length - 1} onClick={() => openRun(runs[pos + 1].id)}>
                 ‹
               </button>
               <span data-run-date>{when}</span>
-              <button type="button" aria-label="Next run" disabled={pos <= 0} onClick={() => setRunId(runs[pos - 1].id)}>
+              <button type="button" aria-label="Next run" disabled={pos <= 0} onClick={() => openRun(runs[pos - 1].id)}>
                 ›
               </button>
             </div>
@@ -812,7 +904,7 @@ export function DayPage() {
                 type="button"
                 className="d-link d-tap"
                 onClick={() => {
-                  setRunId(newerId)
+                  openRun(newerId)
                   setNewerId(null)
                 }}
               >
@@ -823,7 +915,7 @@ export function DayPage() {
           {!(newerId && newerId !== runId) && run && !run.isLatest && runId !== latestId && (
             <div className="d-note info d-banner" role="status">
               <span>You’re looking at {when}. Decisions apply to the latest run only.</span>
-              <button type="button" className="d-link d-tap" onClick={() => setRunId(latestId)}>
+              <button type="button" className="d-link d-tap" onClick={() => openRun(latestId)}>
                 Back to today
               </button>
             </div>
@@ -849,7 +941,7 @@ export function DayPage() {
                 Run /day again to rewrite it.
               </span>
               {pos < runs.length - 1 && (
-                <button type="button" className="d-link d-tap" onClick={() => setRunId(runs[pos + 1].id)}>
+                <button type="button" className="d-link d-tap" onClick={() => openRun(runs[pos + 1].id)}>
                   Open the previous run
                 </button>
               )}
@@ -885,14 +977,13 @@ export function DayPage() {
                   onDraft={(i, text) => setDrafts((d) => ({ ...d, [i.fp]: text }))}
                   onDraftBlur={draftBlur}
                   ownFocus={ownFocus}
-                  cardFocus={cardFocus}
                   onFix={fix}
                   onUndoFix={undoFix}
                   onBringBack={bringBack}
                   sent={ok.sentItems ?? {}}
                   carried={ok.isLatest ? ok.carriedNotes : undefined}
                   statements={{
-                    ...statementRows(statements, view, isUnsaved),
+                    ...statementRows(statements, view, notSaved),
                     current: sec === 'statements' ? Math.min(reflIdx, statements.length - 1) : -1,
                     onPick: (k) => {
                       setHalf('statements')
@@ -901,6 +992,11 @@ export function DayPage() {
                     },
                   }}
                   onCards={() => setHalf('cards')}
+                  agentOpen={sec === 'agent'}
+                  onAgent={() => {
+                    setHalf('agent')
+                    scrollToCards()
+                  }}
                   statement={
                     sec === 'statements' ? (
                       <ReflectionTab
@@ -914,6 +1010,8 @@ export function DayPage() {
                         stories={ok.stories ?? []}
                         draftOf={storyDraftOf}
                         unsaved={isUnsaved}
+                        notSaved={notSaved}
+                        onLeave={(id) => void saveStory(id, true)}
                         busy={busyStories}
                         onDraft={setStoryDraft}
                         onMarkDone={(e) => storyAction('done', e)}
@@ -936,26 +1034,11 @@ export function DayPage() {
         </div>
       </main>
 
-      {ok && (
+      {/* P1860 R6: Stats and Analytics have nothing to page or send; only a message still shows there */}
+      {ok && !hasBar && toastBox && <div className="d-gbar d-bare">{toastBox}</div>}
+      {ok && hasBar && (
         <div className="d-gbar" data-bottom-bar>
-          {toast && (
-            <div className="d-toast" role="status">
-              {toast.text}
-              {toast.action && (
-                <button
-                  type="button"
-                  className="d-toastact"
-                  onClick={() => {
-                    const run = toast.action?.run
-                    setToast(null)
-                    run?.()
-                  }}
-                >
-                  {toast.action.label}
-                </button>
-              )}
-            </div>
-          )}
+          {toastBox}
           <div className="d-col">
             <div className="d-gin">
               {nav ? (
@@ -969,17 +1052,17 @@ export function DayPage() {
                   <button type="button" className="d-nbtn" aria-label={`Next ${nav.lab}`} title="Next (→)" disabled={(queue ?? nav).i >= (queue ?? nav).n - 1} onClick={() => page(1)}>
                     <span className="d-nl">Next</span>›
                   </button>
-                  {(accepting || reflAccepting) && (
+                  {accepting && (
                     <button
                       type="button"
                       className="d-nbtn d-accept"
                       data-accept
-                      aria-label={(queue ?? nav).i < (queue ?? nav).n - 1 ? 'Accept and next' : 'Accept'}
-                      title={sec === 'statements' ? 'Save your position and story' : 'Save the recommended answer'}
+                      aria-label={nextOpen ? 'Accept and next' : 'Accept'}
+                      title="Save the recommended answer"
                       disabled={busy}
-                      onClick={(e) => void (sec === 'statements' ? acceptStatement(e.detail) : accept(e.detail))}
+                      onClick={(e) => void accept(e.detail)}
                     >
-                      <span className="d-nl">{(queue ?? nav).i < (queue ?? nav).n - 1 ? 'Accept & next' : 'Accept'}</span>
+                      <span className="d-nl">{nextOpen ? 'Accept & next' : 'Accept'}</span>
                       <span className="d-ns">Accept</span>
                     </button>
                   )}
@@ -987,47 +1070,6 @@ export function DayPage() {
               ) : (
                 <div />
               )}
-              {/* d-tight: the unsaved-stories link takes the room — the key hint goes, phones use the short labels */}
-              <div className={`d-bprog${!readOnly && unsavedIds.length > 0 ? ' d-tight' : ''}`}>
-                {readOnly ? null : sec === 'statements' ? (
-                  statements.length > 0 && (
-                    <>
-                      <span data-progress data-short={`${rated + storyOnly}/${statements.length}`}>
-                        {rated} of {statements.length} rated{storyOnly > 0 && ` · ${storyOnly} story only`}
-                      </span>
-                      <span className="d-bline">
-                        <span style={{ width: `${((rated + storyOnly) / statements.length) * 100}%` }} />
-                      </span>
-                    </>
-                  )
-                ) : null}
-                {/* P1468 review F12: the same words at every width (no short "yours: N" on a phone) */}
-                {!readOnly && sec === 'cards' && firstYours && (
-                  <button type="button" className="d-still" data-still-yours onClick={() => jumpTo(firstYours.fp)}>
-                    {yoursLeft.length} still yours
-                  </button>
-                )}
-                {!readOnly && unsavedIds.length > 0 && (
-                  <button
-                    type="button"
-                    className="d-still"
-                    data-unsaved-stories
-                    onClick={() => {
-                      setTab('report')
-                      setHalf('statements')
-                      if (firstUnsaved >= 0) setReflIdx(firstUnsaved)
-                    }}
-                  >
-                    {unsavedIds.length} unsaved
-                  </button>
-                )}
-                {!readOnly && nav && unsavedIds.length === 0 && (
-                  <span className="d-hint" aria-hidden="true">
-                    {/* P1449: the reflection's 1 2 3 keys live here, not as a row under CP's buttons */}
-                    {sec === 'statements' ? '1 2 3 rate · ← → move' : '← → move'}
-                  </span>
-                )}
-              </div>
               <div className="d-bact">
                 {readOnly ? (
                   <span className="d-ro">Read only</span>

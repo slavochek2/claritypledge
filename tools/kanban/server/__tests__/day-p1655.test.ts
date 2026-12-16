@@ -34,10 +34,17 @@ function addCard(r: DayReport, fp: string, extra: Partial<DayIssue> = {}, status
   r.issues.push({ ...base, fp, check, ...extra })
   r.checks = r.checks.filter((c) => c.id !== check).concat([{ id: check, label: check, status } as DayReport['checks'][number]])
 }
-function render(mutate: (r: DayReport) => void, records: EvaluatedLine[] = []) {
+/** P1860 R3: a kind label hides only the problem that was judged, so the judged run carries the same finding. */
+const FACTS: Partial<DayIssue> = { title: 'Item 4481 is late', point_a: 'Item 4481 is late.', technical: undefined, evidence_text: undefined }
+function judgedRun(fp: string): DayReport {
+  const r = clone(R26)
+  r.issues.push({ ...clone(R27.issues.find((i) => i.fp === 'cp.testdb:testdb:slow') as DayIssue), fp, check: fp.split(':')[0], ...FACTS })
+  return r
+}
+function render(mutate: (r: DayReport) => void, records: EvaluatedLine[] = [], earlier: DayReport[] = [R26]) {
   const report = clone(R27)
   mutate(report)
-  applyLoops(report, { receipts: [], outcomes: [], earlier: [R26], git: NO_GIT, now: NOW, evaluated: records })
+  applyLoops(report, { receipts: [], outcomes: [], earlier, git: NO_GIT, now: NOW, evaluated: records })
   const view = buildView(report, [])
   return { view, shown: (fp: string) => view.issues.some((i) => i.fp === fp), hidden: (fp: string) => view.evaluated.some((i) => i.fp === fp) }
 }
@@ -112,7 +119,8 @@ describe('P1655 rule 2: aliases', () => {
   for (const [oldFp, newFp] of RENAMES) {
     it(`a record under ${oldFp} hides the renamed card`, () => {
       expect(FP_ALIASES[oldFp]).toBe(newFp)
-      const r = render((x) => addCard(x, newFp), [rec([oldFp])])
+      // the judged run filed it under its old name
+      const r = render((x) => addCard(x, newFp, FACTS), [rec([oldFp])], [judgedRun(oldFp)])
       expect(r.hidden(newFp)).toBe(true)
     })
     it(`control: without an alias entry the renamed card shows (${newFp})`, () => {
@@ -166,7 +174,8 @@ describe('P1655 rule 3: the LinkedIn cause is part of the fingerprint', () => {
   it('a record on one cause does not hide a different stall; the old key is aliased to out-of-credits', () => {
     expect(FP_ALIASES['disp.lhcodex:lhcodex:needs-you']).toBe(key('out-of-credits'))
     const records = [rec(['disp.lhcodex:lhcodex:needs-you'])]
-    expect(render((x) => addCard(x, key('out-of-credits')), records).hidden(key('out-of-credits'))).toBe(true)
+    const judged = [judgedRun('disp.lhcodex:lhcodex:needs-you')]
+    expect(render((x) => addCard(x, key('out-of-credits'), FACTS), records, judged).hidden(key('out-of-credits'))).toBe(true)
     expect(render((x) => addCard(x, key('crashed')), records).shown(key('crashed'))).toBe(true)
     expect(render((x) => addCard(x, key('unknown')), records).shown(key('unknown'))).toBe(true)
   })

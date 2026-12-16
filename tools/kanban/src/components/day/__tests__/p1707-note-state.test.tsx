@@ -43,6 +43,8 @@ function html(lines: DayDecision[], opts: { fp?: string; sent?: Record<string, s
       sent={opts.sent ?? {}}
       statements={{ rows: [], current: -1, open: 0, onPick: noop }}
       onCards={noop}
+      agentOpen={false}
+      onAgent={noop}
     />,
   )
 }
@@ -94,8 +96,9 @@ describe('a typed note says it is a note and where it goes', () => {
 describe('an answered insight is ticked in the list', () => {
   it('a saved note on an insight shows the same answered mark as any answered card', () => {
     const fp = insightIssue(insight('a')).fp
-    const h = html([own(fp, 'Look at the replays'), own('credits:baseline', 'x')], { insights: [insight('a')] })
     const row = (f: string) => {
+      // P1860 R5: answered rows fold into one line, except the one you are on
+      const h = html([own(fp, 'Look at the replays'), own('credits:baseline', 'x')], { insights: [insight('a')], fp: f })
       const r = h.slice(h.indexOf(`data-list-card="${f}"`))
       return r.slice(0, r.indexOf('</button>'))
     }
