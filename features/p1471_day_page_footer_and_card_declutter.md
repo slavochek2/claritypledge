@@ -1,5 +1,6 @@
 ---
 status: week
+superseded_by: p1860
 type: change-request
 drafted_by: opus
 exec_model: opus

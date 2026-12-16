@@ -1,5 +1,6 @@
 ---
 status: all-done
+superseded_by: p1860
 type: story
 rank: 374
 workstream: kanban
