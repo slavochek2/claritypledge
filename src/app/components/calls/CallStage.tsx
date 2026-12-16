@@ -204,7 +204,7 @@ function Duo({ tiles, isDesktop, tileOf }: { tiles: CallTile[]; isDesktop: boole
   return (
     <div data-testid="call-duo" className="relative h-full">
       {tileOf(theirs, { clearCorner: true })}
-      <div data-testid="call-self-view" className="absolute bottom-2 right-2 h-28 max-h-[62%] w-20">{tileOf(mine, { small: true, className: 'border border-white/30 shadow-lg' })}</div>
+      <div data-testid="call-self-view" className="absolute bottom-2 right-2 h-28 max-h-[62%] w-20">{tileOf(mine, { small: true, markInCorner: true, className: 'border border-white/30 shadow-lg' })}</div>
     </div>
   );
 }

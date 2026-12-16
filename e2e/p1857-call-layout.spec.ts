@@ -250,6 +250,13 @@ for (const [w, h] of [[320, 568], [375, 667], [1280, 800]] as const) {
   });
 }
 
+test('375x667: your own small picture shows your whole first name beside the connection bars', async ({ page }) => {
+  await open(page, 375, 667, 'phase=before-yes&kind=dm&video=1&bars=1');
+  const name = page.getByTestId('call-self-view').getByTestId('call-tile-name');
+  await expect(page.getByTestId('call-self-view').getByTestId('connection-bars')).toBeVisible();
+  expect(await name.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+});
+
 for (const [w, h] of [[375, 667], [768, 1024]] as const) {
   test(`${w}x${h}: with no round, a shared screen starts under the Join line`, async ({ page }) => {
     await open(page, w, h, 'phase=before-yes&kind=dm&video=1&other=1&share=them');
