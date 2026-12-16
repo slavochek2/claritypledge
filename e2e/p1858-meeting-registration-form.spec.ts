@@ -42,8 +42,19 @@ test.describe('P1858: the meeting registration form', () => {
   });
 
   test.afterAll(async () => {
-    if (event) await deleteTestEvent(event.id);
-    for (const u of [host, leader, never]) if (u) await deleteTestUser(u.user.id);
+    // Each registration logs an email, and that row blocks the event's delete (the helper only warns). The log row can land
+    // after the last test, so both are tried until the event is gone.
+    const eventGone = async () => {
+      await supabaseAdmin.from('email_send_log').delete().eq('event_id', event.id);
+      await deleteTestEvent(event.id);
+      const { data, error } = await supabaseAdmin.from('events').select('id').eq('id', event.id);
+      return error ? error.message : data.length;
+    };
+    try {
+      if (event) await expect.poll(eventGone, { timeout: 15_000 }).toBe(0);
+    } finally {
+      for (const u of [host, leader, never]) if (u) await deleteTestUser(u.user.id);
+    }
   });
 
   const form = (page: Page) => page.getByTestId('meeting-registration-questions');
@@ -60,7 +71,10 @@ test.describe('P1858: the meeting registration form', () => {
   const pick = (page: Page, text: string) => form(page).getByLabel(text, { exact: true }).click();
 
   test('signed out, the form fits a 375 x 667 phone without scrolling', async ({ page }) => {
+    await page.context().clearCookies();
+    await page.addInitScript(() => localStorage.clear()); // a saved sign-in on this machine must not answer for it
     await openForm(page, 375, 667);
+    await expect(page.getByTestId('meeting-registration-submit')).toHaveText(/Continue/);
     await shot(page, '375-signed-out');
     expect(await overflow(page)).toEqual({ down: 0, side: 0 });
   });
