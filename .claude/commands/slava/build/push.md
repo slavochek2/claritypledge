@@ -1,8 +1,8 @@
 ---
 name: push
 description: "Commit this session's work, write the privacy stamp, and drive the staging hop to origin/main. Completes the push autonomously when ~/.push-enabled is set; otherwise stops and asks the user to run push-on."
-when_to_use: "When you're on main with uncommitted changes and/or commits ahead of origin and you just want them pushed. Triggered by /push, 'push', 'commit and push', 'push it'. NOT for feature branches (use /ship). Ends by deploying any prod edge function that is stale at the pushed tip (step 7, P1732)."
-version: 7.3.0
+when_to_use: "When you're on main with uncommitted changes and/or commits ahead of origin and you just want them pushed. Triggered by /push, 'push', 'commit and push', 'push it'. NOT for feature branches (use /ship). Ends by deploying any prod edge function that is stale at the pushed tip (step 7, P1732) and saying whether production really updated (P1859)."
+version: 7.4.0
 ---
 
 # /push
@@ -190,7 +190,7 @@ git status --short
 
 - **Branch ≠ main** → STOP: "On `<branch>`, not main. /push is main-only; use `/ship` for feature branches."
 - **Behind > 0** → STOP: report the ahead/behind counts and let the **user** resolve. Do NOT run `git pull --rebase` yourself — rebasing the shared `main` checkout can collide with a co-tenant `/ship` mid-cherry-pick (git.md). State the counts; the rebase is the user's call.
-- **Clean working tree AND ahead = 0** → nothing to push. Report "Already at origin/main.", then run **step 7** anyway with `--after-push none --sha <origin/main after the fetch above>` (it is how a failed function deploy gets retried without new commits) and stop.
+- **Clean working tree AND ahead = 0** → nothing to push. Run step 5.5's "nothing to push" check, then **step 7** with `--after-push none --sha <origin/main after the fetch above>` (it is how a failed function deploy gets retried without new commits), then the step 8 report, and stop.
 - **Clean working tree, ahead > 0** → skip step 2 (already committed); go to step 2.2.
 
 ### 2. Commit outstanding work (only if the tree is dirty)
@@ -442,10 +442,23 @@ fresh grant, but say that plainly.
 ### 5. Run the staging hop
 
 ```bash
-PUSH_T0=$(date +%s)          # step 6 accepts only a deployment created after this
-PUSH_DOCS_ASSUME_YES=1 ./scripts/git-ops.sh push-docs; rc=$?; echo "rc=$rc"
-echo "PUSHED_SHA=$(git rev-parse origin/main)"   # step 7 copies this value literally (P1732)
+L=$(mktemp); echo "log=$L"
+echo "PUSH_T0=$(date +%s)"   # step 5.5 accepts only a deployment created after this
+PUSH_DOCS_ASSUME_YES=1 ./scripts/git-ops.sh push-docs > "$L" 2>&1; rc=$?; cat "$L"
+SNAP=$(sed -nE 's/^push-docs: .*\(snapshot ([0-9a-f]+)\)\.$/\1/p' "$L" | tail -1)
+if grep -qF 'Pushed to main.' "$L"; then
+  echo "LANDED=yes"; echo "PUSHED_SHA=$(git rev-parse --verify "${SNAP}^{commit}")"
+elif grep -qF 'push-docs: nothing to push' "$L"; then echo "LANDED=nothing-to-push"
+else echo "LANDED=no"; fi
+echo "rc=$rc"
 ```
+
+Steps 5.5 to 7 copy `PUSH_T0` and `PUSHED_SHA` **literally**; shell variables do not survive between
+tool calls. `PUSHED_SHA` is the snapshot `push-docs` landed, which can be older than local `HEAD` and
+older than `origin/main` if someone else pushed since. If it prints empty, read the `snapshot <sha>` in
+the log and expand it with `git rev-parse`; never substitute `HEAD` or `origin/main`. If the command was
+killed before the `LANDED=` line, read the log at the printed path. A `--resume` run (below) uses this
+same block with `push-docs --resume`.
 
 Exit codes (P1211): **0** pushed, nothing due · **1** refused or failed — including the schema gate,
 which runs on the pinned snapshot before anything reaches origin and again right before the
@@ -539,22 +552,60 @@ A `staging/doc-*` branch is only ever a copy of local `main` at push time, so on
 
 Verify and report: `git rev-list --left-right --count origin/main...HEAD` → expect `0	0`.
 
+### 5.5. Did production update? (P1859)
+
+Vercel builds production by itself after the promote, and that build can fail while every check is
+green and the old version keeps serving. On 2026-12-15 two builds failed that way and nobody was told
+until the founder asked the next morning.
+
+| Step 5 printed | Do |
+|---|---|
+| `LANDED=yes`, **whatever its `rc`** | the check below, on `<PUSHED_SHA>` |
+| `LANDED=nothing-to-push`, or step 1 found nothing to push | `git fetch origin main`, then the check once on the full `git rev-parse origin/main`, **without** `--since` and `--wait`. It catches a failure whose session closed before reporting |
+| `LANDED=no`, or a STOP before step 5 | no check; go to step 8 |
+
+```bash
+./scripts/check-prod-deploy.sh --sha <PUSHED_SHA> --since <PUSH_T0> --wait 900; echo "rc=$?"
+```
+
+**After a push, always run it with `run_in_background`**: the wait is longer than a foreground command
+may run. Do not start step 6 or 7 until it has ended. Take the result from its `rc=` line, not from the
+task's reported exit code, which is the `echo`'s. No `rc=` line means the result is 2.
+
+It accepts only a `vercel[bot]` **Production** deployment of exactly that commit, created after the push
+started, and reads its latest status: **0** live · **1** the build failed · **2** not live yet, or unknown.
+
+**On 1, get the build's own error** (quote the URLs, zsh expands `?`):
+
+```bash
+SHA=<the checked sha>
+SLUG=$(git remote get-url origin | sed -E 's#^.*github\.com[:/]##; s#\.git$##')
+ID=$(gh api "repos/$SLUG/deployments?sha=$SHA&environment=Production&per_page=100" \
+  --jq '[.[] | select(.creator.login=="vercel[bot]")] | max_by(.created_at) | .id')
+URL=$(gh api "repos/$SLUG/deployments/$ID/statuses?per_page=100" --jq 'max_by([.created_at, .id]) | .target_url')
+echo "url=$URL"; vercel inspect "$URL" --logs 2>&1 | tail -40
+```
+
+`vercel inspect` exits 1 for a failed build even when it printed the log, so judge by the text. If there
+is no log, say so and give the address.
+
+**On 1 or 2 after a push**, run `git fetch origin main`. If `git rev-parse origin/main` is no longer
+`<PUSHED_SHA>`, check that new tip once, without `--since` and `--wait`, for step 8's extra line. That
+second result **never** allows step 6.
+
+A failed build never reverts, re-pushes or redeploys anything by itself. Continue to step 6 or 7.
+
 ### 6. After the promote — coupled migrations (P1211)
 
 Only when step 5 exited **3**: a migration marked `-- requires-frontend: <sha>` rode this push
 together with its frontend. It must apply **after** the new bundle is served, never before
 (applying it early breaks the old client still being served — Gemini F5).
 
-```bash
-NEW=$(git rev-parse origin/main)
-./scripts/check-prod-deploy.sh --sha "$NEW" --since "$PUSH_T0" --wait 900; echo "rc=$?"
-```
-
-`check-prod-deploy.sh` accepts only a `vercel[bot]` **Production** deployment of exactly `$NEW`,
-created after the push started, whose latest status is `success`.
+Use step 5.5's result for `<PUSHED_SHA>`. Do not wait again, and do not re-read `origin/main`.
 
 - **rc 0** → list what is due and apply exactly that, announcing the dialog as in step 2.5:
   ```bash
+  NEW=<PUSHED_SHA>
   ./scripts/check-schema-ready.sh --post --sha "$NEW"        # "due <basename>" lines, exit 3
   KEYRING_REASON="/push step 6: apply due coupled migrations for ${NEW:0:9}" \
     ./scripts/migrate.sh --env prod --only <due basenames> --expect-sha "$NEW" --yes
@@ -578,8 +629,8 @@ function drift reached prod only when someone deployed by hand.
 
 | Step 5 / step 6 | `--after-push` arguments | What the script does |
 |---|---|---|
-| step 1 said nothing to push | `none --sha <origin/main after step 1's fetch>` | runs |
-| exit **0** | `0 --sha <PUSHED_SHA>` | runs |
+| step 1, or step 5 (`LANDED=nothing-to-push`), said nothing to push | `none --sha <origin/main after the latest fetch>` | runs |
+| exit **0** with `LANDED=yes` | `0 --sha <PUSHED_SHA>` | runs |
 | exit **3**, step 6 applied the coupled migrations | `3 applied --sha <PUSHED_SHA>` | runs, after step 6 |
 | exit **3**, step 6 did not apply them (rc 1 or 2) | `3 not-applied --sha <PUSHED_SHA>` | deploys nothing: `waiting on migrations`. The next `/push` re-checks |
 | exit **4** | `4 --sha <PUSHED_SHA>` | deploys nothing: `unproven: schema unconfirmed` |
@@ -646,6 +697,22 @@ that is expected, not drift.
   `/push` (step 7 runs even with nothing to push) redeploys the tip from a clean checkout and records
   it.
 
+### 8. Report
+
+**The first line says what happened to production**, from step 5.5. Say "live" of a commit only on
+exit 0 for exactly that commit.
+
+| Step 5.5 | First line |
+|---|---|
+| **0** | `Live on claritypledge.com: <sha>.` |
+| **1** | `**NOT live.** The code is on main, but its production build failed.` Then the build's own error and a proposed fix. Propose it; do not apply it |
+| **2** | `Not confirmed live: <sha>`, with the time waited, if any. Never "failed", never "live" |
+| no check, nothing landed | `Not pushed`, with the reason step 5 (or the earlier STOP) gave |
+
+- If step 5.5 checked a newer tip, add one line: `A newer push took over: <new sha> is live / failed / not confirmed.`
+- If there was nothing to push, the second line is `Nothing to push, already at origin/main.`
+- Then everything the earlier steps said to report: deferred commits, files left uncommitted, step 6, step 7.
+
 **Never** offer `git push --no-verify`, a direct `git push origin staging/<sha>:main` (skips the lock), or creating `~/.push-enabled` yourself. The flag is the user's to set; `push-on` is theirs to type.
 
 ---
@@ -661,6 +728,7 @@ that is expected, not drift.
 | agent guesses at what blocks it and asserts the guess | flag semantics read from source and cited (step 4) |
 | two `push-on` asks per push (one burned on local work, one on the CI poll) | one ask, after the local work, sized to cover both pushes (step 4) + `--resume` when it still lapses (step 5) |
 | "first migrate prod, then push" living in another session's memory (2026-09-18) | step 2.5 applies what the SHA needs before the push, step 6 applies coupled ones after the deploy, and the gate refuses the push otherwise |
+| a failed production build found only when the founder asks the next morning (2026-12-15) | step 5.5 waits for the build, and the report's first line says live, NOT live or not confirmed |
 | another session reporting, after your push, that its functions were never deployed (2026-11-26) | step 7 deploys every function stale at the pushed tip, whoever merged it, and `/day`'s `cp.prodfns` reports any it could not |
 
 **Honest contract:** with `~/.push-enabled` set, `/push` runs end to end and pushes to main. Without it, `/push` does everything up to the push and asks the user for one word — `push-on` — never a push procedure, and never `!`.
