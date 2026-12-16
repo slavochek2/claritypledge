@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 419
 workstream: chats
 created_date: '2026-12-15'
 tags: [meetings, chats, calendar, email]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: anomaly
 spec_review_hash: c7accbc2dd0354d2a766853acd4d305489ff3a381561fd0a58fd8303c718f7df
 spec_review_vendors: [codex, gemini, openrouter]
+completed_at: 2026-12-16
 ---
 
 # P1852: More people start meetings
