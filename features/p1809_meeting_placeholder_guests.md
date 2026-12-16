@@ -270,8 +270,8 @@ its live test). Services: Supabase (registry row "Supabase, Free plan") and Live
 
 | Measure | Per user (one guest, one hour in a meeting; a visit is at most 1.5 hours with a Free host, 3 hours otherwise) | Per hour | Per test run |
 |---|---|---|---|
-| Requests | Door to the waiting screen: 30 (measured), plus 1 for the host's name (D12). In the call: 46 in 90 s (measured; 43 in another run) x 40 = 1,840. The press reads the profile 1 time, at most 4, plus one session check (unstable network; own test), and the link once more only if the first look failed: at most 5 more. An hour in a call: about 31 + 1,840 = 1,871. Waiting is separate: one read every 4 s with the tab visible (P1748) = 900 an hour waited | 1,871 x guests in meetings + 900 x guests waiting in that hour | Guest's browser 265 (measured up to the last test) + about 60 for that test = about 325; host and member taken as the same each: 325 x 3 = 975. Users: 2 created through the admin API + 1 guest, all 3 deleted |
-| Egress (bytes) | 44,035 (measured) + 14,933 in 90 s (measured) x 40 = 597,320, so about 0.64 MB | 0.64 MB x guests in that hour | 148,836 (measured) x 3 browsers = about 0.45 MB, plus the last test's about 0.1 MB |
+| Requests | Door to the waiting screen: 30 (measured), plus 1 for the host's name (D12). In the call: 46 in 90 s (measured; 43 in another run) x 40 = 1,840. The press reads the profile 1 time, at most 4, plus one session check (unstable network; own test), and the link once more: at most 6 more. Recording (D14): one read every 15 s in a visible tab = 240 an hour, and while a recording runs one "present" write beside each = 240 more; a hidden guest tab sends neither. An hour in a call: about 32 + 1,840 + 480 = 2,352, taking every call as recorded. Waiting is separate: one read every 4 s with the tab visible (P1748) = 900 an hour waited | 2,352 x guests in meetings + 900 x guests waiting in that hour | Guest's browser 265 (measured up to the last test) + about 60 for that test = about 325; host and member taken as the same each: 325 x 3 = 975. Users: 2 created through the admin API + 1 guest, all 3 deleted. The server test (`e2e/integration/p1809-held-accounts.spec.ts`, 15 tests) runs against TEST only: 2 registered accounts and 14 guests a run, all deleted; 205 requests (counted) |
+| Egress (bytes) | 44,035 (measured) + 14,933 in 90 s (measured) x 40 = 597,320, so about 0.64 MB; plus recording 480 x 1 KB (assumed) = 0.48 MB; so 1.12 MB | 1.12 MB x guests in that hour | 148,836 (measured) x 3 browsers = about 0.45 MB, plus the last test's about 0.1 MB |
 | Log lines | A guest's page load provokes about 10 refused background reads (the gate's 403), 2 lines each (API and database) = 20. One load per visit, 2 with a reload: at most 40. Leaving adds 1 refused write = 2 | 42 x guests in that hour | About 8 page loads x 20 = 160, plus 4 |
 | Service unit: LiveKit participant-minutes | 60, so at most 90 a visit with a Free host and 180 otherwise | 60 x guests in that hour | About 4 minutes x 2 people = 8. Opt-in (`P1809_LIVE=1`), never in CI |
 | Service unit: transcription (Gemini, only while the guest's transcript is on) | 60 min x $0.005 a minute ($0.003 audio + $0.002 text, registry) x 14 / 13 (each 13 s slice repeats 1 s) = $0.32. Charged to the host's monthly allowance (Free 240 minutes, Premium 2,400), so a guest adds no allowance of their own | $0.32 x guests transcribing in that hour | On for about 2.5 minutes x $0.0054 = about $0.01 |
@@ -282,7 +282,7 @@ the host's name once (`circle_door`): also a dead link, a visitor who leaves, an
 month: V requests, V API log lines, V x 1 KB of egress (17 body + 343 headers = 360 bytes measured on TEST for a dead link; a
 working one adds the host's name). Nothing repeats it, and a hidden tab asks nothing.
 
-API log lines of the guests themselves: one per request, so 1,871 a guest-hour beside the 42 refusal lines in the table, = 1,913;
+API log lines of the guests themselves: one per request, so 2,352 a guest-hour beside the 42 refusal lines in the table, = 2,394;
 and 900 an hour waited. Waiting spends no LiveKit minutes, so LiveKit does not limit it; a hidden tab stops it.
 
 A leftover guest's home page (D13.3) reads their meeting once (`circle_peek`) and then signs out: 2 requests, once per leftover
@@ -293,13 +293,13 @@ registered or signed-out person. The migration's triggers write nothing new exce
 
 1. **Fits the plan limit today?** Yes. With H guest-hours in calls, W hours waited and V signed-out openings a month, the feature adds to the organisation's
    existing use E (egress) and L (log ingestion), both without this feature:
-   - Egress: E + H x 0.64 MB + W x 0.9 MB (900 reads x 1 KB, size assumed) + V x 1 KB, against 5 GB.
-   - Log ingestion: L + (H x 1,913 + W x 900 + V) lines x 1 KB (line size assumed, not measured), against the limit on the dashboard.
+   - Egress: E + H x 1.12 MB + W x 0.9 MB (900 reads x 1 KB, size assumed) + V x 1 KB, against 5 GB.
+   - Log ingestion: L + (H x 2,394 + W x 900 + V) lines x 1 KB (line size assumed, not measured), against the limit on the dashboard.
    LiveKit bounds H, but not at our own check: the server refuses new passes once 4,500 minutes are counted, calls already running go
    on, and minutes are counted with a delay, so the total can pass 4,500. The plan's own 5,000 is the bound: H is at most
    5,000 / 60 = 83.3, taken as 84. Nothing bounds W but people's patience. Taking V = 10,000 and W = 84 (as long waiting as in
-   calls): egress + 84 x 0.64 MB + 84 x 0.9 MB + 10 MB = + 139 MB; logs + (84 x 1,913 + 84 x 900 + 10,000) x 1 KB = 246,292 lines
-   = + 246 MB. Checked 2026-12-16 against the latest private reading of E and L, carried to a full cycle: both fit, logs tightly. Each guest is one monthly active user of 50,000.
+   calls): egress + 84 x 1.12 MB + 84 x 0.9 MB + 10 MB = + 180 MB; logs + (84 x 2,394 + 84 x 900 + 10,000) x 1 KB = 286,696 lines
+   = + 287 MB. Checked 2026-12-16 against the latest private reading of E and L, carried to a full cycle: both fit, logs tightly. Each guest is one monthly active user of 50,000.
    Gemini: transcription spends the host's allowance, which exists without guests too. Mirror replies cannot pass the $5 a day
    for everyone (P1604), so guests add no new ceiling; many guests could use it up for that day.
 2. **Fits at 10x?** Gemini: yes, the same two ceilings hold. LiveKit: not if guests and hosts together pass 75 to 83 person-hours a month;
@@ -324,6 +324,8 @@ registered or signed-out person. The migration's triggers write nothing new exce
   until they are back, and is dropped if they leave the page. Accepted by the founder as an exception to metered rule 3 (D13.5).
 - A leftover guest who is on Google's sign-up page in one tab and opens the home page in another loses that sign-up attempt: the
   app cannot see a tab that is on Google. They can sign in with Google again; the meeting is then not kept.
+- A home page left open on "Sign up to continue" stays on it after the meeting in the other tab is over; a reload shows the normal site.
+- A guest's browser keeps the queue that uploads recordings, empty: the recording notice needs its parts. It sends nothing.
 - Signing up gives no seat back when the meeting could not be locked within 3 seconds; the sign-up itself goes on.
 - If the last registered person leaves the meeting chat, guests still in it keep the chat but nobody is host.
 - A guest who closes the call tab without pressing Leave stays in the meeting chat until the call ends (its time limit, or the

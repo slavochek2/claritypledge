@@ -27,6 +27,7 @@ import { askToJoin, cancelAsk, MEETING_CODE_RE, peekMeeting, type MeetingDoor, t
 import { chatPath } from '@/app/pages/chat/chat-view-model';
 import { ChatContext } from '@/app/pages/chat/chat-state';
 import { rememberGuestCode } from '@/app/data/guest-scope';
+import { useHoldGuestSession } from '@/app/data/guest-session-in-use';
 import { ensureChatListed } from '@/app/pages/chat/ensure-chat-listed';
 import { useRoomCall } from '@/app/contexts/call-context';
 import { RoomCaptureBarClaimSilent } from '@/app/components/session/room-capture-bar';
@@ -125,6 +126,9 @@ function useApplyPeek(code: string, setPeek: (p: MeetingPeek) => void, guest: Mu
 
 /** The screens with the person's own tile: the door, "Ask to join", and waiting. */
 const hasTile = (door: boolean, peek: MeetingPeek | null) => door || peek?.state === 'can_ask' || peek?.state === 'waiting';
+
+/** The guest's login is in use here: they are asking, waiting, or let in. */
+const usesGuestSession = (held: boolean, asking: boolean, peek: MeetingPeek | null) => held && (asking || peek?.state === 'waiting' || peek?.state === 'member');
 
 type GuestEntry = ReturnType<typeof useGuestEntry>;
 
@@ -291,6 +295,7 @@ function MeetingLinkScreen({ code }: { code: string }) {
   useReadAfterCall(held, readAgain);
   const link = useDoorLink(code);
   const entry = useGuestEntry({ code, apply, action, readLink: link.read, onAccountReady: readAgain });
+  useHoldGuestSession(usesGuestSession(held, entry.busy, peek));
   const entryBusy = entry.busyRef;
   const entryHandled = entry.handledRef;
   // P1830: '/m/:code' is this page's route pattern in App.tsx (never the live path); active while "Ask to join" shows.

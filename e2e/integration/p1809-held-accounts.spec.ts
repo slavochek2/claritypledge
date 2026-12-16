@@ -424,12 +424,16 @@ test('a guest is told of a recording and may stop it, but their device joins non
   try {
     const live = await ok<Array<{ recording_id: string }>>(g.client.rpc('get_call_recording_live', { p_conversation: m.conversation_id }), 'live');
     expect(live.map((r) => r.recording_id)).toEqual([rec[0].id]);
-    expect((await g.client.rpc('call_recording_present', { p_recording: rec[0].id, p_on_phone: false })).error).toBeNull();
-    expect((await g.client.rpc('call_recording_stop', { p_recording: rec[0].id })).error).toBeNull();
+    const present = () => ok(g.client.rpc('call_recording_present', { p_recording: rec[0].id, p_on_phone: false }), 'present');
+    expect(await present(), 'control: let in, but not in the call yet').toBe(false);
+    await testDbSql(`INSERT INTO public.chat_call_passes (call_id, user_id) VALUES ('${call[0].id}', '${g.userId}')`); // joining the call
+    expect(await present(), 'in the call').toBe(true);
     expect((await g.client.rpc('call_recording_join', { p_recording: rec[0].id, p_device: 'd', p_label: 'computer', p_container: 'webm' })).error?.code).toBe('42501');
     // Another meeting's recording is not theirs to see.
     const other = await newGuest('Otto Outside');
     expect(await ok(other.client.rpc('get_call_recording_live', { p_conversation: m.conversation_id }), 'outsider')).toEqual([]);
+    expect(await ok(g.client.rpc('call_recording_stop', { p_recording: rec[0].id }), 'stop')).toMatchObject({ ok: true, already: false });
+    expect(await ok(host.client.rpc('get_call_recording_live', { p_conversation: m.conversation_id }), 'stopped for the host too')).toEqual([]);
   } finally {
     await testDbSql(`UPDATE public.chat_calls SET ended_at = now(), end_reason = 'empty' WHERE id = '${call[0].id}' AND ended_at IS NULL`);
   }

@@ -18,6 +18,7 @@ vi.mock('@/lib/recording/recorder-format', async (importActual) => ({
 vi.mock('@/lib/recording/device-kind', () => ({ isPhoneOrTablet: () => false }));
 
 import { useCallRecording } from '@/app/contexts/use-call-recording';
+import { getLiveRecording } from '@/app/data/call-recordings';
 import { FinishLedger } from '@/lib/recording/finish-ledger';
 
 beforeEach(() => server.join.mockReset());
@@ -41,4 +42,24 @@ it('control: a registered person counts down to record', async () => {
   const { result } = mount(false);
   await waitFor(() => expect(result.current.snapshot.mine.kind).toBe('countdown'));
   expect(result.current.canRecord).toBe(true);
+});
+
+it('a guest\'s hidden tab asks nothing about the recording until it is looked at; anyone else\'s reads at once', async () => {
+  const see = (state: string) => Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+  see('hidden');
+  try {
+    const guest = mount(true);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(getLiveRecording).not.toHaveBeenCalled();
+    see('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await waitFor(() => expect(guest.result.current.snapshot.live?.recordingId).toBe('rec'));
+    guest.unmount();
+    vi.mocked(getLiveRecording).mockClear();
+    see('hidden');
+    mount(false);
+    await waitFor(() => expect(getLiveRecording).toHaveBeenCalledTimes(1));
+  } finally {
+    see('visible');
+  }
 });

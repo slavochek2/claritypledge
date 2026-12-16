@@ -191,9 +191,11 @@ export function useCallRecording(args: {
     });
     controller.current = c;
     setTap(c);
-    void c.refresh();
-    const stopPoll = startVisiblePoll(() => { void c.refresh(); }, RECORDING_POLL_MS);
-    const stopNudge = onRecordingNudge(room(), () => { void c.refresh(); });
+    // P1809 D14: a guest's device has nothing to start or stop, so their hidden tab asks nothing; the poll reads once it is shown.
+    const follow = () => { if (!held || document.visibilityState !== 'hidden') void c.refresh(); };
+    follow();
+    const stopPoll = startVisiblePoll(follow, RECORDING_POLL_MS);
+    const stopNudge = onRecordingNudge(room(), follow);
     return () => {
       stopPoll();
       stopNudge();
@@ -202,7 +204,7 @@ export function useCallRecording(args: {
       void c.dispose();
       setSnapshot(OFF);
     };
-  }, [active, account, conversationId, ledger, uploader, env, room, setTap]);
+  }, [active, account, conversationId, ledger, uploader, env, held, room, setTap]);
 
   // §5: the queue's pacing follows the call. Outside a call it sends at full speed, and is told so at once.
   useEffect(() => {

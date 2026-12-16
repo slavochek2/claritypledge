@@ -55,6 +55,11 @@ export function useGuestEntry(opts: {
   const busyRef = useRef(false);
   const handledRef = useRef(false);
 
+  const type = useCallback((next: string) => {
+    setName(next);
+    setError((e) => (e === 'name' ? null : e)); // answered by typing one
+  }, []);
+
   const submit = useCallback(async () => {
     if (busyRef.current) return; // a second press while the first runs
     if (!cleanGuestName(name)) return setError('name');
@@ -92,5 +97,5 @@ export function useGuestEntry(opts: {
 
   // The account is there but its profile did not load: the door would stay up without a word. A second press goes on.
   const stalled = entered && !busy && !auth.user;
-  return { name, setName, busy, busyRef, handledRef, error: error ?? (stalled ? 'failed' : null), submit };
+  return { name, setName: type, busy, busyRef, handledRef, error: error ?? (stalled ? 'failed' : null), submit };
 }

@@ -32,6 +32,7 @@ let member: TestUser;
 let pageH: Page;
 let pageG: Page;
 let guestId = '';
+let leftoverId = '';
 let conv = '';
 let code = '';
 const contexts: BrowserContext[] = [];
@@ -100,12 +101,13 @@ test.beforeAll(async ({ browser }) => {
 test.afterAll(async () => {
   for (const c of contexts) await c.close().catch(() => undefined);
   if (conv) await supabaseAdmin.from('chat_calls').delete().eq('conversation_id', conv);
-  const ids = [host?.user.id, member?.user.id, guestId].filter(Boolean);
+  const ids = [host?.user.id, member?.user.id, guestId, leftoverId].filter(Boolean);
   await purgeChatFor(ids, conv ? [conv] : []);
   if (guestId) {
     await supabaseAdmin.from('clarity_sessions').delete().eq('creator_profile_id', guestId);
     await supabaseAdmin.auth.admin.deleteUser(guestId);
   }
+  if (leftoverId) await supabaseAdmin.auth.admin.deleteUser(leftoverId);
   await deleteTestUsers([host?.user.id, member?.user.id].filter(Boolean));
 });
 
@@ -233,13 +235,13 @@ test('the guest has no way out of the call but Leave, and the chat and Clarify a
 
   // Clarify: the guest turns transcription on, one spoken line is written to the room (fake audio has no words), and the press opens the Mirror here.
   await pageG.getByTestId('call-transcribe').click();
-  await expect(pageG.getByTestId('call-transcribe-clarify')).toBeVisible({ timeout: 60_000 });
+  await expect(pageG.getByTestId('call-clarify')).toBeVisible({ timeout: 60_000 });
   const room = await ok<{ id: string }>(supabaseAdmin.from('transcribe_rooms').select('id').eq('conversation_id', conv).is('ended_at', null).single(), 'room');
   const seat = await ok<{ id: string }>(supabaseAdmin.from('transcribe_room_members').select('id').eq('room_id', room.id).eq('profile_id', guestId).single(), 'seat');
   await ok(supabaseAdmin.from('transcribe_messages').insert({ room_id: room.id, member_id: seat.id, text: 'I think we should hire before we cut the budget', spoken_at: new Date().toISOString() }).select('id'), 'line');
   for (const [width, height] of [[1280, 800], [375, 812]] as const) {
     await pageG.setViewportSize({ width, height });
-    await pageG.getByTestId('call-transcribe-clarify').click();
+    await pageG.getByTestId('call-clarify').click();
     await expect(pageG.getByTestId('thread-panel').first(), `${width}: Clarify opens the Mirror`).toBeVisible({ timeout: 30_000 });
     await expect(pageG.getByTestId('call-screen'), `${width}: the call stays`).toBeVisible();
     await expect(pageG).toHaveURL(new RegExp(`/m/${code}`));
@@ -371,4 +373,32 @@ test('in the call, a link that leads outside offers the sign-up; a call that end
   await expect(pageG.getByTestId('call-screen')).toHaveCount(0);
   await expect(pageG.getByTestId('guest-refused')).toHaveCount(0);
   await shot(pageG, '12-sign-in');
+});
+
+test('a leftover guest on the home page: kept while another tab waits, then the normal site', async () => {
+  const p = await open(`/m/${code}`);
+  await p.getByRole('button', { name: 'Continue as guest' }).click();
+  await p.getByPlaceholder('Enter your name').fill('Lena Leftover');
+  await p.getByRole('button', { name: 'Ask to join' }).click();
+  await expect(p.getByText('Please wait until a meeting host brings you into the call')).toBeVisible({ timeout: 30_000 });
+  const token = () => p.evaluate(() => Object.keys(localStorage).filter((k) => k.endsWith('-auth-token')));
+  expect(await token()).toHaveLength(1);
+  leftoverId = await p.evaluate(() => (JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.endsWith('-auth-token'))!)!) as { user: { id: string } }).user.id);
+
+  // Another tab of the same browser, which remembers a meeting that is gone: the waiting tab's use of the login is what keeps it.
+  const home = await p.context().newPage();
+  await home.addInitScript(() => localStorage.setItem('cp-guest-meeting-code', 'Z'.repeat(22)));
+  await home.goto('/');
+  await expect(home.getByRole('heading', { name: 'Sign up to continue' })).toBeVisible({ timeout: 30_000 });
+  expect(await token()).toHaveLength(1);
+
+  await p.bringToFront();
+  await p.getByRole('button', { name: 'Cancel' }).click();
+  await expect(p.getByRole('button', { name: 'Ask to join' })).toBeVisible({ timeout: 15_000 });
+  await home.bringToFront();
+  await home.reload();
+  await expect.poll(() => home.evaluate(() => Object.keys(localStorage).filter((k) => k.endsWith('-auth-token')).length), { timeout: 30_000 }).toBe(0);
+  await expect(home.getByRole('heading', { name: 'Sign up to continue' })).toHaveCount(0);
+  await expect(home.getByRole('navigation').first()).toBeVisible();
+  await shot(home, '14-home');
 });

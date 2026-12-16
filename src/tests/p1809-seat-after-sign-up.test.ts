@@ -55,6 +55,11 @@ describe('signing up keeps the meeting', () => {
     expect(calls).not.toMatch(/'call_recording_(join|start|span_start)'/);
   });
 
+  it('the removal backfill parses only the server\'s own lines, so a person\'s text cannot stop the migration', () => {
+    const sql = readFileSync(`${DIR}/20261216050100_p1809_sign_up_keeps_the_meeting.sql`, 'utf8');
+    for (const m of sql.matchAll(/x\.body::jsonb/g)) expect(sql.slice(Math.max(0, m.index - 90), m.index)).toContain("CASE WHEN x.system_kind = 'circle_event'");
+  });
+
   it('the door records the terms as shown in a line, not ticked', () => {
     expect(latest('guest_enter')).toMatch(/VALUES \(v_uid, p_terms_version, 'notice'\)/);
   });

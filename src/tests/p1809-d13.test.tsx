@@ -18,6 +18,7 @@ import { MeetingLinkPage } from '@/app/pages/meeting/MeetingLinkPage';
 import { HeldSessionGate } from '@/app/components/guest/HeldSessionGate';
 import { AfterEndOffer } from '@/app/components/calls/AfterLeaveActions';
 import { forgetGuestCode, rememberGuestCode } from '@/app/data/guest-scope';
+import { holdGuestSession, isGuestSessionInUse } from '@/app/data/guest-session-in-use';
 import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
 
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
@@ -82,13 +83,33 @@ describe('the link is checked before an account is made', () => {
     expect(svc.peekDoor).toHaveBeenCalledTimes(3);
   });
 
-  it('control: a link already read as good is not read again', async () => {
+  it('the host replaced the link while the door was open: the press reads it again and makes no account', async () => {
+    svc.peekDoor.mockResolvedValueOnce({ state: 'open', hostName: 'Hana' }).mockResolvedValue({ state: 'gone', hostName: null });
+    toName();
+    await settle();
+    press('Ask to join');
+    expect(await screen.findByText('This meeting link no longer works')).toBeTruthy();
+    expect(entry.enterAsGuest).not.toHaveBeenCalled();
+  });
+
+  it('control: a link that still works is read once more, and the press goes on', async () => {
     svc.peekDoor.mockResolvedValue({ state: 'open', hostName: 'Hana' });
     toName();
     await settle();
     press('Ask to join');
     await waitFor(() => expect(entry.enterAsGuest).toHaveBeenCalledTimes(1));
-    expect(svc.peekDoor).toHaveBeenCalledTimes(1);
+    expect(svc.peekDoor).toHaveBeenCalledTimes(2);
+  });
+
+  it('"Enter your name to join." goes once they type', async () => {
+    svc.peekDoor.mockResolvedValue({ state: 'open', hostName: 'Hana' });
+    toName();
+    await settle();
+    fireEvent.change(screen.getByTestId('door-name-input'), { target: { value: '' } });
+    press('Ask to join');
+    expect(screen.getByTestId('door-error')).toBeTruthy();
+    fireEvent.change(screen.getByPlaceholderText('Enter your name'), { target: { value: 'G' } });
+    expect(screen.queryByTestId('door-error')).toBeNull();
   });
 });
 
@@ -151,6 +172,49 @@ describe('a leftover guest on the home page', () => {
     await settle();
     at();
     await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1));
+  });
+
+  it('another tab uses the guest session at another meeting: kept, whatever this tab remembers', async () => {
+    guest();
+    rememberGuestCode(CODE);
+    svc.peekMeeting.mockResolvedValue(peek('gone'));
+    const release = holdGuestSession();
+    at();
+    expect(await screen.findByTestId('sign-up-to-continue')).toBeTruthy();
+    expect(signOut).not.toHaveBeenCalled();
+    release();
+  });
+
+  it.each([['waiting', true], ['member', true], ['can_ask', false]])('a meeting page where the guest is %s: the session is in use = %s, until the page goes', async (state, used) => {
+    auth.value = { user: { id: 'h', name: 'Gina' }, session: { user: { id: 'h', is_anonymous: true } }, isLoading: false, sessionChecked: true, signOut, refreshProfile: vi.fn(async () => undefined) };
+    svc.peekMeeting.mockResolvedValue({ ...peek(state), conversationId: state === 'member' ? 'c' : null });
+    const page = render(<MemoryRouter initialEntries={[`/m/${CODE}`]}><Routes><Route path="/m/:code" element={<MeetingLinkPage />} /></Routes></MemoryRouter>);
+    await screen.findByTestId(`meeting-link-${state.replace('_', '-')}`);
+    expect(await isGuestSessionInUse()).toBe(used);
+    page.unmount();
+    await settle();
+    expect(await isGuestSessionInUse()).toBe(false);
+  });
+
+  it('the sign-out ended nothing: the sign-up screen shows, not an endless loader', async () => {
+    guest();
+    signOut.mockResolvedValue(undefined);
+    at();
+    expect(await screen.findByTestId('sign-up-to-continue')).toBeTruthy();
+    expect(signOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('a lock still being granted counts; a browser without locks answers no', async () => {
+    const { locks } = navigator;
+    try {
+      Object.defineProperty(navigator, 'locks', { configurable: true, value: { query: async () => ({ held: [], pending: [{ name: 'cp-guest-session' }] }) } });
+      expect(await isGuestSessionInUse()).toBe(true);
+      Object.defineProperty(navigator, 'locks', { configurable: true, value: undefined });
+      expect(await isGuestSessionInUse()).toBe(false);
+      expect(() => holdGuestSession()()).not.toThrow();
+    } finally {
+      Object.defineProperty(navigator, 'locks', { configurable: true, value: locks });
+    }
   });
 
   it('a sign-up email is on its way: kept, the mailed link finishes in this browser', async () => {

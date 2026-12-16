@@ -24,9 +24,11 @@ COMMENT ON COLUMN public.chat_circle_members.removed_at IS
 
 -- People removed before today, from the line each removal wrote.
 UPDATE public.chat_circle_members m SET removed_at = e.at
-  FROM (SELECT x.conversation_id, x.body::jsonb ->> 'target' AS target, max(x.created_at) AS at
-          FROM public.chat_messages x
-         WHERE x.system_kind = 'circle_event' AND x.body LIKE '{%' AND x.body::jsonb ->> 'e' = 'removed'
+  FROM (SELECT y.conversation_id, y.line ->> 'target' AS target, max(y.created_at) AS at
+          FROM (SELECT x.conversation_id, x.created_at, -- CASE: a person's own text is never parsed, whatever order the planner picks
+                       CASE WHEN x.system_kind = 'circle_event' AND x.body LIKE '{%' THEN x.body::jsonb END AS line
+                  FROM public.chat_messages x WHERE x.system_kind = 'circle_event') y
+         WHERE y.line ->> 'e' = 'removed'
          GROUP BY 1, 2) e
  WHERE m.conversation_id = e.conversation_id AND m.profile_id::text = e.target
    AND m.left_at IS NOT NULL AND m.removed_at IS NULL AND e.at >= m.joined_at;
