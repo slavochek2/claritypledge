@@ -350,6 +350,8 @@ function Checklist(p: { checklist: ChecklistT; report: DayReport; open: boolean;
 function ConnectionRow({ c, blocked, readOnly, onFix, onUndo }: { c: ConnectionView; blocked: CheckView[]; readOnly: boolean; onFix: (c: ConnectionView) => void; onUndo: (c: ConnectionView) => void }) {
   const s = connectionStatus(c.state)
   const url = safeUrl(c.fix_url)
+  // a queued fix has not happened yet: what waits on the connection stays named
+  const notChecked = blocked.length > 0 && <span data-blocked={blocked.map((x) => x.id).join(' ')}> · Not checked: {blocked.map((x) => x.label).join(', ')}</span>
   if (c.fix_queued) {
     return (
       <div className="d-srow" data-connection={c.id}>
@@ -358,7 +360,10 @@ function ConnectionRow({ c, blocked, readOnly, onFix, onUndo }: { c: ConnectionV
         </span>
         <span className="d-tx">
           <b>{c.label}</b>
-          <span className="d-w">Fix in Start fixing</span>
+          <span className="d-w">
+            Fix in Start fixing
+            {notChecked}
+          </span>
           {!readOnly && (
             <span className="d-plinks">
               {url && (
@@ -385,7 +390,7 @@ function ConnectionRow({ c, blocked, readOnly, onFix, onUndo }: { c: ConnectionV
         <b>{c.label}</b>
         <span className="d-w">
           {c.why ?? s.word.toLowerCase()}
-          {blocked.length > 0 && <span data-blocked={blocked.map((x) => x.id).join(' ')}> · Not checked: {blocked.map((x) => x.label).join(', ')}</span>}
+          {notChecked}
         </span>
       </span>
       {!readOnly &&

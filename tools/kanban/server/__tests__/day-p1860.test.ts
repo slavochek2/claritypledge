@@ -102,6 +102,20 @@ describe('R3: the same problem', () => {
     expect(sameProblem(KIND, at('2026-12-01', bare), at('2026-12-02', bare))).toBe(false)
     expect(sameProblem(KIND, { at: '2026-12-01T05:00:00Z' }, at('2026-12-02'))).toBe(false)
   })
+  it('a count says how many, not which: a finding with nothing else in it is never provably the same', () => {
+    const table = (name: string) => ({ title: `1 table has no rules: ${name}`, point_a: 'Anyone can read it.' })
+    expect(sameProblem(KIND, at('2026-12-01', table('profiles')), at('2026-12-02', table('payments')))).toBe(false)
+    expect(sameProblem(KIND, at('2026-12-01', table('`profiles`')), at('2026-12-02', table('`payments`')))).toBe(false)
+    expect(sameProblem(KIND, at('2026-12-01', table('`profiles`')), at('2026-12-02', table('`profiles`')))).toBe(true)
+    const failing = (name: string, n = 3) => ({ title: `${n} calls returned HTTP 500 in 2026`, point_a: `JSON from ${name}, 99.5% of them` })
+    expect(sameProblem(KIND, at('2026-12-01', failing('users')), at('2026-12-02', failing('posts')))).toBe(false)
+    expect(sameProblem(KIND, at('2026-12-01', failing('users', 481)), at('2026-12-02', failing('users', 481)))).toBe(true)
+    for (const word of ['`500`', 'ERR_TIMED_OUT', 'HTTP/1.1', 'v1.2.3', '"PROD"']) {
+      const f = { title: `3 calls failed: ${word}`, point_a: word === '`500`' ? 'They returned HTTP `500`.' : 'They failed.' }
+      expect(sameProblem(KIND, at('2026-12-01', f), at('2026-12-02', f)), word).toBe(false)
+    }
+    expect([...factsOf({ title: 'dayLoops failed with ENOENT', point_a: 'An AI key' })].sort()).toEqual(['dayloops', 'enoent'])
+  })
   it('a named thing is the same whatever the words; a budget only within its month', () => {
     expect(sameProblem(NAMED, at('2026-12-01'), at('2026-12-02', { title: 'Something else entirely, 9' }))).toBe(true)
     const b = 'disp.budgets:budgets:over-80:key1'
@@ -149,7 +163,9 @@ describe('R3: a verdict hides only the problem it judged', () => {
     const go = (decisions: DayDecision[]) => page(run('2026-12-02', [issue(NAMED, waits)]), { earlier: [run('2026-12-01', [issue(NAMED, waits)])], evaluated: [rec({ fps: [NAMED] })], decisions }).where(NAMED)
     expect(go([])).toEqual(['founder'])
     expect(go([choice('2026-12-01', NAMED, 'wait')])).toEqual(['evaluated'])
-    expect(go([choice('2026-12-01', NAMED, 'wait'), choice('2026-12-01', NAMED, 'wait', { option_id: undefined, remove: true, at: '2026-12-01T06:01:00.000Z' })].slice(1))).toEqual(['founder'])
+    // taken back, or replaced, before the verdict: no longer their answer
+    expect(go([choice('2026-12-01', NAMED, 'wait'), { kind: 'option', target: NAMED, remove: true, run_id: 'run-2026-12-01', at: '2026-12-01T06:01:00.000Z' } as DayDecision])).toEqual(['founder'])
+    expect(go([choice('2026-12-01', NAMED, 'wait'), choice('2026-12-01', NAMED, 'apply', { at: '2026-12-01T06:01:00.000Z' })])).toEqual(['founder'])
   })
 
   const live: GitFacts = { ok: true, branches: [{ name: 'feature/p1809-guests', tip_at: '2026-12-02T04:00:00Z', first_at: '2026-11-20T00:00:00Z', unshipped: true, subjects: [] }], specs: [] }
@@ -203,6 +219,12 @@ describe('R4: two failed tries make a new question', () => {
     const r = go(inp as Inputs)
     expect(r.card(KIND).loop?.tries).toMatchObject({ count: 1 })
     expect(r.card(KIND).loop?.tries?.ask).toBeUndefined()
+  })
+  it('a verdict on another problem under the label does not cancel a try at this one', () => {
+    const other = run('2026-12-02', [issue(KIND, { title: 'Mail 982 is unread', point_a: 'It waits.' })])
+    const r = page(run(today, [issue(KIND)]), { earlier: [...same(), other], receipts: sends([D[0], D[2]]), evaluated: [rec({ at: '2026-12-02T09:00:00.000Z' })] })
+    expect(r.card(KIND).loop?.tries).toMatchObject({ count: 2, ask: true })
+    expect(r.where(KIND)).toEqual(['founder'])
   })
   it('tries at another problem under the same label do not count', () => {
     const r = go({ receipts: sends([D[0], D[2]]) }, { title: 'Mail 982 is unread' })
@@ -263,6 +285,22 @@ describe('R4: two failed tries make a new question', () => {
       const back: DayDecision = { kind: 'option', target: KIND, remove: true, run_id: 'run-2026-12-11', at: '2026-12-11T06:00:00.000Z' }
       const r = page(run('2026-12-11', [issue(KIND)]), { earlier: reports, receipts: tried.receipts, decisions: accepted }, [back])
       expect(r.where(KIND)).toEqual(['founder'])
+    })
+    it('when it no longer holds, the card says why, and an agent’s older verdict does not stand in for it', () => {
+      const why = (day: string, over: Partial<DayIssue> = {}, evaluated: EvaluatedLine[] = []) =>
+        page(run(day, [issue(KIND, over)]), { earlier: reports, receipts: tried.receipts, decisions: accepted, evaluated }).card(KIND).loop?.evaluated
+      expect(why('2027-03-11')).toMatchObject({ by_founder: true, hidden: false, why_shown: 'expired' })
+      expect(why('2026-12-11', { title: 'Mail 982 is unread' })).toMatchObject({ by_founder: true, hidden: false, why_shown: 'changed' })
+      const older = rec({ threshold: 5 })
+      expect(why('2026-12-11', { title: 'Mail 982 is unread', reading: 1 }, [older])).toMatchObject({ by_founder: true, hidden: false })
+      expect(why('2026-12-11', { title: 'Mail 982 is unread', reading: 1 }, [{ ...older, at: `${today}T20:00:00.000Z` }])).toMatchObject({ id: 'ev-1', hidden: true })
+    })
+    it('after Bring back, an older verdict does not hide it again on the next run; a newer one may', () => {
+      const back: DayDecision = { kind: 'option', target: KIND, remove: true, run_id: `run-${today}`, at: `${today}T12:00:00.000Z` }
+      const next = (at: string) => page(run('2026-12-11', [issue(KIND)]), { earlier: reports, receipts: tried.receipts, decisions: [...accepted, back], evaluated: [rec({ at })] })
+      expect(next(`${today}T10:00:00.000Z`).card(KIND).loop?.evaluated?.hidden).toBe(false)
+      expect(next(`${today}T10:00:00.000Z`).where(KIND)).not.toEqual(['evaluated'])
+      expect(next(`${today}T14:00:00.000Z`).where(KIND)).toEqual(['evaluated'])
     })
     it('Drop the check is sent as the founder’s decision, and hides only once a launch carried it', () => {
       const drop = [choice(today, KIND, DROP_CHECK)]

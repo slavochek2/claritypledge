@@ -366,7 +366,7 @@ control "P1605: the report reader keeps the evaluated annotation" "parse round t
 control "P1605: buildView stops hiding an evaluated card" "an accepted record: no card" \
   src/lib/day.ts 's/else if \(issue\.loop\?\.evaluated\?\.hidden && /else if (false \&\& /' $E
 control "P1605: a check: fingerprint can be matched" "a synthetic check: card" \
-  $L "s/if \(v\.fp\.startsWith\('check:'\)\) return null/if (false) return null/" $E
+  $L "s/if \(v\.fp\.startsWith\('check:'\)\) return lapsed/if (false) return lapsed/" $E
 control "P1605: a fixed record stops resurfacing" "marked fixed that is reported again" \
   $L "s/if \(rec\.verdict === 'fixed'\) why = 'fixed-returned'/if (false) why = 'fixed-returned'/" $E
 control "P1605: an idle owner no longer breaks through a record" "owner stopped moving" \
@@ -387,9 +387,9 @@ control "P1605: the prompt omits the fingerprints" "exact fingerprint of every" 
 # the founder. Guarded by server/__tests__/day-p1860.test.ts.
 X=server/__tests__/day-p1860.test.ts
 control "P1860 R3: a kind verdict no longer looks at the facts" "new fact" \
-  scripts/day-same.ts 's/return \[\.\.\.today\]\.every\(\(x\) => before\.has\(x\)\)/return true/' $X
+  scripts/day-same.ts 's/return \[\.\.\.today\.keys\(\)\]\.every\(\(x\) => before\.has\(x\)\)/return true/' $X
 control "P1860 R3: no facts counts as the same problem" "no facts on either side" \
-  scripts/day-same.ts 's/if \(!before\.size \|\| !today\.size\) return false/if (false) return false/' $X
+  scripts/day-same.ts 's/  if \(!\[\.\.\.today\.values\(\)\][^\n]*\n  return [^\n]*/  return [...today.keys()].every((x) => before.has(x))/' $X
 control "P1860 R3: last month's budget verdict hides this month's" "only within its month" \
   scripts/day-same.ts 's/return !MONTHLY\.test\(fp\) \|\| /return true || /' $X
 control "P1860 R3: a weekly to-do is treated as one named thing" "only looks like a name" \
@@ -410,6 +410,17 @@ control "P1860 R1: the new question is sent unasked" "the founder.s question, an
   src/lib/day.ts "s/if \(tries \? tries\.ask : /if (tries ? false : /" $X
 control "P1860 R7: a failing check with no card goes unsaid" "only the check with no card" \
   src/components/day/checklist.ts 's/noCard,/noCard: [],/' server/__tests__/day-checklist.test.ts
+
+control "P1860 R3: a count alone proves the same problem" "a count says how many" \
+  scripts/day-same.ts 's/const LOOSE_NUMBER = [^\n]*/const LOOSE_NUMBER = \/^\$\//' $X
+control "P1860 R4: a lapsed Accept it gives way to an older verdict" "does not stand in for it" \
+  $L 's/  if \(lapsed && \(!rec[^\n]*\n//' $X
+control "P1860 R3: a wait the founder took back still counts as their answer" "only after the founder chose to wait" \
+  $L 's/return !stood \|\| stood\.remove[^\n]*/return !optionLines(decisions, v.fp).some((d) => d.option_id === "wait")/' $X
+control "P1860 R4: a verdict on another problem cancels a try" "a verdict on another problem" \
+  $L 's/      \.filter\(\(r\) => sameProblem\(v\.fp, \{ at: r\.at[^\n]*\n//' $X
+control "P1860 R4: an older verdict undoes Bring back" "an older verdict does not hide it again" \
+  $L 's/  if \(optionLines\(decisions, v\.fp\)\.some\(\(d\) => d\.remove[^\n]*\n//' $X
 
 # The unbroken copy must be green.
 fresh

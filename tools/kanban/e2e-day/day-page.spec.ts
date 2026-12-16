@@ -296,6 +296,8 @@ test.describe('status panel', () => {
 
     await panel.locator('[data-connection="beeper"]').getByRole('button', { name: 'Fix' }).click()
     await expect(panel.locator('[data-connection="beeper"]')).toContainText('Fix in Start fixing')
+    // P1860 R7: queued is not fixed, so what it blocks stays named
+    await expect(panel.locator('[data-connection="beeper"] [data-blocked="chats"]')).toContainText('Not checked: Chat groups')
     expect(lines()).toHaveLength(2)
     await expect(page.locator('.d-sline')).toContainText('12 unpushed commits')
     await openStatus(page)

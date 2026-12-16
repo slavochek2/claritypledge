@@ -99,11 +99,11 @@ Founder cards are **not** merged; those with one cause stay next to each other, 
 One pure function, `sameProblem(fp, then, now)`, answers "is this the problem that was judged?":
 
 - **Named labels.** An explicit list of label patterns names one lasting thing: a token, a held spec, a numbered ops issue, a Sentry issue, a quota of one project, a budget of one key, and a few standing conditions (the calendar could not be verified, the backup is stale). These are the same by name. A budget label is the same only within the calendar month it was judged in.
-- **Every other label names a kind.** Then every fact in today's finding must be among the facts of the finding that was judged. Facts are numbers, ids, P-numbers, paths and quoted text, read from the title, Point A and evidence in the producer's wording. If either finding has no facts, it is not the same.
+- **Every other label names a kind.** Then every fact in today's finding must be among the facts of the finding that was judged. Facts are numbers, ids, P-numbers, paths, code names and quoted text, read from the title, Point A and evidence in the producer's wording. If either finding has no facts, or today's only facts are counts below 100, decimals, years, versions, status codes or words in capitals, it is not the same: "1 table" and "HTTP 500" are true of many problems.
 
 A label missing from the list is a kind, so a mistake shows a card and never hides one.
 
-`evaluate()` hides a card under an `accepted` or `false` record only when all hold: not expired; a threshold with a reading is not passed, and then the reading decides instead of the facts; `sameProblem` against the newest report that carries the fault and started at or before the record; and the card does not need the founder. It needs the founder when it is `needs_yes`, a weekly insight, or its recommended option (read before `loopOptions`) is not the agent's. A hidden card asks no R4 question. One exception: a recommended `wait` that the founder chose on this fault, at or before the record.
+`evaluate()` hides a card under an `accepted` or `false` record only when all hold: not expired; a threshold with a reading is not passed, and then the reading decides instead of the facts; `sameProblem` against the newest report that carries the fault and started at or before the record; and the card does not need the founder. It needs the founder when it is `needs_yes`, a weekly insight, or its recommended option (read before `loopOptions`) is not the agent's. A hidden card asks no R4 question. One exception: a recommended `wait` that the founder chose on this fault, at or before the record. A fault the founder brought back after the record was written stays on the page until a newer record.
 
 A card that resurfaces says why: "Earlier verdict … shown because the facts changed" or "… because it needs you"; an expired record or a worse reading says so, as today.
 
@@ -113,7 +113,7 @@ The P1655 fold rules (`cap-verified`, `retiring-key`) are evidence from the same
 
 ### R4. Two failed tries make a new question
 
-A **try** is an earlier run, in the 30 days before this one, whose Start fixing really started and carried this fault to an agent. It failed when the same problem (`sameProblem`) is reported now, whether or not it was recorded as fixed in between. It does not count when the last verdict recorded between it and the next send (or this run) was `accepted` or `false`, or when the choice was `wait`, `drop-check` or `accept-90`.
+A **try** is an earlier run, in the 30 days before this one, whose Start fixing really started and carried this fault to an agent. It failed when the same problem (`sameProblem`) is reported now, whether or not it was recorded as fixed in between. It does not count when the last verdict on the same problem recorded between it and the next send (or this run) was `accepted` or `false`, or when the choice was `wait`, `drop-check` or `accept-90`.
 
 - One failed try: the card stays agent work and goes out again by itself.
 - Two or more: a founder card, "Tried N times in 30 days, and it is back", with these options:
@@ -127,7 +127,7 @@ Mechanics:
 - `applyLoops` stamps `loop.tries` (count, dates, whether another way was tried). `loopOptions` swaps the options, so the page, the server's check of an answer and the prompt agree. `isAgentWork` is false for a question, and with a stamp it no longer looks at `still-open`. A report without the stamp keeps the old rule.
 - The three ids are new and no check may file them.
 - `accept-90` is left out of what Start fixing counts and sends, like Park, and withdraws earlier unsent notes on the card.
-- `accept-90` and a delivered `drop-check` read as the founder's own record for 90 days: listed under Known, bound by `sameProblem`, ahead of an agent's record, and never hiding a `needs_yes` card. Known offers Bring back on them. A `drop-check` no launch carried hides nothing.
+- `accept-90` and a delivered `drop-check` read as the founder's own record for 90 days: listed under Known, bound by `sameProblem`, ahead of an agent's record, and never hiding a `needs_yes` card. One that no longer holds shows the card and says why, unless an agent judged the fault again since. Known offers Bring back on them. A `drop-check` no launch carried hides nothing.
 
 ### R5. Answered cards fold to one line
 

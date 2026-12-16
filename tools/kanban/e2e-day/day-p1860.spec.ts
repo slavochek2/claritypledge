@@ -97,6 +97,32 @@ test.describe('R1: one card for the agent', () => {
     await expect(row(page, noted.fp).locator('[data-agent-note]')).toHaveText('Your note: Only the staging one.')
   })
 
+  test('AC2: the note box stays usable after its note is emptied, or its park undone: what is typed next is saved', async ({ page }) => {
+    await openDay(page)
+    await openAgent(page)
+    const r = agentRows((await serverView(page)).view)[0]
+    const last = () => lines().filter((l) => l.target === r.fp).pop()
+    await row(page, r.fp).getByRole('button', { name: /^Add a note/ }).click()
+    const box = row(page, r.fp).getByRole('textbox')
+    await box.fill('First.')
+    await box.blur()
+    await expect.poll(() => last()?.text).toBe('First.')
+    await box.fill('')
+    await box.blur()
+    await expect.poll(() => last()?.remove).toBe(true)
+    await box.fill('Second.')
+    await box.blur()
+    await expect.poll(() => last()?.text).toBe('Second.')
+    await row(page, r.fp).getByRole('button', { name: /^Park/ }).click()
+    await expect.poll(() => last()?.option_id).toBe('park')
+    await row(page, r.fp).getByRole('button', { name: /^Undo park/ }).click()
+    await expect.poll(() => last()?.remove).toBe(true)
+    await box.fill('Third.')
+    await box.blur()
+    await expect.poll(() => last()?.text).toBe('Third.')
+    await expect(row(page, r.fp)).toHaveAttribute('data-agent-state', 'noted')
+  })
+
   test('AC3: every fault of the report is on the page exactly once, with all six homes in use', async ({ page }) => {
     let all: string[] = []
     await patchRun(page, (b) => {

@@ -36,17 +36,36 @@ export const namesOneThing = (fp: string): boolean => NAMED.some((r) => r.test(f
 /** What a finding says, in the producer's own words (the plain-language pass rewrites title and Point A). */
 export type Finding = Pick<DayIssue, 'title' | 'point_a' | 'evidence_text' | 'technical'>
 
-const QUOTED = /"([^"\n]{3,120})"|“([^”\n]{3,120})”/g
+const QUOTED = /"([^"\n]{3,120})"|“([^”\n]{3,120})”|`([^`\n]{2,120})`/g
 const TOKEN = /[A-Za-z0-9][\w-]*(?:[/_.][\w-]+)+|\b[0-9a-f]{7,40}\b|\bP\d{3,5}\b|\b\d+(?:[.,]\d+)*\b/gi
+/** names written without a separator: camelCase and words in capitals (`dayLoops`, `ENOENT`) */
+const CAMEL = /\b[a-z]+[A-Z]\w*\b/g
+const CAPITALS = /\b[A-Z]{4,}\b/g
+/** Counts below 100, decimals, years and status codes ("1 table", "HTTP 500") are true of many problems; "mail 481" is not. */
+const LOOSE_NUMBER = /^(\d{1,2}|(19|20)\d\d|\d+[.,][\d.,]+)$/
+/** Words any problem can carry: in capitals (`ERR_TIMED_OUT`), a protocol (`HTTP/1.1`), a version (`v1.2`). A P-number is not one. */
+const LOOSE_WORD = /^([A-Z]+(_[A-Z]+)*|https?\/[\d.]+|v\d+(\.\d+)*)$/
+const loose = (x: string) => LOOSE_NUMBER.test(x) || LOOSE_WORD.test(x) || LOOSE_WORD.test(x.toLowerCase())
+const STATUS = /\b(?:HTTP|status|code)\W{0,3}(\d{3})\b/gi
 
-/** The facts of a finding: numbers, ids, P-numbers, paths and quoted text. */
-export function factsOf(f: Finding): Set<string> {
+/**
+ * The facts of a finding: numbers, ids, P-numbers, paths, code names and quoted text. A fact is marked
+ * true when it can name one thing; a loose number or word cannot, quoted or not.
+ */
+function read(f: Finding): Map<string, boolean> {
   const text = [f.technical?.title ?? f.title, f.technical?.point_a ?? f.point_a, f.evidence_text ?? ''].join('\n')
-  const out = new Set<string>()
-  for (const m of text.matchAll(QUOTED)) out.add((m[1] ?? m[2]).toLowerCase())
-  for (const m of text.matchAll(TOKEN)) out.add(m[0].toLowerCase())
+  const out = new Map<string, boolean>()
+  for (const m of text.matchAll(CAPITALS)) out.set(m[0].toLowerCase(), false)
+  for (const re of [TOKEN, CAMEL]) for (const m of text.matchAll(re)) out.set(m[0].toLowerCase(), !loose(m[0]))
+  for (const m of text.matchAll(QUOTED)) {
+    const x = m[1] ?? m[2] ?? m[3]
+    out.set(x.toLowerCase(), !loose(x))
+  }
+  // last: a status code stays one in quotes too
+  for (const m of text.matchAll(STATUS)) out.set(m[1], false)
   return out
 }
+export const factsOf = (f: Finding): Set<string> => new Set(read(f).keys())
 
 /** When a problem was judged (or sent), and the finding that was judged: absent when no report carries it. */
 export interface Judged {
@@ -60,7 +79,7 @@ export function sameProblem(fp: string, then: Judged, now: { at: string; finding
   if (namesOneThing(fp)) return !MONTHLY.test(fp) || month(then.at) === month(now.at)
   if (!then.finding) return false
   const before = factsOf(then.finding)
-  const today = factsOf(now.finding)
-  if (!before.size || !today.size) return false
-  return [...today].every((x) => before.has(x))
+  const today = read(now.finding)
+  if (![...today.values()].some(Boolean)) return false
+  return [...today.keys()].every((x) => before.has(x))
 }

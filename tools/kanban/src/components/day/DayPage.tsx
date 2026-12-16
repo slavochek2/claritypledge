@@ -974,7 +974,11 @@ export function DayPage() {
                   selected={selected}
                   draftOf={draftOf}
                   onChoose={choose}
-                  onDraft={(i, text) => setDrafts((d) => ({ ...d, [i.fp]: text }))}
+                  onDraft={(i, text) => {
+                    setDrafts((d) => ({ ...d, [i.fp]: text }))
+                    // an agent row's box stays open after its note is taken back or a park is undone: typing in it is a note again
+                    if (isAgentWork(i)) setChoice((c) => (c[i.fp] === OWN ? c : { ...c, [i.fp]: OWN }))
+                  }}
                   onDraftBlur={draftBlur}
                   ownFocus={ownFocus}
                   onFix={fix}

@@ -358,7 +358,13 @@ const recommendedOf = (v: IssueView) => v.options[v.recommended_index]
  */
 function needsFounder(v: IssueView, rec: EvaluatedLine, decisions: readonly DayDecision[]): boolean {
   const o = recommendedOf(v)
-  if (o?.id === 'wait') return !optionLines(decisions, v.fp).some((d) => !d.remove && d.option_id === 'wait' && Date.parse(d.at) <= Date.parse(rec.at))
+  // brought back after the verdict: the founder wants to see it, until a newer verdict
+  if (optionLines(decisions, v.fp).some((d) => d.remove && Date.parse(d.at) > Date.parse(rec.at))) return true
+  if (o?.id === 'wait') {
+    // what the founder's answer was when the verdict was written: a wait taken back or replaced is not one
+    const stood = optionLines(decisions, v.fp).filter((d) => Date.parse(d.at) <= Date.parse(rec.at)).pop()
+    return !stood || stood.remove === true || stood.option_id !== 'wait'
+  }
   return v.needs_yes === true || isInsightCard(v) || o?.agent !== true
 }
 
@@ -404,13 +410,17 @@ export function evaluate(report: DayReport, v: IssueView, records: readonly Eval
   const day = new Date(report.started_at).toISOString().slice(0, 10)
   const today = { finding: v, at: report.started_at }
   const mine = founderRecord(v, past, now)
-  if (mine && day <= mine.ev.expires && checkLooked(report, v) && sameProblem(v.fp, { at: mine.ev.at, finding: mine.about }, today)) return mine.ev
-  if (v.fp.startsWith('check:')) return null
+  const same = !!mine && sameProblem(v.fp, { at: mine.ev.at, finding: mine.about }, today)
+  if (mine && day <= mine.ev.expires && checkLooked(report, v) && same) return mine.ev
+  // it no longer holds: the card says so, unless an agent judged the fault again since
+  const lapsed: LoopEvaluated | null = mine && checkLooked(report, v) ? { ...mine.ev, hidden: false, why_shown: same ? 'expired' : 'changed' } : null
+  if (v.fp.startsWith('check:')) return lapsed
   let rec: EvaluatedLine | undefined
   for (const r of records) {
     if (!r.fps.some((f) => f === v.fp || FP_ALIASES[f] === v.fp) || !(Date.parse(r.at) < now.getTime())) continue
     if (!rec || Date.parse(r.at) > Date.parse(rec.at) || (Date.parse(r.at) === Date.parse(rec.at) && r.id > rec.id)) rec = r
   }
+  if (lapsed && (!rec || Date.parse(rec.at) < Date.parse(lapsed.at))) return lapsed
   const ran = checkRan(report, v)
   if (!rec) return ran ? foldRule(report, v, now) : null
   if (!ran) return null
@@ -452,6 +462,8 @@ export function failedTries(report: DayReport, v: IssueView, records: readonly E
     const until = k + 1 < sends.length ? Date.parse(sends[k + 1].at) : started
     const verdict = records
       .filter((r) => r.fps.some((f) => known.has(f)) && Date.parse(r.at) > at && Date.parse(r.at) <= until)
+      // a verdict on another problem under the label says nothing about this one
+      .filter((r) => sameProblem(v.fp, { at: r.at, finding: judged(past.earlier, v.fp, r.at) }, today))
       .sort((a, b) => a.at.localeCompare(b.at))
       .pop()
     if (verdict && verdict.verdict !== 'fixed') return
