@@ -31,7 +31,7 @@ vi.mock('@/auth', () => ({ useAuth: () => ({ session: { user: { email: 'host@exa
 vi.mock('@/app/data/meeting-people-service', () => ({ addMeetingPerson: vi.fn(), getMeetingMemberIds: vi.fn(async () => []), getNeverAddedIds: vi.fn(async () => []) }));
 vi.mock('@/app/data/chat-service', () => ({ searchPeople: vi.fn(async () => []) }));
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { NewMeetingButton } from '@/app/pages/chat/meeting/NewMeetingButton';
 import { NewMeetingDialog } from '@/app/pages/chat/meeting/NewMeetingDialog';
 import { MeetingReadyCard } from '@/app/pages/chat/meeting/MeetingReadyCard';
@@ -53,7 +53,8 @@ beforeEach(() => {
 // P1852: the header button is labelled "Meeting" and only asks; ChatList holds the open state of the one dialog.
 function Entry() {
   const [open, setOpen] = useState(false);
-  return <><NewMeetingButton outlined={false} onClick={() => setOpen(true)} /><NewMeetingDialog open={open} onOpenChange={setOpen} /></>;
+  const header = useRef<HTMLButtonElement>(null);
+  return <><NewMeetingButton ref={header} outlined={false} onClick={() => setOpen(true)} /><NewMeetingDialog open={open} onOpenChange={setOpen} returnFocus={header} /></>;
 }
 
 const openChoice = async () => {

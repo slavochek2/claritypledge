@@ -95,6 +95,30 @@ describe('P1852 the Chats header', () => {
   });
 });
 
+describe('P1852 focus when a meeting dialog closes', () => {
+  it('goes back to whichever button opened it', async () => {
+    renderList([MIRROR]);
+    for (const name of ['Meeting', 'New meeting']) {
+      await userEvent.click(screen.getByRole('button', { name }));
+      await screen.findByTestId('new-meeting-choice');
+      await userEvent.keyboard('{Escape}');
+      await waitFor(() => expect(screen.getByRole('button', { name })).toHaveFocus());
+    }
+  });
+
+  it('goes to the header button when the new chat has replaced the empty screen', async () => {
+    const view = renderList([MIRROR]);
+    await userEvent.click(screen.getByRole('button', { name: 'New meeting' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Schedule in calendar' }));
+    await screen.findByTestId('meeting-joining-info');
+    h.chat.chats = [MIRROR, DM];
+    view.rerender(<MemoryRouter><ChatList activeId={null} /></MemoryRouter>);
+    expect(screen.queryByTestId('chats-empty')).toBeNull();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(headerButton()).toHaveFocus());
+  });
+});
+
 describe('P1852 Schedule in calendar', () => {
   const schedule = async () => {
     renderList([MIRROR]);
@@ -151,6 +175,7 @@ describe('P1852 calendar links: the events keep their time', () => {
     const event = { id: 'e', slug: 's', title: 'T', description: 'D', location: 'L', startDate: new Date('2030-01-02T03:00:00Z'), endDate: new Date('2030-01-02T04:00:00Z') };
     expect(new URL(getGoogleCalendarUrl(event)).searchParams.get('dates')).toBe('20300102T030000Z/20300102T040000Z');
     for (const url of [getOutlookUrl(event), getOffice365Url(event)]) {
+      expect(url).not.toContain('+'); // spaces as %20, which every Outlook reads as a space
       const p = new URL(url).searchParams;
       expect([p.get('startdt'), p.get('enddt')]).toEqual(['2030-01-02T03:00:00.000Z', '2030-01-02T04:00:00.000Z']);
       expect(p.get('location')).toBe('L');

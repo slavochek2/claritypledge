@@ -121,6 +121,7 @@ export function ChatList({ activeId }: { activeId: string | null }) {
   const [composing, setComposing] = useState(false);
   const [meetingOpen, setMeetingOpen] = useState(false);
   const newMessageButton = useRef<HTMLButtonElement>(null);
+  const meetingButton = useRef<HTMLButtonElement>(null);
 
   const { chats } = chat;
   const split = useMemo(() => splitChats(chats, tab), [chats, tab]);
@@ -174,7 +175,7 @@ export function ChatList({ activeId }: { activeId: string | null }) {
               <TooltipContent>New message</TooltipContent>
             </Tooltip>
           </TooltipProvider>
-          <NewMeetingButton outlined={emptyScreen} onClick={() => setMeetingOpen(true)} />
+          <NewMeetingButton ref={meetingButton} outlined={emptyScreen} onClick={() => setMeetingOpen(true)} />
         </div>
         {!q && (
           <div role="tablist" aria-label="Folders" className="flex min-w-0 gap-0.5 overflow-x-auto border-b px-2 [scrollbar-width:none]">
@@ -246,7 +247,7 @@ export function ChatList({ activeId }: { activeId: string | null }) {
           </>
         )}
       </div>
-      <NewMeetingDialog open={meetingOpen} onOpenChange={setMeetingOpen} />
+      <NewMeetingDialog open={meetingOpen} onOpenChange={setMeetingOpen} returnFocus={meetingButton} />
       {composing && <NewMessageDialog returnFocus={newMessageButton} onClose={() => setComposing(false)} />}
     </section>
   );

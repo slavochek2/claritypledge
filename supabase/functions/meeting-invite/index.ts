@@ -59,9 +59,11 @@ Deno.serve((req: Request) =>
       }
       return data.properties.hashed_token;
     },
+    // people: 0 = the sweep saw everyone leave; null = the call just started and has not been counted yet.
     isCallLive: async (conversationId) => {
       const { data, error } = await service.from('chat_calls').select('id')
-        .eq('conversation_id', conversationId).is('ended_at', null).gt('ends_at', new Date().toISOString()).limit(1);
+        .eq('conversation_id', conversationId).is('ended_at', null).gt('ends_at', new Date().toISOString())
+        .or('people.is.null,people.gt.0').limit(1);
       if (error) throw new Error(error.message);
       return data.length > 0;
     },

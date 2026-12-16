@@ -210,7 +210,7 @@ for (const size of SIZES) {
     const a = await person('Mina');
     const b = await person('Nils');
     const pageA = await openAs(browser, a, '/chats', size);
-    await pageA.getByRole('button', { name: 'New meeting' }).first().click({ timeout: 45_000 });
+    await pageA.getByRole('button', { name: 'Meeting', exact: true }).click({ timeout: 45_000 });
     await pageA.getByRole('button', { name: 'Start an instant meeting' }).click();
     await expect(screen(pageA)).toBeVisible({ timeout: 45_000 });
     await expect(pageA).toHaveURL(/\/chats\/c\/[0-9a-f-]{36}/, { timeout: 15_000 });

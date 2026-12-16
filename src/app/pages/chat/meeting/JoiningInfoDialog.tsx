@@ -9,11 +9,11 @@ import { MeetingCalendarLinks } from './MeetingCalendarLinks';
 import { MeetingLinkRow } from './MeetingLinkRow';
 import { MEETING_COPY } from './meeting-copy';
 
-export function JoiningInfoDialog({ code, calendars, onClose }: { code: string; calendars: boolean; onClose: () => void }) {
+export function JoiningInfoDialog({ code, calendars, onClose, onClosed }: { code: string; calendars: boolean; onClose: () => void; onClosed: () => void }) {
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       {/* The grid's one column must be allowed to shrink, or the unbroken URL widens the dialog past a phone's edge. */}
-      <DialogContent className="w-[calc(100vw-2rem)] grid-cols-[minmax(0,1fr)] rounded-xl sm:max-w-md" data-testid="meeting-joining-info">
+      <DialogContent className="w-[calc(100vw-2rem)] grid-cols-[minmax(0,1fr)] rounded-xl sm:max-w-md" data-testid="meeting-joining-info" onCloseAutoFocus={(e) => { e.preventDefault(); onClosed(); }}>
         <DialogHeader className="text-left">
           <DialogTitle className="pr-6 text-xl font-normal">{calendars ? MEETING_COPY.schedule : MEETING_COPY.laterTitle}</DialogTitle>
           <DialogDescription className="text-[15px] leading-relaxed">{calendars ? MEETING_COPY.scheduleLine : MEETING_COPY.laterLine}</DialogDescription>

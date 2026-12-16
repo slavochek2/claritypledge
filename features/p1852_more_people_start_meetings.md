@@ -103,8 +103,8 @@ high (UI and copy; no schema). Decision density: low; decided in a three-round p
    the ticket, the 7-day/once line, and the no-reveal behaviour.
 5. **Measurement:** a read-only SQL query saved in `docs/technical/` returning, per ISO week
    (Mon, UTC): circle chats whose creator is not an admin or demo account (excluded by a role or
-   flag lookup, never hardcoded ids in the public doc) where a member other than the creator has a
-   call connection of 5+ minutes. Circle chats include P1800 groups; if a field distinguishes
+   flag lookup, never hardcoded ids in the public doc) where a member other than the creator is in a
+   call together with another person for 5+ minutes (a guest waiting alone does not count). Circle chats include P1800 groups; if a field distinguishes
    meetings from groups, use it, otherwise say so in the doc. Ended calls are swept after 35 days,
    so the query is for the current window, not history. No new tracking events.
 6. **Tests that encode the reversed decisions change with it:** `e2e/p1556-find-connect.spec.ts`
@@ -142,6 +142,18 @@ high (UI and copy; no schema). Decision density: low; decided in a three-round p
 - Do NOT add email invitations to the Schedule path.
 - Do NOT change the after-meeting screen, the waiting room, Let in, the cap, or who may create.
 - Do NOT touch guest sign-up (P1809).
+
+## Cost Budget
+
+| Measure | Per user | Per hour | Per test run |
+|---|---|---|---|
+| Requests | `1 chat_calls read x emailed invites per host (max 20 a day) = 20 a day at most` | 0 (no timer) | `p1852 e2e: 2 users created + 2 deleted + 1 circle_create + 2 circle reads by the test + 2 reads and 2 deletes in cleanup + 1 purge = 12, besides the app's own page loads` |
+| Egress (bytes) | `20 x about 100 B = 2 KB a day` | 0 | under 10 KB for the 12 requests |
+| Log lines | 1 per unreadable call state | 0 | 0 |
+
+1. Fits today: yes; the added read is one indexed row per emailed invite, and no new service or timer exists.
+2. Fits at 10x: yes; `10 x 20 = 200` reads a day per heaviest host.
+3. No new registry row: the same Supabase project and the same invite email as before.
 
 ## Acceptance Criteria
 

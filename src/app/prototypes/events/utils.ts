@@ -313,7 +313,8 @@ function outlookParams(event: CalendarLinkData): string {
     ...(event.startDate && event.endDate ? { startdt: event.startDate.toISOString(), enddt: event.endDate.toISOString() } : {}),
     body: buildCalendarDescription(event, 500),
     location: roomUrl ?? event.location,
-  }).toString();
+    // Outlook does not promise to read "+" as a space; %20 always is one. A real plus is already %2B here.
+  }).toString().replace(/\+/g, '%20');
 }
 
 /**

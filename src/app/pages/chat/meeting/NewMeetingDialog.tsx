@@ -6,7 +6,7 @@
  * calendar (create as "for later", then offer the calendars: the person's calendar owns the time and the guests).
  * Rendered once by ChatList, which the header button and the empty screen both open.
  */
-import { useRef, useState } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import { CalendarDays, Link2, Loader2, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -30,13 +30,27 @@ const CHOICES = [
 
 const ROW = 'flex min-h-14 w-full items-center gap-4 rounded-lg px-4 text-left text-[15px] font-medium text-foreground disabled:opacity-60';
 
-export function NewMeetingDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function NewMeetingDialog({ open, onOpenChange, returnFocus }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** The header button: where focus goes on close when the control that opened the dialog is gone (the empty screen's). */
+  returnFocus: RefObject<HTMLElement | null>;
+}) {
   const chat = useChat();
   const go = useChatNavigate();
   const call = useRoomCall();
   const [busy, setBusy] = useState<Choice | null>(null);
   const [made, setMade] = useState<{ code: string; calendars: boolean } | null>(null);
   const pressed = useRef(false);
+  // Neither dialog has a Radix trigger, so without this closing one leaves keyboard focus nowhere.
+  const opener = useRef<HTMLElement | null>(null);
+  const chosen = useRef(false); // a choice was made: the next screen owns the focus, not the opener
+  const rememberOpener = () => {
+    const from = document.activeElement;
+    opener.current = from instanceof HTMLElement && from !== document.body ? from : null;
+    chosen.current = false;
+  };
+  const restoreFocus = () => (opener.current?.isConnected ? opener.current : returnFocus.current)?.focus();
 
   const choose = async (choice: Choice) => {
     if (pressed.current) return;
@@ -51,6 +65,7 @@ export function NewMeetingDialog({ open, onOpenChange }: { open: boolean; onOpen
     pressed.current = false;
     setBusy(null);
     if (!meeting) return; // the choice stays open
+    chosen.current = true;
     onOpenChange(false);
     if (choice !== 'now') {
       setMade({ code: meeting.code, calendars: choice === 'schedule' });
@@ -73,7 +88,12 @@ export function NewMeetingDialog({ open, onOpenChange }: { open: boolean; onOpen
   return (
     <>
       <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
-        <DialogContent className="w-[calc(100vw-2rem)] gap-2 rounded-xl p-3 sm:max-w-sm" data-testid="new-meeting-choice">
+        <DialogContent
+          className="w-[calc(100vw-2rem)] gap-2 rounded-xl p-3 sm:max-w-sm"
+          data-testid="new-meeting-choice"
+          onOpenAutoFocus={rememberOpener}
+          onCloseAutoFocus={(e) => { e.preventDefault(); if (!chosen.current) restoreFocus(); }}
+        >
           <DialogHeader className="px-2 pt-1 text-left">
             <DialogTitle className="text-base">{MEETING_COPY.newMeeting}</DialogTitle>
             <DialogDescription className="sr-only">Create a meeting link for later, start a meeting now, or schedule one in your calendar.</DialogDescription>
@@ -86,7 +106,7 @@ export function NewMeetingDialog({ open, onOpenChange }: { open: boolean; onOpen
           ))}
         </DialogContent>
       </Dialog>
-      {made && <JoiningInfoDialog code={made.code} calendars={made.calendars} onClose={() => setMade(null)} />}
+      {made && <JoiningInfoDialog code={made.code} calendars={made.calendars} onClose={() => setMade(null)} onClosed={restoreFocus} />}
     </>
   );
 }
