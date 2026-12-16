@@ -363,26 +363,25 @@ def chunk_pieces(refs: list[ChunkRef], lo_ms: int, hi_ms: int, is_header: dict[i
             current = r.number
         header_of[r.number] = current
     by_number = {r.number: r for r in refs}
-    cache: dict[int, tuple[bytes, int]] = {}   # header number -> (bytes, decoded length)
-    blobs: dict[int, bytes] = {}               # chunk bytes (small); PCM is never kept for the whole mic
-
-    def get(ref: ChunkRef) -> bytes:
-        if ref.number not in blobs:
-            blobs[ref.number] = fetch(ref)
-        return blobs[ref.number]
+    cache: dict[int, tuple[bytes, int | None]] = {}   # WebM header number -> (bytes, decoded length, None if it cannot be decoded): the only uploads kept
 
     def decode_chunk(r: ChunkRef) -> bytes:
         h = header_of[r.number]
         if h is None:
             return b""
         try:
+            if is_header.get(r.number) in ("wav", "mp4"):
+                return decode(fetch(r))        # P1867: an uploaded WAV is as big as its PCM, so it is never kept beside it
             if h not in cache:
-                hb = get(by_number[h])
+                hb = fetch(by_number[h])
+                cache[h] = (hb, None)
                 cache[h] = (hb, len(decode(hb)))
             head_bytes, head_len = cache[h]
+            if head_len is None:
+                return b""
             if h == r.number:
                 return decode(head_bytes)
-            full = decode(head_bytes + get(r))
+            full = decode(head_bytes + fetch(r))
             return full[head_len - head_len % BYTES_PER_SAMPLE:]
         except RuntimeError:
             return b""
@@ -391,11 +390,13 @@ def chunk_pieces(refs: list[ChunkRef], lo_ms: int, hi_ms: int, is_header: dict[i
     # Only chunks uploaded near the window: every round must not re-read the person's whole event.
     near = [r for r in refs if lo_ms - NEAR_WINDOW_MS <= r.created_ms <= hi_ms + NEAR_WINDOW_MS]
     refs = near
-    durations: dict[int, int] = {}
+    # Each is downloaded and decoded once; the few outside the window are dropped below.
+    decoded: dict[int, bytes] = {}
     for r in sorted(refs, key=lambda x: x.number):
         pcm = decode_chunk(r)
         if pcm:
-            durations[r.number] = pcm_duration_ms(pcm)
+            decoded[r.number] = pcm
+    durations = {n: pcm_duration_ms(pcm) for n, pcm in decoded.items()}
     ends = chunk_end_times(refs, chunk_s, durations_ms=durations)
     pieces: list[tuple[int, bytes]] = []
     missing = 0
@@ -406,7 +407,7 @@ def chunk_pieces(refs: list[ChunkRef], lo_ms: int, hi_ms: int, is_header: dict[i
         end = ends[r.number]
         if end < lo_ms - margin or end - durations.get(r.number, chunk_s * 1000) > hi_ms + margin:
             continue
-        pcm = decode_chunk(r) if r.number in durations else b""
+        pcm = decoded.get(r.number)
         if not pcm:
             missing += 1
             continue

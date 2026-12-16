@@ -7,6 +7,10 @@ envelopes, then per second only the loudest mic is kept (the benchmarked rule, m
 2026-11-01 AMI benchmark: 1.9% wrong-or-doubled vs 55% for each mic alone) and each person's
 masked track is transcribed in 60 s chunks.
 
+P1867: memory. The recorded 16-bit pieces are the only thing held for a whole session; everything made from them (float samples,
+masks, WAVs) exists for one minute at a time. Never build a whole-session array here: one float copy per mic is twice the audio,
+and an hour of two mics once needed 2.3 GiB.
+
 All times are server-clock milliseconds. Never logs text or names.
 """
 
@@ -15,7 +19,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Callable
 
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 
 import numpy as np
 
@@ -39,10 +43,35 @@ DOMINANT_MIN_MEMBERS = 3
 MAX_PARALLEL_CALLS = 6
 
 
+class PieceSamples:
+    """One mic's pieces read as one float32 array with zeros in the gaps, without ever building it: a slice makes only that slice.
+    `parts` are (first sample, 16-bit samples) in placing order; where they overlap the later one wins."""
+
+    def __init__(self, parts: list[tuple[int, np.ndarray]], length: int):
+        self._parts, self._length = parts, length
+
+    def __len__(self) -> int:
+        return self._length
+
+    def __getitem__(self, key):
+        if not isinstance(key, slice):
+            i = range(self._length)[key]
+            return self[i:i + 1][0]
+        lo, hi, step = key.indices(self._length)
+        if step != 1:
+            raise ValueError("only contiguous slices")
+        out = np.zeros(max(hi - lo, 0), np.float32)
+        for at, x in self._parts:
+            a, b = max(at, lo), min(at + len(x), hi)
+            if b > a:
+                out[a - lo:b - lo] = x[a - at:b - at]
+        return out
+
+
 @dataclass(frozen=True)
 class Track:
     start_ms: int
-    samples: np.ndarray  # float32, 16 kHz mono
+    samples: np.ndarray | PieceSamples  # float32 when read, 16 kHz mono
 
     @property
     def end_ms(self) -> int:
@@ -56,8 +85,9 @@ class Offset:
     refined: bool
 
 
-def _pcm_to_float(pcm: bytes) -> np.ndarray:
-    return np.frombuffer(pcm[: len(pcm) - len(pcm) % BYTES_PER_SAMPLE], dtype="<i2").astype(np.float32)
+def _pcm_view(pcm: bytes) -> np.ndarray:
+    """The piece's own bytes as samples: no copy."""
+    return np.frombuffer(pcm, dtype="<i2", count=len(pcm) // BYTES_PER_SAMPLE)
 
 
 def place_on_timeline(runs_with_anchor: list[tuple[int, bytes]], lo_ms: int | None = None,
@@ -70,7 +100,7 @@ def place_on_timeline(runs_with_anchor: list[tuple[int, bytes]], lo_ms: int | No
     """
     placed = []
     for end_ms, pcm in runs_with_anchor:
-        x = _pcm_to_float(pcm)
+        x = _pcm_view(pcm)
         if not len(x):
             continue
         s = end_ms - len(x) * 1000 // SR
@@ -90,17 +120,14 @@ def place_on_timeline(runs_with_anchor: list[tuple[int, bytes]], lo_ms: int | No
     total = max((s - t0) * SR // 1000 + len(x) for s, x in placed)
     if total > (MAX_WINDOW_S + 2 * MAX_SHIFT_S) * SR:
         raise ValueError("track span exceeds the hard limit")
-    out = np.zeros(total, np.float32)
-    for s, x in placed:
-        a = (s - t0) * SR // 1000
-        out[a:a + len(x)] = x
-    return Track(t0, out)
+    return Track(t0, PieceSamples([((s - t0) * SR // 1000, x) for s, x in placed], total))
 
 
-def _envelope_db(x: np.ndarray) -> np.ndarray:
+def _envelope_db(x: np.ndarray | PieceSamples) -> np.ndarray:
     n = len(x) // FRAME
-    f = x[: n * FRAME].reshape(n, FRAME)
-    return 10 * np.log10(np.mean(f * f, axis=1) / 32768 ** 2 + _DB_FLOOR_POWER)
+    step = CHUNK_S * 1000 // FRAME_MS   # frames read at a time
+    power = [np.mean(x[a * FRAME:min(a + step, n) * FRAME].reshape(-1, FRAME) ** 2, axis=1) for a in range(0, n, step)]
+    return 10 * np.log10(np.concatenate(power or [np.zeros(0, np.float32)]) / 32768 ** 2 + _DB_FLOOR_POWER)
 
 
 def _pearson(a: np.ndarray, b: np.ndarray) -> float:
@@ -173,7 +200,7 @@ def loudest_masks(tracks: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
     masks = {i: np.zeros(length, np.float32) for i in ids}
     if n == 0:
         return masks
-    power = np.stack([np.mean(tracks[i][: n * SR].reshape(n, SR) ** 2, axis=1) for i in ids])
+    power = second_power(tracks)
     db = 10 * np.log10(power / 32768 ** 2 + _DB_FLOOR_POWER)
     owner = np.argmax(db, axis=0)
     audible = power.max(axis=0) > 0
@@ -184,18 +211,24 @@ def loudest_masks(tracks: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
     return masks
 
 
+def second_power(tracks: dict[str, np.ndarray]) -> np.ndarray:
+    """Mean power of every whole second, one row per mic in sorted order."""
+    ids = sorted(tracks)
+    n = len(tracks[ids[0]]) // SR
+    return np.stack([np.mean(tracks[i][: n * SR].reshape(n, SR) ** 2, axis=1) for i in ids])
+
+
 def suppression_stats(tracks: dict[str, np.ndarray]) -> tuple[dict[str, int], str | None]:
+    return stats_from_power(sorted(tracks), second_power(tracks)) if tracks else ({}, None)
+
+
+def stats_from_power(ids: list[str], power: np.ndarray) -> tuple[dict[str, int], str | None]:
     """Visibility only; the masking rule is untouched. Per member: whole seconds audible on its mic
     (> AUDIBLE_DB) but owned by another mic. Dominant: one mic owns > DOMINANT_SHARE of voiced seconds
     (owner above AUDIBLE_DB) with DOMINANT_MIN_MEMBERS or more members."""
-    ids = sorted(tracks)
-    if not ids:
-        return {}, None
-    n = len(tracks[ids[0]]) // SR
     masked = {i: 0 for i in ids}
-    if n == 0:
+    if power.shape[1] == 0:
         return masked, None
-    power = np.stack([np.mean(tracks[i][: n * SR].reshape(n, SR) ** 2, axis=1) for i in ids])
     db = 10 * np.log10(power / 32768 ** 2 + _DB_FLOOR_POWER)
     owner = np.argmax(db, axis=0)
     has_owner = power.max(axis=0) > 0
@@ -229,15 +262,18 @@ class CleanResult:
     present_member_ids: list[str] = field(default_factory=list)   # mics whose audio overlaps the window itself (not its margin)
 
 
+def _read(track: Track, first: int, n: int) -> np.ndarray:
+    """n samples starting at the track's sample `first` (may be negative), zero-padded outside the track."""
+    out = np.zeros(max(n, 0), np.float32)
+    lo, hi = max(first, 0), min(first + n, len(track.samples))
+    if hi > lo:
+        out[lo - first: hi - first] = track.samples[lo:hi]
+    return out
+
+
 def _cut(track: Track, a_ms: int, b_ms: int) -> np.ndarray:
     """The track's samples over [a_ms, b_ms) on the shared clock, zero-padded outside the track."""
-    n = (b_ms - a_ms) * SR // 1000
-    out = np.zeros(max(n, 0), np.float32)
-    src_a = (a_ms - track.start_ms) * SR // 1000
-    lo, hi = max(src_a, 0), min(src_a + n, len(track.samples))
-    if hi > lo:
-        out[lo - src_a: hi - src_a] = track.samples[lo:hi]
-    return out
+    return _read(track, (a_ms - track.start_ms) * SR // 1000, (b_ms - a_ms) * SR // 1000)
 
 
 def _wav(x: np.ndarray) -> bytes:
@@ -273,27 +309,47 @@ def clean_round(members: dict[str, list[tuple[int, bytes]]], window_start_ms: in
     result.present_member_ids = sorted(m for m in tracks if any(
         end + shift[m] > window_start_ms and end + shift[m] - (len(pcm) // 2) * 1000 // SR < window_end_ms
         for end, pcm in members[m]))
-    cut = {mid: _cut(t, window_start_ms, window_end_ms) for mid, t in tracks.items()}
-    if len(cut) > 1:
-        result.masked_audible_seconds, result.dominant_member_id = suppression_stats(cut)
-        masks = loudest_masks(cut)
-        cut = {mid: x * masks[mid] for mid, x in cut.items()}
-    if post_ids is not None:
-        cut = {mid: x for mid, x in cut.items() if mid in post_ids}
+    total = (window_end_ms - window_start_ms) * SR // 1000
+    first = {mid: (window_start_ms - t.start_ms) * SR // 1000 for mid, t in tracks.items()}   # the window's first sample in each track
+    posted = [mid for mid in tracks if post_ids is None or mid in post_ids]
     step = CHUNK_S * SR
+    power: list[np.ndarray] = []
+    jobs: dict[str, list[tuple[int, int, Future]]] = {mid: [] for mid in posted}
+    running: set[Future] = set()
     # Parallel: one at a time a 15-minute table of 4 takes about 10 minutes (60 calls at ~10 s).
     # 6 is the concurrency the benchmark ran at. A failed call raises here, so nothing is posted.
     with ThreadPoolExecutor(MAX_PARALLEL_CALLS) as pool:
-        pending = {mid: [(a, len(x[a:a + step]), pool.submit(transcribe, _wav(x[a:a + step])))
-                         for a in range(0, len(x), step) if np.any(x[a:a + step])]
-                   for mid, x in cut.items()}
-        result.transcribed_chunks = sum(len(jobs) for jobs in pending.values())
-        for mid, jobs in pending.items():
+        for a in range(0, total, step):
+            b = min(a + step, total)
+            # A second's mask reaches half a second into its neighbours, so the minute is read with one more second on each side.
+            # Both edges stay on whole seconds of the window (its own end excepted), so the rule sees the same seconds it would
+            # see in one array.
+            lo, hi = max(a - SR, 0), min(b + SR, total)
+            block = {mid: _read(t, first[mid] + lo, hi - lo) for mid, t in tracks.items()}
+            minute = {mid: x[a - lo:b - lo] for mid, x in block.items()}
+            if len(tracks) > 1:
+                power.append(second_power(minute))
+                masks = loudest_masks(block)
+                minute = {mid: minute[mid] * masks[mid][a - lo:b - lo] for mid in posted}
+            for mid in posted:
+                if not np.any(minute[mid]):
+                    continue
+                # A WAV is made only when a call can take it, so finished minutes never queue up in memory.
+                while len(running) >= MAX_PARALLEL_CALLS:
+                    done, running = wait(running, return_when=FIRST_COMPLETED)
+                    for f in done:
+                        f.result()
+                call = pool.submit(transcribe, _wav(minute[mid]))
+                running.add(call)
+                jobs[mid].append((a, b, call))
+        if power:
+            result.masked_audible_seconds, result.dominant_member_id = stats_from_power(sorted(tracks), np.concatenate(power, axis=1))
+        result.transcribed_chunks = sum(len(calls) for calls in jobs.values())
+        for mid, calls in jobs.items():
             texts = []
-            for a, n, fut in jobs:
-                text = fut.result().strip()
+            for a, b, call in calls:
+                text = call.result().strip()
                 if text:
-                    texts.append(ChunkText(window_start_ms + a * 1000 // SR,
-                                           window_start_ms + (a + n) * 1000 // SR, text))
+                    texts.append(ChunkText(window_start_ms + a * 1000 // SR, window_start_ms + b * 1000 // SR, text))
             result.texts[mid] = texts
     return result

@@ -11,7 +11,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from config import MAX_ATTEMPTS, retry_delay_s, ROUND_STALE_PROCESSING_MINUTES, STALE_PROCESSING_MINUTES, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_URL
+from config import MAX_ATTEMPTS, retry_delay_s, ROUND_OVERDUE_MINUTES, ROUND_STALE_PROCESSING_MINUTES, STALE_PROCESSING_MINUTES, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_URL
 
 logger = logging.getLogger(__name__)
 
@@ -183,6 +183,15 @@ def reset_stale_round_jobs() -> int:
     data = _db().rpc("reset_stale_round_jobs", {
         "p_stale_minutes": ROUND_STALE_PROCESSING_MINUTES, "p_max_attempts": MAX_ATTEMPTS}).execute().data
     return int(data or 0)
+
+
+def overdue_round_jobs() -> list[dict]:
+    """P1867: jobs claimed more than ROUND_OVERDUE_MINUTES ago and still processing: id, attempts, claimed_at."""
+    cutoff = (datetime.now(timezone.utc) - timedelta(minutes=ROUND_OVERDUE_MINUTES)).isoformat()
+    return (
+        _db().table(ROUND_JOBS).select("id, attempts, claimed_at").eq("status", "processing")
+        .lt("claimed_at", cutoff).order("claimed_at").execute().data or []
+    )
 
 
 def load_room_codes(room_ids: list[str]) -> dict[str, str]:

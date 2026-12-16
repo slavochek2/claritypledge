@@ -1,5 +1,5 @@
 ---
-status: today
+status: in-progress
 type: bug
 rank: 1
 severity: high
@@ -7,8 +7,15 @@ workstream: calls
 created_date: '2026-12-16'
 tags: [calls, transcription, worker]
 disclosure: public
-delivery_stage: create-bug
-pipeline_ran: [create-bug]
+delivery_stage: fix
+pipeline_ran: [create-bug, reproduce, fix]
+reproduce_artifact:
+  test_file: services/transcribe-room-batch/tests/test_p1867_memory.py
+  root_cause: "The cleanup builds whole-session arrays (float tracks, cut copies, masks, every WAV up front) and keeps each uploaded WAV beside its decoded audio"
+  confidence: high
+  surfaces_in_scope: [clean_round, chunk_pieces]
+  surfaces_deferred: []
+  reproduced_at: 2026-12-16
 drafted_by: opus
 ---
 
@@ -28,26 +35,42 @@ grows with minutes x microphones.
 
 ## Root Cause
 
-`round_clean.clean_round` holds the whole session in memory several times: the decoded pieces, then one 4-byte-a-sample track per
-microphone, then a cut copy, a mask of the same size, and the masked copy. Two microphones for 62 minutes are about 120 million
-samples, so each such copy is about 0.45 GiB. Hypothesis for which copies matter most: not measured yet.
+Confirmed by measurement: the real job code was run over made-up recordings in a process of its own, reading its peak memory.
+
+| Call | Recorded audio | Before | After |
+|---|---|---|---|
+| 2 microphones, 46 minutes (finished on 2026-12-03) | 177 MiB | 1817 MiB | 291 MiB |
+| 2 microphones, 62 minutes (the failed call) | 238 MiB | 2360 MiB | 350 MiB |
+| 2 microphones, 176 minutes | 676 MiB | 4213 MiB | 774 MiB |
+| 4 microphones, 90 minutes | 691 MiB | 6402 MiB | 834 MiB |
+
+Four things were held for the whole session that only one minute needed: one 4-byte-a-sample track per microphone, a cut copy of it,
+the masks and masked copies, and every minute's WAV, made up front while six at a time are sent. Loading also kept each uploaded WAV beside its
+decoded audio, which is the same size.
 
 ## Solution
 
-1. **Now:** give the production worker more memory, and queue that call's job again (it has used its three attempts).
-   [FOUNDER DECISION: raise the production worker from 2 GiB to 8 GiB, and queue the job again]
-2. **Then, in code:** work minute by minute, or release each copy before making the next, so memory does not grow with the
-   length of the call. Rooms run up to 176 minutes.
+Only the recorded 16-bit audio is held for the whole session. Alignment, the loudest-microphone rule and the WAVs are worked out a minute
+at a time, and a WAV is made only when a call can take it. The rule is unchanged: on 150 random recordings (1,405 requests) the old and
+the new code sent byte-identical audio.
+
+The memory increase this spec first proposed (2 GiB to 8 GiB) is not needed. It would have hidden the bug until four people talked for two hours.
+
+A sweep now also names, as an error in the log, every cleanup still processing after 30 minutes.
 
 ## Risks / Non-Goals
 
 - A worker killed for memory leaves its job "processing" until the 90-minute stale limit, so three tries take over 4 hours. A faster
   release is worth having but is not needed once the memory is fixed.
+- Memory still grows with the recorded audio itself, about 2 MiB per microphone-minute. 2 GiB holds roughly 800 microphone-minutes
+  (four people for three hours, ten for 80 minutes). Nobody has held a call near that; a bigger room needs more memory or audio read from storage twice.
+- The order of requests changed from person by person to minute by minute. Nothing reads that order.
+- After a failed request the rest of the session is no longer sent, so a retry costs less.
 - Not here: posting live text instead of the cleanup (P1861, P1868). It would avoid this for separate microphones only.
 
 ## Done-When
 
 - [ ] The 2026-12-16 call has its transcript
-- [ ] A test runs the cleanup over two microphones of 176 minutes inside the worker's memory limit
-- [ ] The same for four microphones of 90 minutes
-- [ ] A job whose worker was killed does not wait 90 minutes silently: the log or the day report names it
+- [x] A test runs the cleanup over two microphones of 176 minutes inside the worker's memory limit
+- [x] The same for four microphones of 90 minutes
+- [x] A job whose worker was killed does not wait 90 minutes silently: the log or the day report names it

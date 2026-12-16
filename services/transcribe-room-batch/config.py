@@ -58,6 +58,9 @@ CLEAN_MODEL = os.getenv("CLEAN_MODEL", "gemini-4-argon")
 ROOM_ROLL_MINUTES = 176
 CLEAN_PARALLEL_CALLS = 6          # MUST equal round_clean.MAX_PARALLEL_CALLS (a test reads both)
 ROUND_STALE_PROCESSING_MINUTES = 90
+# P1867: a clean job still processing after this long is named in the log at every sweep, before the limit above re-sends it. An
+# hour of two people takes about 5 minutes; only a room of 7 or more for three hours is still at work by then.
+ROUND_OVERDUE_MINUTES = 30
 
 
 def calls_for_session(members: int) -> int:

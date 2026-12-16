@@ -395,12 +395,24 @@ def process_round_job(job: dict, transcribe=None, now_ms: int | None = None) -> 
         logger.error("round job %s: failed with %s", job_id, type(err).__name__, exc_info=True)
 
 
+def name_overdue_round_jobs() -> None:
+    """P1867: a worker killed for memory writes nothing, so its job looks busy until the stale limit. Say so here. Advisory: never
+    stops the sweep."""
+    try:
+        for row in storage.overdue_round_jobs():
+            logger.error("round job %s: still processing since %s (attempt %s of %d), its worker probably died",
+                         row["id"], row.get("claimed_at"), row.get("attempts"), MAX_ATTEMPTS)
+    except Exception as err:  # noqa: BLE001
+        logger.warning("overdue round jobs could not be read: %s", type(err).__name__)
+
+
 def drain_round_jobs(processor=None) -> list[str]:
     """The /sweep loop for clean-round jobs. Each due job is claimed once per sweep; one that goes back to
     pending (retry, not ready) is excluded from this sweep but never blocks the jobs behind it."""
     if not storage.clean_enabled():
         return []
     processor = processor or process_round_job
+    name_overdue_round_jobs()
     storage.reset_stale_round_jobs()
     seen: list[str] = []
     done: list[str] = []
