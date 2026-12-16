@@ -14,15 +14,20 @@ export function RoomFrame({ children, testId, claim }: { children: ReactNode; te
   return (
     <div className="flex flex-col h-full min-h-0" data-testid={testId}>
       {claim}
+      {/* P1863: the call bar (and the recording upload notice) spans the page, outside the text column, and takes its height
+          from the column, so the room keeps its bottom on screen. While something shows here this box clears the nav and the
+          column keeps only its 1rem (index.css, data-room-bar); with nothing here it has no height and the column clears the
+          nav itself, so the room does not move. The 8px gap goes with the call bar (P1711 review round 11, visual QA). */}
+      <div
+        data-room-bar
+        className="shrink-0 has-[[data-testid=call-bar]]:mb-2 has-[[data-testid=call-bar-slot]:not(:empty)]:pt-[calc(4rem+env(safe-area-inset-top))] lg:has-[[data-testid=call-bar-slot]:not(:empty)]:pt-[calc(5rem+env(safe-area-inset-top))]"
+      >
+        <CallBarPageSlot />
+      </div>
       <div
         data-clears-nav="1"
         className="max-w-2xl mx-auto px-4 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-4 pt-[calc(4rem+env(safe-area-inset-top)+1rem)] lg:pt-[calc(5rem+env(safe-area-inset-top)+1rem)] flex flex-col flex-1 min-h-0 w-full"
       >
-        {/* P1711: the call bar draws in this column, below the nav, so the room keeps its bottom on screen. The gap shows only
-            while the bar does, so with no call the room does not move (review round 11, visual QA). */}
-        <div className="-mx-4 shrink-0 has-[[data-testid=call-bar]]:mb-2">
-          <CallBarPageSlot />
-        </div>
         {children}
       </div>
     </div>

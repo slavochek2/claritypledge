@@ -158,7 +158,7 @@ test.describe('P1776 one-on-one call layout on the gate fixture', () => {
       await expectFullyInside(page, 'principle-opt-in-yes', w, h);
       await expectFullyInside(page, 'principle-opt-in-no', w, h);
       await page.screenshot({ path: `${SHOTS}/${w}x${h}-principle-overlay.png` });
-      // The way back is the green strip, and the call underneath is still the meeting room stage.
+      // The way back is the call strip, and the call underneath is still the meeting room stage.
       await page.getByTestId('principle-back-to-call').click();
       await expect(page.getByTestId('in-call-principle-overlay')).toHaveCount(0);
       await expect(page.getByTestId('tile-review-principle')).toBeVisible();

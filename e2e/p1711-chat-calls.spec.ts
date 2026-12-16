@@ -2,7 +2,7 @@
  * @file p1711-chat-calls.spec.ts
  * @description P1711: calls inside a chat in real Chromium, two simulated people against the real call engine on TEST.
  * Direct chats ring like Telegram (spec D19-D24): A presses Call, B's screen shows the incoming card, Accept connects them,
- * the call screen can be minimised to the green strip, End or Decline leaves a call line in the chat.
+ * the call screen can be minimised to the strip, End or Decline leaves a call line in the chat.
  * Chromium's stand-in microphone and camera are the "people". It spends real engine participant-minutes.
  * Set-up mirrors e2e/integration/p1711-room-calls.spec.ts (two users in one organisation, the chat's call switch on, both
  * on the founder-only allow list). Passes never reach test output; console errors are sanitised before they are kept.
@@ -521,6 +521,13 @@ test('the bar over the running and ended room: its control and the transcript bo
       return wrap ? getComputedStyle(wrap).marginBottom : 'no wrapper';
     });
     expect(gap, `gap below the bar at ${width}`).toBe('8px');
+    // P1863: the bar spans the content area edge to edge and starts at its top, not at the width of the text column.
+    const span = await pageA.getByTestId('call-bar').first().evaluate((el) => {
+      const b = el.getBoundingClientRect();
+      const m = el.closest('main')!.getBoundingClientRect();
+      return { left: Math.round(b.left - m.left), right: Math.round(m.right - b.right), top: Math.round(b.top - m.top), toBody: Math.round(document.body.getBoundingClientRect().right - b.right) };
+    });
+    expect(span, `bar edges at ${width}`).toEqual({ left: 0, right: 0, top: 0, toBody: 0 });
     expect(fit.buttons, `bar buttons inside the viewport at ${width}`).toBe(true);
     for (const [id, at] of [['call-bar-label', 'centre'], ['transcribe-end-session-button', 'centre'], ['transcribe-chat', 'bottom']] as const) {
       expect(await uncovered(id, at), `running room at ${width}: ${id}`).toEqual({ inView: true, onTop: true });
@@ -774,7 +781,7 @@ test('A starts transcribing in the call: B joins on its own, B\'s bar names A, a
     await pageB.screenshot({ path: `${SHOTS}/auto-joined-b-${width}.png` });
   }
   await pageB.setViewportSize({ width: 1280, height: 720 });
-  // Added (founder, 2026-11-28, "one combined bar"): minimised, the call's green strip stands for both. It says who is
+  // Added (founder, 2026-11-28, "one combined bar"): minimised, the call's strip stands for both. It says who is
   // transcribing, and no transcription bar stacks with it. Return brings the banner with Clarify, Pause and Stop back.
   await screen(pageB).getByTestId('call-minimise').click();
   await expect(pageB.getByTestId('call-bar')).toBeVisible();

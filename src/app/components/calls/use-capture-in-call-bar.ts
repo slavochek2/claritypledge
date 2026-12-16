@@ -1,6 +1,6 @@
 /**
  * P1711 (founder, one bar outside the call): while the call screen is minimised and this person is transcribing that call's
- * chat, the call's green strip stands for both. Its transcribing line says so, and its name returns to the call screen,
+ * chat, the call's strip stands for both. Its transcribing line says so, and its name returns to the call screen,
  * where the transcription banner keeps Clarify, Pause and Stop. So the room capture bar stays out of the page, and the two
  * bars no longer stack for one session.
  *

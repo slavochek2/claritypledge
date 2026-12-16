@@ -241,6 +241,14 @@ body:has([data-nav="bottom"]) .mobile-nav-panel {
 [data-shell-top-nav="none"] [data-clears-nav="2"] {
   padding-top: calc(env(safe-area-inset-top) + 2rem) !important;
 }
+/* P1863: /transcribe's call bar row (transcribe-room-frame.tsx). In the shell <main> already clears the status bar, so the row adds
+ * nothing above the bar; and wherever the row shows something, the column under it keeps only its 1rem gap. */
+[data-shell-top-nav="none"] [data-room-bar] {
+  padding-top: 0 !important;
+}
+[data-room-bar]:has([data-testid="call-bar-slot"]:not(:empty)) + [data-clears-nav="1"] {
+  padding-top: 1rem !important;
+}
 
 /* P1512: the offline strip (1.75rem) stays in flow above content, so the offline variants of the old
  * nav offsets (5.75rem phone, 6.75rem desktop) shrink to the strip alone where the nav is gone, and the

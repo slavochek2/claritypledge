@@ -4,7 +4,7 @@
  * CallScreen (no route change, keeping LiveKit audio/video live underneath).
  * Reuses EventRoomMeet's exact CertificateFrame + CertificateOathBody + Opt in / Opt out
  * buttons + Opted in / Opted out / Undecided roster, omitting the 0-10 principle rating step.
- * UAT round 2: the way back is the green call strip (as a minimised call); no status label in a header.
+ * UAT round 2: the way back is the call strip (as a minimised call); no status label in a header.
  * UAT round 3: that strip is the call bar's own (timer, Mute, Leave), reused, not a copy.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -22,8 +22,7 @@ import { tryRoomRoster } from '@/app/data/event-room-service';
 import { CHAT_OPTINS_PAGE, getChatOptinsPage, type ChatOptinMember } from '@/app/data/call-listening-chat';
 import type { EventRoomMember } from '@/app/types';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
-import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
-import { CallStrip } from './CallBar';
+import { CallReturnBar, CallStrip } from './CallBar';
 import { useFocusTrap } from './use-focus-trap';
 
 const PRINCIPLE_LEVEL: MeetingTermsLevel = 3;
@@ -38,7 +37,7 @@ interface Props {
   optedInIds?: ReadonlySet<string>;
   rosterLoaded?: boolean;
   incomingRequestFrom?: string | null;
-  /** The call's name for the green strip that returns to it (as the minimised call bar). */
+  /** The call's name for the strip that returns to it (as the minimised call bar). */
   callName?: string;
   onClose: () => void;
   onSelectChoice: (optedIn: boolean) => Promise<boolean>;
@@ -242,18 +241,8 @@ function OverlayBody({
       data-testid="in-call-principle-overlay"
       className="fixed inset-0 z-[60] flex flex-col bg-background text-foreground outline-none"
     >
-      {/* UAT round 2: back to the call through the same green strip as a minimised call, not a blue button. */}
-      <CallStrip onReturn={onClose} fallback={
-        <button
-          type="button"
-          data-testid="principle-back-to-call"
-          onClick={onClose}
-          className="flex min-h-12 w-full shrink-0 flex-col items-start justify-center bg-green-700 px-4 py-1 text-left text-sm text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
-        >
-          <span className="w-full truncate font-medium">{callName || LISTENING_GAME_UI.backToCall}</span>
-          <span className="text-xs text-white/80">{CALL_SCREEN_COPY.tapToReturn}</span>
-        </button>
-      } />
+      {/* UAT round 2: back to the call through the same strip as a minimised call. */}
+      <CallStrip onReturn={onClose} fallback={<CallReturnBar testId="principle-back-to-call" name={callName} onReturn={onClose} />} />
 
       {incomingRequestFrom && onJumpToRequest && (
         <button

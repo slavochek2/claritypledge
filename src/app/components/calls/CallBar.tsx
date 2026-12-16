@@ -1,18 +1,18 @@
 /**
  * @file CallBar.tsx
- * @description P1711 D24: the strip. While the call screen is minimised, a green strip at the top of every page (the
- * call's own chat included) with the chat's name, the timer (or Ringing…, Reconnecting…), Mute, and the red Leave (every
- * answered call, P1793) or Cancel (ringing). Tapping the name returns to the call screen. It keeps D8's place
- * rules: in normal flow inside its slot, never covering the transcript bar. It also says how a call ended when that
+ * @description P1711 D24: the strip. While the call screen is minimised, a blue strip at the top of every page (the
+ * call's own chat included) with an arrow and "Return to call" (P1863), the chat's name, the timer (or Ringing…,
+ * Reconnecting…), Mute, and the red Leave (every answered call, P1793) or Cancel (ringing). Pressing anything left of
+ * Mute returns to the call screen. It keeps D8's place rules: in normal flow inside its slot, never covering the transcript bar. It also says how a call ended when that
  * happened while minimised.
  */
-import { Mic, MicOff, PhoneOff } from 'lucide-react';
+import { ArrowLeft, Mic, MicOff, PhoneOff } from 'lucide-react';
 import { useContext, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { callBusy, useRoomCall, type CallContextValue } from '@/app/contexts/call-context';
 import { ChatContext } from '@/app/pages/chat/chat-state';
 import { ROOM_CALL_COPY, endMessage } from '@/app/pages/chat/call/call-room-copy';
-import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
+import { CALL_HEADER_COPY, CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { LiveSessionAnnouncer, LiveSessionText } from '@/app/components/session/LiveSessionText';
 import { useRecordingOff } from '@/app/pages/chat/use-chat-home';
 import type { ChatSummary } from '@/app/data/chat-service';
@@ -23,11 +23,11 @@ import { useHostWaiting } from '@/app/pages/chat/meeting/use-host-waiting';
 import { requestPeopleOpen } from './call-people-intent';
 import { AFTER_LEAVE_COPY, screenModel } from './call-screen-model';
 import { chatName, useNow } from './call-ui-kit';
-// Green-700 keeps white text above 4.5:1. The buttons drop to a second line rather than squeeze the name on a narrow phone.
-const ROW = 'flex min-h-12 flex-wrap items-center gap-x-2 gap-y-1 bg-green-700 px-4 py-1 text-sm text-white';
+// P1863 (founder): blue, not green. Blue-700 keeps white text above 4.5:1. One row at every width: the name gives way, not the row.
+const ROW = 'flex min-h-12 items-center gap-2 bg-blue-700 pr-4 text-sm text-white';
 const ICON_BTN = 'flex h-10 w-10 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white';
 
-/** Mute and Leave/End/Cancel on the strip. */
+/** Mute and Leave/End/Cancel on the strip. Mute is white while muted: the founder's exception to the no-white-buttons rule (P1863). */
 function StripControls({ ctx, model, ringing }: { ctx: CallContextValue; model: NonNullable<ReturnType<typeof screenModel>>; ringing: boolean }) {
   const { call, direct } = ctx;
   const muted = ringing ? direct.preMuted : call.muted;
@@ -39,9 +39,9 @@ function StripControls({ ctx, model, ringing }: { ctx: CallContextValue; model: 
   const end = ringing ? direct.closeOutgoing : leaveCall;
   const endLabel = ringing ? CALL_SCREEN_COPY.cancel : CALL_SCREEN_COPY.leave; // P1793: Leave in a one-on-one too
   return (
-    <div className="ml-auto flex shrink-0 gap-2">
+    <div className="flex shrink-0 gap-2">
       {!(call.micLost && !ringing) && model.mode !== 'outcome' && (
-        <button type="button" data-testid="call-bar-mute" aria-label={muted ? ROOM_CALL_COPY.unmute : ROOM_CALL_COPY.mute} onClick={toggleMute} className={`${ICON_BTN} ${muted ? 'bg-white text-green-800' : 'bg-white/20 hover:bg-white/30'}`}>
+        <button type="button" data-testid="call-bar-mute" aria-label={muted ? ROOM_CALL_COPY.unmute : ROOM_CALL_COPY.mute} onClick={toggleMute} className={`${ICON_BTN} ${muted ? 'bg-white text-zinc-900' : 'bg-white/20 hover:bg-white/30'}`}>
           {muted ? <MicOff className="h-5 w-5" aria-hidden="true" /> : <Mic className="h-5 w-5" aria-hidden="true" />}
         </button>
       )}
@@ -52,7 +52,40 @@ function StripControls({ ctx, model, ringing }: { ctx: CallContextValue; model: 
   );
 }
 
-/** `onReturn`: what tapping the name does; the bar returns to the call screen, the principle overlay closes itself.
+/**
+ * P1863: the way back, everything on the bar left of Mute: the arrow, "Return to call", then `children` (the call's name
+ * and status), on the same line on a desktop and under the words on a phone.
+ */
+function ReturnButton({ testId, about = '', onClick, children }: { testId: string; about?: string; onClick: () => void; children?: ReactNode }) {
+  return (
+    <button
+      type="button"
+      data-testid={testId}
+      aria-label={about ? `${CALL_HEADER_COPY.returnToCall}: ${about}` : CALL_HEADER_COPY.returnToCall}
+      onClick={onClick}
+      className="flex min-h-12 min-w-0 flex-1 items-center gap-3 self-stretch py-1 pl-4 text-left hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
+    >
+      <ArrowLeft className="h-6 w-6 shrink-0" aria-hidden="true" />
+      <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-4">
+        <span className="shrink-0 whitespace-nowrap font-semibold">{CALL_HEADER_COPY.returnToCall}</span>
+        {children}
+      </span>
+    </button>
+  );
+}
+
+/** The bar with the way back alone, for the principle screen once the call has ended under it (P1863). */
+export function CallReturnBar({ testId, name, onReturn }: { testId: string; name?: string; onReturn: () => void }) {
+  return (
+    <div className={`${ROW} shrink-0`}>
+      <ReturnButton testId={testId} about={name} onClick={onReturn}>
+        {name && <span className="truncate text-xs font-medium sm:text-sm sm:font-normal">{name}</span>}
+      </ReturnButton>
+    </div>
+  );
+}
+
+/** `onReturn`: what pressing the way back does; the bar returns to the call screen, the principle overlay closes itself.
  *  `fallback`: drawn where the strip has nothing to show (a call that ended), so the overlay keeps a way back. */
 function Strip({ ctx, chats, onReturn, fallback = null }: { ctx: CallContextValue; chats: readonly ChatSummary[]; onReturn?: () => void; fallback?: ReactNode }) {
   const now = useNow(true);
@@ -69,21 +102,17 @@ function Strip({ ctx, chats, onReturn, fallback = null }: { ctx: CallContextValu
   return (
     <div data-testid="call-bar">
       <div className={ROW}>
-        <button
-          type="button"
-          data-testid="call-bar-return"
-          aria-label={`${model.name}${waitingText} · ${CALL_SCREEN_COPY.tapToReturn}`}
-          onClick={onReturn ?? openCall}
-          className="flex min-h-11 min-w-32 flex-1 flex-col items-start justify-center rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-        >
-          {/* Review round 4 (visual QA): the name gives way at narrow widths, the timer never does. */}
-          <span data-testid="call-bar-label" className="flex w-full min-w-0 font-medium">
-            <span className="truncate">{model.name}</span>
-            {model.status && <span data-testid="call-bar-status" className="shrink-0 whitespace-pre tabular-nums">{` · ${model.status}`}</span>}
-            {waitingText && <span data-testid="call-bar-waiting" className="shrink-0 whitespace-pre tabular-nums">{waitingText}</span>}
+        <ReturnButton testId="call-bar-return" about={`${model.name}${waitingText}`} onClick={onReturn ?? openCall}>
+          {/* The name is cut first. The status and "N waiting" are never cut: they take a second line once the name is down to
+              its last letters, not before (hence shrink-0 with a limit: an item allowed to shrink wraps at the first pixel). */}
+          <span data-testid="call-bar-label" className="flex w-full min-w-0 text-xs font-medium sm:w-auto sm:flex-1 sm:text-sm sm:font-normal">
+            <span className="min-w-0 truncate">{model.name}</span>
+            <span className="flex max-w-[calc(100%-3ch)] shrink-0 flex-wrap">
+              {model.status && <span data-testid="call-bar-status" className="shrink-0 whitespace-pre tabular-nums">{` · ${model.status}`}</span>}
+              {waitingText && <span data-testid="call-bar-waiting" className="shrink-0 whitespace-pre tabular-nums">{waitingText}</span>}
+            </span>
           </span>
-          <span className="text-xs text-white/80">{CALL_SCREEN_COPY.tapToReturn}</span>
-        </button>
+        </ReturnButton>
         <StripControls ctx={ctx} model={model} ringing={ringing} />
       </div>
       <BarLiveLine name={!ringing ? ctx.live?.starterName ?? null : null} />
@@ -106,7 +135,7 @@ function BarLiveLine({ name }: { name: string | null }) {
   );
 }
 
-/** The same green strip (timer, Mute, Leave) for a full-screen layer that sits over the call screen (P1725 UAT 3).
+/** The same strip (timer, Mute, Leave) for a full-screen layer that sits over the call screen (P1725 UAT 3).
  *  Renders `fallback` where there is no call context (a bare render) or nothing to show. */
 export function CallStrip({ onReturn, fallback = null }: { onReturn: () => void; fallback?: ReactNode }) {
   const ctx = useRoomCall();

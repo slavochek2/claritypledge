@@ -2,7 +2,7 @@
  * P1725 live UAT round 3 (founder, 2026-12-02): call chrome.
  * - the transcribe pill: quiet grey waveform, order Stop, Open room, hover hints (P1799: Clarify moved to the bottom bar)
  * - the bottom bar's Transcribe is filled blue while nobody transcribes
- * - the principle overlay's green strip is the call bar's own (timer, Mute, Leave)
+ * - the principle overlay's strip is the call bar's own (timer, Mute, Leave)
  */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -108,4 +108,22 @@ describe('principle overlay strip', () => {
     fireEvent.click(screen.getByTestId('call-bar-return'));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  // P1863: once the call has ended under the principle screen, its own bar looks the same and is still the way back.
+  it.each([['Alex', 'Return to callAlex', 'Return to call: Alex'], [undefined, 'Return to call', 'Return to call']])(
+    'with no call left, the fallback bar for name %s says %s', (callName, text, label) => {
+      h.ctx.value = null;
+      const onClose = vi.fn();
+      render(
+        <MemoryRouter>
+          <EventRoomPrincipleOverlay open eventId="e1" callName={callName} selfOptedIn={false} onClose={onClose} onSelectChoice={vi.fn()} />
+        </MemoryRouter>,
+      );
+      const back = screen.getByTestId('principle-back-to-call');
+      expect(back.textContent).toBe(text);
+      expect(back.getAttribute('aria-label')).toBe(label);
+      expect(back.parentElement?.className).toContain('bg-blue-700');
+      fireEvent.click(back);
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
 });

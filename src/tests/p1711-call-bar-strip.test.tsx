@@ -1,5 +1,5 @@
 /**
- * P1711 D24: the green strip (CallBar). Hidden while the call screen is open, shown when a call is minimised, tapping its
+ * P1711 D24: the strip (CallBar). Hidden while the call screen is open, shown when a call is minimised, tapping its
  * name reopens the screen, and while ringing out the end button is Cancel and cancels the outgoing call.
  */
 import { fireEvent, render, screen } from '@testing-library/react';
@@ -16,7 +16,7 @@ vi.mock('@/app/contexts/call-context', async (importActual) => ({
 
 import { CallBar } from '@/app/components/calls/CallBar';
 import { ChatContext, type ChatContextValue } from '@/app/pages/chat/chat-state';
-import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
+import { CALL_HEADER_COPY, CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
 import { fakeCall, fakeCtx, fakeDirect } from './helpers/p1711-call-fakes';
 
@@ -45,7 +45,19 @@ describe('P1711 CallBar strip', () => {
   it('shown when in a call and minimised, with the chat name and the way back', () => {
     show(inCall({ screenOpen: false }));
     expect(screen.getByTestId('call-bar-label').textContent).toContain('Alex');
-    expect(screen.getByTestId('call-bar-return').getAttribute('aria-label')).toContain(CALL_SCREEN_COPY.tapToReturn);
+    // Test changed (P1863): the way back says "Return to call" in normal text; "Tap to return" is gone.
+    const back = screen.getByTestId('call-bar-return');
+    expect(back.getAttribute('aria-label')).toBe(`${CALL_HEADER_COPY.returnToCall}: Alex`);
+    expect(back.textContent).toMatch(/^Return to callAlex/);
+    expect(screen.getByTestId('call-bar-label').textContent).not.toContain(CALL_HEADER_COPY.returnToCall);
+  });
+  it('P1863: the bar is blue with an arrow first, and a muted Mute is white with a dark icon', () => {
+    show(inCall({ call: fakeCall({ status: 'in-call', muted: true, tiles: [remote] as never }) }));
+    const back = screen.getByTestId('call-bar-return');
+    expect(back.parentElement?.className).toContain('bg-blue-700');
+    expect(screen.getByTestId('call-bar').innerHTML).not.toContain('green');
+    expect(back.firstElementChild?.tagName.toLowerCase()).toBe('svg');
+    expect(screen.getByTestId('call-bar-mute').className).toContain('bg-white text-zinc-900');
   });
   it('tapping call-bar-return opens the call screen', () => {
     const ctx = inCall();

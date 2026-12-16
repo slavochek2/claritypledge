@@ -65,7 +65,6 @@ export const CALL_SCREEN_COPY = {
   otherDropped: (name: string) => `${name}'s connection dropped. Waiting for them to reconnect…`, // [FOUNDER DECISION: copy, proposed]
   reconnecting: 'Reconnecting…', // [copy]
   cameraRefused: 'The camera was refused, so your camera is off.', // [copy]
-  tapToReturn: 'Tap to return', // [copy]
   newMessage: 'New message', // [copy] screen readers, the Chat button's dot
   notifyOffer: 'Get a notification when someone calls and this tab is hidden?', // P1770, founder 2026-12-03
   newMessages: (n: number) => `${n} new messages`, // [copy]

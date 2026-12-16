@@ -753,7 +753,7 @@ function ended(failure: string) {
   h.call.failure = failure;
 }
 
-// P1711 D24: the bar is the green strip now; its ringing and screenOpen rules are in p1711-call-bar-strip.test.tsx. What
+// P1711 D24: the bar is the call strip now; its ringing and screenOpen rules are in p1711-call-bar-strip.test.tsx. What
 // stays here is what the strip kept from D8: the signed-out guard, the end message and the transcribing line.
 describe('P1711 CallBar', () => {
   beforeEach(() => {
@@ -776,7 +776,7 @@ describe('P1711 CallBar', () => {
     bar('/feed');
     expect(screen.getByTestId('call-bar')).toBeTruthy();
   });
-  // P1711 D24: the strip shows the chat's name and "Tap to return"; Return opens the call screen (was: go to the chat).
+  // P1711 D24: the strip shows "Return to call" and the chat's name; Return opens the call screen (was: go to the chat).
   it('elsewhere: shows the chat name; Return opens the call screen; End call leaves', () => {
     bar('/feed');
     expect(screen.getByTestId('call-bar-label').textContent).toContain('Alex');
