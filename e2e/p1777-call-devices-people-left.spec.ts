@@ -273,6 +273,8 @@ test('at 375x667, 320x640, 768x1024 and 1280x800: menus, list and leave screen f
       await expect(last).toBeFocused();
       const l = (await last.boundingBox())!;
       expect(l.y >= 0 && l.y + l.height <= h + 1, `${where} last device in view`).toBe(true);
+      await pageA.keyboard.press('Enter');
+      await expect(last, `${where} Enter picks it`).toHaveAttribute('aria-checked', 'true');
     }
     await pageA.keyboard.press('Escape');
     await expect(pageA.getByTestId(box)).toHaveCount(0);

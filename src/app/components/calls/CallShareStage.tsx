@@ -255,7 +255,7 @@ export function SharedStage({ call, listening, userId, pinnedParticipantIds, lis
   // remounts the stage, so the grid page and the videos stay (review round 7).
   if (!share || share.isLocal || (phone && listening?.activeRound)) {
     return (
-      <div className={cn('relative h-full w-full', share && '[--share-line:3rem]')}>
+      <div className={cn('relative h-full w-full', share && '[--share-line:calc(3rem+var(--join-line,0px))]')}>
         {base}
         {share?.isLocal && <TopOverlay><SharerNotice call={call} /></TopOverlay>}
         {share && !share.isLocal && <TopOverlay><ShareLine share={share} onOpen={() => setOpen(true)} /></TopOverlay>}

@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ListeningCheck, ListeningRound } from '@/app/data/call-listening-game';
 import { primeListeningBell } from '@/lib/calls/listening-bell';
+import { useMissingCheck } from './use-missing-check';
 import { useListeningRoster } from './use-listening-roster';
 import { useChatListeningRoster } from './use-chat-listening-roster';
 import { useListeningActions, type AskTopic } from './use-listening-actions';
@@ -180,7 +181,7 @@ export function useListeningGame(input: UseListeningGameInput): ListeningGameSta
     draft, setRounds, setChecksByRound, setDeclineFormOpen, ...refs, triggerRingFeedback, loadState,
   });
   const endAsk = useEndAsk(rounds, onOpenThread);
-  useMissingCheck(activeRound, checksByRound, loadState);
+  useMissingCheck(activeRound && (checksByRound.get(activeRound.id) ?? []).length === 0 ? activeRound.id : null, loadState);
   const openDeclineForm = useCallback(() => setDeclineFormOpen(true), []);
   const closeDeclineForm = useCallback(() => setDeclineFormOpen(false), []);
 
@@ -190,19 +191,6 @@ export function useListeningGame(input: UseListeningGameInput): ListeningGameSta
     selectDraftPartner: draft.selectDraftPartner, openDeclineForm, closeDeclineForm,
     refresh: loadState, ...actions, ...endAsk, roundsLoaded,
   };
-}
-
-const CHECK_WAIT_MS = 2500;
-
-/** A running round and its numbers arrive as two messages. While the second is missing the round has nothing to show, so
- *  the state is read again until it is there. */
-function useMissingCheck(activeRound: ListeningRound | null, checksByRound: Map<string, ListeningCheck[]>, loadState: () => Promise<void>) {
-  const missing = activeRound !== null && (checksByRound.get(activeRound.id) ?? []).length === 0;
-  useEffect(() => {
-    if (!missing) return;
-    const timer = setInterval(() => void loadState(), CHECK_WAIT_MS);
-    return () => clearInterval(timer);
-  }, [missing, loadState]);
 }
 
 /** Whether the rounds have been read for this room. Per visit (review rounds 27 to 29): any change of room or of enabled

@@ -37,7 +37,7 @@ interface DraftHandle {
 }
 
 /** The other person may end a round before the reply to your own press arrives. That round is over: nothing reopens it. */
-const OVER = new Set(['declined', 'cancelled', 'ended']);
+const OVER = new Set<ListeningRound['status']>(['declined', 'cancelled', 'ended']);
 
 const serverSays = (err: unknown, fallback: string) =>
   (err instanceof Error ? err.message : fallback).replace(/^listening_game:\s*/i, '').trim();
@@ -57,13 +57,16 @@ export function useListeningActions(opts: {
   triggerRingFeedback: (round: ListeningRound, uid: string) => void;
   loadState: () => Promise<void>;
 } & Pick<ListeningRefs,
-  'prevRoundStatus' | 'pendingSliderRef' | 'lastFlushedSliderRef' | 'sliderWriteSeqRef' | 'onOpenThreadRef'>) {
+  'roundsRef' | 'prevRoundStatus' | 'pendingSliderRef' | 'lastFlushedSliderRef' | 'sliderWriteSeqRef' | 'onOpenThreadRef'>) {
   const {
     conversationId, userId, isHost, rounds, openRound, activeRound, checksByRound, draft,
-    setRounds, setChecksByRound, setDeclineFormOpen, prevRoundStatus, pendingSliderRef, lastFlushedSliderRef, sliderWriteSeqRef,
+    setRounds, setChecksByRound, setDeclineFormOpen, roundsRef, prevRoundStatus, pendingSliderRef, lastFlushedSliderRef, sliderWriteSeqRef,
     onOpenThreadRef, triggerRingFeedback, loadState,
   } = opts;
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  // Two places may know first: the news (prevRoundStatus) and a re-read after a lost connection (the list itself).
+  const isOver = useCallback((id: string) =>
+    [prevRoundStatus.current.get(id), roundsRef.current.find((r) => r.id === id)?.status].some((s) => s !== undefined && OVER.has(s)), [prevRoundStatus, roundsRef]);
 
   const runAction = useCallback(async <T,>(key: string, fn: () => Promise<T>): Promise<T | null> => {
     setBusyAction(key);
@@ -97,7 +100,7 @@ export function useListeningActions(opts: {
           storyId: topic.storyId ?? null,
           canvasId: topic.canvasId ?? null,
         });
-        const over = OVER.has(prevRoundStatus.current.get(created.round.id) ?? '');
+        const over = isOver(created.round.id);
         if (!over) prevRoundStatus.current.set(created.round.id, created.round.status);
         setRounds((prev) => upsertListeningRound(prev, created.round));
         setChecksByRound((prev) => upsertCheckInMap(prev, created.check));
@@ -118,7 +121,7 @@ export function useListeningActions(opts: {
         setBusyAction(null);
       }
     },
-    [conversationId, clearDraft, prevRoundStatus, setRounds, setChecksByRound, onOpenThreadRef, loadState],
+    [conversationId, clearDraft, isOver, prevRoundStatus, setRounds, setChecksByRound, onOpenThreadRef, loadState],
   );
 
   const accept = useCallback(
@@ -127,7 +130,7 @@ export function useListeningActions(opts: {
       setDeclineFormOpen(false);
       const res = await runAction('accept', () => acceptListeningRound(roundId));
       if (res) {
-        const over = OVER.has(prevRoundStatus.current.get(res.round.id) ?? '');
+        const over = isOver(res.round.id);
         if (!over) prevRoundStatus.current.set(res.round.id, res.round.status);
         setRounds((prev) => upsertListeningRound(prev, res.round));
         setChecksByRound((prev) => upsertCheckInMap(prev, res.check));
@@ -135,7 +138,7 @@ export function useListeningActions(opts: {
       }
       return res !== null;
     },
-    [runAction, setDeclineFormOpen, prevRoundStatus, setRounds, setChecksByRound, onOpenThreadRef],
+    [runAction, setDeclineFormOpen, isOver, prevRoundStatus, setRounds, setChecksByRound, onOpenThreadRef],
   );
 
   const decline = useCallback(

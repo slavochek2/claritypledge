@@ -41,8 +41,9 @@ export function useRoomAsk({ listening, userId, participantIds, authorNames, pri
   now.current = { listening, participantIds };
   const hasOpenRound = listening.openRound !== null;
 
-  // Someone else's round began while this person was choosing: there is nothing left to choose.
-  useEffect(() => { if (hasOpenRound) setWhoTopic(null); }, [hasOpenRound]);
+  // Someone else's round began while this person was choosing, or everyone else left: there is nothing left to choose.
+  const nobody = othersInCall(userId, participantIds).length === 0;
+  useEffect(() => { if (hasOpenRound || nobody) setWhoTopic(null); }, [hasOpenRound, nobody]);
   // However the principle screen closed, what waited for it is over.
   useEffect(() => { if (!principleOpen) intent.current = null; }, [principleOpen]);
 

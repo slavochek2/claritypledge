@@ -182,6 +182,7 @@ Each is checked on a phone size and a desktop size unless it names one, with two
 
 - A voice note being recorded in the call's chat is dropped when that panel changes to the round or to Your Mirror.
 - A block made while a group round is already running does not stop that round, as before. Either person ends it with one press, and a new request, or the yes to one still waiting, is refused.
+- A press in a round is refused with "call ending" if it lands in the moment each minute when the server checks the call, as before. Pressing again works.
 - Someone else's round starting clears a point or story you were still choosing, as before: one round runs per call.
 - While a screen is shared during a round on a phone, the people's pictures are small.
 - A person who watches a round on a phone and goes back to the chat closes the chat to find the round again.
@@ -189,8 +190,9 @@ Each is checked on a phone size and a desktop size unless it names one, with two
 ## Cost Budget
 
 Tests count as traffic (metered-services rule 6). The app itself adds no timer and no metered call; one read is new: while
-a running round's numbers have not arrived, the rounds are read again every 2.5 s (`useMissingCheck`), which stops when
-they arrive or the round ends. At worst that is 24 rounds reads a minute for one person in a round.
+a running round's numbers have not arrived, the rounds are read again (`use-missing-check.ts`), one read at a time, after
+2.5 s and then twice as long each time up to a minute, with a fifth of jitter, at most 8 times per round. One read is 2
+requests (the rounds, then their checks), so at worst 16 requests per person per round, and none when both messages arrive.
 
 - **Target:** the active TEST server, self-hosted: a fixed-price VM in the registry, so a run adds no per-request charge.
 - **Users created and deleted per full run:** p1857-calm-call-screen 3 + p1857-round-topics 2 + the integration test 5 = 10.

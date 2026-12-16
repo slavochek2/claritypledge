@@ -211,6 +211,20 @@ for (const [w, h] of [[320, 568], [375, 667], [1024, 768]] as const) {
 }
 
 for (const [w, h] of [[320, 568], [375, 667]] as const) {
+  for (const [share, line] of [['them', 'call-share-line'], ['me', 'call-sharer-notice']] as const) {
+    test(`${w}x${h}, shared by ${share}: the sharing line and the Join line stand one under the other`, async ({ page }) => {
+      await open(page, w, h, `phase=number-needed&kind=dm&video=1&other=1&share=${share}`);
+      const join = (await page.getByTestId('call-live-session').boundingBox())!;
+      const sharing = (await page.getByTestId(line).boundingBox())!;
+      expect(sharing.y).toBeGreaterThanOrEqual(join.y + join.height - 1);
+      const tile = (await page.getByTestId('meeting-pinned-tile').first().boundingBox())!;
+      expect(tile.y).toBeGreaterThanOrEqual(sharing.y + sharing.height - 1);
+      await expectPressable(page, share === 'me' ? 'call-sharer-stop' : 'call-share-line');
+    });
+  }
+}
+
+for (const [w, h] of [[320, 568], [375, 667]] as const) {
   test(`${w}x${h}: the Recording label alone covers neither Minimise nor the people button`, async ({ page }) => {
     await open(page, w, h, 'phase=before-yes&kind=dm&video=1&recording=1');
     await expect(page.getByTestId('call-activity-labels')).toBeVisible();

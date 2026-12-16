@@ -23,6 +23,7 @@ export const SHEET_FRAME = {
 } as const;
 
 /** The top bar is drawn over the stage (RoomTopBar.tsx): its own top padding and 44px of buttons. `--share-line` is the
- *  height of the line about a shared screen, which stands right under the bar (CallShareStage.tsx). */
+ *  height of the line about a shared screen, which stands right under the bar (CallShareStage.tsx); on a phone it stands
+ *  under the Join line while someone else transcribes (`--join-line`, set by RoomColumn). */
 export const BELOW_TOP_BAR = 'pt-[calc(max(0.5rem,env(safe-area-inset-top))+3rem+var(--share-line,0px))] lg:pt-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem+var(--share-line,0px))]';
-export const UNDER_TOP_BAR = 'top-[calc(max(0.5rem,env(safe-area-inset-top))+3rem)] lg:top-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem)]';
+export const UNDER_TOP_BAR = 'top-[calc(max(0.5rem,env(safe-area-inset-top))+3rem+var(--join-line,0px))] lg:top-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem)]';

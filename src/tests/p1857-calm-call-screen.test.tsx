@@ -29,6 +29,7 @@ import { CallChatNotice } from '@/app/components/calls/CallChatNotice';
 import { RoomAskPair } from '@/app/components/calls/room/RoomAskPair';
 import { finishedRounds, foldedRoundLine, roomStep, roundState, roundWord } from '@/app/components/calls/room/room-step';
 import { useRoomAsk } from '@/app/components/calls/use-room-ask';
+import { useMissingCheck } from '@/app/hooks/use-missing-check';
 import { useListeningActions } from '@/app/hooks/use-listening-actions';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { ChatContext, type ChatContextValue } from '@/app/pages/chat/chat-state';
@@ -106,6 +107,14 @@ describe('asking and accepting (D5, D6)', () => {
     }, { initialProps: { listening: first, participantIds: here } });
     return { ...view, onActed };
   };
+
+  it('everyone else leaves while choosing who listens: the question goes', () => {
+    const ask = renderHook(({ ids }: { ids: string[] }) => useRoomAsk({ listening: game(), userId: ME, participantIds: ids, authorNames: NAMES, principleOpen: false, setPrincipleOpen: vi.fn() }), { initialProps: { ids: [ME, 'u2', 'u3'] } });
+    act(() => ask.result.current.requestToListen());
+    expect(ask.result.current.whoTopic).not.toBeNull();
+    ask.rerender({ ids: [ME] });
+    expect(ask.result.current.whoTopic).toBeNull();
+  });
 
   it('one tap asks the only other person', () => {
     const g = game();
@@ -186,7 +195,7 @@ describe('an answer to a request that was cancelled a moment before', () => {
   const actions = (loadState: () => Promise<void>) => renderHook(() => useListeningActions({
     conversationId: 'c1', userId: ME, isHost: false, rounds: [], openRound: null, activeRound: null, checksByRound: new Map(),
     draft: { clearDraft: vi.fn() }, setRounds: vi.fn(), setChecksByRound: vi.fn(), setDeclineFormOpen: vi.fn(),
-    prevRoundStatus: { current: new Map() }, pendingSliderRef: { current: null }, lastFlushedSliderRef: { current: null },
+    roundsRef: { current: [] }, prevRoundStatus: { current: new Map() }, pendingSliderRef: { current: null }, lastFlushedSliderRef: { current: null },
     sliderWriteSeqRef: { current: 0 }, onOpenThreadRef: { current: undefined }, triggerRingFeedback: vi.fn(), loadState,
   } as unknown as Parameters<typeof useListeningActions>[0]));
 
@@ -209,13 +218,14 @@ describe('an answer to a request that was cancelled a moment before', () => {
 });
 
 describe('the server\'s reply arrives after the news that the round is already over', () => {
-  const late = (known?: string) => {
+  const late = (known?: string, read?: string) => {
     const open = vi.fn();
     const set = vi.fn();
     const prev = { current: new Map(known ? [['r1', known]] : []) };
     const { result } = renderHook(() => useListeningActions({
       conversationId: 'c1', userId: ME, isHost: false, rounds: [], openRound: null, activeRound: null, checksByRound: new Map(),
       draft: { clearDraft: vi.fn() }, setRounds: set, setChecksByRound: vi.fn(), setDeclineFormOpen: vi.fn(),
+      roundsRef: { current: read ? [round({ status: read as ListeningRound['status'] })] : [] },
       prevRoundStatus: prev, pendingSliderRef: { current: null }, lastFlushedSliderRef: { current: null },
       sliderWriteSeqRef: { current: 0 }, onOpenThreadRef: { current: open }, triggerRingFeedback: vi.fn(), loadState: vi.fn(),
     } as unknown as Parameters<typeof useListeningActions>[0]));
@@ -234,10 +244,51 @@ describe('the server\'s reply arrives after the news that the round is already o
     expect(prev.current.get('r1')).toBe(over);
   });
 
+  it.each(['accept', 'ask'] as const)('%s: a re-read after a lost connection found it over, the last news still said waiting', async (what) => {
+    const { result, open } = late('pending', 'cancelled');
+    await act(async () => { await acts[what](result.current); });
+    expect(open).not.toHaveBeenCalled();
+  });
+
   it.each(['accept', 'ask'] as const)('%s, not over: the round opens', async (what) => {
     const { result, open } = late();
     await act(async () => { await acts[what](result.current); });
     expect(open).toHaveBeenCalledWith('m1');
+  });
+});
+
+describe('the numbers of a running round have not arrived', () => {
+  beforeEach(() => { vi.useFakeTimers(); vi.spyOn(Math, 'random').mockReturnValue(0.5); });
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+  const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+  it('one read at a time: a slow one is waited for', async () => {
+    let done = () => {};
+    const read = vi.fn(() => new Promise<void>((r) => { done = r; }));
+    renderHook(() => useMissingCheck('r1', read));
+    await wait(60_000);
+    expect(read).toHaveBeenCalledTimes(1);
+    done();
+    await wait(60_000);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it('it waits longer each time and gives up, also when every read fails; another round starts afresh', async () => {
+    const at: number[] = [];
+    const start = Date.now();
+    const read = vi.fn(() => { at.push(Date.now() - start); return Promise.reject(new Error('offline')); });
+    const { rerender } = renderHook(({ id }: { id: string | null }) => useMissingCheck(id, read), { initialProps: { id: 'r1' as string | null } });
+    await wait(60 * 60_000);
+    const gaps = at.map((t, i) => t - (at[i - 1] ?? 0));
+    expect(at[0]).toBeLessThanOrEqual(3_000);
+    expect(gaps.every((g, i) => i === 0 || g >= gaps[i - 1]!)).toBe(true);
+    expect(at).toHaveLength(8);
+    rerender({ id: 'r2' });
+    await wait(3_000);
+    expect(at).toHaveLength(9);
+    rerender({ id: null });
+    await wait(60 * 60_000);
+    expect(at).toHaveLength(9);
   });
 });
 

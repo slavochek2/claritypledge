@@ -81,7 +81,7 @@ export function RoomColumn(p: Props) {
     </div>
   );
   return (
-    <div data-testid="call-column" className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+    <div data-testid="call-column" className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden', !isDesktop && tr.otherName && '[--join-line:3rem]')}>
       <div className="flex min-h-0 flex-1 flex-col [@media(max-height:500px)]:flex-row">
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           <RoomTopBar model={model} header={p.topHeader} tr={tr} barVisible={barVisible} minimise={p.minimise} people={panels.people} tiles={ctx.call.tiles} recording={ctx.recording} isDesktop={isDesktop} inCall={inCall} round={isDesktop ? null : ownRound} />

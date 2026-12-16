@@ -183,8 +183,11 @@ test('smoke: the call opens for two people who have both opted in, and one tap s
   await ask(pageA).click();
   await expect(pageA.getByTestId('listening-pending-waiting')).toBeVisible({ timeout: STEP });
   await expect(pageA.getByTestId('in-call-principle-overlay')).toHaveCount(0);
+  await expect(pageB.getByTestId('listening-accept')).toBeVisible({ timeout: STEP });
   await pageA.getByTestId('listening-waiting-cancel').click();
   await expect(ask(pageA)).toBeVisible({ timeout: STEP });
+  // The cancelled request leaves the other screen too. Accept pressed before that is for the old request, and is refused.
+  await expect(pageB.getByTestId('listening-accept')).toHaveCount(0, { timeout: STEP });
 });
 
 test('a point from the chat: 10 and 10 earns the Listener the badge', async () => {

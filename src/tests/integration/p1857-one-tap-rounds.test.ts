@@ -80,11 +80,17 @@ describe('P1857 one-tap listening rounds (TEST DB)', () => {
     const r = await c.rpc('lg_set_chat_optin', { p_conversation_id: conv, p_opted_in: v });
     expect(r.error).toBeNull();
   };
+  /** The server's sweep holds the call's row for a moment each minute; a press in that moment is refused and made again. */
+  const pressed = async <R extends { error: { code?: string } | null }>(go: () => PromiseLike<R>): Promise<R> => {
+    let r = await go();
+    for (let i = 0; i < 5 && r.error?.code === '55P03'; i += 1) { await new Promise((ok) => setTimeout(ok, 300)); r = await go(); }
+    return r;
+  };
   const ask = (c: SupabaseClient, conv: string, partner: TestUser, rating: number | null = null) =>
-    c.rpc('lg_start_round', { p_conversation_id: conv, p_partner_id: partner.user.id, p_speaker_rating: rating });
-  const accept = (c: SupabaseClient, id: string) => c.rpc('lg_accept_round', { p_round_id: id });
-  const rate = (c: SupabaseClient, id: string, n: number) => c.rpc('lg_submit_rating', { p_round_id: id, p_check_index: 1, p_rating: n });
-  const end = (c: SupabaseClient, id: string) => c.rpc('lg_end_round', { p_round_id: id, p_reason: 'ended' });
+    pressed(() => c.rpc('lg_start_round', { p_conversation_id: conv, p_partner_id: partner.user.id, p_speaker_rating: rating }));
+  const accept = (c: SupabaseClient, id: string) => pressed(() => c.rpc('lg_accept_round', { p_round_id: id }));
+  const rate = (c: SupabaseClient, id: string, n: number) => pressed(() => c.rpc('lg_submit_rating', { p_round_id: id, p_check_index: 1, p_rating: n }));
+  const end = (c: SupabaseClient, id: string) => pressed(() => c.rpc('lg_end_round', { p_round_id: id, p_reason: 'ended' }));
   const reply = (r: { data: unknown; error: { message: string } | null }): Reply => { expect(r.error).toBeNull(); return r.data as Reply; };
   const sealedCount = async (id: string) => {
     const { count } = await supabaseAdmin.from('call_listening_sealed_ratings').select('check_id', { count: 'exact', head: true }).eq('round_id', id);
@@ -355,6 +361,9 @@ describe('P1857 one-tap listening rounds (TEST DB)', () => {
       const shown = checks.some((k) => numbersIn(k).length > 0);
       expect(rounds[0]!.status).toBe(shown ? 'ended' : 'cancelled');
       expect(answer.error === null).toBe(shown);
+      // All or nothing: both numbers and what follows from them, or none.
+      if (shown) expect(checks[0]).toMatchObject({ speaker_rating: 7, listener_rating: 6, verified_understanding: 6, rating_gap: 1 });
+      expect(checks[0]!.revealed_at !== null).toBe(shown);
       expect(await sealedCount(id)).toBe(0);
     }
   }, 120_000);
