@@ -144,8 +144,8 @@ describe('A: the agent loop closes', () => {
     for (const fp of sentFps) {
       const i = view.issues.find((x) => x.fp === fp)
       expect(i?.loop?.sent?.outcome, fp).toBe('still-open')
-      // P1860: no proof that these two are the problem that was sent, so nothing was tried at them yet
-      if (fp !== 'check:disp.8a') expect(i?.loop?.tries?.count, fp).toBe(0)
+      // P1860 R4: one that names nothing is told by its label, so the send was a try
+      if (fp !== 'check:disp.8a') expect(i?.loop?.tries?.count, fp).toBe(1)
       expect(i && isAgentWork(i), fp).toBe(fp !== 'check:disp.8a')
     }
     // ranked above a fresh one of the same tier

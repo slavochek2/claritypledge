@@ -1,6 +1,6 @@
 // P1860: the Day page shows only what needs the founder. Synthetic data only (scripts/day-seed.ts).
 
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { existsSync, readFileSync } from 'fs'
 import { join } from 'path'
 import { DAY_E2E_DIR } from '../playwright.day.config'
@@ -333,6 +333,46 @@ test.describe('R6: the bottom bar, and stories that save themselves', () => {
     await expect.poll(() => stories().pop()?.story).toBe('First half. Second half.')
   })
 
+  test('AC12: the same, when the story was changed and changed back while the page could not be read', async ({ page }) => {
+    await openDay(page)
+    await openStory(page)
+    const id = await page.locator('[data-list-statement]').first().getAttribute('data-list-statement')
+    const saved = () => stories().map((l) => l.story)
+    await story(page).fill('One.')
+    await expect.poll(saved).toEqual(['One.'])
+    await expect(page.locator('[data-story-unsaved]')).toHaveCount(0)
+    let reads = true
+    let writes = true
+    let slow = false
+    await page.route('**/api/day/runs/**', (r) => (reads ? r.continue() : r.fulfill({ status: 500, json: { error: 'down' } })))
+    await page.route('**/api/day/decisions', async (r) => {
+      if (!writes) return r.fulfill({ status: 500, json: { error: 'down' } })
+      if (slow) {
+        await new Promise((ok) => setTimeout(ok, 1200))
+        writes = false
+      }
+      return r.continue()
+    })
+    reads = false
+    await story(page).fill('Two.')
+    await expect.poll(saved).toEqual(['One.', 'Two.'])
+    slow = true
+    const third = page.waitForRequest('**/api/day/decisions')
+    await story(page).fill('One.')
+    await third
+    await story(page).fill('One. Three.')
+    await expect(page.locator('.d-cpcard')).toContainText('Not saved', { timeout: 10_000 })
+    expect(saved()).toEqual(['One.', 'Two.', 'One.'])
+    reads = writes = true
+    slow = false
+    await page.reload()
+    await page.locator('button').filter({ hasText: /^\W*Day$/u }).first().click()
+    await page.getByRole('button', { name: /\d answered/ }).click()
+    await page.locator(`[data-list-statement="${id}"]`).click()
+    await expect(page.locator('.d-cpcard')).toContainText('Three.')
+    await expect.poll(() => saved().pop()).toBe('One. Three.')
+  })
+
   test('AC12: leaving the statement saves at once; an emptied story is deleted only when you leave', async ({ page }) => {
     await openDay(page)
     await openStory(page)
@@ -384,6 +424,53 @@ test.describe('R6: the bottom bar, and stories that save themselves', () => {
     await expect(page.getByRole('button', { name: /^Start fixing$/ })).toBeEnabled()
     await page.waitForTimeout(500)
     expect(started).toBe(0)
+  })
+
+  test('AC2: while Start fixing prepares the launch nothing can be parked, answered or typed', async ({ page }) => {
+    let started = 0
+    await page.route('**/api/day/start', (r) => {
+      started++
+      return r.fulfill({ status: 502, json: {} })
+    })
+    await openDay(page)
+    const { view } = await serverView(page)
+    const [mine] = founderCards(view)
+    await openAgent(page)
+    const [first, second] = agentRows(view)
+    const at = async (b: Locator) => {
+      const box = await b.boundingBox()
+      if (!box) throw new Error('not on screen')
+      return [box.x + box.width / 2, box.y + box.height / 2] as const
+    }
+    const park = await at(row(page, first.fp).getByRole('button', { name: /^Park/ }))
+    const note = await at(row(page, second.fp).getByRole('button', { name: /Add a note/ }))
+    let release: (() => void) | undefined
+    let held = false
+    await page.route('**/api/day/runs/**', async (r) => {
+      if (held) return r.continue()
+      held = true
+      await new Promise<void>((ok) => (release = ok))
+      return r.continue()
+    })
+    await page.getByRole('button', { name: /^Start fixing$/ }).click()
+    await expect.poll(() => held).toBe(true)
+    await page.mouse.click(...park)
+    await page.mouse.click(...note)
+    await page.keyboard.type('typed too late')
+    await bar(page).getByRole('button', { name: /^Previous/ }).click() // paging writes nothing, so it still works
+    await page.keyboard.press('2')
+    await page.waitForTimeout(300)
+    expect(lines().filter((l) => l.kind === 'option')).toEqual([])
+    release?.()
+    await expect.poll(() => started).toBe(1)
+    const last = (fp: string) => lines().filter((l) => l.target === fp).pop()
+    expect(last(first.fp)?.option_id).toBe('agent')
+    expect(last(second.fp)).toMatchObject({ option_id: 'agent' })
+    expect(lines().filter((l) => l.target === mine.fp && l.option_id === mine.options[1].id)).toEqual([])
+    // and afterwards it can be parked again
+    await openAgent(page)
+    await row(page, first.fp).getByRole('button', { name: /^Park/ }).click()
+    await expect.poll(() => last(first.fp)?.option_id).toBe('park')
   })
 
   test('AC12: a story that cannot be saved stops the launch, says so, and keeps its text', async ({ page }) => {

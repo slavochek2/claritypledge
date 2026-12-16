@@ -401,7 +401,7 @@ control "P1860 R4: an agent's failed send stays the agent's for ever" "the found
 control "P1860 R4: a launch that never started counts as a try" "never started" \
   $L "s/\.filter\(\(l\) => l\.state === 'started' && l\.run_id !== report\.pass_id/.filter((l) => l.run_id !== report.pass_id/" $X
 control "P1860 R4: a try at another problem counts" "another problem under the same label" \
-  $L 's/    if \(!still\) return\n//' $X
+  $L 's/    if \(!stillThere[^\n]*\n//' $X
 control "P1860 R4: Accept it never ends" "day 91" \
   $L 's/if \(mine && day <= mine\.ev\.expires && /if (mine \&\& /' $X
 control "P1860 R4: a dropped check hides before anyone was told" "only once a launch carried it" \
@@ -421,6 +421,16 @@ control "P1860 R3: waiting on one problem answers the next one" "waiting on one 
   $L 's/return !sameProblem\(v\.fp, \{ at: stood\.at[^\n]*/return false/' $X
 control "P1860 R3: a check that did not run is covered by a verdict on what it found" "are not the same problem" \
   scripts/day-same.ts "s/    if \(!sameKindOfResult[^\n]*/    if (false) return false/" $X
+control "P1860 R4: a finding that names nothing is never a failed try" "is not sent for ever" \
+  scripts/day-same.ts "s/  return sameProblem\(fp, then, now\) \|\| \(!!then[^\n]*/  return sameProblem(fp, then, now)/" $X
+control "P1860 R3: Accept it holds for whatever names nothing" "Accept it holds while the card says the same thing" \
+  scripts/day-same.ts "s/  return said\(then\.finding\) === said\(now\.finding\)/  return true/" $X
+control "P1860 R3: last month's accepted budget hides this month's" "a budget starts again each month, also" \
+  scripts/day-same.ts "s/  if \(same \|\| namesOneThing\(fp\)\) return same/  if (same) return same/" $X
+control "P1860 R4: last month's budget sends are this month's tries" "a budget starts again each month, also" \
+  scripts/day-same.ts "s/  if \(namesOneThing\(fp\)\) return sameProblem\(fp, then, now\)\n//" $X
+control "P1860 R4: a question counts as a try" "a question to the agent is not a try" \
+  $L "s/    \.filter\(\(x\) => !\(x\.p\?\.option_id === 'ask'[^\n]*\n//" $X
 control "P1860 R4: a verdict on another problem cancels a try" "a verdict on another problem" \
   $L 's/      \.filter\(\(r\) => sameProblem\(v\.fp, \{ at: r\.at[^\n]*\n//' $X
 control "P1860 R4: an older verdict undoes Bring back" "an older verdict does not hide it again" \

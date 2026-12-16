@@ -62,7 +62,7 @@ const SHORT_TAB: Record<Tab, string> = { report: 'Report', stats: 'Stats', analy
 const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 
 const isFree = (id: string | undefined): id is typeof OWN => id === OWN
-type WriteResult = { ok: true } | { ok: false; status: number; message: string }
+type WriteResult = { ok: true; /** the run was read again after it */ read?: boolean } | { ok: false; status: number; message: string }
 
 /** A position or a story: either answers a statement (P1440). */
 const statementAnswered = (v: DayView, id: string) => typeof v.reflection[id]?.position === 'number' || !!v.reflection[id]?.story
@@ -295,8 +295,7 @@ export function DayPage() {
         async (): Promise<WriteResult> => {
           try {
             await postDecisions(id, ds)
-            await reload(id)
-            return { ok: true }
+            return { ok: true, read: !!(await reload(id)) }
           } catch (e) {
             const status = e instanceof HttpError ? e.status : 0
             if (!opts.quiet) say(`Not saved: ${(e as Error).message}`)
@@ -497,9 +496,8 @@ export function DayPage() {
         if (!r.ok) setFailedStories((f) => new Set(f).add(k))
         const now = draftsRef.current[k]
         if (!now) return r.ok
-        // only a payload that holds this save knows its version: the read after it can fail
-        const read = here && payloadRef.current?.kind === 'ok' ? payloadRef.current : null
-        const p = read && (read.view.reflection[id]?.story ?? '') === story ? read : null
+        // only the read made after this save knows its version, and that read can fail
+        const p = here && r.ok && r.read && payloadRef.current?.kind === 'ok' ? payloadRef.current : null
         const base = !r.ok ? draft.base : p ? (p.stories?.find((e) => e.run_id === p.report.pass_id && e.target === id)?.edited_at ?? '') : REBASE
         // the page shows the saved text itself once the payload says the same
         const same = r.ok && !!p && now.text === (p.view.reflection[id]?.story ?? '')
@@ -662,8 +660,7 @@ export function DayPage() {
         const free = unsavedFree(fresh.view)
         const typed = new Set(free.map((d) => d.target))
         const freeFps = new Set(issues.filter((i) => isFree(choice[i.fp])).map((i) => i.fp).concat([...typed]))
-        const preselected = pendingPreselected(fresh.view).filter((d) => !freeFps.has(d.target))
-        const batch = [...free, ...preselected]
+        const batch = [...free, ...pendingPreselected(fresh.view).filter((d) => !freeFps.has(d.target))]
         if (batch.length) await postDecisions(runId, batch)
         if (mode === 'copy') {
           await copyText((await getPrompt()).prompt)
@@ -808,7 +805,7 @@ export function DayPage() {
       page(e.key === 'ArrowLeft' ? -1 : 1)
       return
     }
-    if (!/^[1-9]$/.test(e.key) || readOnly) return
+    if (!/^[1-9]$/.test(e.key) || readOnly || busy) return
     const n = Number(e.key)
     if (sec === 'cards' && nav) {
       const issue = issues[nav.i]
@@ -908,7 +905,9 @@ export function DayPage() {
         </div>
       </header>
 
-      <main className="d-main">
+      {/* while Start fixing reads, writes and sends, nothing can be answered or typed: it would miss the launch, or be
+          overwritten by its defaults */}
+      <main className="d-main" inert={busy}>
         <div className="d-col">
           {newerId && newerId !== runId && (
             <div className="d-note d-banner" role="status" data-newer>

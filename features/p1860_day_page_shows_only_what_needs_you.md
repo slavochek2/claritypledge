@@ -92,7 +92,7 @@ The pager holds: founder cards, then one agent card, then the statements. "k of 
 
 Rows of the agent card that share a `cause`, or a check when there is no cause, sit under one heading. Each row keeps its own note and Park.
 
-Founder cards are **not** merged; those with one cause stay next to each other, as today. The founder approved merging on 2026-12-16; measured afterwards, no two founder cards shared a cause in the last nine runs, and one answer could approve a change whose text was not on screen. He was told of the change the same day.
+Founder cards are **not** merged; those with one cause stay next to each other, as today. The founder approved merging on 2026-12-16; measured afterwards, no two founder cards shared a cause in the last nine runs, and one answer could approve a change whose text was not on screen. The founder was told of the change the same day.
 
 ### R3. A verdict hides a problem only while it is the same problem
 
@@ -101,7 +101,9 @@ One pure function, `sameProblem(fp, then, now)`, answers "is this the problem th
 - **Named labels.** An explicit list of label patterns names one lasting thing: a token, a held spec, a numbered ops issue, a Sentry issue, a quota of one project, a budget of one key, and a few standing conditions (the calendar could not be verified, the backup is stale). These are the same by name. A budget label is the same only within the calendar month it was judged in.
 - **Every other label names a kind.** Then every fact in today's finding must be among the facts of the finding that was judged. Facts are numbers, ids, P-numbers, paths, code names and quoted text, read from the title, Point A and evidence in the producer's wording. If either finding has no facts, or today's only facts are counts below 100, decimals, years, versions, status codes or words in capitals, it is not the same: "1 table" and "HTTP 500" are true of many problems.
 
-A `check:` card covers two things: the check gave no result, which is one standing condition, or it found a problem, which is the same while the card says the very same thing or by its facts. An answer about one never covers the other.
+A `check:` card covers two things: the check gave no result, which is one standing condition, or it found a problem, which is told by its facts like any kind. An answer about one never covers the other.
+
+The founder's own "Accept it" was about the card as they read it. So it also holds for a card that names nothing ("the digest is stale for 3 days") while that card says the same thing again; counts below 100 may move. A named label is never told by its text, so a budget starts again each month here too.
 
 A label missing from the list is a kind, so a mistake shows a card and never hides one.
 
@@ -115,7 +117,7 @@ The P1655 fold rules (`cap-verified`, `retiring-key`) are evidence from the same
 
 ### R4. Two failed tries make a new question
 
-A **try** is an earlier run, in the 30 days before this one, whose Start fixing really started and carried this fault to an agent. It failed when the same problem (`sameProblem`) is reported now, whether or not it was recorded as fixed in between. It does not count when the last verdict on the same problem recorded between it and the next send (or this run) was `accepted` or `false`, or when the choice was `wait`, `drop-check`, `accept-90` or a question. On a `check:` card the try was to make the check pass, so it failed when the check still gives the same kind of result.
+A **try** is an earlier run, in the 30 days before this one, whose Start fixing really started and carried this fault to an agent. It failed when the same problem (`sameProblem`) is reported now, whether or not it was recorded as fixed in between. It does not count when the last verdict on the same problem recorded between it and the next send (or this run) was `accepted` or `false`, or when the choice was `wait`, `drop-check`, `accept-90` or a question. On a `check:` card the try was to make the check pass, so it failed when the check still gives the same kind of result. Counting tries errs towards asking: when neither the sent finding nor today's names anything, the label alone makes them the same problem, and a `check:` send whose report is gone counts. Otherwise such a card would go to the agent for ever with nobody asked.
 
 - One failed try: the card stays agent work and goes out again by itself.
 - Two or more: a founder card, "Tried N times in 30 days, and it is back", with these options:
@@ -139,7 +141,7 @@ Answered means answered or sent on this run; a fault that came back is unanswere
 
 Removed: "N still yours", "N of M rated" and its bar, "N unsaved", the key hint. The pager's "k of N" is the one count. No bottom bar on Stats and Analytics. (P1471 R1, R6.)
 
-A typed story saves as it is typed (after a pause, and on leaving the box). A save never replaces text in the box, text typed during a save is kept and saved next, and an emptied box saves only on leaving it or on Start fixing. Start fixing first saves any story still unsaved and sends nothing if that save fails. Accept leaves statements. (P1471 F2, founder-approved 2026-10-14.)
+A typed story saves as it is typed (after a pause, and on leaving the box). A save never replaces text in the box, text typed during a save is kept and saved next, and an emptied box saves only on leaving it or on Start fixing. Start fixing first saves any story still unsaved and sends nothing if that save fails. While it prepares and sends, the cards and statements cannot be changed, so nothing is answered or typed too late to be included. Accept leaves statements. (P1471 F2, founder-approved 2026-10-14.)
 
 ### R7. The bottom list is only what worked
 
@@ -224,7 +226,7 @@ Card content and its options (except R4), Park, Bring back, the custom answer, c
 - [ ] 9. `accept-90` is saved by the server, sends nothing, hides the same problem on the next run and on day 89 and shows it on day 91. `drop-check` is in the prompt, hides only after a started launch carried it. The stamps survive `parseReport`.
 - [ ] 10. The list shows no answered row until "✓ N answered" is opened, except the open item. Accept & next lands on the next unanswered item, over answered ones and the agent card.
 - [ ] 11. The bottom bar has no "still", "rated", "unsaved" or "move" text, and is absent on Stats and Analytics.
-- [ ] 12. A typed story is in the decisions file without Accept. Text typed during a slow save is kept and saved. Start fixing pressed right after typing includes it, and a failed save stops the launch.
+- [ ] 12. A typed story is in the decisions file without Accept. Text typed during a slow save is kept and saved. Start fixing pressed right after typing includes it, and a failed save stops the launch. While the launch is being prepared, nothing can be parked, answered or typed.
 - [ ] 13. The bottom list has only passing and skipped checks. A broken connection, its Fix and its blocked checks are above the queue, and so is a failing check with no card.
 - [ ] 14. A report written before this change still renders, with the old rule for its sends.
 - [ ] 15. The real 2026-12-16 report, rendered from a copy of the day data, is screenshotted at desktop, 375px and 320px and shown to the founder beside their two screenshots. A separate reviewer's written verdict against `.claude/rules/visual-qa.md` is recorded here.

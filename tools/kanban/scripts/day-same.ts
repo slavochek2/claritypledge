@@ -91,11 +91,37 @@ export function sameProblem(fp: string, then: Judged, now: { at: string; finding
   if (!then.finding) return false
   if (fp.startsWith('check:')) {
     if (!sameKindOfResult(then.finding, now.finding)) return false
-    // no result is one standing condition; a problem is the same when the card says the very same thing, or by its facts
-    if (noResult(now.finding) || words(then.finding) === words(now.finding)) return true
+    if (noResult(now.finding)) return true // one standing condition; a problem is told by its facts, like any kind
   }
   const before = factsOf(then.finding)
   const today = read(now.finding)
   if (![...today.values()].some(Boolean)) return false
   return [...today.keys()].every((x) => before.has(x))
+}
+
+/** Does this finding name anything? "The digest is stale" does not. */
+const names = (f: Finding) => [...read(f).values()].some(Boolean)
+
+/**
+ * For the founder's own answer, which was about the card as they read it: the same problem, or a card
+ * that names nothing and says the same thing again. Counts below 100 may move ("stale for 3 days", "4 days").
+ */
+export function sameCard(fp: string, then: Judged, now: { at: string; finding: Finding }): boolean {
+  const same = sameProblem(fp, then, now)
+  if (same || namesOneThing(fp)) return same
+  if (!then.finding || names(now.finding) || !sameKindOfResult(then.finding, now.finding)) return false
+  const said = (f: Finding) => words(f).replace(/\b\d{1,2}\b/g, '#')
+  return said(then.finding) === said(now.finding)
+}
+
+/**
+ * For counting tries: did the send leave this unsolved? Here the mistake to avoid is the other one, an
+ * agent sent for ever with nobody asked, so a finding that names nothing is told by its label alone.
+ * A `check:` card sends the agent to make the check pass: not passing in the same way is a failed try,
+ * and so is one whose report is gone.
+ */
+export function stillThere(fp: string, then: Judged, now: { at: string; finding: Finding }): boolean {
+  if (fp.startsWith('check:')) return !then.finding || sameKindOfResult(then.finding, now.finding)
+  if (namesOneThing(fp)) return sameProblem(fp, then, now)
+  return sameProblem(fp, then, now) || (!!then.finding && !names(then.finding) && !names(now.finding))
 }

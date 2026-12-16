@@ -141,9 +141,6 @@ describe('R3: the same problem', () => {
     expect(same(check('not-run'), check('problem', 'file src/a.ts fails'))).toBe(false)
     expect(same(check('problem', 'file src/a.ts fails'), check('problem', 'file src/a.ts fails'))).toBe(true)
     expect(same(check('problem', 'file src/a.ts fails'), check('problem', 'file src/b.ts fails'))).toBe(false)
-    // nothing specific in it: the same only while the card says the very same thing
-    expect(same(check('problem', 'tests exit 1'), check('problem', 'tests exit 1'))).toBe(true)
-    expect(same(check('problem', 'tests exit 1'), check('problem', 'lint exit 1'))).toBe(false)
     // reworded for the founder, the check's own words are kept beside it
     const reworded = { ...check('not-run'), obstacle: 'Nobody knows.', technical: { title: 'X', point_a: 'X', obstacle: check('not-run').obstacle, point_b: 'X' } }
     expect(same(reworded, check('not-run'))).toBe(true)
@@ -271,6 +268,45 @@ describe('R4: two failed tries make a new question', () => {
     const go = (status: string) => page(day(today, status, 'file src/c.ts fails'), { earlier: [day(D[0], 'problem', 'file src/a.ts fails'), day(D[2], 'problem', 'file src/b.ts fails')], receipts: sends([D[0], D[2]], 'check:cp.x') })
     expect(go('problem').card('check:cp.x').loop?.tries).toMatchObject({ count: 2, ask: true })
     expect(go('not-run').card('check:cp.x').loop?.tries?.count ?? 0).toBe(0)
+  })
+  describe('a finding that names nothing ("the digest is stale")', () => {
+    const stale = (n: number, what = 'digest') => issue(KIND, { title: `The ${what} is stale`, point_a: `It has not changed for ${n} days.` })
+    const earlier = [run(D[0], [stale(3)]), run(D[2], [stale(7)])]
+    it('is not sent for ever: after two failed tries it is the founder’s question', () => {
+      const r = page(run(today, [stale(9)]), { earlier, receipts: sends([D[0], D[2]]) })
+      expect(r.card(KIND).loop?.tries).toMatchObject({ count: 2, ask: true })
+      expect(r.where(KIND)).toEqual(['founder'])
+      expect(collect(r.view).issues).toHaveLength(0)
+    })
+    it('a finding that does name something is not a try at one that does not', () => {
+      expect(page(run(today, [stale(9)]), { earlier: same(), receipts: sends([D[0], D[2]]) }).card(KIND).loop?.tries?.count ?? 0).toBe(0)
+    })
+    it('Accept it holds while the card says the same thing, small counts aside', () => {
+      const next = (i: DayIssue) => page(run('2026-12-11', [i]), { earlier: [...earlier, run(today, [stale(9)])], receipts: sends([D[0], D[2]]), decisions: [choice(today, KIND, ACCEPT_90)] }).where(KIND)
+      expect(next(stale(10))).toEqual(['evaluated'])
+      expect(next(stale(10, 'calendar'))).not.toEqual(['evaluated'])
+      expect(next(stale(300))).not.toEqual(['evaluated'])
+      expect(next(issue(KIND))).not.toEqual(['evaluated'])
+    })
+    it('an agent’s verdict on it still hides nothing: it proves nothing about today', () => {
+      expect(page(run(D[2], [stale(3)]), { earlier: [run(D[0], [stale(3)])], evaluated: [rec({ at: `${D[0]}T09:00:00.000Z` })] }).where(KIND)).toEqual(['agent'])
+    })
+  })
+  it('a budget starts again each month, also when its text names nothing', () => {
+    const B = 'disp.budgets:budgets:projected-over:k1'
+    const over = (n: number) => issue(B, { title: 'A key is on pace to pass its cap', point_a: `It is at ${n} percent.` })
+    const nov = [run('2026-11-28', [over(80)]), run('2026-11-30', [over(85)])]
+    const receipts = ['2026-11-28', '2026-11-30'].flatMap((d) => launch(d, sentTo(B)))
+    const decisions = [choice('2026-11-30', B, ACCEPT_90)]
+    expect(page(run('2026-12-01', [over(90)]), { earlier: nov, receipts }).card(B).loop?.tries?.count ?? 0).toBe(0)
+    expect(page(run('2026-12-01', [over(90)]), { earlier: nov, decisions }).where(B)).toEqual(['agent'])
+    expect(page(run('2026-11-30', [over(90)]), { earlier: [nov[0]], decisions: [choice('2026-11-28', B, ACCEPT_90)] }).where(B)).toEqual(['evaluated'])
+  })
+  it('founder cards of one cause are brought together, as separate cards', () => {
+    const mine = (n: number, cause?: string) => issue(`cp.ops:ops:issue-${n}`, { title: `Issue ${n}`, options: MINE, ...(cause ? { cause } : {}) })
+    const order = (cause?: string) => founderCards(page(run(today, [mine(101, cause), mine(102), mine(103, cause)])).view).map((i) => i.fp.slice(-3))
+    expect(order()).toEqual(['101', '102', '103'])
+    expect(order('one-decision')).toEqual(['101', '103', '102'])
   })
   it('accepting what a check found does not hide that it did not run', () => {
     const day = (d: string, status: string) => run(d, [], { checks: [{ id: 'cp.x', label: 'X', status, detail: 'tests exit 1' }] } as Partial<DayReport>)

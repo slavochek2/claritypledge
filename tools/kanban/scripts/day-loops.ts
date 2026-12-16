@@ -53,7 +53,7 @@ import {
   type OutcomeLine,
 } from '../src/lib/day'
 import { FP_ALIASES } from './day-fp-aliases'
-import { sameKindOfResult, sameProblem, type Finding } from './day-same'
+import { sameCard, sameProblem, stillThere, type Finding } from './day-same'
 
 const DAY_MS = 86_400_000
 /** The checks whose fault, owned by an open spec, is not raised as a card at all (spec D). */
@@ -417,7 +417,7 @@ export function evaluate(report: DayReport, v: IssueView, records: readonly Eval
   const day = new Date(report.started_at).toISOString().slice(0, 10)
   const today = { finding: v, at: report.started_at }
   const mine = founderRecord(v, past, now)
-  const same = !!mine && sameProblem(v.fp, { at: mine.ev.at, finding: mine.about }, today)
+  const same = !!mine && sameCard(v.fp, { at: mine.ev.at, finding: mine.about }, today)
   if (mine && day <= mine.ev.expires && checkLooked(report, v) && same) return mine.ev
   // it no longer holds: the card says so, unless an agent judged the fault again since
   const lapsed: LoopEvaluated | null = mine && checkLooked(report, v) ? { ...mine.ev, hidden: false, why_shown: same ? 'expired' : 'changed' } : null
@@ -476,11 +476,7 @@ export function failedTries(report: DayReport, v: IssueView, records: readonly E
       .sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.id.localeCompare(b.id))
       .pop()
     if (verdict && verdict.verdict !== 'fixed') return
-    const sentFor = seenIn(past.earlier.find((r) => r.pass_id === s.run_id), v.fp)
-    // a `check:` card sends the agent to make the check pass: still not passing, in the same way, is a failed try
-    // (and so is one whose report is gone: the worst of it is a question asked early)
-    const still = v.fp.startsWith('check:') ? !sentFor || sameKindOfResult(sentFor, v) : sameProblem(v.fp, { at: s.at, finding: sentFor }, today)
-    if (!still) return
+    if (!stillThere(v.fp, { at: s.at, finding: seenIn(past.earlier.find((r) => r.pass_id === s.run_id), v.fp) }, today)) return
     if (!runs.has(s.run_id)) runs.set(s.run_id, s.at)
     if (s.option_id === RETRY_OTHER) other = true
   })
