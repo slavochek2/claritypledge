@@ -397,6 +397,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     markDeliberateSignOut();               // in this tab or in any other
     if ((await apiSignOut(options)) === false) {
       deliberateSignOutRef.current = false; // stopped: nobody was signed out
+      clearDeliberateSignOut();
       return;
     }
     // Clear localStorage session info so the banner doesn't show stale data after sign-out

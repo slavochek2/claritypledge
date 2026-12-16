@@ -279,6 +279,22 @@ describe('a leftover guest on the home page', () => {
     query.mockRestore();
   });
 
+  it('the meeting read fails because the tab was hidden: it looks again when the tab is shown, no sign-up screen', async () => {
+    guest();
+    rememberGuestCode(CODE);
+    svc.peekMeeting.mockImplementationOnce(async () => {
+      visibility('hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+      throw new Error('Load failed');
+    }).mockResolvedValue(peek('gone'));
+    at();
+    await settle();
+    expect(screen.queryByTestId('sign-up-to-continue')).toBeNull();
+    expect(signOut).not.toHaveBeenCalled();
+    show();
+    await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1));
+  });
+
   it('the tab is hidden while the sign-out prepares: it is told to stop, and it starts again when the tab is shown', async () => {
     guest();
     const signals: AbortSignal[] = [];

@@ -51,6 +51,8 @@ export function LeftoverGuestHome() {
         if (!use) await endUnusedGuestSession(async () => {
           if (live && !signal.aborted && document.visibilityState !== 'hidden') await end.current({ scope: 'local', whileVisible: signal });
         }); // the gate then lets the page through, and this is gone
+      } catch (e) {
+        if (!signal.aborted) throw e; // a request cut because the tab was hidden: looked at again below
       } finally {
         done();
       }
