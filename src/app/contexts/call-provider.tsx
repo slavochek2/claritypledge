@@ -272,7 +272,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const busy = useReportCallPresent(callBusy(call.status));   // also keeps the chat list on over full-screen pages
   const conversationId = busy ? target : null;
   const uploads = useRecordingUploads(account);
-  const recording = useCallRecording({ account, conversationId, call, uploads, setTap: setRecordingTap });
+  const recording = useCallRecording({ account, held, conversationId, call, uploads, setTap: setRecordingTap });
 
   // D24: the call screen covers the window while a call is open; Minimise (or any navigation) shrinks it to the strip.
   const [screenOpen, setScreenOpen] = useState(false);
@@ -361,7 +361,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   return (
     <CallContext.Provider value={value}>
       {children}
-      <CallRecordingLayer uploads={uploads.progress} joinNotice={joinNotice} onPhone={recording.onPhone} />
+      <CallRecordingLayer uploads={uploads.progress} joinNotice={joinNotice} onPhone={recording.onPhone} held={held} />
       <AloneCheckDialog call={call} conversationId={conversationId} onLeave={leave} />
     </CallContext.Provider>
   );

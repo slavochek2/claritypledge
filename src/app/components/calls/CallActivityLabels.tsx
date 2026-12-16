@@ -93,7 +93,8 @@ export function CallActivityLabels({ recording, transcribe, barVisible, onOpenRo
   transcribe: TranscribeAction | null;
   /** The transcription label is on show (this call's, or one running in another chat). */
   barVisible: boolean;
-  onOpenRoom: () => void;
+  /** null for a guest (P1809 D11): the room is outside their call screen. */
+  onOpenRoom: (() => void) | null;
   onStopTranscribing: (() => unknown) | undefined;
 }) {
   const status = useCaptureStatus();

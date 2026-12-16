@@ -194,6 +194,12 @@ describe('RecordingJoinNotice', () => {
     render(<RecordingJoinNotice ask={{ transcribed: false }} onPhone={false} onAnswer={vi.fn()} />);
     expect(screen.queryByText('This phone is not recorded')).toBeNull();
   });
+
+  it('P1809 D14: a guest on a computer is told their device is not recorded', () => {
+    render(<RecordingJoinNotice ask={{ transcribed: false }} onPhone={false} held onAnswer={vi.fn()} />);
+    expect(screen.getByText('This call is being recorded')).toBeInTheDocument();
+    expect(screen.getByText('Not recorded on this device')).toBeInTheDocument();
+  });
 });
 
 // ── 3. signOutAgreed ─────────────────────────────────────────────────────────

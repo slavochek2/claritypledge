@@ -7,15 +7,17 @@ import type { UploadProgress } from '@/app/contexts/use-call-recording';
 import type { RecordingJoinNoticeState } from '@/app/contexts/use-recording-join-notice';
 import { RecordingJoinNotice, RecordingSignOutQuestion } from './RecordingDialogs';
 
-export function CallRecordingLayer({ uploads, joinNotice, onPhone }: {
+export function CallRecordingLayer({ uploads, joinNotice, onPhone, held = false }: {
   uploads: UploadProgress;
   joinNotice: RecordingJoinNoticeState;
   onPhone: boolean;
+  /** P1809 D14: a guest's device records nothing, on a computer too. */
+  held?: boolean;
 }) {
   return (
     <>
       <RecordingSignOutQuestion pending={uploads.pendingSegments > 0} unsaved={uploads.unsaved} />
-      <RecordingJoinNotice ask={joinNotice.ask} onPhone={onPhone} onAnswer={joinNotice.answer} />
+      <RecordingJoinNotice ask={joinNotice.ask} onPhone={onPhone} held={held} onAnswer={joinNotice.answer} />
     </>
   );
 }

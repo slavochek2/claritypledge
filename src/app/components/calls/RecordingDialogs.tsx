@@ -129,18 +129,20 @@ export function StopRecordingDialog({ open, onOpenChange, transcribing, onStop }
 
 /** spec 2026-12-08 (b): joining a call that is already recording asks first, with Join / Leave. On a phone it adds that
  *  the phone itself is not recorded. Closing the dialog any other way counts as Leave. */
-export function RecordingJoinNotice({ ask, onPhone, onAnswer }: {
+export function RecordingJoinNotice({ ask, onPhone, held = false, onAnswer }: {
   ask: { transcribed: boolean } | null;
   onPhone: boolean;
+  held?: boolean;
   onAnswer: (join: boolean) => void;
 }) {
+  const note = onPhone ? RECORDING_COPY.phoneNotRecorded : held ? RECORDING_COPY.notRecordedHere : null;
   return (
     <Dialog open={ask !== null} onOpenChange={(next) => { if (!next) onAnswer(false); }}>
-      <DialogContent className="sm:max-w-sm" data-testid="record-join-notice" {...(onPhone ? {} : { 'aria-describedby': undefined })}>
+      <DialogContent className="sm:max-w-sm" data-testid="record-join-notice" {...(note ? {} : { 'aria-describedby': undefined })}>
         <DialogHeader>
           <DialogTitle>{RECORDING_COPY.beingRecorded(ask?.transcribed ?? false)}</DialogTitle>
         </DialogHeader>
-        {onPhone && <DialogDescription>{RECORDING_COPY.phoneNotRecorded}</DialogDescription>}
+        {note && <DialogDescription>{note}</DialogDescription>}
         <DialogFooter className="gap-2">
           <Button variant="outline" onClick={() => onAnswer(false)} data-testid="record-join-leave">{RECORDING_COPY.leave}</Button>
           <Button onClick={() => onAnswer(true)} data-testid="record-join-join">{RECORDING_COPY.join}</Button>

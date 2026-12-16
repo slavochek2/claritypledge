@@ -348,6 +348,26 @@ test('signing up after leaving puts them back in the meeting; a removed, refused
   await signUp(blocked);
   expect(await seated(blocked, m), 'blocked by a member').toBe(false);
 
+  // The refusal outlives the link it was made on: a new link deletes the request (D14).
+  const relinked = await newMeeting(host);
+  const refusedThenNewLink = await newGuest('Nia Newlink');
+  await letIn(refusedThenNewLink, relinked);
+  await leave(refusedThenNewLink, relinked);
+  await ok(refusedThenNewLink.client.rpc('circle_ask', { p_code: relinked.code }), 'ask again');
+  await ok(host.client.rpc('circle_decline', { p_conversation: relinked.conversation_id, p_profile: refusedThenNewLink.userId }), 'decline');
+  await ok(host.client.rpc('circle_new_link', { p_conversation: relinked.conversation_id }), 'new link');
+  await signUp(refusedThenNewLink);
+  expect(await seated(refusedThenNewLink, relinked), 'refused, then a new link').toBe(false);
+
+  // The host left for good while the guest was in: nobody comes back to become its host (D14).
+  const hostless = await newMeeting(host);
+  const lastGuest = await newGuest('Hal Hostless');
+  await letIn(lastGuest, hostless);
+  await ok(host.client.rpc('circle_leave', { p_conversation: hostless.conversation_id }), 'the host leaves');
+  await testDbSql(`UPDATE public.chat_circle_members SET left_at = now() WHERE conversation_id = '${hostless.conversation_id}' AND profile_id = '${lastGuest.userId}'`); // what _held_call_ended writes
+  await signUp(lastGuest);
+  expect(await seated(lastGuest, hostless), 'no host is left').toBe(false);
+
   const shut = await newMeeting(host);
   const late = await newGuest('Cleo Closed');
   await letIn(late, shut);
@@ -392,4 +412,25 @@ test('an ordinary account confirming its email keeps its sessions', async () => 
   const { data, error: re } = await other.client.auth.refreshSession();
   expect(re).toBeNull();
   expect(data.user?.id).toBe(other.userId);
+});
+
+test('a guest is told of a recording and may stop it, but their device joins none (D14)', async () => {
+  const m = await newMeeting(host);
+  const g = await newGuest('Rina Recorded');
+  await ok(g.client.rpc('circle_ask', { p_code: m.code }), 'ask');
+  expect(await ok(host.client.rpc('circle_let_in', { p_conversation: m.conversation_id, p_profile: g.userId }), 'let in')).toBe('ok');
+  const call = await testDbSql<{ id: string }>(`INSERT INTO public.chat_calls (conversation_id, started_by, ends_at) VALUES ('${m.conversation_id}', '${host.userId}', now() + interval '1 hour') RETURNING id`);
+  const rec = await testDbSql<{ id: string }>(`INSERT INTO public.call_recordings (conversation_id, call_id, started_by) VALUES ('${m.conversation_id}', '${call[0].id}', '${host.userId}') RETURNING id`);
+  try {
+    const live = await ok<Array<{ recording_id: string }>>(g.client.rpc('get_call_recording_live', { p_conversation: m.conversation_id }), 'live');
+    expect(live.map((r) => r.recording_id)).toEqual([rec[0].id]);
+    expect((await g.client.rpc('call_recording_present', { p_recording: rec[0].id, p_on_phone: false })).error).toBeNull();
+    expect((await g.client.rpc('call_recording_stop', { p_recording: rec[0].id })).error).toBeNull();
+    expect((await g.client.rpc('call_recording_join', { p_recording: rec[0].id, p_device: 'd', p_label: 'computer', p_container: 'webm' })).error?.code).toBe('42501');
+    // Another meeting's recording is not theirs to see.
+    const other = await newGuest('Otto Outside');
+    expect(await ok(other.client.rpc('get_call_recording_live', { p_conversation: m.conversation_id }), 'outsider')).toEqual([]);
+  } finally {
+    await testDbSql(`UPDATE public.chat_calls SET ended_at = now(), end_reason = 'empty' WHERE id = '${call[0].id}' AND ended_at IS NULL`);
+  }
 });

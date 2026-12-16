@@ -37,11 +37,22 @@ describe('signing up keeps the meeting', () => {
     ['closed meeting', /c\.closed_at IS NULL FOR UPDATE/],
     ['block with a member', /CONTINUE WHEN public\._circle_blocked_with_member/],
     ['full meeting', /CONTINUE WHEN public\._circle_count\(v_conv\) >= public\._circle_cap\(\)/],
+    ['a meeting whose host has left', /CONTINUE WHEN public\._circle_host\(v_conv\) IS NULL/],
     ['restricted account', /IF public\._circle_barred\(p_uid\) THEN RETURN/],
   ])('no seat: %s', (_why, rule) => {
     const body = latest('_held_restore_seats');
     expect(body).toMatch(rule);
     expect(body.search(rule)).toBeLessThan(body.indexOf('_circle_add('));
+  });
+
+  it('a refusal is kept on the old seat, since a new link deletes the request', () => {
+    expect(latest('circle_decline')).toMatch(/SET removed_at = now\(\)[\s\S]*m\.left_at IS NOT NULL/);
+  });
+
+  it('a guest is told of a recording and may stop it, but never joins one', () => {
+    const calls = latest('_held_functions');
+    for (const f of ['get_call_recording_live', 'call_recording_present', 'call_recording_stop']) expect(calls).toContain(`'${f}'`);
+    expect(calls).not.toMatch(/'call_recording_(join|start|span_start)'/);
   });
 
   it('the door records the terms as shown in a line, not ticked', () => {

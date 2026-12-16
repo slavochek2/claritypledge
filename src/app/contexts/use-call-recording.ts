@@ -149,16 +149,18 @@ export interface CallRecording {
  * none), so the call tells it of every track change in the same step.
  */
 export function useCallRecording(args: {
+  /** P1809 D14: a guest is told and can stop it, but their device records nothing (as a browser that cannot record). */
+  held?: boolean;
   account: string | null;
   conversationId: string | null;
   call: Pick<UseCall, 'status' | 'room'>;
   uploads: RecordingUploads;
   setTap: (tap: RecordingTap | null) => void;
 }): CallRecording {
-  const { account, conversationId, call, uploads, setTap } = args;
+  const { account, conversationId, call, uploads, setTap, held = false } = args;
   const inCall = call.status === 'in-call' || call.status === 'reconnecting';
   const active = !!account && !!conversationId && inCall;
-  const env = useMemo(() => ({ onPhone: isPhoneOrTablet(), format: pickRecorderFormat() }), []);
+  const env = useMemo(() => ({ onPhone: isPhoneOrTablet(), format: held ? null : pickRecorderFormat() }), [held]);
   const [snapshot, setSnapshot] = useState<RecordingSnapshot>(OFF);
   const [mayNotSurvive, setMayNotSurvive] = useState(false);
   const controller = useRef<RecordingController | null>(null);

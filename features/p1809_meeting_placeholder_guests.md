@@ -122,6 +122,13 @@ the meeting fully, and keep everything if they sign up later?
   4. The message at the call's time limit says "it reached its time limit", not "one hour" (the length depends on the plan, D11.3).
   5. Asking to join and then switching tabs still knocks: accepted as an exception to metered rule 3.
   6. The empty chats page is P1852's. The sign-up email reuses the normal confirmation email's design and words.
+- **D14 (agent decision, 2026-12-16, found while joining this with main): a guest is told when a call is recorded.** Studio recording
+  (P1799) reached main after the guest rules, so the server refused its reads and a guest saw nothing, against P1799's rule that
+  everyone in a recorded call is told. A guest now sees the notice before joining and the label in the call, and may stop the
+  recording, like anyone in it. Their own device records nothing and says "Not recorded on this device": they appear in the file as a
+  phone caller does. Recording guests too needs uploads that outlive their seat. [FOUNDER DECISION: should guests be recorded; open,
+  not needed for this ship]
+  Also closed: a guest the host refused stays out after a new link, and nobody comes back to a meeting whose host has left.
 - **D9 (founder, 2026-12-14): a held account has no email.** `profiles.email` may be empty for held accounts only; a
   database rule still requires it for everyone else. Condition set by the founder: it must not be a security issue.
 
@@ -212,6 +219,7 @@ setting and the door can be turned off; held accounts remain). Decision density:
 - [x] A guest who left, or whose call ended, signs up and is in the meeting again, shown to members without "guest"; one the host removed or refused, or whose meeting is closed, full or has a block, is not. (D13.1; `e2e/integration/p1809-held-accounts.spec.ts`, 14 of 14 passed on TEST 2026-12-16, migration `20261216050100` applied there)
 - [x] The door has no tick box; the terms line is under "Ask to join"; a dead link makes no account. (D13.2; `src/tests/p1809-guest-door.test.tsx`, `src/tests/p1809-d13.test.tsx`)
 - [x] A guest out of their meeting gets the normal home page; one in or waiting for a meeting does not lose it. (D13.3; `src/tests/p1809-d13.test.tsx`)
+- [x] A guest in a recorded call is told, may stop it, and records nothing. (D14; `e2e/integration/p1809-held-accounts.spec.ts` on TEST, `src/tests/p1809-recording-guest.test.ts`)
 - [ ] Browser check owed: `/` as a leftover guest, and the door's terms line at 375 and 320.
 - [ ] Browser check owed: /m/:code, guest door, waiting page and call on a real iPhone: the guest joins and is heard, and no button hides under the browser's bars.
 
@@ -246,7 +254,7 @@ because those are public records under a profile.
 Order matters: the rules before the door.
 
 0. Count the anonymous accounts that already exist on prod (the old /live flow made some). Each becomes a guest the moment the migration runs: decide what happens to any that are still in use.
-1. Apply migration `20261214163515` to prod in a quiet hour. It briefly locks every table; if it meets a busy one it rolls back whole and can be run again. Then `20261215150933` (the host's name on the door) and `20261215155020` (a guest reads why their call ended); both only add, and go before the app code. Then `20261216050100` (signing up keeps the meeting; the door's terms line), also before the app code.
+1. Apply migration `20261214163515` to prod in a quiet hour. It briefly locks every table; if it meets a busy one it rolls back whole and can be run again. Then `20261215150933` (the host's name on the door) and `20261215155020` (a guest reads why their call ended); both only add, and go before the app code. Then `20261216050100` (signing up keeps the meeting; the door's terms line) and `20261216090000` (guests are told of a recording; two gaps in giving seats back), also before the app code.
 2. Deploy the changed server functions.
    Check that the gate is on: `authenticator` must carry `pgrst.db_pre_request = public._held_gate`, and no other function was set there before. After step 3, one guest token must get a 403 on `/rest/v1/events` and on `/graphql/v1`; if not, switch anonymous sign-in off again.
 3. Only then turn on anonymous sign-in and manual linking in prod's Auth settings. Keep the per-IP limit on anonymous sign-ins.

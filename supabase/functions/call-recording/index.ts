@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
-import { buildCorsHeaders, resolveAllowedOrigin } from '../_shared/cors.ts';
+import { resolveAllowedOrigin } from '../_shared/cors.ts';
+import { buildCorsHeaders, serve } from '../_shared/members-only-serve.ts';
 import { isProdProject } from '../_shared/nonprod-image-guard.ts';
 import { base64, gcpClient } from './gcs.ts';
 import { handleCallRecording, type Container, type DeviceToVerify, type ErasureDue, type ServiceDb } from './handler.ts';
@@ -88,7 +89,8 @@ function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-Deno.serve((req: Request) =>
+// P1809 D14: a guest's device records nothing and a guest downloads nothing, so a guest is refused here.
+serve((req: Request) =>
   handleCallRecording(req, {
     corsHeaders: buildCorsHeaders(req),
     origin: resolveAllowedOrigin(req),
