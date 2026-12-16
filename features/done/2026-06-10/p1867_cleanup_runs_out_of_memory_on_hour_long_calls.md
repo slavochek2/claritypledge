@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: all-done
 type: bug
 rank: 1
 severity: high
@@ -7,7 +7,6 @@ workstream: calls
 created_date: '2026-12-16'
 tags: [calls, transcription, worker]
 disclosure: public
-delivery_stage: fix
 pipeline_ran: [create-bug, reproduce, fix]
 reproduce_artifact:
   test_file: services/transcribe-room-batch/tests/test_p1867_memory.py
@@ -17,6 +16,7 @@ reproduce_artifact:
   surfaces_deferred: []
   reproduced_at: 2026-12-16
 drafted_by: opus
+completed_at: 2026-12-16
 ---
 
 # P1867: The transcript of a call of about an hour never arrives, because the cleanup runs out of memory
