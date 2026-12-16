@@ -540,6 +540,22 @@ describe('P1632: a field with a longer cap (a story answer in the Mirror)', () =
     expect(field().value).toContain('spoken words');
     expect(getPending('t:m1')).toBeFalsy();
   });
+  it('also when the words arrive after the composer moved to an ordinary chat', async () => {
+    let finish!: (t: string) => void;
+    transcribeClip.mockImplementation(() => new Promise<string>((r) => { finish = r; }));
+    const view = render(ui('t:m1', { maxLength: 10000 }));
+    fireEvent.change(field(), { target: { value: 'a'.repeat(3995) } });
+    fireEvent.click(micButton());
+    await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Finish dictation' }));
+    await flush();
+    view.rerender(ui('t:m2'));
+    await flush();
+    await act(async () => { finish('spoken words'); });
+    await flush();
+    expect(peekDraft('t:m1')).toContain('spoken words');
+    expect(getPending('t:m1')).toBeFalsy();
+  });
   it('control: an ordinary chat message still holds them aside at 4,000', async () => {
     await speak();
     expect(field().value).not.toContain('spoken words');

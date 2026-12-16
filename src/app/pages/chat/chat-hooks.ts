@@ -85,11 +85,11 @@ export function peekDraft(key: string): string {
  * Returns false, leaving the draft as it was, when the words would take it past the message cap: the
  * caller then holds them for that chat (`pending-dictation`), so they are neither cut nor lost.
  */
-export function insertIntoDraft(key: string, text: string, caret: number): boolean {
+export function insertIntoDraft(key: string, text: string, caret: number, cap = DICTATION_BODY_MAX): boolean {
   // P1621: the stored draft starts with box tokens the field never shows, and the caret is a position in the words: merge into the words, then put the tokens back.
   const stored = drafts.get(key) ?? '';
   const { tags, words } = splitTagged(stored);
-  const merged = mergeDictation(words, text, caret, DICTATION_BODY_MAX - pillsReserve(tags));
+  const merged = mergeDictation(words, text, caret, cap - pillsReserve(tags)); // P1632: cap is the field's own where it is longer than a chat message
   if (!merged.fits) return false;
   const value = joinTagged(tags, merged.value);
   if (value) drafts.set(key, value);

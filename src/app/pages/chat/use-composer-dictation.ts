@@ -55,6 +55,8 @@ export function useComposerDictation(
   cap = DICTATION_BODY_MAX,
 ): ComposerDictation {
   const max = cap - reserve;
+  // the cap of the field the words were spoken in: by the time they arrive the composer may show another chat
+  const capAtStart = useRef(cap);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -91,7 +93,7 @@ export function useComposerDictation(
     if (!onScreen) {
       // The composer has moved to another chat (or is gone): the words go to the draft they were spoken in,
       // or wait for that chat when the draft has no room.
-      if (!insertIntoDraft(origin.draftKey, text, origin.caret)) holdPending(origin.draftKey, text, origin.caret);
+      if (!insertIntoDraft(origin.draftKey, text, origin.caret, capAtStart.current)) holdPending(origin.draftKey, text, origin.caret);
       return;
     }
     const merged = mergeDictation(latest.current ?? '', text, origin.caret, max);
@@ -114,6 +116,7 @@ export function useComposerDictation(
   const dictation = useDictation({ draftKey, onText });
   const supported = isDictationSupported();
   const begin = () => {
+    capAtStart.current = cap;
     const text = latest.current ?? '';
     void dictation.start(caretRef.current ?? text.length);
   };
