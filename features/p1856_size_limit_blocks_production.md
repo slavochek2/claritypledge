@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: bug
 rank: 375
 severity: high
@@ -7,8 +7,8 @@ workstream: infrastructure
 created_date: '2026-12-16'
 tags: [performance, deploy, p1587]
 disclosure: public
-delivery_stage: fix
-pipeline_ran: [create-bug, fix]
+delivery_stage: ship
+pipeline_ran: [create-bug, fix, ship]
 drafted_by: opus
 driver: anomaly
 ---
