@@ -65,6 +65,15 @@ async function shot(p: Page, name: string, sizes: Array<[number, number]> = [[12
   await p.setViewportSize({ width: 1280, height: 800 });
 }
 
+/** A phone's narrowest width: the button keeps a margin on both sides. */
+async function keepsMargin(p: Page, testId: string): Promise<void> {
+  await p.setViewportSize({ width: 320, height: 700 });
+  const box = await p.getByTestId(testId).boundingBox();
+  expect(box!.x, `${testId} left margin`).toBeGreaterThanOrEqual(12);
+  expect(box!.x + box!.width, `${testId} right margin`).toBeLessThanOrEqual(308);
+  await p.setViewportSize({ width: 1280, height: 800 });
+}
+
 /** The guest's seat in the meeting chat, from the server's own row. */
 async function seat(): Promise<'in' | 'left'> {
   const { data, error } = await supabaseAdmin.from('chat_circle_members').select('left_at').eq('conversation_id', conv).eq('profile_id', guestId).single();
@@ -279,6 +288,7 @@ test('leaving the call ends the meeting for the guest: sign-up offered, no chat 
   await expect(pageG.getByTestId('call-minimise')).toHaveCount(0);
   await expect(pageG.getByText('It will appear in the chat')).toHaveCount(0);
   await shot(pageG, '7-left');
+  await keepsMargin(pageG, 'held-sign-up');
   await expect(pageG.getByText('You left the meeting'), 'the after-call screen stays').toBeVisible();
   await expect.poll(seat, { timeout: 20_000 }).toBe('left');
 
@@ -363,6 +373,7 @@ test('in the call, a link that leads outside offers the sign-up; a call that end
   await expect(pageG.getByText('You were removed from the call.')).toHaveCount(0);
   await expect(pageG.getByTestId('call-screen').getByRole('heading', { name: 'Hana', exact: true }), 'the meeting keeps its name').toBeVisible();
   await shot(pageG, '13-ended');
+  await keepsMargin(pageG, 'held-sign-up');
   await pageG.getByTestId('call-screen-ok').click();
   await expect(pageG.getByTestId('call-screen')).toHaveCount(0);
 

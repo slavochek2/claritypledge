@@ -220,7 +220,7 @@ setting and the door can be turned off; held accounts remain). Decision density:
 - [x] The door has no tick box; the terms line is under "Ask to join"; a dead link makes no account. (D13.2; `src/tests/p1809-guest-door.test.tsx`, `src/tests/p1809-d13.test.tsx`)
 - [x] A guest out of their meeting gets the normal home page; one in or waiting for a meeting does not lose it. (D13.3; `src/tests/p1809-d13.test.tsx`)
 - [x] A guest in a recorded call is told, may stop it, and records nothing. (D14; `e2e/integration/p1809-held-accounts.spec.ts` on TEST, `src/tests/p1809-recording-guest.test.ts`)
-- [ ] Browser check owed: `/` as a leftover guest, and the door's terms line at 375 and 320.
+- [x] Browser check owed: `/` as a leftover guest, and the door's terms line at 375 and 320. (2026-12-16, live test on TEST in Chromium, pictures read by a separate reviewer: the home page is the normal signed-out site, the terms line wraps inside the margins at both widths.)
 - [ ] Browser check owed: /m/:code, guest door, waiting page and call on a real iPhone: the guest joins and is heard, and no button hides under the browser's bars.
 
 ## Done-When
