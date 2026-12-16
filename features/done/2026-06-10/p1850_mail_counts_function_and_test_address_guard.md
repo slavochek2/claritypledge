@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: task
 rank: 415
 workstream: infrastructure
 created_date: '2026-12-14'
 tags: [email, mail-health, edge-function, testing]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: medium
 driver: anomaly
 spec_review_hash: c3ab721183ba7bfd6bff287a18f87a11a5c01588aa92794f319f32e37c6a4efb
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-16
 ---
 
 # P1850: The daily mail check reads counts from our own function, and made-up test addresses are never mailed
@@ -147,5 +147,5 @@ The function and the check, run on this machine with TEST's mail key, gave a ver
 
 ## Related
 
-- [P1829](p1829_mail_health_and_email_setup_followup.md): its Done-When and checklist ask for the statistics key; this spec replaces those two lines.
+- [P1829](../../p1829_mail_health_and_email_setup_followup.md): its Done-When and checklist ask for the statistics key; this spec replaces those two lines.
 - P1815 (the check and the one sender), P1256 (`null` against sent without an id), P1225 (limits on the functions anyone can call).
