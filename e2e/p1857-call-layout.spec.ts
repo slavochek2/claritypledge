@@ -77,6 +77,10 @@ for (const [w, h] of SIZES) {
           // A phone held sideways has room for End round only in the header, filled there at 10/10.
           const here = needed.map((n) => (h <= 500 && n === 'listening-end-round-main' ? 'listening-end-round-button' : n));
           for (const name of [...here, 'call-chat', 'call-more']) await expectPressable(page, name);
+          if (needed.includes('submit')) {
+            const [handle, submit] = [(await byName(page, 'slider').boundingBox())!, (await byName(page, 'submit').boundingBox())!];
+            expect(submit.y, `${phase}: a finger on the slider cannot press Submit`).toBeGreaterThanOrEqual(handle.y + handle.height - 0.5);
+          }
           await expect.poll(() => problems(page), { message: phase, timeout: 5_000 }).toEqual([]);
         });
       }

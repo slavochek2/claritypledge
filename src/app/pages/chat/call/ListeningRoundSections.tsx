@@ -133,7 +133,7 @@ export function ActivePreRevealSection({ round, check1, viewerId, busy, nameOf, 
           scale="slider"
           className={cn('space-y-2 p-0', RATE_CARD_SHORT_PHONE, kind && RATE_CARD_TOPIC)}
           questionClassName={questionClass(kind)}
-          ctaClassName="h-11 w-full text-base"
+          ctaClassName="!mt-4 h-11 w-full text-base"
         />
       </div>
     );
