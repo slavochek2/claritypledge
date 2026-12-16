@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: change-request
 drafted_by: opus
 exec_model: opus
@@ -125,16 +125,26 @@ LinkedIn rules, the sign-in line and Continue button when signed out, the labels
 
 ## Acceptance Criteria
 
-- [ ] The form shows the approved questions, words and order; "Which ones?" disappears on Never.
-- [ ] At 375 x 667 the form as it opens, with all three questions, fits without scrolling, signed in and signed out; no sideways
+- [x] The form shows the approved questions, words and order; "Which ones?" disappears on Never.
+      **Evidence (2026-12-16):** read on TEST signed out; Never in `e2e/p1858-meeting-registration-form.spec.ts` and the unit tests.
+- [x] At 375 x 667 the form as it opens, with all three questions, fits without scrolling, signed in and signed out; no sideways
       overflow at 320, also with a 60-character own meeting.
-- [ ] Adding an own meeting takes one tap and typing; text left in the field on submit is sent.
-- [ ] Never registers with no meetings; any other answer needs at least one meeting.
-- [ ] The host sees the frequency, the listed meetings and the own ones; an old answer reads as being about all meetings.
-- [ ] A call with the old four parameters and old values still registers; over-long, empty or more than 5 own meetings are refused.
-- [ ] Another attendee still cannot read an answers row.
-- [ ] Hike and plain-event registration are unchanged; the P1819 tests pass; those changed cover the
+      **Evidence (2026-12-16):** measured by `e2e/p1858-meeting-registration-form.spec.ts` in both states; also on a real Galaxy phone, signed out
+      (643 px visible, no scrolling, the button inside); two 60-character meetings at 320 px: no sideways overflow.
+- [x] Adding an own meeting takes one tap and typing; text left in the field on submit is sent.
+      **Evidence (2026-12-16):** `e2e/p1858-meeting-registration-form.spec.ts` and the unit tests.
+- [x] Never registers with no meetings; any other answer needs at least one meeting.
+      **Evidence (2026-12-16):** `e2e/p1858-meeting-registration-form.spec.ts`, in the form and on the server.
+- [x] The host sees the frequency, the listed meetings and the own ones; an old answer reads as being about all meetings.
+      **Evidence (2026-12-16):** `e2e/p1858-meeting-registration-form.spec.ts`; the old answer in the unit tests.
+- [x] A call with the old four parameters and old values still registers; over-long, empty or more than 5 own meetings are refused.
+      **Evidence (2026-12-16):** `e2e/p1858-meeting-registration-form.spec.ts` and a rolled-back run of the migration on TEST.
+- [x] Another attendee still cannot read an answers row.
+      **Evidence (2026-12-16):** rolled-back run on TEST: the host reads 4 rows, another attendee 0.
+- [x] Hike and plain-event registration are unchanged; the P1819 tests pass; those changed cover the
       limit of three, the old frequencies, the removed help texts and the host line.
+      **Evidence (2026-12-16):** P1365, P1730 and P1819 browser tests and 71 unit tests pass. One P1336 preparation test
+      fails (expects 6 steps, the page has 7): no preparation code changed here, and P1855 already lists that test for updating.
 
 ## Cost Budget
 
