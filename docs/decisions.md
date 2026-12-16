@@ -54,7 +54,17 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Consequences:** Reverses in part 2026-06-15, which put personal work with the founder on ladischenski.com. Guided start is founder hours, which 2026-11-02 rejected as the business, so it runs as a test of that entry's own falsifier, and the founder decides after ten customers whether it stays. Once the page is live, lean-canvas §Coaching and its price ladder need an update through `/docs-strategy-update`. **Falsifier (agent-proposed):** 15 free sessions with no sale means the offer or the people are wrong, not the number of messages.
 **References:** [P1866](../features/p1866_pricing_page_leads_with_guided_start.md) · [goals.md](goals.md) §Current bet · 2026-06-15, 2026-11-02, 2026-12-10 [product]
 
+## 2026-12-16 [process]: The built roundtable deck needed four named slide changes, not a rewrite, and ends without an invitation (P1864)
+
+**Context:** The founder looked at the built copy of `/presi5` on localhost. The invitation after Q & A, approved as text that morning, read differently as a slide: it is an invitation to talk more, not a gift, and "45 minutes, free" made no sense there.
+**Decision:** The invitation slide is deleted; the next step is offered in person. Slide 3 drops its three points about business owners for one message: it is hard to understand each other, and harder to see how big the gap is in someone's understanding of you. The cards and hands-up slides go to the backup block.
+**Alternatives rejected:** keeping the invitation on screen (the agent's recommendation); moving it to backup; a shorter slide 3.
+**Consequences:** The copy-the-last-deck rule passes its falsifier for a second deck: one round of named edits, no rewrite. Text approved in chat is not yet approved as a slide, so the founder sees a deck rendered before it ships.
+**References:** [P1864](../features/p1864_roundtable_deck_presi6.md) · `src/tests/p1864-presi6-deck.test.ts` · 2026-11-24 [process] (P1616)
+
 ## 2026-12-16 [process]: The roundtable deck confirms the copy-the-last-deck rule, and the live example gets as much time as the exchange (P1864)
+
+**Reversed in part 2026-12-16, see "The built roundtable deck needed four named slide changes, not a rewrite, and ends without an invitation". Still in force: the copy rule and the agenda times.**
 
 **Context:** The 2026-11-24 rule says a new deck is the last one with the event swapped in. The agent cited it in the spec and still planned a cut to seven reordered slides. The founder stopped it: the last change of deck had already forced changes that made no sense.
 **Decision:** `/presi6` is `/presi5` with the names, link, agenda and event screens swapped, plus one closing invitation after Q & A. Slides that do not fit an online event stay until the founder names them. The roundtable agenda is 5 minutes welcome, 20 experiences, 20 live example, 15 questions: an earlier event's demo was planned for 5 to 8 minutes and took 28.
