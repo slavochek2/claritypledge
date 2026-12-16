@@ -198,6 +198,38 @@ Written before the checks run.
 
 Recordings of real people are scored locally. Only scores go into this spec.
 
+### Results (2026-12-16): not passed, so the switch stays off
+
+Every recording went through the real live-text handler, the real 13-second cut and the real route decision. Real recordings were
+scored on our own machine.
+
+**1. Words.** Live text is 3.0 points worse on our own calls and 1.2 points worse on the public meetings. The limit is 2.
+
+| Scored against | Words | Live: errors (missing / extra) | Cleaned: errors (missing / extra) | "Not"s and numbers lost or changed, live / cleaned |
+|---|---|---|---|---|
+| 20 random minutes of sessions A and B, German, against local Whisper | 2,903 | 20.3% (119 / 293) | 17.3% (125 / 193) | 9 / 7 |
+| 8 public meetings, English, against the human transcript | 4,862 | 14.0% (221 / 241) | 12.8% (360 / 65) | 16 / 20 |
+
+Live text keeps more speech than the cleanup. What it has too much of is extra words: the joints between pieces hold 24% of the words and
+45% of the extra ones, because the repeated second is removed only when both pieces heard it identically. That is also how today's live view reads.
+
+**2. Leaks.** 13 of 16 leaking recordings went to the cleanup; the criterion asks for all. 10 of 12 separate ones were called separate, which
+passes.
+
+| Recordings | Result |
+|---|---|
+| Clip-on microphones at one table (6), one room for 90 s of 10 min (2), a faint leak of everything (2), sessions C and D | 10 built or public + 2 own: all sent to the cleanup |
+| Only sentences of 5 words or fewer leak (2) | both called separate, at 3.2% and 4.2% |
+| Only fragments of about a second leak (2) | one caught, one called separate at 2.5% |
+| Headsets with the wearer's own speech (8), sessions A and B | all called separate, at 1.8% or less |
+| Two people repeating each other back all the time (2) | cleanup, the safe side |
+
+Sound levels could not tell a leak from two people talking at once, so the comparison looks for the same waveform at a steady delay on both
+microphones. It finds it in C and D and not in A and B. Session A had no cleaned text (P1867), so its minutes were cleaned by the same code locally.
+TS3003a has no clip-on recordings and was replaced by ES2002a before any result.
+
+**What follows is P1868:** the joints, other alphabets, a 2% limit tried on new recordings, then the switch.
+
 ## Alternatives Considered
 
 - **Skip whenever it is a call.** Rejected: session C was a call and its microphones overlapped.
@@ -258,19 +290,16 @@ for the AMI recordings: 20 recordings x 10 min x 4 microphones x $0.005 a minute
 
 ## Acceptance Criteria
 
-- [ ] After an online call with separate microphones, the transcript thread is in the chat within 90 seconds
-      of the last person stopping when every device reported that it finished, and within 4 minutes when one did
-      not but the live text is known to be complete; "Cleaning up the transcript…" never appears
-- [ ] Each person's words in that thread are under their own name, at most one block per speaker per
-      minute, blocks in minute order
-- [ ] After a session where the microphones overlap, the chat shows "Cleaning up the transcript…" and then the
-      cleaned thread, as today
-- [ ] Session history shows the same text as the chat thread to someone who was there throughout, including
-      their last words; someone who joined late sees no words from before the minute they joined
+This ships switched off (founder, 2026-12-16). The four criteria that need the switch on are in
+[P1868](p1868_turn_on_live_text_as_the_final_transcript.md), unchecked.
+
+- [x] With the switch off a finished session is cleaned and posted as today, and the line before it is chosen reads "Preparing the
+      transcript…"
+- [x] The last words before a stop, a pause or a mute reach the live text, and nothing said while muted does
 
 ## Done-When
 
-- [ ] Decision Criteria 1 and 2 scored and written into this spec, before the switch goes on
+- [x] Decision Criteria 1 and 2 scored and written into this spec, before the switch goes on (not passed: the switch stays off, P1868)
 - [x] Test: overlapping microphones, a lost live piece, a missing completeness answer, Thai text, no words, an
       event whose rounds were reset, and an error in the check each lead to the cleanup
 - [x] Test: deliberate repeat-back below the threshold still posts live text
@@ -281,8 +310,8 @@ for the AMI recordings: 20 recordings x 10 min x 4 microphones x $0.005 a minute
 - [x] Both founder decisions recorded in this spec
 - [x] Browser: "Preparing the transcript…" seen in the chat, in session history and in the transcript view at 1280, 768, 390, 375
       and 320 px, with real data on TEST and no console errors
-- [ ] `P1688_LIVE=1` call test S1 (muted in a call, nothing of that person is sent) passes with the new `transcribe-slice` on TEST.
-      Not run during the build: it spends paid call minutes and needs that deploy first
+- [x] `P1688_LIVE=1` call test S1 (muted in a call, nothing of that person is sent) passed with the new `transcribe-slice` on TEST,
+      2026-12-16: 1 passed, functions trusted at start and end
 
 ## Related
 
