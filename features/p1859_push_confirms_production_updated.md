@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: task
 rank: 422
 workstream: infrastructure
@@ -110,7 +110,7 @@ A failed build never reverts, re-pushes or redeploys anything by itself.
       pasted.
 - [x] Run on a commit that was never deployed, with a short wait, it leads to "Not confirmed live", not to "failed".
 - [x] `scripts/test-check-prod-deploy.sh` and the skill-copy sync check pass.
-- [ ] One real `/push`, or one run with nothing to push, shows the new first line. `/push` itself still needs the
+- [x] One real `/push`, or one run with nothing to push, shows the new first line. `/push` itself still needs the
       founder's word.
 
 **Evidence, 2026-12-16:**
@@ -123,6 +123,8 @@ check on 4b133e2dd (never pushed), --wait 5: "not live (state: none), NOT a fail
 step 5 block with a stub push-docs, zsh and bash: landed (rc 0, 3, 1), nothing to push, red check,
   changed wording (rc 3, rc 0), quoted wording: 16 of 16 as expected
 test-check-prod-deploy 11 passed · sync-agent-skills --check: 114 in sync
+real /push from another session, 2026-12-16 10:04 UTC: LANDED=yes, PUSHED_SHA=56532db84..., rc=0; background check;
+  the report's first line: "Live on claritypledge.com: `56532db84`."
 last 60 production deployments: 57 success, 3 failure, 0 inactive
 ```
 
