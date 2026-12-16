@@ -126,6 +126,16 @@ test-check-prod-deploy 11 passed · sync-agent-skills --check: 114 in sync
 last 60 production deployments: 57 success, 3 failure, 0 inactive
 ```
 
+## Known Limitations
+
+Found in review, left as they are:
+
+- If `push-docs` is killed, or its wording changes, the agent settles by hand whether the push landed. The text does not
+  say to expand the short commit id for the check; the check refuses a short id and never calls it live.
+- Step 5 still says to expect `0 0` commits apart, which is not so when commits were deferred to the next push. Older
+  than this change.
+- The request for `push-on` could get an extra "Not pushed" line above it. True, but not needed there.
+
 ## Rollback Strategy
 
 Revert the commit. Nothing is stored and no service is involved.
