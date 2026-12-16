@@ -16,6 +16,7 @@ import { useChat } from './chat-state';
 import { useRestoreMirrorStatuses } from './mirror-state';
 import { useCanvasParts } from './use-canvas-parts';
 import { useClarifyParts } from './use-clarify-parts';
+import { isClarifyThread } from './clarify-run';
 import { useReportRunActive } from './use-canvas-pane';
 import { useRetiredCanvasThread } from './use-retired-canvas-thread';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -134,6 +135,7 @@ export function ThreadPanel({ summary, rootId, highlightId, onClose, onBackToCha
   // P1576: a voice note sent here is a reply in this thread; in a canvas draft's thread (3c X9) it is the draft's update (use-thread-voice).
   const sendVoice = useThreadVoice(conversationId, rootId, canvasRoot, rootPending, canvas.voice);
   const blockedReason = threadBlockedReason(summary.canSend, rootDeleted);
+  const clarifyPending = summary.kind === 'mirror' && !root && isClarifyThread(rootId); // P1632: registered at the start, before the root is read
   // P1631: a Clarify thread shows its drafts under the source copy; its composer refines the latest draft or adds another.
   const reveal = useRevealPublished(); // after a publish: the chat or thread with the new card focused; the Clarify panel closes with it
   const clarify = useClarifyParts(summary, root, chat.userId, conv.server, reveal, focusable);
@@ -165,6 +167,7 @@ export function ThreadPanel({ summary, rootId, highlightId, onClose, onBackToCha
       canvas={canvas}
       clarify={clarify}
       blockedReason={blockedReason}
+      clarifyPending={clarifyPending}
       focusToken={focusToken}
       focusable={focusable}
       sendPlain={sendPlain}
@@ -196,6 +199,7 @@ function ThreadPanelShell({
   canvas,
   clarify,
   blockedReason,
+  clarifyPending,
   focusToken,
   focusable,
   sendPlain,
@@ -223,6 +227,8 @@ function ThreadPanelShell({
   canvas: ReturnType<typeof useCanvasParts>;
   clarify: ReturnType<typeof useClarifyParts>;
   blockedReason: string | null;
+  /** P1632: a Clarify thread just started whose root is not read yet: no plain box meanwhile. */
+  clarifyPending: boolean;
   focusToken: number;
   focusable: boolean;
   sendPlain: ComponentProps<typeof ThreadFooter>['sendPlain'];
@@ -269,7 +275,12 @@ function ThreadPanelShell({
             scrollerClassName={scrollerClassName}
           />
           {canvas.readState}
-          {clarify.isClarify && !blockedReason ? clarify.footer : (
+          {clarify.isClarify && !blockedReason ? clarify.footer : clarifyPending ? (
+            // P1632: the owner just started this Clarify thread; its root is not read yet, so no box here: words typed now would go out as a plain chat message
+            <div className="shrink-0 border-t px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" data-testid="thread-composer-pending" aria-busy="true">
+              <Skeleton className="h-10 w-full" />
+            </div>
+          ) : (
             <ThreadFooter
               blockedReason={blockedReason}
               canvas={canvas}

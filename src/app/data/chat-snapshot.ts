@@ -7,6 +7,7 @@
  */
 
 import { displaySystemBody } from './session-thread-title';
+import type { ClarifyStartKind } from './clarify-story-types';
 
 /** The kinds this build can render; the type derives from it so the two cannot drift. A migration may add a
  *  kind before its frontend ships, and getMyChats drops it (P1824). */
@@ -41,6 +42,10 @@ export interface ForwardSnapshot {
   /** Clarify on a whole chat: the copy shows the chat itself (no author, words or thread); `newPoint` is New point's copy. */
   scope?: 'chat' | 'recording';
   newPoint?: boolean;
+  /** P1632: a file's thread (its name; gone at 30 days, then `fileExpired`), or a thread started from a story button. */
+  fileName?: string | null;
+  fileExpired?: boolean;
+  startKind?: ClarifyStartKind | null;
   /** Clarify on a live recording (scope 'recording'): when the read stopped (ISO), the press time. */
   recordingUntil?: string | null;
   /** Clarify only: the replies of the thread the message sat in, oldest first. */
@@ -69,6 +74,14 @@ function mapThread(raw: unknown): ForwardThreadEntry[] {
   });
 }
 
+const START_KINDS: ClarifyStartKind[] = ['story', 'for_point', 'for_story', 'for_doc'];
+/** P1632: only what the row carries, so an ordinary New point copy is unchanged. */
+function storyStart(raw: Record<string, unknown>): Pick<ForwardSnapshot, 'fileName' | 'fileExpired' | 'startKind'> {
+  const startKind = START_KINDS.find((k) => k === raw.start_kind);
+  const fileName = asString(raw.file_name);
+  return { ...(startKind ? { startKind } : {}), ...(fileName ? { fileName } : {}), ...(raw.file_expired === true ? { fileExpired: true } : {}) };
+}
+
 export function mapForwardSnapshot(raw: Record<string, unknown> | null): ForwardSnapshot | null {
   if (!raw || typeof raw !== 'object') return null;
   const kind = asString(raw.conversation_kind);
@@ -81,7 +94,7 @@ export function mapForwardSnapshot(raw: Record<string, unknown> | null): Forward
     isTranscription: raw.is_transcription === true,
     systemKind: asSystemKind(raw.system_kind),
     thread: mapThread(raw.thread),
-    ...(raw.scope === 'chat' ? { scope: 'chat' as const, newPoint: raw.new_point === true } : {}),
+    ...(raw.scope === 'chat' ? { scope: 'chat' as const, newPoint: raw.new_point === true, ...storyStart(raw) } : {}),
     ...(raw.scope === 'recording' ? { scope: 'recording' as const, recordingUntil: asString(raw.recording_until) } : {}),
   };
 }

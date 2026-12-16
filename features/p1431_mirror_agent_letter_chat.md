@@ -69,6 +69,7 @@ The Mirror Agent's current chat is the entry point. Reuse P1536's review interac
 1. [FOUNDER DECISION: first release recipient mode] One named recipient, several named recipients, or a private event/team audience? Choose from verified supported modes; the change-lead acquisition event needs several individual answers.
 2. [FOUNDER DECISION: letter workspace layout and creation menu copy] The current product entry and P1536 interaction are references, not an approved mockup.
 3. Which current letter parts permit editing before send, and which are immutable snapshots? Verify code and migrations before architecture work.
+4. **Points made in Clarify never appear in a letter, public ones included** (`seal_and_send_letter`, migration `20261112240000`, skips any point that has a Clarify draft or was shared in a chat). The rule protects private chat points; it also blocks public ones. Without a change, a story whose point was made in the Mirror goes into a letter without its point, and nothing says so. Decide here whether public Clarify points may be in letters. Until then P1632 keeps today's add-a-point form for stories in a Clarity Doc (P1632 decision 24). Noted at the founder's request, 2026-12-03: decide it when letters are built.
 
 ## Related
 

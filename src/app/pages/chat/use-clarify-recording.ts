@@ -47,7 +47,7 @@ export function useClarifyRecording(roomId: string | null, conversationId: strin
         pressClarify({
           start: () => Promise.resolve(answer),
           navigate, here: () => locationRef.current, alive: () => mounted.current,
-          startedAt, openOn: keep ? startedAt : chatPath(conversationId), run: true,
+          startedAt, openOn: keep ? startedAt : chatPath(conversationId), run: true, place: 'recording',
           onOpened: askCallMirror, // P1846: at every width, or a second press on the same recording goes unseen
         });
       } catch {

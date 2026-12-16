@@ -498,7 +498,11 @@ describe('20261112260000 point card migration: _clarify_row_text', () => {
     }
     // P1733 adds two reviewed callers: _clarify_topic_rows (a topic set's rows, after the same access check _clarify_begin makes) and
     // _clarify_topics_add (only tests that a topic's quote occurs in a cited row; it never returns the text). Both in 20261127052608_p1733_clarify_topics.sql.
-    expect([...callers].sort()).toEqual(['_clarify_begin', '_clarify_cited_rows', '_clarify_topic_rows', '_clarify_topics_add', 'clarify_start_chat']);
+    // P1632 adds three reviewed callers, none executable by a client: _clarify_owner_line_ok (a yes/no on the owner's own message), _clarify_full_text
+    // (text for callers that already checked access) and _clarify_draft_story_json (the owner's own lines, each past _clarify_owner_line_ok).
+    // P1632 r15 adds _clarify_guess_context (20261204130002_p1632_guesses.sql): revoked from PUBLIC, anon and authenticated; it reads only rows the
+    // draft's owner sent to their own press (sent_ids), and a chat row only from where the owner can read the chat (_chat_access_since).
+    expect([...callers].sort()).toEqual(['_clarify_begin', '_clarify_cited_rows', '_clarify_draft_story_json', '_clarify_full_text', '_clarify_guess_context', '_clarify_owner_line_ok', '_clarify_topic_rows', '_clarify_topics_add', 'clarify_start_chat']);
   });
 });
 

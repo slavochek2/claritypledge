@@ -5,6 +5,8 @@
  * Blue left border. Opens /story/:id through its `Details →` button only (P1415).
  */
 
+import { StartStorySlot } from '@/app/pages/chat/StartStoryControls';
+import { storyPress } from '@/app/pages/chat/story-press';
 import { useEffect, useId, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -23,15 +25,14 @@ import { StoryVideoQuotes } from '@/app/components/shared/story-video-quotes';
 import { AgentByline } from '@/app/components/shared/agent-byline';
 import { useLazyStoryPlayer } from '@/app/hooks/use-lazy-story-player';
 import { useTextOverflow } from '@/app/hooks/use-text-overflow';
-import { QuotedPointCard } from '@/app/components/shared/quoted-point-card';
-import { ThreadLineGroup, ThreadLineItem } from '@/app/components/shared';
+import { StoryLinkedPoints } from './story-linked-points';
+import { storyPointsAuthor } from './story-points-author';
 import {
   CardCountText,
   CardExpander,
   CardFooterActions,
   CardMenu,
   storyMenuProps,
-  CardSlotLink,
 } from '@/app/components/shared/card-footer-kit';
 import type { GroupPlayer } from '@/app/components/shared/source-group';
 import { UNRESOLVED_WRITE_MESSAGE, canSendWrite, isNetworkWriteFailure } from '@/app/hooks/use-online-write-guard';
@@ -86,10 +87,12 @@ interface FeedStoryCardProps {
   surface?: 'feed' | 'stake';
   /** A preview: author, two lines of the story and its tags, with no media, points or menu. For pickers and drafts. */
   compact?: boolean;
+  /** P1632 decision 33: drawn as a chat message, where a private story reads "This chat" (the readers of that chat), not "Private". */
+  inChat?: boolean;
 }
 
 /** The compact form keeps the card's frame and author row and drops everything that acts. */
-function CompactStoryCard({ story }: { story: StoryWithAuthor }) {
+function CompactStoryCard({ story, inChat }: { story: StoryWithAuthor; inChat?: boolean }) {
   return (
     <article
       className="bg-card rounded-lg shadow-sm border-l-4 border-l-slate-300 border border-border p-3"
@@ -102,7 +105,7 @@ function CompactStoryCard({ story }: { story: StoryWithAuthor }) {
           <div className="flex min-w-0 items-center gap-1.5 text-sm">
             <span className="min-w-0 truncate font-semibold text-foreground">{story.authorName}</span>
             <span className="shrink-0 text-xs text-muted-foreground">{formatTimeAgo(story.createdAt)}</span>
-            <InlineVisibilityIcon visibility={story.visibility ?? 'public'} />
+            <InlineVisibilityIcon visibility={story.visibility ?? 'public'} chat={inChat} />
           </div>
           <p className="mt-0.5 break-words text-sm text-foreground line-clamp-2">{stripHashtags(story.content, story.tags)}</p>
           {(story.tags.length > 0 || (story.systemTags?.length ?? 0) > 0) && <TagPills tags={story.tags} systemTags={story.systemTags ?? []} context="live" className="mt-1" />}
@@ -125,7 +128,7 @@ function formatTimeAgo(dateStr: string): string {
 }
 
 export function FeedStoryCard(props: FeedStoryCardProps) {
-  return props.compact ? <CompactStoryCard story={props.story} /> : <FullFeedStoryCard {...props} />;
+  return props.compact ? <CompactStoryCard story={props.story} inChat={props.inChat} /> : <FullFeedStoryCard {...props} />;
 }
 
 function FullFeedStoryCard({
@@ -136,6 +139,7 @@ function FullFeedStoryCard({
   currentUserId,
   groupPlayer,
   surface = 'feed',
+  inChat,
 }: FeedStoryCardProps) {
   const navigate = useNavigate();
   const textRef = useRef<HTMLParagraphElement>(null);
@@ -311,7 +315,7 @@ function FullFeedStoryCard({
                 <div className="text-xs text-muted-foreground inline-flex items-center gap-1">
                   {story.authorRole && <span>{story.authorRole} · </span>}
                   <span>{formatTimeAgo(story.createdAt)}</span>
-                  <InlineVisibilityIcon visibility={story.visibility ?? 'public'} />
+                  <InlineVisibilityIcon visibility={story.visibility ?? 'public'} chat={inChat} />
                 </div>
               </div>
               {/* Share only, the author included: the feed has no edit/delete (the profile does). */}
@@ -461,7 +465,7 @@ function FullFeedStoryCard({
               and 'add your story' when needed — same logic as in profile"*. Nobody else gets a
               slot on a story card: there is no "your point". */}
           {isAuthor && (
-            <CardSlotLink kind="add-point" onClick={() => navigate(`/story/${story.id}?addPoint=true`)} />
+            <StartStorySlot press={storyPress(story.id, 'story_card')} />
           )}
           {linkedPoints?.length === 0 && !isAuthor && <CardCountText>0 points</CardCountText>}
         </CardFooterActions>
@@ -470,36 +474,16 @@ function FullFeedStoryCard({
             uses (extracted from `profile-page-v2.tsx` for exactly this). The first P1212 §5
             pass matched only the TRIGGER and rendered the points as bare `<button>` text
             here; founder, from a screenshot: "weird this is not consistent with rest?". */}
+        {/* P1270 §4: the author props caption THE STORY AUTHOR'S stance on each point (`getPointsForStories` fills
+            `point.profileSubjectPosition` from `story_points.author_id`, the same person). P1632: the Mirror's draft story card opens
+            its point through this same component. */}
         {pointsExpanded && linkedPoints && linkedPoints.length > 0 && (
-          /* The expanded points keep the body-column indent (16 + 52 = the old 68px). */
-          <div className="sm:pl-[52px]">
-          <ThreadLineGroup>
-            {linkedPoints.map((point, index) => (
-              <ThreadLineItem key={point.id} isLast={index === linkedPoints.length - 1}>
-                <QuotedPointCard
-                  point={point}
-                  authorId={story.authorId}
-                  authorName={story.authorName}
-                  authorAvatarUrl={story.authorAvatarUrl ?? undefined}
-                  authorAvatarColor={story.authorAvatarColor}
-                  authorEarCount={story.authorEarsCount ?? 0}
-                  authorHasPledged={story.authorHasPledged ?? false}
-                  currentUserId={currentUserId}
-                  onPositionSelect={(pos) => handlePointPosition(point.id, pos)}
-                  /* P1424: on this list card the point opens only via its own `Details →`. */
-                  openViaDetails
-                  /* P1270 §4 — these six author props caption THE STORY AUTHOR'S stance on
-                     the point: `getPointsForStories` fills `point.profileSubjectPosition`
-                     from `story_points.author_id`, the same person. Supplying the stance
-                     from anyone else would caption one author's identity with another's
-                     position, which is the mistake QuotedPointCardProps exists to prevent.
-                     The profile keeps its own stance-above-the-point layout (founder:
-                     "profile stay same"); only the missing information is restored here. */
-                />
-              </ThreadLineItem>
-            ))}
-          </ThreadLineGroup>
-          </div>
+          <StoryLinkedPoints
+            points={linkedPoints}
+            author={storyPointsAuthor(story)}
+            currentUserId={currentUserId}
+            onPositionSelect={handlePointPosition}
+          />
         )}
       </div>
     </article>

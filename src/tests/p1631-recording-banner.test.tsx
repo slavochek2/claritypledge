@@ -58,34 +58,44 @@ describe('P1631: Clarify on the recording banner', () => {
     expect(button()).toBeInTheDocument();
   });
 
-  it('wears the word "Clarify" beside the Mirror icon from 640 px up, and keeps the name on the button for narrow phones', () => {
-    mockUseRoomCapture.mockReturnValue(state());
-    render(<MemoryRouter><RoomCaptureBar short /></MemoryRouter>); // the short bar is the form on every ordinary page
-    const label =screen.getByTestId('room-capture-bar-clarify-label');
-    expect(label).toHaveTextContent('Clarify');
-    expect(label.className).toContain('sm:inline');
-    expect(label.className).toContain('hidden');
-    const btn = button()!;
-    expect(btn).toHaveAttribute('title', 'Clarify');
-    expect(btn.className).toContain('h-10');
-    expect(btn.className).not.toContain('bg-blue-600');
+  // P1632 decision 37 (founder, 2026-12-08) replaced P1631's outlined, icon-only-on-phones Clarify: it is now the bar's filled primary with its word at every width.
+  it('is the filled primary with the word "Clarify" at every width, on the short bar and the full one', () => {
+    for (const short of [true, false]) {
+      mockUseRoomCapture.mockReturnValue(state());
+      const { unmount } = render(<MemoryRouter><RoomCaptureBar short={short} /></MemoryRouter>); // the short bar is the form on every ordinary page
+      const label = screen.getByTestId('room-capture-bar-clarify-label');
+      expect(label).toHaveTextContent('Clarify');
+      expect(label.className).not.toContain('hidden');
+      const btn = button()!;
+      expect(btn).toHaveAccessibleName('Clarify');
+      expect(btn.className).toContain('h-10');
+      expect(btn.className).toContain('bg-blue-600'); // the default Button variant (P1568), not a hand-typed colour
+      expect(btn.className).toContain('text-white');
+      expect(btn.className).toContain('[&_svg]:size-[62%]'); // the mirror glyph keeps its share of the disc
+      unmount();
+    }
   });
 
-  it('below 360 px the short bar tightens so every control fits: dot for the word (text kept), no meter, tighter padding and gaps; pause, Clarify, stop and open all stay', () => {
+  // P1632 decision 37 (founder, 2026-12-08, "two lines") replaced the below-360 px squeeze (dot for the word, no meter): on a phone the controls wrap
+  // onto a second line, so nothing on the first line is hidden for space.
+  it('on a phone the controls wrap onto a second line and nothing is hidden: the word, the meter, pause, Clarify, stop and open all stay', () => {
     mockUseRoomCapture.mockReturnValue(state());
     render(<MemoryRouter><RoomCaptureBar short /></MemoryRouter>);
-    const bar = screen.getByTestId('room-capture-bar');
-    expect(bar.className).toContain('max-[359px]:px-2');
-    expect(screen.getByTestId('room-capture-bar-row').className).toContain('max-[359px]:gap-1');
-    const dot = screen.getByTestId('room-capture-bar-dot');
-    expect(dot.className).toContain('hidden');
-    expect(dot.className).toContain('max-[359px]:inline-block');
-    expect(dot).toHaveAttribute('aria-hidden', 'true');
-    // the word is still in the DOM for assistive tech, screen-reader-only when narrow
-    const word = screen.getByTestId('room-capture-bar-row').querySelector('span.shrink-0.max-\\[359px\\]\\:sr-only');
-    expect(word).not.toBeNull();
-    expect((word!.textContent ?? '').trim().length).toBeGreaterThan(0);
-    expect(screen.getByTestId('room-capture-bar-meter').className).toContain('max-[359px]:hidden');
+    const row = screen.getByTestId('room-capture-bar-row');
+    expect(row.className).toContain('max-sm:flex-wrap');
+    expect(screen.getByTestId('room-capture-bar-controls').className).toEqual(expect.stringContaining('max-sm:basis-full'));
+    expect(screen.getByTestId('room-capture-bar-controls').className).toContain('max-sm:justify-end'); // the second line sits at the right
+    expect(screen.queryByTestId('room-capture-bar-dot')).toBeNull();
+    // line 1 is one group that never wraps inside itself (a long name is cut short, ⓘ never takes a third line)
+    const line = screen.getByTestId('room-capture-bar-line');
+    expect(line.className).toEqual(expect.stringContaining('min-w-0'));
+    expect(line.className).not.toContain('flex-wrap');
+    expect(line).toContainElement(screen.getByTestId('room-capture-bar-status'));
+    expect(line).toContainElement(screen.getByTestId('capture-info'));
+    const status = screen.getByTestId('room-capture-bar-status');
+    expect(status.textContent?.trim().length).toBeGreaterThan(0);
+    expect(status.className).not.toMatch(/sr-only|hidden/);
+    expect(screen.getByTestId('room-capture-bar-meter').className).not.toMatch(/hidden/);
     for (const name of ['Pause', 'Clarify', 'Stop transcribing', 'Open the room']) expect(screen.getByRole('button', { name })).toBeInTheDocument();
   });
 

@@ -189,10 +189,10 @@ describe('P1296 — the story card footer', () => {
     expect(navigate).not.toHaveBeenCalled();
   }, USER_EVENT_TEST_TIMEOUT_MS);
 
-  it("the story's AUTHOR sees + Add a point, and it goes to the story's add-point form", () => {
+  it("the story's AUTHOR sees + Add a point, and it goes to the story's add-point form", async () => {
     renderStory({ currentUserId: 'author-1' });
     fireEvent.click(screen.getByRole('button', { name: 'Add a point to this story' }));
-    expect(navigate).toHaveBeenCalledWith('/story/story-1?addPoint=true');
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/story/story-1?addPoint=true'));
   });
 
   it('anyone else sees no + Add a point', () => {
@@ -333,10 +333,10 @@ describe('P1296 — the point card footer', () => {
     expect(spreadLabel()).toBe('1 agree');
   });
 
-  it('a viewer who HOLDS a position and has no story here sees + Add a story', () => {
+  it('a viewer who HOLDS a position and has no story here sees + Add a story', async () => {
     renderPoint(makePoint({ userPosition: { position: 'agree' } } as Partial<PointWithUserPosition>));
     fireEvent.click(screen.getByRole('button', { name: 'Add a story for this point' }));
-    expect(navigate).toHaveBeenCalledWith('/create?pointId=point-1');
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/create?pointId=point-1'));
   });
 
   it('a viewer who already has a story on the point sees ✓ Your story instead, opening it to READ (P1366: no edit param)', () => {

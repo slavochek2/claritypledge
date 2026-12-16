@@ -112,12 +112,12 @@ describe('Another point opens the topic list', () => {
     expect(screen.queryByTestId('clarify-topic-list')).toBeNull();
   });
 
-  it('with every topic drafted but Show 5 more still allowed (fewer than 3 runs, idle), Another point opens the list', () => {
+  it('with every topic drafted (founder, 2026-12-05: never suggest what is done) Another point opens no list, even with Show 5 more allowed', () => {
     actions.onAnother.mockClear();
     view(control(set([drafted, topic('t1', { draftId: 'd1', draftState: 'done' })], { moreRuns: 1, moreState: 'idle' })));
     fireEvent.click(screen.getByTestId('clarify-another'));
-    expect(screen.getByTestId('clarify-topic-list')).toBeInTheDocument();
-    expect(actions.onAnother).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('clarify-topic-list')).toBeNull();
+    expect(actions.onAnother).toHaveBeenCalledTimes(1);
   });
 
   it('an open list is closed by the next tap even once nothing is left to offer; the tap after that is the Mirror call', () => {
@@ -134,10 +134,8 @@ describe('Another point opens the topic list', () => {
     expect(screen.getByTestId('clarify-topic-list')).toBeInTheDocument();
     const spent = set([drafted, topic('t1', { draftId: 'd1', draftState: 'done' }), topic('t2', { draftId: 'd2', draftState: 'done' })], { moreRuns: 2, moreState: 'exhausted' });
     rerender(drive(spent));
-    expect(screen.getByTestId('clarify-topic-list'), 'the list is still drawn').toBeInTheDocument();
-    expect(screen.getByTestId('clarify-another').getAttribute('aria-expanded')).toBe('true');
-    fireEvent.click(screen.getByTestId('clarify-another'));
-    expect(screen.queryByTestId('clarify-topic-list'), 'a tap closes it').toBeNull();
+    // every row is now drafted, so none is offered: the list goes, and the next tap is the Mirror call
+    expect(screen.queryByTestId('clarify-topic-list')).toBeNull();
     expect(actions.onAnother).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('clarify-another'));
     expect(actions.onAnother).toHaveBeenCalledTimes(1);
@@ -205,17 +203,16 @@ describe('Another point opens the topic list', () => {
   it('row states follow the draft state', () => {
     const rows = [
       topic('idle'), topic('q', { draftId: 'a', draftState: 'queued' }), topic('r', { draftId: 'b', draftState: 'running' }),
-      topic('done', { draftId: 'c', draftState: 'done' }), topic('ref', { draftId: 'd', draftState: 'refused' }),
+      topic('ref', { draftId: 'd', draftState: 'refused' }),
       topic('cap', { draftId: 'e', draftState: 'capped' }), topic('fail', { draftId: 'f', draftState: 'failed' }),
     ];
     const c = control(set([drafted, ...rows]));
     view(c);
     open();
     const status = (id: string) => screen.getByTestId(`clarify-topic-${id}`).getAttribute('data-status');
-    expect([status('idle'), status('q'), status('r'), status('done'), status('ref'), status('cap'), status('fail')])
-      .toEqual(['idle', 'drafting', 'drafting', 'drafted', 'refused', 'capped', 'failed']);
+    expect([status('idle'), status('q'), status('r'), status('ref'), status('cap'), status('fail')])
+      .toEqual(['idle', 'drafting', 'drafting', 'refused', 'capped', 'failed']);
     expect(screen.getByTestId('clarify-topic-q')).toHaveTextContent('Drafting…');
-    expect(screen.getByTestId('clarify-topic-done')).toHaveTextContent('Drafted');
     expect(screen.getByTestId('clarify-topic-ref')).toHaveTextContent(TOPIC_REFUSED_TEXT);
     expect(screen.getByTestId('clarify-topic-cap')).toHaveTextContent(CAPPED_TEXT);
     expect(screen.getByTestId('clarify-topic-fail')).toHaveTextContent(FAILED_TEXT);
@@ -225,37 +222,21 @@ describe('Another point opens the topic list', () => {
     expect(c.retry).toHaveBeenCalledWith('f');
   });
 
-  it('tapping a drafted row scrolls to its draft card and picks nothing', () => {
+  it('a drafted topic is not offered at all (its card is in the thread); an idle row still picks', () => {
     const c = control(set([drafted, topic('done', { draftId: 'draft-c', draftState: 'done' }), topic('t2')]));
-    const card = document.createElement('div');
-    card.setAttribute('data-testid', 'clarify-draft-draft-c');
-    card.scrollIntoView = vi.fn();
-    document.body.appendChild(card);
-    try {
-      view(c);
-      open();
-      fireEvent.click(screen.getByTestId('clarify-topic-done'));
-      expect(card.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
-      expect(c.pick).not.toHaveBeenCalled();
-      // control: an idle row picks
-      fireEvent.click(screen.getByTestId('clarify-topic-t2'));
-      expect(c.pick).toHaveBeenCalledWith('t2');
-    } finally {
-      card.remove();
-    }
+    view(c);
+    open();
+    expect(screen.queryByTestId('clarify-topic-done')).toBeNull();
+    fireEvent.click(screen.getByTestId('clarify-topic-t2'));
+    expect(c.pick).toHaveBeenCalledWith('t2');
   });
 
-  it('a recording topic shows its minute; a topic with a quote shows it in curly quotes; else no anchor line', () => {
-    view(control(set([drafted, topic('m', { anchorMinute: 12 }), topic('q', { quote: 'we ship Friday' }), topic('n')], { scope: 'recording' })));
+  it('a topic shows its label only: no minute, no quote', () => {
+    view(control(set([drafted, topic('m', { anchorMinute: 12 }), topic('q', { quote: 'we ship Friday' })], { scope: 'recording' })));
     open();
-    expect(screen.getByTestId('clarify-topic-m')).toHaveTextContent('12 min');
-    const quote = screen.getByText('“we ship Friday”');
-    expect(quote.className).toContain('italic');
-    expect(quote.className).toContain('line-clamp-2');
-    // `block` overrides line-clamp's own display and the clamp silently stops working (measured: a 300-char quote ran 10 lines). jsdom computes no
-    // cascade, so the guard is that the two classes never meet on one element.
-    expect(quote.classList.contains('block')).toBe(false);
-    expect(screen.getByTestId('clarify-topic-n').querySelectorAll('span.text-xs')).toHaveLength(0);
+    expect(screen.getByTestId('clarify-topic-m')).toHaveTextContent('Label m');
+    expect(screen.getByTestId('clarify-topic-m')).not.toHaveTextContent('12 min');
+    expect(screen.queryByText(/we ship Friday/)).toBeNull();
   });
 });
 
@@ -324,15 +305,13 @@ describe('footer', () => {
     expect(screen.queryByTestId('clarify-topics-no-more')).toBeNull();
   });
 
-  it('a capped press shows the cap line; the partial line reads minutes for a recording and messages otherwise', () => {
+  // P1632 decision 28 removed the "Read the latest N messages" line
+  it('a capped press shows the cap line, and no "Read the latest" line shows', () => {
     view(control(set([drafted, topic('t1')], { scope: 'recording', partialMinutes: 45, partialMessages: 9 }), { moreResult: 'capped' }));
     open();
     expect(screen.getByTestId('clarify-topics-capped')).toHaveTextContent(CAPPED_TEXT);
-    expect(screen.getByTestId('clarify-topics-partial')).toHaveTextContent('Read the last ~45 minutes.');
-    cleanup();
-    view(control(set([drafted, topic('t1')], { partialMessages: 9 })));
-    open();
-    expect(screen.getByTestId('clarify-topics-partial')).toHaveTextContent('Read the latest 9 messages.');
+    expect(screen.queryByTestId('clarify-topics-partial')).toBeNull();
+    expect(screen.queryByText(/Read the l/)).toBeNull();
   });
 });
 
@@ -653,13 +632,11 @@ describe('Another point waits for the topics (never guesses)', () => {
     }
   });
 
-  it('a pending pick whose row already shows its draft done: the row shows Drafted, not Starting… (r66 Gemini #3)', () => {
+  it('a pending pick whose row already has its draft done: the row is gone from the list, and the status line says nothing', () => {
     const rows = [drafted, topic('t2', { draftId: 'd2', draftState: 'done' }), topic('t3')];
     render(ui(control(set(rows), { pending: { topicId: 't2' } })));
     fireEvent.click(screen.getByTestId('clarify-another'));
-    expect(screen.getByTestId('clarify-topic-t2')).not.toHaveTextContent('Starting…');
-    expect(screen.getByTestId('clarify-topic-t2').getAttribute('data-status')).toBe('drafted');
-    expect(screen.getByTestId('clarify-topic-t2').getAttribute('aria-busy')).toBeNull();
+    expect(screen.queryByTestId('clarify-topic-t2')).toBeNull();
     expect(screen.getByTestId('clarify-topics-status')).toHaveTextContent(/^$/);
   });
 

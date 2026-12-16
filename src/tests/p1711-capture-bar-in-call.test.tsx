@@ -91,17 +91,17 @@ describe('P1711 the recording bar during a call', () => {
     expect(screen.getByLabelText('Room transcription active')).toBeTruthy();
   });
 
-  // Added (round 120 e2e at 375 px): with the name on a phone, the meter steps aside so " is transcribing" fits on one line;
-  // without a name it stays (the class is the whole mechanism, so the class is what is asserted).
-  it('round 120: the level meter steps aside on a phone only while the starter is named', () => {
+  // Round 120 hid the meter on a phone beside the starter's name, for space. P1632 decision 37 (founder, 2026-12-08, "two lines") put the
+  // controls on a second line on a phone, so the meter stays, named or not.
+  it('the level meter stays on a phone, named or not (P1632 decision 37)', () => {
     starter.name = 'Ada';
     const { unmount } = show('/feed');
-    expect(screen.getByTestId('room-capture-bar-meter').className).toContain('max-sm:hidden');
+    expect(screen.getByTestId('room-capture-bar-meter').className).not.toMatch(/hidden/);
     expect((screen.getByTestId('live-session-text').lastElementChild as HTMLElement).textContent).toBe(LIVE_SESSION_STATUS);
     unmount();
     starter.name = null;
     show('/feed');
-    expect(screen.getByTestId('room-capture-bar-meter').className).not.toContain('max-sm:hidden');
+    expect(screen.getByTestId('room-capture-bar-meter').className).not.toMatch(/hidden/);
   });
 
   it('says Transcribing for the person who started it', () => {

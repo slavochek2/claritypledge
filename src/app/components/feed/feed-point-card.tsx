@@ -5,6 +5,8 @@
  * Slate left border. Opens /point/:id through its `Details →` button only (P1415).
  */
 
+import { StartStorySlot } from '@/app/pages/chat/StartStoryControls';
+import { pointPress } from '@/app/pages/chat/story-press';
 import { useState, useMemo, useEffect, useRef, useId, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { useOpenPath } from '@/app/components/shared/links-in-new-tab';
 import { PointCardShell } from '@/app/components/shared/presentational/point-card-shell';
@@ -530,7 +532,7 @@ function FullFeedPointCard({ point, activeTag, onPointRemoved, linkedStories, su
             <CardSlotLink kind="your-story" onClick={() => openPath(`/story/${viewerStory.id}`)} />
           )}
           {addStoryCopy && (
-            <CardSlotLink kind="add-story" copy={addStoryCopy} onClick={onAddStory ?? (() => openPath(`/create?pointId=${point.id}`))} />
+            <StartStorySlot copy={addStoryCopy} onClick={onAddStory} press={pointPress(point.id, 'point_card')} />
           )}
           {/* With an owner the count is theirs, so zero shows nothing (the profile's rule). */}
           {!owner && linkedStories?.length === 0 && !viewerStory && !addStoryCopy && <CardCountText>0 stories</CardCountText>}

@@ -280,10 +280,13 @@ export function useClarifyTopics(rootId: string | null, drafts: ClarifyDraft[]):
     if (r.status === 'started') {
       void runClarifyDraft(r.draftId);
       if (rootId) touchClarifyThread(rootId);
-    } else if (r.status === 'open' && screen) {
-      scrollToDraftCard(r.draftId);
+    } else if (r.status === 'open') {
+      // P1632 decision 34: the hidden press draft is shown now. The topic read brings that (a failed read is retried once), the drafts read follows, and the
+      // card is scrolled to two frames on, after React has drawn it
+      if (rootId) touchClarifyThread(rootId);
+      void reload().then(() => { if (screen) requestAnimationFrame(() => requestAnimationFrame(() => scrollToDraftCard(r.draftId))); });
     }
-  }, { topicId }), [act, rootId]);
+  }, { topicId }), [act, rootId, reload]);
 
   const retry = useCallback((draftId: string) => act(() => retryClarify(draftId), 'topic retry', (r, screen) => {
     if (r.status === 'started') {

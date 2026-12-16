@@ -8,6 +8,7 @@ import type { Location, NavigateFunction } from 'react-router-dom';
 import { toast } from 'sonner';
 import { getActiveClarifyThread, type StartClarifyChatResult } from '@/app/data/clarify-service';
 import { CLARIFY_BUSY_TOAST, CLARIFY_FAILED_TOAST, CLARIFY_NOTHING_YET_TOAST } from './clarify-copy';
+import { notePress, trackPress, type ClarifyPlace } from './clarify-analytics';
 import { runClarifyDraft, touchClarifyThread, trackClarifyStart } from './clarify-run';
 import { clarifyPanelPushed, clarifyPushState, withClarifyPanel } from './clarify-panel';
 
@@ -25,6 +26,8 @@ export interface ClarifyPress {
   openOn: string;
   /** False for New point: no run starts. */
   run: boolean;
+  /** Where it was pressed, for the count (P1632). */
+  place?: ClarifyPlace;
   /** Called once the Mirror's thread is in the address (a started press, or a busy one that opened the draft being made): the call screen counts it as a new ask. */
   onOpened?: () => void;
 }
@@ -70,6 +73,8 @@ export function pressClarify(p: ClarifyPress): void {
         else toast.error(CLARIFY_FAILED_TOAST);
       }
       touchClarifyThread(r.threadRootId);
+      if (p.place && p.run && r.draftId) notePress(r.draftId, p.place);
+      else if (p.place) trackPress(p.place);
       if (p.run && r.draftId) void runClarifyDraft(r.draftId);
     },
     () => toast.error(CLARIFY_FAILED_TOAST),

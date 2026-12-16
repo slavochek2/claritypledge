@@ -5,16 +5,17 @@
  */
 import { supabase } from '@/lib/supabase';
 import { clearListReturnCache } from '@/lib/list-return-cache';
-import { str, type Row } from './clarify-draft-map';
+import { offerOf, str, type Row } from './clarify-draft-map';
+import type { ClarifyChoiceFields, ClarifyOffer, ClarifyStoryFields } from './clarify-story-types';
 
-export type ClarifyDraftState = 'queued' | 'running' | 'done' | 'refused' | 'failed' | 'capped';
+export type ClarifyDraftState = 'queued' | 'running' | 'done' | 'refused' | 'failed' | 'capped' | 'ticks' | 'ask' | 'guesses';
 export type OwnerPosition = import('@/app/types').PositionType | null;
 
 export interface ClarifyCitedLine { id: string; text: string; at: string | null }
 /** `tags`: the point's tags (P1722, only ever what the owner typed as #tags); absent is none. */
 export interface ClarifyDraftPoint { id: string; statement: string; ownerPosition: OwnerPosition; tags?: string[] }
 export type ClarifyVisibility = 'private' | 'public';
-export interface ClarifyDraft {
+export interface ClarifyDraft extends ClarifyStoryFields, ClarifyChoiceFields {
   id: string;
   state: ClarifyDraftState;
   point: ClarifyDraftPoint | null;
@@ -47,13 +48,11 @@ export type StartClarifyResult =
 
 export type AnotherPointResult = { status: 'started'; draftId: string } | { status: 'busy'; draftId: string | null } | { status: 'refused'; code: string };
 /** A message typed in the Clarify thread: posted and a run queued in one call. */
-export type ClarifyMessageResult = { status: 'started'; draftId: string } | { status: 'busy' };
+/** P1632 `state`: absent on the point path. A run starts when it is absent or 'queued'; 'ticks' waits for the owner. */
+export type ClarifyMessageResult = { status: 'started'; draftId: string; kind?: 'point' | 'story'; state?: string } | { status: 'busy' } | { status: 'existing_story'; storyId: string };
 export type RetryResult = { status: 'started' } | { status: 'busy' } | { status: 'refused'; code: string };
 /** The server refusing a change is an answer, not a failure of the call: callers keep what the user typed and say so. */
-export type ClarifyChangeResult = { status: 'ok' } | { status: 'refused'; code: string };
-/** `pending`: the function answered that the draft is still being made (another call has it, or its context was locked): ask again. */
-export type InvokeResult = { ok: true; pending?: true } | { ok: false; reason: 'capped' | 'failed' };
-
+export type ClarifyChangeResult = { status: 'ok'; offer?: ClarifyOffer } | { status: 'refused'; code: string };
 
 async function call(name: string, args: Record<string, unknown>): Promise<Row> {
   const { data, error } = await supabase.rpc(name, args);
@@ -93,16 +92,6 @@ function chatStartResult(r: Row, fn: string): StartClarifyChatResult {
   throw new Error(`${fn}: unexpected answer`);
 }
 
-/**
- * P1846: the thread of the caller's own draft being made (one at most), or null when there is none. A start call answers `busy` without
- * naming it; the owner may read these rows themselves (policy clarify_drafts_select), so a second press can open that draft.
- */
-export async function getActiveClarifyThread(): Promise<string | null> {
-  const { data, error } = await supabase.from('clarify_drafts').select('thread_root_id').in('state', ['queued', 'running']).limit(1).maybeSingle();
-  if (error) throw new Error(`clarify_drafts read failed: ${error.message}`);
-  return str((data as Row | null)?.thread_root_id);
-}
-
 export async function startClarifyChat(conversationId: string, { draft = true }: { draft?: boolean } = {}): Promise<StartClarifyChatResult> {
   const r = await call('clarify_start_chat', { p_conversation: conversationId, p_draft: draft });
   return chatStartResult(r, 'clarify_start_chat');
@@ -126,10 +115,29 @@ export async function anotherPoint(threadRoot: string, instruction?: string | nu
 /** `targetDraftId`: the card a Mention in chat names; the message refines that card instead of the latest. */
 export async function clarifyMessage(threadRoot: string, text: string, targetDraftId?: string | null): Promise<ClarifyMessageResult> {
   const r = await call('clarify_message', { p_thread_root: threadRoot, p_text: text, ...(targetDraftId ? { p_target: targetDraftId } : {}) });
+  clearListReturnCache(); // the draft row is written (P1364)
   const draftId = str(r.draft_id);
-  if (r.status === 'started' && draftId) return { status: 'started', draftId };
+  const state = str(r.state);
+  if (r.status === 'started' && draftId) return { status: 'started', draftId, ...(r.kind === 'point' || r.kind === 'story' ? { kind: r.kind } : {}), ...(state ? { state } : {}) };
   if (r.status === 'busy') return { status: 'busy' };
+  const storyId = str(r.story_id);
+  if (r.status === 'refused' && r.code === 'existing_story' && storyId) return { status: 'existing_story', storyId }; // nothing was posted
   throw new Error('clarify_message: unexpected answer');
+}
+
+/**
+ * Decision 26: the owner picked guess `index` of a guesses row. `text` null sends the guess as it is; text is the owner's edit of it.
+ * The server treats it as that text typed as the answer. A refusal (not_guesses, earlier_version, bad_index) is an answer, not a throw.
+ */
+export async function clarifyGuessPick(draftId: string, index: number, text: string | null): Promise<ClarifyMessageResult | { status: 'refused'; code: string }> {
+  const r = await call('clarify_guess_pick', { p_draft: draftId, p_index: index, p_text: text });
+  clearListReturnCache(); // a draft row is written (P1364)
+  const newId = str(r.draft_id);
+  const state = str(r.state);
+  if (r.status === 'started' && newId) return { status: 'started', draftId: newId, ...(r.kind === 'point' || r.kind === 'story' ? { kind: r.kind } : {}), ...(state ? { state } : {}) };
+  if (r.status === 'busy') return { status: 'busy' };
+  if (r.status === 'refused') return { status: 'refused', code: str(r.code) ?? 'refused' };
+  throw new Error('clarify_guess_pick: unexpected answer');
 }
 
 /** A queued draft whose run never started (the invoke failed): the server fails it, so it shows Retry. A draft already started or finished is left alone. */
@@ -163,11 +171,14 @@ export async function setClarifyVisibility(draftId: string, visibility: ClarifyV
 
 /** Owner only; refused while the draft is queued or running (a value, not a throw). */
 export async function deleteClarifyDraft(draftId: string): Promise<ClarifyChangeResult> {
-  return changeResult(await call('clarify_draft_delete', { p_draft: draftId }));
+  const r = await call('clarify_draft_delete', { p_draft: draftId });
+  const done = changeResult(r);
+  const offer = offerOf(r.offer);
+  return done.status === 'ok' && offer ? { ...done, offer } : done;
 }
 
 export type PublishResult =
-  | { status: 'published' | 'already'; messageId: string; conversationId: string; threadRootId: string | null }
+  | { status: 'published' | 'already'; messageId: string; conversationId: string; threadRootId: string | null; offer?: ClarifyOffer; linked?: boolean }
   | { status: 'refused'; code: string };
 
 /** Owner only. Posts the card's point into the chat it came from; a refusal is an answer (a value), a call that cannot be made throws. */
@@ -179,7 +190,8 @@ export async function publishClarify(draftId: string, opts: { visibility?: Clari
   const messageId = str(r.message_id);
   const conversationId = str(r.conversation_id);
   if ((r.status === 'published' || r.status === 'already') && messageId && conversationId) {
-    return { status: r.status, messageId, conversationId, threadRootId: str(r.thread_root_id) };
+    const offer = offerOf(r.offer);
+    return { status: r.status, messageId, conversationId, threadRootId: str(r.thread_root_id), ...(offer ? { offer } : {}), ...(typeof r.linked === 'boolean' ? { linked: r.linked } : {}) };
   }
   throw new Error('clarify_publish: unexpected answer');
 }
@@ -192,7 +204,7 @@ export async function isPointChatShared(pointId: string): Promise<boolean> {
 }
 
 // P1744: the thread read lives in its own module (it takes a cancel signal); re-exported so callers and mocks keep this path
-export { getClarifyThread } from './clarify-thread-read';
+export { getActiveClarifyThread, getClarifyThread } from './clarify-thread-read';
 
 /** One read for a whole Mirror conversation: Clarify root id -> how many of the caller's drafts it holds. Only the caller's own; anyone else gets {}. */
 export async function getClarifyDraftCounts(conversationId: string): Promise<Record<string, number>> {
@@ -205,36 +217,5 @@ export async function getClarifyDraftCounts(conversationId: string): Promise<Rec
   return out;
 }
 
-/**
- * Whether Clarify drafting is on for this project: true or false when the server said so, null when the request failed or the answer is unknown (the caller may
- * ask again; unknown is never "on"). The same probe the canvas uses, against the clarify-draft function.
- */
-export async function getClarifyAvailability(): Promise<boolean | null> {
-  try {
-    const { data, error } = await supabase.functions.invoke('clarify-draft', { body: { availability: true } });
-    // The probe writes nothing, but the cache-drift guard (P1364) counts any call of this function as a writer; one clear per session is cheap.
-    clearListReturnCache();
-    if (error) return null;
-    const enabled = (data as Row | null)?.enabled;
-    return typeof enabled === 'boolean' ? enabled : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Starts the model run for a queued draft. Anything but a clean answer is a value: capped, or failed (the draft itself holds the error). */
-export async function invokeClarifyDraft(draftId: string): Promise<InvokeResult> {
-  try {
-    const { data, error } = await supabase.functions.invoke('clarify-draft', { body: { draft_id: draftId } });
-    // The run may have written a private point row, a table the list-return cache holds (P1364).
-    clearListReturnCache();
-    if (error) return { ok: false, reason: 'failed' };
-    const state = (data as Row | null)?.state;
-    if (state === 'capped') return { ok: false, reason: 'capped' };
-    if (state === 'failed') return { ok: false, reason: 'failed' };
-    if (state === 'running' || state === 'queued') return { ok: true, pending: true };
-    return { ok: true };
-  } catch {
-    return { ok: false, reason: 'failed' };
-  }
-}
+// the edge function's calls live in their own module; re-exported so callers and mocks keep this path
+export { getClarifyAvailability, invokeClarifyDraft, type InvokeResult } from './clarify-invoke';

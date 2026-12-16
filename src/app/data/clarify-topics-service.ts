@@ -8,7 +8,7 @@ import { clearListReturnCache } from '@/lib/list-return-cache';
 import type { ClarifyDraftState } from './clarify-service';
 import { str, type Row } from './clarify-draft-map';
 
-export type ClarifyTopicScope = 'message' | 'thread' | 'chat' | 'recording';
+export type ClarifyTopicScope = 'message' | 'thread' | 'chat' | 'recording' | 'file';
 export type ClarifyMoreState = 'idle' | 'running' | 'failed' | 'capped' | 'exhausted';
 
 export interface ClarifyTopic {
@@ -34,12 +34,14 @@ export interface ClarifyTopicSet {
   moreRuns: number;
   moreState: ClarifyMoreState;
   topics: ClarifyTopic[];
+  /** P1632 decision 34: the press found several points, so its own draft waits until the owner taps its topic. That topic then reads as not drafted. */
+  pressHidden?: boolean;
 }
 
 export type PickTopicResult = { status: 'started'; draftId: string } | { status: 'open'; draftId: string } | { status: 'busy' };
 export type MoreTopicsResult = 'done' | 'exhausted' | 'cap_reached' | 'running' | 'capped' | 'failed';
 
-const SCOPES: ClarifyTopicScope[] = ['message', 'thread', 'chat', 'recording'];
+const SCOPES: ClarifyTopicScope[] = ['message', 'thread', 'chat', 'recording', 'file'];
 const MORE_STATES: ClarifyMoreState[] = ['idle', 'running', 'failed', 'capped', 'exhausted'];
 const DRAFT_STATES: ClarifyDraftState[] = ['queued', 'running', 'done', 'refused', 'failed', 'capped'];
 const int = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? Math.trunc(v) : null);
@@ -59,9 +61,13 @@ export function mapTopicSet(raw: unknown): ClarifyTopicSet | null {
   const id = str(s.id);
   const scope = SCOPES.find((x) => x === s.scope);
   if (!id || !scope) return null;
-  const topics = Array.isArray(s.topics) ? s.topics.map(mapTopic).filter((t): t is ClarifyTopic => t !== null) : [];
+  const pressDraftId = str(s.press_draft_id);
+  const pressHidden = s.press_hidden === true && pressDraftId !== null;
+  const read = Array.isArray(s.topics) ? s.topics.map(mapTopic).filter((t): t is ClarifyTopic => t !== null) : [];
+  // the hidden press draft's topic is a choice like the others: a tap on it shows that draft (the server answers `open`, no model call)
+  const topics = pressHidden ? read.map((t) => (t.draftId === pressDraftId ? { ...t, draftId: null, draftState: null } : t)) : read;
   return {
-    id, scope, topics, pressDraftId: str(s.press_draft_id), createdAt: str(s.created_at) ?? '',
+    id, scope, topics, pressDraftId, pressHidden, createdAt: str(s.created_at) ?? '',
     partialMinutes: int(s.partial_minutes), partialMessages: int(s.partial_messages), moreRuns: int(s.more_runs) ?? 0,
     moreState: MORE_STATES.find((x) => x === s.more_state) ?? 'idle',
   };

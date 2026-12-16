@@ -8,9 +8,12 @@
  * Accessible to both authenticated and anonymous users (public content only).
  */
 
+import { StartStoryLink } from '@/app/pages/chat/StartStoryControls';
+import { sharePress } from '@/app/pages/chat/story-press';
 import { FeedTagRow } from './feed-tag-row';
+import { removePointPosition } from './feed-point-removal';
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 import { Search, X, Globe, ChevronDown } from 'lucide-react';
 import { HomeSideRail, HomeTopBlock } from '@/app/components/feed/home-side-rail';
 import { FIXED_TOPIC_TAGS, getEventTopicTags } from '@/app/data/event-topic-tags';
@@ -65,30 +68,6 @@ function hydratedLinkKeys(snapshot: FeedSnapshot | undefined): Set<string> {
   if (snapshot?.storyPointsState) keys.add(`stories|${snapshot.storyPointsState.key}`);
   if (snapshot?.pointStoriesState) keys.add(`points|${snapshot.pointStoriesState.key}`);
   return keys;
-}
-
-// P543 removal logic, shared by `points` and `cloudPoints` -- both must drop a
-// point once its last position is withdrawn (P1075 code review: cloudPoints was
-// previously only ever written by fetchData, so it went stale after a live removal).
-function removePointPosition(
-  points: PointWithUserPosition[],
-  pointId: string,
-  removedPosition: PositionType | null
-): PointWithUserPosition[] {
-  return points
-    .map(p => {
-      if (p.id !== pointId) return p;
-      // Use CURRENT totalPositions from state (not stale closure from card)
-      const updatedCounts = { ...p.positionCounts };
-      if (removedPosition) updatedCounts[removedPosition] = Math.max(0, (updatedCounts[removedPosition] || 0) - 1);
-      const newTotal = Math.max(0, p.totalPositions - 1);
-      if (newTotal === 0) return null; // mark for removal
-      // P1364: the viewer's own position is gone too (only the viewer's own withdrawal calls
-      // this) — otherwise a remount, or a Back served from the cache, re-lit the withdrawn
-      // button from the stale `userPosition`. Same rule as /stake's removeStakePosition.
-      return { ...p, positionCounts: updatedCounts, totalPositions: newTotal, userPosition: undefined };
-    })
-    .filter((p): p is PointWithUserPosition => p !== null);
 }
 
 export function FeedPage() {
@@ -555,15 +534,15 @@ export function FeedPage() {
             )}
           </div>
           {session && (
-            <Link
-              to="/create"
+            <StartStoryLink
+              press={sharePress('feed')}
               aria-label="Share a Story"
               className="inline-flex h-10 shrink-0 items-center gap-2 px-3 sm:px-4 text-sm font-medium text-white bg-blue-500 hover:bg-blue-700 rounded-md transition-colors"
             >
               <Globe className="w-4 h-4" aria-hidden />
               <span className="hidden sm:inline">Share a Story</span>
               <span className="sm:hidden">Share</span>
-            </Link>
+            </StartStoryLink>
           )}
         </div>
 

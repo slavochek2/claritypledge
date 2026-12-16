@@ -4,6 +4,8 @@
  * Refactored from prototype to accept explicit props instead of using mock data
  */
 
+import { StartStorySlot } from '@/app/pages/chat/StartStoryControls';
+import { pointPress } from '@/app/pages/chat/story-press';
 import { AgentByline } from '@/app/components/shared/agent-byline';
 import { useState, useMemo, useEffect, useId } from 'react';
 import { getAnonPosition, setAnonPosition as setAnonPositionStorage } from '@/app/hooks/useAnonPosition';
@@ -53,27 +55,9 @@ import { storyTextForDisplay } from '@/lib/story-quotes';
 import { useReturnState } from '@/app/hooks/use-return-state';
 import { PointSpreadRow } from '@/app/components/shared/position-spread';
 
-/** Author information for a story in quoted context */
-export interface StoryAuthor {
-  id: string;
-  name: string;
-  role?: string;
-  hasPledged?: boolean;
-  ear?: number;
-  avatarUrl?: string;
-  avatarColor?: string;
-}
+import type { PointProfileOwner, StoryAuthor } from './point-card-types';
 
-/** Profile owner information for point context */
-export interface PointProfileOwner {
-  id: string;
-  name: string;
-  hasPledged?: boolean;
-  ear?: number;
-  position?: PositionType;
-  avatarUrl?: string;
-  avatarColor?: string;
-}
+export type { PointProfileOwner, StoryAuthor };
 
 interface PointCardWithLinksProps {
   point: Point;
@@ -313,7 +297,7 @@ export function PointCardWithLinks({
         <CardSlotLink kind="your-story" onClick={() => embedNavigate(`/story/${viewerStoryId}`)} />
       )}
       {listSlot === 'add-story' && ctaCopy && (
-        <CardSlotLink kind="add-story" copy={ctaCopy} onClick={() => embedNavigate(`/create?pointId=${point.id}`)} />
+        <StartStorySlot copy={ctaCopy} press={pointPress(point.id, 'point_card')} />
       )}
       {/* On a profile the count is the owner's, so `0 stories` would read as the point's total
           (the same contradiction the labelled expander fixes): there, zero shows nothing. */}

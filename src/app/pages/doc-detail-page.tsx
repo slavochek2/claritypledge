@@ -5,8 +5,10 @@
  * Route: /d/:docId
  */
 
+import { StartStoryLink } from '@/app/pages/chat/StartStoryControls';
+import { docPress } from '@/app/pages/chat/story-press';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import { FileText, Lock, Globe, ChevronDown, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -48,7 +50,7 @@ import { DocBlockControls } from '@/app/components/docs/doc-block-controls';
 import { isLeadPoint, toggleLead } from '@/app/utils/lead-toggle';
 import { StoryCardDetail } from '@/app/components/social/StoryCardDetail';
 import { RemovePositionDialog, useRemovePositionGuard } from '@/app/components/shared/remove-position-dialog';
-import { ARTIFACTS_LETTERS_DRAFTS } from '@/app/pages/artifacts/legacy-redirect-targets';
+import { DocNotFound } from './doc-not-found';
 import type { ClarityDoc, DocStory, DocPointConfig, PointPosition, PositionType } from '@/app/types';
 
 // ---------------------------------------------------------------------------
@@ -248,24 +250,6 @@ function SortableStoryCard({
 // ---------------------------------------------------------------------------
 // DocDetailPage
 // ---------------------------------------------------------------------------
-
-function DocNotFound() {
-  return (
-    <main className="min-h-screen flex items-center justify-center p-4">
-      <div className="text-center space-y-4">
-        <p className="text-muted-foreground">
-          This doc doesn&apos;t exist or you don&apos;t have access.
-        </p>
-        <Link
-          to={ARTIFACTS_LETTERS_DRAFTS}
-          className="text-blue-600 hover:underline text-sm font-medium"
-        >
-          Back to Letters
-        </Link>
-      </div>
-    </main>
-  );
-}
 
 export function DocDetailPage() {
   const { docId: rawDocId } = useParams<{ docId: string }>();
@@ -526,10 +510,10 @@ export function DocDetailPage() {
                       Select a story
                     </DropdownMenuItem>
                     <DropdownMenuItem asChild>
-                      <Link to={`/create?docId=${doc.id}`}>
+                      <StartStoryLink press={docPress(doc.id)}>
                         {doc.visibility === 'private' ? <Lock className="w-4 h-4" /> : <Globe className="w-4 h-4" />}
                         Share a story
-                      </Link>
+                      </StartStoryLink>
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>

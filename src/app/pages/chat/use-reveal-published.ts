@@ -12,13 +12,18 @@ import { chatPath } from './chat-view-model';
 import { notePublishedCard } from './published-cards';
 import { useListeningGameContext } from './call/ListeningGameContext';
 
-export function useRevealPublished(): (result: PublishResult) => void {
+/** `stay`: the Mirror has the other half to show, so the thread stays open and only the chat behind it re-reads (P1632). */
+export function useRevealPublished(): (result: PublishResult, stay?: boolean) => void {
   const goTo = useChatNavigate();
   const resync = useContext(ChatContext)?.resync;
   const onPublishedInCall = useListeningGameContext()?.onPublishedInCall;
-  return useCallback((r: PublishResult) => {
+  return useCallback((r: PublishResult, stay = false) => {
     if (r.status === 'refused') return;
     if (r.status === 'published') notePublishedCard(r.messageId);
+    if (stay) {
+      resync?.();
+      return;
+    }
     if (onPublishedInCall?.({ conversationId: r.conversationId, threadRootId: r.threadRootId ?? null })) {
       resync?.();
       return;

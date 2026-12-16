@@ -4,6 +4,7 @@
  * cards. Only the id is stored in the message: the item is fetched through the reader's access,
  * so a reader who cannot see it gets "Not available to you" instead of someone else's copy.
  */
+import { TodaysStoryPage } from '@/app/pages/chat/clarify-story-start';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { WifiOff } from 'lucide-react';
 import { FeedPointCard } from '@/app/components/feed/feed-point-card';
@@ -144,10 +145,12 @@ function ReadyAttachment({ kind, item, viewerId, compact, conversationId, messag
   if (item.kind === 'canvas_version' && item.canvasVersion) return <CanvasVersionCard data={item.canvasVersion} compact={compact} />;
   const shareable = item.kind === 'point' && item.point?.visibility === 'public' && !compact;
   return (
+    <TodaysStoryPage.Provider value>
     <div className={`mt-1 w-full max-w-md ${shareable ? HIDE_CARD_CHROME_KEEP_SHARE : HIDE_CARD_CHROME}`} data-testid={`attachment-${kind}`}>
       {item.kind === 'point' && item.point && <PointAttachmentBody point={item.point} viewerId={viewerId} compact={compact} conversationId={conversationId} messageId={messageId} sharedBy={sharedBy} />}
-      {item.kind === 'story' && item.story && <FeedStoryCard story={item.story} linkedPoints={item.linkedPoints} currentUserId={viewerId} compact={compact} />}
+      {item.kind === 'story' && item.story && <FeedStoryCard story={item.story} linkedPoints={item.linkedPoints} currentUserId={viewerId} compact={compact} inChat />}
     </div>
+    </TodaysStoryPage.Provider>
   );
 }
 

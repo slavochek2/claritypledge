@@ -10,8 +10,10 @@ import { cn } from '@/lib/utils';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { CANVAS_SECONDARY_PILL } from '@/app/components/canvas/canvas-pill-styles';
 import { UPLOAD_ACCEPT, UPLOAD_LABEL, UPLOAD_WAITS_LABEL } from './canvas-thread-copy';
+import { FOCUS_RING, HOVER, ROUND } from './chat-kit';
 
-export function CanvasUploadButton({ busy, onPick }: { busy: boolean; onPick: (file: File | undefined) => void }) {
+/** `quiet` (P1632, the Mirror): drawn like the composer's other icons (the paperclip, the +), not the canvas's blue outline. */
+export function CanvasUploadButton({ busy, onPick, quiet = false }: { busy: boolean; onPick: (file: File | undefined) => void; quiet?: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
@@ -39,7 +41,7 @@ export function CanvasUploadButton({ busy, onPick }: { busy: boolean; onPick: (f
               data-testid="canvas-upload"
               onClick={() => !busy && input.current?.click()}
               // P1621 round 2 (founder): the secondary blue outline, as Undo (the same constant), squared to an icon-only 40px button.
-              className={cn(CANVAS_SECONDARY_PILL, 'w-10 px-0')}
+              className={quiet ? cn(ROUND, 'text-muted-foreground', HOVER, FOCUS_RING) : cn(CANVAS_SECONDARY_PILL, 'w-10 px-0')}
             >
               {/* static while a file reads: the checklist row is what spins */}
               <Upload className="h-5 w-5" aria-hidden="true" />
@@ -62,6 +64,6 @@ export function CanvasUploadWaits() {
 }
 
 /** The Upload spot of the composer: the button, or (D15) its waiting status while an update runs. */
-export function UploadSpot({ waiting, busy, onPick }: { waiting: boolean; busy: boolean; onPick: (file: File | undefined) => void }) {
-  return waiting ? <CanvasUploadWaits /> : <CanvasUploadButton busy={busy} onPick={onPick} />;
+export function UploadSpot({ waiting, busy, onPick, quiet }: { waiting: boolean; busy: boolean; onPick: (file: File | undefined) => void; quiet?: boolean }) {
+  return waiting ? <CanvasUploadWaits /> : <CanvasUploadButton busy={busy} onPick={onPick} quiet={quiet} />;
 }

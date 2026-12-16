@@ -5,6 +5,7 @@
  * in the owner row above it (the Speaker's, for a watcher), as on a profile's points. A story topic keeps a
  * one-line preview.
  */
+import { TodaysStoryPage } from '@/app/pages/chat/clarify-story-start';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { FeedPointCard, type FeedPointCardOwner } from '@/app/components/feed/feed-point-card';
@@ -161,8 +162,8 @@ export function ListeningRoundPointCard({ pointId, viewerId, ownerId, fallbackTe
   }
   return (
     <div data-testid="listening-round-point-card" className={`${HIDE_CARD_CHROME} ${THREE_LINES}`}>
-      {/* P1767: in a round the one thing to do on the card is your position, so no spread and no footer (they cost a scrollbar). */}
-      <FeedPointCard point={point} owner={shownOwner} spread={false} decideOnly onPositionSaved={() => { forgetPointRead(key); onPositionSaved?.(); }} />
+      {/* P1767: in a round the one thing to do on the card is your position, so no spread and no footer (they cost a scrollbar). P1632: a story from here opens today's page. */}
+      <TodaysStoryPage.Provider value><FeedPointCard point={point} owner={shownOwner} spread={false} decideOnly onPositionSaved={() => { forgetPointRead(key); onPositionSaved?.(); }} /></TodaysStoryPage.Provider>
     </div>
   );
 }

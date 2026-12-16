@@ -217,7 +217,8 @@ describe('P1733 handler', () => {
     const calls: Call[] = [];
     const r = await call(deps(calls), { topic_set_id: SET });
     expect(r).toEqual({ status: 200, body: { state: 'done', topic_set_id: SET, added: 2 } });
-    expect(calls.map((c) => c.name)).toEqual(['_clarify_more_begin', '_clarify_more_complete']);
+    // P1632 decision 28: the stub lists three topics (fewer than five), so the model says no more exist and the set is marked exhausted
+    expect(calls.map((c) => c.name)).toEqual(['_clarify_more_begin', '_clarify_more_complete', '_clarify_topics_no_more']);
     expect(calls[0]!.args).toEqual({ p_set: SET, p_owner: OWNER });
     expect(calls[1]!.args.p_run).toBe(TOKEN);
   });

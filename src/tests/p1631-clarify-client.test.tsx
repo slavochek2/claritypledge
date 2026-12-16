@@ -3,6 +3,7 @@
  * cited lines), the thread's states (thinking, refusal suggestions, failure with Retry, "Another point", busy) and the generic mirror
  * reply staying silent in a Clarify thread. The database functions and the edge function are mocked: they are built apart.
  */
+import { positionWritesSettled } from '@/app/pages/chat/clarify-position-writes';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ClarifyDraft } from '@/app/data/clarify-service';
@@ -86,6 +87,7 @@ function ClarifyDrafts({ rootId, name, userId, thread }: { rootId: string; name:
 
 beforeEach(() => {
   vi.clearAllMocks();
+  window.localStorage.clear(); // the shared buttons count plain picks here and open their tutorial at the fifth, over the card
   resetClarifyRuns();
   svc.getClarifyThread.mockResolvedValue([]);
 });
@@ -810,6 +812,17 @@ describe('P1631 review fixes: client', () => {
     expect(screen.getByRole('button', { name: 'Agree', pressed: true })).toBeInTheDocument(); // still showing the pending write
     await act(async () => { finish(); });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Disagree', pressed: true })).toBeInTheDocument());
+  });
+
+  it('(P1632) the card registers its position save, so a Publish tapped before it lands waits for it', async () => {
+    let finish: () => void = () => undefined;
+    pos.sendPositionWrite.mockImplementationOnce(() => new Promise<undefined>((go) => { finish = () => go(undefined); }));
+    render(<ClarifyDraftCard draft={draft()} userId="me" onChanged={() => undefined} />);
+    expect(positionWritesSettled('pt1')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Agree' }));
+    expect(positionWritesSettled('pt1')).not.toBeNull();
+    await act(async () => { finish(); });
+    await waitFor(() => expect(positionWritesSettled('pt1')).toBeNull());
   });
 
   it('(Codex 5, r2) a stale successful response does not become the baseline, and a settle that throws is caught', async () => {

@@ -22,89 +22,34 @@
  * reservation is released; it may have run -> charged in full.
  * P1733: a draft begins through `_clarify_begin_run` and completes through `_clarify_complete_run`, which wrap the P1631 functions: a press
  * also stores its topics, a picked topic reads its set's rows.
- * Logging: fixed codes only, never a row, a statement, a label or a key.
+ * P1632: a begin result with kind 'story' runs story-run.ts: 200 { state: 'done' } | 200 { state: 'refused', ask: true } (the Mirror asks instead).
+ * A press answer may also carry found_point, found_story, and, when the plan queued a story first (next_state 'queued'), that story run's state in
+ * next_state (and next_ask: true when it ended as a question): one story, run in the same invocation, never a second. A press whose plan says 'ticks' or
+ * 'ask' starts no run (next_state says so). A story that fails leaves the press's own 200 untouched.
+ * Logging: fixed codes only, never a row, a statement, a label, a story or a key.
  */
 
 import { authUserOrResponse, availabilityOrDisabledResponse, gateRequest, readJsonBody } from '../_shared/user-call-gates.ts';
 import { TERMS_NOT_ACCEPTED_BODY, TERMS_NOT_ACCEPTED_STATUS } from '../_shared/terms-gate.ts';
 import type { GeminiRequest } from '../_shared/mirror-agent.ts';
-import { buildClarifyRequest, parseClarifyResponse, parseTopicsMoreResponse, topicsOnKeptRows, type ClarifyCaller, type ClarifyRun } from './clarify-model.ts';
+import { CLARIFY_CALL_TIMEOUT_MS, POINT_PICKED_FIRMER, buildClarifyRequest, parseClarifyResponse, parseTopicsMoreResponse, topicsOnKeptRows, type ClarifyRun } from './clarify-model.ts';
+import { handleClarifyFile, isMultipart } from './file-upload.ts';
 import { jsonbSafe } from './clarify-parse.ts';
+import {
+  GONE_BODY, beginAnswer, beginWithRetry, failRun, failedBody, hasRoomFor, idField, json, modelFailed, outputRejected,
+  type ClarifyDeps, type Target,
+} from './handler-common.ts';
+import { isStoryBegin, runStory, storyAfterPress, type StoryBegin } from './story-run.ts';
+import { isGuessBegin, runGuess, type GuessBegin } from './guess-run.ts';
+
+export type { ClarifyDeps } from './handler-common.ts';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-type Cors = Record<string, string>;
-type RpcResult = { data: unknown; error: { code?: string } | null };
-
-export interface ClarifyDeps {
-  cors: Cors;
-  envReady: boolean;
-  enabled: boolean;
-  /** The user's id for a Bearer token, or null. */
-  authUser(token: string): Promise<string | null>;
-  hasTerms(userId: string): Promise<boolean>;
-  /** The draft row (service role): who owns it. */
-  loadDraft(draftId: string): Promise<{ owner_id: string } | null>;
-  /** P1733: the topic set row (service role): who owns it. */
-  loadTopicSet(setId: string): Promise<{ owner_id: string } | null>;
-  /** The service-role worker functions. */
-  rpc(name: string, args: Record<string, unknown>): Promise<RpcResult>;
-  callModel: ClarifyCaller;
-  /** Waits between begin attempts that met lock contention (tests pass a spy; the default is a real timer). */
-  sleep?: (ms: number) => Promise<void>;
-  /** Jitter source for the begin backoff, in [0, 1) (tests pass a fixed value; the default is Math.random). */
-  random?: () => number;
-  /** Overrides for the request builder (tests). */
-  system?: string;
-  inputLimit?: number;
-}
-
-/** What a run belongs to: a draft, or (P1733) a topic set's "Show 5 more". The two differ only in their fail record and their answer's id field. */
-type Target = { kind: 'draft' | 'set'; id: string };
-
-function json(body: unknown, status: number, cors: Cors): Response {
-  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...cors } });
-}
-
-const idField = (t: Target) => (t.kind === 'draft' ? { draft_id: t.id } : { topic_set_id: t.id });
-
-/** Record a failure: p_usd null releases the reservation (the model never ran), a number charges it. */
-async function failRun(d: ClarifyDeps, t: Target, code: string, usd: number | null, token: string | null): Promise<void> {
-  const [name, args] = t.kind === 'draft'
-    ? ['_clarify_fail', { p_draft: t.id, p_code: code, p_usd: usd, p_run: token }]
-    : ['_clarify_more_fail', { p_set: t.id, p_run: token, p_code: code, p_usd: usd }];
-  try {
-    const { error } = await d.rpc(name, args);
-    if (error) console.error('clarify-draft: fail record failed', { code: error.code, kind: t.kind });
-  } catch (e) {
-    console.error('clarify-draft: fail record threw', { error: (e as Error).name, kind: t.kind });
-  }
-}
-
 type DraftOutcome = ReturnType<typeof parseClarifyResponse>;
 type GoodDraft = Extract<DraftOutcome, { ok: true }>;
-type BadOutcome = { ok: false; code: 'blocked' | 'empty' | 'bad_output'; costUsd: number | null };
 
-const failedBody = (t: Target, code: string) => ({ state: 'failed', ...idField(t), code });
-const GONE_BODY = { error: 'Draft not available', code: 'GONE' };
 const NOT_AVAILABLE_BODY = { error: 'Draft not available', code: 'NOT_AVAILABLE' };
-
-/** The answer for a begin status that makes no model call, or null when this call should run the model. */
-function beginAnswer(d: ClarifyDeps, t: Target, status: string): Response | null {
-  if (status === 'run') return null;
-  const fixed: Record<string, [unknown, number]> = {
-    done: [{ state: status, ...idField(t) }, 200],
-    refused: [{ state: status, ...idField(t) }, 200],
-    exhausted: [{ state: status, ...idField(t) }, 200],
-    cap_reached: [{ state: status, ...idField(t) }, 200],
-    capped: [{ state: 'capped', ...idField(t), code: 'CAPPED' }, 429],
-    busy: [{ state: 'running', ...idField(t) }, 202],
-    gone: [GONE_BODY, 409],
-    failed: [failedBody(t, 'ABANDONED'), 502],
-  };
-  const [body, code] = fixed[status] ?? [{ state: status, ...idField(t) }, 409];
-  return json(body, code, d.cors);
-}
 
 /** Build the model request; a failure here releases the reservation (the model never ran). */
 async function buildOrFail(d: ClarifyDeps, t: Target, begunRun: ClarifyRun): Promise<{ request: GeminiRequest; kept: string[] } | { response: Response }> {
@@ -120,22 +65,27 @@ async function buildOrFail(d: ClarifyDeps, t: Target, begunRun: ClarifyRun): Pro
   }
 }
 
-/** The model answered with no body. */
-async function modelFailed(d: ClarifyDeps, t: Target, begunRun: ClarifyRun, httpStatus: number): Promise<Response> {
-  // 429 (quota or the key's spend cap) and 403 (key refused) are the provider's cap. Any other 4xx was refused before generating and costs nothing;
-  // a network error or a 5xx leaves the usage unknown, so the full reservation is charged.
-  const capped = httpStatus === 429 || httpStatus === 403;
-  const refusedUpfront = httpStatus >= 400 && httpStatus < 500;
-  if (httpStatus) console.error('clarify-draft: model error', { status: httpStatus });
-  await failRun(d, t, capped ? 'cap' : httpStatus ? `http_${httpStatus}` : 'network', refusedUpfront ? 0 : begunRun.reserved_usd, begunRun.run_token);
-  return json({ state: capped ? 'capped' : 'failed', ...idField(t), code: capped ? 'CAPPED' : 'MODEL_ERROR' }, capped ? 429 : 502, d.cors);
+type PressDone = { status: string; code?: string; topics_error?: string; plan_error?: string; found_point?: boolean; found_story?: boolean; next_draft_id?: string; next_state?: string };
+
+/** What the press tells the client beyond its own state: the plan's flags, and how the waiting story went. */
+async function planFields(d: ClarifyDeps, result: PressDone): Promise<Record<string, unknown>> {
+  if (result.plan_error) console.error('clarify-draft: story plan failed', { code: result.plan_error });
+  const out: Record<string, unknown> = {};
+  if (typeof result.found_point === 'boolean') out.found_point = result.found_point;
+  if (typeof result.found_story === 'boolean') out.found_story = result.found_story;
+  if (typeof result.next_draft_id !== 'string') return out;
+  out.next_draft_id = result.next_draft_id;
+  if (result.next_state !== 'queued') return { ...out, next_state: result.next_state ?? null }; // 'ticks' and 'ask' start no run
+  // too little of the invocation is left for a second model call: the story stays queued and the client runs it (its own call, its own invocation)
+  if (!hasRoomFor(d, CLARIFY_CALL_TIMEOUT_MS)) return { ...out, next_state: 'queued' };
+  const next = await storyAfterPress(d, result.next_draft_id);
+  return { ...out, next_state: next.state, ...(next.ask ? { next_ask: true } : {}) };
 }
 
-/** The body came back but is not a usable answer. */
-async function outputRejected(d: ClarifyDeps, t: Target, begunRun: ClarifyRun, outcome: BadOutcome): Promise<Response> {
-  await failRun(d, t, outcome.code, outcome.costUsd ?? begunRun.reserved_usd, begunRun.run_token);
-  const codes: Record<string, string> = { blocked: 'BLOCKED', empty: 'EMPTY' };
-  return json(failedBody(t, codes[outcome.code] ?? 'BAD_OUTPUT'), 502, d.cors);
+/** P1632 decision 28: the model said nothing more can be offered, so the set is marked exhausted ("Show 5 more" is no longer offered). Never fails the answer. */
+async function markNoMore(d: ClarifyDeps, id: string): Promise<void> {
+  const { error } = await d.rpc('_clarify_topics_no_more', { p_id: id });
+  if (error) console.error('clarify-draft: no-more mark failed', { code: error.code });
 }
 
 /** Store the answer and say what state the draft ended in. A press's topics go in the same call, bound to the rows actually sent. */
@@ -151,17 +101,18 @@ async function storeAnswer(d: ClarifyDeps, t: Target, begunRun: ClarifyRun, outc
     await failRun(d, t, 'complete', usd, begunRun.run_token);
     return json(failedBody(t, 'MODEL_ERROR'), 502, d.cors);
   }
-  const result = done as { status: string; code?: string; topics_error?: string };
+  const result = done as PressDone;
   // the draft is kept whatever happened to its topics; a failure storing them is logged as its SQLSTATE (P1733 r4)
   if (result.topics_error) console.error('clarify-draft: topics store failed', { code: result.topics_error });
   if (result.status === 'gone') return json(GONE_BODY, 409, d.cors);
   if (result.status === 'failed') return json(failedBody(t, 'BAD_OUTPUT'), 502, d.cors);
+  if (press && outcome.moreTopics === false && outcome.topics.length > 0) await markNoMore(d, t.id);
   console.log('clarify-draft: answered', { state: result.status, cost: outcome.costUsd, topics: press ? outcome.topics.length : null });
-  return json({ state: result.status, draft_id: t.id }, 200, d.cors);
+  return json({ state: result.status, draft_id: t.id, ...(await planFields(d, result)) }, 200, d.cors);
 }
 
 /** P1733: store a "Show 5 more" answer. The server adds only new valid topics; none new means the set is exhausted. */
-async function storeMore(d: ClarifyDeps, t: Target, begunRun: ClarifyRun, topics: unknown[], costUsd: number | null): Promise<Response> {
+async function storeMore(d: ClarifyDeps, t: Target, begunRun: ClarifyRun, topics: unknown[], costUsd: number | null, moreTopics: boolean | null): Promise<Response> {
   const usd = costUsd ?? begunRun.reserved_usd;
   const { data: done, error } = await d.rpc('_clarify_more_complete', { p_set: t.id, p_run: begunRun.run_token, p_topics: jsonbSafe(topics), p_usd: usd });
   if (error || !done) {
@@ -172,8 +123,24 @@ async function storeMore(d: ClarifyDeps, t: Target, begunRun: ClarifyRun, topics
   const result = done as { status: string; added?: number };
   if (result.status !== 'done') return json(GONE_BODY, 409, d.cors);
   const added = result.added ?? 0;
+  if (added > 0 && moreTopics === false) await markNoMore(d, t.id);
   console.log('clarify-draft: more answered', { added, cost: costUsd });
   return json({ state: added > 0 ? 'done' : 'exhausted', ...idField(t), added }, 200, d.cors);
+}
+
+/**
+ * Decision 29: after a tap the Mirror never refuses. One firmer retry; a second refusal, a retry that gave nothing to read, or no room left for it is a failure the screen shows
+ * with Retry. Both calls are charged (an unknown cost on either charges the reservation).
+ */
+async function retryAfterPickedRefusal(d: ClarifyDeps, t: Target, begunRun: ClarifyRun, request: GeminiRequest, first: GoodDraft, kept: string[]): Promise<Response> {
+  const bad = (cost: number | null) => outputRejected(d, t, begunRun, { ok: false, code: 'bad_output', costUsd: cost });
+  if (!hasRoomFor(d, CLARIFY_CALL_TIMEOUT_MS)) return await bad(first.costUsd);
+  const firmer: GeminiRequest = { ...request, contents: request.contents.map((c) => ({ ...c, parts: c.parts.map((p, i) => (i === 0 ? { ...p, text: `${POINT_PICKED_FIRMER}\n${p.text}` } : p)) })) };
+  const { body } = await d.callModel(firmer);
+  const again = body ? parseClarifyResponse(body) : null;
+  const sum = first.costUsd === null || !again || again.costUsd === null ? null : first.costUsd + again.costUsd;
+  if (!again || !again.ok || again.result.decision === 'refuse') return await bad(sum);
+  return await storeAnswer(d, t, begunRun, { ...again, costUsd: sum }, kept);
 }
 
 async function callAndStore(d: ClarifyDeps, t: Target, begunRun: ClarifyRun, request: GeminiRequest, kept: string[]): Promise<Response> {
@@ -187,10 +154,14 @@ async function callAndStore(d: ClarifyDeps, t: Target, begunRun: ClarifyRun, req
       // P1733 r9: topics that all cite rows this run never sent are bad output, not "nothing left": failing it keeps "Show 5 more" offered, where
       // storing nothing would mark the set exhausted for good. A reply with no topics at all is the real "no more"
       if (more.topics.length > 0 && onKept.length === 0) return await outputRejected(d, t, begunRun, { ok: false, code: 'bad_output', costUsd: more.costUsd });
-      return await storeMore(d, t, begunRun, onKept, more.costUsd);
+      return await storeMore(d, t, begunRun, onKept, more.costUsd, more.moreTopics);
     }
     const outcome = parseClarifyResponse(body);
     if (!outcome.ok) return await outputRejected(d, t, begunRun, outcome);
+    // P1632 decision 28: a topic the Mirror offered is always drafted once picked. A refusal of it is not passed on: the run fails and can be retried
+    if (begunRun.scope === 'topic' && outcome.result.decision === 'refuse') return await outputRejected(d, t, begunRun, { ok: false, code: 'bad_output', costUsd: outcome.costUsd });
+    // P1632 decision 29: a point the owner tapped a guess for is never refused
+    if (begunRun.picked === true && outcome.result.decision === 'refuse') return await retryAfterPickedRefusal(d, t, begunRun, request, outcome, kept);
     return await storeAnswer(d, t, begunRun, outcome, kept);
   } catch (e) {
     console.error('clarify-draft: run threw', { error: (e as Error).name });
@@ -198,23 +169,6 @@ async function callAndStore(d: ClarifyDeps, t: Target, begunRun: ClarifyRun, req
     await failRun(d, t, 'error', begunRun.reserved_usd, begunRun.run_token);
     return json(failedBody(t, 'MODEL_ERROR'), 502, d.cors);
   }
-}
-
-/** begin makes up to this many attempts when it meets lock contention (an erase or an edit holds a row it needs), pausing between them. */
-const BEGIN_ATTEMPTS = 3;
-const BEGIN_BACKOFF_MS = [250, 750];
-
-async function beginWithRetry(d: ClarifyDeps, name: string, args: Record<string, unknown>): Promise<RpcResult> {
-  const sleep = d.sleep ?? ((ms: number) => new Promise<void>((go) => setTimeout(go, ms)));
-  let result = await d.rpc(name, args);
-  for (let attempt = 1; attempt < BEGIN_ATTEMPTS; attempt += 1) {
-    const b = result.data as { status?: string; reason?: string } | null;
-    if (result.error || b?.status !== 'busy' || b.reason !== 'locked') break;
-    // jitter: each wait is the base scaled by 0.5..1.5, so callers that collided do not retry in step
-    await sleep(Math.round((BEGIN_BACKOFF_MS[attempt - 1] ?? 750) * (0.5 + (d.random ?? Math.random)())));
-    result = await d.rpc(name, args);
-  }
-  return result;
 }
 
 async function run(d: ClarifyDeps, t: Target, ownerId: string): Promise<Response> {
@@ -230,6 +184,10 @@ async function run(d: ClarifyDeps, t: Target, ownerId: string): Promise<Response
   if (t.kind !== 'draft' && b.status === 'busy' && b.reason === 'locked') return json(failedBody(t, 'LOCKED'), 503, d.cors);
   const early = beginAnswer(d, t, b.status);
   if (early) return early;
+  // P1632: a story draft begins as a story: its own lines, no chat rows. It chains nothing after it
+  if (isStoryBegin(begun as { kind?: unknown })) return await runStory(d, t, begun as StoryBegin);
+  // P1632 decision 26: a guess run (the Mirror's open question, answered from its context when it can be)
+  if (isGuessBegin(begun as { kind?: unknown })) return await runGuess(d, t, begun as GuessBegin);
   const begunRun = begun as ClarifyRun;
 
   // From here the spend is reserved: nothing below may leave without recording the outcome.
@@ -238,7 +196,11 @@ async function run(d: ClarifyDeps, t: Target, ownerId: string): Promise<Response
   return await callAndStore(d, t, begunRun, built.request, built.kept);
 }
 
-export async function handleClarifyDraft(req: Request, d: ClarifyDeps): Promise<Response> {
+export async function handleClarifyDraft(req: Request, deps: ClarifyDeps): Promise<Response> {
+  // P1632: a multipart POST is an uploaded file to read (file-upload.ts); every other POST is JSON
+  if (isMultipart(req)) return await handleClarifyFile(req, { ...deps, startedAt: deps.startedAt ?? (deps.now ?? Date.now)() });
+  // the invocation's start: the press-then-story step measures its remaining time from here
+  const d: ClarifyDeps = { ...deps, startedAt: deps.startedAt ?? (deps.now ?? Date.now)() };
   const gate = gateRequest(req, d);
   if (gate) return gate;
   const auth = await authUserOrResponse(req, d);

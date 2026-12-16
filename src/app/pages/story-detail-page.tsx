@@ -13,7 +13,9 @@
  * - Author can add points (inline form) and unlink points (with undo toast)
  * - justCreated flow shows educational empty state with expanded form
  */
+import { useAddPointPress } from './use-add-point-press';
 import { StoryDetailSkeleton } from './story-detail-skeleton';
+import { DeleteStoryDialog } from './DeleteStoryDialog';
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { extractHashtags, profilePath } from '@/lib/utils';
 import { useParams, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
@@ -526,66 +528,6 @@ function EditStoryCard({
 }
 
 // ---------------------------------------------------------------------------
-// Delete story dialog
-// ---------------------------------------------------------------------------
-
-function DeleteStoryDialog({
-  open,
-  linkedPointCount,
-  onConfirm,
-  onCancel,
-  isDeleting,
-}: {
-  open: boolean;
-  linkedPointCount: number;
-  onConfirm: () => void;
-  onCancel: () => void;
-  isDeleting: boolean;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) onCancel(); }}>
-      <DialogContent hideCloseButton>
-        <DialogHeader>
-          <DialogTitle>Delete this story?</DialogTitle>
-          <DialogDescription asChild>
-            <div className="space-y-2">
-              <p>This will permanently remove your story. Points linked to this story will not be deleted — others may still hold positions on them. Any previous versions of this story will also be permanently removed.</p>
-              {linkedPointCount > 0 && (
-                <p>This story has {linkedPointCount} linked point(s).</p>
-              )}
-            </div>
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button
-            variant="ghost"
-            onClick={onCancel}
-            disabled={isDeleting}
-            autoFocus
-          >
-            Cancel
-          </Button>
-          <Button
-            variant="destructive"
-            onClick={onConfirm}
-            disabled={isDeleting}
-          >
-            {isDeleting ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin mr-1" />
-                Deleting…
-              </>
-            ) : (
-              'Delete story'
-            )}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Main page
 // ---------------------------------------------------------------------------
 
@@ -601,8 +543,8 @@ export function StoryDetailPage() {
   const locationState = location.state as { justCreated?: boolean; docId?: string; docTitle?: string } | null;
   const justCreated = !!locationState?.justCreated;
   const docContext = useMemo(() => locationState?.docId ? { docId: locationState.docId, docTitle: locationState.docTitle ?? 'Doc' } : null, [locationState?.docId, locationState?.docTitle]);
-  // Counter — each bump opens the add-point form via KeyPointsSection
-  const [addPointTrigger, setAddPointTrigger] = useState(0);
+  // Counter — each bump opens the add-point form via KeyPointsSection; the press starts the Mirror first (P1632)
+  const { addPointTrigger, addPoint } = useAddPointPress();
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<'not_found' | 'private' | 'network_error' | 'offline' | null>(null);
@@ -1476,7 +1418,7 @@ export function StoryDetailPage() {
               </button>
             </>
           ) : undefined}
-          onAddPoint={isAuthor ? () => setAddPointTrigger(n => n + 1) : undefined}
+          onAddPoint={isAuthor ? () => addPoint(story.id) : undefined}
           imageUrl={story.imageUrl}
           onChangeImage={isAuthor ? handleChangeImage : undefined}
           onRemoveImage={isAuthor ? handleRemoveImage : undefined}

@@ -5,15 +5,24 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getClarifyThread, type ClarifyDraft } from '@/app/data/clarify-service';
+import type { ClarifyThreadMode, ClarifyThreadStart } from '@/app/data/clarify-story-types';
 import { withDeadline } from '@/lib/with-deadline';
-import { onClarifyRunEnded, onClarifyThreadTouched } from './clarify-run';
+import { onClarifyRunEnded, onClarifyThreadTouched, runClarifyGuess } from './clarify-run';
 import { useBackoffPoll, type PollResult } from './use-backoff-poll';
 
 // 3 s while it works; after failures 3, 6, 12, 24 s (plus jitter), then stopped until a read works or the tab is shown again
 const POLL = { intervalMs: 3_000, capMs: 30_000, maxFailures: 5 };
 export const POLL_READ_DEADLINE_MS = 10_000;
 
-export interface ClarifyThreadState {
+/** P1632: what the owner's next message does, how long it may be, and what the thread was started for. Null on an old answer. */
+interface ThreadMeta {
+  mode: ClarifyThreadMode | null;
+  messageLimit: number | null;
+  start: ClarifyThreadStart | null;
+}
+const NO_META: ThreadMeta = { mode: null, messageLimit: null, start: null };
+
+export interface ClarifyThreadState extends ThreadMeta {
   drafts: ClarifyDraft[];
   loaded: boolean;
   failed: boolean;
@@ -24,6 +33,7 @@ export interface ClarifyThreadState {
 
 export function useClarifyThread(threadRootId: string | null): ClarifyThreadState {
   const [drafts, setDrafts] = useState<ClarifyDraft[]>([]);
+  const [meta, setMeta] = useState<ThreadMeta>(NO_META);
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const alive = useRef(true);
@@ -75,6 +85,7 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
       // still owed
       missed.current = false;
       setDrafts(next);
+      setMeta({ mode: next.mode ?? null, messageLimit: next.messageLimit ?? null, start: next.start ?? null });
       setFailed(false);
       setLoaded(true);
       return 'ok';
@@ -96,6 +107,7 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
   useEffect(() => {
     cancelCatchUp(false);
     setDrafts([]);
+    setMeta(NO_META);
     setFailed(false);
     // no root: nothing to read, which is an empty thread, never a skeleton that never resolves
     setLoaded(!currentRoot.current);
@@ -147,7 +159,13 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
   useEffect(() => onClarifyRunEnded(() => void reloadIfVisible()), [reloadIfVisible]);
   useEffect(() => onClarifyThreadTouched((root) => { if (root === threadRootId) void reloadIfVisible(); }), [reloadIfVisible, threadRootId]);
 
-  const working = drafts.some((d) => d.state === 'queued' || d.state === 'running');
+  // P1632 decision 26: a guess run waits behind a row whose state is the question's ('ask'). Places B, C and D are started by the start answer; places A and E are
+  // born inside the server (after a publish, a press), so whoever reads the thread starts any queued guess run: once per row per tab (runClarifyGuess), and again
+  // after a reload while one is still queued
+  useEffect(() => {
+    for (const d of drafts) if (d.runKind === 'guess' && d.guessState === 'queued') void runClarifyGuess(d.id);
+  }, [drafts]);
+  const working = drafts.some((d) => d.state === 'queued' || d.state === 'running' || (d.runKind === 'guess' && !!d.guessState));
   const { recovered } = useBackoffPoll(working, read, POLL, onShown);
   recoveredRef.current = recovered; // stable (useCallback with no deps), so a discarded render cannot leave a wrong one
 
@@ -162,5 +180,5 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
     recoveredRef.current(); // the server just answered (it queued the draft): a poll stopped by failed reads starts again
   }, [cancelCatchUp]);
 
-  return { drafts, loaded, failed, reload: reloadIfVisible, markQueued };
+  return { drafts, ...meta, loaded, failed, reload: reloadIfVisible, markQueued };
 }

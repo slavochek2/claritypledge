@@ -9,6 +9,11 @@ import { useAvailabilityProbe } from './use-availability-probe';
 let settled: boolean | null = null;
 let inflight: Promise<boolean | null> | null = null;
 
+/** One answer per session; also asked when a button is pressed (P1632). */
+export function askClarifyAvailability(): Promise<boolean | null> {
+  return ask();
+}
+
 function ask(): Promise<boolean | null> {
   if (settled !== null) return Promise.resolve(settled);
   inflight ??= getClarifyAvailability().then((on) => {

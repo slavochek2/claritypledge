@@ -231,15 +231,18 @@ describe('P1802: the person\'s bar while muted in the call', () => {
     const words = screen.getByTestId('room-capture-bar-status');
     expect(words.textContent).toBe(SHORT.stopping);
     expect(words.title).not.toBe(SHORT.muted);
-    expect(words.className).toMatch(/sr-only/);
+    expect(words.className, 'the muted words alone are cut short').not.toMatch(/truncate/);
+    expect(words.className).toMatch(/shrink-0/);
   });
 
-  it('control: the same bar paused by hand keeps its meter, its destination and the phone dot', () => {
+  it('control: the same bar paused by hand keeps its meter, its destination and its words on a phone (P1632 decision 37)', () => {
     const destination = { kind: 'channel', label: 'Transcribing into Team chat' };
     mockUseRoomCapture.mockReturnValue(capture({ pausedForMute: false, manualPaused: true, destination }));
     render(<RoomCaptureBar short />);
-    expect(screen.getByTestId('room-capture-bar-status').className).toMatch(/sr-only/);
-    expect(screen.getByTestId('room-capture-bar-dot')).toBeInTheDocument();
+    const words = screen.getByTestId('room-capture-bar-status');
+    expect(words.className, 'drawn at every width, so no dot stands in for them').not.toMatch(/sr-only/);
+    expect(words.className).toMatch(/shrink-0/);
+    expect(screen.queryByTestId('room-capture-bar-dot')).toBeNull();
     expect(screen.getByTestId('room-capture-bar-meter')).toBeInTheDocument();
     expect(screen.getByTestId('capture-destination')).toBeInTheDocument();
   });

@@ -1,6 +1,7 @@
 /**
  * P1631: every sentence of the Clarify thread. The first group is enumerated by the spec; the second is new and awaits the founder.
  */
+import { CHAT_VISIBILITY } from '@/app/data/story-visibility-options';
 // Enumerated by the spec / design contract.
 export const CLARIFY_TITLE = 'Your Mirror';
 export const CLARIFY_SUBTITLE = 'Only you see this';
@@ -43,7 +44,6 @@ export const CLARIFY_WAITING_TEXT = 'Drafting…';
 export const TOPICS_LOADING_LABEL = 'Loading…';
 export const TOPICS_LOAD_FAILED_TOAST = 'Could not load the topics. Try again.';
 export const TOPIC_STARTING_TEXT = 'Starting…';
-export const CLARIFY_TOO_LONG_TOAST = 'Keep it under 500 characters.';
 /** A voice instruction with no words in it (the chat's silent voice message says the same). */
 export const CLARIFY_NO_SPEECH_TOAST = 'No speech in this recording';
 // [FOUNDER DECISION: copy] shown when a message is refused because a draft is already being made
@@ -59,6 +59,8 @@ export const chatScopeLine = (kind: string | null, title: string | null): string
 // P1722: approved by the founder (spec UI Contract).
 export const VISIBILITY_PRIVATE_LABEL = 'Private';
 export const VISIBILITY_PUBLIC_LABEL = 'Public';
+/** P1632 decision 33: "Private" for a story that goes to (or sits under) a chat card. */
+export const VISIBILITY_CHAT_LABEL = CHAT_VISIBILITY.label;
 export const PUBLIC_WARNING_TITLE = 'Make this point public?';
 export const PUBLIC_WARNING_CONFIRM = 'Make public';
 export const PUBLIC_WARNING_KEEP = 'Keep private';
@@ -85,11 +87,60 @@ export const ERASED_TEXT = 'This draft can no longer be made: the person whose w
 // The point's words changed after the owner saw them: Publish stopped.
 export const PUBLISH_CHANGED_TOAST = 'This point changed. Check it and publish again.';
 // P1733: the topic list.
-export const TOPICS_HEADING = 'Topics the Mirror found';
+/** Decision 28 (founder-approved wording): the Mirror's one question above the topics it found. */
+export const TOPICS_QUESTION = 'Which one do you mean?';
 export const SHOW_MORE_LABEL = 'Show 5 more';
 export const NO_MORE_TOPICS_TEXT = 'No more topics found.';
 export const TOPIC_DRAFTED_TEXT = 'Drafted';
 export const TOPIC_OPEN_LABEL = 'Open';
 export const TOPIC_REFUSED_TEXT = 'No clear disagreement here.';
-export const partialMinutesText = (n: number): string => `Read the last ~${n} minutes.`;
-export const partialMessagesText = (n: number): string => `Read the latest ${n} messages.`;
+
+// P1632: the words of the approved prototype, except where a line says otherwise.
+export const STORY_QUESTION = 'How did you come to see it that way?';
+export const STORY_START_TEXT = 'What happened? Tell me in your own words, or upload a file.';
+// [FOUNDER DECISION: copy] the same question without the upload, for a story with a fixed doc (a file would start a thread without it)
+export const DOC_STORY_START_TEXT = 'What happened? Tell me in your own words.';
+export const FOUND_BOTH = (first: 'point' | 'story'): string => `I found 1 point and 1 story. Let’s start with the ${first}.`;
+export const NO_REASON_TEXT = 'I could not find your own reason for it.';
+export const FOUND_POINT = `I found 1 point. ${NO_REASON_TEXT}`;
+export const FOUND_STORY = 'I found 1 story.';
+export const ASK_REASON = 'Published. How did you come to see it that way? Answer in your own words and I will draft your story. Or stop here.';
+export const ASK_REASON_AGAIN = 'How did you come to see it that way? Answer in your own words, or stop here.';
+/** The takeaway question; "Published." leads it only when this thread just published the story (ASK_TAKEAWAY). */
+export const ASK_TAKEAWAY_ONLY = 'I found no claim in it that someone could disagree with. What did you take from it? I will draft a point from your answer. Or stop here.';
+export const ASK_TAKEAWAY = `Published. ${ASK_TAKEAWAY_ONLY}`;
+export const ASK_AFTER_NO_TICKS = 'Then I use none of them. How did you come to see it that way? Answer in your own words, or stop here.';
+export const TICK_QUESTION = 'Which of these did you say? I use only the lines you tick.';
+export const TICK_LEAD_FOUND = 'I may have found a story of yours.';
+export const TICK_LEAD_PUBLISHED = 'Published. I may have found your reason too.';
+export const STORY_DRAFT_LINE = 'Here is a draft of your story.';
+export const POINT_DRAFT_LINE = 'Here is a draft of your point.';
+export const STORY_AFTER_POINT = 'Published. You also gave your reason. Here is a draft of your story.';
+export const POINT_AFTER_STORY = 'Published. Your story supports a claim. Here is a draft of that point.';
+export const REMOVED_OFFER = (half: 'point' | 'story'): string => `Removed. I also found 1 ${half}. Here is a draft, on its own.`;
+export const ALL_PUBLISHED = 'Published. That is everything I found.';
+export const NONE_OF_THESE_LABEL = 'None of these';
+export const DRAFT_MY_STORY_LABEL = 'Draft my story';
+export const WRITE_MYSELF_LABEL = 'Write it myself';
+export const ANSWER_HINT = 'Your own words';
+export const STORY_WARNING_TITLE = 'Publish this story for everyone?';
+export const STORY_WARNING_BODY = 'Anyone can read it.';
+export const GO_BACK_LABEL = 'Go back';
+export const FILE_EXPIRED_TEXT = 'File expired';
+// [FOUNDER DECISION: copy] no words were given for these
+export const TWO_LABELS_TEXT = 'You ticked lines of two different speakers.';
+export const PARTNER_GONE_TEXT = 'What this was linked to is gone.';
+/** Publish to chat refused `card_gone`: the card left the chat, the story stays on its point and publishes private. [FOUNDER DECISION: wording, to confirm] */
+export const CARD_GONE_TEXT = 'The chat card is gone, so this story will be private.';
+export const STORY_DELETED_TEXT = 'This story was deleted.';
+export const EXISTING_STORY_TEXT = 'You already have a story on this point.';
+export const FILE_CUT_TEXT = (kept: number, total: number | null): string =>
+  total ? `Read the first ${kept.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} characters.` : `Read the first ${kept.toLocaleString('en-US')} characters.`;
+// [FOUNDER DECISION: copy] the shipped point sentences with "story" in place of "point"
+export const STORY_FAILED_TEXT = "Couldn't make a story";
+export const EMPTY_STORY_TEXT = 'A story needs some words.';
+export const STORY_TAGS_ONLY_TEXT = 'A story needs some words besides the #tags.';
+export const STORY_SAVE_FAILED_TEXT = 'Could not save this story. Try again.';
+export const STORY_CHANGED_TOAST = 'This story changed. Check it and publish again.';
+export const STORY_TEXT_MAX = 10000;
+export const tooLongToast = (max: number): string => `Keep it under ${max.toLocaleString('en-US')} characters.`;

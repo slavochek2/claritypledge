@@ -4,6 +4,8 @@
  * Refactored from prototype to accept explicit props instead of using mock data
  */
 
+import { StartStoryButton } from '@/app/pages/chat/StartStoryControls';
+import { pointPress } from '@/app/pages/chat/story-press';
 import { useState, useMemo } from 'react';
 import { MessageCircle, ChevronDown, ChevronRight, ExternalLink, Pin, Unlink2 } from 'lucide-react';
 import { linkifyText } from '@/app/utils/linkify';
@@ -38,6 +40,7 @@ import { storyTextForDisplay } from '@/lib/story-quotes';
 import type { StoryAuthor } from '@/app/components/social/point-card-with-links';
 import { useReturnState } from '@/app/hooks/use-return-state';
 import { profilePath } from '@/lib/profile-path';
+import { AddPointToStoryButton } from './AddPointToStoryButton';
 
 /** Display context for StoryCard - controls what's shown */
 export type StoryCardContext = 'profile' | 'point-detail' | 'story-detail';
@@ -498,7 +501,7 @@ export function StoryCardWithLinks({
           {/* Footer header row */}
           <div
             role="presentation"
-            className="flex items-center justify-between pl-4 sm:pl-[52px] pr-4 py-3 border-t border-gray-100"
+            className="flex flex-wrap items-center justify-between gap-y-1 pl-4 sm:pl-[52px] pr-4 py-3 border-t border-gray-100"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Point count (always shown) + author CTA */}
@@ -518,19 +521,8 @@ export function StoryCardWithLinks({
               ) : (
                 <span className="text-sm text-gray-600">0 points</span>
               )}
-              {/* Author CTA — hidden in embed and live session modes */}
-              {!isEmbed && !hideActions && isAuthor && (
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    embedNavigate(`/story/${story.id}?addPoint=true`);
-                  }}
-                  className="px-2 py-1 text-xs font-medium text-white bg-blue-600 rounded-full hover:bg-blue-700 transition-colors whitespace-nowrap"
-                  aria-label="Add a point to this story"
-                >
-                  + Add a point
-                </button>
-              )}
+              {/* Author CTA — hidden in embed and live session modes, and on a story bound to a chat card (P1632) */}
+              <AddPointToStoryButton story={story} isAuthor={!isEmbed && !hideActions && isAuthor} />
             </div>
 
             {/* Action icons — embed: open button only (no share) */}
@@ -783,7 +775,6 @@ function QuotedPoint({
         {!isEmbed && userPosition && (() => {
           const positionGroup = getPositionGroup(userPosition);
           const copy = getPositionCTACopy(positionGroup);
-          const chatUrl = `/create?pointId=${point.id}`;
 
           return (
             <div
@@ -796,13 +787,13 @@ function QuotedPoint({
                   <span aria-hidden="true" className="text-gray-600">{copy.symbol}</span>
                   <span className="text-gray-600">{copy.label}</span>
                   <span aria-hidden="true" className="text-gray-400"> · </span>
-                  <button
-                    onClick={e => { e.stopPropagation(); embedNavigate(chatUrl); }}
+                  <StartStoryButton
+                    press={pointPress(point.id, 'story_card')}
                     aria-label={copy.ariaLabel}
                     className="font-medium text-blue-600 hover:text-blue-700 transition-colors"
                   >
                     {copy.ctaText}
-                  </button>
+                  </StartStoryButton>
                 </div>
               ) : (
                 <div className="flex items-center justify-between w-full">
@@ -813,12 +804,12 @@ function QuotedPoint({
                     <span aria-hidden="true">▶</span>
                     <span>{viewerStoryCount} {viewerStoryCount === 1 ? 'story' : 'stories'}</span>
                   </button>
-                  <button
-                    onClick={e => { e.stopPropagation(); embedNavigate(chatUrl); }}
+                  <StartStoryButton
+                    press={pointPress(point.id, 'story_card')}
                     className="px-2 py-1 text-xs font-medium text-white bg-blue-600 rounded-full hover:bg-blue-700 transition-colors whitespace-nowrap"
                   >
                     + Add a story
-                  </button>
+                  </StartStoryButton>
                 </div>
               )}
             </div>

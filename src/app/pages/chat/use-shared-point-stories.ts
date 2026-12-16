@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { storiesService } from '@/app/data/stories-service';
+import { subscribePointStoriesChanged } from '@/app/data/point-stories-events';
 import type { StoryWithAuthor } from '@/app/types';
 
 type Waiter = { resolve: (stories: StoryWithAuthor[]) => void; reject: (e: unknown) => void };
@@ -51,5 +52,10 @@ export function useSharedPointStories(pointId: string, enabled: boolean): { stor
     return () => { live = false; };
   }, [pointId, enabled, tick]);
   const reload = useCallback(() => setTick((t) => t + 1), []);
+  // P1632: a story published on this point elsewhere in the tab (the Mirror) is read at once
+  useEffect(() => {
+    if (!enabled) return;
+    return subscribePointStoriesChanged((changed) => { if (changed === pointId) reload(); });
+  }, [pointId, enabled, reload]);
   return { stories, failed, reload };
 }

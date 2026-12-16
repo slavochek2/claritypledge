@@ -710,6 +710,27 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Consequences:** General rule for new tables: an id a client chooses, or that others in the same space can read, is never on its own the key that decides whose row it is; and a SECURITY DEFINER helper that policies call takes no person argument when the caller is the person. Falsifier: a later recording table keyed by device id alone.
 **References:** `supabase/migrations/20261208164038_p1799_recording_device_key_and_visibility.sql`, [p1799](../features/p1799_per_person_studio_recording_of_calls.md)
 
+## 2026-12-09 [technical]: An author's own private story card may ask once at load whether the story is bound to a chat card (P1632)
+
+**Context:** P1632's criterion says loading a page with the Clarify buttons makes no extra request. Since 994f12882 the author's own private story card asks the server once (`useCanAddPoint`) so a chat-bound story shows no "+ Add a point". /finish round 1 raised this as HIGH (ef2da1fb).
+**Decision:** Keep the one read (founder, option A). It runs only on the author's own private story card and asks only the bound flag.
+**Alternatives rejected:** Adding the flag to the story query: needs a migration, and `point_chat_stories` has every client privilege revoked (P1631). Always showing the button and letting the server refuse on press: shows an action that then fails.
+**Consequences:** The "nothing asked at load" rule has one named exception. **Falsifier:** the read shows up as a measurable share of story-page load time or of TEST/prod request volume.
+**References:** [p1632](../features/p1632_mirror_drafts_linked_owner_stories.md) · `src/app/data/use-can-add-point.ts`
+
+## 2026-12-09 [process] (Status: proposed): A failure seen only on a feature branch's dev server is checked for branch staleness before it is treated as a bug
+
+**Context:** During P1632 UAT a call would not start on the branch's dev server (:5400) but started on main's (:5001). Both read the same env files, so the difference was code: the branch was 31 commits behind main, which held the P1803 fix. Rebasing onto main fixed it; no call code changed.
+**Decision:** When a failure reproduces on a branch server and not on main, first run `git log --oneline HEAD..main` and rebase; only then file a bug.
+**Alternatives rejected:** Filing it as a P1632 bug: the branch's only call-adjacent change was the capture bar's styling.
+**Falsifier:** a branch-only failure that persists after the rebase and turns out to come from the branch.
+
+## 2026-12-09 [process] (Status: proposed): Review rounds have diminishing returns once findings are only in code older than the change
+
+**Context:** P1632 reached review round 39 on some files. The closing Gemini round raised 7 findings, 5 MEDIUM; all were in code older than the round's change or already covered by e2e evidence, and all were dropped with reasons.
+**Decision:** None yet. Proposed: once a round's findings fall only in code the round did not change, the next round reviews the diff only.
+**Falsifier:** a dropped "pre-existing" finding later proves to be a real defect reached by the change.
+
 ## 2026-12-08 [product]: Signed in, Chats is first and where you land; Home becomes Feed, second (P1801)
 
 **Context:** P1545 (2026-10-22, "Feed home again") put signed-in people on the feed because few people have chats and an empty Chats screen looked bare. With meetings (P1748) and groups (P1800), chats become the main thing people do. At UAT the founder noted most people have no contacts on the app yet, and that the feed offers them little new either, so both first screens are weak for a newcomer.

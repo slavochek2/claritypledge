@@ -180,7 +180,7 @@ describe('P1366 — feed/stake point card', () => {
     expect(screen.queryByTestId('feed-point-story-expander')).toBeNull();
   });
 
-  it('zero stories + a position: "+ Add a story" alone, going to the create form', () => {
+  it('zero stories + a position: "+ Add a story" alone, going to the create form', async () => {
     renderPoint(withPosition, []);
     expect(screen.queryByText('0 stories')).toBeNull();
     const add = screen.getByRole('button', { name: 'Add a story for this point' });
@@ -188,7 +188,7 @@ describe('P1366 — feed/stake point card', () => {
     expect(add.className).toContain('text-blue-700');
     expect(add.className).toContain('h-10');
     fireEvent.click(add);
-    expect(navigate).toHaveBeenCalledWith('/create?pointId=point-1');
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/create?pointId=point-1'));
   });
 
   it('stories + a position + no story of mine: expander AND "+ Add a story"', () => {
@@ -395,14 +395,14 @@ describe('P1366 — feed/stake story card', () => {
     expect(screen.queryByRole('button', { name: 'Add a point to this story' })).toBeNull();
   });
 
-  it('zero points, the author: "+ Add a point" alone, to the add-point form', () => {
+  it('zero points, the author: "+ Add a point" alone, to the add-point form', async () => {
     renderStory({ linkedPoints: [], currentUserId: 'author-1' });
     expect(screen.queryByText('0 points')).toBeNull();
     const add = screen.getByRole('button', { name: 'Add a point to this story' });
     expect(add.textContent).toBe('+ Add a point');
     expect(add.className).toContain('text-blue-700');
     fireEvent.click(add);
-    expect(navigate).toHaveBeenCalledWith('/story/story-1?addPoint=true');
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/story/story-1?addPoint=true'));
   });
 
   it('the author\'s "+ Add a point" does not wait for the links: shown while they load (and if their fetch fails)', () => {
@@ -554,7 +554,7 @@ describe('P1366 — PointCardWithLinks in the profile list', () => {
     expect(screen.queryByRole('button', { name: 'Add a story for this point' })).toBeNull();
   });
 
-  it("someone else's profile, I hold a position and have no story: + Add a story (it used to show on one's own profile only)", () => {
+  it("someone else's profile, I hold a position and have no story: + Add a story (it used to show on one's own profile only)", async () => {
     renderProfile({
       point: protoPoint({ 'viewer-1': { position: 'disagree' } }),
       linkedStories: [],
@@ -565,7 +565,7 @@ describe('P1366 — PointCardWithLinks in the profile list', () => {
     expect(add.textContent).toBe('+ Add a story');
     expect(screen.queryByText('0 stories')).toBeNull();
     fireEvent.click(add);
-    expect(navigate).toHaveBeenCalledWith('/create?pointId=pt-1');
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/create?pointId=pt-1'));
   });
 
   it("one's own profile with a position and no story: + Add a story", () => {

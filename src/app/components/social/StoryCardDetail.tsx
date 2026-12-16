@@ -6,6 +6,8 @@
  * Visual: Blue left border, author avatar, linked Points shown below with thread lines.
  */
 
+import { StartStoryButton } from '@/app/pages/chat/StartStoryControls';
+import { pointPress } from '@/app/pages/chat/story-press';
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { linkifyText, renderStoryText } from '@/app/utils/linkify';
@@ -37,13 +39,17 @@ import { StoryQuoteRow } from '@/app/components/shared/presentational/story-quot
 import type { StoryVideoPlayerHandle } from '@/app/components/shared/story-video-player';
 import { normalizeVideoQuotes } from '@/lib/video';
 import { storyTextForDisplay } from '@/lib/story-quotes';
-import type { StoryWithAuthor, PointSummary, PositionType, PointPosition } from '@/app/types';
+import type { PointSummary, PositionType, PointPosition } from '@/app/types';
 import { TagPills } from '@/app/components/shared/tag-pills';
 import { stripHashtags, extractHashtags, profilePath } from '@/lib/utils';
 
-import { LinkedStoryCard, type LinkedStory } from './LinkedStoryCard';
+import { LinkedStoryCard } from './LinkedStoryCard';
+import type { LinkedStory, StoryCardContext, StoryCardData, StoryCardRoutes } from './story-card-detail-types';
+
+export type { StoryCardContext };
 import { getPositionCTACopy, adjustPositionCounts, getPositionGroup } from '@/app/utils/position-helpers';
 import { useReturnState } from '@/app/hooks/use-return-state';
+import { AddPointToStoryButton } from './AddPointToStoryButton';
 
 /**
  * Where a profile link goes when the embed context supplies no override.
@@ -55,20 +61,7 @@ import { useReturnState } from '@/app/hooks/use-return-state';
  */
 const defaultProfileRoute = (id: string) => profilePath(id);
 
-/** Display context for StoryCard - controls what's shown */
-export type StoryCardContext = 'profile' | 'point-detail' | 'story-detail';
-
-interface StoryCardDetailProps {
-  story: StoryWithAuthor;
-  linkedPoints: PointSummary[];
-  /** Position counts for each linked point - Map<pointId, Record<PositionType, number>> */
-  positionCounts: Map<string, Record<PositionType, number>>;
-  /** Current user positions - Map<pointId, PointPosition> */
-  userPositions: Map<string, PointPosition>;
-  /** Profile/story owner positions - Map<pointId, PointPosition>. Drives badges next to author name. */
-  profileOwnerPositions?: Map<string, PointPosition>;
-  /** Callback when user clicks a position button */
-  onPositionClick?: (pointId: string, position: PositionType) => Promise<void>;
+interface StoryCardDetailProps extends StoryCardData {
   compact?: boolean;
   isDetailView?: boolean;
   /** Suppress card navigation even when not in detail view (e.g. inside live session UI) */
@@ -82,11 +75,7 @@ interface StoryCardDetailProps {
   /** Author's position on the Point (used for data context in point-detail view) */
   authorPosition?: PositionType;
   /** Route generator - defaults to /story/:id and /point/:id */
-  routes?: {
-    story?: (id: string) => string;
-    point?: (id: string) => string;
-    profile?: (id: string) => string;
-  };
+  routes?: StoryCardRoutes;
   /** Other stories that contain each linked point. Map<pointId, stories[]> */
   linkedStoriesForPoints?: Map<string, LinkedStory[]>;
   /** Visibility indicator rendered inline after the date. Pass a dropdown for authors, static icon for others. */
@@ -431,7 +420,7 @@ export function StoryCardDetail({
           {/* Footer header row */}
           <div
             role="presentation"
-            className="flex items-center justify-between pl-4 sm:pl-[52px] pr-4 py-3 border-t border-gray-100"
+            className="flex flex-wrap items-center justify-between gap-y-1 pl-4 sm:pl-[52px] pr-4 py-3 border-t border-gray-100"
             onClick={e => e.stopPropagation()}
             onKeyDown={e => e.stopPropagation()}
           >
@@ -452,20 +441,8 @@ export function StoryCardDetail({
               ) : (
                 <span className="text-sm text-muted-foreground">0 points</span>
               )}
-              {/* Author CTA — shown when currentUserId is the story author */}
-              {currentUserId === story.authorId && (
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (onAddPoint) onAddPoint();
-                    else navigate(`/story/${story.id}?addPoint=true`);
-                  }}
-                  className="px-2 py-1 text-xs font-medium text-white bg-blue-600 rounded-full hover:bg-blue-700 transition-colors whitespace-nowrap"
-                  aria-label="Add a point to this story"
-                >
-                  + Add a point
-                </button>
-              )}
+              {/* Author CTA — shown when currentUserId is the story author, never on a story bound to a chat card (P1632) */}
+              <AddPointToStoryButton story={story} isAuthor={currentUserId === story.authorId} onAddPoint={onAddPoint} />
             </div>
 
             {/* Action icons */}
@@ -782,7 +759,6 @@ function QuotedPoint({
           const positionGroup = getPositionGroup(effectivePosition);
           const copy = getPositionCTACopy(positionGroup);
           const viewerStoryCount = linkedStories.filter(s => s.authorId === currentUserId).length;
-          const chatUrl = `/create?pointId=${point.id}`;
 
           return (
             <div
@@ -795,13 +771,13 @@ function QuotedPoint({
                   <span aria-hidden="true" className="text-gray-600">{copy.symbol}</span>
                   <span className="text-gray-600">{copy.label}</span>
                   <span aria-hidden="true" className="text-gray-400"> · </span>
-                  <button
-                    onClick={e => { e.stopPropagation(); navigate(chatUrl); }}
+                  <StartStoryButton
+                    press={pointPress(point.id, 'story_card')}
                     aria-label={copy.ariaLabel}
                     className="font-medium text-blue-600 hover:text-blue-700 transition-colors"
                   >
                     {copy.ctaText}
-                  </button>
+                  </StartStoryButton>
                 </div>
               ) : (
                 <div className="flex items-center justify-between w-full pr-2">
@@ -812,12 +788,12 @@ function QuotedPoint({
                     <span aria-hidden="true">▶</span>
                     <span>{viewerStoryCount} {viewerStoryCount === 1 ? 'story' : 'stories'}</span>
                   </button>
-                  <button
-                    onClick={e => { e.stopPropagation(); navigate(chatUrl); }}
+                  <StartStoryButton
+                    press={pointPress(point.id, 'story_card')}
                     className="px-2 py-1 text-xs font-medium text-white bg-blue-600 rounded-full hover:bg-blue-700 transition-colors whitespace-nowrap"
                   >
                     + Add a story
-                  </button>
+                  </StartStoryButton>
                 </div>
               )}
             </div>

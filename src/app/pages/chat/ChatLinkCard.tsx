@@ -6,6 +6,7 @@
  * answer for a link since edited away is ignored. Never drawn when the message already has an attachment, in a quote, or in the excluded places:
  * callers simply do not render it there.
  */
+import { TodaysStoryPage } from '@/app/pages/chat/clarify-story-start';
 import { useEffect, useMemo, useState } from 'react';
 import { FeedPointCard } from '@/app/components/feed/feed-point-card';
 import { FeedStoryCard } from '@/app/components/feed/feed-story-card';
@@ -36,10 +37,12 @@ function Drawn({ data, viewerId }: { data: LinkCardData; viewerId: string }) {
   if (data.kind === 'letter') return <ArtifactCardView kind="letter" artifact={data.artifact} />;
   const { item } = data;
   return (
+    <TodaysStoryPage.Provider value>
     <div className={`mt-1 w-full max-w-md ${HIDE_CARD_CHROME}`} data-testid={`link-card-${data.kind}`}>
       {data.kind === 'point' && item.point && <FeedPointCard point={item.point} />}
       {data.kind === 'story' && item.story && <FeedStoryCard story={item.story} linkedPoints={item.linkedPoints} currentUserId={viewerId} />}
     </div>
+    </TodaysStoryPage.Provider>
   );
 }
 

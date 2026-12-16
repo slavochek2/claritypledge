@@ -7,6 +7,9 @@
  * Route: /p/:id
  * Access: Public (all users with confirmed emails)
  */
+import { useStartStory } from '@/app/pages/chat/use-start-story';
+import { StartStorySlot } from '@/app/pages/chat/StartStoryControls';
+import { storyPress } from '@/app/pages/chat/story-press';
 import { ProfileContentSkeleton } from "./profile-content-skeleton";
 import { useEffect, useState, useRef, useMemo, useCallback, useId } from "react";
 import { FocusHeader } from "@/app/components/layout/focus-header";
@@ -85,7 +88,6 @@ import {
   CardFooterActions,
   CardMenu,
   storyMenuProps,
-  CardSlotLink,
 } from '@/app/components/shared/card-footer-kit';
 import { SourceGroup, type GroupPlayer } from '@/app/components/shared/source-group';
 import { groupBySource } from '@/lib/group-by-source';
@@ -155,7 +157,8 @@ import { RemovePositionDialog, useRemovePositionGuard } from "@/app/components/s
 import { ThreadLineGroup, ThreadLineItem } from "@/app/components/shared/ThreadLine";
 import { ProfileNotFound } from "./profile-not-found";
 import { AgreementsMetadataLine } from "@/app/components/agreements/agreements-metadata-line";
-import type { StoryWithPoints, PointWithUserPosition, CalibrationResult } from "@/app/types";
+import { toUserCalibration } from "./to-user-calibration";
+import type { StoryWithPoints, PointWithUserPosition } from "@/app/types";
 import type { UserCalibration } from "@/app/components/profile/calibration-display";
 
 // Routes for detail pages (main app, not prototype)
@@ -191,32 +194,8 @@ interface ProfileSnapshot {
   badgeCount: number;
 }
 
-/** Map real CalibrationResult → UserCalibration for display component.
- *  Sign convention: real service uses self-actual (positive=overconfident),
- *  display uses actual-self (negative=overconfident). Negate the gap. */
-function toUserCalibration(result: CalibrationResult): UserCalibration | null {
-  if (result.status === 'insufficient' || !result.calibration) return null;
-  const { calibrationGap, listenerSessionCount, speakerSessionCount, speakerCalibrationAvg, speakerListenerSelfRatingAvg } = result.calibration;
-
-  const listenerGap = calibrationGap != null ? -calibrationGap : 0;
-  const speakerGap = (speakerCalibrationAvg != null && speakerListenerSelfRatingAvg != null)
-    ? -(speakerListenerSelfRatingAvg - speakerCalibrationAvg)
-    : 0;
-
-  const getState = (gap: number): 'calibrated' | 'overconfident' | 'underconfident' => {
-    if (Math.abs(gap) <= 0.5) return 'calibrated';
-    return gap < 0 ? 'overconfident' : 'underconfident';
-  };
-
-  return {
-    listener: { avgGap: listenerGap, state: getState(listenerGap), sessionCount: listenerSessionCount },
-    speaker: { avgGap: speakerGap, state: getState(speakerGap), sessionCount: speakerSessionCount },
-  };
-}
-
 export function ProfilePageV2() {
   const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
   const location = useLocation();
   const navigationType = useNavigationType();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -668,9 +647,10 @@ export function ProfilePageV2() {
   // P504/P1729: lazy banner generation for an owner whose profile has none
   useLazyProfileBanner(profile, banner, session?.access_token, currentUserId);
 
+  const startStory = useStartStory();
   const handleCreateClick = useCallback(() => {
-    navigate('/create');
-  }, [navigate]);
+    startStory({ kind: 'story' }, '/create', 'profile');
+  }, [startStory]);
 
   // P401: Guard position removal with linked-stories warning dialog
   const { dialogProps: removePositionDialogProps, guardedRemovePosition } = useRemovePositionGuard({
@@ -1858,7 +1838,7 @@ function StoryCardFull({
             />
           )}
           {isOwnStory && (
-            <CardSlotLink kind="add-point" onClick={() => navigate(`/story/${story.id}?addPoint=true`)} />
+            <StartStorySlot press={storyPress(story.id, 'profile')} />
           )}
           {linkedPoints.length === 0 && !isOwnStory && <CardCountText>0 points</CardCountText>}
         </CardFooterActions>

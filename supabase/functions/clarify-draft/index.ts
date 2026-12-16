@@ -12,13 +12,16 @@
  * The model is MIRROR_MODEL behind a ClarifyCaller. The deterministic stub answers only on a non-prod project AND when the header
  * x-canvas-draft-stub equals CANVAS_DRAFT_STUB_TOKEN (the P1565 helper, _shared/canvas-model.ts): both conditions, never a flag a client sets alone.
  *
+ * P1632: a multipart POST is an uploaded file read to text (file-upload.ts); a PDF, image or Office file is one extraction call through the canvas's own
+ * model (or its stub), reserved and settled with _clarify_file_reserve / _clarify_file_settle.
+ *
  * Logging: fixed codes only, never chat text, a statement, a name or a key.
  */
 
 import { createClient } from '@supabase/supabase-js';
 import { buildCorsHeaders } from '../_shared/cors.ts';
 import { callerHasCurrentTerms } from '../_shared/terms-gate.ts';
-import { STUB_HEADER, resolveEnabled, stubAllowed } from '../_shared/canvas-model.ts';
+import { STUB_HEADER, geminiCaller, resolveEnabled, stubAllowed, stubCaller } from '../_shared/canvas-model.ts';
 import { clarifyStub, geminiClarifyCaller } from './clarify-model.ts';
 import { handleClarifyDraft, type ClarifyDeps } from './handler.ts';
 
@@ -30,6 +33,8 @@ const KEY_OFF = 'not-configured';
 const GEMINI_KEY = Deno.env.get('CANVAS_DRAFT_GEMINI_API_KEY') ?? KEY_OFF;
 /** Set on the test project only. Empty (the default) means the stub can never be used. */
 const STUB_TOKEN = Deno.env.get('CANVAS_DRAFT_STUB_TOKEN') ?? '';
+
+const extractModel = (stubbed: boolean) => (stubbed ? stubCaller() : geminiCaller(GEMINI_KEY));
 
 Deno.serve((req: Request) => {
   const service = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
@@ -54,6 +59,8 @@ Deno.serve((req: Request) => {
     },
     rpc: async (name, args) => await service.rpc(name, args),
     callModel: stubbed ? clarifyStub() : geminiClarifyCaller(GEMINI_KEY),
+    // P1632: reading an uploaded PDF, image or Office file is the canvas's own extraction call (its model, its stub), under the same key
+    extract: (request, signal) => (extractModel(stubbed))({ kind: 'extract', request, signal }),
   };
   return handleClarifyDraft(req, deps);
 });

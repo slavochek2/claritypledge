@@ -9,6 +9,7 @@ import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useAuth } from '@/auth';
 import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
 import { getMessage, type ChatMessage } from '@/app/data/chat-service';
 import { DELETED_USER_NAME } from '@/app/data/chat-mappers';
 import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
@@ -17,8 +18,9 @@ import { MessageAttachment } from './MessageAttachment';
 import { CanvasMessageBody } from './CanvasMessageBody';
 import { ChatWords } from './ChatLinks';
 import { Quote } from './Quote';
+import { FileText } from 'lucide-react';
 import { PhotoGrid } from './PhotoGrid';
-import { CLARIFY_LABEL, NEW_POINT_LABEL, chatScopeLine } from './clarify-copy';
+import { CLARIFY_LABEL, FILE_EXPIRED_TEXT, NEW_POINT_LABEL, chatScopeLine } from './clarify-copy';
 import { recordingRootLine } from '@/app/components/session/capture-copy';
 import { FOCUS_RING, MirrorMark } from './chat-kit';
 import { useChatNavigate } from './chat-hooks';
@@ -215,12 +217,26 @@ function ForwardedThread({ thread }: { thread: Snapshot['thread'] }) {
   );
 }
 
+/** P1632: a file's thread: its name, or that it expired. */
+function FileScopeCard({ name }: { name: string }) {
+  return (
+    <div data-testid="clarify-file-card" className="mt-1 w-full max-w-md rounded-xl border bg-muted/40 p-3 text-left">
+      <p className="flex items-start gap-1.5 break-words text-[15px] font-semibold leading-[22px] text-foreground">
+        <FileText className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+        <span className="min-w-0 break-words">{name}</span>
+      </p>
+    </div>
+  );
+}
+
 /** P1631: the Mirror root of a Clarify on a whole chat: the chat itself, no author, no quoted words, no thread. */
 function ChatScopeCard({ snap }: { snap: Snapshot }) {
+  if (snap.fileExpired) return <FileScopeCard name={FILE_EXPIRED_TEXT} />;
+  if (snap.fileName) return <FileScopeCard name={snap.fileName} />;
   return (
     <div data-testid="clarify-chat-card" className="mt-1 w-full max-w-md rounded-xl border bg-muted/40 p-3 text-left">
       <p className="text-xs font-medium text-muted-foreground" data-testid="clarify-chat-kicker">
-        <MirrorMark size="xs" className="mr-1 align-text-bottom" />{snap.newPoint ? NEW_POINT_LABEL : CLARIFY_LABEL}
+        <MirrorMark size="xs" className="mr-1 align-text-bottom" />{snap.newPoint && !snap.startKind ? NEW_POINT_LABEL : CLARIFY_LABEL}
       </p>
       <p className="mt-1 break-words text-[15px] font-semibold leading-[22px] text-foreground" data-testid="clarify-chat-title">{chatScopeLine(snap.conversationKind, snap.conversationTitle)}</p>
     </div>
@@ -295,29 +311,32 @@ export function ToolButton({ label, onClick, children }: { label: string; onClic
   );
 }
 
-/**
- * Clarify: the mirror's face and the word. The name and tip say whose mirror ("Clarify with Ada's mirror").
- * Below 360px the word drops out (face only, still 40px) so the five buttons keep one row at 320.
- */
 /** The same face as the hover bar's Clarify button, for the menu's Clarify item: one Clarify icon everywhere. */
 export function ClarifyMenuIcon() {
   return <MirrorMark size="xs" className="shrink-0" />;
 }
 
+/**
+ * Clarify: the mirror's face and the word. The name and tip say whose mirror ("Clarify with Ada's mirror").
+ * Below 360px the word drops out (face only, still 40px); 36px from lg, like the ToolButton beside it.
+ * P1632 decision 36 (founder, 2026-12-07, picked prototype 1): the blue-bordered secondary pill, in the same place.
+ * Button sizes every svg at 16px; the mirror glyph keeps its own 62% of the disc.
+ */
 export function ClarifyButton({ mirror, onClick }: { mirror: string; onClick: () => void }) {
   const label = `Clarify with ${mirror}`;
   return (
-    <button
+    <Button
       type="button"
+      variant="outline"
       onClick={onClick}
       aria-label={label}
       title={label}
       data-testid="clarify-button"
-      className={cn('flex h-10 min-w-10 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 text-muted-foreground hover:bg-accent hover:text-foreground min-[360px]:px-2.5 lg:h-9 lg:px-2', FOCUS_RING)}
+      className={cn('h-10 min-w-10 shrink-0 gap-1.5 rounded-full px-2 py-0 min-[360px]:px-3 lg:h-9 [&_svg]:size-[62%]', FOCUS_RING)}
     >
       <MirrorMark size="xs" />
       <span className="hidden text-sm font-medium min-[360px]:inline">Clarify</span>
-    </button>
+    </Button>
   );
 }
 

@@ -27,7 +27,7 @@ export function useClarifyChat(): (conversationId: string, opts?: { draft?: bool
       navigate, here: () => locationRef.current, alive: () => mounted.current,
       startedAt: locationRef.current.pathname,
       // P1711: New point in the call screen's panel keeps the page, so the call stays up (useClarifyKeepsCall).
-      openOn: keep ? locationRef.current.pathname : chatPath(conversationId), run: draft,
+      openOn: keep ? locationRef.current.pathname : chatPath(conversationId), run: draft, place: draft ? 'chat' : 'new_point',
       onOpened: askCallMirror,
     });
   }, [navigate, inCallScreen]);

@@ -3,6 +3,8 @@
  * reads the drafts again. The run itself is the `clarify-draft` edge function; what it ended in is read back from the database.
  */
 import { invokeClarifyDraft, markClarifyFailed, type InvokeResult } from '@/app/data/clarify-service';
+import type { ClarifyOffer } from '@/app/data/clarify-story-types';
+import { trackOnce, trackPressEnded } from './clarify-analytics';
 import { whenVisible } from '@/app/prototypes/events/when-visible';
 
 /** Metered-services rule 3: a hidden tab makes no requests. Resolves now when the tab is visible, else when it is next shown. */
@@ -82,13 +84,14 @@ export function onClarifyRunEnded(listener: (draftId: string) => void): () => vo
   return () => void listeners.delete(listener);
 }
 
-/** Starts the run unless this tab already did. Never throws: the draft row holds the outcome. */
-export async function runClarifyDraft(draftId: string): Promise<InvokeResult | null> {
-  if (started.has(draftId)) return null;
-  started.add(draftId);
-  const run = (runs.get(draftId) ?? 0) + 1;
-  runs.set(draftId, run);
-  const replaced = () => runs.get(draftId) !== run;
+/** Starts the run unless this tab already did. Never throws: the draft row holds the outcome.
+ *  `key` tells runs of one draft apart: a press's story row that later becomes a guess question is a second run of the same draft id (P1632 decision 26). */
+export async function runClarifyDraft(draftId: string, key: string = draftId): Promise<InvokeResult | null> {
+  if (started.has(key)) return null;
+  started.add(key);
+  const run = (runs.get(key) ?? 0) + 1;
+  runs.set(key, run);
+  const replaced = () => runs.get(key) !== run;
   // each call waits for the tab to be visible: a pick tapped just before the tab was hidden, or a re-invoke whose pause ran while it was
   // hidden, is sent when the tab is shown again. One that never returns leaves the draft queued for the server's 5-minute sweep.
   await untilVisible();
@@ -112,13 +115,31 @@ export async function runClarifyDraft(draftId: string): Promise<InvokeResult | n
   if (!result.ok && result.reason === 'failed' && document.visibilityState !== 'hidden' && !replaced()) {
     try { await markClarifyFailed(draftId); } catch { /* the sweep is the backstop */ }
   }
+  trackPressEnded(draftId, result.ok ? result.found : undefined);
+  if (!result.ok) trackOnce(`${draftId}:${run}`, 'clarify_stopped', { kind: 'draft', code: result.reason });
   listeners.forEach((l) => l(draftId));
+  // P1632: the story a press chained is normally run by the server in the same call; one it left queued is run once here. 'ticks' and 'ask' wait for the owner
+  if (result.ok && result.next?.state === 'queued') void runClarifyDraft(result.next.draftId);
   return result;
+}
+
+/** The other half the server offered: run once when it is queued; a tick list or a question waits for the owner. */
+export function runOffer(offer: ClarifyOffer | null | undefined): void {
+  if (offer?.state === 'queued') void runClarifyDraft(offer.draftId);
+}
+
+/** P1632 decision 26: a guess run of a draft, once per tab; its own key, so an earlier story run of the same row does not stop it. */
+export const runClarifyGuess = (draftId: string) => runClarifyDraft(draftId, `${draftId}:guess`);
+
+/** The start answer of a guess row (places B, C, D): run it once under the guess key, the key the thread read uses, so the two paths never invoke one row twice. */
+export function runGuessOffer(offer: ClarifyOffer | null | undefined): void {
+  if (offer?.state === 'queued') void runClarifyGuess(offer.draftId);
 }
 
 /** A retry is a new run of the same draft: allow it to start again. */
 export function forgetClarifyRun(draftId: string): void {
   started.delete(draftId);
+  started.delete(`${draftId}:guess`);
 }
 
 /** Tests only. */

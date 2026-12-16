@@ -6,10 +6,12 @@
  */
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { positionWritesSettled } from './clarify-position-writes';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { publishClarify, setClarifyVisibility, type ClarifyVisibility, type PublishResult } from '@/app/data/clarify-service';
 import { PublicWarningDialog } from './ClarifyVisibilityControl';
+import { trackDraftPublished } from './clarify-analytics';
 import { isWarningAcked, markWarningAcked } from './clarify-warning-ack';
 import { CLARIFY_FAILED_TOAST, PUBLISH_ANSWERED_TOAST, PUBLISH_CHANGED_TOAST, PUBLISH_NEEDS_WARNING_TOAST, PUBLISH_VISIBILITY_CHANGED_TOAST, PUBLISH_LABEL, PUBLISH_MIRROR_LABEL, PUBLISH_NEEDS_POSITION_TOAST, PUBLISH_NOT_AVAILABLE_TOAST, PUBLISH_PUBLISHED_TEXT, VISIBILITY_FAILED_TOAST } from './clarify-copy';
 import { useHasPosition } from './clarify-position-store';
@@ -35,6 +37,8 @@ export interface ClarifyPublishButtonProps {
   /** Re-read the thread (the server says the card's state moved). */
   onReload?: () => void;
   onPublished?: (result: PublishResult) => void;
+  /** P1632: this point is the second half of a pair. */
+  second?: boolean;
 }
 
 /** Public goes out only after the owner confirmed the warning for exactly these words, and never again once the point was posted before. */
@@ -52,7 +56,21 @@ function refusalToast(code: string): string {
   return CLARIFY_FAILED_TOAST;
 }
 
-export function ClarifyPublishButton({ pointId, serverHasPosition, id, published = false, visibility = 'private', publicWarning, everPublished = false, sourceKind, statement = '', sourceName = 'this chat', onReload, onPublished }: ClarifyPublishButtonProps) {
+/** Refusals after which the card reads the thread again, because what it shows is out of date. */
+const RELOAD_ON = new Set(['partner_gone', 'not_linked', 'visibility_changed', 'needs_warning', 'answered', 'changed']);
+
+/** A refused Publish: a toast (not for a gone partner, which the card itself says), and a re-read when the card is out of date. */
+function answerRefusal(code: string, onReload?: () => void): void {
+  if (code !== 'partner_gone') toast(refusalToast(code));
+  if (RELOAD_ON.has(code)) onReload?.();
+}
+
+/** P1632: a new publish is counted once, with no words; a repeat answer is not. */
+function trackPublished(r: PublishResult, visibility: ClarifyVisibility, second: boolean): void {
+  if (r.status === 'published') trackDraftPublished({ half: 'point', visibility, linked: r.linked === true, order: second ? 'second' : 'first' });
+}
+
+export function ClarifyPublishButton({ pointId, serverHasPosition, id, published = false, visibility = 'private', publicWarning, everPublished = false, sourceKind, statement = '', sourceName = 'this chat', onReload, onPublished, second = false }: ClarifyPublishButtonProps) {
   const hasPosition = useHasPosition(pointId, serverHasPosition);
   const [busy, setBusy] = useState(false);
   // a ref, not state: a second tap in the same tick must see the first
@@ -91,15 +109,20 @@ export function ClarifyPublishButton({ pointId, serverHasPosition, id, published
     pending.current = true;
     setBusy(true);
     try {
+      // the server reads the position when it publishes: an Agree still saving must land first
+      const saving = positionWritesSettled(pointId);
+      if (saving) await saving; // a save that failed still lets the server answer: it says what is missing
       const r = await publishClarify(id, { visibility, warningAck: visibility === 'public' && isWarningAcked(id, statement), expectedStatement: statement || undefined });
       if (r.status === 'refused' && r.code === 'needs_warning') {
         setAsking(true); // the dialog is the answer, not a toast
         onReload?.();
       } else if (r.status === 'refused') {
-        toast(refusalToast(r.code));
-        if (r.code === 'visibility_changed' || r.code === 'needs_warning' || r.code === 'answered' || r.code === 'changed') onReload?.();
+        answerRefusal(r.code, onReload);
       }
-      else onPublished?.(r);
+      else {
+        trackPublished(r, visibility, second);
+        onPublished?.(r);
+      }
     } catch {
       toast.error(CLARIFY_FAILED_TOAST);
     } finally {

@@ -272,6 +272,16 @@ describe('New point in the composer', () => {
     expect(screen.queryByTestId('plus-new-point')).toBeNull();
   });
 
+  // P1632 founder testing ("wrong order of icons"): upload first, then the paperclip, then the +; upload drawn like its neighbours, not a circled outline
+  it('the Mirror composer reads upload, paperclip, plus, and upload looks like the paperclip', async () => {
+    await mount(pane(MIRROR), [DM, MIRROR], '/chats/c/conv-mirror');
+    const upload = await screen.findByTestId('canvas-upload');
+    const attach = screen.getByRole('button', { name: 'Attach' });
+    const order = [upload, attach, await screen.findByTestId('composer-plus')];
+    for (let i = 1; i < order.length; i += 1) expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(upload.className.split(' ').sort()).toEqual(attach.className.split(' ').sort());
+  });
+
   it('New point asks for a thread with no draft, opens the Mirror on it and never starts a run', async () => {
     state.messages = [msg];
     // the pane makes other reads on mount: answer by name so the right call gets the answer

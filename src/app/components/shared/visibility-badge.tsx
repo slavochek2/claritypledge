@@ -1,6 +1,7 @@
 import { Globe, Lock } from 'lucide-react';
 import { MobileTooltip } from './mobile-tooltip';
 import type { StoryVisibility } from '@/app/types';
+import { CHAT_VISIBILITY } from '@/app/data/story-visibility-options';
 
 interface VisibilityBadgeProps {
   visibility: StoryVisibility;
@@ -8,6 +9,8 @@ interface VisibilityBadgeProps {
   showLabel?: boolean;
   /** Icon size in pixels */
   size?: number;
+  /** P1632 decision 33: a private story bound to a chat card reads "This chat" (same lock icon). Ignored for a public one. */
+  chat?: boolean;
 }
 
 const config: Record<StoryVisibility, {
@@ -22,8 +25,9 @@ const config: Record<StoryVisibility, {
   private: { icon: Lock, label: 'Private', description: 'Only people you share with can see this.', tooltip: 'Only people you share with can see this.', labelClassName: 'text-muted-foreground bg-muted', colorClassName: 'text-muted-foreground' },
 };
 
-export function VisibilityBadge({ visibility, showLabel = false, size = 12 }: VisibilityBadgeProps) {
-  const { icon: Icon, label, description, labelClassName } = config[visibility];
+export function VisibilityBadge({ visibility, showLabel = false, size = 12, chat = false }: VisibilityBadgeProps) {
+  const { icon: Icon, labelClassName, ...words } = config[visibility];
+  const { label, description } = chat && visibility === 'private' ? CHAT_VISIBILITY : words;
 
   if (showLabel) {
     return (
@@ -81,9 +85,10 @@ export function CardVisibilityCornerBadge({ visibility }: { visibility?: StoryVi
  * P586: Inline visibility icon for use within metadata lines or flex rows.
  * Renders a small globe (public, gray) or lock (private, gray) with tooltip.
  */
-export function InlineVisibilityIcon({ visibility }: { visibility?: StoryVisibility }) {
+export function InlineVisibilityIcon({ visibility, chat = false }: { visibility?: StoryVisibility; chat?: boolean }) {
   const v = visibility ?? 'public';
-  const { icon: Icon, tooltip, colorClassName } = config[v];
+  const { icon: Icon, colorClassName, ...words } = config[v];
+  const tooltip = chat && v === 'private' ? CHAT_VISIBILITY.description : words.tooltip; // P1632 decision 33
 
   return (
     <MobileTooltip content={tooltip}>

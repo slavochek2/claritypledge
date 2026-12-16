@@ -76,11 +76,18 @@ interface Props {
   onVoiceNote?: VoiceSender;
   /** P1536: a control that sits in the row after the paperclip and before the field (a canvas thread's upload button). */
   leading?: ReactNode;
+  /** P1632: a control that opens the row, before the paperclip (the Mirror's upload: upload, paperclip, +). */
+  first?: ReactNode;
+  /** The longest text the field takes (a chat message's 4,000 unless the caller says more). */
+  maxLength?: number;
   /** P1536: told whenever Send shows or goes (text, an attachment or a quote to send), so a bar beside it can keep one primary. */
   onSendableChange?: (sendable: boolean) => void;
 }
 
-export function Composer({ draftKey, placeholder, onSend, onAttach, photos: stagedPhotos, staged = null, onUnstage, quote, quoteSendable = false, sendDisabled = false, waiting: waitingProp, focusToken = 0, autoFocus = false, mentions, privateTo = null, onPrivateChange, onVoiceNote, leading, onSendableChange }: Props) {
+/** The field's limit: a chat message's 4,000 unless the caller says otherwise. */
+const fieldMax = (maxLength: number | undefined): number => maxLength ?? 4000;
+
+export function Composer({ draftKey, placeholder, onSend, onAttach, photos: stagedPhotos, staged = null, onUnstage, quote, quoteSendable = false, sendDisabled = false, waiting: waitingProp, focusToken = 0, autoFocus = false, mentions, privateTo = null, onPrivateChange, onVoiceNote, leading, first, onSendableChange, maxLength }: Props) {
   const [value, setValue] = useDraft(draftKey);
   const field = useRef<HTMLTextAreaElement>(null);
   const keyNow = useLatest(draftKey);
@@ -186,6 +193,7 @@ export function Composer({ draftKey, placeholder, onSend, onAttach, photos: stag
         )}
         <StagedPhotos photos={photos} onRetry={send} />
         <div className="flex items-end gap-0.5">
+          <Leading slots={slots}>{first}</Leading>
           {slots.attach && <AttachControl onAttach={onAttach} photos={photos} />}
           <Leading slots={slots}>{leading}</Leading>
           {/* The hint is drawn by hand, not as a placeholder: a placeholder wraps (and grows the composer) at a narrow
@@ -209,7 +217,7 @@ export function Composer({ draftKey, placeholder, onSend, onAttach, photos: stag
               aria-autocomplete={mentions?.length ? 'list' : undefined}
               aria-controls={pickerOpen ? listId : undefined}
               aria-activedescendant={pickerOpen && options[active] ? `${listId}-${options[active].id}` : undefined}
-              maxLength={4000 - pillsReserve(tags.tags)}
+              maxLength={fieldMax(maxLength) - pillsReserve(tags.tags)}
               onKeyDown={(e) => {
                 if (tags.onKeyDown(e)) return;
                 if (pickerOpen) {

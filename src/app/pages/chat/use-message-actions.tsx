@@ -69,7 +69,7 @@ export function useMessageActions({ summary, conv, onReply, onThread }: Options)
                 const r = await startClarify(m.id);
                 return r.status === 'started' ? { status: 'started', draftId: r.draftId, threadRootId: r.threadRootId, mirrorConversationId: r.mirrorConversationId } : { status: 'busy' };
               },
-              navigate, here: () => locationRef.current, alive: () => mounted.current, startedAt: pathname, openOn: clarifyPage, run: true, onOpened: askCallMirror,
+              navigate, here: () => locationRef.current, alive: () => mounted.current, startedAt: pathname, openOn: clarifyPage, run: true, place: 'message', onOpened: askCallMirror,
             });
           }
         : undefined,

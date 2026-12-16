@@ -11,18 +11,23 @@ import { Loader2 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
 import type { ClarifyDraft } from '@/app/data/clarify-service';
 import { ClarifyDraftCard } from './ClarifyDraftCard';
+import { ClarifyStoryCard, ExistingStory, StoryPublishRow, TickList } from './ClarifyStoryTurns';
+import { laterPartnerPointId, storyToChat } from './clarify-story-chat';
+import { endLine, isStory, mirrorLine, refusedLine, type ThreadStart } from './clarify-story-lines';
+import { cutLine, openStory, storyOf, useShown } from './clarify-story-view';
 import { ClarifyPublishButton } from './ClarifyPublishButton';
 import { MirrorThinking } from './MirrorReplyState';
+import { Failed } from './ClarifyFailed';
 import { MirrorMark } from './chat-kit';
-import { ANOTHER_POINT_LABEL, CAPPED_TEXT, CITED_LEAD, ERASED_TEXT, FAILED_TEXT, LOAD_FAILED_TEXT, MAKE_ANYWAY_INSTRUCTION, MAKE_ANYWAY_LABEL, NO_SPLIT_TEXT, RETRY_LABEL, TOPICS_LOADING_LABEL, TOPICS_LOAD_FAILED_TOAST, UPDATED_LEAD, warningSourceName } from './clarify-copy';
+import { ANOTHER_POINT_LABEL, CITED_LEAD, LOAD_FAILED_TEXT, MAKE_ANYWAY_INSTRUCTION, MAKE_ANYWAY_LABEL, NO_SPLIT_TEXT, RETRY_LABEL, TOPICS_LOADING_LABEL, TOPICS_LOAD_FAILED_TOAST, UPDATED_LEAD, warningSourceName } from './clarify-copy';
 import { earlierDraftIds, mayAddAnother } from './clarify-timeline';
 import type { ClarifyActions } from './use-clarify-actions';
 import type { ClarifyTopicsControl } from './use-clarify-topics';
 import type { ClarifyTopicSet } from '@/app/data/clarify-topics-service';
 import { TopicList } from './ClarifyTopics';
+import { Choices, DraftsLoading } from './ClarifyChoices';
 import { listForcedOpen, listHasMore, listId, showsList } from './clarify-topics-model';
 
 /** What the latest row needs to open "Another point"'s topic list and draw it (P1733). */
@@ -67,17 +72,6 @@ function Refused({ draft, onPick, latest, listShown }: { draft: ClarifyDraft; on
   );
 }
 
-function Failed({ draft, onRetry }: { draft: ClarifyDraft; onRetry: () => void }) {
-  return (
-    <div role="alert" data-testid={`clarify-failed-${draft.id}`} className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
-      <span>{draft.errorCode === 'erased' ? ERASED_TEXT : draft.state === 'capped' ? CAPPED_TEXT : FAILED_TEXT}</span>
-      {/* a capped draft cannot be retried: the cap is the answer */}
-      {draft.state !== 'capped' && draft.errorCode !== 'erased' && (
-        <Button type="button" variant="ghost" className="h-11 min-h-11 text-blue-700 hover:bg-blue-50 hover:text-blue-700" onClick={onRetry} data-testid="clarify-retry">{RETRY_LABEL}</Button>
-      )}
-    </div>
-  );
-}
 
 /**
  * The lines a draft cites, in the Mirror only and never on the card (founder asks A5 and A7): the text the server read from the rows, with no names and
@@ -92,7 +86,7 @@ function CitedLines({ draft }: { draft: ClarifyDraft }) {
       <p id={leadId} className="text-xs text-muted-foreground">{CITED_LEAD}</p>
       <ul className="space-y-1" aria-labelledby={leadId}>
         {lines.map((l) => (
-          <li key={l.id} className="break-words border-l-2 border-border pl-2 text-sm text-muted-foreground">{l.text}</li>
+          <li key={l.id} className="whitespace-pre-wrap break-words border-l-2 border-border pl-2 text-sm text-muted-foreground">{l.text}</li>
         ))}
       </ul>
     </div>
@@ -191,7 +185,7 @@ function AnotherButton({ onAnother, topics }: { onAnother: () => void; topics?: 
 }
 
 /** A right-aligned row: Another point (the product's blue-outline secondary) and/or Publish to chat (the filled primary, right-most). */
-function LatestRow({ latest, onAnother, onPublished, onReload, sourceName, topics }: { latest: ClarifyDraft | null; onAnother?: () => void; onPublished?: ClarifyActions['onPublished']; onReload?: () => void; sourceName?: string; topics?: TopicsSlot }) {
+function LatestRow({ latest, onAnother, onPublished, onReload, sourceName, topics, second }: { latest: ClarifyDraft | null; onAnother?: () => void; onPublished?: ClarifyActions['onPublished']; onReload?: () => void; sourceName?: string; topics?: TopicsSlot; second?: boolean }) {
   const set = topics?.control.set;
   const buttons = (
     <>
@@ -199,7 +193,7 @@ function LatestRow({ latest, onAnother, onPublished, onReload, sourceName, topic
       {latest?.point && (
         <ClarifyPublishButton
           id={latest.id} pointId={latest.point.id} serverHasPosition={latest.point.ownerPosition !== null}
-          published={latest.published.length > 0} sourceKind={latest.sourceKind} visibility={latest.visibility ?? 'private'} publicWarning={latest.publicWarning} everPublished={latest.everPublished === true} statement={latest.point.statement} sourceName={sourceName} onReload={onReload} onPublished={onPublished}
+          published={latest.published.length > 0} sourceKind={latest.sourceKind} visibility={latest.visibility ?? 'private'} publicWarning={latest.publicWarning} everPublished={latest.everPublished === true} statement={latest.point.statement} sourceName={sourceName} onReload={onReload} onPublished={onPublished} second={second}
         />
       )}
     </>
@@ -241,19 +235,56 @@ export interface ClarifyDraftsViewProps {
   lastDrafts?: ClarifyDraft[];
   /** P1733: the topic list of this thread. Absent (the gate fixture, tests of the drafts alone) draws no topics and makes no call. */
   topics?: ClarifyTopicsControl;
+  /** P1632: how the thread started, and the question it opens with while the owner has said nothing. */
+  start?: ThreadStart;
+  /** P1632: where "Write it myself" goes when the Mirror cannot help; drawn in the latest card's failure line. */
+  self?: string | null;
+  question?: string | null;
+  /** The owner's own story on the point this thread was started for: shown, and nothing is drafted. */
+  existingStoryId?: string | null;
+  /** P1632 decision 34: the press found several points and the owner has not chosen yet (thread-wide); `choosing`: this place draws the choices. */
+  chooseActive?: boolean;
+  choosing?: boolean;
+  /** the first draft after the waiting one: the choices are drawn just before it when it is at this place, else after this place's drafts */
+  chooseBefore?: string | null;
+  /** the topic read for the waiting draft has landed; until then a loading line stands where the choices go (r2 Gemini #3) */
+  chooseReady?: boolean;
+}
+
+function Say({ text }: { text: string | null | undefined }) {
+  return text ? <p className="break-words text-sm text-foreground" data-testid="clarify-say">{text}</p> : null;
+}
+
+/** "Write it myself" in a failure line: the thread's latest card only. */
+function failedSelf(draft: ClarifyDraft, props: ClarifyDraftsViewProps): { self: string | null; startKind: string | undefined } {
+  const latest = props.all[props.all.length - 1]?.id === draft.id;
+  return { self: latest ? props.self ?? null : null, startKind: props.start?.startKind ?? undefined };
 }
 
 function DraftTurn({ draft, props, earlier, listShown }: { draft: ClarifyDraft; props: ClarifyDraftsViewProps; earlier: ReadonlySet<string>; listShown: boolean }) {
   const { name, userId, actions, all, mentionedId, onMention } = props;
+  useShown(draft);
+  const line = mirrorLine(draft, all, props.start ?? {});
+  const cut = cutLine(draft, all);
+  const found = refusedLine(draft);
+  if (found !== undefined) return found || cut ? <AgentTurn name={name}><Say text={cut} /><Say text={found} /></AgentTurn> : null;
   if (draft.state === 'queued' || draft.state === 'running') return <AgentTurn name={name}><MirrorThinking name={name} testId="clarify-thinking" className="" /></AgentTurn>;
   if (draft.state === 'refused') return <AgentTurn name={name}><Refused draft={draft} onPick={actions.onPick} latest={all[all.length - 1]?.id === draft.id} listShown={listShown} /></AgentTurn>;
-  if (draft.state !== 'done') return <AgentTurn name={name}><Failed draft={draft} onRetry={() => actions.onRetry(draft)} /></AgentTurn>;
+  // while its guess run works, the question carries the Mirror's own thinking until the guesses come (founder testing)
+  if (draft.state === 'ask' || draft.state === 'guesses') return <AgentTurn name={name}><Say text={line} />{draft.guessState && <MirrorThinking name={name} testId="clarify-thinking" className="" />}</AgentTurn>;
+  if (draft.state === 'ticks') return <AgentTurn name={name}><Say text={cut} /><Say text={line} /><TickList draft={draft} onChanged={actions.onChanged} /></AgentTurn>;
+  if (draft.state !== 'done') return <AgentTurn name={name}><Failed draft={draft} onRetry={() => actions.onRetry(draft)} {...failedSelf(draft, props)} /></AgentTurn>;
   const refines = !!draft.refineTargetId && all.some((d) => d.id === draft.refineTargetId);
+  if (isStory(draft)) {
+    return <AgentTurn name={name}><Say text={cut} /><Say text={line} /><CitedLines draft={draft} /><ClarifyStoryCard draft={draft} userId={userId} onChanged={actions.onChanged} toChat={storyToChat(draft, all)} laterPointId={laterPartnerPointId(draft, all)} /></AgentTurn>;
+  }
   return (
     <AgentTurn name={name}>
+      <Say text={cut} />
+      <Say text={line} />
       <CitedLines draft={draft} />
       {refines && <p className="text-sm text-muted-foreground" data-testid="clarify-updated-lead">{UPDATED_LEAD}</p>}
-      <ClarifyDraftCard draft={draft} userId={userId} onChanged={actions.onChanged} earlier={earlier.has(draft.id)} mentioned={mentionedId === draft.id} onMention={() => onMention(draft.id)} sourceName={warningSourceName(draft.sourceKind, props.sourceTitle ?? null)} />
+      <ClarifyDraftCard draft={draft} userId={userId} onChanged={actions.onChanged} earlier={earlier.has(draft.id)} mentioned={mentionedId === draft.id} onMention={() => onMention(draft.id)} sourceName={warningSourceName(draft.sourceKind, props.sourceTitle ?? null)} storyId={storyOf(draft, all)} />
     </AgentTurn>
   );
 }
@@ -266,6 +297,8 @@ function topicsPlan(props: ClarifyDraftsViewProps, open: boolean, onToggle: () =
   const { topics, all, last, name } = props;
   const set = topics?.set ?? null;
   if (!topics) return { forced: null, slot: undefined };
+  // P1632 decision 34: while the owner chooses, the choices are the only list, open where the press's draft would be, once the read for it has landed
+  if (props.chooseActive) return { forced: props.choosing && props.chooseReady !== false && set ? { set, control: topics } : null, slot: undefined };
   // no set yet and the read not answered: "Another point" still needs the control, to wait for the read instead of guessing
   if (!set) return { forced: null, slot: last ? { control: topics, name, open, onToggle } : undefined };
   const pressState = all.find((d) => d.id === set.pressDraftId)?.state;
@@ -282,22 +315,15 @@ function topicsPlan(props: ClarifyDraftsViewProps, open: boolean, onToggle: () =
 
 /** Publish sits right under the card it publishes, wherever that card is drawn (a newer run that is thinking, failed or found nothing comes
  *  after it). Another point sits at the end of the thread; when the current card is the last thing drawn, the two share one row. */
-function rowPlacement({ drafts, all, last, awaitingFirstReply }: ClarifyDraftsViewProps) {
-  const another = Boolean(last && !awaitingFirstReply && mayAddAnother(all));
+function rowPlacement({ drafts, all, last, awaitingFirstReply, chooseActive }: ClarifyDraftsViewProps) {
+  // P1632 decision 34: while the owner chooses, the choices are the next step; Another point would start a new press
+  const another = Boolean(last && !awaitingFirstReply && !chooseActive && mayAddAnother(all) && !openStory(all));
   const current = publishable(all);
   const here = current && drafts.some((d) => d.id === current.id) ? current : null;
   const shared = another && here !== null && drafts[drafts.length - 1]?.id === here.id;
   return { another, here, shared };
 }
 
-function DraftsLoading() {
-  return (
-    <div role="status" aria-label="Drafts" className="px-3 py-2" data-testid="clarify-drafts-loading">
-      <Skeleton className="h-20 w-full rounded-lg" />
-      <span className="sr-only">Loading drafts</span>
-    </div>
-  );
-}
 
 /** P1733 (founder, 2026-12-02): one list at a time; true when "Topics the Mirror found" is on screen, so a refusal's own suggestions hide. */
 function topicListShown(
@@ -313,11 +339,17 @@ function topicListShown(
  *  open one only on a row of the last place (Another point, or the current card's Publish row). Review round 27 (Codex):
  *  an open state with no such row draws nothing, so the refusal's suggestions must stay. */
 function listDrawnAnywhere(props: ClarifyDraftsViewProps, open: boolean, onToggle: () => void): boolean {
+  if (props.chooseActive) return true;
   const atLast = props.last ? props : { ...props, last: true, drafts: props.lastDrafts ?? [] };
   const { forced, slot } = topicsPlan(atLast, open, onToggle);
   if (forced !== null) return true;
   const { another, here } = rowPlacement(atLast);
   return (another || here !== null) && topicListShown(null, slot, props.topics?.set);
+}
+
+/** A place with no drafts, no "Another point", no question, no existing story and no load failure draws nothing. */
+function drawsNothing({ drafts, first, failed, choosing }: ClarifyDraftsViewProps, another: boolean, question: string | null | undefined, existing: string | null | undefined): boolean {
+  return drafts.length === 0 && !another && !question && !existing && !(first && failed) && !choosing;
 }
 
 /** What the thread draws at one place for a set of drafts: pure, so every state can be rendered with no network (and by the P955 gate fixture). */
@@ -328,7 +360,9 @@ export function ClarifyDraftsView(props: ClarifyDraftsViewProps) {
   if (!loaded) return first ? <DraftsLoading /> : null;
   const earlier = earlierDraftIds(all);
   const { another, here, shared } = rowPlacement(props);
-  if (drafts.length === 0 && !another && !(first && failed)) return null;
+  const question = first ? props.question : null;
+  const existing = first ? props.existingStoryId : null;
+  if (drawsNothing(props, another, question, existing)) return null;
   const { forced, slot } = topicsPlan(props, topicsOpen, toggleTopics);
   // One list at a time across the whole thread: judged as the last place would draw it, wherever this place is.
   const listShown = listDrawnAnywhere(props, topicsOpen, toggleTopics);
@@ -341,13 +375,19 @@ export function ClarifyDraftsView(props: ClarifyDraftsViewProps) {
           <Button type="button" variant="ghost" className="h-11 min-h-11 text-blue-700 hover:bg-blue-50 hover:text-blue-700" onClick={onReload} data-testid="clarify-reload">{RETRY_LABEL}</Button>
         </div>
       )}
+      {question && <AgentTurn name={props.name}><Say text={question} /></AgentTurn>}
+      {existing && <AgentTurn name={props.name}><ExistingStory storyId={existing} userId={props.userId} /></AgentTurn>}
       {drafts.map((d) => (
         <Fragment key={d.id}>
+          <Choices place={props} forced={forced} at={d.id} drafts={drafts} />
           <DraftTurn draft={d} props={props} earlier={earlier} listShown={listShown} />
-          {forced?.set.pressDraftId === d.id && <TopicList set={forced.set} control={forced.control} name={props.name} forced />}
-          {here?.id === d.id && <LatestRow latest={here} onAnother={shared ? actions.onAnother : undefined} onPublished={actions.onPublished} onReload={onReload} sourceName={warningSourceName(here.sourceKind, props.sourceTitle ?? null)} topics={standalone ? undefined : slot} />}
+          {!props.choosing && forced?.set.pressDraftId === d.id && <TopicList set={forced.set} control={forced.control} name={props.name} forced />}
+          {here?.id === d.id && <LatestRow latest={here} onAnother={shared ? actions.onAnother : undefined} onPublished={actions.onPublished} onReload={onReload} sourceName={warningSourceName(here.sourceKind, props.sourceTitle ?? null)} topics={standalone ? undefined : slot} second={!!here.linkStoryId} />}
+          {isStory(d) && d.state === 'done' && d.isLatest !== false && !d.storyPublished && <StoryPublishRow draft={d} all={all} userId={props.userId} onChanged={actions.onChanged} />}
         </Fragment>
       ))}
+      <Choices place={props} forced={forced} at={null} drafts={drafts} />
+      {props.last && drafts.length > 0 && endLine(all) && <AgentTurn name={props.name}><Say text={endLine(all)} /></AgentTurn>}
       {standalone && <LatestRow latest={null} onAnother={actions.onAnother} topics={slot} />}
     </div>
   );

@@ -26,6 +26,7 @@ import { useMirror, useRestoreMirrorStatuses } from './mirror-state';
 import { useMirrorAsks } from './use-mirror-asks';
 import { conversationCopy } from './conversation-derived';
 import { useOpenHitThread } from './use-open-hit-thread';
+import { ClarifyUpload } from './ClarifyUpload';
 import { CanvasPlusMenu } from './CanvasPlusMenu';
 import { NewPointMenu } from './NewPointMenu';
 import { useClarifyAvailable } from './use-clarify-availability';
@@ -80,6 +81,11 @@ function composerPlus(summary: ChatSummary, privateTo: MentionEntry | null, newP
   if (summary.kind === 'mirror') return <CanvasPlusMenu conversationId={summary.conversationId} />;
   // P1631: "New point" in an ordinary chat when Clarify drafting is on; P1775: whatever the chat holds (the server makes an anchor-less thread in the Mirror)
   return newPoint ? <NewPointMenu conversationId={summary.conversationId} /> : undefined;
+}
+
+/** P1632: the Mirror's upload, first in its composer row (upload, paperclip, +) while Clarify drafting is on; never on a private ask. */
+function composerFirst(summary: ChatSummary, privateTo: MentionEntry | null, clarifyOn: boolean) {
+  return summary.kind === 'mirror' && clarifyOn && !privateTo ? <ClarifyUpload /> : undefined;
 }
 
 /** P1520: a private question to the viewer's own mirror. Nothing is written to this channel. */
@@ -320,6 +326,8 @@ function ConversationBody({ summary, highlightId, paneVisible, threadOpen, embed
           photos={photos}
           // 3c X3: the owner's mirror chat's main composer only, hidden where the paperclip is hidden
           leading={composerPlus(summary, privateTo, clarifyOn)}
+          // P1632: the Mirror's upload opens the row (upload, paperclip, +), hidden where the paperclip is hidden
+          first={composerFirst(summary, privateTo, clarifyOn)}
           staged={staged}
           onUnstage={() => setStaged(null)}
           quote={<PendingQuote replyTo={replyTo} authors={chat.authors} onClearReply={() => setReplyTo(null)} />}

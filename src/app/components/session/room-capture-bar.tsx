@@ -40,6 +40,7 @@ import { isRoundEvent } from '@/lib/round-event-registry';
 import { useClarifyDraftAvailability } from '@/app/pages/chat/use-clarify-availability';
 import { useClarifyRecording } from '@/app/pages/chat/use-clarify-recording';
 import { MirrorMark } from '@/app/pages/chat/chat-kit';
+import { Button } from '@/components/ui/button';
 
 /** A round event's capture (the sales mastermind): the info says only where the table's words go. The bar itself is identical on every page (P1529 G7, reversed). */
 const isRoundBar = (eventId: string | null, roomEventId: string | undefined, roundEvent: boolean): boolean =>
@@ -79,26 +80,28 @@ const CLARIFY_PHASES = new Set(['capturing', 'paused']);
 /** Every Stop on the bar is a press of Stop: in a call it stops the others too (P1711 review round 122). */
 const BY_HAND = { stop: true } as const;
 
-function RecordingClarifyPress({ roomId, conversationId, compact }: { roomId: string; conversationId: string; compact: boolean }) {
+/**
+ * P1632 decision 37 (founder, 2026-12-08): Clarify is the bar's one filled primary, with its word at every width, so it is found during a meeting.
+ * It replaces P1631's "styled like pause and stop", which was an icon alone on a phone. The other controls stay blue-bordered icons.
+ */
+function RecordingClarifyPress({ roomId, conversationId }: { roomId: string; conversationId: string }) {
   const { press, pending } = useClarifyRecording(roomId, conversationId);
+  // The default Button is the brand blue (P1568: colour comes from the variant). Button sizes every svg at 16 px; the mirror glyph keeps its own 62% of the disc.
   return (
-    <button type="button" onClick={press} disabled={pending} aria-label="Clarify" title="Clarify" data-testid="room-capture-bar-clarify"
-      className={compact
-        ? 'inline-flex items-center justify-center gap-1.5 h-10 min-w-10 px-2 sm:px-3 whitespace-nowrap text-sm font-medium rounded-md border border-blue-300 bg-white text-blue-900 hover:bg-blue-100 disabled:opacity-50'
-        : 'flex items-center gap-1.5 whitespace-nowrap text-sm font-medium rounded-md h-10 px-3 border border-blue-300 bg-white text-blue-900 hover:bg-blue-100 transition-colors disabled:opacity-50'}>
+    <Button type="button" onClick={press} disabled={pending} title="Clarify what was just said" data-testid="room-capture-bar-clarify"
+      className="h-10 shrink-0 gap-1.5 px-3 [&_svg]:size-[62%]">
       <MirrorMark size="xs" />
-      {/* the word shows from 640 px up; on a narrow phone the five controls only fit as icons (the aria-label and title carry the name) */}
-      {compact ? <span data-testid="room-capture-bar-clarify-label" className="hidden sm:inline">Clarify</span> : 'Clarify'}
-    </button>
+      <span data-testid="room-capture-bar-clarify-label">Clarify</span>
+    </Button>
   );
 }
 
-function RecordingClarifyButton({ compact }: { compact: boolean }) {
+function RecordingClarifyButton() {
   const { phase, roomId, conversationId } = useRoomCapture();
   const eligible = !!roomId && !!conversationId && CLARIFY_PHASES.has(phase);
   const available = useClarifyDraftAvailability(eligible);
   if (!eligible || available !== true) return null;
-  return <RecordingClarifyPress roomId={roomId} conversationId={conversationId} compact={compact} />;
+  return <RecordingClarifyPress roomId={roomId} conversationId={conversationId} />;
 }
 
 /** Below 640 px: name over status, small type, the status's leading space dropped at the line start and never wrapped
@@ -144,16 +147,16 @@ function useCompactStatus(roomId: string) {
   // transcribing" in small type, inside the row's height (round 119 visual QA at 375 px).
   const short = starter ? <LiveSessionText name={starter} className={STACKED} /> : SHORT[status.kind];
   // P1802: muted in the call, the words are the whole message. The meter has nothing to show and the destination reads
-  // "Transcribing into …", so both step aside (in the bar); the words stay drawn below 360 px (no dot) and give way before
+  // "Transcribing into …", so both step aside (in the bar); the words give way before
   // the controls do, as a starter's name does (visual QA at 375 and 320 px: the → was clipped, then only "Transcribing"
   // showed). Their own width first (no flex-1: a chat link beside them would take half), shrinking only when too narrow.
-  const statusFit = muted ? 'min-w-0 truncate' : `max-[359px]:sr-only ${named ? 'min-w-0' : 'shrink-0'}`;
+  const statusFit = muted ? 'min-w-0 truncate' : named ? 'min-w-0' : 'shrink-0';
   return { status, named, short, muted, statusFit, title: named ?? (muted ? SHORT.muted : undefined) };
 }
 
 /**
  * The short bar — the ONLY form on ordinary pages (founder, 2026-10-02): the status in a few
- * words, the meter, ⓘ, and the three controls as icons. One look everywhere, no expand control
+ * words, the meter, ⓘ, the controls as icons and Clarify as the filled button with its word (P1632 decision 37; two lines on a phone). One look everywhere, no expand control
  * and no remembered state: the full detail is one tap away in the room (→). It is sticky, so a
  * recorder scrolling the feed always sees that capture is running (P1307 D9).
  */
@@ -164,25 +167,24 @@ function CompactCaptureBar({ roomId, roundEvent = false }: { roomId: string; rou
   const { status, named, short, muted, statusFit, title } = useCompactStatus(roomId);
   return (
     // The starter's name reaches assistive tech too, and a name cut short shows in full on hover (review round 114, Gemini 7, GLM 13).
+    // P1632 decision 37 (founder, 2026-12-08, "two lines"): below 640 px the controls wrap onto a second line, so Clarify keeps its word and nothing
+    // on the first line is hidden for space (this replaces the dot-for-the-word below 360 px and the meter stepping aside beside a name).
     <div role="status" aria-label={`Room transcription: ${named ?? status.text}`} data-testid="room-capture-bar" data-form="short"
-      className="relative z-40 bg-blue-50 border-b border-blue-200 px-4 max-[359px]:px-2 py-1 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200">
-      <div className="max-w-4xl mx-auto flex items-center gap-2 max-[359px]:gap-1" data-testid="room-capture-bar-row">
-        {/* below 360 px the five controls and the word do not fit (320 px overflowed by 51 px): the word becomes a dot and keeps its text for assistive tech; the level meter steps aside */}
-        {!muted && <span aria-hidden="true" data-testid="room-capture-bar-dot" data-warn={status.warn}
-          className="hidden max-[359px]:inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-blue-700 data-[warn=true]:bg-red-700" />}
-        <span data-warn={status.warn} className={`text-sm font-medium text-blue-900 data-[warn=true]:text-red-800 ${statusFit}`} data-testid="room-capture-bar-status" title={title}>{short}</span>
-        <CaptureDestination destination={eventId || conversationId || muted ? null : destination} className="min-w-0 flex-1 basis-0" />
-        {conversationId && !eventId && <ChatLinkOrSpacer roomId={roomId} conversationId={conversationId} muted={muted} />}
-        {eventId && !roundEvent && <EventArrivalHint />}
-        {/* With the starter's name on a phone, " is transcribing" needs about 80 px and the row left it 57 at 375 px: the meter
-            steps aside there and the controls sit closer (round 120 e2e), as they already do below 360 px. */}
-        {!muted && <LevelMeterFor phase={phase} compact hideBelowSm={!!named} />}
-        <CaptureInfoButton forEvent={!!eventId} onOpenRoom={roundEvent ? open : undefined} message={roundEvent ? EVENT_IDLE_INFO : undefined} />
-        {/* The controls never shrink: a squeezed row cut them under 40 px at 360 and 375 px with a name (round 124 visual QA);
-            the name gives way instead. */}
-        <div className={`ml-auto flex shrink-0 items-center gap-2 max-[359px]:gap-1 ${named ? 'max-sm:gap-1' : ''}`}>
+      className="relative z-40 bg-blue-50 border-b border-blue-200 px-4 py-1 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200">
+      <div className="max-w-4xl mx-auto flex items-center gap-2 max-sm:flex-wrap max-sm:gap-y-1" data-testid="room-capture-bar-row">
+        {/* Line 1 is one group that never wraps inside itself: a long name is cut short rather than pushing ⓘ onto a third line (review round 37, Opus 2). */}
+        <div data-testid="room-capture-bar-line" className="flex min-w-0 flex-1 items-center gap-2 max-sm:basis-full">
+          <span data-warn={status.warn} className={`text-sm font-medium text-blue-900 data-[warn=true]:text-red-800 ${statusFit}`} data-testid="room-capture-bar-status" title={title}>{short}</span>
+          <CaptureDestination destination={eventId || conversationId || muted ? null : destination} className="min-w-0 flex-1 basis-0" />
+          {conversationId && !eventId && <ChatLinkOrSpacer roomId={roomId} conversationId={conversationId} muted={muted} />}
+          {eventId && !roundEvent && <EventArrivalHint />}
+          {!muted && <LevelMeterFor phase={phase} />}
+          <CaptureInfoButton forEvent={!!eventId} onOpenRoom={roundEvent ? open : undefined} message={roundEvent ? EVENT_IDLE_INFO : undefined} />
+        </div>
+        {/* The controls never shrink (round 124 visual QA); on a phone they are the second line, at its right. */}
+        <div data-testid="room-capture-bar-controls" className="ml-auto flex shrink-0 items-center gap-2 max-sm:basis-full max-sm:justify-end">
           <ReconnectOrPause needsReconnect={needsReconnect} noToggle={phase === 'observing' || pausedForMute} paused={paused} stopping={stopping} onReconnect={() => void reconnectMic()} onToggle={paused ? resumeMine : pauseMine} />
-          <RecordingClarifyButton compact />
+          <RecordingClarifyButton />
           <ShortStopButton stopping={stopping} onStop={() => endMyCapture(roomId, BY_HAND)} />
           <button type="button" className={ICON_BUTTON} disabled={stopping} onClick={open} aria-label="Open the room" data-testid="room-capture-bar-open">
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -212,11 +214,10 @@ function EventArrivalHint() {
   return <span className="hidden min-w-0 flex-1 basis-0 truncate text-xs text-muted-foreground lg:block" title={EVENT_TEXT_ARRIVES_SHORT} data-testid="capture-event-hint">{EVENT_TEXT_ARRIVES_SHORT}</span>;
 }
 
-/** The level waveform, except in a tab that only observes (the capturing tab owns the microphone). In the short bar it steps aside below 360 px (P1631: five controls). */
-function LevelMeterFor({ phase, compact = false, hideBelowSm = false }: { phase: string; compact?: boolean; hideBelowSm?: boolean }) {
+/** The level waveform, except in a tab that only observes (the capturing tab owns the microphone). */
+function LevelMeterFor({ phase }: { phase: string }) {
   if (phase === 'observing') return null;
-  const meter = <CaptureLevelMeter quiet active={phase === 'capturing' || phase === 'stalled'} />;
-  return compact ? <span data-testid="room-capture-bar-meter" className={`inline-flex max-[359px]:hidden ${hideBelowSm ? 'max-sm:hidden' : ''}`}>{meter}</span> : meter;
+  return <span data-testid="room-capture-bar-meter" className="inline-flex"><CaptureLevelMeter quiet active={phase === 'capturing' || phase === 'stalled'} /></span>;
 }
 
 /** The one recorder control: Reconnect when nothing is being recorded, else Pause or Resume; none in an observing tab, and
@@ -319,7 +320,7 @@ export function RoomCaptureBar({ short = false, roomEventId, roundEvent = false 
       extra={
         <div className="flex items-center gap-2 w-full sm:w-auto">
           <PauseResumeButton />
-          <RecordingClarifyButton compact={false} />
+          <RecordingClarifyButton />
           <StopCaptureButton onClick={() => endMyCapture(roomId, BY_HAND)} testId="room-capture-bar-end" />
           <OpenRoomButton onClick={open} testId="room-capture-bar-open" />
         </div>

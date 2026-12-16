@@ -15,17 +15,17 @@ export type ClarifyResult =
  * P1733: one topic as the model gave it, bounded in size only. The server (`_clarify_topics_add`) does the real validation: row ids must be
  * in the stored read set, the label is cut to 80 characters with '#' removed, the quote is kept only if it occurs exactly in a cited row.
  */
-export interface ModelTopic { label: string; row_ids: string[]; quote: string | null; drafted: boolean }
+export interface ModelTopic { label: string; row_ids: string[]; quote: string | null; drafted: boolean; /** P1632: rows holding a reason; absent unless the run asked (want_reasons). */ reason_row_ids?: string[] }
 
 export type ClarifyOutcome =
-  | { ok: true; result: ClarifyResult; topics: ModelTopic[]; costUsd: number | null }
+  | { ok: true; result: ClarifyResult; topics: ModelTopic[]; moreTopics: boolean | null; costUsd: number | null }
   | { ok: false; code: 'blocked' | 'empty' | 'bad_output'; costUsd: number | null };
 
 export type TopicsMoreOutcome =
-  | { ok: true; topics: ModelTopic[]; costUsd: number | null }
+  | { ok: true; topics: ModelTopic[]; moreTopics: boolean | null; costUsd: number | null }
   | { ok: false; code: 'blocked' | 'empty' | 'bad_output'; costUsd: number | null };
 
-const strings = (v: unknown, max: number): string[] =>
+export const strings = (v: unknown, max: number): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, max) : [];
 
 /**
@@ -60,6 +60,7 @@ export function topicsOf(v: unknown): ModelTopic[] {
     if (!t || typeof t !== 'object' || Array.isArray(t)) return [];
     const o = t as Record<string, unknown>;
     if (typeof o.label !== 'string') return [];
+    if (o.disagreement === false) return []; // P1632 decision 28: a topic the model itself rates as having no disagreement is never offered
     // The server's label rule (_clarify_topics_add) removes '#', collapses [[:space:]], trims and keeps 80 characters, and its [[:space:]] depends on the
     // database locale. So the label is sent already in a form that rule leaves unchanged under ICU and standard glibc locales of a UTF-8 database:
     // '#' removed, every control character and U+180E made a space (U+0000 is already gone: jsonbText), whitespace collapsed to one U+0020, trimmed,
@@ -69,7 +70,7 @@ export function topicsOf(v: unknown): ModelTopic[] {
     // mark the set exhausted for good (Opus r16, Codex r17 #4, Codex r18 #2). Sanitized first: a NUL-only label is empty (Codex r15 #1)
     const label = cutText(jsonbText(o.label).replace(/#/g, '').replace(/[\p{Cc}\u180E]/gu, ' ').replace(/\s+/g, ' ').trim(), 80).trim();
     if (label === '') return [];
-    return [{ label, row_ids: strings(o.row_ids, 20), quote: typeof o.quote === 'string' ? cutText(o.quote, 400) : null, drafted: o.drafted === true }];
+    return [{ label, row_ids: strings(o.row_ids, 20), quote: typeof o.quote === 'string' ? cutText(o.quote, 400) : null, drafted: o.drafted === true, ...(Array.isArray(o.reason_row_ids) ? { reason_row_ids: strings(o.reason_row_ids, 8) } : {}) }];
   });
 }
 
@@ -82,7 +83,7 @@ export function topicsOnKeptRows(topics: ModelTopic[], kept: readonly string[]):
   const sent = new Set(kept);
   return topics.flatMap((t) => {
     const rowIds = t.row_ids.filter((id) => sent.has(id));
-    return rowIds.length > 0 ? [{ ...t, row_ids: rowIds }] : [];
+    return rowIds.length > 0 ? [{ ...t, row_ids: rowIds, ...(t.reason_row_ids ? { reason_row_ids: t.reason_row_ids.filter((id) => sent.has(id)) } : {}) }] : [];
   });
 }
 
@@ -96,7 +97,7 @@ function replyText(r: RawGeminiResponse): string {
 type Reply = { obj: Record<string, unknown>; cost: number | null } | { code: 'blocked' | 'empty' | 'bad_output'; cost: number | null };
 
 /** The JSON object a Gemini response carries, or why there is none. */
-function readReply(response: unknown): Reply {
+export function readReply(response: unknown): Reply {
   const r = (response ?? {}) as RawGeminiResponse;
   const cost = costUsd(r.usageMetadata as GeminiUsage | undefined);
   if (r.promptFeedback?.blockReason) return { code: 'blocked', cost };
@@ -113,20 +114,23 @@ function readReply(response: unknown): Reply {
   }
 }
 
+/** P1632 decision 28: whether the model says more topics exist; null when it did not say (then "Show 5 more" stays offered as before). */
+const moreOf = (v: unknown): boolean | null => (typeof v === 'boolean' ? v : null);
+
 export function parseClarifyResponse(response: unknown): ClarifyOutcome {
   const reply = readReply(response);
   if ('code' in reply) return { ok: false, code: reply.code, costUsd: reply.cost };
   const { obj, cost } = reply;
   const topics = topicsOf(obj.topics);
   if (obj.decision === 'refuse') {
-    return { ok: true, costUsd: cost, topics, result: { decision: 'refuse', suggestions: strings(obj.suggestions, 3).map((s) => s.trim()).filter(Boolean) } };
+    return { ok: true, costUsd: cost, topics, moreTopics: moreOf(obj.more_topics), result: { decision: 'refuse', suggestions: strings(obj.suggestions, 3).map((s) => s.trim()).filter(Boolean) } };
   }
   const point = obj.point as Record<string, unknown> | null | undefined;
   if (obj.decision !== 'draft' || !point || typeof point !== 'object' || typeof point.statement !== 'string') {
     return { ok: false, code: 'bad_output', costUsd: cost };
   }
   const side = (k: 'side_a' | 'side_b') => strings((point[k] as { row_ids?: unknown } | undefined)?.row_ids, 20);
-  return { ok: true, costUsd: cost, topics, result: { decision: 'draft', statement: point.statement.trim(), cited: { a: side('side_a'), b: side('side_b') }, target: targetOf(obj.target) } };
+  return { ok: true, costUsd: cost, topics, moreTopics: moreOf(obj.more_topics), result: { decision: 'draft', statement: point.statement.trim(), cited: { a: side('side_a'), b: side('side_b') }, target: targetOf(obj.target) } };
 }
 
 /** P1733: a "Show 5 more" answer is `{"topics": [...]}`; an empty array means no new topic. Anything else is bad output. */
@@ -138,5 +142,5 @@ export function parseTopicsMoreResponse(response: unknown): TopicsMoreOutcome {
   // P1733 r12: entries that were all invalid (no label) are bad output, not "no more": storing nothing would mark the set exhausted for good. Entries
   // whose row ids are all unusable are the handler's check, after topicsOnKeptRows (handler.ts)
   if (reply.obj.topics.length > 0 && topics.length === 0) return { ok: false, code: 'bad_output', costUsd: reply.cost };
-  return { ok: true, topics, costUsd: reply.cost };
+  return { ok: true, topics, moreTopics: moreOf(reply.obj.more_topics), costUsd: reply.cost };
 }

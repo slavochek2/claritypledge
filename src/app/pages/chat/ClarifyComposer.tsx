@@ -13,7 +13,10 @@ import { transcribeClip } from '@/app/data/transcribe-clip-service';
 import { cn } from '@/lib/utils';
 import { Composer } from './Composer';
 import { FOCUS_RING } from './chat-kit';
-import { CLARIFY_BUSY_TOAST, CLARIFY_COMPOSER_HINT, CLARIFY_FAILED_TOAST, CLARIFY_MESSAGE_MAX, CLARIFY_NO_SPEECH_TOAST, CLARIFY_TOO_LONG_TOAST, CLARIFY_WAITING_TEXT, DRAFT_PILL } from './clarify-copy';
+import { ANSWER_HINT, CLARIFY_BUSY_TOAST, CLARIFY_COMPOSER_HINT, CLARIFY_FAILED_TOAST, CLARIFY_MESSAGE_MAX, CLARIFY_NO_SPEECH_TOAST, CLARIFY_WAITING_TEXT, DRAFT_PILL, tooLongToast } from './clarify-copy';
+import { ClarifyUpload } from './ClarifyUpload';
+import { ANSWER_MODES, trackQuestionAnswered } from './clarify-analytics';
+import type { ClarifyThreadMode } from '@/app/data/clarify-story-types';
 import { runClarifyDraft, touchClarifyThread } from './clarify-run';
 
 /** The mention as a pill in the typing box, wearing the canvas pill's look: the card's words cut with an ellipsis, a 40px remove button. */
@@ -31,33 +34,41 @@ function MentionPill({ words, onRemove }: { words: string; onRemove: () => void 
   );
 }
 
-export function ClarifyComposer({ rootId, userId, working, mention, onClearMention, autoFocus = false }: {
+
+export function ClarifyComposer({ rootId, userId, working, mention, onClearMention, autoFocus = false, limit = null, mode = null, upload = false }: {
   rootId: string;
   userId: string;
   working: boolean;
+  /** P1632: the longest message the thread takes now (500 for a point, 10,000 for an answer or a story correction); null is the point's. */
+  limit?: number | null;
+  mode?: ClarifyThreadMode | null;
+  /** The thread's question offers a file. */
+  upload?: boolean;
   /** The card mentioned in this box (its id and its words), or null. */
   mention?: { id: string; words: string } | null;
   onClearMention?: () => void;
   /** Takes focus on mount where a real pointer exists (the product's Composer rule): the Mirror's box, never the thread beside it (P1631). */
   autoFocus?: boolean;
 }) {
+  const max = limit ?? CLARIFY_MESSAGE_MAX;
   const targetId = mention?.id ?? null;
   // resolving false means nothing was sent and the composer gives the words back
   const sendText = useCallback(async (text: string): Promise<boolean> => {
     if (!text) return false;
-    if (text.length > CLARIFY_MESSAGE_MAX) {
-      toast.error(CLARIFY_TOO_LONG_TOAST);
+    if (text.length > max) {
+      toast.error(tooLongToast(max));
       return false;
     }
     try {
       const r = await clarifyMessage(rootId, text, targetId);
       if (r.status !== 'started') {
-        // busy: say so, and reread the thread so the send slot shows the draft being made
-        toast(CLARIFY_BUSY_TOAST);
+        // busy: say so. A story already on this point: the reread thread says so and shows it, so no toast repeats it
+        if (r.status === 'busy') toast(CLARIFY_BUSY_TOAST);
         touchClarifyThread(rootId);
         return false;
       }
-      void runClarifyDraft(r.draftId);
+      if (mode && ANSWER_MODES.has(mode)) trackQuestionAnswered(mode);
+      if (!r.state || r.state === 'queued') void runClarifyDraft(r.draftId); // a tick list waits for the owner
       touchClarifyThread(rootId);
       onClearMention?.();
       return true;
@@ -65,7 +76,7 @@ export function ClarifyComposer({ rootId, userId, working, mention, onClearMenti
       toast.error(CLARIFY_FAILED_TOAST);
       return false;
     }
-  }, [rootId, targetId, onClearMention]);
+  }, [rootId, targetId, onClearMention, max, mode]);
   const onSend = useCallback((body: string | null) => sendText((body ?? '').trim()), [sendText]);
   // The round voice button: the recording is transcribed and the words go as the instruction, exactly as typed words do. A failure throws, so the recorder bar offers Retry / Discard.
   // Transcription is metered: nothing is transcribed while a draft is being made (the send would be refused), and a Retry of the same
@@ -75,6 +86,10 @@ export function ClarifyComposer({ rootId, userId, working, mention, onClearMenti
     if (working) {
       toast(CLARIFY_BUSY_TOAST);
       throw new Error('a draft is being made');
+    }
+    if (mode === 'existing_story') {
+      touchClarifyThread(rootId); // the story may be deleted by now: a Retry then goes through
+      throw new Error('a story on this point exists');
     }
     let words = heard.current.get(wav);
     if (words === undefined) {
@@ -92,11 +107,13 @@ export function ClarifyComposer({ rootId, userId, working, mention, onClearMenti
       throw new Error('nothing was heard');
     }
     if (!(await sendText(words))) throw new Error('instruction not sent');
-  }, [sendText, working]);
+  }, [sendText, working, mode, rootId]);
   return (
     <Composer
       draftKey={`${userId}:clarify:${rootId}`}
-      placeholder={CLARIFY_COMPOSER_HINT}
+      placeholder={mode && ANSWER_MODES.has(mode) ? ANSWER_HINT : CLARIFY_COMPOSER_HINT}
+      maxLength={Math.max(4000, max)}
+      leading={upload ? <ClarifyUpload waiting={working} /> : undefined}
       waiting={working ? CLARIFY_WAITING_TEXT : undefined}
       quote={mention ? <MentionPill words={mention.words} onRemove={() => onClearMention?.()} /> : undefined}
       onSend={onSend}

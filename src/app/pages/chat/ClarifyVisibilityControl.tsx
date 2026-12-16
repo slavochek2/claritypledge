@@ -14,7 +14,7 @@ import { VisibilityBadge } from '@/app/components/shared/visibility-badge';
 import { setClarifyVisibility, type ClarifyDraft, type ClarifyVisibility } from '@/app/data/clarify-service';
 import { markWarningAcked } from './clarify-warning-ack';
 import {
-  PUBLISH_ANSWERED_TOAST, PUBLIC_WARNING_CONFIRM, PUBLIC_WARNING_KEEP, PUBLIC_WARNING_TITLE, VISIBILITY_FAILED_TOAST, VISIBILITY_PRIVATE_LABEL, VISIBILITY_PUBLIC_LABEL, publicWarningBody,
+  PUBLISH_ANSWERED_TOAST, PUBLIC_WARNING_CONFIRM, PUBLIC_WARNING_KEEP, PUBLIC_WARNING_TITLE, VISIBILITY_FAILED_TOAST, VISIBILITY_CHAT_LABEL, VISIBILITY_PRIVATE_LABEL, VISIBILITY_PUBLIC_LABEL, publicWarningBody,
 } from './clarify-copy';
 
 /** `returnFocusTo`: the control that opened it (it is not a Radix trigger, so focus would otherwise be lost on close). */
@@ -40,16 +40,22 @@ export function PublicWarningDialog({ source, busy, onConfirm, onKeep, onDismiss
   );
 }
 
-export function ClarifyVisibilityControl({ draft, earlier, sourceName, onChanged }: { draft: ClarifyDraft; earlier: boolean; sourceName: string; onChanged: () => void }) {
+/** `chat` (P1632 decision 33): a story that goes to a chat card; its "Private" reads "This chat", with the same lock icon. */
+export function ClarifyVisibilityControl({ draft, earlier, sourceName, onChanged, chat = false }: { draft: ClarifyDraft; earlier: boolean; sourceName: string; onChanged: () => void; chat?: boolean }) {
+  const privateLabel = chat ? VISIBILITY_CHAT_LABEL : VISIBILITY_PRIVATE_LABEL;
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const current: ClarifyVisibility = draft.visibility ?? 'private';
-  const locked = earlier || draft.isLatest === false || draft.everPublished === true || draft.published.length > 0;
+  const locked = earlier || draft.isLatest === false || draft.everPublished === true || draft.published.length > 0 || draft.storyPublished === true;
   // the card became read-only (published, or a newer card replaced it) while the warning was open: the question is moot, so it is dropped, not shown again
   useEffect(() => { if (locked) setAsking(false); }, [locked]);
+  if (draft.visibilityLocked) {
+    const LockedIcon = current === 'public' ? Globe : Lock;
+    return <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" data-testid="clarify-visibility-locked"><LockedIcon className="h-3 w-3" aria-hidden />{current === 'public' ? VISIBILITY_PUBLIC_LABEL : privateLabel}</span>;
+  }
   if (locked) {
-    return <span className="inline-flex" data-testid="clarify-draft-lock"><VisibilityBadge visibility={current} size={14} /></span>;
+    return <span className="inline-flex" data-testid="clarify-draft-lock"><VisibilityBadge visibility={current} size={14} chat={chat} /></span>;
   }
   const change = async (to: ClarifyVisibility) => {
     if (busy) return;
@@ -68,7 +74,8 @@ export function ClarifyVisibilityControl({ draft, earlier, sourceName, onChanged
   };
   const press = () => {
     if (current === 'public') void change('private');
-    else if (draft.publicWarning !== false) setAsking(true);
+    // a story asks at Publish, not here (P1632 decision 12)
+    else if (draft.kind !== 'story' && draft.publicWarning !== false) setAsking(true);
     else void change('public');
   };
   const Icon = current === 'public' ? Globe : Lock;
@@ -88,7 +95,7 @@ export function ClarifyVisibilityControl({ draft, earlier, sourceName, onChanged
             data-visibility={current}
           >
             <Icon className="h-3 w-3" aria-hidden />
-            {current === 'public' ? VISIBILITY_PUBLIC_LABEL : VISIBILITY_PRIVATE_LABEL}
+            {current === 'public' ? VISIBILITY_PUBLIC_LABEL : privateLabel}
             <ChevronDown className="h-3 w-3" aria-hidden />
           </button>
         </DropdownMenuTrigger>
@@ -96,7 +103,7 @@ export function ClarifyVisibilityControl({ draft, earlier, sourceName, onChanged
           <DropdownMenuRadioGroup value={current} onValueChange={(v) => pick(v as ClarifyVisibility)}>
             <DropdownMenuRadioItem value="private" className="min-h-11 cursor-pointer" data-testid="clarify-visibility-private">
               <Lock className="mr-2 h-4 w-4" aria-hidden />
-              {VISIBILITY_PRIVATE_LABEL}
+              {privateLabel}
             </DropdownMenuRadioItem>
             <DropdownMenuRadioItem value="public" className="min-h-11 cursor-pointer" data-testid="clarify-visibility-public">
               <Globe className="mr-2 h-4 w-4" aria-hidden />

@@ -18,10 +18,16 @@ import { PositionButtons, type SevenPointCounts } from '@/app/components/shared'
 import { MENTIONED_LABEL, MENTION_IN_CHAT_LABEL } from '@/app/components/canvas/canvas-mention-in-chat';
 import { CANVAS_QUIET_ACTION } from '@/app/components/canvas/canvas-pill-styles';
 import { deleteClarifyDraft, editClarifyDraft, type ClarifyDraft } from '@/app/data/clarify-service';
+import type { ClarifyOffer } from '@/app/data/clarify-story-types';
+import type { PositionType } from '@/app/types';
+import { LinkedHalf } from './ClarifyStoryTurns';
+import { trackDraftDeleted } from './clarify-analytics';
+import { runOffer } from './clarify-run';
 import { ConfirmDialog } from './ChatDialogs';
 import { useOwnerPosition } from './use-owner-position';
-import { DELETE_DESCRIPTION, DELETE_FAILED_TEXT, DELETE_TITLE, DRAFT_MAX, DRAFT_PILL, EARLIER_LABEL, EMPTY_DRAFT_TEXT, MAX_DRAFT_TAGS, SAVE_FAILED_TEXT, TAGS_ONLY_TEXT, TOO_MANY_TAGS_TEXT } from './clarify-copy';
+import { DELETE_DESCRIPTION, DELETE_FAILED_TEXT, DELETE_TITLE, DRAFT_MAX, DRAFT_PILL, EARLIER_LABEL, EMPTY_DRAFT_TEXT, MAX_DRAFT_TAGS, PARTNER_GONE_TEXT, SAVE_FAILED_TEXT, TAGS_ONLY_TEXT, TOO_MANY_TAGS_TEXT } from './clarify-copy';
 import { setHasPosition } from './clarify-position-store';
+import { trackPositionWrite } from './clarify-position-writes';
 
 const NO_COUNTS: SevenPointCounts = {
   strongly_agree: 0, agree: 0, somewhat_agree: 0, unsure: 0, somewhat_disagree: 0, disagree: 0, strongly_disagree: 0,
@@ -139,10 +145,29 @@ function CardActions({ draft, onEdit, onDelete, mentioned, onMention }: {
   );
 }
 
-export function ClarifyDraftCard({ draft, userId, onChanged, earlier = false, mentioned = false, onMention = () => undefined, sourceName = 'this chat' }: {
+/** P1632: the published story this point is linked to, as a closed "1 story" row; nothing when there is none. */
+function LinkedStory({ storyId, userId }: { storyId: string | null | undefined; userId: string }) {
+  return storyId ? <LinkedHalf id={storyId} userId={userId} /> : null;
+}
+
+/** P1632: the other half of the pair was deleted. Not said on a point that was already posted. */
+function PartnerGone({ draft, posted }: { draft: ClarifyDraft; posted: boolean }) {
+  return draft.partnerGone && !posted ? <p className="break-words text-sm text-muted-foreground" data-testid="clarify-partner-gone">{PARTNER_GONE_TEXT}</p> : null;
+}
+
+/** A deleted point is counted, and the half the server offered in its place starts. */
+function afterDelete(offer: ClarifyOffer | undefined, onChanged: () => void): void {
+  trackDraftDeleted('point');
+  runOffer(offer);
+  onChanged();
+}
+
+export function ClarifyDraftCard({ draft, userId, onChanged, earlier = false, mentioned = false, onMention = () => undefined, sourceName = 'this chat', storyId }: {
   draft: ClarifyDraft; userId: string; onChanged: () => void; earlier?: boolean; mentioned?: boolean; onMention?: () => void;
   /** P1722: where the draft's words came from, for the warning before it goes public. */
   sourceName?: string;
+  /** P1632: the published story this point is linked to. */
+  storyId?: string | null;
 }) {
   const point = draft.point;
   const [editing, setEditing] = useState(false);
@@ -151,6 +176,11 @@ export function ClarifyDraftCard({ draft, userId, onChanged, earlier = false, me
   const hasPosition = position !== null;
   const pointId = point?.id;
   useEffect(() => { if (pointId) setHasPosition(pointId, hasPosition); }, [pointId, hasPosition]);
+  // each save is registered, so a Publish tapped before it lands waits for it
+  const save = (p: PositionType | null) => {
+    const write = choose(p);
+    if (pointId) trackPositionWrite(pointId, write);
+  };
   if (!point) return null;
   // the tags show as pills, so the text shows without them; the editor keeps the raw text
   // a draft that was ever posted can be neither edited nor deleted (the server refuses both)
@@ -177,6 +207,7 @@ export function ClarifyDraftCard({ draft, userId, onChanged, earlier = false, me
         statement={<p className="min-w-0 flex-1 break-words text-base font-medium text-foreground" data-testid="clarify-draft-statement">{shown}</p>}
         footer={
           <div className="min-w-0 space-y-1 px-2 pb-2" data-testid={`clarify-card-footer-${draft.id}`}>
+            <LinkedStory storyId={storyId} userId={userId} />
             <CardActions draft={draft} onEdit={editable ? () => setEditing(true) : undefined} onDelete={posted ? undefined : () => setDeleting(true)} mentioned={mentioned} onMention={onMention} />
             {earlier && <p className="px-1 py-2 text-right text-sm text-muted-foreground" data-testid="clarify-earlier">{EARLIER_LABEL}</p>}
           </div>
@@ -184,10 +215,11 @@ export function ClarifyDraftCard({ draft, userId, onChanged, earlier = false, me
       >
         {/* in the statement's column, as on the canvas card: the buttons start at the text's left edge */}
         <DraftTags tags={point.tags ?? []} />
+        <PartnerGone draft={draft} posted={posted} />
         {!earlier && (
           <div className="min-w-0 pt-2" data-testid="clarify-position-row">
             <div role="presentation" className="min-w-0">
-              <PositionButtons userPosition={position} counts={NO_COUNTS} compact narrow onPositionClick={(p) => void choose(p)} onClear={() => void choose(null)} />
+              <PositionButtons userPosition={position} counts={NO_COUNTS} compact narrow onPositionClick={(p) => save(p)} onClear={() => save(null)} />
             </div>
           </div>
         )}
@@ -202,7 +234,7 @@ export function ClarifyDraftCard({ draft, userId, onChanged, earlier = false, me
             try {
               const r = await deleteClarifyDraft(draft.id);
               if (r.status === 'refused') toast.error(DELETE_FAILED_TEXT);
-              else onChanged();
+              else afterDelete(r.offer, onChanged);
             } catch {
               toast.error(DELETE_FAILED_TEXT);
             }
