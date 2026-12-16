@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-16 [technical]: Calls show whose connection is weak, and the quality record says "not measured" instead of guessing (P1862)
+
+**Context:** On a production call one person's video was slow, and nothing on screen said whose side it was. The call service's own log showed the sender's upload was weak, but not whether the network or the computer caused it.
+**Decision:** Every person has connection bars from LiveKit's own per-person rating, and one line says whose side is weak. Each browser sends one `call_quality` event per call about its own side only. A value the browser does not give (Firefox gives no reason for a held-back picture) is left out of the event, never sent as 0. Your own picture is mirrored on every call surface; others see it unmirrored.
+**Alternatives rejected:** A lighter backup picture (simulcast): it does not help a weak upload, which was the cause here. Our own rating from raw numbers: LiveKit already rates each person. Sending the event from a hidden tab: that would be a new exception to metered-services rule 3, which is the founder's call.
+**Consequences:** A call that ends in a hidden tab reports when the tab is shown again, and is lost if the tab is closed first, so a missing record does not mean a good call. The app cannot tell Wi-Fi from other network trouble; it can tell network from computer. When testing with Chrome's packet-loss emulation, switch it on with a non-zero setting before the call connects, and check that loss is real before judging the bars. **Falsifier:** someone reports a slow picture and their `call_quality` record shows neither loss nor held-back time.
+**References:** [P1862](../features/done/2026-06-10/p1862_call_connection_bars_and_quality_record.md) · [analytics.md](technical/analytics.md)
+
 ## 2026-12-16 [product]: A finished call may post its live text instead of waiting for the cleanup, built and shipped switched off (P1861)
 
 **Context:** The cleanup removes what one phone hears of its neighbours. On an online call with separate microphones there is nothing to remove, and people wait many minutes for it. Founder, 2026-12-16: "when it's an online meeting, we don't need to clean it up."
