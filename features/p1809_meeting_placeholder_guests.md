@@ -225,7 +225,8 @@ setting and the door can be turned off; held accounts remain). Decision density:
 - [x] A guest out of their meeting gets the normal home page; one in or waiting for a meeting does not lose it. (D13.3; `src/tests/p1809-d13.test.tsx`)
 - [x] A guest in a recorded call is told, may stop it, and records nothing. (D14; `e2e/integration/p1809-held-accounts.spec.ts` on TEST, `src/tests/p1809-recording-guest.test.ts`)
 - [x] Browser check owed: `/` as a leftover guest, and the door's terms line at 375 and 320. (2026-12-16, live test on TEST in Chromium, pictures read by a separate reviewer: the home page is the normal signed-out site, the terms line wraps inside the margins at both widths.)
-- [ ] Browser check owed: /m/:code, guest door, waiting page and call on a real iPhone: the guest joins and is heard, and no button hides under the browser's bars.
+- [x] Browser check: /m/:code, guest door, name, waiting page, call and after-call screen in iPhone Safari: the guest joins, and no button hides under the browser's bars. Seen 2026-12-16 in Xcode's iOS Simulator (iPhone 17, iOS 27.2, real Mobile Safari with its toolbars; the founder has no iPhone and asked for Xcode): every button inside the visible 714 px on all five screens; Safari asks for the microphone; with a stand-in microphone the call connects and shows both people.
+- [ ] Browser check owed: the call's sound on an iPhone: the guest hears the host and is heard. Not shown by the Simulator run: without a real tap Safari kept the sound off (the app showed "Turn on sound") and the stand-in microphone stayed silent.
 
 ## Done-When
 
@@ -276,7 +277,7 @@ its live test). Services: Supabase (registry row "Supabase, Free plan") and Live
 |---|---|---|---|
 | Requests | Door to the waiting screen: 30 (measured), plus 1 for the host's name (D12). In the call: 46 in 90 s (measured; 43 to 50 across runs, so up to 160 more an hour) x 40 = 1,840. The press reads the profile 1 time, at most 4, plus one session check (unstable network; own test), and the link once more: at most 6 more. Recording (D14): one read every 15 s in a visible tab = 240 an hour, and while a recording runs one "present" write beside each = 240 more, and two requests for each press of Start or Stop by anyone; a hidden guest tab starts neither. Each return to the tab reads once more at once: at most 2 requests and 2 log lines (2 KB), so 20 an hour at 10 returns (assumed), under 1% of the hour; not in the hour's total, counted in the monthly one below. An hour in a call: about 32 + 1,840 + 480 = 2,352, taking every call as recorded. Waiting is separate: one read every 4 s with the tab visible (P1748) = 900 an hour waited | 2,352 x guests in meetings + 900 x guests waiting in that hour | Guest's browser 265 (measured up to the last test) + about 60 for that test = about 325; host and member taken as the same each: 325 x 3 = 975. The leftover-guest test adds about 28 to its waiting screen (measured for the same steps) and about 60 for three home page loads (estimate): about 1,063 in all. Users: 2 created through the admin API + 2 guests, all 4 deleted. The server test (`e2e/integration/p1809-held-accounts.spec.ts`, 15 tests) runs against TEST only: 2 registered accounts and 14 guests a run, all deleted; 205 requests (counted) |
 | Egress (bytes) | 44,035 (measured) + 14,933 in 90 s (measured) x 40 = 597,320, so about 0.64 MB; plus recording 480 x 1 KB (assumed) = 0.48 MB; so 1.12 MB | 1.12 MB x guests in that hour | 148,836 (measured) x 3 browsers = about 0.45 MB, plus the last test's about 0.1 MB |
-| Log lines | A guest's page load provokes about 10 refused background reads (the gate's 403), 2 lines each (API and database) = 20. One load per visit, 2 with a reload: at most 40. Leaving adds 1 refused write = 2 | 42 x guests in that hour | About 8 page loads x 20 = 160, plus 4 |
+| Log lines | A guest's page load provokes about 10 refused background reads (the gate's 403), 2 lines each (API and database) = 20. One load per visit, 2 with a reload: at most 40. Leaving adds 1 refused write and its one retry = 4 | 44 x guests in that hour | About 8 page loads x 20 = 160, plus 4 |
 | Service unit: LiveKit participant-minutes | 60, so at most 90 a visit with a Free host and 180 otherwise | 60 x guests in that hour | About 4 minutes x 2 people = 8. Opt-in (`P1809_LIVE=1`), never in CI |
 | Service unit: transcription (Gemini, only while the guest's transcript is on) | 60 min x $0.005 a minute ($0.003 audio + $0.002 text, registry) x 14 / 13 (each 13 s slice repeats 1 s) = $0.32. Charged to the host's monthly allowance (Free 240 minutes, Premium 2,400), so a guest adds no allowance of their own | $0.32 x guests transcribing in that hour | On for about 2.5 minutes x $0.0054 = about $0.01 |
 | Service unit: Mirror and Clarify replies (Gemini) | At most $0.105 reserved a reply, or $0.225 in a Clarify thread over a whole transcript; usually about $0.04 (P1547). A guest has a Free person's allowance (D11): 100 replies a month, and at most $2 a day | All guests share everyone's ceiling for replies, $5 a day | 2 Clarify presses, at most 2 x $0.225 = $0.45 |
@@ -286,7 +287,7 @@ the host's name once (`circle_door`): also a dead link, a visitor who leaves, an
 month: V requests, V API log lines, V x 1 KB of egress (17 body + 343 headers = 360 bytes measured on TEST for a dead link; a
 working one adds the host's name). Nothing repeats it, and a hidden tab asks nothing.
 
-API log lines of the guests themselves: one per request, so 2,352 a guest-hour beside the 42 refusal lines in the table, = 2,394;
+API log lines of the guests themselves: one per request, so 2,352 a guest-hour beside the 44 refusal lines in the table, = 2,396 (the sums below keep 2,394: 168 lines a month at the bound);
 and 900 an hour waited. Waiting spends no LiveKit minutes, so LiveKit does not limit it; a hidden tab stops it.
 
 A leftover guest's home page (D13.3) reads their meeting once (`circle_peek`) and then signs out: 2 requests, once per leftover
@@ -334,6 +335,8 @@ registered or signed-out person. The migration's triggers write nothing new exce
   the request (and, with notifications on, one that ends them) still goes out, once.
 - After a refused Google sign-up the "Sign up to continue" window keeps that answer for this visit of the page: it shows again
   after a reload, or when something else is refused.
+- Tagging people (P1521) is not for guests: the server refuses them the list of people. Whichever of P1521 and P1809 lands second
+  turns the @ list off for guests (`useMentionPeople`), or typing @ shows them "Could not load the people in this chat".
 - A home page left open on "Sign up to continue" stays on it after the meeting in the other tab is over; a reload shows the normal site.
 - A guest who was declined, or whose link is full or dead, gets one line and no button. [FOUNDER DECISION: offer "Host your own meetings" there too?]
 - The meeting page's loading shape is not centred like the screen that follows, so it moves once.
