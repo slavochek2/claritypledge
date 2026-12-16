@@ -128,7 +128,7 @@ function useApplyPeek(code: string, setPeek: (p: MeetingPeek) => void, guest: Mu
 const hasTile = (door: boolean, peek: MeetingPeek | null) => door || peek?.state === 'can_ask' || peek?.state === 'waiting';
 
 /** A guest's login is in use on this page, also before the meeting answers and between two asks, unless the answer is no. */
-const usesGuestSession = (held: boolean, peek: MeetingPeek | null) => held && !(peek && ['gone', 'declined', 'full'].includes(peek.state));
+const usesGuestSession = (held: boolean, valid: boolean, peek: MeetingPeek | null) => held && valid && !(peek && ['gone', 'declined', 'full'].includes(peek.state));
 
 type GuestEntry = ReturnType<typeof useGuestEntry>;
 
@@ -295,7 +295,7 @@ function MeetingLinkScreen({ code }: { code: string }) {
   useReadAfterCall(held, readAgain);
   const link = useDoorLink(code);
   const entry = useGuestEntry({ code, apply, action, readLink: link.read, onAccountReady: readAgain });
-  useHoldGuestSession(usesGuestSession(held, peek));
+  useHoldGuestSession(usesGuestSession(held, valid, peek));
   const entryBusy = entry.busyRef;
   const entryHandled = entry.handledRef;
   // P1830: '/m/:code' is this page's route pattern in App.tsx (never the live path); active while "Ask to join" shows.

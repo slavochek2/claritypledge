@@ -107,9 +107,15 @@ function toPeek(data: unknown): MeetingPeek {
   return { state, conversationId: str(row.conversation_id), host: state === 'gone' ? null : hostFrom(row) };
 }
 
+// Read every 4 s while someone waits, so reported as the waiting list below is (P1730): once per link per page load.
+const reportedPeekFailures = new Set<string>();
+
 export async function peekMeeting(code: string): Promise<MeetingPeek> {
   const { data, error } = await supabase.rpc('circle_peek', { p_code: code });
-  if (error) fail('circle_peek', error);
+  if (error) {
+    if (!reportedPeekFailures.has(code) && logDbError('meeting-service.circle_peek', error)) reportedPeekFailures.add(code);
+    throw new Error("Couldn't reach the meeting. Please try again.");
+  }
   return toPeek(data);
 }
 

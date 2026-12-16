@@ -28,19 +28,31 @@ const signOut = vi.fn(async () => undefined as unknown);
 const HOST = { name: 'Hana', avatarUrl: null, avatarColor: null, hasPledged: false };
 const peek = (state: string) => ({ state, conversationId: null, host: HOST });
 
-/** navigator.locks as the browser has it: shared by every tab, freed when its holder lets go. */
-const held = new Map<string, number>();
+/** navigator.locks as the browser has it: every tab shares it; an exclusive holder is alone, the rest wait their turn. */
+type LockOptions = { mode?: 'shared' | 'exclusive'; ifAvailable?: boolean };
+let holders: { name: string; mode: string }[] = [];
+let queue: { name: string; mode: string; go: () => void }[] = [];
+const free = (name: string, mode: string) => !holders.some((h) => h.name === name && (mode === 'exclusive' || h.mode === 'exclusive'));
+const next = () => {
+  while (queue[0] && free(queue[0].name, queue[0].mode)) queue.shift()!.go();
+};
 const locks = {
-  request: async (name: string, _o: unknown, run: () => Promise<unknown>) => {
-    held.set(name, (held.get(name) ?? 0) + 1);
-    try { return await run(); } finally { held.set(name, (held.get(name) ?? 1) - 1); }
+  request: async (name: string, { mode = 'exclusive', ifAvailable }: LockOptions, run: (lock: object | null) => unknown) => {
+    const me = { name, mode };
+    if (ifAvailable && !(queue.length === 0 && free(name, mode))) return run(null);
+    await new Promise<void>((go) => {
+      queue.push({ ...me, go: () => { holders.push(me); go(); } });
+      next();
+    });
+    try { return await run(me); } finally { holders = holders.filter((h) => h !== me); next(); }
   },
-  query: async () => ({ held: [...held].filter(([, n]) => n > 0).map(([name]) => ({ name })) }),
+  query: async () => ({ held: holders, pending: queue }),
 };
 
 beforeEach(() => {
   vi.clearAllMocks();
-  held.clear();
+  holders = [];
+  queue = [];
   forgetGuestCode();
   visibility('visible');
   call.value = null;
@@ -185,7 +197,7 @@ describe('a leftover guest on the home page', () => {
     release();
   });
 
-  it.each([['waiting', true], ['member', true], ['can_ask', true], ['declined', false], ['full', false]])('a meeting page where the guest is %s: the session is in use = %s, until the page goes', async (state, used) => {
+  it.each([['waiting', true], ['member', true], ['can_ask', true], ['declined', false], ['full', false], ['gone', false]])('a meeting page where the guest is %s: the session is in use = %s, until the page goes', async (state, used) => {
     auth.value = { user: { id: 'h', name: 'Gina' }, session: { user: { id: 'h', is_anonymous: true } }, isLoading: false, sessionChecked: true, signOut, refreshProfile: vi.fn(async () => undefined) };
     svc.peekMeeting.mockResolvedValue({ ...peek(state), conversationId: state === 'member' ? 'c' : null });
     const page = render(<MemoryRouter initialEntries={[`/m/${CODE}`]}><Routes><Route path="/m/:code" element={<MeetingLinkPage />} /></Routes></MemoryRouter>);
@@ -203,6 +215,66 @@ describe('a leftover guest on the home page', () => {
     await screen.findByTestId(how === 'pending' ? 'meeting-link-loading' : 'meeting-link-offline');
     expect(await isGuestSessionInUse()).toBe(true);
     page.unmount();
+  });
+
+  it('a link that cannot be one does not use the session', async () => {
+    auth.value = { user: { id: 'h', name: 'Gina' }, session: { user: { id: 'h', is_anonymous: true } }, isLoading: false, sessionChecked: true, signOut, refreshProfile: vi.fn(async () => undefined) };
+    const page = render(<MemoryRouter initialEntries={['/m/bad-code']}><Routes><Route path="/m/:code" element={<MeetingLinkPage />} /></Routes></MemoryRouter>);
+    expect(await screen.findByText('This meeting link no longer works')).toBeTruthy();
+    expect(await isGuestSessionInUse()).toBe(false);
+    page.unmount();
+  });
+
+  it('another tab starts using the session at the last moment, after the look and before the sign-out: kept', async () => {
+    guest();
+    let release: () => void = () => undefined;
+    const query = vi.spyOn(locks, 'query').mockImplementation(async () => {
+      const seen = { held: [...holders], pending: [...queue] };
+      release = holdGuestSession(); // right after this tab looked
+      return seen;
+    });
+    at();
+    expect(await screen.findByTestId('sign-up-to-continue')).toBeTruthy();
+    expect(signOut).not.toHaveBeenCalled();
+    query.mockRestore();
+    release();
+  });
+
+  it('the door pressed while the home page is signing out: waits for it, then makes its own account', async () => {
+    let ended: () => void = () => undefined;
+    guest();
+    signOut.mockReturnValue(new Promise<void>((done) => { ended = done; }));
+    const home = at();
+    await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1));
+    auth.value = { user: null, session: null, isLoading: false, sessionChecked: true, signOut, refreshProfile: vi.fn(async () => undefined) };
+    svc.peekDoor.mockResolvedValue({ state: 'open', hostName: 'Hana' });
+    render(<MemoryRouter initialEntries={[`/m/${CODE}`]}><Routes><Route path="/m/:code" element={<MeetingLinkPage />} /></Routes></MemoryRouter>);
+    press('Continue as guest');
+    fireEvent.change(screen.getByTestId('door-name-input'), { target: { value: 'Gina' } });
+    press('Ask to join');
+    await settle();
+    expect(entry.enterAsGuest).not.toHaveBeenCalled();
+    entry.enterAsGuest.mockImplementation(async () => { expect(await isGuestSessionInUse()).toBe(true); });
+    await act(async () => ended());
+    await waitFor(() => expect(svc.askToJoin).toHaveBeenCalledTimes(1));
+    home.unmount();
+  });
+
+  it('the tab is hidden while the meeting is read: nothing is signed out until it is shown, and then it looks again', async () => {
+    guest();
+    rememberGuestCode(CODE);
+    let answer: (p: unknown) => void = () => undefined;
+    svc.peekMeeting.mockReturnValueOnce(new Promise((done) => { answer = done; })).mockResolvedValue(peek('gone'));
+    at();
+    await waitFor(() => expect(svc.peekMeeting).toHaveBeenCalledTimes(1));
+    visibility('hidden');
+    await act(async () => answer(peek('gone')));
+    await settle();
+    expect(signOut).not.toHaveBeenCalled();
+    visibility('visible');
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1));
+    expect(svc.peekMeeting).toHaveBeenCalledTimes(2);
   });
 
   it('the sign-out ended nothing: the sign-up screen shows, not an endless loader', async () => {

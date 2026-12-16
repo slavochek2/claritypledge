@@ -9,6 +9,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Mutable
 import { useAuth } from '@/auth';
 import { cleanGuestName, enterAsGuest } from '@/app/data/guest-account';
 import { rememberGuestCode } from '@/app/data/guest-scope';
+import { whileHoldingGuestSession } from '@/app/data/guest-session-in-use';
 import { askToJoin, type MeetingDoor, type MeetingPeek } from '@/app/data/meeting-service';
 
 export type DoorError = 'name' | 'failed' | null;
@@ -68,7 +69,7 @@ export function useGuestEntry(opts: {
     setError(null);
     let accountReady = false;
     const gone = left.current;
-    try {
+    const enter = async () => {
       // No account for a dead link: the page shows that it is dead. Already a guest: the ask itself answers.
       if (!latest.current.session && (await readLink()).state === 'gone') return;
       if (gone.signal.aborted) return;
@@ -85,6 +86,9 @@ export function useGuestEntry(opts: {
       handledRef.current = !latest.current.user; // a sign-in already shown starts no look: the flag would swallow the next one
       apply(asked.value);
       setEntered(true);
+    };
+    try {
+      await whileHoldingGuestSession(enter); // from before the account exists: the home page in another tab never ends it under the press
     } catch {
       if (gone.signal.aborted) return;
       setError('failed');

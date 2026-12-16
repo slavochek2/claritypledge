@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/auth';
 import { ClarityPageLoader } from '@/components/ui/clarity-loader';
 import { lastGuestCode } from '@/app/data/guest-scope';
-import { isGuestSessionInUse } from '@/app/data/guest-session-in-use';
+import { endUnusedGuestSession, isGuestSessionInUse } from '@/app/data/guest-session-in-use';
 import { peekMeeting } from '@/app/data/meeting-service';
 import { whenVisible } from '@/lib/visible-poll';
 import { SignUpToContinue } from './SignUpToContinue';
@@ -19,8 +19,7 @@ async function stillOfUse(): Promise<boolean> {
   const code = lastGuestCode();
   if (!code) return false;
   const { state } = await peekMeeting(code);
-  // Asked again after the read: the call may have ended meanwhile, and its offer opened.
-  return state === 'member' || state === 'waiting' || (await isGuestSessionInUse());
+  return state === 'member' || state === 'waiting';
 }
 
 export function LeftoverGuestHome() {
@@ -32,15 +31,18 @@ export function LeftoverGuestHome() {
   useEffect(() => {
     if (signingUp) return;
     let live = true;
-    const cancel = whenVisible(() => {
-      stillOfUse()
-        .then(async (use) => {
-          if (!live) return;
-          if (!use) await end.current({ scope: 'local' }); // the gate then lets the page through, and this is gone
-          if (live) setKept(true); // still of use, or the sign-out ended nothing
-        })
-        .catch(() => live && setKept(true));
-    });
+    let cancel = () => {};
+    async function look() {
+      const use = await stillOfUse();
+      if (!live) return;
+      if (document.visibilityState === 'hidden') return lookWhenVisible(); // hidden meanwhile: no request, and a fresh look later
+      if (!use) await endUnusedGuestSession(() => end.current({ scope: 'local' })); // the gate then lets the page through, and this is gone
+      if (live) setKept(true); // still of use (a tab may have started using it just now), or the sign-out ended nothing
+    }
+    function lookWhenVisible() {
+      cancel = whenVisible(() => void look().catch(() => live && setKept(true)));
+    }
+    lookWhenVisible();
     return () => {
       live = false;
       cancel();

@@ -165,8 +165,16 @@ test('the door: continue as guest, a name, the terms, and the waiting screen', a
   expect(await pageG.evaluate(() => Object.keys(localStorage).filter((k) => k.endsWith('-auth-token')))).toEqual([]);
   await shot(pageG, '2-name');
 
+  // A press that hangs says on what: requests the server has not answered, or the browser lock the press waits for.
+  const unanswered = new Set<string>();
+  const name = (u: string) => new URL(u).pathname;
+  pageG.on('request', (q) => { if (q.url().startsWith(SUPABASE_URL)) unanswered.add(name(q.url())); });
+  for (const done of ['requestfinished', 'requestfailed'] as const) pageG.on(done as 'requestfinished', (q) => unanswered.delete(name(q.url())));
   await pageG.getByRole('button', { name: 'Ask to join' }).click();
-  await expect(pageG.getByText('Please wait until a meeting host brings you into the call')).toBeVisible({ timeout: 30_000 });
+  await expect(pageG.getByText('Please wait until a meeting host brings you into the call')).toBeVisible({ timeout: 30_000 }).catch(async (e: Error) => {
+    const locks = await pageG.evaluate(async () => { const q = await navigator.locks.query(); return { held: q.held, pending: q.pending }; });
+    throw new Error(`${e.message}\nUNANSWERED ${JSON.stringify([...unanswered])} LOCKS ${JSON.stringify(locks)}`);
+  });
   await cameraPlays('waiting, with the camera chosen on the first screen');
   guestId = await pageG.evaluate(() => {
     const k = Object.keys(localStorage).find((x) => x.endsWith('-auth-token'));
