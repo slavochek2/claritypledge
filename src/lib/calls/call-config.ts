@@ -172,6 +172,8 @@ export interface CallTile {
   isSpeaking: boolean;
   /** The person's microphone is muted (the engine's published mute state). */
   micMuted: boolean;
+  /** P1862: the engine's rating of this person's connection. */
+  quality?: CallQuality;
   /** Present only while that person's camera is publishing. Call `attach(el)` / `detach(el)` on it. */
   video: VideoTrack | null;
 }

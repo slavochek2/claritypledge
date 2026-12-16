@@ -5,6 +5,7 @@
  */
 import { CallPlanBanner } from './CallPlanBanner';
 import { useState } from 'react';
+import { WeakConnectionNotice } from './ConnectionBars';
 import { Button } from '@/components/ui/button';
 import type { UseCall } from '@/lib/calls/use-call';
 import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
@@ -36,6 +37,7 @@ export function CallNotices({ call, extra, planConversationId, planUserId = null
   return (
     <>
       {planConversationId && <CallPlanBanner conversationId={planConversationId} userId={planUserId} active />}
+      <WeakConnectionNotice tiles={call.tiles} connected={call.status === 'in-call'} />
       <CallDeviceNotices call={call} extra={extra} />
     </>
   );

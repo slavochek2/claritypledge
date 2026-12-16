@@ -9,6 +9,7 @@
  */
 import { ConnectionError, ConnectionErrorReason, RoomEvent, Track, type VideoTrack } from 'livekit-client';
 import type { CallRoom, CallTile } from './call-config';
+import { ratingOf } from './connection-rating';
 
 export * from './call-config';
 
@@ -32,6 +33,7 @@ export const ROOM_EVENTS = [
   RoomEvent.LocalTrackPublished,
   RoomEvent.LocalTrackUnpublished,
   RoomEvent.ActiveSpeakersChanged,
+  RoomEvent.ConnectionQualityChanged,
 ] as const;
 
 const UNNAMED_CALLER = 'Someone'; // [copy]
@@ -48,6 +50,7 @@ export function tilesOf(room: CallRoom, localMuted: boolean): CallTile[] {
       // A person with no display name shows as "Someone", never as their account identifier (review round 9, Codex 3).
       identity: p.identity, name: p.name?.trim() || UNNAMED_CALLER, isLocal,
       isSpeaking: p.isSpeaking, micMuted: isLocal ? localMuted : !!mic && mic.isMuted, video,
+      quality: ratingOf(p.connectionQuality),
     };
   });
 }

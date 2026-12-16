@@ -1294,6 +1294,26 @@ Not sent when the person leaves while it connects, or when a connected call drop
 | `reason` | The join's failure (`CallFailure` in `src/lib/calls/call-config.ts`), or `unavailable_while_hidden` for `unavailable` while the page was hidden (the page was refused, or the server could not; the event cannot tell which) |
 | `after_ms` | Milliseconds from the start of the join to the failure |
 
+### `call_quality`
+
+How one person's side of a call ran (P1862). Sent once by `src/app/contexts/use-report-call-quality.ts` when their time in
+the call ends, for any reason, closing the tab included. Read from the browser's own statistics every 5 seconds. It carries
+no names, chat ids, call ids or content. To look at one call, take the person and time to the call provider's dashboard.
+Not sent for a call measured for under 10 seconds. A value the browser never gave is left out, never 0.
+
+| Property | Meaning |
+|---|---|
+| `call_s`, `measured_s` | Seconds in the call, and seconds covered by readings |
+| `weak_s` | Seconds the call engine rated this person's connection poor or lost |
+| `sent_fps_avg`, `sent_low_fps_s` | Their camera: average pictures a second sent, and seconds under 15 |
+| `sent_loss_avg_pct`, `sent_loss_max_pct` | Their camera: share of packets lost on the way out, in percent |
+| `limited_by_network_s`, `limited_by_computer_s` | Seconds the browser held the picture back for the connection, or for a busy computer |
+| `received_fps_avg`, `received_loss_avg_pct` | Other people's cameras as this person received them |
+| `round_trip_avg_ms` | Average time to the server and back |
+
+Reading it: a high `weak_s` with `limited_by_network_s` points at the person's connection (Wi-Fi, provider or VPN, which
+cannot be told apart); `limited_by_computer_s` points at their computer.
+
 ### Meetings another person joined (P1852, not an event)
 
 Counted from the database, with no tracking event: [meeting-kpi.sql](meeting-kpi.sql). How to run it, what counts and its 35-day limit are in the file's header.

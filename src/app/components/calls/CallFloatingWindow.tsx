@@ -15,6 +15,7 @@ import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
 import { RoundButton } from './RoundButton';
 import { TrackVideo } from './CallVideo';
+import { ConnectionBars, CornerBars } from './ConnectionBars';
 import { EMPTY_SPEAKER_MEMORY, pickShownTile, rememberSpeakers } from './floating-window-model';
 import { useFloatingWindow } from './use-floating-window';
 import { setFloatingWindowOpen } from './floating-window-store';
@@ -47,7 +48,12 @@ function Person({ tile }: { tile: CallTile }) {
   return (
     <div className="flex max-w-full flex-col items-center gap-1" data-testid="floating-call-person">
       <span aria-hidden="true" className="flex h-12 w-12 items-center justify-center rounded-full bg-white/15 text-xl font-semibold">{initial}</span>
-      {name && <span className="max-w-full truncate px-2 text-xs">{name}</span>}
+      {name && (
+        <span className="flex max-w-full items-center gap-1 px-2 text-xs">
+          <ConnectionBars quality={tile.quality} />
+          <span className="min-w-0 truncate">{name}</span>
+        </span>
+      )}
     </div>
   );
 }
@@ -62,11 +68,15 @@ function FloatingStage({ call, shown, notice }: { call: UseCall; shown: CallTile
     <div className={`relative flex min-h-0 flex-1 items-center justify-center overflow-hidden ${clearSelfView ? 'pb-[18vw]' : ''}`} data-testid="floating-call-stage">
       {shown ? <Person tile={shown} /> : <p className="px-3 text-center text-sm text-white/80" data-testid="floating-call-waiting">{notice ?? CALL_SCREEN_COPY.waitingForOthers}</p>}
       {shown?.video && shown.name.trim() && (
-        <span className="absolute bottom-1 left-1.5 max-w-[60%] truncate rounded bg-black/50 px-1.5 text-xs" data-testid="floating-call-name">{shown.name}</span>
+        <span className="absolute bottom-1 left-1.5 flex max-w-[60%] items-center gap-1 rounded bg-black/50 px-1.5 text-xs">
+          <ConnectionBars quality={shown.quality} />
+          <span className="min-w-0 truncate" data-testid="floating-call-name">{shown.name}</span>
+        </span>
       )}
       {self?.video && (
         <div data-testid="floating-call-self-view" className="absolute bottom-1.5 right-1.5 aspect-video w-[30%] max-w-40 overflow-hidden rounded-md border border-white/20 bg-black shadow-lg">
           <TrackVideo track={self.video} mirror />
+          <CornerBars quality={self.quality} />
         </div>
       )}
     </div>

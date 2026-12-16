@@ -22,6 +22,7 @@ import { ringLive } from './direct-call-shared';
 import { useCallSignals, useDirectWiring } from './use-direct-wiring';
 import { useAfterLeave } from './use-after-leave';
 import { useReportJoinFailure } from './use-report-join-failure';
+import { useReportCallQuality } from './use-report-call-quality';
 import { AloneCheckDialog } from '@/app/components/calls/AloneCheckDialog';
 import { useCallRecording, useRecordingUploads } from './use-call-recording';
 import type { RecordingTap } from '@/lib/recording/recording-tap';
@@ -260,7 +261,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const targetCallRef = useRef<string | null>(null);
   // P1799: the recording tap is this device's recording controller while a call has one (useCallRecording sets it).
   const [recordingTap, setRecordingTap] = useState<RecordingTap | null>(null);
-  const call = useReportJoinFailure(useCall({ signedIn, maxCallMs: ROOM_CALL_MAX_MS, hiddenMaxMs: null, requestPass, recordingTap }));
+  const call = useReportCallQuality(useReportJoinFailure(useCall({ signedIn, maxCallMs: ROOM_CALL_MAX_MS, hiddenMaxMs: null, requestPass, recordingTap })));
   // The chat the last Call press was for. Read as "this call's chat" only while the call holds the microphone.
   const [target, setTarget] = useTargetForAccount(account);
   const [endReason, setEndReason] = useState<ChatCallEndReason | null>(null);

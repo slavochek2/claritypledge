@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils';
 import type { CallTile } from '@/lib/calls/use-call';
 import type { CardSide } from '@/app/data/call-listening-game';
 import { callRoleCardSide } from './call-stage-listening';
+import { ConnectionBars } from './ConnectionBars';
 import { CardStrapBar, RoleCard, type RoleCardSide } from '@/app/prototypes/events/prep/RoleCards';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { TilePrinciple } from './call-tile-principle';
@@ -304,7 +305,7 @@ function CompactPinnedTile({
         <div className="absolute inset-0 flex items-center justify-center">
           {tile.video ? (
             // eslint-disable-next-line jsx-a11y/media-has-caption -- live call video: there is no caption source
-            <video ref={videoRef} data-testid="call-video" autoPlay playsInline muted={tile.isLocal} className="h-full w-full object-cover" />
+            <video ref={videoRef} data-testid="call-video" autoPlay playsInline muted={tile.isLocal} className={cn('h-full w-full object-cover', tile.isLocal && '-scale-x-100')} />
           ) : (
             <PersonAvatar person={{ name: tile.name, hasPledged: false }} size="md" />
           )}
@@ -312,9 +313,10 @@ function CompactPinnedTile({
         {/* With the principle button (an icon here) in the bottom-right corner, the name stops short of it. */}
         <span
           data-testid="compact-tile-name"
-          className={cn('absolute bottom-1 left-1 truncate', TILE_TEXT, listening.onReviewPrinciple ? 'max-w-[calc(100%-3.25rem)]' : 'max-w-[calc(100%-0.5rem)]')}
+          className={cn('absolute bottom-1 left-1 flex items-center gap-1', TILE_TEXT, listening.onReviewPrinciple ? 'max-w-[calc(100%-3.25rem)]' : 'max-w-[calc(100%-0.5rem)]')}
         >
-          {tile.name}
+          <ConnectionBars quality={tile.quality} />
+          <span className="min-w-0 truncate">{tile.name}</span>
         </span>
         {tile.micMuted && <span data-testid="call-tile-muted" className={`absolute left-1 top-1 ${TILE_TEXT}`}>{mutedLabel}</span>}
         {listening.onReviewPrinciple && <TilePrinciple optedIn={listening.hasCard} onClick={listening.onReviewPrinciple} className="absolute bottom-1 right-1" />}
@@ -442,7 +444,7 @@ function TileMediaAndStatus({
     <>
       {tile.video ? (
         // eslint-disable-next-line jsx-a11y/media-has-caption -- live call video: there is no caption source
-        <video ref={videoRef} data-testid="call-video" autoPlay playsInline muted={tile.isLocal} className="h-full w-full object-cover" />
+        <video ref={videoRef} data-testid="call-video" autoPlay playsInline muted={tile.isLocal} className={cn('h-full w-full object-cover', tile.isLocal && '-scale-x-100')} />
       ) : (
         <PersonAvatar person={{ name: tile.name, hasPledged: false }} size="lg" />
       )}
@@ -456,7 +458,10 @@ function TileMediaAndStatus({
       <span className="pointer-events-none absolute inset-0 [container-type:size]">
         <span className={cn('absolute bottom-2 left-2 [container-type:inline-size]', roundOpen ? NAME_RESERVE_ROUND : NAME_RESERVE)}>
           <span className="flex min-w-0 items-center gap-1">
-            <span className={`min-w-0 truncate ${TILE_TEXT}`}>{tile.name}</span>
+            <span className={`flex min-w-0 items-center gap-1 ${TILE_TEXT}`}>
+              <ConnectionBars quality={tile.quality} className="pointer-events-auto" />
+              <span className="min-w-0 truncate">{tile.name}</span>
+            </span>
             {tile.isSpeaking && !roundOpen && (
               <span data-testid="call-tile-speaking" title={speakingLabel} className={`pointer-events-auto inline-flex shrink-0 items-center ${TILE_TEXT}`}>
                 <AudioLines className="h-3.5 w-3.5 [@container_(min-width:11rem)]:hidden" aria-hidden="true" />

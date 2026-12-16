@@ -16,6 +16,10 @@ export const ROOM_CALL_COPY = {
   // The panel under the header
   inCall: 'In call',
   reconnecting: 'Reconnecting...',
+  /** P1862: the connection bars (read out, and on hover) and the line for a connection that stays weak. */
+  connection: { excellent: 'Connection: very good', good: 'Connection: good', poor: 'Connection: weak', lost: 'Connection: lost' },
+  yourConnectionWeak: 'Your connection is weak',
+  theirConnectionWeak: (name: string) => `${name}'s connection is weak`,
   mute: 'Mute',
   unmute: 'Unmute',
   // Named for what pressing does, like mute/unmute (review round 32, Gemini 3, GLM 3).

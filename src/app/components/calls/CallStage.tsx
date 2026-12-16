@@ -15,6 +15,7 @@ import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { CallTileView } from './call-tile';
 import { StreamVideo, TrackVideo } from './CallVideo';
+import { CornerBars } from './ConnectionBars';
 import type { ScreenModel } from './call-screen-model';
 import { sliceMeetingRows } from './call-grid-layout';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
@@ -56,9 +57,11 @@ function DirectStage({ model, call }: { model: ScreenModel; call: UseCall }) {
       ) : (
         <Portrait model={model} tile={remote} />
       )}
+      {remote && <CornerBars quality={remote.quality} />}
       {self?.video && (
         <div data-testid="call-self-view" className="absolute bottom-3 right-3 aspect-[3/4] w-24 overflow-hidden rounded-xl border border-white/20 bg-black shadow-lg sm:w-36">
           <TrackVideo track={self.video} mirror />
+          <CornerBars quality={self.quality} />
         </div>
       )}
     </div>

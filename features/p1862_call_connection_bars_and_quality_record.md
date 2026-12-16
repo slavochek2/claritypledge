@@ -1,17 +1,19 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 423
 workstream: live
 created_date: '2026-12-16'
 tags: [calls, video, connection, analytics]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
 driver: anomaly
+spec_review_hash: e4bf7c27a5e1e9d971d0308e5390dec3ed30652fe3f7ff48c7c198837fb4fc76
+spec_review_vendors: [gemini]
 ---
 
 # P1862: Show whose connection is weak in a call, keep a record of it, and mirror your own picture everywhere
@@ -34,21 +36,26 @@ Blast radius: normal. It adds to the screen every call uses, and changes nothing
 
 1. **Mirror.** Your own camera picture is mirrored for you in group and event tiles, the compact pair included. Nothing that is sent changes, so everyone else sees you as before. A shared screen is never mirrored.
 2. **Bars.** Three small bars for every person, you included. They come from the call engine's own rating of each person's connection: excellent 3, good 2, poor 1, lost 0. Poor and lost are amber, the rest white. While the engine has given no rating, no bars are drawn. A screen reader hears "Connection: good" and so on.
-   - **Place:** in front of the person's name, inside the same dark label. The right side of a tile holds the role card during a round and the top left holds Muted and Ringing, so a corner would collide. In a one-on-one call, where the pictures carry no name, the bars sit in the bottom-left corner of each picture. With the other person's camera off they stay in the same corner of the stage. The floating window shows the other person's bars beside their name.
-3. **Message.** When a rating stays poor or lost for 6 seconds, one line appears with the call's other notices: "Your connection is weak", or "{name}'s connection is weak". It goes once the rating has been good or excellent for 6 seconds. One line at a time: yours first, then the first other person in tile order.
+   - **Place:** in front of the person's name, inside the same dark label. The right side of a tile holds the role card during a round and the top left holds Muted and Ringing, so a corner would collide. Placement follows the part of the screen, not the kind of call. Every tile (`CallTileView`: group, event, a one-on-one with the listening game on, the strip beside a shared screen) has them in its name label. The one-on-one stage without the game has no names, so they sit in the bottom-left corner of the other person's side, camera on or off, and of your own small picture. With your camera off that stage draws nothing of you, so no bars either; the message below still speaks up. The floating window shows them beside the other person's name and on your own small picture.
+   - Two small widths keep today's rule: on a tile under 200 px during a round the bell may already cover the name label. The bars never shrink; a long name is cut sooner.
+3. **Message.** When a rating stays poor or lost for 6 seconds, one line appears with the call's other notices: "Your connection is weak", or "{name}'s connection is weak". It goes once the rating has been good or excellent for 6 seconds. One line at a time: yours first, then the first other person in the call's own order, also when their tile is on another page. No rating counts as not weak, so a missing rating clears the line after the same 6 seconds. A person who leaves takes their line with them. Nothing is shown while this device reconnects; the screen already says that. The bars themselves are never announced, only read when a screen reader reaches them.
 4. **Record.** When a person's call ends, their browser sends one Mixpanel event, `call_quality`. It holds numbers about their own side only:
    - seconds in the call, seconds measured, seconds rated poor or lost;
    - sent video: average pictures a second, seconds under 15 pictures a second, average and highest loss, seconds held back by the network, seconds held back by the computer;
    - received video: average pictures a second, average loss;
    - average round-trip time.
-   No names, chat ids, call ids or content, the same rule as `call_join_failed` (P1847). The event's person and time are enough to find the call in the provider's dashboard. A call under 10 measured seconds sends nothing. A value that was never measured is left out, never sent as 0.
+   No names, chat ids, call ids or content, the same rule as `call_join_failed` (P1847). The event's person and time are enough to find the call in the provider's dashboard. A call under 10 measured seconds sends nothing. A value that was never measured is left out, never sent as 0; some browsers do not report every value. How each is read:
+   - Camera only, never the shared screen. Sent video counts only while the camera is on and someone else is in the call, and not while the engine pauses it.
+   - Time is the real time between readings, at most 10 seconds each, so a laptop that slept does not add an hour. Seconds are therefore accurate to about one reading.
+   - Received video is averaged over the people whose picture is arriving, and is not read while the page is hidden, the floating window included. Round-trip time comes from anything this person sends, sound included.
+   - Closing the tab sends the event from the page's `pagehide`, ahead of Mixpanel's own flush. A call that ends for any other reason sends it too: leaving, a limit, a lost connection. A rejoin is a new event.
    The numbers are read in the browser every 5 seconds, which makes no network request.
 
 ## Invariants
 
 - Reading or showing the connection never changes, delays or ends a call. Any failure in it is swallowed and the call goes on.
 - The picture sent to others is never mirrored.
-- `call_quality` never says who was in a call with whom.
+- `call_quality` carries no name, no other person's id, no chat id and no call id. (Two people's events can still be matched by time, as any two events can.)
 - A notice during a call is drawn inside the call screen (decisions.md 2026-12-14, P1845).
 - The call engine stays out of the app shell: new modules the shell imports take only types from it (P1749).
 
@@ -61,7 +68,7 @@ Blast radius: normal. It adds to the screen every call uses, and changes nothing
 | A rating that flips back and forth makes the line flash | MITIGATE | 6 seconds to appear, 6 seconds to go. |
 | An ad blocker or a closed laptop loses the event | ACCEPT | Enough calls report to see a pattern; the provider's dashboard covers a single call. |
 | P1857 redesigns this screen | MITIGATE | Bars and message are separate components it can place. It keeps names on a dark backing (D14), so the bars move with the name. |
-| P1806 changes the same video element in `call-tile.tsx` | MITIGATE | Keep the change to that line small; whichever ships second merges it. |
+| `call-tile.tsx` has two video elements and P1806 changes one of them | MITIGATE | Both get the mirror; whichever spec ships second merges that line. |
 
 **Non-Goals**
 - Do NOT change what video is sent (size, bitrate, a second smaller copy). It would not have helped here: the sending side was the weak one.
@@ -71,13 +78,13 @@ Blast radius: normal. It adds to the screen every call uses, and changes nothing
 ## Acceptance Criteria
 
 - [ ] In a group or event call my own picture is mirrored and the other people's are not, in the normal tiles and in the compact pair.
-- [ ] Every person in a one-on-one, group and event call has bars, and they change when that person's rating changes.
+- [ ] Every person drawn on a one-on-one, group and event call screen has bars once the engine has rated them, and they change when that person's rating changes.
 - [ ] With my connection poor for 6 seconds I read "Your connection is weak"; with another person's poor I read their name. The line goes after 6 good seconds.
-- [ ] The bars fit at 320 px, 375 px and desktop, with a long name, with Muted, and during a round, covering nothing.
+- [ ] The bars fit at 320 px, 375 px and desktop, with a long name, with Muted, and during a round, covering nothing that is uncovered today.
 
 ## Done-When
 
-- [ ] Leaving a call sends exactly one `call_quality` event with the fields above and no names or ids; a call under 10 measured seconds sends none. Closing the tab also sends it.
+- [ ] In a production build, leaving a call sends exactly one `call_quality` event with the fields above and no names or ids; a call under 10 measured seconds sends none. Closing the tab also sends it.
 - [ ] A failing statistics read leaves the call running and the event without those values.
 - [ ] `docs/technical/analytics.md` lists the event.
 - [ ] A real two-browser call on TEST shows bars on both sides.
@@ -95,7 +102,7 @@ Blast radius: normal. It adds to the screen every call uses, and changes nothing
 2. **Fits at 10x?** Yes, by the same arithmetic.
 3. No upgrade needed. The provider's ratings arrive on the connection a call already has.
 
-A hidden tab: the call's end may happen with the tab hidden. The one event is then sent, as `call_join_failed` already is.
+A hidden tab: the call's end may happen with the tab hidden. The one event is then sent, once per call, as `call_join_failed` is for a join that fails while hidden.
 
 ## Related
 
