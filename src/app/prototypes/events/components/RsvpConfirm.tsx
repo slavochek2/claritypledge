@@ -133,7 +133,7 @@ export function RsvpConfirm() {
 
   // Auto-redirect to event page after confirmation (only if event exists)
   useEffect(() => {
-    if (!event || place !== 'yes') return; // nothing is confirmed on screen yet
+    if (!event || event.status === 'cancelled' || place !== 'yes') return; // nothing is confirmed on screen yet
     if (hasRoomWay) return; // P1855: the way to the room is here; nobody is moved off it
     // P1336: with preparation on, this screen asks for it — never pulled away from under the question.
     if (offersPreparation(event)) return;
@@ -150,6 +150,9 @@ export function RsvpConfirm() {
   }, [backToEvent, event, groupChatUrl, rideCardShown, place, hasRoomWay]);
 
   // Loading state
+  // Cancelling an event keeps its registrations, so the place alone does not say it: the event page says it was cancelled.
+  if (event?.status === 'cancelled') return <Navigate to={`/events/${slug}`} replace />;
+
   if (loading || (event && place === 'checking')) {
     return <ClarityPageLoader />;
   }

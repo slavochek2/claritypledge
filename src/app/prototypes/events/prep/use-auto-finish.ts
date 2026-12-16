@@ -62,7 +62,7 @@ export function useAutoFinish(
  * P1855: the confirmation's own reading of the preparation. `finished` is true only when the plan is KNOWN to be done: a read that
  * failed or is still out counts as unfinished, so its button shows.
  *
- * Someone who did every step elsewhere (another event, /prepare) is recorded as finished here, because nothing on this page sends
+ * Someone whose every step is done, here or elsewhere (another event, /prepare), is recorded as finished here, because nothing on this page sends
  * them into the preparation, which is what recorded it before (`useAutoFinish`); unrecorded, the 24-hour reminder would ask them to
  * start. If the save fails the button comes back, and opening the preparation records it.
  */
@@ -80,13 +80,13 @@ export function useFinishedPreparation(event: EventWithHost, viewerId: string | 
       if (sentFor.current === key) return;
       sentFor.current = key;
       const now = new Date().toISOString();
-      savePreparation(event.id, viewerId, { prepChoice: 'now', startedAt: prep?.startedAt ?? now, stepsDone, currentStep: null, completedAt: now })
+      savePreparation(event.id, viewerId, { prepChoice: prep?.prepChoice ?? 'now', startedAt: prep?.startedAt ?? now, stepsDone, currentStep: null, completedAt: now })
         .then((saved) => {
           setPrep(saved);
           trackPrepFinished('event', event, { plan_length: plan.length });
         })
         .catch(() => setFailedFor(key));
     });
-  }, [key, viewerId, event, prep?.startedAt, stepsDone, plan.length, setPrep]);
+  }, [key, viewerId, event, prep?.prepChoice, prep?.startedAt, stepsDone, plan.length, setPrep]);
   return known && (state.progress.complete || (elsewhere && failedFor !== key));
 }

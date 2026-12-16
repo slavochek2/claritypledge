@@ -88,7 +88,7 @@ export function PrepConfirm({ event, groupChatUrl, roomWay = null }: {
   return (
     // pb-48 on phones while the pinned Prepare now bar shows (P1387).
     <main className={`mx-auto max-w-2xl px-4 pt-6 ${pinned ? 'pb-48 lg:pb-20' : 'pb-20'}`} data-testid="p1336-confirm">
-      <RegisteredBlock event={event} groupChatUrl={groupChatUrl} viewerId={viewerId} viewerPending={viewerPending} keepChatLink>
+      <RegisteredBlock event={event} groupChatUrl={groupChatUrl} viewerId={viewerId} viewerPending={viewerPending} detailed>
         {known && <PrepStatus progress={finished ? { ...state.progress, complete: true } : state.progress} started={started} />}
       </RegisteredBlock>
       {way}

@@ -17,7 +17,7 @@ export type DraftIntent = 'register' | 'waitlist';
 export interface RegistrationDraft {
   intent: DraftIntent;
   answers: RegistrationAnswers;
-  /** R20: the person's UI choice (now / later / event), kept so `now` can still route to the preparation page after sign-in. */
+  /** R20: the person's UI choice (now / later / event), kept so the form reopens with it and a "later" past the cutoff is asked again. */
   prep?: PrepChoice;
 }
 

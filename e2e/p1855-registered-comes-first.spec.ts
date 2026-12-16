@@ -19,6 +19,9 @@ test.describe('P1855: registered comes first', () => {
   let online: TestEvent;
   let night: TestEvent;
   let hike: TestEvent;
+  let oneTapHike: TestEvent;
+  let mastermind: TestEvent;
+  let plain: TestEvent;
   const created: string[] = [];
 
   const set = async (id: string, fields: Record<string, unknown>) => {
@@ -42,10 +45,16 @@ test.describe('P1855: registered comes first', () => {
     await set(night.id, { preparation_enabled: true });
     hike = await createTestEvent(host.user.id, later, { title: 'P1855 Hike' });
     await set(hike.id, { flow: 'social-hike', hike_registration: 'when' });
+    oneTapHike = await createTestEvent(host.user.id, later, { title: 'P1855 Hike, one tap' });
+    await set(oneTapHike.id, { flow: 'social-hike', hike_registration: 'optional' });
+    mastermind = await createTestEvent(host.user.id, later, { title: 'P1855 Mastermind' });
+    await set(mastermind.id, { flow: 'sales-mastermind', canvas_timing: 'at_event' });
+    plain = await createTestEvent(host.user.id, later, { title: 'P1855 Plain' });
+    await set(plain.id, { preparation_enabled: false });
   });
 
   test.afterAll(async () => {
-    for (const e of [online, night, hike]) if (e) await deleteTestEvent(e.id);
+    for (const e of [online, night, hike, oneTapHike, mastermind, plain]) if (e) await deleteTestEvent(e.id);
     for (const id of created) await deleteTestUser(id).catch(() => {});
     for (const u of [visitor, host]) if (u) await deleteTestUser(u.user.id).catch(() => {});
   });
@@ -69,9 +78,8 @@ test.describe('P1855: registered comes first', () => {
     const id = data!.user!.id;
     created.push(id);
     await page.goto(`/auth/verify?token_hash=${data!.properties!.hashed_token}&type=email&redirect_to=${encodeURIComponent(callback)}`);
-    await expect(page).toHaveURL(new RegExp(`/events/${online.slug}`), { timeout: 30_000 });
-    await page.waitForTimeout(3000);
-    expect({ places: await places(online.id, id), at: new URL(page.url()).pathname }).toEqual({ places: 1, at: `/events/${online.slug}/confirm` });
+    await expect.poll(() => places(online.id, id), { timeout: 30_000 }).toBe(1);
+    await expect(page).toHaveURL(new RegExp(`/events/${online.slug}/confirm`), { timeout: 30_000 });
     // The account came from the admin API, not the sign-up form, so its terms are recorded here. The reload also proves the
     // confirmation stands on the place itself, not on having just arrived.
     const { data: helper } = await supabaseAdmin.from('profiles').select('accepted_terms_version').eq('id', visitor.user.id).single();
@@ -81,6 +89,7 @@ test.describe('P1855: registered comes first', () => {
     await expect(registered(page)).toBeVisible();
     await page.waitForTimeout(11_000); // it never leaves by itself while the way to the room is shown
     await expect(registered(page)).toBeVisible();
+    await uncoveredOnPhones(page);
     await page.getByRole('link', { name: 'Join the room' }).click();
     await expect(page).toHaveURL(new RegExp(`/events/${online.slug}/room`));
   });
@@ -109,6 +118,27 @@ test.describe('P1855: registered comes first', () => {
     await expect(page.getByTestId('learn-card-cta')).toBeVisible();
     await expect(page.getByTestId('learn-card-optional')).toHaveText('Required for this hike.');
     await uncoveredOnPhones(page);
+  });
+
+  test('a mastermind answered "now", a one-tap hike and an event without preparation: registered first, at phone sizes', async ({ page }) => {
+    await setTestSession(page, visitor.email);
+    await page.goto(`/events/${mastermind.slug}`);
+    await reserve(page);
+    await page.getByTestId('join-improve').click();
+    await page.getByTestId('prep-now').click();
+    await page.getByLabel('USB-C').click();
+    await page.getByTestId('recording-accept').click();
+    await page.getByTestId('registration-submit').click();
+    for (const e of [mastermind, oneTapHike, plain]) {
+      if (e !== mastermind) {
+        await page.goto(`/events/${e.slug}`);
+        await reserve(page);
+      }
+      await expect(page).toHaveURL(new RegExp(`/events/${e.slug}/confirm`), { timeout: 20_000 });
+      await expect(registered(page)).toBeVisible();
+      await uncoveredOnPhones(page);
+      await page.setViewportSize({ width: 1280, height: 800 });
+    }
   });
 
   test('opening the confirmation without a place goes to the event', async ({ page }) => {

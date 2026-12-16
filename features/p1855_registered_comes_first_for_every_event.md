@@ -52,8 +52,8 @@ So there are three defects:
    bottom. Whether the box is below the first screen on a phone has not been measured.
 
 3. **Not registered at all.** Signing up from an online event's room loses the registration. `AuthCallbackPage.tsx:490`
-   takes the event's slug with `split('/')[2]`, which keeps the `?returnTo=…` part, so the event is not found. Checked
-   by reading the code and running that line, not yet in a browser.
+   takes the event's slug with `split('/')[2]`, which keeps the `?returnTo=…` part, so the event is not found. Found
+   by reading the code, then reproduced in a browser against the test database: no place, no message.
 
 This differs from the first report, which had hikes confirming and Clarity Nights skipping. A hike confirms only when
 the answer is not "now", and a Clarity Night does open the confirmation page but leads with the preparation. Which
@@ -189,33 +189,52 @@ Recorded in `docs/decisions.md` 2026-12-15 (P1855).
   reserved"); an event with a form opens its own page and follows this spec.
 - Do NOT add a screen for someone the host moves in from the waiting list. They are away and are told by email.
 
+## Cost Budget
+
+The change adds one read, and its browser spec creates test users
+([metered-services.md](../docs/technical/metered-services.md), rule 6).
+
+| Measure | Per user | Per hour | Per test run |
+|---|---|---|---|
+| Requests | Registering: 0 extra (the place is known). Reopening the confirmation: 1 place read x 1 opening = 1. Finished elsewhere: 1 write per event, once | 1 x reopenings per hour; no timer, loop or hidden-tab read | 5 journeys x about 100 app requests = 500, plus 3 users x 2 (create, delete) + 6 events x 3 (create, set, delete) = 24; total about 524 |
+| Egress (bytes) | 1 read x about 1 KB (one id and headers) = 1 KB | 1 KB x reopenings per hour | 524 x about 5 KB = 2.6 MB |
+| Log lines | 1 read x 1 line = 1; a failed read adds 1 per press of "Try again" | 1 x reopenings per hour | 524 x 1 = 524 |
+
+1. **Fits the plan limit today?** Yes. Production: 1 KB x reopenings per user x active users per month, against the
+   registry's monthly egress for the plan in use. The test server is the self-hosted one (Compute Engine row): the machine
+   is billed by the hour whether the spec runs or not, and 2.6 MB x runs per month stays inside its machine.
+2. **Fits at 10x?** Yes: 10 KB per user per 10 reopenings, and 26 MB per ten runs.
+3. No upgrade is needed.
+
 ## Acceptance Criteria
 
-- [ ] Registering for a hike with "I'll do it now" shows "You're registered" first, with the introduction marked
+- [x] Registering for a hike with "I'll do it now" shows "You're registered" first, with the introduction marked
       required and its button below. Same when signing up on the way.
-- [ ] Registering for a mastermind with "now" does the same. Same when signing up on the way.
-- [ ] Registering for a Clarity Night shows "You're registered" as the main heading, above "Do your 15-minute
+- [x] Registering for a mastermind with "now" does the same. Same when signing up on the way.
+- [x] Registering for a Clarity Night shows "You're registered" as the main heading, above "Do your 15-minute
       preparation".
-- [ ] A one-tap hike shows the same page with the learning marked optional.
-- [ ] An event without preparation shows "You're registered" and no preparation.
-- [ ] Registering from an online event's open room shows "You're registered", then one tap opens the room. Same when
+- [x] A one-tap hike shows the same page with the learning marked optional.
+- [x] An event without preparation shows "You're registered" and no preparation.
+- [x] Registering from an online event's open room shows "You're registered", then one tap opens the room. Same when
       signing up on the way, and the person is registered. The page does not leave by itself.
-- [ ] A Clarity Night registrant still has "Remind me by email" and sees no Clarity Canvas text.
-- [ ] A member of the organising group who answers "now" and has not finished the introduction sees its button. So does
+- [x] A Clarity Night registrant still has "Remind me by email" and sees no Clarity Canvas text.
+- [x] A member of the organising group who answers "now" and has not finished the introduction sees its button. So does
       someone whose progress could not be read.
-- [ ] At 375x667 and 320x568, "You're registered" is visible without scrolling and nothing covers it, on every kind above.
+- [x] At 375x667 and 320x568, "You're registered" is visible without scrolling and nothing covers it, on every kind above.
 
 ## Done-When
 
-- [ ] One test covers every **successful** registration: each flow, each form answer, one-tap and asking hikes, meeting
+- [x] One test covers every **successful** registration: each flow, each form answer, one-tap and asking hikes, meeting
       questions, preparation on and off, both canvas timings; each signed in and signing up; with and without `returnTo`.
       The two exceptions under Non-Goals are left out.
       It fails if any lands anywhere but `/confirm`, or if "You're registered" is not first there. It is seen failing on
       today's code for both "now" answers, for `returnTo` and for Clarity Night's order.
-- [ ] Someone refused (full, cancelled, removed) or left on the waiting list never sees "You're registered", also when
+- [x] Someone refused (full, cancelled, removed) or left on the waiting list never sees "You're registered", also when
       they open `/confirm` directly.
-- [ ] A hiker who did every step elsewhere is recorded as finished without opening the preparation.
-- [ ] The tests that assert the old destination, heading or order are updated, each naming this spec. Known:
+- [x] A hiker who did every step elsewhere is recorded as finished without opening the preparation. The rule for "every
+      step" is the preparation's own, unchanged: the Clarity Meeting Principle step has no record outside an event, so
+      someone who has not done it for this hike still has that step (about 2 minutes) and keeps the button.
+- [x] The tests that assert the old destination, heading or order are updated, each naming this spec. Known:
       `p1529-auto-rsvp-destination`, `p1675-hike-registration-step`, `p1675-r19-surfaces`, `p1675-r10-stated-minutes`,
       `p1441-uat`, `p1336-registration-prep`, `p1387-mobile-prep-one-page`.
 - [x] The reversal is recorded in `docs/decisions.md` (2026-12-15).

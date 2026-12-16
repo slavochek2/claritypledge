@@ -3,7 +3,7 @@
  * role minutes are untouched.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { PrepBlock } from '@/app/prototypes/events/prep/PrepPieces';
 import { roomGatePrepLine } from '@/app/prototypes/events/prep/PrepRoom';
 import type { EventWithHost } from '@/app/types';
@@ -70,8 +70,9 @@ describe('P1675 R10: stated minutes', () => {
   });
 
   it('while its minutes are loading, the question shows the series\' stated length, and 10 for a series without one', () => {
-    const block = (pending?: number) => (
+    const block = (pending?: number, mark?: 'required') => (
       <PrepBlock
+        mark={mark}
         progress={{ done: 0, total: 4, complete: false } as never}
         minutes={null}
         pendingMinutes={pending}
@@ -86,6 +87,12 @@ describe('P1675 R10: stated minutes', () => {
     unmount();
     render(block(undefined));
     expect(screen.getByTestId('prep-question')).toHaveTextContent('Do you have 10 minutes to prepare for the event?');
+    // P1855: every event that shows this block today is required, and it is told, with the same minutes.
+    for (const [pending, n] of [[CLARITY_NIGHT_RECIPE.prepare.statedMinutes, 15], [undefined, 10]] as const) {
+      cleanup();
+      render(block(pending, 'required'));
+      expect(screen.getByTestId('prep-question')).toHaveTextContent(`Do your ${n}-minute preparation`);
+    }
   });
 
   it('a brand-new person is told the stated length even when the computed one is lower (a hike computing 14 says 15)', () => {

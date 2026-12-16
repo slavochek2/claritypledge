@@ -22,7 +22,9 @@ import {
 export function useSignInAgain() {
   return useCallback(async (eventSlug: string, action: SeatAction = 'rsvp', returnTo?: string | null) => {
     if (await clientHasSession()) {
-      window.location.assign(`/events/${encodeURIComponent(eventSlug)}`);
+      // P1855: the room the person came from stays with them here too.
+      const back = returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : '';
+      window.location.assign(`/events/${encodeURIComponent(eventSlug)}${back}`);
       return;
     }
     setSignInAgainNotice(action);

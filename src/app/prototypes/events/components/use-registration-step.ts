@@ -28,7 +28,7 @@ export function refusalMessage(refusal: 'full' | 'cancelled'): string {
 export function useRegistrationStep(opts: {
   event: { id: string; slug: string } | null | undefined;
   userId: string | undefined;
-  /** `now`: the mastermind's person chose to prepare now, so they continue to the preparation page (R20). */
+  /** `now`: the mastermind's person chose to prepare now (R20). P1855: the page lands on the confirmation either way. */
   onRegistered: (now?: boolean) => void;
   onRefused: (refusal: 'full' | 'cancelled') => void;
   onSessionLost: () => void;
@@ -40,7 +40,7 @@ export function useRegistrationStep(opts: {
   readsWaitlist?: boolean;
   /** Signed out: the answers are kept and the person goes to the normal sign-up. */
   onSignIn?: () => void;
-  /** P1675: a hike has a seat (new or already held); `when` is the person's answer, 'now' goes straight into the introduction. */
+  /** P1675: a hike has a seat (new or already held); `when` is the person's answer. P1855: every answer lands on the confirmation. */
   onHikeRegistered?: (when: HikeWhen) => void;
   /** P1675 R6: which optional hike questions the event asks (both when absent). */
   hikeAsks?: HikeAsks;

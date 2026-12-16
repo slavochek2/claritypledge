@@ -59,7 +59,7 @@ export function EventDetails({ event }: { event: EventWithHost }) {
           <Calendar className="mt-0.5 h-4 w-4 text-muted-foreground" />
           <p>
             {formatDate(start)}{' '}
-            <span className="text-muted-foreground">· {formatTime(start)} - {formatTime(end)}</span>
+            <span className="whitespace-nowrap text-muted-foreground">· {formatTime(start)} - {formatTime(end)}</span>
           </p>
         </div>
         <div className="flex items-start gap-3">
@@ -225,9 +225,10 @@ function prepCalendarEvent(event: EventWithHost, atDoors: boolean) {
   };
 }
 
-export function RegisteredBlock({ event, groupChatUrl, viewerId, viewerPending = false, surface = 'registration_thankyou', keepChatLink = false, children }: {
-  /** P1855: a Clarity Night and a mastermind keep their group chat link after it was opened, as their page always did. */
-  keepChatLink?: boolean;
+export function RegisteredBlock({ event, groupChatUrl, viewerId, viewerPending = false, surface = 'registration_thankyou', detailed = false, children }: {
+  /** P1855: a Clarity Night and a mastermind keep what their page always showed: the event's name, its end and a place that
+   *  opens its map; the group chat link after it was opened; the calendar and Share after the start. */
+  detailed?: boolean;
   /** Right under the success and before the links: the ride card (P1811, founder option A), or how far the preparation is. */
   children?: React.ReactNode;
   event: EventWithHost;
@@ -242,6 +243,7 @@ export function RegisteredBlock({ event, groupChatUrl, viewerId, viewerPending =
   const arrival = useMyRegistrationArrival(event, viewerId, true, viewerPending);
   const start = new Date(event.datetime);
   const beforeStart = Date.now() < start.getTime();
+  const linksShown = beforeStart || detailed;
   const date = start.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
   const calendarEvent = prepCalendarEvent(event, !!arrival?.atDoors);
   // On a phone, Share opens the share sheet (every app is there); elsewhere it opens the share row in place.
@@ -256,7 +258,7 @@ export function RegisteredBlock({ event, groupChatUrl, viewerId, viewerPending =
   // shrinks (a later "already opened" leaves it kept, unseen), so nothing below it moves.
   // Round 10f: the decision belongs to (event, viewer): another event — or another signed-in person — decides afresh.
   // The viewer becoming known for the SAME event is not a new decision (a kept place never shrinks).
-  const decide = () => !!event.hasGroupChat && (keepChatLink || !(viewerId && readEventChatOpenedHint(viewerId, event.id)));
+  const decide = () => !!event.hasGroupChat && (detailed || !(viewerId && readEventChatOpenedHint(viewerId, event.id)));
   const [chatPlace, setChatPlace] = useState(() => ({ eventId: event.id, viewerId, keep: decide() }));
   let keepChatPlace = chatPlace.keep;
   if (chatPlace.eventId !== event.id || (chatPlace.viewerId && viewerId && chatPlace.viewerId !== viewerId)) {
@@ -266,11 +268,12 @@ export function RegisteredBlock({ event, groupChatUrl, viewerId, viewerPending =
     setChatPlace({ eventId: event.id, viewerId, keep: chatPlace.keep });
   }
   // (Opened before → the link-keyed flag is set too, so `opened` is true at once and the link never shows here.)
-  const chat = groupChatUrl && (keepChatLink || opened === false);
+  const chat = groupChatUrl && (detailed || opened === false);
   return (
     <section className="flex flex-col items-center gap-2 text-center" data-testid="registered-card">
       <Check className="h-8 w-8 text-green-600" aria-hidden="true" data-testid="registered-check" />
       <h1 className="text-2xl font-bold leading-tight text-foreground [text-wrap:balance]">You&apos;re registered</h1>
+      {detailed ? <div className="mt-2 w-full max-w-sm"><EventDetails event={event} /></div> : (
       <p className="text-sm text-muted-foreground [text-wrap:balance]" data-testid="registered-when">
         {/* Round 6c: the place keeps together. On a phone it takes its own line (no separator left at a line's start or
             end); from 640px the line reads "date · time · place". */}
@@ -279,6 +282,7 @@ export function RegisteredBlock({ event, groupChatUrl, viewerId, viewerPending =
         <br className="sm:hidden" />
         <span className="inline-block">{placeLabel(event)}</span>
       </p>
+      )}
       {/* R19: only a hiker who chose the meeting point gains an arrival line; now and later hikers see what they saw before. */}
       {arrival?.atDoors && beforeStart && recipeForEvent(event).registration === 'hike' && (
         <p className="text-sm text-foreground" data-testid="registered-arrival">
@@ -287,13 +291,13 @@ export function RegisteredBlock({ event, groupChatUrl, viewerId, viewerPending =
       )}
       {children}
       <RegisteredLinks
-        calendar={beforeStart && !(arrival === undefined && recipeForEvent(event).registration === 'hike') ? calendarEvent : null}
+        calendar={linksShown && !(arrival === undefined && recipeForEvent(event).registration === 'hike') ? calendarEvent : null}
         chat={chat ? { url: groupChatUrl, onOpen: () => markOpened(surface) } : null}
         keepChatPlace={keepChatPlace}
-        share={beforeStart}
+        share={linksShown}
         ridesEventId={ridesOn(event) ? event.id : null}
         eventId={event.id}
-        chatOpened={!keepChatLink && opened === true}
+        chatOpened={!detailed && opened === true}
         shareOpen={shareOpen}
         onShare={() => void share()}
       />
@@ -605,6 +609,14 @@ export function PrepBlock({
                 ? <>Do your <span className="whitespace-nowrap">{minutes ?? (required ? 15 : pendingMinutes)}-minute</span> preparation</>
                 : `Do you have ${minutes ?? pendingMinutes} minutes to prepare for the event?`}
             </h2>
+          </>
+        ) : required || mark === 'required' ? (
+          // P1855: still required after the first step, in the same words; how far it is stands under it.
+          <>
+            <h2 className="text-xl font-bold leading-tight text-foreground [text-wrap:balance]">
+              {minutes === null ? 'Do your preparation' : <>Do your <span className="whitespace-nowrap">{minutes}-minute</span> preparation</>}
+            </h2>
+            <p className="text-base font-medium text-foreground" data-testid="prep-progress">{progress.done} of {progress.total} steps done</p>
           </>
         ) : (
           <h2 className="text-xl font-bold leading-tight text-foreground" data-testid="prep-progress">

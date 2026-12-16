@@ -9,7 +9,7 @@
  * each signed in and signing up; each with and without the room's returnTo. Two exceptions stay out (the spec's Non-Goals):
  * the feedback page's next-event button, and a place the host gives from the waiting list.
  */
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import React, { useEffect } from 'react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
@@ -153,6 +153,7 @@ import { RsvpConfirm } from '@/app/prototypes/events/components/RsvpConfirm';
 import { learnCardCommunityKey } from '@/app/prototypes/events/prep/PrepRoom';
 import { PART_VERSIONS } from '@/app/prototypes/events/prep/prep-plan';
 import { signInAgainPath } from '@/lib/session-guard';
+import { PLACE_READ_DEADLINE_MS } from '@/app/prototypes/events/components/use-confirmed-place';
 
 // ── The journey ─────────────────────────────────────────────────────────────────────────────────
 
@@ -319,6 +320,14 @@ describe('P1855: someone without a place never sees "You\'re registered"', () =>
     expect(screen.queryByText(/You.re registered/i)).toBeNull();
   });
 
+  it.each([['Clarity Night', { ...NIGHT, preparationEnabled: true }], ['no preparation', NIGHT], ['hike', HIKE]])(
+    'the host cancelled the event afterwards, though the place is still on record: %s', async (_n, event) => {
+      db.event = { ...event, status: 'cancelled' }; db.signedIn = true; db.place = true;
+      open(`/events/${SLUG}/confirm`);
+      await waitFor(() => expect(pathNow()).toBe(`/events/${SLUG}`));
+      expect(screen.queryByText(/You.re registered/i)).toBeNull();
+    });
+
   it('signed out, opening /confirm directly', async () => {
     db.event = NIGHT;
     open(`/events/${SLUG}/confirm`);
@@ -359,6 +368,19 @@ describe('P1855: the way on to the room', () => {
     open(confirm);
     expect(await screen.findByTestId('room-opens-line')).toHaveTextContent(/45 minutes before/);
     expect(screen.queryByRole('link', { name: 'Join the room' })).toBeNull();
+  });
+
+  it('the page is open when the room opens: the button comes by itself', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      db.event = { ...online, datetime: at(46) }; // opens in one minute
+      open(confirm);
+      await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+      expect(screen.getByTestId('room-opens-line')).toBeInTheDocument();
+      await act(async () => { await vi.advanceTimersByTimeAsync(61_000); });
+      expect(screen.getByRole('link', { name: 'Join the room' })).toBeInTheDocument();
+      expect(pathNow()).toBe(`/events/${SLUG}/confirm`); // and it did not leave after its 10 seconds
+    } finally { vi.useRealTimers(); }
   });
 
   it('an external meeting has no such window', async () => {
@@ -427,6 +449,26 @@ describe('P1855: a required preparation keeps its button unless the plan is know
     expect(document.body.textContent).not.toMatch(/Clarity Canvas/);
   });
 
+  it.each([['Clarity Night', { ...NIGHT, preparationEnabled: true }], ['mastermind, canvas at home', { ...MASTERMIND, canvasTiming: 'before' }]])(
+    'partly done: still marked required, with how far it is: %s', async (_n, event) => {
+      db.event = event;
+      db.prep = async () => ({ completedAt: null, startedAt: inDays(-1), stepsDone: ['story'], prepChoice: 'now' });
+      open(confirm);
+      expect(await screen.findByTestId('prep-progress')).toHaveTextContent(/^1 of \d steps done$/);
+      expect(screen.getByRole('heading', { level: 2, name: /^Do your (\d+-minute )?preparation$/ })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Continue your preparation' })).toBeInTheDocument();
+    });
+
+  it('a Clarity Night keeps its name, end time, map link, calendar and Share, also after the start', async () => {
+    db.event = { ...NIGHT, preparationEnabled: true, location: 'https://maps.google.com/?q=test', datetime: new Date(Date.now() - 600_000).toISOString() };
+    open(confirm);
+    const card = within(await screen.findByTestId('registered-card'));
+    expect(card.getByText('Test Event')).toBeInTheDocument();
+    expect(card.getByRole('link', { name: /Maps/ })).toHaveAttribute('href', 'https://maps.google.com/?q=test');
+    expect(card.getByTestId('add-to-calendar-link')).toBeInTheDocument();
+    expect(card.getByTestId('registered-share')).toBeInTheDocument();
+  });
+
   it('already prepared: the confirmation with no preparation button', async () => {
     db.event = { ...NIGHT, preparationEnabled: true };
     db.prep = async () => ({ completedAt: inDays(-1), startedAt: inDays(-2), stepsDone: [], prepChoice: 'now' });
@@ -481,6 +523,34 @@ describe('P1855: the place check', () => {
     open(`/events/${SLUG}`);
     await oneTap();
     expect(await screen.findByRole('heading', { level: 1, name: /^You.re registered$/ })).toBeInTheDocument();
+  });
+
+  it('a read that never answers ends in another try, not an endless loader', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      db.event = NIGHT; db.signedIn = true; db.place = true;
+      db.placeRead = () => new Promise(() => {});
+      open(`/events/${SLUG}/confirm`);
+      await act(async () => { await vi.advanceTimersByTimeAsync(500); }); // the event is read, then the place read starts
+      expect(screen.queryByTestId('rsvp-confirm-retry')).toBeNull();
+      await act(async () => { await vi.advanceTimersByTimeAsync(PLACE_READ_DEADLINE_MS + 500); });
+      expect(screen.getByTestId('rsvp-confirm-retry')).toBeInTheDocument();
+      expect(screen.queryByText(/You.re registered/i)).toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('a hidden tab does not read the place until it is seen', async () => {
+    const visible = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    db.event = NIGHT; db.signedIn = true; db.place = true;
+    const read = vi.fn(async () => ['event-id-1234']);
+    db.placeRead = read;
+    open(`/events/${SLUG}/confirm`);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(read).not.toHaveBeenCalled();
+    visible.mockReturnValue('visible');
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(await screen.findByRole('heading', { level: 1, name: /^You.re registered$/ })).toBeInTheDocument();
+    visible.mockRestore();
   });
 
   it('a lost session keeps the way to the room through signing in again', () => {

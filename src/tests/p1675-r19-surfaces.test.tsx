@@ -103,7 +103,7 @@ describe('F15: a stale kept choice is rejected for an observer', () => {
 
 describe('mastermind now routes to /prepare; the hike form offers the meeting point inside the cutoff', () => {
   const answers = { participation: 'canvas_before', observerPrep: null, phone: 'usbc', hope: '', recordingAccepted: true } as const;
-  it("a seat with prep 'now' calls onRegistered(true) (EventDetail navigates to /prepare), 'later' and 'event' call it with false", async () => {
+  it("a seat with prep 'now' calls onRegistered(true) (P1855: EventDetail lands on the confirmation either way), 'later' and 'event' call it with false", async () => {
     h.register.mockResolvedValue('ok');
     const cb = { onRegistered: vi.fn(), onRefused: vi.fn(), onSessionLost: vi.fn() };
     const { result } = renderHook(() => useRegistrationStep({ event: { id: 'e1', slug: 'mm' }, userId: 'u1', ...cb }));
