@@ -14,9 +14,8 @@ import { peekMeeting } from '@/app/data/meeting-service';
 import { whenVisible } from '@/lib/visible-poll';
 import { SignUpToContinue } from './SignUpToContinue';
 
-/** Aborted from the moment the tab is hidden, also when it is shown again before the work is over. */
-function untilHidden(): { signal: AbortSignal; done: () => void } {
-  const shown = new AbortController();
+/** Aborts `shown` from the moment the tab is hidden, also when it is shown again before the work is over. */
+function untilHidden(shown: AbortController): { signal: AbortSignal; done: () => void } {
   const onChange = () => { if (document.visibilityState === 'hidden') shown.abort(); };
   onChange();
   document.addEventListener('visibilitychange', onChange);
@@ -43,8 +42,10 @@ export function LeftoverGuestHome() {
     if (signingUp) return;
     let live = true;
     let cancel = () => {};
+    let shown = new AbortController();
     async function look() {
-      const { signal, done } = untilHidden();
+      shown = new AbortController();
+      const { signal, done } = untilHidden(shown);
       try {
         const use = await stillOfUse(signal);
         if (!live) return;
@@ -67,6 +68,7 @@ export function LeftoverGuestHome() {
     return () => {
       live = false;
       cancel();
+      shown.abort(); // a sign-out still preparing must not end a session the next page uses
     };
   }, [signingUp]);
   return kept ? <SignUpToContinue /> : <ClarityPageLoader />;

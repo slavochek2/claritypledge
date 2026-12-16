@@ -295,6 +295,20 @@ describe('a leftover guest on the home page', () => {
     await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1));
   });
 
+  it('the person leaves the home page while the sign-out prepares: it is told to stop', async () => {
+    guest();
+    const signals: AbortSignal[] = [];
+    signOut.mockImplementationOnce((async (o: { whileVisible: AbortSignal }) => {
+      signals.push(o.whileVisible);
+      await new Promise<void>(() => {});
+    }) as never);
+    const page = at();
+    await waitFor(() => expect(signals).toHaveLength(1));
+    expect(signals[0]!.aborted).toBe(false);
+    page.unmount();
+    expect(signals[0]!.aborted).toBe(true);
+  });
+
   it('the tab is hidden while the sign-out prepares: it is told to stop, and it starts again when the tab is shown', async () => {
     guest();
     const signals: AbortSignal[] = [];
