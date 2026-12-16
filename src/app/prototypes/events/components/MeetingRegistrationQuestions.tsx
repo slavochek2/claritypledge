@@ -23,7 +23,7 @@ const FORM_TITLE = 'Reserve a seat';
 /** Questions, order and the two closing lines: founder, 2026-12-16 (P1858). [FOUNDER DECISION: the `missing` lines, proposed at /dev.] */
 export const MEETING_COPY = {
   frequencyQuestion: 'How often do you lead high-stakes meetings?',
-  kindsQuestion: 'Which ones?',
+  kindsQuestion: 'Which of your meetings are high-stakes?',
   kindsHint: 'Pick all that apply.',
   addOwn: 'Add your own',
   linkedinLabel: 'Your LinkedIn profile',
@@ -155,7 +155,7 @@ export function MeetingRegistrationQuestions({
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onCancel(); }}>
       <DialogContent
-        className="max-h-[100dvh] gap-3 overflow-y-auto p-4 sm:max-h-[90dvh] sm:gap-4 sm:p-6"
+        className="max-h-[100dvh] gap-4 overflow-y-auto p-4 sm:max-h-[90dvh] sm:gap-4 sm:p-6"
         data-testid="meeting-registration-questions"
         onEscapeKeyDown={(e) => { if (ownText !== null) { e.preventDefault(); closeOwn(); } }}
         aria-describedby={undefined}
@@ -163,9 +163,9 @@ export function MeetingRegistrationQuestions({
         <DialogHeader className="text-left">
           <DialogTitle>{FORM_TITLE}</DialogTitle>
         </DialogHeader>
-        <div className="min-w-0 space-y-4" ref={form}>
+        <div className="min-w-0 space-y-6" ref={form}>
           <fieldset className="min-w-0" data-question="frequency">
-            <legend className="mb-2 p-0 text-sm font-medium">{MEETING_COPY.frequencyQuestion}</legend>
+            <legend className="mb-3 p-0 text-sm font-medium">{MEETING_COPY.frequencyQuestion}</legend>
             <div className="flex">
               {HIGH_STAKES_FREQUENCIES.map((f) => (
                 <label key={f.value} className={SEGMENT}>
@@ -182,8 +182,11 @@ export function MeetingRegistrationQuestions({
 
           {frequency !== 'hs_never' && (
             <fieldset className="min-w-0" data-question="kinds">
-              <legend className="mb-2 p-0 text-sm font-medium">{MEETING_COPY.kindsQuestion} <span className="font-normal text-muted-foreground">{MEETING_COPY.kindsHint}</span></legend>
-              <div className="flex flex-wrap gap-2">
+              <legend className="mb-3 p-0 text-sm font-medium">
+                {MEETING_COPY.kindsQuestion}
+                <span className="mt-0.5 block font-normal text-muted-foreground">{MEETING_COPY.kindsHint}</span>
+              </legend>
+              <div className="flex flex-wrap gap-x-2 gap-y-2.5">
                 {offered.map((k) => (
                   <label key={k.key} className={CHIP}>
                     <input

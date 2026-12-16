@@ -34,10 +34,10 @@ beforeEach(() => {
 });
 
 describe('model', () => {
-  it('has the catalogue\'s 23 keys plus the form\'s own "strategy", and no "Another meeting"', () => {
+  it('has the catalogue\'s 23 keys plus the form\'s own two, and no "Another meeting"', () => {
     expect(MEETING_KINDS).toHaveLength(23);
-    expect(new Set(MEETING_KIND_KEYS)).toEqual(new Set([...MEETING_KINDS.map((k) => k.key), 'strategy']));
-    expect(MEETING_KIND_KEYS).toHaveLength(24);
+    expect(new Set(MEETING_KIND_KEYS)).toEqual(new Set([...MEETING_KINDS.map((k) => k.key), 'strategy', 'partnership']));
+    expect(MEETING_KIND_KEYS).toHaveLength(25);
     expect(MEETING_KINDS.some((k) => /another meeting/i.test(k.label))).toBe(false);
     expect(MEETING_KIND_GROUPS.length).toBeGreaterThan(0);
   });
@@ -48,7 +48,7 @@ describe('model', () => {
       .filter((t) => /CREATE OR REPLACE FUNCTION public\._meeting_kind_keys\(/.test(t)).at(-1) ?? '';
     const body = /SELECT ARRAY\[([\s\S]*?)\]::text\[\]/.exec(sql)?.[1] ?? '';
     const server = [...body.matchAll(/'([^']+)'/g)].map((m) => m[1]);
-    expect(server.length).toBe(24);
+    expect(server.length).toBe(25);
     expect(new Set(server)).toEqual(new Set(MEETING_KIND_KEYS));
   });
 
@@ -67,8 +67,8 @@ describe('model', () => {
       expect(normalizeLinkedinUrl(input)).toBeNull();
     });
 
-  it('the form offers eight meetings; the budget is the only one from the shareholder and board group', () => {
-    expect(FORM_MEETING_KINDS).toHaveLength(8);
+  it('the form offers nine meetings; the budget is the only one from the shareholder and board group', () => {
+    expect(FORM_MEETING_KINDS).toHaveLength(9);
     expect(FORM_MEETING_KINDS.every((k) => MEETING_KIND_KEYS.includes(k.key))).toBe(true);
     const board = MEETING_KIND_GROUPS.find((g) => /board/i.test(g.group))?.kinds.map((k) => k.key) ?? [];
     expect(board.length).toBeGreaterThan(0);

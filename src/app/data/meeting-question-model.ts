@@ -63,12 +63,13 @@ export const MEETING_KIND_GROUPS: readonly MeetingKindGroup[] = MEETINGS
   .filter((g) => g.kinds.length > 0);
 
 export const MEETING_KINDS: readonly MeetingKind[] = MEETING_KIND_GROUPS.flatMap((g) => g.kinds);
-/** P1858 round 2: offered by the form only; /meeting-types and the event page's examples do not list it. */
+/** P1858: offered by the form only; /meeting-types and the event page's examples do not list them. */
 const STRATEGY: MeetingKind = { key: 'strategy', label: 'Strategy or priorities' };
-export const MEETING_KIND_KEYS: readonly string[] = [...MEETING_KINDS, STRATEGY].map((k) => k.key);
-export const meetingKindLabel = (key: string): string => [...MEETING_KINDS, STRATEGY].find((k) => k.key === key)?.label ?? key;
+const PARTNERSHIP: MeetingKind = { key: 'partnership', label: 'Partnership' };
+export const MEETING_KIND_KEYS: readonly string[] = [...MEETING_KINDS, STRATEGY, PARTNERSHIP].map((k) => k.key);
+export const meetingKindLabel = (key: string): string => [...MEETING_KINDS, STRATEGY, PARTNERSHIP].find((k) => k.key === key)?.label ?? key;
 
-/** P1858: what the form offers, in short words (founder, 2026-12-16, round 2). Anything else is "Add your own". */
+/** P1858: what the form offers, in short words (founder, 2026-12-16, round 3). Anything else is "Add your own". */
 export const FORM_MEETING_KINDS: readonly MeetingKind[] = [
   { key: 'hiring', label: 'Hiring' },
   { key: 'firing', label: 'Firing' },
@@ -77,6 +78,7 @@ export const FORM_MEETING_KINDS: readonly MeetingKind[] = [
   { key: 'conflict', label: 'Conflict' },
   { key: 'budget', label: 'Budget' },
   STRATEGY,
+  PARTNERSHIP,
   { key: 'major_contract', label: 'Major contract' },
 ];
 /** A meeting in the words the person tapped (the catalogue's longer name for one the form does not offer). */

@@ -61,7 +61,7 @@ limit of three, then the button. An intro line and two privacy lines.
 
 ## Redesign
 
-Approved by the founder in chat, 2026-12-16; round 2 the same day, after trying the form:
+Approved by the founder in chat, 2026-12-16; rounds 2 and 3 the same day, after trying the form:
 
 ```
 Reserve a seat
@@ -69,9 +69,10 @@ Reserve a seat
 How often do you lead high-stakes meetings?
 [ Daily | Weekly | Monthly | A few times a year | Never ]      <- one joined bar
 
-Which ones? Pick all that apply.              <- hidden on Never
+Which of your meetings are high-stakes?       <- hidden on Never
+Pick all that apply.
 ([ ] Hiring) ([ ] Firing) ([ ] Project kickoff) ([ ] Feedback) ([ ] Conflict)
-([ ] Budget) ([ ] Strategy or priorities) ([ ] Major contract) (+ Add your own)
+([ ] Budget) ([ ] Strategy or priorities) ([ ] Partnership) ([ ] Major contract) (+ Add your own)
 
 Your LinkedIn profile                         <- only when the profile has none
 [linkedin.com/in/your-name]
@@ -82,9 +83,11 @@ The host also sees the LinkedIn link on your profile.   <- only when the field i
 ```
 
 - **Round 2.** "Single select should be visually different than multi select" (founder): one answer is a joined bar, several are
-  separate buttons with a tick box. Still eight meetings: Budget replaces Quarterly review, and Strategy or priorities replaces
+  separate buttons with a tick box. Budget replaces Quarterly review, and Strategy or priorities replaces
   Rollout. "Strategy or priorities" is a new stored key (`strategy`), offered by this form only; answers naming the two
   replaced meetings stay valid and readable.
+- **Round 3.** The founder found it crowded, "Which ones?" too vague, and asked for partnering: the question is spelled out, its hint
+  is on its own line, the gaps are wider, and Partnership (`partnership`, this form only) makes nine meetings.
 - **Add your own:** one tap turns the button into a text field with the cursor in it. Enter or Add puts it in as a selected
   button. Text still in the field when the person submits counts; nothing typed is lost. Tapping an added one removes it.
 - No limit of three. At least one meeting, listed or own, unless the answer is Never.
@@ -96,7 +99,7 @@ The host also sees the LinkedIn link on your profile.   <- only when the field i
 opened before the deploy still registers under the old rules. The four-parameter version is dropped in the same migration,
 because two versions would make the old call ambiguous. The table's own checks change with it: both sets of frequency values
 are allowed, and the number of meetings depends on the frequency (old values: one to three listed; never: none; other new
-values: at least one, listed or own). A refused own meeting uses the existing `kinds` hint, so the form marks "Which ones?".
+values: at least one, listed or own). A refused own meeting uses the existing `kinds` hint, so the form marks the meetings question.
 The form stops offering "Add your own" after five. Signed-out answers kept from the old form are dropped and the person
 answers the new one, because they answered another question.
 
@@ -106,7 +109,7 @@ answers the new one, because they answered another question.
 |---|---|---|---|
 | Solution 2(a) | "The form says the host sees the answers" | Superseded | No LinkedIn help text; one line when the field is hidden |
 | Solution 2(b) | "How often do you host meetings?" | Superseded | New question and five answers |
-| Solution 2(c) | "Choose up to three", 20 kinds | Superseded | 8 meetings, add your own, no limit of three |
+| Solution 2(c) | "Choose up to three", 20 kinds | Superseded | 9 meetings, add your own, no limit of three |
 
 ## Invariants
 
@@ -123,14 +126,14 @@ LinkedIn rules, the sign-in line and Continue button when signed out, the labels
 ## Surfaces in Scope
 
 **In scope:** `MeetingRegistrationQuestions.tsx`, `meeting-question-model.ts`, `meeting-registration.ts`, `meeting-draft.ts`,
-`use-meeting-answers-for-host.ts`, two migrations, the label in `EventPageExtrasFields.tsx`, the P1819 tests.
+`use-meeting-answers-for-host.ts`, three migrations, the label in `EventPageExtrasFields.tsx`, the P1819 tests.
 
 **Out of scope:** `EventDetail.tsx` and the confirmation page (P1855 is changing them), hike and mastermind forms.
 
 ## Acceptance Criteria
 
 - [x] The form shows the approved questions, words and order; the single choice looks different from the multiple choice
-      (round 2); "Which ones?" disappears on Never.
+      (round 2); the meetings question disappears on Never.
       **Evidence (2026-12-16):** read on TEST signed out; Never in `e2e/p1858-meeting-registration-form.spec.ts` and the unit tests.
 - [x] At 375 x 667 the form as it opens, with all three questions, fits without scrolling, signed in and signed out; no sideways
       overflow at 320, also with a 60-character own meeting.
