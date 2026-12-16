@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-16 [product]: ClarityPledge Support is a separate AI agent, the team reads only its chats, and it starts switched off (P1555). Founder decision, UNTESTED
+
+**Context:** A member who is stuck has nobody to ask but the founder, and we do not learn where they stopped. The private mirror agent cannot explain the product, and its chats are promised to be readable by their owner only.
+**Decision:** (1) A separate agent, "ClarityPledge Support", is built now and stays switched off for members until the founder has tried it; only the founder's word launches it. (2) It opens with a line, before anyone writes, saying it is AI and that the team can read the chat. (3) The team reads support chats only, never members' other chats. The privacy policy gets that one exception; there is no popup. (4) What a person has to answer goes to `support@claritypledge.com`, not to the founder's own chat. (5) Mirror chats are neither read nor analysed. Asked what it or ClarityPledge can do, the mirror agent points to Support.
+**Alternatives rejected:** A separate Help page first, with the agent later (both reviewers proposed it; the founder wants the agent to be the product, and the guide is only what it knows). Learning from mirror chats (breaks the promise made in P1544). Sending escalations to `ops@` (the weekly routine marks that inbox as read, so a refund or safety request could be missed).
+**Consequences:** The policy sentence "We do not monitor or read chats" must change before the switch goes on in production. The `support@` mailbox did not exist on 2026-12-16 and is needed before launch. **Falsifier (agent-proposed):** six weeks after launch, fewer than 5 members have asked it something, which would mean people do not look for help there.
+**References:** [P1555](../features/p1555_clarity_agent_speaks_for_claritypledge.md) · 2026-10-22 [product] (P1544)
+
 ## 2026-12-17 [product]: The roundtable registration asks three short questions about high-stakes meetings only (P1858)
 
 **Context:** The form asked how often people lead any meeting, then offered a long checklist, and its LinkedIn line was not true. The founder found it far too long when trying it on production: "It has to be compact... It's only three questions. It's quick. It's 30 seconds."
