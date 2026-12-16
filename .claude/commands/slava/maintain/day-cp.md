@@ -671,7 +671,9 @@ esac
 echo -e "\n=== CALL TRANSCRIPTS (P1867) ==="
 # The block above reads the older /live job table only. A call's final transcript is a transcribe_round_clean_jobs row: on
 # 2026-12-16 one failed three times (worker killed for memory) and nothing said so. Failed in the last 48 h, or processing for over 30 min.
-CT_N=$(ro "SELECT count(*) AS n FROM public.transcribe_round_clean_jobs WHERE (status = 'failed' AND updated_at > now() - interval '48 hours') OR (status = 'processing' AND claimed_at < now() - interval '30 minutes')" | python3 -c "import json,sys;r=json.load(sys.stdin);print(r[0]['n'] if isinstance(r,list) else '?')" 2>/dev/null || echo "?")
+CT_JSON=$(ro "SELECT id, status, error, attempts, updated_at FROM public.transcribe_round_clean_jobs WHERE (status = 'failed' AND updated_at > now() - interval '48 hours') OR (status = 'processing' AND claimed_at < now() - interval '30 minutes') ORDER BY updated_at DESC")
+CT_N=$(printf '%s' "$CT_JSON" | python3 -c "import json,sys;r=json.load(sys.stdin);print(len(r) if isinstance(r,list) else '?')" 2>/dev/null || echo "?")
+[ "$CT_N" = 0 ] || echo "$CT_JSON"
 case "$CT_N" in
   0) echo "CHECK cp.calltext ok every recent call got its transcript" | tee -a "${DAY_CHECK_FILE:-/dev/null}" ;;
   ''|*[!0-9]*) echo "CHECK cp.calltext not-run the call transcript query failed" | tee -a "${DAY_CHECK_FILE:-/dev/null}" ;;
