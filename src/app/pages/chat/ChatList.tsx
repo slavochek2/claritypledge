@@ -10,7 +10,7 @@
 import { ChatListCallMark } from './call/ChatListCallMark';
 import { listPreview } from './chat-preview';
 import { useMemo, useRef, useState } from 'react';
-import { ChevronRight, Plus, Search, X } from 'lucide-react';
+import { AtSign, ChevronRight, Plus, Search, X } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { isChatUnread, type ChatSummary } from '@/app/data/chat-service';
@@ -26,6 +26,7 @@ import { ChatsEmptyState } from './ChatsEmptyState';
 import { NewMeetingButton } from './meeting/NewMeetingButton';
 import { NewMeetingDialog } from './meeting/NewMeetingDialog';
 import { useChat } from './chat-state';
+import { threadTagToOpen } from './unseen-mentions';
 import { CHAT_TABS, chatPath, chatTitle, listTime, mirrorRole, splitChats, unreadChatCount, type ChatTab } from './chat-view-model';
 
 /** The open chat: a light tint and a blue edge (never a blue fill, which hid the avatar and hurt contrast). */
@@ -37,7 +38,21 @@ function ChatMark({ chat, active }: { chat: ChatSummary; active: boolean }) {
   return <ChannelMark kind={chat.kind} size="list" selected={active} />;
 }
 
+/** P1521: an @ beside the count while a tag of the viewer is unseen. */
 function UnreadBadge({ chat }: { chat: ChatSummary }) {
+  return (
+    <>
+      {!!chat.unseenMentions?.length && (
+        <span role="img" aria-label="You were tagged" data-testid="mention-badge" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white">
+          <AtSign className="h-3 w-3" strokeWidth={3} aria-hidden="true" />
+        </span>
+      )}
+      <UnreadCount chat={chat} />
+    </>
+  );
+}
+
+function UnreadCount({ chat }: { chat: ChatSummary }) {
   if (chat.unreadCount > 0) return <CountBadge n={chat.unreadCount} />;
   if (chat.manualUnread) return <span role="img" aria-label="Marked unread" className="h-2.5 w-2.5 shrink-0 rounded-full bg-blue-600" />;
   return null;
@@ -134,7 +149,8 @@ export function ChatList({ activeId }: { activeId: string | null }) {
   // From the list a chat is pushed; with a chat already open beside it (desktop) the new one swaps in its place (chatNav).
   const open = (c: ChatSummary, messageId?: string) => {
     setQuery('');
-    go(chatPath(c.conversationId, { messageId }));
+    // P1521: straight to the thread of an unseen tag; by way of the chat, it would look for the reply among its own messages and report it missing.
+    go(chatPath(c.conversationId, messageId ? { messageId } : threadTagToOpen(c)));
   };
 
   return (
@@ -211,7 +227,7 @@ export function ChatList({ activeId }: { activeId: string | null }) {
           <>
             <ul aria-label="Chats">
               {split.active.map((c) => (
-                <ChatRow key={c.conversationId} chat={c} active={c.conversationId === activeId} viewerId={chat.userId} onOpen={(x) => open(x)} onClarify={clarifyChat} />
+                <ChatRow key={c.conversationId} chat={c} active={c.conversationId === activeId} viewerId={chat.userId} onOpen={open} onClarify={clarifyChat} />
               ))}
             </ul>
             {/* P1801: only once the list has loaded (this branch), so a returning person never sees it flash. */}
@@ -238,7 +254,7 @@ export function ChatList({ activeId }: { activeId: string | null }) {
                 {archivedOpen && (
                   <ul aria-label="Archived chats">
                     {split.archived.map((c) => (
-                      <ChatRow key={c.conversationId} chat={c} active={c.conversationId === activeId} viewerId={chat.userId} onOpen={(x) => open(x)} onClarify={clarifyChat} />
+                      <ChatRow key={c.conversationId} chat={c} active={c.conversationId === activeId} viewerId={chat.userId} onOpen={open} onClarify={clarifyChat} />
                     ))}
                   </ul>
                 )}

@@ -200,7 +200,9 @@ describe('P1520 @ picker and private mode', () => {
     expect(mentionQuery('hi @mi', 6)).toBe('mi');
     expect(mentionQuery('@', 1)).toBe('');
     expect(mentionQuery('mail@x', 6)).toBeNull();
-    expect(mentionQuery('hi @mi there', 12)).toBeNull();
+    // P1521: a query may hold spaces ("@john s"), so typing on after a name closes the picker because nothing matches.
+    expect(mentionQuery('hi @mi ', 7)).toBeNull();
+    expect(matchMentions([entry], mentionQuery('hi @mi there', 12) ?? 'mi')).toEqual([]);
     expect(matchMentions([entry], 'mir')).toEqual([entry]);
     expect(matchMentions([entry], 'MI')).toEqual([entry]);
     expect(matchMentions([entry], 'bob')).toEqual([]);

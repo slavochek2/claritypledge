@@ -17,6 +17,8 @@ export const SAFETY_POLL_MS = 60_000;
 export const LIST_POLL_MS = 120_000;
 /** A list read that has not answered by now is called failed: an error with Retry, never an endless skeleton. */
 export const LIST_READ_TIMEOUT_MS = 25_000;
+/** P1521: how long a list read waits for the viewer's tags before it goes on with the markers it has. */
+export const TAGS_READ_TIMEOUT_MS = 5_000;
 /** A failed author read is retried this many times, waiting a little longer each time. */
 export const AUTHOR_RETRIES = 4;
 export const AUTHOR_RETRY_MS = 2000;

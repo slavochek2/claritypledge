@@ -186,6 +186,7 @@ Deno.test('single chat links to the chat, several to the list', () => {
 Deno.test('subject variants', () => {
   assertEquals(build([item()]).subject, 'Anna wrote to you');
   assertEquals(build([item({ trigger: 'reply' })]).subject, 'Anna replied to you');
+  assertEquals(build([item({ trigger: 'reply' }), item({ trigger: 'mention' })]).subject, 'Anna tagged you'); // P1521
   assertEquals(build([item({ trigger: 'chatter' })]).subject, 'New messages in Book club');
   assertEquals(
     build([item(), item({ author_id: 'a2', author_name: 'Carl' })]).subject,

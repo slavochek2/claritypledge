@@ -23,6 +23,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { chatTitle } from './chat-view-model';
 import { useConversationMessages } from './use-conversation';
 import { useMessageActions } from './use-message-actions';
+import { useMentionPeople } from './use-mention-people';
+import { useThreadMentionsRead } from './use-thread-mentions-read';
 import { useThreadVoice } from './use-thread-voice';
 import { EventRoomLink } from './EventRoomLink';
 import { useClarifyLayout } from './use-clarify-layout';
@@ -49,7 +51,8 @@ function RetiredThread() {
 }
 
 /** The thread's bottom: why it takes no replies, the canvas's own closed/cap line, or the composer. */
-function ThreadFooter({ blockedReason, canvas, draftKey, focusToken, focusable, sendPlain, sendVoice }: {
+function ThreadFooter({ summary, blockedReason, canvas, draftKey, focusToken, focusable, sendPlain, sendVoice }: {
+  summary: ChatSummary;
   blockedReason: string | null;
   canvas: ReturnType<typeof useCanvasParts>;
   draftKey: string;
@@ -58,6 +61,7 @@ function ThreadFooter({ blockedReason, canvas, draftKey, focusToken, focusable, 
   sendPlain: (body: string | null) => void;
   sendVoice: ComponentProps<typeof Composer>['onVoiceNote'];
 }) {
+  const { entries: mentions, load: loadPeople, loading: peopleLoading } = useMentionPeople(summary.conversationId, summary.kind); // P1521
   if (blockedReason) {
     return (
       <div className="shrink-0 border-t px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" data-testid="thread-composer-blocked">
@@ -74,6 +78,9 @@ function ThreadFooter({ blockedReason, canvas, draftKey, focusToken, focusable, 
       autoFocus={focusable}
       onSend={(body) => (canvas.send && body ? canvas.send(body) : sendPlain(body))}
       onVoiceNote={sendVoice}
+      mentions={mentions}
+      onMentionStart={loadPeople}
+      mentionsLoading={peopleLoading}
       leading={canvas.leading}
     />
   );
@@ -96,6 +103,8 @@ interface ThreadPanelProps {
   onClarifyThread?: (isClarify: boolean | null) => void;
   /** In the canvas workspace the pane is sized by its frame (full width below 1280px, 440px beside the canvas), not by this panel. */
   fill?: boolean;
+  /** P1521: this panel is the call screen's own, so the call does not cover it. */
+  inCall?: boolean;
   /** The workspace's Publish spot reads "Updating…" while a run goes: told whenever that changes. */
   onRunActive?: (active: boolean) => void;
   /** False while the panel is out of reach (the workspace's hidden pane below 1280px): it must not take focus on mount. */
@@ -110,12 +119,13 @@ interface ThreadPanelProps {
   workspace?: CanvasWorkspaceProps;
 }
 
-export function ThreadPanel({ summary, rootId, highlightId, onClose, onBackToChat, clarifyPanel = false, onClarifyThread, fill = false, onRunActive, focusable = true, headerActions, canvasTitle, panelTitle, workspace }: ThreadPanelProps) {
+export function ThreadPanel({ summary, rootId, highlightId, onClose, onBackToChat, clarifyPanel = false, onClarifyThread, fill = false, inCall = false, onRunActive, focusable = true, headerActions, canvasTitle, panelTitle, workspace }: ThreadPanelProps) {
   const chat = useChat();
   const conversationId = summary.conversationId;
   const conv = useConversationMessages({ conversationId, threadRootId: rootId });
   // P1546: a mirror thread's own questions get their thinking / failed state back after a reload.
   useRestoreMirrorStatuses(summary.kind === 'mirror' ? conv.server : null, chat.userId);
+  useThreadMentionsRead(summary, rootId, conv, inCall);
   const [focusToken, setFocusToken] = useState(0);
   // Every Reply inside a thread is a reply to the thread: it just moves focus to the field.
   const onReply = useCallback((_m: ChatMessage) => setFocusToken((t) => t + 1), []);
@@ -282,6 +292,7 @@ function ThreadPanelShell({
             </div>
           ) : (
             <ThreadFooter
+              summary={summary}
               blockedReason={blockedReason}
               canvas={canvas}
               draftKey={`${viewerId}:${conversationId}:${rootId}`}

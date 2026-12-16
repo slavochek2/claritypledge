@@ -764,3 +764,4 @@ Last updated: 2026-12-17
 - **P87** (Jan 27) Metrics Model Simplification — focus on verification + calibration only
 - **P94** (Jan 27) Doc Architecture Refactor — organize technical docs; navigation, cross-links, search
 - **P79** (Jan 20) Consulting & Revenue Model — superseded spec; personal brand settled as ladischenski.com (not "Slava Coaching"); two-brand strategy: ClarityPledge (product) + ladischenski.com (facilitation)
+- **P1871** (Dec 18) A tapped Mirror suggestion point now gets its story offer: it takes the thread's newest refused press's plan and chain; only a published point, story or offer after that press ends it; typed-reply sibling is P1874

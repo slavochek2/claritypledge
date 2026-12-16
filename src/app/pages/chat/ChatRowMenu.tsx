@@ -25,10 +25,17 @@ interface Props {
 }
 
 export function ChatRowMenu({ chat, active, title, open, onOpenChange, onClarify }: Props) {
-  const { setArchived, setManualUnread, markRead } = useChat();
+  const { setArchived, setManualUnread, markRead, markThreadMentions } = useChat();
   const leave = useLeaveChat();
   const clarifyOn = useClarifyAvailable(chat);
   const unread = isChatUnread(chat);
+
+  const markAllRead = () => {
+    // P1521: tags inside threads too; only opening a thread sees them otherwise.
+    const inThreads = chat.unseenMentions?.some((m) => m.threadRootId);
+    // One after the other: each clears the other's optimistic state when it ends. Neither rejects (the provider reports).
+    void markRead(chat.conversationId, chat.lastMessage?.id).then(() => (inThreads ? markThreadMentions(chat.conversationId) : undefined));
+  };
 
   const leaveIfOpen = () => {
     if (active) leave();
@@ -66,7 +73,7 @@ export function ChatRowMenu({ chat, active, title, open, onOpenChange, onClarify
         />
         <ChatMuteAlertsItem chat={chat} />
         {unread ? (
-          <DropdownMenuItem className="min-h-10" onSelect={() => void markRead(chat.conversationId, chat.lastMessage?.id)}>
+          <DropdownMenuItem className="min-h-10" onSelect={markAllRead}>
             <CheckCheck className="mr-2 h-4 w-4" aria-hidden="true" />
             Mark as read
           </DropdownMenuItem>

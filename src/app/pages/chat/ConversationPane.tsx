@@ -23,6 +23,7 @@ import { ConversationTop } from './MyRounds';
 import { PendingQuote } from './PendingQuote';
 import { InlineError, MessagesSkeleton, MirrorMark } from './chat-kit';
 import { useMirror, useRestoreMirrorStatuses } from './mirror-state';
+import { useMentionPeople } from './use-mention-people';
 import { useMirrorAsks } from './use-mirror-asks';
 import { conversationCopy } from './conversation-derived';
 import { useOpenHitThread } from './use-open-hit-thread';
@@ -231,7 +232,8 @@ function ConversationBody({ summary, highlightId, paneVisible, threadOpen, embed
   const privateRows = useMirrorAsks(conversationId, channel && mirrorOn);
   const mirrorChat = chat.chats.find((c) => c.kind === 'mirror');
   const [privateTo, setPrivateTo] = useState<MentionEntry | null>(null);
-  const mentions = useMirrorMention(channel && mirrorOn, mirrorChat?.title);
+  const mirrorMention = useMirrorMention(channel && mirrorOn, mirrorChat?.title);
+  const { entries: mentions, load: loadPeople, loading: peopleLoading } = useMentionPeople(conversationId, summary.kind, mirrorMention); // P1521
 
   useMirrorOnOpen(summary, mirror, summary.kind === 'mirror' ? conv.server : channel ? privateRows : null, chat.userId);
 
@@ -332,6 +334,8 @@ function ConversationBody({ summary, highlightId, paneVisible, threadOpen, embed
           onUnstage={() => setStaged(null)}
           quote={<PendingQuote replyTo={replyTo} authors={chat.authors} onClearReply={() => setReplyTo(null)} />}
           mentions={mentions}
+          onMentionStart={loadPeople}
+          mentionsLoading={peopleLoading}
           onVoiceNote={sendVoice}
           privateTo={privateTo}
           onPrivateChange={(entry) => {

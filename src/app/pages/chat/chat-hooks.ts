@@ -1,6 +1,7 @@
 /**
  * P1512: small hooks shared by the chat components.
  */
+import { decodeMentions, editMentions, mentionsReserve } from './mention-text';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { backPlan, chatNav, HOME, leavePlan, routeLevel, type NavIntent, type NavPlan } from './chat-view-model';
@@ -89,9 +90,9 @@ export function insertIntoDraft(key: string, text: string, caret: number, cap = 
   // P1621: the stored draft starts with box tokens the field never shows, and the caret is a position in the words: merge into the words, then put the tokens back.
   const stored = drafts.get(key) ?? '';
   const { tags, words } = splitTagged(stored);
-  const merged = mergeDictation(words, text, caret, cap - pillsReserve(tags)); // P1632: cap is the field's own where it is longer than a chat message
+  const merged = mergeDictation(decodeMentions(words).text, text, caret, cap - pillsReserve(tags) - mentionsReserve(words)); // P1632: cap is the field's own where it is longer than a chat message
   if (!merged.fits) return false;
-  const value = joinTagged(tags, merged.value);
+  const value = joinTagged(tags, editMentions(words, merged.value, merged.caret));
   if (value) drafts.set(key, value);
   return true;
 }

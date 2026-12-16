@@ -20,7 +20,7 @@ vi.mock('@/app/data/mirror-service', () => ({
 }));
 vi.mock('@/app/data/chat-service', () => ({
   getMyChats: svc.getMyChats, listBody: (m: { body: string | null }) => m.body, setChatState: vi.fn(), markRead: vi.fn(), sendMessage: vi.fn(), blockUser: vi.fn(), unblockUser: vi.fn(),
-  subscribeToChat: vi.fn((onMessage: (e: unknown) => void) => { svc.emit = onMessage; return () => undefined; }),
+  getUnseenMentions: vi.fn(async () => new Map()), subscribeToChat: vi.fn((onMessage: (e: unknown) => void) => { svc.emit = onMessage; return () => undefined; }),
 }));
 vi.mock('@/app/data/chat-ui-helpers', () => ({ getChatAuthors: vi.fn().mockResolvedValue([]) }));
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));

@@ -73,6 +73,10 @@ export interface MessageActions {
   version: number;
 }
 
+/** P1521: a message that tags the viewer: a light tint, kept under the pointer. */
+const tagTint = (msg: Row, mine: boolean, viewerId: string | null) =>
+  !mine && msg.mentions?.some((m) => m.id === viewerId) && 'bg-blue-50/70 [@media(hover:hover)]:hover:bg-blue-50';
+
 interface Props {
   msg: Row;
   mine: boolean;
@@ -214,7 +218,7 @@ export function MessageRow({ msg, mine, viewerId, author, authors, compact, prev
   const authorPending = !!authorId && !author && !missingAuthors.has(authorId);
   const time = rowTime(local, msg.createdAt);
 
-  const noteEl = msg.body && <MessageNote body={msg.body} editedAt={server?.editedAt ?? null} system={system} boxRefs={msg.boxRefs} agent={agent} spoken={!!server?.isTranscription} />;
+  const noteEl = msg.body && <MessageNote body={msg.body} editedAt={server?.editedAt ?? null} system={system} boxRefs={msg.boxRefs} mentions={msg.mentions} agent={agent} spoken={!!server?.isTranscription} />;
   return (
     <li ref={row} data-msg={msg.id} data-testid="message">
       {/* Right-click and long press are pointer shortcuts only: every item they offer is also reachable by keyboard, on the toolbar or in its ⋯ menu. */}
@@ -233,6 +237,7 @@ export function MessageRow({ msg, mine, viewerId, author, authors, compact, prev
         className={cn(
           'group relative mx-2 flex gap-2.5 rounded-xl px-2 [@media(hover:hover)]:hover:bg-muted/60',
           compact ? 'py-0.5' : 'pb-1.5 pt-2.5',
+          tagTint(msg, mine, viewerId),
           selected && 'bg-muted/60',
           highlight && 'bg-blue-50 [@media(hover:hover)]:hover:bg-blue-50',
         )}

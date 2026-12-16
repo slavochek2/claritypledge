@@ -31,7 +31,7 @@ const chatSvc = vi.hoisted(() => ({
   searchPeople: vi.fn(),
   searchMessages: vi.fn(),
   startDm: vi.fn(),
-  subscribeToChat: vi.fn(),
+  getUnseenMentions: vi.fn(async () => new Map()), subscribeToChat: vi.fn(),
   getThreadStats: vi.fn(),
 }));
 

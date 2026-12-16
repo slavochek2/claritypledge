@@ -7,9 +7,11 @@
 
 import { displaySystemBody, parseSessionRoot, type SessionRoot } from './session-thread-title';
 import { mediaListText } from './chat-media-limits';
+import { mapMentions, type ChatMention, type UnseenMention } from './chat-mentions';
 import { DELETED_USER_NAME,mapForwardSnapshot, type ChatKind, type ChatSystemKind, type ForwardSnapshot } from './chat-snapshot';
 
 export { DELETED_USER_NAME, mapForwardSnapshot };
+export type { ChatMention, UnseenMention };
 export type { ChatKind, ChatSystemKind, ForwardSnapshot, ForwardThreadEntry } from './chat-snapshot';
 
 /** 'agent': the mirror's own reply (P1520), always in its owner's mirror, with no human author. */
@@ -59,6 +61,8 @@ export interface ChatMessage {
   boxRefs?: string[] | null;
   /** P1813: the photos of a media message (id and size only; the images come from the `view` mode); null / absent otherwise. */
   media?: ChatMediaItem[] | null;
+  /** P1521: the people tagged in `body`, in text order; null / absent when nobody is. */
+  mentions?: ChatMention[] | null;
 }
 
 /** P1813: one photo of a message. The id is the media id the server signs a URL for. */
@@ -121,6 +125,8 @@ export interface ChatSummary {
   canSend: boolean;
   /** True when the signed-in user blocked the other person in this 1:1 (offer Unblock). */
   blockedByMe: boolean;
+  /** P1521: tags of the signed-in person in this chat they have not seen, oldest first; absent when there are none. */
+  unseenMentions?: UnseenMention[];
 }
 
 export interface ChatMemberState {
@@ -205,6 +211,8 @@ export interface ChatMessageRow {
   box_refs?: string[] | null;
   /** P1813: null or [{id, w, h}] (1 to 10); anything else is read as no media. */
   media?: unknown;
+  /** P1521: jsonb [{id, name, at}]; written only by the database. */
+  mentions?: unknown;
 }
 
 export interface ChatSummaryRow {
@@ -316,6 +324,7 @@ export function mapMessageRow(row: ChatMessageRow): ChatMessage {
     sessionRoot: row.system_kind === 'outside_rounds' ? parseSessionRoot(row.body) : null,
     boxRefs: row.box_refs?.length ? row.box_refs : null,
     media: row.deleted_at === null ? mapMedia(row.media) : null,
+    mentions: row.deleted_at === null ? mapMentions(row.mentions) : null,
   };
 }
 
@@ -410,9 +419,9 @@ export function keysetBeforeFilter(before: string | ChatCursor): string {
   return `created_at.lt."${before.createdAt}",and(created_at.eq."${before.createdAt}",id.lt."${before.id}")`;
 }
 
-/** A chat shows as unread when it has unread messages or the user marked it unread by hand. */
-export function isChatUnread(chat: Pick<ChatSummary, 'unreadCount' | 'manualUnread'>): boolean {
-  return chat.unreadCount > 0 || chat.manualUnread;
+/** A chat shows as unread when it has unread messages, the user marked it unread by hand, or somebody tagged them (P1521). */
+export function isChatUnread(chat: Pick<ChatSummary, 'unreadCount' | 'manualUnread' | 'unseenMentions'>): boolean {
+  return chat.unreadCount > 0 || chat.manualUnread || !!chat.unseenMentions?.length;
 }
 
 /** The text the chat list shows for a message: its body, "Message deleted", or "Voice message" for a voice note. */

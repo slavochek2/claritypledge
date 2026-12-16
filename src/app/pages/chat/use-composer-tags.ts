@@ -11,6 +11,7 @@ import { toast } from 'sonner';
 import type { VoiceSender } from '@/hooks/use-voice-note';
 import { ComposerTagContext } from './composer-tag-bus';
 import { editStoredDraft } from './chat-hooks';
+import { decodeMentions, editMentions, type MentionSpan } from './mention-text';
 import { addTag, joinTagged, keyBox, removeTag, removeTagTokens, splitTagged, tagCounts } from './composer-tags';
 
 // [FOUNDER DECISION: said when a tag would take the message past its cap.]
@@ -19,13 +20,20 @@ export const TAG_TOO_LONG_TEXT = 'That message is too long to add another box.';
 export function useComposerTags(field: RefObject<HTMLTextAreaElement | null>, draftKey: string, value: string, setValue: (v: string) => void, onVoiceNote: VoiceSender | undefined): {
   tags: string[];
   words: string;
-  setWords: (words: string) => void;
+  /** `caret`: where the field's caret is after a typed change. */
+  setWords: (words: string, caret?: number) => void;
+  /** P1521: the words as stored (tagged people as tokens), where those people sit in the shown words, and a direct write of the stored words. */
+  stored: string;
+  spans: MentionSpan[];
+  setStored: (stored: string) => void;
   removePill: (tag: string) => void;
   onKeyDown: (e: KeyboardEvent<HTMLTextAreaElement>) => boolean;
   voice: VoiceSender | undefined;
 } {
   const bus = useContext(ComposerTagContext);
-  const { tags, words } = useMemo(() => splitTagged(value), [value]);
+  // P1521: the words keep each tagged person as a token; the field shows "@Name" (mention-text.ts).
+  const { tags, words: stored } = useMemo(() => splitTagged(value), [value]);
+  const { text: words, spans } = useMemo(() => decodeMentions(stored), [stored]);
   const now = useRef({ value, setValue, onVoiceNote, key: draftKey });
   now.current = { value, setValue, onVoiceNote, key: draftKey };
   // Whether THIS composer is still on screen: a note that completes after the owner left and came back belongs to a composer that is gone, and its `setValue` would write its
@@ -36,7 +44,13 @@ export function useComposerTags(field: RefObject<HTMLTextAreaElement | null>, dr
     return () => { alive.current = false; };
   }, []);
 
-  const setWords = useCallback((next: string) => {
+  const setWords = useCallback((next: string, caret?: number) => {
+    const was = splitTagged(now.current.value);
+    const v = joinTagged(was.tags, editMentions(was.words, next, caret));
+    now.current.value = v;
+    now.current.setValue(v);
+  }, []);
+  const setStored = useCallback((next: string) => {
     const v = joinTagged(splitTagged(now.current.value).tags, next);
     now.current.value = v;
     now.current.setValue(v);
@@ -107,5 +121,5 @@ export function useComposerTags(field: RefObject<HTMLTextAreaElement | null>, dr
       return sent;
     };
   }, [bus, onVoiceNote]);
-  return { tags, words, setWords, removePill, onKeyDown, voice };
+  return { tags, words, setWords, stored, spans, setStored, removePill, onKeyDown, voice };
 }

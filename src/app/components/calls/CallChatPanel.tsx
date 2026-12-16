@@ -92,7 +92,7 @@ function PanelBodyContent({
   if (mirror) {
     return (
       <div className="flex min-h-0 flex-1" data-testid="call-mirror-frame">
-        <ThreadPanel key={`clarify:${mirror.rootId}`} summary={mirror.summary} rootId={mirror.rootId} highlightId={null} onClose={mirror.close} clarifyPanel fill />
+        <ThreadPanel key={`clarify:${mirror.rootId}`} summary={mirror.summary} rootId={mirror.rootId} highlightId={null} onClose={mirror.close} clarifyPanel fill inCall />
       </div>
     );
   }
@@ -109,7 +109,7 @@ function PanelBodyContent({
   }
   if (showingRoundThread && model.chat && activeThreadId) {
     return (
-      <ThreadPanel key={`thread:${activeThreadId}`} summary={model.chat} rootId={activeThreadId} highlightId={null} onBackToChat={onCloseThread} onClose={onClose} fill />
+      <ThreadPanel key={`thread:${activeThreadId}`} summary={model.chat} rootId={activeThreadId} highlightId={null} onBackToChat={onCloseThread} onClose={onClose} fill inCall />
     );
   }
   if (showPoints) {

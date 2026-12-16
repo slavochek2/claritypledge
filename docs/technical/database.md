@@ -267,6 +267,7 @@ requires a registered kind.
 |---|---|
 | `email_kind_stops` | `(profile_id, preference)` primary key; `preference` is `messages` or `event_reminders`; `stopped_at`. A row = the person stopped that preference. Owner may SELECT and DELETE. Turning a kind back on goes through `email-preferences` (`clearStops`), which also clears the `STOPPED` markers; a raw DELETE of the row leaves them, so that kind stays silent for already-marked registrations (known limit). No INSERT policy: stopping goes through `email-stop` / `email-preferences`, which also cancel queued mail. |
 | `chat_alert_mutes` | `(profile_id, conversation_id)` primary key, `muted_at`. A row = alerts muted for that chat. Owner may SELECT, DELETE, and INSERT own rows for chats `chat_my_access()` lists. P1810 reads it. |
+| `chat_mentions` | P1521. `(message_id, profile_id)` primary key, `conversation_id`, `thread_root_id` (no FK: the row goes with its message), `created_at` (the message's), `seen_at`. One row per person tagged with @. Written only by triggers on `chat_messages`; owner may SELECT own unseen rows. `chat_messages.mentions` jsonb `[{id, name, at}]` holds who is tagged where (`at` = 0-based character position) |
 | `email_stop_tickets` | `token_hash` primary key (sha256 of the opaque ticket in the email), `profile_id`, `chat_ids uuid[]`, `source_kind`, `created_at`, `expires_at` (90 days), `used_at` (single use). RLS on, no policies: service_role only. |
 
 A stop leaves the marker `STOPPED` in `event_rsvps.mailgun_message_ids.<reminder|starting_soon>`

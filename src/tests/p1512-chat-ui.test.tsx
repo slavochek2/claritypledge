@@ -38,7 +38,7 @@ const svc = vi.hoisted(() => ({
   searchPeople: vi.fn(),
   searchMessages: vi.fn(),
   startDm: vi.fn(),
-  subscribeToChat: vi.fn(),
+  getUnseenMentions: vi.fn(async () => new Map()), subscribeToChat: vi.fn(),
   getThreadStats: vi.fn(),
 }));
 // P1631: Clarify calls the database and the edge function through clarify-service; the tests answer in its place.

@@ -44,6 +44,8 @@ export interface ChatContextValue {
   setManualUnread: (conversationId: string, manualUnread: boolean) => Promise<void>;
   /** Marks read exactly through `throughMessageId` (a client clock cannot say a microsecond), else up to now. */
   markRead: (conversationId: string, throughMessageId?: string) => Promise<void>;
+  /** P1521: the viewer's tags inside one thread (or, without one, inside every thread of the chat) are seen. */
+  markThreadMentions: (conversationId: string, threadRootId?: string, throughMessageId?: string) => Promise<void>;
   subscribe: (listener: (event: ChatEvent) => void) => () => void;
   /** The conversation the person is looking at right now (open, tab in front, pane showing), or null. */
   setViewing: (conversationId: string | null) => void;

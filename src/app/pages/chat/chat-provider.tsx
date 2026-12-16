@@ -18,6 +18,9 @@
  * every page, not only on Home. It stays idle inside ?embed=true, /live* and /transcribe*.
  */
 import { markReadAndClear } from './mark-read';
+import { listMentions, listTags } from './unseen-mentions';
+import { applyOverrides, readChatList, type Override } from './chat-list-read';
+import { sentPreview } from './mention-text';
 import { isTranscriptionAppend, patchRow } from './chat-refetch';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useChatLayerPlace } from '@/app/contexts/call-presence';
@@ -26,7 +29,7 @@ import { useAuth } from '@/auth';
 import { useHomeReadiness } from '@/app/routes/home-readiness';
 import {
   blockUser,
-  getMyChats,
+  markThreadMentionsSeen,
   setChatState,
   sendMessage as sendMessageRpc,
   subscribeToChat,
@@ -41,13 +44,7 @@ import { useUserScopedReset } from './use-user-scoped-reset';
 import { ChatContext, type ChatContextValue, type ChatEvent, type LocalMessage, type SendInput } from './chat-state';
 import { chatErrorText, compareTimestamps, HOME, unreadChatCount } from './chat-view-model';
 import { MirrorProvider } from './mirror-provider';
-import { AUTHOR_RETRIES, AUTHOR_RETRY_MS, AUTHOR_SOFT_MS, LIST_POLL_MS, LIST_READ_TIMEOUT_MS, REFRESH_DEBOUNCE_MS, SAFETY_POLL_MS } from './chat-timing';
-
-interface Override {
-  archived?: boolean;
-  manualUnread?: boolean;
-  read?: boolean;
-}
+import { AUTHOR_RETRIES, AUTHOR_RETRY_MS, AUTHOR_SOFT_MS, LIST_POLL_MS, REFRESH_DEBOUNCE_MS, SAFETY_POLL_MS } from './chat-timing';
 
 export function ChatProvider({ children }: { children: ReactNode }) {
   const { user, session } = useAuth();
@@ -152,32 +149,20 @@ function ChatProviderInner({ userId, enabled, listShown, children }: { userId: s
     listeners.current.forEach((l) => l(event));
   }, []);
 
-  const withOverrides = useCallback(
-    (rows: ChatSummary[]): ChatSummary[] =>
-      rows.map((c) => {
-        const o = overrides.current.get(c.conversationId);
-        if (!o) return c;
-        return {
-          ...c,
-          ...(o.archived !== undefined ? { archived: o.archived } : {}),
-          ...(o.manualUnread !== undefined ? { manualUnread: o.manualUnread } : {}),
-          ...(o.read ? { unreadCount: 0, manualUnread: false } : {}),
-        };
-      }),
-    [],
-  );
+  const withOverrides = useCallback((rows: ChatSummary[]) => applyOverrides(rows, overrides.current), []);
 
   const refresh = useCallback(async (): Promise<ChatSummary[] | null> => {
     if (!userId) return null;
     const mine = ++seq.current;
     try {
-      const rows = await Promise.race([
-        getMyChats(),
-        new Promise<never>((_, reject) => setTimeout(() => reject(new Error('chat list read timed out')), LIST_READ_TIMEOUT_MS)),
-      ]);
+      const { rows, tags, late } = await readChatList();
       if (mine !== seq.current) return null;
       loaded.current = true;
-      const next = withOverrides(rows);
+      // Slow tags never hold back the list; their answer is shown when it comes, not at the next poll.
+      void late?.then((found) => {
+        if (found && mine === seq.current) setChats((prev) => withOverrides(listTags(prev, found, prev)));
+      });
+      const next = withOverrides(listTags(rows, tags, chatsRef.current));
       setChats(next);
       setStatus('ready');
       setError(null);
@@ -235,7 +220,12 @@ function ChatProviderInner({ userId, enabled, listShown, children }: { userId: s
         }
         if (event.type === 'UPDATE') setRevision((r) => r + 1);
         // A thread reply changes nothing the list shows: no list work at all.
-        if (m.threadRootId) return;
+        // P1521: unless it tags this person (or is one they were tagged in): the list then says so. What the marker shows is the server's word only.
+        if (m.threadRootId) {
+          // Not while the tab is hidden: coming back to it reads the list anyway.
+          if (document.visibilityState === 'visible' && listMentions(event, userId, chatsRef.current)) scheduleRefresh();
+          return;
+        }
         const name = m.authorId ? authorsRef.current[m.authorId]?.name ?? null : null;
         let unknown = false;
         setChats((prev) => {
@@ -328,6 +318,12 @@ function ChatProviderInner({ userId, enabled, listShown, children }: { userId: s
     [runOp],
   );
 
+  const markThreadMentions = useCallback(
+    (conversationId: string, threadRootId?: string, throughMessageId?: string) =>
+      runOp(conversationId, { threadSeen: threadRootId ?? 'all' }, () => markThreadMentionsSeen(conversationId, threadRootId, throughMessageId), true),
+    [runOp],
+  );
+
   /** P1520: an open conversation re-reads (a mirror reply was confirmed, but its Realtime event may be missed). */
   const resync = useCallback(() => {
     setRevision((r) => r + 1);
@@ -387,7 +383,7 @@ function ChatProviderInner({ userId, enabled, listShown, children }: { userId: s
         failed: false,
         conversationId,
         authorId: userId,
-        body: input.body,
+        ...sentPreview(input.body),
         createdAt: new Date().toISOString(),
         editedAt: null,
         deletedAt: null,
@@ -536,6 +532,7 @@ function ChatProviderInner({ userId, enabled, listShown, children }: { userId: s
             setArchived,
             setManualUnread,
             markRead,
+            markThreadMentions,
             subscribe,
             setViewing,
             revision,
@@ -552,7 +549,7 @@ function ChatProviderInner({ userId, enabled, listShown, children }: { userId: s
             resync,
           }
         : null,
-    [userId, status, error, chats, unreadCount, refresh, setArchived, setManualUnread, markRead, subscribe, setViewing, revision, authors, missingAuthors, ensureAuthors, outbox, sendMessage, retrySend, discardSend, block, unblock, goToChat, resync],
+    [userId, status, error, chats, unreadCount, refresh, setArchived, setManualUnread, markRead, markThreadMentions, subscribe, setViewing, revision, authors, missingAuthors, ensureAuthors, outbox, sendMessage, retrySend, discardSend, block, unblock, goToChat, resync],
   );
 
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;

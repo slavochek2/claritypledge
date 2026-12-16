@@ -34,6 +34,7 @@ import {
   type ChatSearchHit,
   type ChatSummary,
   type ChatSummaryRow,
+  type UnseenMention,
 } from './chat-mappers';
 import { KNOWN_CHAT_KINDS } from './chat-snapshot';
 
@@ -45,7 +46,7 @@ export const MESSAGE_COLUMNS =
   'id, conversation_id, author_id, body, created_at, edited_at, deleted_at, reply_to_id, thread_root_id, ' +
   'forwarded_from_message_id, forward_author_id, forward_snapshot, kind, attachment_kind, attachment_id, client_id, ' +
   'context_conversation_id, audio_duration_ms, audio_expired_at, transcript, transcript_status, audio_waveform, ' +
-  'is_transcription, system_kind, box_refs, media';
+  'is_transcription, system_kind, box_refs, media, mentions';
 
 const CONVERSATION_COLUMNS =
   'id, kind, org_id, event_id, owner_id, dm_user_a, dm_user_b, title, created_at, last_message_at';
@@ -72,6 +73,55 @@ export async function getMyChats(): Promise<ChatSummary[]> {
   const rows = await rpc<ChatSummaryRow[] | null>('get_my_chats');
   // P1824: a kind this build does not know cannot be rendered, and one such row crashed the list.
   return (rows ?? []).filter((r) => (KNOWN_CHAT_KINDS as readonly string[]).includes(r.kind)).map(mapSummaryRow);
+}
+
+const MENTIONS_PAGE = 500;
+/** P1521: the signed-in person's tags they have not seen yet, by chat, oldest first (the database lists only their own, unseen). */
+export async function getUnseenMentions(): Promise<Map<string, UnseenMention[]>> {
+  const byChat = new Map<string, UnseenMention[]>();
+  // One request in practice. The next page is read only after a full one, so many tags in one chat cannot hide another chat's.
+  for (let from = 0; ; from += MENTIONS_PAGE) {
+    const { data, error } = await supabase
+      .from('chat_mentions')
+      .select('message_id, conversation_id, thread_root_id')
+      .order('created_at', { ascending: true })
+      .order('message_id', { ascending: true })
+      .range(from, from + MENTIONS_PAGE - 1);
+    if (error) fail('getUnseenMentions', error);
+    const rows = (data ?? []) as { message_id: string; conversation_id: string; thread_root_id: string | null }[];
+    for (const r of rows) {
+      byChat.set(r.conversation_id, [...(byChat.get(r.conversation_id) ?? []), { messageId: r.message_id, threadRootId: r.thread_root_id }]);
+    }
+    if (rows.length < MENTIONS_PAGE) return byChat;
+  }
+}
+
+/** P1521: marks the tags inside one thread as seen (through `throughMessageId`), or inside every thread of the chat. */
+export async function markThreadMentionsSeen(conversationId: string, threadRootId?: string, throughMessageId?: string): Promise<void> {
+  await rpc<null>('mark_thread_mentions_seen', {
+    p_conversation: conversationId,
+    ...(threadRootId ? { p_thread_root: threadRootId } : {}),
+    ...(throughMessageId ? { p_through_message: throughMessageId } : {}),
+  });
+}
+
+export interface MentionPerson {
+  id: string;
+  name: string;
+  slug: string | null;
+  avatarUrl: string | null;
+  avatarColor: string | null;
+}
+
+/** P1521: who typing @ offers in this chat: its people, without the caller. Empty in a 1:1, the mirror, or a chat they are not in. */
+export async function getMentionPeople(conversationId: string): Promise<MentionPerson[]> {
+  const rows = await rpc<{ id: string; name: string | null; slug: string | null; avatar_url: string | null; avatar_color: string | null }[] | null>(
+    'chat_mention_people',
+    { p_conversation: conversationId },
+  );
+  return (rows ?? [])
+    .filter((r) => r.name?.trim())
+    .map((r) => ({ id: r.id, name: r.name as string, slug: r.slug, avatarUrl: r.avatar_url, avatarColor: r.avatar_color }));
 }
 
 /** One conversation row, or null when it does not exist or the user may not read it. */

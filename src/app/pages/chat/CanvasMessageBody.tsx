@@ -9,6 +9,8 @@
  */
 import type { ReactNode } from 'react';
 import { ChatWords } from './ChatLinks';
+import { MentionWords } from './MentionWords';
+import type { ChatMention } from '@/app/data/chat-mappers';
 import { CANVAS_CHIP } from '@/app/components/canvas/canvas-pill-styles';
 import { useCanvasWorkspace } from '@/app/components/canvas/canvas-workspace-context';
 import { Button } from '@/components/ui/button';
@@ -48,9 +50,11 @@ function replyChips(body: string, showBox: (tag: string) => void): ReactNode {
   );
 }
 
-export function CanvasMessageBody({ body, boxRefs, agent, spoken = false }: { body: string; boxRefs?: string[] | null; /** The message is the mirror agent's (kind `agent`). */ agent: boolean; /** A transcription: spoken words. */ spoken?: boolean }) {
+export function CanvasMessageBody({ body, boxRefs, agent, spoken = false, mentions }: { body: string; /** P1521: the people tagged in it. */ mentions?: ChatMention[] | null; boxRefs?: string[] | null; /** The message is the mirror agent's (kind `agent`). */ agent: boolean; /** A transcription: spoken words. */ spoken?: boolean }) {
   const { showBox } = useCanvasWorkspace();
-  if (boxRefs?.length) return <>{withChips(body, boxRefs, spoken)}</>;
+  const boxes = boxRefs?.length ? (text: string) => withChips(text, boxRefs, spoken) : undefined;
+  if (mentions?.length) return <MentionWords text={body} mentions={mentions} words={boxes} />;
+  if (boxes) return <>{boxes(body)}</>;
   const chips = showBox && agent ? replyChips(body, showBox) : null;
   return <>{chips ?? <ChatWords text={body} spoken={spoken} />}</>;
 }

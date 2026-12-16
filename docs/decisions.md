@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-18 [technical]: A Mirror suggestion card inherits its press's story plan, scoped to the thread's newest press (P1871)
+
+**Context:** On prod, points made by tapping a Mirror suggestion (after Clarify refused a vague press) never got the story offer a direct press gets: `clarify_another` never set `story_plan`. The refused press had already computed a plan.
+**Decision:** A tapped suggestion copies `story_plan`, `plan_lines` and `reason_line_ids` from the thread's newest press, only when that press is refused and planned, and joins it as `plan_group`, so the existing chain rule in `_clarify_offer_second` offers once per press. The no-second-offer guard counts only drafts created after that press, and only a published point (`first_published_at`, which survives point deletion), a story or an offer ends it; an unpublished point does not, matching a direct press.
+**Alternatives rejected:** Hard-coding `'ask'` (dropped the press's computed plan, round 1). Counting `state = 'done'` (an unpublished draft blocked the offer, round 2). Inheriting from any refused press in the thread (a live-call thread holds several recording presses; the agent's first assumption of one press per thread was wrong, round 4).
+**Consequences:** Two rare multi-press timing cases are accepted and written in the spec. The typed-reply path (`clarify_message`) has the same gap and is P1874. Any new Clarify entry point that drafts a point after a press must take the press's plan the same way, or it silently loses the offer.
+**References:** [p1871](../features/done/2026-06-10/p1871_tapped_suggestion_point_gets_no_story_offer.md), `supabase/migrations/20261217094709_p1871_suggestion_point_story_offer.sql`
+
 ## 2026-12-18 [product]: No consent tick box at registration for recorded online events: the event description and an announcement at the call are the consent (P1872, rejected)
 
 **Context:** P1872 built a required box on the roundtable registration form: "I'm OK with being recorded and transcribed, and with parts being published on YouTube. I can ask to be cut out after the call." The server refused a registration without it. It was built, reviewed and verified on TEST.

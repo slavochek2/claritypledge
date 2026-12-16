@@ -19,7 +19,7 @@ const svc = vi.hoisted(() => ({
   getMyChats: vi.fn(), listMessages: vi.fn(), listThread: vi.fn(), getMessage: vi.fn(), sendMessage: vi.fn(), editMessage: vi.fn(),
   deleteMessage: vi.fn(), forwardMessage: vi.fn(), markRead: vi.fn(), setChatState: vi.fn(), renameMirror: vi.fn(),
   blockUser: vi.fn(), unblockUser: vi.fn(), getMyBlocks: vi.fn(), searchPeople: vi.fn(), searchMessages: vi.fn(), startDm: vi.fn(),
-  subscribeToChat: vi.fn(), getThreadStats: vi.fn(), sendVoiceNote: vi.fn(), getVoicePlaybackUrl: vi.fn(),
+  getUnseenMentions: vi.fn(async () => new Map()), subscribeToChat: vi.fn(), getThreadStats: vi.fn(), sendVoiceNote: vi.fn(), getVoicePlaybackUrl: vi.fn(),
 }));
 const helpers = vi.hoisted(() => ({ getChatAuthors: vi.fn(), loadMyShareables: vi.fn(), loadAttachment: vi.fn() }));
 const rec = vi.hoisted(() => ({ startRecording: vi.fn(), stopRecording: vi.fn() }));

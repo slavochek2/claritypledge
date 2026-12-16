@@ -196,6 +196,8 @@ function soleSender(items: AlertItem[]): { name: string; first: string } | null 
 function subjectFor(items: AlertItem[], sender: { first: string } | null): string {
   if (!sender) return 'New messages on Clarity Pledge';
   if (items.every((i) => i.trigger === 'direct')) return oneLine(`${sender.first} wrote to you`);
+  // P1521: [FOUNDER DECISION: copy] a tag is the stronger reason when one email carries both.
+  if (items.some((i) => i.trigger === 'mention')) return oneLine(`${sender.first} tagged you`);
   if (items.some((i) => i.trigger === 'reply')) return oneLine(`${sender.first} replied to you`);
   return oneLine(`New messages in ${chatLabel(items[0])}`);
 }

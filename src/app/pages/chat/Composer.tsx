@@ -16,7 +16,8 @@ import { cn } from '@/lib/utils';
 import { FOCUS_RING, HOVER, ROUND } from './chat-kit';
 import { ShareableCard } from './ShareableCard';
 import { hasFinePointer, stashDraft, useDraft, useLatest } from './chat-hooks';
-import { matchMentions, mentionQuery, type MentionEntry } from './mention-picker';
+import type { MentionEntry } from './mention-picker';
+import { useMentionPicker } from './use-mention-picker';
 import { DictationSlot, FieldMic } from './DictationControls';
 import { ComposerStatus } from './VoiceControls';
 import { SendSlot } from './ComposerSendSlot';
@@ -29,6 +30,7 @@ import { useComposerDictation } from './use-composer-dictation';
 import { useFieldFit } from './use-field-fit';
 import { useComposerTags } from './use-composer-tags';
 import { hasWords, pillsReserve } from './composer-tags';
+import { mentionsReserve } from './mention-text';
 import { ComposerTagPills } from './ComposerTagPills';
 
 export type { MentionEntry };
@@ -66,6 +68,10 @@ interface Props {
   autoFocus?: boolean;
   /** P1520: what typing @ offers. Absent or empty: no picker. */
   mentions?: MentionEntry[];
+  /** P1521: told when the person starts typing an @, so the chat's people are read only then. */
+  onMentionStart?: () => void;
+  /** P1521: those people are still being read: the picker says so, and Enter waits instead of sending the half-typed name. */
+  mentionsLoading?: boolean;
   /** P1520: the private mode the composer is in (picked from the @ picker), or null. */
   privateTo?: MentionEntry | null;
   onPrivateChange?: (entry: MentionEntry | null) => void;
@@ -87,7 +93,7 @@ interface Props {
 /** The field's limit: a chat message's 4,000 unless the caller says otherwise. */
 const fieldMax = (maxLength: number | undefined): number => maxLength ?? 4000;
 
-export function Composer({ draftKey, placeholder, onSend, onAttach, photos: stagedPhotos, staged = null, onUnstage, quote, quoteSendable = false, sendDisabled = false, waiting: waitingProp, focusToken = 0, autoFocus = false, mentions, privateTo = null, onPrivateChange, onVoiceNote, leading, first, onSendableChange, maxLength }: Props) {
+export function Composer({ draftKey, placeholder, onSend, onAttach, photos: stagedPhotos, staged = null, onUnstage, quote, quoteSendable = false, sendDisabled = false, waiting: waitingProp, focusToken = 0, autoFocus = false, mentions, onMentionStart, mentionsLoading = false, privateTo = null, onPrivateChange, onVoiceNote, leading, first, onSendableChange, maxLength }: Props) {
   const [value, setValue] = useDraft(draftKey);
   const field = useRef<HTMLTextAreaElement>(null);
   const keyNow = useLatest(draftKey);
@@ -95,30 +101,14 @@ export function Composer({ draftKey, placeholder, onSend, onAttach, photos: stag
   // P1621: the stored value keeps the tag tokens at its start; the field, dictation and the @ picker work on the words alone, the tags are pills above the field.
   const tags = useComposerTags(field, draftKey, value, setValue, onVoiceNote);
   const text = tags.words;
+  // What the pills and the tagged people's tokens take of the message's own limit.
+  const reserve = pillsReserve(tags.tags) + mentionsReserve(tags.stored);
   const latest = useLatest(text);
   const valueNow = useLatest(value);
   // P1576: dictation. The mic, the recorder bar that takes the field's place, and where the words go.
   const voice = useVoiceNote(draftKey, tags.voice);
-  const dict = useComposerDictation(draftKey, field, latest, keyNow, tags.setWords, setCaret, text, pillsReserve(tags.tags), fieldMax(maxLength));
-  const [active, setActive] = useState(0);
-  const [pickerClosed, setPickerClosed] = useState(false);
-  const query = mentions?.length && !privateTo ? mentionQuery(text, caret) : null;
-  const options = query === null ? [] : matchMentions(mentions ?? [], query);
-  const pickerOpen = options.length > 0 && !pickerClosed;
-  useEffect(() => {
-    setActive(0);
-    setPickerClosed(false);
-  }, [query]);
-  const listId = `${draftKey}-mentions`;
-
-  const pick = (entry: MentionEntry) => {
-    const el = field.current;
-    const at = el?.selectionStart ?? text.length;
-    const before = text.slice(0, at).replace(/@[^\s@]{0,30}$/, '');
-    tags.setWords((before + text.slice(at)).replace(/^\s+$/, ''));
-    onPrivateChange?.(entry);
-    requestAnimationFrame(() => field.current?.focus());
-  };
+  const dict = useComposerDictation(draftKey, field, latest, keyNow, tags.setWords, setCaret, text, reserve, fieldMax(maxLength));
+  const picker = useMentionPicker({ field, draftKey, text, caret, mentions, loading: mentionsLoading, off: !!privateTo, tags, trackCaret: dict.trackCaret, onStart: onMentionStart, onMode: onPrivateChange });
 
   // Grow with the text up to ~5 lines, then scroll inside the field (and again when its width changes).
   useFieldFit(field, text);
@@ -166,7 +156,7 @@ export function Composer({ draftKey, placeholder, onSend, onAttach, photos: stag
 
   return (
     <footer className="relative shrink-0 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1 lg:px-3 lg:pb-3" data-testid="composer">
-      {pickerOpen && <MentionPicker listId={listId} options={options} active={active} onPick={pick} />}
+      <MentionPicker picker={picker} />
       <form
         className={cn(
           'relative mx-auto w-full max-w-3xl rounded-3xl border bg-background px-1.5 py-1',
@@ -208,36 +198,16 @@ export function Composer({ draftKey, placeholder, onSend, onAttach, photos: stag
               ref={field}
               value={text}
               onChange={(e) => {
-                tags.setWords(e.target.value);
+                tags.setWords(e.target.value, e.target.selectionStart ?? undefined);
                 dict.trackCaret(e.target.selectionStart ?? e.target.value.length);
               }}
               onSelect={(e) => dict.trackCaret(e.currentTarget.selectionStart ?? 0)}
               rows={1}
               aria-label={hint}
-              aria-autocomplete={mentions?.length ? 'list' : undefined}
-              aria-controls={pickerOpen ? listId : undefined}
-              aria-activedescendant={pickerOpen && options[active] ? `${listId}-${options[active].id}` : undefined}
-              maxLength={fieldMax(maxLength) - pillsReserve(tags.tags)}
+              {...picker.aria}
+              maxLength={fieldMax(maxLength) - reserve}
               onKeyDown={(e) => {
-                if (tags.onKeyDown(e)) return;
-                if (pickerOpen) {
-                  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-                    e.preventDefault();
-                    setActive((i) => (i + (e.key === 'ArrowDown' ? 1 : options.length - 1)) % options.length);
-                    return;
-                  }
-                  if ((e.key === 'Enter' || e.key === 'Tab') && !e.nativeEvent.isComposing) {
-                    e.preventDefault();
-                    const o = options[active];
-                    if (o) pick(o);
-                    return;
-                  }
-                  if (e.key === 'Escape') {
-                    e.preventDefault();
-                    setPickerClosed(true);
-                    return;
-                  }
-                }
+                if (tags.onKeyDown(e) || picker.onKeyDown(e)) return;
                 if (privateTo && e.key === 'Escape') {
                   e.preventDefault();
                   onPrivateChange?.(null);
