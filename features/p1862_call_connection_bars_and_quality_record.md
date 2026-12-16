@@ -12,7 +12,7 @@ drafted_by: opus
 exec_model: opus
 exec_effort: high
 driver: anomaly
-spec_review_hash: e4bf7c27a5e1e9d971d0308e5390dec3ed30652fe3f7ff48c7c198837fb4fc76
+spec_review_hash: d0ebfdbbfcf2eae7050146cc78e5b317a98ab1b72090ab42013fe6a00bd26af6
 spec_review_vendors: [gemini]
 ---
 
@@ -38,7 +38,7 @@ Blast radius: normal. It adds to the screen every call uses, and changes nothing
 2. **Bars.** Three small bars for every person, you included. They come from the call engine's own rating of each person's connection: excellent 3, good 2, poor 1, lost 0. Poor and lost are amber, the rest white. While the engine has given no rating, no bars are drawn. A screen reader hears "Connection: good" and so on.
    - **Place:** in front of the person's name, inside the same dark label. The right side of a tile holds the role card during a round and the top left holds Muted and Ringing, so a corner would collide. Placement follows the part of the screen, not the kind of call. Every tile (`CallTileView`: group, event, a one-on-one with the listening game on, the strip beside a shared screen) has them in its name label. The one-on-one stage without the game has no names, so they sit in the bottom-left corner of the other person's side, camera on or off, and of your own small picture. With your camera off that stage draws nothing of you, so no bars either; the message below still speaks up. The floating window shows them beside the other person's name and on your own small picture.
    - Two small widths keep today's rule: on a tile under 200 px during a round the bell may already cover the name label. The bars never shrink; a long name is cut sooner.
-3. **Message.** When a rating stays poor or lost for 6 seconds, one line appears with the call's other notices: "Your connection is weak", or "{name}'s connection is weak". It goes once the rating has been good or excellent for 6 seconds. One line at a time: yours first, then the first other person in the call's own order, also when their tile is on another page. No rating counts as not weak, so a missing rating clears the line after the same 6 seconds. A person who leaves takes their line with them. Nothing is shown while this device reconnects; the screen already says that. The bars themselves are never announced, only read when a screen reader reaches them.
+3. **Message.** When a rating stays poor or lost for 6 seconds, one line appears with the call's other notices: "Your connection is weak", or "{name}'s connection is weak". It goes once the rating has not been poor or lost for 6 seconds. One line at a time: yours first, then the first other person in the call's own order, also when their tile is on another page. No rating counts as not weak. A person who leaves takes their line with them. Nothing is shown while this device reconnects; the screen already says that. The bars themselves are never announced, only read when a screen reader reaches them.
 4. **Record.** When a person's call ends, their browser sends one Mixpanel event, `call_quality`. It holds numbers about their own side only:
    - seconds in the call, seconds measured, seconds rated poor or lost;
    - sent video: average pictures a second, seconds under 15 pictures a second, average and highest loss, seconds held back by the network, seconds held back by the computer;
@@ -47,7 +47,7 @@ Blast radius: normal. It adds to the screen every call uses, and changes nothing
    No names, chat ids, call ids or content, the same rule as `call_join_failed` (P1847). The event's person and time are enough to find the call in the provider's dashboard. A call under 10 measured seconds sends nothing. A value that was never measured is left out, never sent as 0; some browsers do not report every value. How each is read:
    - Camera only, never the shared screen. Sent video counts only while the camera is on and someone else is in the call, and not while the engine pauses it.
    - Time is the real time between readings, at most 10 seconds each, so a laptop that slept does not add an hour. Seconds are therefore accurate to about one reading.
-   - Received video is averaged over the people whose picture is arriving, and is not read while the page is hidden, the floating window included. Round-trip time comes from anything this person sends, sound included.
+   - Received video is averaged over the people whose picture is arriving, and is not read while the page is hidden, also when the floating window is open then. Round-trip time comes from anything this person sends, sound included.
    - Closing the tab sends the event from the page's `pagehide`, ahead of Mixpanel's own flush. A call that ends for any other reason sends it too: leaving, a limit, a lost connection. A rejoin is a new event. A call that ends while the tab is hidden sends it when the tab is next shown; if that tab is never shown again, the record is lost.
    The numbers are read in the browser every 5 seconds, which makes no network request.
 
@@ -77,17 +77,24 @@ Blast radius: normal. It adds to the screen every call uses, and changes nothing
 
 ## Acceptance Criteria
 
-- [ ] In a group or event call my own picture is mirrored and the other people's are not, in the normal tiles and in the compact pair.
-- [ ] Every person drawn on a one-on-one, group and event call screen has bars once the engine has rated them, and they change when that person's rating changes.
-- [ ] With my connection poor for 6 seconds I read "Your connection is weak"; with another person's poor I read their name. The line goes after 6 good seconds.
-- [ ] The bars fit at 320 px, 375 px and desktop, with a long name, with Muted, and during a round, covering nothing that is uncovered today.
+- [x] In a group or event call my own picture is mirrored and the other people's are not, in the normal tiles and in the compact pair. — unit tests (normal and compact tiles) and the real call on TEST (transform read in both browsers).
+- [x] Every person drawn on a one-on-one, group and event call screen has bars once the engine has rated them, and they change when that person's rating changes. — real call on TEST, both sides; unit tests for each place without a name label.
+- [x] With my connection poor for 6 seconds I read "Your connection is weak"; with another person's poor I read their name. The line goes after 6 good seconds. — real call on TEST with simulated packet loss: both screens named the right side, and the line went again.
+- [x] The bars fit at 320 px, 375 px and desktop, with a long name, with Muted, and during a round, covering nothing that is uncovered today. — `e2e/p1862-connection-bars.spec.ts` layout test at 1280, 375 and 320 px, idle and during a round, with a covered-bars control.
 
 ## Done-When
 
-- [ ] In a production build, leaving a call sends exactly one `call_quality` event with the fields above and no names or ids; a call under 10 measured seconds sends none. Closing the tab also sends it.
-- [ ] A failing statistics read leaves the call running and the event without those values.
-- [ ] `docs/technical/analytics.md` lists the event.
-- [ ] A real two-browser call on TEST shows bars on both sides.
+- [x] In a production build, leaving a call sends exactly one `call_quality` event with the fields above and no names or ids; a call under 10 measured seconds sends none. Closing the tab also sends it. — real call with the production switch on and Mixpanel replaced by a stand-in: one event, numbers only; unit tests for tab close, hidden tab and under 10 s. `[post-deploy]` look at the first real event in Mixpanel.
+- [x] A failing statistics read leaves the call running and the event without those values. — unit tests.
+- [x] `docs/technical/analytics.md` lists the event. — done.
+- [x] A real two-browser call on TEST shows bars on both sides. — done; TEST ran another branch's server functions at the time, which this change does not use.
+
+- [ ] Browser check owed: one call on a real phone, with the weak line showing, Leave fully visible (emulation does not model the phone's toolbar, P1830).
+
+## Known limitations
+
+- While a picture stalls completely, the received averages skip that time; `weak_s` still shows it.
+- An event waiting for a hidden tab is lost if the tab is never shown again.
 
 ## Cost Budget
 
