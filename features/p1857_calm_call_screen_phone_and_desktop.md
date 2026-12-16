@@ -181,9 +181,34 @@ Each is checked on a phone size and a desktop size unless it names one, with two
 ### Known and left as it is
 
 - A voice note being recorded in the call's chat is dropped when that panel changes to the round or to Your Mirror.
-- A block made while a group round is already running does not stop that round, as before. Either person ends it with one press, and a new request is refused.
+- A block made while a group round is already running does not stop that round, as before. Either person ends it with one press, and a new request, or the yes to one still waiting, is refused.
+- Someone else's round starting clears a point or story you were still choosing, as before: one round runs per call.
 - While a screen is shared during a round on a phone, the people's pictures are small.
 - A person who watches a round on a phone and goes back to the chat closes the chat to find the round again.
+
+## Cost Budget
+
+Tests count as traffic (metered-services rule 6). The app itself adds no timer and no metered call; one read is new: while
+a running round's numbers have not arrived, the rounds are read again every 2.5 s (`useMissingCheck`), which stops when
+they arrive or the round ends. At worst that is 24 rounds reads a minute for one person in a round.
+
+- **Target:** the active TEST server, self-hosted: a fixed-price VM in the registry, so a run adds no per-request charge.
+- **Users created and deleted per full run:** p1857-calm-call-screen 3 + p1857-round-topics 2 + the integration test 5 = 10.
+  The layout suite draws a fixture and creates none. Playwright's one local retry makes it at most 3x2 + 2x2 + 5 = 15.
+- **Requests:** about 10 users x 10 (profile, sign-in, clean-up) + 13 integration tests x about 40 = about 620, and the
+  two call suites' own app traffic: 5 signed-in browsers for about 10 minutes, the same reads as any call suite here.
+- **Realtime:** at most 3 + 2 + 2 = 7 connections at once, against 200 on hosted TEST's free plan.
+- **Call minutes** (LiveKit Cloud free plan, the test project's own account: 5,000 participant-minutes a month, a hard cap):
+  3 people x about 8 minutes + 2 people x about 2 minutes = about 28 per run, at most 56 with the one retry.
+- **Runs:** by hand on changes to the call screen, about 25 a month: 25 x 15 = 375 users and 25 x 620 = 15,500 requests.
+  At 10x, 3,750 users is 7.5% of the free plan's 50,000, should TEST be flipped to hosted.
+  Call minutes: 25 x 28 = 700, 14% of the 5,000.
+
+**Fits the plan limit today?** Yes: users, requests and connections on both TEST servers, call minutes at 14%.
+**At 10x?** Not the call minutes: 7,000 is over the 5,000. New test calls are then refused until the next month; production
+has its own account and is not affected. The suites are not run by CI, so the number of runs is ours to hold down.
+**What tells us?** The daily `cp.livekit` check warns at 80%, but only for the account signed in to the dashboard; if that is
+production's, the first sign on the test account is a test call that cannot start.
 
 ## Rollback Plan
 

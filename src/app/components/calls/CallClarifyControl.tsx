@@ -18,10 +18,11 @@ function ClarifyButton({ roomId, conversationId, children }: { roomId: string; c
   return <>{children({ press: () => void press(), pending })}</>;
 }
 
-/** Clarify, drawn by `children`, while this call transcribes and Clarify is offered; otherwise `fallback`. */
-export function ClarifyOrElse({ fallback, children }: { fallback: ReactNode; children: (clarify: ClarifyPress) => ReactNode }) {
+/** Clarify, drawn by `children`, while this call transcribes and Clarify is offered; otherwise `fallback`. `on`: this call
+ *  is the one being transcribed; a recording still running in another chat would clarify that conversation. */
+export function ClarifyOrElse({ on, fallback, children }: { on: boolean; fallback: ReactNode; children: (clarify: ClarifyPress) => ReactNode }) {
   const { phase, roomId, conversationId } = useRoomCapture();
-  const eligible = !!roomId && !!conversationId && CLARIFY_PHASES.has(phase);
+  const eligible = on && !!roomId && !!conversationId && CLARIFY_PHASES.has(phase);
   const available = useClarifyDraftAvailability(eligible);
   if (!eligible || available !== true || !roomId || !conversationId) return <>{fallback}</>;
   return <ClarifyButton roomId={roomId} conversationId={conversationId}>{children}</ClarifyButton>;

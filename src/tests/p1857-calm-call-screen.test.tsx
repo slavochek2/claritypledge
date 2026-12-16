@@ -11,14 +11,20 @@ import type { ChatSummary } from '@/app/data/chat-service';
 import type { ListeningCheck, ListeningRound } from '@/app/data/call-listening-game';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
 
-const h = vi.hoisted(() => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }), accept: vi.fn(), decline: vi.fn() }));
+const h = vi.hoisted(() => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }), accept: vi.fn(), decline: vi.fn(), start: vi.fn(),
+  capture: { phase: 'idle', roomId: null as string | null, conversationId: null as string | null } }));
+vi.mock('@/app/contexts/room-capture-context', async (orig) => ({ ...(await orig<typeof import('@/app/contexts/room-capture-context')>()), useRoomCapture: () => h.capture }));
+vi.mock('@/app/pages/chat/use-clarify-availability', () => ({ useClarifyDraftAvailability: (on: boolean) => on }));
+vi.mock('@/app/pages/chat/use-clarify-recording', () => ({ useClarifyRecording: () => ({ press: vi.fn(), pending: false }) }));
 vi.mock('sonner', () => ({ toast: h.toast }));
 vi.mock('@/app/data/call-listening-game', async (orig) => ({
   ...(await orig<typeof import('@/app/data/call-listening-game')>()),
   acceptListeningRound: h.accept,
   declineListeningRound: h.decline,
+  startListeningRound: h.start,
 }));
 
+import { ClarifyOrElse } from '@/app/components/calls/CallClarifyControl';
 import { CallChatNotice } from '@/app/components/calls/CallChatNotice';
 import { RoomAskPair } from '@/app/components/calls/room/RoomAskPair';
 import { finishedRounds, foldedRoundLine, roomStep, roundState, roundWord } from '@/app/components/calls/room/room-step';
@@ -29,7 +35,7 @@ import { ChatContext, type ChatContextValue } from '@/app/pages/chat/chat-state'
 
 const ME = 'u1';
 const NAMES: Record<string, string> = { u1: 'Elif Example', u2: 'Tessa Example', u3: 'Oskar Example' };
-const nameOf = (id: string) => NAMES[id];
+const nameOf = (id: string) => NAMES[id] ?? '';
 
 const round = (over: Partial<ListeningRound> = {}): ListeningRound => ({
   id: 'r1', conversationId: 'c1', status: 'active', starterId: ME, partnerId: 'u2', speakerId: ME, listenerId: 'u2',
@@ -172,7 +178,7 @@ describe('asking and accepting (D5, D6)', () => {
     await act(async () => { await result.current.choosePrinciple(false); });
     expect(g.decline).toHaveBeenCalledWith('r1', LISTENING_GAME_UI.notNowReason);
     expect(g.setOptInChoice).toHaveBeenCalledWith(false);
-    expect(vi.mocked(g.decline).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(g.setOptInChoice).mock.invocationCallOrder[0]);
+    expect(vi.mocked(g.decline).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(g.setOptInChoice).mock.invocationCallOrder[0]!);
   });
 });
 
@@ -199,6 +205,55 @@ describe('an answer to a request that was cancelled a moment before', () => {
     const { result } = actions(vi.fn());
     await act(async () => { await result.current.accept('r1'); });
     expect(h.toast.error).toHaveBeenCalledWith('starter has left the call');
+  });
+});
+
+describe('the server\'s reply arrives after the news that the round is already over', () => {
+  const late = (known?: string) => {
+    const open = vi.fn();
+    const set = vi.fn();
+    const prev = { current: new Map(known ? [['r1', known]] : []) };
+    const { result } = renderHook(() => useListeningActions({
+      conversationId: 'c1', userId: ME, isHost: false, rounds: [], openRound: null, activeRound: null, checksByRound: new Map(),
+      draft: { clearDraft: vi.fn() }, setRounds: set, setChecksByRound: vi.fn(), setDeclineFormOpen: vi.fn(),
+      prevRoundStatus: prev, pendingSliderRef: { current: null }, lastFlushedSliderRef: { current: null },
+      sliderWriteSeqRef: { current: 0 }, onOpenThreadRef: { current: open }, triggerRingFeedback: vi.fn(), loadState: vi.fn(),
+    } as unknown as Parameters<typeof useListeningActions>[0]));
+    return { result, open, prev };
+  };
+  beforeEach(() => {
+    h.accept.mockResolvedValue({ round: round(), check: check() });
+    h.start.mockResolvedValue({ round: round({ status: 'pending' }), check: check() });
+  });
+  const acts = { accept: (a: ReturnType<typeof useListeningActions>) => a.accept('r1'), ask: (a: ReturnType<typeof useListeningActions>) => a.askToListen('u2') };
+
+  it.each([['accept', 'ended'], ['accept', 'cancelled'], ['ask', 'declined'], ['ask', 'cancelled']] as const)('%s, already %s: the round is not opened again', async (what, over) => {
+    const { result, open, prev } = late(over);
+    await act(async () => { await acts[what](result.current); });
+    expect(open).not.toHaveBeenCalled();
+    expect(prev.current.get('r1')).toBe(over);
+  });
+
+  it.each(['accept', 'ask'] as const)('%s, not over: the round opens', async (what) => {
+    const { result, open } = late();
+    await act(async () => { await acts[what](result.current); });
+    expect(open).toHaveBeenCalledWith('m1');
+  });
+});
+
+describe('Clarify reads this call\'s transcript only', () => {
+  const draw = (on: boolean) => render(<ClarifyOrElse on={on} fallback={<p>offer to start</p>}>{() => <p>clarify now</p>}</ClarifyOrElse>);
+  beforeEach(() => { Object.assign(h.capture, { phase: 'capturing', roomId: 'room-of-another-chat', conversationId: 'c9' }); });
+
+  it('a recording still running in another chat does not make it live here', () => {
+    draw(false);
+    expect(screen.getByText('offer to start')).toBeTruthy();
+    expect(screen.queryByText('clarify now')).toBeNull();
+  });
+
+  it('this call being transcribed does', () => {
+    draw(true);
+    expect(screen.getByText('clarify now')).toBeTruthy();
   });
 });
 

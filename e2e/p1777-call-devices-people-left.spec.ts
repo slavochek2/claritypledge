@@ -264,6 +264,16 @@ test('at 375x667, 320x640, 768x1024 and 1280x800: menus, list and leave screen f
     // Tab reaches an option; Escape closes and keeps the call on screen.
     for (let i = 0; i < 4 && !(await pageA.locator(`[data-testid="${box}"] :focus`).count()); i += 1) await pageA.keyboard.press('Tab');
     await expect(pageA.locator(`[data-testid="${box}"] :focus`)).toHaveCount(1);
+    if (phone) {
+      // P1857 (D17): the sheet itself stays on the screen, and its last device can be reached and seen.
+      const sheet = (await pageA.getByTestId('call-sheet-devices').boundingBox())!;
+      expect(sheet.y + sheet.height, `${where} sheet`).toBeLessThanOrEqual(h + 1);
+      const last = pageA.getByTestId(box).getByRole('radio').last();
+      for (let i = 0; i < 40 && !(await last.evaluate((el) => el === document.activeElement)); i += 1) await pageA.keyboard.press('Tab');
+      await expect(last).toBeFocused();
+      const l = (await last.boundingBox())!;
+      expect(l.y >= 0 && l.y + l.height <= h + 1, `${where} last device in view`).toBe(true);
+    }
     await pageA.keyboard.press('Escape');
     await expect(pageA.getByTestId(box)).toHaveCount(0);
     await expect(screen(pageA)).toHaveAttribute('data-mode', 'group');

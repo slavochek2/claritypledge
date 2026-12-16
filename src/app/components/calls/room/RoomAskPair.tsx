@@ -19,7 +19,7 @@ export function TranscribePill({ transcribe }: { transcribe: TranscribeAction | 
   if (!transcribe) return null;
   if (transcribe.on) {
     return (
-      <ClarifyOrElse fallback={null}>
+      <ClarifyOrElse on fallback={null}>
         {({ press, pending }) => (
           <button type="button" data-testid="call-clarify" disabled={pending} onClick={focusThen(press)} className={cn(PILL, DARK_OUTLINE)}>
             <MessageCircleQuestion size={18} aria-hidden="true" />{LISTENING_GAME_UI.clarify}

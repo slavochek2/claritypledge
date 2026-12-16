@@ -15,7 +15,7 @@ export function MirrorTab({ transcribe }: { transcribe: TranscribeAction | null 
   if (transcribe?.on) {
     return (
       <div className="p-4" data-testid="call-mirror-ready">
-        <ClarifyOrElse fallback={<p className="text-sm text-muted-foreground">{LISTENING_GAME_UI.clarifyWaits}</p>}>
+        <ClarifyOrElse on fallback={<p className="text-sm text-muted-foreground">{LISTENING_GAME_UI.clarifyWaits}</p>}>
           {({ press, pending }) => <Button type="button" data-testid="mirror-clarify" disabled={pending} onClick={press} className={cn('h-11 w-full text-base', ASK_YIELDS_LIGHT)}>{LISTENING_GAME_UI.clarify}</Button>}
         </ClarifyOrElse>
       </div>

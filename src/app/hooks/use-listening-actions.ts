@@ -36,6 +36,9 @@ interface DraftHandle {
   clearDraft: () => void;
 }
 
+/** The other person may end a round before the reply to your own press arrives. That round is over: nothing reopens it. */
+const OVER = new Set(['declined', 'cancelled', 'ended']);
+
 const serverSays = (err: unknown, fallback: string) =>
   (err instanceof Error ? err.message : fallback).replace(/^listening_game:\s*/i, '').trim();
 
@@ -94,11 +97,12 @@ export function useListeningActions(opts: {
           storyId: topic.storyId ?? null,
           canvasId: topic.canvasId ?? null,
         });
-        prevRoundStatus.current.set(created.round.id, created.round.status);
+        const over = OVER.has(prevRoundStatus.current.get(created.round.id) ?? '');
+        if (!over) prevRoundStatus.current.set(created.round.id, created.round.status);
         setRounds((prev) => upsertListeningRound(prev, created.round));
         setChecksByRound((prev) => upsertCheckInMap(prev, created.check));
         clearDraft();
-        if (created.round.threadRootId) onOpenThreadRef.current?.(created.round.threadRootId);
+        if (!over && created.round.threadRootId) onOpenThreadRef.current?.(created.round.threadRootId);
         return true;
       } catch (err) {
         const cleaned = serverSays(err, 'Could not start listening round');
@@ -123,10 +127,11 @@ export function useListeningActions(opts: {
       setDeclineFormOpen(false);
       const res = await runAction('accept', () => acceptListeningRound(roundId));
       if (res) {
-        prevRoundStatus.current.set(res.round.id, res.round.status);
+        const over = OVER.has(prevRoundStatus.current.get(res.round.id) ?? '');
+        if (!over) prevRoundStatus.current.set(res.round.id, res.round.status);
         setRounds((prev) => upsertListeningRound(prev, res.round));
         setChecksByRound((prev) => upsertCheckInMap(prev, res.check));
-        if (res.round.threadRootId) onOpenThreadRef.current?.(res.round.threadRootId);
+        if (!over && res.round.threadRootId) onOpenThreadRef.current?.(res.round.threadRootId);
       }
       return res !== null;
     },

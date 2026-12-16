@@ -67,7 +67,8 @@ describe('P1857 one-tap listening rounds (TEST DB)', () => {
   async function mkCall(convId: string, people: TestUser[]): Promise<void> {
     const { data, error } = await supabaseAdmin
       .from('chat_calls')
-      .insert({ conversation_id: convId, started_by: people[0]!.user.id, ends_at: new Date(Date.now() + 60 * 60 * 1000).toISOString() })
+      // Answered, as a running call is: the server's sweep closes a one-on-one call nobody answered, within the minute.
+      .insert({ conversation_id: convId, started_by: people[0]!.user.id, answered_at: convId === eventConv ? null : new Date().toISOString(), ends_at: new Date(Date.now() + 60 * 60 * 1000).toISOString() })
       .select('id').single();
     if (error || !data) throw error ?? new Error('call insert failed');
     callIds.push(data.id);
@@ -318,8 +319,45 @@ describe('P1857 one-tap listening rounds (TEST DB)', () => {
     expect((await end(cA, ok.round.id)).error).toBeNull();
     expect((await cW.rpc('block_user', { p_other: A.user.id })).error).toBeNull();
     expect((await ask(cA, eventConv, W)).error?.message).toContain('cannot play with this person');
-    expect(reply(await ask(cA, eventConv, B)).round.status).toBe('pending'); // others in the same call are not affected
+    const other = reply(await ask(cA, eventConv, B)).round; // others in the same call are not affected
+    expect(other.status).toBe('pending');
+    expect((await end(cA, other.id)).error).toBeNull();
   });
+
+  it('a block made while the request waits stops the yes in an event call too', async () => {
+    expect((await eventOptIn(A, true)).error).toBeNull();
+    expect((await eventOptIn(B, true)).error).toBeNull();
+    const ok = reply(await ask(cA, eventConv, B)).round.id; // control: without the block this exact yes goes through
+    expect((await accept(cB, ok)).error).toBeNull();
+    expect((await end(cB, ok)).error).toBeNull();
+    const id = reply(await ask(cA, eventConv, B)).round.id;
+    expect((await cB.rpc('block_user', { p_other: A.user.id })).error).toBeNull();
+    try {
+      expect((await accept(cB, id)).error?.message).toContain('cannot play with this person');
+      expect((await end(cA, id)).error).toBeNull(); // the waiting request can still be taken back
+    } finally {
+      expect((await cB.rpc('unblock_user', { p_other: A.user.id })).error).toBeNull();
+    }
+  });
+
+  it('the second answer and End sent together: either the numbers are shown and kept, or nothing is', async () => {
+    await optIn(cA, dmAB); await optIn(cB, dmAB);
+    for (let i = 0; i < 6; i += 1) {
+      const id = reply(await ask(cA, dmAB, B)).round.id;
+      expect((await accept(cB, id)).error).toBeNull();
+      expect((await rate(cA, id, 7)).error).toBeNull();
+      const pair = [() => rate(cB, id, 6), () => end(cA, id)];
+      if (i % 2) pair.reverse();
+      const replies = await Promise.all(pair.map((go) => go()));
+      const [answer, ended] = i % 2 ? [replies[1]!, replies[0]!] : [replies[0]!, replies[1]!];
+      expect(ended.error).toBeNull();
+      const { rounds, checks } = await readAs(cA, id);
+      const shown = checks.some((k) => numbersIn(k).length > 0);
+      expect(rounds[0]!.status).toBe(shown ? 'ended' : 'cancelled');
+      expect(answer.error === null).toBe(shown);
+      expect(await sealedCount(id)).toBe(0);
+    }
+  }, 120_000);
 
   it('there is exactly one lg_start_round: three, five and six named arguments all resolve', async () => {
     await optIn(cA, dmAB); await optIn(cB, dmAB);

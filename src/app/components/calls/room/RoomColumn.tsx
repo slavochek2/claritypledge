@@ -55,7 +55,7 @@ function PhoneStep({ step, hidden, quiet, onMirror, ...p }: Pick<Props, 'game' |
   const card = (onClarify?: () => void) => (
     <RoomStepCard step={step} game={p.game} userId={p.userId} authors={p.authors} conversationId={p.model.conversationId} isDesktop={p.isDesktop} hidden={hidden} quiet={quiet} onAsk={step.kind === 'idle' ? () => p.game.ask.requestToListen() : undefined} onClarify={onClarify} />
   );
-  return <ClarifyOrElse fallback={card(clarifyOn ? onMirror : undefined)}>{({ press, pending }) => card(pending ? () => undefined : press)}</ClarifyOrElse>;
+  return <ClarifyOrElse on={transcribe?.on === true} fallback={card(clarifyOn ? onMirror : undefined)}>{({ press, pending }) => card(pending ? () => undefined : press)}</ClarifyOrElse>;
 }
 
 /** Over a desktop's tray: the ask with Transcribe or Clarify, or the way back to your round while it is out of sight. */
