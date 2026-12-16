@@ -115,6 +115,11 @@ const devPages = [
     description: 'Clickable prototype — transcribe toggle on /ready, cross-page bar, transcript view, practice session. Mock state only.'
   },
   {
+    path: '/tree/call-bar',
+    label: 'P1863: The way back to a call',
+    description: 'Versions A, B and C of the bar shown after you leave the call screen, in every state, on a phone and a desktop. Mock data only.'
+  },
+  {
     path: '/tree/new-meeting',
     label: 'P1748: Where New meeting goes',
     description: 'Four placements for New meeting on the Chats screen (no new tab), as clickable phones. Mock data only.'

@@ -1,13 +1,13 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 424
 workstream: live
 created_date: '2026-12-16'
 tags: [calls, call-bar, navigation, prototype]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -42,7 +42,7 @@ Blast radius: medium. Every minimised call shows this bar, but the call itself d
 |---|---|
 | Telegram Desktop | A thin bar (38 px) at the top of the window. Microphone left, name in the middle, "End call" right. Pressing the middle returns. Blue in the default theme, grey while muted. Read in its source, 2026-12-16. |
 | WhatsApp on a phone | A bar at the top with mute and end call on it. Before May 2024 you tapped the green status bar. Source: WABetaInfo, beta notes; final look not checked. |
-| WhatsApp on a desktop | Not verified. The next session looks at the real app before drawing. |
+| WhatsApp on a desktop | Look not verified: the app could not be opened for viewing on 2026-12-16. The Mac app (26.49.74) ships the words "Call in progress", "Click to return", "Tap to return" and "Current video call, minimized", so it has a minimised call with a worded way back. Where and how these are drawn is unknown. |
 
 So a bar at the top is a known pattern and it does not have to be green. Neither source shows a bar with a labelled return button. Our tester needed one.
 
