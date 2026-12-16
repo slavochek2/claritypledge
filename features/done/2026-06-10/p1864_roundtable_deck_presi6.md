@@ -1,17 +1,17 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 425
 workstream: events
 created_date: '2026-12-16'
 tags: [events, roundtable, slides]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: sonnet
 exec_effort: low
 driver: heuristic
+completed_at: 2026-12-16
 ---
 
 # P1864: Slides for the online roundtable at /presi6
