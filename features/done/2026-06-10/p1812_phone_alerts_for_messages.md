@@ -260,6 +260,9 @@ run in the local dev server); each names its `[post-deploy]` re-check on prod.
       `[post-deploy]` re-check on prod with the founder's phone.
       Evidence (2026-12-15, Galaxy S22 Ultra, Chrome 158, TEST sender with the TEST key pair, Chrome process stopped):
       "Ann Sender · Phone check: are you there?" shown after 73 s and 60 s in two runs; the tap opened `/chats/c/<that chat>`.
+      Prod re-check (2026-12-16, same phone, Chrome in the background, not stopped): a message from the test account was
+      shown after about 100 s. Calls: shown about 22 s after the first ring, then 1.4 s in both repeats; each turned into "Missed call".
+      The tap was not repeated on prod.
 - [x] *Test build:* on a Home-Screen iPhone with permission granted, the same works (P1816 owns the Home
       Screen instructions in a plain Safari tab). `[post-deploy]` re-check on prod.
       — founder: ship unseen (2026-12-15: iPhone people cannot turn alerts on until P1816, so waiting protects nobody),
@@ -346,6 +349,8 @@ no invocation. A minute with something due is one invocation for everyone due in
       Acknowledged: `/push` applies the migration (step 2.5) and then deploys stale prod functions (step 7); [post-deploy] check the deploy manifest.
 - [x] Kill switch present and verified off on prod.
       Acknowledged: the migration creates it off; [post-deploy] read `message_alert_settings.push_enabled` on prod and expect false.
+      Read false after the deploy. **Switched on in production 2026-12-16 10:13 UTC on the founder's go-ahead.**
+      Off again: `message_push_set_enabled(false)`.
 
 ## Related
 
