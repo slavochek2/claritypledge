@@ -6,8 +6,7 @@
  *   on a wide screen and above it on a phone. Swiping the strip pages it; the share does not move.
  * - Viewer, round, wide screen: the share on one side, the two players' tiles stacked on the other at a size where their
  *   cards and bells work; a watcher's own bell gets its own place under them (`ring`).
- * - Viewer, round, phone: the call's own round layout, unchanged, plus one line (absolute, so the number and Submit do
- *   not move). Pressing it opens the share full screen; Back returns to the round.
+ * - Viewer, round, phone: the call's own round layout, unchanged, plus one line under the top bar. Pressing it opens the share full screen; Back returns to the round.
  * - The sharer: the call as it looks today plus a notice, never their own screen (it would mirror itself).
  * - A phone held sideways keeps the phone layout (touch-only and short), although it is wider than 640px.
  */
@@ -23,6 +22,7 @@ import { CallTileView } from './call-tile';
 import { TrackVideo } from './CallVideo';
 import { buildTileListeningProps, type StageListeningExtras } from './call-stage-listening';
 import { useSharePhoneLayout } from './call-share-layout';
+import { BELOW_TOP_BAR, UNDER_TOP_BAR } from './room/room-style';
 
 const STRIP_PAGE_WIDE = 4;
 const STRIP_PAGE_PHONE = 3;
@@ -147,7 +147,7 @@ function PeopleStrip({ tiles, phone, listening, userId, extras }: {
         : 'h-full w-44 flex-col items-stretch justify-center lg:w-56')}
     >
       {visible.map((t) => (
-        <div key={t.identity} className={cn('min-h-0 min-w-0', phone ? 'flex-1' : 'aspect-video w-full shrink-0')}>
+        <div key={t.identity} className={cn('min-h-0 min-w-0', phone ? 'flex-1' : 'aspect-video w-full shrink')}>
           <CallTileView tile={t} small speakingLabel={ROOM_CALL_COPY.speaking} mutedLabel={ROOM_CALL_COPY.mutedMark} listening={buildTileListeningProps(t.identity, listening, userId, extras)} />
         </div>
       ))}
@@ -204,7 +204,7 @@ export function ShareViewerStage({ call, share, phone, pinnedIds, listening, use
     </div>
   );
   return (
-    <div data-testid="call-share-stage" className={cn('flex h-full w-full gap-2 overflow-hidden p-2 sm:gap-3 sm:p-3', phone ? 'flex-col landscape:flex-row' : 'flex-row')}>
+    <div data-testid="call-share-stage" className={cn('flex h-full w-full gap-2 overflow-hidden p-2 sm:gap-3', BELOW_TOP_BAR, phone ? 'flex-col landscape:flex-row' : 'flex-row')}>
       {inRound && !phone ? (
         <>
           {picture}
@@ -226,9 +226,9 @@ export function ShareViewerStage({ call, share, phone, pinnedIds, listening, use
   );
 }
 
-/** A pill over the top of the stage, out of the layout, so nothing under it moves (the round's number, Submit). */
+/** A pill on a line of its own right under the top bar; the stage keeps that line free (`--share-line`). */
 function TopOverlay({ children }: { children: ReactNode }) {
-  return <div className="pointer-events-none absolute inset-x-0 top-1 z-20 flex justify-center px-2">{children}</div>;
+  return <div className={cn('pointer-events-none absolute inset-x-0 z-20 flex', UNDER_TOP_BAR, 'justify-center px-2')}>{children}</div>;
 }
 
 /**
@@ -254,7 +254,7 @@ export function SharedStage({ call, listening, userId, pinnedParticipantIds, lis
   // remounts the stage, so the grid page and the videos stay (review round 7).
   if (!share || share.isLocal || (phone && listening?.activeRound)) {
     return (
-      <div className="relative h-full w-full">
+      <div className={cn('relative h-full w-full', share && '[--share-line:3rem]')}>
         {base}
         {share?.isLocal && <TopOverlay><SharerNotice call={call} /></TopOverlay>}
         {share && !share.isLocal && <TopOverlay><ShareLine share={share} onOpen={() => setOpen(true)} /></TopOverlay>}

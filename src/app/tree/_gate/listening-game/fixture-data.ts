@@ -46,15 +46,16 @@ export function makeTiles(count: number, localId: string, speakingId?: string, w
 }
 
 /** The parts of a call the screen reads. */
-export function makeFakeCall(tiles: CallTile[]): UseCall {
+export function makeFakeCall(tiles: CallTile[], sharer?: 'me' | 'them'): UseCall {
   const noop = async () => {};
+  const from = sharer && tiles.find((t) => t.isLocal === (sharer === 'me'));
   return {
     status: 'in-call',
     canShare: true,
-    sharing: false,
+    sharing: sharer === 'me',
     sharePending: false,
     shareRefused: false,
-    share: null,
+    share: from ? { identity: from.identity, name: from.name, isLocal: from.isLocal, video: null } : null,
     toggleShare: noop,
     failure: null,
     muted: false,

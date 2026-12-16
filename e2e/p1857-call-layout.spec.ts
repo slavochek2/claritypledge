@@ -150,3 +150,49 @@ for (const [w, h] of [...SIZES, [667, 375], [640, 500], [600, 400]] as const) {
     }
   });
 }
+
+/** What of a shared screen the top bar's own buttons and words cover. */
+const underTopBar = (page: Page) => page.evaluate(() => {
+  const out: string[] = [];
+  const row = document.querySelector('[data-testid="call-top-row"]')!;
+  const bar = [...row.querySelectorAll('button, [data-testid="call-title"], [data-testid="call-screen-status"]')].map((e) => e.getBoundingClientRect()).filter((b) => b.width > 1);
+  const parts = ['call-share', 'call-share-line', 'call-sharer-notice', 'call-share-strip', 'meeting-pinned-tile'];
+  let seen = 0;
+  for (const el of document.querySelectorAll(parts.map((id) => `[data-testid="${id}"]`).join(','))) {
+    const b = el.getBoundingClientRect();
+    if (b.width < 1) continue;
+    seen += 1;
+    if (b.width < 40 || b.height < 40) out.push(`${el.getAttribute('data-testid')} is ${Math.round(b.width)}x${Math.round(b.height)}`);
+    if (bar.some((t) => t.left < b.right - 1 && t.right > b.left + 1 && t.top < b.bottom - 1 && t.bottom > b.top + 1)) out.push(`${el.getAttribute('data-testid')} under the top bar`);
+  }
+  for (const strip of document.querySelectorAll('[data-testid="call-share-strip"]')) {
+    const s = strip.getBoundingClientRect();
+    for (const tile of strip.querySelectorAll('[data-testid="call-tile"]')) {
+      const t = tile.getBoundingClientRect();
+      if (t.top < s.top - 1 || t.bottom > s.bottom + 1 || t.left < s.left - 1 || t.right > s.right + 1) out.push('a person sticks out of the strip');
+    }
+  }
+  return seen && bar.length ? out : ['nothing to measure'];
+});
+
+for (const [w, h] of [...SIZES, [667, 375]] as const) {
+  test(`${w}x${h}: a shared screen, its line and the people beside it are never under the top bar`, async ({ page }) => {
+    for (const share of ['them', 'me']) {
+      for (const phase of ['before-yes', 'active-round']) {
+        await open(page, w, h, `phase=${phase}&tiles=4&share=${share}`);
+        await expect.poll(() => underTopBar(page), { message: `${share}, ${phase}`, timeout: 5_000 }).toEqual([]);
+      }
+    }
+  });
+}
+
+for (const [w, h] of [[320, 568], [375, 667]] as const) {
+  test(`${w}x${h}: a long name stops before your own small picture`, async ({ page }) => {
+    await open(page, w, h, 'phase=before-yes&kind=dm');
+    const name = page.getByTestId('call-duo').getByTestId('call-tile-name').first();
+    await name.evaluate((el) => { el.textContent = 'Example Person With A Very Long Family Name'; });
+    const row = (await name.locator('xpath=../..').boundingBox())!;
+    const mine = (await page.getByTestId('call-self-view').boundingBox())!;
+    expect(row.x + row.width).toBeLessThanOrEqual(mine.x);
+  });
+}

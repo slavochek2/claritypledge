@@ -8,6 +8,7 @@
  *   host-watcher | others (a round you are not watching) | mobile-drawer (as active-round) | two-idle | before-yes (you have not opted in) | alone
  * `kind=dm`: a one-on-one call. `tiles=N` up to 90. `video=1`: pictures. `point=1`: the round is about a point.
  * `unread=N`: N messages arrive. `recording=1`: the call is recorded. `transcribe=0`: transcribing is not offered.
+ * `share=them` or `share=me`: a screen is shared.
  * P1862: `bars=1` rates everyone's connection, one of each kind in turn, and mutes every second person.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -114,7 +115,7 @@ export function GateFixture() {
     const made = makeTiles(tileCount, viewerId, 'user-id-2', withVideo);
     return withBars ? made.map((t, i) => ({ ...t, quality: RATINGS[i % RATINGS.length], micMuted: i % 2 === 1 })) : made;
   }, [tileCount, viewerId, withVideo, withBars]);
-  const ctx = useFixtureContext(tiles, params.get('recording') === '1');
+  const ctx = useFixtureContext(tiles, params.get('recording') === '1', (params.get('share') ?? undefined) as 'me' | 'them' | undefined);
   const listening = useFixtureGame(params, phase, isDm);
   const game = useFixtureWiring(listening, viewerId, tiles, phase === 'watcher-thread' || phase === 'host-watcher');
   const { people, record } = useSidePanels(isDesktop, usePeopleWiring(tiles, true, FAKE_AUTHORS, root), nothing, root);

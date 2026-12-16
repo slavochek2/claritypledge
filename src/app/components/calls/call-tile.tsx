@@ -27,6 +27,8 @@ interface CallTileViewProps {
   card?: 'corner' | 'none';
   /** The strip's tiles are too narrow for a name and the check side by side. */
   markInCorner?: boolean;
+  /** Something stands in the bottom right corner (your own small picture): the name stops before it. */
+  clearCorner?: boolean;
   className?: string;
 }
 
@@ -89,7 +91,7 @@ function Picture({ tile, small }: { tile: CallTile; small: boolean }) {
   );
 }
 
-/** The name row stops short of the corner card. */
+/** The name row stops short of what stands in the corner: the role card, or your own small picture. */
 function NameRow({ tile, small, mutedLabel, speakingLabel, listening, besideCard, markInCorner }: {
   tile: CallTile; small: boolean; mutedLabel: string; speakingLabel: string; listening?: CallTileListeningProps; besideCard: boolean; markInCorner: boolean;
 }) {
@@ -124,7 +126,7 @@ function tileData(tile: CallTile, listening?: CallTileListeningProps) {
   };
 }
 
-export function CallTileView({ tile, speakingLabel, mutedLabel, listening, small = false, card = 'corner', markInCorner = false, className }: CallTileViewProps) {
+export function CallTileView({ tile, speakingLabel, mutedLabel, listening, small = false, card = 'corner', markInCorner = false, clearCorner = false, className }: CallTileViewProps) {
   const side = listening?.cardSide ? callRoleCardSide(listening.cardSide) : null;
   const corner = Boolean(side) && card === 'corner' && !small;
   return (
@@ -134,7 +136,7 @@ export function CallTileView({ tile, speakingLabel, mutedLabel, listening, small
       className={cn('relative h-full w-full overflow-hidden rounded-xl bg-neutral-800 lg:rounded-2xl', tile.isSpeaking && 'ring-2 ring-white/70', className)}
     >
       <Picture tile={tile} small={small} />
-      <NameRow tile={tile} small={small} mutedLabel={mutedLabel} speakingLabel={speakingLabel} listening={listening} besideCard={corner} markInCorner={markInCorner} />
+      <NameRow tile={tile} small={small} mutedLabel={mutedLabel} speakingLabel={speakingLabel} listening={listening} besideCard={corner || clearCorner} markInCorner={markInCorner} />
       {listening && markInCorner && <span className="absolute right-1 top-1 z-10 flex"><OptInMark optedIn={listening.optedIn} onClick={listening.onReviewPrinciple} /></span>}
       {listening?.isRinging && <TileRingBadge />}
       {listening?.notice && <TileNotice text={listening.notice} />}
