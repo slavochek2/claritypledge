@@ -209,6 +209,24 @@ describe('MeetingRegistrationQuestions', () => {
     expect(onSubmit).toHaveBeenCalledWith({ linkedin: null, frequency: 'hs_never', kinds: [], own: [] });
   });
 
+  it('Never closes an open own field and keeps its text for a change of mind', () => {
+    open({ asksLinkedin: false });
+    typeOwn('Board prep');
+    click('meeting-frequency-hs_never');
+    click('meeting-frequency-hs_weekly');
+    expect(screen.queryByTestId('meeting-own-input')).toBeNull();
+    expect(screen.getByText('Board prep')).toBeTruthy();
+  });
+
+  it('after the fifth own meeting the focus goes to it, since the add button is gone', async () => {
+    open({ asksLinkedin: false });
+    for (const name of ['One', 'Two', 'Three', 'Four', 'Five']) { typeOwn(name); click('meeting-own-add'); }
+    expect(screen.queryByTestId('meeting-add-own')).toBeNull();
+    await vi.waitFor(() => expect(document.activeElement).toBe(screen.getAllByTestId('meeting-own')[4]));
+    fireEvent.click(screen.getAllByTestId('meeting-own')[0] as HTMLElement);
+    await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('meeting-add-own')));
+  });
+
   it('the LinkedIn line shows only when the field is hidden, and nothing claims an answer is private', () => {
     const { unmount } = open();
     expect(screen.getByTestId('meeting-privacy-line').textContent).toBe('Your name will show on the event page.');

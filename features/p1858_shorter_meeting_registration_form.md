@@ -136,6 +136,22 @@ LinkedIn rules, the sign-in line and Continue button when signed out, the labels
 - [ ] Hike and plain-event registration are unchanged; the P1819 tests pass; those changed cover the
       limit of three, the old frequencies, the removed help texts and the host line.
 
+## Cost Budget
+
+Required because the new browser test creates users ([metered-services.md](../docs/technical/metered-services.md), rule 6).
+Measured on 2026-12-16 from the browser's responses in one complete run; the app itself sends no new requests.
+
+| Measure | Per user | Per hour | Per test run |
+|---|---|---|---|
+| Requests | 0 new: one register call, as before | 0: no timer, poll or retry | 229 from the browser + 14 direct (3 sign-ins or reads, 8 register calls, 3 deletes or checks) + about 30 to make and delete 3 users and 1 event = about 273 |
+| Egress (bytes) | at most 5 x 60 characters of own meetings = 300 | 0 | 6.5 MB of response bodies, uncompressed |
+| Log lines | 0 | 0 | 7 refusals x 1 = 7 |
+| Service unit | none | none | none: no Cloud Run, model or email vendor is called by the new code |
+
+1. **Fits today?** Yes. The test runs against the self-hosted TEST server (registry row Compute Engine: billed per VM hour, not
+   per request; standard-tier egress has 200 GiB a month free). Runs per month x 6.5 MB: 200 GiB allows about 31,000 runs.
+2. **Fits at 10x?** Yes, by the same arithmetic.
+
 ## Next Steps
 
 Scope is clear and targeted: `/dev`.

@@ -96,13 +96,25 @@ export function MeetingRegistrationQuestions({
 
   const toggleKind = (key: string) =>
     setMeetings((m) => ({ ...m, kinds: m.kinds.includes(key) ? m.kinds.filter((k) => k !== key) : [...m.kinds, key] }));
-  const removeOwn = (name: string) => setMeetings((m) => ({ ...m, own: m.own.filter((o) => o !== name) }));
-  const closeOwn = () => {
-    setOwnText(null);
-    // The field leaves the page, so the focus goes back to the button that opened it, ready for another one.
-    requestAnimationFrame(() => addButton.current?.focus({ preventScroll: true }));
+  const refocus = () => {
+    // What had the focus (the field, or a removed meeting) leaves the page, so the focus goes to "Add your own". After the
+    // fifth that button is gone too, and the focus goes to the last one added.
+    requestAnimationFrame(() => {
+      const added = form.current?.querySelectorAll<HTMLElement>('[data-testid="meeting-own"]');
+      (addButton.current ?? added?.[added.length - 1])?.focus({ preventScroll: true });
+    });
+  };
+  const closeOwn = () => { setOwnText(null); refocus(); };
+  const removeOwn = (name: string) => {
+    setMeetings((m) => ({ ...m, own: m.own.filter((o) => o !== name) }));
+    if (ownText === null) refocus();
   };
   const addOwn = () => { setMeetings(given); closeOwn(); };
+  const chooseFrequency = (value: HighStakesFrequency) => {
+    setFrequency(value);
+    // "Never" hides the open field: keep what was typed and close it, or it would come back and take the focus.
+    if (value === 'hs_never' && ownText !== null) { setMeetings(given); setOwnText(null); }
+  };
 
   const submit = () => {
     const now = meetingMissingKeys({ linkedinText, frequency, ...given }, asksLinkedin);
@@ -140,7 +152,7 @@ export function MeetingRegistrationQuestions({
               {HIGH_STAKES_FREQUENCIES.map((f) => (
                 <label key={f.value} className={CHIP}>
                   <input
-                    type="radio" name={`${id}-f`} checked={frequency === f.value} onChange={() => setFrequency(f.value)} className={CHIP_INPUT}
+                    type="radio" name={`${id}-f`} checked={frequency === f.value} onChange={() => chooseFrequency(f.value)} className={CHIP_INPUT}
                     data-testid={`meeting-frequency-${f.value}`} {...invalidProps('frequency')}
                   />
                   <span>{f.label}</span>
