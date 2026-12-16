@@ -146,7 +146,7 @@ lookups and n rows, n at most 20 recorded.
 
 Why the poll carries it: the tags ride on the list read that already exists; no new timer or subscription is added.
 
-## Code review of 2026-12-16 (round 1: Gemini, GLM, Codex, Opus; round 2: Gemini, GLM, Codex; round 3: Gemini, Codex; rounds 4 to 6: Gemini; all received)
+## Code review of 2026-12-16 (round 1: Gemini, GLM, Codex, Opus; round 2: Gemini, GLM, Codex; round 3: Gemini, Codex; rounds 4 to 7, 9 and 10: Gemini; round 8: Codex; all received)
 
 Fixed: erasure with equal names, full messages and forwarded copies; deleting one of two equal names; Enter while
 the list loads; tags in the call screen's thread, in unloaded replies and beside box chips; a seen tag coming back

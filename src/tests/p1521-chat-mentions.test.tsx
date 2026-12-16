@@ -144,6 +144,10 @@ describe('the composer', () => {
     expect(onSend).not.toHaveBeenCalled();
     rerender(ui(people, false));
     expect(screen.getAllByRole('option')).toHaveLength(2);
+    // The list is read again and is shorter: the first row is the active one, so Enter never goes nowhere.
+    fireEvent.keyDown(field(), { key: 'ArrowDown' });
+    rerender(ui(people.slice(0, 1), false));
+    expect(screen.getByRole('option')).toHaveAttribute('aria-selected', 'true');
     rerender(ui([], true));
     fireEvent.keyDown(field(), { key: 'Escape' });
     expect(screen.queryByTestId('mention-loading')).not.toBeInTheDocument();

@@ -30,7 +30,7 @@ interface Options {
 export type MentionPickerState = ReturnType<typeof useMentionPicker>;
 
 export function useMentionPicker({ field, draftKey, text, caret, mentions, loading: reading, off, tags, trackCaret, onStart, onMode }: Options) {
-  const [active, setActive] = useState(0);
+  const [chosen, setActive] = useState(0);
   const [closed, setClosed] = useState(false);
   // Not with the caret in or right after a name already picked: Enter there sends, it does not pick again.
   const onTag = tags.spans.some((s) => caret > s.start && caret <= s.end);
@@ -41,6 +41,7 @@ export function useMentionPicker({ field, draftKey, text, caret, mentions, loadi
   }, [typing, onStart]);
   const options = query === null ? [] : matchMentions(mentions ?? [], query);
   const open = options.length > 0 && !closed;
+  const active = chosen < options.length ? chosen : 0; // the list can get shorter under the arrow keys when it is read again
   const loading = typing && reading && options.length === 0 && !closed;
   useEffect(() => {
     setActive(0);
@@ -78,9 +79,9 @@ export function useMentionPicker({ field, draftKey, text, caret, mentions, loadi
     const o = options[active];
     switch (e.key) {
       case 'ArrowDown':
-        return () => setActive((i) => (i + 1) % options.length);
+        return () => setActive((active + 1) % options.length);
       case 'ArrowUp':
-        return () => setActive((i) => (i + options.length - 1) % options.length);
+        return () => setActive((active + options.length - 1) % options.length);
       case 'Escape':
         return () => setClosed(true);
       case 'Enter': // Shift+Enter is a new line
