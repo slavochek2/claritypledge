@@ -36,7 +36,12 @@ export function useRoomParts({ ctx, model, userId, authors, root, isDesktop, inC
   const openClear = useCallback(() => { clearWay.current(); openPanel(); }, [openPanel]);
   const mirror = useCallMirror({ chatOpen, openPanel: openClear });
   const onAsked = () => { clearWay.current(); mirror.setTab('chat'); };
-  const game = useCallListeningWiring({ ctx, model, isEventCall, isGameCall, userId, authors, chatOpen, setChatOpen, panelKey, isDesktop, closeMirror: mirror.mirror?.close, onAsked });
+  const wiring = useCallListeningWiring({ ctx, model, isEventCall, isGameCall, userId, authors, chatOpen, setChatOpen, panelKey, isDesktop, closeMirror: mirror.mirror?.close, onAsked });
+  const { openThreadInCall: openThread } = wiring;
+  const { setTab } = mirror;
+  // Watch the round, a finished round from More: what the person chose is shown, whatever stood in its place.
+  const openThreadInCall = useCallback((rootId: string) => { clearWay.current(); setTab('chat'); openThread(rootId); }, [openThread, setTab]);
+  const game = { ...wiring, openThreadInCall };
   const { people, record } = useSidePanels(isDesktop, usePeopleWiring(ctx.call.tiles, inCall, authors, root), root);
   const panels = useRoomPanels({ sheets: useRoomSheets(inCall, root), people, record, ask: game.ask, isDesktop, root });
   clearWay.current = panels.uncover;

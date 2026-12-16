@@ -222,6 +222,15 @@ for (const [w, h] of [[320, 568], [375, 667]] as const) {
   });
 }
 
+test('1280x720: a point or story that loads late cannot move the buttons from under a press', async ({ page }) => {
+  await open(page, 1280, 720, 'phase=incoming-request&kind=dm&video=1&point=1');
+  const accept = page.getByTestId('listening-accept');
+  const before = (await accept.boundingBox())!;
+  await page.getByTestId('listening-round-topic').evaluate((el) => { (el as HTMLElement).style.minHeight = '220px'; });
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  expect((await accept.boundingBox())!.y).toBe(before.y);
+});
+
 for (const [w, h] of [[1024, 768], [1280, 720]] as const) {
   for (const opener of ['call-people', 'call-more']) {
     test(`${w}x${h}: with ${opener} open, your round is one press away above the call buttons`, async ({ page }) => {

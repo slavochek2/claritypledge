@@ -260,15 +260,17 @@ function RoundBodyContent({
   onAccept?: () => void;
 }) {
   const showPostReveal = (round.status === 'active' || round.status === 'ended') && revealed && check1;
+  const hasTopic = Boolean(round.pointId || round.storyId);
   const topic = <RoundTopic round={round} viewerId={viewerId} topicPreview={topicPreview} />;
   return (
     <div data-testid="listening-round-panel-scroll" className="flex min-h-0 flex-1 flex-col gap-3 [@media(max-height:700px)]:gap-1.5 overflow-y-auto px-3 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] [@media(max-height:700px)]:pt-1.5 [@media(max-height:700px)]:pb-[max(0.375rem,env(safe-area-inset-bottom))]">
       {/* P1778: a story card is tall; it scrolls in its own area so the actions below stay on screen (P1767).
           P1843: never less than the closed line; opened from its line it shows in full and the panel scrolls instead. */}
       {!showPostReveal && <div className={cn('flex min-h-0 flex-col [&:not(:empty)]:min-h-10 overflow-y-auto', TOPIC_OPEN_FULL)} data-testid="listening-round-topic-area">{topic}</div>}
-      {/* UAT 3: the panel's actions (your number, Submit, Waiting / Cancel) sit at the bottom, never at the top. */}
+      {/* UAT 3: the panel's actions (your number, Submit, Waiting / Cancel) sit at the bottom. P1857: right under the header on a
+          desktop when there is no point or story; with one they stay down, or its card, loading, moves them from under a press. */}
       {(round.status === 'pending' || (round.status === 'active' && !revealed)) && (
-        <div className="mt-auto flex shrink-0 flex-col gap-3 lg:mt-0" data-testid="listening-round-actions">
+        <div className={cn('mt-auto flex shrink-0 flex-col gap-3', !hasTopic && 'lg:mt-0')} data-testid="listening-round-actions">
           {round.status === 'pending' ? (
             <PendingSection round={round} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onCancel={handlers.onCancel} onNotNow={handlers.onNotNow} onAccept={onAccept} />
           ) : (

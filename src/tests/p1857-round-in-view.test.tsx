@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
   ctx: { value: null as unknown },
   desktop: { value: true },
   game: { value: null as unknown },
+  finished: { value: null as unknown },
   listTopics: vi.fn(),
   paneVisible: vi.fn(),
   capture: { value: { open: vi.fn(), stopping: false, phase: 'idle', roomId: 'r1', conversationId: 'c1', eventId: null as string | null, barVisible: false, endMyCapture: vi.fn() } },
@@ -116,6 +117,7 @@ afterEach(() => {
   vi.clearAllMocks();
   h.ctx.value = null;
   h.game.value = null;
+  h.finished.value = null;
 });
 
 const ROUND = { id: 'r1', conversationId: 'conv-ev', status: 'pending', starterId: 'u2', partnerId: 'u1', speakerId: 'u2', listenerId: 'u1', speakerSlider: null, listenerSlider: null, threadRootId: 'root-1', createdAt: new Date().toISOString(), ringSeq: 0 };
@@ -123,7 +125,8 @@ let n = 0;
 /** A fresh round each time: what a page has already opened by itself is remembered per round. */
 const round = (over: Partial<typeof ROUND> = {}) => { n += 1; return { ...ROUND, id: `r${n}`, threadRootId: `root-${n}`, ...over }; };
 const gameWith = (r: typeof ROUND | null) =>
-  ({ ...makeDraftGame(), openRound: r, activeRound: r?.status === 'active' ? r : null, rounds: r ? [r] : [] }) as unknown as ListeningGameState;
+  ({ ...makeDraftGame(), openRound: r, activeRound: r?.status === 'active' ? r : null, rounds: [r, h.finished.value].filter(Boolean),
+    checksByRound: h.finished.value ? new Map([[(h.finished.value as typeof ROUND).id, [{ checkIndex: 1, revealedAt: '2020-01-01T00:00:00Z' }]]]) : new Map() }) as unknown as ListeningGameState;
 const shown = (id: string) => screen.queryAllByTestId(id).filter((e) => !e.closest('.hidden'));
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 60)); });
 const press = async (id: string) => { fireEvent.click(shown(id)[0]!); await settle(); };
@@ -208,6 +211,35 @@ describe('P1857: your own round on a desktop', () => {
     await settle();
     expect(shown('call-people-panel')).toHaveLength(0);
     expect((h.ctx.value as CallContextValue).setScreenOpen).not.toHaveBeenCalled();
+  });
+});
+
+describe('P1857: a round you choose to open is shown, whatever stands in its place', () => {
+  const others = () => round({ status: 'active', starterId: 'u2', partnerId: 'u3', speakerId: 'u2', listenerId: 'u3' });
+
+  it.each([
+    ['Your Mirror', async () => { await press('call-chat'); await press('call-tab-mirror'); }],
+    ['People', () => press('call-people')],
+    ['More', () => press('call-more')],
+  ])('Watch the round, with %s open', async (_name, before) => {
+    const show = await open([...tiles, tile('u3', 'Noor')]);
+    await show(others());
+    await before();
+    await press('call-watch-round');
+    expect(shown('thread-stand-in')).toHaveLength(1);
+  });
+
+  it('a finished round from More, with Your Mirror open', async () => {
+    const show = await open();
+    await press('call-chat');
+    await press('call-tab-mirror');
+    const r = round({ status: 'ended' });
+    h.finished.value = r;
+    await show(null);
+    await press('call-more');
+    await press('more-rounds');
+    await press('my-round');
+    expect(shown('thread-stand-in')).toHaveLength(1);
   });
 });
 
