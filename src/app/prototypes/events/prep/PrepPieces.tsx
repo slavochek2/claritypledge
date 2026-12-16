@@ -239,7 +239,7 @@ export function RegisteredBlock({ event, groupChatUrl, viewerId, viewerPending =
   surface?: GroupChatSurface;
 }) {
   const [shareOpen, setShareOpen] = useState(false);
-  const { opened, markOpened } = useGroupChatOpened(event.id, groupChatUrl, viewerId);
+  const { opened, markOpened } = useGroupChatOpened(event.id, detailed ? null : groupChatUrl, viewerId); // `detailed` always shows the link, so nothing is read
   const arrival = useMyRegistrationArrival(event, viewerId, true, viewerPending);
   const start = new Date(event.datetime);
   const beforeStart = Date.now() < start.getTime();

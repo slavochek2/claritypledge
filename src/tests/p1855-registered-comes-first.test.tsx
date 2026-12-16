@@ -556,7 +556,7 @@ describe('P1855: the place check', () => {
     } finally { vi.useRealTimers(); }
   });
 
-  it('after a registration, an event read that never answers offers another try too', async () => {
+  it('an event read that never answers offers another try too', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       db.event = NIGHT; db.signedIn = true; db.place = true; db.eventStalls = true;
@@ -566,6 +566,22 @@ describe('P1855: the place check', () => {
       fireEvent.click(screen.getByTestId('rsvp-confirm-retry'));
       await act(async () => { await vi.advanceTimersByTimeAsync(500); });
       expect(screen.getByRole('heading', { level: 1, name: /^You.re registered$/ })).toBeInTheDocument();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('a registration whose event details then stall still says "You\'re registered", with another try', async () => {
+    db.event = NIGHT; db.signedIn = true;
+    open(`/events/${SLUG}`);
+    await screen.findAllByTestId('rsvp-button');
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      db.eventStalls = true;
+      await oneTap();
+      await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+      expect(pathNow()).toBe(`/events/${SLUG}/confirm`);
+      await act(async () => { await vi.advanceTimersByTimeAsync(PLACE_READ_DEADLINE_MS + 500); });
+      expect(screen.getByRole('heading', { level: 1, name: /^You.re registered$/ })).toBeInTheDocument();
+      expect(screen.getByTestId('rsvp-confirm-retry')).toBeInTheDocument();
     } finally { vi.useRealTimers(); }
   });
 

@@ -22,6 +22,7 @@ import { isHikeLayout, parseHikeDetails } from '../hike/hike-utils';
 import { offersPreparation, recipeForEvent } from '../series-recipes';
 import { PLACE_READ_DEADLINE_MS, useConfirmedPlace } from './use-confirmed-place';
 import { withDeadline } from '@/lib/with-deadline';
+import { whenVisible } from '../when-visible';
 import { RoomWayOn, useRoomWayOn } from './RoomWayOn';
 
 const AUTO_REDIRECT_DELAY_MS = 10000; // 10 seconds
@@ -130,8 +131,9 @@ export function RsvpConfirm() {
         }
       }
     }
-    fetchEvent();
-    return () => { cancelled = true; };
+    // P1855: a tab opened in the background reads, and starts its deadline, when it is seen.
+    const cancelWait = whenVisible(() => { void fetchEvent(); });
+    return () => { cancelled = true; cancelWait(); };
   }, [slug, attempt]);
 
   // Auto-redirect to event page after confirmation (only if event exists)
@@ -165,6 +167,8 @@ export function RsvpConfirm() {
   if (loadFailed || (event && place === 'failed')) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-10 text-center" data-testid="rsvp-confirm-error">
+        {/* P1855: the registration went through, whatever the details do: that is said first here too. */}
+        {justRegistered && viewerId && <h1 className="mb-2 text-2xl font-bold text-foreground">You&apos;re registered</h1>}
         <p className="text-base text-muted-foreground">We could not load this page.</p>
         <Button variant="outline" className="mt-4 min-h-11" onClick={() => (event ? setPlaceAttempt : setAttempt)((n) => n + 1)} data-testid="rsvp-confirm-retry">Try again</Button>
       </div>
