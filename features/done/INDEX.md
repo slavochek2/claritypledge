@@ -522,6 +522,8 @@ Last updated: 2026-12-16
 
 ## Infrastructure / Process
 
+- **P1856** (Dec 16) The app size limit stopped every production deploy — measure builds with production's settings before setting a limit
+- **P1587** (Dec 15) Pages that load fast: the app's opening — installed app opens the version it has, then offers the new one
 - **P1823** (Dec 26) Monthly cost-per-user report — report bounds not a total: a shared key or unread source must print UNKNOWN, never zero; `/monthly` step 2.7
 - **P1759** (Dec 26) Unified kanban shows cloud devbox worktrees read-only — treat remote worktree data as hostile; show it, never write to it.
 - **P1766** (Dec 03) Review rounds stop by evidence — two clean rounds in a row finish; a counted HIGH stays open until `resolve`; remove before redesign; founder asked only at a round-10 HOLD

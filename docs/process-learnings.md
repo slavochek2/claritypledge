@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 560
+**Next ID:** 563
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6307,5 +6307,38 @@ src/tests/p1757-same-day-and-duplicate.test.tsx fails in the first minutes after
 **due:** month
 
 The chat stops re-reading the recordings once the only unfinished one is "failed", but the server tries a failed join again after 30 minutes or more. Someone who keeps the chat open keeps seeing "This recording couldn't be put together." although Download is ready. Found in P1853's review; older than P1853 (P1799, stillOpen in src/app/pages/chat/call/use-call-recordings.ts). Done when an open, visible chat picks up the recovered video; droppable if failed joins stay this rare.
+
+---
+
+## Dark mode: the loading screen leaves a strip at the right edge
+
+**ID:** INBOX-560
+**Date:** 2026-12-16
+**Status:** proposed
+**due:** month
+
+Found by visual QA of P1587 at phone width; older than P1587. In dark mode the loading screen in index.html does not cover the right edge, so a narrow strip of another colour shows while the main file downloads. Done when the loader covers the full width in dark and light mode at 320 and 375 px; droppable if the loading screen is replaced.
+
+---
+
+## After a push, check that production really updated
+
+**ID:** INBOX-561
+**Date:** 2026-12-16
+**Status:** proposed
+**due:** week
+
+From 2026-12-15 15:17 UTC two production deploys failed (P1856) and nothing reported it until the founder asked the next morning: GitHub checks and previews were green, and the scheduled production checks passed against the old version. scripts/check-prod-deploy.sh can tell, but /push runs it only when a database change waits for the new version. Proposed: /push runs it after every push that lands, and reports a failed deploy with its error. Needs the founder's ok, since it changes a skill. Droppable if another check already reports a failed production deploy.
+
+---
+
+## Page speed, for P1854: what still slows a first visit after P1587
+
+**ID:** INBOX-562
+**Date:** 2026-12-16
+**Status:** proposed
+**due:** month
+
+Measured on production 2026-12-16 (slow 4G, first visit to /feed). Right after the app starts, about 310 KB that the page does not need at once competes with its data: the Inter font (225 KB), session replay (43 KB, meant to wait until the page is quiet) and the call overlays (44 KB). Also, 1 of 3 first visits on very weak internet (400 kbit/s) showed the needs-connection screen while online; the measurement did not record whether it said "offline" (P1848 forbids that) or "taking longer than usual" (allowed). Done when P1854 has weighed both; droppable if its own baseline shows neither.
 
 ---
