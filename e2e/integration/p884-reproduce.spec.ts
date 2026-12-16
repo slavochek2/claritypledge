@@ -15,8 +15,8 @@
  *   - Invoke #3 (retry, no new deliveries)        → sent: 0
  *
  * Calls the DEPLOYED test-env edge function with the exact request body the
- * client sends. Recipient addresses are @example.com (reserved, no MX) — the
- * Mailgun attempt fails inside Mailgun without reaching any external ISP.
+ * client sends. Recipient addresses are @example.com: sendEmail refuses them
+ * before the provider and reports them handled (P1850), so this proves the claims, not a delivery.
  *
  * Run: npx playwright test --project=integration e2e/integration/p884-reproduce.spec.ts
  */

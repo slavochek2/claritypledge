@@ -3,7 +3,7 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import { handleMailCounts, type MailCountsDeps } from './handler.ts';
 
-const SECRET = 's'.repeat(40);
+const SECRET = 's'.repeat(64);
 const NOW = Date.parse('2026-12-16T07:00:00Z');
 const D = 'mg.claritypledge.com';
 const metrics = (over: Record<string, unknown> = {}) => ({
@@ -18,16 +18,19 @@ const EVENTS = [
 
 type Answer = (url: URL, init: RequestInit) => Response | Promise<Response>;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+/** Links to an empty page, as the provider does after the last item. */
+const paged = (url: URL, items: unknown[]) =>
+  json(url.searchParams.has('page') ? { items: [] } : { items, paging: { next: `${url.href}${url.search ? '&' : '?'}page=2` } });
 const healthy: Answer = (url) => {
   if (url.pathname === '/v1/analytics/metrics') return json(metrics());
-  if (url.pathname.endsWith('/events')) return json({ items: EVENTS });
+  if (url.pathname.endsWith('/events')) return paged(url, EVENTS);
   if (url.pathname.startsWith('/v3/domains/')) {
     return json({ sending_dns_records: [{ record_type: 'TXT', valid: 'valid' }, { record_type: 'CNAME', valid: 'unknown' }, { record_type: 'PTR', valid: 'invalid' }] });
   }
-  return json({ items: [
+  return paged(url, [
     { address: 'a@fixture.claritypledge.com', created_at: new Date(NOW - 3_600_000).toUTCString() },
     { address: 'b@fixture.claritypledge.com', created_at: new Date(NOW - 30 * 86_400_000).toUTCString() },
-  ] });
+  ]);
 };
 
 async function call(answer: Answer = healthy, over: Partial<MailCountsDeps> = {}, headers: Record<string, string> = { 'x-mail-counts-secret': SECRET }) {
@@ -75,7 +78,7 @@ Deno.test('P1850: no secret, a wrong one, an unset and a short configured one ar
     [{}, { 'x-mail-counts-secret': 'wrong' }],
     [{ secret: '' }, { 'x-mail-counts-secret': '' }],
     [{ secret: '' }, {}],
-    [{ secret: 'short' }, { 'x-mail-counts-secret': 'short' }],
+    [{ secret: 'a'.repeat(42) }, { 'x-mail-counts-secret': 'a'.repeat(42) }],
   ] as [Partial<MailCountsDeps>, Record<string, string>][]) {
     const r = await call(healthy, over, headers);
     assertEquals(r.status, 401);
@@ -103,6 +106,8 @@ Deno.test('P1850: a missing number in a 200 reply is an error, never zero', asyn
     (u: URL) => (u.pathname.endsWith('/events') ? json({}) : null),
     (u: URL) => (u.pathname.endsWith('/bounces') ? json({ items: [{ address: 'a@fixture.claritypledge.com' }] }) : null),
     (u: URL) => (u.pathname.startsWith('/v3/domains/') ? json({}) : null),
+    (u: URL) => (u.pathname.startsWith('/v3/domains/') ? json({ sending_dns_records: [] }) : null),
+    (u: URL) => (u.pathname.endsWith('/events') ? json({ items: EVENTS }) : null),
   ]) {
     assertEquals(await errorOf((u, i) => bad(u) ?? healthy(u, i)), { domain: D, error: 'provider_missing_number' });
   }
@@ -118,8 +123,23 @@ Deno.test('P1850: more than 20 pages is an error, and the key never follows a li
     return json({ items: Array(300).fill(EVENTS[1]), paging: { next: `https://elsewhere.co/v3/${D}/events?page=${pages}` } });
   };
   assertEquals(await errorOf(endless), { domain: D, error: 'provider_page_cap' });
-  assertEquals(pages, 20);
+  assertEquals(pages, 21);
   assertEquals([...hosts], ['api.provider.co']);
+});
+
+Deno.test('P1850: a short page with a next link is not the last page', async () => {
+  const pages = [[{ event: 'failed', severity: 'permanent', recipient: 'x@fixture.claritypledge.com' }], [{ event: 'delivered', recipient: 'x@fixture.claritypledge.com' }], []];
+  const { body } = await call((u, i) => {
+    if (!u.pathname.endsWith('/events')) return healthy(u, i);
+    const n = Number(u.searchParams.get('page') ?? 0);
+    return json({ items: pages[n], paging: { next: `${u.origin}${u.pathname}?page=${n + 1}` } });
+  });
+  assertEquals(body.domains[0].last_24h.not_reached, 0);
+});
+
+Deno.test('P1850: the whole reply has its own time limit', async () => {
+  const slow: Answer = (_url, init) => new Promise((_, reject) => init.signal!.addEventListener('abort', () => reject(init.signal!.reason)));
+  assertEquals(await errorOf(slow, { totalTimeoutMs: 20 }), { domain: D, error: 'provider_timeout' });
 });
 
 Deno.test('P1850: one unreadable domain does not hide the other', async () => {

@@ -5,11 +5,14 @@ import { secretMatches } from '../_shared/secret-matches.ts';
 // error text or the key. A number that could not be read is an error code, never zero.
 
 export const REQUEST_TIMEOUT_MS = 10_000;
+/** For the whole reply. The check waits 140 seconds, so it always hears which domain could not be read. */
+export const TOTAL_TIMEOUT_MS = 100_000;
 export const MAX_PAGES = 20;
 const EVENTS_PER_PAGE = 300;
 const SUPPRESSIONS_PER_PAGE = 1000;
 const DAY_MS = 86_400_000;
-const MIN_SECRET_LENGTH = 32;
+/** 32 random bytes are 64 hex or 43 base64url characters. */
+const MIN_SECRET_LENGTH = 43;
 
 export type ReadErrorCode =
   | 'provider_http' | 'provider_network' | 'provider_timeout' | 'provider_page_cap' | 'provider_missing_number';
@@ -26,6 +29,7 @@ export interface MailCountsDeps {
   fetch: typeof fetch;
   now: () => number;
   timeoutMs?: number;
+  totalTimeoutMs?: number;
 }
 
 const METRICS = {
@@ -37,12 +41,12 @@ const METRICS = {
 } as const;
 type MessageCounts = Record<keyof typeof METRICS, number>;
 
-const SUPPRESSION_KINDS = ['bounces', 'unsubscribes', 'complaints'] as const;
 const DNS_TYPES = ['TXT', 'CNAME', 'MX'] as const;
 
 function reader(deps: MailCountsDeps) {
+  const overall = AbortSignal.timeout(deps.totalTimeoutMs ?? TOTAL_TIMEOUT_MS);
   return async (method: 'GET' | 'POST', path: string, body?: unknown): Promise<Record<string, unknown>> => {
-    const signal = AbortSignal.timeout(deps.timeoutMs ?? REQUEST_TIMEOUT_MS);
+    const signal = AbortSignal.any([overall, AbortSignal.timeout(deps.timeoutMs ?? REQUEST_TIMEOUT_MS)]);
     try {
       const res = await deps.fetch(deps.apiHost + path, {
         method,
@@ -87,15 +91,18 @@ async function messageCounts(read: Read, domain: string, window: '24h' | '7d', n
   return out;
 }
 
-/** Every item of a paged list. More than MAX_PAGES is an error, never a partial count. */
-async function pagedItems(read: Read, first: string, pageSize: number): Promise<Record<string, unknown>[]> {
+/**
+ * Every item of a paged list. Only an empty page ends it, as the provider documents: a short page with a
+ * next link is not the last one. More than MAX_PAGES with items is an error, never a partial count.
+ */
+async function pagedItems(read: Read, first: string): Promise<Record<string, unknown>[]> {
   const all: Record<string, unknown>[] = [];
   let path = first;
-  for (let page = 0; page < MAX_PAGES; page++) {
+  for (let page = 0; page <= MAX_PAGES; page++) {
     const reply = await read('GET', path);
     if (!Array.isArray(reply.items)) throw new ReadError('provider_missing_number');
+    if (!reply.items.length) return all;
     all.push(...reply.items);
-    if (reply.items.length < pageSize) return all;
     const next = (reply.paging as { next?: unknown } | undefined)?.next;
     if (typeof next !== 'string' || !next) throw new ReadError('provider_missing_number');
     // Only the path: the key goes to our configured host and nowhere else.
@@ -106,7 +113,7 @@ async function pagedItems(read: Read, first: string, pageSize: number): Promise<
 }
 
 async function newSuppressions(read: Read, domain: string, kind: string, since: number): Promise<number> {
-  const items = await pagedItems(read, `/v3/${domain}/${kind}?limit=${SUPPRESSIONS_PER_PAGE}`, SUPPRESSIONS_PER_PAGE);
+  const items = await pagedItems(read, `/v3/${domain}/${kind}?limit=${SUPPRESSIONS_PER_PAGE}`);
   let count = 0;
   for (const item of items) {
     const at = Date.parse(String(item.created_at));
@@ -130,7 +137,7 @@ async function peopleCounts(read: Read, domain: string, now: number) {
   const delivered = new Set<string>();
   const permanent = new Set<string>();
   const temporary = new Set<string>();
-  for (const item of await pagedItems(read, `/v3/${domain}/events?${query}`, EVENTS_PER_PAGE)) {
+  for (const item of await pagedItems(read, `/v3/${domain}/events?${query}`)) {
     if (typeof item.recipient !== 'string') throw new ReadError('provider_missing_number');
     const who = item.recipient.trim().toLowerCase();
     if (item.event === 'delivered') delivered.add(who);
@@ -146,7 +153,7 @@ async function peopleCounts(read: Read, domain: string, now: number) {
 
 async function invalidDns(read: Read, domain: string) {
   const { sending_dns_records: records } = await read('GET', `/v3/domains/${domain}`);
-  if (!Array.isArray(records)) throw new ReadError('provider_missing_number');
+  if (!Array.isArray(records) || !records.length) throw new ReadError('provider_missing_number');
   const out = { TXT: 0, CNAME: 0, MX: 0, other: 0 };
   for (const record of records) {
     if (record?.valid === 'valid') continue;
@@ -157,11 +164,19 @@ async function invalidDns(read: Read, domain: string) {
 
 async function readDomain(read: Read, domain: string, now: number) {
   try {
-    const last24h = { ...await messageCounts(read, domain, '24h', now), ...await peopleCounts(read, domain, now) };
-    const last7d = await messageCounts(read, domain, '7d', now);
-    const suppressions = { bounces: 0, unsubscribes: 0, complaints: 0 };
-    for (const kind of SUPPRESSION_KINDS) suppressions[kind] = await newSuppressions(read, domain, kind, now - 7 * DAY_MS);
-    return { domain, last_24h: last24h, last_7d: last7d, new_suppressions_7d: suppressions, invalid_dns: await invalidDns(read, domain) };
+    const [day, people, last7d, bounces, unsubscribes, complaints, dns] = await Promise.all([
+      messageCounts(read, domain, '24h', now),
+      peopleCounts(read, domain, now),
+      messageCounts(read, domain, '7d', now),
+      newSuppressions(read, domain, 'bounces', now - 7 * DAY_MS),
+      newSuppressions(read, domain, 'unsubscribes', now - 7 * DAY_MS),
+      newSuppressions(read, domain, 'complaints', now - 7 * DAY_MS),
+      invalidDns(read, domain),
+    ]);
+    return {
+      domain, last_24h: { ...day, ...people }, last_7d: last7d,
+      new_suppressions_7d: { bounces, unsubscribes, complaints }, invalid_dns: dns,
+    };
   } catch (err) {
     const error: ReadErrorCode = err instanceof ReadError ? err.code : 'provider_missing_number';
     console.error('mail-counts: could not read a domain:', error);

@@ -44,8 +44,8 @@ GATE_PATTERNS = {
     "shared secret compared":        r"[A-Z][A-Z0-9_]*SECRET[A-Z0-9_]*\s*(\?\?[^\n]*)?[\s\S]{0,400}?(!==|===|==|!=)",
     "capability token validation":   r"(!==\s*token\b|get_letter_by_token|token_hash|invitation_token)",
     "service-role bearer compared":  r"secretMatches\s*\([^)]*SERVICE_ROLE_KEY",
-    # P1850: one request header against one configured secret, in constant time, with the refusal's "!".
-    "header secret (secretMatches)": r"!secretMatches\s*\(\s*req\.headers\.get\([^)]*\)\s*,\s*[\w.]*secret\s*\)",
+    # P1850: one request header against the configured secret (never a caller's value), in constant time.
+    "header secret (secretMatches)": r"!secretMatches\s*\(\s*req\.headers\.get\([^)]*\)\s*,\s*(?:deps\.secret|[A-Z_]+SECRET)\s*\)",
 }
 
 # Functions deliberately reachable without a caller identity, each with the

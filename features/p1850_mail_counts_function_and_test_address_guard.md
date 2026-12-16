@@ -101,10 +101,10 @@ It returns the existing `SENT_NO_ID` and writes one log line saying a made-up ad
 | Call | Arithmetic | Limit |
 |---|---|---|
 | Our function | 1 a day × 31 = 31 a month, plus manual runs | 500,000 edge function invocations a month |
-| Provider reads | 2 statistics + 3 suppression lists + 1 domain + event pages (1 page per 300 events); at 1 event page, 7 per run × 31 = 217 a month | The vendor page names only extra emails and validations as billed |
-| Emails sent | 0; the guard lowers sends | n/a |
+| Provider reads | 2 statistics + 3 suppression lists + 1 domain + event pages (1 page per 300 events); each list also reads the empty page that ends it, so at 1 page each 11 per run and domain × 2 domains × 31 = 682 a month | The vendor page names only extra emails and validations as billed |
+| Emails sent | 0 from the check; the guard lowers sends. Tests that prove a real send mail the owned mailbox: 2 per `p1178-reproduce` run, 1 per P1225 run, and `p1380-live-send` by hand | n/a |
 
-Worst case per run and domain: 2 + 1 + 3 lists × 20 pages + 20 event pages = 83 requests. Suppression lists and event pages each have a cap of 20 pages. Hitting the cap is an error, never a partial count.
+Worst case per run and domain: 2 + 1 + 3 lists × 21 pages + 21 event pages = 87 requests, all inside one 100-second limit. Suppression lists and event pages each have a cap of 20 pages. Hitting the cap is an error, never a partial count.
 
 ## Rollback Strategy
 

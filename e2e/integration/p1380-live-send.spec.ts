@@ -13,11 +13,13 @@
 import { test, expect } from '@playwright/test';
 import { supabaseAdmin } from '../helpers/supabase-admin';
 import { createTestUser, deleteTestUser, TEST_PASSWORD, type TestUser } from '../helpers/test-user';
+import { ownedMailbox } from '../helpers/owned-mailbox';
 
 const LIVE = process.env.P1380_LIVE === '1';
 const URL_ = process.env.VITE_SUPABASE_URL!;
 const ANON = process.env.VITE_SUPABASE_ANON_KEY!;
-const MAILGUN_ID = /^<.+@.+>$|^SENT_NO_ID$/;
+// Never SENT_NO_ID: that is also what a refused made-up address returns (P1850), with nothing sent.
+const MAILGUN_ID = /^<.+@.+>$/;
 
 test.describe('P1380 live send (test project)', () => {
   test.skip(!LIVE, 'opt-in: sends real email');
@@ -28,7 +30,7 @@ test.describe('P1380 live send (test project)', () => {
 
   test.beforeAll(async () => {
     host = await createTestUser({ name: 'P1380 Live Host' });
-    anna = await createTestUser({ name: 'P1380 Live Anna' });
+    anna = await createTestUser({ name: 'P1380 Live Anna', email: ownedMailbox('p1380') });
   });
   test.afterAll(async () => {
     // email_send_log rows reference the profile; remove them before the users.

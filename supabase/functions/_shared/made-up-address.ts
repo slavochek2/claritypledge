@@ -11,12 +11,19 @@ export const E2E_EMAIL = /^e2e-test-\d+-\d+@gmail\.com$/;
 const RESERVED_DOMAINS = ['example.com', 'example.net', 'example.org'];
 const RESERVED_TLDS = ['test', 'example', 'invalid', 'localhost'];
 
-export function isMadeUpAddress(address: string): boolean {
-  const clean = address.trim().toLowerCase().replace(/\.$/, '');
-  const at = clean.lastIndexOf('@');
-  if (at < 0) return false;
-  const domain = clean.slice(at + 1);
+function isMadeUp(address: string): boolean {
+  const clean = address.toLowerCase().replace(/\.+$/, '');
+  const domain = clean.slice(clean.lastIndexOf('@') + 1);
   if (RESERVED_DOMAINS.some((d) => domain === d || domain.endsWith(`.${d}`))) return true;
   if (RESERVED_TLDS.includes(domain.slice(domain.lastIndexOf('.') + 1))) return true;
   return E2E_EMAIL.test(clean);
+}
+
+/**
+ * The provider accepts `Name <a@b>` and several addresses in one field, so each one is judged. The send is
+ * refused only when all are made up: one real person in the field is never left out.
+ */
+export function isMadeUpAddress(recipient: string): boolean {
+  const addresses = recipient.match(/[^\s<>,;]+@[^\s<>,;]+/g) ?? [];
+  return addresses.length > 0 && addresses.every(isMadeUp);
 }
