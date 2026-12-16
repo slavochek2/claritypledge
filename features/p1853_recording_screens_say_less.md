@@ -7,8 +7,8 @@ created_date: '2026-12-15'
 changes: p1799
 tags: [redesign, recording, calls, p1799]
 disclosure: public
-delivery_stage: dev
-pipeline_ran: [create-spec, dev]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: medium
@@ -187,9 +187,9 @@ P1799 tests that name the old dot, percentage or sentence.
 
 - [x] On desktop, pressing Start closes the Record panel by itself and focus ends on ⋮ (seen in a real browser); a failed start keeps the question open with its error — live two-person call on TEST in Chromium (machine check 2: panel gone, ⋮ focused); failed start, machine check 1
 - [x] "Recording" is the word alone, no wave and no dot, in the label and in the Call activity row; the shrunk corner shows one gray moving wave — Chromium at 320, 375 and 1280 px; unit tests
-- [x] In Call activity the transcribing row says "Transcribing" to the people who did not start it too, with the starter in its tooltip; the full label still names the starter — unit tests
+- [x] In Call activity the transcribing row says "Transcribing" to the people who did not start it too, with the starter in its tooltip; the full label still names the starter — unit tests; full label in a live two-person call on TEST (p1711-chat-calls)
 - [x] The waves are at least 3:1 against the pill on the dark call screen, and the transcribing wave and the corner's are the same gray — both white at 60%, 7.26:1 on the dark pill, read from Chromium
-- [x] In Call activity, Stop follows "Recording" at the row's gap; under an ordinary "Transcribing" row the two Stops' left edges differ by at most 2 px, at 320 and 1280 px — same left edge at 320 (195/195), 375 (250/250) and 1280 px (1151/1151), and in the live call
+- [x] In Call activity, Stop follows "Recording" at the row's gap; under an ordinary "Transcribing" row the two Stops' left edges differ by at most 2 px, at 320 and 1280 px — after the 2026-12-16 change again the same left edge at 320 (195/195), 375 (250/250) and 1280 px (1151/1151), and in the live call
 - [x] The shrunk corner shows one wave and names what is on; muted with no recording, it stands still and says "Muted", not "Transcribing" — live call for the moving wave and its name; muted and paused in unit tests
 - [x] With reduced motion set, the corner wave stands still — reports no animation in Chromium with reduced motion
 - [x] After a call, the upload card and the page bar show the bar and "about N min left" and no visible percentage; before a time is known, no time line — live upload on TEST at four widths (machine check 5); states with a time in Chromium and unit tests
@@ -208,7 +208,7 @@ starts being joined, otherwise at most once in 5 minutes per chat. Polling, beca
 
 | Measure | Per user | Per hour | Per test run |
 |---|---|---|---|
-| Requests | an hour's recording joins in about 110 min: a read at once and every 5 min = 23 x 2 = 46 if the chat stays open and visible throughout | 2 people x 46 = 92 per recorded hour | 2 min join: 1 read x 2 requests x 2 people = 4; the processing-row test opens the chat 3 times = 6 |
+| Requests | an hour's recording joins in about 110 min: a read at once and every 5 min = 23 x 2 = 46 if the chat stays open and visible throughout | 2 people x 46 = 92 per recorded hour | 2 min join: 1 read x 2 requests x 2 people = 4; the processing-row test opens the chat 3 times = 6, plus 10 to seed and clean its rows and the usual test-user set-up, on the self-hosted TEST server |
 | Egress (bytes) | 46 x about 1 KB = 46 KB | 92 KB | 4 KB |
 | Log lines | 0: a failed read is not logged, it falls back to the title alone | 0 | 0 |
 | Service unit x price | 0: within the plan's included requests | 0 | 0 |
