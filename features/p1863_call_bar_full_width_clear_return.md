@@ -12,11 +12,11 @@ drafted_by: opus
 exec_model: opus
 exec_effort: high
 driver: anomaly
-spec_review_hash: dd07181e717b870692e7d30420261a9467dd082034d5e351cfedf5caffe40451
-spec_review_vendors: [gemini, openrouter]
+spec_review_hash: 9a2522fbb4db5b33f1554b8670d8660570fa85d5d803ecfb30e98b93dd0763bd
+spec_review_vendors: [gemini]
 ---
 
-# P1863: The green call bar is full width everywhere and clearly leads back to the call
+# P1863: The call bar is full width everywhere and clearly leads back to the call
 
 ## Problem
 
@@ -48,7 +48,7 @@ So a bar at the top is a known pattern and it does not have to be green. Neither
 
 ## Solution
 
-Two stages. Stage 2 starts only after the founder has picked.
+Two stages. Stage 1 is done and the founder has picked; stage 2 is what is left to build.
 
 ### Stage 1: a clickable prototype at `/tree/call-bar` (development only, fake data)
 
@@ -60,14 +60,17 @@ Three versions, on a phone and a desktop width, each shown over a chat page, the
 | B. Arrow on the left | A thinner bar in Telegram's layout: back arrow and name on the left, timer, Mute and Leave on the right; the whole bar is the target |
 | C. Bar plus small picture | Version A on a phone. On a desktop, a small picture of the other person stays in the bottom-right corner; pressing it returns to the call. With no video to show (audio call, ringing, group with cameras off) there is only the bar |
 
-A switch changes the colour: today's green or blue. Recommended: green. It is what the bar is now, and blue is the colour of ordinary actions on our pages.
+A switch changes the colour: today's green or blue. The founder picked blue (below).
 
 Each version also shows: muted, reconnecting, ringing, someone transcribing, someone waiting to be let in, a lost microphone (no Mute button), the call ended or lost while away (today a grey bar with Rejoin and OK), and a very long name. At 320 px the bar may wrap to a second line, as today; it may not overflow.
 
-`[FOUNDER DECISION: version A, B or C]`
-`[FOUNDER DECISION: green or blue]`
-`[FOUNDER DECISION: the button's look on a coloured bar. The app-wide rule says no white buttons; on green the candidates are a filled blue button or white text with a white border. The prototype shows both. The Mute button is already white while muted: keep that, or change it too?]`
-`[FOUNDER DECISION: the words. Proposed: "Return to call", already used in the chat header.]`
+### Founder's picks (2026-12-16, after using the prototype)
+
+- **Version B**, the thin bar with the arrow on the left. Everything on the bar except Mute and Leave returns to the call.
+- **Blue** (`bg-blue-700`), not green. A full-width bar with the red Leave on it is not mistaken for an ordinary button, and the colour rules keep green for success.
+- **The words "Return to call"** next to the arrow, replacing "Tap to return".
+- Mute stays white while muted, as today: an exception to the no-white-buttons rule, for this bar only.
+- The look of a separate return button no longer applies: B has none.
 
 ### Stage 2: build the picked version in the real bar
 
@@ -83,9 +86,34 @@ Each version also shows: muted, reconnecting, ringing, someone transcribing, som
 
 "Full width" means, edge to edge: the area beside the sidebar where the sidebar shows, and the whole window everywhere else, including the principle screen.
 
-The transcribe room needs care. Its column carries the width limit and the space that clears the top navigation in one element, so moving the bar out of it would put the bar under the navigation. Separate the two. The recording upload notice is drawn in the same slot and becomes full width too. The grey "call ended" bar also becomes full width; its wording stays.
+The transcribe room needs care. Its column carries the width limit and the space that clears the top navigation in one element, so moving the bar out of it would put the bar under the navigation. Separate the two: the bar sits directly under the navigation with no gap above it, as on other pages, and the 1rem the column adds under the navigation moves below the bar. With no call on, nothing on the page may move. Keep the 8 px gap below the bar that `e2e/p1711-chat-calls.spec.ts` measures. The layout already makes room for the sidebar. The recording upload notice is drawn in the same slot and becomes full width too. The grey "call ended" bar also becomes full width; its wording stays.
 
-If version C is picked, stage 2 builds only its bar. The small picture gets its own spec: it would cover page content and keeps receiving video.
+**The look to build** (drawn as version B in `src/app/tree/call-bar/mock-bars.tsx`, `RowB`; copy the look, never import it):
+
+| Part | Desktop | Phone (below 640 px) |
+|---|---|---|
+| Row | One line, at least 48 px high, `bg-blue-700`, white text | The same |
+| Left | Arrow (24 px), then "Return to call" in semibold | The same |
+| Name and status | On the same line after the words: name, then timer or status, then "N waiting" | On a smaller second line under the words |
+| Right | Mute, then Leave (Cancel while ringing), 40 px each | The same |
+| Too little room | The name is cut first; the words, the timer or status and "N waiting" never are | The same |
+
+The screen-reader name of the return button is "Return to call: {name}", followed by `pillWaitingText` as it is (" · 2 waiting") when someone waits. Use the existing `CALL_HEADER_COPY.returnToCall` string and remove `CALL_SCREEN_COPY.tapToReturn` once nothing reads it.
+
+Details that differ from the prototype drawing or are easy to miss:
+
+- Pressable area: everything left of Mute, edge to edge, in one button. The gaps around the round buttons and the "is transcribing" line are not part of it.
+- The muted Mute button is white with a dark icon (`text-zinc-900`), not today's green one.
+- The grey ended bar keeps its present markup, height, buttons and words. Only its width changes, and only in the transcribe room.
+- The declined, busy and no-answer states use the same blue bar, with their status text after the name.
+- The principle screen's fallback bar: arrow, "Return to call", and the call's name placed as in the table. With no name, the words alone, never twice.
+
+**Where the code is** (read 2026-12-16):
+
+- `src/app/components/calls/CallBar.tsx`: `Strip` draws the live bar for every place; `CallBar` draws the grey ended bar.
+- `src/app/components/calls/EventRoomPrincipleOverlay.tsx`, near line 251: the principle screen's own fallback bar. It repeats the green and "Tap to return", so it changes too. It has no Mute, Leave or timer.
+- `src/app/pages/transcribe-room-frame.tsx`: the column that limits the width and clears the navigation.
+- Keep the test ids `principle-back-to-call`, `call-bar-live`, `call-bar`, `call-bar-return`, `call-bar-label` (on the name, status and waiting text, without the words), `call-bar-status`, `call-bar-waiting`, `call-bar-mute` and `call-bar-end`. `e2e/p1711-chat-calls.spec.ts` measures several of them, and `src/tests/p1711-call-bar-strip.test.tsx` expects the old words.
 
 ## Invariants
 
@@ -96,20 +124,20 @@ If version C is picked, stage 2 builds only its bar. The small picture gets its 
 - A minimised call that is being transcribed still says who is transcribing; any transcript warning still brings the transcript bar back (2026-11-28, P1711).
 - Pressing the bar while someone waits to be let in opens the call on People (P1825).
 - The principle screen inside a call goes back through the same bar as a minimised call (P1725 UAT round 2).
-- No white or grey action button (2026-11-13), unless the founder decides otherwise for this bar above.
+- No white or grey action button (2026-11-13), except Mute while muted on this bar (founder's picks).
 
 ## Risks / Non-Goals
 
 | Risk | Label | Note |
 |---|---|---|
-| A labelled button, Mute, Leave and a long name do not fit at 320 px | MITIGATE | The prototype shows 320 px with a long name; the name is cut first, never the timer or the button |
-| Version C keeps receiving video while the call is minimised, which uses call data | DEFER | Its own spec, with a Cost Budget (`docs/technical/metered-services.md`) |
+| A labelled button, Mute, Leave and a long name do not fit at 320 px | MITIGATE | On a phone the name and status sit under the words, so all fit at 320 px in the prototype; the name is cut first |
 | P1857 changes the call screen at the same time | MITIGATE | P1857 does not list this bar. Build on whichever has shipped first |
 | One tester is little evidence | ACCEPT | The small print is visible on inspection, and the short bar is a plain inconsistency |
 
 **Non-Goals**
 
 - Do NOT change the call screen itself; P1857 owns it.
+- Do NOT build version C's small picture. It was not picked.
 - Do NOT change what minimises a call.
 - Do NOT change the floating window (Pop out).
 - Do NOT import anything from `src/app/tree/` into production code.
@@ -117,12 +145,12 @@ If version C is picked, stage 2 builds only its bar. The small picture gets its 
 ## Acceptance Criteria
 
 Stage 1
-- [ ] `/tree/call-bar` shows versions A, B and C at phone and desktop widths, over the five kinds of page, with the colour switch and the listed states.
-- [ ] The founder has picked a version, colour, button look and words, and they are written into this spec.
+- [x] `/tree/call-bar` shows versions A, B and C at phone and desktop widths, over the five kinds of page, with the colour switch and the listed states.
+- [x] The founder has picked a version, colour, button look and words, and they are written into this spec.
 
 Stage 2
 - [ ] During a minimised call, the bar's left and right edges match the area defined under "Full width" on every place in the table, measured at 1440 px, 375 px and 320 px.
-- [ ] The picked way back is visible without reading small print, and pressing it returns to the call from every place in the table.
+- [ ] The bar is blue and shows the arrow and "Return to call" at normal text size, "Tap to return" is gone from the app, and pressing the bar returns to the call from every place in the table.
 - [ ] In the transcribe room the last control is fully on screen with the bar and its transcribing line showing, and the page does not move when there is no call.
 - [ ] Every state listed in stage 1 shows correctly, with no sideways overflow at 320 px.
 - [ ] On a real Android phone the bar and the page's bottom controls are both visible.

@@ -6,6 +6,15 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-16 [product]: The bar that leads back to a call is blue and says "Return to call" (P1863)
+
+**Context:** In a video call a tester did not see the green bar as the way back; they looked for an X or an arrow. "Tap to return" was small print. The founder compared three versions in a clickable prototype.
+**Decision:** (founder) A thin, full-width bar with an arrow on the left, in blue. The whole bar except Mute and Leave returns to the call. The words "Return to call" stand next to the arrow. Mute stays white while muted, an exception to the no-white-buttons rule (2026-11-13) for this bar only.
+**Alternatives rejected:** Green: our colour rules keep it for success, and the red Leave separates slightly less from it (about 1.0 to 1 in lightness, 1.4 to 1 on blue). The first argument for green, that blue is the colour of ordinary buttons, fell because a full-width bar with a red button on it does not look like one (founder). A separate bordered return button: it needs a second row on a phone, 82 px against 48. A small picture of the other person in the corner: it covers page content and keeps receiving video. An arrow without words: in the transcribe room it sits right above the page's own back arrow.
+**Consequences:** Picked, not built: the real bar is still green until P1863 stage 2 ships. WhatsApp's desktop bar was not seen. **UNTESTED. Falsifier:** a person who has never seen the bar leaves a call and does not get back on the first try without help.
+**References:** [P1863](../features/p1863_call_bar_full_width_clear_return.md) · 2026-11-28 (P1711, the bar) · [design-system.md](design-system.md)
+
+---
 ## 2026-12-16 [technical]: The transcript cleanup works one minute at a time; the worker keeps 2 GiB (P1867)
 
 **Context:** The transcript of a 62-minute call never came. The cleanup held several whole-session copies of the audio and was killed for memory on all three attempts. The bug report asked for 8 GiB.

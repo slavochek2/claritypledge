@@ -92,7 +92,7 @@ export function CallBarPrototype() {
   // Filling the window is its own history step, so the browser's Back returns to all versions.
   const set = (key: string) => (value: string) => setParams((p) => { p.set(key, value); return p; }, { replace: key !== 'full' });
   const settings: Settings = {
-    colour: pick(COLOURS, params.get('colour'), 'green'),
+    colour: pick(COLOURS, params.get('colour'), 'blue'),
     look: pick(BUTTON_LOOKS, params.get('button'), 'border'),
     mutedLook: pick(MUTED_LOOKS, params.get('muted'), 'white'),
     state: pick(STATES, params.get('state'), 'normal'),

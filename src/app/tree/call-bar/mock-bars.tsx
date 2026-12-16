@@ -97,18 +97,19 @@ function RowA(props: BarProps) {
   );
 }
 
+/** The founder's pick, with the words added. On a phone the name and the timer go under the words, so neither is lost at 320 px. */
 function RowB(props: BarProps) {
-  const { state, seconds } = props;
+  const { state, seconds, narrow } = props;
   const name = state === 'long' ? LONG_NAME : CALL_NAME;
+  const waiting = state === 'waiting' ? ', 1 waiting' : '';
   return (
     <div className={cn('flex min-h-12 items-center gap-2 pr-4 text-sm text-white', BAR_COLOUR[props.colour])}>
-      <button type="button" aria-label={`${RETURN_WORDS}: ${name}`} onClick={props.onReturn} className={cn('flex min-h-12 min-w-0 flex-1 items-center gap-3 pl-4 text-left hover:bg-white/10', FOCUS)}>
+      <button type="button" aria-label={`${RETURN_WORDS}: ${name}${waiting}`} onClick={props.onReturn} className={cn('flex min-h-12 min-w-0 flex-1 items-center gap-3 pl-4 text-left hover:bg-white/10', FOCUS)}>
         <ArrowLeft className="h-6 w-6 shrink-0" aria-hidden="true" />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-medium">{name}</span>
-          {state === 'waiting' && <span className="block text-xs">1 waiting</span>}
+        <span className={cn('flex min-w-0 flex-1', narrow ? 'flex-col' : 'items-center gap-4')}>
+          <span className="shrink-0 whitespace-nowrap font-semibold">{RETURN_WORDS}</span>
+          <Title state={state} seconds={seconds} className={narrow ? 'text-xs' : 'font-normal'} />
         </span>
-        <span className="shrink-0 tabular-nums">{statusText(state, seconds)}</span>
       </button>
       <Controls {...props} />
     </div>

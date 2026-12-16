@@ -17,7 +17,7 @@ export interface Choice<T extends string> { id: T; label: string }
 export const VERSIONS: readonly (Choice<Version> & { how: string })[] = [
   { id: 'today', label: 'Today', how: 'For comparison: "Tap to return" in small print, and a short bar in the transcribe room.' },
   { id: 'a', label: 'A. Clear button', how: 'A visible "Return to call" button with an arrow. On a phone it needs a second line.' },
-  { id: 'b', label: 'B. Arrow on the left', how: 'One thin line. The arrow, the name and the empty space all return to the call.' },
+  { id: 'b', label: 'B. Arrow on the left', how: 'Picked. A thin bar with the words. Everything except Mute and Leave returns to the call.' },
   { id: 'c', label: 'C. Bar plus small picture', how: 'The bar of A. On a desktop, the other person also stays in the corner; press the picture to return.' },
 ];
 export const COLOURS: readonly Choice<Colour>[] = [{ id: 'green', label: 'Green' }, { id: 'blue', label: 'Blue' }];
