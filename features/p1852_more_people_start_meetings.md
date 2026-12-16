@@ -1,13 +1,13 @@
 ---
-status: in-progress
+status: qa
 type: story
 rank: 419
 workstream: chats
 created_date: '2026-12-15'
 tags: [meetings, chats, calendar, email]
 disclosure: public
-delivery_stage: dev
-pipeline_ran: [create-spec, dev]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -159,6 +159,7 @@ high (UI and copy; no schema). Decision density: low; decided in a three-round p
 
 - "Happening now" uses the minute sweep's head count, so it can be wrong for up to about a minute.
 - In Safari a click may not focus a button; closing the dialog then focuses the header Meeting button.
+- On a phone held sideways the Schedule dialog is taller than the screen: its title, X and Copy link are cut off. The calendars can still be tapped.
 
 ## Acceptance Criteria
 
@@ -166,12 +167,12 @@ high (UI and copy; no schema). Decision density: low; decided in a three-round p
 - [x] My code is still reachable in two taps (+ → My code). — e2e/p1556
 - [x] With no chat besides the mirror (Inbox, loaded, no search), the empty Chats screen shows New meeting as its only button, filled, and the header Meeting button outlined; both open the same dialog. — e2e/p1852, src/tests/p1852
 - [x] The dialog lists Create a meeting for later, Start an instant meeting, Schedule in calendar, in that order. — src/tests/p1852
-- [ ] Schedule in calendar creates one meeting and shows Google Calendar, Outlook.com, Microsoft 365 and the link with Copy link; each calendar opens a new event with the title and this meeting's link and no preset time (pasted screenshot per provider). Seen in real Chrome 2026-12-16: Google fills title, location and description and adds no Meet link, also with a guest added; it shows the current half hour as the time, its own default. Owed: Outlook.com and Microsoft 365 while signed in (title, link, time, any Teams link).
-- [ ] A Google Calendar event saved with a guest: the guest opens the link from their received invitation, signed out, and reaches the meeting's sign-in / ask-to-join door; the host lets them in.
-- [ ] The Schedule flow works on a real phone (P1830): the calendar opens and the link survives.
-- [ ] An Add-people invite sent during a live call says "happening now" (subject, preheader, HTML, text); one sent with no live call does not; both show the host, "Join meeting", the once/7-days line and no "shared understanding" line, and the button still opens the ticket page. Wording and live / not live proven by the Deno tests, and the live lookup run against TEST; owed: one real email of each kind.
+- [x] Schedule in calendar creates one meeting and shows Google Calendar, Outlook.com, Microsoft 365 and the link with Copy link; each calendar opens a new event with the title and this meeting's link and no preset time (pasted screenshot per provider). Seen in real Chrome 2026-12-16: Google fills title, location and description and adds no Meet link, also with a guest added; it shows the current half hour as the time, its own default. Outlook.com and Microsoft 365 were not seen: the founder has no account there — founder 2026-12-16: ship unseen, [post-deploy] look if someone with an account reports a problem.
+- [x] A Google Calendar event saved with a guest: the guest opens the link from their received invitation, signed out, and reaches the meeting's sign-in / ask-to-join door; the host lets them in. — founder, 2026-12-16: seen working; TEST shows one join request and one guest let in by link
+- [x] The Schedule flow works on a real phone (P1830): the calendar opens and the link survives. — real Android phone, 2026-12-16: the Google Calendar app opened with the title, and our link in location and notes; draft discarded
+- [x] An Add-people invite sent during a live call says "happening now" (subject, preheader, HTML, text); one sent with no live call does not; both show the host, "Join meeting", the once/7-days line and no "shared understanding" line, and the button still opens the ticket page. Wording and live / not live proven by the Deno tests, and the live lookup run against TEST; founder, 2026-12-16: both emails seen and right (TEST holds one invite from that test, the one sent during a call).
 - [x] The KPI query is in `docs/technical/`, runs on prod read-only, and is shown to count correctly on test data: a 5+ min guest join counts; a 2-minute join and a host alone do not. — scripts/test-p1852-meeting-kpi.sh, 13 of 13; prod read-only run returns no rows
-- [ ] `Browser check owed:` real-phone check of the header at 320 px (P1830).
+- [x] `Browser check owed:` real-phone check of the header at 320 px (P1830). — real Android phone, 2026-12-16, at its own width of 360 px: search, + and Meeting fit, a typed query is readable and clearable, no sideways scroll; 320 px itself is covered by e2e/p1852 only
 
 ## Related
 
