@@ -126,8 +126,8 @@ the meeting fully, and keep everything if they sign up later?
   (P1799) reached main after the guest rules, so the server refused its reads and a guest saw nothing, against P1799's rule that
   everyone in a recorded call is told. A guest now sees the notice before joining and the label in the call, and may stop the
   recording, like anyone in it. Their own device records nothing and says "Not recorded on this device": they appear in the file as a
-  phone caller does. Recording guests too needs uploads that outlive their seat. [FOUNDER DECISION: should guests be recorded; open,
-  not needed for this ship]
+  phone caller does. Recording guests too needs uploads that outlive their seat. **Decided (founder, 2026-12-16): guests are recorded
+  too.** They accept the terms by joining and see when a recording runs. Not built in this ship; until then a guest records nothing.
   Also closed: a guest the host refused stays out after a new link, and nobody comes back to a meeting whose host has left.
 - **D9 (founder, 2026-12-14): a held account has no email.** `profiles.email` may be empty for held accounts only; a
   database rule still requires it for everyone else. Condition set by the founder: it must not be a security issue.
