@@ -105,6 +105,7 @@ describe('P1711 one bar outside the call', () => {
     // Added (review: Gemini 2, GLM 5): a pause or a capture warning is said only by the transcription bar.
     for (const [state, over] of [['paused', { phase: 'paused', manualPaused: true }], ['microphone lost', { micLost: true }],
       ['microphone silent', { inputSilent: true }], ['audio not reaching us', { audioStuck: true }], ['text stalled', { phase: 'stalled' }], ['send stalled', { tapDown: true }],
+      ['recorded in another tab', { phase: 'observing' }],
       ['microphone switched', { micSwitched: true }]] as const) {
       it(`${where}: ${state}, the transcription bar shows again to say so`, () => {
         call.value = inCall;
@@ -159,8 +160,9 @@ describe('P1863 when the call bar says Transcribing', () => {
     ['this person stopping', {}, { stopping: true }, false],
     ['paused by hand, where the other bar says so', {}, { phase: 'paused', manualPaused: true }, false],
     ['audio not reaching us', {}, { audioStuck: true }, false],
-    ['muted, the others go on', {}, { phase: 'paused', pausedForMute: true }, true],
+    ['muted, the others go on', { live: { starterName: 'Me', recordingCount: 2, iAmRecording: true } }, { phase: 'paused', pausedForMute: true }, true],
     ['muted, nobody else', { live: null }, { phase: 'paused', pausedForMute: true }, false],
+    ['muted, only this person in the live read', { live: { starterName: 'Me', recordingCount: 1, iAmRecording: true } }, { phase: 'paused', pausedForMute: true }, false],
   ])('%s', (_name, ctx, over, want) => {
     expect(says(ctx, over)).toBe(want);
   });

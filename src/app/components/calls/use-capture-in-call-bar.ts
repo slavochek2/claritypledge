@@ -60,7 +60,9 @@ export function useCaptureInCallBar(): boolean {
 export function useCallBarTranscribing(ctx: CallContextValue): boolean {
   const capture = useRoomCapture();
   const folded = useFoldedStatus();
-  const someone = !!ctx.live?.starterName;
-  if (!ofThisCall(ctx, capture) || !capture.barVisible) return someone;   // nothing of this person's runs here
-  return folded === 'running' || (folded === 'muted' && someone);
+  const { live } = ctx;
+  // While muted this person still has a seat in the transcript, so the live read counts them too.
+  const others = !!live && live.recordingCount > (live.iAmRecording ? 1 : 0);
+  if (!ofThisCall(ctx, capture) || !capture.barVisible) return !!live;   // nothing of this person's runs here
+  return folded === 'running' || (folded === 'muted' && others);
 }

@@ -889,10 +889,14 @@ test('P1863: minimised while transcribing, only the call bar ever shows, hang-up
   });
   expect(seen, 'the transcription bar showed beside the call bar or after hanging up').toEqual([]);
   // Back to two people in the call with nothing transcribed, as the next test expects.
-  // B's labels have shrunk to a dot by now (P1825): pressed open first.
-  const dot = pageB.getByTestId('call-activity-toggle');
-  if (await dot.isVisible()) await dot.click();
-  await pageB.getByTestId('call-transcribe-stop').click({ timeout: 15_000 });
+  // B's labels have shrunk by now (P1853): open them when needed, then press Stop (as p1799's pressPillStop).
+  const stopB = pageB.getByTestId('call-transcribe-stop');
+  await expect(async () => {
+    if ((await pageB.getByTestId('call-activity').getAttribute('data-shrunk')) === 'true' && !(await stopB.isVisible())) {
+      await pageB.getByTestId('call-activity-toggle').click({ timeout: 2_000 });
+    }
+    await stopB.click({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
   const confirm = pageB.getByTestId('stop-confirm-stop');
   await confirm.or(pageB.getByTestId('call-transcribe')).first().waitFor({ timeout: 30_000 });
   if (await confirm.isVisible()) await confirm.click();
