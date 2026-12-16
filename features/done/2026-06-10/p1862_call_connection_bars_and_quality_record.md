@@ -1,12 +1,11 @@
 ---
-status: in-progress
+status: all-done
 type: story
 rank: 423
 workstream: live
 created_date: '2026-12-16'
 tags: [calls, video, connection, analytics]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: anomaly
 spec_review_hash: d0ebfdbbfcf2eae7050146cc78e5b317a98ab1b72090ab42013fe6a00bd26af6
 spec_review_vendors: [gemini]
+completed_at: 2026-12-16
 ---
 
 # P1862: Show whose connection is weak in a call, keep a record of it, and mirror your own picture everywhere
