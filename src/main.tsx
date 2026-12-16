@@ -28,9 +28,9 @@ import { ensureHomepageCanonical } from "@/app/components/seo-head";
 import "./index.css";
 
 // Initialize Sentry for error tracking (production only)
-// P1587: looked up at run time on purpose. Written as a plain constant, a build without the DSN (every preview and local
-// build) drops all of this code, so its size check measured about 48 KB less than production ships, and a build that
-// passed everywhere else failed on production. Without a DSN the code is present and does nothing.
+// P1587: written this way so the bundler cannot drop the block below. The DSN is still baked in at build time. As a plain
+// constant, a build without one (every preview and local build) removed this code, so its size check measured about 48 KB
+// less than production ships, and a build that passed everywhere else failed on production. Without a DSN it does nothing.
 const sentryDsn = [import.meta.env.VITE_SENTRY_DSN].find(Boolean);
 
 if (sentryDsn && import.meta.env.PROD) {

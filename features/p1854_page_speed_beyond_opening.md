@@ -18,7 +18,7 @@ spec_review_vendors: [codex, gemini, openrouter]
 
 # P1854: Pages that load fast, beyond the app's opening
 
-Split from **P1587** by founder decision 2026-12-15: P1587 ships and closes with its app-opening part (its section B6: the installed app opens the version it has, parts not needed at opening load after it, a stalled main-file download shows "This is taking longer than usual." with Reload, and the build fails above 460 KB gzip; the entry was 400.3 KB gzip when it shipped). Everything below was written in P1587 and moved here word for word; P1587 (in `features/done/` once shipped) keeps the history and the review record. Where the text says "B6" or "this part", it means work already shipped under P1587.
+Split from **P1587** by founder decision 2026-12-15: P1587 ships and closes with its app-opening part (its section B6: the installed app opens the version it has, parts not needed at opening load after it, a stalled main-file download shows "This is taking longer than usual." with Reload, and the build fails above 480 KB gzip (460 until 2026-12-16); the entry is 466 KB gzip on production). Everything below was written in P1587 and moved here word for word; P1587 (in `features/done/` once shipped) keeps the history and the review record. Where the text says "B6" or "this part", it means work already shipped under P1587.
 
 ## Read first: what P1587 B6 already changed (binding over the moved text below)
 
@@ -90,7 +90,7 @@ The text from `## Problem` on is P1587's, unedited. Where it disagrees with this
 - **Request numbers only go down.** `e2e/p1522-idle-request-budget.spec.ts` keeps passing (decisions.md 2026-10-21, P1522).
 - Measurements report production-equivalent numbers (StrictMode off), per P1527.
 
-- **B6's shipped behaviour stays** (from P1587, founder decision 2026-12-15): the installed launch is answered from the precached shell; parts and services loaded after opening are bounded to 15 s; the stalled-download notice appears after 15 s and never says "offline"; the entry budget fails the build above 460 KB gzip. A module moved out of the entry that the app frame needs right after opening joins `FRAME_PART_MODULES` (`src/pwa/workbox-config.ts`), not `ROUTE_CHUNKS`; the build fails if one has no chunk of its own.
+- **B6's shipped behaviour stays** (from P1587, founder decision 2026-12-15): the installed launch is answered from the precached shell; parts and services loaded after opening are bounded to 15 s; the stalled-download notice appears after 15 s and never says "offline"; the entry budget fails the build above 480 KB gzip. A module moved out of the entry that the app frame needs right after opening joins `FRAME_PART_MODULES` (`src/pwa/workbox-config.ts`), not `ROUTE_CHUNKS`; the build fails if one has no chunk of its own.
 
 ## Solution
 

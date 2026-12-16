@@ -147,6 +147,15 @@ describe('P1587: the build fails when the code every opening downloads passes it
     expect(ENTRY_GZIP_LIMIT_BYTES).toBe(480 * 1024);
   });
 
+  // A plain `import.meta.env.VITE_SENTRY_DSN` constant lets the bundler drop the error-reporting code from every build
+  // without a DSN, so previews weigh about 48 KB less than production and the limit first fails there.
+  it('error reporting stays in every build, and starts only with a DSN', () => {
+    const main = readFileSync(resolve(process.cwd(), 'src/main.tsx'), 'utf8');
+    expect(main).toContain('const sentryDsn = [import.meta.env.VITE_SENTRY_DSN].find(Boolean);');
+    expect(main).toMatch(/if \(sentryDsn && import\.meta\.env\.PROD\) \{\s*Sentry\.init\(/);
+    expect(main.match(/Sentry\.init\(/g)).toHaveLength(1);
+  });
+
   it('counts the entry and its static imports, not lazy chunks', () => {
     const bundle = {
       'a.js': chunk('a.js', blob(1000), true, ['b.js']),
