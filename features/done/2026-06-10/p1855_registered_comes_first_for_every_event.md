@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 420
 workstream: events
 created_date: '2026-12-15'
 tags: [events, registration, preparation, confirmation]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: anomaly
 spec_review_hash: ab9a980438056c21a0874bdc7679cde0f30d32bfe775c0eae04e4e30f9dd7f5c
 spec_review_vendors: [codex, gemini, openrouter]
+completed_at: 2026-12-16
 ---
 
 # P1855: "You're registered" comes first, for every event
@@ -228,7 +228,7 @@ Recorded in `docs/decisions.md` 2026-12-15 (P1855).
 ## Cost Budget
 
 The change adds one read (two on a hike that arranges rides: the place and the ride answers), and its browser spec creates test users
-([metered-services.md](../docs/technical/metered-services.md), rule 6).
+([metered-services.md](../../../docs/technical/metered-services.md), rule 6).
 
 | Measure | Per user | Per hour | Per test run |
 |---|---|---|---|
@@ -301,8 +301,8 @@ Found in review, written down rather than fixed: each needs an unusual sequence 
 
 ## Related
 
-- [P1675](done/2026-06-10/p1675_hike_short_introduction_required.md): the hike form and its "now"
-- [P1529](done/2026-06-10/p1529_canvas_event_host_coordination.md): the mastermind form
-- [P1387](done/2026-06-10/p1387_mobile_prep_screens_scroll_in_two_parts.md): the confirmation's phone layout
-- [P1595](done/2026-06-10/p1595_event_room_polish_and_registered_page.md): the hike's registered page
+- [P1675](p1675_hike_short_introduction_required.md): the hike form and its "now"
+- [P1529](p1529_canvas_event_host_coordination.md): the mastermind form
+- [P1387](p1387_mobile_prep_screens_scroll_in_two_parts.md): the confirmation's phone layout
+- [P1595](p1595_event_room_polish_and_registered_page.md): the hike's registered page
 - [P1811](p1811_hike_rides_in_the_event_chat.md) (open): adds a ride offer to the same confirmation page
