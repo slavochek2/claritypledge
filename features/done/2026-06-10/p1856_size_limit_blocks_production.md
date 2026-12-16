@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 375
 severity: high
@@ -7,10 +7,10 @@ workstream: infrastructure
 created_date: '2026-12-16'
 tags: [performance, deploy, p1587]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-bug, fix, ship]
 drafted_by: opus
 driver: anomaly
+completed_at: 2026-12-16
 ---
 
 # P1856: The app size limit stops every production deploy
@@ -47,4 +47,4 @@ A future bundler that evaluates the array lookup in `src/main.tsx` could drop th
 
 ## Related
 
-P1587 · P1854 · [decisions.md](../docs/decisions.md) 2026-12-15 (P1587, correction 2026-12-16)
+P1587 · P1854 · [decisions.md](../../../docs/decisions.md) 2026-12-15 (P1587, correction 2026-12-16)
