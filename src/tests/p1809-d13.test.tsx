@@ -202,7 +202,7 @@ describe('a leftover guest on the home page', () => {
     svc.peekMeeting.mockResolvedValue({ ...peek(state), conversationId: state === 'member' ? 'c' : null });
     const page = render(<MemoryRouter initialEntries={[`/m/${CODE}`]}><Routes><Route path="/m/:code" element={<MeetingLinkPage />} /></Routes></MemoryRouter>);
     await screen.findByTestId(`meeting-link-${state.replace('_', '-')}`);
-    expect(await isGuestSessionInUse()).toBe(used);
+    await waitFor(async () => expect(await isGuestSessionInUse()).toBe(used)); // a held lock is freed just after the screen shows
     page.unmount();
     await settle();
     expect(await isGuestSessionInUse()).toBe(false);
