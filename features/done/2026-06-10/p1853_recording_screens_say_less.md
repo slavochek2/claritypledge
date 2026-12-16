@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: change-request
 rank: 417
 workstream: live
@@ -7,7 +7,6 @@ created_date: '2026-12-15'
 changes: p1799
 tags: [redesign, recording, calls, p1799]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -15,11 +14,12 @@ exec_effort: medium
 driver: anomaly
 spec_review_hash: b753e48f29cab9bb5ac769b43d8e62f6adf99a663e5b27d5cb76ea222e2dfacf
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-16
 ---
 
 # P1853: Recording screens say less, and processing shows how long is left
 
-> **Redesign of:** [P1799: Studio-quality recording of calls](done/2026-06-10/p1799_per_person_studio_recording_of_calls.md)
+> **Redesign of:** [P1799: Studio-quality recording of calls](p1799_per_person_studio_recording_of_calls.md)
 > **What was wrong:** On the first production recording (2026-12-15) the Record panel stayed open after Start, the
 > recording row in "Call activity" looked unlike the transcribing row above it, the upload showed two measures of one
 > thing, and the longest wait, joining the video, showed no progress at all.
