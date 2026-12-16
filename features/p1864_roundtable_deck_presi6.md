@@ -9,8 +9,8 @@ disclosure: public
 delivery_stage: create-spec
 pipeline_ran: [create-spec]
 drafted_by: opus
-exec_model: opus
-exec_effort: medium
+exec_model: sonnet
+exec_effort: low
 driver: heuristic
 ---
 
@@ -22,39 +22,35 @@ The founder hosts an online roundtable on Wednesday 13 January 2027 (60 minutes,
 
 > Founder framing, verbatim: "a spec to prepare a presentation for this meeting which would be probably a copy of slash prezi 5 so it will be prezi 6 and it will end with something like this"
 
-"This" is the invitation the founder approved on 2026-12-16 ("i like this one!"), quoted under Solution.
+> Founder, 2026-12-16, after seeing a plan that cut the deck to seven slides: "Maybe just [presi] 5 is fine. It just needs a small adoption of naming and so on. Because if you look how the evolution was from [presi] 4 to [presi] 5, I had to endure huge changes that didn't make sense."
+
+"This" in the first quote is the invitation the founder approved on 2026-12-16 ("i like this one!"), quoted under Solution.
 
 ## Appetite
 
-Blast radius: low, one new static page. Reversibility: delete the folder. Decision density: a few, all about which slides stay.
+Blast radius: low, one new static page. Reversibility: delete the folder. Decision density: zero. Only the changes listed below.
 
 ## Solution
 
-Copy `/presi5` whole to `/presi6`, then change only what is listed here (ruling of 2026-11-24: the previous deck with the event swapped in).
+Copy `/presi5` whole to `/presi6` and make these five changes. Nothing else: same slides, same order, same words, same look (ruling of 2026-11-24).
 
-**Approved by the founder**
-
-1. Title slide: "How to keep your high-stakes meetings from getting stuck", with the link and QR code to `claritypledge.com/roundtable`.
-2. Agenda slide, the four lines that are live on the event page since 2026-12-16:
+1. **Title slide:** "How to keep your high-stakes meetings from getting stuck" replaces the Sales Mastermind title and subtitle. The link and QR code go to `claritypledge.com/roundtable`.
+2. **Agenda slide,** the four lines live on the event page:
    1. Welcome and introductions (5 min)
-   2. Your experience: what made a past high-stakes meeting succeed or fail, and what it cost (35 min)
-   3. Live example: the host and a partner use the app on something they really disagree about, so you see a hidden gap come up and get bridged (10 min)
-   4. Questions and what you take away (10 min)
-3. Last slide:
+   2. Your experience: what made a past high-stakes meeting succeed or fail, and what it cost (20 min)
+   3. Live example: the host and a partner use the app on something they really disagree about, so you see a hidden gap come up and get bridged (20 min)
+   4. Questions and what you take away (15 min)
+3. **App screens:** the slide that shows the event page shows the roundtable's page. The two slides that show the Sales Mastermind host screen are left out, because they show another event; `/presi5` keeps them.
+4. **One new slide, directly after Q & A,** so the host can stop there:
    > If you'd like to try this on one of your own meetings, I'll do it with you, 45 minutes, free. Send me a message and we'll find a time.
+5. **Other names:** any remaining "Sales Mastermind" or `/sales` on a slide or in the speaker notes becomes the roundtable.
 
-4. The main part is seven slides, in this order: title, agenda, "Point A → Point B", the discussion question, "What is Cognitive Understanding?" just before the live example, Q & A, the invitation. Every other `/presi5` slide goes to the backup block.
-
-**Open**
-
-- `[FOUNDER DECISION: the discussion slide's words. Proposed: "What did it cost when a high-stakes meeting went wrong? Who was in it? What frustrates you most?"]`
-
-The live example has no slide of its own: the host stops sharing and uses the call.
+Slides that only fit a physical evening (hands up, group photo, the Chiang Mai calendar) stay where they are. The founder skips them or names the ones to drop after seeing the deck.
 
 ## Invariants
 
 - No price or offer terms in the deck, backup block included. Decks are public pages and anyone with the address can open every slide (2026-09-16).
-- Slides that are moved go to the backup block, not deleted, unless the founder says delete (2026-11-24).
+- No slide is added, removed, moved or reworded beyond the five changes. Ideas are offered in chat, not built.
 - `/presi5` does not change.
 - The QR code and link use `/roundtable`, never a dated address.
 
@@ -63,20 +59,21 @@ The live example has no slide of its own: the host stops sharing and uses the ca
 | Risk | Label | Note |
 |---|---|---|
 | Small text is unreadable when shared in a video call | MITIGATE | Check the main slides in a real call from a second device, one of them a phone |
-| The partner does not come | MITIGATE | The film link is in the speaker notes of the Q & A slide, to post in the chat |
+| The partner does not come | MITIGATE | The film link is in the speaker notes of the invitation slide, to post in the chat |
 | `/roundtable` opens a later event after 13 January | ACCEPT | Intended; the deck can be reused |
 
 **Non-Goals**
 
-- Do NOT write new teaching slides.
+- Do NOT write new slides, except the invitation.
+- Do NOT shorten or reorder the deck.
 - Do NOT change the event page or the call.
 
 ## Done-When
 
-- [ ] `/presi6` opens on the roundtable title, shows the four agenda lines word for word, and ends its main part on the approved invitation.
-- [ ] The main part is the seven slides in the order above, and the founder has approved the discussion slide's words.
+- [ ] `/presi6` opens on the roundtable title, shows the four agenda lines word for word, and has the approved invitation directly after Q & A.
+- [ ] Compared slide by slide with `/presi5`, only the five listed changes differ.
 - [ ] The QR code, scanned with a phone, opens the roundtable event.
-- [ ] No Sales Mastermind wording, link or app screen is left in the main part, and no price anywhere.
+- [ ] No Sales Mastermind wording, link or app screen is left anywhere, and no price.
 - [ ] Shared in a real call, the main slides are readable on a second laptop and on a phone.
 - [ ] `/presi5` is unchanged.
 - [ ] The founder has gone through it once with the partner before 13 January.

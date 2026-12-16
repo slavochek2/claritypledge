@@ -6,6 +6,22 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-16 [product]: The way in is a guided start with the founder; the $29 plan is what people continue on (P1866). Founder decision, UNTESTED
+
+**Context:** In a first try of the practice, the other person kept asking what to do next. The pricing page says "Start free. Pay when you host groups.", so it presents help as optional and offers it only to companies. Nobody has bought this offer yet.
+**Decision:** (1) `/pricing` leads with Guided start: three months, six personal sessions and six group calls with the founder, Premium included, a two-week refund. Free, Premium and Custom stay below it for people who already know how it works. (2) The button books a free first session; buying happens after that talk. The page shows the regular price only. (3) The goal is three paying customers by 31 January 2027 and ten by 31 March, raised if three buy quickly. (4) The way there is personal messages plus the 13 January roundtable, then the free session. (5) No price in the roundtable or its slides.
+**Alternatives rejected:** founder help inside the $29 plan (loses money on every customer); a fourth card in the same row (makes help look like the expensive extra); a private offer with no public price (the founder wants a price people can check); Premium switched on by hand through the exempt list (hides the Subscribe button, never ends by itself, skips the monthly limits).
+**Consequences:** Reverses in part 2026-06-15, which put personal work with the founder on ladischenski.com. Guided start is founder hours, which 2026-11-02 rejected as the business, so it runs as a test of that entry's own falsifier, and the founder decides after ten customers whether it stays. Once the page is live, lean-canvas §Coaching and its price ladder need an update through `/docs-strategy-update`. **Falsifier (agent-proposed):** 15 free sessions with no sale means the offer or the people are wrong, not the number of messages.
+**References:** [P1866](../features/p1866_pricing_page_leads_with_guided_start.md) · [goals.md](goals.md) §Current bet · 2026-06-15, 2026-11-02, 2026-12-10 [product]
+
+## 2026-12-16 [process]: The roundtable deck confirms the copy-the-last-deck rule, and the live example gets as much time as the exchange (P1864)
+
+**Context:** The 2026-11-24 rule says a new deck is the last one with the event swapped in. The agent cited it in the spec and still planned a cut to seven reordered slides. The founder stopped it: the last change of deck had already forced changes that made no sense.
+**Decision:** `/presi6` is `/presi5` with the names, link, agenda and event screens swapped, plus one closing invitation after Q & A. Slides that do not fit an online event stay until the founder names them. The roundtable agenda is 5 minutes welcome, 20 experiences, 20 live example, 15 questions: an earlier event's demo was planned for 5 to 8 minutes and took 28.
+**Alternatives rejected:** a seven-slide main part; a new discussion slide; a 10-minute live example.
+**Consequences:** The 2026-11-24 entry holds for a second deck at the planning stage. Falsifier unchanged: the built deck still needs a full rewrite round.
+**References:** [P1864](../features/p1864_roundtable_deck_presi6.md) · 2026-11-24 [process] (P1616)
+
 ## 2026-12-16 [product]: The Day page shows only what needs the founder; a verdict hides one problem, not a label (P1860, narrows P1755 and P1605)
 
 **Context:** P1755 gave every failing check its own card, whoever had to act. On 2026-12-16 the founder paged through 14 cards, 9 of them agent work, with 18 more under "already evaluated", and wrote on the screenshots "list grows huge", "what is the value of this?" and "i think we need to put here only what works". The redesign meant to fix this, P1471, was approved on 2026-10-13 and never built, so the page stayed the same. P1605 hid a card by its label until a date, so a verdict on one problem also hid the next one under that label.
@@ -28656,6 +28672,8 @@ Uses `formatToParts` (not `toLocaleString` + string-replace) — immune to ICU l
 **References:** [decisions.md](decisions.md) 2026-06-15 (Co-Founder Program GTM), 2026-06-13 (buyer model: credibility + scars), 2026-06-10 (three-revenue-layer split), [features/p937](../features/done/2026-06-10/p937_webinar_funnel_landing_and_offers_page.md).
 
 ## 2026-06-15 [product]: Co-Founder Program go-to-market — webinar funnel, value ladder, founding cohort
+
+**Reversed in part 2026-12-16, see "The way in is a guided start with the founder; the $29 plan is what people continue on (P1866)". Still in force: the public page shows the regular price only.**
 
 **Context:** P916 shipped the program page with an "Apply form" (mailto/Web3Forms) as the Phase-1 WTP instrument. Working through the actual go-to-market revealed the apply-form model was wrong: the real funnel is accelerator-distributed and sells via a live webinar, not a form. This session defined the funnel architecture, the price ladder, and the founding-cohort mechanics end-to-end.
 
