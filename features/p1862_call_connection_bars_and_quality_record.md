@@ -6,8 +6,8 @@ workstream: live
 created_date: '2026-12-16'
 tags: [calls, video, connection, analytics]
 disclosure: public
-delivery_stage: dev
-pipeline_ran: [create-spec, dev]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -89,7 +89,7 @@ Blast radius: normal. It adds to the screen every call uses, and changes nothing
 - [x] `docs/technical/analytics.md` lists the event. — done.
 - [x] A real two-browser call on TEST shows bars on both sides. — done; TEST ran another branch's server functions at the time, which this change does not use.
 
-- [ ] Browser check owed: one call on a real phone, with the weak line showing, Leave fully visible (emulation does not model the phone's toolbar, P1830).
+- [x] Browser check: with the weak line showing, Leave is fully visible above a phone's own toolbar (P1830) — looked at in real Mobile Safari (iOS Simulator, iPhone 17e) on the test page, which draws the real notices and controls, idle and during a round. Not seen: a live call on a physical phone, or Android.
 
 ## Known limitations
 

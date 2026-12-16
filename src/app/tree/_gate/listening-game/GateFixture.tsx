@@ -6,13 +6,14 @@
  * P1767: speaker-waiting (accepted, not answered) | listener-answer | host-watcher | two-idle (a draft that really opens).
  * P1776: `kind=dm` is a one-on-one call. It is the meeting room stage in every phase (D4): two equal tiles, the same
  * principle button and cards as the event fixture. `before-yes`: you have not said yes yet. `video=1` gives both tiles video.
- * P1862: `bars=1` rates everyone's connection, one of each kind in turn, and mutes every second person.
+ * P1862: `bars=1` rates everyone's connection, one of each kind in turn, mutes every second person, and draws the call's notices.
  * `tiles` goes to 90 (the paged meeting). `point=1`: the round is about a point. `unread=N`: N messages arrive.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ChevronDown } from 'lucide-react';
 import { CallStage } from '@/app/components/calls/CallStage';
+import { CallNotices } from '@/app/components/calls/CallNotices';
 import { CallControls } from '@/app/components/calls/CallControls';
 import { EventRoomPrincipleOverlay } from '@/app/components/calls/EventRoomPrincipleOverlay';
 import type { CallContextValue } from '@/app/contexts/call-context';
@@ -170,6 +171,8 @@ export function GateFixture() {
               {panelBody}
             </aside>
           )}
+
+          {withBars && <CallNotices call={fakeCall} />}
 
           {/* Real production CallControls bar so 320px/375px/1280px layout checks verify production overflow behavior */}
           <CallControls
