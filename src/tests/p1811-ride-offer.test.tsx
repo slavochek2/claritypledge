@@ -25,7 +25,7 @@ vi.mock('@/app/prototypes/events/use-group-chat-opened', async (orig) => ({
 
 import { ChatContext, type ChatContextValue } from '@/app/pages/chat/chat-state';
 import { hasWayBackElsewhere } from '@/app/pages/chat/chat-view-model';
-import { composeRidePost, ridePostPreview, rideOfferKind, ridesOn } from '@/app/prototypes/events/rides/ride-offer';
+import { rideDraft, rideOfferKind, ridesOn } from '@/app/prototypes/events/rides/ride-offer';
 import { RideOffer } from '@/app/prototypes/events/rides/RideOffer';
 import { EventPageGroupChat } from '@/app/prototypes/events/components/EventPageGroupChat';
 import { EventBox, RegisteredBlock } from '@/app/prototypes/events/prep/PrepPieces';
@@ -86,21 +86,13 @@ describe('which hikes and which offer', () => {
     expect(rideOfferKind({ transport: transport as never, freeSeats, help: help as never })).toBe(kind);
   });
 
-  it('the preview line above the text box is the start of what is posted', () => {
-    for (const [kind, seats] of [['car', 2], ['car', 1], ['motorbike', 2], ['need_ride', 0], ['transport_lead', 0]] as const) {
-      const preview = ridePostPreview(kind, seats);
-      const lead = preview.replace(/^Posted as: \u201C/, '').replace(/ \u2026\u201D$/, '');
-      expect(composeRidePost(kind, seats, 'Nimman at 7:00').startsWith(`${lead} `)).toBe(true);
-    }
-    expect(ridePostPreview('car', 2)).toBe("Posted as: \u201CI'm driving and have 2 free seats. \u2026\u201D");
-  });
-
-  it('leads with the seats or the need, then the person\'s own words', () => {
-    expect(composeRidePost('car', 2, ' Nimman at 7:00 ')).toBe("I'm driving and have 2 free seats. Nimman at 7:00");
-    expect(composeRidePost('car', 1, 'Nimman')).toBe("I'm driving and have 1 free seat. Nimman");
-    expect(composeRidePost('motorbike', 2, 'Nimman')).toBe("I'm going by motorbike and can take 2 passengers. Nimman");
-    expect(composeRidePost('need_ride', 0, 'Nimman, 7:00')).toBe('I need a ride. Nimman, 7:00');
-    expect(composeRidePost('transport_lead', 0, 'Nimman')).toBe("I need a ride too, and I'm the transport lead for this hike. If you need a ride, reply here. Nimman");
+  // P1855 (founder, 2026-12-16): the sentence is a start the person can change, not words put in their mouth.
+  it('starts the text with the seats or the need, for the person to change', () => {
+    expect(rideDraft('car', 2)).toBe("I'm driving and have 2 free seats. ");
+    expect(rideDraft('car', 1)).toBe("I'm driving and have 1 free seat. ");
+    expect(rideDraft('motorbike', 1)).toBe("I'm going by motorbike and can take 1 passenger. ");
+    expect(rideDraft('need_ride', 0)).toBe('I need a ride. ');
+    expect(rideDraft('transport_lead', 0)).toBe("I need a ride too, and I'm the transport lead for this hike. If you need a ride, reply here. ");
   });
 
   it('it is on by itself: there is no host switch', () => {
@@ -109,22 +101,23 @@ describe('which hikes and which offer', () => {
 });
 
 describe('the offer', () => {
-  it('shows the driver words, an empty box, and sends only on the press, then opens the chat', async () => {
+  it('shows the driver words and a text to change, and sends exactly what is in the box, only on the press, then opens the chat', async () => {
     show(<RideOffer event={hike()} viewerId="u-1" />);
     const text = await screen.findByTestId('ride-offer-text');
     expect(screen.getByTestId('ride-offer-title')).toHaveTextContent('Offer your free seats');
-    expect(text).toHaveValue('');
-    expect(text).toHaveAttribute('placeholder', 'Where do you leave from, and when?');
+    expect(text).toHaveValue("I'm driving and have 2 free seats. ");
+    expect(screen.getByLabelText('Where do you leave from, and when?'), 'the question stays in view above the box').toBe(text);
+    expect(screen.queryByText(/Posted as/)).toBeNull();
     expect(screen.getByTestId('ride-offer-post')).toHaveTextContent(/^Post in event chat$/);
     expect(screen.queryByText(/Nothing is sent until/i)).toBeNull();
-    fireEvent.change(text, { target: { value: 'Nimman, 7:00' } });
+    fireEvent.change(text, { target: { value: ' One seat left in my car. Nimman, 7:00 ' } });
     expect(service.postRideOffer).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('ride-offer-post'));
     fireEvent.click(screen.getByTestId('ride-offer-post'));
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/chats/c/conv-1'));
     expect(screen.getByTestId('way-back')).toHaveTextContent('yes');
     expect(service.postRideOffer).toHaveBeenCalledTimes(1);
-    expect(service.postRideOffer).toHaveBeenCalledWith('ev-1', 'u-1', "I'm driving and have 2 free seats. Nimman, 7:00");
+    expect(service.postRideOffer).toHaveBeenCalledWith('ev-1', 'u-1', 'One seat left in my car. Nimman, 7:00');
   });
 
   it('an empty text is not sent; a failed post keeps the text and can be tried again', async () => {
@@ -200,13 +193,13 @@ describe('the offer', () => {
     expect(await screen.findByTestId('ride-offer')).toBeInTheDocument();
   });
 
-  it('a person who needs a ride sees the rider words, an empty box', async () => {
+  it('a person who needs a ride sees the rider words and a text to change', async () => {
     service.getMyRideAnswers.mockResolvedValue({ transport: 'need_ride', freeSeats: null, help: null, rideOffer: null });
     show(<RideOffer event={hike()} viewerId="u-1" />);
     const text = await screen.findByTestId('ride-offer-text');
     expect(screen.getByTestId('ride-offer-title')).toHaveTextContent('Find a ride');
-    expect(text).toHaveValue('');
-    expect(text).toHaveAttribute('placeholder', 'Where can you be picked up, and when?');
+    expect(text).toHaveValue('I need a ride. ');
+    expect(screen.getByLabelText('Where can you be picked up, and when?')).toBe(text);
     expect(screen.getByTestId('ride-offer-post')).toHaveTextContent(/^Post in event chat$/);
   });
 
@@ -283,10 +276,10 @@ describe.each([[true], [false]])('the WhatsApp lines, rides on: %s', (on) => {
     const said = () => document.body.textContent ?? '';
     fireEvent.click(screen.getByTestId('hike-transport-car'));
     fireEvent.change(screen.getByTestId('hike-free-seats'), { target: { value: '2' } });
-    expect(said().includes('Post your free seats in the event chat')).toBe(on);
+    expect(said().includes('you can post your free seats in the event chat')).toBe(on);
     expect(said().includes("in the hike's WhatsApp group")).toBe(!on);
     fireEvent.click(screen.getByTestId('hike-transport-need_ride'));
-    expect(said().includes('Rides are arranged in the event chat.')).toBe(on);
+    expect(said().includes('you can post in the event chat that you need a ride')).toBe(on);
     expect(said().includes("you'll get the hike's WhatsApp group")).toBe(!on);
     fireEvent.click(screen.getByTestId('hike-volunteer-yes'));
     fireEvent.click(screen.getByTestId('hike-help-transport_lead'));

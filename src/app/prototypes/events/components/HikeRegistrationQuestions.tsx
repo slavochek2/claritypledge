@@ -18,6 +18,7 @@ import {
 } from '@/app/data/hike-answer-model';
 import { CONTINUE_LABEL, SIGN_IN_LINE } from './registration-copy';
 import * as copy from './hike-copy';
+import { RIDE_FORM_NEED_LINE, RIDE_FORM_SEATS_LINE } from '../rides/ride-offer';
 
 /** The page button's own words ("Reserve a seat", unchanged by the spec), so the form that opens from it carries the same name. PROPOSED. */
 const FORM_TITLE = 'Reserve a seat';
@@ -205,7 +206,7 @@ export function HikeRegistrationQuestions({
                 <ChoiceRow key={o.value} name={`${id}-t`} checked={transport === o.value} label={o.label} onSelect={() => chooseTransport(o.value)} testId={`hike-transport-${o.value}`} errorId={rowError('transport')} />
               ))}
               {transport === 'need_ride' && (
-                <p className="text-sm text-muted-foreground" data-testid="hike-ride-line">{copy.HIKE_CHAT_NEED_RIDE_LINE}</p>
+                <p className="text-sm text-muted-foreground" data-testid="hike-ride-line">{RIDE_FORM_NEED_LINE}</p>
               )}
               {errorLine('transport', copy.HIKE_MISSING.transport)}
             </div>
@@ -222,7 +223,7 @@ export function HikeRegistrationQuestions({
               />
               {errorLine('seats', copy.HIKE_MISSING.seats)}
               {seats !== null && seats >= 1 && (
-                <p className="mt-2 text-sm text-muted-foreground" data-testid="hike-whatsapp-line">{copy.HIKE_CHAT_FREE_SEATS_LINE}</p>
+                <p className="mt-2 text-sm text-muted-foreground" data-testid="hike-whatsapp-line">{RIDE_FORM_SEATS_LINE}</p>
               )}
             </div>
           )}

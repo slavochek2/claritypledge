@@ -136,14 +136,14 @@ test.describe('P1855: registered comes first', () => {
     await expect(page.getByText(/Please come at/)).toHaveCount(0);
     await expect(page.getByTestId('learn-card-cta')).toHaveCount(0);
     await uncoveredOnPhones(page);
-    await page.getByTestId('ride-offer-text').fill('Nimman, 13:30');
+    await page.getByTestId('ride-offer-text').fill('Two seats in my car. Nimman, 13:30');
     await page.getByRole('button', { name: 'Post in event chat' }).click();
     await expect(page.getByTestId('ride-posted')).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId('learn-card-cta')).toBeVisible({ timeout: 20_000 });
     await expect(page).toHaveURL(new RegExp(`/events/${rideHike.slug}/confirm`));
     const { data: chat } = await supabaseAdmin.from('chat_conversations').select('id').eq('event_id', rideHike.id).eq('kind', 'event').single();
     const { data: posts } = await supabaseAdmin.from('chat_messages').select('body').eq('conversation_id', chat!.id);
-    expect(posts).toEqual([{ body: "I'm driving and have 2 free seats. Nimman, 13:30" }]);
+    expect(posts).toEqual([{ body: 'Two seats in my car. Nimman, 13:30' }]);
     // The link opens the chat, and Back returns to the next step.
     await page.getByTestId('ride-posted').getByRole('button').click();
     await expect(page).toHaveURL(/\/chats\/c\//, { timeout: 20_000 });

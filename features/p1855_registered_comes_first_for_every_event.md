@@ -105,6 +105,13 @@ replaces items 2 and 3 above:
 
 - **The ride** is posted from the page and the person stays: "Posted in the event chat", with a link to it, then the
   preparation. The button says "Post in event chat". On the event page posting still opens the chat.
+- **The ride text is the person's own** (founder, 2026-12-16, second look: "otherwise we put words in their mouth"). The box
+  starts with the sentence their answers give ("I'm going by motorbike and can take 1 passenger.") and all of it can be
+  changed; exactly what is in the box is posted. The question ("Where do you leave from, and when?") stands above the
+  box. No "Posted as" line.
+- **The registration form** says what comes: "After you register, you can post in the event chat that you need a ride." /
+  "After you register, you can post your free seats in the event chat." The emails keep their words: their readers are
+  registered.
 - **An optional preparation** can be put off with "Not now" (for this visit). A required one cannot.
 - **The room**, when it is open, is the blue button, with the preparation below as the second one, as before. Share
   waits until after the room.
@@ -197,6 +204,8 @@ The founder accepted these on 2026-12-15.
 - 2026-12-15 (P1811, R3 and R4): the confirmation shows Event chat beside the calendar and WhatsApp as a small link. Both
   are now on the event page only. "Offer seats" and "Find a ride" are now "Post in event chat", and posting from the
   confirmation no longer opens the chat.
+- 2026-12-15 (P1811, R3): the ride box started empty, behind a fixed first sentence. It now starts with that sentence, to
+  be changed.
 - P1675 R19: the arrival line, and the calendar entry 15 minutes early, for a hiker who does the introduction at the
   meeting point. The emails keep both (Non-Goal).
 - P1194, P1595: the group chat link on the confirmation.
@@ -254,6 +263,8 @@ The change adds one read (two on a hike that arranges rides: the place and the r
 - [x] With no ride to arrange, the preparation comes straight away. With nothing left to do, the share icons come.
 - [x] No "Please come at", no Event chat link and no WhatsApp link on the confirmation; a hike's calendar entry starts
       with the hike.
+- [x] The ride text starts with the person's own answer, can be changed in full, and is posted exactly as written. The form's
+      two ride lines say "After you register".
 
 ## Done-When
 

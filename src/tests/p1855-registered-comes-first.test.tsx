@@ -650,7 +650,7 @@ describe('P1855: one step at a time under "You\'re registered"', () => {
     expect(within(screen.getByTestId('ride-posted')).getByRole('button', { name: 'event chat' })).toBeInTheDocument();
     expect(await screen.findByTestId('learn-card-cta')).toBeInTheDocument();
     expect(screen.queryByTestId('ride-offer')).toBeNull();
-    expect(db.posts).toEqual(["I'm driving and have 2 free seats. Nimman, 13:30"]);
+    expect(db.posts).toEqual(['Nimman, 13:30']);
     expect(pathNow()).toBe(confirm);
     expect(shareRow()).toBeNull();
   });

@@ -78,7 +78,7 @@ test.describe.serial('P1811 — hike rides in the event chat', () => {
     test.setTimeout(120_000);
     await setTestSession(page, driver.email);
     const said = await register(page, event, 'car', 2);
-    expect(said).toContain('Post your free seats in the event chat');
+    expect(said).toContain('you can post your free seats in the event chat');
     expect(await messages(event.id)).toHaveLength(0);
     // The confirm page shows the same offer, and the preparation waits for it (P1855).
     await expect(page.getByTestId('ride-offer')).toBeVisible({ timeout: 15_000 });
@@ -86,8 +86,8 @@ test.describe.serial('P1811 — hike rides in the event chat', () => {
 
     await page.goto(`/events/${event.slug}`);
     await expect(page.getByTestId('open-event-chat')).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByTestId('ride-offer-text')).toHaveValue('');
-    await page.getByTestId('ride-offer-text').fill('Nimman, 7:00');
+    await expect(page.getByTestId('ride-offer-text')).toHaveValue("I'm driving and have 2 free seats. ");
+    await page.getByTestId('ride-offer-text').fill(POST);
     await page.getByTestId('ride-offer-post').dblclick();
     await expect(page).toHaveURL(/\/chats\/c\//, { timeout: 20_000 });
     await expect(page.getByText(POST).filter({ visible: true }).first()).toBeVisible({ timeout: 20_000 });
@@ -108,7 +108,7 @@ test.describe.serial('P1811 — hike rides in the event chat', () => {
     await page.waitForLoadState('networkidle');
     await expect(page.getByTestId('ride-offer')).toHaveCount(0);
     await page.goto(`/events/${event.slug}`);
-    await expect(page.getByTestId('ride-offer-text')).toHaveValue('', { timeout: 20_000 });
+    await expect(page.getByTestId('ride-offer-text')).toHaveValue('I need a ride. ', { timeout: 20_000 });
     await page.getByTestId('ride-offer-not-now').click();
     await expect(page.getByTestId('ride-offer')).toHaveCount(0);
     await page.getByTestId('open-event-chat').click();

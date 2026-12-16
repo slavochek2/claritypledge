@@ -123,7 +123,7 @@ describe('P1675 hike form: transport, seats and roles', () => {
     fireEvent.change(seats, { target: { value: '0' } });
     expect(screen.queryByTestId('hike-whatsapp-line')).toBeNull();
     fireEvent.change(seats, { target: { value: '2' } });
-    expect(screen.getByTestId('hike-whatsapp-line').textContent).toBe('Post your free seats in the event chat, so people can ride with you.');
+    expect(screen.getByTestId('hike-whatsapp-line').textContent).toBe('After you register, you can post your free seats in the event chat.');
     pick('hike-transport-bike_or_foot');
     expect(screen.queryByTestId('hike-free-seats')).toBeNull();
     expect(screen.queryByTestId('hike-whatsapp-line')).toBeNull();
@@ -240,7 +240,7 @@ describe('P1675 hike form: transport, seats and roles', () => {
     open();
     expect(screen.queryByTestId('hike-ride-line')).toBeNull();
     pick('hike-transport-need_ride');
-    expect(screen.getByTestId('hike-ride-line').textContent).toBe('Rides are arranged in the event chat. Post there that you need one.');
+    expect(screen.getByTestId('hike-ride-line').textContent).toBe('After you register, you can post in the event chat that you need a ride.');
     pick('hike-transport-car');
     expect(screen.queryByTestId('hike-ride-line')).toBeNull();
     pick('hike-transport-bike_or_foot');

@@ -1,7 +1,7 @@
 /**
  * @file ride-offer.ts
  * @description P1811: the rules and words of a hike whose rides are arranged in the event chat. Pure: which events do it, which
- * offer a person's answers call for, and the text the offer writes for them. The server applies the same rules in
+ * offer a person's answers call for, and the text it starts them with. The server applies the same rules in
  * post_ride_offer (supabase/migrations/20261214161046_p1811_rides_in_the_hike_chat.sql).
  */
 import { hikeAsksOf, type HikeHelp, type HikeTransport } from '@/app/data/hike-answer-model';
@@ -25,14 +25,15 @@ export function rideOfferKind(a: { transport: HikeTransport | null; freeSeats: n
 /** A driver says where and when they leave in one free text; a person who needs a ride says where they can be picked up. */
 export const isDriver = (kind: RideOfferKind): boolean => kind === 'car' || kind === 'motorbike';
 
-/** Founder decision: the card's words. Drivers offer seats; everyone else finds a ride. The text is never prefilled. */
+/** Founder decision: the card's words. Drivers offer seats; everyone else finds a ride. */
 export const RIDE_OFFER_TITLE: Record<RideOfferKind, string> = {
   car: 'Offer your free seats',
   motorbike: 'Offer your free seats',
   need_ride: 'Find a ride',
   transport_lead: 'Find a ride',
 };
-export const RIDE_PLACEHOLDER: Record<RideOfferKind, string> = {
+/** The question above the text box; it stays in view while the person writes. */
+export const RIDE_QUESTION: Record<RideOfferKind, string> = {
   car: 'Where do you leave from, and when?',
   motorbike: 'Where do you leave from, and when?',
   need_ride: 'Where can you be picked up, and when?',
@@ -47,18 +48,10 @@ const seatsLine = (kind: RideOfferKind, seats: number): string => {
   return kind === 'transport_lead' ? "I need a ride too, and I'm the transport lead for this hike. If you need a ride, reply here." : 'I need a ride.';
 };
 
-/** The sentence the post starts with, shown to the person before they post (the one source for the preview and the post). */
-export const ridePostLead = (kind: RideOfferKind, seats: number): string => seatsLine(kind, seats);
+/** What the text box starts with: the one fact the form already knows. The person changes it or adds to it as they like, and
+ *  exactly what is in the box is posted (P1855, founder, 2026-12-16: never put words in their mouth). */
+export const rideDraft = (kind: RideOfferKind, seats: number): string => `${seatsLine(kind, seats)} `;
 
-/** The post: the person's own words, led by the one fact the form already knows (seats, or that a ride is needed). */
-export function composeRidePost(kind: RideOfferKind, seats: number, text: string): string {
-  return `${ridePostLead(kind, seats)} ${text.trim()}`.trim();
-}
-
-/** The muted line above the text box: what the post will start with. */
-export const ridePostPreview = (kind: RideOfferKind, seats: number): string => `Posted as: \u201C${ridePostLead(kind, seats)} \u2026\u201D`;
-
-export const RIDE_TEXT_LABEL = 'Your message';
 export const RIDE_NOT_NOW = 'Not now';
 export const RIDE_POST_FAILED = 'Could not post. Your text is still here, please try again.';
 export const RIDE_TEXT_EMPTY = 'Write where and when first.';
@@ -79,6 +72,10 @@ export const RIDES_LOCKED_LINE =
 
 /** P1855: on the confirmation, where a posted ride card was. "event chat" is the link to it. */
 export const RIDE_POSTED = { before: 'Posted in the ', link: 'event chat' } as const;
+
+/** P1855 (founder, 2026-12-16): the registration form's lines, for the person who needs a ride and for a driver with free seats. */
+export const RIDE_FORM_NEED_LINE = 'After you register, you can post in the event chat that you need a ride.';
+export const RIDE_FORM_SEATS_LINE = 'After you register, you can post your free seats in the event chat.';
 
 /** The action block's words (every event has an event chat). */
 export const EVENT_CHAT_LABEL = 'Event chat';

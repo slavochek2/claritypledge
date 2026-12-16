@@ -1,8 +1,8 @@
 /**
  * @file RideOffer.tsx
  * @description P1811: after registering for a hike that arranges rides in its event chat, the one offer the person's own answers
- * call for: offer my free seats, or find a ride. One empty text box (never prefilled); nothing is sent without the press, and an
- * empty text is not sent. On the confirmation (P1855) it is the one step on the page until then. Posted or "Not now", it does not come back (kept on the server, so on every device).
+ * call for: offer my free seats, or find a ride. One text box that starts with what the answers already say, for the person
+ * to change; exactly that text is sent, never without the press, and never empty. On the confirmation (P1855) it is the one step on the page until then. Posted or "Not now", it does not come back (kept on the server, so on every device).
  */
 import { useContext, useEffect, useId, useRef, useState } from 'react';
 import { useChatNavigate } from '@/app/pages/chat/chat-hooks';
@@ -87,7 +87,7 @@ export function RideOfferCard({ event, viewerId, offer, className, stay = false,
   const go = useChatNavigate();
   const chat = useContext(ChatContext);
   const stillHere = useStillHere();
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => copy.rideDraft(offer.kind, offer.seats));
   const textRef = useRef<HTMLTextAreaElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -105,7 +105,7 @@ export function RideOfferCard({ event, viewerId, offer, className, stay = false,
     setError(null);
     const here = stillHere();
     try {
-      const conversationId = await withDeadline(postRideOffer(event.id, viewerId, copy.composeRidePost(offer.kind, offer.seats, text)), RIDE_WRITE_DEADLINE_MS, 'the ride post');
+      const conversationId = await withDeadline(postRideOffer(event.id, viewerId, text.trim()), RIDE_WRITE_DEADLINE_MS, 'the ride post');
       if (stay) return onEnd(true);
       // A first-used chat is not in the shell's list yet. If this read fails, the chat page reads the list again itself.
       if (!chat?.chats.some((c) => c.conversationId === conversationId)) await chat?.refresh().catch(() => null);
@@ -138,9 +138,8 @@ export function RideOfferCard({ event, viewerId, offer, className, stay = false,
   return (
     <section className={cn('rounded-lg border border-border bg-card p-4 text-left', className)} aria-labelledby={`${id}-title`} data-testid="ride-offer">
       <h2 id={`${id}-title`} className="text-base font-semibold text-foreground" data-testid="ride-offer-title">{copy.RIDE_OFFER_TITLE[offer.kind]}</h2>
-      <label htmlFor={`${id}-text`} className="sr-only">{copy.RIDE_TEXT_LABEL}</label>
-      <p className="mt-3 text-xs text-muted-foreground" data-testid="ride-offer-preview">{copy.ridePostPreview(offer.kind, offer.seats)}</p>
-      <Textarea className="mt-1" ref={textRef} id={`${id}-text`} rows={3} maxLength={1000} value={text} readOnly={busy} onChange={(e) => { setText(e.target.value); if (error === copy.RIDE_TEXT_EMPTY) setError(null); }} placeholder={copy.RIDE_PLACEHOLDER[offer.kind]} data-testid="ride-offer-text" aria-describedby={error ? `${id}-error` : undefined} />
+      <label htmlFor={`${id}-text`} className="mt-3 block text-sm text-muted-foreground">{copy.RIDE_QUESTION[offer.kind]}</label>
+      <Textarea className="mt-1" ref={textRef} id={`${id}-text`} rows={4} maxLength={1000} value={text} readOnly={busy} onChange={(e) => { setText(e.target.value); if (error === copy.RIDE_TEXT_EMPTY) setError(null); }} data-testid="ride-offer-text" aria-describedby={error ? `${id}-error` : undefined} />
       {error && <p id={`${id}-error`} role="alert" className="mt-2 text-sm text-red-600" data-testid="ride-offer-error">{error}</p>}
       {/* On a phone the two stack full width: side by side they do not fit next to the card's edges. */}
       <div className="mt-3 grid gap-1 sm:flex sm:items-center sm:gap-2">

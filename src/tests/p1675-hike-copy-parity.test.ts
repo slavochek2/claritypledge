@@ -25,8 +25,6 @@ const NAMES = [
   'HIKE_ROLE_WELCOMER',
   'HIKE_ROLE_TRANSPORT_LEAD',
   'HIKE_NEED_RIDE_LINE',
-  'HIKE_CHAT_FREE_SEATS_LINE',
-  'HIKE_CHAT_NEED_RIDE_LINE',
   'HIKE_CHAT_ROLE_TRANSPORT_LEAD',
   'HIKE_ROLE_HEADING_SUFFIX',
   'HIKE_ROLE_LABEL_LEAD',
@@ -36,6 +34,9 @@ const NAMES = [
   'HIKE_GROUP_CHAT_LINE',
 ];
 
+// P1855: the form's two ride lines say "After you register"; the email's readers already have, so it keeps its own.
+const EMAIL_ONLY = ['HIKE_CHAT_FREE_SEATS_LINE', 'HIKE_CHAT_NEED_RIDE_LINE'];
+
 describe('P1675 hike copy parity', () => {
   const s = constants(server);
   const c = constants(client);
@@ -44,6 +45,6 @@ describe('P1675 hike copy parity', () => {
     expect(c[name]).toBe(s[name]);
   });
   it('the server file exports exactly the shared names', () => {
-    expect(Object.keys(s).sort()).toEqual([...NAMES].sort());
+    expect(Object.keys(s).sort()).toEqual([...NAMES, ...EMAIL_ONLY].sort());
   });
 });
