@@ -34,18 +34,21 @@ beforeEach(() => {
 });
 
 describe('model', () => {
-  it('has 23 distinct keys and no "Another meeting"', () => {
-    expect(MEETING_KIND_KEYS).toHaveLength(23);
-    expect(new Set(MEETING_KIND_KEYS).size).toBe(23);
+  it('has the catalogue\'s 23 keys plus the form\'s own "strategy", and no "Another meeting"', () => {
+    expect(MEETING_KINDS).toHaveLength(23);
+    expect(new Set(MEETING_KIND_KEYS)).toEqual(new Set([...MEETING_KINDS.map((k) => k.key), 'strategy']));
+    expect(MEETING_KIND_KEYS).toHaveLength(24);
     expect(MEETING_KINDS.some((k) => /another meeting/i.test(k.label))).toBe(false);
     expect(MEETING_KIND_GROUPS.length).toBeGreaterThan(0);
   });
 
   it('keys equal the server allowlist in the latest migration that defines it', () => {
-    const sql = readFileSync(resolve(process.cwd(), 'supabase/migrations/20261210120000_p1819_more_meeting_kinds.sql'), 'utf8');
+    const dir = resolve(process.cwd(), 'supabase/migrations');
+    const sql = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort().map((f) => readFileSync(resolve(dir, f), 'utf8'))
+      .filter((t) => /CREATE OR REPLACE FUNCTION public\._meeting_kind_keys\(/.test(t)).at(-1) ?? '';
     const body = /SELECT ARRAY\[([\s\S]*?)\]::text\[\]/.exec(sql)?.[1] ?? '';
     const server = [...body.matchAll(/'([^']+)'/g)].map((m) => m[1]);
-    expect(server.length).toBe(23);
+    expect(server.length).toBe(24);
     expect(new Set(server)).toEqual(new Set(MEETING_KIND_KEYS));
   });
 
@@ -64,12 +67,12 @@ describe('model', () => {
       expect(normalizeLinkedinUrl(input)).toBeNull();
     });
 
-  it('the form offers eight catalogue meetings, none from the shareholder and board group', () => {
+  it('the form offers eight meetings; the budget is the only one from the shareholder and board group', () => {
     expect(FORM_MEETING_KINDS).toHaveLength(8);
     expect(FORM_MEETING_KINDS.every((k) => MEETING_KIND_KEYS.includes(k.key))).toBe(true);
     const board = MEETING_KIND_GROUPS.find((g) => /board/i.test(g.group))?.kinds.map((k) => k.key) ?? [];
     expect(board.length).toBeGreaterThan(0);
-    expect(FORM_MEETING_KINDS.some((k) => board.includes(k.key))).toBe(false);
+    expect(FORM_MEETING_KINDS.map((k) => k.key).filter((k) => board.includes(k))).toEqual(['budget']);
   });
 
   it('the frequency values equal the ones the server accepts', () => {
@@ -175,11 +178,11 @@ describe('MeetingRegistrationQuestions', () => {
     open();
     fireEvent.change(screen.getByTestId('meeting-linkedin'), { target: { value: 'http://www.linkedin.com/in/jane-doe/?utm=x' } });
     click('meeting-frequency-hs_weekly');
-    for (const k of ['kickoff', 'hiring', 'firing', 'rollout']) click(`meeting-kind-${k}`);
+    for (const k of ['kickoff', 'hiring', 'firing', 'strategy']) click(`meeting-kind-${k}`);
     submit();
     expect(onSubmit).toHaveBeenCalledTimes(1);
     expect(onSubmit).toHaveBeenCalledWith({
-      linkedin: 'https://www.linkedin.com/in/jane-doe', frequency: 'hs_weekly', kinds: ['kickoff', 'hiring', 'firing', 'rollout'], own: [],
+      linkedin: 'https://www.linkedin.com/in/jane-doe', frequency: 'hs_weekly', kinds: ['kickoff', 'hiring', 'firing', 'strategy'], own: [],
     });
   });
 

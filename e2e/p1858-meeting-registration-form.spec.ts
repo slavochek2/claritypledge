@@ -92,7 +92,7 @@ test.describe('P1858: the meeting registration form', () => {
     await shot(page, '375-errors');
 
     await pick(page, 'Weekly');
-    for (const k of ['Hiring', 'Firing', 'Feedback', 'Rollout']) await pick(page, k);
+    for (const k of ['Hiring', 'Firing', 'Feedback', 'Strategy or priorities', 'Budget']) await pick(page, k);
     await page.getByTestId('meeting-add-own').click();
     await expect(page.getByTestId('meeting-own-input')).toBeFocused();
     await page.keyboard.type('Board prep');
@@ -121,7 +121,7 @@ test.describe('P1858: the meeting registration form', () => {
     await expect(page).toHaveURL(new RegExp(`/events/${event.slug}/confirm`), { timeout: 20000 });
     const { data } = await supabaseAdmin.from('event_meeting_answers').select('hosting_frequency, meeting_kinds, own_meetings')
       .eq('event_id', event.id).eq('profile_id', leader.user.id).single();
-    expect(data).toEqual({ hosting_frequency: 'hs_weekly', meeting_kinds: ['feedback', 'firing', 'hiring', 'rollout'], own_meetings: ['Board prep', LONG] });
+    expect(data).toEqual({ hosting_frequency: 'hs_weekly', meeting_kinds: ['budget', 'feedback', 'firing', 'hiring', 'strategy'], own_meetings: ['Board prep', LONG] });
   });
 
   test('the server refuses what the form would not send, and still takes an old page', async () => {

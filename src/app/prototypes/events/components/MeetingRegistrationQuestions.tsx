@@ -7,7 +7,7 @@
  * server marks the question it names (`serverInvalid`).
  */
 import { useEffect, useId, useRef, useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { Check, Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -24,6 +24,7 @@ const FORM_TITLE = 'Reserve a seat';
 export const MEETING_COPY = {
   frequencyQuestion: 'How often do you lead high-stakes meetings?',
   kindsQuestion: 'Which ones?',
+  kindsHint: 'Pick all that apply.',
   addOwn: 'Add your own',
   linkedinLabel: 'Your LinkedIn profile',
   linkedinPlaceholder: 'linkedin.com/in/your-name',
@@ -36,13 +37,27 @@ export const MEETING_COPY = {
   } satisfies Record<MeetingQuestionKey, string>,
 } as const;
 
-/** One tap button: a native radio or checkbox inside its label, so the keyboard and screen readers work as usual. */
-const CHIP = 'relative inline-flex min-h-10 max-w-full cursor-pointer items-center rounded-full border border-border px-3 text-sm '
+/**
+ * The two questions look different before anyone taps (founder, 2026-12-16): one answer is a joined bar, several are separate
+ * buttons with a tick box. Each option is a native radio or checkbox inside its label, so the keyboard and screen readers work as usual.
+ */
+const OPTION = 'relative inline-flex min-h-10 cursor-pointer items-center border text-sm '
   + 'has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50 has-[:checked]:text-blue-700 '
   + 'has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-blue-600 has-[:focus-visible]:ring-offset-1 '
   // Windows contrast themes drop colours and shadows: a thick border says selected, an outline says focused.
   + 'outline-2 outline-offset-2 outline-transparent has-[:focus-visible]:outline forced-colors:has-[:checked]:border-4';
-const CHIP_INPUT = 'absolute inset-0 m-0 h-full w-full cursor-pointer opacity-0';
+const CHIP = `${OPTION} max-w-full gap-1.5 rounded-full border-border px-2.5`;
+// Neighbours share one border line; the chosen or focused one is drawn on top, so its whole outline shows.
+const SEGMENT = `${OPTION} -ml-px flex-auto justify-center border-border text-balance px-1 py-0.5 text-center leading-tight first:ml-0 first:rounded-l-lg last:rounded-r-lg `
+  + 'has-[:checked]:z-10 has-[:focus-visible]:z-20 sm:px-3';
+const OPTION_INPUT = 'peer absolute inset-0 m-0 h-full w-full cursor-pointer opacity-0';
+
+/** The tick box drawn beside a native checkbox, which lies invisibly over the whole button. */
+const TickBox = () => (
+  <span aria-hidden className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border border-muted-foreground text-transparent peer-checked:border-blue-600 peer-checked:bg-blue-600 peer-checked:text-white">
+    <Check className="h-3 w-3" strokeWidth={3} />
+  </span>
+);
 
 export function MeetingRegistrationQuestions({
   open, busy, asksLinkedin, onCancel, onSubmit, signedIn = true, initial = null, serverInvalid = null,
@@ -151,11 +166,11 @@ export function MeetingRegistrationQuestions({
         <div className="min-w-0 space-y-4" ref={form}>
           <fieldset className="min-w-0" data-question="frequency">
             <legend className="mb-2 p-0 text-sm font-medium">{MEETING_COPY.frequencyQuestion}</legend>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex">
               {HIGH_STAKES_FREQUENCIES.map((f) => (
-                <label key={f.value} className={CHIP}>
+                <label key={f.value} className={SEGMENT}>
                   <input
-                    type="radio" name={`${id}-f`} checked={frequency === f.value} onChange={() => chooseFrequency(f.value)} className={CHIP_INPUT}
+                    type="radio" name={`${id}-f`} checked={frequency === f.value} onChange={() => chooseFrequency(f.value)} className={OPTION_INPUT}
                     data-testid={`meeting-frequency-${f.value}`} {...invalidProps('frequency')}
                   />
                   <span>{f.label}</span>
@@ -167,22 +182,24 @@ export function MeetingRegistrationQuestions({
 
           {frequency !== 'hs_never' && (
             <fieldset className="min-w-0" data-question="kinds">
-              <legend className="mb-2 p-0 text-sm font-medium">{MEETING_COPY.kindsQuestion}</legend>
+              <legend className="mb-2 p-0 text-sm font-medium">{MEETING_COPY.kindsQuestion} <span className="font-normal text-muted-foreground">{MEETING_COPY.kindsHint}</span></legend>
               <div className="flex flex-wrap gap-2">
                 {offered.map((k) => (
                   <label key={k.key} className={CHIP}>
                     <input
-                      type="checkbox" checked={meetings.kinds.includes(k.key)} onChange={() => toggleKind(k.key)} className={CHIP_INPUT}
+                      type="checkbox" checked={meetings.kinds.includes(k.key)} onChange={() => toggleKind(k.key)} className={OPTION_INPUT}
                       data-testid={`meeting-kind-${k.key}`} {...invalidProps('kinds')}
                     />
+                    <TickBox />
                     <span>{k.label}</span>
                   </label>
                 ))}
                 {meetings.own.map((name) => (
                   <label key={name} className={CHIP}>
-                    <input type="checkbox" checked onChange={() => removeOwn(name)} className={CHIP_INPUT} data-testid="meeting-own" />
+                    <input type="checkbox" checked onChange={() => removeOwn(name)} className={OPTION_INPUT} data-testid="meeting-own" />
+                    <TickBox />
                     <span className="min-w-0 py-1 [overflow-wrap:anywhere]">{name}</span>
-                    <X className="ml-1 h-4 w-4 shrink-0" aria-hidden />
+                    <X className="h-4 w-4 shrink-0" aria-hidden />
                   </label>
                 ))}
                 {ownText === null && meetings.own.length < MAX_OWN_MEETINGS && (

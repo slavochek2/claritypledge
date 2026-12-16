@@ -61,17 +61,17 @@ limit of three, then the button. An intro line and two privacy lines.
 
 ## Redesign
 
-Approved by the founder in chat, 2026-12-16:
+Approved by the founder in chat, 2026-12-16; round 2 the same day, after trying the form:
 
 ```
 Reserve a seat
 
 How often do you lead high-stakes meetings?
-(Daily) (Weekly) (Monthly) (A few times a year) (Never)
+[ Daily | Weekly | Monthly | A few times a year | Never ]      <- one joined bar
 
-Which ones?                                   <- hidden on Never
-(Hiring) (Firing) (Project kickoff) (Feedback) (Conflict)
-(Quarterly review) (Major contract) (Rollout) (+ Add your own)
+Which ones? Pick all that apply.              <- hidden on Never
+([ ] Hiring) ([ ] Firing) ([ ] Project kickoff) ([ ] Feedback) ([ ] Conflict)
+([ ] Budget) ([ ] Strategy or priorities) ([ ] Major contract) (+ Add your own)
 
 Your LinkedIn profile                         <- only when the profile has none
 [linkedin.com/in/your-name]
@@ -81,6 +81,10 @@ Your name will show on the event page.
 The host also sees the LinkedIn link on your profile.   <- only when the field is hidden
 ```
 
+- **Round 2.** "Single select should be visually different than multi select" (founder): one answer is a joined bar, several are
+  separate buttons with a tick box. Still eight meetings: Budget replaces Quarterly review, and Strategy or priorities replaces
+  Rollout. "Strategy or priorities" is a new stored key (`strategy`), offered by this form only; answers naming the two
+  replaced meetings stay valid and readable.
 - **Add your own:** one tap turns the button into a text field with the cursor in it. Enter or Add puts it in as a selected
   button. Text still in the field when the person submits counts; nothing typed is lost. Tapping an added one removes it.
 - No limit of three. At least one meeting, listed or own, unless the answer is Never.
@@ -113,19 +117,20 @@ answers the new one, because they answered another question.
 
 ## What Stays the Same
 
-LinkedIn rules, the sign-in line and Continue button when signed out, the labels of all 23 stored meetings, the seat guard, cancelling deletes the answers, the signed-out draft, hikes and masterminds, the event page's
+LinkedIn rules, the sign-in line and Continue button when signed out, the labels of the 23 meetings stored before, the seat guard, cancelling deletes the answers, the signed-out draft, hikes and masterminds, the event page's
 "See examples" list (all 23), /meeting-types.
 
 ## Surfaces in Scope
 
 **In scope:** `MeetingRegistrationQuestions.tsx`, `meeting-question-model.ts`, `meeting-registration.ts`, `meeting-draft.ts`,
-`use-meeting-answers-for-host.ts`, one migration, the label in `EventPageExtrasFields.tsx`, the P1819 tests.
+`use-meeting-answers-for-host.ts`, two migrations, the label in `EventPageExtrasFields.tsx`, the P1819 tests.
 
 **Out of scope:** `EventDetail.tsx` and the confirmation page (P1855 is changing them), hike and mastermind forms.
 
 ## Acceptance Criteria
 
-- [x] The form shows the approved questions, words and order; "Which ones?" disappears on Never.
+- [x] The form shows the approved questions, words and order; the single choice looks different from the multiple choice
+      (round 2); "Which ones?" disappears on Never.
       **Evidence (2026-12-16):** read on TEST signed out; Never in `e2e/p1858-meeting-registration-form.spec.ts` and the unit tests.
 - [x] At 375 x 667 the form as it opens, with all three questions, fits without scrolling, signed in and signed out; no sideways
       overflow at 320, also with a 60-character own meeting.
