@@ -151,7 +151,8 @@ describe('P1605 matching and hiding', () => {
   })
 
   it('a synthetic check: card is never recordable or hidden', () => {
-    const { view } = render([rec({ fps: ['check:disp.8a'] })])
+    // also when today's problem is exactly the one the record judged (P1860 R3 would let it hide)
+    const { view } = render([rec({ fps: ['check:disp.8a'] })], asJudged('check:disp.8a'), judgedRun('check:disp.8a'))
     expect(shown(view, 'check:disp.8a')).toBeDefined()
   })
 
