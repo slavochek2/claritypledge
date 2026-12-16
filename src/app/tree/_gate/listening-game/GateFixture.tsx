@@ -6,6 +6,7 @@
  * P1767: speaker-waiting (accepted, not answered) | listener-answer | host-watcher | two-idle (a draft that really opens).
  * P1776: `kind=dm` is a one-on-one call. It is the meeting room stage in every phase (D4): two equal tiles, the same
  * principle button and cards as the event fixture. `before-yes`: you have not said yes yet. `video=1` gives both tiles video.
+ * P1862: `bars=1` rates everyone's connection, one of each kind in turn, and mutes every second person.
  * `tiles` goes to 90 (the paged meeting). `point=1`: the round is about a point. `unread=N`: N messages arrive.
  */
 import { useEffect, useMemo, useState } from 'react';
@@ -62,6 +63,8 @@ function useArrivingChat(unread: number) {
   return useMemo(() => (unread ? makeFakeChat(arrived) : undefined), [unread, arrived]);
 }
 
+const RATINGS = ['poor', 'excellent', 'good', 'lost'] as const;
+
 export function GateFixture() {
   const [params] = useSearchParams();
   const phase = params.get('phase') ?? 'active-round';
@@ -69,6 +72,7 @@ export function GateFixture() {
   const showTranscribe = params.get('transcribe') !== '0';
   const dm = dmView(params);
   const { isDm, withVideo } = dm;
+  const withBars = params.get('bars') === '1';
   const [principleOpen, setPrincipleOpen] = useState(false);
   const [isDesktop, setIsDesktop] = useState(() => (typeof window !== 'undefined' ? window.innerWidth >= 1024 : true));
 
@@ -81,8 +85,11 @@ export function GateFixture() {
 
   const viewerId = viewerFor(phase);
   const tiles = useMemo(
-    () => makeTiles(isDm ? 2 : Math.max(1, Math.min(MAX_TILES, tileCount)), viewerId, 'user-id-2', withVideo),
-    [tileCount, viewerId, isDm, withVideo],
+    () => {
+      const made = makeTiles(isDm ? 2 : Math.max(1, Math.min(MAX_TILES, tileCount)), viewerId, 'user-id-2', withVideo);
+      return withBars ? made.map((t, i) => ({ ...t, quality: RATINGS[i % RATINGS.length], micMuted: i % 2 === 1 })) : made;
+    },
+    [tileCount, viewerId, isDm, withVideo, withBars],
   );
   const fakeCall = useMemo(() => makeFakeCall(tiles), [tiles]);
   const withPoint = params.get('point') === '1';

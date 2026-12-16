@@ -19,7 +19,8 @@ export interface QualitySample {
   sentFps?: number;
   /** 0 to 1. */
   sentLoss?: number;
-  limitedBy?: 'network' | 'computer';
+  /** What held the sent picture back. Left out when the browser does not say (Firefox). */
+  limitedBy?: 'network' | 'computer' | 'nothing';
   receivedFps?: number;
   /** 0 to 1. */
   receivedLoss?: number;
@@ -54,8 +55,8 @@ function readSentVideo(stats: Stat[], into: QualitySample): void {
   if (!sending.length) return;
   for (const s of sending) {
     if (num(s.framesPerSecond)) into.sentFps = s.framesPerSecond;
-    if (s.qualityLimitationReason === 'bandwidth') into.limitedBy = 'network';
-    if (s.qualityLimitationReason === 'cpu') into.limitedBy = 'computer';
+    const why = s.qualityLimitationReason;
+    if (why !== undefined) into.limitedBy = why === 'bandwidth' ? 'network' : why === 'cpu' ? 'computer' : 'nothing';
   }
   for (const s of stats) if (s.type === 'remote-inbound-rtp' && s.kind === 'video' && num(s.fractionLost)) into.sentLoss = s.fractionLost;
 }
@@ -76,7 +77,8 @@ export class QualityReader {
     const sample: QualitySample = { rating: ratingOf(me.connectionQuality) };
     for (const pub of me.getTrackPublications?.() ?? []) {
       const stats = await statsOf(pub.track?.sender);
-      readRoundTrip(stats, sample);
+      // A camera that is off keeps its last, old number. A muted microphone still sends.
+      if (!pub.isMuted || pub.source === 'microphone') readRoundTrip(stats, sample);
       // Alone in the call the engine holds the picture back, which is not a weak connection.
       if (pub.source === 'camera' && !pub.isMuted && others.length > 0) readSentVideo(stats, sample);
     }
@@ -133,6 +135,7 @@ export class QualityRecord {
   private weak = 0;
   private sent = 0;
   private low = 0;
+  private reasoned = 0;
   private byNetwork = 0;
   private byComputer = 0;
   private worstLoss: number | undefined;
@@ -155,9 +158,10 @@ export class QualityRecord {
     if (s.sentFps !== undefined) {
       this.sent += ms;
       if (s.sentFps < LOW_SENT_FPS) this.low += ms;
-      if (s.limitedBy === 'network') this.byNetwork += ms;
-      if (s.limitedBy === 'computer') this.byComputer += ms;
     }
+    if (s.limitedBy) this.reasoned += ms;
+    if (s.limitedBy === 'network') this.byNetwork += ms;
+    if (s.limitedBy === 'computer') this.byComputer += ms;
     if (s.sentLoss !== undefined) this.worstLoss = Math.max(this.worstLoss ?? 0, s.sentLoss);
     this.sentFps.add(s.sentFps, ms);
     this.sentLoss.add(s.sentLoss, ms);
@@ -177,8 +181,8 @@ export class QualityRecord {
       sent_low_fps_s: this.sent ? seconds(this.low) : undefined,
       sent_loss_avg_pct: this.sentLoss.value(1, 100),
       sent_loss_max_pct: this.worstLoss === undefined ? undefined : Number((this.worstLoss * 100).toFixed(1)),
-      limited_by_network_s: this.sent ? seconds(this.byNetwork) : undefined,
-      limited_by_computer_s: this.sent ? seconds(this.byComputer) : undefined,
+      limited_by_network_s: this.reasoned ? seconds(this.byNetwork) : undefined,
+      limited_by_computer_s: this.reasoned ? seconds(this.byComputer) : undefined,
       received_fps_avg: this.gotFps.value(1),
       received_loss_avg_pct: this.gotLoss.value(1, 100),
       round_trip_avg_ms: this.trip.value(0),

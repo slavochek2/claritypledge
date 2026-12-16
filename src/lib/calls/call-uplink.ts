@@ -4,10 +4,8 @@
  * engine's own signal, a string), and whether this laptop keeps up with the call's video. No engine value is imported:
  * this module is in the app shell (P1749).
  */
-import type { CallQuality } from '@/lib/recording/upload-pacing';
 import type { CallRoom, CallUplink } from './call-config';
-
-const QUALITIES: ReadonlySet<string> = new Set(['excellent', 'good', 'poor', 'lost', 'unknown']);
+import { ratingOf } from './connection-rating';
 
 interface SenderLike {
   getStats(): Promise<RTCStatsReport>;
@@ -54,8 +52,7 @@ export async function readUplink(room: CallRoom | null): Promise<CallUplink | nu
     connectionQuality?: string;
     getTrackPublications(): { track?: { sender?: SenderLike } }[];
   };
-  const raw = String(lp.connectionQuality ?? 'unknown');
-  const quality = (QUALITIES.has(raw) ? raw : 'unknown') as CallQuality;
+  const quality = ratingOf(lp.connectionQuality);
   let cpuLimited = false;
   for (const pub of lp.getTrackPublications()) {
     const sender = pub.track?.sender;

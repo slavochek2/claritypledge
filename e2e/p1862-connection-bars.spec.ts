@@ -184,3 +184,47 @@ test('bars on both sides, own picture mirrored, a weak side named and cleared, o
   const text = JSON.stringify(event.properties);
   for (const secret of [conv, A.user.id, B.user.id, A.name, B.name]) expect(text).not.toContain(secret);
 });
+
+/** Runs in the page: what is wrong with the bars of each tile on screen. */
+const faults = () => [...document.querySelectorAll('[data-testid="call-tile"]')].flatMap((tile) => {
+  const bars = tile.querySelector('[data-testid="connection-bars"]');
+  const t = tile.getBoundingClientRect();
+  if (!t.width) return [];
+  if (!bars) return ['no bars'];
+  const b = bars.getBoundingClientRect();
+  const out: string[] = [];
+  if (b.width < 8 || b.left < t.left || b.right > t.right || b.bottom > t.bottom || b.top < t.top) out.push('outside its tile or squeezed');
+  // Only what paints can cover: the role card sits in a see-through layer as large as the tile.
+  for (const el of document.elementsFromPoint(b.left + b.width / 2, b.top + b.height / 2)) {
+    if (bars.contains(el) || el.contains(bars)) break;
+    const paints = ['VIDEO', 'IMG', 'svg', 'path'].includes(el.tagName) || !/^rgba\(.*, 0\)$|\/ 0\)$/.test(getComputedStyle(el).backgroundColor);
+    if (paints) out.push(`covered by ${el.tagName} ${el.className}`);
+  }
+  return out;
+});
+
+test('layout: bars stay whole inside their tile, off the muted mark and the cards, idle and during a round', async ({ page }) => {
+  fs.mkdirSync(SHOTS, { recursive: true });
+  const found: string[] = [];
+  for (const [width, height] of [[1280, 800], [375, 667], [320, 640]] as const) {
+    for (const q of ['kind=dm&phase=before-yes', 'kind=dm&phase=active-round', 'tiles=6&phase=active-round', 'tiles=6&phase=cards-down']) {
+      await page.setViewportSize({ width, height });
+      await page.goto(`/tree/_gate/listening-game?${q}&video=1&bars=1`);
+      await expect(page.getByTestId('connection-bars').first()).toBeVisible({ timeout: 30_000 });
+      // The labels let the mouse through, so a hit test would report the tile behind them.
+      await page.addStyleTag({ content: '* { pointer-events: auto !important; }' });
+      await page.waitForTimeout(600); // the stage sizes itself after the first paint
+      const bad = await page.evaluate(faults);
+      found.push(...bad.map((x) => `${width} ${q}: ${x}`));
+      await page.screenshot({ path: `${SHOTS}/fixture-${q.replace(/[=&]/g, '-')}-${width}.png` });
+    }
+  }
+  expect(found).toEqual([]);
+  // Control: the same check does report a covered set of bars.
+  await page.evaluate(() => {
+    const cover = document.createElement('div');
+    cover.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#000';
+    document.body.append(cover);
+  });
+  expect((await page.evaluate(faults)).length).toBeGreaterThan(0);
+});

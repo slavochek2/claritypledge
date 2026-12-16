@@ -7,6 +7,8 @@ const h = vi.hoisted(() => ({ track: vi.fn() }));
 vi.mock('@/lib/mixpanel', () => ({ analytics: { track: h.track } }));
 
 import { ConnectionBars, WeakConnectionNotice } from '@/app/components/calls/ConnectionBars';
+import { FloatingCallView } from '@/app/components/calls/CallFloatingWindow';
+import { CallStage } from '@/app/components/calls/CallStage';
 import { CallTileView } from '@/app/components/calls/call-tile';
 import { useReportCallQuality } from '@/app/contexts/use-report-call-quality';
 import { ratingOf, steadyWeak, STEADY_MS, type WeakMemory } from '@/lib/calls/connection-rating';
@@ -14,6 +16,7 @@ import { QualityReader, QualityRecord } from '@/lib/calls/call-quality-record';
 import { ROOM_EVENTS, tilesOf } from '@/lib/calls/call-engine';
 import type { CallRoom, CallTile } from '@/lib/calls/call-config';
 import type { UseCall } from '@/lib/calls/use-call';
+import { fakeCall } from './helpers/p1711-call-fakes';
 
 const video = { attach: vi.fn(), detach: vi.fn() } as unknown as CallTile['video'];
 const tile = (over: Partial<CallTile> = {}): CallTile => ({ identity: 'a', name: 'Ann', isLocal: false, isSpeaking: false, micMuted: false, video: null, ...over });
@@ -44,6 +47,29 @@ describe('tiles', () => {
     const room = { localParticipant: p, remoteParticipants: new Map() } as unknown as CallRoom;
     expect(tilesOf(room, false)[0]?.quality).toBe('poor');
     expect(ROOM_EVENTS).toContain(RoomEvent.ConnectionQualityChanged);
+  });
+});
+
+describe('places without a name label', () => {
+  const me = tile({ identity: 'me', name: 'Me', isLocal: true, quality: 'good' });
+  const ann = tile({ quality: 'poor' });
+  const inside = (id: string) => screen.getByTestId(id).querySelectorAll('[data-testid="connection-bars"]').length;
+  const all = () => screen.queryAllByTestId('connection-bars').map((b) => b.dataset.quality);
+
+  it.each([
+    ['both cameras on', { ...ann, video }, { ...me, video }, ['poor', 'good']],
+    ['the other camera off', ann, { ...me, video }, ['poor', 'good']],
+    ['my camera off', { ...ann, video }, me, ['poor']],
+  ])('one-on-one stage, %s', (_, them, mine, expected) => {
+    const model = { mode: 'direct' as const, conversationId: 'c', name: 'Ann', status: '00:10', direct: true, message: null, chat: undefined };
+    render(<CallStage model={model} call={fakeCall({ status: 'in-call', tiles: [mine, them] })} preview={null} onOk={() => {}} />);
+    expect(all()).toEqual(expected);
+  });
+
+  it.each([['on', { ...ann, video }], ['off', ann]])('floating window, their camera %s: one set each', (_, them) => {
+    render(<FloatingCallView call={fakeCall({ status: 'in-call', tiles: [{ ...me, video }, them] })} onEnd={vi.fn()} shown={them} />);
+    expect(all()).toEqual(['poor', 'good']);
+    expect(inside('floating-call-self-view')).toBe(1);
   });
 });
 
@@ -162,6 +188,16 @@ describe('the record', () => {
       call_s: 3600, measured_s: 20, weak_s: 5, sent_fps_avg: 15, sent_low_fps_s: 5, sent_loss_avg_pct: 20, sent_loss_max_pct: 30,
       limited_by_network_s: 5, limited_by_computer_s: 0,
     });
+  });
+
+  it('a browser that never says why the picture was held back gets no such numbers', async () => {
+    const s = await new QualityReader().read(roomOf(stats(out({ qualityLimitationReason: undefined }))));
+    const r = new QualityRecord(0);
+    r.add(s, 10_000);
+    const result = r.result(10_000)!;
+    expect(result).toHaveProperty('sent_low_fps_s', 10);
+    expect(result).not.toHaveProperty('limited_by_network_s');
+    expect(result).not.toHaveProperty('limited_by_computer_s');
   });
 
   it('says nothing for a call measured under 10 seconds', () => {
