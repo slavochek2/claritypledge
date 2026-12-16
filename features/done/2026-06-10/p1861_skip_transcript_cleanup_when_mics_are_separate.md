@@ -1,18 +1,18 @@
 ---
-status: in-progress
+status: all-done
 type: story
 rank: 422
 workstream: calls
 created_date: '2026-12-16'
 tags: [calls, transcription, chat, cost]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, kdd, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
 spec_review_hash: 35c7bd6836258c3bbec63a729c886a614a0095fa796a2bccebec552967a24736
 spec_review_vendors: [gemini]
+completed_at: 2026-12-16
 ---
 
 # P1861: An online call's transcript appears without the cleanup wait when the microphones are already separate
@@ -242,7 +242,7 @@ TS3003a has no clip-on recordings and was replaced by ES2002a before any result.
 ## Cost Budget
 
 This removes work; it adds no polling, no timer and no new paid call. Prices: Gemini row of
-[metered-services.md](../docs/technical/metered-services.md), read 2026-10-27, `gemini-4-argon` at $4.00
+[metered-services.md](../../../docs/technical/metered-services.md), read 2026-10-27, `gemini-4-argon` at $4.00
 input and $20.00 output per 1M tokens from 2026-12-01. Assumes 25 audio tokens a second (the registry's
 figure for the transcribe model, unverified for this one) and 1.33 tokens a word.
 
@@ -291,7 +291,7 @@ for the AMI recordings: 20 recordings x 10 min x 4 microphones x $0.005 a minute
 ## Acceptance Criteria
 
 This ships switched off (founder, 2026-12-16). The four criteria that need the switch on are in
-[P1868](p1868_turn_on_live_text_as_the_final_transcript.md), unchecked.
+[P1868](../../p1868_turn_on_live_text_as_the_final_transcript.md), unchecked.
 
 - [x] With the switch off a finished session is cleaned and posted as today, and the line before it is chosen reads "Preparing the
       transcript…"
