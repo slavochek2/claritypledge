@@ -1,6 +1,7 @@
 """P1867: an hour-long call's cleanup must fit the worker. It once needed 2.3 GiB for two people and 62 minutes, the worker has
 2 GiB, and it was killed on all three attempts."""
 
+import hashlib
 import json
 import logging
 import pathlib
@@ -44,6 +45,10 @@ def _pcm(x):
     return np.clip(np.round(x), -32768, 32767).astype("<i2").tobytes()
 
 
+def _name(wav):
+    return hashlib.sha256(wav).hexdigest()
+
+
 def _whole_session(members, a_ms, b_ms):
     """What the cleanup sends, worked out the old way: one array per mic for the whole window."""
     tracks = {m: rc.place_on_timeline(p, a_ms - 5000, b_ms + 5000) for m, p in members.items()}
@@ -51,8 +56,8 @@ def _whole_session(members, a_ms, b_ms):
     cut = {m: rc._cut(t, a_ms, b_ms) for m, t in tracks.items()}
     masks = rc.loudest_masks(cut)
     step = rc.CHUNK_S * SR
-    sent = [rc._wav((cut[m] * masks[m])[a:a + step]) for m in cut for a in range(0, len(cut[m]), step)
-            if np.any((cut[m] * masks[m])[a:a + step])]
+    sent = {m: [rc.ChunkText(a_ms + a * 1000 // SR, min(a_ms + (a + step) * 1000 // SR, b_ms), _name(rc._wav((cut[m] * masks[m])[a:a + step])))
+                for a in range(0, len(cut[m]), step) if np.any((cut[m] * masks[m])[a:a + step])] for m in cut}
     return sent, rc.suppression_stats(cut)
 
 
@@ -75,11 +80,10 @@ def test_minute_by_minute_sends_exactly_what_the_whole_session_would():
         late = 1300 if m == 1 else 0              # one mic placed late, so the alignment has something to move
         pieces = [(base + (i + 30 * SR) * 1000 // SR + late, _pcm(x[i:i + 30 * SR])) for i in range(0, total - 30 * SR, 30 * SR)]
         members[f"m{m}"] = [p for n, p in enumerate(pieces) if (m, n) != (2, 3)]   # and one with a lost piece
-    sent = []
-    res = rc.clean_round(members, base, base + 187_400, lambda wav: sent.append(wav) or "w")
+    res = rc.clean_round(members, base, base + 187_400, _name)     # each block's text names the exact audio it came from
     want, stats = _whole_session(members, base, base + 187_400)
-    assert res.offsets["m1"].refined and len(want) >= 9
-    assert sorted(sent) == sorted(want)
+    assert res.offsets["m1"].refined and sum(map(len, want.values())) >= 9
+    assert res.texts == want                                       # same audio, person and times
     assert (res.masked_audible_seconds, res.dominant_member_id) == stats
 
 
@@ -173,6 +177,7 @@ def test_the_sweep_goes_on_when_overdue_jobs_cannot_be_read(monkeypatch, caplog)
         raise OSError("db")
 
     assert _sweep(monkeypatch, down) == ["next"]
+    assert any("could not be read" in r.getMessage() for r in caplog.records)
     caplog.clear()
     assert _sweep(monkeypatch, lambda: []) == ["next"]
     assert not caplog.records          # nothing overdue: nothing said
