@@ -245,17 +245,25 @@ function readStarted(key: string): boolean {
  * ("N min left", "Continue"). A learner (here or anywhere, hasLearned) or a member of the event's group sees nothing:
  * there is nothing left to ask. Round 10b: while that is unknown its footprint holds a skeleton (see below).
  */
-export function LearnInvitation({ event, className, secondary = false, children = null }: {
+export function LearnInvitation({ event, className, secondary = false, hold, onPutOff, children = null }: {
   event: EventWithHost;
   /** P1855: what comes when there is nothing (more) to learn here: done, never offered to this person, or put off. */
   children?: ReactNode;
   className?: string;
   /** P1855: the page's main button is another one (Join the room). */
   secondary?: boolean;
+  /** P1855: another step comes first. It reads and records as always, and draws its placeholder, or nothing. */
+  hold?: 'placeholder' | 'hidden';
+  /** An optional one was just put off, and its button is gone. */
+  onPutOff?: () => void;
 }) {
   const viewerId = useViewerId();
   const { sessionChecked } = useAuth();
-  const { offline } = useConnectivity();
+  const { offline: offlineNow } = useConnectivity();
+  // P1855: only a page opened offline hides an optional one. A connection lost later changes nothing under a tap.
+  const [wasOnline, setWasOnline] = useState(!offlineNow);
+  if (!offlineNow && !wasOnline) setWasOnline(true);
+  const offline = offlineNow && !wasOnline;
   const navigate = useNavigate();
   const [putOff, setPutOff] = useState(false); // for this visit; the page offers it again next time
   const isHost = !!(viewerId && event.hostId === viewerId);
@@ -342,8 +350,10 @@ export function LearnInvitation({ event, className, secondary = false, children 
   // be read, the line says what is true of the event whatever the answer, "Required for this hike."
   const optionalHeld = hikeAsksBeforeSeat(event) && hikeArrival === undefined;
   const named = event.orgId !== null; // an event of no community says nothing about one
-  if (restoring && offer) return <LearnCard skeleton named={named} optionalLine={optionalLine} className={className} />;
-  if (!applies || !offer) return <>{children}</>;
+  if (hold === 'hidden') return null;
+  if (hold && !applies && !restoring) return null;
+  if ((hold || restoring) && offer) return <LearnCard skeleton named={named} optionalLine={optionalLine} className={className} />;
+  if (!applies || !offer) return offline ? null : <>{children}</>;
   const show = required ? !finished : decisionTimedOut ? (memory?.show ?? false) : (actualShow ?? memory?.show ?? null);
   if (show === null) return <LearnCard skeleton named={named} optionalLine={optionalLine} className={className} />;
   const titleHidden = !display.titleKnown && !decisionTimedOut;
@@ -368,7 +378,7 @@ export function LearnInvitation({ event, className, secondary = false, children 
       // Round 6d (Codex): NO fromEvent marker — the page below the learning is this thank-you, not the event page,
       // so the learning's "Back to the event" must replace with the event rather than pop back here.
       onClick={() => navigate(`/events/${event.slug}/prepare`)}
-      onPutOff={required ? undefined : () => setPutOff(true)}
+      onPutOff={required ? undefined : () => { onPutOff?.(); setPutOff(true); }}
     />
     {!offered && children}
     </>

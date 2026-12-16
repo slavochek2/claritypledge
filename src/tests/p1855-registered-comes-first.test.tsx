@@ -34,6 +34,9 @@ const db = vi.hoisted(() => ({
   eventStalls: false,
   ride: (async () => null) as () => Promise<unknown>,
   posts: [] as string[],
+  ridePost: null as null | (() => Promise<string>),
+  rideDismiss: null as null | (() => Promise<void>),
+  offline: false,
   seat(): string { if (this.refuse) return this.refuse; this.place = true; return 'ok'; },
 }));
 const people = vi.hoisted(() => {
@@ -131,8 +134,8 @@ vi.mock('@/app/data/event-prep-service', async (orig) => ({
 }));
 vi.mock('@/app/data/ride-offer-service', () => ({
   getMyRideAnswers: () => db.ride(),
-  postRideOffer: async (_e: string, _p: string, body: string) => { db.posts.push(body); return 'conv-1'; },
-  dismissRideOffer: async () => undefined,
+  postRideOffer: async (_e: string, _p: string, body: string) => { db.posts.push(body); return db.ridePost ? db.ridePost() : 'conv-1'; },
+  dismissRideOffer: () => (db.rideDismiss ? db.rideDismiss() : Promise.resolve()),
 }));
 vi.mock('@/app/data/points-service', () => ({ pointsService: { getPublicPointsFeed: async () => [] } }));
 vi.mock('@/app/data/organizations-service', () => ({ organizationsService: { getMyMembership: async () => (db.member ? { role: 'member' } : null) } }));
@@ -142,7 +145,7 @@ vi.mock('@/app/data/group-chat-opens-service', () => ({
 }));
 vi.mock('@/app/contexts/offline-status-context', async (orig) => ({
   ...(await orig<typeof import('@/app/contexts/offline-status-context')>()),
-  useConnectivity: () => ({ offline: false, reconnectTick: 0 }),
+  useConnectivity: () => ({ offline: db.offline, reconnectTick: 0 }),
 }));
 vi.mock('@/app/hooks/use-online-write-guard', () => ({ useOnlineWriteGuard: () => () => true }));
 vi.mock('@/hooks/use-nav-auth-state', () => ({ useNavAuthState: () => ({ showUserMenu: false }) }));
@@ -409,10 +412,13 @@ describe('P1855: the way on to the room', () => {
     });
 });
 
+/** Every step is done: the once-per-person parts elsewhere, and this event's own. */
+const everyPart = () => Object.entries(PART_VERSIONS).map(([part, contentVersion]) => ({ part, contentVersion, completedAt: inDays(-30), skippedAt: null }));
+const ownSteps = { completedAt: null, startedAt: null, stepsDone: ['principle'], prepChoice: null };
+
 describe('P1855: a required preparation keeps its button unless the plan is known to be done', () => {
   const asking = { ...HIKE, hikeRegistration: 'when' };
   const confirm = `/events/${SLUG}/confirm`;
-  const everyPart = () => Object.entries(PART_VERSIONS).map(([part, contentVersion]) => ({ part, contentVersion, completedAt: inDays(-30), skippedAt: null }));
   beforeEach(() => { db.signedIn = true; db.place = true; });
 
   it('for a member of the organising group who answered "now", with no promise of a reminder', async () => {
@@ -497,7 +503,6 @@ describe('P1855: a required preparation keeps its button unless the plan is know
   });
 
   // The principle step has no once-per-person record, so it is this event's own; every other step was done elsewhere.
-  const ownSteps = { completedAt: null, startedAt: null, stepsDone: ['principle'], prepChoice: null };
   it('a hiker who did every step elsewhere is recorded as finished, once, without opening the preparation', async () => {
     db.event = asking; db.parts = everyPart(); db.prep = async () => ownSteps;
     open(confirm);
@@ -619,7 +624,7 @@ describe('P1855: one step at a time under "You\'re registered"', () => {
   const shareRow = () => screen.queryByTestId('registered-share-row');
   const cta = () => document.querySelector('[data-testid="learn-card-cta"], [data-testid="confirm-actions"] button');
   const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 100)); });
-  beforeEach(() => { db.signedIn = true; db.place = true; });
+  beforeEach(() => { db.signedIn = true; db.place = true; db.ridePost = null; db.rideDismiss = null; db.offline = false; });
 
   it('a driver: the calendar, then the ride, and nothing else to press', async () => {
     db.event = RIDE_HIKE; db.ride = async () => driver;
@@ -691,6 +696,101 @@ describe('P1855: one step at a time under "You\'re registered"', () => {
       await act(async () => { await vi.advanceTimersByTimeAsync(PLACE_READ_DEADLINE_MS + 500); });
       expect(screen.getByTestId('learn-card-cta')).toBeInTheDocument();
     } finally { vi.useRealTimers(); }
+  });
+
+  it('while the ride answers are read, a placeholder says more is coming, and it lasts at most a few seconds', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      db.event = RIDE_HIKE; db.ride = () => new Promise(() => {});
+      open(confirm);
+      await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+      expect(screen.getByTestId('learn-card-skeleton')).toBeInTheDocument();
+      expect(cta()).toBeNull();
+      await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
+      expect(screen.getByTestId('learn-card-cta')).toBeInTheDocument();
+      expect(screen.queryByTestId('learn-card-skeleton')).toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('a post that never gets an answer says so, keeps the text, and "Not now" still brings the preparation', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      db.event = RIDE_HIKE; db.ride = async () => driver; db.ridePost = () => new Promise(() => {});
+      open(confirm);
+      await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+      fireEvent.change(screen.getByTestId('ride-offer-text'), { target: { value: 'Nimman, 13:30' } });
+      fireEvent.click(screen.getByTestId('ride-offer-post'));
+      await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+      expect(screen.getByTestId('ride-offer-error')).toBeInTheDocument();
+      expect(screen.getByTestId('ride-offer-text')).toHaveValue('Nimman, 13:30');
+      fireEvent.click(screen.getByTestId('ride-offer-not-now'));
+      await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+      expect(screen.getByTestId('learn-card-cta')).toBeInTheDocument();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('a post that went through but whose answer was lost: the page says posted, and offers no retry that would drop an edit', async () => {
+    db.event = RIDE_HIKE;
+    let sent = false;
+    db.ride = async () => ({ ...driver, rideOffer: sent ? 'posted' : null });
+    db.ridePost = () => { sent = true; return Promise.reject(new Error('the reply was lost')); };
+    open(confirm);
+    fireEvent.change(await screen.findByTestId('ride-offer-text'), { target: { value: 'Nimman, 13:30' } });
+    await click('ride-offer-post');
+    expect(await screen.findByTestId('ride-posted')).toBeInTheDocument();
+    expect(screen.queryByTestId('ride-offer')).toBeNull();
+    expect(await screen.findByTestId('learn-card-cta')).toBeInTheDocument();
+  });
+
+  it.each([['fails', () => Promise.reject(new Error('offline'))], ['never answers', () => new Promise<void>(() => {})]])(
+    '"Not now" on the ride brings the preparation even when saving it %s', async (_n, save) => {
+      db.event = RIDE_HIKE; db.ride = async () => driver; db.rideDismiss = save;
+      open(confirm);
+      await click('ride-offer-not-now');
+      expect(await screen.findByTestId('learn-card-cta')).toBeInTheDocument();
+      expect(screen.queryByTestId('ride-offer')).toBeNull();
+    });
+
+  it('someone who did the introduction before is recorded as finished while the ride card is open, so no reminder asks for it', async () => {
+    db.event = RIDE_HIKE; db.ride = async () => driver; db.parts = everyPart(); db.prep = async () => ownSteps;
+    open(confirm);
+    await screen.findByTestId('ride-offer');
+    await waitFor(() => expect(db.saved.at(-1)?.completedAt).toBeTruthy());
+    expect(screen.getByTestId('ride-offer')).toBeInTheDocument();
+    expect(screen.queryByTestId('learn-card-organiser'), 'nothing else is drawn beside the ride').toBeNull();
+    expect(shareRow()).toBeNull();
+  });
+
+  it('"Not now" hands the keyboard on to the next step: ride and optional preparation', async () => {
+    db.event = RIDE_HIKE; db.ride = async () => driver;
+    const ride = open(confirm);
+    const notNow = await screen.findByTestId('ride-offer-not-now');
+    notNow.focus(); fireEvent.click(notNow);
+    const next = await screen.findByTestId('learn-card-cta');
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement?.contains(next)).toBe(true);
+    ride.unmount();
+    db.event = { ...HIKE, hikeRegistration: 'optional' };
+    open(confirm);
+    const later = await screen.findByTestId('learn-card-not-now');
+    later.focus(); fireEvent.click(later);
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement?.contains(screen.getByTestId('registered-share-row'))).toBe(true);
+  });
+
+  it('offline, an optional preparation is not replaced by the share icons', async () => {
+    db.event = { ...HIKE, hikeRegistration: 'optional' }; db.offline = true;
+    open(confirm);
+    await screen.findByTestId('registered-when');
+    await settle();
+    expect(shareRow()).toBeNull();
+  });
+
+  it('the room is open and a ride is to arrange: one filled button, Join the room', async () => {
+    db.event = { ...RIDE_HIKE, meetingMode: 'online_cp', datetime: new Date(Date.now() + 600_000).toISOString() }; db.ride = async () => driver;
+    open(`${confirm}?returnTo=${encodeURIComponent(ROOM)}`);
+    await screen.findByRole('link', { name: 'Join the room' });
+    expect((await screen.findByTestId('ride-offer-post')).className).not.toMatch(/(^| )bg-blue-600( |$)/);
   });
 
   it.each([['hike', RIDE_HIKE], ['Clarity Night', { ...NIGHT, preparationEnabled: true }], ['mastermind', MASTERMIND]])(

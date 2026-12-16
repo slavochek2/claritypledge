@@ -6,7 +6,7 @@
  * "Remind me by email" records the choice only: the existing 24h reminder ("Tomorrow") is the
  * reminder. No extra email is sent from here.
  */
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useAuth } from '@/auth';
@@ -41,7 +41,11 @@ export function PrepConfirm({ event, roomWay = null }: {
   const finished = useFinishedPreparation(event, recipe.prepare.offer ? null : user?.id, state);
   const [remindSaving, setRemindSaving] = useState(false);
   const ride = useRideOffer(event, viewerId, { once: true, viewerPending: isLoading || !sessionChecked });
+  const visit = `${event.id}:${viewerId}`;
   const [postedFor, setPostedFor] = useState<string | null>(null); // posted on this page, just now
+  // "Not now" takes its own button away: the keyboard and a screen reader go on from the next step.
+  const next = useRef<HTMLDivElement>(null);
+  const toNext = () => next.current?.focus({ preventScroll: true });
   const reminded = state.prep?.prepChoice === 'remind';
   // P1542 VQA round 5: a hike's registration thank-you is a destination with the app menu (bottom tabs on a
   // phone). /confirm hides them by route for Clarity Night, whose pinned Prepare now would compete (P1387).
@@ -83,14 +87,25 @@ export function PrepConfirm({ event, roomWay = null }: {
             viewerId={viewerId}
             offer={ride.offer}
             stay
-            onEnd={(posted) => { if (posted) setPostedFor(event.id); ride.end(posted); }}
+            secondary={roomOpen}
+            onEnd={(posted) => { if (posted) setPostedFor(visit); else toNext(); ride.end(posted); }}
             className="mx-auto mt-6 max-w-sm"
           />
         )}
-        {ride.step === 'posted' && <RidePosted eventId={event.id} justNow={postedFor === event.id} className="mt-6" />}
-        {(ride.step === 'posted' || ride.step === 'none') && (
-          <LearnInvitation key={event.id} event={event} className="mt-6" secondary={roomOpen}>{share}</LearnInvitation>
-        )}
+        <div ref={next} tabIndex={-1} className="outline-none">
+          {ride.step === 'posted' && <RidePosted eventId={event.id} justNow={postedFor === visit} className="mt-6" />}
+          {/* Mounted during the ride too: it records a preparation finished elsewhere, or the reminder would ask for it. */}
+          <LearnInvitation
+            key={visit}
+            event={event}
+            className="mt-6"
+            secondary={roomOpen}
+            hold={ride.step === 'reading' ? 'placeholder' : ride.step === 'open' ? 'hidden' : undefined}
+            onPutOff={toNext}
+          >
+            {share}
+          </LearnInvitation>
+        </div>
       </main>
     );
   }

@@ -101,7 +101,7 @@ replaces items 2 and 3 above:
 1. "You're registered", with date, time and place, and Add to calendar directly under it.
 2. One next step, with the page's one blue button. The next step appears when this one is done or put off: the ride, if
    the person has one to arrange (P1811); then the preparation, if the event has one.
-3. With no step left, the event page's row of share icons.
+3. With no step left, the event page's row of share icons (for a hike, until it starts).
 
 - **The ride** is posted from the page and the person stays: "Posted in the event chat", with a link to it, then the
   preparation. The button says "Post in event chat". On the event page posting still opens the chat.
@@ -112,7 +112,8 @@ replaces items 2 and 3 above:
 - **No arrival time is worked out for a hiker** ("Please come at 13:54" is gone here and at the end of the preparation),
   and a hike's calendar entry on the site starts with the hike. A mastermind keeps its doors time.
 - **The community** is named with its link. An event of no community says nothing about one.
-- A ride read that fails or stalls counts as no ride, so it never hides a required preparation.
+- A ride read that fails, or gives no answer in 4 seconds, counts as no ride, so it never hides a required preparation.
+  Until then a placeholder stands where the next step comes. "Not now" moves on even when it could not be saved.
 
 **Someone who answered "now"** sees the confirmation with the preparation's button directly below. One tap continues.
 Nothing moves them on automatically. Their hike card says "Required for this hike.", never "We'll remind you by email".
@@ -217,19 +218,19 @@ Recorded in `docs/decisions.md` 2026-12-15 (P1855).
 
 ## Cost Budget
 
-The change adds one read, and its browser spec creates test users
+The change adds one read (two on a hike that arranges rides: the place and the ride answers), and its browser spec creates test users
 ([metered-services.md](../docs/technical/metered-services.md), rule 6).
 
 | Measure | Per user | Per hour | Per test run |
 |---|---|---|---|
-| Requests | Registering: 0 extra (the place is known). Reopening the confirmation: 1 place read x 1 opening = 1. Finished elsewhere: 1 write per event, once | 1 x reopenings per hour; no timer, loop or hidden-tab read | 5 journeys x about 100 app requests = 500; 3 users x 2 (create, delete) + 6 events x 3 (create, set, delete) = 24; the sign-up journey's place polls, at most about 30, + 2 (terms read, update) = 32; total at most about 556 |
-| Egress (bytes) | 1 read x about 1 KB (one id and headers) = 1 KB | 1 KB x reopenings per hour | 556 x about 5 KB = 2.8 MB |
-| Log lines | 1 read x 1 line = 1; a failed read adds 1 per press of "Try again" | 1 x reopenings per hour | 556 x 1 = 556 |
+| Requests | Registering: 0 extra (the place is known). Reopening the confirmation: 1 place read + 1 ride read (ride hikes only; once more if posting a ride fails) = at most 2. Finished elsewhere: 1 write per event, once | at most 2 x reopenings per hour; no timer, loop or hidden-tab read | 6 journeys x about 100 app requests = 600; 3 users x 2 (create, delete) + 7 events x 3 (create, set, delete) = 27; the sign-up journey's place polls, at most about 30, + 2 (terms read, update) = 32; 3 checks of the posted ride; total at most about 662 |
+| Egress (bytes) | at most 2 reads x about 1 KB = 2 KB | 2 KB x reopenings per hour | 662 x about 5 KB = 3.3 MB |
+| Log lines | at most 2 reads x 1 line = 2; a failed read adds 1 per press of "Try again" | 2 x reopenings per hour | 662 x 1 = 662 |
 
-1. **Fits the plan limit today?** Yes. Production: 1 KB x reopenings per user x active users per month, against the
+1. **Fits the plan limit today?** Yes. Production: 2 KB x reopenings per user x active users per month, against the
    registry's monthly egress for the plan in use. The test server is the self-hosted one (Compute Engine row): the machine
-   is billed by the hour whether the spec runs or not, and 2.8 MB x runs per month stays inside its machine.
-2. **Fits at 10x?** Yes: 10 KB per user per 10 reopenings, and 28 MB per ten runs.
+   is billed by the hour whether the spec runs or not, and 3.3 MB x runs per month stays inside its machine.
+2. **Fits at 10x?** Yes: 20 KB per user per 10 reopenings, and 33 MB per ten runs.
 3. No upgrade is needed.
 
 ## Acceptance Criteria
@@ -281,6 +282,9 @@ Found in review, written down rather than fixed: each needs an unusual sequence 
 - "Join the room" stays for an external meeting after it ended.
 - A hiker who does the introduction at the meeting point still reads "Please come at {time}" in the emails, whose calendar
   links start 15 minutes early; the site's start with the hike.
+- A hike that starts while the ride card is open: the card closes and a text not yet posted is gone, without a word.
+- A ride post whose answer was lost is looked up once. If that fails too, a retry posts nothing new and says "Posted",
+  and "Not now" does not say it was posted, until the page is opened again.
 - "Not now" on an optional preparation is not stored: opening the page again offers it again.
 - The preparation opened from the confirmation does not lead back to the room (its steps are a Non-Goal here).
 

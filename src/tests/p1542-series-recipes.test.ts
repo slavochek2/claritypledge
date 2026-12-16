@@ -289,7 +289,7 @@ describe('P1542 round 5: the thank-you invites to join instead of linking to lea
   });
   it('shows the learning invitation on the registration thank-you, not the quiet link', () => {
     // Round 6 (A): one calm centred invitation (LearnInvitation), 48px under the success block.
-    expect(confirm).toMatch(/<LearnInvitation key=\{event\.id\} event=\{event\} className="mt-6" secondary=\{roomOpen\}>\{share\}<\/LearnInvitation>/); // P1595: ~24px, one block; P1855: second to "Join the room", the share icons in its place when no step is left
+    expect(confirm).toMatch(/<LearnInvitation\s[^>]*event=\{event\}[^>]*className="mt-6"[^>]*secondary=\{roomOpen\}[^]*?>\s*\{share\}\s*<\/LearnInvitation>/); // P1595: ~24px, one block; P1855: second to "Join the room", the share icons in its place when no step is left
     expect(confirm).not.toMatch(/PrepRoomBanner/);
   });
 });

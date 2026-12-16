@@ -21,8 +21,11 @@ import { useStillHere } from './use-still-here';
 
 const hasStarted = (event: EventWithHost) => Date.now() >= new Date(event.datetime).getTime();
 
-/** No answer by then counts as a failed read. */
+/** No answer by then counts as a failed read. The confirmation (`once`) holds the preparation back for it, so it waits less. */
 const RIDE_READ_DEADLINE_MS = 8000;
+const RIDE_STEP_READ_DEADLINE_MS = 4000;
+/** A post or "Not now" with no answer by then counts as failed. Trying again is safe: the server posts once. */
+const RIDE_WRITE_DEADLINE_MS = 15_000;
 
 type Offer = { key: string; kind: copy.RideOfferKind; seats: number };
 
@@ -46,7 +49,7 @@ export function useRideOffer(event: EventWithHost, viewerId: string | null, { on
     if (!active || !viewerId) return;
     let current = true;
     const cancel = whenVisible(() => {
-      withDeadline(getMyRideAnswers(event.id, viewerId), RIDE_READ_DEADLINE_MS, 'the ride answers')
+      withDeadline(getMyRideAnswers(event.id, viewerId), once ? RIDE_STEP_READ_DEADLINE_MS : RIDE_READ_DEADLINE_MS, 'the ride answers')
         .then((a) => {
           if (!current) return;
           const kind = a && a.rideOffer === null ? copy.rideOfferKind(a) : null;
@@ -56,7 +59,7 @@ export function useRideOffer(event: EventWithHost, viewerId: string | null, { on
         .catch(() => { if (current) setFailedKey(key); });
     });
     return () => { current = false; cancel(); };
-  }, [active, event.id, viewerId, key, reconnectKey]);
+  }, [active, event.id, viewerId, key, once, reconnectKey]);
   const now = active && read?.key === key ? read : null;
   const step: RideStep = now ? (now.offer ? 'open' : now.posted ? 'posted' : 'none')
     : active ? (failed ? 'none' : 'reading')
@@ -71,10 +74,12 @@ export function RideOffer({ event, viewerId, className }: { event: EventWithHost
   return <RideOfferCard key={offer.key} event={event} viewerId={viewerId} offer={offer} className={className} onEnd={end} />;
 }
 
-export function RideOfferCard({ event, viewerId, offer, className, stay = false, onEnd }: {
+export function RideOfferCard({ event, viewerId, offer, className, stay = false, secondary = false, onEnd }: {
   event: EventWithHost; viewerId: string; offer: Offer; className?: string;
   /** P1855: posting keeps the person on this page (the confirmation, where the preparation comes next). */
   stay?: boolean;
+  /** The page's main button is another one (Join the room). */
+  secondary?: boolean;
   /** The offer is over: posted, or not (put off, or the hike has started). */
   onEnd: (posted: boolean) => void;
 }) {
@@ -100,22 +105,29 @@ export function RideOfferCard({ event, viewerId, offer, className, stay = false,
     setError(null);
     const here = stillHere();
     try {
-      const conversationId = await postRideOffer(event.id, viewerId, copy.composeRidePost(offer.kind, offer.seats, text));
+      const conversationId = await withDeadline(postRideOffer(event.id, viewerId, copy.composeRidePost(offer.kind, offer.seats, text)), RIDE_WRITE_DEADLINE_MS, 'the ride post');
       if (stay) return onEnd(true);
       // A first-used chat is not in the shell's list yet. If this read fails, the chat page reads the list again itself.
       if (!chat?.chats.some((c) => c.conversationId === conversationId)) await chat?.refresh().catch(() => null);
       if (here()) go(chatPath(conversationId), 'follow'); // Back returns to this page
     } catch {
+      // Only the answer may be lost. The server posts once, so a retry with a changed text would say "posted" and drop the change.
+      if (stay && await withDeadline(getMyRideAnswers(event.id, viewerId), RIDE_STEP_READ_DEADLINE_MS, 'the ride answers').then((a) => a?.rideOffer === 'posted', () => false)) return onEnd(true);
       setBusy(false);
       setError(copy.RIDE_POST_FAILED);
     }
   };
   const notNow = async () => {
     if (busy) return;
+    if (stay) {
+      // The preparation waits for this answer, so saving it never holds the person up. Unsaved, the offer is there next time.
+      dismissRideOffer(event.id, viewerId).catch(() => undefined);
+      return onEnd(false);
+    }
     setBusy(true);
     setError(null);
     try {
-      await dismissRideOffer(event.id, viewerId);
+      await withDeadline(dismissRideOffer(event.id, viewerId), RIDE_WRITE_DEADLINE_MS, 'the ride answer');
       onEnd(false);
     } catch {
       setBusy(false);
@@ -132,7 +144,7 @@ export function RideOfferCard({ event, viewerId, offer, className, stay = false,
       {error && <p id={`${id}-error`} role="alert" className="mt-2 text-sm text-red-600" data-testid="ride-offer-error">{error}</p>}
       {/* On a phone the two stack full width: side by side they do not fit next to the card's edges. */}
       <div className="mt-3 grid gap-1 sm:flex sm:items-center sm:gap-2">
-        <Button className="h-10" onClick={() => void post()} disabled={busy} data-testid="ride-offer-post">{copy.RIDE_POST_CTA}</Button>
+        <Button variant={secondary ? 'outline' : 'default'} className="h-10" onClick={() => void post()} disabled={busy} data-testid="ride-offer-post">{copy.RIDE_POST_CTA}</Button>
         <Button variant="ghost" className="h-10 text-muted-foreground" onClick={() => void notNow()} disabled={busy} data-testid="ride-offer-not-now">{copy.RIDE_NOT_NOW}</Button>
       </div>
     </section>
