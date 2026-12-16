@@ -147,25 +147,30 @@ high (UI and copy; no schema). Decision density: low; decided in a three-round p
 
 | Measure | Per user | Per hour | Per test run |
 |---|---|---|---|
-| Requests | `1 chat_calls read x emailed invites per host (max 20 a day) = 20 a day at most` | 0 (no timer) | `p1852 e2e: 2 users created + 2 deleted + 1 circle_create + 2 circle reads by the test + 2 reads and 2 deletes in cleanup + 1 purge = 12, besides the app's own page loads` |
-| Egress (bytes) | `20 x about 100 B = 2 KB a day` | 0 | under 10 KB for the 12 requests |
+| Requests | `1 chat_calls read x send attempts per host = 20 a day` (the cap counts sent invites; a failed send adds its own read) | 0 (no timer) | `p1852 e2e: 2 users created + 2 deleted + 1 circle_create + 2 circle reads by the test + 2 reads and 2 deletes in cleanup + 2 purge deletes = 13, besides the app's own page loads` |
+| Egress (bytes) | `20 x about 100 B = 2 KB a day` | 0 | under 10 KB for the 13 requests |
 | Log lines | 1 per unreadable call state | 0 | 0 |
 
 1. Fits today: yes; the added read is one indexed row per emailed invite, and no new service or timer exists.
 2. Fits at 10x: yes; `10 x 20 = 200` reads a day per heaviest host.
 3. No new registry row: the same Supabase project and the same invite email as before.
 
+## Known Limitations (review, 2026-12-16)
+
+- "Happening now" uses the minute sweep's head count, so it can be wrong for up to about a minute.
+- In Safari a click may not focus a button; closing the dialog then focuses the header Meeting button.
+
 ## Acceptance Criteria
 
-- [ ] With chats, the Chats header shows search, +, and a filled blue "Meeting" button and no My code; at 320 px CSS width the person can type a query, read it and clear it with both buttons visible and no horizontal scroll.
-- [ ] My code is still reachable in two taps (+ → My code).
-- [ ] With no chat besides the mirror (Inbox, loaded, no search), the empty Chats screen shows New meeting as its only button, filled, and the header Meeting button outlined; both open the same dialog.
-- [ ] The dialog lists Create a meeting for later, Start an instant meeting, Schedule in calendar, in that order.
-- [ ] Schedule in calendar creates one meeting and shows Google Calendar, Outlook.com, Microsoft 365 and the link with Copy link; each calendar opens a new event with the title and this meeting's link and no preset time (pasted screenshot per provider).
+- [x] With chats, the Chats header shows search, +, and a filled blue "Meeting" button and no My code; at 320 px CSS width the person can type a query, read it and clear it with both buttons visible and no horizontal scroll. — e2e/p1852 at 320, 375 and 1280 px
+- [x] My code is still reachable in two taps (+ → My code). — e2e/p1556
+- [x] With no chat besides the mirror (Inbox, loaded, no search), the empty Chats screen shows New meeting as its only button, filled, and the header Meeting button outlined; both open the same dialog. — e2e/p1852, src/tests/p1852
+- [x] The dialog lists Create a meeting for later, Start an instant meeting, Schedule in calendar, in that order. — src/tests/p1852
+- [ ] Schedule in calendar creates one meeting and shows Google Calendar, Outlook.com, Microsoft 365 and the link with Copy link; each calendar opens a new event with the title and this meeting's link and no preset time (pasted screenshot per provider). Seen in real Chrome 2026-12-16: Google fills title, location and description and adds no Meet link, also with a guest added; it shows the current half hour as the time, its own default. Owed: Outlook.com and Microsoft 365 while signed in (title, link, time, any Teams link).
 - [ ] A Google Calendar event saved with a guest: the guest opens the link from their received invitation, signed out, and reaches the meeting's sign-in / ask-to-join door; the host lets them in.
 - [ ] The Schedule flow works on a real phone (P1830): the calendar opens and the link survives.
-- [ ] An Add-people invite sent during a live call says "happening now" (subject, preheader, HTML, text); one sent with no live call does not; both show the host, "Join meeting", the once/7-days line and no "shared understanding" line, and the button still opens the ticket page.
-- [ ] The KPI query is in `docs/technical/`, runs on prod read-only, and is shown to count correctly on test data: a 5+ min guest join counts; a 2-minute join and a host alone do not.
+- [ ] An Add-people invite sent during a live call says "happening now" (subject, preheader, HTML, text); one sent with no live call does not; both show the host, "Join meeting", the once/7-days line and no "shared understanding" line, and the button still opens the ticket page. Wording and live / not live proven by the Deno tests, and the live lookup run against TEST; owed: one real email of each kind.
+- [x] The KPI query is in `docs/technical/`, runs on prod read-only, and is shown to count correctly on test data: a 5+ min guest join counts; a 2-minute join and a host alone do not. — scripts/test-p1852-meeting-kpi.sh, 13 of 13; prod read-only run returns no rows
 - [ ] `Browser check owed:` real-phone check of the header at 320 px (P1830).
 
 ## Related
