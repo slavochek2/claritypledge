@@ -403,10 +403,16 @@ test('a leftover guest on the home page: kept while another tab waits, then the 
   await expect(home.getByRole('heading', { name: 'Sign up to continue' })).toBeVisible({ timeout: 30_000 });
   expect(await token()).toHaveLength(1);
 
+  // Not waiting any more, but still on the meeting's page: kept as well.
   await p.bringToFront();
   await p.getByRole('button', { name: 'Cancel' }).click();
   await expect(p.getByRole('button', { name: 'Ask to join' })).toBeVisible({ timeout: 15_000 });
   await home.bringToFront();
+  await home.reload();
+  await expect(home.getByRole('heading', { name: 'Sign up to continue' })).toBeVisible({ timeout: 30_000 });
+  expect(await token()).toHaveLength(1);
+
+  await p.close();
   await home.reload();
   await expect.poll(() => home.evaluate(() => Object.keys(localStorage).filter((k) => k.endsWith('-auth-token')).length), { timeout: 30_000 }).toBe(0);
   await expect(home.getByRole('heading', { name: 'Sign up to continue' })).toHaveCount(0);

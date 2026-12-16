@@ -1,6 +1,6 @@
 /**
  * @file guest-session-in-use.ts
- * @description P1809 D13: whether a tab of this browser is using the guest session: at a meeting (asking, waiting, let in), or showing
+ * @description P1809 D13: whether a tab of this browser is using the guest session: on a meeting's page (unless the meeting said no), or showing
  * the after-call sign-up offer, where signing up keeps the meeting. Every tab shares one login, so the home page must not end
  * it meanwhile. A shared browser lock: the browser frees it when the tab closes or crashes, so it never goes stale. A
  * browser without locks answers "no".

@@ -60,6 +60,6 @@ it('a guest\'s hidden tab asks nothing about the recording until it is looked at
     mount(false);
     await waitFor(() => expect(getLiveRecording).toHaveBeenCalledTimes(1));
   } finally {
-    see('visible');
+    delete (document as { visibilityState?: unknown }).visibilityState; // the document's own again
   }
 });

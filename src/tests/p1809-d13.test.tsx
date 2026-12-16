@@ -185,7 +185,7 @@ describe('a leftover guest on the home page', () => {
     release();
   });
 
-  it.each([['waiting', true], ['member', true], ['can_ask', false]])('a meeting page where the guest is %s: the session is in use = %s, until the page goes', async (state, used) => {
+  it.each([['waiting', true], ['member', true], ['can_ask', true], ['declined', false], ['full', false]])('a meeting page where the guest is %s: the session is in use = %s, until the page goes', async (state, used) => {
     auth.value = { user: { id: 'h', name: 'Gina' }, session: { user: { id: 'h', is_anonymous: true } }, isLoading: false, sessionChecked: true, signOut, refreshProfile: vi.fn(async () => undefined) };
     svc.peekMeeting.mockResolvedValue({ ...peek(state), conversationId: state === 'member' ? 'c' : null });
     const page = render(<MemoryRouter initialEntries={[`/m/${CODE}`]}><Routes><Route path="/m/:code" element={<MeetingLinkPage />} /></Routes></MemoryRouter>);
@@ -194,6 +194,15 @@ describe('a leftover guest on the home page', () => {
     page.unmount();
     await settle();
     expect(await isGuestSessionInUse()).toBe(false);
+  });
+
+  it.each(['pending', 'failed'])('a meeting page that has no answer yet (%s) uses the session too', async (how) => {
+    auth.value = { user: { id: 'h', name: 'Gina' }, session: { user: { id: 'h', is_anonymous: true } }, isLoading: false, sessionChecked: true, signOut, refreshProfile: vi.fn(async () => undefined) };
+    svc.peekMeeting.mockReturnValue(how === 'pending' ? new Promise(() => undefined) : Promise.reject(new Error('offline')));
+    const page = render(<MemoryRouter initialEntries={[`/m/${CODE}`]}><Routes><Route path="/m/:code" element={<MeetingLinkPage />} /></Routes></MemoryRouter>);
+    await screen.findByTestId(how === 'pending' ? 'meeting-link-loading' : 'meeting-link-offline');
+    expect(await isGuestSessionInUse()).toBe(true);
+    page.unmount();
   });
 
   it('the sign-out ended nothing: the sign-up screen shows, not an endless loader', async () => {
