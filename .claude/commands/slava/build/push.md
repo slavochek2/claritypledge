@@ -168,6 +168,8 @@ A verdict of `UNKNOWN` is not an escalation.
 
 ## Genuine STOPs (surface these, do not auto-resolve)
 
+Every STOP, here or in a step below, ends with step 8's report, whose first line is then `Not pushed`.
+
 - **Not on `main`** → this skill only pushes main. For `feature/*` or `fix/*`, route to `/ship`.
 - **Behind `origin/main`** (divergence) → could be co-tenant work. Report ahead/behind counts and let the user resolve. Do not blindly proceed or auto-rebase shared main.
 - **Privacy review finds a HARD flag** → real PII can't reach a public repo. Surface it; let the user fix or move to `.private/`. The consent rule for committed-but-unpushed content is under step 3.
@@ -190,7 +192,7 @@ git status --short
 
 - **Branch ≠ main** → STOP: "On `<branch>`, not main. /push is main-only; use `/ship` for feature branches."
 - **Behind > 0** → STOP: report the ahead/behind counts and let the **user** resolve. Do NOT run `git pull --rebase` yourself — rebasing the shared `main` checkout can collide with a co-tenant `/ship` mid-cherry-pick (git.md). State the counts; the rebase is the user's call.
-- **Clean working tree AND ahead = 0** → nothing to push. Run step 5.5's "nothing to push" check, then **step 7** with `--after-push none --sha <origin/main after the fetch above>` (it is how a failed function deploy gets retried without new commits), then the step 8 report, and stop.
+- **Clean working tree AND ahead = 0** → nothing to push. Run step 5.5's "nothing to push" check, then **step 7** with `--after-push none --sha <full git rev-parse origin/main, after the fetch above>` (it is how a failed function deploy gets retried without new commits), then the step 8 report, and stop.
 - **Clean working tree, ahead > 0** → skip step 2 (already committed); go to step 2.2.
 
 ### 2. Commit outstanding work (only if the tree is dirty)
@@ -446,9 +448,10 @@ L=$(mktemp); echo "log=$L"
 echo "PUSH_T0=$(date +%s)"   # step 5.5 accepts only a deployment created after this
 PUSH_DOCS_ASSUME_YES=1 ./scripts/git-ops.sh push-docs > "$L" 2>&1; rc=$?; cat "$L"
 SNAP=$(sed -nE 's/^push-docs: .*\(snapshot ([0-9a-f]+)\)\.$/\1/p' "$L" | tail -1)
-if grep -qF 'Pushed to main.' "$L"; then
+if grep -qE '^ *✅ Pushed to main\.$' "$L" || [ "$rc" -eq 3 ] || [ "$rc" -eq 4 ]; then   # 3 and 4 exist only after a promote
   echo "LANDED=yes"; echo "PUSHED_SHA=$(git rev-parse --verify "${SNAP}^{commit}")"
 elif grep -qF 'push-docs: nothing to push' "$L"; then echo "LANDED=nothing-to-push"
+elif [ "$rc" -eq 0 ]; then echo "LANDED=unclear"
 else echo "LANDED=no"; fi
 echo "rc=$rc"
 ```
@@ -456,9 +459,14 @@ echo "rc=$rc"
 Steps 5.5 to 7 copy `PUSH_T0` and `PUSHED_SHA` **literally**; shell variables do not survive between
 tool calls. `PUSHED_SHA` is the snapshot `push-docs` landed, which can be older than local `HEAD` and
 older than `origin/main` if someone else pushed since. If it prints empty, read the `snapshot <sha>` in
-the log and expand it with `git rev-parse`; never substitute `HEAD` or `origin/main`. If the command was
-killed before the `LANDED=` line, read the log at the printed path. A `--resume` run (below) uses this
-same block with `push-docs --resume`.
+the log and expand it with `git rev-parse`; never substitute `HEAD` or `origin/main`.
+
+Run this block with `run_in_background`: the CI poll alone can outlast a foreground command.
+
+**`LANDED=unclear`, or the command was killed before that line:** read the log at the printed path, run
+`git fetch origin main`, then `git merge-base --is-ancestor <snapshot sha> origin/main`. Exit 0 means it
+landed: do step 5.5. Otherwise treat it as `LANDED=no`. If the `rc=` line is missing too, skip steps 6
+and 7 and say so; the next `/push` picks both up.
 
 Exit codes (P1211): **0** pushed, nothing due · **1** refused or failed — including the schema gate,
 which runs on the pinned snapshot before anything reaches origin and again right before the
@@ -500,9 +508,8 @@ Measured 2026-12-02 to 12-09: 6 of 8 red-check stops reached for `--resume` firs
 **Recovery if the run was INTERRUPTED after the staging push (CI poll timed out, the push-on flag
 lapsed, the terminal was killed) — the run state is kept; use `--resume`:**
 
-```bash
-./scripts/git-ops.sh push-docs --resume     # after a fresh push-on
-```
+After a fresh `push-on`, run **step 5's whole block again** with `push-docs --resume` in place of
+`push-docs`. The bare command would print no `PUSH_T0`, `LANDED` or `PUSHED_SHA`, which step 5.5 needs.
 
 `--resume` **deletes the leftover staging branch and re-pushes it**, so GitHub fires a fresh `push`
 event and a fresh full-range `audit-privacy` run. That was the actual deadlock: re-pushing the same
@@ -562,10 +569,14 @@ until the founder asked the next morning.
 |---|---|
 | `LANDED=yes`, **whatever its `rc`** | the check below, on `<PUSHED_SHA>` |
 | `LANDED=nothing-to-push`, or step 1 found nothing to push | `git fetch origin main`, then the check once on the full `git rev-parse origin/main`, **without** `--since` and `--wait`. It catches a failure whose session closed before reporting |
+| `LANDED=unclear` | settle it first, as step 5 says |
 | `LANDED=no`, or a STOP before step 5 | no check; go to step 8 |
 
 ```bash
+# after a push
 ./scripts/check-prod-deploy.sh --sha <PUSHED_SHA> --since <PUSH_T0> --wait 900; echo "rc=$?"
+# nothing to push
+./scripts/check-prod-deploy.sh --sha "$(git rev-parse origin/main)"; echo "rc=$?"
 ```
 
 **After a push, always run it with `run_in_background`**: the wait is longer than a foreground command
@@ -578,16 +589,16 @@ started, and reads its latest status: **0** live · **1** the build failed · **
 **On 1, get the build's own error** (quote the URLs, zsh expands `?`):
 
 ```bash
-SHA=<the checked sha>
+SHA="<the checked sha>"
 SLUG=$(git remote get-url origin | sed -E 's#^.*github\.com[:/]##; s#\.git$##')
 ID=$(gh api "repos/$SLUG/deployments?sha=$SHA&environment=Production&per_page=100" \
-  --jq '[.[] | select(.creator.login=="vercel[bot]")] | max_by(.created_at) | .id')
-URL=$(gh api "repos/$SLUG/deployments/$ID/statuses?per_page=100" --jq 'max_by([.created_at, .id]) | .target_url')
-echo "url=$URL"; vercel inspect "$URL" --logs 2>&1 | tail -40
+  --jq '[.[] | select(.creator.login=="vercel[bot]")] | max_by(.created_at) | .id // empty')
+[ -n "$ID" ] && URL=$(gh api "repos/$SLUG/deployments/$ID/statuses?per_page=100" --jq 'max_by([.created_at, .id]) | .target_url // empty') || URL=""
+if [ -n "$URL" ]; then echo "url=$URL"; vercel inspect "$URL" --logs 2>&1 | tail -40; else echo "no build address found"; fi
 ```
 
 `vercel inspect` exits 1 for a failed build even when it printed the log, so judge by the text. If there
-is no log, say so and give the address.
+is no log, say so and give the address, or say that no address was found.
 
 **On 1 or 2 after a push**, run `git fetch origin main`. If `git rev-parse origin/main` is no longer
 `<PUSHED_SHA>`, check that new tip once, without `--since` and `--wait`, for step 8's extra line. That
@@ -629,7 +640,7 @@ function drift reached prod only when someone deployed by hand.
 
 | Step 5 / step 6 | `--after-push` arguments | What the script does |
 |---|---|---|
-| step 1, or step 5 (`LANDED=nothing-to-push`), said nothing to push | `none --sha <origin/main after the latest fetch>` | runs |
+| step 1, or step 5 (`LANDED=nothing-to-push`), said nothing to push | `none --sha <full git rev-parse origin/main, after the latest fetch>` | runs |
 | exit **0** with `LANDED=yes` | `0 --sha <PUSHED_SHA>` | runs |
 | exit **3**, step 6 applied the coupled migrations | `3 applied --sha <PUSHED_SHA>` | runs, after step 6 |
 | exit **3**, step 6 did not apply them (rc 1 or 2) | `3 not-applied --sha <PUSHED_SHA>` | deploys nothing: `waiting on migrations`. The next `/push` re-checks |

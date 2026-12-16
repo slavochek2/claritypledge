@@ -103,15 +103,28 @@ A failed build never reverts, re-pushes or redeploys anything by itself.
 
 ## Done-When
 
-- [ ] `push.md` runs the check after every push that lands, whatever step 5's exit code, and once when there is nothing
+- [x] `push.md` runs the check after every push that lands, whatever step 5's exit code, and once when there is nothing
       to push; step 6 uses its result.
-- [ ] The check without `--since`, run on `96ee3880c6dd82722e76653624e16e28551f5bce` (a real failed build), leads to the
+- [x] The check without `--since`, run on `96ee3880c6dd82722e76653624e16e28551f5bce` (a real failed build), leads to the
       "NOT live" report with the size-limit error from its log; run on the live commit it leads to "Live". Both outputs are
       pasted.
-- [ ] Run on a commit that was never deployed, with a short wait, it leads to "Not confirmed live", not to "failed".
-- [ ] `scripts/test-check-prod-deploy.sh` and the skill-copy sync check pass.
+- [x] Run on a commit that was never deployed, with a short wait, it leads to "Not confirmed live", not to "failed".
+- [x] `scripts/test-check-prod-deploy.sh` and the skill-copy sync check pass.
 - [ ] One real `/push`, or one run with nothing to push, shows the new first line. `/push` itself still needs the
       founder's word.
+
+**Evidence, 2026-12-16:**
+
+```
+check on 96ee3880c: "Production deployment FAILED", rc=1; the log lookup then printed
+  P1587 entry size budget: the code every opening downloads is 466.0 KB compressed, over the 460.0 KB limit
+check on 98114a12d (live then): "is live on Production.", rc=0
+check on 4b133e2dd (never pushed), --wait 5: "not live (state: none), NOT a failure verdict", rc=2
+step 5 block with a stub push-docs, zsh and bash: landed (rc 0, 3, 1), nothing to push, red check,
+  changed wording (rc 3, rc 0), quoted wording: 16 of 16 as expected
+test-check-prod-deploy 11 passed · sync-agent-skills --check: 114 in sync
+last 60 production deployments: 57 success, 3 failure, 0 inactive
+```
 
 ## Rollback Strategy
 
