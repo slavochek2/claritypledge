@@ -160,7 +160,7 @@ Stage 2
 - [x] In the transcribe room the last control is fully on screen with the bar and its transcribing line showing, and the page does not move when there is no call. Evidence: real two-person call in `e2e/p1711-chat-calls.spec.ts`; with no call, the header and the bottom sit where they did before the change in 3 views at 3 widths.
 - [x] Every state listed in stage 1 shows correctly, with no sideways overflow at 320 px. Evidence: same 432 checks; at 320 px a long status with "N waiting" takes a second line, as the rule for what may be cut allows.
 - [x] On a real Android phone the bar and the page's bottom controls are both visible. Evidence: `scripts/phone-check-android.mjs` on the founder's Galaxy S22 Ultra, a chat and the running transcribe room with a pretend call, plain, transcribing and the longest text: 6 of 6 pass (visible height 643 px, 100vh 699 px).
-- [ ] While a call is minimised and transcribed only the call bar shows, at the start, muted, stopping and after hanging up; it says "Transcribing".
+- [x] While a call is minimised and transcribed only the call bar shows, at the start, muted, stopping and after hanging up; it says "Transcribing". Evidence: `e2e/p1711-chat-calls.spec.ts` "only the call bar ever shows, hang-up included" passes on a real two-person call, watching every change to the page; the layout matrix (17 states, 9 places, 1440/375/320 px) 459 of 459.
 - [ ] In the founder's check, one person who has never seen the bar leaves a call and returns on the first try without help.
 
 ## Known small findings (review, not fixed)

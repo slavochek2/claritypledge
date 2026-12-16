@@ -901,7 +901,9 @@ test('P1863: minimised while transcribing, only the call bar ever shows, hang-up
   await confirm.or(pageB.getByTestId('call-transcribe')).first().waitFor({ timeout: 30_000 });
   if (await confirm.isVisible()) await confirm.click();
   await expect(pageB.getByTestId('call-transcribe-pill')).toHaveCount(0, { timeout: 45_000 });
-  await pageA.getByTestId('call-rejoin').click({ timeout: 15_000 });
+  // Left from the bar, so there is no leave screen with Rejoin: A goes back in from the chat.
+  await pageA.goto(`/chats/c/${conv}`);
+  await control(pageA).click({ timeout: 30_000 });
   await expectBothInCall('after the one-bar test');
 });
 

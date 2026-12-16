@@ -136,6 +136,15 @@ describe('P1863 hanging up does not bring the transcription bar up', () => {
       expect(shown()).toBe(false);
     });
   }
+  it('a warning that is up at the hang-up stays up', () => {
+    call.value = inCall;
+    cap.value = { ...capture, micLost: true };
+    const view = render(tree());
+    expect(shown()).toBe(true);
+    call.value = over;
+    view.rerender(tree());
+    expect(shown()).toBe(true);
+  });
   it('a transcript that goes on after the call gets its bar back', () => {
     call.value = inCall;
     const view = render(tree());

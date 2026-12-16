@@ -37,7 +37,6 @@ function useFoldedStatus(): 'running' | 'muted' | 'stopping' | null {
 export function useCaptureInCallBar(): boolean {
   const ctx = useRoomCall();
   const capture = useRoomCapture();
-  const { offline } = useConnectivity();
   const folded = useFoldedStatus();
   const mine = !!ctx && ofThisCall(ctx, capture);
   const inCall = !!ctx && callBusy(ctx.call.status);
@@ -52,7 +51,7 @@ export function useCaptureInCallBar(): boolean {
   }, [waiting]);
   if (!ctx || !mine) return false;
   if (inCall) return !ctx.screenOpen && folded !== null;
-  return afterCall && !offline;
+  return afterCall && folded !== null;
 }
 
 /** Whether the call bar says "Transcribing": this person's words are being transcribed, or someone else's in the call.
