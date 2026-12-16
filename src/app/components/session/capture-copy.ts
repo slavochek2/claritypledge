@@ -83,6 +83,8 @@ export const INCOMPLETE_TITLE_SUFFIX = 'some audio missing';
 export const TRANSCRIPT_TITLE = 'Transcript';
 /** [FOUNDER DECISION: copy, proposed] Shown in the chat where the thread will appear, and on the session's row and page. */
 export const TRANSCRIPT_PROCESSING = 'Cleaning up the transcript…';
+/** Before the server has chosen how the transcript is made; "cleaning up" shows only once the cleanup is chosen. */
+export const TRANSCRIPT_PREPARING = 'Preparing the transcript…';
 /** [FOUNDER DECISION: copy, proposed] A job failed, or ran past its bound. The live text, if any, stays readable. */
 export const TRANSCRIPT_FAILED = "Transcript couldn't be prepared";
 

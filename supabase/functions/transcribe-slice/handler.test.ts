@@ -19,6 +19,8 @@ import {
   type HandlerDeps,
   type SliceMembership,
 } from './handler.ts';
+import { readTranscriptAnswer, type RecordedPiece } from './piece-ledger.ts';
+import { leadInIsSilent } from './lead-in.ts';
 import { MAX_SLICE_BYTES, MAX_SLICE_DURATION_MS, parseWavHeader, VERR } from './validate.ts';
 
 const ALICE = '11111111-1111-4111-8111-111111111111';
@@ -769,4 +771,304 @@ Deno.test('P1822: the real RPC shape {allowed:false,payer} refuses with 402; {al
   assertEquals(planChargeAllowed(false), { allowed: true });
   const deps = makeDeps({ chargePlanSlice: () => Promise.resolve(planChargeAllowed({ allowed: false, payer: 'x' })) } as Partial<HandlerDeps>);
   assertEquals((await call(deps, 'alice', SLICE)).status, 402);
+});
+
+// ── P1861: the per-piece ledger, the end marker and the late closing piece ──
+
+const RUN = 'cccccccc-3333-4333-8333-cccccccccccc';
+const PIECE = { runId: RUN, endMs: 13_000 };
+const CLOSING = { ...PIECE, last: true, closing: true };
+const MARKER = { roomId: ROOM_ID, sequence: 3, runId: RUN, endMs: 40_000, last: true, closing: true };
+
+function withLedger(overrides: Partial<HandlerDeps> = {}, membership?: Partial<SliceMembership>) {
+  const rows: RecordedPiece[] = [];
+  const touched: string[] = [];
+  const deps = makeDeps({
+    recordPiece: (p) => { rows.push(p); return Promise.resolve(); },
+    touchLastSeen: (id) => { touched.push(id); return Promise.resolve(); },
+    ...overrides,
+  }, membership);
+  return { deps, rows, touched };
+}
+
+Deno.test('P1861: a stored piece is recorded with its message id', async () => {
+  const { deps, rows } = withLedger({ insertMessage: () => Promise.resolve('msg-1') });
+  assertEquals((await call(deps, 'alice', { ...SLICE, ...PIECE })).status, 200);
+  assertEquals(rows.length, 1);
+  assertEquals(rows[0].outcome, 'stored');
+  assertEquals(rows[0].messageId, 'msg-1');
+  assertEquals(rows[0].runId, RUN);
+  assertEquals(rows[0].endMs, 13_000);
+  assertEquals(rows[0].memberId, MEMBER_ID);
+  assertEquals(rows[0].last, false);
+  assertEquals(rows[0].audioMs, 5_000);
+  assertEquals(rows[0].receivedAt, NOW.toISOString());
+});
+
+Deno.test('P1861: a stored piece with no string message id is not recorded', async () => {
+  const { deps, rows } = withLedger();
+  assertEquals((await call(deps, 'alice', { ...SLICE, ...PIECE })).status, 200);
+  assertEquals(rows.length, 0);
+});
+
+Deno.test('P1861: a silent piece is recorded as received', async () => {
+  const { deps, rows } = withLedger({ transcribe: () => Promise.resolve('   ') });
+  assertEquals((await call(deps, 'alice', { ...SLICE, ...PIECE })).status, 200);
+  assertEquals(rows.map((r) => r.outcome), ['silent']);
+  assertEquals(rows[0].messageId, null);
+});
+
+Deno.test('P1861: an answer Gemini did not finish is never recorded as received, and the live response is unchanged', async () => {
+  for (const text of ['', 'hello there world']) {
+    const { deps, rows } = withLedger({ transcribe: () => Promise.resolve({ text, complete: false }) });
+    const res = await call(deps, 'alice', { ...SLICE, ...PIECE });
+    assertEquals(res.status, 200);
+    assertEquals(res.body.text, text);
+    assertEquals(rows.length, 0);
+  }
+  const ok = withLedger({ transcribe: () => Promise.resolve({ text: '', complete: true }) });
+  await call(ok.deps, 'alice', { ...SLICE, ...PIECE });
+  assertEquals(ok.rows.map((r) => r.outcome), ['silent']);
+});
+
+Deno.test('P1861: reading the transcription answer: silence is complete, blocked or cut short is not', () => {
+  const said = (text: string) => ({ content: { parts: [{ audioTranscription: { text } }] } });
+  // measured on the live model: silence is a candidate with STOP and no content
+  assertEquals(readTranscriptAnswer({ candidates: [{ finishReason: 'STOP', index: 0 }] }), { text: '', complete: true });
+  assertEquals(readTranscriptAnswer({ candidates: [{ finishReason: 'STOP', ...said(' hi ') }] }), { text: 'hi', complete: true });
+  assertEquals(readTranscriptAnswer({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'hi' }] } }] }), { text: 'hi', complete: true });
+  // no finish reason, or content this does not know how to read: the words may be there, so it is not silence
+  assertEquals(readTranscriptAnswer({ candidates: [{ content: { parts: [{ text: 'hi' }] } }] }), { text: 'hi', complete: false });
+  assertEquals(readTranscriptAnswer({ candidates: [{ finishReason: 'STOP', content: { parts: [{ words: ['hi'] }] } }] }), { text: '', complete: false });
+  for (const content of [{ role: 'model', speech: 'hi' }, { parts: { text: 'hi' } }, { parts: null }]) {
+    assertEquals(readTranscriptAnswer({ candidates: [{ finishReason: 'STOP', content }] }), { text: '', complete: false });
+  }
+  for (const content of [{}, { role: 'model' }, { role: 'model', parts: [] }]) {
+    assertEquals(readTranscriptAnswer({ candidates: [{ finishReason: 'STOP', content }] }), { text: '', complete: true });
+  }
+  for (const reason of ['MAX_TOKENS', 'SAFETY', 'PROHIBITED_CONTENT', 'RECITATION', 'OTHER']) {
+    assertEquals(readTranscriptAnswer({ candidates: [{ finishReason: reason, ...said('hi') }] }), { text: 'hi', complete: false });
+  }
+  assertEquals(readTranscriptAnswer({ promptFeedback: { blockReason: 'SAFETY' } }), { text: '', complete: false });
+  assertEquals(readTranscriptAnswer({ candidates: [] }), { text: '', complete: false });
+  assertEquals(readTranscriptAnswer(null), { text: '', complete: false });
+  // only the first part is read, so a second one means words that were not
+  assertEquals(readTranscriptAnswer({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'a' }, { text: 'b' }] } }] }), { text: 'a', complete: false });
+});
+
+/** The ledger and the lines together, as the database holds them, so a piece can look up the one before it. */
+function withLines(said: string[]) {
+  const lines = new Map<string, string>();
+  let n = 0;
+  const h = withLedger({
+    transcribe: () => Promise.resolve(said[n++]),
+    insertMessage: (_r, _m, text) => { const id = `line-${lines.size}`; lines.set(id, text); return Promise.resolve(id); },
+    getPreviousText: () => Promise.resolve([...lines.values()].at(-1) ?? null),
+    getPieceText: (_m, runId, sequence) => {
+      const id = h.rows.find((r) => r.runId === runId && r.sequence === sequence)?.messageId;
+      return Promise.resolve(id ? lines.get(id) ?? null : null);
+    },
+  });
+  return { ...h, lines };
+}
+
+Deno.test('P1861: a real repeat after a silent piece is kept', async () => {
+  const { deps, rows, lines } = withLines(['Yes.', '', 'Yes.', '', "Yes, I'll sign."]);
+  for (let i = 0; i < 5; i++) await call(deps, 'alice', { ...SLICE, sequence: i, ...PIECE });
+  assertEquals([...lines.values()], ['Yes.', 'Yes.', "Yes, I'll sign."]);
+  assertEquals(rows.map((r) => r.outcome), ['stored', 'silent', 'stored', 'silent', 'stored']);
+});
+
+Deno.test('P1861: a real repeat at the start of a new run is kept; the lead-in inside a run is still removed', async () => {
+  const { deps, lines } = withLines(['Do you want to sell? No.', 'No, do not sell.', 'do not sell. It is ours.']);
+  const second = { ...PIECE, runId: '99999999-9999-4999-8999-999999999999' };
+  await call(deps, 'alice', { ...SLICE, sequence: 0, ...PIECE });
+  await call(deps, 'alice', { ...SLICE, sequence: 0, ...second });
+  await call(deps, 'alice', { ...SLICE, sequence: 1, ...second });
+  assertEquals([...lines.values()], ['Do you want to sell? No.', 'No, do not sell.', 'It is ours.']);
+});
+
+/** A slice with a tone of the given loudness in each stretch [from, to) of seconds, over faint background noise. */
+function heard(seconds: number, ...tones: [from: number, to: number, level: number][]): Uint8Array {
+  const wav = makeWav({ seconds });
+  const view = new DataView(wav.buffer);
+  for (let i = 0; i < seconds * 16_000; i++) {
+    const level = tones.find(([from, to]) => i >= from * 16_000 && i < to * 16_000)?.[2] ?? 20;
+    view.setInt16(44 + i * 2, Math.round(level * Math.sin(i / 5)), true);
+  }
+  return wav;
+}
+
+Deno.test('P1861: the shared second is silent only when nothing was said in it, at any microphone level', () => {
+  const silent = (wav: Uint8Array) => leadInIsSilent(wav, wav.length - 44);
+  assertEquals(silent(heard(14, [5, 6, 8_000])), true);
+  assertEquals(silent(heard(14, [5, 6, 600])), true);                          // a quiet microphone
+  assertEquals(silent(heard(14, [0.9, 1.2, 8_000])), false);                   // a word across the cut
+  assertEquals(silent(heard(14, [0.2, 0.4, 1_500], [5, 6, 8_000])), false);    // said more quietly than what follows
+  assertEquals(silent(heard(14)), false);                                      // nothing anywhere: no opinion
+  assertEquals(silent(makeWav({ seconds: 14 })), false);
+  assertEquals(silent(makeWav({ seconds: 0 })), false);
+});
+
+Deno.test('P1861: the same short answer in two neighbouring pieces is kept when the shared second was silent', async () => {
+  for (const [from, kept] of [[6, ['No.', 'No.']], [0.5, ['No.']]] as [number, string[]][]) {
+    const { deps, lines } = withLines(['No.', 'No.']);
+    const audio = b64(heard(13, [from, from + 0.3, 8_000]));
+    for (let i = 0; i < 2; i++) await call(deps, 'alice', { ...SLICE, audio, sequence: i, ...PIECE });
+    assertEquals([...lines.values()], kept);
+  }
+});
+
+Deno.test('P1861: a piece before it that cannot be read strips nothing', async () => {
+  const { deps, rows } = withLedger({ insertMessage: () => Promise.resolve('m1'), getPreviousText: () => Promise.resolve('hello there world'), getPieceText: () => Promise.reject(new Error('db down')) });
+  assertEquals((await call(deps, 'alice', { ...SLICE, sequence: 1, ...PIECE })).body.text, 'hello there world');
+  assertEquals(rows.map((r) => r.outcome), ['stored']);
+});
+
+Deno.test('P1861: the time a piece waited on the device is taken off its arrival, and a bad one is refused', async () => {
+  const { deps, rows } = withLedger({ insertMessage: () => Promise.resolve('m1') });
+  await call(deps, 'alice', { ...SLICE, ...PIECE });
+  await call(deps, 'alice', { ...SLICE, ...PIECE, ageMs: 14_000 });
+  assertEquals(new Date(rows[0].receivedAt).getTime() - new Date(rows[1].receivedAt).getTime(), 14_000);
+  for (const ageMs of [-1, 1.5, 150_001, '5', null]) {
+    assertEquals((await call(deps, 'alice', { ...SLICE, ...PIECE, ageMs })).status, 400);
+  }
+});
+
+Deno.test('P1861: a ledger that never answers does not hold the live text', async () => {
+  const { deps } = withLedger({ recordPiece: () => new Promise(() => {}) });
+  const started = Date.now();
+  assertEquals((await call(deps, 'alice', { ...SLICE, ...PIECE })).status, 200);
+  assert(Date.now() - started < 4_000);
+});
+
+Deno.test('P1861: a duplicate piece is recorded as received', async () => {
+  const { deps, rows } = withLedger({ getPreviousText: () => Promise.resolve('hello there world') });
+  assertEquals((await call(deps, 'alice', { ...SLICE, sequence: 1, ...PIECE })).status, 200);
+  assertEquals(rows.map((r) => r.outcome), ['duplicate']);
+});
+
+Deno.test('P1861: a failed transcription (502), a failed insert (500) and the plan limit (402) record nothing', async () => {
+  const a = withLedger({ transcribe: () => Promise.reject(new Error('gemini down')) });
+  assertEquals((await call(a.deps, 'alice', { ...SLICE, ...PIECE })).status, 502);
+  const b = withLedger({ insertMessage: () => Promise.reject(new Error('db down')) });
+  assertEquals((await call(b.deps, 'alice', { ...SLICE, ...PIECE })).status, 500);
+  const c = withLedger({ chargePlanSlice: () => Promise.resolve({ allowed: false }) });
+  assertEquals((await call(c.deps, 'alice', { ...SLICE, ...PIECE })).status, 402);
+  assertEquals(a.rows.length + b.rows.length + c.rows.length, 0);
+});
+
+Deno.test('P1861: a ledger that throws leaves the 200 response unchanged', async () => {
+  const { deps } = withLedger({ recordPiece: () => Promise.reject(new Error('ledger down')) });
+  const r = await call(deps, 'alice', { ...SLICE, ...PIECE });
+  assertEquals(r.status, 200);
+  assertEquals(r.body.text, 'hello there world');
+});
+
+Deno.test('P1861: an old-shape body behaves as before and records nothing', async () => {
+  const { deps, rows } = withLedger({ insertMessage: () => Promise.resolve('msg-1') });
+  const r = await call(deps, 'alice', SLICE);
+  assertEquals(r.status, 200);
+  assertEquals(rows.length, 0);
+  assertEquals(r.body.text, 'hello there world');
+  assertEquals(deps.transcribed.length, 1);
+});
+
+Deno.test('P1861: a closing piece within 120 s of the end is transcribed and stored; after 120 s it is 410', async () => {
+  const endedAt = (agoMs: number) => new Date(NOW.getTime() - agoMs).toISOString();
+  const ok = withLedger({ insertMessage: () => Promise.resolve('msg-1') }, { roomEndedAt: endedAt(119_000), captureEndedAt: endedAt(119_000) });
+  assertEquals((await call(ok.deps, 'alice', { ...SLICE, ...CLOSING })).status, 200);
+  assertEquals(ok.rows.map((r) => r.outcome), ['stored']);
+  assertEquals(ok.rows[0].last, true);
+  const late = withLedger({}, { roomEndedAt: endedAt(121_000), captureEndedAt: endedAt(121_000) });
+  assertEquals((await call(late.deps, 'alice', { ...SLICE, ...CLOSING })).status, 410);
+  assertEquals(late.rows.length, 0);
+  assertEquals(late.deps.transcribed.length, 0);
+  // Either end past the grace refuses, even when the other is fresh.
+  const oneOld = withLedger({}, { roomEndedAt: endedAt(121_000), captureEndedAt: endedAt(1_000) });
+  assertEquals((await call(oneOld.deps, 'alice', { ...SLICE, ...CLOSING })).status, 410);
+});
+
+Deno.test('P1861: a non-closing piece after the end is 410 at once', async () => {
+  const ended = new Date(NOW.getTime() - 1_000).toISOString();
+  const { deps, rows } = withLedger({}, { roomEndedAt: ended, captureEndedAt: ended });
+  assertEquals((await call(deps, 'alice', { ...SLICE, ...PIECE })).status, 410);
+  assertEquals((await call(deps, 'alice', { ...SLICE, ...PIECE, last: true })).status, 410);
+  assertEquals(rows.length, 0);
+});
+
+Deno.test('P1861: a closing piece does not touch last_seen (it would clear paused_since); an ordinary piece does', async () => {
+  const closing = withLedger();
+  await call(closing.deps, 'alice', { ...SLICE, ...CLOSING });
+  assertEquals(closing.touched.length, 0);
+  const ordinary = withLedger();
+  await call(ordinary.deps, 'alice', { ...SLICE, ...PIECE });
+  assertEquals(ordinary.touched, [MEMBER_ID]);
+});
+
+Deno.test('P1861: the end marker calls neither Gemini, the plan charge nor the insert, and records outcome end', async () => {
+  let charged = 0;
+  const { deps, rows } = withLedger({ chargePlanSlice: () => { charged++; return Promise.resolve({ allowed: true }); } });
+  const r = await call(deps, 'alice', MARKER);
+  assertEquals(r.status, 200);
+  assertEquals(r.body, { ended: true });
+  assertEquals(deps.transcribed.length, 0);
+  assertEquals(deps.inserted.length, 0);
+  assertEquals(charged, 0);
+  assertEquals(rows.length, 1);
+  assertEquals(rows[0].outcome, 'end');
+  assertEquals(rows[0].audioMs, 0);
+  assertEquals(rows[0].last, true);
+  assertEquals(rows[0].sequence, 3);
+});
+
+Deno.test('P1861: an end marker for a non-member or without consent is refused and records nothing', async () => {
+  const stranger = withLedger();
+  assertEquals((await call(stranger.deps, 'alice', { ...MARKER, roomId: OTHER_ROOM })).status, 403);
+  assertEquals((await call(stranger.deps, 'bob', MARKER)).status, 403);
+  const noConsent = withLedger({}, { consentGivenAt: null });
+  assertEquals((await call(noConsent.deps, 'alice', MARKER)).status, 403);
+  assertEquals(stranger.rows.length + noConsent.rows.length, 0);
+});
+
+Deno.test('P1861: an end marker after the grace is 410', async () => {
+  const old = new Date(NOW.getTime() - 200_000).toISOString();
+  const { deps, rows } = withLedger({}, { roomEndedAt: old, captureEndedAt: old });
+  assertEquals((await call(deps, 'alice', MARKER)).status, 410);
+  assertEquals(rows.length, 0);
+});
+
+Deno.test('P1861: run fields are validated', async () => {
+  const deps = makeDeps();
+  const bad: Array<[string, Record<string, unknown>, string]> = [
+    ['runId without endMs', { ...SLICE, runId: RUN }, VERR.run],
+    ['endMs without runId', { ...SLICE, endMs: 5 }, VERR.run],
+    ['last without runId', { ...SLICE, last: true }, VERR.run],
+    ['closing without runId', { ...SLICE, closing: true }, VERR.run],
+    ['bad uuid', { ...SLICE, runId: 'nope', endMs: 5 }, VERR.run],
+    ['negative endMs', { ...SLICE, ...PIECE, endMs: -1 }, VERR.run],
+    ['fractional endMs', { ...SLICE, ...PIECE, endMs: 1.5 }, VERR.run],
+    ['too large endMs', { ...SLICE, ...PIECE, endMs: 14_400_001 }, VERR.run],
+    ['non-boolean last', { ...SLICE, ...PIECE, last: 'yes' }, VERR.run],
+    ['no audio, not last', { roomId: ROOM_ID, sequence: 1, ...PIECE }, VERR.audioMissing],
+    ['no audio, no run', { roomId: ROOM_ID, sequence: 1 }, VERR.audioMissing],
+    ['no audio, last without endMs', { roomId: ROOM_ID, sequence: 1, runId: RUN, last: true }, VERR.run],
+  ];
+  for (const [name, body, error] of bad) {
+    const r = await call(deps, 'alice', body);
+    assertEquals(r.status, 400, name);
+    assertEquals(r.body.error, error, name);
+  }
+  // endMs at the bound is accepted.
+  assertEquals((await call(deps, 'alice', { ...SLICE, ...PIECE, endMs: 14_400_000 })).status, 200);
+  assertEquals(deps.transcribed.length, 1);
+});
+
+Deno.test('P1861: a warmup carrying any run field is refused', async () => {
+  const deps = makeDeps();
+  for (const extra of [{ runId: RUN }, { endMs: 1 }, { last: true }, { closing: true }]) {
+    const r = await call(deps, 'alice', { roomId: ROOM_ID, warmup: true, ...extra });
+    assertEquals(r.status, 400, JSON.stringify(extra));
+    assertEquals(r.body.error, VERR.unknownField, JSON.stringify(extra));
+  }
 });

@@ -22,6 +22,7 @@ from datetime import datetime, timezone
 
 import audio
 import gemini_client
+import live_route
 import round_clean
 import storage
 import swap
@@ -262,6 +263,15 @@ def process_round_job(job: dict, transcribe=None, now_ms: int | None = None) -> 
         codes = storage.load_room_codes(sorted({r for r in room_of.values() if r}))
         window_start = min((g["start_ms"] for g in segments), default=_ms(job["window_start"]))
         window_end = max((g["end_ms"] for g in segments), default=_ms(job["window_end"]))
+
+        # P1861: first, which way. Nothing below runs, and no audio is read, when the live text can be posted as it is.
+        way = live_route.try_live(job, attempts, segments, codes, now)
+        if way == "wait":
+            _defer(job_id, attempts, now + RECHECK_S * 1000)
+            return
+        if way == "posted":
+            _finish_round(job_id, attempts)
+            return
 
         objects: dict[str, list] = {}
         refs: dict[str, list] = {}

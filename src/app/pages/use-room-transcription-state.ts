@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { startVisiblePoll } from '@/lib/visible-poll';
 import { getMyRoomStates, type TranscriptionState } from '@/app/data/room-transcription-state';
+import { isTranscriptPending } from '@/app/data/transcript-pending';
 import type { SessionSummary } from '@/app/data/sessions-service';
 
 export const STATE_POLL_MS = 15_000;
@@ -15,7 +16,7 @@ export const STATE_POLL_MS = 15_000;
 export function useStateOverlay(sessions: SessionSummary[], enabled: boolean): SessionSummary[] {
   const [overlay, setOverlay] = useState<ReadonlyMap<string, TranscriptionState>>(new Map());
   const stateOf = (s: SessionSummary) => (s.roomId && overlay.get(s.roomId)) || s.transcriptionState;
-  const processing = sessions.filter((s) => s.roomId && stateOf(s) === 'processing').map((s) => s.roomId as string);
+  const processing = sessions.filter((s) => s.roomId && isTranscriptPending(stateOf(s))).map((s) => s.roomId as string);
   const key = processing.join(',');
 
   useEffect(() => {
@@ -53,12 +54,12 @@ export function useRoomTranscriptionState(roomId: string, initial: Transcription
   ready.current = onReady;
 
   useEffect(() => {
-    if (state !== 'processing') return;
+    if (!isTranscriptPending(state)) return;
     let cancelled = false;
     const stop = startVisiblePoll(() => {
       void getMyRoomStates([roomId]).then((got) => {
         const next = got.get(roomId)?.state;
-        if (cancelled || !next || next === 'processing') return;
+        if (cancelled || !next || next === state) return;
         setFresh({ key, state: next });
         if (next === 'ready') ready.current();
       });

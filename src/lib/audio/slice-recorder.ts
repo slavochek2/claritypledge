@@ -41,8 +41,9 @@ export const LEAD_IN_MS = 1_000;
 
 /** P1307 Part 4: on stop, the audio gathered since the last tick is sent as one final slice —
  *  otherwise up to 13 s of the last utterance never reaches live text. Below this length the
- *  flush is skipped: a near-empty slice is noise, not speech. */
-export const FINAL_SLICE_MIN_MS = 500;
+ *  flush is skipped. P1861: shorter than any spoken word (a clipped "no" before a mute counts), because the live text may
+ *  be the final one. The worker's SHORT_TAIL_MS (services/transcribe-room-batch/live_route.py) must move with this. */
+export const FINAL_SLICE_MIN_MS = 150;
 
 /** P1596: the room archive is cut from the same PCM tap, in self-contained WAV chunks of this length,
  *  with no overlap. A tail shorter than ARCHIVE_TAIL_MIN_MS is not worth a chunk. */
@@ -288,13 +289,37 @@ export class ArchiveChunker {
   }
 }
 
+/** P1861: where a piece sits in its run. endMs counts samples received by the recorder up to the end of the piece. */
+export interface SlicePiece {
+  endMs: number;
+  last: boolean;
+}
+
+/**
+ * P1861: what stop() does with the audio gathered since the last tick. A tail of at least FINAL_SLICE_MIN_MS is sent as
+ * the final slice; a shorter one sends no audio, and the end marker closes the run instead (only when the run heard
+ * anything at all). Pure, because createSliceRecorder itself cannot run in jsdom.
+ */
+export function decideStop(samplesSinceTick: number, samplesTotal: number, captureRate: number): 'final' | 'end' | 'none' {
+  if (samplesSinceTick >= (FINAL_SLICE_MIN_MS / 1000) * captureRate) return 'final';
+  return samplesTotal > 0 ? 'end' : 'none';
+}
+
+/** P1861: samples to milliseconds, for a piece's endMs. */
+export function samplesToMs(samples: number, captureRate: number): number {
+  return Math.round((samples / captureRate) * 1000);
+}
+
 export interface SliceRecorderOptions {
   /** P1596: one self-contained 16 kHz mono WAV per 30 s of audio, and the unfinished tail on stop().
    *  `isTail` is true only for the stop() flush. */
   onArchiveChunk?: (wav: Uint8Array, isTail: boolean) => void;
   archiveChunkMs?: number;
   /** Called with one encoded WAV per cadence tick. Sequence starts at 0 and only grows. */
-  onSlice: (wav: Uint8Array, sequence: number) => void;
+  onSlice: (wav: Uint8Array, sequence: number, piece: SlicePiece) => void;
+  /** P1861: stop() found no tail worth sending as a slice. No audio leaves; `sequence` is the next unused number and
+   *  `endMs` the total heard, so the server can still tell that the run ended. Not called for a run that heard nothing. */
+  onEnd?: (sequence: number, endMs: number) => void;
   /** Non-fatal problems (a failed worklet load, a dropped context). */
   onError?: (err: unknown) => void;
   /** P1307 D4: the input level of each worklet block, for the transient "…" speaking cue.
@@ -374,6 +399,8 @@ export async function createSliceRecorder(
   const tap = new AudioWorkletNode(context, 'pcm-tap');
   // Samples received since the last emitted slice — what the final flush on stop() sends.
   let samplesSinceTick = 0;
+  // P1861: every sample this recorder received. A piece's endMs is counted from it, never from a clock.
+  let samplesTotal = 0;
   let stopping = false;
   const archive = options.onArchiveChunk
     ? new ArchiveChunker(captureRate, options.archiveChunkMs ?? ARCHIVE_CHUNK_MS, (wav) => options.onArchiveChunk?.(wav, stopping))
@@ -382,6 +409,7 @@ export async function createSliceRecorder(
     ring.push(event.data);
     archive?.push(event.data);
     samplesSinceTick += event.data.length;
+    samplesTotal += event.data.length;
     options.onLevel?.(rootMeanSquare(event.data));
   };
   const unwatch = watchContext(context, (ms) => options.onContextGap?.(ms));
@@ -391,11 +419,11 @@ export async function createSliceRecorder(
   // downstream connection, so the tap runs regardless.
 
   let sequence = 0;
-  const emit = (sampleCount: number) => {
+  const emit = (sampleCount: number, last: boolean) => {
     const raw = ring.readLast(sampleCount);
     if (raw.length === 0) return;
     const at16k = resampleTo(raw, captureRate, TARGET_SAMPLE_RATE);
-    options.onSlice(encodeWav(at16k, TARGET_SAMPLE_RATE), sequence++);
+    options.onSlice(encodeWav(at16k, TARGET_SAMPLE_RATE), sequence++, { endMs: samplesToMs(samplesTotal, captureRate), last });
   };
 
   const timer = setInterval(() => {
@@ -404,7 +432,7 @@ export async function createSliceRecorder(
       // and every slice after it is interval + lead-in. The server does not care: it
       // de-duplicates against text, not against a declared overlap.
       samplesSinceTick = 0;
-      emit(Math.ceil(((intervalMs + leadInMs) / 1000) * captureRate));
+      emit(Math.ceil(((intervalMs + leadInMs) / 1000) * captureRate), false);
     } catch (err) {
       options.onError?.(err);
     }
@@ -419,8 +447,11 @@ export async function createSliceRecorder(
       // so the caller's sender still receives it. Carries the usual lead-in so the server's
       // de-duplicator sees the same overlap shape as every other slice.
       try {
-        if (samplesSinceTick >= (FINAL_SLICE_MIN_MS / 1000) * captureRate) {
-          emit(samplesSinceTick + Math.ceil((leadInMs / 1000) * captureRate));
+        const decision = decideStop(samplesSinceTick, samplesTotal, captureRate);
+        if (decision === 'final') {
+          emit(samplesSinceTick + Math.ceil((leadInMs / 1000) * captureRate), true);
+        } else if (decision === 'end') {
+          options.onEnd?.(sequence, samplesToMs(samplesTotal, captureRate));
         }
       } catch (err) {
         options.onError?.(err);

@@ -9,7 +9,7 @@
  * rather than in production.
  */
 import { describe, it, expect } from 'vitest';
-import { RingBuffer, createSerialSender, encodeWav, resampleTo, TARGET_SAMPLE_RATE } from './slice-recorder';
+import { RingBuffer, createSerialSender, decideStop, samplesToMs, encodeWav, resampleTo, TARGET_SAMPLE_RATE } from './slice-recorder';
 import { parseWavHeader, validateSliceRequest, MAX_SLICE_DURATION_MS } from '../../../supabase/functions/transcribe-slice/validate';
 import { OVERLAP_SECONDS, MAX_WORDS_PER_OVERLAP_SECOND } from '../../../supabase/functions/transcribe-slice/dedup';
 import { LEAD_IN_MS, SLICE_INTERVAL_MS } from './slice-recorder';
@@ -302,5 +302,25 @@ describe('createSerialSender — one slice in flight at a time', () => {
     for (let i = 0; i < 5; i++) { await tick(); resolvers[i]?.(); }
     await tick();
     expect(started).toEqual([0, 1, 2, 3, 4]);
+  });
+});
+
+describe('P1861: what stop() does with the tail (decideStop, samplesToMs)', () => {
+  const RATE = 48_000;
+  it('a tail of at least FINAL_SLICE_MIN_MS is the final slice', () => {
+    expect(decideStop(0.15 * RATE, 40 * RATE, RATE)).toBe('final');
+    expect(decideStop(12 * RATE, 12 * RATE, RATE)).toBe('final');
+  });
+  it('a shorter tail sends the end marker when the run heard anything', () => {
+    expect(decideStop(0.149 * RATE, 13 * RATE, RATE)).toBe('end');
+    expect(decideStop(0, 13 * RATE, RATE)).toBe('end');
+  });
+  it('a run that heard nothing sends nothing', () => {
+    expect(decideStop(0, 0, RATE)).toBe('none');
+  });
+  it('endMs is counted from samples and rounded', () => {
+    expect(samplesToMs(13 * RATE, RATE)).toBe(13_000);
+    expect(samplesToMs(RATE / 3, RATE)).toBe(333);
+    expect(samplesToMs(0, RATE)).toBe(0);
   });
 });

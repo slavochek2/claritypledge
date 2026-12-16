@@ -11,6 +11,7 @@ import { useAuth } from '@/auth';
 import { startVisiblePoll } from '@/lib/visible-poll';
 import { withDeadline } from '@/lib/with-deadline';
 import { getMyRoomStates } from '@/app/data/room-transcription-state';
+import { isTranscriptPending } from '@/app/data/transcript-pending';
 import { readRoomEnds } from '@/app/data/transcribe-capture-status';
 import { getMyTranscriptThread } from '@/app/data/transcript-thread';
 import { parseChatRoute } from '@/app/pages/chat/chat-route';
@@ -80,7 +81,7 @@ export function TranscriptReadyWatcher() {
       // visible tick reads again; a failed room needs no read and is let go now (metered-services rule 3; P1711 review
       // rounds 19 and 20, now that a hang-up's Stop watches too).
       const settled = watched.map(({ roomId }) => ({ roomId, state: states.get(roomId)?.state }))
-        .filter(({ state }) => state !== 'processing' && (state === 'failed' || !hidden()));
+        .filter(({ state }) => !isTranscriptPending(state) && (state === 'failed' || !hidden()));
       // A ready room needs no room read, so its lookup starts now, beside that read, and a slow read holds back no toast
       // (review round 25, Codex 3). Lookups go side by side, so one that stalls holds back no other (round 24, Codex 1).
       const told = Promise.all(settled.filter(({ state }) => state === 'ready').map(({ roomId }) => tell(roomId)));
@@ -106,7 +107,7 @@ export function TranscriptReadyWatcher() {
       // A thread lookup that failed or timed out backs off too, so a lookup kept waiting by a hidden tab is not asked again
       // at once on each return to it (round 32, Codex 2).
       if (states.size === 0 || (unsure.length > 0 && ends === null) || lookupFailed) return 'failed';
-      return settled.length < watched.filter(({ roomId }) => states.get(roomId)?.state !== 'processing').length ? 'idle' : 'heard';
+      return settled.length < watched.filter(({ roomId }) => !isTranscriptPending(states.get(roomId)?.state)).length ? 'idle' : 'heard';
     };
     // A check still out when the next tick comes (a slow read, or the return to the tab) is not doubled (round 21, Codex 2).
     // After a check given up or failed, no check starts before a time that doubles with each one in a row (round 26,

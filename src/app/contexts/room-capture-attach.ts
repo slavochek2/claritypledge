@@ -95,7 +95,7 @@ export function useStopOnAuthChange(
   sessionChecked: boolean,
   userId: string | undefined,
   stateRef: MutableRefObject<CaptureState>,
-  media: MutableRefObject<{ uploadQueue: unknown[] }>,
+  media: MutableRefObject<{ uploadQueue: unknown[]; liveRuns: Set<() => void> }>,
   storedRef: MutableRefObject<StoredCapture | null>,
   stopMedia: () => unknown,
   dispatch: Dispatch<CaptureAction>,
@@ -109,6 +109,8 @@ export function useStopOnAuthChange(
     const previousId = lastUserIdRef.current;
     lastUserIdRef.current = currentId;
     if (previousId === undefined || previousId === currentId) return;
+    // P1861: whatever the phase: a capture that has just ended may still have its last live piece on the way.
+    media.current.liveRuns.forEach((cancel) => cancel());
     if (stateRef.current.phase !== 'idle') {
       stopMedia();
       // Chunks still waiting would upload under the signed-out person's record.

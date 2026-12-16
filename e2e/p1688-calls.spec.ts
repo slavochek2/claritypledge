@@ -1609,7 +1609,7 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
     test.beforeEach(() => { unreadable.length = 0; });
 
     /** One slice upload: its room and sequence number, when it left, and the server's answer. */
-    interface SliceSend { room: string; seq: number; sentAt: number; status?: number; text?: string; afterEnd?: boolean; reason?: string }
+    interface SliceSend { room: string; seq: number; sentAt: number; status?: number; text?: string; afterEnd?: boolean; reason?: string; last?: boolean; closing?: boolean }
 
     /** Records every slice upload the page sends (the wake-up request carries no sequence and is skipped). */
     function watchSlices(p: Page): SliceSend[] {
@@ -1623,14 +1623,15 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
       });
       p.on('request', (r) => {
         if (r.method() !== 'POST' || !r.url().includes('/functions/v1/transcribe-slice')) return;
-        let body: { roomId?: unknown; sequence?: unknown; warmup?: unknown } = {};
+        // P1861: `last` and `closing` mark the run's final piece; an end marker has no `audio` and is read the same way.
+        let body: { roomId?: unknown; sequence?: unknown; warmup?: unknown; last?: unknown; closing?: unknown } = {};
         try { body = (r.postDataJSON() ?? {}) as typeof body; } catch { /* read as unreadable below */ }
         if (body.warmup === true) return; // the wake-up request carries no slice
         if (typeof body.sequence !== 'number' || typeof body.roomId !== 'string') {
           unreadable.push('a transcribe-slice upload without a room and a sequence'); // the upload's shape changed: fail by name, not by a 2-minute wait
           return;
         }
-        const send: SliceSend = { room: body.roomId, seq: body.sequence, sentAt: Date.now() };
+        const send: SliceSend = { room: body.roomId, seq: body.sequence, sentAt: Date.now(), last: body.last === true, closing: body.closing === true };
         sends.push(send);
         byRequest.set(r, send);
         r.response().then(async (res) => {
@@ -1896,8 +1897,13 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
       expect(await timersMade(recorder), `${label}: no recorder started while muted`).toBe(timerIndex + 1);
       await expect(bar, `${label}: still muted at the end of the span`).toContainText(MUTED_WORDS);
       const endAt = Date.now();
-      // Every send of this person's in the span carries a slice cut before the press (slice n is cut at tick n).
-      const leaked = mine.filter((x) => x.room === room && x.sentAt >= pressAt && x.sentAt < endAt && x.seq >= cutBefore);
+      // Every send of this person's in the span carries a slice cut before the press (slice n is cut at tick n), except ONE
+      // closing body (P1861): the run's final piece, or the end marker, is cut inside the stop at the press, holds audio
+      // recorded before it, and numbers the next slice (seq == cutBefore). It must say last and closing; anything else fails.
+      const after = mine.filter((x) => x.room === room && x.sentAt >= pressAt && x.sentAt < endAt && x.seq >= cutBefore);
+      const closingBodies = after.filter((x) => x.last === true && x.closing === true && x.seq === cutBefore);
+      expect(closingBodies.length, `${label}: at most one closing body after the press`).toBeLessThanOrEqual(1);
+      const leaked = after.filter((x) => !closingBodies.includes(x));
       expect(leaked.map((x) => x.seq), `${label}: slices sent while muted that were cut after the press`).toEqual([]);
       if (o.theirs) {
         const theirs = o.theirs;

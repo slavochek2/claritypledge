@@ -3,6 +3,7 @@ import { buildCorsHeaders } from '../_shared/cors.ts';
 import { activeRoomsQuery } from './active-rooms.ts';
 import { planChargeAllowed } from './plan-charge.ts';
 import { handleTranscribeSlice, ROOM_MAX_DURATION_MINUTES } from './handler.ts';
+import { readTranscriptAnswer } from './piece-ledger.ts';
 
 // ── Entry point ──────────────────────────────────────────────────────────────
 // P1236 Decision 2: the live transcription path is an edge function, not the GCS
@@ -159,6 +160,23 @@ Deno.serve((req: Request) =>
       return planChargeAllowed(data);
     },
 
+    // P1861: the per-piece ledger. Upsert, so a retried piece never errors on the unique key.
+    recordPiece: async (p) => {
+      const serviceClient = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+      const { error } = await serviceClient.from('transcribe_live_pieces').upsert({
+        member_id: p.memberId,
+        run_id: p.runId,
+        sequence: p.sequence,
+        end_ms: p.endMs,
+        audio_ms: p.audioMs,
+        is_last: p.last,
+        outcome: p.outcome,
+        message_id: p.messageId,
+        received_at: p.receivedAt,
+      }, { onConflict: 'member_id,run_id,sequence', ignoreDuplicates: true });
+      if (error) throw new Error(error.message);
+    },
+
     transcribe: async (audio) => {
       const response = await fetch(GEMINI_ENDPOINT, {
         method: 'POST',
@@ -173,19 +191,7 @@ Deno.serve((req: Request) =>
         throw new Error(`Gemini returned ${response.status}`);
       }
       const payload = await response.json();
-      // THE TRANSCRIPT IS NOT AT `parts[0].text`. A transcription model returns it as
-      // `parts[0].audioTranscription.text`, and reading the wrong field is the worst
-      // possible bug here: it does not throw, it yields undefined, and undefined is
-      // indistinguishable from silence — so every slice would have been recorded as "the
-      // room was quiet" and no error would ever have surfaced. Measured against the live
-      // API 2026-09-08; `.text` is kept as a fallback in case the shape ever changes back.
-      //
-      // An empty candidate IS a legitimate result: Finding 6 measured Gemini returning
-      // nothing on 16 of 43 silent slices rather than hallucinating filler. Collapsing
-      // that into a throw would turn every silence into a 502.
-      const part = payload?.candidates?.[0]?.content?.parts?.[0];
-      const text = part?.audioTranscription?.text ?? part?.text;
-      return typeof text === 'string' ? text.trim() : '';
+      return readTranscriptAnswer(payload);
     },
 
     getPreviousText: async (memberId) => {
@@ -201,6 +207,18 @@ Deno.serve((req: Request) =>
         .maybeSingle();
       if (error || !data) return null;
       return data.text ?? null;
+    },
+
+    // P1861: the line of one piece of a run (the one before the piece being stored).
+    getPieceText: async (memberId, runId, sequence) => {
+      const serviceClient = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+      const { data: row, error } = await serviceClient.from('transcribe_live_pieces').select('message_id')
+        .eq('member_id', memberId).eq('run_id', runId).eq('sequence', sequence).maybeSingle();
+      if (error) throw new Error(error.message);
+      if (!row?.message_id) return null;
+      const { data: line, error: lineError } = await serviceClient.from('transcribe_messages').select('text').eq('id', row.message_id).maybeSingle();
+      if (lineError) throw new Error(lineError.message);
+      return line?.text ?? null;
     },
 
     insertMessage: async (roomId, memberId, text) => {

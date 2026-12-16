@@ -208,6 +208,53 @@ def load_joined(member_ids: list[str]) -> dict[str, Optional[str]]:
     return {r["id"]: r.get("joined_at") for r in rows}
 
 
+def load_flushed(member_ids: list[str]) -> dict[str, bool]:
+    """member id -> the device reported that everything it recorded has been sent."""
+    if not member_ids:
+        return {}
+    rows = _db().table("transcribe_room_members").select("id, audio_flushed_at").in_("id", member_ids).execute().data or []
+    return {r["id"]: r.get("audio_flushed_at") is not None for r in rows}
+
+
+# --- P1861 live text route (numbers, ids and, for the lines, text that is never logged) ----------------
+
+PAGE = 1000   # PostgREST returns at most this many rows a request, silently
+
+
+def _all_rows(query) -> list[dict]:
+    """Every row of `query()` (a builder with a TOTAL order), page by page: a cut-off read would look like lost pieces."""
+    out: list[dict] = []
+    while True:
+        rows = query().range(len(out), len(out) + PAGE - 1).execute().data or []
+        out.extend(rows)
+        if len(rows) < PAGE:
+            return out
+
+
+def live_route_enabled() -> bool:
+    """The P1861 switch. Off: every job takes the cleanup."""
+    rows = _db().table("transcribe_channel_posting").select("live_route_enabled").eq("singleton", True).limit(1).execute().data or []
+    return bool(rows and rows[0].get("live_route_enabled"))
+
+
+def load_live_pieces(member_ids: list[str]) -> list[dict]:
+    return _all_rows(lambda: _db().table("transcribe_live_pieces")
+                     .select("member_id, run_id, sequence, end_ms, audio_ms, is_last, outcome, message_id, received_at")
+                     .in_("member_id", member_ids).order("member_id").order("run_id").order("sequence"))
+
+
+def load_live_lines(room_id: str, member_ids: list[str]) -> list[dict]:
+    """The live lines of these people in this room."""
+    return _all_rows(lambda: _db().table("transcribe_messages").select("id, member_id, text")
+                     .eq("room_id", room_id).in_("member_id", member_ids).order("id"))
+
+
+def decide_clean_route(job_id: str, attempts: int, route: str, reason: str, stats: dict) -> dict:
+    """Saves the route before anything is posted. {route, reason, posted}: the route to FOLLOW (the first answer wins)."""
+    return _db().rpc("decide_clean_route", {
+        "p_job_id": job_id, "p_attempt": attempts, "p_route": route, "p_reason": reason, "p_stats": stats}).execute().data
+
+
 def finish_round_job(job_id: str, attempts: int, error: Optional[str] = None, retryable: bool = False,
                      completed: bool = False) -> None:
     """Record the outcome of the claim that had `attempts`. Fenced on it: a worker whose claim was reset (and
@@ -233,9 +280,9 @@ def defer_round_job(job_id: str, attempts: int, not_before_iso: str) -> None:
 
 
 def post_clean_round(job_id: str, attempt: int, items: list[dict], partial: bool = False,
-                     incomplete_ids: list[str] | None = None) -> int:
+                     incomplete_ids: list[str] | None = None, route: str = "cleanup") -> int:
     """ONE transaction for the whole job. Refused (raises) for a stale attempt; on any failure nothing is posted.
-    P1604: incomplete_ids are the speakers whose audio stopped short of their own stop (decision 4)."""
-    return _db().rpc("post_clean_round", {
-        "p_job_id": job_id, "p_attempt": attempt, "p_items": items, "p_partial": partial,
-        "p_incomplete": incomplete_ids or []}).execute().data
+    P1604: incomplete_ids are the speakers whose audio stopped short of their own stop (decision 4).
+    P1861: only the live route is named; a cleanup sends what it always did, so this works on a database from before routes."""
+    args = {"p_job_id": job_id, "p_attempt": attempt, "p_items": items, "p_partial": partial, "p_incomplete": incomplete_ids or []}
+    return _db().rpc("post_clean_round", {**args, "p_route": route} if route != "cleanup" else args).execute().data

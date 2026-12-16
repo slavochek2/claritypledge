@@ -20,11 +20,17 @@ export interface MediaHandles {
   lastLoudAt: number;
   /** P1388: last time the input carried any signal at all (above SILENCE_RMS_FLOOR). */
   lastSignalAt: number;
+  /** P1861: settles when the stopped run's final live piece (or end marker) has been sent, failed or dropped. The
+   *  "this device has finished" report waits for it (bounded); null when no final piece was sent. */
+  liveTail: Promise<void> | null;
+  /** P1861: cancels what each live run still has to send. Sign-out, a refusal and teardown call them all: a run that a pause
+   *  or a mute had already stopped may still have pieces queued. */
+  liveRuns: Set<() => void>;
 }
 
 export function emptyHandles(): MediaHandles {
   return {
-    stream: null, slices: null, tail: null,
+    stream: null, slices: null, tail: null, liveTail: null, liveRuns: new Set(),
     uploadQueue: [], uploading: false, lock: null, lastLoudAt: 0, lastSignalAt: 0,
   };
 }

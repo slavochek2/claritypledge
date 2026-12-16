@@ -20,7 +20,7 @@ import { getChatLiveTranscription, type ChatLiveTranscription } from '@/app/data
 import { oneReadAtATime } from '@/lib/one-read-at-a-time';
 import { getChatTranscriptionProcessing } from '@/app/data/room-transcription-state';
 import type { ChatSummary } from '@/app/data/chat-service';
-import { LIVE_SESSION_JOIN, TRANSCRIBE_MENU_LABEL, TRANSCRIBE_STARTING, TRANSCRIPT_FAILED, TRANSCRIPT_PROCESSING } from '@/app/components/session/capture-copy';
+import { LIVE_SESSION_JOIN, TRANSCRIBE_MENU_LABEL, TRANSCRIBE_STARTING, TRANSCRIPT_FAILED, TRANSCRIPT_PREPARING, TRANSCRIPT_PROCESSING } from '@/app/components/session/capture-copy';
 import { LiveSessionAnnouncer, LiveSessionText } from '@/app/components/session/LiveSessionText';
 import { useRoomCall, callBusy } from '@/app/contexts/call-context';
 import { reportStartFailure, useAutoTranscribe, type AutoJoinRoom } from '@/app/contexts/call-auto-transcribe';
@@ -54,8 +54,8 @@ export function TranscribeHeaderButton({ onTranscribe, busy = false }: { onTrans
 /** The live session and the sessions whose text is still coming, read together on ONE poll (never faster than LIVE_POLL_MS). */
 interface ChatTranscribeState {
   live: ChatLiveTranscription | null;
-  /** The state of this person's newest unfinished session here: processing beats failed (the clean text may still arrive). */
-  preparing: 'processing' | 'failed' | null;
+  /** The state of this person's newest unfinished session here: processing beats preparing beats failed (the clean text may still arrive). */
+  pending: 'processing' | 'preparing' | 'failed' | null;
 }
 
 /** Re-read when the capture starts, stops or changes room: the line must not lag behind what the person just did. */
@@ -70,7 +70,7 @@ function useChatTranscribeState(conversationId: string, enabled: boolean, phase:
     // requests. This replaces round 17's (Codex 3) newest-answer-wins order, since reads no longer overlap. The two reads
     // apply their answers apart, so one that stalls never throws away the other's (round 35, Codex 1).
     const keep = (patch: Partial<ChatTranscribeState>) => setState((s) => ({
-      ...(s?.key === conversationId ? s : { live: null, preparing: null }),
+      ...(s?.key === conversationId ? s : { live: null, pending: null }),
       ...patch,
       key: conversationId,
     }));
@@ -81,7 +81,7 @@ function useChatTranscribeState(conversationId: string, enabled: boolean, phase:
       oneReadAtATime(
         // A failed read keeps the preparing line that was showing, as the live read does (round 36, Codex 1).
         (signal) => getChatTranscriptionProcessing(conversationId, { signal, throwOnError: true }),
-        (rows) => keep({ preparing: rows.some((r) => r.state === 'processing') ? 'processing' : rows.length > 0 ? 'failed' : null }),
+        (rows) => keep({ pending: rows.some((r) => r.state === 'processing') ? 'processing' : rows.some((r) => r.state === 'preparing') ? 'preparing' : rows.length > 0 ? 'failed' : null }),
         'the chat transcript-preparing read',
       ),
     ];
@@ -94,7 +94,7 @@ function useChatTranscribeState(conversationId: string, enabled: boolean, phase:
       stop();
     };
   }, [conversationId, enabled, phase, roomId]);
-  return enabled && state?.key === conversationId ? { live: state.live, preparing: state.preparing } : { live: null, preparing: null };
+  return enabled && state?.key === conversationId ? { live: state.live, pending: state.pending } : { live: null, pending: null };
 }
 
 /** Is this person already recording in this chat, whether the capture knows the chat or only its event (started from the event page)? */
@@ -166,7 +166,7 @@ export function ChatTranscribe({ chat, children, paused = false }: { chat: ChatS
   const capture = useRoomCapture();
   const { start, busy, enabled } = useStartInChat(chat);
   const callRunning = useCallRunsHere(chat);
-  const { live, preparing } = useChatTranscribeState(chat.conversationId, enabled && !paused, capture.phase, capture.roomId);
+  const { live, pending } = useChatTranscribeState(chat.conversationId, enabled && !paused, capture.phase, capture.roomId);
 
   const stoppedHere = useStoppedHere(live?.roomId);   // no Join for a transcript this person just stopped (my-stops.ts)
   const showLine = enabled && live !== null && !live.iAmRecording && !recordingHere(capture, chat) && !stoppedHere;
@@ -184,12 +184,12 @@ export function ChatTranscribe({ chat, children, paused = false }: { chat: ChatS
           )}
         </div>
       )}
-      {preparing && (
+      {pending && (
         // P1604 founder live test: after Stop and until the text is ready, say where the thread will appear. A still mark (no
         // spinner outside a control, P1586) and a 44px line, like the live line above it.
         <div className="flex min-h-11 shrink-0 items-center gap-2 border-b bg-muted/40 px-3 text-sm text-muted-foreground" data-testid="chat-transcription-state">
-          {preparing === 'failed' ? <XCircle className="h-4 w-4 flex-shrink-0" aria-hidden="true" /> : <Clock className="h-4 w-4 flex-shrink-0" aria-hidden="true" />}
-          <span className="min-w-0 truncate">{preparing === 'failed' ? TRANSCRIPT_FAILED : TRANSCRIPT_PROCESSING}</span>
+          {pending === 'failed' ? <XCircle className="h-4 w-4 flex-shrink-0" aria-hidden="true" /> : <Clock className="h-4 w-4 flex-shrink-0" aria-hidden="true" />}
+          <span className="min-w-0 truncate">{pending === 'failed' ? TRANSCRIPT_FAILED : pending === 'preparing' ? TRANSCRIPT_PREPARING : TRANSCRIPT_PROCESSING}</span>
         </div>
       )}
     </>

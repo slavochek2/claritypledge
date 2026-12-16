@@ -7,9 +7,10 @@
 import { Clock, FileText, XCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { SessionSummary } from '@/app/data/sessions-service';
-import { TRANSCRIPT_FAILED, TRANSCRIPT_PROCESSING, TRANSCRIPT_TITLE } from '@/app/components/session/capture-copy';
+import { TRANSCRIPT_FAILED, TRANSCRIPT_PREPARING, TRANSCRIPT_PROCESSING, TRANSCRIPT_TITLE } from '@/app/components/session/capture-copy';
 
 function stateText(state: SessionSummary['transcriptionState']): string | null {
+  if (state === 'preparing') return TRANSCRIPT_PREPARING;
   if (state === 'processing') return TRANSCRIPT_PROCESSING;
   return state === 'failed' ? TRANSCRIPT_FAILED : null;
 }

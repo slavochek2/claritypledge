@@ -150,6 +150,12 @@ export function callMuted(): boolean {
   return nextOtherExpiry() !== null;
 }
 
+/** A call in THIS tab is muted now. A final piece cut at a mute here was recorded before the press; one cut while only
+ *  another tab is muted may hold audio from after it (that tab's press reaches this one late). */
+export function callMutedHere(): boolean {
+  return mutedHere.size > 0;
+}
+
 /** Called whenever the answer of callMuted() may have changed (here, in another tab, or as an entry lapses). */
 export function subscribeCallMuted(listener: () => void): () => void {
   wireWindow();

@@ -17,8 +17,9 @@ import { createClaritySession } from './api';
 import { withDeadline } from '@/lib/with-deadline';
 import { rethrowAsUnreachable } from './transcribe-unreachable';
 import { ROOM_ENTRY_TIMEOUT_MS } from './transcribe-capture-status';
-import { parseSliceDestination, settleSliceResponse, type SliceDestination } from './transcribe-slice-destination';
+import { parseSliceDestination, type SliceDestination } from './transcribe-slice-destination';
 import { trackMyStop } from '@/app/contexts/my-stops';
+import { bytesToBase64, postLiveSlice, postRunEnd, postSlicePayload, type LivePiece } from './transcribe-live-piece';
 
 export interface TranscribeRoom {
   id: string;
@@ -387,68 +388,8 @@ export async function joinRoom(roomId: string, profileId: string, displayName: s
   return { ...mapMember(row), consentGivenAt: row.consent_given_at ?? null };
 }
 
-/** P1236 Decision 2: the live transcription ingest. Not the GCS signed-URL route — see
- *  the decision for why four hops and ~900 signed-URL mints per member-hour was the wrong
- *  shape for a path with a ~6 s end-to-end budget. */
-const TRANSCRIBE_SLICE_EDGE_FUNCTION = `${import.meta.env.VITE_SUPABASE_URL as string}/functions/v1/transcribe-slice`;
 
-/** Chunked because String.fromCharCode(...bytes) on a ~160 KB slice exceeds the argument
- *  limit and throws — on the phone, mid-conversation, with no other symptom. */
-function bytesToBase64(bytes: Uint8Array): string {
-  let binary = '';
-  const CHUNK = 0x8000;
-  for (let i = 0; i < bytes.length; i += CHUNK) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
-  }
-  return btoa(binary);
-}
-
-/**
- * Every slice upload is deadlined. P1236, measured 2026-09-10 on a physical phone.
- *
- * `createSerialSender` chains sends strictly one at a time (`tail = tail.then(...)`) and
- * bounds the queue at `maxPending`. Both are correct, and together they make a send that
- * NEVER SETTLES fatal rather than slow: the chain never advances, `pending` never returns
- * below the cap, and from then on every slice for the rest of the session is dropped by
- * the `pending >= maxPending` guard. The user sees a room that says "Listening" and stores
- * nothing, with no error anywhere and HTTP 200 on the last request that got through.
- *
- * That is not hypothetical — it is the failure this constant was added for. A room
- * transcribed two utterances, then stored nothing for the next 2.5 minutes while the
- * microphone, the WAV assembly and Gemini were each proven healthy in isolation (the
- * captured slice transcribed correctly when replayed against the API by hand).
- *
- * There are TWO awaits here and both can hang, so both are covered:
- *   - `supabase.auth.getSession()` performs a NETWORK token refresh when the access token
- *     is near expiry. On a stalled radio that promise simply never resolves. It is the
- *     easier one to miss because it reads like a local cache lookup.
- *   - `fetch` without a signal has no timeout in any browser.
- *
- * A deadline that fires is a normal outcome, not an error condition: the slice is dropped
- * (never retried — see `sendAudioSlice`), the chain advances, and the NEXT slice is sent.
- * Losing one slice costs a few seconds of live text; losing the chain costs the session.
- */
-export const SLICE_REQUEST_TIMEOUT_MS = 15_000;
-
-async function postSlicePayload(body: Record<string, unknown>): Promise<unknown> {
-  const { data: { session } } = await withDeadline(
-    supabase.auth.getSession(),
-    SLICE_REQUEST_TIMEOUT_MS,
-    'auth.getSession',
-  );
-  const token = session?.access_token;
-  if (!token) throw new Error('Not signed in');
-
-  const response = await fetch(TRANSCRIBE_SLICE_EDGE_FUNCTION, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify(body),
-    // Belt and braces: the signal covers connect + response headers; withDeadline below
-    // also covers a body that streams forever after a 200.
-    signal: AbortSignal.timeout(SLICE_REQUEST_TIMEOUT_MS),
-  });
-  return settleSliceResponse(response, SLICE_REQUEST_TIMEOUT_MS);
-}
+export { SLICE_REQUEST_TIMEOUT_MS } from './transcribe-live-piece';
 
 /**
  * The wake-on-join POST (Decision 3/6). Carries no audio at all.
@@ -471,27 +412,29 @@ export async function prewarmSlicePath(roomId: string): Promise<void> {
  * is the de-duplication ordering key. The ingest function validates against an allow-list,
  * so adding any of them here would be rejected rather than quietly honoured — deliberately.
  *
- * `sequence` is a BOUND, not a replay defence — corrected 2026-09-08 after review found the
- * original wording ("bounds and rejects replays") described a check that does not exist.
- * The server range-checks it (0..MAX_SEQUENCE) and nothing else: there is no per-member
- * seen-sequence set and no monotonicity comparison anywhere in the ingest function. A
- * replayed slice IS transcribed, billed and inserted, bounded only by the per-member slice
- * ceiling and the room's hard stop.
+ * `sequence` is a BOUND, not a replay defence: the server range-checks it (0..MAX_SEQUENCE) and nothing
+ * else, so a replayed slice IS transcribed, billed and inserted, bounded only by the per-member slice
+ * ceiling and the room's hard stop. A monotonic check was considered and NOT built: rejoining restarts
+ * the counter at 0 against the same member row. It is also NOT the ordering key; `spoken_at` is DB-assigned.
  *
- * A monotonic check was considered and NOT built: rejoining a room restarts this counter at
- * 0 against the same member row, so `sequence <= last_seen` would refuse every slice after
- * a refresh. Making that work needs a reset signal the server can trust, which is a
- * mechanism — and the threat it would close is already bounded by the two ceilings. Left as
- * a founder decision rather than designed in at the end of a build.
- *
- * It is also NOT the ordering key and must not become one; `spoken_at` is DB-assigned.
+ * P1861: `piece` adds the run fields (see transcribe-live-piece.ts), which tell the server whether every
+ * piece of this microphone arrived.
  */
 export async function sendAudioSlice(
   roomId: string,
   sequence: number,
   wav: Uint8Array,
+  piece?: LivePiece,
+  cancel?: AbortSignal,
 ): Promise<SliceDestination | null> {
-  return parseSliceDestination(await postSlicePayload({ roomId, sequence, audio: bytesToBase64(wav) }));
+  return parseSliceDestination(await postLiveSlice((body) => postSlicePayload(body, cancel), { roomId, sequence, audio: bytesToBase64(wav) }, piece));
+}
+
+/** P1861: closes a run whose tail was too short for a slice. No audio; a no-op against a server without the fields. */
+export function sendRunEnd(
+  roomId: string, sequence: number, run: { runId: string; endMs: number; cutAt: number }, cancel?: AbortSignal,
+): Promise<void> {
+  return postRunEnd((body) => postSlicePayload(body, cancel), roomId, sequence, run);
 }
 
 export async function getRoomMembers(roomId: string): Promise<TranscribeRoomMember[]> {

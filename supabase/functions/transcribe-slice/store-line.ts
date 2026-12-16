@@ -17,7 +17,7 @@ export interface StoreLineDeps {
   getDestination?: (messageId: string) => Promise<SliceDestination | null>;
 }
 
-export type StoredLine = { ok: true; destination: SliceDestination | null } | { ok: false };
+export type StoredLine = { ok: true; id: string | null; destination: SliceDestination | null } | { ok: false };
 
 export async function storeLine(deps: StoreLineDeps, roomId: string, memberId: string, text: string): Promise<StoredLine> {
   let id: unknown;
@@ -27,11 +27,12 @@ export async function storeLine(deps: StoreLineDeps, roomId: string, memberId: s
     console.error('[transcribe-slice] insert failed:', err);
     return { ok: false };
   }
-  if (typeof id !== 'string' || !deps.getDestination) return { ok: true, destination: null };
+  const messageId = typeof id === 'string' ? id : null;
+  if (messageId === null || !deps.getDestination) return { ok: true, id: messageId, destination: null };
   try {
-    return { ok: true, destination: (await deps.getDestination(id)) ?? null };
+    return { ok: true, id: messageId, destination: (await deps.getDestination(messageId)) ?? null };
   } catch (err) {
     console.error('[transcribe-slice] destination read failed:', err);
-    return { ok: true, destination: null };
+    return { ok: true, id: messageId, destination: null };
   }
 }

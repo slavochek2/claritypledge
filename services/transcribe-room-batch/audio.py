@@ -479,13 +479,18 @@ def decode_bytes_to_pcm(stream: bytes) -> bytes:
 
 def list_room_objects(bucket_name: str, room_code: str) -> list[tuple[str, int]]:
     """(object_name, created_ms) for everything under the room's prefixes. Service account only."""
+    return [(name, created_ms) for name, created_ms, _ in list_room_objects_sized(bucket_name, room_code)]
+
+
+def list_room_objects_sized(bucket_name: str, room_code: str) -> list[tuple[str, int, int | None]]:
+    """(object_name, created_ms, bytes): the same listing with the sizes it already carries (P1861 reads lengths from them)."""
     from google.cloud import storage
 
     if not validate_room_code(room_code):
         raise ValueError("invalid room code")
     client = storage.Client()
     return [
-        (blob.name, int(blob.time_created.timestamp() * 1000))
+        (blob.name, int(blob.time_created.timestamp() * 1000), blob.size)
         for prefix in room_listing_prefixes(room_code)
         for blob in client.list_blobs(bucket_name, prefix=prefix)
     ]

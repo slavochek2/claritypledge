@@ -7,7 +7,9 @@
  */
 import { supabase } from '@/lib/supabase';
 
-export type TranscriptionState = 'processing' | 'ready' | 'failed' | 'none';
+export type TranscriptionState = 'preparing' | 'processing' | 'ready' | 'failed' | 'none';
+
+export { isTranscriptPending } from '@/app/data/transcript-pending';
 
 export interface RoomStateInfo {
   state: TranscriptionState;
@@ -15,8 +17,12 @@ export interface RoomStateInfo {
   chatName: string | null;
 }
 
-const STATES: readonly TranscriptionState[] = ['processing', 'ready', 'failed', 'none'];
-const asState = (v: unknown): TranscriptionState => (STATES.includes(v as TranscriptionState) ? (v as TranscriptionState) : 'none');
+const STATES: readonly TranscriptionState[] = ['preparing', 'processing', 'ready', 'failed', 'none'];
+/** `preparing` is a flag on a 'processing' row; a database without the column leaves it 'processing'. */
+const asState = (v: unknown, preparing?: unknown): TranscriptionState => {
+  if (v === 'processing' && preparing === true) return 'preparing';
+  return v !== 'preparing' && STATES.includes(v as TranscriptionState) ? (v as TranscriptionState) : 'none';
+};
 
 export async function getMyRoomStates(roomIds: string[]): Promise<Map<string, RoomStateInfo>> {
   const out = new Map<string, RoomStateInfo>();
@@ -24,8 +30,8 @@ export async function getMyRoomStates(roomIds: string[]): Promise<Map<string, Ro
   try {
     const { data, error } = await supabase.rpc('get_my_room_transcription_states', { p_room_ids: roomIds });
     if (error) throw new Error(error.message);
-    for (const r of (data ?? []) as Array<{ room_id: string; state: unknown; chat_name: string | null }>) {
-      out.set(r.room_id, { state: asState(r.state), chatName: r.chat_name ?? null });
+    for (const r of (data ?? []) as Array<{ room_id: string; state: unknown; chat_name: string | null; preparing?: boolean | null }>) {
+      out.set(r.room_id, { state: asState(r.state, r.preparing), chatName: r.chat_name ?? null });
     }
   } catch (err) {
     console.warn('[sessions] transcription states could not be read, showing none:', err);
@@ -36,7 +42,7 @@ export async function getMyRoomStates(roomIds: string[]): Promise<Map<string, Ro
 
 export interface ChatProcessing {
   roomId: string;
-  state: 'processing' | 'failed';
+  state: 'preparing' | 'processing' | 'failed';
   endedAt: string;
 }
 
@@ -50,9 +56,9 @@ export async function getChatTranscriptionProcessing(
     const call = supabase.rpc('get_chat_transcription_processing', { p_conversation_id: conversationId });
     const { data, error } = await (opts.signal ? call.abortSignal(opts.signal) : call);
     if (error) throw new Error(error.message);
-    return ((data ?? []) as Array<{ room_id: string; state: string; ended_at: string }>)
+    return ((data ?? []) as Array<{ room_id: string; state: string; ended_at: string; preparing?: boolean | null }>)
       .filter((r) => r.state === 'processing' || r.state === 'failed')
-      .map((r) => ({ roomId: r.room_id, state: r.state as 'processing' | 'failed', endedAt: r.ended_at }));
+      .map((r) => ({ roomId: r.room_id, state: r.state === 'failed' ? 'failed' as const : asState(r.state, r.preparing) as 'preparing' | 'processing', endedAt: r.ended_at }));
   } catch (err) {
     // A read this tab cancelled is not a failure worth a warning.
     if (!opts.signal?.aborted) console.warn('[chat] transcription state could not be read:', err);

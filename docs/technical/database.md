@@ -530,6 +530,19 @@ is their own press of Stop: `capture_stopped_at = capture_ended_at`; a seat ende
 call, a closed tab or a failed microphone, is in neither list) and `room_created_at`. A call uses these to join and
 stop together (P1711).
 
+**Which way a finished session goes (P1861).** A finished session without rounds may post its live text instead of being
+cleaned, when every microphone's live text is known complete and the microphones do not repeat each other.
+`transcribe_live_pieces (member_id, run_id, sequence, end_ms, audio_ms, is_last, outcome, message_id, received_at, PK (member_id,
+run_id, sequence))` has one row per live piece `transcribe-slice` handled, silent ones included (`outcome`: `stored`, `silent`,
+`duplicate`, `end`); numbers and codes only, service role only. A run is one recorder start, so a gap in `sequence` is a lost
+piece, and no rows at all means "not known". `transcribe_round_clean_jobs` gains `route` (`live` | `cleanup`, NULL until decided),
+`route_reason` (a code) and `route_stats` (numbers). `decide_clean_route(job, attempt, route, reason, stats)` saves the route
+before anything is posted; the first answer wins, and it turns `live` into `cleanup` itself when the switch is off, the event ever
+had rounds (`event_rounds` or `event_round_resets`), or text is already posted. `post_clean_round(..., p_route DEFAULT 'cleanup')`
+refuses the route the job was not saved for. The switch is `transcribe_channel_posting.live_route_enabled` (ships false: every job
+is cleaned). `get_my_room_transcription_states` and `get_chat_transcription_processing` return `preparing`: true while a processing
+session's route is still open and the switch is on.
+
 **`transcribe_room_members`** — one row per participant per room. `id`, `room_id`, `profile_id`,
 `display_name`, `session_id` (the participant's own `clarity_sessions` row), `joined_at`, plus P1236:
 

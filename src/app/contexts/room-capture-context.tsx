@@ -49,10 +49,9 @@ import {
   joinRoom,
   endMyCapture as endMyCaptureRpc,
   prewarmSlicePath,
-  sendAudioSlice,
 } from '@/app/data/transcribe-service';
-import { stoppedFor, thenCheckUsage } from './room-capture-plan-limit';
-import { SliceRefusedError, type MovedTo, type SliceDestination } from '@/app/data/transcribe-slice-destination';
+import { createLiveRun } from './room-capture-live-run';
+import type { MovedTo, SliceDestination } from '@/app/data/transcribe-slice-destination';
 import { STOPPED_ELSEWHERE_NOTICE } from '@/app/components/session/capture-copy';
 import { useRefusalFollow, useRoomMove } from './room-capture-move';
 import { useReattach, useStopOnAuthChange } from './room-capture-attach';
@@ -61,7 +60,7 @@ import { watchTranscript } from '@/app/components/session/transcript-watch';
 import { openMicOnResume } from './room-capture-resume';
 import { usePauseResume } from './room-capture-pause';
 import { useExplainBackHolds } from './room-capture-holds';
-import { callMuted as mutedNow, holdIfMuted, useCallMutePause } from './room-capture-mute';
+import { holdIfMuted, useCallMutePause } from './room-capture-mute';
 import { useCaptureStorageSync, useRoomCaptureTimers } from './room-capture-timers';
 import {
   clearStoredCapture,
@@ -269,7 +268,7 @@ export function RoomCaptureProvider({ children }: { children: ReactNode }) {
     // INBOX-338: the queue reports only the current capture's audio (endUploadRun at End), so it is passed straight through
     onDropped: markAudioLost, onStuck: setAudioStuck,
     currentRoomId: () => storedRef.current?.roomId ?? null,
-  })), [markAudioLost, setAudioStuck, refuse]);
+  }, media.current)), [markAudioLost, setAudioStuck, refuse]);
 
   /** P1596: one self-contained 16 kHz mono WAV (about 960 KB per 30 s) cut from the live-slice tap. */
   const enqueueChunk = useCallback((wav: Uint8Array, isLast: boolean, record: StoredCapture | null = storedRef.current) => {
@@ -286,31 +285,11 @@ export function RoomCaptureProvider({ children }: { children: ReactNode }) {
     // is a wait, so the stream is checked after it: the capture may have stopped or restarted meanwhile.
     const { createSerialSender, createSliceRecorder } = await loadSliceRecorder();
     if (genRef.current !== gen || !h.stream) return;
-    const send = createSerialSender(
-      (wav, sequence) => thenCheckUsage(sendAudioSlice(roomId, sequence, wav), storedRef.current?.userId),
-      {
-        onSuccess: (_sequence, told) => {
-          dispatch({ type: 'SLICE_SUCCEEDED' });
-          // P1592: a silent slice (nothing stored) tells nothing, so the last place told stays.
-          if (told && genRef.current === gen) setDestination(told);
-        },
-        onError: (err, sequence) => {
-          // P1604 rule 8: the roll ended this room and seated the person in the next one; carry on there.
-          if (err instanceof SliceRefusedError && err.movedTo) {
-            void moveRef.current(err.movedTo);
-            return;
-          }
-          // A refusal, or (P1822) the month's transcription used up: stop, and say why.
-          if (stoppedFor(err, hardStopRef.current)) return;
-          console.error(`[room-capture] slice ${sequence} failed:`, err);
-          dispatch({ type: 'SLICE_FAILED' });
-        },
-        onDrop: (sequence) => {
-          console.warn(`[room-capture] slice ${sequence} dropped — upload queue full`);
-          dispatch({ type: 'SLICE_FAILED' });
-        },
-      },
-    );
+    // P1861: one run per recorder start; its pieces, final piece and end marker are sent by the live run.
+    const run = createLiveRun({
+      roomId, gen, h, makeSender: createSerialSender, dispatch, setDestination,
+      refs: { gen: genRef, paused: pausedRef, stored: storedRef, move: moveRef, hardStop: hardStopRef },
+    });
     const slices = await createSliceRecorder(h.stream, {
       // The archive: 30 s WAV chunks and the tail when this recorder stops (pause, unplug, End).
       onArchiveChunk: (wav, isTail) => {
@@ -321,11 +300,8 @@ export function RoomCaptureProvider({ children }: { children: ReactNode }) {
         if (genRef.current !== gen) return;
         enqueueChunk(wav, false);
       },
-      // Nothing leaves while paused or after this capture ended, whatever the recorder emits.
-      onSlice: (wav, sequence) => {
-        if (pausedRef.current || genRef.current !== gen || mutedNow()) return;   // P1802: never a slice while muted in a call
-        send(wav, sequence);
-      },
+      // Nothing leaves while paused, muted or after this capture ended, except the run's final piece (see the live run).
+      onSlice: run.onSlice, onEnd: run.onEnd,
       onError: (err) => console.error('[room-capture] slice recorder error:', err), onContextGap: markAudioLost,
       onLevel: (rms) => {
         const now = Date.now();
@@ -343,6 +319,7 @@ export function RoomCaptureProvider({ children }: { children: ReactNode }) {
       return;
     }
     h.slices = slices;
+    run.attach(slices);
     // No level could arrive while the tap was being built; the silence clock starts now.
     h.lastSignalAt = Date.now();
   }, [enqueueChunk, markAudioLost]);
@@ -371,6 +348,7 @@ export function RoomCaptureProvider({ children }: { children: ReactNode }) {
     } finally {
       h.tail = null;
     }
+    if (!flushTail) h.liveRuns.forEach((cancel) => cancel());   // P1861: also runs a pause had already stopped
     h.slices = null;
     const stream = h.stream;
     h.stream = null;

@@ -24,8 +24,10 @@
  *   "insert then clean up" step, transient or otherwise.
  */
 import { dedupeSliceText } from './dedup.ts';
+import { leadInIsSilent } from './lead-in.ts';
 import { validateSliceRequest, VERR } from './validate.ts';
 import { storeLine, type SliceDestination } from './store-line.ts';
+import { closingTime, LATE_PIECE_GRACE_MS, pieceOf, previousTextOf, recordPieceSafely, spokenBy, type RecordPiece, type TranscriptAnswer } from './piece-ledger.ts';
 
 /**
  * Decision 6 ceiling 1. Founder-answered 2026-09-08: 180 minutes.
@@ -105,11 +107,13 @@ export interface HandlerDeps {
    * ONE slice in, its transcript out. The signature is the RQ5 guarantee: there is no
    * shape of this call that accepts a session, a concatenation, or a list. A convenience
    * that "flushes everything pending as one request" cannot be added without changing this
-   * type, which is the point.
+   * type, which is the point. P1861: an answer the model did not finish says `complete: false`; a bare string is complete.
    */
-  transcribe: (audio: Uint8Array) => Promise<string>;
+  transcribe: (audio: Uint8Array) => Promise<string | TranscriptAnswer>;
   /** Service-role read: this member's most recent transcribe_messages text, or null. */
   getPreviousText: (memberId: string) => Promise<string | null>;
+  /** P1861: the stored text of one piece of a run, or null when it stored none. Optional so older callers keep working. */
+  getPieceText?: (memberId: string, runId: string, sequence: number) => Promise<string | null>;
   /** Service-role write: one row, plus the slice counter, in one call. spoken_at is the
    *  column DEFAULT and is never passed. */
   insertMessage: (roomId: string, memberId: string, text: string) => Promise<unknown>;
@@ -121,6 +125,11 @@ export interface HandlerDeps {
    * transcription is used up. Optional so older callers keep working; the wiring fails OPEN on a counter error.
    */
   chargePlanSlice?: (roomId: string, seconds: number) => Promise<{ allowed: boolean }>;
+  /**
+   * P1861: one ledger row per accepted piece that carries run info, written after its outcome is known. Optional so
+   * older callers keep working; a throw is logged and never changes the response.
+   */
+  recordPiece?: RecordPiece;
   /** Injected so the room hard-stop is testable without waiting three hours. */
   now: () => Date;
 }
@@ -157,9 +166,12 @@ async function movedTo(deps: HandlerDeps, roomId: string, userId: string): Promi
  * the bar); the sweep's roll normally moves the room on before this. An ended room says where the roll moved the caller.
  */
 async function endedRefusal(
-  deps: HandlerDeps, m: SliceMembership, roomId: string, userId: string,
+  deps: HandlerDeps, m: SliceMembership, roomId: string, userId: string, closingAt: Date | null,
 ): Promise<{ error: string; movedTo?: MovedTo | null } | null> {
-  if (m.roomEndedAt || m.captureEndedAt) {
+  // P1861: a closing piece was recorded before the end; it is let in for a grace window after each end that is set.
+  const withinGrace = (endedAt: string | null) =>
+    !endedAt || (closingAt !== null && closingAt.getTime() - new Date(endedAt).getTime() < LATE_PIECE_GRACE_MS);
+  if ((m.roomEndedAt || m.captureEndedAt) && !(withinGrace(m.roomEndedAt) && withinGrace(m.captureEndedAt))) {
     return { error: m.roomEndedAt ? ERR.roomEnded : ERR.captureEnded, movedTo: await movedTo(deps, roomId, userId) };
   }
   const ageMs = deps.now().getTime() - new Date(m.roomCreatedAt).getTime();
@@ -191,6 +203,7 @@ async function planAllowsSlice(deps: HandlerDeps, roomId: string, durationMs: nu
 
 export async function handleTranscribeSlice(req: Request, deps: HandlerDeps): Promise<Response> {
   const { corsHeaders } = deps;
+  const receivedAt = deps.now();
   const json = (status: number, body: unknown) =>
     new Response(JSON.stringify(body), {
       status,
@@ -224,7 +237,9 @@ export async function handleTranscribeSlice(req: Request, deps: HandlerDeps): Pr
   if (!m.consentGivenAt) return json(403, { error: ERR.noConsent });
 
   // ── Ceilings (Decision 6) ────────────────────────────────────────────────
-  const ended = await endedRefusal(deps, m, parsed.roomId, userId);
+  const piece = pieceOf(parsed);
+  const closingAt = closingTime(piece, receivedAt);
+  const ended = await endedRefusal(deps, m, parsed.roomId, userId, closingAt);
   if (ended) return json(410, ended);
 
   if (m.sliceCount >= MAX_SLICES_PER_MEMBER) return json(429, { error: ERR.sliceCeiling });
@@ -242,39 +257,66 @@ export async function handleTranscribeSlice(req: Request, deps: HandlerDeps): Pr
   // After every gate and the warmup, before presence and Gemini: a refused slice costs no transcription. A counter that
   // throws fails OPEN (the wiring does the same): the counter's failure must never silence a room.
   // Presence first: a mic stopped by the plan still proves the person is in the room, so the sweep keeps them.
-  await stampPresence(deps, m.memberId);
+  const receivedIso = spokenBy(piece, receivedAt);
+  const record = (outcome: 'stored' | 'silent' | 'duplicate' | 'end', messageId: string | null, audioMs: number) =>
+    recordPieceSafely(deps.recordPiece, piece, {
+      memberId: m.memberId, sequence: parsed.sequence, audioMs, outcome, messageId, receivedAt: receivedIso,
+    });
+
+  // P1861: the end marker carries no audio: nothing to charge, transcribe or store, only the ledger row.
+  if (parsed.kind === 'end') {
+    await record('end', null, 0);
+    return json(200, { ended: true });
+  }
+
+  // P1861: a closing piece skips the stamp: it clears paused_since, and a final piece sent by a pause or a mute must not say "not paused".
+  if (!closingAt) await stampPresence(deps, m.memberId);
   if (!(await planAllowsSlice(deps, parsed.roomId, parsed.wav.durationMs, parsed.sequence))) return json(402, { error: 'plan_limit', limit: 'transcription' });
+  const audioMs = parsed.wav.durationMs;
 
   // ── Presence (P1307 Decision 2) ──────────────────────────────────────────
   // After every gate, before Gemini: a slice that then fails to transcribe still proves the
   // device is sending. A failed stamp must not cost the speaker their live text, so it is
   // logged and the slice proceeds — the sweep's 10-minute window absorbs a missed stamp.
 
-  // ── Gemini: exactly one slice, no interpolated variables ─────────────────
-  let candidate: string;
+  const result = await transcribeAndStore(deps, parsed.roomId, m.memberId, parsed.audio, () => previousTextOf(deps, m.memberId, piece, parsed.sequence, () => leadInIsSilent(parsed.audio, parsed.wav.dataBytes)), (outcome, messageId) => record(outcome, messageId, audioMs));
+  return json(result.status, result.body);
+}
+
+/** Gemini on exactly one slice (no interpolated variables), de-duplication of the lead-in overlap (Decision 4), then the one insert. */
+async function transcribeAndStore(
+  deps: HandlerDeps, roomId: string, memberId: string, audio: Uint8Array, previousText: () => Promise<string | null>,
+  recordReceived: (outcome: 'stored' | 'silent' | 'duplicate', messageId: string | null) => Promise<void>,
+): Promise<{ status: number; body: unknown }> {
+  let answer: TranscriptAnswer;
   try {
-    candidate = await deps.transcribe(parsed.audio);
+    const got = await deps.transcribe(audio);
+    answer = typeof got === 'string' ? { text: got, complete: true } : got;
   } catch (err) {
     console.error('[transcribe-slice] transcription failed:', err);
-    return json(502, { error: ERR.transcriber });
+    return { status: 502, body: { error: ERR.transcriber } };
   }
+  const candidate = answer.text;
+  // P1861: words may be missing from an unfinished answer, so the piece leaves no row and reads as lost: the session is cleaned.
+  const record: typeof recordReceived = (outcome, id) => (answer.complete ? recordReceived(outcome, id) : Promise.resolve());
   if (!candidate.trim()) {
     // Silence, or a slice Gemini heard nothing in. Writing an empty row would violate the
     // text CHECK constraint anyway, but the reason to skip is that a silent second is not
     // an utterance and should leave no trace in the transcript.
-    return json(200, { text: '', stripped: 0 });
+    await record('silent', null);
+    return { status: 200, body: { text: '', stripped: 0 } };
   }
 
-  // ── De-duplicate the lead-in overlap (Decision 4) ────────────────────────
-  const previous = await deps.getPreviousText(m.memberId);
-  const deduped = dedupeSliceText(previous, candidate);
+  const deduped = dedupeSliceText(await previousText(), candidate);
   const text = deduped.text.trim();
   if (!text) {
     // The whole slice repeated the previous one. Nothing new was said.
-    return json(200, { text: '', stripped: deduped.strippedTokens });
+    await record('duplicate', null);
+    return { status: 200, body: { text: '', stripped: deduped.strippedTokens } };
   }
 
-  const stored = await storeLine(deps, parsed.roomId, m.memberId, text);
-  if (!stored.ok) return json(500, { error: ERR.persist });
-  return json(200, { text, stripped: deduped.strippedTokens, destination: stored.destination });
+  const stored = await storeLine(deps, roomId, memberId, text);
+  if (!stored.ok) return { status: 500, body: { error: ERR.persist } };
+  await record('stored', stored.id);
+  return { status: 200, body: { text, stripped: deduped.strippedTokens, destination: stored.destination } };
 }

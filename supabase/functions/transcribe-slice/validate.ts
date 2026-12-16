@@ -60,7 +60,26 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /** Every key the body may carry. Anything else is a 400, including a key we would have
  *  ignored — an unrecognised field is a client that disagrees with the server about what
  *  this endpoint does, and that is worth surfacing rather than absorbing. */
-const ALLOWED_KEYS = new Set(['roomId', 'sequence', 'audio', 'warmup']);
+const ALLOWED_KEYS = new Set(['roomId', 'sequence', 'audio', 'warmup', 'runId', 'endMs', 'last', 'closing', 'ageMs']);
+
+/** P1861: the fields that describe a piece's place in its run. A warmup carries none of them. */
+const PIECE_KEYS = ['runId', 'endMs', 'last', 'closing', 'ageMs'] as const;
+
+/** P1861: 240 minutes of audio in ms. Far above the 180-minute room cap; it only bounds nonsense. */
+export const MAX_END_MS = 14_400_000;
+
+/** P1861: a piece is never held longer than this before it is sent (three queued sends of 15 s, and a phone that slept). */
+export const MAX_AGE_MS = 150_000;
+
+/** P1861: where a piece sits in its run. endMs counts samples received, never a clock. */
+export interface PieceInfo {
+  runId: string;
+  endMs: number;
+  last: boolean;
+  closing: boolean;
+  /** How long the piece waited on the device between its end and the send. 0 when the device does not say. */
+  ageMs: number;
+}
 
 export interface WavInfo {
   sampleRate: number;
@@ -72,7 +91,8 @@ export interface WavInfo {
 
 export type ParsedRequest =
   | { kind: 'warmup'; roomId: string }
-  | { kind: 'slice'; roomId: string; sequence: number; audio: Uint8Array; wav: WavInfo };
+  | { kind: 'slice'; roomId: string; sequence: number; audio: Uint8Array; wav: WavInfo; piece: PieceInfo | null }
+  | { kind: 'end'; roomId: string; sequence: number; piece: PieceInfo };
 
 export const VERR = {
   body: 'Invalid request body',
@@ -86,7 +106,23 @@ export const VERR = {
   wavFormat: 'Slice must be 16 kHz mono 16-bit PCM',
   tooLong: 'Slice exceeds the maximum duration',
   empty: 'Slice contains no audio',
+  run: 'Invalid run fields',
 } as const;
+
+/** P1861: the run fields of a body: null when it carries none, an error string when they are malformed. */
+function parsePiece(b: Record<string, unknown>): PieceInfo | null | { error: string } {
+  const hasAny = PIECE_KEYS.some((k) => k in b);
+  if (!hasAny) return null;
+  if (typeof b.runId !== 'string' || !UUID_RE.test(b.runId)) return { error: VERR.run };
+  if (typeof b.endMs !== 'number' || !Number.isInteger(b.endMs) || b.endMs < 0 || b.endMs > MAX_END_MS) {
+    return { error: VERR.run };
+  }
+  if ('last' in b && typeof b.last !== 'boolean') return { error: VERR.run };
+  if ('closing' in b && typeof b.closing !== 'boolean') return { error: VERR.run };
+  const ageMs = 'ageMs' in b ? b.ageMs : 0;
+  if (typeof ageMs !== 'number' || !Number.isInteger(ageMs) || ageMs < 0 || ageMs > MAX_AGE_MS) return { error: VERR.run };
+  return { runId: b.runId, endMs: b.endMs, last: b.last === true, closing: b.closing === true, ageMs };
+}
 
 /**
  * Reads a canonical PCM WAV header.
@@ -160,6 +196,26 @@ export function decodeSliceAudio(b64: unknown): Uint8Array | null | 'too-large' 
   return out;
 }
 
+/** The audio of a slice: decoded, a 16 kHz mono 16-bit WAV, not empty, not over the duration bound. */
+function validateSliceAudio(encoded: unknown): { audio: Uint8Array; wav: WavInfo } | { error: string } {
+  const audio = decodeSliceAudio(encoded);
+  if (audio === 'too-large') return { error: VERR.audioTooLarge };
+  if (!audio) return { error: VERR.audioEncoding };
+
+  const wav = parseWavHeader(audio);
+  if (!wav) return { error: VERR.notWav };
+  if (
+    wav.sampleRate !== EXPECTED_SAMPLE_RATE ||
+    wav.channels !== EXPECTED_CHANNELS ||
+    wav.bitsPerSample !== EXPECTED_BITS_PER_SAMPLE
+  ) {
+    return { error: VERR.wavFormat };
+  }
+  if (wav.dataBytes === 0) return { error: VERR.empty };
+  if (wav.durationMs > MAX_SLICE_DURATION_MS) return { error: VERR.tooLong };
+  return { audio, wav };
+}
+
 /** Validates the whole body. Returns the parsed request, or an error string from VERR. */
 export function validateSliceRequest(body: unknown): ParsedRequest | { error: string } {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return { error: VERR.body };
@@ -175,7 +231,7 @@ export function validateSliceRequest(body: unknown): ParsedRequest | { error: st
   if (b.warmup === true) {
     // The pre-warm POST carries no audio at all (Decision 6). It still runs every gate the
     // real path runs; it just has nothing to transcribe.
-    if ('audio' in b || 'sequence' in b) return { error: VERR.unknownField };
+    if ('audio' in b || 'sequence' in b || PIECE_KEYS.some((k) => k in b)) return { error: VERR.unknownField };
     return { kind: 'warmup', roomId };
   }
   if ('warmup' in b && b.warmup !== false) return { error: VERR.body };
@@ -184,22 +240,15 @@ export function validateSliceRequest(body: unknown): ParsedRequest | { error: st
     return { error: VERR.sequence };
   }
 
-  if (!('audio' in b)) return { error: VERR.audioMissing };
-  const audio = decodeSliceAudio(b.audio);
-  if (audio === 'too-large') return { error: VERR.audioTooLarge };
-  if (!audio) return { error: VERR.audioEncoding };
+  const piece = parsePiece(b);
+  if (piece && 'error' in piece) return piece;
 
-  const wav = parseWavHeader(audio);
-  if (!wav) return { error: VERR.notWav };
-  if (
-    wav.sampleRate !== EXPECTED_SAMPLE_RATE ||
-    wav.channels !== EXPECTED_CHANNELS ||
-    wav.bitsPerSample !== EXPECTED_BITS_PER_SAMPLE
-  ) {
-    return { error: VERR.wavFormat };
+  if (!('audio' in b)) {
+    // P1861: the end marker. No audio, and only a body that names its run, its end and says it is the last.
+    if (piece && piece.last) return { kind: 'end', roomId, sequence: b.sequence, piece: { ...piece, closing: true } };
+    return { error: VERR.audioMissing };
   }
-  if (wav.dataBytes === 0) return { error: VERR.empty };
-  if (wav.durationMs > MAX_SLICE_DURATION_MS) return { error: VERR.tooLong };
-
-  return { kind: 'slice', roomId, sequence: b.sequence, audio, wav };
+  const decoded = validateSliceAudio(b.audio);
+  if ('error' in decoded) return decoded;
+  return { kind: 'slice', roomId, sequence: b.sequence, ...decoded, piece };
 }

@@ -33,7 +33,8 @@ const SERVICE = R('src/app/data/transcribe-service.ts');
 const PAGE = R('src/app/pages/transcribe-room-page.tsx');
 // P1307 Decision 7: capture moved from the room page into the one app-level owner, so the slice
 // POST is now issued there. The page renders the room; it no longer holds a microphone.
-const CAPTURE_OWNER = R('src/app/contexts/room-capture-context.tsx');
+// P1861: the owner's slice POST moved into its live-run module, so the owner is both files.
+const CAPTURE_OWNER = R('src/app/contexts/room-capture-context.tsx') + R('src/app/contexts/room-capture-live-run.ts');
 
 describe('P1149 DW-4: DB layer — is_final is a hard constraint, not a convention', () => {
   it('transcribe_messages.is_final is CHECKed to true at the database', () => {

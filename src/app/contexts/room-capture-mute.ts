@@ -30,7 +30,8 @@ export function holdIfMuted(pausedRef: MutableRefObject<boolean>, dispatch: Disp
 
 /**
  * Follows the mute signal and returns it, for the pause rule and the bar. At a mute, a running capture is paused at once
- * (`pauseMedia` stops the tap; the live slice it flushes is dropped as paused, the archive keeps the audio up to the press).
+ * (`pauseMedia` stops the tap; the live piece it flushes is the run's final piece, recorded before the press, so it is sent
+ * when the mute is in this tab and not when it is in another one; the archive keeps the audio up to the press).
  */
 export function useCallMutePause(
   stateRef: MutableRefObject<CaptureState>,
