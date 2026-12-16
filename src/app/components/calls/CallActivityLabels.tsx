@@ -83,7 +83,7 @@ function Labels({ shrunk, open, below, children }: { shrunk: boolean; open: bool
       data-testid={shrunk ? 'call-activity-list' : 'call-activity-labels'}
       role="group"
       aria-label={RECORDING_COPY.callActivity}
-      className={!shrunk ? below ? `absolute right-0 ${below === 'join-line' ? 'top-[78px]' : 'top-[26px]'} flex w-max max-w-[calc(100vw-1rem)] flex-col items-end gap-1` : 'flex min-w-0 flex-wrap items-center justify-end gap-1' : open ? LIST : 'hidden'}
+      className={!shrunk ? below ? `absolute right-0 ${below === 'join-line' ? 'top-[calc(78px+var(--shared-line,0px))]' : 'top-[calc(26px+var(--shared-line,0px))]'} flex w-max max-w-[calc(100vw-1rem)] flex-col items-end gap-1` : 'flex min-w-0 flex-wrap items-center justify-end gap-1' : open ? LIST : 'hidden'}
     >
       {shrunk && <p className="px-1 text-sm font-semibold text-white">{RECORDING_COPY.callActivity}</p>}
       {children}

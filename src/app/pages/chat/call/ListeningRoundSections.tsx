@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { ComprehensionRatingCard } from '@/app/components/shared/comprehension-rating-card';
 import { SliderTrack } from '@/app/components/partners/slider-track';
 import { getFirstName } from '@/app/components/partners/shared';
@@ -114,7 +115,7 @@ export function ActivePreRevealSection({ round, check1, viewerId, busy, nameOf, 
   const isSpeaker = round.speakerId === viewerId;
   const isPair = isInRoundPair(round, viewerId);
   // An old page asks with its number already given: say nothing until it is known who has answered.
-  if (!check1 && isSpeaker) return null;
+  if (!check1 && isSpeaker) return <Skeleton className="h-16 w-full" data-testid="round-numbers-loading" />;
   const answered = { speaker: Boolean(check1?.speakerAnswered), listener: Boolean(check1?.listenerAnswered) };
   const iAnswered = isSpeaker ? answered.speaker : answered.listener;
   if (isPair && !iAnswered) {

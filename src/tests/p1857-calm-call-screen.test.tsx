@@ -155,6 +155,17 @@ describe('asking and accepting (D5, D6)', () => {
     expect(g.askToListen).not.toHaveBeenCalled();
   });
 
+  it('leaving the call screen while the yes is being saved sends nothing afterwards', async () => {
+    let saved: (v: boolean) => void = () => {};
+    const g = game({ selfOptedIn: false, setOptInChoice: vi.fn(() => new Promise<boolean>((r) => { saved = r; })) });
+    const ask = renderHook(() => useRoomAsk({ listening: g, userId: ME, participantIds: [ME, 'u2'], authorNames: NAMES, principleOpen: true, setPrincipleOpen: vi.fn() }));
+    act(() => ask.result.current.requestToListen());
+    const choice = ask.result.current.choosePrinciple(true);
+    ask.unmount();
+    await act(async () => { saved(true); await choice; });
+    expect(g.askToListen).not.toHaveBeenCalled();
+  });
+
   it('says so when the person left while you were reading the principle', async () => {
     const g = game({ selfOptedIn: false });
     const { result, rerender } = setup(g);

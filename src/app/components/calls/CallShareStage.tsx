@@ -205,7 +205,7 @@ export function ShareViewerStage({ call, share, phone, pinnedIds, listening, use
     </div>
   );
   return (
-    <div data-testid="call-share-stage" className={cn('flex h-full w-full gap-2 overflow-hidden p-2 sm:gap-3', BELOW_TOP_BAR, phone ? 'flex-col landscape:flex-row' : 'flex-row')}>
+    <div data-testid="call-share-stage" className={cn('flex h-full w-full gap-2 overflow-hidden p-2 [--share-line:var(--join-line,0px)] sm:gap-3', BELOW_TOP_BAR, phone ? 'flex-col landscape:flex-row' : 'flex-row')}>
       {inRound && !phone ? (
         <>
           {picture}

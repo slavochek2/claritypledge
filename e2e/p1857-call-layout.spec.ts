@@ -225,6 +225,26 @@ for (const [w, h] of [[320, 568], [375, 667]] as const) {
 }
 
 for (const [w, h] of [[320, 568], [375, 667]] as const) {
+  test(`${w}x${h}: Recording, Join and the sharing line each have their own line`, async ({ page }) => {
+    await open(page, w, h, 'phase=number-needed&kind=dm&video=1&other=1&share=them&recording=1');
+    const box = async (id: string) => (await page.getByTestId(id).boundingBox())!;
+    const [join, sharing, label] = [await box('call-live-session'), await box('call-share-line'), await box('call-activity-labels')];
+    expect(sharing.y).toBeGreaterThanOrEqual(join.y + join.height - 1);
+    expect(label.y).toBeGreaterThanOrEqual(sharing.y + sharing.height - 1);
+  });
+}
+
+for (const [w, h] of [[375, 667], [768, 1024]] as const) {
+  test(`${w}x${h}: with no round, a shared screen starts under the Join line`, async ({ page }) => {
+    await open(page, w, h, 'phase=before-yes&kind=dm&video=1&other=1&share=them');
+    const join = (await page.getByTestId('call-live-session').boundingBox())!;
+    for (const id of ['call-share', 'call-share-strip']) {
+      expect((await page.getByTestId(id).boundingBox())!.y, id).toBeGreaterThanOrEqual(join.y + join.height - 1);
+    }
+  });
+}
+
+for (const [w, h] of [[320, 568], [375, 667]] as const) {
   test(`${w}x${h}: the Recording label alone covers neither Minimise nor the people button`, async ({ page }) => {
     await open(page, w, h, 'phase=before-yes&kind=dm&video=1&recording=1');
     await expect(page.getByTestId('call-activity-labels')).toBeVisible();

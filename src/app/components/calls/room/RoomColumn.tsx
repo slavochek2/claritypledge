@@ -65,6 +65,9 @@ function AboveTray({ step, ownRound, game, tr, quiet }: Pick<Props, 'game' | 'tr
   return <RoomAskPair onAsk={step.kind === 'idle' ? () => game.ask.requestToListen() : undefined} busy={game.listening.busyAction !== null} quiet={quiet} transcribe={tr.transcribe ?? null} />;
 }
 
+/** A phone's lines under the top bar, one under the other: Join, the shared screen, the activity labels (room-style.ts). */
+const topLines = (tr: Props['tr'], ctx: CallContextValue) => cn(tr.otherName && '[--join-line:3rem]', ctx.call.share && '[--shared-line:3rem]');
+
 export function RoomColumn(p: Props) {
   const { ctx, model, userId, game, tr, panels, isDesktop, inCall, panelOpen } = p;
   const { barVisible } = useRoomCapture();
@@ -81,7 +84,7 @@ export function RoomColumn(p: Props) {
     </div>
   );
   return (
-    <div data-testid="call-column" className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden', !isDesktop && tr.otherName && '[--join-line:3rem]')}>
+    <div data-testid="call-column" className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden', !isDesktop && topLines(tr, ctx))}>
       <div className="flex min-h-0 flex-1 flex-col [@media(max-height:500px)]:flex-row">
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           <RoomTopBar model={model} header={p.topHeader} tr={tr} barVisible={barVisible} minimise={p.minimise} people={panels.people} tiles={ctx.call.tiles} recording={ctx.recording} isDesktop={isDesktop} inCall={inCall} round={isDesktop ? null : ownRound} />

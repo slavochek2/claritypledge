@@ -46,6 +46,8 @@ export function useRoomAsk({ listening, userId, participantIds, authorNames, pri
   useEffect(() => { if (hasOpenRound || nobody) setWhoTopic(null); }, [hasOpenRound, nobody]);
   // However the principle screen closed, what waited for it is over.
   useEffect(() => { if (!principleOpen) intent.current = null; }, [principleOpen]);
+  // So is it when the person leaves the call screen while their yes is being saved.
+  useEffect(() => () => { intent.current = null; }, []);
 
   const openPrinciple = useCallback((next: PrincipleIntent | null) => {
     intent.current = next;
