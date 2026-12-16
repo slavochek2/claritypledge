@@ -5,7 +5,7 @@
  *  2. usePrepState never hands out the previous inputs' data — other viewer, other tag — even while the new read stalls.
  *  3. A page that turned the preparation reads off (no viewer) sends no social-proof read either.
  *  5. A timed-out card keeps what it displayed: a late answer changes nothing on screen.
- *  6. The WhatsApp place is decided per event.
+ *  6. (The WhatsApp place: gone. P1855, 2026-12-16: the confirmation has no group chat; the event page has it.)
  *  7. An event with no group is remembered per event, never shared with other groupless events.
  *  Plus: the host and an offline viewer get no learning card.
  */
@@ -21,8 +21,7 @@ const ctl = vi.hoisted(() => ({
   points: (() => new Promise(() => {})) as (tag: string, viewerId: string) => Promise<unknown>,
   membership: (() => new Promise(() => {})) as (orgId: string) => Promise<unknown>,
   orgById: (() => new Promise(() => {})) as (orgId: string) => Promise<unknown>,
-  chatOpened: (() => new Promise(() => {})) as () => Promise<unknown>,
-  // P1675 R19: the registered block reads a hiker's own "when" answer before it offers the calendar link.
+  // P1675 R19: the learning card reads a hiker's own "when" answer for its required line.
   hikeWhen: (() => new Promise(() => {})) as () => Promise<unknown>,
   calls: { organizer: 0, organizerThrow: 0, orgById: 0, membership: 0, proof: 0, prep: 0, points: 0 },
 }));
@@ -51,16 +50,10 @@ vi.mock('@/app/data/organizations-service', () => ({
   organizationsService: { getMyMembership: (orgId: string) => { ctl.calls.membership += 1; return ctl.membership(orgId); } },
 }));
 vi.mock('@/app/data/my-hike-when', () => ({ getMyHikeWhen: () => ctl.hikeWhen() }));
-vi.mock('@/app/data/group-chat-opens-service', () => ({
-  readGroupChatOpenedOnServer: () => ctl.chatOpened(),
-  markGroupChatOpenedOnServer: () => Promise.resolve({ ok: true, refused: false }),
-}));
 
 import { useEventCommunityName, useEventMembership } from '@/app/prototypes/events/use-event-community';
 import { usePrepState } from '@/app/prototypes/events/prep/use-prep-state';
 import { LearnInvitation } from '@/app/prototypes/events/prep/PrepRoom';
-import { RegisteredBlock } from '@/app/prototypes/events/prep/PrepPieces';
-import { eventChatOpenedHintKey } from '@/app/prototypes/events/use-group-chat-opened';
 import type { EventWithHost } from '@/app/types';
 
 const hike = (id: string, extra: Record<string, unknown> = {}) => ({
@@ -80,7 +73,6 @@ beforeEach(() => {
   ctl.points = () => never();
   ctl.membership = () => never();
   ctl.orgById = () => never();
-  ctl.chatOpened = () => never();
   ctl.hikeWhen = () => never();
   ctl.calls = { organizer: 0, organizerThrow: 0, orgById: 0, membership: 0, proof: 0, prep: 0, points: 0 };
   setVisibility('visible');
@@ -173,64 +165,6 @@ describe('5: a timed-out card keeps what it displayed', () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-});
-
-describe('6: the WhatsApp place is decided per event', () => {
-  // The hiker answered "now" or "later" (no answers row reads as null too): the calendar link is offered at the start.
-  beforeEach(() => { ctl.hikeWhen = () => Promise.resolve(null); });
-  it('P1675 R19: while the hiker\'s answer is read (no calendar yet) and the chat place is only held, no visible dot sits beside the gap', () => {
-    ctl.hikeWhen = () => never();
-    render(<MemoryRouter><RegisteredBlock event={hike('event-a')} groupChatUrl={null} viewerId="user-id-1234" /></MemoryRouter>);
-    const dots = [...screen.getByTestId('registered-links').querySelectorAll('span[aria-hidden="true"]')].filter((d) => d.textContent === '·');
-    // P1811: Event chat · Share, then the held WhatsApp place last: its dot is invisible, so no visible dot sits beside the gap.
-    expect(dots.filter((d) => !d.className.split(' ').includes('invisible'))).toHaveLength(1);
-    expect(dots[dots.length - 1].className.split(' ')).toContain('invisible');
-    expect(screen.getByTestId('registered-share')).toBeTruthy();
-  });
-  it('Gemini (P1595): while the chat place is only held, the dot before it is invisible too — never two dots around a gap', async () => {
-    render(<MemoryRouter><RegisteredBlock event={hike('event-a')} groupChatUrl={null} viewerId="user-id-1234" /></MemoryRouter>);
-    await screen.findByTestId('add-to-calendar-link');
-    const dots = [...screen.getByTestId('registered-links').querySelectorAll('span[aria-hidden="true"]')].filter((d) => d.textContent === '·');
-    expect(dots).toHaveLength(3); // P1811: calendar · Event chat · Share · [held WhatsApp]
-    expect(dots.filter((d) => !d.className.split(' ').includes('invisible'))).toHaveLength(2);
-    expect(dots[dots.length - 1].className.split(' ')).toContain('invisible');
-  });
-  it('P1811 scope: a hike that is not a ride hike (when / optional) keeps the old row — no Event chat, the old dots', async () => {
-    for (const hikeRegistration of ['when', 'optional']) {
-      const { unmount } = render(<MemoryRouter><RegisteredBlock event={hike('event-a', { hikeRegistration })} groupChatUrl={null} viewerId="user-id-1234" /></MemoryRouter>);
-      await screen.findByTestId('add-to-calendar-link');
-      expect(screen.queryByTestId('registered-event-chat')).toBeNull();
-      const dots = [...screen.getByTestId('registered-links').querySelectorAll('span[aria-hidden="true"]')].filter((d) => d.textContent === '·');
-      expect(dots).toHaveLength(2); // calendar · [held WhatsApp] · Share, as before
-      expect(dots.filter((d) => !d.className.split(' ').includes('invisible'))).toHaveLength(1);
-      unmount();
-    }
-  });
-  it('control: with the chat link shown, every dot is visible', async () => {
-    ctl.chatOpened = () => Promise.resolve({ ok: true, opened: false });
-    render(<MemoryRouter><RegisteredBlock event={hike('event-a')} groupChatUrl="https://chat.whatsapp.com/abc" viewerId="user-id-1234" /></MemoryRouter>);
-    await screen.findByTestId('registered-chat');
-    await screen.findByTestId('add-to-calendar-link');
-    const dots = [...screen.getByTestId('registered-links').querySelectorAll('span[aria-hidden="true"]')].filter((d) => d.textContent === '·');
-    expect(dots.filter((d) => !d.className.split(' ').includes('invisible'))).toHaveLength(3); // P1811: every dot, the one before WhatsApp included
-  });
-  it('P1595 (Codex): the kept place is the real link, invisible — same glyph and label, so the row never rewraps', () => {
-    render(<MemoryRouter><RegisteredBlock event={hike('event-a')} groupChatUrl={null} viewerId="user-id-1234" /></MemoryRouter>);
-    const pending = screen.getByTestId('registered-chat-pending');
-    expect(pending.className).toContain('invisible');
-    const link = pending.querySelector('a[data-testid="group-chat-link"]');
-    expect(link).not.toBeNull();
-    expect(link!.querySelector('svg')).not.toBeNull(); // the 16px glyph
-    expect(link!.textContent).toContain('WhatsApp group');
-  });
-
-  it('moving to another event (opened before) re-decides: no place kept there', () => {
-    localStorage.setItem(eventChatOpenedHintKey('user-id-1234', 'event-b'), '1');
-    const { rerender } = render(<MemoryRouter><RegisteredBlock event={hike('event-a')} groupChatUrl={null} viewerId="user-id-1234" /></MemoryRouter>);
-    expect(screen.getByTestId('registered-chat-pending')).toBeInTheDocument();
-    rerender(<MemoryRouter><RegisteredBlock event={hike('event-b')} groupChatUrl={null} viewerId="user-id-1234" /></MemoryRouter>);
-    expect(screen.queryByTestId('registered-chat-pending')).toBeNull();
   });
 });
 

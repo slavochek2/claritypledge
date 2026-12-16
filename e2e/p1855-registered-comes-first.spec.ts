@@ -20,6 +20,7 @@ test.describe('P1855: registered comes first', () => {
   let night: TestEvent;
   let hike: TestEvent;
   let oneTapHike: TestEvent;
+  let rideHike: TestEvent;
   let mastermind: TestEvent;
   let plain: TestEvent;
   const created: string[] = [];
@@ -47,6 +48,8 @@ test.describe('P1855: registered comes first', () => {
     await set(hike.id, { flow: 'social-hike', hike_registration: 'when' });
     oneTapHike = await createTestEvent(host.user.id, later, { title: 'P1855 Hike, one tap' });
     await set(oneTapHike.id, { flow: 'social-hike', hike_registration: 'optional' });
+    rideHike = await createTestEvent(host.user.id, later, { title: 'P1855 Hike with rides' });
+    await set(rideHike.id, { flow: 'social-hike', hike_registration: 'all' });
     mastermind = await createTestEvent(host.user.id, later, { title: 'P1855 Mastermind' });
     await set(mastermind.id, { flow: 'sales-mastermind', canvas_timing: 'at_event' });
     plain = await createTestEvent(host.user.id, later, { title: 'P1855 Plain' });
@@ -54,7 +57,7 @@ test.describe('P1855: registered comes first', () => {
   });
 
   test.afterAll(async () => {
-    for (const e of [online, night, hike, oneTapHike, mastermind, plain]) if (e) await deleteTestEvent(e.id);
+    for (const e of [online, night, hike, oneTapHike, rideHike, mastermind, plain]) if (e) await deleteTestEvent(e.id);
     for (const id of created) await deleteTestUser(id).catch(() => {});
     for (const u of [visitor, host]) if (u) await deleteTestUser(u.user.id).catch(() => {});
   });
@@ -118,6 +121,41 @@ test.describe('P1855: registered comes first', () => {
     await expect(page.getByTestId('learn-card-cta')).toBeVisible();
     await expect(page.getByTestId('learn-card-optional')).toHaveText('Required for this hike.');
     await uncoveredOnPhones(page);
+  });
+
+  test('a driver: one step at a time, the ride, then the preparation, then the share icons', async ({ page }) => {
+    await setTestSession(page, visitor.email);
+    await page.goto(`/events/${rideHike.slug}`);
+    await reserve(page);
+    await page.getByTestId('hike-when-event').click();
+    await page.getByTestId('hike-transport-car').click();
+    await page.getByTestId('hike-free-seats').fill('2');
+    await page.getByTestId('hike-registration-submit').click();
+    await expect(page.getByTestId('ride-offer')).toBeVisible({ timeout: 20_000 });
+    await expect(registered(page)).toBeVisible();
+    await expect(page.getByText(/Please come at/)).toHaveCount(0);
+    await expect(page.getByTestId('learn-card-cta')).toHaveCount(0);
+    await uncoveredOnPhones(page);
+    await page.getByTestId('ride-offer-text').fill('Nimman, 13:30');
+    await page.getByRole('button', { name: 'Post in event chat' }).click();
+    await expect(page.getByTestId('ride-posted')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('learn-card-cta')).toBeVisible({ timeout: 20_000 });
+    await expect(page).toHaveURL(new RegExp(`/events/${rideHike.slug}/confirm`));
+    const { data: chat } = await supabaseAdmin.from('chat_conversations').select('id').eq('event_id', rideHike.id).eq('kind', 'event').single();
+    const { data: posts } = await supabaseAdmin.from('chat_messages').select('body').eq('conversation_id', chat!.id);
+    expect(posts).toEqual([{ body: "I'm driving and have 2 free seats. Nimman, 13:30" }]);
+    // The link opens the chat, and Back returns to the next step.
+    await page.getByTestId('ride-posted').getByRole('button').click();
+    await expect(page).toHaveURL(/\/chats\/c\//, { timeout: 20_000 });
+    await page.goBack();
+    await expect(page.getByTestId('learn-card-cta')).toBeVisible({ timeout: 20_000 });
+    // The preparation done: the share icons.
+    const at = new Date().toISOString();
+    const { error } = await supabaseAdmin.from('event_preparations').upsert({ event_id: rideHike.id, profile_id: visitor.user.id, started_at: at, completed_at: at }, { onConflict: 'event_id,profile_id' });
+    expect(error).toBeNull();
+    await page.reload();
+    await expect(page.getByTestId('registered-share-row')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('learn-card-cta')).toHaveCount(0);
   });
 
   test('a mastermind answered "now", a one-tap hike and an event without preparation: registered first, at phone sizes', async ({ page }) => {

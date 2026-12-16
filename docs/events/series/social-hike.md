@@ -77,7 +77,7 @@ Sunday day hike. Everyone welcome, bring your friends and family. Part of the [C
 
 > [BEST CAFE QUOTE]
 
-**Need a ride, or have free seats?** After registering, post it in the Event chat ("Offer seats" or "Find a ride"). Sharing is cheaper.
+**Need a ride, or have free seats?** After registering, post it in the Event chat ("Post in event chat"). Sharing is cheaper.
 
 ## What to expect
 

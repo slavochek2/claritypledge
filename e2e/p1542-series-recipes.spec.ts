@@ -123,7 +123,7 @@ test.describe('P1542 series recipes', () => {
     const m = await supabaseAdmin.from('membership').insert({ org_id: cm!.id, user_id: host.user.id, role: 'organizer' });
     if (m.error) throw m.error;
     for (const e of [hike, oldHike, futureHike, startedHike]) {
-      const { error } = await supabaseAdmin.from('events').update({ series_slug: 'social-hike', org_id: cm!.id }).eq('id', e.id);
+      const { error } = await supabaseAdmin.from('events').update({ series_slug: 'social-hike', org_id: cm!.id, hike_registration: 'optional' /* P1675: a hike that asks cannot be seated directly */ }).eq('id', e.id);
       if (error) throw error;
     }
     await supabaseAdmin.from('events').update({ series_slug: 'clarity-night' }).eq('id', night.id);
@@ -676,23 +676,12 @@ test.describe('P1542 series recipes', () => {
     await expect(card).toContainText("You're registered");
     await expect(card).not.toContainText('!');
     await expect(card.getByTestId('registered-when')).toContainText(' · ');
-    // The quiet links: the group chat (with its purpose line), Add to calendar, Share.
-    // P1595: the real link is `registered-chat`; `group-chat-link` inside the card is the invisible placeholder that holds its place.
-    const chat = card.getByTestId('registered-chat');
-    await expect(chat).toHaveAttribute('href', GROUP_CHAT, { timeout: 20_000 });
-    // Round 6c (F): the flow's one group-chat component — "WhatsApp group" with its caption directly under it.
-    await expect(chat).toHaveText('WhatsApp group');
-    await expectQuietLink(chat);
-    await expect(card.getByTestId('group-chat-line')).toHaveText('Last-minute changes, questions, lifts.');
-    await expect(card.getByTestId('add-to-calendar-link')).toHaveText('Add to calendar');
-    await expect(card.getByTestId('registered-share')).toHaveText('Share');
-    // Round 6b: the caption sits directly under its link; calendar and share share the next row; every link >= 40px.
-    const [chatB, lineB, calB, shareB] = await Promise.all([chat, card.getByTestId('group-chat-line'), card.getByTestId('add-to-calendar-link'), card.getByTestId('registered-share')].map(async (l) => (await l.boundingBox())!));
-    expect(lineB.y).toBeGreaterThanOrEqual(chatB.y + chatB.height - 1);
-    // P1595: chat, calendar and share are ONE row (one line at 375px); the caption sits under the row.
-    expect(Math.abs(calB.y - chatB.y)).toBeLessThanOrEqual(1);
-    expect(Math.abs(calB.y - shareB.y)).toBeLessThanOrEqual(1);
-    for (const b of [chatB, calB, shareB]) expect(b.height).toBeGreaterThanOrEqual(40);
+    // P1855 (founder, 2026-12-16): the calendar is the only link here; the group chat is on the event page, Share comes last.
+    const calendar = card.getByTestId('add-to-calendar-link');
+    await expect(calendar).toHaveText('Add to calendar');
+    expect((await calendar.boundingBox())!.height).toBeGreaterThanOrEqual(40);
+    await expect(page.getByTestId('registered-share-row')).toHaveCount(0);
+    await expect(page.getByTestId('p1336-confirm').getByText(/WhatsApp/)).toHaveCount(0);
     // P1595 (founder-approved copy): who organises the hike, one reason, the ONE button with the guide's length, "Optional".
     const learnCard = page.getByTestId('learn-card');
     await expect(learnCard.getByTestId('learn-card-title')).toHaveText(`This hike is organised by ${COMMUNITY}.`, { timeout: 20_000 });
@@ -717,18 +706,13 @@ test.describe('P1542 series recipes', () => {
     await expect(activeTab).toContainText('Events');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
-    // Round 6b (founder: "don't advertise WhatsApp if already clicked"): once tapped the link and its line are gone
-    // here, at once and after a reload; the event page keeps only the quiet "Open WhatsApp group" link.
-    await tapExternal(page, chat);
-    // Round 10 / 10b (commit 3ac98fba7, founder: nothing on the confirm page moves): the tapped link's place is kept,
-    // unseen (`registered-chat-pending`, `invisible`), so the copy inside it still exists — it must not be visible.
-    await expect(card.getByTestId('registered-chat')).toHaveCount(0);
-    await expect(card.getByTestId('group-chat-line')).toBeHidden();
-    await page.reload();
-    await expect(page.getByTestId('registered-when')).toBeVisible({ timeout: 20_000 });
-    await page.waitForTimeout(1500);
-    await expect(page.getByTestId('registered-card').getByTestId('group-chat-link')).toHaveCount(0);
+    // Round 6b (founder: "don't advertise WhatsApp if already clicked"): on the event page, once tapped, only the quiet
+    // "Open WhatsApp group" link stays.
     await page.goto(`/events/${futureHike.slug}`);
+    const chat = page.getByTestId('group-chat-link');
+    await expect(chat).toHaveAttribute('href', GROUP_CHAT, { timeout: 20_000 });
+    await tapExternal(page, chat);
+    await page.reload();
     await expect(page.getByTestId('group-chat-link')).toHaveText('Open WhatsApp group', { timeout: 20_000 });
     await expect(page.getByTestId('group-chat-block')).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Join WhatsApp group' })).toHaveCount(0);
@@ -742,7 +726,7 @@ test.describe('P1542 series recipes', () => {
     await expect(page.getByTestId('agenda')).toContainText('Share your view on the expected benefits');
     await expect(page.getByText(/prepar/i)).toHaveCount(0);
 
-    // A learner (here: this event's learning complete) gets no invitation — the page ends at "You're registered".
+    // A learner (here: this event's learning complete) gets no invitation — the share icons come instead (P1855).
     const at = new Date().toISOString();
     await supabaseAdmin.from('event_preparations').upsert(
       { event_id: futureHike.id, profile_id: u.user.id, started_at: at, completed_at: at },
@@ -750,7 +734,7 @@ test.describe('P1542 series recipes', () => {
     );
     await page.goto(`/events/${futureHike.slug}/confirm`);
     await expect(page.getByTestId('registered-when')).toBeVisible({ timeout: 20_000 });
-    await page.waitForTimeout(3000);
+    await expect(page.getByTestId('registered-share-row')).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId('learn-card')).toHaveCount(0);
   });
 
@@ -762,7 +746,7 @@ test.describe('P1542 series recipes', () => {
     await page.setViewportSize(PHONE);
     await setTestSession(page, u.email);
     await page.goto(`/events/${futureHike.slug}/confirm`);
-    await expect(page.getByTestId('registered-card').getByTestId('registered-chat')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('registered-when')).toBeVisible({ timeout: 20_000 });
     // Give the invitation's reads time to land, then prove it never appears.
     await page.waitForTimeout(3000);
     await expect(page.getByTestId('learn-card')).toHaveCount(0);

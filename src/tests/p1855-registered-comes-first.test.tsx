@@ -32,6 +32,8 @@ const db = vi.hoisted(() => ({
   saveFails: false,
   eventReads: 0,
   eventStalls: false,
+  ride: (async () => null) as () => Promise<unknown>,
+  posts: [] as string[],
   seat(): string { if (this.refuse) return this.refuse; this.place = true; return 'ok'; },
 }));
 const people = vi.hoisted(() => {
@@ -76,6 +78,7 @@ vi.mock('@/app/data/events-service', () => {
     },
     isUserRsvpd: async () => db.place,
     getViewerRsvps: async (ids: string[]) => (db.placeRead ? db.placeRead() : db.place ? ids : []),
+    getEventGroupChatUrl: async () => 'https://chat.whatsapp.com/test',
     isEventFull: () => db.full,
     getSpotsRemaining: () => null,
     rsvpToEvent: async () => db.seat() === 'ok',
@@ -127,7 +130,9 @@ vi.mock('@/app/data/event-prep-service', async (orig) => ({
   getPrepSocialProof: async () => ({ preparedPrevious: 0, preparedThis: 0, preparedPeople: [] }),
 }));
 vi.mock('@/app/data/ride-offer-service', () => ({
-  getMyRideAnswers: async () => null, postRideOffer: vi.fn(), dismissRideOffer: vi.fn(),
+  getMyRideAnswers: () => db.ride(),
+  postRideOffer: async (_e: string, _p: string, body: string) => { db.posts.push(body); return 'conv-1'; },
+  dismissRideOffer: async () => undefined,
 }));
 vi.mock('@/app/data/points-service', () => ({ pointsService: { getPublicPointsFeed: async () => [] } }));
 vi.mock('@/app/data/organizations-service', () => ({ organizationsService: { getMyMembership: async () => (db.member ? { role: 'member' } : null) } }));
@@ -277,7 +282,7 @@ async function expectRegisteredFirst(mark: Mark) {
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
-  Object.assign(db, { event: base, place: false, full: false, signedIn: false, refuse: null, hikeWhen: null, member: false, placeRead: null, prep: async () => null, parts: [], saved: [], saveFails: false, eventReads: 0, eventStalls: false });
+  Object.assign(db, { event: base, place: false, full: false, signedIn: false, refuse: null, hikeWhen: null, member: false, placeRead: null, prep: async () => null, parts: [], saved: [], saveFails: false, eventReads: 0, eventStalls: false, ride: async () => null, posts: [] });
 });
 
 describe('P1855: every successful registration lands on the confirmation, which says it first', () => {
@@ -474,14 +479,13 @@ describe('P1855: a required preparation keeps its button unless the plan is know
       expect(screen.getByRole('button', { name: 'Continue your preparation' })).toBeInTheDocument();
     });
 
-  it('a Clarity Night keeps its name, end time, map link, calendar and Share, also after the start', async () => {
+  it('a Clarity Night keeps its name, end time, map link and calendar, also after the start', async () => {
     db.event = { ...NIGHT, preparationEnabled: true, location: 'https://maps.google.com/?q=test', datetime: new Date(Date.now() - 600_000).toISOString() };
     open(confirm);
     const card = within(await screen.findByTestId('registered-card'));
     expect(card.getByText('Test Event')).toBeInTheDocument();
     expect(card.getByRole('link', { name: /Maps/ })).toHaveAttribute('href', 'https://maps.google.com/?q=test');
     expect(card.getByTestId('add-to-calendar-link')).toBeInTheDocument();
-    expect(card.getByTestId('registered-share')).toBeInTheDocument();
   });
 
   it('already prepared: the confirmation with no preparation button', async () => {
@@ -603,5 +607,161 @@ describe('P1855: the place check', () => {
     const q = new URLSearchParams(signInAgainPath(SLUG, 'rsvp', ROOM).split('?')[1]);
     expect(q.get('redirect')).toBe(`/events/${SLUG}?returnTo=${encodeURIComponent(ROOM)}`);
     expect(q.get('action')).toBe('rsvp');
+  });
+});
+
+// Founder, 2026-12-16, after trying it: "we have so many things competing". One step at a time under the confirmation.
+describe('P1855: one step at a time under "You\'re registered"', () => {
+  const confirm = `/events/${SLUG}/confirm`;
+  const RIDE_HIKE = { ...HIKE, hikeRegistration: 'all', hasGroupChat: true };
+  const driver = { transport: 'car', freeSeats: 2, help: null, rideOffer: null };
+  const done = async () => ({ completedAt: inDays(-1), startedAt: inDays(-2), stepsDone: [], prepChoice: 'now' });
+  const shareRow = () => screen.queryByTestId('registered-share-row');
+  const cta = () => document.querySelector('[data-testid="learn-card-cta"], [data-testid="confirm-actions"] button');
+  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 100)); });
+  beforeEach(() => { db.signedIn = true; db.place = true; });
+
+  it('a driver: the calendar, then the ride, and nothing else to press', async () => {
+    db.event = RIDE_HIKE; db.ride = async () => driver;
+    open(confirm);
+    const ride = await screen.findByTestId('ride-offer');
+    await settle();
+    const calendar = screen.getByTestId('add-to-calendar-link');
+    expect(calendar.compareDocumentPosition(ride) & Node.DOCUMENT_POSITION_FOLLOWING, 'the calendar is above the ride').toBeTruthy();
+    expect(screen.getByTestId('ride-offer-post')).toHaveTextContent(/^Post in event chat$/);
+    expect(cta(), 'the preparation waits').toBeNull();
+    expect(shareRow()).toBeNull();
+    expect(document.body.textContent).not.toMatch(/organised by|WhatsApp/);
+    expect(screen.queryByTestId('registered-event-chat')).toBeNull();
+    expect(screen.queryByTestId('registered-share')).toBeNull();
+  });
+
+  it('posting keeps the person here: it says so, links to the chat, and the preparation comes', async () => {
+    db.event = RIDE_HIKE; db.ride = async () => driver;
+    open(confirm);
+    fireEvent.change(await screen.findByTestId('ride-offer-text'), { target: { value: 'Nimman, 13:30' } });
+    await click('ride-offer-post');
+    expect(await screen.findByTestId('ride-posted')).toHaveTextContent('Posted in the event chat');
+    expect(within(screen.getByTestId('ride-posted')).getByRole('button', { name: 'event chat' })).toBeInTheDocument();
+    expect(await screen.findByTestId('learn-card-cta')).toBeInTheDocument();
+    expect(screen.queryByTestId('ride-offer')).toBeNull();
+    expect(db.posts).toEqual(["I'm driving and have 2 free seats. Nimman, 13:30"]);
+    expect(pathNow()).toBe(confirm);
+    expect(shareRow()).toBeNull();
+  });
+
+  it('"Not now" on the ride brings the preparation, and says nothing was posted', async () => {
+    db.event = RIDE_HIKE; db.ride = async () => driver;
+    open(confirm);
+    await click('ride-offer-not-now');
+    expect(await screen.findByTestId('learn-card-cta')).toBeInTheDocument();
+    expect(screen.queryByTestId('ride-posted')).toBeNull();
+    expect(db.posts).toEqual([]);
+  });
+
+  it('back on the page after posting: the line and the preparation, no ride card', async () => {
+    db.event = RIDE_HIKE; db.ride = async () => ({ ...driver, rideOffer: 'posted' });
+    open(confirm);
+    expect(await screen.findByTestId('ride-posted')).toBeInTheDocument();
+    expect(await screen.findByTestId('learn-card-cta')).toBeInTheDocument();
+    expect(screen.queryByTestId('ride-offer')).toBeNull();
+  });
+
+  it.each([['on foot', { ...driver, transport: 'bike_or_foot', freeSeats: null }], ['no free seats', { ...driver, freeSeats: 0 }]])(
+    'no ride to arrange (%s): the preparation straight away', async (_n, answers) => {
+      db.event = RIDE_HIKE; db.ride = async () => answers;
+      open(confirm);
+      expect(await screen.findByTestId('learn-card-cta')).toBeInTheDocument();
+      expect(screen.queryByTestId('ride-offer')).toBeNull();
+      expect(shareRow()).toBeNull();
+    });
+
+  it('a ride read that fails never hides a required preparation', async () => {
+    db.event = RIDE_HIKE; db.ride = async () => { throw new Error('offline'); };
+    open(confirm);
+    expect(await screen.findByTestId('learn-card-cta')).toBeInTheDocument();
+  });
+
+  it('nor does one that never answers', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      db.event = RIDE_HIKE; db.ride = () => new Promise(() => {});
+      open(confirm);
+      await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(PLACE_READ_DEADLINE_MS + 500); });
+      expect(screen.getByTestId('learn-card-cta')).toBeInTheDocument();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it.each([['hike', RIDE_HIKE], ['Clarity Night', { ...NIGHT, preparationEnabled: true }], ['mastermind', MASTERMIND]])(
+    'nothing left to do: the share icons: %s', async (_n, event) => {
+      db.event = event; db.prep = done;
+      open(confirm);
+      const row = within(await screen.findByTestId('registered-share-row'));
+      for (const app of ['whatsapp', 'telegram', 'facebook']) expect(row.getByTestId(`share-${app}`)).toBeInTheDocument();
+      expect(cta()).toBeNull();
+    });
+
+  it.each([['Clarity Night', { ...NIGHT, preparationEnabled: true }], ['mastermind', MASTERMIND], ['asking hike', { ...HIKE, hikeRegistration: 'when' }]])(
+    'a required preparation to do: no share row beside it, and no "Not now": %s', async (_n, event) => {
+      db.event = event;
+      open(confirm);
+      await waitFor(() => expect(cta()).not.toBeNull());
+      await settle();
+      expect(shareRow()).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Not now' })).toBeNull();
+    });
+
+  it('an optional preparation can be put off; then the share icons come', async () => {
+    db.event = { ...HIKE, hikeRegistration: 'optional' };
+    open(confirm);
+    await screen.findByTestId('learn-card-cta');
+    expect(shareRow()).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+    expect(screen.getByTestId('registered-share-row')).toBeInTheDocument();
+    expect(cta()).toBeNull();
+  });
+
+  it('a member, who is offered no optional preparation, gets the share icons', async () => {
+    db.event = { ...HIKE, hikeRegistration: 'optional' }; db.member = true;
+    open(confirm);
+    expect(await screen.findByTestId('registered-share-row')).toBeInTheDocument();
+  });
+
+  it('the community is named with a link; with none, the sentence is left out', async () => {
+    db.event = { ...HIKE, hikeRegistration: 'when' };
+    const named = open(confirm);
+    expect(await screen.findByTestId('learn-card-community-link')).toHaveAttribute('href', '/groups/test-community');
+    named.unmount();
+    db.event = { ...HIKE, hikeRegistration: 'when', orgId: null };
+    open(confirm);
+    await screen.findByTestId('learn-card-cta');
+    expect(document.body.textContent).not.toMatch(/organised by|this community/);
+  });
+
+  it('a hiker who does it at the meeting point: no arrival time is worked out, and the calendar starts with the hike', async () => {
+    db.event = { ...HIKE, hikeRegistration: 'when' }; db.hikeWhen = 'event';
+    open(confirm);
+    fireEvent.click(await screen.findByTestId('add-to-calendar-link'));
+    await settle();
+    expect(document.body.textContent).not.toMatch(/Please come at/);
+    const start = new Date(db.event.datetime as string).toISOString().slice(0, 16).replace(/[-:]/g, '');
+    expect(screen.getByRole('link', { name: 'Google Calendar' }).getAttribute('href')).toContain(start);
+  });
+
+  it('no preparation: the details, the calendar and the share icons, with no group chat', async () => {
+    db.event = { ...NIGHT, hasGroupChat: true };
+    open(confirm);
+    await screen.findByTestId('rsvp-confirm-share');
+    await settle();
+    expect(screen.getByRole('button', { name: 'Add to Calendar' })).toBeInTheDocument();
+    expect(screen.queryByTestId('group-chat-link')).toBeNull();
+  });
+
+  it('the room is open: joining it is the step, so no share row', async () => {
+    db.event = { ...NIGHT, meetingMode: 'online_cp', datetime: new Date(Date.now() + 600_000).toISOString() };
+    open(`${confirm}?returnTo=${encodeURIComponent(ROOM)}`);
+    await screen.findByRole('link', { name: 'Join the room' });
+    expect(screen.queryByTestId('rsvp-confirm-share')).toBeNull();
   });
 });

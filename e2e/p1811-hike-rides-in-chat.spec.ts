@@ -80,8 +80,9 @@ test.describe.serial('P1811 — hike rides in the event chat', () => {
     const said = await register(page, event, 'car', 2);
     expect(said).toContain('Post your free seats in the event chat');
     expect(await messages(event.id)).toHaveLength(0);
-    // The confirm page shows the same offer as a secondary action.
+    // The confirm page shows the same offer, and the preparation waits for it (P1855).
     await expect(page.getByTestId('ride-offer')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('learn-card-cta')).toHaveCount(0);
 
     await page.goto(`/events/${event.slug}`);
     await expect(page.getByTestId('open-event-chat')).toBeVisible({ timeout: 20_000 });
@@ -119,8 +120,7 @@ test.describe.serial('P1811 — hike rides in the event chat', () => {
     await expect(page.getByTestId('ride-offer')).toHaveCount(0);
     // Answered on the event page: settled on the confirm page too.
     await page.goto(`/events/${event.slug}/confirm`);
-    await expect(page.getByTestId('registered-event-chat')).toBeVisible({ timeout: 20_000 });
-    await page.waitForTimeout(1500);
+    await expect(page.getByTestId('learn-card-cta')).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId('ride-offer')).toHaveCount(0);
     expect(await messages(event.id)).toHaveLength(1);
   });

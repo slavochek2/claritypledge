@@ -244,23 +244,13 @@ describe('round 6 surfaces (source contract)', () => {
 });
 
 describe('round 6b fixes (source contract)', () => {
-  const pieces = read('src/app/prototypes/events/prep/PrepPieces.tsx');
   const prepare = read('src/app/prototypes/events/prep/PreparePage.tsx');
   const close = read('src/app/prototypes/events/close/EventClosePage.tsx');
   const room = read('src/app/prototypes/events/components/EventRoomMeet.tsx');
   const steps = read('src/app/prototypes/events/rounds/RoomSteps.tsx');
-  it('registration: once the chat was opened the link is gone; the caption sits directly under the link', () => {
-    // P1855: the hike's rule; a Clarity Night and a mastermind keep their link (detailed).
-    expect(pieces).toMatch(/const chat = groupChatUrl && \(detailed \|\| opened === false\);/);
-    const confirm = read('src/app/prototypes/events/prep/PrepConfirm.tsx');
-    const hike = confirm.slice(confirm.indexOf('if (recipe.prepare.offer) {'), confirm.indexOf('<LearnInvitation'));
-    expect(hike).toContain('<RegisteredBlock');
-    expect(hike).not.toContain('detailed');
-    // Round 6c (F): the flow's one group-chat component, the same on the registration and both thank-yous.
-    // P1595 (founder-approved): on the registration the chat sits in the one quiet row (Add to calendar · WhatsApp group ·
-    // Share) with its caption under the row; the thank-yous keep GroupChatOffer.
-    expect(pieces).toMatch(/<GroupChatQuietLink url=\{chat\.url\} [\s\S]*?testId="registered-chat"/);
-    expect(pieces).toMatch(/data-testid="group-chat-line">\s*Last-minute changes, questions, lifts\./);
+  it('P1855 (founder, 2026-12-16): the registration thank-you offers no group chat; the feedback thank-you keeps its one offer', () => {
+    const confirm = read('src/app/prototypes/events/prep/PrepConfirm.tsx') + read('src/app/prototypes/events/components/RsvpConfirm.tsx');
+    expect(confirm).not.toMatch(/GroupChat|groupChatUrl/);
     expect(close).toMatch(/<GroupChatOffer url=\{groupChatUrl\} caption=\{recipe\.afterChatCaption\}/);
   });
   it('/prepare records the cmp7 part when its statements are finished (learned anywhere), and not on Skip', () => {

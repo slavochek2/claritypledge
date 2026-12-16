@@ -4,7 +4,7 @@
  *      a signed-out visitor gets nothing.
  *  2b. Only an answer every read gave is remembered: a failed or timed-out membership read never saves "hide", and
  *      the earlier memory stays.
- *  3.  The WhatsApp place is decided before any read and never collapses afterwards.
+ *  3.  (The WhatsApp place: gone. P1855, 2026-12-16: the confirmation has no group chat; the event page has it.)
  *  4.  /confirm always leaves its loader (a failed event read included) and starts afresh on a new slug.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -18,7 +18,6 @@ const svc = vi.hoisted(() => ({
   membership: (() => new Promise(() => {})) as () => Promise<unknown>,
   bySlug: (() => new Promise(() => {})) as (slug: string) => Promise<unknown>,
   chatUrl: (() => new Promise(() => {})) as () => Promise<string | null>,
-  chatOpenedOnServer: (() => new Promise(() => {})) as () => Promise<{ ok: boolean; opened: boolean }>,
 }));
 
 vi.mock('@/auth', () => ({
@@ -48,15 +47,9 @@ vi.mock('@/app/data/events-service', () => ({
   },
 }));
 vi.mock('@/app/data/organizations-service', () => ({ organizationsService: { getMyMembership: () => svc.membership() } }));
-vi.mock('@/app/data/group-chat-opens-service', () => ({
-  readGroupChatOpenedOnServer: () => svc.chatOpenedOnServer(),
-  markGroupChatOpenedOnServer: () => Promise.resolve({ ok: true, refused: false }),
-}));
 
 import { LearnInvitation } from '@/app/prototypes/events/prep/PrepRoom';
-import { RegisteredBlock } from '@/app/prototypes/events/prep/PrepPieces';
 import { RsvpConfirm } from '@/app/prototypes/events/components/RsvpConfirm';
-import { eventChatOpenedHintKey } from '@/app/prototypes/events/use-group-chat-opened';
 import type { EventWithHost } from '@/app/types';
 
 /** P1595 (Codex): a member, a learner or a stalled decision gets no offer — no card, no skeleton, no button. The
@@ -80,7 +73,6 @@ beforeEach(() => {
   svc.membership = () => never();
   svc.bySlug = () => never();
   svc.chatUrl = () => never();
-  svc.chatOpenedOnServer = () => never();
   prep.read = () => Promise.resolve(null);
 });
 
@@ -128,22 +120,6 @@ describe('round 10c: the first sign-in never settles on the disabled hooks\' idl
     expect(screen.queryByTestId('learn-card-cta')).toBeNull();
     expect(localStorage.getItem(MEMORY)).toBeNull();
   });
-
-  it('WhatsApp space: decided while the viewer is unknown (kept), it is not taken away when the viewer turns out to have opened it', () => {
-    localStorage.setItem(eventChatOpenedHintKey('user-id-1234', 'event-id-1234'), '1');
-    const { rerender } = render(<MemoryRouter><RegisteredBlock event={hike} groupChatUrl={null} viewerId={null} /></MemoryRouter>);
-    expect(screen.getByTestId('registered-chat-pending')).toBeInTheDocument();
-    rerender(<MemoryRouter><RegisteredBlock event={hike} groupChatUrl={CHAT} viewerId="user-id-1234" /></MemoryRouter>);
-    expect(screen.getByTestId('registered-chat-pending')).toBeInTheDocument();
-    expect(screen.queryByTestId('registered-chat')).toBeNull();
-  });
-
-  it('a rotated invite link: the event was opened under another link, so no "Join" grows into the page', () => {
-    localStorage.setItem(eventChatOpenedHintKey('user-id-1234', 'event-id-1234'), '1');
-    render(<MemoryRouter><RegisteredBlock event={hike} groupChatUrl="https://chat.whatsapp.com/RotatedLink" viewerId="user-id-1234" /></MemoryRouter>);
-    expect(screen.queryByTestId('registered-chat')).toBeNull();
-    expect(screen.queryByTestId('registered-chat-pending')).toBeNull();
-  });
 });
 
 describe('round 10c: the skeleton never pulses forever', () => {
@@ -189,37 +165,6 @@ describe('2b: only answers the reads actually gave are remembered', () => {
   });
 });
 
-describe('3: the WhatsApp place never collapses', () => {
-  it('no hint: the place is kept while the link is unknown, and stays kept when it turns out already opened', async () => {
-    const { rerender } = render(<MemoryRouter><RegisteredBlock event={hike} groupChatUrl={null} viewerId="user-id-1234" /></MemoryRouter>);
-    expect(screen.getByTestId('registered-chat-pending')).toBeInTheDocument();
-    // The link arrives and the server says this person already opened it (another device).
-    svc.chatOpenedOnServer = () => Promise.resolve({ ok: true, opened: true });
-    rerender(<MemoryRouter><RegisteredBlock event={hike} groupChatUrl={CHAT} viewerId="user-id-1234" /></MemoryRouter>);
-    await act(async () => { await Promise.resolve(); });
-    expect(screen.queryByTestId('registered-chat')).toBeNull();
-    expect(screen.getByTestId('registered-chat-pending')).toBeInTheDocument();
-  });
-
-  it('no hint, the link read fails (null): the place stays kept', () => {
-    render(<MemoryRouter><RegisteredBlock event={hike} groupChatUrl={null} viewerId="user-id-1234" /></MemoryRouter>);
-    expect(screen.getByTestId('registered-chat-pending')).toBeInTheDocument();
-  });
-
-  it('opened before in this browser (the event hint): no place is kept and no link shows — nothing to collapse', () => {
-    localStorage.setItem(eventChatOpenedHintKey('user-id-1234', 'event-id-1234'), '1');
-    render(<MemoryRouter><RegisteredBlock event={hike} groupChatUrl={null} viewerId="user-id-1234" /></MemoryRouter>);
-    expect(screen.queryByTestId('registered-chat-pending')).toBeNull();
-    expect(screen.queryByTestId('registered-chat')).toBeNull();
-  });
-
-  it('no hint, not opened: the link shows', async () => {
-    svc.chatOpenedOnServer = () => Promise.resolve({ ok: true, opened: false });
-    render(<MemoryRouter><RegisteredBlock event={hike} groupChatUrl={CHAT} viewerId="user-id-1234" /></MemoryRouter>);
-    expect(await screen.findByTestId('registered-chat')).toBeInTheDocument();
-  });
-});
-
 describe('4: /confirm always leaves its loader and starts afresh on a new slug', () => {
   beforeEach(() => { auth.current = { user: { id: 'user-id-1234' }, sessionChecked: true }; }); // P1855: the page is for someone with a place
   const plain = (slug: string, chat: boolean) => ({
@@ -251,15 +196,16 @@ describe('4: /confirm always leaves its loader and starts afresh on a new slug',
     expect(await screen.findByText('Event Not Found')).toBeInTheDocument();
   });
 
-  it('a new slug clears the previous event and its chat link', async () => {
-    svc.bySlug = (slug) => Promise.resolve(slug === 'a' ? plain('a', true) : plain('b', false));
-    svc.chatUrl = () => Promise.resolve(CHAT);
+  it('a new slug clears the previous event; P1855: the group chat link is neither read nor shown', async () => {
+    svc.bySlug = (slug) => Promise.resolve(plain(slug, true));
+    const chatRead = vi.fn(() => Promise.resolve(CHAT));
+    svc.chatUrl = chatRead;
     render(app('/events/a/confirm'));
     expect(await screen.findByText('Event a')).toBeInTheDocument();
-    await waitFor(() => expect(document.querySelector(`a[href="${CHAT}"]`)).not.toBeNull());
     svc.bySlug = () => never();
     act(() => go('/events/b/confirm'));
     expect(screen.queryByText('Event a')).toBeNull();
+    expect(chatRead).not.toHaveBeenCalled();
     expect(document.querySelector(`a[href="${CHAT}"]`)).toBeNull();
     expect(screen.getByLabelText('Loading')).toBeInTheDocument();
   });

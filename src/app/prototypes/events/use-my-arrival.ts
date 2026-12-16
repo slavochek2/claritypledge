@@ -39,13 +39,11 @@ export function useMyRegistrationArrivalRead(
   event: { id: string; flow?: string | null; seriesSlug?: string | null; hikeRegistration?: string | null } | null | undefined,
   viewerId: string | null | undefined,
   enabled = true,
-  /** R19: a hike's `event` answer is read as "at the meeting point" (only calendar and confirmation-line consumers ask; the prep plan does not). */
+  /** R19: a hike's `event` answer is read as "at the meeting point" (only the learning card's required line asks). */
   includeHike = false,
 ): MyArrivalRead {
   const eventId = event?.id ?? null;
   const registration = event ? recipeForEvent(event).registration : undefined;
-  // Any hike is read (not only one whose CURRENT preset asks): a host may switch the preset after people answered "at the meeting
-  // point", and their calendar must still start at the arrival. Callers pass `enabled` only for someone who can have an answers row.
   const hike = includeHike && registration === 'hike';
   const asks = registration === 'mastermind' || hike; // `hike` is already false for any other flow
   const key = eventId && viewerId && asks && enabled ? `${eventId}:${viewerId}` : null;
@@ -80,17 +78,12 @@ export function useMyRegistrationArrivalRead(
 }
 
 /**
- * The arrival alone, for screens that only colour a calendar invite. A failed read counts as null for a mastermind; for a hike it
- * stays undefined (as while reading), so the surfaces keep hiding the calendar link rather than show one 15 minutes late.
+ * The arrival alone, for a calendar invite and the preparation's own lines. Mastermind only. P1855 (founder, 2026-12-16): a hike's
+ * invite starts with the hike, whatever the person answered; an arrival time worked out for them was a guess that could be wrong.
  */
 export function useMyRegistrationArrival(
-  event: { id: string; flow?: string | null; seriesSlug?: string | null; hikeRegistration?: string | null } | null | undefined,
+  event: { id: string; flow?: string | null; seriesSlug?: string | null } | null | undefined,
   viewerId: string | null | undefined,
-  enabled = true,
-  /** The session is still being restored, so the viewer is not known yet: for a hike that is "still reading" (undefined), not "no answers". */
-  viewerPending = false,
 ): MyArrival | null | undefined {
-  const { arrival, failed } = useMyRegistrationArrivalRead(event, viewerId, enabled, true);
-  if ((failed || (viewerPending && !viewerId)) && event && recipeForEvent(event).registration === 'hike') return undefined;
-  return arrival;
+  return useMyRegistrationArrivalRead(event, viewerId).arrival;
 }

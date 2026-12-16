@@ -1,6 +1,6 @@
 /**
  * @file EventActionBlock.tsx
- * @description P1811: what a member of an event does next, the same on the registration success screen and the event page:
+ * @description P1811: what a member of an event does next, on the event page:
  * a two-column row of "Add to calendar" and "Event chat" (every event has an event chat), and under it, when the event has a
  * WhatsApp/Telegram/... group, one small text link with the brand mark. Buttons are the blue-bordered outline, 40px high.
  */

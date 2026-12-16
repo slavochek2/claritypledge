@@ -1,7 +1,7 @@
 /**
  * @file p1675-r19-surfaces.test.tsx
- * @description P1675 R19 review fixes, render level: the event box and the registered block show the arrival line for a hiker
- * who chose the meeting point only (and only before the start); the restore effect rejects a stale kept choice for an observer;
+ * @description P1675 R19 review fixes, render level: P1855 (founder, 2026-12-16): no arrival time is worked out for a hiker on
+ * the event box or the registered block, and the calendar never waits; the restore effect rejects a stale kept choice for an observer;
  * a 'full' refusal keeps the submitted prep choice.
  */
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
@@ -28,52 +28,24 @@ const hike = {
 
 afterEach(() => { cleanup(); h.arrival = null; h.register.mockReset(); });
 
-describe('F8: the arrival line on the event box and the registered block', () => {
+describe('F8, replaced by P1855: no arrival line on the event box and the registered block', () => {
   const box = (ev = hike) => render(<MemoryRouter><EventBox event={ev} groupChatUrl={null} title="t" testId="box" viewerId="u1" /></MemoryRouter>);
-  const block = (ev = hike) => render(<MemoryRouter><RegisteredBlock event={ev} groupChatUrl={null} viewerId="u1" /></MemoryRouter>);
+  const block = (ev = hike) => render(<MemoryRouter><RegisteredBlock event={ev} viewerId="u1" /></MemoryRouter>);
 
-  it('event hiker: both show the arrival and the start, labelled, in the event zone, before the start', () => {
-    h.arrival = { owner: true, atDoors: true };
-    const start = FUTURE.toISOString().slice(11, 16); // the event zone is UTC
-    const early = new Date(FUTURE.getTime() - 15 * 60_000).toISOString().slice(11, 16);
-    const line = `Please come at ${early}. The hike starts at ${start}.`;
-    box();
-    expect(screen.getByTestId('box-arrival').textContent).toBe(line);
-    cleanup();
-    block();
-    expect(screen.getByTestId('registered-arrival').textContent).toBe(line);
-  });
-  it('Codex final review: while a hiker\'s answer is read the calendar link waits, Share does not', () => {
-    h.arrival = undefined;
-    block();
-    expect(screen.queryByText('Add to calendar')).toBeNull();
-    expect(screen.getByTestId('registered-share')).toBeTruthy();
-    cleanup();
-    h.arrival = { owner: true, atDoors: true };
-    block();
-    expect(screen.getByTestId('registered-share')).toBeTruthy();
-    expect(screen.getByTestId('registered-links').textContent).toMatch(/calendar/i);
-  });
-  it('after the start: no calendar and no Share on the registered block', () => {
-    h.arrival = null;
-    block({ ...hike, datetime: new Date(Date.now() - 60_000).toISOString() } as never);
-    expect(screen.queryByTestId('registered-share')).toBeNull();
-  });
-  it('now or later hiker, no answer, a read still out: no line', () => {
-    for (const a of [{ owner: true, atDoors: false }, null, undefined]) {
+  it('whatever the hiker answered, or while it is read: no "Please come at", and the calendar is there', () => {
+    for (const a of [{ owner: true, atDoors: true }, { owner: true, atDoors: false }, null, undefined]) {
       h.arrival = a;
-      box();
-      expect(screen.queryByTestId('box-arrival')).toBeNull();
-      cleanup();
-      block();
-      expect(screen.queryByTestId('registered-arrival')).toBeNull();
-      cleanup();
+      for (const draw of [box, block]) {
+        const { container } = draw();
+        expect(container.textContent).not.toMatch(/Please come at/);
+        expect(container.textContent).toMatch(/Add to calendar/i);
+        cleanup();
+      }
     }
   });
-  it('after the start: no line', () => {
-    h.arrival = { owner: true, atDoors: true };
-    box({ ...hike, datetime: new Date(Date.now() - 60_000).toISOString() } as never);
-    expect(screen.queryByTestId('box-arrival')).toBeNull();
+  it('after the start: no calendar on the registered block', () => {
+    block({ ...hike, datetime: new Date(Date.now() - 60_000).toISOString() } as never);
+    expect(screen.queryByTestId('add-to-calendar-link')).toBeNull();
   });
 });
 

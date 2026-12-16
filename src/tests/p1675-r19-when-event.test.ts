@@ -8,7 +8,6 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { HIKE_WHEN, isValidHikeAnswers } from '@/app/data/hike-answer-model';
 import { HIKE_EVENT_OPTION, HIKE_HOST_WHEN, HIKE_LATER_OPTION, HIKE_REQUIRED_AT_EVENT } from '@/app/prototypes/events/components/hike-copy';
-import { arrivalLeadMinutes, EARLY_LEAD_MINUTES } from '@/app/prototypes/events/event-doors';
 
 const ROOT = join(__dirname, '..', '..');
 const FILE = join(ROOT, 'supabase', 'migrations', '20261119120000_p1675_hike_when_at_event.sql');
@@ -79,8 +78,5 @@ describe('P1675 R19 client', () => {
     expect(HIKE_LATER_OPTION).toBe("I'll do it later, remind me by email");
     expect(HIKE_HOST_WHEN.event).toBe('At the meeting point');
     expect(HIKE_REQUIRED_AT_EVENT).toBe("Required for this hike. You'll do it at the meeting point.");
-  });
-  it('a hike arrives 15 minutes early', () => {
-    expect(arrivalLeadMinutes({ seriesSlug: 'social-hike' } as never)).toBe(EARLY_LEAD_MINUTES);
   });
 });

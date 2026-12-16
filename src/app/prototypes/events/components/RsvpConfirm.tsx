@@ -9,11 +9,7 @@ import { eventsService } from '@/app/data/events-service';
 import type { EventWithHost } from '@/app/types';
 import { formatDate, formatTime, getEventRoomUrl } from '../utils';
 import { classifyLocation, getLocationDisplayLabel, safeLinkHref, type LocationClassification } from '../location-utils';
-import { EventActionBlock } from './EventActionBlock';
-import { GroupChatBlock } from './GroupChatBlock';
 import { AddToCalendarMenu } from './AddToCalendarMenu';
-import { ridesOn } from '../rides/ride-offer';
-import { RideOffer } from '../rides/RideOffer';
 import { safeRedirectOrNull } from '@/auth/redirect-allowlist';
 import { useAuth } from '@/auth';
 import { PrepConfirm } from '../prep/PrepConfirm';
@@ -75,7 +71,6 @@ export function RsvpConfirm() {
   const backToEvent = useReturnToParent(`/events/${slug}`, openedByEvent);
   const [event, setEvent] = useState<EventWithHost | null>(null);
   const [loading, setLoading] = useState(true);
-  const [groupChatUrl, setGroupChatUrl] = useState<string | null>(null);
   // Round 10b (Codex): a read that FAILED is not "this event does not exist" — it gets its own state with a retry.
   const [loadFailed, setLoadFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -89,16 +84,13 @@ export function RsvpConfirm() {
   const [searchParams] = useSearchParams();
   const roomWay = useRoomWayOn(event, safeRedirectOrNull(searchParams.get('returnTo')));
   const hasRoomWay = roomWay !== null;
-  // P1811: the ride card on screen: nobody is pulled away from it mid-typing.
-  const [rideCardShown, setRideCardShown] = useState(false);
 
   // Fetch event data
   useEffect(() => {
-    // Round 10b: a new slug starts from nothing (no previous event's chat link), and an answer for an old slug is ignored.
+    // Round 10b: a new slug starts from nothing, and an answer for an old slug is ignored.
     let cancelled = false;
     setLoading(true);
     setEvent(null);
-    setGroupChatUrl(null);
     setLoadFailed(false);
     async function fetchEvent() {
       if (!slug) {
@@ -119,17 +111,6 @@ export function RsvpConfirm() {
         // Round 10b: the page always leaves its loader, whatever the read did.
         if (!cancelled) setLoading(false);
       }
-
-      // P1194: the moment someone registers is when the group chat matters most.
-      // The gate is the service's: null comes back for anyone without a place.
-      if (eventData?.hasGroupChat) {
-        try {
-          const url = await eventsService.getEventGroupChatUrl(eventData.id);
-          if (!cancelled) setGroupChatUrl(url);
-        } catch (error) {
-          console.error('[RsvpConfirm] Failed to fetch group chat link:', error);
-        }
-      }
     }
     // P1855: a tab opened in the background reads, and starts its deadline, when it is seen.
     const cancelWait = whenVisible(() => { void fetchEvent(); });
@@ -142,17 +123,13 @@ export function RsvpConfirm() {
     if (hasRoomWay) return; // P1855: the way to the room is here; nobody is moved off it
     // P1336: with preparation on, this screen asks for it — never pulled away from under the question.
     if (offersPreparation(event)) return;
-    // P1194: don't pull the page out from under someone reading a group chat
-    // invite they have not tapped yet.
-    if (groupChatUrl) return;
-    if (rideCardShown) return;
 
     const timer = setTimeout(() => {
       backToEvent();
     }, AUTO_REDIRECT_DELAY_MS);
 
     return () => clearTimeout(timer);
-  }, [backToEvent, event, groupChatUrl, rideCardShown, place, hasRoomWay]);
+  }, [backToEvent, event, place, hasRoomWay]);
 
   // Loading state
   // Cancelling an event keeps its registrations, so the place alone does not say it: the event page says it was cancelled.
@@ -202,7 +179,7 @@ export function RsvpConfirm() {
         {recipeForEvent(event).prepare.offer
           ? <FocusHeader onBack={backToEvent} label="Back to the event" aria-label="Back to the event" />
           : <FocusHeader onBack={backToEvent} />}
-        <PrepConfirm event={event} groupChatUrl={groupChatUrl} roomWay={roomWay} />
+        <PrepConfirm event={event} roomWay={roomWay} />
       </>
     );
   }
@@ -248,11 +225,6 @@ export function RsvpConfirm() {
             We've added you to the guest list. See you there!
           </p>
 
-          {roomWay && <RoomWayOn event={event} way={roomWay} className="mb-6" />}
-
-          {/* P1811 R3: the ride card comes first, right under the success, before the event details. */}
-          <RideOffer event={event} viewerId={viewerId} secondary className="mb-6 text-left" onVisibleChange={setRideCardShown} />
-
           {/* Event Summary */}
           <div className="bg-muted/50 rounded-lg p-4 mb-6 text-left">
             <h2 className="font-semibold mb-3">{event.title}</h2>
@@ -279,25 +251,22 @@ export function RsvpConfirm() {
 
           {/* Actions */}
           <div className="space-y-3">
-            {ridesOn(event) ? (
-              <EventActionBlock eventId={event.id} calendar={calendarEventData} groupChatUrl={groupChatUrl} />
-            ) : (
-              <>
-                {/* P1194: the group chat is the one action here that is time-sensitive — first. */}
-                <GroupChatBlock url={groupChatUrl} />
-                <AddToCalendarMenu event={calendarEventData} />
-              </>
-            )}
+            {/* P1855 (founder, 2026-12-16): the group chat is on the event page, where this screen leads. */}
+            <AddToCalendarMenu event={calendarEventData} />
+
+            {roomWay && <RoomWayOn event={event} way={roomWay} className="py-3" />}
 
             {/* P1403 (founder 2026-10-04): the same share row as the prep confirmation, so every
                 event can be passed on right after registering, not only prepared ones. */}
-            <EventShareRow
-              title={event.title}
-              url={`${window.location.origin}/events/${event.slug}`}
-              label="Bring a friend:"
-              testId="rsvp-confirm-share"
-              className="pt-1"
-            />
+            {roomWay?.state !== 'open' && (
+              <EventShareRow
+                title={event.title}
+                url={`${window.location.origin}/events/${event.slug}`}
+                label="Bring a friend:"
+                testId="rsvp-confirm-share"
+                className="pt-1"
+              />
+            )}
 
             <Link
               to={`/events/${slug}`}
@@ -316,8 +285,8 @@ export function RsvpConfirm() {
             </Link>
           </div>
 
-          {/* Auto-redirect notice — suppressed when a group chat invite is on screen (P1194) */}
-          {!groupChatUrl && !rideCardShown && !roomWay && (
+          {/* Auto-redirect notice */}
+          {!roomWay && (
             <p className="text-xs text-muted-foreground mt-6">
               Redirecting to event page in a few seconds...
             </p>

@@ -8,7 +8,7 @@
  * remembered for this browser session, so the gate does not reappear on every visit to /room.
  */
 import { Skeleton } from '@/components/ui/skeleton';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/auth';
 import { useConnectivity } from '@/app/contexts/offline-status-context';
@@ -245,8 +245,10 @@ function readStarted(key: string): boolean {
  * ("N min left", "Continue"). A learner (here or anywhere, hasLearned) or a member of the event's group sees nothing:
  * there is nothing left to ask. Round 10b: while that is unknown its footprint holds a skeleton (see below).
  */
-export function LearnInvitation({ event, className, secondary = false }: {
+export function LearnInvitation({ event, className, secondary = false, children = null }: {
   event: EventWithHost;
+  /** P1855: what comes when there is nothing (more) to learn here: done, never offered to this person, or put off. */
+  children?: ReactNode;
   className?: string;
   /** P1855: the page's main button is another one (Join the room). */
   secondary?: boolean;
@@ -255,6 +257,7 @@ export function LearnInvitation({ event, className, secondary = false }: {
   const { sessionChecked } = useAuth();
   const { offline } = useConnectivity();
   const navigate = useNavigate();
+  const [putOff, setPutOff] = useState(false); // for this visit; the page offers it again next time
   const isHost = !!(viewerId && event.hostId === viewerId);
   const offer = recipeForEvent(event).prepare.offer;
   // P1855: a required introduction keeps its button unless the plan is known to be done. Being a member, having learned elsewhere,
@@ -338,20 +341,25 @@ export function LearnInvitation({ event, className, secondary = false }: {
   // The hiker's answer is still being read: the line is held as a placeholder, never a guessed promise. P1855: when it could not
   // be read, the line says what is true of the event whatever the answer, "Required for this hike."
   const optionalHeld = hikeAsksBeforeSeat(event) && hikeArrival === undefined;
-  if (restoring && offer) return <LearnCard skeleton optionalLine={optionalLine} className={className} />;
-  if (!applies || !offer) return null;
+  const named = event.orgId !== null; // an event of no community says nothing about one
+  if (restoring && offer) return <LearnCard skeleton named={named} optionalLine={optionalLine} className={className} />;
+  if (!applies || !offer) return <>{children}</>;
   const show = required ? !finished : decisionTimedOut ? (memory?.show ?? false) : (actualShow ?? memory?.show ?? null);
-  if (show === null) return <LearnCard skeleton optionalLine={optionalLine} className={className} />;
+  if (show === null) return <LearnCard skeleton named={named} optionalLine={optionalLine} className={className} />;
+  const titleHidden = !display.titleKnown && !decisionTimedOut;
+  const offered = show && !putOff;
   return (
+    <>
     <LearnCard
       className={className}
       settled={settled}
+      named={named && (titleHidden || !!display.name)}
       name={display.name}
       slug={display.slug}
       // P1595 (Codex): a member or someone who completed the guide still sees who organises the hike; only the guide's
       // copy, the button and "optional" are the offer.
-      offered={show}
-      titleHidden={!display.titleKnown && !decisionTimedOut}
+      offered={offered}
+      titleHidden={titleHidden}
       started={display.started}
       minutes={display.minutes}
       optionalLine={optionalLine}
@@ -360,7 +368,10 @@ export function LearnInvitation({ event, className, secondary = false }: {
       // Round 6d (Codex): NO fromEvent marker — the page below the learning is this thank-you, not the event page,
       // so the learning's "Back to the event" must replace with the event rather than pop back here.
       onClick={() => navigate(`/events/${event.slug}/prepare`)}
+      onPutOff={required ? undefined : () => setPutOff(true)}
     />
+    {!offered && children}
+    </>
   );
 }
 
@@ -371,7 +382,11 @@ export function LearnInvitation({ event, className, secondary = false }: {
  * button keep their real size, so the card that replaces it moves nothing. The skeleton has no button — a shape, never a
  * dead control.
  */
-function LearnCard({ className, settled = false, name = null, slug = null, offered = true, titleHidden = false, started = false, minutes = null, optionalLine = LEARN_INVITATION_OPTIONAL, optionalHeld = false, secondary = false, onClick, skeleton = false }: {
+function LearnCard({ className, settled = false, name = null, slug = null, offered = true, titleHidden = false, started = false, minutes = null, optionalLine = LEARN_INVITATION_OPTIONAL, optionalHeld = false, secondary = false, named = true, onClick, onPutOff, skeleton = false }: {
+  /** false: no community to name, so the sentence about one is left out. */
+  named?: boolean;
+  /** An optional one can be put off: "Not now". */
+  onPutOff?: () => void;
   secondary?: boolean;
   optionalLine?: string;
   /** The optional line is shown as a placeholder while what it promises is not yet known. */
@@ -401,7 +416,7 @@ function LearnCard({ className, settled = false, name = null, slug = null, offer
       aria-busy={skeleton || undefined}
     >
       <hr className="mb-3 w-full max-w-sm border-border" />
-      <h2 id={skeleton ? undefined : "learn-card-title"} className="text-base font-normal text-foreground [text-wrap:balance]" data-testid="learn-card-title">
+      {named && <h2 id={skeleton ? undefined : "learn-card-title"} className="text-base font-normal text-foreground [text-wrap:balance]" data-testid="learn-card-title">
         {skeleton ? <Skeleton as="span" className={bone}>{LEARN_INVITATION_ORGANISED} this community.</Skeleton> : (
           <span className={cn(titleHidden && 'invisible')}>
             {LEARN_INVITATION_ORGANISED}{' '}
@@ -410,7 +425,7 @@ function LearnCard({ className, settled = false, name = null, slug = null, offer
               : <span className="font-semibold">{who}</span>}.
           </span>
         )}
-      </h2>
+      </h2>}
       {offered && (
         <>
         <p className="text-base text-muted-foreground [text-wrap:balance]" data-testid="learn-card-reason">
@@ -434,6 +449,7 @@ function LearnCard({ className, settled = false, name = null, slug = null, offer
         <p className="text-xs text-muted-foreground" data-testid="learn-card-optional">
           {skeleton || optionalHeld ? <Skeleton as="span" className={bone} data-testid={optionalHeld ? 'learn-card-optional-held' : undefined}>{optionalLine}</Skeleton> : optionalLine}
         </p>
+        {onPutOff && !skeleton && <Button variant="ghost" className="h-10 text-muted-foreground" onClick={onPutOff} data-testid="learn-card-not-now">Not now</Button>}
         </>
       )}
     </section>

@@ -444,10 +444,7 @@ export function EventDetail() {
   const asksBeforeSeat = eventAsksBeforeSeatSync(event); // P1675 R18: an optional hike is one tap, like Clarity Night
   const asksMastermind = registrationKind === 'mastermind';
   const hikeMinutes = hikeStatedMinutes(event, registrationKind === 'hike');
-  // F6: for a hike only a registered viewer has an answers row to read (hosts and unregistered viewers have none).
-  const myArrival = useMyRegistrationArrival(event, user?.id, registrationKind !== 'hike' || isRsvpd);
-  // R19: a hike's meeting-point people start 15 minutes early, so no calendar link with a guessed start while the answer is read.
-  const calendarHeld = registrationKind === 'hike' && myArrival === undefined;
+  const myArrival = useMyRegistrationArrival(event, user?.id);
   // P1586: nothing of the page is drawn yet, so the one page loader.
   const showRefusal = (refusal: 'full' | 'cancelled') => {
     setEvent(e => (e ? (refusal === 'full' ? { ...e, attendeeCount: e.maxAttendees ?? e.attendeeCount } : { ...e, status: 'cancelled' }) : e));
@@ -832,7 +829,7 @@ export function EventDetail() {
   };
 
   const { locationInfo, isOnlineEvent, locationGated } = eventLocationState(event, isRsvpd, !!isHost);
-  const memberCalendar = !hasEnded && !isCancelled && !locationGated && !calendarHeld ? calendarEventData : null;
+  const memberCalendar = !hasEnded && !isCancelled && !locationGated ? calendarEventData : null;
 
   return (
     <div className="min-h-screen bg-background">
@@ -1087,8 +1084,7 @@ export function EventDetail() {
                   never useful — the export's DTEND is already in the past. On the 12h flag a
                   30-minute event kept offering it for 11.5h after it ended. This is the one
                   place the widened window bought nothing, so it does not get it. */}
-              {/* R19: a hike's meeting-point people start 15 minutes early; no link with a guessed start while the answer is read. */}
-              {!(isMember && ridesOn(event)) && !hasEnded && !isCancelled && !locationGated && (calendarHeld ? null : (
+              {!(isMember && ridesOn(event)) && !hasEnded && !isCancelled && !locationGated && (
                 <div className="relative mb-6" ref={calendarMenuRef}>
                   <Button
                     variant="outline"
@@ -1163,7 +1159,7 @@ export function EventDetail() {
                     </div>
                   )}
                 </div>
-              ))}
+              )}
 
               {/* P844: Desktop RSVP — above the description, above the fold, in the natural reading flow.
                   P1365 repeats it after a description taller than the viewport (below).

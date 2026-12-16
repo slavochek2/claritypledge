@@ -6,11 +6,10 @@
  * GroupChatBlock's glyphs and line, EventCard's AttendeeAvatarStack, LetterPrimaryCta)
  * — none of those is copied or restyled here.
  */
-import { useState, type ComponentProps, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Check } from 'lucide-react';
 import { FixedBottomBar } from '@/app/components/shared/fixed-bottom-bar';
 import { Calendar, MapPin, MessagesSquare, Video } from 'lucide-react';
-import { cn, shareOrCopy } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { LetterPrimaryCta } from '@/app/components/letters/letter-primary-cta';
 import type { EventWithHost } from '@/app/types';
@@ -22,16 +21,14 @@ import { classifyGroupChat } from '../group-chat-utils';
 import { classifyLocation, getLocationDisplayLabel, safeLinkHref } from '../location-utils';
 import { formatDate, formatTime } from '../utils';
 import { EventShareRow } from '../components/EventShareRow';
-import { arrivalLeadMinutes, calendarWindow, formatStartTime, ownTimeLine } from '../event-doors';
+import { arrivalLeadMinutes, calendarWindow } from '../event-doors';
 import { useMyRegistrationArrival } from '../use-my-arrival';
 import { recipeForEvent } from '../series-recipes';
 import type { Progress } from './prep-plan';
 import type { PreparationMark } from './preparation-mark';
 import { isHikeLayout, parseHikeDetails } from '../hike/hike-utils';
-import { EVENT_CHAT_LABEL, RIDES_NEWS_LINE, ridesOn } from '../rides/ride-offer';
+import { ridesOn } from '../rides/ride-offer';
 import { RidesGroupLine } from '../rides/RidesGroupLine';
-import { useOpenEventChat } from '../rides/use-open-event-chat';
-import { readEventChatOpenedHint, useGroupChatOpened, type GroupChatSurface } from '../use-group-chat-opened';
 
 export const eventPageUrl = (slug: string) => `${window.location.origin}/events/${slug}`;
 
@@ -198,20 +195,6 @@ export function JoinOffer({ community, learned, started, minutes, onJoin, testId
   );
 }
 
-/**
- * R19: a meeting-point hiker's arrival line on the confirmation cards. The card's own time is the start, so the line names
- * both: the arrival, then the start labelled as the start, both in the event's own zone.
- * [FOUNDER DECISION: wording, builder's]
- */
-function hikeArrivalCardLine(event: EventWithHost): string {
-  return `${ownTimeLine(event.datetime, true, event.timezone, arrivalLeadMinutes(event))} The hike starts at ${formatStartTime(event.datetime, event.timezone)}.`;
-}
-
-/**
- * P1542 round 6 (A, decision 39): a hike's registration success — one calm block. The check, "You're registered", one
- * date · time · place line, then a row of quiet links (the group chat, Add to calendar, Share; the last two only before
- * the start). No buttons here: the page's one button is the learning invitation below, if any.
- */
 function prepCalendarEvent(event: EventWithHost, atDoors: boolean) {
   return {
     id: event.id,
@@ -225,50 +208,22 @@ function prepCalendarEvent(event: EventWithHost, atDoors: boolean) {
   };
 }
 
-export function RegisteredBlock({ event, groupChatUrl, viewerId, viewerPending = false, surface = 'registration_thankyou', detailed = false, children }: {
-  /** P1855: a Clarity Night and a mastermind keep what their page always showed: the event's name, its end and a place that
-   *  opens its map; the group chat link after it was opened; the calendar and Share after the start. */
+/**
+ * "You're registered": the check, the one heading, when and where, and Add to calendar. P1855 (founder, 2026-12-16): nothing else is
+ * offered here. The page's one step follows below; Share comes when no step is left; the group and event chats are on the event page.
+ */
+export function RegisteredBlock({ event, viewerId, detailed = false, children }: {
+  /** A Clarity Night and a mastermind keep what their page always showed: the event's name, its end, a place that opens its
+   *  map, and the calendar after the start. */
   detailed?: boolean;
-  /** Right under the success and before the links: the ride card (P1811, founder option A), or how far the preparation is. */
-  children?: React.ReactNode;
+  /** How far the preparation is. */
+  children?: ReactNode;
   event: EventWithHost;
-  groupChatUrl: string | null;
   viewerId: string | null;
-  /** The session is still being restored: a hike's calendar link waits (no invite with a guessed start). */
-  viewerPending?: boolean;
-  surface?: GroupChatSurface;
 }) {
-  const [shareOpen, setShareOpen] = useState(false);
-  const { opened, markOpened } = useGroupChatOpened(event.id, detailed ? null : groupChatUrl, viewerId); // `detailed` always shows the link, so nothing is read
-  const arrival = useMyRegistrationArrival(event, viewerId, true, viewerPending);
+  const arrival = useMyRegistrationArrival(event, viewerId);
   const start = new Date(event.datetime);
-  const beforeStart = Date.now() < start.getTime();
-  const linksShown = beforeStart || detailed;
   const date = start.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-  const calendarEvent = prepCalendarEvent(event, !!arrival?.atDoors);
-  // On a phone, Share opens the share sheet (every app is there); elsewhere it opens the share row in place.
-  const share = async () => {
-    const sheet = typeof navigator !== 'undefined' && typeof navigator.share === 'function' && !!window.matchMedia?.('(pointer: coarse)').matches;
-    if (sheet && (await shareOrCopy(event.title, eventPageUrl(event.slug))) !== 'failed') return;
-    setShareOpen((o) => !o);
-  };
-  // Round 6b (founder: "don't advertise WhatsApp if already clicked"): once opened, the link is gone here entirely.
-  // Round 10b: decided ONCE, at first paint, before the link read — from the event hint when the viewer is known; while
-  // the viewer is not known yet (session restoring) the place is kept. Never re-decided afterwards: a kept place never
-  // shrinks (a later "already opened" leaves it kept, unseen), so nothing below it moves.
-  // Round 10f: the decision belongs to (event, viewer): another event — or another signed-in person — decides afresh.
-  // The viewer becoming known for the SAME event is not a new decision (a kept place never shrinks).
-  const decide = () => !!event.hasGroupChat && (detailed || !(viewerId && readEventChatOpenedHint(viewerId, event.id)));
-  const [chatPlace, setChatPlace] = useState(() => ({ eventId: event.id, viewerId, keep: decide() }));
-  let keepChatPlace = chatPlace.keep;
-  if (chatPlace.eventId !== event.id || (chatPlace.viewerId && viewerId && chatPlace.viewerId !== viewerId)) {
-    keepChatPlace = decide();
-    setChatPlace({ eventId: event.id, viewerId, keep: keepChatPlace });
-  } else if (!chatPlace.viewerId && viewerId) {
-    setChatPlace({ eventId: event.id, viewerId, keep: chatPlace.keep });
-  }
-  // (Opened before → the link-keyed flag is set too, so `opened` is true at once and the link never shows here.)
-  const chat = groupChatUrl && (detailed || opened === false);
   return (
     <section className="flex flex-col items-center gap-2 text-center" data-testid="registered-card">
       <Check className="h-8 w-8 text-green-600" aria-hidden="true" data-testid="registered-check" />
@@ -283,122 +238,19 @@ export function RegisteredBlock({ event, groupChatUrl, viewerId, viewerPending =
         <span className="inline-block">{placeLabel(event)}</span>
       </p>
       )}
-      {/* R19: only a hiker who chose the meeting point gains an arrival line; now and later hikers see what they saw before. */}
-      {arrival?.atDoors && beforeStart && recipeForEvent(event).registration === 'hike' && (
-        <p className="text-sm text-foreground" data-testid="registered-arrival">
-          {hikeArrivalCardLine(event)}
-        </p>
-      )}
+      {(detailed || beforeStart(event)) && <AddToCalendarMenu event={prepCalendarEvent(event, !!arrival?.atDoors)} trigger="link" />}
       {children}
-      <RegisteredLinks
-        calendar={linksShown && !(arrival === undefined && recipeForEvent(event).registration === 'hike') ? calendarEvent : null}
-        chat={chat ? { url: groupChatUrl, onOpen: () => markOpened(surface) } : null}
-        keepChatPlace={keepChatPlace}
-        share={linksShown}
-        ridesEventId={ridesOn(event) ? event.id : null}
-        eventId={event.id}
-        chatOpened={!detailed && opened === true}
-        shareOpen={shareOpen}
-        onShare={() => void share()}
-      />
-      {shareOpen && <EventShareRow title={event.title} url={eventPageUrl(event.slug)} label="" testId="registered-share-row" className="pt-2" />}
     </section>
   );
 }
 
-/**
- * P1595 (founder-approved): the registered page's one quiet row — Add to calendar · WhatsApp group · Share — with the
- * chat's caption under it. The chat's place is decided once by the caller (round 10b): kept, it stays (unseen while not
- * shown), so nothing moves; not kept (opened before), it never shows. Calendar and Share only before the start (null).
- */
-function RegisteredLinks({ calendar, chat, keepChatPlace, share, shareOpen, onShare, ridesEventId, chatOpened, eventId }: {
-  /** P1811: every event has its own chat; its link sits beside Add to calendar. */
-  eventId: string;
-  calendar: ComponentProps<typeof AddToCalendarMenu>['event'] | null;
-  chat: { url: string; onOpen: () => void } | null;
-  keepChatPlace: boolean;
-  /** Share only needs the event's page, so it does not wait on the calendar (held while a hiker's answer is read). */
-  share: boolean;
-  shareOpen: boolean;
-  onShare: () => void;
-  /** P1811: the event whose own chat arranges the rides; the caption then says so and stays without a WhatsApp link. */
-  ridesEventId: string | null;
-  /** The WhatsApp group was opened before, so its link is gone and the line keeps only its rides half. */
-  chatOpened: boolean;
-}) {
-  const chatPlace = !!chat || keepChatPlace;
-  const openEventChat = useOpenEventChat(eventId);
-  // The dots only from 640px, where the row always fits on one line: on a phone a wrapped row would start a line with
-  // a dot, so there the links are spaced instead (one line at 375px, two at 320px, none starting with a separator).
-  const dot = (visible = true) => (
-    <span aria-hidden="true" className={cn('hidden text-sm text-muted-foreground sm:inline', !visible && 'invisible')}>·</span>
-  );
-  const chatLink = chat ? (
-    <GroupChatQuietLink url={chat.url} label={classifyGroupChat(chat.url).label.replace(/^Join /, '')} onOpen={chat.onOpen} testId="registered-chat" />
-  ) : keepChatPlace && (
-    // Codex review (P1595): the real link, invisible — its glyph, gap and weight hold the exact footprint, so the
-    // row never rewraps (and the button below never moves) when the link resolves.
-    <span className="invisible" aria-hidden="true" data-testid="registered-chat-pending">
-      <GroupChatQuietLink url="https://chat.whatsapp.com/" label="WhatsApp group" />
-    </span>
-  );
-  const shareButton = share && (
-    <button
-      type="button"
-      onClick={onShare}
-      aria-expanded={shareOpen}
-      className="inline-flex min-h-10 items-center whitespace-nowrap text-sm font-medium text-foreground underline underline-offset-4 hover:text-muted-foreground"
-      data-testid="registered-share"
-    >
-      Share
-    </button>
-  );
-  // Every event without rides keeps its row exactly as before P1811: calendar, WhatsApp group, Share.
-  if (!ridesEventId && !calendar && !chatPlace && !share) return null;
-  return (
-    <>
-      <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 sm:gap-x-3" data-testid="registered-links">
-        {calendar && <AddToCalendarMenu event={calendar} trigger="link" />}
-        {ridesEventId ? (
-          <>
-            {calendar && dot()}
-            <button
-              type="button"
-              onClick={() => void openEventChat()}
-              className="inline-flex min-h-10 items-center whitespace-nowrap text-sm font-medium text-foreground underline underline-offset-4 hover:text-muted-foreground"
-              data-testid="registered-event-chat"
-            >
-              {EVENT_CHAT_LABEL}
-            </button>
-            {share && dot()}
-            {shareButton}
-            {/* P1811: the WhatsApp group comes last (it carries last-minute news); held, its place sits at the row's end. */}
-            {chatPlace && dot(!!chat)}
-            {chatLink}
-          </>
-        ) : (
-          <>
-            {/* The dot before the chat follows the chat: invisible while its place is only held (Gemini review). */}
-            {calendar && chatPlace && dot(!!chat)}
-            {chatLink}
-            {/* Visible only after something visible: with the calendar waiting and the chat place only held, no dot beside the gap. */}
-            {share && (calendar || chatPlace) && dot(!!calendar || !!chat)}
-            {shareButton}
-          </>
-        )}
-      </div>
-      {/* P1811: on a hike with rides the Event chat link above carries the rides, so the WhatsApp line keeps only its news. */}
-      {ridesEventId ? chatPlace && !chatOpened && (
-        <p className={cn('-mt-2 text-xs text-muted-foreground [text-wrap:balance]', !chat && 'invisible')} aria-hidden={!chat || undefined} data-testid="rides-news-line">
-          {RIDES_NEWS_LINE}
-        </p>
-      ) : chatPlace && (
-        <p className={cn('-mt-2 text-xs text-muted-foreground [text-wrap:balance]', !chat && 'invisible')} aria-hidden={!chat || undefined} data-testid="group-chat-line">
-          Last-minute changes, questions, lifts.
-        </p>
-      )}
-    </>
-  );
+const beforeStart = (event: EventWithHost) => Date.now() < new Date(event.datetime).getTime();
+
+/** P1855: the last thing on the confirmation, once no step is left: the event page's row of share icons. A hike's goes at the start. */
+export function RegisteredShare({ event }: { event: EventWithHost }) {
+  const hike = recipeForEvent(event).registration === 'hike';
+  if (hike && !beforeStart(event)) return null;
+  return <EventShareRow title={event.title} url={eventPageUrl(event.slug)} label={hike ? 'Share this hike:' : 'Share this event:'} testId="registered-share-row" className="mt-8" />;
 }
 
 /** GroupChatBlock's own line (founder-authored; P1387, 2026-10-02: one line). Shared by the event box and
@@ -427,14 +279,11 @@ export function EventBox({
   note,
   plainChatLine = false,
   viewerId = null,
-  viewerPending = false,
 }: {
   event: EventWithHost;
   groupChatUrl: string | null;
   /** The person whose own arrival time the calendar invite uses (P1529). */
   viewerId?: string | null;
-  /** The session is still being restored: a hike's calendar link waits (no invite with a guessed start). */
-  viewerPending?: boolean;
   title: ReactNode;
   testId: string;
   note?: ReactNode;
@@ -443,26 +292,19 @@ export function EventBox({
   plainChatLine?: boolean;
 }) {
   const pageUrl = eventPageUrl(event.slug);
-  const arrival = useMyRegistrationArrival(event, viewerId, true, viewerPending);
+  const arrival = useMyRegistrationArrival(event, viewerId);
   const calendarEvent = prepCalendarEvent(event, !!arrival?.atDoors);
   return (
     <section className="space-y-3 rounded-xl border border-border bg-card p-4 text-center shadow-sm" data-testid={testId}>
       {title}
       <EventDetails event={event} />
       {note}
-      {/* R19: the invite below starts at the arrival, so the box says so (same line as the registered block); now and later hikers see nothing new. */}
-      {arrival?.atDoors && Date.now() < new Date(event.datetime).getTime() && recipeForEvent(event).registration === 'hike' && (
-        <p className="text-sm text-foreground" data-testid={`${testId}-arrival`}>
-          {hikeArrivalCardLine(event)}
-        </p>
-      )}
       <div
         // AddToCalendarMenu's own outline Button, sized down to sit beside the group button.
         className={`grid gap-2 [&_button]:h-auto [&_button]:min-h-10 [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-sm ${groupChatUrl ? (plainChatLine ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-2') : 'grid-cols-1'}`}
         data-testid={`${testId}-actions`}
       >
-        {/* R19: no calendar link with a guessed start while a hiker's answer is read. */}
-        {!(arrival === undefined && recipeForEvent(event).registration === 'hike') && <AddToCalendarMenu event={calendarEvent} />}
+        <AddToCalendarMenu event={calendarEvent} />
         {groupChatUrl && <GroupChatButton url={groupChatUrl} />}
       </div>
       {groupChatUrl && (ridesOn(event) ? <RidesGroupLine eventId={event.id} withGroup /> : <GroupChatLine url={groupChatUrl} plain={plainChatLine} />)}

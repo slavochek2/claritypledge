@@ -1,7 +1,7 @@
 /**
  * @file p1675-r19-reads.test.tsx
  * @description P1675 R19 review fixes: getMyHikeWhen shares one in-flight read per (event, viewer) and never reuses a rejection;
- * the calendar hook keeps a hike's failed read at undefined (the link stays hidden), a mastermind's at null; an optional hike reads nothing.
+ * the calendar hook reads nothing for a hike (P1855: its invite starts with the hike) and counts a mastermind's failed read as null.
  */
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -56,20 +56,15 @@ describe('useMyRegistrationArrival: a failed read', () => {
   afterEach(() => { vi.useRealTimers(); });
   const settle = async () => { await act(async () => { await vi.advanceTimersByTimeAsync(ARRIVAL_RETRY_MS * 1.25 + 10); }); };
 
-  it('Codex final review: while the session is restored (no viewer yet) a hike is undefined; once settled signed out it is null; a mastermind is null either way', async () => {
-    expect(renderHook(() => useMyRegistrationArrival(HIKE, null, true, true)).result.current).toBeUndefined();
-    expect(renderHook(() => useMyRegistrationArrival(HIKE, null, true, false)).result.current).toBeNull();
-    const MASTERMIND = { id: 'm1', flow: 'mastermind', seriesSlug: 'mastermind' };
-    expect(renderHook(() => useMyRegistrationArrival(MASTERMIND, null, true, true)).result.current).toBeNull();
+  it('P1855 (founder, 2026-12-16): a hike has no arrival of its own, whatever was answered, and reads nothing', async () => {
+    h.single.mockResolvedValue({ data: { when_choice: 'event' }, error: null });
+    for (const over of [{}, { hikeRegistration: 'all' }, { hikeRegistration: 'optional' }]) {
+      const { result } = renderHook(() => useMyRegistrationArrival({ ...HIKE, ...over }, 'u1'));
+      expect(result.current).toBeNull();
+      await settle();
+      expect(result.current).toBeNull();
+    }
     expect(h.single).not.toHaveBeenCalled();
-  });
-
-  it('a hike stays undefined (the calendar link stays hidden)', async () => {
-    h.single.mockResolvedValue({ data: null, error: { message: 'net', code: 'x' } });
-    const { result } = renderHook(() => useMyRegistrationArrival(HIKE, 'u1'));
-    await settle();
-    expect(h.single).toHaveBeenCalledTimes(2);
-    expect(result.current).toBeUndefined();
   });
 
   it('a mastermind counts a failed read as null (unchanged)', async () => {
@@ -77,26 +72,5 @@ describe('useMyRegistrationArrival: a failed read', () => {
     const { result } = renderHook(() => useMyRegistrationArrival({ id: 'm1', flow: 'sales-mastermind' }, 'u1'));
     await settle();
     expect(result.current).toBeNull();
-  });
-
-  it('a registered viewer on a hike now switched to the optional preset, with a stored event answer, still arrives at the doors', async () => {
-    h.single.mockResolvedValue({ data: { when_choice: 'event' }, error: null });
-    const { result } = renderHook(() => useMyRegistrationArrival({ ...HIKE, hikeRegistration: 'optional' }, 'u1'));
-    await settle();
-    expect(result.current).toEqual({ owner: true, atDoors: true });
-  });
-
-  it('a disabled read (EventDetail for an unregistered viewer) reads nothing and is null', async () => {
-    const { result } = renderHook(() => useMyRegistrationArrival(HIKE, 'u1', false));
-    await settle();
-    expect(h.single).not.toHaveBeenCalled();
-    expect(result.current).toBeNull();
-  });
-
-  it('a registered hiker with an event answer arrives at the doors', async () => {
-    h.single.mockResolvedValue({ data: { when_choice: 'event' }, error: null });
-    const { result } = renderHook(() => useMyRegistrationArrival(HIKE, 'u1'));
-    await settle();
-    expect(result.current).toEqual({ owner: true, atDoors: true });
   });
 });

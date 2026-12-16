@@ -38,12 +38,8 @@ export const RIDE_PLACEHOLDER: Record<RideOfferKind, string> = {
   need_ride: 'Where can you be picked up, and when?',
   transport_lead: 'Where can you be picked up, and when?',
 };
-export const RIDE_POST_CTA: Record<RideOfferKind, string> = {
-  car: 'Offer seats',
-  motorbike: 'Offer seats',
-  need_ride: 'Find a ride',
-  transport_lead: 'Find a ride',
-};
+/** P1855 (founder, 2026-12-16): the button says what it does, for drivers and riders alike. */
+export const RIDE_POST_CTA = 'Post in event chat';
 
 const seatsLine = (kind: RideOfferKind, seats: number): string => {
   if (kind === 'car') return `I'm driving and have ${seats} free seat${seats === 1 ? '' : 's'}.`;
@@ -81,8 +77,8 @@ export const RIDES_CHAT_FAILED = 'Could not open the event chat. Please try agai
 export const RIDES_LOCKED_LINE =
   "Register and you'll get an invitation to our private WhatsApp group, right here. Announcements, photos, and last-minute messages on the day. Rides are arranged in the event chat.";
 
-/** Under the WhatsApp link on the registered screen of a hike with rides (the Event chat link sits beside it). */
-export const RIDES_NEWS_LINE = 'Last-minute news on the day.';
+/** P1855: on the confirmation, where a posted ride card was. "event chat" is the link to it. */
+export const RIDE_POSTED = { before: 'Posted in the ', link: 'event chat' } as const;
 
 /** The action block's words (every event has an event chat). */
 export const EVENT_CHAT_LABEL = 'Event chat';

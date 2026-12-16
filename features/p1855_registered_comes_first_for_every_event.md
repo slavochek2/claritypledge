@@ -95,6 +95,25 @@ The hike's page (`RegisteredBlock`, then `LearnInvitation`) already has this ord
 mastermind move to it. Each keeps its own preparation words, its reminder link and the calendar, chat and share links it
 shows today. The page has one `h1`.
 
+**Changed on 2026-12-16, after the founder tried it: one step at a time** ("we have so many things competing"). This
+replaces items 2 and 3 above:
+
+1. "You're registered", with date, time and place, and Add to calendar directly under it.
+2. One next step, with the page's one blue button. The next step appears when this one is done or put off: the ride, if
+   the person has one to arrange (P1811); then the preparation, if the event has one.
+3. With no step left, the event page's row of share icons.
+
+- **The ride** is posted from the page and the person stays: "Posted in the event chat", with a link to it, then the
+  preparation. The button says "Post in event chat". On the event page posting still opens the chat.
+- **An optional preparation** can be put off with "Not now" (for this visit). A required one cannot.
+- **The room**, when it is open, is the blue button, with the preparation below as the second one, as before. Share
+  waits until after the room.
+- **Event chat and WhatsApp links leave this page.** Both stay on the event page.
+- **No arrival time is worked out for a hiker** ("Please come at 13:54" is gone here and at the end of the preparation),
+  and a hike's calendar entry on the site starts with the hike. A mastermind keeps its doors time.
+- **The community** is named with its link. An event of no community says nothing about one.
+- A ride read that fails or stalls counts as no ride, so it never hides a required preparation.
+
 **Someone who answered "now"** sees the confirmation with the preparation's button directly below. One tap continues.
 Nothing moves them on automatically. Their hike card says "Required for this hike.", never "We'll remind you by email".
 
@@ -166,6 +185,7 @@ The founder accepted these on 2026-12-15.
 | People who said "now" stop at the confirmation and never prepare | ACCEPT | One extra tap is the price of knowing it worked. For hikes, compare how many who answered "now" start, before and after. Not possible for the mastermind, which does not store "now" |
 | Clarity Night preparation starts fall once the question no longer leads | ACCEPT | The founder's rule. The button stays pinned on phones |
 | The form's "I'll do it now" reads as a promise to go there directly | MITIGATE | The button is directly below the confirmation |
+| Someone who leaves the page at the ride card has not seen the preparation there, though it is required | ACCEPT | Founder, 2026-12-16. The reminder email a day before still asks for it, and "Not now" is one tap |
 | Someone joining an online event that is already running gets an extra screen | MITIGATE | The way to the room is that screen's main button |
 
 **Rulings this changes**
@@ -173,6 +193,12 @@ The founder accepted these on 2026-12-15.
 - 2026-11-17 (P1675): "now" on a hike goes straight into the introduction after the seat. The required introduction
   and the stored answers stay.
 - P1675 R20: the mastermind's "now" goes straight to the preparation.
+- 2026-12-15 (P1811, R3 and R4): the confirmation shows Event chat beside the calendar and WhatsApp as a small link. Both
+  are now on the event page only. "Offer seats" and "Find a ride" are now "Post in event chat", and posting from the
+  confirmation no longer opens the chat.
+- P1675 R19: the arrival line, and the calendar entry 15 minutes early, for a hiker who does the introduction at the
+  meeting point. The emails keep both (Non-Goal).
+- P1194, P1595: the group chat link on the confirmation.
 - 2026-10-02 (P1387): on the confirmation screen the preparation question leads. Its pinned-action rule stays.
 - P1542 (rounds 6 and 10): the hike card hides its button from members, people who learned elsewhere and slow reads. That
   stays only where preparation is optional.
@@ -222,6 +248,12 @@ The change adds one read, and its browser spec creates test users
       someone whose progress could not be read.
 - [x] At 375x667 and 320x568, "You're registered" is visible without scrolling and nothing covers it, on every kind above.
 
+- [x] A driver with free seats sees, under "You're registered" and the calendar, only the ride. Posting it keeps them on
+      the page, says "Posted in the event chat", and brings the preparation. "Not now" brings it too.
+- [x] With no ride to arrange, the preparation comes straight away. With nothing left to do, the share icons come.
+- [x] No "Please come at", no Event chat link and no WhatsApp link on the confirmation; a hike's calendar entry starts
+      with the hike.
+
 ## Done-When
 
 - [x] One test covers every **successful** registration: each flow, each form answer, one-tap and asking hikes, meeting
@@ -247,6 +279,9 @@ Found in review, written down rather than fixed: each needs an unusual sequence 
 - A confirmation left open in one tab still says "You're registered" after the same person cancels in another, until reloaded.
 - A hike answer that is never read (a request with no reply) keeps "Required for this hike" a placeholder; a failed one shows it.
 - "Join the room" stays for an external meeting after it ended.
+- A hiker who does the introduction at the meeting point still reads "Please come at {time}" in the emails, whose calendar
+  links start 15 minutes early; the site's start with the hike.
+- "Not now" on an optional preparation is not stored: opening the page again offers it again.
 - The preparation opened from the confirmation does not lead back to the room (its steps are a Non-Goal here).
 
 ## Related

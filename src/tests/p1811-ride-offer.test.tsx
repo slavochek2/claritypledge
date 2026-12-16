@@ -115,7 +115,7 @@ describe('the offer', () => {
     expect(screen.getByTestId('ride-offer-title')).toHaveTextContent('Offer your free seats');
     expect(text).toHaveValue('');
     expect(text).toHaveAttribute('placeholder', 'Where do you leave from, and when?');
-    expect(screen.getByTestId('ride-offer-post')).toHaveTextContent('Offer seats');
+    expect(screen.getByTestId('ride-offer-post')).toHaveTextContent(/^Post in event chat$/);
     expect(screen.queryByText(/Nothing is sent until/i)).toBeNull();
     fireEvent.change(text, { target: { value: 'Nimman, 7:00' } });
     expect(service.postRideOffer).not.toHaveBeenCalled();
@@ -207,7 +207,7 @@ describe('the offer', () => {
     expect(screen.getByTestId('ride-offer-title')).toHaveTextContent('Find a ride');
     expect(text).toHaveValue('');
     expect(text).toHaveAttribute('placeholder', 'Where can you be picked up, and when?');
-    expect(screen.getByTestId('ride-offer-post')).toHaveTextContent('Find a ride');
+    expect(screen.getByTestId('ride-offer-post')).toHaveTextContent(/^Post in event chat$/);
   });
 
   it.each([
@@ -270,20 +270,10 @@ describe.each([[true], [false]])('the WhatsApp lines, rides on: %s', (on) => {
     expect(screen.queryByTestId('open-event-chat')).toBeNull();
   });
   it('confirm page and the end of the preparation', () => {
-    // Founder option A: Event chat beside the calendar on every registered screen; under WhatsApp only its news.
-    const confirm = show(<RegisteredBlock event={event} groupChatUrl={WHATSAPP} viewerId="u-1" />);
-    if (on) expect(screen.getByTestId('registered-event-chat').textContent).toBe('Event chat');
-    else expect(screen.queryByTestId('registered-event-chat')).toBeNull();
-    expect(confirm.container.textContent?.includes('Last-minute news on the day.')).toBe(on);
-    expect(confirm.container.textContent?.includes(OLD_LINE)).toBe(!on);
+    // P1855 (founder, 2026-12-16): the confirmation has no chat link at all; its one step is below the confirmation.
+    const confirm = show(<RegisteredBlock event={event} viewerId="u-1" />);
+    expect(confirm.container.textContent).not.toMatch(/event chat|WhatsApp|Last-minute/i);
     confirm.unmount();
-    // Opened before: the WhatsApp link is gone, and so is its line on a hike with rides.
-    opened.value = true;
-    const again = show(<RegisteredBlock event={event} groupChatUrl={WHATSAPP} viewerId="u-1" />);
-    expect(screen.queryByTestId('registered-event-chat') !== null).toBe(on);
-    expect(again.container.textContent?.includes('Last-minute')).toBe(!on);
-    again.unmount();
-    opened.value = false;
     const end = show(<EventBox event={event} groupChatUrl={WHATSAPP} title={null} testId="end-card" plainChatLine viewerId="u-1" />);
     expect(end.container.textContent?.includes(NEW_LINE)).toBe(on);
     expect(end.container.textContent?.includes(OLD_LINE)).toBe(!on);
