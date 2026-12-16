@@ -6,6 +6,16 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-16 [product]: Phone alerts are a second channel of the email rule, and ship switched off (P1812)
+
+**Context:** With every tab closed, a message or a call reached nobody's phone. P1810 already decides which messages earn an email, and P1738 already stores the Android app's registrations.
+**Decision:** Browser push reuses both: one rule for who may be alerted, with push as a second channel, and one registration store tied to a live sign-in. Push differs only in speed (about 30 to 90 seconds), one alert per person and chat in 10 minutes, and its own record of what was sent. A send is recorded before it goes out and never retried, so a crash loses an alert (email follows) and never doubles one. One server switch, off by default, stops message and browser call alerts without a deploy; it does not touch the Android app's ringing. (founder, 2026-12-15) Ship without the iPhone check, and look on production once P1816 ships.
+**Alternatives rejected:** A separate push rule or store (two copies of who may see a message). Retrying failed sends (duplicates on a lock screen). Waiting for the iPhone check (nothing asks iPhone users for permission until P1816).
+**Consequences:** Live on production on 2026-12-16 with the switch off and no browser registered. Browsers can register only after the first site build that contains `VITE_VAPID_PUBLIC_KEY`, added to Vercel that day. Checked on TEST with a real Android phone (Chrome stopped: message in 60 to 73 s, call in 4 s) and a Mac. Not checked: any iPhone, and delivery on production. If Chrome's own notification permission is off on Android, the site looks allowed and shows nothing, and the site cannot tell. **UNTESTED that alerts bring people back. Falsifier:** four weeks after the switch is on, people with a registered browser answer messages no sooner than people without one.
+**References:** [P1812](../features/done/2026-06-10/p1812_phone_alerts_for_messages.md) · [database.md](technical/database.md) "Phone alerts" · 2026-12-03 (P1770, a card and not a dialog)
+
+---
+
 ## 2026-12-16 [product]: The recording screens say less, and processing shows a predicted time left (P1853)
 
 **Context:** The founder's notes after the first production recording (2026-12-15): the Record panel stayed open, the upload showed a percentage beside its bar, and the longest wait, joining the video, showed nothing. A look at the built version on 2026-12-16 changed two more things.
