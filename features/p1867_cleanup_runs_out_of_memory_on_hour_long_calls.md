@@ -1,5 +1,5 @@
 ---
-status: qa
+status: in-progress
 type: bug
 rank: 1
 severity: high
@@ -43,6 +43,9 @@ Confirmed by measurement: the real job code was run over made-up recordings in a
 | 2 microphones, 62 minutes (the failed call) | 238 MiB | 2360 MiB | 350 MiB |
 | 2 microphones, 176 minutes | 676 MiB | 4213 MiB | 774 MiB |
 | 4 microphones, 90 minutes | 691 MiB | 6402 MiB | 834 MiB |
+
+The failed call itself was then replayed from its saved audio through the new code, with a stand-in transcriber and nothing written: it finished
+with 119 blocks over all 62 minutes for both people, at a peak of 426 MiB.
 
 Four things were held for the whole session that only one minute needed: one 4-byte-a-sample track per microphone, a cut copy of it,
 the masks and masked copies, and every minute's WAV, made up front while six at a time are sent. Loading also kept each uploaded WAV beside its
