@@ -6,7 +6,7 @@ workstream: infrastructure
 created_date: '2026-12-16'
 tags: [push, deploy, production]
 disclosure: public
-pipeline_ran: [create-spec, dev]
+pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: medium
