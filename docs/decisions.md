@@ -16,6 +16,16 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-16 [product]: The empty Chats page offers only New meeting; a meeting counts only when two people were together (P1852, changes P1801)
+
+**Context:** P1852 was built and tried. The empty Chats page still had P1801's three actions, so New meeting competed with two others. The first version of the weekly count also counted a guest who waited alone for a host who never came.
+**Decision:** The empty page shows New meeting as its only button; people reach new messages through + and the feed through its tab. The weekly count needs someone other than the host to overlap with another person in the call for 5 or more minutes. The query is `docs/technical/meeting-kpi.sql`.
+**Alternatives rejected:** Keeping Find people and See the feed on the empty page (both are one tap away elsewhere). Counting any guest who stays 5 minutes (it counts failed meetings as held).
+**Consequences:** Scheduling stays with the person's calendar. Checked in real Chrome: Google adds no Meet link of its own, and fills in the current half hour when we send no time, so a host who does not change it invites people for now. Outlook.com and Microsoft 365 were not checked by the build. **UNTESTED. Falsifier:** four weeks after it is live, the weekly count for hosts other than the founder is still 0.
+**References:** [P1852](../features/p1852_more_people_start_meetings.md)
+
+---
+
 ## 2026-12-15 [product]: "You're registered" comes first for every event; required preparation belongs to the event (P1855)
 
 **Context:** The founder registered and saw no confirmation: "it went straight to your introduction, which is weird." In the code, "now" on a hike or mastermind form and a registration from an online event's room skip the confirmation, and a Clarity Night's confirmation leads with the preparation question.
@@ -621,6 +631,7 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ## 2026-12-08 [product]: Signed in, Chats is the first tab and where you land; Home becomes Feed, second (P1801)
 
+**Reversed in part 2026-12-16, see "The empty Chats page offers only New meeting; a meeting counts only when two people were together". Still in force: the tab order, the Feed name and icon, and "/" landing on Chats.**
 **Context:** With meetings and groups, chats become the main thing people do. The founder: "once we did it, chats now is the main feature, not feed anymore ... when they're logged in, I think chats should be the most left ... and then be renamed home to feed and put it as a second ... both desktop and mobile."
 **Decision:** Signed in, the order is Chats · Feed · Events · Artifacts (phone bar, Me sheet unchanged) and Chats · Feed · Events · Artifacts · My Profile (desktop); Home is renamed Feed with a newspaper icon; "/" lands on Chats for everyone signed in. An empty Chats Inbox shows New meeting, Find people and See the feed instead of "No chats yet". Signed out, nothing changes. Built after P1748.
 **Alternatives rejected:** Landing people with no chats on the feed (founder: a landing place that depends on activity is "weird"). Keeping Feed first (the reason it came back in October was an empty first screen, now answered by the empty state).

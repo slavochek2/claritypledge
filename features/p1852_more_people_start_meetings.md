@@ -47,7 +47,7 @@ for 5+ minutes, per week.** Baseline 0.
 
 Blast radius: medium (the Chats header every signed-in person sees, one email). Reversibility:
 high (UI and copy; no schema). Decision density: low; decided in a three-round prototype
-(`/tree/meeting-first`; note the prototype still shows the in-app date picker and email field that D4 later rejected — the D list here wins, branch `feature/p1852-meeting-first-prototype`, up to `468f2afdc`).
+(`/tree/meeting-first`; note the prototype still shows the in-app date picker and email field that D4 later rejected — the D list here wins, branch `prototype/p1852-meeting-first`, up to `468f2afdc`).
 
 ## Decisions already made (founder, 2026-12-15)
 
