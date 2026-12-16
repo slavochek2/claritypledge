@@ -60,6 +60,7 @@ the new code sent byte-identical audio.
 The memory increase this spec first proposed (2 GiB to 8 GiB) is not needed. It would have hidden the bug until four people talked for two hours.
 
 A sweep now also names, as an error in the log, every cleanup still processing after 30 minutes.
+The Day page has its own line for it (`cp.calltext`): a call's transcript that failed in the last 48 hours or is stuck.
 
 ## Risks / Non-Goals
 
@@ -75,7 +76,7 @@ A sweep now also names, as an error in the log, every cleanup still processing a
 
 ## Done-When
 
-- [ ] The 2026-12-16 call has its transcript
+- [x] The 2026-12-16 call has its transcript: re-run on the new worker on 2026-12-16 at 16:11 UTC, done on the first attempt in under 6 minutes, 114 blocks from both people in the chat
 - [x] A test runs the cleanup over two microphones of 176 minutes inside the worker's memory limit
 - [x] The same for four microphones of 90 minutes
 - [x] A job whose worker was killed does not wait 90 minutes silently: the log or the day report names it

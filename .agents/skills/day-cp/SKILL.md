@@ -668,6 +668,16 @@ case "$TX_STALE_N:$TX_LOST_N" in
   *) echo "CHECK cp.transcribe problem $TX_STALE_N stale and $TX_LOST_N lost transcription jobs" | tee -a "${DAY_CHECK_FILE:-/dev/null}" ;;
 esac
 
+echo -e "\n=== CALL TRANSCRIPTS (P1867) ==="
+# The block above reads the older /live job table only. A call's final transcript is a transcribe_round_clean_jobs row: on
+# 2026-12-16 one failed three times (worker killed for memory) and nothing said so. Failed in the last 48 h, or processing for over 30 min.
+CT_N=$(ro "SELECT count(*) AS n FROM public.transcribe_round_clean_jobs WHERE (status = 'failed' AND updated_at > now() - interval '48 hours') OR (status = 'processing' AND claimed_at < now() - interval '30 minutes')" | python3 -c "import json,sys;r=json.load(sys.stdin);print(r[0]['n'] if isinstance(r,list) else '?')" 2>/dev/null || echo "?")
+case "$CT_N" in
+  0) echo "CHECK cp.calltext ok every recent call got its transcript" | tee -a "${DAY_CHECK_FILE:-/dev/null}" ;;
+  ''|*[!0-9]*) echo "CHECK cp.calltext not-run the call transcript query failed" | tee -a "${DAY_CHECK_FILE:-/dev/null}" ;;
+  *) echo "CHECK cp.calltext problem $CT_N call transcript(s) failed or stuck" | tee -a "${DAY_CHECK_FILE:-/dev/null}" ;;
+esac
+
 echo -e "\n=== EVENT EMAIL HEALTH ==="
 # P1256 tier-0. This is the check that would have caught a THREE-MONTH outage on day one:
 # dispatch-event-emails shipped 2026-06-10 and nothing ever invoked it, so every reminder
@@ -849,13 +859,14 @@ STEP
 
 **This append is mandatory, not optional — it runs inline in the Wave 2b bash script above, using the funnel counts it already computed.** If `CSV_APPEND_SKIPPED` or `⚠ FUNNEL CSV STALE` appears in output, flag it (a query failed, or a prior run silently didn't append) rather than continuing past it. Filter out `test-agent@claritypledge.com` from all results.
 
-**Since P1399 the wave reports its own checks** (`cp.signups`, `cp.sessions`, `cp.transcribe`,
+**Since P1399 the wave reports its own checks** (`cp.signups`, `cp.sessions`, `cp.transcribe`, `cp.calltext`,
 `cp.email`, `cp.mail`) and the rules below decide the findings rather than printed lines:
 
 | fault | `--check` | `--fault-key` |
 |---|---|---|
 | sign-ups that never confirmed | cp.signups | `signups:unconfirmed` (the count in the body, never an address) |
 | orphaned live sessions | cp.sessions | `sessions:orphaned` |
+| a call's transcript failed or is stuck | cp.calltext | `transcribe:call-transcript` (job id and error in the body, never a name) |
 | stale / lost transcription jobs | cp.transcribe | `transcribe:stale-jobs`, `transcribe:lost-jobs` |
 | silent dispatch, a failing cron job, overdue or stuck emails | cp.email | `email:dispatch-silent`, `email:cron-failing:<jobname>`, `email:overdue-unsent`, `email:stuck-pending` |
 | a sending domain at `warn` or `fail` in the latest mail-health run (P1815) | cp.mail | `mail:fail:<domain>`, `mail:warn:<domain>`, e.g. `mail:fail:mg.claritypledge.com` (one finding per domain line; the reason text in the body) |

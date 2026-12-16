@@ -138,6 +138,9 @@ for `/live` is untouched.
   fire is deduplicated) → OIDC (`tx-task-invoker`) → Cloud Run `transcribe-room-batch` `POST /process`,
   which claims the job atomically, returns 202 and works in the background. `POST /sweep` (Cloud
   Scheduler) resets stale claims and drains pending jobs a lost trigger left behind.
+- **Memory (P1867, revision `00006-7nn`, 2026-12-16):** 2 GiB. The cleanup holds about 2 MiB per microphone-minute of recorded audio
+  and works on one minute at a time; a 62-minute call of two peaks near 430 MiB. Deploy with
+  `gcloud run services update transcribe-room-batch --image …` so the other settings stay.
 - **Service:** CPU-only (`services/transcribe-room-batch/`), ffmpeg + Gemini 3.5 Transcribe with the
   **batch** key (`GEMINI_BATCH_API_KEY`). Not publicly invokable.
 - **RQ5 applies here too.** Each member's archive is decoded per MediaRecorder run and cut into

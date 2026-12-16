@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-16 [technical]: The transcript cleanup works one minute at a time; the worker keeps 2 GiB (P1867)
+
+**Context:** The transcript of a 62-minute call never came. The cleanup held several whole-session copies of the audio and was killed for memory on all three attempts. The bug report asked for 8 GiB.
+**Decision:** Fix the code, not the machine. Only the recorded 16-bit audio is held for the whole session; alignment, the loudest-microphone rule and the uploads to the transcriber are made a minute at a time. The rule itself is unchanged. Founder approved the deploy and the re-run, 2026-12-16.
+**Alternatives rejected:** 8 GiB: four people for 90 minutes already needed 6.4 GiB, so the same failure would return with a bigger call. Reading every piece from storage again for each pass: memory would stop growing at all, but with about three times the downloads and a new way to fail halfway; no call is near the size that needs it.
+**Consequences:** Peak for that call 2360 MiB before, 350 after. Old and new code sent byte-identical audio on 150 random sessions. `test_p1867_memory.py` runs the real job in a process of its own and fails above 1100 MiB. The daily check read only the older `/live` job table, so three failed attempts were silent; it now reads this one too. **Falsifier:** a "Memory limit exceeded" line in this worker's log for a call under 400 microphone-minutes.
+**References:** [P1867](../features/p1867_cleanup_runs_out_of_memory_on_hour_long_calls.md) · `services/transcribe-room-batch/round_clean.py`
+
 ## 2026-12-16 [product]: ClarityPledge Support is a separate AI agent, the team reads only its chats, and it starts switched off (P1555). Founder decision, UNTESTED
 
 **Context:** A member who is stuck has nobody to ask but the founder, and we do not learn where they stopped. The private mirror agent cannot explain the product, and its chats are promised to be readable by their owner only.
