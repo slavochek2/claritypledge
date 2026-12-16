@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: change-request
 drafted_by: opus
 exec_model: opus
@@ -10,15 +10,15 @@ changes: p1819
 tags: [redesign, p1819, events, registration]
 created_date: '2026-12-16'
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [change-request, dev, ship]
 spec_review_hash: eb263598af583b2f6cbf56efcef9a5417241b5970ba8c510ad830c529b9f5e2f
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-16
 ---
 
 # P1858: The roundtable registration form is three quick questions
 
-> **Redesign of:** [P1819](done/2026-06-10/p1819_event_page_film_questions_meeting_kinds.md), its registration questions only.
+> **Redesign of:** [P1819](p1819_event_page_film_questions_meeting_kinds.md), its registration questions only.
 > **What was wrong:** 23 meetings and four frequencies are stacked as full-width boxes, so three questions look like a long
 > form. The frequency question asks about all meetings, not high-stakes ones, and has no "never". The LinkedIn help text
 > says only the host sees the link, but the link is saved to the profile, where anyone can read it for a verified person
@@ -156,7 +156,7 @@ LinkedIn rules, the sign-in line and Continue button when signed out, the labels
 
 ## Cost Budget
 
-Required because the new browser test creates users ([metered-services.md](../docs/technical/metered-services.md), rule 6).
+Required because the new browser test creates users ([metered-services.md](../../../docs/technical/metered-services.md), rule 6).
 Measured on 2026-12-16 from the browser's responses in one complete run; the app itself sends no new requests.
 
 | Measure | Per user | Per hour | Per test run |
