@@ -27,8 +27,8 @@ export function RoomSide({ ctx, model, userId, authors, game, transcribe, panels
   chatOpen: boolean;
   chatProps: Parameters<typeof CallChatPanel>[0];
 }) {
-  const { sheets, people, record, covering } = panels;
-  const { whoTopic, closeWho, askPerson } = game.ask;
+  const { sheets, people, record, covering, closeWho } = panels;
+  const { whoTopic, askPerson } = game.ask;
   return (
     <>
       {/* P1777: hidden, never unmounted, under what covers it, so a round and unfinished text keep their state. */}

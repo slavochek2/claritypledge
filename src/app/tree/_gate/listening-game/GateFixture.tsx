@@ -119,7 +119,7 @@ export function GateFixture() {
   const listening = useFixtureGame(params, phase, isDm);
   const game = useFixtureWiring(listening, viewerId, tiles, phase === 'watcher-thread' || phase === 'host-watcher');
   const { people, record } = useSidePanels(isDesktop, usePeopleWiring(tiles, true, FAKE_AUTHORS, root), root);
-  const panels = useRoomPanels({ sheets: useRoomSheets(true, root), people, record, ask: game.ask, isDesktop });
+  const panels = useRoomPanels({ sheets: useRoomSheets(true, root), people, record, ask: game.ask, isDesktop, root });
   const chat = useArrivingChat(Number(params.get('unread') ?? '0'));
   const model: ScreenModel = { mode: isDm ? 'direct' : 'group', conversationId: 'conv-id-1', name: isDm ? 'Test Listener' : 'Event Meeting', status: '04:12', direct: isDm, message: null, chat } as unknown as ScreenModel;
 

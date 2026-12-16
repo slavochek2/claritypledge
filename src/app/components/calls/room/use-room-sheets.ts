@@ -20,6 +20,17 @@ export interface RoomSheets {
   hide: () => void;
 }
 
+/** Focus follows the person when what they pressed, or stood in, goes away: to the first of these that is there afterwards. */
+export function focusSoon(root: RefObject<HTMLElement | null>, ...testIds: string[]) {
+  setTimeout(() => {
+    for (const id of testIds) {
+      const to = root.current?.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+      to?.focus();
+      if (to && document.activeElement === to) return;
+    }
+  }, 0);
+}
+
 export function useRoomSheets(inCall: boolean, root: RefObject<HTMLDivElement | null>): RoomSheets {
   const [open, setOpen] = useState<RoomSheet | null>(null);
   const hide = useCallback(() => setOpen(null), []);
@@ -38,10 +49,12 @@ export interface RoomPanels {
   covering: boolean;
   /** Closes what covers the chat; focus stays where the person pressed. */
   uncover: () => void;
+  /** "Who should listen?" closed by the person: focus goes back to the ask. */
+  closeWho: () => void;
 }
 
-export function useRoomPanels({ sheets, people, record, ask, isDesktop }: {
-  sheets: RoomSheets; people: PeopleWiring; record: RecordPanelWiring; ask: RoomAsk; isDesktop: boolean;
+export function useRoomPanels({ sheets, people, record, ask, isDesktop, root }: {
+  sheets: RoomSheets; people: PeopleWiring; record: RecordPanelWiring; ask: RoomAsk; isDesktop: boolean; root: RefObject<HTMLDivElement | null>;
 }): RoomPanels {
   const all = [
     { name: 'sheet', open: sheets.open !== null, hide: sheets.hide },
@@ -61,5 +74,7 @@ export function useRoomPanels({ sheets, people, record, ask, isDesktop }: {
   const uncover = useCallback(() => { for (const p of now.current) if (p.open) p.hide(); }, []);
   // Below the desktop width the Record panel is a dialog, which covers nothing of the layout.
   const covering = all.some((p) => p.open && (isDesktop || p.name !== 'record'));
-  return { sheets, people, record, covering, uncover };
+  const hideWho = ask.closeWho;
+  const closeWho = useCallback(() => { hideWho(); focusSoon(root, 'call-request-to-listen', 'call-chat'); }, [hideWho, root]);
+  return { sheets, people, record, covering, uncover, closeWho };
 }

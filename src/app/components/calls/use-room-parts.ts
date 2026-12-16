@@ -12,7 +12,7 @@ import { useCallListeningWiring } from './use-call-listening-wiring';
 import { useCallMirror } from './use-call-mirror';
 import { usePeopleWiring } from './use-call-screen-actions';
 import { useSidePanels } from './use-record-panel';
-import { useRoomPanels, useRoomSheets } from './room/use-room-sheets';
+import { focusSoon, useRoomPanels, useRoomSheets } from './room/use-room-sheets';
 
 export interface RoomPartsInput {
   ctx: CallContextValue;
@@ -38,7 +38,7 @@ export function useRoomParts({ ctx, model, userId, authors, root, isDesktop, inC
   const onAsked = () => { clearWay.current(); mirror.setTab('chat'); };
   const game = useCallListeningWiring({ ctx, model, isEventCall, isGameCall, userId, authors, chatOpen, setChatOpen, panelKey, isDesktop, closeMirror: mirror.mirror?.close, onAsked });
   const { people, record } = useSidePanels(isDesktop, usePeopleWiring(ctx.call.tiles, inCall, authors, root), root);
-  const panels = useRoomPanels({ sheets: useRoomSheets(inCall, root), people, record, ask: game.ask, isDesktop });
+  const panels = useRoomPanels({ sheets: useRoomSheets(inCall, root), people, record, ask: game.ask, isDesktop, root });
   clearWay.current = panels.uncover;
   const chat = useCallChat({ game, chatOpen, isDesktop, panels, mirror, root });
   const chatUp = inCall && chatOpen;
@@ -54,6 +54,8 @@ export function useRoomParts({ ctx, model, userId, authors, root, isDesktop, inC
   return {
     mirror, game, panels, chat, chatUp, closeTop: closeTop(),
     openMirrorTab: () => { mirror.setTab('mirror'); openClear(); },
-    returnToRound: isDesktop ? chat.toRound : () => { panels.uncover(); game.round.unfold(); game.closeSheet(); },
+    returnToRound: isDesktop
+      ? () => { chat.toRound(); focusSoon(root, 'call-chat-panel'); }
+      : () => { panels.uncover(); game.round.unfold(); game.closeSheet(); focusSoon(root, 'call-chat'); },
   };
 }

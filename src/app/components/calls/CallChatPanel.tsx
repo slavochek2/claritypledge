@@ -172,6 +172,16 @@ function PanelBodyContent({
   return <ConversationPane conversationId={model.conversationId} highlightId={null} paneVisible={!covered} embedded />;
 }
 
+/** The round and the chat take turns in here: the button that swapped them is gone with its side, so the panel takes focus. */
+function useFocusAfterSwap(aside: React.RefObject<HTMLElement | null>, threadId: string | null) {
+  const was = useRef(threadId);
+  useEffect(() => {
+    const lost = !document.activeElement || document.activeElement === document.body;
+    if (was.current !== threadId && lost) aside.current?.focus({ preventScroll: true });
+    was.current = threadId;
+  }, [aside, threadId]);
+}
+
 function useFocusAfterMirror(aside: React.RefObject<HTMLElement | null>, mirror: CallMirror | null) {
   const had = useRef(!!mirror);
   useEffect(() => {
@@ -266,6 +276,7 @@ export function CallChatPanel({
   useEffect(() => { setShowPoints(false); }, [model.conversationId]);
   const handleClose = () => { setShowPoints(false); onClose(); };
   useFocusAfterMirror(aside, mirror);
+  useFocusAfterSwap(aside, activeThreadId);
   const aboveKeyboard = useSheetAboveKeyboard(!mobileDrawer);
   const { withMirror, mirrorTab, shownMirror } = useMirrorTab(mirror, tab, transcribe);
   const { showingDraft, showingRoundThread, openRootId, returnStatus } = resolvePanelViewFlags(

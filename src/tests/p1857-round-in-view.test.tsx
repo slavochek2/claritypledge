@@ -38,7 +38,7 @@ vi.mock('@/app/components/session/capture-level-meter', () => ({ CaptureLevelMet
 vi.mock('@/app/pages/chat/ConversationPane', () => ({
   ConversationPane: (props: { paneVisible: boolean }) => { h.paneVisible(props.paneVisible); return <div data-testid="conversation-stand-in" />; },
 }));
-vi.mock('@/app/pages/chat/ThreadPanel', () => ({ ThreadPanel: () => <div data-testid="thread-stand-in" /> }));
+vi.mock('@/app/pages/chat/ThreadPanel', () => ({ ThreadPanel: ({ onBackToChat }: { onBackToChat: () => void }) => <div data-testid="thread-stand-in"><button type="button" data-testid="thread-back" onClick={onBackToChat}>Back</button></div> }));
 vi.mock('@/app/pages/chat/ChatTranscribe', () => ({ ChatTranscribeAction: ({ onAction }: { onAction: (a: unknown) => void }) => { useEffect(() => { onAction(() => undefined); return () => onAction(undefined); }, [onAction]); return null; } }));
 vi.mock('@/lib/calls/call-notify', () => ({ notifyPermission: () => 'granted', askNotifications: vi.fn() }));
 vi.mock('@/app/hooks/use-listening-game', () => ({ useListeningGame: () => h.game.value }));
@@ -96,9 +96,9 @@ function makeDraftGame(): ListeningGameState {
   } as unknown as ListeningGameState;
 }
 
-function openScreen(game: ListeningGameState = makeDraftGame()) {
+function openScreen(game: ListeningGameState = makeDraftGame(), people = tiles) {
   h.game.value = game;
-  h.ctx.value = fakeCtx({ conversationId: 'conv-ev', screenOpen: true, call: fakeCall({ status: 'in-call', tiles: tiles as never }) });
+  h.ctx.value = fakeCtx({ conversationId: 'conv-ev', screenOpen: true, call: fakeCall({ status: 'in-call', tiles: people as never }) });
   const chat = { chats: [eventChat], goToChat: vi.fn(), userId: 'u1', authors: AUTHORS } as unknown as ChatContextValue;
   return render(
     <ChatContext.Provider value={chat}>
@@ -129,9 +129,9 @@ const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 60
 const press = async (id: string) => { fireEvent.click(shown(id)[0]!); await settle(); };
 const RECORDING = { canRecord: true, onPhone: false, snapshot: { live: null, mine: { kind: 'idle' } }, stop: vi.fn() };
 
-async function open() {
+async function open(people = tiles) {
   h.desktop.value = true;
-  const view = openScreen();
+  const view = openScreen(undefined, people);
   h.ctx.value = { ...(h.ctx.value as object), recording: RECORDING };
   await settle();
   return async (r: typeof ROUND | null) => {
@@ -208,6 +208,39 @@ describe('P1857: your own round on a desktop', () => {
     await settle();
     expect(shown('call-people-panel')).toHaveLength(0);
     expect((h.ctx.value as CallContextValue).setScreenOpen).not.toHaveBeenCalled();
+  });
+});
+
+describe('P1857: focus goes with the person', () => {
+  const pressFocused = async (id: string) => { shown(id)[0]!.focus(); await press(id); };
+  const focused = () => (document.activeElement as HTMLElement | null)?.dataset.testid;
+
+  it('the round and the chat swapping places keeps focus in the panel, both ways', async () => {
+    const show = await open();
+    await show(round({ status: 'active' }));
+    await pressFocused('thread-back');
+    expect(shown('conversation-stand-in')).toHaveLength(1);
+    expect(focused()).toBe('call-chat-panel');
+    await pressFocused('call-return-to-round');
+    expect(shown('thread-stand-in')).toHaveLength(1);
+    expect(focused()).toBe('call-chat-panel');
+  });
+
+  it('the way back above the call buttons leads focus into the round', async () => {
+    const show = await open();
+    await show(round({ status: 'active' }));
+    await press('call-people');
+    await pressFocused('call-round-return');
+    expect(focused()).toBe('call-chat-panel');
+  });
+
+  it('closing "Who should listen?" gives focus back to the ask', async () => {
+    await open([...tiles, tile('u3', 'Noor')]);
+    await pressFocused('call-request-to-listen');
+    expect(shown('call-who-listens')).toHaveLength(1);
+    await pressFocused('call-sheet-close');
+    expect(shown('call-who-listens')).toHaveLength(0);
+    expect(focused()).toBe('call-request-to-listen');
   });
 });
 
