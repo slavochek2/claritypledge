@@ -99,7 +99,7 @@ export function Composer({ draftKey, placeholder, onSend, onAttach, photos: stag
   const valueNow = useLatest(value);
   // P1576: dictation. The mic, the recorder bar that takes the field's place, and where the words go.
   const voice = useVoiceNote(draftKey, tags.voice);
-  const dict = useComposerDictation(draftKey, field, latest, keyNow, tags.setWords, setCaret, text, pillsReserve(tags.tags));
+  const dict = useComposerDictation(draftKey, field, latest, keyNow, tags.setWords, setCaret, text, pillsReserve(tags.tags), fieldMax(maxLength));
   const [active, setActive] = useState(0);
   const [pickerClosed, setPickerClosed] = useState(false);
   const query = mentions?.length && !privateTo ? mentionQuery(text, caret) : null;

@@ -51,8 +51,10 @@ export function useComposerDictation(
   value: string,
   /** P1621: how much of the message cap the box pills take (the field holds only the words). */
   reserve = 0,
+  /** P1632: the field's own cap, where it is longer than a chat message (a story answer). */
+  cap = DICTATION_BODY_MAX,
 ): ComposerDictation {
-  const max = DICTATION_BODY_MAX - reserve;
+  const max = cap - reserve;
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;

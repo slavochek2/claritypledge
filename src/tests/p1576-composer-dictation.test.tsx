@@ -525,3 +525,24 @@ describe('the live-mic cue is there on a phone too', () => {
     for (const b of Array.from(screen.getByTestId('dictation-level').children)) expect((b as HTMLElement).className).toMatch(/\bshrink-0\b/);
   });
 });
+
+describe('P1632: a field with a longer cap (a story answer in the Mirror)', () => {
+  const speak = async (max?: number) => {
+    render(ui('t:m1', max ? { maxLength: max } : {}));
+    fireEvent.change(field(), { target: { value: 'a'.repeat(3995) } });
+    fireEvent.click(micButton());
+    await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Finish dictation' }));
+    await flush();
+  };
+  it('takes dictated words past 4,000 characters', async () => {
+    await speak(10000);
+    expect(field().value).toContain('spoken words');
+    expect(getPending('t:m1')).toBeFalsy();
+  });
+  it('control: an ordinary chat message still holds them aside at 4,000', async () => {
+    await speak();
+    expect(field().value).not.toContain('spoken words');
+    expect(getPending('t:m1')).toBeTruthy();
+  });
+});
