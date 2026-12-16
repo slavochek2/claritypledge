@@ -20,7 +20,8 @@ import { PrepConfirm } from '../prep/PrepConfirm';
 import { EventShareRow } from './EventShareRow';
 import { isHikeLayout, parseHikeDetails } from '../hike/hike-utils';
 import { offersPreparation, recipeForEvent } from '../series-recipes';
-import { useConfirmedPlace } from './use-confirmed-place';
+import { PLACE_READ_DEADLINE_MS, useConfirmedPlace } from './use-confirmed-place';
+import { withDeadline } from '@/lib/with-deadline';
 import { RoomWayOn, useRoomWayOn } from './RoomWayOn';
 
 const AUTO_REDIRECT_DELAY_MS = 10000; // 10 seconds
@@ -77,12 +78,13 @@ export function RsvpConfirm() {
   // Round 10b (Codex): a read that FAILED is not "this event does not exist" — it gets its own state with a retry.
   const [loadFailed, setLoadFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [placeAttempt, setPlaceAttempt] = useState(0); // P1855: trying the place again does not read the event again
   const { user, session, isLoading: authLoading, sessionChecked } = useAuth();
   const viewerId = session?.user?.id ?? user?.id ?? null;
   // P1855: believed only on the way in. Back, Forward and a reload keep the entry's state, and the place may be gone by then.
   const arrivedBy = useNavigationType();
   const justRegistered = arrivedBy !== 'POP' && (location.state as { registered?: boolean } | null)?.registered === true;
-  const place = useConfirmedPlace({ eventId: event?.id, viewerId, viewerPending: authLoading || !sessionChecked, justRegistered, attempt });
+  const place = useConfirmedPlace({ eventId: event?.id, viewerId, viewerPending: authLoading || !sessionChecked, justRegistered, attempt: placeAttempt });
   const [searchParams] = useSearchParams();
   const roomWay = useRoomWayOn(event, safeRedirectOrNull(searchParams.get('returnTo')));
   const hasRoomWay = roomWay !== null;
@@ -105,7 +107,8 @@ export function RsvpConfirm() {
       let eventData: EventWithHost | null = null;
       try {
         // Round 10 (speed): this screen shows no guest list, so the event's second read (its attendees) is skipped.
-        eventData = await eventsService.getEventBySlug(slug, { attendees: false, throwOnError: true });
+        // P1855: with no answer by the deadline it counts as failed and offers another try, so a fresh registration never ends on a loader.
+        eventData = await withDeadline(eventsService.getEventBySlug(slug, { attendees: false, throwOnError: true }), PLACE_READ_DEADLINE_MS, 'the event read');
         if (cancelled) return;
         setEvent(eventData);
       } catch (error) {
@@ -163,7 +166,7 @@ export function RsvpConfirm() {
     return (
       <div className="mx-auto max-w-2xl px-4 py-10 text-center" data-testid="rsvp-confirm-error">
         <p className="text-base text-muted-foreground">We could not load this page.</p>
-        <Button variant="outline" className="mt-4 min-h-11" onClick={() => setAttempt((n) => n + 1)} data-testid="rsvp-confirm-retry">Try again</Button>
+        <Button variant="outline" className="mt-4 min-h-11" onClick={() => (event ? setPlaceAttempt : setAttempt)((n) => n + 1)} data-testid="rsvp-confirm-retry">Try again</Button>
       </div>
     );
   }

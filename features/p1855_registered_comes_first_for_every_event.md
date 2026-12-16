@@ -196,14 +196,14 @@ The change adds one read, and its browser spec creates test users
 
 | Measure | Per user | Per hour | Per test run |
 |---|---|---|---|
-| Requests | Registering: 0 extra (the place is known). Reopening the confirmation: 1 place read x 1 opening = 1. Finished elsewhere: 1 write per event, once | 1 x reopenings per hour; no timer, loop or hidden-tab read | 5 journeys x about 100 app requests = 500, plus 3 users x 2 (create, delete) + 6 events x 3 (create, set, delete) = 24; total about 524 |
-| Egress (bytes) | 1 read x about 1 KB (one id and headers) = 1 KB | 1 KB x reopenings per hour | 524 x about 5 KB = 2.6 MB |
-| Log lines | 1 read x 1 line = 1; a failed read adds 1 per press of "Try again" | 1 x reopenings per hour | 524 x 1 = 524 |
+| Requests | Registering: 0 extra (the place is known). Reopening the confirmation: 1 place read x 1 opening = 1. Finished elsewhere: 1 write per event, once | 1 x reopenings per hour; no timer, loop or hidden-tab read | 5 journeys x about 100 app requests = 500; 3 users x 2 (create, delete) + 6 events x 3 (create, set, delete) = 24; the sign-up journey's place polls, at most about 30, + 2 (terms read, update) = 32; total at most about 556 |
+| Egress (bytes) | 1 read x about 1 KB (one id and headers) = 1 KB | 1 KB x reopenings per hour | 556 x about 5 KB = 2.8 MB |
+| Log lines | 1 read x 1 line = 1; a failed read adds 1 per press of "Try again" | 1 x reopenings per hour | 556 x 1 = 556 |
 
 1. **Fits the plan limit today?** Yes. Production: 1 KB x reopenings per user x active users per month, against the
    registry's monthly egress for the plan in use. The test server is the self-hosted one (Compute Engine row): the machine
-   is billed by the hour whether the spec runs or not, and 2.6 MB x runs per month stays inside its machine.
-2. **Fits at 10x?** Yes: 10 KB per user per 10 reopenings, and 26 MB per ten runs.
+   is billed by the hour whether the spec runs or not, and 2.8 MB x runs per month stays inside its machine.
+2. **Fits at 10x?** Yes: 10 KB per user per 10 reopenings, and 28 MB per ten runs.
 3. No upgrade is needed.
 
 ## Acceptance Criteria

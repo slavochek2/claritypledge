@@ -536,6 +536,10 @@ export function PrepStatus({ progress, started }: { progress: Progress; started:
   );
 }
 
+/** P1855: the required ask. The number is kept whole, as at 320px the line would break inside "15-minute"; unknown, it is left out. */
+const requiredAsk = (minutes: number | null) =>
+  minutes === null ? 'Do your preparation' : <>Do your <span className="whitespace-nowrap">{minutes}-minute</span> preparation</>;
+
 /**
  * The confirmation's prep block (variant D, round E). The why line always shows. 0 done: the
  * ask + Prepare now / Remind me by email. 1..M-1 done: "{k} of {M} steps done" + Continue
@@ -561,8 +565,9 @@ export function PrepBlock({
   secondary?: boolean;
   /** P1529 E4: the mastermind's canvas-at-the-event words, without the reminder. Not the mark (see `mark`). */
   required?: boolean;
-  /** The number the question shows until `minutes` is known: the series' stated length, else 10 (P1675 R10). */
-  pendingMinutes?: number;
+  /** The number shown until `minutes` is known: the series' stated length, else 10 (P1675 R10). P1855: null is "not known yet",
+   *  and a required one then names no number (a mastermind's depends on the person's role: 10 or 25). */
+  pendingMinutes?: number | null;
   progress: Progress;
   minutes: number | null;
   reminded: boolean;
@@ -605,16 +610,15 @@ export function PrepBlock({
             {/* Rendered at once: the series' stated length (P1675 R10: Clarity Night and hikes, 15), else 10, stands in until the points load. */}
             <h2 className="text-xl font-bold leading-tight text-foreground [text-wrap:balance]" data-testid="prep-question" data-ready={minutes !== null}>
               {required || mark === 'required'
-                // Kept whole: at 320px the line would break inside "15-minute".
-                ? <>Do your <span className="whitespace-nowrap">{minutes ?? (required ? 15 : pendingMinutes)}-minute</span> preparation</>
-                : `Do you have ${minutes ?? pendingMinutes} minutes to prepare for the event?`}
+                ? requiredAsk(minutes ?? (required ? 15 : pendingMinutes))
+                : `Do you have ${minutes ?? pendingMinutes ?? 10} minutes to prepare for the event?`}
             </h2>
           </>
         ) : required || mark === 'required' ? (
           // P1855: still required after the first step, in the same words; how far it is stands under it.
           <>
             <h2 className="text-xl font-bold leading-tight text-foreground [text-wrap:balance]">
-              {minutes === null ? 'Do your preparation' : <>Do your <span className="whitespace-nowrap">{minutes}-minute</span> preparation</>}
+              {requiredAsk(minutes)}
             </h2>
             <p className="text-base font-medium text-foreground" data-testid="prep-progress">{progress.done} of {progress.total} steps done</p>
           </>

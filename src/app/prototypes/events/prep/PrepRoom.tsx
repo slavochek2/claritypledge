@@ -24,7 +24,7 @@ import { whenVisible } from '../when-visible';
 import { cn } from '@/lib/utils';
 import { hikeAsksBeforeSeat } from '../form-first';
 import { HIKE_REMINDER_LEAD_MS, HIKE_REQUIRED, HIKE_REQUIRED_AT_EVENT, HIKE_REQUIRED_REMINDER } from '../components/hike-copy';
-import { useMyRegistrationArrival } from '../use-my-arrival';
+import { useMyRegistrationArrivalRead } from '../use-my-arrival';
 import { preparationMark } from './preparation-mark';
 import { useFinishedPreparation } from './use-auto-finish';
 
@@ -267,7 +267,7 @@ export function LearnInvitation({ event, className, secondary = false }: {
   const state = usePrepState(applies ? event : null, viewerId ?? undefined);
   const finished = useFinishedPreparation(event, applies ? viewerId : null, state);
   // R19: a hike's meeting-point answer changes the required line; read only on a hike that asks the questions.
-  const hikeArrival = useMyRegistrationArrival(event, viewerId, applies && hikeAsksBeforeSeat(event));
+  const { arrival: hikeArrival, failed: hikeArrivalFailed } = useMyRegistrationArrivalRead(event, viewerId, applies && hikeAsksBeforeSeat(event), true);
   const group = useEventCommunity(event, applies);
   const community = group === undefined ? undefined : group?.name ?? null;
   const member = useEventMembership(event, applies, viewerId);
@@ -333,9 +333,10 @@ export function LearnInvitation({ event, className, secondary = false }: {
   // P1675 R14: a hike that asks the questions says "required"; the reminder is only still to come before start minus 24 h.
   // Computed before the skeletons too, so the placeholder holds the line it settles into (review fix, Gemini).
   const optionalLine = hikeAsksBeforeSeat(event)
-    ? hikeArrival?.atDoors ? HIKE_REQUIRED_AT_EVENT : (!hikeArrival?.now && Date.now() < new Date(event.datetime).getTime() - HIKE_REMINDER_LEAD_MS ? HIKE_REQUIRED_REMINDER : HIKE_REQUIRED)
+    ? hikeArrival?.atDoors ? HIKE_REQUIRED_AT_EVENT : (!hikeArrival?.now && !hikeArrivalFailed && Date.now() < new Date(event.datetime).getTime() - HIKE_REMINDER_LEAD_MS ? HIKE_REQUIRED_REMINDER : HIKE_REQUIRED)
     : LEARN_INVITATION_OPTIONAL;
-  // The hiker's answer is still being read (or could not be): the line is held as a placeholder, never a guessed promise.
+  // The hiker's answer is still being read: the line is held as a placeholder, never a guessed promise. P1855: when it could not
+  // be read, the line says what is true of the event whatever the answer, "Required for this hike."
   const optionalHeld = hikeAsksBeforeSeat(event) && hikeArrival === undefined;
   if (restoring && offer) return <LearnCard skeleton optionalLine={optionalLine} className={className} />;
   if (!applies || !offer) return null;

@@ -98,7 +98,7 @@ export function PrepConfirm({ event, groupChatUrl, roomWay = null }: {
           <PrepBlock
             progress={known ? state.progress : NOT_STARTED}
             minutes={known ? state.minutes : null}
-            pendingMinutes={recipe.prepare.statedMinutes ?? 10}
+            pendingMinutes={recipe.prepare.statedMinutes ?? null}
             required={canvasAtEvent(event)}
             mark={preparationMark(event) ?? undefined}
             secondary={roomOpen}

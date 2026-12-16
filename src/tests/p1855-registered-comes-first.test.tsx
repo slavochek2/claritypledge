@@ -30,6 +30,8 @@ const db = vi.hoisted(() => ({
   parts: [] as unknown[],
   saved: [] as Record<string, unknown>[],
   saveFails: false,
+  eventReads: 0,
+  eventStalls: false,
   seat(): string { if (this.refuse) return this.refuse; this.place = true; return 'ok'; },
 }));
 const people = vi.hoisted(() => {
@@ -67,7 +69,11 @@ vi.mock('@/app/data/api', async (orig) => ({
 vi.mock('@/app/data/events-service', () => {
   const org = { id: 'org-id-1234', name: 'Test Community', slug: 'test-community' };
   const known: Record<string, unknown> = {
-    getEventBySlug: async (slug: string) => (slug === db.event.slug ? { ...db.event } : null),
+    getEventBySlug: async (slug: string) => {
+      db.eventReads += 1;
+      if (db.eventStalls) return new Promise(() => {});
+      return slug === db.event.slug ? { ...db.event } : null;
+    },
     isUserRsvpd: async () => db.place,
     getViewerRsvps: async (ids: string[]) => (db.placeRead ? db.placeRead() : db.place ? ids : []),
     isEventFull: () => db.full,
@@ -271,7 +277,7 @@ async function expectRegisteredFirst(mark: Mark) {
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
-  Object.assign(db, { event: base, place: false, full: false, signedIn: false, refuse: null, hikeWhen: null, member: false, placeRead: null, prep: async () => null, parts: [], saved: [], saveFails: false });
+  Object.assign(db, { event: base, place: false, full: false, signedIn: false, refuse: null, hikeWhen: null, member: false, placeRead: null, prep: async () => null, parts: [], saved: [], saveFails: false, eventReads: 0, eventStalls: false });
 });
 
 describe('P1855: every successful registration lands on the confirmation, which says it first', () => {
@@ -441,6 +447,15 @@ describe('P1855: a required preparation keeps its button unless the plan is know
       expect(screen.getByTestId(button)).toBeInTheDocument();
     });
 
+  it('a home-canvas mastermind names no minutes while the role is unread, then the role\'s own', async () => {
+    db.event = { ...MASTERMIND, canvasTiming: 'before' };
+    let answer: (v: null) => void = () => {};
+    db.prep = () => new Promise((r) => { answer = r; });
+    open(confirm);
+    expect(await screen.findByTestId('prep-question')).toHaveTextContent(/^Do your preparation$/);
+    await waitFor(() => { answer(null); expect(screen.getByTestId('prep-question')).toHaveTextContent(/^Do your 25-minute preparation$/); });
+  });
+
   it('a Clarity Night keeps "Remind me by email" and shows no canvas words', async () => {
     db.event = { ...NIGHT, preparationEnabled: true };
     open(confirm);
@@ -512,9 +527,11 @@ describe('P1855: the place check', () => {
     db.placeRead = async () => { throw new Error('offline'); };
     open(`/events/${SLUG}/confirm`);
     const retry = await screen.findByTestId('rsvp-confirm-retry');
+    db.eventReads = 0;
     db.placeRead = null;
     fireEvent.click(retry);
     expect(await screen.findByRole('heading', { level: 1, name: /^You.re registered$/ })).toBeInTheDocument();
+    expect(db.eventReads, 'only the place is read again').toBe(0);
   });
 
   it('a registration that has just succeeded is shown without waiting for the check', async () => {
@@ -536,6 +553,19 @@ describe('P1855: the place check', () => {
       await act(async () => { await vi.advanceTimersByTimeAsync(PLACE_READ_DEADLINE_MS + 500); });
       expect(screen.getByTestId('rsvp-confirm-retry')).toBeInTheDocument();
       expect(screen.queryByText(/You.re registered/i)).toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('after a registration, an event read that never answers offers another try too', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      db.event = NIGHT; db.signedIn = true; db.place = true; db.eventStalls = true;
+      open(`/events/${SLUG}/confirm`);
+      await act(async () => { await vi.advanceTimersByTimeAsync(PLACE_READ_DEADLINE_MS + 500); });
+      db.eventStalls = false;
+      fireEvent.click(screen.getByTestId('rsvp-confirm-retry'));
+      await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+      expect(screen.getByRole('heading', { level: 1, name: /^You.re registered$/ })).toBeInTheDocument();
     } finally { vi.useRealTimers(); }
   });
 
