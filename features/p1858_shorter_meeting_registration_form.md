@@ -1,0 +1,132 @@
+---
+status: week
+type: change-request
+drafted_by: opus
+exec_model: opus
+exec_effort: high
+rank: 421
+workstream: events
+changes: p1819
+tags: [redesign, p1819, events, registration]
+created_date: '2026-12-16'
+disclosure: public
+delivery_stage: change-request
+pipeline_ran: [change-request]
+---
+
+# P1858: The roundtable registration form is three quick questions
+
+> **Redesign of:** [P1819](done/2026-06-10/p1819_event_page_film_questions_meeting_kinds.md), its registration questions only.
+> **What was wrong:** 23 meetings and four frequencies are stacked as full-width boxes, so three questions look like a long
+> form. The frequency question asks about all meetings, not high-stakes ones, and has no "never". The LinkedIn help text
+> says only the host sees the link, but the link is saved to the profile, where anyone can read it for a verified person
+> who signed the pledge.
+
+## Operating Mode
+
+> An incremental correction to P1819, which is read-only shipped history. Implement the delta below.
+
+## Problem Statement
+
+Founder, 2026-12-16, after trying the form on production:
+
+> "That's not true, right?" (the LinkedIn help text)
+
+> "now it's so long it's so long it's too long and then shareholder and board decisions nobody ever would have that.
+> Maybe it should be multiple choice and ability to add a meeting."
+
+> "which ones should be pretty easy to add your own. It has to be compact. It looks like it's a very long thing, but it's
+> not. It's only three questions. It's quick. It's 30 seconds."
+
+## Jobs To Be Done
+
+- **Preserved from P1819:** the host can match a registration to a person and see whether they lead high-stakes meetings.
+- **Corrected:** the person registering sees at a glance that this takes 30 seconds, and reads nothing untrue.
+- **New:** they can name a meeting that is not in the list.
+
+## Current State
+
+LinkedIn, then four stacked radio boxes ("How often do you host meetings?"), then 23 stacked checkboxes in two groups with a
+limit of three, then the button. An intro line and two privacy lines.
+
+## Root Cause
+
+- `MeetingRegistrationQuestions.tsx` renders every entry of `MEETING_KIND_GROUPS`, the whole /meeting-types catalogue, as a
+  full-width box. A reference catalogue was used as a form.
+- `linkedinHelp` and `privacy` describe the answers row (own row or host, by RLS). They ignore the second copy that
+  `register_with_meeting_answers` writes to `profiles.linkedin_url`, which `get_profile_by_id` returns to anyone when the
+  person is verified and has pledged.
+
+## Redesign
+
+Approved by the founder in chat, 2026-12-16:
+
+```
+Reserve a seat
+
+How often do you lead high-stakes meetings?
+(Daily) (Weekly) (Monthly) (A few times a year) (Never)
+
+Which ones?                                   <- hidden on Never
+(Hiring) (Firing) (Project kickoff) (Feedback) (Conflict)
+(Quarterly review) (Major contract) (Rollout) (+ Add your own)
+
+Your LinkedIn profile                         <- only when the profile has none
+[linkedin.com/in/your-name]
+
+[ Reserve a seat ]
+Your name will show on the event page.
+The host also sees the LinkedIn link on your profile.   <- only when the field is hidden
+```
+
+- **Add your own:** one tap turns the button into a text field with the cursor in it. Enter or Add puts it in as a selected
+  button. Text still in the field when the person submits counts; nothing typed is lost. Tapping an added one removes it.
+- No limit of three. At least one meeting, listed or own, unless the answer is Never.
+- Someone who answers Never still gets a seat.
+
+**Data.** The new frequency answers are stored under new values (`hs_daily`, `hs_weekly`, `hs_monthly`, `hs_few_yearly`,
+`hs_never`), so an old "weekly" (all meetings) can never be read as a new one (high-stakes). Own meetings go in a new column
+`own_meetings`, at most 5, each at most 60 characters. The register function gains one parameter with a default, so a page
+opened before the deploy still registers under the old rules.
+
+## Predecessor Sections Superseded
+
+| Section | P1819 said | Status | Replaced by |
+|---|---|---|---|
+| Solution 2(a) | "The form says the host sees the answers" | Superseded | No LinkedIn help text; one line when the field is hidden |
+| Solution 2(b) | "How often do you host meetings?" | Superseded | New question and five answers |
+| Solution 2(c) | "Choose up to three", 20 kinds | Superseded | 8 meetings, add your own, no limit of three |
+
+## Invariants
+
+- No sentence on the form claims an answer is more private than it is.
+- The LinkedIn is asked only when the profile has none, and an existing one is never overwritten.
+- Only the person and the event's host can read an answers row.
+- Answers given before this change stay readable and are never shown as answers to the new question.
+
+## What Stays the Same
+
+LinkedIn rules, the seat guard, cancelling deletes the answers, the signed-out draft, hikes and masterminds, the event page's
+"See examples" list (all 23), /meeting-types.
+
+## Surfaces in Scope
+
+**In scope:** `MeetingRegistrationQuestions.tsx`, `meeting-question-model.ts`, `meeting-registration.ts`, `meeting-draft.ts`,
+`use-meeting-answers-for-host.ts`, one migration, the label in `EventPageExtrasFields.tsx`, the P1819 tests.
+
+**Out of scope:** `EventDetail.tsx` and the confirmation page (P1855 is changing them), hike and mastermind forms.
+
+## Acceptance Criteria
+
+- [ ] The form shows the approved questions, words and order; "Which ones?" disappears on Never.
+- [ ] At 375 x 667 the whole form, with all three questions, fits without scrolling; no sideways overflow at 320.
+- [ ] Adding an own meeting takes one tap and typing; text left in the field on submit is sent.
+- [ ] Never registers with no meetings; any other answer needs at least one meeting.
+- [ ] The host sees the frequency, the listed meetings and the own ones; an old answer reads as being about all meetings.
+- [ ] A call with the old four parameters and old values still registers; over-long, empty or more than 5 own meetings are refused.
+- [ ] Another attendee still cannot read an answers row.
+- [ ] Hike and plain-event registration are unchanged; the P1819 tests pass, changed only where this spec changes the rule.
+
+## Next Steps
+
+Scope is clear and targeted: `/dev`.

@@ -14,6 +14,7 @@ driver: heuristic
 spec_review_hash: 4c627c2e5b0dc6130e385adc43572f1a2ed1bd8c8a52078a920638e6ecc88cec
 spec_review_vendors: [gemini, openrouter]
 completed_at: 2026-12-10
+superseded_by: p1858
 ---
 
 # P1819: Event page shows the demo film, asks who registers, explains high-stakes meetings, and shows places left
