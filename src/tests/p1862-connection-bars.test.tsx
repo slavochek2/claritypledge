@@ -64,6 +64,7 @@ describe('places without a name label', () => {
     const model = { mode: 'direct' as const, conversationId: 'c', name: 'Ann', status: '00:10', direct: true, message: null, chat: undefined };
     render(<CallStage model={model} call={fakeCall({ status: 'in-call', tiles: [mine, them] })} preview={null} onOk={() => {}} />);
     expect(all()).toEqual(expected);
+    expect(screen.getAllByTestId('connection-bars').map((b) => b.parentElement?.textContent)).toEqual(expected.map((q) => (q === 'poor' ? 'Ann' : 'Me')));
   });
 
   it.each([['on', { ...ann, video }], ['off', ann]])('floating window, their camera %s: one set each', (_, them) => {
@@ -170,6 +171,10 @@ describe('reading the statistics', () => {
     hidden.mockRestore();
     expect((await reader.read(room)).receivedLoss).toBeUndefined();
     expect((await reader.read(room)).receivedLoss).toBe(0.5);
+  });
+
+  it('a negative loss (duplicate packets) is no loss', async () => {
+    expect((await new QualityReader().read(roomOf(stats(out(), { ...back, fractionLost: -0.1 })))).sentLoss).toBe(0);
   });
 
   it('a failing read leaves the values out', async () => {

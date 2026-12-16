@@ -58,7 +58,7 @@ function readSentVideo(stats: Stat[], into: QualitySample): void {
     const why = s.qualityLimitationReason;
     if (why !== undefined) into.limitedBy = why === 'bandwidth' ? 'network' : why === 'cpu' ? 'computer' : 'nothing';
   }
-  for (const s of stats) if (s.type === 'remote-inbound-rtp' && s.kind === 'video' && num(s.fractionLost)) into.sentLoss = s.fractionLost;
+  for (const s of stats) if (s.type === 'remote-inbound-rtp' && s.kind === 'video' && num(s.fractionLost)) into.sentLoss = Math.max(0, s.fractionLost);
 }
 
 function readRoundTrip(stats: Stat[], into: QualitySample): void {

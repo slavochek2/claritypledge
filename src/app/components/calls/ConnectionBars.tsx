@@ -26,11 +26,12 @@ export function ConnectionBars({ quality, className }: { quality: CallTile['qual
   );
 }
 
-/** The bars on their own dark label, for a picture that carries no name. */
-export function CornerBars({ quality }: { quality: CallTile['quality'] }) {
+/** The bars on their own dark label, for a picture that carries no name: only a screen reader gets it. */
+export function CornerBars({ quality, name }: { quality: CallTile['quality']; name: string }) {
   if (!quality || quality === 'unknown') return null;
   return (
     <span className="pointer-events-none absolute bottom-1.5 left-1.5 z-10 flex items-center rounded bg-black/60 p-1">
+      <span className="sr-only">{name}</span>
       <ConnectionBars quality={quality} />
     </span>
   );

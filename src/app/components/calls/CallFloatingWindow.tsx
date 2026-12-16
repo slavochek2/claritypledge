@@ -76,7 +76,7 @@ function FloatingStage({ call, shown, notice }: { call: UseCall; shown: CallTile
       {self?.video && (
         <div data-testid="floating-call-self-view" className="absolute bottom-1.5 right-1.5 aspect-video w-[30%] max-w-40 overflow-hidden rounded-md border border-white/20 bg-black shadow-lg">
           <TrackVideo track={self.video} mirror />
-          <CornerBars quality={self.quality} />
+          <CornerBars quality={self.quality} name={self.name} />
         </div>
       )}
     </div>

@@ -57,11 +57,11 @@ function DirectStage({ model, call }: { model: ScreenModel; call: UseCall }) {
       ) : (
         <Portrait model={model} tile={remote} />
       )}
-      {remote && <CornerBars quality={remote.quality} />}
+      {remote && <CornerBars quality={remote.quality} name={remote.name} />}
       {self?.video && (
         <div data-testid="call-self-view" className="absolute bottom-3 right-3 aspect-[3/4] w-24 overflow-hidden rounded-xl border border-white/20 bg-black shadow-lg sm:w-36">
           <TrackVideo track={self.video} mirror />
-          <CornerBars quality={self.quality} />
+          <CornerBars quality={self.quality} name={self.name} />
         </div>
       )}
     </div>
