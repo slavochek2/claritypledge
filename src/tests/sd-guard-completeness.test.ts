@@ -68,6 +68,10 @@ const KNOWN_INTENTIONAL_REMOVALS = new Set<string>([
   // question still need one to three meetings (_meeting_answers_fit). Pinned by e2e/p1858-meeting-registration-form.spec.ts.
   'register_with_meeting_answers:choose how often you host meetings',
   'register_with_meeting_answers:choose one to three meetings you lead',
+  // P1857 (*_p1857_one_tap_rounds.sql), founder decision D8: either person may end a round at any time. A product rule,
+  // not an access guard: only the pair or the host can end, and ending before the reveal deletes the hidden numbers.
+  // Pinned by src/tests/integration/p1857-one-tap-rounds.test.ts ("either person can end it at every point").
+  'lg_end_round:listening_game: submit your 0 to 10 rating before ending',
   // P1763 review round 9 (20261205161032_p1763_expired_out_of_list.sql), 2026-12-05: round 8's refusal on an
   // expired removal blocked reopening a newer report; Undo on it is now a no-op and it leaves the admin's Undo list.
   // The item stays removed (its row and the edit guards remain); assert_admin still gates the function.

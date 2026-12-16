@@ -203,10 +203,16 @@ describe('P1776 Listening Game in dm and group chats (TEST DB)', () => {
     expect(end.error).toBeNull();
   });
 
-  it('3. with only one yes, start fails: both participants must be opted in', async () => {
+  it('3. with only one yes, asking works but accepting fails: both participants must be opted in (P1857 D6)', async () => {
     await yes(cB, dmBC);
     const r = await start(cB, dmBC, C);
-    expect(r.error?.message).toContain('both participants must be opted in');
+    expect(r.error).toBeNull();
+    const id = (r.data as { round: { id: string } }).round.id;
+    const acc = await cC.rpc('lg_accept_round', { p_round_id: id });
+    expect(acc.error?.message).toContain('both participants must be opted in');
+    expect((await cB.rpc('lg_cancel_round', { p_round_id: id })).error).toBeNull();
+    const back = await start(cC, dmBC, B);
+    expect(back.error?.message).toContain('you must be opted in to ask');
   });
 
   it('4. a stranger cannot read, answer or start anything in the chat', async () => {
@@ -254,8 +260,12 @@ describe('P1776 Listening Game in dm and group chats (TEST DB)', () => {
     expect((optins.data ?? []).length).toBe(0);
 
     await createTestMembership(org.id, C.user.id);
+    // P1857 (D6): C can be asked, and the yes lost with the membership is still needed to accept.
     const again = await start(cA, groupConvId, C, 6);
-    expect(again.error?.message).toMatch(/opted in/i);
+    expect(again.error).toBeNull();
+    const againId = (again.data as { round: { id: string } }).round.id;
+    expect((await cC.rpc('lg_accept_round', { p_round_id: againId })).error?.message).toMatch(/opted in/i);
+    expect((await cA.rpc('lg_cancel_round', { p_round_id: againId })).error).toBeNull();
 
     await yes(cC, groupConvId);
     const ok = await start(cA, groupConvId, C, 6);
@@ -312,8 +322,13 @@ describe('P1776 Listening Game in dm and group chats (TEST DB)', () => {
   it('9. a yes in one chat does not count in another chat', async () => {
     await yes(cA, dmAB);
     await yes(cC, dmAC);
+    // P1857 (D6): C may ask; A's yes is in the other chat, so A can neither accept nor ask here.
     const r = await start(cC, dmAC, A);
-    expect(r.error?.message).toMatch(/opted in/i);
+    expect(r.error).toBeNull();
+    const id = (r.data as { round: { id: string } }).round.id;
+    expect((await cA.rpc('lg_accept_round', { p_round_id: id })).error?.message).toMatch(/opted in/i);
+    expect((await cC.rpc('lg_cancel_round', { p_round_id: id })).error).toBeNull();
+    expect((await start(cA, dmAC, C)).error?.message).toMatch(/opted in/i);
   });
 
   it('10. event chats unchanged: a non-RSVP user still gets "not an event member"', async () => {

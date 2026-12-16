@@ -184,13 +184,23 @@ describe('P1725 redesigned server-side Listening Game invariants (TEST DB)', () 
     expect(ids.has(listener.user.id)).toBe(true);
     expect(ids.has(optedOut.user.id)).toBe(false);
 
-    // 2. Opted-out partner refused
-    const badOpt = await speakerClient.rpc('lg_start_round', {
+    // 2. Opted-out people: cannot ask. Since P1857 (D6) they can BE asked, and still cannot accept until they opt in.
+    const optedOutAsks = await optedOutClient.rpc('lg_start_round', {
+      p_conversation_id: conversationId,
+      p_partner_id: speaker.user.id,
+      p_speaker_rating: 7,
+    });
+    expect(optedOutAsks.error?.message).toMatch(/opted in/i);
+    const askedOpt = await speakerClient.rpc('lg_start_round', {
       p_conversation_id: conversationId,
       p_partner_id: optedOut.user.id,
       p_speaker_rating: 7,
     });
-    expect(badOpt.error?.message).toMatch(/opted in/i);
+    expect(askedOpt.error).toBeNull();
+    const askedOptId = (askedOpt.data as { round: { id: string } }).round.id;
+    const badAccept = await optedOutClient.rpc('lg_accept_round', { p_round_id: askedOptId });
+    expect(badAccept.error?.message).toMatch(/opted in/i);
+    expect((await speakerClient.rpc('lg_cancel_round', { p_round_id: askedOptId })).error).toBeNull();
 
     // 3. Topic auth: own unshared private story refused; dual topic refused; foreign point refused
     const badPrivStory = await speakerClient.rpc('lg_start_round', {
@@ -276,13 +286,9 @@ describe('P1725 redesigned server-side Listening Game invariants (TEST DB)', () 
     expect(preChecks?.[0]?.listener_rating).toBeNull();
     expect(preChecks?.[0]?.revealed_at).toBeNull();
 
-    // Non-host Listener CANNOT end before submitting Check 1 (including NULL or spoofed 'left' while still in call!)
-    const lockedEnd = await listenerClient.rpc('lg_end_round', { p_round_id: roundId, p_reason: 'ended' });
-    expect(lockedEnd.error?.message).toMatch(/submit your 0 to 10 rating before ending/i);
+    // P1857 (D8): the Listener may end before answering; p1857-one-tap-rounds.test.ts covers every point. A NULL reason is refused.
     const nullReasonEnd = await listenerClient.rpc('lg_end_round', { p_round_id: roundId, p_reason: null });
     expect(nullReasonEnd.error?.message).toMatch(/invalid end reason/i);
-    const spoofLeftEnd = await listenerClient.rpc('lg_end_round', { p_round_id: roundId, p_reason: 'left' });
-    expect(spoofLeftEnd.error?.message).toMatch(/submit your 0 to 10 rating before ending/i);
 
     // Listener can fetch attached topic preview via lg_get_round_topic_preview RPC
     const topicPrev = await listenerClient.rpc('lg_get_round_topic_preview', { p_round_id: roundId });

@@ -184,7 +184,8 @@ export async function getPointListeningSummaries(
 export async function startListeningRound(input: {
   conversationId: string;
   partnerId: string;
-  speakerRating: number;
+  /** P1857: null is a one-tap request; the Speaker answers after the yes, like the Listener. */
+  speakerRating: number | null;
   pointId?: string | null;
   storyId?: string | null;
   /** P1779: the canvas a picked point came from; the server checks both players can open it. */
@@ -193,7 +194,7 @@ export async function startListeningRound(input: {
   const { data, error } = await untypedSupabase.rpc('lg_start_round', {
     p_conversation_id: input.conversationId,
     p_partner_id: input.partnerId,
-    p_speaker_rating: Math.round(input.speakerRating),
+    p_speaker_rating: input.speakerRating === null ? null : Math.round(input.speakerRating),
     p_point_id: input.pointId ?? null,
     p_story_id: input.storyId ?? null,
     p_canvas_id: input.pointId ? input.canvasId ?? null : null,
