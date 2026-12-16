@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: task
 rank: 422
 workstream: infrastructure
 created_date: '2026-12-16'
 tags: [push, deploy, production]
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: medium
 driver: anomaly
 spec_review_hash: 5fb97b8f4d4b44e1c621696a041e108aa118b56f74adc62e8f67379cb480ab08
 spec_review_vendors: [codex, openrouter]
+completed_at: 2026-12-16
 ---
 
 # P1859: After a push, say whether production really updated
