@@ -149,12 +149,17 @@ Stage 1
 - [x] The founder has picked a version, colour, button look and words, and they are written into this spec.
 
 Stage 2
-- [ ] During a minimised call, the bar's left and right edges match the area defined under "Full width" on every place in the table, measured at 1440 px, 375 px and 320 px.
-- [ ] The bar is blue and shows the arrow and "Return to call" at normal text size, "Tap to return" is gone from the app, and pressing the bar returns to the call from every place in the table.
-- [ ] In the transcribe room the last control is fully on screen with the bar and its transcribing line showing, and the page does not move when there is no call.
-- [ ] Every state listed in stage 1 shows correctly, with no sideways overflow at 320 px.
+- [x] During a minimised call, the bar's left and right edges match the area defined under "Full width" on every place in the table, measured at 1440 px, 375 px and 320 px. Evidence: 432 measurements in Chromium (16 states, 9 places, 3 widths) with the real app and a pretend call, 0 off; a real two-person call checks the edges in `e2e/p1711-chat-calls.spec.ts`.
+- [x] The bar is blue and shows the arrow and "Return to call" at normal text size, "Tap to return" is gone from the app, and pressing the bar returns to the call from every place in the table. Evidence: same 432 checks, with the press in each place; the old words are in no file outside `/tree`.
+- [x] In the transcribe room the last control is fully on screen with the bar and its transcribing line showing, and the page does not move when there is no call. Evidence: real two-person call in `e2e/p1711-chat-calls.spec.ts`; with no call, the header and the bottom sit where they did before the change in 3 views at 3 widths.
+- [x] Every state listed in stage 1 shows correctly, with no sideways overflow at 320 px. Evidence: same 432 checks; at 320 px a long status with "N waiting" takes a second line, as the rule for what may be cut allows.
 - [ ] On a real Android phone the bar and the page's bottom controls are both visible.
+- [ ] Browser check owed: a chat, then the transcribe room, on a real Android phone during a minimised call: the bar is fully visible at the top and the bottom controls are not under the browser's toolbar (`scripts/phone-check-android.mjs`; no phone was connected when this was built).
 - [ ] In the founder's check, one person who has never seen the bar leaves a call and returns on the first try without help.
+
+## Known small findings (review, not fixed)
+
+- On the principle screen's fallback bar (the call ended underneath) the last 16 px at the right edge do not respond to a press.
 
 ## Related
 
