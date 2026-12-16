@@ -155,28 +155,35 @@ A round without a topic earns no badge, as today.
 
 Each is checked on a phone size and a desktop size unless it names one, with two real signed-in people in a call. Asking in a group uses three real people. The 6 and 14 person checks use the call test page with fake people.
 
-- [ ] For someone who has opted in, one tap on Request to listen sends the request in a one-on-one call; in a group, one tap picks the person and one sends it. For someone who has not, Opt in on the principle screen sends it.
-- [ ] A person who has not opted in can be asked. Opt in starts the round, Opt out declines it, going back leaves it waiting. Checked in an event call and in a one-on-one call.
-- [ ] After the yes, either person can answer first. The first one waits and sees no number from the other; both numbers appear together after the second answer.
-- [ ] Once the request is accepted, either person can end the round from its header, before and after the numbers appear, and is asked once.
-- [ ] Reaching 10 and 10 shows the good news. In a round about a point that can earn a badge today, the badge is earned.
-- [ ] A round can be started about a chat point, a chat story, an own public story that is not in the chat, and a canvas point.
-- [ ] On a phone, chat, Clarify, points, people, devices and transcription all open without leaving the call.
-- [ ] Transcribing and Recording show at the top right, shrink to icons, and can be stopped from there after one question.
-- [ ] On a desktop, Request to listen, and Transcribe or Clarify, sit above the bar, and Pop out works from More.
-- [ ] With 3, 6 and 14 people, a round shows the pair large, and everyone else can be found in the strip or under People while the round stays open.
-- [ ] In every state listed in Done-When, at most one filled action button shows (counted as in D19).
+- [x] For someone who has opted in, one tap on Request to listen sends the request in a one-on-one call; in a group, one tap picks the person and one sends it. For someone who has not, Opt in on the principle screen sends it. *Evidence: e2e/p1857-calm-call-screen: one-on-one and three people.*
+- [x] A person who has not opted in can be asked. Opt in starts the round, Opt out declines it, going back leaves it waiting. Checked in an event call and in a one-on-one call. *Evidence: one-on-one in p1857-calm-call-screen, event call in p1857-round-topics.*
+- [x] After the yes, either person can answer first. The first one waits and sees no number from the other; both numbers appear together after the second answer. *Evidence: both orders in p1857-calm-call-screen and on the server.*
+- [x] Once the request is accepted, either person can end the round from its header, before and after the numbers appear, and is asked once. *Evidence: p1857-calm-call-screen; every point on the server in p1857-one-tap-rounds.*
+- [x] Reaching 10 and 10 shows the good news. In a round about a point that can earn a badge today, the badge is earned. *Evidence: p1857-calm-call-screen; the badge in p1857-round-topics.*
+- [x] A round can be started about a chat point, a chat story, an own public story that is not in the chat, and a canvas point. *Evidence: p1857-round-topics, all four.*
+- [x] On a phone, chat, Clarify, points, people, devices and transcription all open without leaving the call. *Evidence: p1857-calm-call-screen; Clarify and transcription at 375 px in p1846-clarify-in-call.*
+- [x] Transcribing and Recording show at the top right, shrink to icons, and can be stopped from there after one question. *Evidence: p1711-chat-calls, p1799-studio-recording, p1799-machine-checks.*
+- [x] On a desktop, Request to listen, and Transcribe or Clarify, sit above the bar, and Pop out works from More. *Evidence: p1846-clarify-in-call, p1796-floating-window.*
+- [x] With 3, 6 and 14 people, a round shows the pair large, and everyone else can be found in the strip or under People while the round stays open. *Evidence: three real people in p1857-calm-call-screen; 6 and 14 in p1857-call-layout and pictures.*
+- [x] In every state listed in Done-When, at most one filled action button shows (counted as in D19). *Evidence: counted in every state at seven sizes in p1857-call-layout.*
 
 ## Done-When
 
-- [ ] A list of every function of the call screen, made from main at build time, shows where each one is in the new screen and in which kinds of call, and each was used in a test.
-- [ ] Server tests pass for both answer orders, for a request with and without a number, for a person who has not opted in, and for ending by either person at each point.
-- [ ] Server tests show that a blocked person still cannot be asked, and that only one `lg_start_round` exists.
-- [ ] Server tests in both answer orders show the first number cannot be got by the other person, the host or a watcher before the reveal: not from a function's reply, the round, check and hidden-number tables, or a Realtime message.
-- [ ] The old built page, not only its requests, completes a round with the new screen, with each side asking once and the Listener answering first once.
-- [ ] Existing call tests pass. A test changed because the design changed names the decision (D1 to D19) that changed it.
-- [ ] Screens at 320, 375 and 1280 px are reviewed by a separate visual check in these states: no round, asked, numbers hidden, sliders, 10/10, chat open with a draft typed, Record panel open, a Stop question open, sharing the screen, group in a round. Pass means no open layout problem; anything left is written down.
+- [x] A list of every function of the call screen, made from main at build time, shows where each one is in the new screen and in which kinds of call, and each was used in a test. *Evidence: docs/technical/call-screen-functions.md.*
+- [x] Server tests pass for both answer orders, for a request with and without a number, for a person who has not opted in, and for ending by either person at each point. *Evidence: integration/p1857-one-tap-rounds 11/11.*
+- [x] Server tests show that a blocked person still cannot be asked, and that only one `lg_start_round` exists. *Evidence: same file; in an event call too.*
+- [x] Server tests in both answer orders show the first number cannot be got by the other person, the host or a watcher before the reveal: not from a function's reply, the round, check and hidden-number tables, or a Realtime message. *Evidence: same file, with a control that the number is readable after the second answer.*
+- [x] The old built page, not only its requests, completes a round with the new screen, with each side asking once and the Listener answering first once. *Evidence: main's build against the new screen in one real call, 3/3.*
+- [x] Existing call tests pass. A test changed because the design changed names the decision (D1 to D19) that changed it. *Evidence: 80 call test files 1515/1515; real calls p1711, p1725, p1776, p1778, p1796, p1799, p1825, p1843, p1846.*
+- [x] Screens at 320, 375 and 1280 px are reviewed by a separate visual check in these states: no round, asked, numbers hidden, sliders, 10/10, chat open with a draft typed, Record panel open, a Stop question open, sharing the screen, group in a round. Pass means no open layout problem; anything left is written down. *Evidence: 76 pictures read by a separate reviewer; what is left is under Known and left as it is.*
 - [ ] On a real Android phone, the next step and the call controls are fully visible in each round state of a real call. `scripts/phone-check-android.mjs` measures only marked elements and does not play a round, so mark both and drive the call to each state.
+
+### Known and left as it is
+
+- A voice note being recorded in the call's chat is dropped when that panel changes to the round or to Your Mirror.
+- A block made while a group round is already running does not stop that round, as before. Either person ends it with one press, and a new request is refused.
+- While a screen is shared during a round on a phone, the people's pictures are small.
+- A person who watches a round on a phone and goes back to the chat closes the chat to find the round again.
 
 ## Rollback Plan
 

@@ -210,6 +210,18 @@ for (const [w, h] of [[320, 568], [375, 667], [1024, 768]] as const) {
   });
 }
 
+for (const [w, h] of [[320, 568], [375, 667]] as const) {
+  test(`${w}x${h}: the Recording label alone covers neither Minimise nor the people button`, async ({ page }) => {
+    await open(page, w, h, 'phase=before-yes&kind=dm&video=1&recording=1');
+    await expect(page.getByTestId('call-activity-labels')).toBeVisible();
+    await expectPressable(page, 'call-minimise');
+    await expectPressable(page, 'call-people');
+    const label = (await page.getByTestId('call-activity-labels').boundingBox())!;
+    expect(label.x).toBeGreaterThanOrEqual(0);
+    expect(label.x + label.width).toBeLessThanOrEqual(w);
+  });
+}
+
 for (const [w, h] of [[1024, 768], [1280, 720]] as const) {
   for (const opener of ['call-people', 'call-more']) {
     test(`${w}x${h}: with ${opener} open, your round is one press away above the call buttons`, async ({ page }) => {

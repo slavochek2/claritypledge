@@ -311,6 +311,29 @@ test('D17: More opens the finished rounds and the devices over the call', async 
   await expect(ask(pageA)).toBeVisible();
 });
 
+test('D12, D17: on a phone people, transcription, the chat and its points open over the call, and the call stays', async () => {
+  const address = pageA.url();
+  await pageA.getByTestId('call-people').click();
+  await expect(pageA.getByTestId('call-people-panel')).toContainText(B.name);
+  await pageA.getByTestId('call-people-panel').getByRole('button', { name: /close/i }).click();
+  await pageA.getByTestId('call-more').click();
+  await expect(pageA.getByTestId('more-transcription')).toBeVisible(); // started and stopped on a phone by p1846
+  await pageA.getByTestId('call-sheet-close').click();
+  await pageA.getByTestId('call-chat').click();
+  const panel = pageA.getByTestId('call-mobile-drawer');
+  await expect(panel.getByTestId('composer')).toBeVisible({ timeout: STEP });
+  await panel.getByTestId('call-panel-more').click();
+  await pageA.getByTestId('call-panel-points-item').click();
+  await expect(panel.getByTestId('call-points-header')).toBeVisible();
+  await shot(pageA, 'phone-points');
+  await panel.getByTestId('call-points-back').click();
+  await panel.getByTestId('call-chat-close').click();
+  await expect(ask(pageA)).toBeVisible();
+  await expect(pageA.getByTestId('call-tile')).toHaveCount(2);
+  expect(pageA.url()).toBe(address);
+  await expectControlsWhole(pageA);
+});
+
 test('D12: chat opens beside the call on a desktop and keeps what was typed', async () => {
   await pageB.getByTestId('call-chat').click();
   const panel = pageB.getByTestId('call-chat-panel');

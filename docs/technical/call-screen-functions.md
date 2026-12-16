@@ -102,6 +102,6 @@ Every function of the call screen, made from the code on `main` before P1857 mov
 |---|---|---|---|---|---|
 | 67 | Write, photos, voice note, dictation, points and stories from + | Panel (desktop), chat page (phone) | All | Chat, both | e2e/p1711-chat-calls, e2e/p1857-calm-call-screen |
 | 68 | React, reply, thread, forward, copy, report, edit, delete | Message menu | All | Chat, both | e2e/p1711-chat-calls |
-| 69 | Points in this chat: search, position, start a round | Panel, chat page | All | Chat, both | p1725-ac-gaps |
+| 69 | Points in this chat: search, position, start a round | Panel, chat page | All | Chat, both | p1725-ac-gaps, e2e/p1857-calm-call-screen |
 | 70 | Your Mirror: draft, edit, publish | Mirror thread | All | Chat, "Your Mirror" | p1711-call-mirror, p1846-clarify-in-call |
 | 71 | Unfinished text survives a panel change | Panel kept mounted | All | Same | e2e/p1857-calm-call-screen, p1777-people-during-round |
