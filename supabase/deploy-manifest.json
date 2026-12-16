@@ -29,7 +29,7 @@
       "call-pass": "e6ca45a6f5eeb30b6399b6382cddb90605671e666aad426cc8feb176fde67b44",
       "demo-login": "0d98f8f624ae9444760abf5810b7fb9ef8d13a1f9e95c3f73b2c616dedab3e2d",
       "chat-media": "6698486a230875511947eabc2e5e5256cc0089ae2018737af31b374b05c0103d",
-      "meeting-invite": "fc07e9a12816b71dd336606033b93955a06cba9e073d5b2d33b1e8d9ba4fe397",
+      "meeting-invite": "b5b515f7d4ebff03ea6b69aa40d631b0a757af7919b4c199e03d5aab9322ddff",
       "email-preferences": "a53672c16efbcf285e96d8ba50684ef2470e3c5bbc04d78690bc4d625d0a9e1a",
       "email-stop": "6d2cae370b6339e832913b2f845f9eb51be6c879f4725fb3edd1c955ce99d68b",
       "call-push": "3bd9803c4686a8547590083d49721ab0cad4aabe005c180b8ccd88fae33919f0",
@@ -39,7 +39,7 @@
       "stripe-webhook": "b408736500c11c98d8c3affb92f0411cab3ea1469e4e058f602e5db83e242d9d",
       "call-recording": "23e86dfc6f01cad62e4395771bfc799bbd6b19c763449f5888b128b84dc9e74b"
     },
-    "functions_deployed_at": "2026-12-16T04:36:04Z",
+    "functions_deployed_at": "2026-12-16T10:06:03Z",
     "migrations": [
       "20250101",
       "20250117",
