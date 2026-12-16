@@ -7,6 +7,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Navigate, useLocation, useNavigationType } from 'react-router-dom';
 import { classifyCallbackFailure } from '@/auth/callback-failure';
+import { safeRedirectOrNull } from '@/auth/redirect-allowlist';
+import { CHATS_PATH } from '@/app/components/layout/app-shell/shell-nav';
 import { useIsHeldSession } from '@/app/hooks/use-held-session';
 import { callBusy, useRoomCall } from '@/app/contexts/call-context';
 import { heldReturnPath, isHeldAllowedPath } from '@/app/data/guest-scope';
@@ -23,7 +25,10 @@ function BackFromSignUp() {
   useEffect(() => {
     void classifyCallbackFailure().then((f) => setTaken(f.supabaseError === 'identity_already_exists'));
   }, []);
-  return taken === null ? null : <Navigate to={heldReturnPath()} replace state={{ heldTaken: taken }} />;
+  const { search } = useLocation();
+  // Where the sign-up was to lead: another try from the meeting page still leads there (D12.1).
+  const returnTo = safeRedirectOrNull(new URLSearchParams(search).get('redirect')) ?? undefined;
+  return taken === null ? null : <Navigate to={heldReturnPath()} replace state={{ heldTaken: taken, heldReturnTo: returnTo }} />;
 }
 
 /** D11: the guest's call lies over the meeting link and goes on. A press in it that leads outside comes back here with "Sign up
@@ -45,7 +50,8 @@ function BackToCall({ onOutside }: { onOutside: () => void }) {
 export function HeldSessionGate({ children }: { children: ReactNode }) {
   const held = useIsHeldSession();
   const { pathname, state } = useLocation();
-  const taken = (state as { heldTaken?: boolean } | null)?.heldTaken === true; // set by the sign-up return page
+  const back = state as { heldTaken?: boolean; heldReturnTo?: string } | null; // set by the sign-up return page
+  const taken = back?.heldTaken === true;
   const call = useRoomCall();
   const inCall = !!call && callBusy(call.call.status);
   const [refused, setRefused] = useState(false);
@@ -73,7 +79,7 @@ export function HeldSessionGate({ children }: { children: ReactNode }) {
               <DialogTitle>Sign up to continue</DialogTitle>
               <DialogDescription className="sr-only">Sign up to continue</DialogDescription>
             </DialogHeader>
-            <HeldSignUpPanel taken={taken} />
+            <HeldSignUpPanel taken={taken} returnTo={back?.heldReturnTo} signInTo={back?.heldReturnTo === CHATS_PATH ? CHATS_PATH : undefined} />
           </DialogContent>
         </Dialog>
       )}

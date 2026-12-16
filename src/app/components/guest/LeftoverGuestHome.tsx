@@ -14,10 +14,21 @@ import { peekMeeting } from '@/app/data/meeting-service';
 import { whenVisible } from '@/lib/visible-poll';
 import { SignUpToContinue } from './SignUpToContinue';
 
-async function stillOfUse(): Promise<boolean> {
+/** Aborted from the moment the tab is hidden, also when it is shown again before the work is over. */
+function untilHidden(): { signal: AbortSignal; done: () => void } {
+  const shown = new AbortController();
+  const onChange = () => { if (document.visibilityState === 'hidden') shown.abort(); };
+  onChange();
+  document.addEventListener('visibilitychange', onChange);
+  return { signal: shown.signal, done: () => { onChange(); document.removeEventListener('visibilitychange', onChange); } };
+}
+
+/** Its one request, the meeting's read, is not sent once `shown` is aborted; the answer then counts for nothing. */
+async function stillOfUse(shown: AbortSignal): Promise<boolean> {
   if (await isGuestSessionInUse()) return true;
   const code = lastGuestCode();
   if (!code) return false;
+  if (shown.aborted || document.visibilityState === 'hidden') return true;
   const { state } = await peekMeeting(code);
   return state === 'member' || state === 'waiting';
 }
@@ -33,13 +44,19 @@ export function LeftoverGuestHome() {
     let live = true;
     let cancel = () => {};
     async function look() {
-      const use = await stillOfUse();
+      const { signal, done } = untilHidden();
+      try {
+        const use = await stillOfUse(signal);
+        if (!live) return;
+        if (!use) await endUnusedGuestSession(async () => {
+          if (live && !signal.aborted && document.visibilityState !== 'hidden') await end.current({ scope: 'local', whileVisible: signal });
+        }); // the gate then lets the page through, and this is gone
+      } finally {
+        done();
+      }
       if (!live) return;
-      if (document.visibilityState === 'hidden') return lookWhenVisible(); // hidden meanwhile: no request, and a fresh look later
-      if (!use) await endUnusedGuestSession(async () => {
-        if (live && document.visibilityState !== 'hidden') await end.current({ scope: 'local' });
-      }); // the gate then lets the page through, and this is gone
-      if (live) setKept(true); // still of use (a tab may have started using it just now), or the sign-out ended nothing
+      if (signal.aborted) return lookWhenVisible(); // hidden meanwhile: no request from then on, and a fresh look once it is shown
+      setKept(true); // still of use (a tab may have started using it just now), or the sign-out ended nothing
     }
     function lookWhenVisible() {
       cancel = whenVisible(() => void look().catch(() => live && setKept(true)));

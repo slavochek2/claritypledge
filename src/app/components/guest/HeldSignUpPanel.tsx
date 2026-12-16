@@ -29,14 +29,17 @@ export function HeldSignUpPanel({ returnTo, secondary = false, taken = false, si
   const { signOut } = useAuth();
   const [phase, setPhase] = useState<Phase>(taken ? 'taken' : 'closed');
   const [email, setEmail] = useState('');
+  const [takenEmail, setTakenEmail] = useState<string | null>(null); // null: the Google login was the taken one
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const target = returnTo ?? heldReturnPath();
 
-  const settle = (r: HeldSignUpResult) => {
+  const settle = (r: HeldSignUpResult, address: string | null = null) => {
     setBusy(false);
-    if (r.kind === 'taken') setPhase('taken');
-    else if (r.kind === 'check_email') setPhase('email-sent');
+    if (r.kind === 'taken') {
+      setTakenEmail(address);
+      setPhase('taken');
+    } else if (r.kind === 'check_email') setPhase('email-sent');
     else if (r.kind === 'error') setError("We couldn't do that. Please try again.");
   };
 
@@ -56,7 +59,7 @@ export function HeldSignUpPanel({ returnTo, secondary = false, taken = false, si
     }
     setBusy(true);
     setError(null);
-    settle(await addEmailToHeld(value, target).catch((): HeldSignUpResult => ({ kind: 'error' })));
+    settle(await addEmailToHeld(value, target).catch((): HeldSignUpResult => ({ kind: 'error' })), value);
   };
 
   // A normal sign-in is another account: the held session ends here, and /login (which bounces a signed-in person) opens.
@@ -106,8 +109,8 @@ export function HeldSignUpPanel({ returnTo, secondary = false, taken = false, si
   return (
     <div className="flex w-full flex-col gap-3" data-testid="held-sign-up-options">
       {phase === 'taken' && (
-        <p className="text-sm text-muted-foreground" role="alert" data-testid="held-sign-up-taken">
-          That login already belongs to an account. Sign in to use it.
+        <p className="break-words text-sm text-muted-foreground" role="alert" data-testid="held-sign-up-taken">
+          {takenEmail ?? 'That login'} already belongs to an account. Sign in to use it.
         </p>
       )}
       <Button size="lg" variant={phase === 'taken' || secondary ? 'outline' : 'default'} className="w-full" onClick={google} disabled={busy} data-testid="held-sign-up-google">

@@ -129,6 +129,10 @@ the meeting fully, and keep everything if they sign up later?
   phone caller does. Recording guests too needs uploads that outlive their seat. **Decided (founder, 2026-12-16): guests are recorded
   too.** They accept the terms by joining and see when a recording runs. Not built in this ship; until then a guest records nothing.
   Also closed: a guest the host refused stays out after a new link, and nobody comes back to a meeting whose host has left.
+- **D15 (founder's second test, 2026-12-16): two bugs after a refused Google sign-up.** (1) The next try led into the meeting's call
+  instead of Chats (D12.1): the destination is now carried over the refusal, for "Sign up" and "Sign in". (2) An email that has an
+  account too gave the same message again, so the press looked dead: the message now names the email (agent wording, from the
+  existing line). Also: the home page's automatic sign-out sends nothing once its tab is hidden, and starts again when it is shown.
 - **D9 (founder, 2026-12-14): a held account has no email.** `profiles.email` may be empty for held accounts only; a
   database rule still requires it for everyone else. Condition set by the founder: it must not be a security issue.
 
@@ -300,7 +304,7 @@ registered or signed-out person. The migration's triggers write nothing new exce
    5,000 / 60 = 83.3, taken as 84. Nothing bounds W but people's patience. Taking V = 10,000 and W = 84 (as long waiting as in
    calls): egress + 84 x 1.12 MB + 84 x 0.9 MB + 10 MB = + 180 MB; logs + (84 x 2,394 + 84 x 900 + 10,000) x 1 KB = 286,696 lines
    = + 287 MB. The leftover guest's home page adds 2 requests per guest session, plus 1 per return to a tab hidden mid-read: with 1,000 guests
-   a month (assumed) 2,000 lines = 2 MB. TEST is another organisation's quota: a browser run is about 1,063 requests and a server run 205, so 20 and 40 runs a
+   a month (assumed) 2,000 lines = 2 MB; 1,000 openings while the session is kept and 1,000 returns (both assumed) are 2,000 more = 2 MB. TEST is another organisation's quota: a browser run is about 1,063 requests and a server run 205, so 20 and 40 runs a
    month (assumed; this branch's own pace, none in CI) are 21,260 + 8,200 = about 30 MB of logs there. Checked 2026-12-16 against the latest private reading of E and L, carried to a full cycle: both fit, logs tightly. Each guest is one monthly active user of 50,000.
    Gemini: transcription spends the host's allowance, which exists without guests too. Mirror replies cannot pass the $5 a day
    for everyone (P1604), so guests add no new ceiling; many guests could use it up for that day.
@@ -318,11 +322,10 @@ registered or signed-out person. The migration's triggers write nothing new exce
   redirect allowlist, such as `/prepare`) to the feed, and the part of an address after `#` is dropped.
 - The policy that lets a guest read an ended call was checked on TEST by hand in a rolled-back transaction (another guest, a
   registered person and a running call all get nothing); no stored test repeats the refusals.
-- After the call, "Sign up" with a Google login that already has an account comes back to the meeting link; "Sign in" from there
-  returns to that link, not to Chats.
 - While the camera opens on the join screens, its button still says "Turn on camera"; a second press cancels it.
 - A guest who presses "Ask to join" and switches tab at once still knocks from the hidden tab: at most two requests per press (the
-  account's name, then the knock), and one more, the sign-in, when the link's answer was still on its way. Every profile read waits
+  account's name, then the knock), one more, the sign-in, when the link's answer was still on its way, and the link's read itself
+  when the press had to wait for another tab that was signing out. Every profile read waits
   until they are back, and is dropped if they leave the page. Accepted by the founder as an exception to metered rule 3 (D13.5).
 - A leftover guest who is on Google's sign-up page in one tab and opens the home page in another loses that sign-up attempt: the
   app cannot see a tab that is on Google. They can sign in with Google again; the meeting is then not kept.

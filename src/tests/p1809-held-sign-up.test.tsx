@@ -106,6 +106,19 @@ describe('Sign up from a held account', () => {
     noSecondAccount();
   });
 
+  it('Google was taken and then the email too: the message names the email, so the press visibly did something', async () => {
+    sb.linkIdentity.mockResolvedValue({ data: null, error: { code: 'identity_already_exists', message: 'x' } });
+    sb.updateUser.mockResolvedValue({ data: null, error: { code: 'email_exists', message: 'x' } });
+    renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'Sign up' }));
+    fireEvent.click(screen.getByTestId('held-sign-up-google'));
+    const before = (await screen.findByTestId('held-sign-up-taken')).textContent;
+    expect(before).toContain('That login');
+    fireEvent.change(screen.getByTestId('held-sign-up-email'), { target: { value: 'ana@example.com' } });
+    fireEvent.click(screen.getByTestId('held-sign-up-send'));
+    await waitFor(() => expect(screen.getByTestId('held-sign-up-taken').textContent).toContain('ana@example.com'));
+  });
+
   it('an email that belongs to another account offers a normal Sign in', async () => {
     sb.updateUser.mockResolvedValue({ data: null, error: { code: 'email_exists', message: 'A user with this email address has already been registered' } });
     renderPanel();

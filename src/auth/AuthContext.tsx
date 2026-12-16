@@ -16,6 +16,7 @@ import { createContext, useContext, useState, useEffect, useRef, useCallback, us
 import { Session } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { signOut as apiSignOut, patchClaritySessionLiveState, clearSessionJoiner } from '@/app/data/api';
+import type { SignOutOptions } from '@/app/data/sign-out';
 import { signOutAgreed } from '@/app/data/before-sign-out';
 import { analytics } from '@/lib/mixpanel';
 import { clearActiveSessionFromStorage } from '@/app/contexts/live-session-context';
@@ -43,8 +44,9 @@ interface AuthState {
   isLoading: boolean;
   /** True once initial session check completes (before profile fetch) */
   sessionChecked: boolean;
-  /** P520: pass `{ scope: 'local' }` after account erasure — the server session no longer exists */
-  signOut: (options?: { scope?: 'global' | 'local' }) => Promise<void>;
+  /** P520: pass `{ scope: 'local' }` after account erasure — the server session no longer exists. P1809: `whileVisible`, for one
+   *  nobody pressed, stops it before its request once aborted: the person stays signed in. */
+  signOut: (options?: SignOutOptions) => Promise<void>;
   /** P1809: with `whileVisible`, every request in it waits for a visible tab, and an abort rejects it (metered-services rule 3). */
   refreshProfile: (options?: { whileVisible?: AbortSignal }) => Promise<void>;
 }
@@ -364,7 +366,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   }, [userId, fetchProfileForUser]);
 
   // P537: useCallback keeps signOut reference stable across renders
-  const signOut = useCallback(async (options: { scope?: 'global' | 'local' } = {}) => {
+  const signOut = useCallback(async (options: SignOutOptions = {}) => {
     // P1799 §6: a recording still sending from this tab asks first. Declined, nothing happens: the person stays signed in
     // and the call sites carry on as after a sign-out that failed quietly (none of them needs to know).
     if (!(await signOutAgreed())) return;
@@ -393,7 +395,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
     deliberateSignOutRef.current = true;  // P1240: this one is expected — don't record it
     clearSessionExpiredNotice();           // P1297: and it is not an expiry,
     markDeliberateSignOut();               // in this tab or in any other
-    await apiSignOut(options);
+    if ((await apiSignOut(options)) === false) {
+      deliberateSignOutRef.current = false; // stopped: nobody was signed out
+      return;
+    }
     // Clear localStorage session info so the banner doesn't show stale data after sign-out
     clearActiveSessionFromStorage();
     // Reset analytics to clear user identity (prevents events attributed to wrong user)

@@ -5,14 +5,16 @@
  */
 // Changed (founder, 2026-12-15, D11): a guest has no chat page; the meeting link is their only page inside the meeting.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
 
 const auth = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
 vi.mock('@/auth', () => ({ useAuth: () => auth.value }));
 const failure = vi.hoisted(() => ({ code: null as string | null }));
 vi.mock('@/auth/callback-failure', () => ({ classifyCallbackFailure: async () => ({ supabaseError: failure.code }) }));
-vi.mock('@/lib/supabase', () => ({ supabase: { auth: {} } }));
+const link = vi.hoisted(() => vi.fn(async (_: { options: { redirectTo: string } }) => ({ data: {}, error: null })));
+vi.mock('@/lib/supabase', () => ({ supabase: { auth: { linkIdentity: link } } }));
+const askedToReturnTo = () => new URL(link.mock.calls[0]![0].options.redirectTo).searchParams.get('redirect');
 const call = vi.hoisted(() => ({ value: null as unknown }));
 vi.mock('@/app/contexts/call-context', async (o) => ({ ...(await o<object>()), useRoomCall: () => call.value }));
 
@@ -26,9 +28,10 @@ const held = { user: { id: 'h', is_anonymous: true } };
 const LINK = '/m/AAAAAAAAAAAAAAAAAAAAAA';
 const registered = { user: { id: 'r', is_anonymous: false } };
 
-function at(path: string, state?: unknown) {
+function at(url: string, state?: unknown) {
+  const [path, search = ''] = url.split('?');
   return render(
-    <MemoryRouter initialEntries={[{ pathname: path, state }]}>
+    <MemoryRouter initialEntries={[{ pathname: path, search: search && `?${search}`, state }]}>
       <HeldSessionGate>
         <div data-testid="page">page</div>
       </HeldSessionGate>
@@ -37,6 +40,7 @@ function at(path: string, state?: unknown) {
 }
 
 beforeEach(() => {
+  link.mockClear();
   forgetGuestCode();
   call.value = null;
   failure.code = null;
@@ -155,6 +159,26 @@ describe('the way back and the refusal pop-up', () => {
     at(LINK, { heldTaken: true });
     expect(screen.getByTestId('held-sign-up-taken')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeTruthy();
+  });
+
+  it('a login that was taken, then another try: still lands where the first one would have, not in the meeting', async () => {
+    failure.code = 'identity_already_exists';
+    rememberGuestCode('A'.repeat(22));
+    auth.value = { session: held };
+    at('/auth/callback?source=signup&redirect=%2Fchats');
+    fireEvent.click(await screen.findByTestId('held-sign-up-google'));
+    await waitFor(() => expect(link).toHaveBeenCalledTimes(1));
+    expect(askedToReturnTo()).toBe('/chats');
+  });
+
+  it('a return address from outside the site is not followed', async () => {
+    failure.code = 'identity_already_exists';
+    rememberGuestCode('A'.repeat(22));
+    auth.value = { session: held };
+    at('/auth/callback?source=signup&redirect=%2F%2Fevil.test');
+    fireEvent.click(await screen.findByTestId('held-sign-up-google'));
+    await waitFor(() => expect(link).toHaveBeenCalledTimes(1));
+    expect(askedToReturnTo()).toBe(`/m/${'A'.repeat(22)}`);
   });
 
   it.each([['identity_already_exists', true], ['access_denied', false]])('still a guest on the return page (%s): back in the meeting', async (code, says) => {

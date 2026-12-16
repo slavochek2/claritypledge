@@ -24,6 +24,7 @@ import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
 const visibility = (v: string) => Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v });
+const show = () => act(() => { visibility('visible'); document.dispatchEvent(new Event('visibilitychange')); });
 const signOut = vi.fn(async () => undefined as unknown);
 const HOST = { name: 'Hana', avatarUrl: null, avatarColor: null, hasPledged: false };
 const peek = (state: string) => ({ state, conversationId: null, host: HOST });
@@ -136,7 +137,7 @@ describe('a leftover guest on the home page', () => {
     signOut.mockImplementation(async () => { auth.value = { session: null, signOut }; });
     const view = at();
     await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1));
-    expect(signOut).toHaveBeenCalledWith({ scope: 'local' });
+    expect(signOut).toHaveBeenCalledWith(expect.objectContaining({ scope: 'local' }));
     view.rerender(<MemoryRouter initialEntries={['/']}><HeldSessionGate><div data-testid="page" /></HeldSessionGate></MemoryRouter>);
     expect(await screen.findByTestId('page')).toBeTruthy();
   });
@@ -243,7 +244,7 @@ describe('a leftover guest on the home page', () => {
     release();
   });
 
-  it('the tab is hidden just as the lock is granted: nothing is signed out', async () => {
+  it('the tab is hidden just as the lock is granted: nothing is signed out until it is shown, and then it looks again', async () => {
     guest();
     const request = locks.request;
     const asked = vi.spyOn(locks, 'request').mockImplementation(async (name, o, run) => {
@@ -251,9 +252,50 @@ describe('a leftover guest on the home page', () => {
       return request(name, o, run);
     });
     at();
-    expect(await screen.findByTestId('sign-up-to-continue')).toBeTruthy();
+    await settle();
+    expect(asked).toHaveBeenCalled();
     expect(signOut).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('sign-up-to-continue')).toBeNull();
     asked.mockRestore();
+    show();
+    await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1));
+  });
+
+  it('the tab is hidden while the browser answers about its locks: the meeting is not read until it is shown', async () => {
+    guest();
+    rememberGuestCode(CODE);
+    svc.peekMeeting.mockResolvedValue(peek('gone'));
+    const query = vi.spyOn(locks, 'query').mockImplementationOnce(async () => {
+      visibility('hidden');
+      return { held: [], pending: [] };
+    });
+    at();
+    await settle();
+    expect(query).toHaveBeenCalled();
+    expect(svc.peekMeeting).not.toHaveBeenCalled();
+    show();
+    await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1));
+    expect(svc.peekMeeting).toHaveBeenCalledTimes(1);
+    query.mockRestore();
+  });
+
+  it('the tab is hidden while the sign-out prepares: it is told to stop, and it starts again when the tab is shown', async () => {
+    guest();
+    const signals: AbortSignal[] = [];
+    let prepared!: () => void;
+    signOut.mockImplementationOnce((async (o: { whileVisible: AbortSignal }) => {
+      signals.push(o.whileVisible);
+      await new Promise<void>((r) => { prepared = r; });
+    }) as never);
+    at();
+    await waitFor(() => expect(signals).toHaveLength(1));
+    expect(signals[0]!.aborted).toBe(false);
+    visibility('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(signals[0]!.aborted).toBe(true);
+    show(); // back before the preparation is over: still looked at again, not left on the sign-up screen
+    await act(async () => prepared());
+    await waitFor(() => expect(signOut).toHaveBeenCalledTimes(2));
   });
 
   it('they left the door while its press waited for another tab: nothing is read and no account is made', async () => {
