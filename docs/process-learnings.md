@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 575
+**Next ID:** 578
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6464,5 +6464,38 @@ P1471 has `superseded_by: p1860` and nothing left to build. Add `withdrawn: 2026
 
 (1) Founder, 2026-12-16: "Required for this hike." is enough; drop "You'll do it at the meeting point." (`HIKE_REQUIRED_AT_EVENT` in `src/app/prototypes/events/components/hike-copy.ts`, asserted in `src/tests/p1675-r19-when-event.test.ts`).
 (2) NOT decided, ask first: should the hike emails also drop "Please come at {time}" and the calendar entry that starts 15 minutes early (`supabase/functions/_shared`, `hikeArrivalLine`)? P1855 removed both from the site. In the email the line tells people who chose to do the introduction at the meeting point when to come. Needs a function deploy.
+
+---
+
+## Check the first real call_quality records in Mixpanel (P1862)
+
+**ID:** INBOX-575
+**Date:** 2026-12-16
+**Status:** proposed
+**due:** week
+
+Live since 2026-12-16; no record existed yet that day. After the next real call, look for one call_quality event per person with plausible values (docs/technical/analytics.md lists them). Done when one real call shows both records; if a call took place and nothing arrived, open a bug.
+
+---
+
+## Leave is partly cut off in the call controls at 320 px
+
+**ID:** INBOX-576
+**Date:** 2026-12-16
+**Status:** proposed
+**due:** month
+
+Seen during the P1862 visual check: at a 320 px wide screen the call control row runs past the right edge and Leave is partly cut. It was there before P1862 (CallControls.tsx untouched). Drop if 320 px phones are not supported for calls.
+
+---
+
+## Two-person call test fails on its last check after going offline
+
+**ID:** INBOX-577
+**Date:** 2026-12-16
+**Status:** proposed
+**due:** week
+
+`e2e/p1711-chat-calls.spec.ts`, "A goes offline while minimised": Rejoin works, but the final "no unexpected console errors" check failed in 2 of 2 runs (one on matching TEST functions) because background polls log "Failed to fetch" while the test has the network cut (`get_call_recording_live`, listening-game `loadState`). Decide whether those polls should stay quiet while offline, or the test's allowed-offline list should name them. Done when the test passes on main.
 
 ---
