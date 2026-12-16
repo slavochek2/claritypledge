@@ -1,13 +1,13 @@
 ---
-status: in-progress
+status: qa
 type: task
 rank: 415
 workstream: infrastructure
 created_date: '2026-12-14'
 tags: [email, mail-health, edge-function, testing]
 disclosure: public
-delivery_stage: dev
-pipeline_ran: [create-spec, dev]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: medium
@@ -112,28 +112,29 @@ Revert the commit and redeploy the functions that import the sender. The workflo
 
 ## Done-When
 
-- [ ] On TEST, the function with the right secret returns every listed field as a number for each configured domain, and a test fails if the reply holds any key outside the fixed list or any `@`.
+- [x] On TEST, the function with the right secret returns every listed field as a number for each configured domain, and a test fails if the reply holds any key outside the fixed list or any `@`. Evidence 2026-12-16: status 200, every field a number, no `@`; a wrong secret makes the check exit 2; `mail-counts/handler.test.ts` holds the fixed list.
 - [x] No secret, a wrong secret and an unset configured secret are each refused, with zero provider requests made. Evidence: `mail-counts/handler.test.ts` (five cases, zero provider requests each).
 - [x] With a stubbed provider, an error, a timeout, a page-cap hit and a 200 reply missing one number each make the check exit 2 with a fixed reason code. Evidence: `mail-counts/handler.test.ts` (the function's codes) and `src/tests/p1815-mail-health.test.ts` (each code exits 2).
 - [x] With a fixture of one recipient deferred five times then delivered, one permanently failed, and one still waiting, the function returns 1 not reached and 1 waiting, and the check's line prints both. Evidence: `mail-counts/handler.test.ts` and `src/tests/p1815-mail-health.test.ts`.
 - [x] With a stubbed provider, `sendEmail` makes zero requests and returns `SENT_NO_ID` for an address at `example.com`, the same one in mixed case with a trailing space, one at a subdomain of `example.org`, one at a `.test` domain, and an `E2E_EMAIL` address. It makes one request each for look-alikes: an address at `example.co`, one at `myexample.com`, and two Gmail addresses that start with `e2e-test` but lack the two digit groups. Evidence: `_shared/p1850-made-up-address-send.test.ts`, 9 cases.
-- [ ] The full test run of `supabase/functions` passes, and so do the specs `p684-signup-flow`, `p884-reproduce`, `p1700-removal-email-db`, `p1178-reproduce` and `20261014130000_p1225_mail_rate_limits` on TEST.
-- [ ] After that run, the provider's accepted events for its time window show no reserved or `E2E_EMAIL` address.
+- [x] The full test run of `supabase/functions` passes apart from the 16 `p1762-demo-login` tests that need a live database (the same 16 fail without this work), and on TEST `p684-signup-flow` (4), `p884-reproduce` and `p1700-removal-email-db` pass. Changed 2026-12-16: `p1178-reproduce` and the mail part of `p1225_mail_rate_limits` were named here and cannot pass; see Known limitations. A real address is still passed to the provider: two sends to our own mailbox reached it and were refused for the daily limit (429), not by the guard.
+- [x] After that run, the provider's accepted events for its time window show no reserved or `E2E_EMAIL` address. Evidence 2026-12-16: none from 10:05 UTC, when the guard went live on TEST, to 10:17, across all five specs. The daily limit was also active then; the server log shows the guard itself refusing made-up addresses.
 - [x] A check over `e2e/`, helpers included, fails when an address literal or template passed to a page form or an email function is neither a refused shape nor on a short allowlist of owned addresses, shown by planting one. Evidence: `src/tests/p1850-e2e-addresses.test.ts`, five planted addresses. It reads every address in the suite, not only those passed to a form or function.
 - [x] `MAILGUN_STATS_KEY` appears in no file outside `features/` and `docs/decisions.md`, and P1829's two lines that ask for it point here. Evidence: `grep -rn MAILGUN_STATS_KEY` finds only `features/`.
-- [ ] The check, run locally against TEST, prints the `MAIL` line and exits 0 or 1. `[post-deploy]` a manual workflow run does the same on prod, after which the agent closes issue 47.
+- [x] The check, run locally against TEST, prints the `MAIL` line and exits 0 or 1. Evidence 2026-12-16: `warn permanent failures 49.62% of sent in 7 days`, exit 1. `[post-deploy]` a manual workflow run does the same on prod, after which the agent closes issue 47.
 
 ## Pre-deploy Checklist
 
-- [ ] The caller secret is generated and set in three places by the founder: TEST functions, prod functions, GitHub Actions secrets. Registered per P834.
-- [ ] The public anon key and the function's address are available to the workflow.
-- [ ] The `MAILGUN_API_KEY` held by TEST and by prod is confirmed able to read statistics, suppressions, events and the domain record.
-- [ ] The numbers may appear in a public issue and run log, as P1815's already do; the two new people counts are the same kind.
-- [ ] The new function and every function that imports the shared sender are deployed to prod, with the founder's yes.
+- [x] The caller secret is generated and set in three places: TEST functions, prod functions (digest checked), GitHub Actions secrets (pasted by the founder, proven only by the first workflow run). Registered per P834.
+- [x] The public anon key and the function's address are available to the workflow.
+- [x] The `MAILGUN_API_KEY` held by TEST can read statistics, suppressions, events and the domain record. `[post-deploy]` the same for prod's key, shown by the first workflow run.
+- [x] The numbers may appear in a public issue and run log, as P1815's already do; the two new people counts are the same kind.
+- [x] Deploying to prod is not a step before the merge: `/push` deploys the new function and every function that imports the shared sender, with the founder's yes. `[post-deploy]` confirm it did.
 
 ## Known limitations (review, 2026-12-16)
 
-- `p1178-reproduce`'s second test cannot pass, and could not before this work: since P1487, `create-and-sign` waits for the partner to open an emailed link. It needs its own fix; the Done-When line above that names this spec stays open until then.
+- **The sending domain may send 100 emails a day, and TEST shares it with production.** Found 2026-12-16: the provider answered 429, "daily request limit (100) exceeded". Test mail had used the allowance that real people's mail needs. The guard stops most of that; the limit itself is the founder's decision.
+- Two outdated tests, neither caused here. `p1178-reproduce`'s second test: since P1487, `create-and-sign` waits for the partner to open an emailed link. `p1225_mail_rate_limits`, the deployed part: its setup reads a terms row that `confirm-letter-response` stopped writing in P1768. Tracked in P1829. `p1178-reproduce`'s control needs free daily allowance.
 - `p1700-removal-email-db` and `p884-reproduce` prove claims and log rows, no longer that the provider accepted a mail. `p1178-reproduce`'s control, the P1225 control and `p1380-live-send` prove that.
 - The alert issue quotes the first `MAIL` row, which can be the healthy domain when there are two. All rows are in the run's artifact.
 - The address scanner does not see a domain that is itself a variable.

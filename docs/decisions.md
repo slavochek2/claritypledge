@@ -24,6 +24,24 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-16 [technical]: The daily mail check reads counts from our own function, and made-up addresses are never mailed (P1850)
+
+**Context:** P1815's check needed a read-only provider key that the plan cannot create, so it had never given a verdict. Browser tests on TEST mailed addresses nobody owns through the live sending domain. The first real run showed about half of a week's mail failing permanently. While testing the fix, the provider refused mail with 429: the domain may send 100 emails a day, and TEST and production share it.
+**Decision:** A `mail-counts` function returns numbers only, behind its own secret. The shared `sendEmail` refuses reserved domains and the test suite's own address shape in every environment, with no off switch, and reports them as handled. Tests that must prove a real send use our own mailbox.
+**Alternatives rejected:** The sending key in GitHub (it can send mail and read addresses). Reusing the cron secret (it opens other functions). Returning "not sent" for a refused address (callers would retry it). Refusing reserved domains only (it misses the Gmail-shaped addresses, the larger group).
+**Consequences:** A browser test must use a refused shape or our own mailbox; `src/tests/p1850-e2e-addresses.test.ts` enforces it. Each test that proves a real send costs one of the day's 100. The sign-in server and the newsletter system are not guarded. **Falsifier:** a week after it is live, permanent failures are still above 5% of sent mail; then the bounces had another main cause.
+**References:** [P1850](../features/p1850_mail_counts_function_and_test_address_guard.md) · [P1829](../features/p1829_mail_health_and_email_setup_followup.md)
+
+## 2026-12-16 [process]: Deploying one named function to shared TEST replaces `_shared` for all of them (Status: proposed)
+
+**Context:** Deploying `mail-counts` by name from P1850's branch removed two `_shared` files that another session's functions imported. Most functions on TEST failed to start for about 2 minutes. The deploy's closing probe reported it. The same thing happened in P1748's UAT.
+**Decision (proposed):** Before replacing `_shared`, the deploy script should refuse when a file on the server is missing from the new set and a deployed function imports it, naming the file and the function.
+**Workaround until then:** Deploy from a throwaway merge of both branches, and read the closing probe before anything else.
+**Alternatives rejected:** "Wait until nobody is testing" (the files are lost whether or not anyone is running).
+**References:** `scripts/selfhosted/deploy-functions.sh` · [P1850](../features/p1850_mail_counts_function_and_test_address_guard.md)
+
+---
+
 ## 2026-12-16 [product]: The recording screens say less, and processing shows a predicted time left (P1853)
 
 **Context:** The founder's notes after the first production recording (2026-12-15): the Record panel stayed open, the upload showed a percentage beside its bar, and the longest wait, joining the video, showed nothing. A look at the built version on 2026-12-16 changed two more things.

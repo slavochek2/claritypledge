@@ -60,6 +60,8 @@ Non-Goals: do NOT change P1815's Settings or stop-page behaviour here.
       `GHOST_ADMIN_API_KEY` on prod (and TEST to test) through the keyring (set by the founder).
 - [ ] The email plan allows the sending domains needed; DNS for each new subdomain added and verified.
 - [ ] If newsletters move: Ghost's mail settings point to the new subdomain.
+- [ ] Repair two outdated mail tests (found by P1850): `p1178-reproduce`'s second test expects a signature that now waits for an emailed link (P1487); the deployed part of `p1225_mail_rate_limits` reads a terms row no longer written there (P1768).
+- [ ] Decide the provider's limit of 100 emails a day, shared by TEST and production (P1850, found 2026-12-16).
 - [ ] The daily check gets its numbers through [P1850](p1850_mail_counts_function_and_test_address_guard.md); no provider key is created.
 - [ ] Terms version bumped on prod.
 
