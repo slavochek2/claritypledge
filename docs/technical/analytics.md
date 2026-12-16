@@ -1297,7 +1297,7 @@ Not sent when the person leaves while it connects, or when a connected call drop
 ### `call_quality`
 
 How one person's side of a call ran (P1862). Sent once by `src/app/contexts/use-report-call-quality.ts` when their time in
-the call ends, for any reason, closing the tab included. Read from the browser's own statistics every 5 seconds. It carries
+the call ends, for any reason, closing the tab included; when the tab is hidden then, once it is shown again. Read from the browser's own statistics every 5 seconds. It carries
 no names, chat ids, call ids or content. To look at one call, take the person and time to the call provider's dashboard.
 Not sent for a call measured for under 10 seconds. A value the browser never gave is left out, never 0.
 

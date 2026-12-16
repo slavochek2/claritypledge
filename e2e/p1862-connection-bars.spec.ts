@@ -154,6 +154,13 @@ test('bars on both sides, own picture mirrored, a weak side named and cleared, o
         }, { timeout: 3_000, message: `bars inside the tile at ${width}` }).toBe(true);
       }
       expect(await b.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      // The line takes room above the controls: they must stay on screen below it (P1845).
+      const leave = (await b.getByTestId('chat-call-leave').boundingBox())!;
+      expect(leave.y + leave.height, `controls on screen at ${width}`).toBeLessThanOrEqual(height);
+      if (state === 'weak') {
+        const said = (await line(b).boundingBox())!;
+        expect(said.y + said.height, `line above the controls at ${width}`).toBeLessThanOrEqual(leave.y);
+      }
       await b.screenshot({ path: `${SHOTS}/${state}-${width}.png` });
     }
   };

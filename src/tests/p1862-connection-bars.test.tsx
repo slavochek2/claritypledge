@@ -173,6 +173,16 @@ describe('reading the statistics', () => {
     expect((await reader.read(room)).receivedLoss).toBe(0.5);
   });
 
+  it('no loss counter: received loss is left out, the picture rate is kept', async () => {
+    let got = 0;
+    const room = roomOf(stats(), { getStats: async () => new Map([['x', { type: 'inbound-rtp', kind: 'video', id: 'x', packetsReceived: (got += 100), framesPerSecond: 30 }]]) });
+    const reader = new QualityReader();
+    await reader.read(room);
+    const second = await reader.read(room);
+    expect(second.receivedFps).toBe(30);
+    expect(second.receivedLoss).toBeUndefined();
+  });
+
   it('a negative loss (duplicate packets) is no loss', async () => {
     expect((await new QualityReader().read(roomOf(stats(out(), { ...back, fractionLost: -0.1 })))).sentLoss).toBe(0);
   });
@@ -203,6 +213,15 @@ describe('the record', () => {
     expect(result).toHaveProperty('sent_low_fps_s', 10);
     expect(result).not.toHaveProperty('limited_by_network_s');
     expect(result).not.toHaveProperty('limited_by_computer_s');
+  });
+
+  it('a failed reading is not measured time, for itself or for the next one', () => {
+    const r = new QualityRecord(0);
+    r.skip(5000);
+    r.add({ rating: 'poor' }, 10_000);
+    expect(r.result(10_000)).toBeNull();
+    r.add({ rating: 'poor' }, 15_000);
+    expect(r.result(15_000)).toMatchObject({ measured_s: 10, weak_s: 10 });
   });
 
   it('says nothing for a call measured under 10 seconds', () => {
@@ -238,6 +257,20 @@ describe('useReportCallQuality', () => {
     await pass(11_000);
     window.dispatchEvent(new Event('pagehide'));
     v.unmount();
+    expect(h.track).toHaveBeenCalledTimes(1);
+  });
+
+  it('a call that ends while the tab is hidden is sent once, when the tab is shown', async () => {
+    const v = start(roomOf(stats(out())));
+    await pass(11_000);
+    const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    v.unmount();
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(h.track).not.toHaveBeenCalled();
+    state.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    state.mockRestore();
     expect(h.track).toHaveBeenCalledTimes(1);
   });
 

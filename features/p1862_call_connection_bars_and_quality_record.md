@@ -48,7 +48,7 @@ Blast radius: normal. It adds to the screen every call uses, and changes nothing
    - Camera only, never the shared screen. Sent video counts only while the camera is on and someone else is in the call, and not while the engine pauses it.
    - Time is the real time between readings, at most 10 seconds each, so a laptop that slept does not add an hour. Seconds are therefore accurate to about one reading.
    - Received video is averaged over the people whose picture is arriving, and is not read while the page is hidden, the floating window included. Round-trip time comes from anything this person sends, sound included.
-   - Closing the tab sends the event from the page's `pagehide`, ahead of Mixpanel's own flush. A call that ends for any other reason sends it too: leaving, a limit, a lost connection. A rejoin is a new event.
+   - Closing the tab sends the event from the page's `pagehide`, ahead of Mixpanel's own flush. A call that ends for any other reason sends it too: leaving, a limit, a lost connection. A rejoin is a new event. A call that ends while the tab is hidden sends it when the tab is next shown; if that tab is never shown again, the record is lost.
    The numbers are read in the browser every 5 seconds, which makes no network request.
 
 ## Invariants
@@ -93,16 +93,16 @@ Blast radius: normal. It adds to the screen every call uses, and changes nothing
 
 | Measure | Per user | Per hour | Per test run |
 |---|---|---|---|
-| Requests | 1 event x calls that person joins | 1 x (people leaving calls that hour) | 0: analytics run in production builds only |
-| Egress (bytes) | about 1 KB x 1 event = 1 KB a call | 1 KB x (people leaving) | 0 |
+| Requests | 1 event x calls that person joins | 1 x (people leaving calls that hour) | Mixpanel 0 (replaced by a stand-in). Supabase: 2 users, 1 organisation, 1 chat and their clean-up, about 30 calls |
+| Egress (bytes) | about 1 KB x 1 event = 1 KB a call | 1 KB x (people leaving) | about 30 calls x 2 KB = 60 KB |
 | Log lines | 0 | 0 | 0 |
-| Service unit | 1 Mixpanel event x $0 inside the free 1M a month | same | 0 |
+| Service unit | 1 Mixpanel event x $0 inside the free 1M a month | same | LiveKit: 2 people x about 1 minute = 2 participant-minutes; at most 2 x 5 = 10 when it hangs |
 
-1. **Fits the plan limit today?** Yes. Mixpanel free: 1M events a month. Calls x people per call adds at most one event per person per call, next to the events that person already sends.
+1. **Fits the plan limit today?** Yes. Mixpanel free: 1M events a month. Added a month: calls a month x people per call x 1. Every person in a call already sends several events on the way there, so this adds a small share to the present total, which fits. The test runs by name only: runs a month x 2 participant-minutes.
 2. **Fits at 10x?** Yes, by the same arithmetic.
 3. No upgrade needed. The provider's ratings arrive on the connection a call already has.
 
-A hidden tab: the call's end may happen with the tab hidden. The one event is then sent, once per call, as `call_join_failed` is for a join that fails while hidden.
+A hidden tab sends nothing (rule 3): the event waits until the tab is shown.
 
 ## Related
 

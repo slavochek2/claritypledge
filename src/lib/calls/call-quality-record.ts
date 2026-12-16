@@ -61,27 +61,29 @@ function readSentVideo(stats: Stat[], into: QualitySample): void {
   for (const s of stats) if (s.type === 'remote-inbound-rtp' && s.kind === 'video' && num(s.fractionLost)) into.sentLoss = Math.max(0, s.fractionLost);
 }
 
-function readRoundTrip(stats: Stat[], into: QualitySample): void {
-  for (const s of stats) if (s.type === 'remote-inbound-rtp' && num(s.roundTripTime)) into.roundTripMs = s.roundTripTime * 1000;
-}
+const roundTripsIn = (stats: Stat[]): number[] =>
+  stats.flatMap((s) => (s.type === 'remote-inbound-rtp' && num(s.roundTripTime) ? [s.roundTripTime * 1000] : []));
 
 const mean = (xs: number[]): number | undefined => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : undefined);
 
 /** Reads a joined call. Keeps the received packet counts between readings: the browser only gives totals. */
 export class QualityReader {
-  private seen = new Map<string, { lost: number; got: number }>();
+  private seen = new Map<string, { lost?: number; got: number }>();
 
   async read(room: CallRoom): Promise<QualitySample> {
     const me = room.localParticipant as unknown as Person;
     const others = [...room.remoteParticipants.values()] as unknown as Person[];
     const sample: QualitySample = { rating: ratingOf(me.connectionQuality) };
+    const trips: number[] = [];
     for (const pub of me.getTrackPublications?.() ?? []) {
       const stats = await statsOf(pub.track?.sender);
       // A camera that is off keeps its last, old number. A muted microphone still sends.
-      if (!pub.isMuted || pub.source === 'microphone') readRoundTrip(stats, sample);
+      if (!pub.isMuted || pub.source === 'microphone') trips.push(...roundTripsIn(stats));
       // Alone in the call the engine holds the picture back, which is not a weak connection.
       if (pub.source === 'camera' && !pub.isMuted && others.length > 0) readSentVideo(stats, sample);
     }
+    const trip = mean(trips);
+    if (trip !== undefined) sample.roundTripMs = trip;
     // A hidden page receives no pictures on purpose, or only the floating window's small one: neither says how well pictures
     // arrive. The counts are dropped, so the hidden time is not added to the first reading after it.
     if (document.visibilityState === 'visible') await this.readReceived(others, sample);
@@ -97,13 +99,15 @@ export class QualityReader {
     const all = (await Promise.all(cams.map((c) => statsOf(c.track?.receiver)))).flat();
     for (const s of all) {
       if (s.type !== 'inbound-rtp' || s.kind !== 'video' || !s.id || !num(s.packetsReceived)) continue;
-      const now = { lost: s.packetsLost ?? 0, got: s.packetsReceived };
+      const now = { lost: s.packetsLost, got: s.packetsReceived };
       const was = this.seen.get(s.id);
       this.seen.set(s.id, now);
       // No packets since the last reading: this person is on another page of tiles, or stalled. It cannot be told which.
       if (!was || now.got <= was.got) continue;
-      got += now.got - was.got;
-      lost += Math.max(0, now.lost - was.lost);
+      if (num(now.lost) && num(was.lost)) {
+        got += now.got - was.got;
+        lost += Math.max(0, now.lost - was.lost);
+      }
       if (num(s.framesPerSecond)) fps.push(s.framesPerSecond);
     }
     into.receivedFps = mean(fps);
@@ -147,6 +151,11 @@ export class QualityRecord {
 
   constructor(private readonly startedAt: number) {
     this.last = startedAt;
+  }
+
+  /** A reading that failed: its time is not measured, and is not given to the next reading. */
+  skip(now: number): void {
+    this.last = now;
   }
 
   add(s: QualitySample, now: number): void {
