@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 563
+**Next ID:** 574
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6321,16 +6321,6 @@ Found by visual QA of P1587 at phone width; older than P1587. In dark mode the l
 
 ---
 
-## After a push, check that production really updated
-
-**ID:** INBOX-561
-**Date:** 2026-12-16
-**Status:** proposed
-**due:** week
-
-From 2026-12-15 15:17 UTC two production deploys failed (P1856) and nothing reported it until the founder asked the next morning: GitHub checks and previews were green, and the scheduled production checks passed against the old version. scripts/check-prod-deploy.sh can tell, but /push runs it only when a database change waits for the new version. Proposed: /push runs it after every push that lands, and reports a failed deploy with its error. Needs the founder's ok, since it changes a skill. Droppable if another check already reports a failed production deploy.
-
----
 
 ## Page speed, for P1854: what still slows a first visit after P1587
 
@@ -6340,5 +6330,127 @@ From 2026-12-15 15:17 UTC two production deploys failed (P1856) and nothing repo
 **due:** month
 
 Measured on production 2026-12-16 (slow 4G, first visit to /feed). Right after the app starts, about 310 KB that the page does not need at once competes with its data: the Inter font (225 KB), session replay (43 KB, meant to wait until the page is quiet) and the call overlays (44 KB). Also, 1 of 3 first visits on very weak internet (400 kbit/s) showed the needs-connection screen while online; the measurement did not record whether it said "offline" (P1848 forbids that) or "taking longer than usual" (allowed). Done when P1854 has weighed both; droppable if its own baseline shows neither.
+
+---
+
+## Schedule in calendar is cut off on a phone held sideways
+
+**ID:** INBOX-563
+**Date:** 2026-12-16
+**Status:** proposed
+**due:** week
+
+Seen on a real Android phone during P1852: in landscape (274 px of visible height) the Schedule in calendar dialog is taller than the screen, so its title, X and Copy link are out of reach; the calendar rows still work. Likely fix: let the dialog scroll within the visible height, and check the other dialogs built on the same base. Done when every part is reachable at that height. Droppable if phones held sideways are not supported.
+
+---
+
+<!-- Resolved 2026-12-16: "Turn on phone alerts (P1812) on production" — on since 10:13 UTC, message and call alerts seen on the Android phone; see the P1812 spec -->
+
+## The review gate flags a file in a worktree slot another session now owns
+
+**ID:** INBOX-565
+**Date:** 2026-12-16
+**Status:** proposed
+**due:** week
+
+On 2026-12-16 the Stop hook's review gate (verify-before-stop.py, unreviewed_edits) blocked the P1812 session twice over w11/vite.config.ts. P1812 had shipped and released w11, P1587 had claimed it, and the file there was no longer P1812's. The slot gate in the same hook already skips a slot re-claimed after the session's last write; the review gate does not. Likely fix: apply that same check to edited paths under .claude/worktrees. Done when a re-claimed slot no longer blocks the earlier session; drop it if it has not recurred in a month.
+
+---
+
+## Day page: decide on the P1471 parts P1860 left out
+
+**ID:** INBOX-566
+**Date:** 2026-12-16
+**Status:** proposed
+**due:** month
+
+P1860 replaced P1471 but did not build four small parts of it: the tint on Accept, an empty Start fixing button, R5, and the wording of Fit. Look at the new Day page after two weeks of runs; build only what still bothers the founder. Drop it if nobody misses them.
+
+---
+
+## Weekly to-do cards recommend the founder for routine closes
+
+**ID:** INBOX-567
+**Date:** 2026-12-16
+**Status:** proposed
+**due:** month
+
+Found while building P1860. Cards the weekly run files for routine closing work recommend an answer only the founder can give, so each takes a card of its own on the Day page although an agent could do it. Change what the weekly producer recommends for those. Drop it if founder cards stay under 10 per run.
+
+---
+
+## Three Kanban tests fail under machine load
+
+**ID:** INBOX-568
+**Date:** 2026-12-16
+**Status:** proposed
+**due:** month
+
+Found in P1860's full runs. GET /api/features (opportunities test) and /api/open (security test) take about 4 of their 5 allowed seconds, and the P1759 worktrees test requires an answer within 200 ms. With several sessions running they fail, and pass alone. Make them faster or stop timing them. Drop it if they have not failed for a month.
+
+---
+
+## The P1604 chat banner test fails on a slow machine
+
+**ID:** INBOX-569
+**Date:** 2026-12-16
+**Status:** proposed
+**due:** month
+
+src/tests/p1604-chat-banner.test.tsx reads the hint as soon as it exists, before the chat name has loaded, so under load it sees "this chat" instead of the name and blocks commits (seen 2026-12-16, passes alone). Done when it waits for the link with the chat's name before comparing; drop it if the banner is rewritten.
+
+---
+
+## Check phone alerts (P1812) on an iPhone once P1816 ships
+
+**ID:** INBOX-570
+**Date:** 2026-12-16
+**Status:** proposed
+**due:** month
+
+Phone alerts (P1812) are on in production since 2026-12-16 and checked on an Android phone only. Once P1816 ships, open the site from the Home Screen of an iPhone, allow alerts, then send it one message and one call. Two P1812 criteria were shipped unseen on this condition. Done when both alerts show and a push for the chat open in front does not end the registration; drop it if P1816 is dropped.
+
+---
+
+## Fix the grep -q pipeline in check-schema-ready that can skip the edited-migration check
+
+**ID:** INBOX-571
+**Date:** 2026-12-16
+**Status:** proposed
+**due:** week
+
+`scripts/check-schema-ready.sh` line 240 pipes `printf` into `grep -qxF "$V" || continue` under pipefail; the /push of 2026-12-16 printed "printf: write error: Broken pipe" there. On a match the pipeline can read as failed, which skips that file's edited-after-applied check. Read from a process substitution instead and check the script's other such pipelines; drop this only if a test shows the pipeline cannot return non-zero on a match.
+
+---
+
+## Day page: small findings left after P1860
+
+**ID:** INBOX-572
+**Date:** 2026-12-16
+**Status:** proposed
+**due:** week
+
+Left as small when P1860 shipped (ten review rounds, founder's waiver). None loses an answer or a story on its own.
+- Owed: look at the bottom bar on a real phone (two rows at 375px). Emulation does not model the browser toolbar (P1830).
+- Park, then a page reload, then Undo: the note typed before the Park is not given back.
+- An empty note box closes only with Park or a reload. "Bring back" from the agent card stays on the agent card.
+- The number on Start fixing can be off by one while a Park, Undo or story is being saved.
+- "Accept & next" can land on a card whose answer is still being saved.
+- Emptying a story during its own save: after a failure it needs another edit or Start fixing.
+- Two causes inside one check give the same heading. On a phone the folded "Not working" row has no icon, and "All 0 answered" can show.
+- Tries sent under a renamed label are not counted once the old report is gone. A raw `ask` answer without a question mark counts as a try (the page never sends one).
+- "Accept it" ends early when a suite's total changes ("3 of 412" to "3 of 413"): it shows the card, the safe side.
+- The terminal detail says "false" where the page says "false alarm".
+
+---
+
+## Close P1471, replaced by P1860 and never built
+
+**ID:** INBOX-573
+**Date:** 2026-12-16
+**Status:** proposed
+**due:** week
+
+P1471 has `superseded_by: p1860` and nothing left to build. Add `withdrawn: 2026-12-16` to it, push, then `/ship p1471` (the administrative close reads the label from origin/main).
 
 ---

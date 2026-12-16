@@ -523,6 +523,7 @@ Last updated: 2026-12-16
 - **P160** (Feb 5) Private Session Mode — new session mode; DB columns + RLS policy isolation
 
 ## Infrastructure / Process
+- **P1860** (Dec 16) The Day page shows only what needs you — hiding needs proof of the same problem; lock the page during a launch, don't patch each late click
 
 - **P1856** (Dec 16) The app size limit stopped every production deploy — measure builds with production's settings before setting a limit
 - **P1587** (Dec 15) Pages that load fast: the app's opening — installed app opens the version it has, then offers the new one
