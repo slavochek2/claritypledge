@@ -17,21 +17,29 @@ import type { RoomPanels } from './room/use-room-sheets';
 
 type Game = ReturnType<typeof useCallListeningWiring>;
 
-export function useCallChat({ game, chatOpen, isDesktop, panels, root }: {
-  game: Game; chatOpen: boolean; isDesktop: boolean; panels: RoomPanels; root: RefObject<HTMLDivElement | null>;
+export function useCallChat({ game, chatOpen, isDesktop, panels, mirror, root }: {
+  game: Game; chatOpen: boolean; isDesktop: boolean; panels: RoomPanels; mirror: Pick<ReturnType<typeof useCallMirror>, 'tab' | 'setTab'>; root: RefObject<HTMLDivElement | null>;
 }) {
   const ownRoot = isDesktop ? game.round.rootId : null;
-  const roundShown = chatOpen && ownRoot !== null && game.activeThreadId === ownRoot;
+  const { tab, setTab } = mirror;
+  const onChatTab = tab === 'chat';
+  const roundShown = chatOpen && onChatTab && ownRoot !== null && game.activeThreadId === ownRoot;
   const { openThreadInCall, showChat, closeSheet } = game;
   // Someone else's round being watched stands in the chat's place too: Chat then shows the chat, it does not "close" it.
-  const watching = chatOpen && game.round.rootId === null && game.openRoundThreadId !== null && game.activeThreadId === game.openRoundThreadId;
+  const watching = chatOpen && onChatTab && game.round.rootId === null && game.openRoundThreadId !== null && game.activeThreadId === game.openRoundThreadId;
   const { covering, uncover } = panels;
 
+  const toRound = useCallback(() => {
+    uncover();
+    setTab('chat');
+    if (ownRoot) openThreadInCall(ownRoot);
+  }, [ownRoot, uncover, setTab, openThreadInCall]);
+
   const close = useCallback(() => {
-    if (ownRoot && !roundShown) openThreadInCall(ownRoot);
+    if (ownRoot && !roundShown) toRound();
     else closeSheet();
     root.current?.querySelector<HTMLElement>('[data-testid="call-chat"]')?.focus();
-  }, [ownRoot, roundShown, openThreadInCall, closeSheet, root]);
+  }, [ownRoot, roundShown, toRound, closeSheet, root]);
 
   const press = useCallback(() => {
     if (covering) uncover();
@@ -40,7 +48,10 @@ export function useCallChat({ game, chatOpen, isDesktop, panels, root }: {
     else if (!covering) close();
   }, [covering, uncover, chatOpen, roundShown, watching, showChat, close]);
 
-  return { press, close, shown: chatOpen && !roundShown && !watching && !covering };
+  // The chat itself carries a way back to the round; anything else that stands in the round's place does not.
+  const chatLeadsBack = chatOpen && onChatTab && game.activeThreadId === null;
+  const roundAway = ownRoot !== null && (covering || (!roundShown && !chatLeadsBack));
+  return { press, close, shown: chatOpen && !roundShown && !watching && !covering, roundAway, toRound };
 }
 
 export function chatPanelProps(o: {

@@ -69,7 +69,7 @@ Every function of the call screen, made from the code on `main` before P1857 mov
 | 48 | Watch another pair's round | Pinned pair, round thread | G M E | Same, "Watch the round" | e2e/p1857-calm-call-screen |
 | 49 | Ring the bell | Own picture, pill under the pair | G M E | Same pill; on a phone also in the round you watch | p1725-ac-gaps, e2e/p1857-call-layout |
 | 50 | Read the point of the round in full | Round panel | All | Same; opens in full on a phone | e2e/p1843-round-point-readable |
-| 51 | Hide the round and come back to it | ×, "Active round · Return" | All | Fold (phone), × back to the chat (desktop), top bar word | e2e/p1857-calm-call-screen |
+| 51 | Hide the round and come back to it | ×, "Active round · Return" | All | Fold (phone), × back to the chat (desktop), the word above the call buttons (desktop) or in the top bar (phone) while something covers it | e2e/p1857-calm-call-screen, p1857-round-in-view |
 | 52 | Round survives minimise, reload, reconnect, leaving the call | Automatic | All | Unchanged | e2e/p1857-calm-call-screen |
 | 53 | My rounds, round line in the chat | Chat | All | More; chat | e2e/p1857-calm-call-screen, p1725-review26 |
 

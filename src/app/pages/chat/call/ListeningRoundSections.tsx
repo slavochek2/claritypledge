@@ -39,7 +39,7 @@ function useWaitedLong(round: ListeningRound) {
   const [waited, setWaited] = useState(false);
   useEffect(() => {
     setWaited(false);
-    // The server's clock and this one may differ: never wait longer than the full time, nor show the hint at once.
+    // Counted from the request, so a reload does not start it again. The two clocks may differ: never longer than the full time.
     const gone = Math.min(RELOAD_HINT_MS, Math.max(0, Date.now() - Date.parse(round.createdAt)) || 0);
     const timer = setTimeout(() => setWaited(true), RELOAD_HINT_MS - gone);
     return () => clearTimeout(timer);

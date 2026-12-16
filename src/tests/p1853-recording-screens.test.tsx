@@ -54,7 +54,7 @@ describe('the Record panel after Start', () => {
   const people = { close: vi.fn(), toggle: vi.fn() } as unknown as PeopleWiring;
   function Screen({ recording, isDesktop }: { recording: CallRecording; isDesktop: boolean }) {
     const root = useRef<HTMLDivElement>(null);
-    const panel = useRecordPanel(isDesktop, people, vi.fn(), root);
+    const panel = useRecordPanel(isDesktop, people, root);
     return (
       <div ref={root}>
         <button type="button" data-testid="call-more" onClick={panel.show}>more</button>

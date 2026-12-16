@@ -21,8 +21,9 @@ import type { ListeningGameState } from '@/app/hooks/use-listening-game';
 import { CallTileView } from './call-tile';
 import { TrackVideo } from './CallVideo';
 import { buildTileListeningProps, type StageListeningExtras } from './call-stage-listening';
+import { getFirstName } from '@/app/components/partners/utils';
 import { useSharePhoneLayout } from './call-share-layout';
-import { BELOW_TOP_BAR, UNDER_TOP_BAR } from './room/room-style';
+import { BELOW_TOP_BAR, DARK_OUTLINE, UNDER_TOP_BAR } from './room/room-style';
 
 const STRIP_PAGE_WIDE = 4;
 const STRIP_PAGE_PHONE = 3;
@@ -44,7 +45,7 @@ export function SharerNotice({ call }: { call: UseCall }) {
     <div data-testid="call-sharer-notice" role="status" className="pointer-events-auto flex max-w-[calc(100%-1rem)] items-center gap-2 rounded-full bg-neutral-800/95 py-1 pl-3 pr-1 text-xs font-medium text-white shadow-lg backdrop-blur sm:text-sm">
       <MonitorUp className="h-4 w-4 shrink-0 text-blue-300" aria-hidden="true" />
       <span className="min-w-0 truncate">{ROOM_CALL_COPY.youAreSharing}</span>
-      <Button type="button" size="sm" data-testid="call-sharer-stop" className="min-h-10 shrink-0 rounded-full" disabled={call.sharePending} onClick={() => void call.toggleShare()}>
+      <Button type="button" size="sm" data-testid="call-sharer-stop" className={cn('min-h-10 shrink-0 rounded-full', DARK_OUTLINE)} disabled={call.sharePending} onClick={() => void call.toggleShare()}>
         {ROOM_CALL_COPY.stopSharing}
       </Button>
     </div>
@@ -61,7 +62,7 @@ export function ShareLine({ share, onOpen }: { share: CallShare; onOpen: () => v
       className="pointer-events-auto flex min-h-10 max-w-[calc(100%-1rem)] items-center gap-2 rounded-full border border-blue-400 bg-neutral-900/90 px-3 text-xs font-semibold text-white shadow-md backdrop-blur focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
     >
       <MonitorUp className="h-4 w-4 shrink-0" aria-hidden="true" />
-      <span className="min-w-0 truncate">{ROOM_CALL_COPY.isSharing(share.name)}</span>
+      <span className="min-w-0 truncate">{ROOM_CALL_COPY.isSharing(getFirstName(share.name))}</span>
       <Maximize2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
     </button>
   );

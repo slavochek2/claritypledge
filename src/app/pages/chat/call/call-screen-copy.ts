@@ -52,6 +52,8 @@ export const CALL_SCREEN_COPY = {
   waitingForOthers: 'Waiting for others to join',
   chat: 'Chat', // [copy]
   closeChat: 'Close chat', // [copy]
+  closePeople: 'Close people', // [copy]
+  peopleInCall: (count: number) => `People in the call (${count})`, // [copy]
   // The browser keeps a failed download for the page, so reopening the panel cannot fix it; a reload would end the call
   // (review round 22, Codex 3 and Gemini 4).
   // [copy] Close and reopen first: reopening tries again, and a reload would end the call (review round 24, Codex 5).

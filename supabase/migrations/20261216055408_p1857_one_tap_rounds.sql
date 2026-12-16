@@ -8,7 +8,11 @@
 -- client-safe: every signature, default and return shape stays. A page loaded before this deploy sends the Speaker's
 --   number with the request and gets today's behaviour; a Listener's answer to such a request reveals both at once.
 -- Order: needs no other migration. lg_accept_round, lg_update_slider keep _lg_assert_chat_pair (both opted in).
--- Rollback: re-apply each function from the file named above, after cancelling open rounds that have no Speaker number:
+-- Rollback: re-apply each function from the file named above, after cancelling open rounds that have no Speaker number
+--   (first the hidden numbers of those rounds, then the rounds):
+--   DELETE FROM public.call_listening_sealed_ratings s USING public.call_listening_checks c, public.call_listening_rounds r
+--     WHERE s.round_id = r.id AND c.round_id = r.id AND r.status IN ('pending', 'active')
+--       AND c.revealed_at IS NULL AND NOT c.speaker_answered;
 --   UPDATE public.call_listening_rounds r SET status = 'cancelled', end_reason = 'cancelled', ended_at = now()
 --     WHERE r.status IN ('pending', 'active') AND EXISTS (SELECT 1 FROM public.call_listening_checks c
 --       WHERE c.round_id = r.id AND c.revealed_at IS NULL AND NOT c.speaker_answered);
@@ -140,6 +144,11 @@ BEGIN
 
   IF NOT public._lg_is_in_call(v_call.id, v_uid) OR NOT public._lg_is_in_call(v_call.id, p_partner_id) THEN
     RAISE EXCEPTION 'listening_game: both participants must be in the call' USING ERRCODE = '42501';
+  END IF;
+
+  -- P1857 (D6): someone who has not opted in can now be asked, so a block counts in every kind of call, not only dm.
+  IF public._chat_blocked_either(v_uid, p_partner_id) THEN
+    RAISE EXCEPTION 'listening_game: cannot play with this person' USING ERRCODE = '42501';
   END IF;
 
   IF v_is_event THEN

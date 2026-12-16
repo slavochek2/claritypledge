@@ -1,0 +1,59 @@
+/**
+ * @file use-room-parts.ts
+ * @description What can be open in a call and how the parts make way for each other (P1857): the Mirror, the round, the
+ * people list, the Record panel, More and the chat. Your own round is always on screen or one press away.
+ */
+import { useCallback, useRef, type RefObject } from 'react';
+import type { CallContextValue } from '@/app/contexts/call-context';
+import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
+import { useCallChat } from './call-chat-panel-props';
+import type { ScreenModel } from './call-screen-model';
+import { useCallListeningWiring } from './use-call-listening-wiring';
+import { useCallMirror } from './use-call-mirror';
+import { usePeopleWiring } from './use-call-screen-actions';
+import { useSidePanels } from './use-record-panel';
+import { useRoomPanels, useRoomSheets } from './room/use-room-sheets';
+
+export interface RoomPartsInput {
+  ctx: CallContextValue;
+  model: ScreenModel;
+  userId: string;
+  authors?: Record<string, ChatAuthor>;
+  root: RefObject<HTMLDivElement | null>;
+  isDesktop: boolean;
+  inCall: boolean;
+  isEventCall: boolean;
+  isGameCall: boolean;
+  panelKey: string;
+  chatOpen: boolean;
+  setChatOpen: (open: boolean) => void;
+  openPanel: () => void;
+}
+
+export function useRoomParts({ ctx, model, userId, authors, root, isDesktop, inCall, isEventCall, isGameCall, panelKey, chatOpen, setChatOpen, openPanel }: RoomPartsInput) {
+  // What stands over the chat steps aside for what the person just did: Clarify, or asking someone to listen.
+  const clearWay = useRef<() => void>(() => undefined);
+  const openClear = useCallback(() => { clearWay.current(); openPanel(); }, [openPanel]);
+  const mirror = useCallMirror({ chatOpen, openPanel: openClear });
+  const onAsked = () => { clearWay.current(); mirror.setTab('chat'); };
+  const game = useCallListeningWiring({ ctx, model, isEventCall, isGameCall, userId, authors, chatOpen, setChatOpen, panelKey, isDesktop, closeMirror: mirror.mirror?.close, onAsked });
+  const { people, record } = useSidePanels(isDesktop, usePeopleWiring(ctx.call.tiles, inCall, authors, root), root);
+  const panels = useRoomPanels({ sheets: useRoomSheets(inCall, root), people, record, ask: game.ask, isDesktop });
+  clearWay.current = panels.uncover;
+  const chat = useCallChat({ game, chatOpen, isDesktop, panels, mirror, root });
+  const chatUp = inCall && chatOpen;
+
+  /** What Escape closes first: what stands over the chat, then the Mirror, then a phone's chat. */
+  const closeTop = (): (() => void) | null => {
+    if (people.open) return people.close;
+    if (record.open) return record.close;
+    if (!chatUp) return null;
+    if (mirror.mirror && mirror.tab === 'mirror') return mirror.mirror.close;
+    return isDesktop ? null : chat.close;
+  };
+  return {
+    mirror, game, panels, chat, chatUp, closeTop: closeTop(),
+    openMirrorTab: () => { mirror.setTab('mirror'); openClear(); },
+    returnToRound: isDesktop ? chat.toRound : () => { panels.uncover(); game.round.unfold(); game.closeSheet(); },
+  };
+}

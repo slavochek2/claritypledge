@@ -313,6 +313,14 @@ describe('P1857 one-tap listening rounds (TEST DB)', () => {
     expect(r.error?.message).toContain('cannot play with this person');
   });
 
+  it('a block counts in an event call too, whoever blocked: asking no longer needs the other person to have opted in', async () => {
+    const ok = reply(await ask(cA, eventConv, W)); // control: without the block this exact request goes through
+    expect((await end(cA, ok.round.id)).error).toBeNull();
+    expect((await cW.rpc('block_user', { p_other: A.user.id })).error).toBeNull();
+    expect((await ask(cA, eventConv, W)).error?.message).toContain('cannot play with this person');
+    expect(reply(await ask(cA, eventConv, B)).round.status).toBe('pending'); // others in the same call are not affected
+  });
+
   it('there is exactly one lg_start_round: three, five and six named arguments all resolve', async () => {
     await optIn(cA, dmAB); await optIn(cB, dmAB);
     const base = { p_conversation_id: dmAB, p_partner_id: B.user.id, p_speaker_rating: null };

@@ -111,6 +111,7 @@ export const LISTENING_GAME_UI = {
   othersRoundBody: 'You can ask someone to listen when it ends.',
   watchRound: 'Watch the round',
   clarifyNeedsTranscript: 'Clarify reads the transcript of what was just said. Nobody is transcribing yet.',
+  clarifyWaits: 'Clarify comes back when your transcript is running again.', // [copy]
   startTranscribing: 'Start transcribing for everyone',
   incomingAsk: (speakerName: string) => `${who(speakerName)} asks you to listen`, // [copy]
   notNow: 'Not now', // [copy]

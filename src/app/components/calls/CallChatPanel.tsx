@@ -3,7 +3,7 @@
  * @description The call's chat (P1857, D12): beside the call on a desktop, over its lower part on a phone, with the tabs
  * "Meeting chat" and "Your Mirror". The choice of a point for a round, a round's thread and Points stand in its place.
  */
-import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ArrowLeft, ArrowRight, Hand, MoreVertical, Sparkles, X } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
@@ -13,6 +13,8 @@ import type { ScreenModel } from './call-screen-model';
 import type { CallMirror, ChatTab } from './use-call-mirror';
 import type { TranscribeAction } from './CallControls';
 import { MirrorTab } from './room/MirrorTab';
+import { roundWord } from './room/room-step';
+import { isInRoundPair } from '@/app/data/call-listening-game';
 import { SHEET_FRAME } from './room/room-style';
 import { useSheetAboveKeyboard } from './room/use-sheet-above-keyboard';
 import { cn } from '@/lib/utils';
@@ -40,9 +42,18 @@ interface HeadProps {
   onClose: () => void;
 }
 
+/** The arrow keys move between the two tabs, as in any tab list. */
+function onTabKey(e: KeyboardEvent<HTMLDivElement>, tab: ChatTab, onTab: (tab: ChatTab) => void) {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  e.preventDefault();
+  const next: ChatTab = tab === 'chat' ? 'mirror' : 'chat';
+  onTab(next);
+  e.currentTarget.querySelector<HTMLElement>(`[data-testid="call-tab-${next}"]`)?.focus();
+}
+
 function Tab({ name, label, tab, onTab }: { name: ChatTab; label: string; tab: ChatTab; onTab: (tab: ChatTab) => void }) {
   return (
-    <button type="button" role="tab" data-testid={`call-tab-${name}`} aria-selected={tab === name} onClick={() => onTab(name)} className={cn('h-10 min-w-0 flex-1 truncate px-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring', tab === name ? 'bg-blue-50 font-semibold text-blue-700 shadow-[inset_0_-2px_0_0_theme(colors.blue.600)]' : 'bg-background text-muted-foreground hover:bg-muted')}>
+    <button type="button" role="tab" data-testid={`call-tab-${name}`} aria-selected={tab === name} tabIndex={tab === name ? 0 : -1} onClick={() => onTab(name)} className={cn('h-10 min-w-0 flex-1 truncate px-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring', tab === name ? 'bg-blue-50 font-semibold text-blue-700 shadow-[inset_0_-2px_0_0_theme(colors.blue.600)]' : 'bg-background text-muted-foreground hover:bg-muted')}>
       {label}
     </button>
   );
@@ -52,7 +63,7 @@ function ChatPanelHead({ tab, onTab, withMirror, onOpenPoints, onAskAboutTopic, 
   return (
     <div className="flex h-12 shrink-0 items-center gap-1 border-b px-2">
       {withMirror ? (
-        <div role="tablist" aria-label={CALL_SCREEN_COPY.chat} className="flex min-w-0 flex-1 overflow-hidden rounded-lg border">
+        <div role="tablist" tabIndex={-1} aria-label={CALL_SCREEN_COPY.chat} onKeyDown={(e) => onTabKey(e, tab, onTab)} className="flex min-w-0 flex-1 overflow-hidden rounded-lg border">
           <Tab name="chat" label={CALL_SCREEN_COPY.meetingChat} tab={tab} onTab={onTab} />
           <Tab name="mirror" label={CALL_SCREEN_COPY.yourMirror} tab={tab} onTab={onTab} />
         </div>
@@ -85,7 +96,15 @@ function ChatPanelHead({ tab, onTab, withMirror, onOpenPoints, onAskAboutTopic, 
   );
 }
 
-function ReturnToRoundStrip({ status, onReturn }: { status: 'pending' | 'active'; onReturn: () => void }) {
+/** Your own round in a few words, or null when the open round is between two other people. */
+function ownRoundWord(listening: ListeningGameState | undefined, userId: string, authorNames: Record<string, string>): string | null {
+  const round = listening?.openRound;
+  if (!listening || !round || !isInRoundPair(round, userId)) return null;
+  return roundWord(listening, round, userId, (id) => authorNames[id] ?? LISTENING_GAME_UI.someone);
+}
+
+/** `word`: where your own round stands. Someone else's is only named. */
+function ReturnToRoundStrip({ status, word, onReturn }: { status: 'pending' | 'active'; word: string | null; onReturn: () => void }) {
   return (
     <button
       type="button"
@@ -93,7 +112,7 @@ function ReturnToRoundStrip({ status, onReturn }: { status: 'pending' | 'active'
       onClick={onReturn}
       className="flex min-h-10 shrink-0 items-center justify-between gap-2 border-b bg-blue-50 px-3 text-xs font-semibold text-blue-700 hover:bg-blue-100"
     >
-      <span>{status === 'pending' ? LISTENING_GAME_UI.pendingRoundReturn : LISTENING_GAME_UI.activeRoundReturn}</span>
+      <span>{word ?? (status === 'pending' ? LISTENING_GAME_UI.pendingRoundReturn : LISTENING_GAME_UI.activeRoundReturn)}</span>
       <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
     </button>
   );
@@ -265,7 +284,7 @@ export function CallChatPanel({
         <PointsHead onBack={() => setShowPoints(false)} onClose={handleClose} />
       )}
       {!mobileDrawer && returnStatus && openRootId && (
-        <ReturnToRoundStrip status={returnStatus} onReturn={() => { setShowPoints(false); onOpenRoundThread(openRootId); }} />
+        <ReturnToRoundStrip status={returnStatus} word={ownRoundWord(listening, userId, authorNames)} onReturn={() => { setShowPoints(false); onOpenRoundThread(openRootId); }} />
       )}
       <div className="flex min-h-0 flex-1 flex-col">
         <NarrowColumn value={true}>

@@ -215,8 +215,8 @@ export function useListeningActions(opts: {
   const endRound = useCallback(
     async (roundId: string) => {
       const target = rounds.find((r) => r.id === roundId) ?? openRound;
-      const revealed = isRoundCheckRevealed(target, checksByRound.get(roundId) ?? []);
-      if (target && !revealed && (target.speakerId === userId || isHost)) {
+      // Once it runs, the server decides whether the numbers were shown: the second one may land while this is sent.
+      if (target?.status === 'pending' && (target.speakerId === userId || isHost)) {
         await cancelRound(roundId);
         return;
       }
@@ -232,7 +232,7 @@ export function useListeningActions(opts: {
         setRounds((prev) => upsertListeningRound(prev, updated));
       }
     },
-    [rounds, openRound, checksByRound, userId, isHost, cancelRound, pendingSliderRef, lastFlushedSliderRef, sliderWriteSeqRef, runAction, prevRoundStatus, setRounds],
+    [rounds, openRound, userId, isHost, cancelRound, pendingSliderRef, lastFlushedSliderRef, sliderWriteSeqRef, runAction, prevRoundStatus, setRounds],
   );
 
   const endOnLeave = useCallback(async () => {

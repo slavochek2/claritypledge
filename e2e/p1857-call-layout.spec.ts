@@ -196,3 +196,30 @@ for (const [w, h] of [[320, 568], [375, 667]] as const) {
     expect(row.x + row.width).toBeLessThanOrEqual(mine.x);
   });
 }
+
+for (const [w, h] of [[320, 568], [375, 667], [1024, 768]] as const) {
+  test(`${w}x${h}: Recording never covers Join while someone else transcribes`, async ({ page }) => {
+    await open(page, w, h, 'phase=before-yes&kind=dm&video=1&other=1&recording=1');
+    const join = page.getByTestId('call-live-session').getByRole('button');
+    await expect(page.getByTestId('call-activity-labels')).toBeVisible();
+    const free = await join.evaluate((node) => {
+      const b = node.getBoundingClientRect();
+      return [b.left + 6, b.left + b.width / 2, b.right - 6].every((x) => node.contains(document.elementFromPoint(x, b.top + b.height / 2)));
+    });
+    expect(free, 'Join can be pressed').toBe(true);
+  });
+}
+
+for (const [w, h] of [[1024, 768], [1280, 720]] as const) {
+  for (const opener of ['call-people', 'call-more']) {
+    test(`${w}x${h}: with ${opener} open, your round is one press away above the call buttons`, async ({ page }) => {
+      await open(page, w, h, 'phase=active-round&kind=dm&video=1');
+      await page.getByTestId(opener).click();
+      await expect(page.getByTestId('call-round-return')).toContainText('Round');
+      await expectPressable(page, 'call-round-return');
+      expect(await problems(page)).toEqual([]);
+      await page.getByTestId('call-round-return').click();
+      await expect(page.getByTestId('call-round-return')).toHaveCount(0);
+    });
+  }
+}

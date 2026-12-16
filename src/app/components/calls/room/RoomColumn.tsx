@@ -20,7 +20,7 @@ import { AfterLeaveActions } from '../AfterLeaveActions';
 import type { ScreenModel } from '../call-screen-model';
 import type { useCallListeningWiring } from '../use-call-listening-wiring';
 import type { useCallTranscribe } from '../use-call-transcribe';
-import { RoomAskPair } from './RoomAskPair';
+import { RoomAskPair, RoundReturnPill } from './RoomAskPair';
 import { RoomStepCard } from './RoomStepCard';
 import { RoomTopBar } from './RoomTopBar';
 import { roomStep, roundWord, type RoomStep } from './room-step';
@@ -39,7 +39,8 @@ interface Props {
   /** Something is open beside the call (a desktop) or over it (a phone). */
   panelOpen: boolean;
   topHeader: string;
-  chat: { press: () => void; shown: boolean };
+  /** `roundAway`: your own round is out of sight on a desktop, with nothing else leading back to it. */
+  chat: { press: () => void; shown: boolean; roundAway: boolean };
   minimise: () => void;
   onEnd: () => void;
   onMirror: () => void;
@@ -57,6 +58,13 @@ function PhoneStep({ step, hidden, quiet, onMirror, ...p }: Pick<Props, 'game' |
   return <ClarifyOrElse fallback={card(clarifyOn ? onMirror : undefined)}>{({ press, pending }) => card(pending ? () => undefined : press)}</ClarifyOrElse>;
 }
 
+/** Over a desktop's tray: the ask with Transcribe or Clarify, or the way back to your round while it is out of sight. */
+function AboveTray({ step, ownRound, game, tr, quiet }: Pick<Props, 'game' | 'tr'> & { step: RoomStep; ownRound: { word: string; onReturn: () => void } | null; quiet: boolean }) {
+  if (ownRound) return <RoundReturnPill {...ownRound} quiet={quiet} />;
+  if (step.kind === 'round') return null;
+  return <RoomAskPair onAsk={step.kind === 'idle' ? () => game.ask.requestToListen() : undefined} busy={game.listening.busyAction !== null} quiet={quiet} transcribe={tr.transcribe ?? null} />;
+}
+
 export function RoomColumn(p: Props) {
   const { ctx, model, userId, game, tr, panels, isDesktop, inCall, panelOpen } = p;
   const { barVisible } = useRoomCapture();
@@ -65,8 +73,7 @@ export function RoomColumn(p: Props) {
   const step = roomStep(listening, userId, participantIds);
   const nameOf = (id: string) => game.authorNames[id] ?? CALL_SCREEN_COPY.someone;
   const covered = !isDesktop && panelOpen;
-  const ownRound = covered && step.kind === 'round' ? { word: roundWord(listening, step.round, userId, nameOf), onReturn: p.onReturnToRound } : null;
-  const asking = inCall && isDesktop && step.kind !== 'round' && step.kind !== 'others';
+  const ownRound = (covered || p.chat.roundAway) && step.kind === 'round' ? { word: roundWord(listening, step.round, userId, nameOf), onReturn: p.onReturnToRound } : null;
   const said: ReactNode = (
     <div className="relative flex min-h-0 flex-col gap-1">
       <MeetingCallExtras active={inCall} conversationId={ctx.conversationId} chat={model.chat} peopleOpen={panels.people.open} />
@@ -77,7 +84,7 @@ export function RoomColumn(p: Props) {
     <div data-testid="call-column" className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <div className="flex min-h-0 flex-1 flex-col [@media(max-height:500px)]:flex-row">
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-          <RoomTopBar model={model} header={p.topHeader} tr={tr} barVisible={barVisible} minimise={p.minimise} people={panels.people} tiles={ctx.call.tiles} recording={ctx.recording} isDesktop={isDesktop} inCall={inCall} round={ownRound} />
+          <RoomTopBar model={model} header={p.topHeader} tr={tr} barVisible={barVisible} minimise={p.minimise} people={panels.people} tiles={ctx.call.tiles} recording={ctx.recording} isDesktop={isDesktop} inCall={inCall} round={isDesktop ? null : ownRound} />
           <main className="relative min-h-0 flex-1 overflow-hidden">
             <CallStage
               model={model}
@@ -96,7 +103,7 @@ export function RoomColumn(p: Props) {
         {inCall && <PhoneStep step={step} hidden={covered} quiet={panelOpen} game={game} userId={userId} authors={p.authors} model={model} tr={tr} onMirror={p.onMirror} isDesktop={isDesktop} />}
       </div>
       <div className={cn('shrink-0', isDesktop && 'pt-2')}>
-        {asking && <RoomAskPair onAsk={step.kind === 'idle' ? () => game.ask.requestToListen() : undefined} busy={listening.busyAction !== null} quiet={panelOpen} transcribe={tr.transcribe ?? null} />}
+        {isDesktop && inCall && <AboveTray step={step} ownRound={ownRound} game={game} tr={tr} quiet={panelOpen} />}
         <CallControls
           model={model}
           ctx={ctx}

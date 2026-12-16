@@ -118,7 +118,7 @@ export function GateFixture() {
   const ctx = useFixtureContext(tiles, params.get('recording') === '1', (params.get('share') ?? undefined) as 'me' | 'them' | undefined);
   const listening = useFixtureGame(params, phase, isDm);
   const game = useFixtureWiring(listening, viewerId, tiles, phase === 'watcher-thread' || phase === 'host-watcher');
-  const { people, record } = useSidePanels(isDesktop, usePeopleWiring(tiles, true, FAKE_AUTHORS, root), nothing, root);
+  const { people, record } = useSidePanels(isDesktop, usePeopleWiring(tiles, true, FAKE_AUTHORS, root), root);
   const panels = useRoomPanels({ sheets: useRoomSheets(true, root), people, record, ask: game.ask, isDesktop });
   const chat = useArrivingChat(Number(params.get('unread') ?? '0'));
   const model: ScreenModel = { mode: isDm ? 'direct' : 'group', conversationId: 'conv-id-1', name: isDm ? 'Test Listener' : 'Event Meeting', status: '04:12', direct: isDm, message: null, chat } as unknown as ScreenModel;
@@ -130,9 +130,9 @@ export function GateFixture() {
       <div ref={root} data-testid="p1725-gate-fixture" data-phase={phase} className="fixed inset-0 flex overflow-hidden bg-neutral-900 text-white">
         <RoomColumn
           ctx={ctx} model={model} userId={viewerId} authors={FAKE_AUTHORS} game={game}
-          tr={{ transcribe: params.get('transcribe') === '0' ? undefined : TRANSCRIBE, otherName: null, onAction: nothing }}
+          tr={{ transcribe: params.get('transcribe') === '0' ? undefined : TRANSCRIBE, otherName: params.get('other') === '1' ? 'Test Listener' : null, onAction: nothing }}
           panels={panels} isDesktop={isDesktop} inCall panelOpen={panel !== null || panels.covering} topHeader="pt-2"
-          chat={{ press: nothing, shown: false }} minimise={nothing} onEnd={nothing} onMirror={nothing}
+          chat={{ press: nothing, shown: false, roundAway: panels.covering }} minimise={nothing} onEnd={nothing} onMirror={nothing}
           onReturnToRound={() => { panels.uncover(); game.round.unfold(); }} goToChat={nothing}
         />
         {panel && !panels.covering && (

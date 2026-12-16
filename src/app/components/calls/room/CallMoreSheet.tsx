@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { Captions, Circle, History, MonitorUp, MonitorX, PictureInPicture2, Settings2, Square } from 'lucide-react';
 import type { CallContextValue } from '@/app/contexts/call-context';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
+import { useMediaQuery } from '@/app/hooks/use-media-query';
 import { ConfirmStopDialog } from '@/app/components/session/confirm-stop-dialog';
 import { useStopQuestion } from '@/app/components/session/confirm-stop';
 import { TRANSCRIBE_STARTING } from '@/app/components/session/capture-copy';
@@ -60,7 +61,9 @@ function RecordingRow({ recording, transcribe, onRecord, onDone }: { recording: 
 }
 
 function MoreList({ ctx, transcribe, listening, userId, isDesktop, sheets, onRecord }: Props) {
-  const popOut = useFloatingWindowAvailable() && isDesktop;
+  // A computer, however narrow its window: what decides is the mouse, not the width.
+  const withMouse = useMediaQuery('(pointer: fine)');
+  const popOut = useFloatingWindowAvailable() && (isDesktop || withMouse);
   const { call, recording } = ctx;
   return (
     <div className="divide-y" data-testid="call-more-menu">

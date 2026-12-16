@@ -4,7 +4,7 @@
  * Transcribe while the call is not transcribed, Clarify in the same place while it is.
  */
 import type { MouseEvent } from 'react';
-import { AudioLines, Hand, MessageCircleQuestion } from 'lucide-react';
+import { ArrowRight, AudioLines, Hand, MessageCircleQuestion } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { TRANSCRIBE_MENU_LABEL, TRANSCRIBE_STARTING } from '@/app/components/session/capture-copy';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
@@ -32,6 +32,17 @@ export function TranscribePill({ transcribe }: { transcribe: TranscribeAction | 
     <button type="button" data-testid="call-transcribe" aria-busy={transcribe.starting || undefined} aria-disabled={transcribe.starting || undefined} onClick={transcribe.starting ? undefined : focusThen(transcribe.start)} className={cn(PILL, DARK_OUTLINE, 'aria-disabled:opacity-60')}>
       <AudioLines size={18} aria-hidden="true" />{transcribe.starting ? TRANSCRIBE_STARTING : TRANSCRIBE_MENU_LABEL}
     </button>
+  );
+}
+
+/** Your round while something else stands in its place: where it is, and the way back, where the ask was (D4, D13). */
+export function RoundReturnPill({ word, onReturn, quiet }: { word: string; onReturn: () => void; quiet: boolean }) {
+  return (
+    <div className="flex justify-center pb-2">
+      <button type="button" data-testid="call-round-return" data-primary-action="next-step" onClick={onReturn} className={cn(PILL, quiet ? DARK_OUTLINE : cn('bg-blue-600 text-white hover:bg-blue-700', ASK_YIELDS_DARK))}>
+        {word}<ArrowRight size={18} aria-hidden="true" />
+      </button>
+    </div>
   );
 }
 

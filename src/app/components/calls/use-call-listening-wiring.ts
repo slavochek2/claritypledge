@@ -27,6 +27,8 @@ interface WiringInput extends RoundPanelInput {
   userId: string;
   authors?: Record<string, ChatAuthor>;
   closeMirror?: () => void;
+  /** On a desktop: the person asked or accepted, so what stands over the round steps aside. */
+  onAsked?: () => void;
 }
 
 export function useCallListeningWiring(input: WiringInput) {
@@ -47,7 +49,7 @@ export function useCallListeningWiring(input: WiringInput) {
   const round = useOwnRound(listening, userId, panel.fold);
   panel.ownRoot.current = round.rootId;
   useOwnRoundPlace(round, input, panel);
-  const ask = useRoomAsk({ listening, userId, participantIds, authorNames, principleOpen, setPrincipleOpen, onActed: isDesktop ? undefined : panel.closeSheet });
+  const ask = useRoomAsk({ listening, userId, participantIds, authorNames, principleOpen, setPrincipleOpen, onActed: isDesktop ? input.onAsked : panel.closeSheet });
   const chatAsk = useChatAsk(listening, ask.requestToListen, userId, participantIds, authorNames);
 
   const onPublishedInCall = usePublishedInCall(input, panel);

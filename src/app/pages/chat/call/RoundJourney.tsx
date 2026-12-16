@@ -26,7 +26,7 @@ function DotBar({ start, now }: { start: number; now: number }) {
 export function JourneyRow({ label, start, now }: { label: string; start: number; now: number }) {
   return (
     <div role="img" aria-label={LISTENING_GAME_UI.journeyRowName(label, start, now)} className="flex items-center gap-2 text-sm" data-testid="journey-row">
-      <span aria-hidden="true" className="w-14 shrink-0 truncate">{label}</span>
+      <span aria-hidden="true" className="w-[4.5rem] shrink-0 truncate">{label}</span>
       <DotBar start={start} now={now} />
       <span aria-hidden="true" data-testid="journey-now" className="w-5 shrink-0 text-right font-semibold tabular-nums">{now}</span>
     </div>

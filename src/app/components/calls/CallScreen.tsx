@@ -16,20 +16,17 @@ import { DESKTOP_QUERY, useMediaQuery } from '@/app/hooks/use-media-query';
 import { screenModel, type ScreenModel } from './call-screen-model';
 import { useCallCount, useCallTranscribe } from './use-call-transcribe';
 import { useNow, useWakeLock } from './call-ui-kit';
-import { useBoundedCallLeave, usePeopleWiring } from './use-call-screen-actions';
-import { useCallMirror } from './use-call-mirror';
-import { useSidePanels } from './use-record-panel';
-import { chatPanelProps, useCallChat } from './call-chat-panel-props';
+import { useBoundedCallLeave } from './use-call-screen-actions';
+import { useRoomParts } from './use-room-parts';
+import { chatPanelProps } from './call-chat-panel-props';
 import { gameCallKinds } from './call-screen-game-layout';
 import { RoomColumn } from './room/RoomColumn';
 import { RoomSide } from './room/RoomSide';
-import { useRoomPanels, useRoomSheets } from './room/use-room-sheets';
 import { useFocusTrap } from './use-focus-trap';
 import { CALL_SCREEN_ATTR } from './call-screen-layer';
 import { useEndSharedWithFloatingWindow } from './floating-window-store';
 import { CallPartBoundary } from './call-part-boundary';
 import { CallPrincipleOverlay } from './CallPrincipleOverlay';
-import { useCallListeningWiring } from './use-call-listening-wiring';
 import { callPanelKey, recallCallPanel } from './call-panel-memory';
 import { ListeningGameContext } from '@/app/pages/chat/call/ListeningGameContext';
 import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
@@ -126,24 +123,18 @@ function Screen({ ctx, model, userId, authors, goToChat }: {
   const offline = useOfflineStripShown();
   const minimise = useCallback(() => ctx.setScreenOpen(false), [ctx]);
   const { inCall, isEventCall, isGameCall } = gameCallKinds(model);
-  const mirror = useCallMirror({ chatOpen, openPanel });
   const root = useRef<HTMLDivElement>(null);
   const [returnTo] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
   useFocusTrap(root, returnTo);
   const tr = useCallTranscribe(ctx, model, inCall);
   const callCount = useCallCount(ctx.call.status);
-  const game = useCallListeningWiring({ ctx, model, isEventCall, isGameCall, userId, authors, chatOpen, setChatOpen, panelKey, isDesktop, closeMirror: mirror.mirror?.close });
-  const { people, record } = useSidePanels(isDesktop, usePeopleWiring(ctx.call.tiles, inCall, authors, root), setChatOpen, root);
-  const panels = useRoomPanels({ sheets: useRoomSheets(inCall, root), people, record, ask: game.ask, isDesktop });
-  const chat = useCallChat({ game, chatOpen, isDesktop, panels, root });
-  const chatUp = inCall && chatOpen;
-  const closeTop = chatUp && mirror.mirror && mirror.tab === 'mirror' ? mirror.mirror.close : chatUp && !isDesktop ? chat.close : null;
+  const { mirror, game, panels, chat, chatUp, closeTop, openMirrorTab, returnToRound } = useRoomParts({
+    ctx, model, userId, authors, root, isDesktop, inCall, isEventCall, isGameCall, panelKey, chatOpen, setChatOpen, openPanel,
+  });
   useEscapeMinimises(minimise, closeTop, game.principleOpen);
   const handleEnd = useEndSharedWithFloatingWindow(useBoundedCallLeave(ctx, model.conversationId, game.listening, true));
   const top = offline ? SCREEN_TOP.offline : SCREEN_TOP.online;
   const known = authors ?? NO_AUTHORS;
-  const openMirrorTab = () => { panels.uncover(); mirror.setTab('mirror'); openPanel(); };
-  const returnToRound = () => { panels.uncover(); game.round.unfold(); game.closeSheet(); };
 
   return (
     <ListeningGameContext.Provider value={game.listeningCtxValue}>

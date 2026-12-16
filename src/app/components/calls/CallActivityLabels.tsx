@@ -73,14 +73,17 @@ function ShrunkToggle({ transcription, recording, open, onToggle }: { transcript
 
 const LIST = 'pointer-events-auto absolute right-0 top-full z-40 mt-2 flex w-max max-w-[calc(100vw-1rem)] flex-col items-stretch gap-2 rounded-2xl bg-neutral-800 p-3 shadow-xl ring-1 ring-white/10';
 
+/** What the full-size labels stand under: the top bar, or the line about someone else's transcription with its Join. */
+type LabelsBelow = 'bar' | 'join-line' | undefined;
+
 /** One element in both states, the title's slot always there, so the labels are never remounted by a shrink. */
-function Labels({ shrunk, open, below, children }: { shrunk: boolean; open: boolean; below: boolean; children: ReactNode }) {
+function Labels({ shrunk, open, below, children }: { shrunk: boolean; open: boolean; below: LabelsBelow; children: ReactNode }) {
   return (
     <div
       data-testid={shrunk ? 'call-activity-list' : 'call-activity-labels'}
       role="group"
       aria-label={RECORDING_COPY.callActivity}
-      className={!shrunk ? below ? 'absolute right-0 top-[26px] flex w-max max-w-[calc(100vw-1rem)] flex-col items-end gap-1' : 'flex min-w-0 flex-wrap items-center justify-end gap-1' : open ? LIST : 'hidden'}
+      className={!shrunk ? below ? `absolute right-0 ${below === 'join-line' ? 'top-[78px]' : 'top-[26px]'} flex w-max max-w-[calc(100vw-1rem)] flex-col items-end gap-1` : 'flex min-w-0 flex-wrap items-center justify-end gap-1' : open ? LIST : 'hidden'}
     >
       {shrunk && <p className="px-1 text-sm font-semibold text-white">{RECORDING_COPY.callActivity}</p>}
       {children}
@@ -120,15 +123,15 @@ function useActivityList(shrunk: boolean, root: React.RefObject<HTMLDivElement |
   return { open, hover, toggle };
 }
 
-export function CallActivityLabels({ recording, transcribe, barVisible, onOpenRoom, onStopTranscribing, below = false }: {
+export function CallActivityLabels({ recording, transcribe, barVisible, onOpenRoom, onStopTranscribing, below }: {
   recording: CallRecording | undefined;
   transcribe: TranscribeAction | null;
   /** The transcription label is on show (this call's, or one running in another chat). */
   barVisible: boolean;
   onOpenRoom: () => void;
   onStopTranscribing: (() => unknown) | undefined;
-  /** A phone: at full size the labels take a line of their own under the top bar (P1857). */
-  below?: boolean;
+  /** A phone: at full size the labels take a line of their own (P1857). */
+  below?: LabelsBelow;
 }) {
   const status = useCaptureStatus();
   const root = useRef<HTMLDivElement>(null);

@@ -27,7 +27,7 @@ const PILL = 'pointer-events-auto flex h-11 min-w-0 items-center gap-1.5 rounded
 
 function PeoplePill({ model, people, isDesktop, faces }: { model: ScreenModel; people: PeopleWiring; isDesktop: boolean; faces: CallContextValue['call']['tiles'] }) {
   const count = people.list.length;
-  const label = people.open ? 'Close people' : `People in the call (${count})`; // [copy]
+  const label = people.open ? CALL_SCREEN_COPY.closePeople : CALL_SCREEN_COPY.peopleInCall(count);
   return (
     <button type="button" data-testid="call-people" aria-label={label} aria-expanded={people.open} title={label} onClick={people.toggle} className={cn(PILL, 'bg-black/45 text-white hover:bg-black/60', isDesktop ? 'shrink-0 pl-1.5 pr-3' : 'flex-1 justify-center px-3')}>
       {isDesktop
@@ -83,7 +83,7 @@ export function RoomTopBar({ model, header, tr, barVisible, minimise, people, ti
   const { roomId, endMyCapture } = useRoomCapture();
   const stopOther = roomId ? () => endMyCapture(roomId, { stop: true }) : undefined;
   const labels: ReactNode = (
-    <CallActivityLabels recording={recording} transcribe={tr.transcribe ?? null} barVisible={barVisible} onOpenRoom={minimise} onStopTranscribing={tr.transcribe?.on ? tr.transcribe.stop : stopOther} below={!isDesktop} />
+    <CallActivityLabels recording={recording} transcribe={tr.transcribe ?? null} barVisible={barVisible} onOpenRoom={minimise} onStopTranscribing={tr.transcribe?.on ? tr.transcribe.stop : stopOther} below={isDesktop ? undefined : tr.otherName ? 'join-line' : 'bar'} />
   );
   const details = <MeetingDetailsButton conversationId={model.conversationId} chat={model.chat} />;
   return (
