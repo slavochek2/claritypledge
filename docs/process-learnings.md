@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 574
+**Next ID:** 575
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6452,5 +6452,17 @@ Left as small when P1860 shipped (ten review rounds, founder's waiver). None los
 **due:** week
 
 P1471 has `superseded_by: p1860` and nothing left to build. Add `withdrawn: 2026-12-16` to it, push, then `/ship p1471` (the administrative close reads the label from origin/main).
+
+---
+
+## Two hike texts to shorten after P1855
+
+**ID:** INBOX-574
+**Date:** 2026-12-16
+**Status:** proposed
+**due:** week
+
+(1) Founder, 2026-12-16: "Required for this hike." is enough; drop "You'll do it at the meeting point." (`HIKE_REQUIRED_AT_EVENT` in `src/app/prototypes/events/components/hike-copy.ts`, asserted in `src/tests/p1675-r19-when-event.test.ts`).
+(2) NOT decided, ask first: should the hike emails also drop "Please come at {time}" and the calendar entry that starts 15 minutes early (`supabase/functions/_shared`, `hikeArrivalLine`)? P1855 removed both from the site. In the email the line tells people who chose to do the introduction at the meeting point when to come. Needs a function deploy.
 
 ---

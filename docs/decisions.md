@@ -168,6 +168,8 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ## 2026-12-15 [product]: Hike rides need no switch: every ride hike offers them in one "Event chat", and WhatsApp stays as a small link (P1811)
 
+**Reversed in part 2026-12-16, see "After registering, one step at a time: the ride, then the preparation, then sharing (P1855)".** Still in force: no host switch (R1), one name "Event chat" (R2), the ride card right under "You're registered" (R3, except the empty box and the "Offer seats" button), R5, and both chat links on the event page.
+
 **Context:** The first built version of P1811 had a per-hike host switch ("Arrange rides in the hike chat"), a separate "hike chat" name and the ride card below the registration details. The founder looked at it on 2026-12-15 and answered five points (R1 to R5 in the spec).
 **Decision:** (founder) R1: no switch; rides are on for every social hike whose form asks the transport question, and the server rule reads only the hike's registration questions. R2: one name, "Event chat", on every screen and email. R3: the ride card sits right under "You're registered", starts empty, and says "Offer seats" (drivers) or "Find a ride" (riders). R4: members see "Add to calendar" and "Event chat" side by side, with WhatsApp kept as a small link for last-minute news on the day. R5: the top Share button on the event page is removed; the share row with icons stays.
 **Alternatives rejected:** Keeping the host switch (a setting every host must remember, for a feature the transport question already implies). A separate "hike chat" name (every event already has its own chat). Removing WhatsApp (the standing group still carries last-minute news).
@@ -2343,6 +2345,8 @@ The withdrawal of the film's claim from public writing stands.
 **References:** [p1631](../features/p1631_mirror_drafts_reviewable_point_set.md) · [p1688](../features/p1688_in_app_audio_video_calls_in_rooms.md) · [docs/events/badges/](events/badges/) · 2026-11-09 [product] (role card) · 2026-09-28 [product] (online fishbowl) · 2026-11-02, 2026-11-06, 2026-11-10 [product]
 **Details private:** .private/docs/decisions.md 2026-11-17 "The change-lead session waits for our own call: named contacts, list and costs"
 ## 2026-11-17 [product]: Every hike is a Clarity Hike, and registering commits to the short introduction (P1675)
+
+**Reversed in part 2026-12-15 and 2026-12-16, see "'You're registered' comes first for every event" and "After registering, one step at a time: the ride, then the preparation, then sharing (P1855)" (both P1855).** Still in force: a hike asks for the short introduction. Changed: answering "now" no longer skips the confirmation, and the site shows no arrival time.
 
 **Reversed in part 2026-12-15, see "'You're registered' comes first for every event; required preparation belongs to the event (P1855)" (decided, not built yet). Still in force: everything except "now" going straight into the introduction.**
 
