@@ -37,7 +37,8 @@ const contexts: BrowserContext[] = [];
 
 const screen = (p: Page) => p.getByTestId('call-screen');
 /** On a wide window the page behind the call has the same thread open, so only the one in the call's own panel counts. */
-const mirror = (p: Page, width: number) => (width >= DESKTOP ? p.getByTestId('call-mirror-frame') : p.getByTestId('chat-home')).getByTestId('thread-panel');
+// Changed (P1857, D12): on a phone the Mirror opens over the call too, where it used to leave the call for the chat's page.
+const mirror = (p: Page) => p.getByTestId('call-mirror-frame').getByTestId('thread-panel');
 const clarify = (p: Page) => p.getByTestId('call-clarify');
 const clarifyRoot = (p: Page) => new URL(p.url()).searchParams.get('clarify');
 
@@ -61,7 +62,13 @@ async function openAs(browser: Browser, user: TestUser, path: string, [width, he
 
 /** Transcription on from the call itself, then one spoken line, so Clarify has something to read. */
 async function startTranscribing(page: Page, conv: string, user: TestUser) {
-  await page.getByTestId('call-transcribe').click();
+  // P1857 (D17): on a phone, Transcription is in More.
+  if (page.viewportSize()!.width < DESKTOP) {
+    await page.getByTestId('call-more').click();
+    await page.getByTestId('more-transcription').click();
+  } else await page.getByTestId('call-transcribe').click();
+  // P1857 (D16): a phone always shows Clarify, so the transcription label, not the button, says it has started.
+  await expect(page.getByTestId('call-activity').getByText('Transcribing').first()).toBeAttached({ timeout: 60_000 });
   await expect(clarify(page)).toBeVisible({ timeout: 60_000 });
   const room = await admin.from('transcribe_rooms').select('id').eq('conversation_id', conv).is('ended_at', null).single();
   if (room.error) throw new Error(`room: ${room.error.message}`);
@@ -81,16 +88,21 @@ async function press(page: Page): Promise<string> {
   return ((await (await answered).json()) as { status: string }).status;
 }
 
-/** The Mirror is what the person sees: in the call's side panel on a wide window, on the chat's page with the call shrunk on a narrow one. */
-async function expectMirror(page: Page, width: number, label: string, drafting = false) {
-  await expect(mirror(page, width), label).toBeVisible({ timeout: 15_000 });
+/** The Mirror is what the person sees: beside the call on a wide window, over it on a narrow one (P1857, D12). The call stays up. */
+async function expectMirror(page: Page, label: string, drafting = false) {
+  await expect(mirror(page), label).toBeVisible({ timeout: 15_000 });
   // not only the panel: the pressed recording is in it, and while a draft is being made the thread says so
-  await expect(mirror(page, width).getByText(/^Recording · up to/), `${label}: the recording shows`).toBeVisible({ timeout: 30_000 });
-  if (drafting) await expect(mirror(page, width).getByText('Drafting…').first(), `${label}: the draft being made shows`).toBeVisible({ timeout: 15_000 });
-  if (width >= DESKTOP) await expect(screen(page), `${label}: the call stays up`).toBeVisible();
-  else await expect(screen(page), `${label}: the call shrinks`).toHaveCount(0);
+  await expect(mirror(page).getByText(/^Recording · up to/), `${label}: the recording shows`).toBeVisible({ timeout: 30_000 });
+  if (drafting) await expect(mirror(page).getByText('Drafting…').first(), `${label}: the draft being made shows`).toBeVisible({ timeout: 15_000 });
+  await expect(screen(page), `${label}: the call stays up`).toBeVisible();
   await expect(page.getByText('A draft is already being made')).toHaveCount(0);
   await page.screenshot({ path: `${SHOTS}/${label.replace(/\W+/g, '-')}.png` });
+}
+
+async function closePhoneChat(page: Page) {
+  await page.getByTestId('call-chat-close').click();
+  await expect(page.getByTestId('call-mobile-drawer')).toHaveCount(0);
+  await expect.poll(() => clarifyRoot(page)).toBeNull();
 }
 
 async function returnToCall(page: Page) {
@@ -108,21 +120,25 @@ const noDraftRunning = (user: TestUser) => expect.poll(async () => {
 async function walk(page: Page, user: TestUser, width: number, name: string) {
   await page.evaluate((w) => { if (window.innerWidth !== w) throw new Error(`width is ${window.innerWidth}`); }, width);
   expect(await press(page)).toBe('started');
-  await expectMirror(page, width, `${name} ${width} 1 first press`);
+  await expectMirror(page, `${name} ${width} 1 first press`);
   const root = clarifyRoot(page);
   expect(root).toBeTruthy();
   await noDraftRunning(user);
 
-  // back to the call with the Mirror still in the address
-  if (width >= DESKTOP) await page.getByTestId('call-minimise').click();
-  await returnToCall(page);
-  expect(clarifyRoot(page)).toBe(root);
+  // back to the call: on a wide window with the Mirror still in the address; on a phone the open Mirror covers the
+  // button, so it is closed first, and that takes it out of the address.
+  if (width >= DESKTOP) {
+    await page.getByTestId('call-minimise').click();
+    await returnToCall(page);
+    expect(clarifyRoot(page)).toBe(root);
+  } else await closePhoneChat(page);
   expect(await press(page)).toBe('started');
-  await expectMirror(page, width, `${name} ${width} 2 pressed again`);
+  await expectMirror(page, `${name} ${width} 2 pressed again`);
   await noDraftRunning(user);
 
   // the Mirror closed by hand, then back to the call
-  await mirror(page, width).getByRole('button', { name: /^(Close|Back)/ }).first().click();
+  if (width < DESKTOP) await closePhoneChat(page);   // on a phone the sheet's own × is the way out (P1857, D12)
+  else await mirror(page).getByRole('button', { name: /^(Close|Back)/ }).first().click();
   await expect.poll(() => clarifyRoot(page)).toBeNull();
   await returnToCall(page);
   let release: () => void = () => {};
@@ -132,12 +148,13 @@ async function walk(page: Page, user: TestUser, width: number, name: string) {
     await route.continue();
   });
   expect(await press(page)).toBe('started');
-  await expectMirror(page, width, `${name} ${width} 3 after closing`, true);
+  await expectMirror(page, `${name} ${width} 3 after closing`, true);
 
   // the draft is still being made: the press opens it
+  if (width < DESKTOP) await closePhoneChat(page);
   await returnToCall(page);
   expect(await press(page)).toBe('busy');
-  await expectMirror(page, width, `${name} ${width} 4 during a draft`, true);
+  await expectMirror(page, `${name} ${width} 4 during a draft`, true);
   expect(clarifyRoot(page)).toBe(root);
   release();
   await noDraftRunning(user);

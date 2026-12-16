@@ -163,7 +163,7 @@ test('smoke: page loads and has no console errors', async () => {
 
 test('alone: Pop out opens the window, styled as the call, saying "Waiting for others to join"', async () => {
   await joinCall(pageA);
-  await expect(pageA.getByTestId('call-pop-out')).toBeVisible({ timeout: 15_000 });
+  await pageA.getByTestId('call-more').click({ timeout: 15_000 });   // P1857, D17: Pop out is in More
   await pageA.getByTestId('call-pop-out').click();
   await expect.poll(() => floating(pageA).then((f) => f?.text ?? null), { timeout: 10_000 }).toContain('Waiting for others to join');
   const f = await floating(pageA);
@@ -232,6 +232,7 @@ test('closing the window keeps the call; Pop out opens it again', async () => {
   await pageA.evaluate(() => (window as unknown as { documentPictureInPicture: { window: Window | null } }).documentPictureInPicture.window?.close());
   await expect.poll(() => floating(pageA)).toBeNull();
   await expect(screen(pageA)).toHaveAttribute('data-mode', 'group');
+  await pageA.getByTestId('call-more').click();
   await pageA.getByTestId('call-pop-out').click();
   await expect.poll(() => floating(pageA).then((f) => f?.text ?? ''), { timeout: 10_000 }).toContain(`FloatB ${RUN}`);
 });

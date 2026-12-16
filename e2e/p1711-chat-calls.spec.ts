@@ -325,9 +325,10 @@ test('screenshots at 1280, 375 and 320 widths with no horizontal overflow', asyn
     await expect(screen(pageA)).toHaveAttribute('data-mode', 'direct');
     // Changed: the tile-overlap check is gone with the tiles (direct mode draws none). Each in-call control must sit
     // inside the window instead, and the screen must not scroll sideways. Changed (review round 31, Codex 4): Transcribe
-    // too, which arrives with its own code, so it is waited for first.
-    await expect(pageA.getByTestId('call-transcribe')).toBeVisible();
-    const controls = ['call-minimise', 'chat-call-mute', 'chat-call-camera', 'call-chat', 'call-transcribe', 'chat-call-leave'];
+    // too, which arrives with its own code, so it is waited for first. Changed (P1857, D17): on a phone it is in More.
+    const transcribe = width >= 1024 ? 'call-transcribe' : 'call-more';
+    await expect(pageA.getByTestId('call-transcribe')).toHaveCount(width >= 1024 ? 1 : 0);
+    const controls = ['call-minimise', 'chat-call-mute', 'chat-call-camera', 'call-chat', transcribe, 'chat-call-leave'];
     const placed: Array<{ id: string; x: number; y: number; width: number; height: number }> = [];
     for (const id of controls) {
       const box = await pageA.getByTestId(id).boundingBox();
@@ -731,6 +732,17 @@ test('desktop: Clarify in the call\'s panel, on the chats home, opens the Mirror
   await expect(panelA).toHaveCount(0);
 });
 
+/** P1853: the labels shrink to one wave after 5 s. Opens their list and keeps it open, so Stop and the words can be pressed and read. */
+async function openActivity(p: Page) {
+  const toggle = p.getByTestId('call-activity-toggle');
+  if ((await toggle.count()) === 0 || (await toggle.getAttribute('aria-expanded')) === 'true') return;
+  await toggle.hover();                                                    // a mouse resting on it opens the list…
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await toggle.click();                                                    // …and a press keeps it open
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+}
+const pressStop = async (p: Page) => { await openActivity(p); await p.getByTestId('call-transcribe-stop').click(); };
+
 // Added (founder, 2026-11-27): one person starts transcribing for everyone, as in Google Meet. B joins with no tap, B's bar
 // names A, and A stopping stops B too. The live read polls every 15 s, so each side has up to two polls to follow.
 test('A starts transcribing in the call: B joins on its own, B\'s bar names A, and A stopping stops B; then the other way round', async () => {
@@ -755,6 +767,7 @@ test('A starts transcribing in the call: B joins on its own, B\'s bar names A, a
     await expect.poll(() => pageB.evaluate(() => window.innerWidth)).toBe(width);
     const size = await pageB.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.innerWidth }));
     expect(size.scroll, `B's page scrollWidth at ${width}`).toBeLessThanOrEqual(size.inner);
+    await openActivity(pageB);
     // Added (round 124 visual QA): with a name the row squeezed the controls to about 38 px; each stays a 40 px target.
     for (const id of ['call-transcribe-stop', 'call-transcribe-open-room']) {
       const box = await pageB.getByTestId(id).first().boundingBox();
@@ -791,13 +804,13 @@ test('A starts transcribing in the call: B joins on its own, B\'s bar names A, a
   await expect(pageB.getByTestId('room-capture-bar')).toHaveCount(0);
   await pageB.screenshot({ path: `${SHOTS}/one-bar-minimised-b.png` });
   await pageB.getByTestId('call-bar-return').click();
-  await expect(screen(pageB).getByTestId('call-transcribe-pill')).toBeVisible();
+  await expect(screen(pageB).getByTestId('call-activity')).toBeVisible();
   // The starter's side too (review: GLM 6): A, who is transcribing, gets the one bar as well.
   await screen(pageA).getByTestId('call-minimise').click();
   await expect(pageA.getByTestId('call-bar-live')).toContainText('Transcribing', { timeout: 45_000 });
   await expect(pageA.getByTestId('room-capture-bar')).toHaveCount(0);
   await pageA.getByTestId('call-bar-return').click();
-  await expect(screen(pageA).getByTestId('call-transcribe-pill')).toBeVisible();
+  await expect(screen(pageA).getByTestId('call-activity')).toBeVisible();
   // Added (founder UAT 2026-11-30): after A's Stop, B never sees "A is transcribing · Join" for the transcript that just
   // ended. Every Join line or button that appears on B's page from here on is recorded.
   // Review (GLM 1-4, Gemini 1): each added node is read from the mutation record itself, so an offer added and removed
@@ -827,7 +840,7 @@ test('A starts transcribing in the call: B joins on its own, B\'s bar names A, a
     w.__joinWatch.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
   });
   // P1783: B is still in it, so Stop asks first; Stop in the question ends it for both.
-  await pageA.getByTestId('call-transcribe-stop').click();
+  await pressStop(pageA);
   await pageA.getByTestId('stop-confirm-stop').click();
   await expect(pageA.getByTestId('call-transcribe-pill')).toHaveCount(0, { timeout: 30_000 });
   await expect(pageB.getByTestId('call-transcribe-pill')).toHaveCount(0, { timeout: 45_000 });
@@ -846,11 +859,11 @@ test('A starts transcribing in the call: B joins on its own, B\'s bar names A, a
   await expect(pageA.getByTestId('call-transcribe-pill-status')).toHaveText(`${B.name} is transcribing`, { timeout: 45_000 });
   await expect(pageB.getByTestId('call-transcribe-pill-status')).toHaveText('Transcribing');
   // P1783: Cancel leaves it running for both; then Stop in the question ends it for both.
-  await pageA.getByTestId('call-transcribe-stop').click();
+  await pressStop(pageA);
   await pageA.getByTestId('stop-confirm-cancel').click();
   await expect(pageA.getByTestId('stop-confirm-dialog')).toHaveCount(0);
   await expect(pageB.getByTestId('call-transcribe-pill-status')).toHaveText('Transcribing');
-  await pageA.getByTestId('call-transcribe-stop').click();
+  await pressStop(pageA);
   await pageA.getByTestId('stop-confirm-stop').click();
   await expect(pageA.getByTestId('call-transcribe-pill')).toHaveCount(0, { timeout: 30_000 });
   await expect(pageB.getByTestId('call-transcribe-pill')).toHaveCount(0, { timeout: 45_000 });
@@ -1054,8 +1067,9 @@ test('P1793: A goes offline while minimised: the bar offers Rejoin, B stays; bac
   await expectBothInCall('after Rejoin from the bar');
   await expect(stayerLine(pageB)).toHaveCount(0);
   // The browser's own lines for requests made while offline, and the call engine's unreachable-server report, are what
-  // this test causes; any other error in the window still fails the run.
-  const offlineLine = /net::ERR_INTERNET_DISCONNECTED|^Failed to fetch \{room: .*ConnectionError: Failed to fetch/;
+  // this test causes; any other error in the window still fails the run. The recording check that runs during a call
+  // (P1799) is one of those requests, and it reports the same refusal in its own words.
+  const offlineLine = /net::ERR_INTERNET_DISCONNECTED|^Failed to fetch \{room: .*ConnectionError: Failed to fetch|^\[db-error\] get_call_recording_live: \{message: TypeError: Failed to fetch/;
   const during = consoleErrors.splice(before);
   consoleErrors.push(...during.filter((e) => !offlineLine.test(e)));
   expect(unexpectedErrors()).toEqual([]);
