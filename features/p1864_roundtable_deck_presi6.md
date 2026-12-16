@@ -43,10 +43,10 @@ Copy `/presi5` whole to `/presi6`, then change only what is listed here (ruling 
 3. Last slide:
    > If you'd like to try this on one of your own meetings, I'll do it with you, 45 minutes, free. Send me a message and we'll find a time.
 
-**Proposed, the founder decides**
+4. The main part is seven slides, in this order: title, agenda, "Point A → Point B", the discussion question, "What is Cognitive Understanding?" just before the live example, Q & A, the invitation. Every other `/presi5` slide goes to the backup block.
 
-- `[FOUNDER DECISION: slides made for a physical evening. Proposed: move "When my hand goes up", "Tap Close", "Group photo", "A gift for Chiang Mai", "Join the communication activism community" and the three Sales Mastermind app screens to the backup block.]`
-- `[FOUNDER DECISION: length. The host speaks for about 5 minutes before the discussion, and /presi5 has 12 slides before its Q & A. Proposed main part, 7 slides: title, agenda, "Point A → Point B", the discussion question, "What is Cognitive Understanding?" just before the live example, Q & A, the invitation. Everything else goes to the backup block.]`
+**Open**
+
 - `[FOUNDER DECISION: the discussion slide's words. Proposed: "What did it cost when a high-stakes meeting went wrong? Who was in it? What frustrates you most?"]`
 
 The live example has no slide of its own: the host stops sharing and uses the call.
@@ -74,7 +74,7 @@ The live example has no slide of its own: the host stops sharing and uses the ca
 ## Done-When
 
 - [ ] `/presi6` opens on the roundtable title, shows the four agenda lines word for word, and ends its main part on the approved invitation.
-- [ ] The founder has decided the three open points and the deck follows them.
+- [ ] The main part is the seven slides in the order above, and the founder has approved the discussion slide's words.
 - [ ] The QR code, scanned with a phone, opens the roundtable event.
 - [ ] No Sales Mastermind wording, link or app screen is left in the main part, and no price anywhere.
 - [ ] Shared in a real call, the main slides are readable on a second laptop and on a phone.
