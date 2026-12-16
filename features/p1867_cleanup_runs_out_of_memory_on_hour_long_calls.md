@@ -62,8 +62,10 @@ A sweep now also names, as an error in the log, every cleanup still processing a
 
 - A worker killed for memory leaves its job "processing" until the 90-minute stale limit, so three tries take over 4 hours. A faster
   release is worth having but is not needed once the memory is fixed.
-- Memory still grows with the recorded audio itself, about 2 MiB per microphone-minute. 2 GiB holds roughly 800 microphone-minutes
-  (four people for three hours, ten for 80 minutes). Nobody has held a call near that; a bigger room needs more memory or audio read from storage twice.
+- Memory still grows with the recorded audio itself, about 2 MiB per microphone-minute. 2 GiB holds
+  roughly 800 microphone-minutes (four people for three hours measured 1476 MiB). Right after a call the whole-recording job of each person
+  runs beside the cleanup and holds that person's uploads, so a first attempt is safe to roughly half of that; the retries run alone. The
+  largest call so far is 124. A bigger room needs more memory, or audio read from storage twice.
 - The order of requests changed from person by person to minute by minute. Nothing reads that order.
 - After a failed request the rest of the session is no longer sent, so a retry costs less.
 - Not here: posting live text instead of the cleanup (P1861, P1868). It would avoid this for separate microphones only.

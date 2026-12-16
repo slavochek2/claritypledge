@@ -363,7 +363,7 @@ def chunk_pieces(refs: list[ChunkRef], lo_ms: int, hi_ms: int, is_header: dict[i
             current = r.number
         header_of[r.number] = current
     by_number = {r.number: r for r in refs}
-    cache: dict[int, tuple[bytes, int | None]] = {}   # WebM header number -> (bytes, decoded length, None if it cannot be decoded): the only uploads kept
+    cache: dict[int, tuple[bytes, int | None]] = {}   # WebM header number -> (bytes, decoded length, None until it has been decoded): the only uploads kept
 
     def decode_chunk(r: ChunkRef) -> bytes:
         h = header_of[r.number]
@@ -373,12 +373,11 @@ def chunk_pieces(refs: list[ChunkRef], lo_ms: int, hi_ms: int, is_header: dict[i
             if is_header.get(r.number) in ("wav", "mp4"):
                 return decode(fetch(r))        # P1867: an uploaded WAV is as big as its PCM, so it is never kept beside it
             if h not in cache:
-                hb = fetch(by_number[h])
-                cache[h] = (hb, None)
-                cache[h] = (hb, len(decode(hb)))
+                cache[h] = (fetch(by_number[h]), None)
             head_bytes, head_len = cache[h]
-            if head_len is None:
-                return b""
+            if head_len is None:               # a failed decode is tried again for the next chunk, without another download
+                head_len = len(decode(head_bytes))
+                cache[h] = (head_bytes, head_len)
             if h == r.number:
                 return decode(head_bytes)
             full = decode(head_bytes + fetch(r))

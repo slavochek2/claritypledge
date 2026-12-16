@@ -115,6 +115,42 @@ def test_an_undecodable_run_header_is_downloaded_once():
     assert pieces == [] and stats["missing"] == 5 and fetched == [0]
 
 
+def test_a_run_survives_one_failed_decode_of_its_header():
+    refs = [audio.ChunkRef(n, f"o{n}", (n + 1) * 30_000) for n in range(4)]
+    tries = []
+
+    def decode(blob):
+        tries.append(blob)
+        if len(tries) == 1:
+            raise RuntimeError("once")
+        return b"\1\0" * 480_000 * len(blob)
+
+    pieces, stats = audio.chunk_pieces(refs, 0, 120_000, {0: "webm"}, lambda r: b"x", decode)
+    assert stats["missing"] == 1 and len(pieces) == 3
+
+
+def test_overdue_jobs_are_the_ones_claimed_longer_ago_than_the_limit(monkeypatch):
+    import importlib.util
+    from datetime import datetime, timedelta, timezone
+    spec = importlib.util.spec_from_file_location("storage_p1867", pathlib.Path(__file__).parent.parent / "storage.py")
+    real = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(real)
+    asked = []
+
+    class Query:
+        data = [{"id": "j"}]
+
+        def __getattr__(self, name):
+            return lambda *a: asked.append((name, *a)) or self
+
+    monkeypatch.setattr(real, "_db", Query)
+    assert real.overdue_round_jobs() == [{"id": "j"}]
+    assert asked[:3] == [("table", "transcribe_round_clean_jobs"), ("select", "id, attempts, claimed_at"), ("eq", "status", "processing")]
+    name, column, cutoff = asked[3]
+    age = datetime.now(timezone.utc) - datetime.fromisoformat(cutoff)
+    assert (name, column) == ("lt", "claimed_at") and abs(age - timedelta(minutes=real.ROUND_OVERDUE_MINUTES)) < timedelta(minutes=1)
+
+
 def _sweep(monkeypatch, overdue):
     st = pipeline.storage
     monkeypatch.setattr(st, "clean_enabled", lambda: True, raising=False)
