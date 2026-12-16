@@ -855,6 +855,52 @@ test('A starts transcribing in the call: B joins on its own, B\'s bar names A, a
   await expect(pageB.getByTestId('call-transcribe-pill')).toHaveCount(0, { timeout: 45_000 });
 });
 
+// P1863 (founder: "why two banners?"): the transcription bar stays away from the transcript's first second to its last while
+// the call is minimised, through a mute and the hang-up. Every change to the page is watched, so a flash counts.
+test('P1863: minimised while transcribing, only the call bar ever shows, hang-up included', async () => {
+  test.setTimeout(300_000);
+  await openScreen(pageA);
+  await openScreen(pageB);
+  await pageA.evaluate(() => {
+    const w = window as unknown as { __barSeen: string[]; __barWatch: MutationObserver };
+    w.__barSeen = [];
+    const look = () => document.querySelectorAll('[data-testid="room-capture-bar"]').forEach((b) => {
+      if (!b.closest('[data-testid="call-screen"]') && b.getBoundingClientRect().height > 0) w.__barSeen.push(b.textContent ?? '');
+    });
+    w.__barWatch = new MutationObserver(look);
+    w.__barWatch.observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
+  await pageA.getByTestId('call-transcribe').click();
+  await screen(pageA).getByTestId('call-minimise').click();
+  await expect(pageA.getByTestId('call-bar-live')).toHaveText(' · Transcribing', { timeout: 45_000 });
+  await expect(pageA.getByTestId('live-session-text')).toHaveCount(0);
+  await expect(pageB.getByTestId('call-transcribe-pill')).toBeVisible({ timeout: 45_000 });
+  await pageA.getByTestId('call-bar-mute').click();
+  await pageA.waitForTimeout(2_000);   // long enough for the capture to pause and draw what it would
+  await pageA.getByTestId('call-bar-mute').click();
+  await expect(pageA.getByTestId('call-bar-live')).toBeVisible({ timeout: 15_000 });
+  await pageA.getByTestId('call-bar-end').click();
+  await expect(pageA.getByTestId('call-bar')).toHaveCount(0, { timeout: 30_000 });
+  await pageA.waitForTimeout(8_000);   // past the last words being saved
+  const seen = await pageA.evaluate(() => {
+    const w = window as unknown as { __barSeen: string[]; __barWatch: MutationObserver };
+    w.__barWatch.disconnect();
+    return [...new Set(w.__barSeen)];
+  });
+  expect(seen, 'the transcription bar showed beside the call bar or after hanging up').toEqual([]);
+  // Back to two people in the call with nothing transcribed, as the next test expects.
+  // B's labels have shrunk to a dot by now (P1825): pressed open first.
+  const dot = pageB.getByTestId('call-activity-toggle');
+  if (await dot.isVisible()) await dot.click();
+  await pageB.getByTestId('call-transcribe-stop').click({ timeout: 15_000 });
+  const confirm = pageB.getByTestId('stop-confirm-stop');
+  await confirm.or(pageB.getByTestId('call-transcribe')).first().waitFor({ timeout: 30_000 });
+  if (await confirm.isVisible()) await confirm.click();
+  await expect(pageB.getByTestId('call-transcribe-pill')).toHaveCount(0, { timeout: 45_000 });
+  await pageA.getByTestId('call-rejoin').click({ timeout: 15_000 });
+  await expectBothInCall('after the one-bar test');
+});
+
 // P1793 (replaces D23's End call, which ended a one-on-one for both): the red button is Leave. A goes, B stays and is told
 // A left; Rejoin brings A back into the same call.
 const LEFT_CALL = 'You left the call'; // AFTER_LEAVE_COPY.leftCall (P1777 D3)

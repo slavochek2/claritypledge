@@ -69,6 +69,13 @@ describe('P1711 one bar outside the call', () => {
       call.value = { ...inCall, call: { status: 'idle' } };
       expect(drawn(el)).toBe(true);
     });
+    // Changed (P1863 review): a few seconds' failed upload (audioLost) has no words of its own on the transcription bar, so it
+    // brings back nothing; audio that keeps failing (audioStuck) does.
+    it(`${where}: one failed upload, still one bar`, () => {
+      call.value = inCall;
+      cap.value = { ...capture, audioLost: true };
+      expect(drawn(el)).toBe(false);
+    });
     // Changed (P1863, founder): before the live read names the starter, the bar used to show above the call bar for up to
     // 15 s, then fold. The call bar now says "Transcribing" from this person's own capture, so one bar shows from the start.
     it(`${where}: before anyone is named as transcribing, still one bar`, () => {
@@ -97,7 +104,7 @@ describe('P1711 one bar outside the call', () => {
     });
     // Added (review: Gemini 2, GLM 5): a pause or a capture warning is said only by the transcription bar.
     for (const [state, over] of [['paused', { phase: 'paused', manualPaused: true }], ['microphone lost', { micLost: true }],
-      ['microphone silent', { inputSilent: true }], ['audio lost', { audioLost: true }], ['send stalled', { tapDown: true }],
+      ['microphone silent', { inputSilent: true }], ['audio not reaching us', { audioStuck: true }], ['text stalled', { phase: 'stalled' }], ['send stalled', { tapDown: true }],
       ['microphone switched', { micSwitched: true }]] as const) {
       it(`${where}: ${state}, the transcription bar shows again to say so`, () => {
         call.value = inCall;
@@ -148,8 +155,10 @@ describe('P1863 when the call bar says Transcribing', () => {
     ['this person, before the live read', { live: undefined }, {}, true],
     ['someone else only', {}, { conversationId: null }, true],
     ['nobody', { live: null }, { conversationId: null }, false],
+    ['this person\'s recording still opening', { live: null }, { phase: 'starting', barVisible: false }, false],
     ['this person stopping', {}, { stopping: true }, false],
     ['paused by hand, where the other bar says so', {}, { phase: 'paused', manualPaused: true }, false],
+    ['audio not reaching us', {}, { audioStuck: true }, false],
     ['muted, the others go on', {}, { phase: 'paused', pausedForMute: true }, true],
     ['muted, nobody else', { live: null }, { phase: 'paused', pausedForMute: true }, false],
   ])('%s', (_name, ctx, over, want) => {

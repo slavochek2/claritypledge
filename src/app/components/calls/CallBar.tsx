@@ -26,7 +26,7 @@ import { AFTER_LEAVE_COPY, screenModel } from './call-screen-model';
 import { chatName, useNow } from './call-ui-kit';
 import { useCallBarTranscribing } from './use-capture-in-call-bar';
 // P1863 (founder): blue, not green. Blue-700 keeps white text above 4.5:1. One row at every width: the name gives way, not the row.
-const ROW = 'flex min-h-12 items-center gap-2 bg-blue-700 pr-4 text-sm text-white';
+const ROW = 'flex min-h-12 items-center gap-2 bg-blue-700 text-sm text-white';
 const ICON_BTN = 'flex h-10 w-10 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white';
 
 /** Mute and Leave/End/Cancel on the strip. Mute is white while muted: the founder's exception to the no-white-buttons rule (P1863). */
@@ -81,7 +81,7 @@ export function CallReturnBar({ testId, name, onReturn }: { testId: string; name
   return (
     <div className={`${ROW} shrink-0`}>
       <ReturnButton testId={testId} about={name} onClick={onReturn}>
-        {name && <span className="truncate text-xs font-medium sm:text-sm sm:font-normal">{name}</span>}
+        {name && <span className="truncate pr-4 text-xs font-medium sm:text-sm sm:font-normal">{name}</span>}
       </ReturnButton>
     </div>
   );
@@ -105,7 +105,7 @@ function Strip({ ctx, chats, onReturn, fallback = null }: { ctx: CallContextValu
   };
   return (
     <div data-testid="call-bar">
-      <div className={ROW}>
+      <div className={`${ROW} pr-4`}>
         <ReturnButton testId="call-bar-return" about={`${model.name}${liveText}${waitingText}`} onClick={onReturn ?? openCall}>
           {/* The name is cut first. The status and "N waiting" are never cut: they take a second line once the name is down to
               its last letters, not before (hence shrink-0 with a limit: an item allowed to shrink wraps at the first pixel). */}

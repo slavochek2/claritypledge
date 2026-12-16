@@ -165,7 +165,7 @@ Stage 2
 
 ## Known small findings (review, not fixed)
 
-- On the principle screen's fallback bar (the call ended underneath) the last 16 px at the right edge do not respond to a press.
+- A page opened in the seconds between hanging up and the last words being saved can show the transcription bar's "Stopping…" until they are.
 
 ## Related
 
