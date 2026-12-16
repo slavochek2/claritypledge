@@ -25,7 +25,7 @@ test.describe('P483 — Existing User Invite Path Streamlining', () => {
   let creator: TestUser;
   let existingPartner: TestUser;
   // newPartnerEmail: no account exists for this email
-  const newPartnerEmail = `new-partner-${Date.now()}@gmail.com`;
+  const newPartnerEmail = `new-partner-${Date.now()}@example.com`;
 
   test.beforeAll(async () => {
     creator = await createTestUser({ name: 'P483 Creator' });

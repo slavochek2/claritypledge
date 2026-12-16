@@ -42,7 +42,7 @@ async function startTwoPersonSession(browser: Parameters<typeof test>[1] extends
   await creatorPage.goto('/live');
   await creatorPage.getByPlaceholder('Enter your name').fill('Alice');
   const emailInput = creatorPage.getByPlaceholder('your@email.com');
-  if (await emailInput.isVisible()) await emailInput.fill('alice@test.com');
+  if (await emailInput.isVisible()) await emailInput.fill('alice@example.com');
   const checkbox = creatorPage.getByRole('checkbox');
   if (await checkbox.isVisible()) await checkbox.check();
   await creatorPage.getByRole('button', { name: 'New session' }).click();

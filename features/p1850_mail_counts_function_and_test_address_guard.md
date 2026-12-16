@@ -1,13 +1,13 @@
 ---
-status: week
+status: in-progress
 type: task
 rank: 415
 workstream: infrastructure
 created_date: '2026-12-14'
 tags: [email, mail-health, edge-function, testing]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: medium
@@ -113,14 +113,14 @@ Revert the commit and redeploy the functions that import the sender. The workflo
 ## Done-When
 
 - [ ] On TEST, the function with the right secret returns every listed field as a number for each configured domain, and a test fails if the reply holds any key outside the fixed list or any `@`.
-- [ ] No secret, a wrong secret and an unset configured secret are each refused, with zero provider requests made.
-- [ ] With a stubbed provider, an error, a timeout, a page-cap hit and a 200 reply missing one number each make the check exit 2 with a fixed reason code.
-- [ ] With a fixture of one recipient deferred five times then delivered, one permanently failed, and one still waiting, the function returns 1 not reached and 1 waiting, and the check's line prints both.
-- [ ] With a stubbed provider, `sendEmail` makes zero requests and returns `SENT_NO_ID` for an address at `example.com`, the same one in mixed case with a trailing space, one at a subdomain of `example.org`, one at a `.test` domain, and an `E2E_EMAIL` address. It makes one request each for look-alikes: an address at `example.co`, one at `myexample.com`, and two Gmail addresses that start with `e2e-test` but lack the two digit groups.
+- [x] No secret, a wrong secret and an unset configured secret are each refused, with zero provider requests made. Evidence: `mail-counts/handler.test.ts` (five cases, zero provider requests each).
+- [x] With a stubbed provider, an error, a timeout, a page-cap hit and a 200 reply missing one number each make the check exit 2 with a fixed reason code. Evidence: `mail-counts/handler.test.ts` (the function's codes) and `src/tests/p1815-mail-health.test.ts` (each code exits 2).
+- [x] With a fixture of one recipient deferred five times then delivered, one permanently failed, and one still waiting, the function returns 1 not reached and 1 waiting, and the check's line prints both. Evidence: `mail-counts/handler.test.ts` and `src/tests/p1815-mail-health.test.ts`.
+- [x] With a stubbed provider, `sendEmail` makes zero requests and returns `SENT_NO_ID` for an address at `example.com`, the same one in mixed case with a trailing space, one at a subdomain of `example.org`, one at a `.test` domain, and an `E2E_EMAIL` address. It makes one request each for look-alikes: an address at `example.co`, one at `myexample.com`, and two Gmail addresses that start with `e2e-test` but lack the two digit groups. Evidence: `_shared/p1850-made-up-address-send.test.ts`, 9 cases.
 - [ ] The full test run of `supabase/functions` passes, and so do the specs `p684-signup-flow`, `p884-reproduce`, `p1700-removal-email-db`, `p1178-reproduce` and `20261014130000_p1225_mail_rate_limits` on TEST.
 - [ ] After that run, the provider's accepted events for its time window show no reserved or `E2E_EMAIL` address.
-- [ ] A check over `e2e/`, helpers included, fails when an address literal or template passed to a page form or an email function is neither a refused shape nor on a short allowlist of owned addresses, shown by planting one.
-- [ ] `MAILGUN_STATS_KEY` appears in no file outside `features/` and `docs/decisions.md`, and P1829's two lines that ask for it point here.
+- [x] A check over `e2e/`, helpers included, fails when an address literal or template passed to a page form or an email function is neither a refused shape nor on a short allowlist of owned addresses, shown by planting one. Evidence: `src/tests/p1850-e2e-addresses.test.ts`, five planted addresses. It reads every address in the suite, not only those passed to a form or function.
+- [x] `MAILGUN_STATS_KEY` appears in no file outside `features/` and `docs/decisions.md`, and P1829's two lines that ask for it point here. Evidence: `grep -rn MAILGUN_STATS_KEY` finds only `features/`.
 - [ ] The check, run locally against TEST, prints the `MAIL` line and exits 0 or 1. `[post-deploy]` a manual workflow run does the same on prod, after which the agent closes issue 47.
 
 ## Pre-deploy Checklist

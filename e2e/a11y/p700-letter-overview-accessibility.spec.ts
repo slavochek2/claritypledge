@@ -211,7 +211,7 @@ test.describe('P700: Accessibility — Letter Overview', () => {
       .from('letter_deliveries')
       .insert({
         letter_id: letterId,
-        receiver_email: 'a11y-waiting@gmail.com',
+        receiver_email: 'a11y-waiting@example.com',
         status: 'sent',
       })
       .select('id')

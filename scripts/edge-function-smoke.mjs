@@ -144,6 +144,12 @@ export const EDGE_FUNCTION_EXPECTATIONS = {
     options: { status: 200, expectCors: true },
     deny: { status: 401, bodyIncludes: 'Missing authorization header' },
   },
+  // P1850: mail counts for the daily check. Deployed WITH gateway JWT verification, no OPTIONS branch: the
+  // handler's method guard answers 405. Recorded from the handler code: confirm on the first post-deploy smoke.
+  'mail-counts': {
+    options: { status: 405, expectCors: false },
+    deny: { status: 401, bodyIncludes: 'Missing authorization header' },
+  },
   // P1688: call passes. Deployed WITH gateway JWT verification; OPTIONS answers before any env check.
   'call-pass': {
     options: { status: 200, expectCors: true },

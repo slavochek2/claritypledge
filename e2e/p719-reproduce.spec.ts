@@ -36,7 +36,7 @@ import { createTestStory, deleteTestStory } from './helpers/test-story';
 
 /** Generate a unique test email that won't collide across runs */
 function uniqueTestEmail(): string {
-  return `e2e-p719-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@test.claritypledge.com`;
+  return `e2e-p719-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@example.com`;
 }
 
 /**

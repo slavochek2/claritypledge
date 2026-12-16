@@ -82,7 +82,7 @@ test('agreement creation persists to prod DB', async ({ browser }) => {
   await partnerNameInput.fill('Prod Verification Partner');
 
   const emailInput = page.getByPlaceholder('email@example.com');
-  await emailInput.fill('prodtest-verification@gmail.com');
+  await emailInput.fill('prodtest-verification@example.com');
 
   // Wait for email lookup debounce
   await page.waitForTimeout(1000);
@@ -102,7 +102,7 @@ test('agreement creation persists to prod DB', async ({ browser }) => {
     const { data: agreements } = await adminClient
       .from('clarity_agreements')
       .select('id, partner_email, status')
-      .eq('partner_email', 'prodtest-verification@gmail.com')
+      .eq('partner_email', 'prodtest-verification@example.com')
       .order('created_at', { ascending: false })
       .limit(1);
 

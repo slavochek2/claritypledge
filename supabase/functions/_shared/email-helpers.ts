@@ -2,6 +2,8 @@ import { createClient } from '@supabase/supabase-js';
 import { eventPageUrl, isOnlineLocation, onTimeLine, venueName } from './event-links.ts';
 import { linkBaseFor } from './link-base.ts';
 import { emailKind, type EmailKindSpec } from './email-kinds.ts';
+import { isMadeUpAddress } from './made-up-address.ts';
+import { mailgunApiKey, mailgunBase } from './mailgun-host.ts';
 import { applyFooters, buildMessageForm, cancelDomainFor, domainForClass, EMAIL_STOP_UNKNOWN, EMAIL_STOPPED, type NotificationKind, type NotificationSend, type SendBase, type ServiceKind, type ServiceSend, type StopCheck } from './email-stop-link.ts';
 export { EMAIL_STOP_UNKNOWN, EMAIL_STOPPED, type NotificationSend, type ServiceSend, type StopCheck };
 import { PREP_WHY_BODY, PREP_WHY_TITLE, prepPayoffOf, prepQuestionOf, prepReminderQuestionOf, prepReminderSubject, prepSubject } from './mastermind-prep-email.ts';
@@ -10,19 +12,8 @@ import { PREP_WHY_BODY, PREP_WHY_TITLE, prepPayoffOf, prepQuestionOf, prepRemind
 // Callers must set these before calling any helper that uses Mailgun.
 // This shared module reads them lazily from Deno.env.
 
-function mailgunBase(): string {
-  const region = Deno.env.get('MAILGUN_REGION') ?? 'us';
-  return region === 'eu'
-    ? 'https://api.eu.mailgun.net/v3'
-    : 'https://api.mailgun.net/v3';
-}
-
 function mailgunDomain(): string {
   return Deno.env.get('MAILGUN_DOMAIN') ?? '';
-}
-
-function mailgunApiKey(): string {
-  return Deno.env.get('MAILGUN_API_KEY') ?? '';
 }
 
 /**
@@ -539,6 +530,11 @@ export async function sendEmail(
 ): Promise<string | null | typeof EMAIL_STOPPED | typeof EMAIL_STOP_UNKNOWN> {
   const spec: EmailKindSpec = emailKind(opts.kind); // throws on an unregistered kind, before any I/O
   if (spec.sentBy !== 'our-code') throw new Error(`Email kind ${opts.kind} is not sent by our code (${spec.sentBy})`);
+  // P1850: nobody owns this address. SENT_NO_ID, not null: null means "may be retried" (P1256).
+  if (isMadeUpAddress(opts.to)) {
+    console.warn('sendEmail: refused a made-up address');
+    return SENT_NO_ID;
+  }
   const domain = domainForClass(spec.sendingClass, mailgunDomain());
   const apiKey = mailgunApiKey();
   const base = mailgunBase();

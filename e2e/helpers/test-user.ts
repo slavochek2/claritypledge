@@ -36,8 +36,8 @@ export function generateTestEmail(): string {
   const timestamp = Date.now();
   const random = Math.floor(Math.random() * 10000);
   // Use gmail.com - a real, valid domain that Supabase accepts
-  // These are fake addresses that won't actually receive emails
-  // Since we use Admin API to create users, no emails are sent
+  // Nobody owns these. sendEmail refuses this exact shape (P1850: E2E_EMAIL in ./e2e-namespace.ts and
+  // its copy in supabase/functions/_shared/made-up-address.ts); change the three together.
   return `e2e-test-${timestamp}-${random}@gmail.com`;
 }
 

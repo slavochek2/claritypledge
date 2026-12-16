@@ -614,7 +614,7 @@ test.describe('P581 Migration — Token validation RPC', () => {
       .from('letter_deliveries')
       .insert({
         letter_id: letterId,
-        receiver_email: 'token-test@gmail.com',
+        receiver_email: 'token-test@example.com',
         invitation_expires_at: expiresAt,
       })
       .select('invitation_token')
@@ -665,7 +665,7 @@ test.describe('P581 Migration — Token validation RPC', () => {
       .from('letter_deliveries')
       .insert({
         letter_id: letterId,
-        receiver_email: 'expired@gmail.com',
+        receiver_email: 'expired@example.com',
         invitation_expires_at: expiredAt,
       })
       .select('invitation_token')

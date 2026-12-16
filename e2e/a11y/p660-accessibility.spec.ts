@@ -230,7 +230,7 @@ test.describe('P660: Accessibility', () => {
       await sealTestLetter(letterId);
 
       await createTestDelivery(letterId, {
-        receiverEmail: 'a11y-status-test@gmail.com',
+        receiverEmail: 'a11y-status-test@example.com',
         status: 'completed',
       });
 

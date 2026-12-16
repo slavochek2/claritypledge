@@ -23,7 +23,7 @@ test.describe('Live Content Picker - P128', () => {
     // Create test user who will create a story
     const testUser = await createTestUser({
       name: 'Story Creator',
-      email: `story-creator-${Date.now()}@gmail.com`,
+      email: `story-creator-${Date.now()}@example.com`,
     });
 
     // Create a test story via Supabase Admin
@@ -113,7 +113,7 @@ test.describe('Live Content Picker - P128', () => {
     // Create test user who will create a point
     const testUser = await createTestUser({
       name: 'Point Creator',
-      email: `point-creator-${Date.now()}@gmail.com`,
+      email: `point-creator-${Date.now()}@example.com`,
     });
 
     // Create a test point via Supabase Admin
@@ -206,7 +206,7 @@ test.describe('Live Content Picker - P128', () => {
     // Test that returnTo param enables "Back to event" navigation
     const testUser = await createTestUser({
       name: 'Event Host',
-      email: `event-host-${Date.now()}@gmail.com`,
+      email: `event-host-${Date.now()}@example.com`,
     });
 
     const creatorContext = await browser.newContext({ permissions: ['microphone'] });
@@ -273,7 +273,7 @@ test.describe('Live Content Picker - P128', () => {
     // Test that external URLs in returnTo are rejected (security)
     const testUser = await createTestUser({
       name: 'Security Tester',
-      email: `security-test-${Date.now()}@gmail.com`,
+      email: `security-test-${Date.now()}@example.com`,
     });
 
     const creatorContext = await browser.newContext({ permissions: ['microphone'] });
@@ -352,7 +352,7 @@ test.describe('Live Content Picker - P128', () => {
     // Test that protocol-relative URLs (//evil.com) are also rejected
     const testUser = await createTestUser({
       name: 'Protocol Test',
-      email: `protocol-test-${Date.now()}@gmail.com`,
+      email: `protocol-test-${Date.now()}@example.com`,
     });
 
     const creatorContext = await browser.newContext({ permissions: ['microphone'] });

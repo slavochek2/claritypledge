@@ -330,7 +330,7 @@ test.describe('P527 / P1487 — New partner signs through the mailbox', () => {
   // ── 4. Decline flow unchanged (AC-10) ──────────────────────────────────
 
   test('TC-07: decline flow for new users is unchanged (AC-10)', async ({ page }) => {
-    const partnerEmail = `p527-tc07-${Date.now()}@gmail.com`;
+    const partnerEmail = `p527-tc07-${Date.now()}@example.com`;
     const agreement = await createTestAgreement(creator.user.id, partnerEmail);
 
     try {
@@ -387,7 +387,7 @@ test.describe('P527 / P1487 — New partner signs through the mailbox', () => {
   });
 
   test('TC-09: expired invitation token shows invalid state', async ({ page }) => {
-    const partnerEmail = `p527-tc09-${Date.now()}@gmail.com`;
+    const partnerEmail = `p527-tc09-${Date.now()}@example.com`;
     // Create agreement with expired invitation
     const agreement = await createTestAgreement(creator.user.id, partnerEmail, {
       invitationExpiresAt: new Date(Date.now() - 86400000).toISOString(), // 24h ago
@@ -414,7 +414,7 @@ test.describe('P527 / P1487 — New partner signs through the mailbox', () => {
   });
 
   test('TC-10: empty partner name is rejected', async ({ page }) => {
-    const partnerEmail = `p527-tc10-${Date.now()}@gmail.com`;
+    const partnerEmail = `p527-tc10-${Date.now()}@example.com`;
     const agreement = await createTestAgreement(creator.user.id, partnerEmail);
 
     try {

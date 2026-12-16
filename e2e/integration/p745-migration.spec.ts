@@ -119,7 +119,7 @@ test.describe('P745 Migration — saved_story_index column exists on letter_deli
       letterId = seeded.letterId;
 
       const delivery = await createTestDelivery(letterId, {
-        receiverEmail: `receiver-p745-${Date.now()}@test.com`,
+        receiverEmail: `receiver-p745-${Date.now()}@example.com`,
         status: 'sent',
       });
       deliveryId = delivery.id;
@@ -159,7 +159,7 @@ test.describe('P745 Migration — saved_story_index CHECK constraint enforced', 
     docId = seeded.docId;
 
     const delivery = await createTestDelivery(letterId, {
-      receiverEmail: `receiver-p745-check-${Date.now()}@test.com`,
+      receiverEmail: `receiver-p745-check-${Date.now()}@example.com`,
       status: 'sent',
     });
     deliveryId = delivery.id;

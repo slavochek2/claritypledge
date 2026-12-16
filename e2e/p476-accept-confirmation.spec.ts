@@ -55,14 +55,14 @@ test.describe('P476 — Accept Page Email Confirmation Redesign', () => {
     creator = await createTestUser({ name: 'P476 Creator' });
     partner = await createTestUser({ name: 'P476 Partner' });
 
-    pendingAgreement = await createTestAgreement(creator.user.id, 'p476-unauth-partner@example-test.com', {
+    pendingAgreement = await createTestAgreement(creator.user.id, 'p476-unauth-partner@example.com', {
       status: 'pending',
       visibility: 'private',
     });
 
     pendingAgreementWithName = await createTestAgreement(
       creator.user.id,
-      'p476-named-partner@example-test.com',
+      'p476-named-partner@example.com',
       { status: 'pending', visibility: 'private' }
     );
     await supabaseAdmin
@@ -146,7 +146,7 @@ test.describe('P476 — Accept Page Email Confirmation Redesign', () => {
     await page.waitForTimeout(1500);
 
     // The partner's email should be displayed prominently on the confirmation page
-    const partnerEmail = 'p476-named-partner@example-test.com';
+    const partnerEmail = 'p476-named-partner@example.com';
     await expect(page.getByText(partnerEmail)).toBeVisible({ timeout: 5000 });
   });
 

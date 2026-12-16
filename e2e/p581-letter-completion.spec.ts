@@ -220,7 +220,7 @@ test.describe('P581: Letter Completion — summary + sender results', () => {
       .from('letter_deliveries')
       .insert({
         letter_id: letterId,
-        receiver_email: 'status-test@gmail.com',
+        receiver_email: 'status-test@example.com',
       })
       .select('id, status')
       .single();

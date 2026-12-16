@@ -86,7 +86,7 @@ test.describe('P1243: rotate_invitation_token decides inside the write', () => {
   });
 
   test('a TERMINATED agreement cannot be rotated back to pending', async () => {
-    const a = await createTestAgreement(creator.user.id, `p1243-partner-${RUN}@gmail.com`, {
+    const a = await createTestAgreement(creator.user.id, `p1243-partner-${RUN}@example.com`, {
       status: 'pending',
       visibility: 'private',
     });
@@ -116,7 +116,7 @@ test.describe('P1243: rotate_invitation_token decides inside the write', () => {
   });
 
   test('a non-creator learns nothing about whether the id exists', async () => {
-    const a = await createTestAgreement(creator.user.id, `p1243-partner2-${RUN}@gmail.com`, {
+    const a = await createTestAgreement(creator.user.id, `p1243-partner2-${RUN}@example.com`, {
       status: 'pending',
       visibility: 'private',
     });

@@ -193,7 +193,7 @@ test.describe('Flow 2 — PendingView: Resend button shown to creator, localStor
     creator = await createTestUser({ name: 'P472 F2 Creator' });
 
     // Create a pending agreement (no partner profile linked = pending state)
-    const agr = await createTestAgreement(creator.user.id, 'p472-partner@example-test.com', {
+    const agr = await createTestAgreement(creator.user.id, 'p472-partner@example.com', {
       status: 'pending',
     });
     agreementId = agr.id;
@@ -278,14 +278,14 @@ test.describe('Flow 3 — Connections page: Active and Pending sections', () => 
     owner = await createTestUser({ name: 'P472 F3 Owner' });
 
     // Create one active agreement (both parties signed)
-    const activeAgr = await createTestAgreement(owner.user.id, 'p472-active-partner@example-test.com', {
+    const activeAgr = await createTestAgreement(owner.user.id, 'p472-active-partner@example.com', {
       status: 'active',
       partnerSignedAt: new Date().toISOString(),
     });
     activeAgreementId = activeAgr.id;
 
     // Create one pending agreement
-    const pendingAgr = await createTestAgreement(owner.user.id, 'p472-pending-partner@example-test.com', {
+    const pendingAgr = await createTestAgreement(owner.user.id, 'p472-pending-partner@example.com', {
       status: 'pending',
     });
     pendingAgreementId = pendingAgr.id;
@@ -346,7 +346,7 @@ test.describe('Flow 4 — Profile metadata line: active-only partner count (B1)'
     visitor = await createTestUser({ name: 'P472 F4 Visitor' });
 
     // Create one active agreement (public so visitor can see it)
-    const activeAgr = await createTestAgreement(owner.user.id, 'p472-b1-active@example-test.com', {
+    const activeAgr = await createTestAgreement(owner.user.id, 'p472-b1-active@example.com', {
       status: 'active',
       visibility: 'public',
       partnerSignedAt: new Date().toISOString(),
@@ -354,7 +354,7 @@ test.describe('Flow 4 — Profile metadata line: active-only partner count (B1)'
     activeAgreementId = activeAgr.id;
 
     // Create one pending agreement (public — would inflate count if counted)
-    const pendingAgr = await createTestAgreement(owner.user.id, 'p472-b1-pending@example-test.com', {
+    const pendingAgr = await createTestAgreement(owner.user.id, 'p472-b1-pending@example.com', {
       status: 'pending',
       visibility: 'public',
     });
@@ -390,7 +390,7 @@ test.describe('Flow 5 — TerminateDialog copy (C6)', () => {
     creator = await createTestUser({ name: 'P472 F5 Creator' });
 
     // Active agreement where creator is the creator_profile_id
-    const agr = await createTestAgreement(creator.user.id, 'p472-c6-partner@example-test.com', {
+    const agr = await createTestAgreement(creator.user.id, 'p472-c6-partner@example.com', {
       status: 'active',
       partnerSignedAt: new Date().toISOString(),
     });
@@ -445,7 +445,7 @@ test.describe('Flow 6 — /live link in ActiveView (C5)', () => {
   test.beforeAll(async () => {
     creator = await createTestUser({ name: 'P472 F6 Creator' });
 
-    const agr = await createTestAgreement(creator.user.id, 'p472-c5-partner@example-test.com', {
+    const agr = await createTestAgreement(creator.user.id, 'p472-c5-partner@example.com', {
       status: 'active',
       partnerSignedAt: new Date().toISOString(),
     });

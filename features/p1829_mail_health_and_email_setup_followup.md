@@ -60,8 +60,7 @@ Non-Goals: do NOT change P1815's Settings or stop-page behaviour here.
       `GHOST_ADMIN_API_KEY` on prod (and TEST to test) through the keyring (set by the founder).
 - [ ] The email plan allows the sending domains needed; DNS for each new subdomain added and verified.
 - [ ] If newsletters move: Ghost's mail settings point to the new subdomain.
-- [ ] A read-only statistics key is created and added to the repo's Actions secrets as
-      `MAILGUN_STATS_KEY` (never the sending key), registered per P834.
+- [ ] The daily check gets its numbers through [P1850](p1850_mail_counts_function_and_test_address_guard.md); no provider key is created.
 - [ ] Terms version bumped on prod.
 
 ## Related

@@ -3,7 +3,9 @@ name: Mail health
 # P1815 Resolved Decision 10: the daily mail-health check runs here, never inside a skill, so a
 # problem is found on time even on a day nobody runs /day. /day prints the latest run's lines.
 #
-# Credential: MAILGUN_STATS_KEY, a read-only statistics key. The sending key is never given to CI.
+# P1850: the numbers come from our own edge function, mail-counts, which holds the provider key. The only
+# secret here is MAIL_COUNTS_SECRET, which opens that function and nothing else; no mail key is given to
+# CI. The address and the publishable key are public: every page of the site ships them.
 #
 # PRIVACY: the lines carry counts and domain names only, no addresses, so they may be published
 # in the issue body of this public repo.
@@ -34,9 +36,9 @@ jobs:
         id: check
         continue-on-error: true
         env:
-          MAILGUN_STATS_KEY: ${{ secrets.MAILGUN_STATS_KEY }}
-          MAILGUN_REGION: eu
-          MAIL_HEALTH_DOMAINS: mg.claritypledge.com
+          MAIL_COUNTS_URL: https://besjtuodziykmjidubzw.supabase.co/functions/v1/mail-counts
+          MAIL_COUNTS_ANON_KEY: sb_publishable_a9_H-BShRMAMoDeWJNjOKA_LcqNMBp8
+          MAIL_COUNTS_SECRET: ${{ secrets.MAIL_COUNTS_SECRET }}
         run: |
           # Capture to a file, then cat it. No `| tee` here: under -e without pipefail tee's
           # exit 0 would mask the script's exit code (epistemic gate 7).

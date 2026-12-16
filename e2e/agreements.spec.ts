@@ -63,7 +63,7 @@ test.describe('P422 — Clarity Partner Agreement', () => {
 
   test('TC-02: creator creates agreement with a new user partner — shows pending state', async ({ page }) => {
     await setTestSession(page, creator.email);
-    const newUserEmail = `p422-new-${Date.now()}@gmail.com`;
+    const newUserEmail = `p422-new-${Date.now()}@example.com`;
 
     await page.goto('/agreements/new');
     await page.waitForLoadState('networkidle');
@@ -121,7 +121,7 @@ test.describe('P422 — Clarity Partner Agreement', () => {
     const token = `test-token-${Date.now()}`;
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
 
-    const agreement = await createTestAgreement(creator.user.id, `p422-unauth-${Date.now()}@gmail.com`, {
+    const agreement = await createTestAgreement(creator.user.id, `p422-unauth-${Date.now()}@example.com`, {
       status: 'pending',
       visibility: 'private',
       invitationExpiresAt: expiresAt,

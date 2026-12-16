@@ -45,7 +45,7 @@ const POINT_1 = 'd1d1d1d1-d1d1-4d1d-8d1d-d1d1d1d1d1d1';
 const POINT_2 = 'd2d2d2d2-d2d2-4d2d-8d2d-d2d2d2d2d2d2';
 const POINT_3 = 'd3d3d3d3-d3d3-4d3d-8d3d-d3d3d3d3d3d3';
 const POINT_SHARED = 'd4d4d4d4-d4d4-4d4d-8d4d-d4d4d4d4d4d4';
-const READER_ADDRESS = 'new-reader@example.com';
+const READER_ADDRESS = 'new-reader@fixture.claritypledge.com';
 
 /** A well-formed id that is not part of the letter; the size rule does not depend on what the ids are. */
 function someId(n: number): string {

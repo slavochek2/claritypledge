@@ -93,7 +93,7 @@ test.describe('P664 Migration — add_recipient_to_sealed_letter receiver_name',
 
     const { data: deliveryRes, error } = await userClient.rpc('add_recipient_to_sealed_letter', {
       p_letter_id: letterId,
-      p_email: 'p664-named-recipient@gmail.com',
+      p_email: 'p664-named-recipient@example.com',
       p_receiver_name: 'Alex Rivera',
     });
 
@@ -108,7 +108,7 @@ test.describe('P664 Migration — add_recipient_to_sealed_letter receiver_name',
 
     expect(delivery).not.toBeNull();
     expect(delivery!.receiver_name).toBe('Alex Rivera');
-    expect(delivery!.receiver_email).toBe('p664-named-recipient@gmail.com');
+    expect(delivery!.receiver_email).toBe('p664-named-recipient@example.com');
     expect(delivery!.status).toBe('sent');
     cleanupDeliveryIds.push(delivery!.id);
   });
@@ -119,7 +119,7 @@ test.describe('P664 Migration — add_recipient_to_sealed_letter receiver_name',
 
     const { data: deliveryRes, error } = await userClient.rpc('add_recipient_to_sealed_letter', {
       p_letter_id: letterId,
-      p_email: 'p664-anon-recipient@gmail.com',
+      p_email: 'p664-anon-recipient@example.com',
       // p_receiver_name omitted — should default to NULL
     });
 
@@ -142,7 +142,7 @@ test.describe('P664 Migration — add_recipient_to_sealed_letter receiver_name',
 
     const { data: deliveryRes, error } = await userClient.rpc('add_recipient_to_sealed_letter', {
       p_letter_id: letterId,
-      p_email: 'p664-null-name-recipient@gmail.com',
+      p_email: 'p664-null-name-recipient@example.com',
       p_receiver_name: null,
     });
 

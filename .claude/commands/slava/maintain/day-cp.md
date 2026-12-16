@@ -2075,8 +2075,13 @@ if len({n["id"] for n in out}) != len(out):
 json.dump(out, sys.stdout)
 ' <<'NOTES' | "$DAY_STEP" data notes
 NOTES
+exit
 STEP
 ```
+
+Keep the `exit` line: it ends the step with the pipeline's own status. On 2026-12-16 a rebuilt copy of
+this step carried a second `NOTES` line, which ran as a command and reported 127 after the notes had
+already been saved.
 
 Put the `@@ weekly-review weekly :: Weekly review` or `@@ monthly-review monthly :: Monthly review`
 note, with its lines, between the two `NOTES` markers when Step 5 ran one. The dispatcher may add its

@@ -45,7 +45,7 @@ export async function createTestAgentAccount(options: {
   const operatorName = options.operatorName ?? 'E2E Test Operator';
   const name = `Agent · ${subject}`;
   const slug = `agent-e2e-${unique}`;   // P1212: the reserved namespace was renamed; create_or_reuse_agent_account now REQUIRES "agent-".
-  const email = `e2e-agent-${unique}@claritypledge-test.com`;
+  const email = `e2e-agent-${unique}@example.com`;
 
   console.log(`[TEST HELPER] Creating test agent account: ${name} (subject_key=${subjectKey})`);
 

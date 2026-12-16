@@ -31,7 +31,7 @@ Deno.env.delete('MAILGUN_DOMAIN_NOTIFY');
 const PERSON = '22222222-2222-4222-8222-222222222222';
 const opts = { sanitizeOps: false, sanitizeResources: false };
 const alert = (db: FakeSupabase) => ({
-  supabase: db as unknown as SupabaseClient, profileId: PERSON, to: 'someone@example.invalid',
+  supabase: db as unknown as SupabaseClient, profileId: PERSON, to: 'someone@fixture.claritypledge.com',
   subject: 'New message', html: '<html><body><p>x</p></body></html>', text: 'x', fromName: 'Clarity Chat', chatIds: ['c1'],
 });
 

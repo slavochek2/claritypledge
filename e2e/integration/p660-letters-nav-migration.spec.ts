@@ -100,7 +100,7 @@ test.describe('P660 Migration — read_at column', () => {
         .from('letter_deliveries')
         .insert({
           letter_id: letterId,
-          receiver_email: 'p660-test-default@gmail.com',
+          receiver_email: 'p660-test-default@example.com',
           status: 'sent',
         })
         .select('id, read_at')
@@ -342,7 +342,7 @@ test.describe('P660 Migration — add_recipient_to_sealed_letter RPC', () => {
 
     const { error } = await userClient.rpc('add_recipient_to_sealed_letter', {
       p_letter_id: sealedLetterId,
-      p_email: 'new-recipient-p660@gmail.com',
+      p_email: 'new-recipient-p660@example.com',
     });
 
     expect(error, `Sender failed to add recipient: ${error?.message}`).toBeNull();
@@ -352,7 +352,7 @@ test.describe('P660 Migration — add_recipient_to_sealed_letter RPC', () => {
       .from('letter_deliveries')
       .select('id, letter_id, receiver_email, status')
       .eq('letter_id', sealedLetterId)
-      .eq('receiver_email', 'new-recipient-p660@gmail.com');
+      .eq('receiver_email', 'new-recipient-p660@example.com');
 
     expect(deliveries).toHaveLength(1);
     expect(deliveries![0].status).toBe('sent');
@@ -365,7 +365,7 @@ test.describe('P660 Migration — add_recipient_to_sealed_letter RPC', () => {
 
     const { error } = await userClient.rpc('add_recipient_to_sealed_letter', {
       p_letter_id: sealedLetterId,
-      p_email: 'unauthorized-add-p660@gmail.com',
+      p_email: 'unauthorized-add-p660@example.com',
     });
 
     // Should fail — non-sender is not the letter owner
@@ -376,7 +376,7 @@ test.describe('P660 Migration — add_recipient_to_sealed_letter RPC', () => {
       .from('letter_deliveries')
       .select('id')
       .eq('letter_id', sealedLetterId)
-      .eq('receiver_email', 'unauthorized-add-p660@gmail.com');
+      .eq('receiver_email', 'unauthorized-add-p660@example.com');
 
     expect(deliveries).toHaveLength(0);
   });
@@ -387,7 +387,7 @@ test.describe('P660 Migration — add_recipient_to_sealed_letter RPC', () => {
 
     const { error } = await userClient.rpc('add_recipient_to_sealed_letter', {
       p_letter_id: draftLetterId,
-      p_email: 'draft-add-p660@gmail.com',
+      p_email: 'draft-add-p660@example.com',
     });
 
     // Should fail — letter must be sealed

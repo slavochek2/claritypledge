@@ -66,7 +66,7 @@ test.describe('P857: agreement_version column migration', () => {
         .insert({
           // Required NOT NULL columns (defaults handle: invitation_token, status, visibility)
           creator_profile_id: testUserId,
-          partner_email: `partner-${Date.now()}@gmail.com`,
+          partner_email: `partner-${Date.now()}@example.com`,
           terms_text: 'P857 default-value test row',
           // agreement_version intentionally omitted — DB default must apply
         })
@@ -89,7 +89,7 @@ test.describe('P857: agreement_version column migration', () => {
       .from(TABLE)
       .insert({
         creator_profile_id: testUserId,
-        partner_email: `partner-check-${Date.now()}@gmail.com`,
+        partner_email: `partner-check-${Date.now()}@example.com`,
         terms_text: 'P857 CHECK constraint test',
         agreement_version: 'banana', // Invalid — not in ('legacy', '4')
       })
@@ -135,7 +135,7 @@ test.describe('P857: agreement_version column migration', () => {
         .from(TABLE)
         .insert({
           creator_profile_id: testUserId,
-          partner_email: `partner-rls-${Date.now()}@gmail.com`,
+          partner_email: `partner-rls-${Date.now()}@example.com`,
           terms_text: 'P857 RLS test row',
           agreement_version: 'legacy', // Explicit valid value
         })
@@ -160,7 +160,7 @@ test.describe('P857: agreement_version column migration', () => {
         .from(TABLE)
         .insert({
           creator_profile_id: testUserId,
-          partner_email: `partner-v4-${Date.now()}@gmail.com`,
+          partner_email: `partner-v4-${Date.now()}@example.com`,
           terms_text: 'P857 v4 value acceptance test',
           agreement_version: '4',
         })
@@ -185,7 +185,7 @@ test.describe('P857: agreement_version column migration', () => {
         .from(TABLE)
         .insert({
           creator_profile_id: testUserId,
-          partner_email: `partner-pin-${Date.now()}@gmail.com`,
+          partner_email: `partner-pin-${Date.now()}@example.com`,
           terms_text: 'P857 pin trigger test',
           // omitted → defaults to 'legacy'
         })

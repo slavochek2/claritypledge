@@ -6,6 +6,8 @@
  * copies of both values because a migration cannot import this file: `grep -l ayibkeoyukulbsjpxgaw
  * supabase/migrations/*p1532*` and `grep -l 'e2e-test-\[0-9\]' supabase/migrations/*p1532*` find
  * them. Change every copy together, in a new migration.
+ * E2E_EMAIL has one more copy, in supabase/functions/_shared/made-up-address.ts (P1850: the mail
+ * sender refuses it); src/tests/p1850-made-up-address.test.ts fails when the two differ.
  */
 
 // The TEST-target decision lives in scripts/lib/test-target.mjs (P1557): one exact allowlist of

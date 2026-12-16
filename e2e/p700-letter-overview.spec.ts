@@ -120,7 +120,7 @@ test.describe('P700: Letter Overview', () => {
 
     // Carol is waiting — status remains 'sent', no profile
     const deliveryCarol = await createTestDelivery(letterId, {
-      receiverEmail: 'p700carol@gmail.com',
+      receiverEmail: 'p700carol@example.com',
       status: 'sent',
     });
     _deliveryCarolId = deliveryCarol.id;
@@ -608,7 +608,7 @@ test.describe('P700: Letter Overview — all recipients waiting', () => {
       sender.user.id,
       docId,
       [{ storyId, versionId: v.id, prediction: 5, position: 0 }],
-      { email: 'p700-waiting@gmail.com' },
+      { email: 'p700-waiting@example.com' },
       { seal: true }
     );
     letterId = letter.id;

@@ -47,9 +47,9 @@ const TO_NEW = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const TO_KNOWN = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const ACTIVE = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const ENDED = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
-const NEW_ADDRESS = 'new-partner@example.com';
-const KNOWN_ADDRESS = 'known-partner@example.com';
-const CREATOR_ADDRESS = 'creator@example.com';
+const NEW_ADDRESS = 'new-partner@fixture.claritypledge.com';
+const KNOWN_ADDRESS = 'known-partner@fixture.claritypledge.com';
+const CREATOR_ADDRESS = 'creator@fixture.claritypledge.com';
 
 const FIXED_LINKS = new Set(['https://claritypledge.com']);
 

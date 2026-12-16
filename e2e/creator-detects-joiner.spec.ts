@@ -65,7 +65,7 @@ test.describe('Creator Detects Joiner', () => {
       // Fill email (required for guests - B50)
       const creatorEmailInput = creatorPage.getByPlaceholder('your@email.com');
       if (await creatorEmailInput.isVisible()) {
-        await creatorEmailInput.fill('creator@test.com');
+        await creatorEmailInput.fill('creator@example.com');
       }
 
       // Check consent checkbox (required - B50)
@@ -174,7 +174,7 @@ test.describe('Creator Detects Joiner', () => {
       // Fill email (required for guests - B50)
       const creatorEmailInput = creatorPage.getByPlaceholder('your@email.com');
       if (await creatorEmailInput.isVisible()) {
-        await creatorEmailInput.fill('alice@test.com');
+        await creatorEmailInput.fill('alice@example.com');
       }
 
       // Check consent checkbox (required - B50)

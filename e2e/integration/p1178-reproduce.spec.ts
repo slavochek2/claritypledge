@@ -31,6 +31,7 @@ import { test, expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { supabaseAdmin } from '../helpers/supabase-admin';
 import { createTestUser, deleteTestUser, TEST_PASSWORD } from '../helpers/test-user';
+import { ownedMailbox } from '../helpers/owned-mailbox';
 import { SERVER_CURRENT_TERMS_VERSION } from '../../supabase/functions/_shared/terms-version.ts';
 import { createTestAgreement, deleteTestAgreement } from '../helpers/test-agreement';
 
@@ -83,7 +84,7 @@ async function getAccessToken(email: string): Promise<string> {
  * Poll Mailgun's event log for an `accepted` event to `recipient` whose subject
  * ends with the accepted-agreement suffix. `accepted` (not `delivered`) is the
  * right event: it proves the send was ATTEMPTED, which is what P1178 breaks, and
- * does not depend on the fake test recipient being deliverable.
+ * does not depend on delivery. Creators use the owned mailbox: made-up addresses are refused (P1850).
  */
 async function waitForAcceptedEmail(
   recipient: string,
@@ -142,7 +143,7 @@ test.describe('P1178 — accepted-agreement email', () => {
    * canary below proves nothing and the oracle must be fixed first.
    */
   test('control: existing-user accept path sends the accepted email (user JWT)', async () => {
-    const creator = await createTestUser({ name: 'P1178 Control Creator' });
+    const creator = await createTestUser({ name: 'P1178 Control Creator', email: ownedMailbox('p1178') });
     createdUserIds.push(creator.user.id);
     const partner = await createTestUser({ name: 'P1178 Control Partner' });
     createdUserIds.push(partner.user.id);
@@ -173,12 +174,12 @@ test.describe('P1178 — accepted-agreement email', () => {
    * bare .catch() swallows it. FAILS until P1178 is fixed.
    */
   test('new-user direct-sign path sends the accepted email to the creator', async () => {
-    const creator = await createTestUser({ name: 'P1178 Canary Creator' });
+    const creator = await createTestUser({ name: 'P1178 Canary Creator', email: ownedMailbox('p1178') });
     createdUserIds.push(creator.user.id);
 
     const future = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
     const invitationToken = crypto.randomUUID();
-    const partnerEmail = `p1178-partner-${Date.now()}-${Math.floor(Math.random() * 10000)}@gmail.com`;
+    const partnerEmail = `p1178-partner-${Date.now()}-${Math.floor(Math.random() * 10000)}@example.com`;
 
     const agreement = await createTestAgreement(creator.user.id, partnerEmail, {
       status: 'pending',

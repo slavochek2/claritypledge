@@ -54,6 +54,9 @@ const LITERAL_PROD_APP_ROUTE = /https?:\/\/(?:www\.)?claritypledge\.com\/(?:even
  * (A word match on "mailgun" is too loose: outcome strings and column names carry it.) */
 const SENDS_MAIL = /Deno\.env\.get\(\s*['"`]MAILGUN_(?:API_KEY|DOMAIN)['"`]/;
 
+/** Reads the provider's numbers with the same key and sends nothing (P1850); a test below fails if it ever does. */
+const READS_MAIL_NUMBERS_ONLY = 'mail-counts';
+
 /** Source with comments removed, so a rule reads code only. Keeps `https://` (preceded by ':'). */
 export function stripComments(src: string): string {
   return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
@@ -112,7 +115,7 @@ function reachable(entry: string, ov: Sources = NO_OVERRIDES): Set<string> {
 function mailSenders(ov: Sources = NO_OVERRIDES): Array<{ name: string; viaShared: boolean; reachesRule: boolean }> {
   const rule = join(SHARED, LINK_RULE);
   return readdirSync(FUNCTIONS)
-    .filter((n) => n !== '_shared' && existsSync(join(FUNCTIONS, n, 'index.ts')))
+    .filter((n) => n !== '_shared' && n !== READS_MAIL_NUMBERS_ONLY && existsSync(join(FUNCTIONS, n, 'index.ts')))
     .map((name) => {
       const entry = join(FUNCTIONS, name, 'index.ts');
       const mods = [...reachable(entry, ov)];
@@ -242,6 +245,12 @@ describe('P1691/P1705: one rule decides the host of a mailed link', () => {
     expect(names).toContain('send-event-emails');
     expect(senders.find((s) => s.name === 'dispatch-event-emails')?.viaShared, 'dispatch-event-emails sends via _shared').toBe(true);
     for (const s of senders) expect(s.reachesRule, `${s.name} sends mail but never reaches ${LINK_RULE}`).toBe(true);
+  });
+
+  it('P1850: the one function left out of the sender list cannot send: no send call, no messages endpoint', () => {
+    const mods = [...reachable(join(FUNCTIONS, READS_MAIL_NUMBERS_ONLY, 'index.ts'), NO_OVERRIDES)];
+    expect(mods.length).toBeGreaterThan(1);
+    for (const m of mods) expect(stripComments(sourceOf(m, NO_OVERRIDES)), m).not.toMatch(/sendEmail|\/messages/);
   });
 
   it('the rule names no project: prod is recognised only through the one shared check', () => {

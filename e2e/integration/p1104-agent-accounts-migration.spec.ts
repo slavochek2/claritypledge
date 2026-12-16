@@ -47,7 +47,7 @@ async function userClient(email: string): Promise<SupabaseClient> {
 
 /** Mints an auth user so a RPC call has a valid, FK-satisfying profile id to propose. */
 async function mintAuthUser(): Promise<string> {
-  const email = `e2e-p1104-mig-${Date.now()}-${Math.floor(Math.random() * 100000)}@claritypledge-test.com`;
+  const email = `e2e-p1104-mig-${Date.now()}-${Math.floor(Math.random() * 100000)}@example.com`;
   const { data, error } = await supabaseAdmin.auth.admin.createUser({ email, email_confirm: false });
   if (error || !data?.user) throw new Error(`mintAuthUser failed: ${error?.message}`);
   return data.user.id;
@@ -181,7 +181,7 @@ test.describe('Migration: P1104 agent_accounts table + RPCs', () => {
     const { data, error } = await supabaseAdmin.rpc('create_or_reuse_agent_account', {
       p_profile_id: proposedId,
       p_subject_key: `p1104-service-role-rpc-${Date.now()}`,
-      p_email: `p1104-sr-${Date.now()}@claritypledge-test.com`,
+      p_email: `p1104-sr-${Date.now()}@example.com`,
       p_name: 'Agent · Service Role Test Subject',
       p_slug: `agent-service-role-test-${Date.now()}`,
       p_avatar_url: null,
@@ -221,7 +221,7 @@ test.describe('Migration: P1104 agent_accounts table + RPCs', () => {
     const { error } = await supabaseAdmin.rpc('create_or_reuse_agent_account', {
       p_profile_id: proposedId,
       p_subject_key: `p1104-empty-operator-${Date.now()}`,
-      p_email: `p1104-eo-${Date.now()}@claritypledge-test.com`,
+      p_email: `p1104-eo-${Date.now()}@example.com`,
       p_name: 'Agent · No Operator',
       p_slug: `agent-no-operator-${Date.now()}`,
       p_avatar_url: null,
@@ -247,7 +247,7 @@ test.describe('Migration: P1104 agent_accounts table + RPCs', () => {
     const { data: first, error: firstError } = await supabaseAdmin.rpc('create_or_reuse_agent_account', {
       p_profile_id: firstId,
       p_subject_key: subjectKey,
-      p_email: `p1104-reuse-a-${Date.now()}@claritypledge-test.com`,
+      p_email: `p1104-reuse-a-${Date.now()}@example.com`,
       p_name: 'Agent · Reuse Test Subject',
       p_slug: `agent-reuse-test-${Date.now()}`,
       p_avatar_url: null,
@@ -265,7 +265,7 @@ test.describe('Migration: P1104 agent_accounts table + RPCs', () => {
       p_subject_key: subjectKey,
       // Deliberately different name/slug/operator: if this created a second row rather
       // than reusing, these values would have to land somewhere.
-      p_email: `p1104-reuse-b-${Date.now()}@claritypledge-test.com`,
+      p_email: `p1104-reuse-b-${Date.now()}@example.com`,
       p_name: 'Agent · Reuse Test Subject (second call)',
       p_slug: `agent-reuse-test-second-${Date.now()}`,
       p_avatar_url: null,
@@ -312,7 +312,7 @@ test.describe('Migration: P1104 agent_accounts table + RPCs', () => {
     const { data, error } = await supabaseAdmin.rpc('create_or_reuse_agent_account', {
       p_profile_id: proposedId,
       p_subject_key: newSubjectKey,
-      p_email: `p1104-atom-${Date.now()}@claritypledge-test.com`,
+      p_email: `p1104-atom-${Date.now()}@example.com`,
       p_name: 'Agent · Atomicity Test Subject',
       p_slug: collidingSlug, // deliberate collision
       p_avatar_url: null,
@@ -554,7 +554,7 @@ test.describe('Migration: P1104 agent_accounts table + RPCs', () => {
     const { error } = await supabaseAdmin.rpc('create_or_reuse_agent_account', {
       p_profile_id: proposedId,
       p_subject_key: `p1104-bare-slug-${Date.now()}`,
-      p_email: `p1104-bare-slug-${Date.now()}@claritypledge-test.com`,
+      p_email: `p1104-bare-slug-${Date.now()}@example.com`,
       p_name: 'Agent · Real Public Figure',
       p_slug: `real-public-figure-${Date.now()}`,
       p_avatar_url: null,
@@ -581,7 +581,7 @@ test.describe('Migration: P1104 agent_accounts table + RPCs', () => {
     const { error } = await supabaseAdmin.rpc('create_or_reuse_agent_account', {
       p_profile_id: proposedId,
       p_subject_key: `p1212-retired-ns-${Date.now()}`,
-      p_email: `p1212-retired-ns-${Date.now()}@claritypledge-test.com`,
+      p_email: `p1212-retired-ns-${Date.now()}@example.com`,
       p_name: 'Agent · Real Public Figure',
       p_slug: `machine-real-public-figure-${Date.now()}`,
       p_avatar_url: null,
@@ -620,7 +620,7 @@ test.describe('Migration: P1104 agent_accounts table + RPCs', () => {
     const { error } = await supabaseAdmin.rpc('create_or_reuse_agent_account', {
       p_profile_id: proposedId,
       p_subject_key: `p1104-bare-name-${Date.now()}`,
-      p_email: `p1104-bare-${Date.now()}@claritypledge-test.com`,
+      p_email: `p1104-bare-${Date.now()}@example.com`,
       p_name: 'A Real Public Figure',
       p_slug: `agent-bare-${Date.now()}`,
       p_avatar_url: null,
@@ -652,7 +652,7 @@ test.describe('Migration: P1104 agent_accounts table + RPCs', () => {
 
     const { data: first, error: e1 } = await supabaseAdmin.rpc('create_or_reuse_agent_account', {
       p_profile_id: firstId, p_subject_key: `  ${key}  `,
-      p_email: `p1104-trim-a-${Date.now()}@claritypledge-test.com`,
+      p_email: `p1104-trim-a-${Date.now()}@example.com`,
       p_name: 'Agent · Trim Subject', p_slug: `agent-trim-a-${Date.now()}`,
       p_avatar_url: null, p_avatar_color: '#0044CC', p_operator_name: 'Test Operator',
     });
@@ -663,7 +663,7 @@ test.describe('Migration: P1104 agent_accounts table + RPCs', () => {
     strayAuthUserIds.push(secondId);
     const { data: second, error: e2 } = await supabaseAdmin.rpc('create_or_reuse_agent_account', {
       p_profile_id: secondId, p_subject_key: key,
-      p_email: `p1104-trim-b-${Date.now()}@claritypledge-test.com`,
+      p_email: `p1104-trim-b-${Date.now()}@example.com`,
       p_name: 'Agent · Trim Subject', p_slug: `agent-trim-b-${Date.now()}`,
       p_avatar_url: null, p_avatar_color: '#0044CC', p_operator_name: 'Test Operator',
     });
@@ -678,7 +678,7 @@ test.describe('Migration: P1104 agent_accounts table + RPCs', () => {
     const { error } = await supabaseAdmin.rpc('create_or_reuse_agent_account', {
       p_profile_id: await mintAuthUser(),
       p_subject_key: fixtureAccount.subjectKey,
-      p_email: `p1104-op-${Date.now()}@claritypledge-test.com`,
+      p_email: `p1104-op-${Date.now()}@example.com`,
       p_name: 'Agent · Migration Fixture Subject',
       p_slug: `agent-op-${Date.now()}`,
       p_avatar_url: null, p_avatar_color: '#0044CC',
@@ -696,7 +696,7 @@ test.describe('Migration: P1104 agent_accounts table + RPCs', () => {
     // escalation chain. This fixture deliberately mints a LOGINABLE, CONFIRMED auth user
     // and drives the chain with a real session, which is the case the old fixture could
     // not express.
-    const email = `p1104-session-agent-${Date.now()}@claritypledge-test.com`;
+    const email = `p1104-session-agent-${Date.now()}@example.com`;
     const { data: minted } = await supabaseAdmin.auth.admin.createUser({
       email, password: TEST_PASSWORD, email_confirm: true,
     });
@@ -734,7 +734,7 @@ test.describe('Migration: P1104 agent_accounts table + RPCs', () => {
 
   test('a human is unaffected by the agent guard — it discriminates', async () => {
     // Without this, a guard that refused everyone would pass the test above.
-    const email = `p1104-control-human-${Date.now()}@claritypledge-test.com`;
+    const email = `p1104-control-human-${Date.now()}@example.com`;
     const { data: minted } = await supabaseAdmin.auth.admin.createUser({
       email, password: TEST_PASSWORD, email_confirm: true,
     });

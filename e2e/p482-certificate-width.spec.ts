@@ -22,7 +22,7 @@ test.describe('P482 — Certificate page width consistency', () => {
     creator = await createTestUser({ name: 'P482 Width Creator' });
     const agreement = await createTestAgreement({
       creatorId: creator.user.id,
-      partnerEmail: 'p482-width-partner@test.claritypledge.com',
+      partnerEmail: 'p482-width-partner@example.com',
       partnerDisplayName: 'Width Partner',
     });
     agreementId = agreement.id;

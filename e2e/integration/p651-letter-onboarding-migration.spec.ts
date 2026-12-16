@@ -102,7 +102,7 @@ test.describe('P651 Migration — receiver_name column', () => {
         .from('letter_deliveries')
         .insert({
           letter_id: letter.id,
-          receiver_email: 'recv-name-test@gmail.com',
+          receiver_email: 'recv-name-test@example.com',
           receiver_name: 'Slava Ladischenski',
         })
         .select('receiver_name')
@@ -164,7 +164,7 @@ test.describe('P651 Migration — Duplicate delivery constraint', () => {
       .from('letter_deliveries')
       .insert({
         letter_id: letterId,
-        receiver_email: 'unique-test@gmail.com',
+        receiver_email: 'unique-test@example.com',
         receiver_name: 'Test Person',
       });
     expect(error).toBeNull();
@@ -175,7 +175,7 @@ test.describe('P651 Migration — Duplicate delivery constraint', () => {
       .from('letter_deliveries')
       .insert({
         letter_id: letterId,
-        receiver_email: 'unique-test@gmail.com',
+        receiver_email: 'unique-test@example.com',
         receiver_name: 'Same Person Again',
       });
 
@@ -226,7 +226,7 @@ test.describe('P651 Migration — get_letter_for_reading sender name', () => {
       .from('letter_deliveries')
       .insert({
         letter_id: letterId,
-        receiver_email: 'sender-name-test@gmail.com',
+        receiver_email: 'sender-name-test@example.com',
         receiver_name: 'Recipient Person',
         invitation_expires_at: expiresAt,
       })
@@ -330,7 +330,7 @@ test.describe('P651 Migration — get_letter_by_token email redaction', () => {
       .from('letter_deliveries')
       .insert({
         letter_id: letterId,
-        receiver_email: 'token-email-test@gmail.com',
+        receiver_email: 'token-email-test@example.com',
         invitation_expires_at: expiresAt,
       })
       .select('invitation_token')
@@ -360,7 +360,7 @@ test.describe('P651 Migration — get_letter_by_token email redaction', () => {
     // TODO: /dev must remove receiver_email from get_letter_by_token RPC response.
     // After migration, the response should not contain receiver_email at any level.
     const dataStr = JSON.stringify(data);
-    expect(dataStr).not.toContain('token-email-test@gmail.com');
+    expect(dataStr).not.toContain('token-email-test@example.com');
   });
 });
 
@@ -414,7 +414,7 @@ test.describe('P651 Migration — Status regression guard', () => {
       .from('letter_deliveries')
       .insert({
         letter_id: letterId,
-        receiver_email: 'status-guard-test@gmail.com',
+        receiver_email: 'status-guard-test@example.com',
         status: 'completed',
         completed_at: new Date().toISOString(),
         invitation_expires_at: expiresAt,
@@ -458,7 +458,7 @@ test.describe('P651 Migration — Status regression guard', () => {
       .from('letter_deliveries')
       .insert({
         letter_id: letterId,
-        receiver_email: 'status-forward-test@gmail.com',
+        receiver_email: 'status-forward-test@example.com',
         status: 'sent',
         invitation_expires_at: expiresAt,
       })
@@ -619,7 +619,7 @@ test.describe('P651 Migration — seal_and_send_letter with receiver_name', () =
     // const { data, error } = await senderClient.rpc('seal_and_send_letter', {
     //   p_letter_id: letterId,  // created by earlier step
     //   p_predictions: [{ story_id: storyId, prediction: 7 }],
-    //   p_deliveries: [{ receiver_email: 'seal-name-test@gmail.com', receiver_name: 'Jan Kovac' }],
+    //   p_deliveries: [{ receiver_email: 'seal-name-test@example.com', receiver_name: 'Jan Kovac' }],
     // });
     //
     // Then verify:
@@ -647,7 +647,7 @@ test.describe('P651 Migration — seal_and_send_letter with receiver_name', () =
       .from('letter_deliveries')
       .insert({
         letter_id: letter.id,
-        receiver_email: 'seal-name-test@gmail.com',
+        receiver_email: 'seal-name-test@example.com',
         receiver_name: 'Jan Kovac',
       })
       .select('receiver_name')

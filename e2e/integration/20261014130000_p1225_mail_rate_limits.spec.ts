@@ -17,7 +17,8 @@
  *
  * "Mail was sent" is judged by Mailgun's own `accepted` event for the exact recipient — the
  * function returns 200 even when the provider refuses, so a 200 alone proves nothing.
- * Recipients are @example.com (reserved, no MX): accepted by Mailgun, delivered nowhere.
+ * The one proven send goes to the owned mailbox. Every other recipient is @example.com, which
+ * sendEmail refuses before the provider (P1850); the limiter runs before that, so it still counts them.
  *
  * Requires MAILGUN_API_KEY / MAILGUN_DOMAIN / MAILGUN_REGION in .env.test.local (same as
  * p1178-reproduce.spec.ts), plus the usual VITE_SUPABASE_* + SUPABASE_SERVICE_ROLE_KEY.
@@ -30,6 +31,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { supabaseAdmin } from '../helpers/supabase-admin';
 import { createTestUser, deleteTestUser, TEST_PASSWORD, type TestUser } from '../helpers/test-user';
 import { SERVER_CURRENT_TERMS_VERSION } from '../../supabase/functions/_shared/terms-version.ts';
+import { ownedMailbox } from '../helpers/owned-mailbox';
 import { createTestLetter, sealTestLetter, deleteTestLetter } from '../helpers/test-letter';
 import {
   SIGNIN_MAIL_LIMITS,
@@ -332,7 +334,7 @@ test.describe('P1225: deployed request-letter-response-signin', () => {
 
   test('control: a first request from a fresh allowance signs in and the provider accepts the mail', async () => {
     await resetOwnIpBucket();
-    const to = freshAddress('control');
+    const to = ownedMailbox('p1225');
     const since = Date.now() / 1000 - 60;
     const res = await call(to, letterId);
     expect(res.status).toBe(200);

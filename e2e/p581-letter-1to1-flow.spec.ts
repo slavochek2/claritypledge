@@ -184,7 +184,7 @@ test.describe('P581: 1-to-1 Letter Flow — token access + auth', () => {
       .from('letter_deliveries')
       .insert({
         letter_id: letterId,
-        receiver_email: 'expired@gmail.com',
+        receiver_email: 'expired@example.com',
         invitation_expires_at: expiredAt,
       })
       .select('invitation_token')

@@ -77,7 +77,7 @@ const db_ = (db: FakeSupabase) => db as unknown as SupabaseClient;
 const idsOf = (db: FakeSupabase, rsvp: string) => (db.rows('event_rsvps').find((r) => r.id === rsvp)?.mailgun_message_ids ?? {}) as Record<string, string>;
 const posts = (calls: ProviderCall[]) => calls.filter((c) => c.method === 'POST' && c.url.endsWith('/messages'));
 
-const mail = { to: 'a@example.com', subject: 'Hi', html: '<html><body><p>x</p></body></html>', text: 'x' };
+const mail = { to: 'a@fixture.claritypledge.com', subject: 'Hi', html: '<html><body><p>x</p></body></html>', text: 'x' };
 
 Deno.test({ name: 'registry: an unregistered kind throws before any network call', ...opts, fn: async () => {
   await withProvider(async (calls) => {
@@ -213,7 +213,7 @@ function reminderRow(db: FakeSupabase): RsvpRow {
     id: 'r1', event_id: 'e1', profile_id: PERSON,
     reminder_scheduled_at: new Date(new Date(event.datetime as string).getTime() - 24 * HOUR).toISOString(),
     reminder_attempted_at: null, mailgun_message_ids: null,
-    profiles: { email: 'a@example.com', name: 'Ann' },
+    profiles: { email: 'a@fixture.claritypledge.com', name: 'Ann' },
     events: event as unknown as RsvpRow['events'],
   };
 }
@@ -278,7 +278,7 @@ Deno.test({ name: 'dispatcher: starting soon skips a stopped person before claim
   db.rows('email_kind_stops').push({ profile_id: PERSON, preference: 'event_reminders' });
   const rsvp: StartingSoonRsvp = {
     id: 'r1', event_id: 'e1', profile_id: PERSON, starting_soon_attempted_at: null, mailgun_message_ids: null,
-    profiles: { email: 'a@example.com', name: 'Ann' }, events: db.rows('events')[0] as unknown as StartingSoonRsvp['events'],
+    profiles: { email: 'a@fixture.claritypledge.com', name: 'Ann' }, events: db.rows('events')[0] as unknown as StartingSoonRsvp['events'],
   };
   await withProvider(async (calls) => {
     assertEquals(await dispatchStartingSoon(db_(db), rsvp, new Date()), 'skipped:stopped');

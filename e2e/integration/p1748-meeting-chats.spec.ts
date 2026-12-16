@@ -420,29 +420,29 @@ test('10a. invites: host-only, agent, restricted', async () => {
     supabaseAdmin.rpc('circle_invite_prepare', { p_uid: uid, p_conversation: conv, p_email: email, p_token_hash: h });
 
   // control: the host
-  const good = await prepare(H.id, m.id, `invite-a-${RUN}@gmail.com`);
+  const good = await prepare(H.id, m.id, `invite-a-${RUN}@example.com`);
   expect(good.error, good.error?.message).toBeNull();
   expect((good.data as { outcome: string }).outcome).toBe('send');
   // refusal: a member who is not the host
-  const nonHost = await prepare(A.id, m.id, `invite-b-${RUN}@gmail.com`);
+  const nonHost = await prepare(A.id, m.id, `invite-b-${RUN}@example.com`);
   expect(nonHost.error?.code).toBe('42501');
 
   // agent account as the host of a meeting made for it
   agent = await createTestAgentAccount();
   const agentMeeting = await createAdmin(agent.profileId);
-  const byAgent = await prepare(agent.profileId, agentMeeting, `invite-c-${RUN}@gmail.com`);
+  const byAgent = await prepare(agent.profileId, agentMeeting, `invite-c-${RUN}@example.com`);
   expect(byAgent.error, 'an agent host is refused').not.toBeNull();
   expect(byAgent.error!.code).toBe('42501');
 
   // restricted account as host; control just before restricting
   const R = await mk('Restrict');
   const rMeeting = await createAdmin(R.id);
-  const before = await prepare(R.id, rMeeting, `invite-d-${RUN}@gmail.com`);
+  const before = await prepare(R.id, rMeeting, `invite-d-${RUN}@example.com`);
   expect(before.error, before.error?.message).toBeNull();
   const { error: re } = await supabaseAdmin.from('account_restrictions').insert({ profile_id: R.id });
   if (re) throw new Error(`restrict: ${re.message}`);
   restricted.push(R.id);
-  const byRestricted = await prepare(R.id, rMeeting, `invite-e-${RUN}@gmail.com`);
+  const byRestricted = await prepare(R.id, rMeeting, `invite-e-${RUN}@example.com`);
   expect(byRestricted.error, 'a restricted host is refused').not.toBeNull();
   expect(byRestricted.error!.code).toBe('42501');
   expect(byRestricted.error!.hint ?? byRestricted.error!.message).toContain('p1763_restricted');
@@ -456,21 +456,21 @@ test('10b. invites: limits (20 a day per inviter, 3 an hour per address) and ski
   const I = await mk('Inviter');
   const im = await createAdmin(I.id);
   const rows = Array.from({ length: 19 }, (_, i) => ({
-    token_hash: hash(), conversation_id: im, email: `bulk${i}-${RUN}@gmail.com`, invited_by: I.id,
+    token_hash: hash(), conversation_id: im, email: `bulk${i}-${RUN}@example.com`, invited_by: I.id,
     expires_at: new Date(Date.now() + 7 * 864e5).toISOString(),
   }));
   const { error: ie } = await supabaseAdmin.from('chat_circle_invites').insert(rows);
   if (ie) throw new Error(`seed invites: ${ie.message}`);
-  const twentieth = await prepare(I.id, im, `twentieth-${RUN}@gmail.com`);
+  const twentieth = await prepare(I.id, im, `twentieth-${RUN}@example.com`);
   expect(twentieth.error, `20th invite is allowed: ${twentieth.error?.message}`).toBeNull();
-  const twentyFirst = await prepare(I.id, im, `twentyfirst-${RUN}@gmail.com`);
+  const twentyFirst = await prepare(I.id, im, `twentyfirst-${RUN}@example.com`);
   expect(twentyFirst.error, 'the 21st in a day is refused').not.toBeNull();
   expect(twentyFirst.error!.code).toBe('54000');
 
   // 4th to the same address in an hour
   const J = await mk('Inviter2');
   const jm = await createAdmin(J.id);
-  const same = `same-${RUN}@gmail.com`;
+  const same = `same-${RUN}@example.com`;
   for (let i = 1; i <= 3; i++) {
     const r = await prepare(J.id, jm, same);
     expect(r.error, `invite ${i} to one address: ${r.error?.message}`).toBeNull();
@@ -704,13 +704,13 @@ test('13. invite rows are deleted a day after they expire; a recent expiry stays
   const day = 864e5;
   const old = hash(); const recent = hash();
   const { error } = await supabaseAdmin.from('chat_circle_invites').insert([
-    { token_hash: old, conversation_id: m, email: `purge-old-${RUN}@gmail.com`, invited_by: host.id,
+    { token_hash: old, conversation_id: m, email: `purge-old-${RUN}@example.com`, invited_by: host.id,
       created_at: new Date(Date.now() - 9 * day).toISOString(), expires_at: new Date(Date.now() - 2 * day).toISOString() },
-    { token_hash: recent, conversation_id: m, email: `purge-recent-${RUN}@gmail.com`, invited_by: host.id,
+    { token_hash: recent, conversation_id: m, email: `purge-recent-${RUN}@example.com`, invited_by: host.id,
       created_at: new Date(Date.now() - 7.5 * day).toISOString(), expires_at: new Date(Date.now() - 0.5 * day).toISOString() },
   ]);
   if (error) throw new Error(`seed: ${error.message}`);
-  const r = await supabaseAdmin.rpc('circle_invite_prepare', { p_uid: host.id, p_conversation: m, p_email: `purge-new-${RUN}@gmail.com`, p_token_hash: hash() });
+  const r = await supabaseAdmin.rpc('circle_invite_prepare', { p_uid: host.id, p_conversation: m, p_email: `purge-new-${RUN}@example.com`, p_token_hash: hash() });
   expect(r.error, r.error?.message).toBeNull();
   const left = async (h: string) => (await supabaseAdmin.from('chat_circle_invites').select('token_hash').eq('token_hash', h)).data?.length;
   expect(await left(old), 'expired over a day ago: deleted').toBe(0);

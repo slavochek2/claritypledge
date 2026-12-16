@@ -45,8 +45,8 @@ const DELIVERY_NEW = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const DELIVERY_REGISTERED = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const TOKEN_NEW = '0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a';
 const TOKEN_REGISTERED = '0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b';
-const NEW_ADDRESS = 'new-reader@example.com';
-const REGISTERED_ADDRESS = 'known-reader@example.com';
+const NEW_ADDRESS = 'new-reader@fixture.claritypledge.com';
+const REGISTERED_ADDRESS = 'known-reader@fixture.claritypledge.com';
 
 /** Links the invitation template always carries, whatever the request says. */
 const FIXED_LINKS = new Set([
@@ -90,7 +90,7 @@ function setup(project: string, options: SetupOptions = {}) {
     tables: {
       clarity_letters: [{ id: LETTER, sender_id: SENDER, mode: 'one-to-one', status: 'sealed' }],
       profiles: [
-        { id: SENDER, name: 'Sam Sender', email: 'sam@example.com' },
+        { id: SENDER, name: 'Sam Sender', email: 'sam@fixture.claritypledge.com' },
         { id: REGISTERED, name: 'Kim Known', email: REGISTERED_ADDRESS },
       ],
       letter_deliveries: options.deliveries ?? [
@@ -274,15 +274,15 @@ const B1 = 'f1f1f1f1-f1f1-4f1f-8f1f-f1f1f1f1f1f1';
 Deno.test('deliveries of one letter whose addresses differ only in case or outer spaces get one mail', opts, async () => {
   const ctx = setup(PROD_PROJECT, {
     deliveries: [
-      delivery(A2, 'reader@example.com', '2026-11-01T10:01:00Z'),
-      delivery(A1, 'Reader@Example.com', '2026-11-01T10:00:00Z'),
-      delivery(A3, ' READER@example.com ', '2026-11-01T10:02:00Z'),
-      delivery(B1, 'someone-else@example.com', '2026-11-01T10:03:00Z'),
+      delivery(A2, 'reader@fixture.claritypledge.com', '2026-11-01T10:01:00Z'),
+      delivery(A1, 'Reader@fixture.claritypledge.com', '2026-11-01T10:00:00Z'),
+      delivery(A3, ' READER@fixture.claritypledge.com ', '2026-11-01T10:02:00Z'),
+      delivery(B1, 'someone-else@fixture.claritypledge.com', '2026-11-01T10:03:00Z'),
     ],
   });
   const res = await ctx.send(null);
   assertEquals(await res.json(), { ok: true, sent: 2 });
-  assertEquals(ctx.sent.map((m) => m.to).sort(), ['Reader@Example.com', 'someone-else@example.com']);
+  assertEquals(ctx.sent.map((m) => m.to).sort(), ['Reader@fixture.claritypledge.com', 'someone-else@fixture.claritypledge.com']);
   // The earliest delivery is the one mailed; the others are not marked as notified.
   assertEquals(ctx.notified(), [A1, B1].sort());
 
@@ -295,14 +295,14 @@ Deno.test('deliveries of one letter whose addresses differ only in case or outer
 Deno.test('a delivery added later under another spelling of an address already mailed is not mailed', opts, async () => {
   const ctx = setup(PROD_PROJECT, {
     deliveries: [
-      delivery(A1, 'reader@example.com', '2026-11-01T10:00:00Z', '2026-11-01T10:00:05Z'),
-      delivery(A2, 'READER@EXAMPLE.COM', '2026-11-02T09:00:00Z'),
-      delivery(B1, 'someone-else@example.com', '2026-11-02T09:01:00Z'),
+      delivery(A1, 'reader@fixture.claritypledge.com', '2026-11-01T10:00:00Z', '2026-11-01T10:00:05Z'),
+      delivery(A2, 'READER@fixture.claritypledge.com', '2026-11-02T09:00:00Z'),
+      delivery(B1, 'someone-else@fixture.claritypledge.com', '2026-11-02T09:01:00Z'),
     ],
   });
   const res = await ctx.send(null);
   assertEquals(await res.json(), { ok: true, sent: 1 });
-  assertEquals(ctx.sent.map((m) => m.to), ['someone-else@example.com']);
+  assertEquals(ctx.sent.map((m) => m.to), ['someone-else@fixture.claritypledge.com']);
   assertEquals(ctx.notified(), [A1, B1].sort());
 });
 
@@ -310,8 +310,8 @@ Deno.test('when a mail is not accepted, the mailbox is still mailed exactly once
   const ctx = setup(PROD_PROJECT, {
     transport: [false],
     deliveries: [
-      delivery(A1, 'reader@example.com', '2026-11-01T10:00:00Z'),
-      delivery(A2, 'Reader@example.com', '2026-11-01T10:01:00Z'),
+      delivery(A1, 'reader@fixture.claritypledge.com', '2026-11-01T10:00:00Z'),
+      delivery(A2, 'Reader@fixture.claritypledge.com', '2026-11-01T10:01:00Z'),
     ],
   });
   const first = await ctx.send(null);
@@ -334,16 +334,16 @@ function earlierDeliveries(count: number): Row[] {
   const rows: Row[] = [];
   for (let i = 0; i < count; i++) {
     const id = `0000${String(i).padStart(4, '0')}-0000-4000-8000-000000000000`;
-    rows.push(delivery(id, `reader-${i}@example.com`, '2026-10-01T10:00:00Z', '2026-10-01T10:00:05Z'));
+    rows.push(delivery(id, `reader-${i}@fixture.claritypledge.com`, '2026-10-01T10:00:00Z', '2026-10-01T10:00:05Z'));
   }
-  rows.push(delivery('ffffffff-0000-4000-8000-000000000000', 'late-match@example.com', '2026-10-01T10:00:00Z', '2026-10-01T10:00:05Z'));
+  rows.push(delivery('ffffffff-0000-4000-8000-000000000000', 'late-match@fixture.claritypledge.com', '2026-10-01T10:00:00Z', '2026-10-01T10:00:05Z'));
   return rows;
 }
 
 Deno.test('the already-mailed check covers every notified delivery of the letter, however many there are', opts, async () => {
   // The matching earlier delivery sorts last, well past one page of results.
   const ctx = setup(PROD_PROJECT, {
-    deliveries: [...earlierDeliveries(1200), delivery(A1, 'Late-Match@example.com', '2026-11-02T09:00:00Z')],
+    deliveries: [...earlierDeliveries(1200), delivery(A1, 'Late-Match@fixture.claritypledge.com', '2026-11-02T09:00:00Z')],
   });
   const res = await ctx.send(null);
   assertEquals(await res.json(), { ok: true, sent: 0 });
@@ -352,7 +352,7 @@ Deno.test('the already-mailed check covers every notified delivery of the letter
 
 Deno.test('the already-mailed check still reads to the end when the server returns fewer rows per read than asked', opts, async () => {
   const ctx = setup(PROD_PROJECT, {
-    deliveries: [...earlierDeliveries(700), delivery(A1, 'Late-Match@example.com', '2026-11-02T09:00:00Z')],
+    deliveries: [...earlierDeliveries(700), delivery(A1, 'Late-Match@fixture.claritypledge.com', '2026-11-02T09:00:00Z')],
   });
   ctx.db.maxRows = 300; // every read is cut short, so a short page does not mean the last page
   const res = await ctx.send(null);
@@ -362,7 +362,7 @@ Deno.test('the already-mailed check still reads to the end when the server retur
 
 Deno.test('when the already-mailed addresses cannot be read, nothing is mailed and nothing is marked', opts, async () => {
   const ctx = setup(PROD_PROJECT, {
-    deliveries: [delivery(A1, 'reader@example.com', '2026-11-01T10:00:00Z')],
+    deliveries: [delivery(A1, 'reader@fixture.claritypledge.com', '2026-11-01T10:00:00Z')],
   });
   // Reads 1 and 2 list the deliveries still to notify (one page, then the empty page that ends
   // the list); read 3 is the first read of those already notified.
@@ -381,22 +381,22 @@ Deno.test('when the already-mailed addresses cannot be read, nothing is mailed a
 Deno.test('held-back deliveries never hide a new recipient, however many of them there are', opts, async () => {
   // 1,000 un-notified spellings of an address already mailed stay un-notified for good. They sort
   // first, so a one-page read of the un-notified list would never reach the new recipient.
-  const held: Row[] = [delivery(A1, 'dup@example.com', '2026-10-01T10:00:00Z', '2026-10-01T10:00:05Z')];
+  const held: Row[] = [delivery(A1, 'dup@fixture.claritypledge.com', '2026-10-01T10:00:00Z', '2026-10-01T10:00:05Z')];
   for (let i = 0; i < 1000; i++) {
     const id = `0000${String(i).padStart(4, '0')}-0000-4000-8000-000000000001`;
-    held.push(delivery(id, i % 2 ? 'DUP@example.com' : ' dup@EXAMPLE.com', '2026-10-02T10:00:00Z'));
+    held.push(delivery(id, i % 2 ? 'DUP@fixture.claritypledge.com' : ' dup@fixture.claritypledge.com', '2026-10-02T10:00:00Z'));
   }
   const ctx = setup(PROD_PROJECT, {
-    deliveries: [...held, delivery('ffffffff-0000-4000-8000-000000000001', 'fresh@example.com', '2026-11-02T09:00:00Z')],
+    deliveries: [...held, delivery('ffffffff-0000-4000-8000-000000000001', 'fresh@fixture.claritypledge.com', '2026-11-02T09:00:00Z')],
   });
   const res = await ctx.send(null);
   assertEquals(await res.json(), { ok: true, sent: 1 });
-  assertEquals(ctx.sent.map((m) => m.to), ['fresh@example.com']);
+  assertEquals(ctx.sent.map((m) => m.to), ['fresh@fixture.claritypledge.com']);
 });
 
 Deno.test('when the deliveries still to notify cannot be read, nothing is mailed and nothing is marked', opts, async () => {
   const ctx = setup(PROD_PROJECT, {
-    deliveries: [delivery(A1, 'reader@example.com', '2026-11-01T10:00:00Z')],
+    deliveries: [delivery(A1, 'reader@fixture.claritypledge.com', '2026-11-01T10:00:00Z')],
   });
   ctx.db.failNth['select:letter_deliveries'] = 1;
   const res = await ctx.send(null);
@@ -413,10 +413,10 @@ Deno.test('deliveries another request claims while the list is being read do not
   const rows: Row[] = [];
   for (let i = 0; i < 1000; i++) {
     const id = `0000${String(i).padStart(4, '0')}-0000-4000-8000-000000000002`;
-    rows.push(delivery(id, `reader-${i}@example.com`, '2026-11-02T09:00:00Z'));
+    rows.push(delivery(id, `reader-${i}@fixture.claritypledge.com`, '2026-11-02T09:00:00Z'));
   }
   const LAST = 'ffffffff-0000-4000-8000-000000000002';
-  rows.push(delivery(LAST, 'last-reader@example.com', '2026-11-02T09:00:00Z'));
+  rows.push(delivery(LAST, 'last-reader@fixture.claritypledge.com', '2026-11-02T09:00:00Z'));
   const ctx = setup(PROD_PROJECT, { deliveries: rows });
   ctx.db.beforeQuery['select:letter_deliveries'] = (nth) => {
     if (nth !== 2) return;
@@ -426,6 +426,6 @@ Deno.test('deliveries another request claims while the list is being read do not
   };
   const res = await ctx.send(null);
   assertEquals(res.status, 200);
-  assert(ctx.sent.some((m) => m.to === 'last-reader@example.com'), 'the last recipient is mailed');
+  assert(ctx.sent.some((m) => m.to === 'last-reader@fixture.claritypledge.com'), 'the last recipient is mailed');
   assert(ctx.notified().includes(LAST), 'the last recipient is marked as notified');
 });

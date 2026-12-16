@@ -393,7 +393,7 @@ Deno.test('setMessageIds / dispatchReminder: an RPC error is reported as error, 
     reminder_scheduled_at: new Date(start.getTime() - 24 * HOUR).toISOString(),
     feedback_scheduled_at: null, reminder_attempted_at: null, feedback_attempted_at: null,
     mailgun_message_ids: null,
-    profiles: { email: 'test@example.com', name: 'Test' },
+    profiles: { email: 'test@fixture.claritypledge.com', name: 'Test' },
     events: {
       id: 'e', title: 'T', datetime: start.toISOString(), duration_minutes: 120, timezone: 'UTC',
       location: 'x', description: null, slug: 's', host_id: 'h', status: 'upcoming', preparation_enabled: false,
@@ -484,7 +484,7 @@ Deno.test('dispatchReminder: sent but the write-back RPC keeps failing → error
       reminder_scheduled_at: new Date(start.getTime() - 24 * HOUR).toISOString(),
       feedback_scheduled_at: null, reminder_attempted_at: null, feedback_attempted_at: null,
       mailgun_message_ids: null,
-      profiles: { email: 'test@example.com', name: 'Test' },
+      profiles: { email: 'test@fixture.claritypledge.com', name: 'Test' },
       events: {
         id: 'e', title: 'T', datetime: start.toISOString(), duration_minutes: 120, timezone: 'UTC',
         location: 'x', description: null, slug: 's', host_id: 'h', status: 'upcoming', preparation_enabled: false,

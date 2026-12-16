@@ -51,7 +51,7 @@ test.describe('Login Flow', () => {
     await page.goto('/login');
 
     // Try to login with email that doesn't exist
-    const fakeEmail = `non-existent-${Date.now()}@gmail.com`;
+    const fakeEmail = `non-existent-${Date.now()}@example.com`;
     await page.getByRole('textbox', { name: /email/i }).fill(fakeEmail);
     await page.getByRole('button', { name: /magic link/i }).click();
 

@@ -558,7 +558,7 @@ test.describe('P1104 — agent accounts must never render as a person', () => {
       // marker and varies only registry membership. If anything in the render path ever
       // keys off the "Agent · " string instead of the registry, this fails — and nothing
       // else in the suite would.
-      const email = `e2e-unregistered-${Date.now()}@claritypledge-test.com`;
+      const email = `e2e-unregistered-${Date.now()}@example.com`;
       const { data: minted, error: authErr } = await supabaseAdmin.auth.admin.createUser({
         email, email_confirm: false,
       });

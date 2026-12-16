@@ -83,7 +83,7 @@ test.describe('P1222: pages still render once the agreements table stops answeri
     pendingToken = pending.invitationToken;
 
     // Pending, addressed to an address with no account — the (4) control.
-    const stranger = await createTestAgreement(creator.user.id, `p1222-nobody-${RUN}@gmail.com`, {
+    const stranger = await createTestAgreement(creator.user.id, `p1222-nobody-${RUN}@example.com`, {
       status: 'pending',
       invitationExpiresAt: new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString(),
     });
@@ -201,7 +201,7 @@ test.describe('P1222: pages still render once the agreements table stops answeri
       .toBeVisible({ timeout: 15000 });
     await expect(page.getByLabel(/your name on this agreement/i)).toBeVisible();
     // The page never puts the invitee's address on screen.
-    expect(await page.content()).not.toContain(`p1222-nobody-${RUN}@gmail.com`);
+    expect(await page.content()).not.toContain(`p1222-nobody-${RUN}@example.com`);
   });
 
   test('control — a bad token gives the invalid state, so the two above are the token working', async ({ page }) => {

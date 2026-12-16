@@ -89,7 +89,7 @@ test.describe('P1532 migration: e2e_purge_test_users', () => {
   });
 
   test('a row that also belongs to a non-e2e user is never deleted; the rest of the batch still is', async () => {
-    const outsider = await createTestUser({ name: 'P1532 Host', email: `p1532-host-${Date.now()}@claritypledge-test.com` });
+    const outsider = await createTestUser({ name: 'P1532 Host', email: `p1532-host-${Date.now()}@example.com` });
     const joiner = await createTestUser({ name: 'P1532 Joiner' });
     const bystander = await createTestUser({ name: 'P1532 Bystander' });
     const code = `p1532${Date.now()}`;
@@ -157,7 +157,7 @@ test.describe('P1532 migration: e2e_purge_test_users', () => {
   });
 
   test('a user outside the e2e namespace is refused and left untouched', async () => {
-    const outsider = await createTestUser({ name: 'P1532 Outsider', email: `p1532-outsider-${Date.now()}@claritypledge-test.com` });
+    const outsider = await createTestUser({ name: 'P1532 Outsider', email: `p1532-outsider-${Date.now()}@example.com` });
     const inside = await createTestUser({ name: 'P1532 Inside', email: generateTestEmail() });
     try {
       const unknown = '00000000-0000-4000-8000-000000001532';

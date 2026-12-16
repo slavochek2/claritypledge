@@ -12,7 +12,7 @@
  * - supabaseAdmin: schema-level checks (bypasses RLS — proves column exists)
  * - user-scoped client: RLS assertions (proves users can actually read/write)
  *
- * Email convention: use generateTestEmail() (e2e-test-{timestamp}-{n}@gmail.com). Only that
+ * Email convention: use generateTestEmail() (e2e/helpers/test-user.ts). Only that
  * namespace is deleted by the batch cleanup and the sweeper (P1532); any other email falls back to
  * the slow per-row delete.
  */

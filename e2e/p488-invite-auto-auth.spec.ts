@@ -35,7 +35,7 @@ test.describe('P488 — Invite Auto-Auth via Token', () => {
   let existingPartner: TestUser;
   let agreement: TestAgreement;
   let agreementForNewUser: TestAgreement;
-  const newPartnerEmail = `p488-new-${Date.now()}@gmail.com`;
+  const newPartnerEmail = `p488-new-${Date.now()}@example.com`;
 
   test.beforeAll(async () => {
     creator = await createTestUser({ name: 'P488 Creator' });

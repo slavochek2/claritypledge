@@ -39,7 +39,7 @@ test.beforeAll(async () => {
   creator = await createTestUser({ name: 'P476A11y Creator' });
   pendingAgreement = await createTestAgreement(
     creator.user.id,
-    'p476-a11y-partner@example-test.com',
+    'p476-a11y-partner@example.com',
     { status: 'pending', visibility: 'private' }
   );
 });
@@ -201,7 +201,7 @@ test.describe('P476 Accessibility — Email confirmation page (post-OTP state)',
 
     // Email should be displayed in a meaningful context
     // Either inside a landmark (main, region) or accompanied by explanatory text
-    const emailText = page.getByText('p476-a11y-partner@example-test.com');
+    const emailText = page.getByText('p476-a11y-partner@example.com');
     if (await emailText.isVisible({ timeout: 5000 }).catch(() => false)) {
       // Email text exists — it should be inside the main content area
       const isInMain = await emailText.evaluate(el => {
