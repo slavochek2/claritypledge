@@ -6,6 +6,7 @@ Last updated: 2026-12-16
 ---
 
 ## Live Session / Real-time
+- **P1861** (Dec 26) Live text can replace the cleanup, switched off — pieces repeat a second; exact-match repeat removal doubles words cut at the joint (P1868)
 - **P1853** (Dec 16) Recording screens say less, processing shows time left — a wave that follows no sound reads as a level; keep it to one spot
 - **P1799** (Dec 15) Studio recording of calls, each person in their own browser — prove it on raw files from a real camera, not on a joined video
 

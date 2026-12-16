@@ -12,7 +12,7 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Decision:** The recording decides, not "is this a call": live text is posted when every microphone's pieces are known to have arrived and the microphones do not repeat each other; any doubt is the cleanup. Every session without rounds is in scope; events with rounds keep the cleanup. The waiting line reads "Preparing the transcript…". The switch goes on only after two checks on recordings pass, and on 2026-12-16 neither did, so it shipped off.
 **Alternatives rejected:** Skipping the cleanup for every call (two people in one room can be on a call; one real call repeated up to 53%). Lowering the 5% limit to 2% because it fits the test (the number would be chosen on the recordings that judge it). Waiting with the code until the checks pass (two repairs to today's live text are in it).
 **Consequences:** With the switch off people still get two repairs: the last seconds before a stop, pause or mute, and real repeats such as a second "Yes". Measured: live text keeps more speech than the cleanup but doubles words where two pieces meet. P1868 fixes that and repeats the checks. **Falsifier:** after P1868's fix, live text is still more than 2 points worse on our own calls; then re-transcribing each microphone alone is the next option.
-**References:** [P1861](../features/p1861_skip_transcript_cleanup_when_mics_are_separate.md) "Results" · [P1868](../features/p1868_turn_on_live_text_as_the_final_transcript.md) · [P1867](../features/p1867_cleanup_runs_out_of_memory_on_hour_long_calls.md)
+**References:** [P1861](../features/done/2026-06-10/p1861_skip_transcript_cleanup_when_mics_are_separate.md) "Results" · [P1868](../features/p1868_turn_on_live_text_as_the_final_transcript.md) · [P1867](../features/p1867_cleanup_runs_out_of_memory_on_hour_long_calls.md)
 
 ## 2026-12-16 [process]: A recordings test checks its own audio and reference before it scores anything (P1861, Status: proposed)
 
@@ -20,7 +20,7 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Decision:** Before scoring: check the loudness and clipping of every file, the language, and that each version matches its own minute better than its neighbours. A sound test is tried first on recordings whose answer is known. Plain loudness failed that (it missed a known leak and called people talking over each other a leak); looking for the same waveform at a steady delay passed.
 **Alternatives rejected:** Trusting a run because it finished without an error.
 **Consequences:** P1868 reuses these checks. The test also found by accident that the cleanup fails on calls of about an hour (P1867): the job table and the worker's log showed it, no alert did.
-**References:** [P1861](../features/p1861_skip_transcript_cleanup_when_mics_are_separate.md) "Results"
+**References:** [P1861](../features/done/2026-06-10/p1861_skip_transcript_cleanup_when_mics_are_separate.md) "Results"
 
 ## 2026-12-16 [product]: The way in is a guided start with the founder; the $29 plan is what people continue on (P1866). Founder decision, UNTESTED
 
