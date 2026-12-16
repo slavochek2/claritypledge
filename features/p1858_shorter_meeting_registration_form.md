@@ -10,8 +10,8 @@ changes: p1819
 tags: [redesign, p1819, events, registration]
 created_date: '2026-12-16'
 disclosure: public
-delivery_stage: dev
-pipeline_ran: [change-request, dev]
+delivery_stage: ship
+pipeline_ran: [change-request, dev, ship]
 spec_review_hash: eb263598af583b2f6cbf56efcef9a5417241b5970ba8c510ad830c529b9f5e2f
 spec_review_vendors: [gemini, openrouter]
 ---
