@@ -74,7 +74,7 @@ export const INSIGHT_PARK_DAYS = 90
 export const isInsightCard = (i: { fp: string }) => i.fp.startsWith(INSIGHT_FP)
 
 /** A custom reply ending in "?" is a question for the agent; anything else is an answer. */
-const isQuestionText = (text: string | undefined) => (text ?? '').trim().endsWith('?')
+export const isQuestionText = (text: string | undefined) => (text ?? '').trim().endsWith('?')
 
 export type CheckStatus = 'ok' | 'problem' | 'not-run' | 'unproven' | 'skipped'
 export type RunState = 'running' | 'complete' | 'incomplete' | 'abandoned'
@@ -1804,6 +1804,9 @@ export function storyAnswer(target: string, position: number | null, story: stri
 
 const HOUR = 3_600_000
 
+/** the Obstacle of a card for a check that gave no result; its other kind is a check that found a problem */
+export const NO_RESULT = 'The check gave no result, so nobody knows whether this is fine.'
+
 function synthesise(c: DayCheck): DayIssue {
   const notRun = c.status === 'not-run'
   const problem = c.status === 'problem'
@@ -1814,7 +1817,7 @@ function synthesise(c: DayCheck): DayIssue {
     check: c.id,
     title: `${c.label}: ${what}`,
     point_a: c.detail ? `${c.label}: ${c.detail}.` : `${c.label}: ${what}.`,
-    obstacle: problem ? 'The check found a problem, and nobody has written up the cause yet.' : 'The check gave no result, so nobody knows whether this is fine.',
+    obstacle: problem ? 'The check found a problem, and nobody has written up the cause yet.' : NO_RESULT,
     point_b: 'The check passes on the next run.',
     options: [
       { id: 'agent', label: 'Give to the agent', agent: true, recommended: true, why: problem ? 'Finding the cause is routine agent work.' : 'Making the check run is routine agent work.' },

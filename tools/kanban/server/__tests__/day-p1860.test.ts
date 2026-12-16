@@ -114,6 +114,16 @@ describe('R3: the same problem', () => {
       const f = { title: `3 calls failed: ${word}`, point_a: word === '`500`' ? 'They returned HTTP `500`.' : 'They failed.' }
       expect(sameProblem(KIND, at('2026-12-01', f), at('2026-12-02', f)), word).toBe(false)
     }
+    for (const quoted of ['"HTTP 500"', '"HTTP 500."', '“status code 503”', '`NOT FOUND`']) {
+      const f = { title: `Request failed: ${quoted}`, point_a: 'It failed.' }
+      expect(sameProblem(KIND, at('2026-12-01', f), at('2026-12-02', f)), quoted).toBe(false)
+    }
+    // a plain name with a number is a fact, but proves nothing by itself
+    const open = (name: string) => ({ title: `In my_org the table ${name} is open`, point_a: 'It is open.' })
+    expect(sameProblem(KIND, at('2026-12-01', open('user2')), at('2026-12-02', open('user3')))).toBe(false)
+    expect(sameProblem(KIND, at('2026-12-01', open('user3')), at('2026-12-02', open('user3')))).toBe(true)
+    const e2e = { title: '3 e2e tests fail', point_a: 'They fail.' }
+    expect(sameProblem(KIND, at('2026-12-01', e2e), at('2026-12-02', e2e))).toBe(false)
     expect([...factsOf({ title: 'dayLoops failed with ENOENT', point_a: 'An AI key' })].sort()).toEqual(['dayloops', 'enoent'])
   })
   it('a named thing is the same whatever the words; a budget only within its month', () => {
@@ -122,9 +132,25 @@ describe('R3: the same problem', () => {
     expect(sameProblem(b, at('2026-12-01'), at('2026-12-28', { title: '95%' }))).toBe(true)
     expect(sameProblem(b, at('2026-11-30'), at('2026-12-01'))).toBe(false)
   })
+  it('a check that gave no result and a check that found a problem are not the same problem', () => {
+    const check = (status: string, detail?: string) => allIssues(run('2026-12-01', [], { checks: [{ id: 'cp.x', label: 'X', status, ...(detail ? { detail } : {}) }] } as Partial<DayReport>)).find((i) => i.fp === 'check:cp.x')!
+    const same = (a: DayIssue, b: DayIssue) => sameProblem('check:cp.x', at('2026-12-01', a), at('2026-12-02', b))
+    expect(same(check('not-run'), check('not-run', 'timed out'))).toBe(true)
+    expect(same(check('not-run'), check('unproven'))).toBe(true)
+    expect(same(check('problem', 'file src/a.ts fails'), check('not-run'))).toBe(false)
+    expect(same(check('not-run'), check('problem', 'file src/a.ts fails'))).toBe(false)
+    expect(same(check('problem', 'file src/a.ts fails'), check('problem', 'file src/a.ts fails'))).toBe(true)
+    expect(same(check('problem', 'file src/a.ts fails'), check('problem', 'file src/b.ts fails'))).toBe(false)
+    // nothing specific in it: the same only while the card says the very same thing
+    expect(same(check('problem', 'tests exit 1'), check('problem', 'tests exit 1'))).toBe(true)
+    expect(same(check('problem', 'tests exit 1'), check('problem', 'lint exit 1'))).toBe(false)
+    // reworded for the founder, the check's own words are kept beside it
+    const reworded = { ...check('not-run'), obstacle: 'Nobody knows.', technical: { title: 'X', point_a: 'X', obstacle: check('not-run').obstacle, point_b: 'X' } }
+    expect(same(reworded, check('not-run'))).toBe(true)
+  })
   it('a label that only looks like a name is a kind', () => {
     for (const fp of ['cp.weekly:weekly:action:2.10.1:gitleaks-1', KIND, 'cp.rls:rls:new-policies', 'cp.reflect:kdd:uncaptured', 'cp.brand-new:x:thing-12']) expect(namesOneThing(fp), fp).toBe(false)
-    for (const fp of [NAMED, 'cp.tokens:tokens:expired:abc', 'cp.holds:hold:p1632', 'check:cp.ops']) expect(namesOneThing(fp), fp).toBe(true)
+    for (const fp of [NAMED, 'cp.tokens:tokens:expired:abc', 'cp.holds:hold:p1632']) expect(namesOneThing(fp), fp).toBe(true)
   })
 })
 
@@ -166,6 +192,12 @@ describe('R3: a verdict hides only the problem it judged', () => {
     // taken back, or replaced, before the verdict: no longer their answer
     expect(go([choice('2026-12-01', NAMED, 'wait'), { kind: 'option', target: NAMED, remove: true, run_id: 'run-2026-12-01', at: '2026-12-01T06:01:00.000Z' } as DayDecision])).toEqual(['founder'])
     expect(go([choice('2026-12-01', NAMED, 'wait'), choice('2026-12-01', NAMED, 'apply', { at: '2026-12-01T06:01:00.000Z' })])).toEqual(['founder'])
+  })
+  it('waiting on one problem is no answer about the next one under the label', () => {
+    const waits = (n: number) => issue(KIND, { title: `Mail ${n} is unread`, point_a: 'It waits.', options: WAIT('Wait for the next release') })
+    const go = (n: number) => page(run('2026-12-03', [waits(n)]), { earlier: [run('2026-12-01', [waits(481)]), run('2026-12-02', [waits(n)])], decisions: [choice('2026-12-01', KIND, 'wait')], evaluated: [rec({ at: '2026-12-02T09:00:00.000Z' })] }).where(KIND)
+    expect(go(481)).toEqual(['evaluated'])
+    expect(go(982)).toEqual(['founder'])
   })
 
   const live: GitFacts = { ok: true, branches: [{ name: 'feature/p1809-guests', tip_at: '2026-12-02T04:00:00Z', first_at: '2026-11-20T00:00:00Z', unshipped: true, subjects: [] }], specs: [] }
@@ -225,6 +257,40 @@ describe('R4: two failed tries make a new question', () => {
     const r = page(run(today, [issue(KIND)]), { earlier: [...same(), other], receipts: sends([D[0], D[2]]), evaluated: [rec({ at: '2026-12-02T09:00:00.000Z' })] })
     expect(r.card(KIND).loop?.tries).toMatchObject({ count: 2, ask: true })
     expect(r.where(KIND)).toEqual(['founder'])
+  })
+  it('the last verdict is the last by the clock, whatever time zone it was written in', () => {
+    const r = page(run(today, [issue(KIND)]), {
+      earlier: same(),
+      receipts: sends([D[0], D[2]]),
+      evaluated: [rec({ id: 'ev-a', at: `${D[0]}T17:00:00.000+07:00` }), rec({ id: 'ev-b', verdict: 'fixed', at: `${D[0]}T11:00:00.000Z` })],
+    })
+    expect(r.card(KIND).loop?.tries).toMatchObject({ count: 2, ask: true })
+  })
+  it('a check that still finds a problem is a failed try whatever it found; one that now gives no result is another matter', () => {
+    const day = (d: string, status: string, detail: string) => run(d, [], { checks: [{ id: 'cp.x', label: 'X', status, detail }] } as Partial<DayReport>)
+    const go = (status: string) => page(day(today, status, 'file src/c.ts fails'), { earlier: [day(D[0], 'problem', 'file src/a.ts fails'), day(D[2], 'problem', 'file src/b.ts fails')], receipts: sends([D[0], D[2]], 'check:cp.x') })
+    expect(go('problem').card('check:cp.x').loop?.tries).toMatchObject({ count: 2, ask: true })
+    expect(go('not-run').card('check:cp.x').loop?.tries?.count ?? 0).toBe(0)
+  })
+  it('accepting what a check found does not hide that it did not run', () => {
+    const day = (d: string, status: string) => run(d, [], { checks: [{ id: 'cp.x', label: 'X', status, detail: 'tests exit 1' }] } as Partial<DayReport>)
+    const go = (status: string) => page(day('2026-12-11', status), { earlier: [day(today, 'problem')], decisions: [choice(today, 'check:cp.x', ACCEPT_90)] })
+    expect(go('problem').where('check:cp.x')).toEqual(['evaluated'])
+    expect(go('not-run').where('check:cp.x')).toEqual(['agent'])
+  })
+  it('a question to the agent is not a try: it answers and does not act', () => {
+    const asked = [D[0], D[2]].flatMap((d) => launch(d, [`option:${KIND}:own:Is this ours?`]))
+    const noted = [D[0], D[2]].flatMap((d) => launch(d, [`option:${KIND}:own:Only staging`]))
+    expect(page(run(today, [issue(KIND)]), { earlier: same(), receipts: asked }).card(KIND).loop?.tries?.count ?? 0).toBe(0)
+    expect(page(run(today, [issue(KIND)]), { earlier: same(), receipts: noted }).card(KIND).loop?.tries).toMatchObject({ count: 2, ask: true })
+  })
+  it('a send for a label that starts with this one is not a try at this one', () => {
+    const long = `${NAMED}:followup`
+    const both = [issue(NAMED), issue(long)]
+    const r = page(run(today, both), { earlier: D.map((d) => run(d, both)), receipts: [D[0], D[2]].flatMap((d) => launch(d, sentTo(long))) })
+    expect(r.card(long).loop?.tries).toMatchObject({ count: 2 })
+    expect(r.card(NAMED).loop?.tries?.count ?? 0).toBe(0)
+    expect(r.where(NAMED)).toEqual(['agent'])
   })
   it('tries at another problem under the same label do not count', () => {
     const r = go({ receipts: sends([D[0], D[2]]) }, { title: 'Mail 982 is unread' })

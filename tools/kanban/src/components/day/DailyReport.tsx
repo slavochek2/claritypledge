@@ -8,10 +8,10 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { AgentCard } from './AgentCard'
 import { IssueAbc, IssueMore } from './IssueFacts'
-import { loopNotices } from './loops'
+import { loopNotices, noteState, type NoteState } from './loops'
 import { OWN, cardState, hasAgentCard, isAnswered, isInsightCard, daysOpen, type CardState, type CheckView, type ConnectionView, type DayReport, type DayView, type IssueView } from '../../lib/day'
 import { CheckRow, StatusIcon } from './status'
-import { connectionStatus, listSummary, shortDate } from './statusWords'
+import { clock, connectionStatus, listSummary, shortDate } from './statusWords'
 import { safeUrl, type CarriedNoteView } from './api'
 import { NewPeople } from './People'
 import { agentRowLabel, buildChecklist, type Checklist as ChecklistT } from './checklist'
@@ -68,7 +68,6 @@ export interface StatementRows {
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 /** "09:14" in the founder's local time. */
-const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 
 // ---------------------------------------------------------------------------------------
 // P1432: every card says its state — on the card, and in the list above it.
@@ -109,25 +108,6 @@ function StateLine({ st, readOnly, followUp, note }: { st: CardState; readOnly: 
       <span>{note ? `${note.label} · ${note.where}` : stateText(st, readOnly, followUp)}</span>
     </div>
   )
-}
-
-/**
- * P1707 round 2: a typed note (or question) on this run says so, and says where it goes: to the
- * fixing agent with the next press of the bottom button (its own word: "Start fixing" before the
- * first send, "Send" after), or that it already went. Option picks keep "Your answer" / "You chose".
- */
-interface NoteState {
-  label: 'Your note' | 'Your question'
-  where: string
-}
-function noteState(issue: IssueView, st: CardState, readOnly: boolean, followUp: boolean): NoteState | null {
-  const d = issue.decision
-  if (d?.option_id !== OWN || !d.text?.trim()) return null
-  const label = d.is_question || d.text.trim().endsWith('?') ? 'Your question' : 'Your note'
-  if (st.kind === 'sent') return { label, where: `Sent to the fixing agent on ${shortDate(st.at)}, ${clock(st.at)}` }
-  // P1707 round 3: an earlier run is read-only, so there is no button to press from it
-  if (readOnly) return { label, where: 'Not sent from this day' }
-  return { label, where: `Goes to the fixing agent when you press ${followUp ? 'Send' : 'Start fixing'}` }
 }
 
 /** P1468: the list shows when the queue holds two rows or more (cards, the agent card, the parked row, statements). */

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { buildView, insightIssue, parseReport, sentKey, withInsights, type DayDecision, type DayReport } from '../../../lib/day'
+import { buildView, insightIssue, isAgentWork, parseReport, sentKey, withInsights, type DayDecision, type DayReport } from '../../../lib/day'
 import type { Insight } from '../../../lib/weeklyRead'
 import { DailyReport } from '../DailyReport'
 import { synthReport } from '../../../../server/__tests__/fixtures/day-fixture'
@@ -18,7 +18,7 @@ const noop = () => {}
 const AT = '2026-10-04T08:00:00Z'
 const own = (target: string, text: string): DayDecision => ({ kind: 'option', target, option_id: 'own', text, is_question: text.endsWith('?'), run_id: '2026-10-04T05-37-45Z', at: AT })
 
-function html(lines: DayDecision[], opts: { fp?: string; sent?: Record<string, string>; header?: 'first' | 'follow-up' | 'read-only'; insights?: Insight[]; readOnly?: boolean } = {}): string {
+function html(lines: DayDecision[], opts: { fp?: string; sent?: Record<string, string>; header?: 'first' | 'follow-up' | 'read-only'; insights?: Insight[]; readOnly?: boolean; agentOpen?: boolean } = {}): string {
   const report = withInsights(base(), opts.insights ?? [])
   const view = buildView(report, lines)
   const index = opts.fp ? view.issues.findIndex((i) => i.fp === opts.fp) : 0
@@ -43,7 +43,7 @@ function html(lines: DayDecision[], opts: { fp?: string; sent?: Record<string, s
       sent={opts.sent ?? {}}
       statements={{ rows: [], current: -1, open: 0, onPick: noop }}
       onCards={noop}
-      agentOpen={false}
+      agentOpen={opts.agentOpen ?? false}
       onAgent={noop}
     />,
   )
@@ -170,5 +170,37 @@ describe('P1707 round 3', () => {
       expect(rule).toContain('white-space: pre-wrap')
       expect(rule).toContain('overflow-wrap: anywhere')
     }
+  })
+})
+
+describe('P1860: a note on a row of the agent card', () => {
+  const fp = buildView(base(), []).issues.find((i) => isAgentWork(i))!.fp
+  const row = (lines: DayDecision[], opts: Parameters<typeof html>[1]) => {
+    const h = html(lines, { ...opts, agentOpen: true })
+    const r = h.slice(h.indexOf(`data-agent-row="${fp}"`))
+    const next = r.indexOf('data-agent-row=', 20)
+    return next < 0 ? r : r.slice(0, next)
+  }
+  const note = [own(fp, 'Only staging')]
+  const sent = { [sentKey.option(fp, 'own', 'Only staging')]: '2026-10-04T09:00:00Z' }
+
+  it('says "Your note" once, and on an earlier run that it was not sent from that day', () => {
+    const r = row(note, { readOnly: true })
+    expect(r.match(/Your note/g)).toHaveLength(1)
+    expect(r).toContain('Only staging')
+    expect(r).toContain('Not sent from this day')
+  })
+  it('must-allow: sent, or still on the latest run, it does not say so', () => {
+    expect(row(note, { readOnly: true, sent })).toMatch(/Sent \d\d:\d\d/)
+    expect(row(note, { readOnly: true, sent })).not.toContain('Not sent')
+    expect(row(note, {})).not.toContain('Not sent')
+  })
+  it('another choice made on an earlier run is named', () => {
+    const other = buildView(base(), []).issues.filter((i) => isAgentWork(i)).flatMap((i) => i.options.filter((o) => !o.agent && o.id !== 'park').map((o) => ({ i, o })))[0]
+    const h = html([{ kind: 'option', target: other.i.fp, option_id: other.o.id, run_id: '2026-10-04T05-37-45Z', at: AT }], { readOnly: true, agentOpen: true })
+    expect(h.slice(h.indexOf(`data-agent-row="${other.i.fp}"`))).toContain(`You chose: ${other.o.label}`)
+  })
+  it('a question is called one', () => {
+    expect(row([own(fp, 'Which one?')], {})).toContain('Your question')
   })
 })

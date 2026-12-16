@@ -6,8 +6,8 @@ import { useState, type ReactNode } from 'react'
 import { OWN, PARK, agentRows, cardState, type DayView, type IssueView } from '../../lib/day'
 import { agentGroups } from './checklist'
 import { IssueAbc, IssueMore } from './IssueFacts'
-import { loopNotices, waitingText } from './loops'
-import { shortDate } from './statusWords'
+import { loopNotices, noteState, waitingText } from './loops'
+import { clock, shortDate } from './statusWords'
 
 interface Props {
   view: DayView
@@ -26,7 +26,6 @@ interface Props {
   onBringBack: (fp: string) => void
 }
 
-const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 
 export function AgentCard(p: Props) {
   const rows = agentRows(p.view)
@@ -77,7 +76,7 @@ function rowWord(p: Props, issue: IssueView): { word: string; state: string } {
   if (p.selected(issue) === PARK) return { word: 'Parked', state: 'parked' }
   const st = cardState(issue, p.sent)
   if (st.kind === 'sent') return { word: `Sent ${clock(st.at)}`, state: 'sent' }
-  if (issue.decision?.option_id === OWN) return { word: 'Your note', state: 'noted' }
+  if (issue.decision?.option_id === OWN) return { word: '', state: 'noted' }
   if (issue.loop?.tries?.count === 1) return { word: 'Second try', state: 'agent' }
   return { word: '', state: 'agent' }
 }
@@ -87,6 +86,10 @@ function AgentRow(p: Props & { issue: IssueView; open: boolean; onToggle: () => 
   const { word, state } = rowWord(p, issue)
   const parked = state === 'parked'
   const note = issue.decision?.option_id === OWN ? issue.decision.text ?? '' : ''
+  const noted = noteState(issue, cardState(issue, p.sent), readOnly, p.followUp)
+  // an earlier run can hold another choice: rows had every option before P1860
+  const d = issue.decision
+  const picked = d && d.option_id !== OWN && d.option_id !== PARK ? issue.options.find((o) => o.id === d.option_id && !o.agent)?.label : undefined
   const boxOpen = p.noting && !parked && !readOnly
   return (
     <div className={`d-arow ${parked ? 'parked' : ''}`} data-agent-row={issue.fp} data-agent-state={state}>
@@ -95,9 +98,12 @@ function AgentRow(p: Props & { issue: IssueView; open: boolean; onToggle: () => 
         <span className="d-atitle">{issue.title}</span>
         {word && <span className="d-aword">{word}</span>}
       </button>
+      {picked && <p className="d-anote">You chose: {picked}</p>}
       {note && !boxOpen && (
         <p className="d-anote" data-agent-note>
-          Your note: {note}
+          {noted?.label ?? 'Your note'}: {note}
+          {/* the latest run says where rows go in the line above them, a sent one in its own word */}
+          {readOnly && state !== 'sent' && noted && <span data-note-state=""> · {noted.where}</span>}
         </p>
       )}
       {boxOpen && (

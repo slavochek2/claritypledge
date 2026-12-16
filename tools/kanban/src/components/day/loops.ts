@@ -1,6 +1,7 @@
 // P1578: the words a card says about its send history and its owner. Plain text, one place.
 
-import type { DayLoop } from '../../lib/day'
+import { OWN, type CardState, type DayLoop, type IssueView } from '../../lib/day'
+import { clock, shortDate } from './statusWords'
 
 const day = (iso: string) => iso.slice(0, 10)
 const ago = (n: number | undefined) => (n === undefined ? '' : n === 0 ? 'today' : n === 1 ? '1 day ago' : `${n} days ago`)
@@ -41,4 +42,23 @@ export function loopNotices(loop: DayLoop | undefined): { kind: 'escalated' | 's
 export function waitingText(loop: DayLoop | undefined): string {
   const o = loop?.owner
   return o ? `Waiting on ${o.label}${o.last_commit_at ? `, last commit ${ago(o.idle_days)}` : ''}` : 'Waiting'
+}
+
+/**
+ * P1707 round 2: a typed note (or question) on this run says so, and says where it goes: to the
+ * fixing agent with the next press of the bottom button (its own word: "Start fixing" before the
+ * first send, "Send" after), or that it already went. Option picks keep "Your answer" / "You chose".
+ */
+export interface NoteState {
+  label: 'Your note' | 'Your question'
+  where: string
+}
+export function noteState(issue: IssueView, st: CardState, readOnly: boolean, followUp: boolean): NoteState | null {
+  const d = issue.decision
+  if (d?.option_id !== OWN || !d.text?.trim()) return null
+  const label = d.is_question || d.text.trim().endsWith('?') ? 'Your question' : 'Your note'
+  if (st.kind === 'sent') return { label, where: `Sent to the fixing agent on ${shortDate(st.at)}, ${clock(st.at)}` }
+  // P1707 round 3: an earlier run is read-only, so there is no button to press from it
+  if (readOnly) return { label, where: 'Not sent from this day' }
+  return { label, where: `Goes to the fixing agent when you press ${followUp ? 'Send' : 'Start fixing'}` }
 }

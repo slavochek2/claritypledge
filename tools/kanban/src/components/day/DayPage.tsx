@@ -164,7 +164,8 @@ export function DayPage() {
   const rootRef = useRef<HTMLDivElement>(null)
   const chain = useRef<Promise<unknown>>(Promise.resolve())
   /** Tracks the latest in-flight write so Start fixing aborts if a pending decision (e.g. Park) failed to save. */
-  const inFlightWrite = useRef<Promise<WriteResult> | null>(null)
+  /** Every save still running. Start fixing waits for all of them and stops when one fails. */
+  const inFlight = useRef(new Set<Promise<WriteResult>>())
   const stories = useRef<Record<string, string>>({})
   /** P1435: positions just written, until the reload after them lands (see setPosition) */
   const pending = useRef(new Map<string, number | null>())
@@ -307,10 +308,8 @@ export function DayPage() {
         },
       )
       chain.current = next
-      inFlightWrite.current = next
-      void next.finally(() => {
-        if (inFlightWrite.current === next) inFlightWrite.current = null
-      })
+      inFlight.current.add(next)
+      void next.finally(() => inFlight.current.delete(next))
       return next
     },
     [runId, reload, say, checkNewer],
@@ -339,6 +338,9 @@ export function DayPage() {
       if (readOnly) return
       // P1707: an insight card's choices are ordinary decisions; its ledger verdict is the fixing agent's (day-insight.ts)
       setChoice((c) => ({ ...c, [i.fp]: optionId }))
+      // Undo on a park gives the note back, so a note saved before this page was opened is kept here
+      const note = i.decision?.option_id === OWN ? i.decision.text : undefined
+      if (optionId === PARK && note && isAgentWork(i)) setDrafts((d) => ({ ...d, [i.fp]: d[i.fp] ?? note }))
       if (isFree(optionId)) setOwnFocus((n) => n + 1)
       else void write([{ kind: 'option', target: i.fp, option_id: optionId }])
     },
@@ -360,19 +362,26 @@ export function DayPage() {
   /** Takes back this run's answer, and what was picked or typed on the page for it. */
   const bringBack = useCallback(
     (fp: string) => {
+      const text = (drafts[fp] ?? '').trim()
+      if (choice[fp] === PARK && text && view?.issues.some((i) => i.fp === fp && isAgentWork(i))) {
+        setChoice((c) => ({ ...c, [fp]: OWN }))
+        void write([{ kind: 'option', target: fp, option_id: OWN, text }])
+        return
+      }
       const without = (d: Record<string, string>) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== fp))
       setChoice(without)
       setDrafts(without)
       void write([{ kind: 'option', target: fp, remove: true }])
     },
-    [write],
+    [write, choice, drafts, view],
   )
 
   const draftBlur = useCallback(
     (i: IssueView) => {
       if (!view || readOnly) return
-      // P1860: a note on an agent row is optional, so emptying a saved one takes it back
-      if (isAgentWork(i) && choice[i.fp] === OWN && i.decision?.option_id === OWN && drafts[i.fp] !== undefined && !drafts[i.fp].trim()) return bringBack(i.fp)
+      // P1860: a note on an agent row is optional, so emptying a saved one takes it back, also while its
+      // first save is still running
+      if (isAgentWork(i) && choice[i.fp] === OWN && (i.decision?.option_id === OWN || inFlight.current.size > 0) && drafts[i.fp] !== undefined && !drafts[i.fp].trim()) return bringBack(i.fp)
       void write(unsavedFree({ ...view, issues: [i] }))
     },
     [view, readOnly, unsavedFree, write, choice, drafts, bringBack],
@@ -488,7 +497,9 @@ export function DayPage() {
         if (!r.ok) setFailedStories((f) => new Set(f).add(k))
         const now = draftsRef.current[k]
         if (!now) return r.ok
-        const p = here && payloadRef.current?.kind === 'ok' ? payloadRef.current : null
+        // only a payload that holds this save knows its version: the read after it can fail
+        const read = here && payloadRef.current?.kind === 'ok' ? payloadRef.current : null
+        const p = read && (read.view.reflection[id]?.story ?? '') === story ? read : null
         const base = !r.ok ? draft.base : p ? (p.stories?.find((e) => e.run_id === p.report.pass_id && e.target === id)?.edited_at ?? '') : REBASE
         // the page shows the saved text itself once the payload says the same
         const same = r.ok && !!p && now.text === (p.view.reflection[id]?.story ?? '')
@@ -636,11 +647,13 @@ export function DayPage() {
       }
       setBusy(true)
       try {
-        // a story that cannot be saved stops the launch: it would be left out of what is sent
+        // an answer still being written when Start fixing is pressed: if any one fails (a Park, say), the
+        // launch stops, whatever is written after it
+        const answers = [...inFlight.current]
+        // a story that cannot be saved stops it too: it would be left out of what is sent
         if (!(await flushStories())) return
-        const pendingWrite = inFlightWrite.current
         await chain.current
-        if (pendingWrite && !(await pendingWrite).ok) return
+        if ((await Promise.all(answers)).some((r) => !r.ok)) return
         const fresh = await getRun(runId)
         if (fresh.kind !== 'ok' || !fresh.isLatest) {
           void checkNewer()

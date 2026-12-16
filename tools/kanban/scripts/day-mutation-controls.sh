@@ -395,13 +395,13 @@ control "P1860 R3: last month's budget verdict hides this month's" "only within 
 control "P1860 R3: a weekly to-do is treated as one named thing" "only looks like a name" \
   scripts/day-same.ts 's/const NAMED: readonly RegExp\[\] = \[/const NAMED: readonly RegExp[] = [\n  \/^cp\\.weekly:\/,/' $X
 control "P1860 R3: a verdict hides a card that needs the founder" "is never hidden" \
-  $L "s/else if \(needsFounder\(v, rec, past\.decisions\)\) why = 'needs-you'/else if (false) why = 'needs-you'/" $X
+  $L "s/else if \(needsFounder\(v, rec, past, today\)\) why = 'needs-you'/else if (false) why = 'needs-you'/" $X
 control "P1860 R4: an agent's failed send stays the agent's for ever" "the founder.s question, and nothing is sent" \
   $L 's/if \(tries\.count >= 2 && /if (tries.count >= 99 \&\& /' $X
 control "P1860 R4: a launch that never started counts as a try" "never started" \
   $L "s/\.filter\(\(l\) => l\.state === 'started' && l\.run_id !== report\.pass_id/.filter((l) => l.run_id !== report.pass_id/" $X
 control "P1860 R4: a try at another problem counts" "another problem under the same label" \
-  $L 's/    if \(!sameProblem\(v\.fp, \{ at: s\.at, finding[^\n]*\n//' $X
+  $L 's/    if \(!still\) return\n//' $X
 control "P1860 R4: Accept it never ends" "day 91" \
   $L 's/if \(mine && day <= mine\.ev\.expires && /if (mine \&\& /' $X
 control "P1860 R4: a dropped check hides before anyone was told" "only once a launch carried it" \
@@ -416,11 +416,15 @@ control "P1860 R3: a count alone proves the same problem" "a count says how many
 control "P1860 R4: a lapsed Accept it gives way to an older verdict" "does not stand in for it" \
   $L 's/  if \(lapsed && \(!rec[^\n]*\n//' $X
 control "P1860 R3: a wait the founder took back still counts as their answer" "only after the founder chose to wait" \
-  $L 's/return !stood \|\| stood\.remove[^\n]*/return !optionLines(decisions, v.fp).some((d) => d.option_id === "wait")/' $X
+  $L 's/if \(!stood \|\| stood\.remove[^\n]*/if (!stood || !answers.some((d) => d.option_id === "wait")) return true/' $X
+control "P1860 R3: waiting on one problem answers the next one" "waiting on one problem is no answer" \
+  $L 's/return !sameProblem\(v\.fp, \{ at: stood\.at[^\n]*/return false/' $X
+control "P1860 R3: a check that did not run is covered by a verdict on what it found" "are not the same problem" \
+  scripts/day-same.ts "s/    if \(!sameKindOfResult[^\n]*/    if (false) return false/" $X
 control "P1860 R4: a verdict on another problem cancels a try" "a verdict on another problem" \
   $L 's/      \.filter\(\(r\) => sameProblem\(v\.fp, \{ at: r\.at[^\n]*\n//' $X
 control "P1860 R4: an older verdict undoes Bring back" "an older verdict does not hide it again" \
-  $L 's/  if \(optionLines\(decisions, v\.fp\)\.some\(\(d\) => d\.remove[^\n]*\n//' $X
+  $L 's/  if \(answers\.some\(\(d\) => d\.remove[^\n]*\n//' $X
 
 # The unbroken copy must be green.
 fresh

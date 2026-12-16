@@ -29,11 +29,13 @@ import {
   ACCEPT_DAYS,
   DROP_CHECK,
   OWNER_STALE_DAYS,
+  OWN,
   PARK,
   RETRY_OTHER,
   allIssues,
   connectionBroken,
   isInsightCard,
+  isQuestionText,
   type DayDecision,
   type DayIssue,
   type DayLoop,
@@ -51,7 +53,7 @@ import {
   type OutcomeLine,
 } from '../src/lib/day'
 import { FP_ALIASES } from './day-fp-aliases'
-import { sameProblem, type Finding } from './day-same'
+import { sameKindOfResult, sameProblem, type Finding } from './day-same'
 
 const DAY_MS = 86_400_000
 /** The checks whose fault, owned by an open spec, is not raised as a card at all (spec D). */
@@ -324,6 +326,8 @@ interface Past {
   earlier: readonly DayReport[]
   decisions: readonly DayDecision[]
   receipts: readonly LaunchReceipt[]
+  /** every fingerprint of these runs: one can be the start of another, so a sent item is read against all */
+  fps: ReadonlySet<string>
 }
 
 const isFp = (issueFp: string, fp: string) => issueFp === fp || FP_ALIASES[issueFp] === fp
@@ -340,7 +344,7 @@ function seenIn(report: DayReport | undefined, fp: string): Finding | undefined 
 /** The newest run that carried the fault and started at or before `at`: what a verdict was about. */
 function judged(earlier: readonly DayReport[], fp: string, at: string): Finding | undefined {
   const upto = Date.parse(at)
-  const carried = earlier.filter((r) => Date.parse(r.started_at) <= upto).sort((a, b) => b.started_at.localeCompare(a.started_at))
+  const carried = earlier.filter((r) => Date.parse(r.started_at) <= upto).sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at))
   for (const r of carried) {
     const s = seenIn(r, fp)
     if (s) return s
@@ -354,16 +358,19 @@ const recommendedOf = (v: IssueView) => v.options[v.recommended_index]
 
 /**
  * P1860 R3: is this the founder's to answer? A verdict never hides such a card. The one exception is a
- * recommended `wait` the founder chose on this fault by the time of the record.
+ * recommended `wait` the founder chose on this same problem by the time of the record.
  */
-function needsFounder(v: IssueView, rec: EvaluatedLine, decisions: readonly DayDecision[]): boolean {
+function needsFounder(v: IssueView, rec: EvaluatedLine, past: Past, today: { at: string; finding: Finding }): boolean {
   const o = recommendedOf(v)
+  const answers = optionLines(past.decisions, v.fp)
   // brought back after the verdict: the founder wants to see it, until a newer verdict
-  if (optionLines(decisions, v.fp).some((d) => d.remove && Date.parse(d.at) > Date.parse(rec.at))) return true
+  if (answers.some((d) => d.remove && Date.parse(d.at) > Date.parse(rec.at))) return true
   if (o?.id === 'wait') {
     // what the founder's answer was when the verdict was written: a wait taken back or replaced is not one
-    const stood = optionLines(decisions, v.fp).filter((d) => Date.parse(d.at) <= Date.parse(rec.at)).pop()
-    return !stood || stood.remove === true || stood.option_id !== 'wait'
+    const stood = answers.filter((d) => Date.parse(d.at) <= Date.parse(rec.at)).pop()
+    if (!stood || stood.remove === true || stood.option_id !== 'wait') return true
+    // and it was about the problem they saw then, not about the next one under the label
+    return !sameProblem(v.fp, { at: stood.at, finding: seenIn(past.earlier.find((r) => r.pass_id === stood.run_id), v.fp) }, today)
   }
   return v.needs_yes === true || isInsightCard(v) || o?.agent !== true
 }
@@ -429,7 +436,7 @@ export function evaluate(report: DayReport, v: IssueView, records: readonly Eval
   else if (day > rec.expires) why = 'expired'
   else if (rec.threshold !== undefined && (typeof v.reading !== 'number' || !Number.isFinite(v.reading))) why = 'unmeasurable'
   else if (rec.threshold !== undefined && (v.reading as number) > rec.threshold) why = 'worse'
-  else if (needsFounder(v, rec, past.decisions)) why = 'needs-you'
+  else if (needsFounder(v, rec, past, today)) why = 'needs-you'
   // a threshold with a reading says how bad is still fine: the number itself is then not a new fact
   else if (rec.threshold === undefined && !sameProblem(v.fp, { at: rec.at, finding: judged(past.earlier, v.fp, rec.at) }, today)) why = 'changed'
   return { id: rec.id, cause: rec.cause, verdict: rec.verdict, expires: rec.expires, at: rec.at, hidden: !why, ...(why ? { why_shown: why } : {}) }
@@ -450,10 +457,12 @@ export function failedTries(report: DayReport, v: IssueView, records: readonly E
   const known = new Set([v.fp, ...Object.keys(FP_ALIASES).filter((f) => FP_ALIASES[f] === v.fp)])
   const sends = past.receipts
     .filter((l) => l.state === 'started' && l.run_id !== report.pass_id && Date.parse(l.at) < started)
-    .flatMap((l) => l.items.map((item) => ({ l, p: parseSentItem(item, known) })))
+    .flatMap((l) => l.items.map((item) => ({ l, item, p: parseSentItem(item, past.fps) })))
     .filter((x) => x.p && known.has(x.p.fp) && !NOT_A_TRY.includes(x.p.option_id))
+    // a question asks the agent to answer, and not to act before that
+    .filter((x) => !(x.p?.option_id === 'ask' || (x.p?.option_id === OWN && isQuestionText(x.item))))
     .map((x) => ({ at: x.l.at, run_id: x.l.run_id, option_id: x.p?.option_id }))
-    .sort((a, b) => a.at.localeCompare(b.at))
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   const runs = new Map<string, string>()
   let other = false
   sends.forEach((s, k) => {
@@ -464,10 +473,14 @@ export function failedTries(report: DayReport, v: IssueView, records: readonly E
       .filter((r) => r.fps.some((f) => known.has(f)) && Date.parse(r.at) > at && Date.parse(r.at) <= until)
       // a verdict on another problem under the label says nothing about this one
       .filter((r) => sameProblem(v.fp, { at: r.at, finding: judged(past.earlier, v.fp, r.at) }, today))
-      .sort((a, b) => a.at.localeCompare(b.at))
+      .sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.id.localeCompare(b.id))
       .pop()
     if (verdict && verdict.verdict !== 'fixed') return
-    if (!sameProblem(v.fp, { at: s.at, finding: seenIn(past.earlier.find((r) => r.pass_id === s.run_id), v.fp) }, today)) return
+    const sentFor = seenIn(past.earlier.find((r) => r.pass_id === s.run_id), v.fp)
+    // a `check:` card sends the agent to make the check pass: still not passing, in the same way, is a failed try
+    // (and so is one whose report is gone: the worst of it is a question asked early)
+    const still = v.fp.startsWith('check:') ? !sentFor || sameKindOfResult(sentFor, v) : sameProblem(v.fp, { at: s.at, finding: sentFor }, today)
+    if (!still) return
     if (!runs.has(s.run_id)) runs.set(s.run_id, s.at)
     if (s.option_id === RETRY_OTHER) other = true
   })
@@ -492,7 +505,7 @@ export function applyLoops(report: DayReport, inp: LoopInputs): { lines: Outcome
   const prevCard = (fp: string): DayLoop | undefined => before[0]?.loops?.cards?.[fp]
   const prevOwner = (fp: string): LoopOwner | undefined => prevCard(fp)?.owner
 
-  const past: Past = { earlier: inp.earlier, decisions: inp.decisions ?? [], receipts: inp.receipts }
+  const past: Past = { earlier: inp.earlier, decisions: inp.decisions ?? [], receipts: inp.receipts, fps: new Set([...inp.earlier, report].flatMap((r) => allIssues(r).map((i) => i.fp))) }
   const cards: Record<string, DayLoop> = {}
   const waits: { fp: string; owner: string }[] = []
   for (const v of views) {

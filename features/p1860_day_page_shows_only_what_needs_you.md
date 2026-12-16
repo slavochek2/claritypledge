@@ -84,7 +84,7 @@ Measured on the founder's day data, runs 2026-12-02 to 2026-12-16: 137 cards ans
 The pager holds: founder cards, then one agent card, then the statements. "k of N" counts those steps.
 
 - **Founder card:** any active issue where `isAgentWork` is false.
-- **Agent card** (title "The agent takes these"): every issue where `isAgentWork` is true, answered or not. A row shows its title and state, opens its details, and offers **Add a note** and **Park**. A noted row stays on the card. A row parked today stays in place marked Parked, with an undo; from the next run it is under Parked, as today. Rows need no click: Start fixing sends them, as today.
+- **Agent card** (title "The agent takes these"): every issue where `isAgentWork` is true, answered or not. A row shows its title and state, opens its details, and offers **Add a note** and **Park**. A noted row stays on the card. A row parked today stays in place marked Parked, with an undo that gives back the note it had; from the next run it is under Parked, as today. Rows need no click: Start fixing sends them, as today.
 - The same card ends with one fold each for **Known, nothing to do** (who concluded it, why, until when), **Waiting on work in progress** and **In an open spec**. The "already evaluated" line is gone from the page and the terminal card.
 - The card exists when it has a row or a fold. It never counts as needing the founder. The page opens on it only when it is the only step, Accept & next skips it, and the number keys do nothing on it.
 
@@ -101,9 +101,11 @@ One pure function, `sameProblem(fp, then, now)`, answers "is this the problem th
 - **Named labels.** An explicit list of label patterns names one lasting thing: a token, a held spec, a numbered ops issue, a Sentry issue, a quota of one project, a budget of one key, and a few standing conditions (the calendar could not be verified, the backup is stale). These are the same by name. A budget label is the same only within the calendar month it was judged in.
 - **Every other label names a kind.** Then every fact in today's finding must be among the facts of the finding that was judged. Facts are numbers, ids, P-numbers, paths, code names and quoted text, read from the title, Point A and evidence in the producer's wording. If either finding has no facts, or today's only facts are counts below 100, decimals, years, versions, status codes or words in capitals, it is not the same: "1 table" and "HTTP 500" are true of many problems.
 
+A `check:` card covers two things: the check gave no result, which is one standing condition, or it found a problem, which is the same while the card says the very same thing or by its facts. An answer about one never covers the other.
+
 A label missing from the list is a kind, so a mistake shows a card and never hides one.
 
-`evaluate()` hides a card under an `accepted` or `false` record only when all hold: not expired; a threshold with a reading is not passed, and then the reading decides instead of the facts; `sameProblem` against the newest report that carries the fault and started at or before the record; and the card does not need the founder. It needs the founder when it is `needs_yes`, a weekly insight, or its recommended option (read before `loopOptions`) is not the agent's. A hidden card asks no R4 question. One exception: a recommended `wait` that the founder chose on this fault, at or before the record. A fault the founder brought back after the record was written stays on the page until a newer record.
+`evaluate()` hides a card under an `accepted` or `false` record only when all hold: not expired; a threshold with a reading is not passed, and then the reading decides instead of the facts; `sameProblem` against the newest report that carries the fault and started at or before the record; and the card does not need the founder. It needs the founder when it is `needs_yes`, a weekly insight, or its recommended option (read before `loopOptions`) is not the agent's. A hidden card asks no R4 question. One exception: a recommended `wait` that the founder chose on this same problem, still standing when the record was written. A fault the founder brought back after the record was written stays on the page until a newer record.
 
 A card that resurfaces says why: "Earlier verdict … shown because the facts changed" or "… because it needs you"; an expired record or a worse reading says so, as today.
 
@@ -113,7 +115,7 @@ The P1655 fold rules (`cap-verified`, `retiring-key`) are evidence from the same
 
 ### R4. Two failed tries make a new question
 
-A **try** is an earlier run, in the 30 days before this one, whose Start fixing really started and carried this fault to an agent. It failed when the same problem (`sameProblem`) is reported now, whether or not it was recorded as fixed in between. It does not count when the last verdict on the same problem recorded between it and the next send (or this run) was `accepted` or `false`, or when the choice was `wait`, `drop-check` or `accept-90`.
+A **try** is an earlier run, in the 30 days before this one, whose Start fixing really started and carried this fault to an agent. It failed when the same problem (`sameProblem`) is reported now, whether or not it was recorded as fixed in between. It does not count when the last verdict on the same problem recorded between it and the next send (or this run) was `accepted` or `false`, or when the choice was `wait`, `drop-check`, `accept-90` or a question. On a `check:` card the try was to make the check pass, so it failed when the check still gives the same kind of result.
 
 - One failed try: the card stays agent work and goes out again by itself.
 - Two or more: a founder card, "Tried N times in 30 days, and it is back", with these options:
@@ -227,6 +229,7 @@ Card content and its options (except R4), Park, Bring back, the custom answer, c
 - [ ] 14. A report written before this change still renders, with the old rule for its sends.
 - [ ] 15. The real 2026-12-16 report, rendered from a copy of the day data, is screenshotted at desktop, 375px and 320px and shown to the founder beside their two screenshots. A separate reviewer's written verdict against `.claude/rules/visual-qa.md` is recorded here.
 - [ ] 16. `npx vitest run` in `tools/kanban`, the Day e2e suite and the mutation controls pass. Changed assertions are only those a row of the superseded table names.
+- [ ] 17. Neither the page nor the terminal card says "already evaluated"; those items are listed under "Known, nothing to do" on the agent card.
 
 ## Falsifier
 

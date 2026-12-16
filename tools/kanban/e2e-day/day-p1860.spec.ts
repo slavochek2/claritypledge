@@ -115,12 +115,56 @@ test.describe('R1: one card for the agent', () => {
     await expect.poll(() => last()?.text).toBe('Second.')
     await row(page, r.fp).getByRole('button', { name: /^Park/ }).click()
     await expect.poll(() => last()?.option_id).toBe('park')
+    // the undo takes back the park, not the note
     await row(page, r.fp).getByRole('button', { name: /^Undo park/ }).click()
-    await expect.poll(() => last()?.remove).toBe(true)
+    await expect.poll(() => last()?.text).toBe('Second.')
+    await expect(box).toHaveValue('Second.')
     await box.fill('Third.')
     await box.blur()
     await expect.poll(() => last()?.text).toBe('Third.')
     await expect(row(page, r.fp)).toHaveAttribute('data-agent-state', 'noted')
+  })
+
+  test('AC2: a note saved before the page was opened survives Park and Undo', async ({ page }) => {
+    await openDay(page)
+    await openAgent(page)
+    const r = agentRows((await serverView(page)).view)[0]
+    const last = () => lines().filter((l) => l.target === r.fp).pop()
+    await row(page, r.fp).getByRole('button', { name: /^Add a note/ }).click()
+    await row(page, r.fp).getByRole('textbox').fill('Keep me.')
+    await row(page, r.fp).getByRole('textbox').blur()
+    await expect.poll(() => last()?.text).toBe('Keep me.')
+    await page.reload()
+    await page.locator('button').filter({ hasText: /^\W*Day$/u }).first().click()
+    await openAgent(page)
+    await row(page, r.fp).getByRole('button', { name: /^Park/ }).click()
+    await expect.poll(() => last()?.option_id).toBe('park')
+    await row(page, r.fp).getByRole('button', { name: /^Undo park/ }).click()
+    await expect.poll(() => last()?.text).toBe('Keep me.')
+    await expect(row(page, r.fp)).toContainText('Keep me.')
+  })
+
+  test('AC2: a note emptied while it is still being saved is not sent', async ({ page }) => {
+    let prompt = ''
+    await page.route('**/api/day/start', async (r) => {
+      prompt = (await (await page.request.get('/api/day/prompt')).json()).prompt
+      await r.fulfill({ status: 502, json: { error: 'No terminal in tests' } })
+    })
+    await page.route('**/api/day/decisions', async (r) => {
+      if ((r.request().postData() ?? '').includes('Not this')) await new Promise((ok) => setTimeout(ok, 1500))
+      return r.continue()
+    })
+    await openDay(page)
+    await openAgent(page)
+    const r = agentRows((await serverView(page)).view)[0]
+    await row(page, r.fp).getByRole('button', { name: /^Add a note/ }).click()
+    const box = row(page, r.fp).getByRole('textbox')
+    await box.fill('Not this')
+    await box.blur()
+    await box.fill('')
+    await page.getByRole('button', { name: /^Start fixing$/ }).click()
+    await expect.poll(() => prompt).toContain(r.title)
+    expect(prompt).not.toContain('Not this')
   })
 
   test('AC3: every fault of the report is on the page exactly once, with all six homes in use', async ({ page }) => {
@@ -263,6 +307,32 @@ test.describe('R6: the bottom bar, and stories that save themselves', () => {
     await expect(page.locator('[data-story-unsaved]')).toHaveCount(0)
   })
 
+  test('AC12: text typed during a save survives when the page cannot be read after it', async ({ page }) => {
+    await openDay(page)
+    await openStory(page)
+    const id = await page.locator('[data-list-statement]').first().getAttribute('data-list-statement')
+    let down = false
+    await page.route('**/api/day/runs/**', (r) => (down ? r.fulfill({ status: 500, json: { error: 'down' } }) : r.continue()))
+    await page.route('**/api/day/decisions', async (r) => {
+      if (down) return r.fulfill({ status: 500, json: { error: 'down' } })
+      await new Promise((ok) => setTimeout(ok, 1200))
+      down = true
+      return r.continue()
+    })
+    await story(page).fill('First half.')
+    await page.waitForRequest('**/api/day/decisions')
+    await story(page).fill('First half. Second half.')
+    await expect(page.locator('.d-cpcard')).toContainText('Not saved', { timeout: 10_000 })
+    expect(stories().map((l) => l.story)).toEqual(['First half.'])
+    down = false
+    await page.reload()
+    await page.locator('button').filter({ hasText: /^\W*Day$/u }).first().click()
+    await page.getByRole('button', { name: /\d answered/ }).click()
+    await page.locator(`[data-list-statement="${id}"]`).click()
+    await expect(page.locator('.d-cpcard')).toContainText('Second half.')
+    await expect.poll(() => stories().pop()?.story).toBe('First half. Second half.')
+  })
+
   test('AC12: leaving the statement saves at once; an emptied story is deleted only when you leave', async ({ page }) => {
     await openDay(page)
     await openStory(page)
@@ -290,6 +360,30 @@ test.describe('R6: the bottom bar, and stories that save themselves', () => {
     await story(page).fill('Typed a moment ago')
     await page.getByRole('button', { name: /^Start fixing$/ }).click()
     await expect.poll(() => savedAtStart).toEqual(['Typed a moment ago'])
+  })
+
+  test('AC2: a Park that could not be saved stops the launch, also when a story saved after it', async ({ page }) => {
+    let started = 0
+    await page.route('**/api/day/start', (r) => {
+      started++
+      return r.fulfill({ status: 502, json: {} })
+    })
+    await page.route('**/api/day/decisions', async (r) => {
+      if (!(r.request().postData() ?? '').includes('"park"')) return r.continue()
+      await new Promise((ok) => setTimeout(ok, 1500))
+      return r.fulfill({ status: 500, json: { error: 'Failed to record decisions' } })
+    })
+    await openDay(page)
+    await openAgent(page)
+    const [parked] = agentRows((await serverView(page)).view)
+    await row(page, parked.fp).getByRole('button', { name: /^Park/ }).click()
+    await openStory(page)
+    await story(page).fill('Typed after the park')
+    await page.getByRole('button', { name: /^Start fixing$/ }).click()
+    await expect.poll(() => stories().map((l) => l.story)).toEqual(['Typed after the park'])
+    await expect(page.getByRole('button', { name: /^Start fixing$/ })).toBeEnabled()
+    await page.waitForTimeout(500)
+    expect(started).toBe(0)
   })
 
   test('AC12: a story that cannot be saved stops the launch, says so, and keeps its text', async ({ page }) => {
