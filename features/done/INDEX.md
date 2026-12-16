@@ -467,6 +467,7 @@ Last updated: 2026-12-16
 
 ## Events & Content
 
+- **P1858** (Dec 26) Roundtable registration is three short questions: changing what a question asks needs new stored values, or old answers read as new ones
 - **P1855** (Dec 26) "You're registered" comes first, then one step at a time — two requests with equal weight compete; show the next only when the last is done or skipped
 - **P1811** (Dec 26) Hike rides in the Event chat, no host switch — open a chat from another page with the `follow` intent or desktop gets no Back arrow
 - **P1833** (Dec 26) Online events show visitor and host time — grep that a page renders a component before building on it (cards: P1839)

@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-17 [product]: The roundtable registration asks three short questions about high-stakes meetings only (P1858)
+
+**Context:** The form asked how often people lead any meeting, then offered a long checklist, and its LinkedIn line was not true. The founder found it far too long when trying it on production: "It has to be compact... It's only three questions. It's quick. It's 30 seconds."
+**Decision:** Ask how often the person leads high-stakes meetings, which of their meetings those are, and their LinkedIn only when the profile has none. The list is nine common meetings plus "Add your own". A question with one answer is a joined bar; a question with several answers is separate buttons with tick boxes. The footer says only what people could not guess: the name shows on the event page, and the host sees the LinkedIn link when there is one. "Never" still gets a seat. Every event that asks these questions asks the same three; the host chooses only whether to ask.
+**Alternatives rejected:** Board and shareholder meetings in the list: nobody in this audience would pick them. A limit of three answers: it makes people rank instead of tick. Telling people the host sees their answers: obvious. A question picker for each event: no event has needed different questions yet.
+**Consequences:** Answers given before this change were about all meetings, so they keep their own values and the host view labels them as answering the earlier question; never add the two together. A new listed meeting needs a migration as well as a form change, because the database refuses a kind it does not know. **Falsifier:** "Add your own" is used more often than most listed meetings, so the list is wrong, or people still leave the form without finishing it.
+**References:** [P1858](../features/done/2026-06-10/p1858_shorter_meeting_registration_form.md) · [database.md](technical/database.md)
+
 ## 2026-12-16 [technical]: Calls show whose connection is weak, and the quality record says "not measured" instead of guessing (P1862)
 
 **Context:** On a production call one person's video was slow, and nothing on screen said whose side it was. The call service's own log showed the sender's upload was weak, but not whether the network or the computer caused it.
