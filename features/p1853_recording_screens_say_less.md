@@ -102,7 +102,8 @@ prediction uses the measured times.
      wave's present gray is about 2.2:1 against the pill, too faint for a mark that tells people they are recorded.
    - In the list, Stop follows "Recording" at the row's ordinary gap. Under a transcription row the label starts where
      "Transcribing" starts (the wave's place stays empty) and is as wide, so words and Stops stand in columns. Under a
-     shorter word ("Muted"), Stop stays beside its own label.
+     shorter word ("Muted") the words still line up and the Recording row does not change. When another tab transcribes, the
+     row above has no wave and no place is kept.
    - Shrunk, the top-right corner shows one small gray wave, whether transcribing, recording or both. It moves while the
      call is recorded or transcribed. When only the transcription label is on show and it is paused, muted or stopping, the
      wave stands still.
@@ -207,7 +208,7 @@ starts being joined, otherwise at most once in 5 minutes per chat. Polling, beca
 
 | Measure | Per user | Per hour | Per test run |
 |---|---|---|---|
-| Requests | an hour's recording joins in about 110 min: a read at once and every 5 min = 23 x 2 = 46 if the chat stays open and visible throughout | 2 people x 46 = 92 per recorded hour | 2 min join: 1 read x 2 requests x 2 people = 4 |
+| Requests | an hour's recording joins in about 110 min: a read at once and every 5 min = 23 x 2 = 46 if the chat stays open and visible throughout | 2 people x 46 = 92 per recorded hour | 2 min join: 1 read x 2 requests x 2 people = 4; the processing-row test opens the chat 3 times = 6 |
 | Egress (bytes) | 46 x about 1 KB = 46 KB | 92 KB | 4 KB |
 | Log lines | 0: a failed read is not logged, it falls back to the title alone | 0 | 0 |
 | Service unit x price | 0: within the plan's included requests | 0 | 0 |

@@ -122,6 +122,12 @@ describe('one wave, no dot', () => {
     expect(screen.getByTestId('call-recording-pill-space')).toBeInTheDocument();
   });
 
+  it('another tab transcribes: the row above has no wave, so the Recording row keeps no place for one', () => {
+    h.capture = capturing({ phase: 'observing' });
+    shrunk(rec(true), true);
+    expect(screen.queryByTestId('call-recording-pill-space')).toBeNull();
+  });
+
   it('the corner wave is gray and stands still with reduced motion', () => {
     const bars = [...shrunk(rec(true), false).wave.querySelectorAll('i')];
     expect(bars).toHaveLength(5);

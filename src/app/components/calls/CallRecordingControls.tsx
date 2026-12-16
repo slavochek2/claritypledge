@@ -8,6 +8,7 @@
  */
 import { useEffect, useState } from 'react';
 import { Square } from 'lucide-react';
+import { useRoomCapture } from '@/app/contexts/room-capture-context';
 import type { CallRecording } from '@/app/contexts/use-call-recording';
 import { useStopAsking } from './use-stop-asking';
 import { RECORDING_COPY } from './recording-copy';
@@ -26,6 +27,14 @@ function useSecondsLeft(endsAt: number | null): number {
     return () => clearInterval(t);
   }, [endsAt]);
   return endsAt === null ? 0 : Math.max(0, Math.ceil((endsAt - now) / 1000));
+}
+
+/** P1853: in the list, the place of the wave above (8 bars on a phone, 14 from sm) stays empty, so words and Stops stand in
+ *  columns. While another tab transcribes ('observing') the row above draws no wave, so there is no place to keep. */
+function WavePlace() {
+  const { phase } = useRoomCapture();
+  if (phase === 'observing') return null;
+  return <span aria-hidden="true" data-testid="call-recording-pill-space" className="w-[30px] shrink-0 sm:w-[54px]" />;
 }
 
 /** P1853: in the list the label is as wide as "Transcribing" above it, so Stop stands right beside it and under the other Stop. */
@@ -62,8 +71,7 @@ function RecordingPill({ recording, transcribe, underTranscribing }: { recording
     >
       {/* P1853 (founder 2026-12-16): the word alone. A wave here only repeated the one above and followed no sound. */}
       <span className="inline-flex min-w-0 items-center gap-2 pl-1.5 pr-0.5">
-        {/* In the list the wave's place (8 bars on a phone, 14 above) stays empty, so words and Stops stand in columns. */}
-        {underTranscribing && <span aria-hidden="true" data-testid="call-recording-pill-space" className="w-[30px] shrink-0 sm:w-[54px]" />}
+        {underTranscribing && <WavePlace />}
         <PillLabel text={label} underTranscribing={underTranscribing} />
       </span>
       {counting && <span className="tabular-nums text-white/70" data-testid="call-recording-countdown">{seconds}</span>}

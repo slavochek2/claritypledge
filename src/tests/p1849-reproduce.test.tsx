@@ -70,6 +70,13 @@ async function reopen() {
   await settle();
 }
 
+/** The person was asked once, refused, and the card is up. The card alone can be drawn an instant before the question. */
+async function refused(p: ReturnType<typeof installPhone>) {
+  await waitFor(() => expect(p.asked).toHaveBeenCalledTimes(1));
+  await settle();
+  expect(await screen.findByText(COPY.cannotRing)).toBeTruthy();
+}
+
 // ChatLayer loads this part on demand. Its first load alone can outlast the tests' 1 s waits on a busy machine.
 beforeAll(async () => { await import('@/app/contexts/call-layer-overlays'); }, 60_000);
 beforeEach(() => {
@@ -112,7 +119,7 @@ describe('P1849: the app turns calls on at the first open after sign-in', () => 
   it('after a refusal: no later open asks again, the card opens the setting, and coming back with notifications on turns calls on', async () => {
     const p = installPhone({}, () => false);
     render(tree());
-    expect(await screen.findByText(COPY.cannotRing)).toBeTruthy();
+    await refused(p);
     expect(screen.getByText(COPY.needNotifications)).toBeTruthy();
     await reopen();
     await comeBack();
@@ -130,9 +137,7 @@ describe('P1849: the app turns calls on at the first open after sign-in', () => 
   it('after a refusal, notifications turned on elsewhere do not turn calls on: the card offers it', async () => {
     const p = installPhone({}, () => false);
     render(tree());
-    await screen.findByText(COPY.cannotRing);
-    await waitFor(() => expect(p.asked).toHaveBeenCalledTimes(1)); // the card can be drawn an instant before the question
-    await settle();
+    await refused(p);
     p.phone.notificationsEnabled = true;
     await reopen();
     expect(p.phone.receiveCalls).toBe(false);
@@ -183,7 +188,7 @@ describe('P1849: the app turns calls on at the first open after sign-in', () => 
   it('a second account on the same phone is asked once too', async () => {
     const p = installPhone({}, () => false);
     render(tree());
-    await screen.findByText(COPY.cannotRing);
+    await refused(p);
     h.auth.user = { id: 'B' };
     h.auth.session = { user: { id: 'B' } };
     await reopen();
