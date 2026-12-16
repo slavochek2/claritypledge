@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: change-request
 drafted_by: opus
 exec_model: opus
@@ -14,16 +14,16 @@ tags:
   - day-page
   - kanban
 created_date: 2026-12-16
-delivery_stage: ship
 pipeline_ran: [change-request, dev, ship]
 spec_review_hash: c27d3a50b15c70e7f684202567cdb0b3427b68a05996ab4ae1f17b7da134253f
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-16
 ---
 
 # P1860: The Day page shows only what needs you, and an old verdict cannot hide a new problem
 
-> **Redesign of:** [P1755: Elevate all failing health checks into first-class decision cards](done/2026-06-10/p1755_unify_day_page_action_queue.md)
-> **Also corrects:** [P1605](done/2026-06-10/p1605_day_accepted_until_record.md) (when a verdict may hide a card). **Replaces:** [P1471](p1471_day_page_footer_and_card_declutter.md), approved 2026-10-13 and never built.
+> **Redesign of:** [P1755: Elevate all failing health checks into first-class decision cards](p1755_unify_day_page_action_queue.md)
+> **Also corrects:** [P1605](p1605_day_accepted_until_record.md) (when a verdict may hide a card). **Replaces:** [P1471](../../p1471_day_page_footer_and_card_declutter.md), approved 2026-10-13 and never built.
 > **What was wrong:** P1755 made every failing check a card of its own, whoever has to act, and accepted the longer list in its risk table. P1605 hides a card by its label until a date, so a verdict about one problem also hides the next problem filed under the same label. Answered cards stay in the list at full height, and the footer carries counts nobody asked for.
 
 ## Operating Mode
