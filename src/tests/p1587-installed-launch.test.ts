@@ -142,9 +142,9 @@ describe('P1587: the build fails when the code every opening downloads passes it
   const chunk = (fileName: string, code: string, isEntry: boolean, imports: string[] = []) =>
     ({ type: 'chunk' as const, fileName, code, isEntry, imports });
 
-  it('target 450 KB, limit 460 KB', () => {
+  it('target 450 KB, limit 480 KB', () => {
     expect(ENTRY_GZIP_TARGET_BYTES).toBe(450 * 1024);
-    expect(ENTRY_GZIP_LIMIT_BYTES).toBe(460 * 1024);
+    expect(ENTRY_GZIP_LIMIT_BYTES).toBe(480 * 1024);
   });
 
   it('counts the entry and its static imports, not lazy chunks', () => {

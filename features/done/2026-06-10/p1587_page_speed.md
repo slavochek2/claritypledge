@@ -96,6 +96,7 @@ Only the main file's size (part of B3) and the wait after a deploy. P1848's rule
 
 The main file was 666 KB compressed (431 KB in October, same build flags). The libraries barely changed; our own code went from 419 KB to 1,110 KB raw, mostly the call screen and what it pulls in. `app_open` (P1848, 3 days, early data): website median 1.6 s (14 people), PWA 0.8 s and Android app 1.8 s (one person each).
 
+**Correction 2026-12-16:** the production file is 466 KB gzip (669 KB before) and the limit is 480 KB (founder); the 400.3 KB and 460 KB here come from builds without production's error reporting ([decisions.md](../../../docs/decisions.md) 2026-12-15).
 **Founder decisions 2026-12-15:** target 450 KB gzip; the build fails above 460 KB gzip. Measured after this part: 400.3 KB gzip at commit 47913faa6 (the size check's own line in `vite build`; 666 KB before). The fonts the offline copy downloads on a first visit (about 2.8 MB) are filed for later, not in this part.
 
 1. **The installed app opens its own version.** The manifest's start_url is `/?pwa=1` with `id: '/'`; the service worker answers that navigation from its precached shell, and the app removes the parameter on boot. Links and tabs keep P838 (decisions.md 2026-12-15).

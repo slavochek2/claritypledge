@@ -9,8 +9,10 @@
  *
  * Why gzip: it is what a phone downloads (Vercel serves gzip or brotli; brotli is within a few percent).
  * The target is 450 KB, set by the founder from the 2026-12 measurement (the file was 666 KB, 431 KB in
- * October). The limit sits 10 KB above it so a small change does not fail the build; going past it means moving
- * code out of the opening, or a founder decision to raise the number here.
+ * October). The limit is 480 KB, raised from 460 by the founder: 460 was set from builds without the error reporting
+ * that only production switches on (about 48 KB), and production measured 466 KB. Every build now includes that code
+ * (src/main.tsx, `sentryDsn`), so previews and local builds measure what production ships. Going past the limit means
+ * moving code out of the opening, or a founder decision to raise the number here.
  */
 import { gzipSync } from 'node:zlib';
 import { readFileSync } from 'node:fs';
@@ -18,7 +20,7 @@ import { join } from 'node:path';
 import type { Plugin } from 'vite';
 
 export const ENTRY_GZIP_TARGET_BYTES = 450 * 1024;
-export const ENTRY_GZIP_LIMIT_BYTES = 460 * 1024;
+export const ENTRY_GZIP_LIMIT_BYTES = 480 * 1024;
 
 interface ChunkLike {
   type: 'chunk' | 'asset';
