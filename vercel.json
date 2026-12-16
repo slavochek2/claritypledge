@@ -47,6 +47,11 @@
       "permanent": false
     },
     {
+      "source": "/presi6",
+      "destination": "/presi6/",
+      "permanent": false
+    },
+    {
       "source": "/article",
       "destination": "/manifesto",
       "permanent": true
