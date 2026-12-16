@@ -6,8 +6,12 @@ Concrete next steps in priority order. **Active on top; dormant/superseded compr
 
 ## Next Steps
 
-### Current bet (as of 2026-11-24): read this first
+### Current bet (as of 2026-12-16): read this first
 
+**Goal:** Three paying customers by 31 January 2027 and ten by 31 March 2027. If three buy quickly, raise the goal.
+
+- **Path to the goal (founder, 2026-12-16, `UNTESTED`):** personal messages to people the founder has been in touch with recently, plus the 13 January roundtable → a free 45-minute one-to-one on one of the person's own meetings → a guided start (software plus founder support, a fixed period). Price and terms are kept private. **Falsifier (agent-proposed, not confirmed):** 15 one-to-ones with no sale ⟹ the offer or the people are wrong, not the number of messages.
+- **Outreach is no longer waiting (2026-12-16):** the call and the Listening Game inside it have shipped, and the roundtable invitations have been going out since 2026-12-14. This replaces "Sending waits" in the next bullet.
 - **Change-lead outreach (2026-11-24):** prepare the hidden events (one per group, preparation required) and the invitation list now. Path: warm conversation → invitation with the demo film → group session on our own call → one-on-one discovery → letter only if a gap remained → proposal for a paid, bounded trial. Sending waits for P1711 plus a Listening-Game-in-the-call build (not specced). **Target (founder, 2026-11-25): that build done by Wednesday 2026-12-02, the day of a demo call; if it slips, Wednesday 2026-12-09.** `UNTESTED`; falsifier: of 10 invited, fewer than 3 join ([decisions.md](decisions.md) 2026-11-24 [product]).
 
 - **Sales mastermind session 1 ran 2026-11-26 (decisions.md 2026-11-26 [product]):** 2 of 10 registered came, 2 of 4 rounds ran, and the founder judged the format failed: strangers from other fields could test whether a canvas was understood, not whether it was true. Retired in this form; session 2 cancelled; nobody asked about it. The software chain (canvas, transcripts in round threads, next version) worked end to end. The four bullets below are kept as the record.
@@ -21,7 +25,7 @@ Concrete next steps in priority order. **Active on top; dormant/superseded compr
   - Founder-run public Clarity Nights: paused; public events have not spread the practice ([decisions.md](decisions.md) 2026-10-07 [product]).
 - **Structural channel bet:** [lean-canvas.md](lean-canvas.md) §Channels & Flywheel. Older blocks that used to sit here are under "Dormant / Superseded" below.
 
-**Goal:** ~~Run sales mastermind session 1 on 26 Nov and decide if the features are ready to sell.~~ *(founder, 2026-11-10)* **Done 2026-11-26:** run; format retired; readiness to sell not answerable from this crowd (decisions.md 2026-11-26 [product]). The live goal is the change-lead path in the Current bet.
+**Previous goal:** ~~Run sales mastermind session 1 on 26 Nov and decide if the features are ready to sell.~~ *(founder, 2026-11-10)* **Done 2026-11-26:** run; format retired; readiness to sell not answerable from this crowd (decisions.md 2026-11-26 [product]). The live goal is the first line of the Current bet.
 
 **[2026-11-10: "then reach out" is on hold. Outreach is shelved until after session 1, and the founder decides after it whether to start; decisions.md 2026-11-06 [product].]** **Goal (2026-10-27):** run sales mastermind session 1 and decide from it whether the features are ready to sell; then reach out with one specific, written package (Clarity Chat + transcripts of important conversations + founder support, monthly, agreed before the first session). `UNTESTED` — [decisions.md](decisions.md) 2026-10-27 [product]. *Was: 3–7 paid pilots by 2026-12-11.*
 
