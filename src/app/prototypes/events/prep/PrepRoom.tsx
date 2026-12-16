@@ -25,6 +25,8 @@ import { cn } from '@/lib/utils';
 import { hikeAsksBeforeSeat } from '../form-first';
 import { HIKE_REMINDER_LEAD_MS, HIKE_REQUIRED, HIKE_REQUIRED_AT_EVENT, HIKE_REQUIRED_REMINDER } from '../components/hike-copy';
 import { useMyRegistrationArrival } from '../use-my-arrival';
+import { preparationMark } from './preparation-mark';
+import { useFinishedPreparation } from './use-auto-finish';
 
 const bypassKey = (eventId: string, viewerId: string) => `p1336-room-bypass:${viewerId}:${eventId}`;
 export function hasBypassedPrep(eventId: string, viewerId: string): boolean {
@@ -243,18 +245,27 @@ function readStarted(key: string): boolean {
  * ("N min left", "Continue"). A learner (here or anywhere, hasLearned) or a member of the event's group sees nothing:
  * there is nothing left to ask. Round 10b: while that is unknown its footprint holds a skeleton (see below).
  */
-export function LearnInvitation({ event, className }: { event: EventWithHost; className?: string }) {
+export function LearnInvitation({ event, className, secondary = false }: {
+  event: EventWithHost;
+  className?: string;
+  /** P1855: the page's main button is another one (Join the room). */
+  secondary?: boolean;
+}) {
   const viewerId = useViewerId();
   const { sessionChecked } = useAuth();
   const { offline } = useConnectivity();
   const navigate = useNavigate();
   const isHost = !!(viewerId && event.hostId === viewerId);
   const offer = recipeForEvent(event).prepare.offer;
-  const applies = !!(offer && offersPreparation(event) && !isHost && viewerId && !offline);
+  // P1855: a required introduction keeps its button unless the plan is known to be done. Being a member, having learned elsewhere,
+  // a remembered answer, a slow or failed read and being offline hide only an optional one.
+  const required = preparationMark(event) === 'required';
+  const applies = !!(offer && offersPreparation(event) && !isHost && viewerId && (required || !offline));
   // Round 10b (2a): the session is still being restored — who this is is not known yet, so the card's place shows the
   // placeholder. A signed-out visitor (session checked, no viewer) gets nothing, never a placeholder that stays.
   const restoring = !viewerId && !sessionChecked && !!offer && offersPreparation(event) && !offline;
   const state = usePrepState(applies ? event : null, viewerId ?? undefined);
+  const finished = useFinishedPreparation(event, applies ? viewerId : null, state);
   // R19: a hike's meeting-point answer changes the required line; read only on a hike that asks the questions.
   const hikeArrival = useMyRegistrationArrival(event, viewerId, applies && hikeAsksBeforeSeat(event));
   const group = useEventCommunity(event, applies);
@@ -322,13 +333,13 @@ export function LearnInvitation({ event, className }: { event: EventWithHost; cl
   // P1675 R14: a hike that asks the questions says "required"; the reminder is only still to come before start minus 24 h.
   // Computed before the skeletons too, so the placeholder holds the line it settles into (review fix, Gemini).
   const optionalLine = hikeAsksBeforeSeat(event)
-    ? hikeArrival?.atDoors ? HIKE_REQUIRED_AT_EVENT : (Date.now() < new Date(event.datetime).getTime() - HIKE_REMINDER_LEAD_MS ? HIKE_REQUIRED_REMINDER : HIKE_REQUIRED)
+    ? hikeArrival?.atDoors ? HIKE_REQUIRED_AT_EVENT : (!hikeArrival?.now && Date.now() < new Date(event.datetime).getTime() - HIKE_REMINDER_LEAD_MS ? HIKE_REQUIRED_REMINDER : HIKE_REQUIRED)
     : LEARN_INVITATION_OPTIONAL;
   // The hiker's answer is still being read (or could not be): the line is held as a placeholder, never a guessed promise.
   const optionalHeld = hikeAsksBeforeSeat(event) && hikeArrival === undefined;
   if (restoring && offer) return <LearnCard skeleton optionalLine={optionalLine} className={className} />;
   if (!applies || !offer) return null;
-  const show = decisionTimedOut ? (memory?.show ?? false) : (actualShow ?? memory?.show ?? null);
+  const show = required ? !finished : decisionTimedOut ? (memory?.show ?? false) : (actualShow ?? memory?.show ?? null);
   if (show === null) return <LearnCard skeleton optionalLine={optionalLine} className={className} />;
   return (
     <LearnCard
@@ -344,6 +355,7 @@ export function LearnInvitation({ event, className }: { event: EventWithHost; cl
       minutes={display.minutes}
       optionalLine={optionalLine}
       optionalHeld={optionalHeld}
+      secondary={secondary}
       // Round 6d (Codex): NO fromEvent marker — the page below the learning is this thank-you, not the event page,
       // so the learning's "Back to the event" must replace with the event rather than pop back here.
       onClick={() => navigate(`/events/${event.slug}/prepare`)}
@@ -358,7 +370,8 @@ export function LearnInvitation({ event, className }: { event: EventWithHost; cl
  * button keep their real size, so the card that replaces it moves nothing. The skeleton has no button — a shape, never a
  * dead control.
  */
-function LearnCard({ className, settled = false, name = null, slug = null, offered = true, titleHidden = false, started = false, minutes = null, optionalLine = LEARN_INVITATION_OPTIONAL, optionalHeld = false, onClick, skeleton = false }: {
+function LearnCard({ className, settled = false, name = null, slug = null, offered = true, titleHidden = false, started = false, minutes = null, optionalLine = LEARN_INVITATION_OPTIONAL, optionalHeld = false, secondary = false, onClick, skeleton = false }: {
+  secondary?: boolean;
   optionalLine?: string;
   /** The optional line is shown as a placeholder while what it promises is not yet known. */
   optionalHeld?: boolean;
@@ -408,6 +421,7 @@ function LearnCard({ className, settled = false, name = null, slug = null, offer
             <Skeleton className="min-h-14 w-full rounded-full" data-testid="learn-card-skeleton-button" />
           ) : (
             <Button
+              variant={secondary ? 'outline' : 'default'}
               className="min-h-14 w-full rounded-full text-base font-bold"
               onClick={onClick}
               data-testid="learn-card-cta"

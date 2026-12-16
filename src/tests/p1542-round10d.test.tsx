@@ -65,7 +65,7 @@ const expectNoOffer = (el: HTMLElement) =>
 
 
 const hikeOf = (id: string) => ({
-  id, slug: id, title: 'Social Hike', hostId: 'host-id-1234', seriesSlug: 'social-hike', preparationEnabled: false,
+  id, slug: id, title: 'Social Hike', hostId: 'host-id-1234', seriesSlug: 'social-hike', hikeRegistration: 'optional' /* P1855: hiding is only for an optional one */, preparationEnabled: false,
   statementTag: null, datetime: new Date(Date.now() + 864e5).toISOString(), orgId: 'org-id-1234',
 }) as unknown as EventWithHost;
 const MEMORY = 'p1542-learn-card:user-id-1234:org:org-id-1234';

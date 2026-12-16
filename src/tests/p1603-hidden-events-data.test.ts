@@ -245,8 +245,8 @@ describe('rsvpToHiddenEvent — why a link holder was refused (P1603 review roun
 
   it('the sign-up auto-RSVP passes the link (slug) to rsvpToEvent, which reaches the door with it', async () => {
     const fs = await import('node:fs');
-    const cb = fs.readFileSync('src/auth/AuthCallbackPage.tsx', 'utf8');
-    expect(cb).toMatch(/rsvpToEvent\(event\.id, authUser\.id, eventSlug\)/);
+    const cb = fs.readFileSync('src/auth/finish-event-rsvp.ts', 'utf8'); // the callback's event step, moved by P1855
+    expect(cb).toMatch(/rsvpToEvent\(event\.id, userId, slug\)/);
     mockMaybeSingle.mockResolvedValue({ data: { id: 'h1', max_attendees: null, status: 'upcoming', is_hidden: true }, error: null });
     mockRpc.mockReturnValue({ data: 'ok', error: null, status: 200 });
     const { realEventsService } = await import('@/app/data/events-service-real');

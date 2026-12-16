@@ -68,10 +68,13 @@ describe('P1640 callers fire only on success', () => {
     expect(s).toMatch(/if \(success\) \{\s*trackRsvpCompleted\(event, 'signed_in'\);/);
   });
   // P1529 moved the post-signup seat into autoRsvpDestination; its behaviour is pinned in p1529-auto-rsvp-destination.test.ts.
+  // P1855 moved the callback's event step into finish-event-rsvp.ts.
   it('AuthCallbackPage delegates tracking to autoRsvpDestination', () => {
-    const s = read('src/auth/AuthCallbackPage.tsx');
-    expect(s).not.toMatch(/trackPostSignupRsvp\s*\(/);
-    expect(s).toMatch(/await autoRsvpDestination\(\s*eventSlug,\s*registrationSource/);
+    const page = read('src/auth/AuthCallbackPage.tsx');
+    const step = read('src/auth/finish-event-rsvp.ts');
+    expect(page + step).not.toMatch(/trackPostSignupRsvp\s*\(/);
+    expect(page).toMatch(/await finishEventRsvp\(/);
+    expect(step).toMatch(/await autoRsvpDestination\(\s*slug,\s*registrationSource/);
   });
   it('EventClosePage: after the `!ok` return', () => {
     expect(read('src/app/prototypes/events/close/EventClosePage.tsx')).toMatch(

@@ -43,6 +43,7 @@ vi.mock('@/app/data/events-service', () => ({
     getEventOrganizerOrThrow: () => Promise.resolve({ id: 'org-id-1234', name: 'Test Community', slug: 'test' }),
     getOrganizationByIdOrThrow: () => Promise.resolve({ id: 'org-id-1234', name: 'Test Community', slug: 'test' }),
     getEventBySlug: (slug: string) => svc.bySlug(slug),
+    getViewerRsvps: (ids: string[]) => Promise.resolve(ids), // P1855: this viewer has a place
     getEventGroupChatUrl: () => svc.chatUrl(),
   },
 }));
@@ -66,7 +67,7 @@ const expectNoOffer = (el: HTMLElement) =>
 
 const future = new Date(Date.now() + 7 * 864e5).toISOString();
 const hike = {
-  id: 'event-id-1234', slug: 'test-hike', title: 'Social Hike: test', hostId: 'host-id-1234', seriesSlug: 'social-hike',
+  id: 'event-id-1234', slug: 'test-hike', title: 'Social Hike: test', hostId: 'host-id-1234', seriesSlug: 'social-hike', hikeRegistration: 'optional' /* P1855: hiding is only for an optional one */,
   preparationEnabled: false, statementTag: null, datetime: future, durationMinutes: 120, location: 'Test trailhead',
   description: '', hasGroupChat: true, orgId: 'org-id-1234',
 } as unknown as EventWithHost;
@@ -220,6 +221,7 @@ describe('3: the WhatsApp place never collapses', () => {
 });
 
 describe('4: /confirm always leaves its loader and starts afresh on a new slug', () => {
+  beforeEach(() => { auth.current = { user: { id: 'user-id-1234' }, sessionChecked: true }; }); // P1855: the page is for someone with a place
   const plain = (slug: string, chat: boolean) => ({
     ...hike, id: `event-${slug}`, slug, title: `Event ${slug}`, seriesSlug: null, hasGroupChat: chat,
   }) as unknown as EventWithHost;

@@ -180,8 +180,10 @@ export type SeatAction = 'rsvp' | 'cancel';
  * AuthCallbackPage completes it after sign-in. A cancel does NOT carry an action: replaying it
  * through the callback would RE-BOOK the seat, so they land on the event page to cancel there.
  */
-export function signInAgainPath(eventSlug: string, action: SeatAction = 'rsvp'): string {
-  const params = new URLSearchParams({ redirect: `/events/${eventSlug}` });
+export function signInAgainPath(eventSlug: string, action: SeatAction = 'rsvp', returnTo?: string | null): string {
+  // P1855: the room the person came from stays with them, and the callback hands it to the confirmation.
+  const back = returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : '';
+  const params = new URLSearchParams({ redirect: `/events/${eventSlug}${back}` });
   if (action === 'rsvp') params.set('action', 'rsvp');
   return `/login?${params.toString()}`;
 }

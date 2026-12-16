@@ -13,6 +13,7 @@ import { eventAsksBeforeSeat, type RegisterResult } from "@/app/data/event-regis
 import { clearRegistrationDraft, readRegistrationDraft } from "@/app/data/registration-draft";
 import type { RegistrationAnswers } from "@/app/data/registration-answer-model";
 import { keptLaterDropped } from "@/app/prototypes/events/kept-later";
+import { registrationContinues, registrationLanding } from "@/app/prototypes/events/registration-landing";
 import { trackPostSignupRsvp } from "@/app/prototypes/events/rsvp-analytics";
 
 export async function autoRsvpDestination(
@@ -22,17 +23,20 @@ export async function autoRsvpDestination(
   /** Registers this person for the event with the answers they saved before signing up. */
   registerWith: (event: { id: string; slug: string }, answers: RegistrationAnswers) => Promise<RegisterResult>,
   userId?: string,
+  /** P1855: the room the person came from; it stays with them to the confirmation, also when the event page finishes the registration. */
+  returnTo?: string | null,
 ): Promise<string | null> {
   const event = await getEventBySlug(eventSlug);
   if (!event) return null;
-  const toPage = `/events/${eventSlug}?action=rsvp`;
+  const toPage = registrationContinues(eventSlug, returnTo);
+  const confirmed = registrationLanding(eventSlug, returnTo);
   if (await eventAsksBeforeSeat(eventSlug).catch(() => false)) {
     const draft = readRegistrationDraft(eventSlug);
     // A saved waiting-list request is for the page to act on, as it checks first whether a place has opened.
     if (draft?.intent !== 'register') {
       // The answers were already used (this page can run twice for one sign-in): someone registered is done, never asked again.
       const registered = !draft && !!userId && await (async () => isUserRsvpd(event.id, userId))().catch(() => false);
-      return registered ? `/events/${eventSlug}/confirm` : toPage;
+      return registered ? confirmed : toPage;
     }
     // R20: a kept "later" past the cutoff (or the legacy home choice that the form now shows as "later") is not registered:
     // the draft stays and the page's return hook asks again.
@@ -42,11 +46,10 @@ export async function autoRsvpDestination(
     clearRegistrationDraft(eventSlug);
     // 'already' means registered before this sign-in: not a completed post-signup RSVP, so it is not counted.
     if (result === 'ok') void trackPostSignupRsvp(event.id, eventSlug, registrationSource).catch(() => {}); // never holds the redirect (P1640)
-    // R20: a kept "now" goes straight to the preparation, as the page's own registration does.
-    return draft.prep === 'now' ? `/events/${eventSlug}/prepare` : `/events/${eventSlug}/confirm`;
+    return confirmed; // P1855: a kept "now" too, the preparation is one tap below
   }
   const seated = await seat(event);
   if (!seated) return toPage; // the page shows why (the event may be full)
   void trackPostSignupRsvp(event.id, eventSlug, registrationSource).catch(() => {}); // never holds the redirect (P1640)
-  return `/events/${eventSlug}/confirm`;
+  return confirmed;
 }

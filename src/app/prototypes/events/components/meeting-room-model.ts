@@ -15,46 +15,15 @@ import { formatDateShort, formatTime } from '../utils';
 
 export const MOBILE_PAGE_SIZE = 4;
 export const DESKTOP_PAGE_SIZE = 9;
-export const MEETING_OPEN_BEFORE_MS = 45 * 60 * 1000;
-export const MEETING_GRACE_AFTER_MS = 15 * 60 * 1000;
-export const MEETING_MAX_DURATION_MS = 180 * 60 * 1000;
+export * from './meeting-window';
 export const DEFAULT_MEETING_CAP = 30; // P1827: the database caps every call at 30
 
-export type MeetingWindowState = 'cancelled' | 'too_early' | 'open' | 'ended';
 export type MeetingFailure = CallFailure | 'meeting_cancelled' | 'meeting_not_open';
-
-export interface MeetingWindow {
-  startMs: number;
-  openAtMs: number;
-  endAtMs: number | null;
-  closeAtMs: number;
-  state: MeetingWindowState;
-}
 
 export function isOnlineEvent(event: Pick<EventWithHost, 'meetingMode'> | null | undefined): boolean {
   return event?.meetingMode === 'online_cp' || event?.meetingMode === 'online_external';
 }
 export { meetingGridRows, sliceMeetingRows } from '@/app/components/calls/call-grid-layout';
-
-export function computeMeetingWindow(
-  event: Pick<EventWithHost, 'status' | 'datetime' | 'durationMinutes'>,
-  nowMs: number,
-): MeetingWindow {
-  const startMs = new Date(event.datetime).getTime();
-  const openAtMs = startMs - MEETING_OPEN_BEFORE_MS;
-  const endAtMs = event.durationMinutes > 0 ? startMs + event.durationMinutes * 60_000 : null;
-  const maxCloseMs = startMs + MEETING_MAX_DURATION_MS;
-  const closeAtMs = endAtMs !== null ? Math.min(endAtMs + MEETING_GRACE_AFTER_MS, maxCloseMs) : maxCloseMs;
-  const state: MeetingWindowState =
-    event.status === 'cancelled'
-      ? 'cancelled'
-      : nowMs >= closeAtMs
-        ? 'ended'
-        : nowMs < openAtMs
-          ? 'too_early'
-          : 'open';
-  return { startMs, openAtMs, endAtMs, closeAtMs, state };
-}
 
 const STATIC_REFUSALS: Partial<Record<MeetingFailure, string>> = {
   month_used: 'The call service is at capacity',

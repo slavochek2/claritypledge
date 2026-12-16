@@ -120,9 +120,10 @@ describe('close page and recipe routing (source contracts)', () => {
     expect(src).toMatch(/eventAsksBeforeSeatSync\(nextEvent\)\) return navigate\(`\/events\/\$\{nextEvent\.slug\}/);
   });
 
-  it("the page navigates to the event's preparation route after a 'now' seat", () => {
+  it("P1855: the page sends a 'now' seat where every other answer goes, the confirmation (the journey: p1855-registered-comes-first)", () => {
     const src = readFileSync('src/app/prototypes/events/components/EventDetail.tsx', 'utf8');
-    expect(src).toMatch(/when === 'now' \? `\/events\/\$\{slug\}\/prepare`/);
+    expect(src).toMatch(/onHikeRegistered: landRegistered,/);
+    expect(src).not.toMatch(/\/prepare`/);
   });
 
   it("the visible series label is 'Clarity Hike'", () => {

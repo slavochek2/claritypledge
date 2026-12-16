@@ -1,13 +1,13 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 420
 workstream: events
 created_date: '2026-12-15'
 tags: [events, registration, preparation, confirmation]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high

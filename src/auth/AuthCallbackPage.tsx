@@ -25,7 +25,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
 import { resolveAvatarFields } from "./resolve-avatar-fields";
 import { useAuth } from "./useAuth";
-import { slugifyName, getProfile, rsvpToEvent, markSelfVerified, setMyPledge, replayLetterPositions } from "@/app/data/api";
+import { slugifyName, getProfile, markSelfVerified, setMyPledge, replayLetterPositions } from "@/app/data/api";
 import { AlertCircleIcon } from "lucide-react";
 import { ClarityPageLoader } from "@/components/ui/clarity-loader";
 import { consumeTermsNonce, readSavedTerms } from "./signup-terms";
@@ -34,11 +34,9 @@ import { CURRENT_PLEDGE_VERSION } from "@/app/content/pledge-version";
 import { CURRENT_COA_VERSION } from "@/app/content/coa-versions";
 import { analytics, isInternalAccount } from "@/lib/mixpanel";
 import { parseAuthGateIntent, fromAuthGatePosition, isValidPointId } from "@/lib/auth-gate-utils";
-import { autoRsvpDestination } from "./auto-rsvp-destination";
-import { registerForEvent } from "@/app/data/event-registration";
+import { finishEventRsvp } from "./finish-event-rsvp";
 import { getAllAnonPositions, clearAllAnonPositions } from "@/app/hooks/useAnonPosition";
 import { organizationsService } from "@/app/data/organizations-service";
-import { isSessionMismatch } from "@/lib/session-guard";
 import { reportCallbackFailure } from "./callback-failure";
 import { SignInDidNotFinish } from "./SignInDidNotFinish";
 import { useSignInAgain } from "@/app/hooks/useSignInAgain";
@@ -486,34 +484,9 @@ export function AuthCallbackPage() {
       const redirectPath = urlParams.get('redirect');
 
       if (action === 'rsvp' && redirectPath?.startsWith('/events/')) {
-        // Extract event slug from redirect path
-        const eventSlug = redirectPath.split('/')[2];
-        if (eventSlug) {
-          setStatus("Confirming your RSVP...");
-
-          try {
-            const destination = await autoRsvpDestination(
-              eventSlug, registrationSource,
-              (event) => rsvpToEvent(event.id, authUser.id, eventSlug), // P1603: the link, for a hidden event
-              (event, answers) => registerForEvent(event, authUser.id, answers), // P1529 D24: the answers saved before sign-up
-              authUser.id,
-            );
-            if (destination) {
-              navigate(destination, { replace: true });
-              return;
-            }
-          } catch (error) {
-            // P1441: the client could not act as this person, so no RSVP was sent. Ask them to
-            // sign in again; the login link carries the same redirect + action, and this page
-            // completes the RSVP after that sign-in.
-            if (isSessionMismatch(error)) {
-              await signInAgain(eventSlug);
-              return;
-            }
-            console.error('❌ Error during auto-RSVP:', error);
-          }
-          // Fall through to normal redirect if auto-RSVP failed
-        }
+        setStatus("Confirming your RSVP...");
+        if (await finishEventRsvp({ redirectPath, registrationSource, userId: authUser.id, navigate, signInAgain })) return;
+        // Fall through to normal redirect if auto-RSVP failed
       }
 
       // P1076: Handle org invite auto-join action - auto-join after signup, so a

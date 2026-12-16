@@ -128,7 +128,7 @@ for (const phone of PHONES) {
     test('confirm screen: registration details are not under a pinned panel', async ({ page }) => {
       await setTestSession(page, u.email);
       await page.goto(`/events/${ev.slug}/confirm`);
-      await expect(page.getByTestId('registered-card')).toContainText("You're Registered!");
+      await expect(page.getByTestId('registered-card')).toContainText("You're registered");
       await expect(page.getByRole('button', { name: 'Prepare now' })).toBeVisible();
       await settle(page);
       const pinned = await pinnedShare(page);
@@ -136,8 +136,10 @@ for (const phone of PHONES) {
       // The decision is pinned on a phone, and nothing else competes with it at the bottom.
       await expect(page.getByRole('button', { name: 'Prepare now' })).toBeInViewport();
       expect(await onTop(page, 'Prepare now'), 'Prepare now is tappable').toBe(true);
-      // The question leads the page, above the registered card.
-      await expect(page.getByTestId('prep-question')).toBeInViewport();
+      // P1855: "You're registered" leads the page, on screen and above the preparation.
+      const registered = page.getByRole('heading', { level: 1, name: "You're registered" });
+      await expect(registered).toBeInViewport({ ratio: 1 });
+      expect((await registered.boundingBox())!.y).toBeLessThan((await page.getByTestId('prep-question').boundingBox())!.y);
       await expect(page.getByRole('link', { name: /^Home$/ })).toHaveCount(0);
     });
 

@@ -23,7 +23,8 @@ import {
   RefreshCw,
   UserMinus,
 } from 'lucide-react';
-import { EventLocationRow, eventLocationState, ONLINE_LINK_AFTER_REGISTER, ONLINE_LINK_AFTER_REGISTER_SHORT, postRsvpDestination } from './EventLocationRow';
+import { EventLocationRow, eventLocationState, ONLINE_LINK_AFTER_REGISTER, ONLINE_LINK_AFTER_REGISTER_SHORT } from './EventLocationRow';
+import { JUST_REGISTERED, registrationLanding } from '../registration-landing';
 import { safeRedirectOrNull } from '@/auth/redirect-allowlist';
 import { MobileTooltip } from '@/app/components/shared/mobile-tooltip';
 import { EventPageGroupChat } from './EventPageGroupChat';
@@ -477,6 +478,12 @@ export function EventDetail() {
     return v;
   };
   const registrationFull = asksMastermind && !!event && !isRsvpd && eventsService.isEventFull(event);
+  // P1855: every successful registration ends here, whatever the flow, the answer or the link: "You're registered" comes first.
+  const eventReturnTo = safeRedirectOrNull(searchParams.get('returnTo'));
+  const landRegistered = () => {
+    setIsRsvpd(true);
+    navigate(registrationLanding(slug, eventReturnTo), { state: { fromEvent: true, ...JUST_REGISTERED } });
+  };
   const registration = useRegistrationStep({
     onClosed: () => {
       void checkRemovedAfterRefusal().then(v => {
@@ -485,9 +492,9 @@ export function EventDetail() {
     },
     event: event ? { id: event.id, slug: event.slug } : null,
     userId: user?.id,
-    onRegistered: now => { setIsRsvpd(true); navigate(postRsvpDestination(slug, `/events/${slug}/${now ? 'prepare' : 'confirm'}`, safeRedirectOrNull(searchParams.get('returnTo'))), { state: { fromEvent: true } }); },
+    onRegistered: landRegistered,
     onRefused: showRefusal,
-    onSessionLost: () => { if (event) signInAgain(event.slug); },
+    onSessionLost: () => { if (event) signInAgain(event.slug, 'rsvp', eventReturnTo); },
     hikeAsks: hikeAsksOf(event), // P1675 R18 (the preset's asks)
     // D24: full means the same form joins the waiting list; signed out, the form ends in Continue and sign-up comes next.
     full: registrationFull,
@@ -497,21 +504,17 @@ export function EventDetail() {
       const target = returnTo ? `/events/${slug}?returnTo=${encodeURIComponent(returnTo)}` : `/events/${slug}`;
       navigate(`/signup?redirect=${returnTo ? encodeURIComponent(target) : target}&action=rsvp`);
     },
-    // P1675: "now" goes straight into the short introduction; "later" ends on the confirmation as before.
-    onHikeRegistered: when => {
-      setIsRsvpd(true);
-      navigate(postRsvpDestination(slug, when === 'now' ? `/events/${slug}/prepare` : `/events/${slug}/confirm`, safeRedirectOrNull(searchParams.get('returnTo'))), { state: { fromEvent: true } });
-    },
+    onHikeRegistered: landRegistered,
   });
   // P1819: an event asking the meeting questions has its own step (same outcomes as the hike's).
   const asksMeeting = meetingAsksBeforeSeat(event);
   const meeting = useMeetingRegistration({
     event: event ? { id: event.id, slug: event.slug } : null,
     userId: user?.id,
-    onRegistered: () => { setIsRsvpd(true); navigate(postRsvpDestination(slug, `/events/${slug}/confirm`, safeRedirectOrNull(searchParams.get('returnTo'))), { state: { fromEvent: true } }); },
+    onRegistered: landRegistered,
     onRefused: showRefusal,
     onClosed: () => { void checkRemovedAfterRefusal().then(v => { if (!v) toast.error("Couldn't register you. Please try again."); }); },
-    onSessionLost: () => { if (event) signInAgain(event.slug); },
+    onSessionLost: () => { if (event) signInAgain(event.slug, 'rsvp', eventReturnTo); },
     onSignIn: () => {
       const returnTo = safeRedirectOrNull(searchParams.get('returnTo'));
       const target = returnTo ? `/events/${slug}?returnTo=${encodeURIComponent(returnTo)}` : `/events/${slug}`;
@@ -617,15 +620,14 @@ export function EventDetail() {
     } catch (err) {
       setIsActionLoading(false);
       // P1441: the client could not act as this person, so nothing was sent.
-      if (isSessionMismatch(err)) return signInAgain(event.slug);
+      if (isSessionMismatch(err)) return signInAgain(event.slug, 'rsvp', eventReturnTo);
       throw err;
     }
     setIsActionLoading(false);
     const refusal = success ? null : takeHiddenRsvpRefusal();
     if (success) {
       trackRsvpCompleted(event, 'signed_in');
-      setIsRsvpd(true);
-      navigate(postRsvpDestination(slug, `/events/${slug}/confirm`, safeRedirectOrNull(searchParams.get('returnTo'))), { state: { fromEvent: true } });
+      landRegistered();
     } else if (refusal) {
       // P1603: the link door said why. Show the state the page already has a message for: the "Event Full" button,
       // or the cancelled banner, instead of the generic failure.

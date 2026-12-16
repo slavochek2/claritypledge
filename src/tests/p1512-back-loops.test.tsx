@@ -31,6 +31,7 @@ const eventsSvc = vi.hoisted(() => ({
   getEventGroupChatUrl: vi.fn(),
   updateEvent: vi.fn(),
   isUserRsvpd: vi.fn(),
+  getViewerRsvps: vi.fn((ids: string[]) => Promise.resolve(ids)), // P1855: the confirmation is for someone with a place
   getUpcomingEvents: vi.fn(),
   getEventAttendees: vi.fn(),
 }));
@@ -339,8 +340,10 @@ describe('event -> RSVP confirm: the return pops only when the event page opened
   });
 
   beforeEach(() => {
+    auth.value = { user: { id: 'u1' }, session: { user: { id: 'u1' } }, isLoading: false, sessionChecked: true };
     eventsSvc.getEventBySlug.mockResolvedValue(event);
     eventsSvc.getEventGroupChatUrl.mockResolvedValue(null);
+    eventsSvc.getViewerRsvps.mockImplementation((ids: string[]) => Promise.resolve(ids));
   });
 
   function catchTimer() {
@@ -516,6 +519,7 @@ describe('RSVP confirm -> prepare -> "Back to the event": the label is true, it 
     auth.value = { user: { id: 'u1' }, session: { user: { id: 'u1' } }, isLoading: false, sessionChecked: true };
     eventsSvc.getEventBySlug.mockResolvedValue(event);
     eventsSvc.isUserRsvpd.mockResolvedValue(true);
+    eventsSvc.getViewerRsvps.mockImplementation((ids: string[]) => Promise.resolve(ids));
     eventsSvc.getEventGroupChatUrl.mockResolvedValue(null);
     prepState.value = completed;
     prepState.fresh = { ...completed, progress: { done: 0, total: 3, complete: false }, minutes: 5, prep: null };

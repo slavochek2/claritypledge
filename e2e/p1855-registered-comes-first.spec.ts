@@ -1,0 +1,134 @@
+/**
+ * P1855: "You're registered" comes first. The journeys jsdom cannot vouch for, against the real auth round-trip and database:
+ * signing up from an online event's room (the registration used to be lost), a Clarity Night's order, and the phone sizes.
+ * The full matrix of registrations is src/tests/p1855-registered-comes-first.test.tsx.
+ */
+import { test, expect, type Page } from '@playwright/test';
+import { supabaseAdmin } from './helpers/supabase-admin';
+import { createTestUser, deleteTestUser, generateTestEmail, setTestSession, TEST_PASSWORD, type TestUser } from './helpers/test-user';
+import { createTestEvent, deleteTestEvent, type TestEvent } from './helpers/test-event';
+
+test.use({ video: 'off' });
+test.setTimeout(120_000);
+
+const MIN = 60_000;
+
+test.describe('P1855: registered comes first', () => {
+  let host: TestUser;
+  let visitor: TestUser;
+  let online: TestEvent;
+  let night: TestEvent;
+  let hike: TestEvent;
+  const created: string[] = [];
+
+  const set = async (id: string, fields: Record<string, unknown>) => {
+    const { error } = await supabaseAdmin.from('events').update(fields).eq('id', id);
+    expect(error).toBeNull();
+  };
+  const places = async (eventId: string, profileId: string) => {
+    const { data, error } = await supabaseAdmin.from('event_rsvps').select('profile_id').eq('event_id', eventId).eq('profile_id', profileId);
+    expect(error).toBeNull();
+    return data?.length ?? 0;
+  };
+
+  test.beforeAll(async () => {
+    host = await createTestUser({ name: 'P1855 Host' });
+    visitor = await createTestUser({ name: 'P1855 Visitor' });
+    const soon = new Date(Date.now() + 20 * MIN); // the room is open (45 minutes before the start)
+    const later = new Date(Date.now() + 5 * 24 * 60 * MIN);
+    online = await createTestEvent(host.user.id, soon, { title: 'P1855 Online', durationMinutes: 60, location: 'Online' });
+    await set(online.id, { meeting_mode: 'online_cp' });
+    night = await createTestEvent(host.user.id, later, { title: 'P1855 Night' });
+    await set(night.id, { preparation_enabled: true });
+    hike = await createTestEvent(host.user.id, later, { title: 'P1855 Hike' });
+    await set(hike.id, { flow: 'social-hike', hike_registration: 'when' });
+  });
+
+  test.afterAll(async () => {
+    for (const e of [online, night, hike]) if (e) await deleteTestEvent(e.id);
+    for (const id of created) await deleteTestUser(id).catch(() => {});
+    for (const u of [visitor, host]) if (u) await deleteTestUser(u.user.id).catch(() => {});
+  });
+
+  const reserve = (page: Page) => page.getByTestId('rsvp-button').filter({ visible: true }).first().click();
+  const registered = (page: Page) => page.getByRole('heading', { level: 1, name: "You're registered", exact: true });
+
+  test('smoke: signing up from the room registers the person, says so, and then opens the room', async ({ page, baseURL }) => {
+    await page.goto(`/events/${online.slug}/room`);
+    await page.getByTestId('room-gate-register').click();
+    await reserve(page);
+    await expect(page).toHaveURL(/\/signup\?/);
+    // The address the app itself built, handed to the sign-up email as signInWithEmail does.
+    const asked = new URL(page.url()).searchParams;
+    const back = new URLSearchParams({ source: 'signup', redirect: asked.get('redirect')!, action: asked.get('action')! });
+    const callback = `${baseURL}/auth/callback?${back}`;
+    const { data, error } = await supabaseAdmin.auth.admin.generateLink({
+      type: 'signup', email: generateTestEmail(), password: TEST_PASSWORD, options: { redirectTo: callback, data: { name: 'P1855 Joiner' } },
+    });
+    expect(error).toBeNull();
+    const id = data!.user!.id;
+    created.push(id);
+    await page.goto(`/auth/verify?token_hash=${data!.properties!.hashed_token}&type=email&redirect_to=${encodeURIComponent(callback)}`);
+    await expect(page).toHaveURL(new RegExp(`/events/${online.slug}`), { timeout: 30_000 });
+    await page.waitForTimeout(3000);
+    expect({ places: await places(online.id, id), at: new URL(page.url()).pathname }).toEqual({ places: 1, at: `/events/${online.slug}/confirm` });
+    // The account came from the admin API, not the sign-up form, so its terms are recorded here. The reload also proves the
+    // confirmation stands on the place itself, not on having just arrived.
+    const { data: helper } = await supabaseAdmin.from('profiles').select('accepted_terms_version').eq('id', visitor.user.id).single();
+    const { error: terms } = await supabaseAdmin.from('profiles').update({ accepted_terms_version: helper!.accepted_terms_version }).eq('id', id);
+    expect(terms).toBeNull();
+    await page.reload();
+    await expect(registered(page)).toBeVisible();
+    await page.waitForTimeout(11_000); // it never leaves by itself while the way to the room is shown
+    await expect(registered(page)).toBeVisible();
+    await page.getByRole('link', { name: 'Join the room' }).click();
+    await expect(page).toHaveURL(new RegExp(`/events/${online.slug}/room`));
+  });
+
+  test('a Clarity Night: registered first, the preparation below it, at phone sizes', async ({ page }) => {
+    await setTestSession(page, visitor.email);
+    await page.goto(`/events/${night.slug}`);
+    await reserve(page);
+    await expect(page).toHaveURL(new RegExp(`/events/${night.slug}/confirm`), { timeout: 20_000 });
+    await expect(registered(page)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Do your 15-minute preparation' })).toBeAttached();
+    await expect(page.getByRole('button', { name: 'Remind me by email' })).toBeVisible();
+    await expect(page.getByText(/Clarity Canvas/)).toHaveCount(0);
+    await uncoveredOnPhones(page);
+  });
+
+  test('a hike answered "now": registered first, the required introduction below it', async ({ page }) => {
+    await setTestSession(page, visitor.email);
+    await page.goto(`/events/${hike.slug}`);
+    await reserve(page);
+    await page.getByTestId('hike-when-now').click();
+    await page.getByTestId('hike-registration-submit').click();
+    await expect(page).toHaveURL(new RegExp(`/events/${hike.slug}/(confirm|prepare)`), { timeout: 20_000 });
+    expect(new URL(page.url()).pathname).toBe(`/events/${hike.slug}/confirm`);
+    await expect(registered(page)).toBeVisible();
+    await expect(page.getByTestId('learn-card-cta')).toBeVisible();
+    await expect(page.getByTestId('learn-card-optional')).toHaveText('Required for this hike.');
+    await uncoveredOnPhones(page);
+  });
+
+  test('opening the confirmation without a place goes to the event', async ({ page }) => {
+    // The host has no place, and this kind of confirmation never returned to the event by itself.
+    await setTestSession(page, host.email);
+    await page.goto(`/events/${night.slug}/confirm`);
+    await expect(page).toHaveURL(new RegExp(`/events/${night.slug}$`), { timeout: 20_000 });
+  });
+
+  /** Visible without scrolling, and nothing is drawn over it. */
+  async function uncoveredOnPhones(page: Page) {
+    for (const [width, height] of [[375, 667], [320, 568]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const seen = await registered(page).evaluate((h) => {
+        const r = h.getBoundingClientRect();
+        const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return { inView: r.top >= 0 && r.bottom <= window.innerHeight, uncovered: !!top && (h === top || h.contains(top)), noSideScroll: document.documentElement.scrollWidth <= window.innerWidth };
+      });
+      expect(seen, `${width}x${height}`).toEqual({ inView: true, uncovered: true, noSideScroll: true });
+    }
+  }
+});

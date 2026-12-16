@@ -201,7 +201,6 @@ describe('autoRsvpDestination', () => {
 
   // P1675 R20: the saved UI choice decides where the person goes, and a kept "later" past the cutoff is asked again.
   describe('asks-before-seat path: the kept prep choice', () => {
-    const PREPARE = `/events/${SLUG}/prepare`;
     const START = '2026-11-14T11:30:00+00:00';
     const mastermind = (canvasTiming: string) => ({ id: 'e1', slug: SLUG, flow: 'sales-mastermind', canvasTiming, datetime: START });
     const answers = (over: Record<string, unknown> = {}) => ({ participation: 'canvas_before', observerPrep: null, phone: 'usbc', hope: '', recordingAccepted: true, ...over });
@@ -232,13 +231,22 @@ describe('autoRsvpDestination', () => {
       expect(await autoRsvpDestination(SLUG, SRC, vi.fn(), vi.fn().mockResolvedValue('ok'))).toBe(CONFIRM);
       expect(clearRegistrationDraft).toHaveBeenCalledWith(SLUG);
     });
-    it('a kept now goes to the preparation (also past the cutoff); event goes to confirm', async () => {
+    it('P1855: a kept now registers (also past the cutoff) and goes to confirm like every other answer', async () => {
       getEventBySlug.mockResolvedValue(mastermind('at_event'));
       pastCutoff();
       readRegistrationDraft.mockReturnValue(draft('now'));
-      expect(await autoRsvpDestination(SLUG, SRC, vi.fn(), vi.fn().mockResolvedValue('ok'))).toBe(PREPARE);
+      expect(await autoRsvpDestination(SLUG, SRC, vi.fn(), vi.fn().mockResolvedValue('ok'))).toBe(CONFIRM);
       readRegistrationDraft.mockReturnValue(draft('event', answers({ participation: 'canvas_at_doors' })));
       expect(await autoRsvpDestination(SLUG, SRC, vi.fn(), vi.fn().mockResolvedValue('ok'))).toBe(CONFIRM);
+    });
+    it('P1855: the room the person came from stays with them, to the confirmation and back to the event page', async () => {
+      const room = `/events/${SLUG}/room`;
+      const carried = `returnTo=${encodeURIComponent(room)}`;
+      getEventBySlug.mockResolvedValue(mastermind('at_event'));
+      readRegistrationDraft.mockReturnValue(draft('now'));
+      expect(await autoRsvpDestination(SLUG, SRC, vi.fn(), vi.fn().mockResolvedValue('ok'), undefined, room)).toBe(`${CONFIRM}?${carried}`);
+      expect(await autoRsvpDestination(SLUG, SRC, vi.fn(), vi.fn().mockResolvedValue('full'), undefined, room)).toBe(`${PAGE}&${carried}`);
+      expect(await autoRsvpDestination(SLUG, SRC, vi.fn(), vi.fn().mockResolvedValue('ok'), undefined, '/events/other/room')).toBe(CONFIRM);
     });
     it("a kept now whose seat comes back 'full' stays on the page", async () => {
       getEventBySlug.mockResolvedValue(mastermind('at_event'));

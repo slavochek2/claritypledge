@@ -26,6 +26,7 @@ import { arrivalLeadMinutes, calendarWindow, formatStartTime, ownTimeLine } from
 import { useMyRegistrationArrival } from '../use-my-arrival';
 import { recipeForEvent } from '../series-recipes';
 import type { Progress } from './prep-plan';
+import type { PreparationMark } from './preparation-mark';
 import { isHikeLayout, parseHikeDetails } from '../hike/hike-utils';
 import { EVENT_CHAT_LABEL, RIDES_NEWS_LINE, ridesOn } from '../rides/ride-offer';
 import { RidesGroupLine } from '../rides/RidesGroupLine';
@@ -224,8 +225,10 @@ function prepCalendarEvent(event: EventWithHost, atDoors: boolean) {
   };
 }
 
-export function RegisteredBlock({ event, groupChatUrl, viewerId, viewerPending = false, surface = 'registration_thankyou', children }: {
-  /** P1811 (founder, option A): the ride card, right under the success and before the links. */
+export function RegisteredBlock({ event, groupChatUrl, viewerId, viewerPending = false, surface = 'registration_thankyou', keepChatLink = false, children }: {
+  /** P1855: a Clarity Night and a mastermind keep their group chat link after it was opened, as their page always did. */
+  keepChatLink?: boolean;
+  /** Right under the success and before the links: the ride card (P1811, founder option A), or how far the preparation is. */
   children?: React.ReactNode;
   event: EventWithHost;
   groupChatUrl: string | null;
@@ -253,7 +256,7 @@ export function RegisteredBlock({ event, groupChatUrl, viewerId, viewerPending =
   // shrinks (a later "already opened" leaves it kept, unseen), so nothing below it moves.
   // Round 10f: the decision belongs to (event, viewer): another event — or another signed-in person — decides afresh.
   // The viewer becoming known for the SAME event is not a new decision (a kept place never shrinks).
-  const decide = () => !!event.hasGroupChat && !(viewerId && readEventChatOpenedHint(viewerId, event.id));
+  const decide = () => !!event.hasGroupChat && (keepChatLink || !(viewerId && readEventChatOpenedHint(viewerId, event.id)));
   const [chatPlace, setChatPlace] = useState(() => ({ eventId: event.id, viewerId, keep: decide() }));
   let keepChatPlace = chatPlace.keep;
   if (chatPlace.eventId !== event.id || (chatPlace.viewerId && viewerId && chatPlace.viewerId !== viewerId)) {
@@ -263,7 +266,7 @@ export function RegisteredBlock({ event, groupChatUrl, viewerId, viewerPending =
     setChatPlace({ eventId: event.id, viewerId, keep: chatPlace.keep });
   }
   // (Opened before → the link-keyed flag is set too, so `opened` is true at once and the link never shows here.)
-  const chat = groupChatUrl && opened === false;
+  const chat = groupChatUrl && (keepChatLink || opened === false);
   return (
     <section className="flex flex-col items-center gap-2 text-center" data-testid="registered-card">
       <Check className="h-8 w-8 text-green-600" aria-hidden="true" data-testid="registered-check" />
@@ -290,7 +293,7 @@ export function RegisteredBlock({ event, groupChatUrl, viewerId, viewerPending =
         share={beforeStart}
         ridesEventId={ridesOn(event) ? event.id : null}
         eventId={event.id}
-        chatOpened={opened === true}
+        chatOpened={!keepChatLink && opened === true}
         shareOpen={shareOpen}
         onShare={() => void share()}
       />
@@ -408,7 +411,7 @@ export function GroupChatLine({ url, plain = false }: { url: string; plain?: boo
 }
 
 /**
- * The ONE event box — "You're Registered!" and the end screen: details, Add to calendar and the
+ * The event box of the preparation's end screen: details, Add to calendar and the
  * group chat side by side, GroupChatBlock's line, then the share row (the event page, never this
  * flow's URL).
  */
@@ -531,9 +534,9 @@ export function PrepStatus({ progress, started }: { progress: Progress; started:
 
 /**
  * The confirmation's prep block (variant D, round E). The why line always shows. 0 done: the
- * question + Prepare now / Remind me by email. 1..M-1 done: "{k} of {M} steps done" + Continue
+ * ask + Prepare now / Remind me by email. 1..M-1 done: "{k} of {M} steps done" + Continue
  * your preparation. Done: nothing here — the box carries "Prepared ✓". Never "0 of M".
- * P1387 (founder, 2026-10-02): leads the confirm page (above the registered card). On a phone the
+ * P1855: it stands BELOW "You're registered", which leads the page, so its line is an h2. On a phone the
  * buttons and the social proof pin; the bottom menu is hidden on this route.
  */
 export function PrepBlock({
@@ -544,9 +547,15 @@ export function PrepBlock({
   onPrepare,
   onRemind,
   required = false,
+  mark = 'optional',
+  secondary = false,
   pendingMinutes = 10,
 }: {
-  /** P1529 E4: the mastermind's preparation is required, not asked about; its words say so. */
+  /** P1855: what the ask says (`preparationMark`): required is told, optional is asked. The words only. */
+  mark?: PreparationMark;
+  /** P1855: the page's main button is another one (Join the room): this is the second, and it is not pinned. */
+  secondary?: boolean;
+  /** P1529 E4: the mastermind's canvas-at-the-event words, without the reminder. Not the mark (see `mark`). */
   required?: boolean;
   /** The number the question shows until `minutes` is known: the series' stated length, else 10 (P1675 R10). */
   pendingMinutes?: number;
@@ -559,9 +568,16 @@ export function PrepBlock({
 }) {
   if (progress.complete) return null;
   const notStarted = progress.done === 0;
+  const prepareLabel = notStarted ? 'Prepare now' : 'Continue your preparation';
+  // P1387: pinned on a phone. Below another main button (P1855) it stays in the page.
+  const ActionsPlace = secondary ? 'div' : FixedBottomBar;
   const actions = (
       <div className="flex flex-col items-center gap-1" data-testid="confirm-actions">
-        <LetterPrimaryCta label={notStarted ? 'Prepare now' : 'Continue your preparation'} onClick={onPrepare} />
+        {secondary ? (
+          <Button variant="outline" className="min-h-12 w-full max-w-sm rounded-full text-base font-semibold" onClick={onPrepare}>{prepareLabel}</Button>
+        ) : (
+          <LetterPrimaryCta label={prepareLabel} onClick={onPrepare} />
+        )}
         {notStarted && !required &&
           (reminded ? (
             <p
@@ -578,20 +594,22 @@ export function PrepBlock({
   );
   return (
     <>
-      {/* P1387 (founder, 2026-10-02): the question leads the page, big — it is the main thing we ask
-          — with ONE subtitle (was four sentences). [DRAFT] subtitle copy. */}
+      {/* P1387 (founder, 2026-10-02): ONE subtitle (was four sentences). [DRAFT] subtitle copy. */}
       <section className="space-y-2 pt-2 text-center" data-testid="prep-block">
         {notStarted ? (
           <>
             {/* Rendered at once: the series' stated length (P1675 R10: Clarity Night and hikes, 15), else 10, stands in until the points load. */}
-            <h1 className="text-2xl font-bold leading-tight text-foreground" data-testid="prep-question" data-ready={minutes !== null}>
-              {required ? `Do your ${minutes ?? 15}-minute preparation` : `Do you have ${minutes ?? pendingMinutes} minutes to prepare for the event?`}
-            </h1>
+            <h2 className="text-xl font-bold leading-tight text-foreground [text-wrap:balance]" data-testid="prep-question" data-ready={minutes !== null}>
+              {required || mark === 'required'
+                // Kept whole: at 320px the line would break inside "15-minute".
+                ? <>Do your <span className="whitespace-nowrap">{minutes ?? (required ? 15 : pendingMinutes)}-minute</span> preparation</>
+                : `Do you have ${minutes ?? pendingMinutes} minutes to prepare for the event?`}
+            </h2>
           </>
         ) : (
-          <h1 className="text-2xl font-bold leading-tight text-foreground" data-testid="prep-progress">
+          <h2 className="text-xl font-bold leading-tight text-foreground" data-testid="prep-progress">
             {progress.done} of {progress.total} steps done
-          </h1>
+          </h2>
         )}
         {/* The why is always shown (P1336), in both states. */}
         <p className="text-base leading-relaxed text-muted-foreground" data-testid="prep-why">
@@ -603,14 +621,14 @@ export function PrepBlock({
       {/* On a phone the decision is pinned with its social proof (as the opt-in step does), and
           enters once with a soft slide-up — no repeating pulse. Desktop: in the page under the
           question. The bottom menu is hidden on this route, as on every prep step. */}
-      <FixedBottomBar className="animate-in fade-in slide-in-from-bottom-4 duration-500 lg:static lg:mt-4 lg:animate-none lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0">
+      <ActionsPlace className={secondary ? 'mt-4 flex flex-col items-center' : 'animate-in fade-in slide-in-from-bottom-4 duration-500 lg:static lg:mt-4 lg:animate-none lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0'}>
         {notStarted && proof.line && (
           <div className="mb-2 w-full max-w-sm">
             <SocialProof testId="prepared-proof" line={proof.line} people={proof.people} />
           </div>
         )}
         {actions}
-      </FixedBottomBar>
+      </ActionsPlace>
     </>
   );
 }

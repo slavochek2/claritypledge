@@ -69,6 +69,9 @@ const hike = (id: string, extra: Record<string, unknown> = {}) => ({
   description: '', hasGroupChat: true, orgId: 'org-id-1234', ...extra,
 }) as unknown as EventWithHost;
 
+/** P1855: a required introduction never hides from a member, a remembered answer or offline; hiding is for an optional one. */
+const optionalHike = (id: string, extra: Record<string, unknown> = {}) => hike(id, { hikeRegistration: 'optional', ...extra });
+
 beforeEach(() => {
   localStorage.clear();
   ctl.auth.user = { id: 'user-id-1234' };
@@ -234,7 +237,7 @@ describe('6: the WhatsApp place is decided per event', () => {
 describe('7: an event with no group is remembered per event', () => {
   it('a remembered "hide" for one groupless event does not hide the card on another', () => {
     localStorage.setItem('p1542-learn-card:user-id-1234:no-org:event-x', JSON.stringify({ show: false, community: null }));
-    render(<MemoryRouter><LearnInvitation event={hike('event-y', { orgId: null })} /></MemoryRouter>);
+    render(<MemoryRouter><LearnInvitation event={optionalHike('event-y', { orgId: null })} /></MemoryRouter>);
     expect(screen.getByTestId('learn-card-skeleton')).toBeInTheDocument();
   });
 });
@@ -247,7 +250,7 @@ describe('the host and an offline viewer get no learning card', () => {
   });
   it('offline: nothing', () => {
     ctl.offline = true;
-    const { container } = render(<MemoryRouter><LearnInvitation event={hike('event-a')} /></MemoryRouter>);
+    const { container } = render(<MemoryRouter><LearnInvitation event={optionalHike('event-a')} /></MemoryRouter>);
     expect(container).toBeEmptyDOMElement();
   });
 });
@@ -306,7 +309,7 @@ describe('P1595 (Codex): every registered hiker sees who organises the hike', ()
   it('a member: the "organised by" line with its link stays; no guide copy, no button, no "optional"', async () => {
     ctl.orgById = () => Promise.resolve({ id: 'org-id-1234', name: 'Clarity Practice Community', slug: 'clarity-practice' });
     ctl.membership = () => Promise.resolve({ role: 'member' });
-    render(<MemoryRouter><LearnInvitation event={hike('event-member')} /></MemoryRouter>);
+    render(<MemoryRouter><LearnInvitation event={optionalHike('event-member')} /></MemoryRouter>);
     expect(await screen.findByTestId('learn-card-organiser')).toHaveTextContent('This hike is organised by Clarity Practice Community.');
     expect(screen.getByTestId('learn-card-community-link')).toHaveAttribute('href', '/groups/clarity-practice');
     expect(screen.queryByTestId('learn-card-reason')).toBeNull();

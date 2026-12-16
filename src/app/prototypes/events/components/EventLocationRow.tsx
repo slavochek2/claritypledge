@@ -1,6 +1,6 @@
 /**
  * @file EventLocationRow.tsx
- * @description P1746: location display + gating + safe post-RSVP returnTo helpers for EventDetail,
+ * @description P1746: location display and gating for EventDetail,
  * kept in a sibling module so EventDetail.tsx (over the P1566 size limit) does not grow.
  */
 import { Link } from 'react-router-dom';
@@ -8,25 +8,6 @@ import { MapPin, Video } from 'lucide-react';
 import type { EventWithHost } from '@/app/types';
 import { classifyLocation, getLocationDisplayLabel, safeLinkHref, type LocationClassification } from '../location-utils';
 import { getEventRoomUrl } from '../utils';
-
-/** Accepts only a safe relative path under `/events/${slug}/` (rejects open redirects and traversal). */
-export function safeEventReturnTo(raw: string | null, slug: string | undefined): string | null {
-  if (!raw || !slug) return null;
-  const prefix = `/events/${slug}/`;
-  if (!raw.startsWith(prefix)) return null;
-  if (raw.startsWith('//') || raw.includes('\\') || raw.includes('..') || /[\r\n]/.test(raw)) {
-    return null;
-  }
-  return raw;
-}
-
-export function postRsvpDestination(
-  slug: string | undefined,
-  fallback: string,
-  rawReturnTo: string | null,
-): string {
-  return safeEventReturnTo(rawReturnTo, slug) ?? fallback;
-}
 
 export function eventLocationState(
   event: Pick<EventWithHost, 'location' | 'meetingMode'>,

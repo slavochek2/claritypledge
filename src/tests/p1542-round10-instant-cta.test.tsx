@@ -57,7 +57,7 @@ const hike = {
   slug: 'test-hike',
   title: 'Social Hike: test',
   hostId: 'host-id-1234',
-  seriesSlug: 'social-hike',
+  seriesSlug: 'social-hike', hikeRegistration: 'optional' /* P1855: hiding is only for an optional one */,
   preparationEnabled: false,
   statementTag: null,
   datetime: new Date(Date.now() + 7 * 864e5).toISOString(),

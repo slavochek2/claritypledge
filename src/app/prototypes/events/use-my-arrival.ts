@@ -14,6 +14,8 @@ import { whenVisible } from './when-visible';
 export interface MyArrival {
   owner: boolean;
   atDoors: boolean;
+  /** P1855: a hiker who answered "I'll do it now" (absent otherwise): they are promised no reminder. */
+  now?: true;
 }
 
 /** Pure: the arrival from the answers. */
@@ -55,7 +57,7 @@ export function useMyRegistrationArrivalRead(
     let timer: ReturnType<typeof setTimeout> | undefined;
     let cancelWait: () => void = () => undefined;
     const ok = (role: Awaited<ReturnType<typeof getMyRegistrationRole>>) => { if (!cancelled) setRead({ key, arrival: arrivalOf(role), failed: false }); };
-    const okHike = (when: Awaited<ReturnType<typeof getMyHikeWhen>>) => { if (!cancelled) setRead({ key, arrival: when ? { owner: true, atDoors: when === 'event' } : null, failed: false }); };
+    const okHike = (when: Awaited<ReturnType<typeof getMyHikeWhen>>) => { if (!cancelled) setRead({ key, arrival: when ? { owner: true, atDoors: when === 'event', ...(when === 'now' ? { now: true as const } : {}) } : null, failed: false }); };
     const readOnce = () => (hike ? getMyHikeWhen(eventId, viewerId).then(okHike) : getMyRegistrationRole(eventId, viewerId).then(ok));
     const fail = () => { if (!cancelled) setRead({ key, arrival: null, failed: true }); };
     setRead(prev => (prev?.key === key && prev.failed ? null : prev)); // a Retry shows "reading" again

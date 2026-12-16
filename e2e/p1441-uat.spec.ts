@@ -115,7 +115,7 @@ test.describe('P1441 UAT', () => {
     page.on('pageerror', (e) => consoleErrors.push(`pageerror: ${e.message}`.slice(0, 300)));
     await openEmailLink(page, data!.properties!.hashed_token, 'email', cb);
     await expect(page).toHaveURL(new RegExp(`/events/${event.slug}/confirm`), { timeout: 30000 });
-    await expect(page.getByText("You're Registered!")).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText("You're registered")).toBeVisible({ timeout: 15000 });
     expect(await rsvpRows(event.id, data!.user!.id)).toBe(1);
     // AC: no console errors during the normal signup → RSVP flow.
     expect(consoleErrors).toEqual([]);
@@ -143,7 +143,7 @@ test.describe('P1441 UAT', () => {
     const done = await newPage(browser, false);
     await signInViaLink(done, baseURL!, person.email, { source: 'login', redirect: `/events/${event.slug}`, action: 'rsvp' });
     await expect(done).toHaveURL(new RegExp(`/events/${event.slug}/confirm`), { timeout: 30000 });
-    await expect(done.getByText("You're Registered!")).toBeVisible({ timeout: 15000 });
+    await expect(done.getByText("You're registered")).toBeVisible({ timeout: 15000 });
     expect(await rsvpRows(event.id, person.user.id)).toBe(1);
     await shots(done, 'b2-after-sign-in-rsvp-confirmed');
     // b2 is the generic confirmation page (identical for everyone), so also show the event page
@@ -173,7 +173,7 @@ test.describe('P1441 UAT', () => {
     });
     await reserve.click();
     await expect(page).toHaveURL(new RegExp(`/events/${event.slug}/confirm`), { timeout: 20000 });
-    await expect(page.getByText("You're Registered!")).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText("You're registered")).toBeVisible({ timeout: 15000 });
     expect(await rsvpRows(event.id, person.user.id)).toBe(1);
     await shots(page, 'b0-quiet-resync-rsvp-confirmed');
     await page.context().close();

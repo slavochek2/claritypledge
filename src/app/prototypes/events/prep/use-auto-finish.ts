@@ -13,10 +13,13 @@
  * its own "Start now" retries (it goes to the end, which records the completion) — round 3 (C), tested.
  */
 import { useEffect, useRef, useState } from 'react';
-import type { PrepPatch, PrepStepKey } from '@/app/data/event-prep-service';
+import { savePreparation, type PrepPatch, type PrepStepKey } from '@/app/data/event-prep-service';
+import type { EventWithHost } from '@/app/types';
 import { recipeForEvent, type FlowEvent } from '../series-recipes';
 import { whenVisible } from '../when-visible';
 import { mergeDone, type PlanStep } from './prep-plan';
+import { trackPrepFinished } from './prep-analytics';
+import type { PrepState } from './use-prep-state';
 
 /** The flow's finished steps. P1542 (A) review: parts that load or reload later (a sync, another tab) join the finished
  *  steps — never removing one (`mergeDone`). */
@@ -53,4 +56,37 @@ export function useAutoFinish(
     });
   }, [active, go, stepsDone, prep?.startedAt]);
   return active && !settled;
+}
+
+/**
+ * P1855: the confirmation's own reading of the preparation. `finished` is true only when the plan is KNOWN to be done: a read that
+ * failed or is still out counts as unfinished, so its button shows.
+ *
+ * Someone who did every step elsewhere (another event, /prepare) is recorded as finished here, because nothing on this page sends
+ * them into the preparation, which is what recorded it before (`useAutoFinish`); unrecorded, the 24-hour reminder would ask them to
+ * start. If the save fails the button comes back, and opening the preparation records it.
+ */
+export function useFinishedPreparation(event: EventWithHost, viewerId: string | null | undefined, state: PrepState): boolean {
+  const { plan, stepsDone, prep, setPrep } = state;
+  const known = !state.loading && !state.error && !state.arrivalError;
+  const elsewhere = known && !prep?.completedAt && recipeForEvent(event).prepare.keepFinished === true
+    && plan.length > 0 && plan.every((s) => stepsDone.includes(s));
+  const key = elsewhere && viewerId ? `${event.id}:${viewerId}` : null;
+  const sentFor = useRef<string | null>(null);
+  const [failedFor, setFailedFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (!key || !viewerId || sentFor.current === key) return;
+    return whenVisible(() => {
+      if (sentFor.current === key) return;
+      sentFor.current = key;
+      const now = new Date().toISOString();
+      savePreparation(event.id, viewerId, { prepChoice: 'now', startedAt: prep?.startedAt ?? now, stepsDone, currentStep: null, completedAt: now })
+        .then((saved) => {
+          setPrep(saved);
+          trackPrepFinished('event', event, { plan_length: plan.length });
+        })
+        .catch(() => setFailedFor(key));
+    });
+  }, [key, viewerId, event, prep?.startedAt, stepsDone, plan.length, setPrep]);
+  return known && (state.progress.complete || (elsewhere && failedFor !== key));
 }

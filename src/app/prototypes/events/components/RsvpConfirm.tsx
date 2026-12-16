@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams, Link, useLocation } from 'react-router-dom';
+import { useParams, Link, Navigate, useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 import { useReturnToParent } from '@/app/hooks/use-go-back';
 import { FocusHeader } from '@/app/components/layout/focus-header';
 import { CheckCircle2, Calendar, MapPin, Video, ArrowRight } from 'lucide-react';
@@ -14,11 +14,14 @@ import { GroupChatBlock } from './GroupChatBlock';
 import { AddToCalendarMenu } from './AddToCalendarMenu';
 import { ridesOn } from '../rides/ride-offer';
 import { RideOffer } from '../rides/RideOffer';
+import { safeRedirectOrNull } from '@/auth/redirect-allowlist';
 import { useAuth } from '@/auth';
 import { PrepConfirm } from '../prep/PrepConfirm';
 import { EventShareRow } from './EventShareRow';
 import { isHikeLayout, parseHikeDetails } from '../hike/hike-utils';
 import { offersPreparation, recipeForEvent } from '../series-recipes';
+import { useConfirmedPlace } from './use-confirmed-place';
+import { RoomWayOn, useRoomWayOn } from './RoomWayOn';
 
 const AUTO_REDIRECT_DELAY_MS = 10000; // 10 seconds
 function RsvpConfirmLocation({
@@ -74,7 +77,15 @@ export function RsvpConfirm() {
   // Round 10b (Codex): a read that FAILED is not "this event does not exist" — it gets its own state with a retry.
   const [loadFailed, setLoadFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const { user, session } = useAuth();
+  const { user, session, isLoading: authLoading, sessionChecked } = useAuth();
+  const viewerId = session?.user?.id ?? user?.id ?? null;
+  // P1855: believed only on the way in. Back, Forward and a reload keep the entry's state, and the place may be gone by then.
+  const arrivedBy = useNavigationType();
+  const justRegistered = arrivedBy !== 'POP' && (location.state as { registered?: boolean } | null)?.registered === true;
+  const place = useConfirmedPlace({ eventId: event?.id, viewerId, viewerPending: authLoading || !sessionChecked, justRegistered, attempt });
+  const [searchParams] = useSearchParams();
+  const roomWay = useRoomWayOn(event, safeRedirectOrNull(searchParams.get('returnTo')));
+  const hasRoomWay = roomWay !== null;
   // P1811: the ride card on screen: nobody is pulled away from it mid-typing.
   const [rideCardShown, setRideCardShown] = useState(false);
 
@@ -106,8 +117,7 @@ export function RsvpConfirm() {
       }
 
       // P1194: the moment someone registers is when the group chat matters most.
-      // The caller is registered by definition here, but the gate is still the
-      // service's — null comes back if the RSVP did not actually land.
+      // The gate is the service's: null comes back for anyone without a place.
       if (eventData?.hasGroupChat) {
         try {
           const url = await eventsService.getEventGroupChatUrl(eventData.id);
@@ -123,7 +133,8 @@ export function RsvpConfirm() {
 
   // Auto-redirect to event page after confirmation (only if event exists)
   useEffect(() => {
-    if (!event) return; // Don't redirect if event not loaded or doesn't exist
+    if (!event || place !== 'yes') return; // nothing is confirmed on screen yet
+    if (hasRoomWay) return; // P1855: the way to the room is here; nobody is moved off it
     // P1336: with preparation on, this screen asks for it — never pulled away from under the question.
     if (offersPreparation(event)) return;
     // P1194: don't pull the page out from under someone reading a group chat
@@ -136,16 +147,16 @@ export function RsvpConfirm() {
     }, AUTO_REDIRECT_DELAY_MS);
 
     return () => clearTimeout(timer);
-  }, [backToEvent, event, groupChatUrl, rideCardShown]);
+  }, [backToEvent, event, groupChatUrl, rideCardShown, place, hasRoomWay]);
 
   // Loading state
-  if (loading) {
+  if (loading || (event && place === 'checking')) {
     return <ClarityPageLoader />;
   }
 
   // Round 10b: the read failed (network, server) — say so and offer the retry, never "not found". Same shape as the
   // room's own failed-read message (EventRoomMeet "We could not load the learning." + Try again).
-  if (loadFailed) {
+  if (loadFailed || (event && place === 'failed')) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-10 text-center" data-testid="rsvp-confirm-error">
         <p className="text-base text-muted-foreground">We could not load this page.</p>
@@ -168,6 +179,9 @@ export function RsvpConfirm() {
     );
   }
 
+  // P1855: "You're registered" is only for someone who is. Anyone else gets the event, where they can register.
+  if (place === 'none') return <Navigate to={`/events/${slug}`} replace />;
+
   // P1336: preparation on → screen 0 of the preparation (the registered box + the prep block).
   // P1542: a series whose preparation is optional (hikes) gets the same screen, in its own words.
   if (offersPreparation(event)) {
@@ -178,7 +192,7 @@ export function RsvpConfirm() {
         {recipeForEvent(event).prepare.offer
           ? <FocusHeader onBack={backToEvent} label="Back to the event" aria-label="Back to the event" />
           : <FocusHeader onBack={backToEvent} />}
-        <PrepConfirm event={event} groupChatUrl={groupChatUrl} />
+        <PrepConfirm event={event} groupChatUrl={groupChatUrl} roomWay={roomWay} />
       </>
     );
   }
@@ -219,13 +233,15 @@ export function RsvpConfirm() {
           </div>
 
           {/* Title */}
-          <h1 className="text-2xl font-bold mb-2">You're Registered!</h1>
+          <h1 className="text-2xl font-bold mb-2">You&apos;re registered</h1>
           <p className="text-muted-foreground mb-6">
             We've added you to the guest list. See you there!
           </p>
 
+          {roomWay && <RoomWayOn event={event} way={roomWay} className="mb-6" />}
+
           {/* P1811 R3: the ride card comes first, right under the success, before the event details. */}
-          <RideOffer event={event} viewerId={session?.user?.id ?? user?.id ?? null} secondary className="mb-6 text-left" onVisibleChange={setRideCardShown} />
+          <RideOffer event={event} viewerId={viewerId} secondary className="mb-6 text-left" onVisibleChange={setRideCardShown} />
 
           {/* Event Summary */}
           <div className="bg-muted/50 rounded-lg p-4 mb-6 text-left">
@@ -291,7 +307,7 @@ export function RsvpConfirm() {
           </div>
 
           {/* Auto-redirect notice — suppressed when a group chat invite is on screen (P1194) */}
-          {!groupChatUrl && !rideCardShown && (
+          {!groupChatUrl && !rideCardShown && !roomWay && (
             <p className="text-xs text-muted-foreground mt-6">
               Redirecting to event page in a few seconds...
             </p>

@@ -172,7 +172,7 @@ describe('P1441: auth callback', () => {
 
   it('auto-RSVPs once and lands on the confirmation page', async () => {
     renderCallback(RSVP_URL);
-    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/events/hike-1/confirm', { replace: true }));
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/events/hike-1/confirm', { replace: true, state: { registered: true } }));
     await new Promise((r) => setTimeout(r, 300));
     expect(mockRsvpToEvent).toHaveBeenCalledTimes(1);
   });

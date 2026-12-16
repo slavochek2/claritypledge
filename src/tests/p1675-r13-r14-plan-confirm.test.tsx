@@ -138,14 +138,13 @@ describe('R14: the confirmation line', () => {
     expect(within(skeleton).getByTestId('learn-card-optional').textContent).toBe("Required for this hike. We'll remind you by email.");
   });
 
-  it('the placeholder while the card decides holds the same line (review round 2: the second skeleton branch)', async () => {
-    // Signed in (not restoring), so the first placeholder branch cannot fire; the preparation read is still out, so the card
-    // is still deciding whether to show. Earlier tests leave the card's remembered answer behind; a memory would decide.
+  it('P1855: while the progress is being read a required card is already there, with the same line (no placeholder)', async () => {
+    // Signed in, and the preparation read is still out: unknown counts as unfinished.
     localStorage.clear();
     ctl.deciding = true;
     render(<MemoryRouter><LearnInvitation event={event({ hikeRegistration: 'when' })} /></MemoryRouter>);
-    const skeleton = await screen.findByTestId('learn-card-skeleton');
-    expect(within(skeleton).getByTestId('learn-card-optional').textContent).toBe("Required for this hike. We'll remind you by email.");
+    const card = await screen.findByTestId('learn-card');
+    expect(within(card).getByTestId('learn-card-optional').textContent).toBe("Required for this hike. We'll remind you by email.");
   });
 
   it('one-tap hike: optional, as before', async () => {

@@ -13,7 +13,8 @@ import {
   getOutlookUrl,
   type ICSEventData,
 } from '@/app/prototypes/events/utils';
-import { eventLocationState, safeEventReturnTo } from '@/app/prototypes/events/components/EventLocationRow';
+import { eventLocationState } from '@/app/prototypes/events/components/EventLocationRow';
+import { safeEventReturnTo } from '@/app/prototypes/events/registration-landing'; // P1855: moved here
 import { locationValidationError } from '@/app/prototypes/events/components/MeetingModeField';
 import { meetingModeOf } from '@/app/types/event-fields';
 import { eventOptionalCreateColumns } from '@/app/data/event-create-columns';
@@ -308,6 +309,7 @@ describe('P1746 helpers: meetingMode mapping, location gating, validation, and r
     expect(safeEventReturnTo('https://evil.com/events/my-slug/room', 'my-slug')).toBeNull();
     expect(safeEventReturnTo('//evil.com/events/my-slug/room', 'my-slug')).toBeNull();
     expect(safeEventReturnTo('/events/my-slug/../other', 'my-slug')).toBeNull();
+    expect(safeEventReturnTo('/events/my-slug/%2e%2e/other', 'my-slug')).toBeNull(); // P1855
     expect(safeEventReturnTo(null, 'my-slug')).toBeNull();
   });
 });

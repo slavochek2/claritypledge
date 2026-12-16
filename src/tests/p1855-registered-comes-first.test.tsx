@@ -1,0 +1,491 @@
+/**
+ * P1855: every SUCCESSFUL registration lands on /events/:slug/confirm, and "You're registered" is first there.
+ *
+ * The real pages run in one router: the event page with its real forms, the sign-up callback and the confirmation. Only the
+ * data layer is replaced, by `db`: one event, known by its exact slug, and whether this person has a place. The sign-up screen
+ * is a stand-in that builds the callback address exactly as signInWithEmail does (redirect and action as query parameters).
+ *
+ * The matrix: each flow, each form answer, one tap and asking, meeting questions, preparation on and off, both canvas timings;
+ * each signed in and signing up; each with and without the room's returnTo. Two exceptions stay out (the spec's Non-Goals):
+ * the feedback page's next-event button, and a place the host gives from the waiting list.
+ */
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import React, { useEffect } from 'react';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+
+const SLUG = 'test-event';
+const ROOM = `/events/${SLUG}/room`;
+
+const db = vi.hoisted(() => ({
+  event: null as unknown as Record<string, unknown>,
+  place: false,
+  full: false,
+  signedIn: false,
+  refuse: null as string | null,
+  hikeWhen: null as string | null,
+  member: false,
+  placeRead: null as null | (() => Promise<string[]>),
+  prep: (async () => null) as () => Promise<unknown>,
+  parts: [] as unknown[],
+  saved: [] as Record<string, unknown>[],
+  saveFails: false,
+  seat(): string { if (this.refuse) return this.refuse; this.place = true; return 'ok'; },
+}));
+const people = vi.hoisted(() => {
+  const user = { id: 'user-id-1234', name: 'Test Person', slug: 'test-person', email: 'test@example.com', hasPledged: false };
+  const session = { user: { id: 'user-id-1234', email: 'test@example.com', user_metadata: { name: 'Test Person' } } };
+  const refreshProfile = async () => undefined;
+  return {
+    signedIn: { user, session, isLoading: false, sessionChecked: true, refreshProfile },
+    signedOut: { user: null, session: null, isLoading: false, sessionChecked: true, refreshProfile },
+  };
+});
+
+vi.mock('@/auth/AuthContext', () => ({
+  useAuth: () => (db.signedIn ? people.signedIn : people.signedOut),
+  AuthProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
+vi.mock('@/lib/supabase', () => {
+  const answer = Promise.resolve({ data: null, error: null, count: 0 });
+  const chain: unknown = new Proxy(() => undefined, {
+    get: (_t, k) => (k === 'then' ? answer.then.bind(answer) : k === 'catch' ? answer.catch.bind(answer) : k === 'finally' ? answer.finally.bind(answer) : chain),
+    apply: () => chain,
+  });
+  return { supabase: chain };
+});
+vi.mock('@/app/data/api', async (orig) => ({
+  ...(await orig<typeof import('@/app/data/api')>()),
+  getProfile: async () => people.signedIn.user,
+  markSelfVerified: async () => ({ verified: true, error: null }),
+  setMyPledge: async () => ({ applied: true, error: null }),
+  replayLetterPositions: async () => ({ replayed: 0, error: null }),
+  getEventBySlug: async (slug: string) => (slug === db.event.slug ? db.event : null),
+  isUserRsvpd: async () => db.place,
+  rsvpToEvent: async () => db.seat() === 'ok',
+}));
+vi.mock('@/app/data/events-service', () => {
+  const org = { id: 'org-id-1234', name: 'Test Community', slug: 'test-community' };
+  const known: Record<string, unknown> = {
+    getEventBySlug: async (slug: string) => (slug === db.event.slug ? { ...db.event } : null),
+    isUserRsvpd: async () => db.place,
+    getViewerRsvps: async (ids: string[]) => (db.placeRead ? db.placeRead() : db.place ? ids : []),
+    isEventFull: () => db.full,
+    getSpotsRemaining: () => null,
+    rsvpToEvent: async () => db.seat() === 'ok',
+    getEventOrganizer: async () => org,
+    getEventOrganizerOrThrow: async () => org,
+    getOrganizationByIdOrThrow: async () => org,
+  };
+  return { eventsService: new Proxy(known, { get: (t, k: string) => t[k] ?? (async () => null) }) };
+});
+vi.mock('@/app/data/event-registration', async () => {
+  const { eventAsksBeforeSeatSync } = await import('@/app/prototypes/events/form-first');
+  return {
+    registerForEvent: async () => db.seat(),
+    eventAsksBeforeSeat: async (slug: string) => slug === db.event.slug && eventAsksBeforeSeatSync(db.event),
+  };
+});
+vi.mock('@/app/data/hike-registration', () => ({
+  registerForHike: async (_e: unknown, _p: string, a: { when: string }) => { db.hikeWhen = a.when; return db.seat(); },
+}));
+vi.mock('@/app/data/meeting-registration', async (orig) => ({
+  ...(await orig<typeof import('@/app/data/meeting-registration')>()),
+  registerWithMeetingAnswers: async () => db.seat(),
+  myProfileHasLinkedin: async () => true,
+}));
+vi.mock('@/app/data/event-waitlist', () => ({
+  joinWaitlist: async () => 'not_full', // a place opened between the page load and the request
+  getMyWaitlistEntry: async () => null,
+  leaveWaitlist: vi.fn(),
+  getMyEventRemoval: async () => false,
+  isRemovalRefusal: () => false,
+}));
+vi.mock('@/app/data/my-hike-when', async (orig) => ({
+  ...(await orig<typeof import('@/app/data/my-hike-when')>()),
+  getMyHikeWhen: async () => db.hikeWhen,
+}));
+vi.mock('@/app/data/my-registration-answers', async (orig) => ({
+  ...(await orig<typeof import('@/app/data/my-registration-answers')>()),
+  getMyRegistrationRole: async () => ({ participation: 'canvas_before', observerPrep: null }),
+}));
+vi.mock('@/app/data/event-prep-service', async (orig) => ({
+  ...(await orig<typeof import('@/app/data/event-prep-service')>()),
+  getMyPreparation: () => db.prep(),
+  getMyPrepParts: async () => db.parts,
+  savePreparation: async (_e: string, _p: string, patch: Record<string, unknown>) => {
+    db.saved.push(patch);
+    if (db.saveFails) throw new Error('offline');
+    return { ...patch };
+  },
+  getPrepSocialProof: async () => ({ preparedPrevious: 0, preparedThis: 0, preparedPeople: [] }),
+}));
+vi.mock('@/app/data/ride-offer-service', () => ({
+  getMyRideAnswers: async () => null, postRideOffer: vi.fn(), dismissRideOffer: vi.fn(),
+}));
+vi.mock('@/app/data/points-service', () => ({ pointsService: { getPublicPointsFeed: async () => [] } }));
+vi.mock('@/app/data/organizations-service', () => ({ organizationsService: { getMyMembership: async () => (db.member ? { role: 'member' } : null) } }));
+vi.mock('@/app/data/group-chat-opens-service', () => ({
+  readGroupChatOpenedOnServer: async () => ({ ok: true, opened: false }),
+  markGroupChatOpenedOnServer: async () => ({ ok: true, refused: false }),
+}));
+vi.mock('@/app/contexts/offline-status-context', async (orig) => ({
+  ...(await orig<typeof import('@/app/contexts/offline-status-context')>()),
+  useConnectivity: () => ({ offline: false, reconnectTick: 0 }),
+}));
+vi.mock('@/app/hooks/use-online-write-guard', () => ({ useOnlineWriteGuard: () => () => true }));
+vi.mock('@/hooks/use-nav-auth-state', () => ({ useNavAuthState: () => ({ showUserMenu: false }) }));
+vi.mock('@/lib/mixpanel', () => ({
+  analytics: { track: vi.fn(), identify: vi.fn(), setUserProperties: vi.fn(), reset: vi.fn() },
+  isInternalAccount: async () => false,
+}));
+vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
+vi.mock('@/app/pages/topics-page', () => ({ TopicsPage: () => null }));
+vi.mock('@/app/components/shared/banner', () => ({
+  BannerDisplay: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  BannerControls: () => null,
+  useBanner: () => ({ bannerUrl: null, isLoading: false, handleRegenerate: vi.fn(), handleRemove: vi.fn(), handleSearch: vi.fn(), showSearch: false, searchError: null }),
+}));
+
+import { AuthCallbackPage } from '@/auth/AuthCallbackPage';
+import { EventDetail } from '@/app/prototypes/events/components/EventDetail';
+import { RsvpConfirm } from '@/app/prototypes/events/components/RsvpConfirm';
+import { learnCardCommunityKey } from '@/app/prototypes/events/prep/PrepRoom';
+import { PART_VERSIONS } from '@/app/prototypes/events/prep/prep-plan';
+import { signInAgainPath } from '@/lib/session-guard';
+
+// ── The journey ─────────────────────────────────────────────────────────────────────────────────
+
+const trail: string[] = [];
+function Trail() {
+  const l = useLocation();
+  useEffect(() => { trail.push(l.pathname + l.search); }, [l]);
+  return null;
+}
+/** Signing up: the person comes back through the callback, signed in, with the link signInWithEmail would have built. */
+function SignUp() {
+  const { search } = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    const q = new URLSearchParams(search);
+    const back = new URLSearchParams({ source: 'signup' });
+    for (const k of ['redirect', 'action']) if (q.get(k)) back.set(k, q.get(k)!);
+    db.signedIn = true;
+    navigate(`/auth/callback?${back.toString()}`, { replace: true });
+  }, [search, navigate]);
+  return null;
+}
+function open(path: string) {
+  trail.length = 0;
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <Trail />
+      <Routes>
+        <Route path="/events/:slug" element={<EventDetail />} />
+        <Route path="/events/:slug/confirm" element={<RsvpConfirm />} />
+        <Route path="/events/:slug/prepare" element={<p>preparation screen</p>} />
+        <Route path="/events/:slug/room" element={<p>room screen</p>} />
+        <Route path="/signup" element={<SignUp />} />
+        <Route path="/auth/callback" element={<AuthCallbackPage />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+const click = async (id: string) => { fireEvent.click((await screen.findAllByTestId(id))[0]!); };
+const pathNow = () => trail.at(-1)?.split('?')[0];
+
+// ── The kinds ───────────────────────────────────────────────────────────────────────────────────
+
+const inDays = (n: number) => new Date(Date.now() + n * 864e5).toISOString();
+const base = {
+  id: 'event-id-1234', slug: SLUG, title: 'Test Event', description: 'A test event', datetime: inDays(7), durationMinutes: 120,
+  timezone: 'Asia/Bangkok', location: 'Test place', hostId: 'host-id-1234', hostName: 'Host', hostSlug: 'host', hostAvatarColor: '#000',
+  hostAvatarUrl: null, hostHasPledged: false, hostEarCount: 0, status: 'upcoming', createdAt: inDays(-1), attendees: [], attendeeCount: 0,
+  preparationEnabled: false, statementTag: null, hasGroupChat: false, orgId: 'org-id-1234',
+};
+const HIKE = { ...base, seriesSlug: 'social-hike' };
+const MASTERMIND = { ...base, flow: 'sales-mastermind' };
+const NIGHT = { ...base, seriesSlug: 'clarity-night' };
+
+const oneTap = () => click('rsvp-button');
+const hikeForm = (when: 'now' | 'later' | 'event') => async () => {
+  await click('rsvp-button');
+  await click(`hike-when-${when}`);
+  await click('hike-registration-submit');
+};
+const mastermindForm = (join: 'improve' | 'help', prep: 'now' | 'later' | 'home' | 'event') => async () => {
+  await click('rsvp-button');
+  await click(`join-${join}`);
+  await click(`prep-${prep}`);
+  fireEvent.click(screen.getByLabelText('USB-C'));
+  await click('recording-accept');
+  await click('registration-submit');
+};
+const meetingForm = async () => {
+  await click('rsvp-button');
+  await click('meeting-frequency-weekly');
+  await click('meeting-kind-kickoff');
+  const linkedin = screen.queryByTestId('meeting-linkedin');
+  if (linkedin) fireEvent.change(linkedin, { target: { value: 'https://www.linkedin.com/in/test-person' } });
+  await click('meeting-registration-submit');
+};
+
+type Mark = 'required' | 'optional' | null;
+interface Kind { name: string; event: Record<string, unknown>; register: () => Promise<void>; mark: Mark; full?: boolean }
+const KINDS: Kind[] = [
+  ...(['now', 'later', 'event'] as const).map((w): Kind => ({ name: `asking hike, "${w}"`, event: { ...HIKE, hikeRegistration: 'when' }, register: hikeForm(w), mark: 'required' })),
+  { name: 'one-tap hike', event: { ...HIKE, hikeRegistration: 'optional' }, register: oneTap, mark: 'optional' },
+  ...(['improve', 'help'] as const).flatMap((j) => [
+    ...(['now', 'later', 'event'] as const).map((p): Kind => ({ name: `mastermind, canvas at the event, ${j}, "${p}"`, event: { ...MASTERMIND, canvasTiming: 'at_event' }, register: mastermindForm(j, p), mark: 'required' })),
+    ...(['home', 'event'] as const).map((p): Kind => ({ name: `mastermind, canvas at home, ${j}, "${p}"`, event: { ...MASTERMIND, canvasTiming: 'before' }, register: mastermindForm(j, p), mark: 'required' })),
+  ]),
+  { name: 'Clarity Night, preparation on', event: { ...NIGHT, preparationEnabled: true }, register: oneTap, mark: 'required' },
+  { name: 'event without preparation', event: NIGHT, register: oneTap, mark: null },
+  { name: 'meeting questions, preparation off', event: { ...NIGHT, asksMeetingQuestions: true }, register: meetingForm, mark: null },
+  { name: 'meeting questions, preparation on', event: { ...NIGHT, asksMeetingQuestions: true, preparationEnabled: true }, register: meetingForm, mark: 'required' },
+];
+
+const REQUIRED = /Required for this hike\.|Preparation is required|Do your \d+-minute preparation/;
+
+/** The confirmation says it first: one h1, nothing about the preparation before it, and the preparation marked below. */
+async function expectRegisteredFirst(mark: Mark) {
+  const title = await screen.findByRole('heading', { level: 1, name: /^You.re registered$/ });
+  expect(screen.getAllByRole('heading', { level: 1 })).toEqual([title]);
+  const headings = screen.getAllByRole('heading');
+  expect(headings[0], 'the first heading on the page').toBe(title);
+  if (mark === null) {
+    expect(document.body.textContent).not.toMatch(/prepar/i);
+    return;
+  }
+  const below = await waitFor(() => {
+    const el = document.querySelector('[data-testid="learn-card-cta"], [data-testid="confirm-actions"] button');
+    if (!el) throw new Error('no preparation button');
+    return el;
+  });
+  expect(title.compareDocumentPosition(below) & Node.DOCUMENT_POSITION_FOLLOWING, 'the preparation is below').toBeTruthy();
+  if (mark === 'required') await waitFor(() => expect(document.body.textContent).toMatch(REQUIRED));
+  else expect(document.body.textContent).toMatch(/Optional\./);
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
+  Object.assign(db, { event: base, place: false, full: false, signedIn: false, refuse: null, hikeWhen: null, member: false, placeRead: null, prep: async () => null, parts: [], saved: [], saveFails: false });
+});
+
+describe('P1855: every successful registration lands on the confirmation, which says it first', () => {
+  describe.each([['signed in', true], ['signing up', false]] as const)('%s', (_who, signedIn) => {
+    describe.each([['from the event page', null], ['from the room', ROOM]] as const)('%s', (_from, returnTo) => {
+      it.each(KINDS.map((k) => [k.name, k] as const))('%s', async (_name, kind) => {
+        db.event = { ...kind.event, ...(returnTo ? { meetingMode: 'online_cp' } : {}) };
+        db.signedIn = signedIn;
+        open(`/events/${SLUG}${returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : ''}`);
+        await kind.register();
+        await waitFor(() => expect(db.place, 'the person has a place').toBe(true));
+        await waitFor(() => expect(trail.some((p) => /\/(confirm|prepare|room)(\?|$)/.test(p)), `left the event page: ${trail.join(' -> ')}`).toBe(true));
+        expect(pathNow(), trail.join(' -> ')).toBe(`/events/${SLUG}/confirm`);
+        await expectRegisteredFirst(kind.mark);
+        // Nothing passed through the preparation or the room on the way.
+        expect(trail.filter((p) => /\/(prepare|room)(\?|$)/.test(p))).toEqual([]);
+        // The way to the room survives, so the confirmation can offer it.
+        if (returnTo) expect(new URLSearchParams(trail.at(-1)!.split('?')[1]).get('returnTo')).toBe(returnTo);
+      });
+    });
+  });
+
+  it('a waiting-list request that turns into a place, answered "now"', async () => {
+    db.event = { ...MASTERMIND, canvasTiming: 'at_event' };
+    db.full = true;
+    db.signedIn = true;
+    open(`/events/${SLUG}`);
+    await mastermindForm('improve', 'now')();
+    await waitFor(() => expect(db.place).toBe(true));
+    await waitFor(() => expect(pathNow()).toBe(`/events/${SLUG}/confirm`));
+    await expectRegisteredFirst('required');
+  });
+});
+
+describe('P1855: someone without a place never sees "You\'re registered"', () => {
+  it.each([
+    ['an event without preparation', NIGHT],
+    ['a Clarity Night', { ...NIGHT, preparationEnabled: true }],
+    ['a hike', { ...HIKE, hikeRegistration: 'when' }],
+    ['a mastermind (its waiting list included)', MASTERMIND],
+  ])('opening /confirm directly: %s', async (_name, event) => {
+    db.event = event;
+    db.signedIn = true;
+    open(`/events/${SLUG}/confirm`);
+    await waitFor(() => expect(pathNow()).toBe(`/events/${SLUG}`));
+    expect(screen.queryByText(/You.re registered/i)).toBeNull();
+  });
+
+  it('signed out, opening /confirm directly', async () => {
+    db.event = NIGHT;
+    open(`/events/${SLUG}/confirm`);
+    await waitFor(() => expect(pathNow()).toBe(`/events/${SLUG}`));
+  });
+
+  it.each(['full', 'cancelled'])('refused: %s', async (why) => {
+    db.event = { ...HIKE, hikeRegistration: 'when' };
+    db.signedIn = true;
+    db.refuse = why;
+    open(`/events/${SLUG}`);
+    await hikeForm('now')();
+    await waitFor(() => expect(screen.queryByTestId('hike-registration-questions')).toBeNull());
+    expect(pathNow()).toBe(`/events/${SLUG}`);
+    expect(screen.queryByText(/You.re registered/i)).toBeNull();
+  });
+});
+
+describe('P1855: the way on to the room', () => {
+  const online = { ...NIGHT, meetingMode: 'online_cp' };
+  const at = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
+  const confirm = `/events/${SLUG}/confirm?returnTo=${encodeURIComponent(ROOM)}`;
+  beforeEach(() => { db.signedIn = true; db.place = true; });
+
+  it('open: "Join the room" is one tap, above the preparation', async () => {
+    db.event = { ...online, datetime: at(10), preparationEnabled: true };
+    open(confirm);
+    const join = await screen.findByRole('link', { name: 'Join the room' });
+    expect(join).toHaveAttribute('href', ROOM);
+    const prepare = within(await screen.findByTestId('confirm-actions')).getByRole('button', { name: 'Prepare now' });
+    expect(join.compareDocumentPosition(prepare) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(join);
+    expect(await screen.findByText('room screen')).toBeInTheDocument();
+  });
+
+  it('not open yet: no button, and the page says when', async () => {
+    db.event = { ...online, datetime: at(180) };
+    open(confirm);
+    expect(await screen.findByTestId('room-opens-line')).toHaveTextContent(/45 minutes before/);
+    expect(screen.queryByRole('link', { name: 'Join the room' })).toBeNull();
+  });
+
+  it('an external meeting has no such window', async () => {
+    db.event = { ...online, meetingMode: 'online_external', location: 'https://meet.example.com/x', datetime: at(180) };
+    open(confirm);
+    expect(await screen.findByRole('link', { name: 'Join the room' })).toHaveAttribute('href', ROOM);
+  });
+
+  it.each([['none', ''], ['another page of the event', `/events/${SLUG}/ready`], ['another event', '/events/other/room'], ['another site', '//evil.example/room']])(
+    'no button for a returnTo that is not this room: %s', async (_n, returnTo) => {
+      db.event = { ...online, datetime: at(10) };
+      open(`/events/${SLUG}/confirm?returnTo=${encodeURIComponent(returnTo)}`);
+      await screen.findByRole('heading', { level: 1 });
+      expect(screen.queryByRole('link', { name: 'Join the room' })).toBeNull();
+    });
+});
+
+describe('P1855: a required preparation keeps its button unless the plan is known to be done', () => {
+  const asking = { ...HIKE, hikeRegistration: 'when' };
+  const confirm = `/events/${SLUG}/confirm`;
+  const everyPart = () => Object.entries(PART_VERSIONS).map(([part, contentVersion]) => ({ part, contentVersion, completedAt: inDays(-30), skippedAt: null }));
+  beforeEach(() => { db.signedIn = true; db.place = true; });
+
+  it('for a member of the organising group who answered "now", with no promise of a reminder', async () => {
+    db.event = asking; db.member = true; db.hikeWhen = 'now';
+    open(confirm);
+    expect(await screen.findByTestId('learn-card-cta')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('learn-card-optional').textContent).toBe('Required for this hike.'));
+    await new Promise((r) => setTimeout(r, 100)); // the membership read has answered by now
+    expect(screen.getByTestId('learn-card-cta')).toBeInTheDocument();
+  });
+
+  it('an optional one still hides from a member', async () => {
+    db.event = { ...HIKE, hikeRegistration: 'optional' }; db.member = true;
+    open(confirm);
+    await screen.findByRole('heading', { level: 1 });
+    await waitFor(() => expect(screen.queryByTestId('learn-card-skeleton')).toBeNull());
+    expect(screen.queryByTestId('learn-card-cta')).toBeNull();
+  });
+
+  it('when this browser remembers "hide"', async () => {
+    db.event = asking; db.prep = () => new Promise(() => {});
+    localStorage.setItem(learnCardCommunityKey('user-id-1234', 'org-id-1234', 'event-id-1234'), JSON.stringify({ show: false, community: 'Test Community' }));
+    open(confirm);
+    expect(await screen.findByTestId('learn-card-cta')).toBeInTheDocument();
+  });
+
+  it.each([['hike', asking, 'learn-card-cta'], ['Clarity Night', { ...NIGHT, preparationEnabled: true }, 'confirm-actions'], ['mastermind', MASTERMIND, 'confirm-actions']])(
+    'while the progress is being read, and after the read failed: %s', async (_n, event, button) => {
+      db.event = event; db.prep = () => new Promise(() => {});
+      const pending = open(confirm);
+      expect(await screen.findByTestId(button)).toBeInTheDocument();
+      pending.unmount();
+      db.prep = async () => { throw new Error('offline'); };
+      open(confirm);
+      expect(await screen.findByTestId(button)).toBeInTheDocument();
+      await new Promise((r) => setTimeout(r, 100));
+      expect(screen.getByTestId(button)).toBeInTheDocument();
+    });
+
+  it('a Clarity Night keeps "Remind me by email" and shows no canvas words', async () => {
+    db.event = { ...NIGHT, preparationEnabled: true };
+    open(confirm);
+    expect(await screen.findByRole('button', { name: 'Remind me by email' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Do your 15-minute preparation' })).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/Clarity Canvas/);
+  });
+
+  it('already prepared: the confirmation with no preparation button', async () => {
+    db.event = { ...NIGHT, preparationEnabled: true };
+    db.prep = async () => ({ completedAt: inDays(-1), startedAt: inDays(-2), stepsDone: [], prepChoice: 'now' });
+    open(confirm);
+    expect(await screen.findByTestId('prep-status')).toHaveTextContent('Prepared');
+    expect(screen.queryByTestId('confirm-actions')).toBeNull();
+  });
+
+  // The principle step has no once-per-person record, so it is this event's own; every other step was done elsewhere.
+  const ownSteps = { completedAt: null, startedAt: null, stepsDone: ['principle'], prepChoice: null };
+  it('a hiker who did every step elsewhere is recorded as finished, once, without opening the preparation', async () => {
+    db.event = asking; db.parts = everyPart(); db.prep = async () => ownSteps;
+    open(confirm);
+    await waitFor(() => expect(db.saved).toHaveLength(1));
+    expect(db.saved[0]).toMatchObject({ completedAt: expect.any(String), startedAt: expect.any(String), currentStep: null });
+    await waitFor(() => expect(screen.queryByTestId('learn-card-cta')).toBeNull());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(db.saved).toHaveLength(1);
+    expect(trail.some((p) => p.includes('/prepare'))).toBe(false);
+  });
+
+  it('a hiker with a step still to do is not recorded', async () => {
+    db.event = asking;
+    open(confirm);
+    await screen.findByTestId('learn-card-cta');
+    await new Promise((r) => setTimeout(r, 100));
+    expect(db.saved).toEqual([]);
+  });
+
+  it('when recording it fails, the button comes back', async () => {
+    db.event = asking; db.parts = everyPart(); db.prep = async () => ownSteps; db.saveFails = true;
+    open(confirm);
+    await waitFor(() => expect(db.saved).toHaveLength(1));
+    expect(await screen.findByTestId('learn-card-cta')).toBeInTheDocument();
+  });
+});
+
+describe('P1855: the place check', () => {
+  it('a read that failed is not "no place": it offers another try', async () => {
+    db.event = NIGHT; db.signedIn = true; db.place = true;
+    db.placeRead = async () => { throw new Error('offline'); };
+    open(`/events/${SLUG}/confirm`);
+    const retry = await screen.findByTestId('rsvp-confirm-retry');
+    db.placeRead = null;
+    fireEvent.click(retry);
+    expect(await screen.findByRole('heading', { level: 1, name: /^You.re registered$/ })).toBeInTheDocument();
+  });
+
+  it('a registration that has just succeeded is shown without waiting for the check', async () => {
+    db.event = NIGHT; db.signedIn = true;
+    db.placeRead = () => new Promise(() => {});
+    open(`/events/${SLUG}`);
+    await oneTap();
+    expect(await screen.findByRole('heading', { level: 1, name: /^You.re registered$/ })).toBeInTheDocument();
+  });
+
+  it('a lost session keeps the way to the room through signing in again', () => {
+    const q = new URLSearchParams(signInAgainPath(SLUG, 'rsvp', ROOM).split('?')[1]);
+    expect(q.get('redirect')).toBe(`/events/${SLUG}?returnTo=${encodeURIComponent(ROOM)}`);
+    expect(q.get('action')).toBe('rsvp');
+  });
+});

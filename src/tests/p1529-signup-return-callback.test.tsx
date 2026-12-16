@@ -2,6 +2,7 @@
  * P1529: signing up from the event page of a flow that asks its questions before the seat. The callback must not try to
  * seat the new person (the server refuses a seat without the answers, which only logs a failure); it sends them back to
  * the event page with the sign-up marker, where the registration step opens. Every other event is auto-RSVPed as before.
+ * P1855: the landing carries `registered`, so the confirmation shows at once without checking the place.
  * Harness copied from p1441-auth-callback.test.tsx.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -168,14 +169,14 @@ describe('P1529: the sign-up return for a flow that asks', () => {
 
   it('keeps Clarity Night one tap: it still auto-RSVPs and lands on the confirmation', async () => {
     renderCallback(RSVP_URL);
-    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/events/night-1/confirm', { replace: true }));
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/events/night-1/confirm', { replace: true, state: { registered: true } }));
     expect(mockRsvpToEvent).toHaveBeenCalledTimes(1);
   });
 
   it('a failed read of the flow does not block the RSVP', async () => {
     mockAsksBeforeSeat.mockRejectedValue(new Error('offline'));
     renderCallback(RSVP_URL);
-    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/events/night-1/confirm', { replace: true }));
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/events/night-1/confirm', { replace: true, state: { registered: true } }));
   });
 
   describe('D24: answers saved before sign-up', () => {
@@ -185,7 +186,7 @@ describe('P1529: the sign-up return for a flow that asks', () => {
       mockAsksBeforeSeat.mockResolvedValue(true);
       saveRegistrationDraft('night-1', 'register', SAVED);
       renderCallback(RSVP_URL);
-      await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/events/night-1/confirm', { replace: true }));
+      await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/events/night-1/confirm', { replace: true, state: { registered: true } }));
       expect(mockRegisterFor).toHaveBeenCalledTimes(1);
       expect(mockRegisterFor).toHaveBeenCalledWith(expect.objectContaining({ id: 'evt-1', slug: 'night-1', title: 'Night', datetime: '2026-11-14T11:30:00+00:00' }), NEW_ID, SAVED);
       expect(mockRsvpToEvent).not.toHaveBeenCalled();
@@ -224,7 +225,7 @@ describe('P1529: the sign-up return for a flow that asks', () => {
     it('a flow that does not ask ignores any saved answers and keeps its one tap', async () => {
       saveRegistrationDraft('night-1', 'register', SAVED);
       renderCallback(RSVP_URL);
-      await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/events/night-1/confirm', { replace: true }));
+      await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/events/night-1/confirm', { replace: true, state: { registered: true } }));
       expect(mockRegisterFor).not.toHaveBeenCalled();
       expect(mockRsvpToEvent).toHaveBeenCalledTimes(1);
     });
@@ -235,6 +236,6 @@ describe('P1529 D24: the callback running a second time for one sign-in', () => 
   it('sends someone already registered to confirm, not back to the form', async () => {
     const src = (await import('node:fs')).readFileSync('src/auth/auto-rsvp-destination.ts', 'utf8');
     expect(src).toMatch(/isUserRsvpd\(event\.id, userId\)/);
-    expect(src).toMatch(/registered \? `\/events\/\$\{eventSlug\}\/confirm` : toPage/);
+    expect(src).toMatch(/registered \? confirmed : toPage/);
   });
 });

@@ -250,7 +250,12 @@ describe('round 6b fixes (source contract)', () => {
   const room = read('src/app/prototypes/events/components/EventRoomMeet.tsx');
   const steps = read('src/app/prototypes/events/rounds/RoomSteps.tsx');
   it('registration: once the chat was opened the link is gone; the caption sits directly under the link', () => {
-    expect(pieces).toMatch(/const chat = groupChatUrl && opened === false;/);
+    // P1855: the hike's rule; a Clarity Night and a mastermind keep their link (keepChatLink).
+    expect(pieces).toMatch(/const chat = groupChatUrl && \(keepChatLink \|\| opened === false\);/);
+    const confirm = read('src/app/prototypes/events/prep/PrepConfirm.tsx');
+    const hike = confirm.slice(confirm.indexOf('if (recipe.prepare.offer) {'), confirm.indexOf('<LearnInvitation'));
+    expect(hike).toContain('<RegisteredBlock');
+    expect(hike).not.toContain('keepChatLink');
     // Round 6c (F): the flow's one group-chat component, the same on the registration and both thank-yous.
     // P1595 (founder-approved): on the registration the chat sits in the one quiet row (Add to calendar · WhatsApp group ·
     // Share) with its caption under the row; the thank-yous keep GroupChatOffer.

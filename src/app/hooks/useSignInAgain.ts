@@ -20,12 +20,12 @@ import {
 } from '@/lib/session-guard';
 
 export function useSignInAgain() {
-  return useCallback(async (eventSlug: string, action: SeatAction = 'rsvp') => {
+  return useCallback(async (eventSlug: string, action: SeatAction = 'rsvp', returnTo?: string | null) => {
     if (await clientHasSession()) {
       window.location.assign(`/events/${encodeURIComponent(eventSlug)}`);
       return;
     }
     setSignInAgainNotice(action);
-    window.location.assign(signInAgainPath(eventSlug, action));
+    window.location.assign(signInAgainPath(eventSlug, action, returnTo));
   }, []);
 }

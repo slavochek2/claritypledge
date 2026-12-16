@@ -103,10 +103,10 @@ test.describe('P1336 registration preparation', () => {
     await setTestSession(page, u.email);
     await page.goto(`/events/${ev.slug}/confirm`);
 
-    await expect(page.getByTestId('registered-card')).toContainText("You're Registered!");
+    await expect(page.getByTestId('registered-card')).toContainText("You're registered");
     // P1387 (founder, 2026-10-02): one subtitle under the question, not four sentences.
     await expect(page.getByTestId('prep-why')).toHaveText('Our events have a special structure. A short preparation makes the discussions more meaningful.');
-    await expect(page.getByTestId('prep-question')).toHaveText(/^Do you have \d+ minutes to prepare for the event\?$/);
+    await expect(page.getByTestId('prep-question')).toHaveText(/^Do your \d+-minute preparation$/); // P1855: told, not asked; it stands below the confirmation
     await expect(page.getByRole('button', { name: 'Prepare now' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Remind me by email' })).toBeVisible();
     await expect(page.getByText(/how did you hear/i)).toHaveCount(0);
@@ -139,7 +139,7 @@ test.describe('P1336 registration preparation', () => {
     await page.goto(`/events/${ev.slug}/confirm`);
     await expect(page.getByTestId('prep-question')).toHaveAttribute('data-ready', 'true');
     const minutesText = await page.getByTestId('prep-question').textContent();
-    const minutes = Number(minutesText!.match(/(\d+) minutes/)![1]);
+    const minutes = Number(minutesText!.match(/(\d+)-minute/)![1]);
     await page.getByRole('button', { name: 'Prepare now' }).click();
 
     // Plan: 6 steps, rows sum to the promised minutes.
@@ -369,7 +369,7 @@ test.describe('P1336 registration preparation', () => {
     const u = await registrant('P1336 Off', ev);
     await setTestSession(page, u.email);
     await page.goto(`/events/${ev.slug}/confirm`);
-    await expect(page.getByRole('heading', { name: "You're Registered!" })).toBeVisible();
+    await expect(page.getByRole('heading', { name: "You're registered", level: 1 })).toBeVisible();
     await expect(page.getByRole('button', { name: /View Event Details/ })).toBeVisible();
     await expect(page.getByTestId('prep-block')).toHaveCount(0);
     await page.goto(`/events/${ev.slug}/room`);
