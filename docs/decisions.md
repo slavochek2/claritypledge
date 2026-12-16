@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-16 [process]: A push is finished when production serves it, and the report's first line says so (P1859)
+
+**Context:** On 2026-12-15 production builds failed (P1856) while every GitHub check, preview and site check was green, because the old version was still up. Nobody was told until the founder asked the next morning. `/push` ended at "the code is on `main`".
+**Decision:** After every push that lands, `/push` waits up to 15 minutes for Vercel's production build of exactly the pushed commit. Its report opens with live, NOT live (with the build's own error), not confirmed, or not pushed. With nothing to push it checks the tip of `main` once. Unknown is never called failed or live. The pushed commit is read from the snapshot `push-docs` printed, never from `origin/main` or `HEAD`, since either can name another session's commit; the rule that a coupled migration waits for exit 0 (P1211) now uses that same result. A failed build never reverts, re-pushes or redeploys by itself.
+**Alternatives rejected:** A scheduled GitHub check (it covers every route to `main`, but tells the founder later and adds a workflow). It stays the answer if a failure slips past this step; this is a check of the push's own result, not standing monitoring, so it does not change the 2026-08-09 rule that monitoring is a scheduled workflow. Comparing the live page with the commit: the page's build mark ignores changes users do not run.
+**Consequences:** A push takes longer to report. Not covered: a session closed during the wait, and `git-ops.sh ship-to-prod`; the next `/push` checks the tip. First real run 2026-12-16: "Live on claritypledge.com". The failed path was run against a real failed build, not yet inside a live push. Falsifier: a production build fails after a `/push` and the founder learns it some other way.
+**References:** [push.md](../.claude/commands/slava/build/push.md) steps 5 to 8 · `scripts/check-prod-deploy.sh` · P1856
+
 ## 2026-12-16 [product]: Phone alerts are a second channel of the email rule, and ship switched off (P1812)
 
 **Context:** With every tab closed, a message or a call reached nobody's phone. P1810 already decides which messages earn an email, and P1738 already stores the Android app's registrations.
