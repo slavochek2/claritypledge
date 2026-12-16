@@ -9,8 +9,8 @@ import { isMadeUpAddress } from '../../supabase/functions/_shared/made-up-addres
  * It reads text, so an address assembled from pieces ('a' + '@' + domain) is not seen.
  */
 const OWNED = [/^e2e-agent@claritypledge\.com$/, /^ops\+e2e-[\w-]+@claritypledge\.com$/];
-/** The app's own input placeholder, not an address a test mails. */
-const NOT_MAILED = new Set(['your@email.com']);
+/** The app's own input placeholder, where a test or a comment names it as one. Typed into a form it counts. */
+const PLACEHOLDER = /(?:getByPlaceholder\(|placeholder=|placeholder )['"`]your@email\.com['"`]/g;
 
 /** generateTestEmail()'s own template: both values are digits there, which the sender refuses. */
 const SUITE_TEMPLATE = '`e2e-test-${timestamp}-${random}@gmail.com`';
@@ -19,9 +19,9 @@ const SUITE_TEMPLATE = '`e2e-test-${timestamp}-${random}@gmail.com`';
 const ADDRESS = /[\w.+-]*@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b/gi;
 
 export function unowned(source: string): string[] {
-  const flat = source.replaceAll(SUITE_TEMPLATE, '').replace(/\$\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/g, 'x');
+  const flat = source.replaceAll(SUITE_TEMPLATE, '').replace(PLACEHOLDER, '').replace(/\$\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/g, 'x');
   return (flat.match(ADDRESS) ?? []).filter(
-    (a) => !isMadeUpAddress(a.startsWith('@') ? `x${a}` : a) && !NOT_MAILED.has(a) && !OWNED.some((o) => o.test(a)),
+    (a) => !isMadeUpAddress(a.startsWith('@') ? `x${a}` : a) && !OWNED.some((o) => o.test(a)),
   );
 }
 
@@ -37,7 +37,7 @@ describe('P1850: addresses in the browser tests', () => {
     expect(found).toEqual([]);
   });
   it.each([
-    'fill(`p488-new-${Date.now()}@gmail.com`)', "fill('alice@test.com')", 'email: `${tag}@gmail.com`', 'to(`e2e-test-${slug}-${Date.now()}@gmail.com`)',
+    'fill(`p488-new-${Date.now()}@gmail.com`)', "fill('alice@test.com')", 'email: `${tag}@gmail.com`', "fill('your@email.com')", 'to(`e2e-test-${slug}-${Date.now()}@gmail.com`)',
     "to: 'someone@claritypledge.com'", 'x(`a-${f({ a: 1 })}@person.co`)',
   ])('a planted one is found: %s', (line) => expect(unowned(line)).toHaveLength(1));
   it('the allowed shapes pass', () => {

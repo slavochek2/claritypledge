@@ -26,9 +26,9 @@ const row = (o: Opts = {}) => ({
   invalid_dns: { TXT: o.dnsValid === false ? 1 : 0, CNAME: 0, MX: 0, other: 0 },
 });
 
-function check(reply: unknown, dmarc = true) {
+function check(reply: unknown, dmarc: boolean | 'SERVFAIL' = true) {
   const file = join(dir, `fx-${Math.random().toString(36).slice(2)}.json`);
-  writeFileSync(file, JSON.stringify({ reply, ...(dmarc ? { 'TXT _dmarc.claritypledge.com': ['v=DMARC1; p=none'] } : {}) }));
+  writeFileSync(file, JSON.stringify({ reply, ...(dmarc ? { 'TXT _dmarc.claritypledge.com': dmarc === true ? ['v=DMARC1; p=none'] : dmarc } : {}) }));
   const r = spawnSync('node', ['scripts/mail-health.mjs', '--fixture', file], { encoding: 'utf8', env: { PATH: process.env.PATH } });
   return { code: r.status, lines: r.stdout.trim().split('\n') };
 }
@@ -115,6 +115,12 @@ describe('P1815 mail-health script', () => {
         expect(r.lines[0]).toBe('MAIL mg.claritypledge.com warn could not read statistics (missing_number)');
       }
     }
+  });
+  it('P1850: a failed DMARC lookup exits 2 alone, and never hides a proven alarm', () => {
+    expect(check({ domains: [row()] }, 'SERVFAIL')).toMatchObject({ code: 2 });
+    const r = check({ domains: [row({ d7: { accepted: 1000, delivered: 1000, complained: 4 } })] }, 'SERVFAIL');
+    expect(r.code).toBe(1);
+    expect(r.lines[0]).toMatch(/fail complaint rate .* dns unread$/);
   });
   it('every output line is redirect-safe', () => {
     for (const o of [{}, { unsubs: 2, dmarc: false }, { d7: { accepted: 1000, delivered: 1000, complained: 4 } }]) {

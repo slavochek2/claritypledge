@@ -137,6 +137,21 @@ Deno.test('P1850: a short page with a next link is not the last page', async () 
   assertEquals(body.domains[0].last_24h.not_reached, 0);
 });
 
+Deno.test('P1850: once one read fails, that domain is not read further', async () => {
+  let bouncePages = 0;
+  const answer: Answer = async (u, i) => {
+    if (u.pathname.endsWith('/events')) return json({}, 500);
+    if (!u.pathname.endsWith('/bounces')) return healthy(u, i);
+    bouncePages++;
+    await new Promise((r) => setTimeout(r, 5));
+    i.signal!.throwIfAborted();
+    return json({ items: [{ created_at: new Date(NOW).toUTCString() }], paging: { next: u.href } });
+  };
+  assertEquals(await errorOf(answer), { domain: D, error: 'provider_http' });
+  await new Promise((r) => setTimeout(r, 60));
+  assertEquals(bouncePages, 1);
+});
+
 Deno.test('P1850: the whole reply has its own time limit', async () => {
   const slow: Answer = (_url, init) => new Promise((_, reject) => init.signal!.addEventListener('abort', () => reject(init.signal!.reason)));
   assertEquals(await errorOf(slow, { totalTimeoutMs: 20 }), { domain: D, error: 'provider_timeout' });

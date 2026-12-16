@@ -43,10 +43,9 @@ type MessageCounts = Record<keyof typeof METRICS, number>;
 
 const DNS_TYPES = ['TXT', 'CNAME', 'MX'] as const;
 
-function reader(deps: MailCountsDeps) {
-  const overall = AbortSignal.timeout(deps.totalTimeoutMs ?? TOTAL_TIMEOUT_MS);
+function reader(deps: MailCountsDeps, overall: AbortSignal, failed: AbortSignal) {
   return async (method: 'GET' | 'POST', path: string, body?: unknown): Promise<Record<string, unknown>> => {
-    const signal = AbortSignal.any([overall, AbortSignal.timeout(deps.timeoutMs ?? REQUEST_TIMEOUT_MS)]);
+    const signal = AbortSignal.any([overall, failed, AbortSignal.timeout(deps.timeoutMs ?? REQUEST_TIMEOUT_MS)]);
     try {
       const res = await deps.fetch(deps.apiHost + path, {
         method,
@@ -162,7 +161,9 @@ async function invalidDns(read: Read, domain: string) {
   return out;
 }
 
-async function readDomain(read: Read, domain: string, now: number) {
+async function readDomain(deps: MailCountsDeps, overall: AbortSignal, domain: string, now: number) {
+  const failed = new AbortController();
+  const read = reader(deps, overall, failed.signal);
   try {
     const [day, people, last7d, bounces, unsubscribes, complaints, dns] = await Promise.all([
       messageCounts(read, domain, '24h', now),
@@ -178,6 +179,7 @@ async function readDomain(read: Read, domain: string, now: number) {
       new_suppressions_7d: { bounces, unsubscribes, complaints }, invalid_dns: dns,
     };
   } catch (err) {
+    failed.abort(); // the domain already has its error: stop its other reads
     const error: ReadErrorCode = err instanceof ReadError ? err.code : 'provider_missing_number';
     console.error('mail-counts: could not read a domain:', error);
     return { domain, error };
@@ -194,7 +196,7 @@ export async function handleMailCounts(req: Request, deps: MailCountsDeps): Prom
     return reply(401, { error: 'unauthorized' });
   }
   if (!deps.apiKey || !deps.domains.length) return reply(500, { error: 'not_configured' });
-  const read = reader(deps);
+  const overall = AbortSignal.timeout(deps.totalTimeoutMs ?? TOTAL_TIMEOUT_MS);
   const now = deps.now();
-  return reply(200, { domains: await Promise.all(deps.domains.map((domain) => readDomain(read, domain, now))) });
+  return reply(200, { domains: await Promise.all(deps.domains.map((domain) => readDomain(deps, overall, domain, now))) });
 }

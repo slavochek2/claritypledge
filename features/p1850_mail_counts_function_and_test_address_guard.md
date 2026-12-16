@@ -102,7 +102,7 @@ It returns the existing `SENT_NO_ID` and writes one log line saying a made-up ad
 |---|---|---|
 | Our function | 1 a day × 31 = 31 a month, plus manual runs | 500,000 edge function invocations a month |
 | Provider reads | 2 statistics + 3 suppression lists + 1 domain + event pages (1 page per 300 events); each list also reads the empty page that ends it, so at 1 page each 11 per run and domain × 2 domains × 31 = 682 a month | The vendor page names only extra emails and validations as billed |
-| Emails sent | 0 from the check; the guard lowers sends. Tests that prove a real send mail the owned mailbox: 2 per `p1178-reproduce` run, 1 per P1225 run, and `p1380-live-send` by hand | n/a |
+| Emails sent | 0 from the check; the guard lowers sends. Tests that prove a real send mail the owned mailbox: 2 per `p1178-reproduce` run, 1 per P1225 run, and `p1380-live-send` by hand. The test users those specs create and delete are unchanged (3 for `p1178-reproduce`) | n/a |
 
 Worst case per run and domain: 2 + 1 + 3 lists × 21 pages + 21 event pages = 87 requests, all inside one 100-second limit. Suppression lists and event pages each have a cap of 20 pages. Hitting the cap is an error, never a partial count.
 
@@ -130,6 +130,19 @@ Revert the commit and redeploy the functions that import the sender. The workflo
 - [ ] The `MAILGUN_API_KEY` held by TEST and by prod is confirmed able to read statistics, suppressions, events and the domain record.
 - [ ] The numbers may appear in a public issue and run log, as P1815's already do; the two new people counts are the same kind.
 - [ ] The new function and every function that imports the shared sender are deployed to prod, with the founder's yes.
+
+## Known limitations (review, 2026-12-16)
+
+- `p1178-reproduce`'s second test cannot pass, and could not before this work: since P1487, `create-and-sign` waits for the partner to open an emailed link. It needs its own fix; the Done-When line above that names this spec stays open until then.
+- `p1700-removal-email-db` and `p884-reproduce` prove claims and log rows, no longer that the provider accepted a mail. `p1178-reproduce`'s control, the P1225 control and `p1380-live-send` prove that.
+- The alert issue quotes the first `MAIL` row, which can be the healthy domain when there are two. All rows are in the run's artifact.
+- The address scanner does not see a domain that is itself a variable.
+- The sign-in server and the newsletter system are not guarded: 1 of 90 bounces at made-up addresses in the last day.
+- Whether the ops mailbox accepts tagged addresses (`ops+e2e-…`) is unproven; check the first run's delivery.
+
+## First result against the live provider, 2026-12-16
+
+The function and the check, run on this machine with TEST's mail key, gave a verdict for the first time: `warn`, about half of sent mail failed permanently in 7 days. Of the people not reached in the last day, all but one were made-up test addresses.
 
 ## Related
 
