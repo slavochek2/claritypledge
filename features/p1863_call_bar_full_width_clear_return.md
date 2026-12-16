@@ -115,6 +115,12 @@ Details that differ from the prototype drawing or are easy to miss:
 - `src/app/pages/transcribe-room-frame.tsx`: the column that limits the width and clears the navigation.
 - Keep the test ids `principle-back-to-call`, `call-bar-live`, `call-bar`, `call-bar-return`, `call-bar-label` (on the name, status and waiting text, without the words), `call-bar-status`, `call-bar-waiting`, `call-bar-mute` and `call-bar-end`. `e2e/p1711-chat-calls.spec.ts` measures several of them, and `src/tests/p1711-call-bar-strip.test.tsx` expects the old words.
 
+### Founder's feedback after using the built bar (2026-12-16): one bar, not two
+
+> "Why two banners? But then it disappears and then this thing below appears. It's also a bit weird. ... and then when the thing is ending again this transcript the bar is appearing at the top"
+
+While a call is minimised and transcribed, the blue bar is the only bar, from the first second to the last. It says "Transcribing" after the timer; the "{name} is transcribing" line under it is gone (a screen reader is still told the name). This replaces every mention of that line above. The transcription bar stays away at the start, while muted in the call, while stopping, and while the last words are saved after hanging up. It comes back only when it has something to say or fix: paused by hand, microphone lost, silent or switched, audio not arriving, offline, and when a transcript that was running before the call goes on after it.
+
 ## Invariants
 
 - Exactly one call bar is on screen while a call is minimised, never two and never none (P1711).
@@ -153,8 +159,8 @@ Stage 2
 - [x] The bar is blue and shows the arrow and "Return to call" at normal text size, "Tap to return" is gone from the app, and pressing the bar returns to the call from every place in the table. Evidence: same 432 checks, with the press in each place; the old words are in no file outside `/tree`.
 - [x] In the transcribe room the last control is fully on screen with the bar and its transcribing line showing, and the page does not move when there is no call. Evidence: real two-person call in `e2e/p1711-chat-calls.spec.ts`; with no call, the header and the bottom sit where they did before the change in 3 views at 3 widths.
 - [x] Every state listed in stage 1 shows correctly, with no sideways overflow at 320 px. Evidence: same 432 checks; at 320 px a long status with "N waiting" takes a second line, as the rule for what may be cut allows.
-- [ ] On a real Android phone the bar and the page's bottom controls are both visible.
-- [ ] Browser check owed: a chat, then the transcribe room, on a real Android phone during a minimised call: the bar is fully visible at the top and the bottom controls are not under the browser's toolbar (`scripts/phone-check-android.mjs`; no phone was connected when this was built).
+- [x] On a real Android phone the bar and the page's bottom controls are both visible. Evidence: `scripts/phone-check-android.mjs` on the founder's Galaxy S22 Ultra, a chat and the running transcribe room with a pretend call, plain, transcribing and the longest text: 6 of 6 pass (visible height 643 px, 100vh 699 px).
+- [ ] While a call is minimised and transcribed only the call bar shows, at the start, muted, stopping and after hanging up; it says "Transcribing".
 - [ ] In the founder's check, one person who has never seen the bar leaves a call and returns on the first try without help.
 
 ## Known small findings (review, not fixed)

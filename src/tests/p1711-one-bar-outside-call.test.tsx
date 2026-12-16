@@ -5,9 +5,10 @@
  * screen up (the banner inside it is the one with Clarify, Pause and Stop), a recording of a different chat, and a call
  * that is not live, a strip that cannot yet say who is transcribing, and any pause or capture warning (said only by the
  * transcription bar). One assertion per branch, at each of the three places the bar draws outside the call screen.
+ * Changed (P1863, founder): one bar from the transcript's first second to its last, through a mute, a stop and the hang-up.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, cleanup, render, renderHook, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
 const cap = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
@@ -22,9 +23,11 @@ vi.mock('@/app/components/session/transcript-ready-watcher', () => ({ Transcript
 
 import { RoomCaptureBarFallback, RoomCaptureBarSlot } from '@/app/components/session/room-capture-bar';
 import { CallBarFallback } from '@/app/components/calls/call-bar-slot';
+import { END_GRACE_MS, useCallBarTranscribing } from '@/app/components/calls/use-capture-in-call-bar';
+import type { CallContextValue } from '@/app/contexts/call-context';
 
 const capture = {
-  phase: 'capturing', roomId: 'r1', open: vi.fn(), endMyCapture: vi.fn(), pauseMine: vi.fn(), resumeMine: vi.fn(), manualPaused: false,
+  pausedForMute: false, phase: 'capturing', roomId: 'r1', open: vi.fn(), endMyCapture: vi.fn(), pauseMine: vi.fn(), resumeMine: vi.fn(), manualPaused: false,
   pausedByLiveRecord: false, micLost: false, tapDown: false, stopping: false, inputSilent: false, micSwitched: false, audioLost: false,
   reconnectMic: vi.fn(), subscribeLevel: () => () => undefined, destination: null, conversationId: 'chat-1', eventId: null,
   barVisible: true, barSlotCount: 0, registerBarSlot: () => () => undefined,
@@ -66,10 +69,19 @@ describe('P1711 one bar outside the call', () => {
       call.value = { ...inCall, call: { status: 'idle' } };
       expect(drawn(el)).toBe(true);
     });
-    // Added (review: Gemini 3): until the live read names who is transcribing, the strip says nothing about it.
-    it(`${where}: before the strip has its "is transcribing" line, the transcription bar stays`, () => {
+    // Changed (P1863, founder): before the live read names the starter, the bar used to show above the call bar for up to
+    // 15 s, then fold. The call bar now says "Transcribing" from this person's own capture, so one bar shows from the start.
+    it(`${where}: before anyone is named as transcribing, still one bar`, () => {
       call.value = { ...inCall, live: undefined };
-      expect(drawn(el)).toBe(true);
+      expect(drawn(el)).toBe(false);
+    });
+    it(`${where}: stopping, or muted in the call, still one bar`, () => {
+      call.value = inCall;
+      cap.value = { ...capture, stopping: true };
+      expect(drawn(el)).toBe(false);
+      cleanup();
+      cap.value = { ...capture, phase: 'paused', pausedForMute: true };
+      expect(drawn(el)).toBe(false);
     });
     // Added (review: GLM 2): a recording with no chat (a room or an event) is never the call's.
     it(`${where}: a recording with no chat keeps its bar`, () => {
@@ -86,7 +98,7 @@ describe('P1711 one bar outside the call', () => {
     // Added (review: Gemini 2, GLM 5): a pause or a capture warning is said only by the transcription bar.
     for (const [state, over] of [['paused', { phase: 'paused', manualPaused: true }], ['microphone lost', { micLost: true }],
       ['microphone silent', { inputSilent: true }], ['audio lost', { audioLost: true }], ['send stalled', { tapDown: true }],
-      ['stopping', { stopping: true }], ['microphone switched', { micSwitched: true }]] as const) {
+      ['microphone switched', { micSwitched: true }]] as const) {
       it(`${where}: ${state}, the transcription bar shows again to say so`, () => {
         call.value = inCall;
         cap.value = { ...capture, ...over };
@@ -94,4 +106,53 @@ describe('P1711 one bar outside the call', () => {
       });
     }
   }
+});
+
+describe('P1863 hanging up does not bring the transcription bar up', () => {
+  const tree = () => <MemoryRouter initialEntries={['/feed']}><RoomCaptureBarSlot /></MemoryRouter>;
+  const shown = () => !!screen.queryByTestId('room-capture-bar');
+  const over = { ...inCall, call: { status: 'idle' }, live: undefined };
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  for (const [from, screenOpen] of [['minimised', false], ['on the call screen', true]] as const) {
+    it(`${from}: the bar stays away while the transcript the call started stops`, () => {
+      call.value = { ...inCall, screenOpen };
+      const view = render(tree());
+      call.value = over;
+      view.rerender(tree());
+      expect(shown()).toBe(false);
+      cap.value = { ...capture, stopping: true };
+      view.rerender(tree());
+      act(() => { vi.advanceTimersByTime(END_GRACE_MS * 3); });
+      expect(shown()).toBe(false);
+    });
+  }
+  it('a transcript that goes on after the call gets its bar back', () => {
+    call.value = inCall;
+    const view = render(tree());
+    call.value = over;
+    view.rerender(tree());
+    expect(shown()).toBe(false);
+    act(() => { vi.advanceTimersByTime(END_GRACE_MS); });
+    expect(shown()).toBe(true);
+  });
+});
+
+describe('P1863 when the call bar says Transcribing', () => {
+  const says = (ctx: object, over: object = {}) => {
+    cap.value = { ...capture, ...over };
+    return renderHook(() => useCallBarTranscribing({ ...inCall, ...ctx } as unknown as CallContextValue)).result.current;
+  };
+  it.each([
+    ['this person, before the live read', { live: undefined }, {}, true],
+    ['someone else only', {}, { conversationId: null }, true],
+    ['nobody', { live: null }, { conversationId: null }, false],
+    ['this person stopping', {}, { stopping: true }, false],
+    ['paused by hand, where the other bar says so', {}, { phase: 'paused', manualPaused: true }, false],
+    ['muted, the others go on', {}, { phase: 'paused', pausedForMute: true }, true],
+    ['muted, nobody else', { live: null }, { phase: 'paused', pausedForMute: true }, false],
+  ])('%s', (_name, ctx, over, want) => {
+    expect(says(ctx, over)).toBe(want);
+  });
 });

@@ -2,7 +2,7 @@
  * P1711: the call surfaces, one assertion per rendered branch. The call context, the chat state, the offer read, the iOS
  * check and the mic flag are mocked (stable objects, created once); no engine, no devices, no network.
  */
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatSummary } from '@/app/data/chat-service';
@@ -49,7 +49,7 @@ import { Composer } from '@/app/pages/chat/Composer';
 import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
 import { CALL_HEADER_COPY, GROUP_BAR_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { ChatContext, type ChatContextValue } from '@/app/pages/chat/chat-state';
-import { liveSessionLine, LIVE_SESSION_STATUS } from '@/app/components/session/capture-copy';
+import { liveSessionLine } from '@/app/components/session/capture-copy';
 
 const chat = (over: Partial<ChatSummary> = {}) => ({ conversationId: 'c1', kind: 'dm', other: { name: 'Alex' }, ...over }) as ChatSummary;
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
@@ -791,23 +791,16 @@ describe('P1711 CallBar', () => {
     bar('/chats/c/c1');
     expect(screen.getByTestId('call-bar')).toBeTruthy();
   });
-  // Changed (P1711 review round 13, Codex 3): the name and "is transcribing" are two spans now, as on the call screen and in
-  // the chat, so the line is read as a whole by its text content.
-  it('shows the transcribing line when live is set', () => {
+  // Changed (P1863, founder: one bar): the line under the bar is gone; the bar itself says "Transcribing" after the timer.
+  it('says Transcribing on the bar itself when someone transcribes, with no second line', () => {
     h.ctx.live = { starterName: 'Sam' };
     bar('/feed');
-    expect(screen.getByTestId('call-bar-live').textContent).toBe(liveSessionLine('Sam'));
-  });
-  // New (P1711 review round 13, Codex 3): the third site of the split line; jsdom measures no layout, so this pins the structure.
-  it('a long name is cut short on its own in the bar: "is transcribing" stays whole', () => {
-    const longName = 'Maximiliana Alexandrina Featherstonehaugh-Worthington';
-    h.ctx.live = { starterName: longName };
-    bar('/feed');
-    const [name, status] = Array.from(within(screen.getByTestId('call-bar-live')).getByTestId('live-session-text').children) as HTMLElement[];
-    expect(name.textContent).toBe(longName);
-    expect(name.className).toContain('truncate');
-    expect(status.textContent).toBe(LIVE_SESSION_STATUS);
-    expect(status.className).toContain('shrink-0');
+    const word = screen.getByTestId('call-bar-live');
+    expect(word.textContent).toBe(' · Transcribing');
+    expect(word.className).toContain('shrink-0');
+    expect(screen.getByTestId('call-bar-return').contains(word)).toBe(true);
+    expect(screen.getByTestId('call-bar-return').getAttribute('aria-label')).toContain(' · Transcribing');
+    expect(screen.queryByTestId('live-session-text')).toBeNull();
   });
   // New (P1711 review round 15, Codex 5): the line appearing is said to a screen reader: the announcer is there, empty,
   // before anyone transcribes, and the same element then holds the line.
@@ -832,7 +825,7 @@ describe('P1711 CallBar', () => {
       expect(announcer.textContent).toBe(liveSessionLine('Sam'));
       act(() => { vi.advanceTimersByTime(5_000); });
       expect(announcer.textContent).toBe('');
-      expect(screen.getByTestId('call-bar-live').textContent).toBe(liveSessionLine('Sam'));
+      expect(screen.getByTestId('call-bar-live').textContent).toBe(' · Transcribing');
       h.ctx.live = null;
       view.rerender(barTree('/feed'));
       h.ctx.live = { starterName: 'Sam' };

@@ -785,14 +785,15 @@ test('A starts transcribing in the call: B joins on its own, B\'s bar names A, a
   // transcribing, and no transcription bar stacks with it. Return brings the banner with Clarify, Pause and Stop back.
   await screen(pageB).getByTestId('call-minimise').click();
   await expect(pageB.getByTestId('call-bar')).toBeVisible();
-  await expect(pageB.getByTestId('call-bar-live')).toContainText(`${A.name} is transcribing`, { timeout: 45_000 });
+  // Changed (P1863, founder): one bar, which says "Transcribing" after the timer; no line under it.
+  await expect(pageB.getByTestId('call-bar-live')).toContainText('Transcribing', { timeout: 45_000 });
   await expect(pageB.getByTestId('room-capture-bar')).toHaveCount(0);
   await pageB.screenshot({ path: `${SHOTS}/one-bar-minimised-b.png` });
   await pageB.getByTestId('call-bar-return').click();
   await expect(screen(pageB).getByTestId('call-transcribe-pill')).toBeVisible();
   // The starter's side too (review: GLM 6): A, who is transcribing, gets the one bar as well.
   await screen(pageA).getByTestId('call-minimise').click();
-  await expect(pageA.getByTestId('call-bar-live')).toContainText(`${A.name} is transcribing`, { timeout: 45_000 });
+  await expect(pageA.getByTestId('call-bar-live')).toContainText('Transcribing', { timeout: 45_000 });
   await expect(pageA.getByTestId('room-capture-bar')).toHaveCount(0);
   await pageA.getByTestId('call-bar-return').click();
   await expect(screen(pageA).getByTestId('call-transcribe-pill')).toBeVisible();

@@ -3,8 +3,8 @@
  * @description P1711 D24: the strip. While the call screen is minimised, a blue strip at the top of every page (the
  * call's own chat included) with an arrow and "Return to call" (P1863), the chat's name, the timer (or Ringing…,
  * Reconnecting…), Mute, and the red Leave (every answered call, P1793) or Cancel (ringing). Pressing anything left of
- * Mute returns to the call screen. It keeps D8's place rules: in normal flow inside its slot, never covering the transcript bar. It also says how a call ended when that
- * happened while minimised.
+ * Mute returns to the call screen. It keeps D8's place rules: in normal flow inside its slot, never covering the transcript bar. After the timer
+ * it says "Transcribing" while the call is transcribed (P1863). It also says how a call ended when that happened while minimised.
  */
 import { ArrowLeft, Mic, MicOff, PhoneOff } from 'lucide-react';
 import { useContext, type ReactNode } from 'react';
@@ -13,7 +13,8 @@ import { callBusy, useRoomCall, type CallContextValue } from '@/app/contexts/cal
 import { ChatContext } from '@/app/pages/chat/chat-state';
 import { ROOM_CALL_COPY, endMessage } from '@/app/pages/chat/call/call-room-copy';
 import { CALL_HEADER_COPY, CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
-import { LiveSessionAnnouncer, LiveSessionText } from '@/app/components/session/LiveSessionText';
+import { SHORT } from '@/app/components/session/capture-status';
+import { LiveSessionAnnouncer } from '@/app/components/session/LiveSessionText';
 import { useRecordingOff } from '@/app/pages/chat/use-chat-home';
 import type { ChatSummary } from '@/app/data/chat-service';
 import { endMyOpenListeningRound } from '@/app/data/call-listening-game';
@@ -23,6 +24,7 @@ import { useHostWaiting } from '@/app/pages/chat/meeting/use-host-waiting';
 import { requestPeopleOpen } from './call-people-intent';
 import { AFTER_LEAVE_COPY, screenModel } from './call-screen-model';
 import { chatName, useNow } from './call-ui-kit';
+import { useCallBarTranscribing } from './use-capture-in-call-bar';
 // P1863 (founder): blue, not green. Blue-700 keeps white text above 4.5:1. One row at every width: the name gives way, not the row.
 const ROW = 'flex min-h-12 items-center gap-2 bg-blue-700 pr-4 text-sm text-white';
 const ICON_BTN = 'flex h-10 w-10 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white';
@@ -90,10 +92,12 @@ export function CallReturnBar({ testId, name, onReturn }: { testId: string; name
 function Strip({ ctx, chats, onReturn, fallback = null }: { ctx: CallContextValue; chats: readonly ChatSummary[]; onReturn?: () => void; fallback?: ReactNode }) {
   const now = useNow(true);
   const model = screenModel(ctx, chats, now);
+  const transcribing = useCallBarTranscribing(ctx);
   const waiting = useHostWaiting().count; // P1825 §5: the host's count, so a knock shows while the call is minimised
   if (!model || model.mode === 'ended' || model.mode === 'refused') return <>{fallback}</>;
   const ringing = model.mode === 'ringing' || model.mode === 'outcome';
   const waitingText = waiting > 0 ? pillWaitingText(waiting) : '';
+  const liveText = transcribing && !ringing ? ` · ${SHORT.running}` : '';
   // Pressing the pill while someone waits opens the full call on People; otherwise as before.
   const openCall = () => {
     if (waiting > 0) requestPeopleOpen();
@@ -102,36 +106,23 @@ function Strip({ ctx, chats, onReturn, fallback = null }: { ctx: CallContextValu
   return (
     <div data-testid="call-bar">
       <div className={ROW}>
-        <ReturnButton testId="call-bar-return" about={`${model.name}${waitingText}`} onClick={onReturn ?? openCall}>
+        <ReturnButton testId="call-bar-return" about={`${model.name}${liveText}${waitingText}`} onClick={onReturn ?? openCall}>
           {/* The name is cut first. The status and "N waiting" are never cut: they take a second line once the name is down to
               its last letters, not before (hence shrink-0 with a limit: an item allowed to shrink wraps at the first pixel). */}
           <span data-testid="call-bar-label" className="flex w-full min-w-0 text-xs font-medium sm:w-auto sm:flex-1 sm:text-sm sm:font-normal">
             <span className="min-w-0 truncate">{model.name}</span>
             <span className="flex max-w-[calc(100%-3ch)] shrink-0 flex-wrap">
               {model.status && <span data-testid="call-bar-status" className="shrink-0 whitespace-pre tabular-nums">{` · ${model.status}`}</span>}
+              {liveText && <span data-testid="call-bar-live" className="shrink-0 whitespace-pre">{liveText}</span>}
               {waitingText && <span data-testid="call-bar-waiting" className="shrink-0 whitespace-pre tabular-nums">{waitingText}</span>}
             </span>
           </span>
         </ReturnButton>
         <StripControls ctx={ctx} model={model} ringing={ringing} />
       </div>
-      <BarLiveLine name={!ringing ? ctx.live?.starterName ?? null : null} />
+      {/* Stays mounted, so someone starting to transcribe is said, with their name (review round 15, Codex 5). */}
+      <LiveSessionAnnouncer name={!ringing ? ctx.live?.starterName ?? null : null} />
     </div>
-  );
-}
-
-/** The bar's transcribing line, and its announcer, which stays mounted so the line appearing is said (review round 15,
- *  Codex 5). Review round 13 (Codex 3): the name is cut short on its own, so "is transcribing" stays whole here too. */
-function BarLiveLine({ name }: { name: string | null }) {
-  return (
-    <>
-      <LiveSessionAnnouncer name={name} />
-      {name && (
-        <p data-testid="call-bar-live" className="min-h-8 border-b bg-muted/40 px-4 py-1.5 text-sm text-muted-foreground">
-          <LiveSessionText name={name} />
-        </p>
-      )}
-    </>
   );
 }
 

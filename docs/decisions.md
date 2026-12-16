@@ -6,6 +6,13 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-16 [product]: A minimised call that is transcribed shows one bar from start to end; it says "Transcribing" (P1863)
+
+**Context:** Using the new blue bar, the founder saw the transcription bar above it for the first seconds, then a thin "{name} is transcribing" line under it instead, then the transcription bar again at the end: "why two banners? … it's just a bit overwhelming". Each was deliberate: the 2026-11-28 (P1711) entry folded the transcription bar only once the live read named who is transcribing (up to 15 s), and brought it back for any pause and while stopping.
+**Decision:** (founder: fewer bars; the wording and the cases are the build's) The call bar says "Transcribing" after its timer, from this person's own recording, so nothing waits for the live read. The line under it is gone. The transcription bar stays away at the start, while muted in the call, while stopping, and over the hang-up. It returns only for what it alone can say or fix: paused by hand, a lost, silent or switched microphone, audio not arriving, offline, or a transcript that goes on after the call. This replaces item (2) of the 2026-11-28 entry.
+**Alternatives rejected:** saying nothing about transcription while minimised (people must be able to see that their words are being written down); keeping the name on the bar (no room on a phone; the call screen has it, and a screen reader is told it).
+**Consequences:** Someone else's name is one press away, not on the bar. **UNTESTED. Falsifier:** someone in a minimised call asks who is transcribing, or does not notice that the call is transcribed.
+
 ## 2026-12-16 [product]: The bar that leads back to a call is blue and says "Return to call" (P1863)
 
 **Context:** In a video call a tester did not see the green bar as the way back; they looked for an X or an arrow. "Tap to return" was small print. The founder compared three versions in a clickable prototype.
