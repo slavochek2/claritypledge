@@ -65,7 +65,7 @@ function Middle({ model, people, tiles, isDesktop, inCall, round }: {
   return <span data-testid="call-screen-status" className={cn(PILL, 'flex-1 justify-center bg-black/45 px-3 text-white')}><span className="truncate">{[model.name, model.status].filter(Boolean).join(' · ')}</span></span>;
 }
 
-export function RoomTopBar({ model, header, tr, barVisible, minimise, people, tiles, recording, isDesktop, inCall, round }: {
+export function RoomTopBar({ model, header, tr, barVisible, minimise, people, tiles, recording, isDesktop, inCall, round, inRound }: {
   model: ScreenModel;
   /** Safe-area padding at the top, from the screen. */
   header: string;
@@ -79,6 +79,8 @@ export function RoomTopBar({ model, header, tr, barVisible, minimise, people, ti
   inCall: boolean;
   /** Your round, while a phone's sheet covers it. */
   round: Round | null;
+  /** You are asked, or in a round. */
+  inRound: boolean;
 }) {
   const { roomId, endMyCapture } = useRoomCapture();
   const stopOther = roomId ? () => endMyCapture(roomId, { stop: true }) : undefined;
@@ -95,14 +97,14 @@ export function RoomTopBar({ model, header, tr, barVisible, minimise, people, ti
         {!isDesktop && <h2 className="sr-only" data-testid="call-screen-name">{model.name}</h2>}
         <Middle model={model} people={people} tiles={tiles} isDesktop={isDesktop} inCall={inCall} round={round} />
         <span className="pointer-events-auto empty:hidden">{details}</span>
-        {isDesktop && tr.otherName && <div className="pointer-events-auto ml-auto min-w-0 shrink rounded-full bg-black/45 px-3"><LiveLine name={tr.otherName} onJoin={tr.transcribe?.start} starting={tr.transcribe?.starting} /></div>}
+        {isDesktop && tr.otherName && <div className="pointer-events-auto ml-auto min-w-0 shrink rounded-full bg-black/45 px-3"><LiveLine name={tr.otherName} onJoin={tr.transcribe?.start} starting={tr.transcribe?.starting} quiet={inRound} /></div>}
         <div className={cn('flex shrink-0 items-center gap-2', !tr.otherName && 'ml-auto')}>
           {labels}
           <span className="pointer-events-auto empty:hidden"><MeetingWaitingChip /></span>
           {isDesktop && inCall && <PeoplePill model={model} people={people} isDesktop faces={tiles} />}
         </div>
       </div>
-      {!isDesktop && tr.otherName && <div className="pointer-events-auto mt-1 w-fit max-w-full rounded-full bg-black/60 px-3"><LiveLine name={tr.otherName} onJoin={tr.transcribe?.start} starting={tr.transcribe?.starting} /></div>}
+      {!isDesktop && tr.otherName && <div className="pointer-events-auto mt-1 w-fit max-w-full rounded-full bg-black/60 px-3"><LiveLine name={tr.otherName} onJoin={tr.transcribe?.start} starting={tr.transcribe?.starting} quiet={inRound} /></div>}
     </div>
   );
 }

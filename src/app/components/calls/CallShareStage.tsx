@@ -205,7 +205,7 @@ export function ShareViewerStage({ call, share, phone, pinnedIds, listening, use
     </div>
   );
   return (
-    <div data-testid="call-share-stage" className={cn('flex h-full w-full gap-2 overflow-hidden p-2 [--share-line:var(--join-line,0px)] sm:gap-3', BELOW_TOP_BAR, phone ? 'flex-col landscape:flex-row' : 'flex-row')}>
+    <div data-testid="call-share-stage" className={cn('flex h-full w-full gap-2 overflow-hidden p-2 sm:gap-3', BELOW_TOP_BAR, phone ? 'flex-col landscape:flex-row' : 'flex-row')}>
       {inRound && !phone ? (
         <>
           {picture}
@@ -255,7 +255,7 @@ export function SharedStage({ call, listening, userId, pinnedParticipantIds, lis
   // remounts the stage, so the grid page and the videos stay (review round 7).
   if (!share || share.isLocal || (phone && listening?.activeRound)) {
     return (
-      <div className={cn('relative h-full w-full', share && '[--share-line:calc(3rem+var(--join-line,0px))]')}>
+      <div className={cn('relative h-full w-full', share && '[--share-line:3rem]')}>
         {base}
         {share?.isLocal && <TopOverlay><SharerNotice call={call} /></TopOverlay>}
         {share && !share.isLocal && <TopOverlay><ShareLine share={share} onOpen={() => setOpen(true)} /></TopOverlay>}

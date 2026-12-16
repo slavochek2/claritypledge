@@ -57,7 +57,7 @@ const problems = (page: Page) => page.evaluate(() => {
   const shown = (e: Element) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
   // Founder rule (D19): one filled blue button at a time. The call's own round buttons are not actions of the step.
   const bar = document.querySelector('[data-testid="call-controls-bar"]');
-  const filled = [...document.querySelectorAll('button')].filter((b) => shown(b) && !bar?.contains(b) && /(^|\s)bg-(blue-600|primary)(\s|$)/.test(b.className));
+  const filled = [...document.querySelectorAll('button')].filter((b) => shown(b) && !bar?.contains(b) && getComputedStyle(b).backgroundColor === 'rgb(37, 99, 235)');
   if (filled.length > 1) out.push(`filled buttons: ${filled.map((b) => b.textContent).join(' + ')}`);
   for (const card of document.querySelectorAll('[data-testid="tile-role-card"]')) {
     if (shown(card) && (card.scrollHeight > card.clientHeight + 1 || card.scrollWidth > card.clientWidth + 1)) out.push(`card words cut: ${card.textContent?.slice(0, 20)}`);
@@ -231,6 +231,18 @@ for (const [w, h] of [[320, 568], [375, 667]] as const) {
     const [join, sharing, label] = [await box('call-live-session'), await box('call-share-line'), await box('call-activity-labels')];
     expect(sharing.y).toBeGreaterThanOrEqual(join.y + join.height - 1);
     expect(label.y).toBeGreaterThanOrEqual(sharing.y + sharing.height - 1);
+  });
+}
+
+for (const [w, h] of [[320, 568], [375, 667], [1280, 800]] as const) {
+  test(`${w}x${h}: your own round has the one filled button, Join is outlined (D19)`, async ({ page }) => {
+    for (const phase of ['incoming-request', 'number-needed', 'verified-10']) {
+      await open(page, w, h, `phase=${phase}&kind=dm&video=1&other=1`);
+      await expectPressable(page, 'call-live-session');
+      const join = (await page.getByTestId('call-live-session').boundingBox())!;
+      for (const tile of await page.getByTestId('call-tile').all()) expect((await tile.boundingBox())!.y, phase).toBeGreaterThanOrEqual(join.y + join.height - 1);
+      await expect.poll(() => problems(page), { message: phase, timeout: 5_000 }).toEqual([]);
+    }
   });
 }
 

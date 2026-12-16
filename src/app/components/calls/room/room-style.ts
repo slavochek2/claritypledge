@@ -26,5 +26,5 @@ export const SHEET_FRAME = {
  *  height of the line about a shared screen, which stands right under the bar (CallShareStage.tsx); on a phone it stands
  *  under the Join line while someone else transcribes (`--join-line`), and the activity labels stand under it
  *  (`--shared-line`). RoomColumn sets both, on a phone only. */
-export const BELOW_TOP_BAR = 'pt-[calc(max(0.5rem,env(safe-area-inset-top))+3rem+var(--share-line,0px))] lg:pt-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem+var(--share-line,0px))]';
+export const BELOW_TOP_BAR = 'pt-[calc(max(0.5rem,env(safe-area-inset-top))+3rem+var(--join-line,0px)+var(--share-line,0px))] lg:pt-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem+var(--share-line,0px))]';
 export const UNDER_TOP_BAR = 'top-[calc(max(0.5rem,env(safe-area-inset-top))+3rem+var(--join-line,0px))] lg:top-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem)]';

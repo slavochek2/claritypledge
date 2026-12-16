@@ -13,17 +13,13 @@ const CLARIFY_PHASES = new Set(['capturing', 'paused']);
 
 interface ClarifyPress { press: () => void; pending: boolean }
 
-function ClarifyButton({ roomId, conversationId, children }: { roomId: string; conversationId: string; children: (clarify: ClarifyPress) => ReactNode }) {
-  const { press, pending } = useClarifyRecording(roomId, conversationId);
-  return <>{children({ press: () => void press(), pending })}</>;
-}
-
 /** Clarify, drawn by `children`, while this call transcribes and Clarify is offered; otherwise `fallback`. `on`: this call
- *  is the one being transcribed; a recording still running in another chat would clarify that conversation. */
+ *  is the one being transcribed; a recording still running in another chat would clarify that conversation. Both are drawn
+ *  in one place: what they share (the round, a number not sent yet) stays when the transcription starts or stops. */
 export function ClarifyOrElse({ on, fallback, children }: { on: boolean; fallback: ReactNode; children: (clarify: ClarifyPress) => ReactNode }) {
   const { phase, roomId, conversationId } = useRoomCapture();
   const eligible = on && !!roomId && !!conversationId && CLARIFY_PHASES.has(phase);
   const available = useClarifyDraftAvailability(eligible);
-  if (!eligible || available !== true || !roomId || !conversationId) return <>{fallback}</>;
-  return <ClarifyButton roomId={roomId} conversationId={conversationId}>{children}</ClarifyButton>;
+  const { press, pending } = useClarifyRecording(roomId, conversationId);
+  return <>{eligible && available === true ? children({ press, pending }) : fallback}</>;
 }

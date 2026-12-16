@@ -273,13 +273,13 @@ test('at 375x667, 320x640, 768x1024 and 1280x800: menus, list and leave screen f
       await expect(last).toBeFocused();
       const l = (await last.boundingBox())!;
       expect(l.y >= 0 && l.y + l.height <= h + 1, `${where} last device in view`).toBe(true);
-      // Enter picks one that was not picked.
-      const id = await pageA.getByTestId(box).locator('[role="radio"][aria-checked="false"]').last().getAttribute('data-device-id');
-      const other = pageA.getByTestId(box).locator(`[role="radio"][data-device-id="${id}"]`).last();
-      await other.focus();
-      await pageA.keyboard.press('Enter');
-      await expect(other, `${where} Enter picks it`).toHaveAttribute('aria-checked', 'true');
     }
+    // Enter picks one that was not picked.
+    const id = await pageA.getByTestId(box).locator('[role="radio"][aria-checked="false"]').last().getAttribute('data-device-id');
+    const other = pageA.getByTestId(box).locator(`[role="radio"][data-device-id="${id}"]`).last();
+    await other.focus();
+    await pageA.keyboard.press('Enter');
+    await expect(other, `${where} Enter picks it`).toHaveAttribute('aria-checked', 'true');
     await pageA.keyboard.press('Escape');
     await expect(pageA.getByTestId(box)).toHaveCount(0);
     await expect(screen(pageA)).toHaveAttribute('data-mode', 'group');

@@ -317,6 +317,15 @@ describe('Clarify reads this call\'s transcript only', () => {
     draw(true);
     expect(screen.getByText('clarify now')).toBeTruthy();
   });
+
+  it('what stands around it keeps its place when the transcription stops, so a number not sent yet stays', () => {
+    const card = <input aria-label="number" />;
+    const around = (on: boolean) => <ClarifyOrElse on={on} fallback={card}>{() => card}</ClarifyOrElse>;
+    const view = render(around(true));
+    const before = screen.getByLabelText('number');
+    view.rerender(around(false));
+    expect(screen.getByLabelText('number')).toBe(before);
+  });
 });
 
 describe('what the call screen shows on top of the call', () => {

@@ -177,6 +177,8 @@ Each is checked on a phone size and a desktop size unless it names one, with two
 - [x] Existing call tests pass. A test changed because the design changed names the decision (D1 to D19) that changed it. *Evidence: 80 call test files 1515/1515; real calls p1711, p1725, p1776, p1778, p1796, p1799, p1825, p1843, p1846.*
 - [x] Screens at 320, 375 and 1280 px are reviewed by a separate visual check in these states: no round, asked, numbers hidden, sliders, 10/10, chat open with a draft typed, Record panel open, a Stop question open, sharing the screen, group in a round. Pass means no open layout problem; anything left is written down. *Evidence: 76 pictures read by a separate reviewer; what is left is under Known and left as it is.*
 - [ ] On a real Android phone, the next step and the call controls are fully visible in each round state of a real call. `scripts/phone-check-android.mjs` measures only marked elements and does not play a round, so mark both and drive the call to each state.
+- Release day: someone asked by a new page while their own page is still the old one keeps seeing the number's form after sending it, until the other person answers or they reload. The number is saved.
+- On a phone held sideways, someone who is not in the running round does not see their own tile, and with it the way to their principle choice, until they turn the phone back or the round ends.
 
 ### Known and left as it is
 

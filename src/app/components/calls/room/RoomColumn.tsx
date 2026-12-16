@@ -15,6 +15,7 @@ import { useClarifyDraftAvailability } from '@/app/pages/chat/use-clarify-availa
 import { CallStage } from '../CallStage';
 import { CallControls } from '../CallControls';
 import { ClarifyOrElse } from '../CallClarifyControl';
+import { useSharePhoneLayout } from '../call-share-layout';
 import { CallNotices } from '../CallNotices';
 import { AfterLeaveActions } from '../AfterLeaveActions';
 import type { ScreenModel } from '../call-screen-model';
@@ -65,13 +66,20 @@ function AboveTray({ step, ownRound, game, tr, quiet }: Pick<Props, 'game' | 'tr
   return <RoomAskPair onAsk={step.kind === 'idle' ? () => game.ask.requestToListen() : undefined} busy={game.listening.busyAction !== null} quiet={quiet} transcribe={tr.transcribe ?? null} />;
 }
 
-/** A phone's lines under the top bar, one under the other: Join, the shared screen, the activity labels (room-style.ts). */
-const topLines = (tr: Props['tr'], ctx: CallContextValue) => cn(tr.otherName && '[--join-line:3rem]', ctx.call.share && '[--shared-line:3rem]');
+/** A phone's lines under the top bar, one under the other: Join, the shared screen, the activity labels (room-style.ts).
+ *  The shared screen has a line only where SharedStage draws one; otherwise the picture itself is on the stage. */
+function useTopLines(tr: Props['tr'], ctx: CallContextValue, inRound: boolean, isDesktop: boolean) {
+  const small = useSharePhoneLayout();
+  const { share } = ctx.call;
+  const line = share && (share.isLocal || (small && inRound));
+  return isDesktop ? undefined : cn(tr.otherName && '[--join-line:3rem]', line && '[--shared-line:3rem]');
+}
 
 export function RoomColumn(p: Props) {
   const { ctx, model, userId, game, tr, panels, isDesktop, inCall, panelOpen } = p;
   const { barVisible } = useRoomCapture();
   const { listening } = game;
+  const topLines = useTopLines(tr, ctx, listening.activeRound !== null, isDesktop);
   const participantIds = ctx.call.tiles.map((t) => t.identity);
   const step = roomStep(listening, userId, participantIds);
   const nameOf = (id: string) => game.authorNames[id] ?? CALL_SCREEN_COPY.someone;
@@ -84,10 +92,10 @@ export function RoomColumn(p: Props) {
     </div>
   );
   return (
-    <div data-testid="call-column" className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden', !isDesktop && topLines(tr, ctx))}>
+    <div data-testid="call-column" className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden', topLines)}>
       <div className="flex min-h-0 flex-1 flex-col [@media(max-height:500px)]:flex-row">
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-          <RoomTopBar model={model} header={p.topHeader} tr={tr} barVisible={barVisible} minimise={p.minimise} people={panels.people} tiles={ctx.call.tiles} recording={ctx.recording} isDesktop={isDesktop} inCall={inCall} round={isDesktop ? null : ownRound} />
+          <RoomTopBar model={model} header={p.topHeader} tr={tr} barVisible={barVisible} minimise={p.minimise} people={panels.people} tiles={ctx.call.tiles} recording={ctx.recording} isDesktop={isDesktop} inCall={inCall} round={isDesktop ? null : ownRound} inRound={step.kind === 'round'} />
           <main className="relative min-h-0 flex-1 overflow-hidden">
             <CallStage
               model={model}
