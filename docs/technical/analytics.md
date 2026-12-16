@@ -1294,6 +1294,10 @@ Not sent when the person leaves while it connects, or when a connected call drop
 | `reason` | The join's failure (`CallFailure` in `src/lib/calls/call-config.ts`), or `unavailable_while_hidden` for `unavailable` while the page was hidden (the page was refused, or the server could not; the event cannot tell which) |
 | `after_ms` | Milliseconds from the start of the join to the failure |
 
+### Meetings another person joined (P1852, not an event)
+
+Counted from the database, with no tracking event: [meeting-kpi.sql](meeting-kpi.sql). How to run it, what counts and its 35-day limit are in the file's header.
+
 ---
 
 ## Known event gaps (open)

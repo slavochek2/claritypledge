@@ -1,6 +1,6 @@
 /**
  * @file ChatList.tsx
- * @description P1512/P1751: the chat list — search with a "+" for a new message, the
+ * @description P1512/P1751/P1852: the chat list — search, a "+" for a new message, the Meeting button, the
  * Inbox / Unread / Partners / Channels tabs, the rows, and the collapsed Archived section.
  * P1801: with no chat besides the mirror, Inbox shows ChatsEmptyState (the signed-in landing has to be worth landing on).
  *
@@ -10,7 +10,7 @@
 import { ChatListCallMark } from './call/ChatListCallMark';
 import { listPreview } from './chat-preview';
 import { useMemo, useRef, useState } from 'react';
-import { ChevronRight, Plus, QrCode, Search, X } from 'lucide-react';
+import { ChevronRight, Plus, Search, X } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { isChatUnread, type ChatSummary } from '@/app/data/chat-service';
@@ -24,7 +24,7 @@ import { useChatNavigate } from './chat-hooks';
 import { NewMessageDialog } from './NewMessageDialog';
 import { ChatsEmptyState } from './ChatsEmptyState';
 import { NewMeetingButton } from './meeting/NewMeetingButton';
-import { ContactCodeSheet } from '@/app/components/chat/contact-code-sheet';
+import { NewMeetingDialog } from './meeting/NewMeetingDialog';
 import { useChat } from './chat-state';
 import { CHAT_TABS, chatPath, chatTitle, listTime, mirrorRole, splitChats, unreadChatCount, type ChatTab } from './chat-view-model';
 
@@ -118,11 +118,9 @@ export function ChatList({ activeId }: { activeId: string | null }) {
   const [tab, setTab] = useState<ChatTab>('inbox');
   const [query, setQuery] = useState('');
   const [archivedOpen, setArchivedOpen] = useState(false);
-  // Which control opened New message, so closing it gives focus back to that one: the "+" or the empty state's Find people.
-  const [composing, setComposing] = useState<null | 'plus' | 'find'>(null);
-  const [codeOpen, setCodeOpen] = useState(false);
+  const [composing, setComposing] = useState(false);
+  const [meetingOpen, setMeetingOpen] = useState(false);
   const newMessageButton = useRef<HTMLButtonElement>(null);
-  const findPeopleButton = useRef<HTMLButtonElement>(null);
 
   const { chats } = chat;
   const split = useMemo(() => splitChats(chats, tab), [chats, tab]);
@@ -130,6 +128,7 @@ export function ChatList({ activeId }: { activeId: string | null }) {
   // The mirror is always there, so "no chats" means no chat besides it.
   const hasOtherChat = chats.some((c) => c.kind !== 'mirror');
   const q = query.trim();
+  const emptyScreen = !q && chat.status === 'ready' && tab === 'inbox' && !hasOtherChat;
 
   // From the list a chat is pushed; with a chat already open beside it (desktop) the new one swaps in its place (chatNav).
   const open = (c: ChatSummary, messageId?: string) => {
@@ -142,8 +141,9 @@ export function ChatList({ activeId }: { activeId: string | null }) {
       <h1 className="sr-only">Chats</h1>
       <div className="shrink-0 bg-background">
         <div className="flex items-center gap-2 px-3 pb-2 pt-3">
-          <label className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-full bg-muted px-3 text-muted-foreground focus-within:ring-2 focus-within:ring-ring">
-            <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <label className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-full bg-muted px-3 text-muted-foreground focus-within:ring-2 focus-within:ring-ring max-[400px]:gap-1 max-[400px]:pr-1">
+            {/* On a narrow phone the typed words need the glass's room (P1852: the labelled Meeting button took it). */}
+            <Search className={cn('h-4 w-4 shrink-0', query && 'max-[400px]:hidden')} aria-hidden="true" />
             <input
               type="search"
               value={query}
@@ -162,24 +162,10 @@ export function ChatList({ activeId }: { activeId: string | null }) {
             <Tooltip>
               <TooltipTrigger asChild>
                 <button
-                  type="button"
-                  aria-label="My code"
-                  onClick={() => setCodeOpen(true)}
-                  className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-full border', SECONDARY_PILL_COLOURS, FOCUS_RING)}
-                >
-                  <QrCode className="h-5 w-5" aria-hidden="true" />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent>My code</TooltipContent>
-            </Tooltip>
-            <NewMeetingButton />
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button
                   ref={newMessageButton}
                   type="button"
                   aria-label="New message"
-                  onClick={() => setComposing('plus')}
+                  onClick={() => setComposing(true)}
                   className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-full border', SECONDARY_PILL_COLOURS, FOCUS_RING)}
                 >
                   <Plus className="h-5 w-5" aria-hidden="true" />
@@ -188,6 +174,7 @@ export function ChatList({ activeId }: { activeId: string | null }) {
               <TooltipContent>New message</TooltipContent>
             </Tooltip>
           </TooltipProvider>
+          <NewMeetingButton outlined={emptyScreen} onClick={() => setMeetingOpen(true)} />
         </div>
         {!q && (
           <div role="tablist" aria-label="Folders" className="flex min-w-0 gap-0.5 overflow-x-auto border-b px-2 [scrollbar-width:none]">
@@ -227,8 +214,8 @@ export function ChatList({ activeId }: { activeId: string | null }) {
               ))}
             </ul>
             {/* P1801: only once the list has loaded (this branch), so a returning person never sees it flash. */}
-            {tab === 'inbox' && !hasOtherChat ? (
-              <ChatsEmptyState onFindPeople={() => setComposing('find')} findPeopleRef={findPeopleButton} />
+            {emptyScreen ? (
+              <ChatsEmptyState onNewMeeting={() => setMeetingOpen(true)} />
             ) : (
               split.active.length === 0 && (
                 <p className="px-6 py-10 text-center text-sm text-muted-foreground" data-testid="tab-empty">
@@ -259,8 +246,8 @@ export function ChatList({ activeId }: { activeId: string | null }) {
           </>
         )}
       </div>
-      <ContactCodeSheet open={codeOpen} onOpenChange={setCodeOpen} />
-      {composing && <NewMessageDialog returnFocus={composing === 'find' ? findPeopleButton : newMessageButton} onClose={() => setComposing(null)} />}
+      <NewMeetingDialog open={meetingOpen} onOpenChange={setMeetingOpen} />
+      {composing && <NewMessageDialog returnFocus={newMessageButton} onClose={() => setComposing(false)} />}
     </section>
   );
 }

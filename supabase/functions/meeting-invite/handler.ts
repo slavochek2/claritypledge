@@ -4,7 +4,7 @@
  *   send   (host, signed in: Authorization bearer)  { conversation_id, email } → { ok: true }
  *          circle_invite_prepare checks host, restriction, agent, closed/full and the limits (20 a day per
  *          inviter, 3 an hour per address) under the chat's row lock and stores only sha256(ticket); then the
- *          email goes out. An address that is already a member, or whose account has a block either way with
+ *          email goes out, saying "happening now" when the meeting's call is running (P1852). An address that is already a member, or whose account has a block either way with
  *          the host, is answered exactly like a sent one and mailed nothing (the host must not learn of a block).
  *   peek   { t } → what /auth/meeting-invite shows. Spends nothing, so a mail scanner fetching the page
  *          changes nothing (P1380).
@@ -44,7 +44,9 @@ export interface InviteDeps {
   setPendingTerms(userId: string, version: string): Promise<string | null>;
   /** hashed_token of a fresh magic link for this address, or null. */
   mintSignIn(email: string): Promise<string | null>;
-  sendInvite(opts: { to: string; hostName: string; url: string }): Promise<boolean>;
+  /** P1852: is a call running in this meeting right now? Throws when it cannot be read. */
+  isCallLive(conversationId: string): Promise<boolean>;
+  sendInvite(opts: { to: string; hostName: string; url: string; live: boolean }): Promise<boolean>;
   forgetInvite(tokenHash: string): Promise<void>;
 }
 
@@ -115,7 +117,12 @@ export function createHandler(deps: InviteDeps): (req: Request) => Promise<Respo
     if (prepared?.outcome !== 'send') return json({ ok: true });
 
     const url = `${deps.appUrl}/auth/meeting-invite?ticket=${encodeURIComponent(ticket)}`;
-    const sent = await deps.sendInvite({ to: email, hostName: prepared.host_name?.trim() || 'Someone', url });
+    // Read as late as possible, and here rather than from the browser: "happening now" is a fact about the send.
+    const live = await deps.isCallLive(conversationId).catch((e) => {
+      console.error('meeting-invite: call state unreadable, sending the neutral email:', e instanceof Error ? e.message : e);
+      return false;
+    });
+    const sent = await deps.sendInvite({ to: email, hostName: prepared.host_name?.trim() || 'Someone', url, live });
     if (!sent) {
       // Not mailed: drop the row so it neither works nor counts against the host's limits.
       await deps.forgetInvite(tokenHash);

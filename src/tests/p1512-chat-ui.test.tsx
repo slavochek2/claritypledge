@@ -436,7 +436,7 @@ describe('chat list', () => {
     expect(await screen.findByTestId('chats-empty')).toHaveTextContent('Your chats will show here');
     expect(screen.queryByTestId('no-dm-hint')).not.toBeInTheDocument();
     expect(screen.queryByTestId('tab-empty')).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'See the feed' })).toHaveAttribute('href', '/feed');
+    expect(within(screen.getByTestId('chats-empty')).getByRole('button')).toHaveTextContent('New meeting');
     first.unmount();
     const second = renderChat('/chats', [mirror(), group('g1', 'Builders')]);
     await screen.findByText('Builders · General', { selector: '[data-testid="row-title"]' });
@@ -473,14 +473,15 @@ describe('chat list', () => {
     expect(screen.getByTestId('chats-empty')).toBeInTheDocument();
   });
 
-  it('P1801: Find people opens New message, and closing it returns focus to Find people', async () => {
+  it('P1801/P1852: on the empty screen, + opens New message, and closing it returns focus to +', async () => {
     renderChat('/chats', [mirror()]);
-    const find = within(await screen.findByTestId('chats-empty')).getByRole('button', { name: 'Find people' });
-    fireEvent.click(find);
+    await screen.findByTestId('chats-empty');
+    const plus = screen.getByRole('button', { name: 'New message' });
+    fireEvent.click(plus);
     const dialog = await screen.findByRole('dialog', { name: 'New message' });
     fireEvent.keyDown(dialog, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'New message' })).not.toBeInTheDocument());
-    await waitFor(() => expect(find).toHaveFocus());
+    await waitFor(() => expect(plus).toHaveFocus());
   });
 
   describe('the "+" opens a New message picker', () => {

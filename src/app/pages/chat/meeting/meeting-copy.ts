@@ -6,9 +6,12 @@ import type { InviteSendResult } from '@/app/data/meeting-service';
 
 export const MEETING_COPY = {
   newMeeting: 'New meeting',
+  meeting: 'Meeting', // P1852 D1: the header button
   // P1820: Google Meet's words, at the founder's request ("copy").
   startNow: 'Start an instant meeting',
   linkForLater: 'Create a meeting for later',
+  schedule: 'Schedule in calendar', // P1852 D3
+  scheduleLine: 'Opens with the meeting link filled in. Choose the time and the people there.', // the prototype's words
   laterTitle: "Here's your joining information",
   laterLine: 'Send this to people that you want to meet with. Make sure that you save it so that you can use it later, too.',
   linkTitle: 'Meeting link',
@@ -45,7 +48,10 @@ export const MEETING_COPY = {
   inTheMeeting: 'In the meeting',
 } as const;
 
-/** P1825 §3: the chip's text, "1 guest waiting" / "{n} guests waiting". */
+/** P1852: the calendar event's title. [FOUNDER DECISION at UAT: copy] */
+export const calendarTitle = (host: string | null) => (host?.trim() ? `${host.trim()}'s meeting` : 'Meeting');
+
+/** P1825 §3: the chip's text,"1 guest waiting" / "{n} guests waiting". */
 export const guestsWaitingText = (n: number) => (n === 1 ? '1 guest waiting' : `${n} guests waiting`);
 /** P1825 §3: the popup's line for the people who just asked. */
 export const wantsToJoinText = (people: ReadonlyArray<{ name: string | null }>) => {

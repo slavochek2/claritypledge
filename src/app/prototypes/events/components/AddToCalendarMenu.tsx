@@ -7,9 +7,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Calendar, ChevronDown, Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { downloadICSFile, getGoogleCalendarUrl, getOffice365Url, getOutlookUrl } from '../utils';
+import { downloadICSFile, getGoogleCalendarUrl, getOffice365Url, getOutlookUrl, type ICSEventData } from '../utils';
 
-export type CalendarEventData = Parameters<typeof getGoogleCalendarUrl>[0];
+export type CalendarEventData = ICSEventData;
 
 export function AddToCalendarMenu({ event, trigger = 'button' }: {
   event: CalendarEventData;

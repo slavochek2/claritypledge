@@ -124,68 +124,23 @@ describe('P1801 other links are unchanged', () => {
   });
 });
 
-describe('P1801 empty Chats actions', () => {
-  const renderEmpty = (props: Partial<Parameters<typeof ChatsEmptyState>[0]> = {}) => {
-    const onFindPeople = vi.fn();
+describe('P1801/P1852 empty Chats', () => {
+  it('says where chats will show and offers one action, New meeting: filled, full width, at least 44px tall', () => {
+    const onNewMeeting = vi.fn();
     const view = render(
       <MemoryRouter>
-        <ChatsEmptyState onFindPeople={onFindPeople} {...props} />
+        <ChatsEmptyState onNewMeeting={onNewMeeting} />
       </MemoryRouter>,
     );
-    return { onFindPeople, view };
-  };
-
-  it('says where chats will show, offers Find people and See the feed', () => {
-    const { onFindPeople } = renderEmpty();
     expect(screen.getByTestId('chats-empty')).toHaveTextContent('Your chats will show here');
-    fireEvent.click(screen.getByRole('button', { name: 'Find people' }));
-    expect(onFindPeople).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('link', { name: 'See the feed' })).toHaveAttribute('href', '/feed');
-  });
-
-  it('without a New meeting action there is no New meeting button, and Find people is the one primary', () => {
-    const { view } = renderEmpty();
-    expect(screen.queryByRole('button', { name: 'New meeting' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Find people' })).toHaveAttribute('data-variant', 'primary');
-    assertOnePrimary(view.container);
-  });
-
-  it('with a New meeting action, New meeting is the one primary and Find people steps down', () => {
-    const onNewMeeting = vi.fn();
-    const { view } = renderEmpty({ onNewMeeting });
+    // Founder: no Find people and no See the feed; "+" and the menu already have them.
+    const actions = Array.from(view.container.querySelectorAll('button, a'));
+    expect(actions.map((el) => el.textContent?.trim())).toEqual(['New meeting']);
     const meeting = screen.getByRole('button', { name: 'New meeting' });
     expect(meeting).toHaveAttribute('data-variant', 'primary');
-    expect(screen.getByRole('button', { name: 'Find people' })).not.toHaveAttribute('data-variant', 'primary');
-    // New meeting comes first.
-    const order = Array.from(view.container.querySelectorAll('button, a')).map((el) => el.textContent?.trim());
-    expect(order).toEqual(['New meeting', 'Find people', 'See the feed']);
+    expect(meeting).toHaveClass('w-full', 'min-h-11');
     assertOnePrimary(view.container);
     fireEvent.click(meeting);
     expect(onNewMeeting).toHaveBeenCalledTimes(1);
-  });
-
-  it('the primary is the only full-width action (Solution 4), with or without New meeting', () => {
-    for (const props of [{}, { onNewMeeting: vi.fn() }]) {
-      const { view } = renderEmpty(props);
-      const actions = [...screen.getAllByRole('button'), screen.getByRole('link', { name: 'See the feed' })];
-      const full = actions.filter((el) => el.className.split(/\s+/).includes('w-full'));
-      expect(full).toHaveLength(1);
-      expect(full[0]).toHaveAttribute('data-variant', 'primary');
-      view.unmount();
-    }
-  });
-
-  it('no action is a white or grey button: the secondaries are the blue-bordered outline', () => {
-    renderEmpty({ onNewMeeting: vi.fn() });
-    for (const el of [screen.getByRole('button', { name: 'Find people' }), screen.getByRole('link', { name: 'See the feed' })]) {
-      expect(el.className).toContain('border-blue-600');
-    }
-  });
-
-  it('every action is at least 44px tall', () => {
-    renderEmpty({ onNewMeeting: vi.fn() });
-    for (const el of [...screen.getAllByRole('button'), screen.getByRole('link', { name: 'See the feed' })]) {
-      expect(el.className).toContain('min-h-11');
-    }
   });
 });

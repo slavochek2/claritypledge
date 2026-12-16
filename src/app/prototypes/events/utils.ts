@@ -143,6 +143,9 @@ export interface ICSEventData {
   roomUrl?: string;
 }
 
+/** What a calendar's "new event" link needs. Without both dates the person picks the time in the calendar (P1852). */
+export type CalendarLinkData = Pick<ICSEventData, 'title' | 'description' | 'location'> & Partial<ICSEventData>;
+
 /**
  * P1746: build the absolute Clarity Pledge meeting room URL for an event.
  */
@@ -221,12 +224,13 @@ export function foldICSLine(line: string, maxOctets = 75): string {
   return chunks.join('\r\n ');
 }
 
-function resolveOnlineCpRoomUrl(event: ICSEventData): string | null {
+function resolveOnlineCpRoomUrl(event: CalendarLinkData): string | null {
   if (event.meetingMode !== 'online_cp') return null;
-  return event.roomUrl || getEventRoomUrl(event.slug, undefined, event.eventId);
+  if (event.roomUrl) return event.roomUrl;
+  return event.slug ? getEventRoomUrl(event.slug, undefined, event.eventId) : null;
 }
 
-function buildCalendarDescription(event: ICSEventData, maxLength: number): string {
+function buildCalendarDescription(event: CalendarLinkData,maxLength: number): string {
   const cleaned = stripImageMarkdown(event.description);
   const roomUrl = resolveOnlineCpRoomUrl(event);
   if (!roomUrl) {
@@ -286,12 +290,12 @@ export function downloadICSFile(event: ICSEventData): void {
 /**
  * Generate Google Calendar URL for an event
  */
-export function getGoogleCalendarUrl(event: ICSEventData): string {
+export function getGoogleCalendarUrl(event: CalendarLinkData): string {
   const roomUrl = resolveOnlineCpRoomUrl(event);
   const params = new URLSearchParams({
     action: 'TEMPLATE',
     text: event.title,
-    dates: `${formatICSDate(event.startDate)}/${formatICSDate(event.endDate)}`,
+    ...(event.startDate && event.endDate ? { dates: `${formatICSDate(event.startDate)}/${formatICSDate(event.endDate)}` } : {}),
     details: buildCalendarDescription(event, 500),
     location: roomUrl ?? event.location,
   });
@@ -299,38 +303,31 @@ export function getGoogleCalendarUrl(event: ICSEventData): string {
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
 }
 
-/**
- * Generate Outlook.com (personal) calendar URL for an event
- */
-export function getOutlookUrl(event: ICSEventData): string {
+/** The query both Outlook doors take. */
+function outlookParams(event: CalendarLinkData): string {
   const roomUrl = resolveOnlineCpRoomUrl(event);
-  const params = new URLSearchParams({
+  return new URLSearchParams({
     path: '/calendar/action/compose',
     rru: 'addevent',
     subject: event.title,
-    startdt: event.startDate.toISOString(),
-    enddt: event.endDate.toISOString(),
+    ...(event.startDate && event.endDate ? { startdt: event.startDate.toISOString(), enddt: event.endDate.toISOString() } : {}),
     body: buildCalendarDescription(event, 500),
     location: roomUrl ?? event.location,
-  });
-  return `https://outlook.live.com/calendar/0/deeplink/compose?${params.toString()}`;
+  }).toString();
+}
+
+/**
+ * Generate Outlook.com (personal) calendar URL for an event
+ */
+export function getOutlookUrl(event: CalendarLinkData): string {
+  return `https://outlook.live.com/calendar/0/deeplink/compose?${outlookParams(event)}`;
 }
 
 /**
  * Generate Office 365 (work/school) calendar URL for an event
  */
-export function getOffice365Url(event: ICSEventData): string {
-  const roomUrl = resolveOnlineCpRoomUrl(event);
-  const params = new URLSearchParams({
-    path: '/calendar/action/compose',
-    rru: 'addevent',
-    subject: event.title,
-    startdt: event.startDate.toISOString(),
-    enddt: event.endDate.toISOString(),
-    body: buildCalendarDescription(event, 500),
-    location: roomUrl ?? event.location,
-  });
-  return `https://outlook.office.com/calendar/0/deeplink/compose?${params.toString()}`;
+export function getOffice365Url(event: CalendarLinkData): string {
+  return `https://outlook.office.com/calendar/0/deeplink/compose?${outlookParams(event)}`;
 }
 
 /**

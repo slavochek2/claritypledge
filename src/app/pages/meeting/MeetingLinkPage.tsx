@@ -62,7 +62,7 @@ export function MeetingLinkPage() {
 }
 
 /** A member goes into the meeting: the chat's route first, then the call in the same tick (the call screen minimises on a route change
- *  made while it is open; same order as NewMeetingButton). start() joins the running call or starts one, like Join call. */
+ *  made while it is open; same order as NewMeetingDialog). start() joins the running call or starts one, like Join call. */
 function useApplyPeek(setPeek: (p: MeetingPeek) => void, guest: MutableRefObject<GuestHandle | null>) {
   const navigate = useNavigate();
   const call = useRoomCall();

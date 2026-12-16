@@ -1,13 +1,13 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 419
 workstream: chats
 created_date: '2026-12-15'
 tags: [meetings, chats, calendar, email]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -55,7 +55,9 @@ high (UI and copy; no schema). Decision density: low; decided in a three-round p
   last, under the right thumb: filled when the person has chats, blue-outlined on the empty state
   (as in the prototype) so the empty state's New meeting stays the one filled primary. My code
   leaves the header; it stays under + (where it already is).
-- **D2 Empty Chats:** the big **New meeting** primary is wired in (P1801's planned state).
+- **D2 Empty Chats:** the big **New meeting** primary is wired in (P1801's planned state). Amended
+  by the founder 2026-12-16: it is the **only** button there. Find people and See the feed go (+ and
+  the menu already have them); it stays in the chat list, not the middle pane, which a phone never shows.
 - **D3 Menu order, as Google Meet:** Create a meeting for later · Start an instant meeting ·
   Schedule in calendar.
 - **D4 The calendar owns scheduled meetings.** "Schedule in calendar" creates the meeting (same as
@@ -87,7 +89,7 @@ high (UI and copy; no schema). Decision density: low; decided in a three-round p
    blue pill with the camera icon and the word (filled or outlined per D1). Must fit at 320 px.
 2. **Empty Chats:** lift the New meeting dialog's open state out of `NewMeetingButton` into
    `ChatList` (it owns it privately today), so the header and `ChatsEmptyState`'s existing
-   `onNewMeeting` prop open one dialog.
+   `onNewMeeting` prop open one dialog. Remove Find people and See the feed from it (D2).
 3. **Dialog:** rows 1-2 are already in D3 order; add row 3. Choosing it creates one meeting exactly
    like "for later" (one creation per press, reused by every action on that screen), then shows the
    joining information with: Google Calendar, Outlook.com, Microsoft 365 (each opens a new event
@@ -107,7 +109,8 @@ high (UI and copy; no schema). Decision density: low; decided in a three-round p
    so the query is for the current window, not history. No new tracking events.
 6. **Tests that encode the reversed decisions change with it:** `e2e/p1556-find-connect.spec.ts`
    (My code in the header), `src/tests/p1748-meeting-new.test.tsx` (button name, two choices),
-   `supabase/functions/meeting-invite/handler.test.ts` (subject wording). Update the assertion to
+   `supabase/functions/meeting-invite/handler.test.ts` (subject wording), and for the D2 amendment
+   `src/tests/p1801-chats-first.test.tsx`, `src/tests/p1512-chat-ui.test.tsx`, `e2e/p1801-chats-first.spec.ts`. Update the assertion to
    the new decision; do not delete the test.
 
 ## UI Contract
@@ -144,7 +147,7 @@ high (UI and copy; no schema). Decision density: low; decided in a three-round p
 
 - [ ] With chats, the Chats header shows search, +, and a filled blue "Meeting" button and no My code; at 320 px CSS width the person can type a query, read it and clear it with both buttons visible and no horizontal scroll.
 - [ ] My code is still reachable in two taps (+ → My code).
-- [ ] With no chat besides the mirror (Inbox, loaded, no search), the empty Chats screen shows New meeting as the one filled button and the header Meeting button outlined; both open the same dialog.
+- [ ] With no chat besides the mirror (Inbox, loaded, no search), the empty Chats screen shows New meeting as its only button, filled, and the header Meeting button outlined; both open the same dialog.
 - [ ] The dialog lists Create a meeting for later, Start an instant meeting, Schedule in calendar, in that order.
 - [ ] Schedule in calendar creates one meeting and shows Google Calendar, Outlook.com, Microsoft 365 and the link with Copy link; each calendar opens a new event with the title and this meeting's link and no preset time (pasted screenshot per provider).
 - [ ] A Google Calendar event saved with a guest: the guest opens the link from their received invitation, signed out, and reaches the meeting's sign-in / ask-to-join door; the host lets them in.

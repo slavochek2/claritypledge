@@ -31,8 +31,9 @@ vi.mock('@/auth', () => ({ useAuth: () => ({ session: { user: { email: 'host@exa
 vi.mock('@/app/data/meeting-people-service', () => ({ addMeetingPerson: vi.fn(), getMeetingMemberIds: vi.fn(async () => []), getNeverAddedIds: vi.fn(async () => []) }));
 vi.mock('@/app/data/chat-service', () => ({ searchPeople: vi.fn(async () => []) }));
 
-import { TooltipProvider } from '@/components/ui/tooltip';
+import { useState } from 'react';
 import { NewMeetingButton } from '@/app/pages/chat/meeting/NewMeetingButton';
+import { NewMeetingDialog } from '@/app/pages/chat/meeting/NewMeetingDialog';
 import { MeetingReadyCard } from '@/app/pages/chat/meeting/MeetingReadyCard';
 import { MeetingLinkDialog } from '@/app/pages/chat/meeting/MeetingLinkDialog';
 import { MeetingCallTitle } from '@/app/pages/chat/meeting/MeetingCallExtras';
@@ -49,18 +50,25 @@ beforeEach(() => {
   resetMeetingReady('c1');
 });
 
+// P1852: the header button is labelled "Meeting" and only asks; ChatList holds the open state of the one dialog.
+function Entry() {
+  const [open, setOpen] = useState(false);
+  return <><NewMeetingButton outlined={false} onClick={() => setOpen(true)} /><NewMeetingDialog open={open} onOpenChange={setOpen} /></>;
+}
+
 const openChoice = async () => {
-  render(<TooltipProvider><NewMeetingButton /></TooltipProvider>);
-  await userEvent.click(screen.getByRole('button', { name: 'New meeting' }));
+  render(<Entry />);
+  await userEvent.click(screen.getByRole('button', { name: 'Meeting' }));
   return screen.findByTestId('new-meeting-choice');
 };
 
 describe('P1820 New meeting choice', () => {
-  it('opens a centred dialog with the two choices, not a menu', async () => {
+  it('opens a centred dialog with the three choices, not a menu', async () => {
     const dialog = await openChoice();
     expect(screen.getByRole('dialog')).toBe(dialog);
     expect(dialog).toHaveTextContent('Create a meeting for later');
     expect(dialog).toHaveTextContent('Start an instant meeting');
+    expect(dialog).toHaveTextContent('Schedule in calendar'); // P1852 D3
   });
 
   // The call screen minimises on a route change made while it is open, so the chat route comes first, then the call.

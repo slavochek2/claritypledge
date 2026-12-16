@@ -59,8 +59,14 @@ Deno.serve((req: Request) =>
       }
       return data.properties.hashed_token;
     },
-    sendInvite: async ({ to, hostName, url }) => {
-      const mail = buildMeetingInvite(hostName, url);
+    isCallLive: async (conversationId) => {
+      const { data, error } = await service.from('chat_calls').select('id')
+        .eq('conversation_id', conversationId).is('ended_at', null).gt('ends_at', new Date().toISOString()).limit(1);
+      if (error) throw new Error(error.message);
+      return data.length > 0;
+    },
+    sendInvite: async ({ to, hostName, url, live }) => {
+      const mail = buildMeetingInvite(hostName, url, live);
       return (await sendEmail({ to, ...mail, kind: 'meeting_invite' })) !== null;
     },
     forgetInvite: async (tokenHash) => {

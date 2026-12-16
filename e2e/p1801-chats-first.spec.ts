@@ -3,7 +3,7 @@
  *
  * Signed in: "/" (query and hash kept) lands on /chats; the phone bar is Chats · Feed · Events · Artifacts
  * (+ You) with a newspaper on Feed; the desktop sidebar is Chats · Feed · Events · Artifacts · My Profile;
- * a person with no chat besides their mirror sees the empty Chats actions, and See the feed opens /feed.
+ * a person with no chat besides their mirror sees the empty Chats screen, whose one action is New meeting (P1852).
  * Signed out: "/" and /chats still land on the feed.
  */
 import { test, expect, type Page } from '@playwright/test';
@@ -58,19 +58,18 @@ test('desktop 1280: the sidebar is Chats · Feed · Events · Artifacts · My Pr
   expect(labels).toEqual(['Chats', 'Feed', 'Events', 'Artifacts', 'My Profile']);
 });
 
-test('no chats yet: Inbox shows the empty Chats actions; Find people opens New message; See the feed opens /feed', async ({ page }) => {
+test('no chats yet: Inbox shows the empty Chats screen with New meeting as its one action; + opens New message', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await setTestSession(page, member.email);
   await page.goto('/');
   await expect(page).toHaveURL(/\/chats$/, { timeout: 20_000 });
   const empty = page.getByTestId('chats-empty');
   await expect(empty).toContainText('Your chats will show here', { timeout: 20_000 });
-  await empty.getByRole('button', { name: 'Find people' }).click();
+  await expect(empty.locator('button, a')).toHaveText(['New meeting']);
+  await page.getByRole('button', { name: 'New message' }).click();
   await expect(page.getByRole('dialog', { name: 'New message' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'New message' })).toHaveCount(0);
-  await empty.getByRole('link', { name: 'See the feed' }).click();
-  await expect(page).toHaveURL(/\/feed$/);
 });
 
 test('signed in, /feed is the feed and /home goes to /chats', async ({ page }) => {

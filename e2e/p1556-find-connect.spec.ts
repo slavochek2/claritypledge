@@ -39,15 +39,16 @@ test.afterAll(async () => {
   for (const u of [A, B, C, D]) await deleteTestUser(u.user.id);
 });
 
-test('smoke: the chat list loads with My code beside New message, and the sheet shows the code', async ({ page }) => {
+// P1852 D1: My code left the header; it is two taps away, under New message.
+test('smoke: the chat list loads, My code is under New message, and the sheet shows the code', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await setTestSession(page, A.email);
   await page.goto('/chats');
-  const myCode = page.getByRole('button', { name: 'My code' });
-  await expect(myCode).toBeVisible();
   await expect(page.getByRole('button', { name: 'New message' })).toBeVisible();
-  await myCode.click();
+  await expect(page.getByRole('button', { name: 'My code' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'New message' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'My code' }).click();
   const sheet = page.getByTestId('contact-code-sheet');
   await expect(sheet).toBeVisible();
   await expect(sheet.getByTestId('contact-code-qr').locator('svg')).toBeVisible();

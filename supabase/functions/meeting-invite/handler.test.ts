@@ -21,7 +21,7 @@ type Calls = {
   reset: { id: string; name: string }[];
   terms: { id: string; version: string }[];
   mint: string[];
-  send: { to: string; hostName: string; url: string }[];
+  send: { to: string; hostName: string; url: string; live: boolean }[];
   forget: string[];
 };
 
@@ -68,6 +68,7 @@ function setup(over: Over = {}) {
       calls.mint.push(e);
       return Promise.resolve('hashed-link');
     },
+    isCallLive: () => Promise.resolve(false),
     sendInvite: (o) => {
       calls.send.push(o);
       return Promise.resolve(true);
@@ -566,8 +567,64 @@ Deno.test('redeem: setPendingTerms null goes to login and mintSignIn is not call
 
 Deno.test('email: control characters in the host name never reach the subject or the text', async () => {
   const { buildMeetingInvite } = await import('./email.ts');
-  const m = buildMeetingInvite('Ada\r\nBcc: someone@example.com\u0007', 'https://example.com/i');
+  const m = buildMeetingInvite('Ada\r\nBcc: someone@example.com\u0007', 'https://example.com/i', false);
   if (Array.from(m.subject).some((ch) => ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127)) throw new Error(`subject carries a control character: ${JSON.stringify(m.subject)}`);
-  if (!m.subject.startsWith('Ada Bcc: someone@example.com invited you')) throw new Error(`subject: ${JSON.stringify(m.subject)}`);
+  if (!m.subject.startsWith('Ada Bcc: someone@example.com invites you')) throw new Error(`subject: ${JSON.stringify(m.subject)}`);
   if (/Ada[\r\n]/.test(m.text)) throw new Error('text carries the raw line break');
+});
+
+// ---------- P1852: the email says whether the meeting is happening now ----------
+
+Deno.test('email: live says "happening now" in subject, preheader, HTML and text; neutral says it nowhere', async () => {
+  const { buildMeetingInvite } = await import('./email.ts');
+  const url = 'https://example.com/auth/meeting-invite?ticket=T';
+  const live = buildMeetingInvite('Hanna', url, true);
+  const neutral = buildMeetingInvite('Hanna', url, false);
+  assertEquals(live.subject, 'Happening now: Hanna invites you to a meeting');
+  assertEquals(neutral.subject, 'Hanna invites you to a meeting');
+  const body = (html: string) => html.slice(html.indexOf('<body'));
+  // The preheader and the paragraph are two separate sentences in the body.
+  assertEquals(body(live.html).match(/Hanna invites you to a meeting happening now\./g)?.length, 2);
+  assert(live.text.startsWith('Hanna invites you to a meeting happening now.'));
+  assertFalse(/happening now/i.test(neutral.subject + neutral.html + neutral.text));
+  assertEquals(body(neutral.html).match(/Hanna invites you to a meeting\./g)?.length, 2);
+  for (const m of [live, neutral]) {
+    for (const part of [m.html, m.text]) {
+      assert(part.includes('Join meeting'));
+      assert(part.includes(url));
+      assert(part.includes('once and for 7 days'));
+      assertFalse(/shared understanding|Open the invite/i.test(part));
+    }
+  }
+});
+
+Deno.test('send: the call state of this meeting, read by the server, reaches the email', async () => {
+  for (const live of [true, false]) {
+    const asked: string[] = [];
+    const { handler, calls } = setup({ isCallLive: (id) => (asked.push(id), Promise.resolve(live)) });
+    // What the browser claims is never read.
+    await handler(post(sendBody({ live: !live })));
+    assertEquals(asked, [CONV]);
+    assertEquals(calls.send[0].live, live);
+  }
+});
+
+Deno.test('send: an unreadable call state still sends, in the neutral form', async () => {
+  const orig = console.error;
+  console.error = () => {};
+  try {
+    const { handler, calls } = setup({ isCallLive: () => Promise.reject(new Error('boom')) });
+    assertEquals((await handler(post(sendBody()))).status, 200);
+    assertEquals(calls.send[0].live, false);
+    assertEquals(calls.forget.length, 0);
+  } finally {
+    console.error = orig;
+  }
+});
+
+Deno.test('send: a skipped invite never reads the call state, and answers like a sent one', async () => {
+  let asked = 0;
+  const { handler } = setup({ prepare: { data: { outcome: 'skip' }, error: null }, isCallLive: () => (asked++, Promise.resolve(true)) });
+  assertEquals(await json(await handler(post(sendBody()))), { ok: true });
+  assertEquals(asked, 0);
 });
