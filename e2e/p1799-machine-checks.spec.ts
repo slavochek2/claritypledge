@@ -381,8 +381,7 @@ test('2. Also transcribe: ticked starts both; stopping transcription keeps recor
   await expect(list).toBeVisible();
   await expect(list.getByTestId('call-transcribe-stop')).toBeVisible();
   await expect(list.getByTestId('call-recording-stop')).toBeVisible();
-  // P1853: both rows start with a wave, and the two Stops stand in one column right beside their labels.
-  await expect(list.getByTestId('call-recording-pill-wave')).toBeVisible();
+  // P1853: the two Stops stand in one column right beside their labels.
   const stopT = await list.getByTestId('call-transcribe-stop').boundingBox();
   const stopR = await list.getByTestId('call-recording-stop').boundingBox();
   note('2.stops', { transcribing: stopT, recording: stopR });

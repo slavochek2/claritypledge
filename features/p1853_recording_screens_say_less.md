@@ -93,21 +93,23 @@ prediction uses the measured times.
 1. **Panel closes itself.** When Start succeeds, the Record panel closes on every screen size. Focus goes to ⋮ once both the
    start question and the panel are gone (a closing dialog must not take it back). If Start fails, the question stays open
    with "Couldn't start the recording. Try again."; a plan refusal shows the Premium message in the panel, both as today.
-2. **One wave, no dot.**
-   - The "Recording" label and its Call activity row start with a subtle gray moving wave of the same shape and size as the
-     transcribing row's. It moves by itself: a recording has no level to show, and transcription may be off.
-   - Both rows' waves and the corner's use one light gray made for the dark call screen (white at 60%). The transcribing
+2. **One wave, no dot.** Changed at the founder's look, 2026-12-16, on a live call: the recording's own wave is gone (it
+   repeated the one above and followed no sound), and so is the starter's name in the list (one start transcribes everyone).
+   - The "Recording" label and its Call activity row are the word and its Stop: no wave, no dot.
+   - In Call activity the transcribing row says "Transcribing" for everyone. Who started it shows while the label is in full,
+     for 5 s at the start ("Anna is transcribing"), and in the row's tooltip.
+   - The transcribing wave and the corner's use one light gray made for the dark call screen (white at 60%). The transcribing
      wave's present gray is about 2.2:1 against the pill, too faint for a mark that tells people they are recorded.
-   - In the list, Stop follows "Recording" at the row's ordinary gap. The label is at least as wide as "Transcribing", so under
-     an ordinary Transcribing row (wave, that word, Stop) the two Stops stand in one column. Under a longer row ("Anna is
-     transcribing") or a shorter one ("Muted"), Stop stays beside its own label.
+   - In the list, Stop follows "Recording" at the row's ordinary gap. Under a transcription row the label starts where
+     "Transcribing" starts (the wave's place stays empty) and is as wide, so words and Stops stand in columns. Under a
+     shorter word ("Muted"), Stop stays beside its own label.
    - Shrunk, the top-right corner shows one small gray wave, whether transcribing, recording or both. It moves while the
      call is recorded or transcribed. When only the transcription label is on show and it is paused, muted or stopping, the
      wave stands still.
    - The corner button's accessible name and tooltip name what is on, in the labels' own words: "Transcribing. Show call
      activity", "Recording. Show call activity", "Transcribing, Recording. Show call activity", "Muted, Recording. Show
      call activity".
-   - With reduced motion set, the recording wave and the corner wave stand still. The transcribing row's level meter moves
+   - With reduced motion set, the corner wave stands still. The transcribing row's level meter moves
      with the voice, as today.
 3. **Upload without the percentage.** Title, bar, "about 2 min left", then the keep-this-tab-open line as today. Until a time can
    be told, the time is left out. The bar keeps its value for screen readers.
@@ -138,7 +140,7 @@ prediction uses the measured times.
 ```
 Call activity                              Recording · 15 Dec, 20:44 · 2 min
 (∿∿∿∿ Transcribing  [■] [↗])               Processing video
-(∿∿∿∿ Recording     [■]    )               [██████░░░░░░]  about 2 min left
+(     Recording     [■]    )               [██████░░░░░░]  about 2 min left
 ```
 
 ## Predecessor Sections Superseded
@@ -156,7 +158,7 @@ The same two details in decisions.md 2026-12-14 [product] are replaced by the fo
 - **Nobody is recorded without being told** (P1799). Whenever the page is visible during a recording, everyone in the
   call sees the indicator. The label still shows in full for 5 s on every start or change, and stays full during the
   countdown or a note ("Not recorded on this device").
-- **The wave never claims to be a level.** A muted person's recording is silent; the recording wave does not react to them.
+- **The wave never claims to be a level.** A muted person's recording is silent; the corner wave does not react to them.
 - **Never 100% while something is left**, uploading or processing: people close the tab on it.
 
 ## Risks / Non-Goals
@@ -170,7 +172,7 @@ The same two details in decisions.md 2026-12-14 [product] are replaced by the fo
 
 **Non-Goals**
 - Do NOT change the combine job, the tick, the database or the upload.
-- Do NOT change the transcribing row beyond its wave's gray: not its words, its meter's movement, or its dot under 360 px.
+- Do NOT change the transcribing row beyond its wave's gray and the starter's name in the list: not its meter's movement, or its dot under 360 px.
 - Do NOT change "This recording couldn't be put together.", "Uploading (1 of 2 done)" or the keep-this-tab-open lines.
 - Do NOT record the chat panel (P1807, next).
 
@@ -183,11 +185,12 @@ P1799 tests that name the old dot, percentage or sentence.
 ## Acceptance Criteria
 
 - [x] On desktop, pressing Start closes the Record panel by itself and focus ends on ⋮ (seen in a real browser); a failed start keeps the question open with its error — live two-person call on TEST in Chromium (machine check 2: panel gone, ⋮ focused); failed start, machine check 1
-- [x] "Recording" shows a gray moving wave and no dot, in the label, in the Call activity row and in the shrunk corner — seen in the live call and at 320, 375 and 1280 px; unit tests
-- [x] The waves are at least 3:1 against the pill on the dark call screen, and both rows' waves are the same gray — both white at 60%, 7.26:1 on the dark pill, read from Chromium
+- [x] "Recording" is the word alone, no wave and no dot, in the label and in the Call activity row; the shrunk corner shows one gray moving wave — Chromium at 320, 375 and 1280 px; unit tests
+- [x] In Call activity the transcribing row says "Transcribing" to the people who did not start it too, with the starter in its tooltip; the full label still names the starter — unit tests
+- [x] The waves are at least 3:1 against the pill on the dark call screen, and the transcribing wave and the corner's are the same gray — both white at 60%, 7.26:1 on the dark pill, read from Chromium
 - [x] In Call activity, Stop follows "Recording" at the row's gap; under an ordinary "Transcribing" row the two Stops' left edges differ by at most 2 px, at 320 and 1280 px — same left edge at 320 (195/195), 375 (250/250) and 1280 px (1151/1151), and in the live call
 - [x] The shrunk corner shows one wave and names what is on; muted with no recording, it stands still and says "Muted", not "Transcribing" — live call for the moving wave and its name; muted and paused in unit tests
-- [x] With reduced motion set, the recording wave and the corner wave stand still — both waves report no animation in Chromium with reduced motion
+- [x] With reduced motion set, the corner wave stands still — reports no animation in Chromium with reduced motion
 - [x] After a call, the upload card and the page bar show the bar and "about N min left" and no visible percentage; before a time is known, no time line — live upload on TEST at four widths (machine check 5); states with a time in Chromium and unit tests
 - [x] The chat's Recording row says "Processing video" with a bar and "about N min left", is within 2 percentage points of the same place after a reload, drops the minutes past the prediction, stays under 100%, and becomes Download when the video is ready — `e2e/p1853-processing-row.spec.ts` on TEST: reload, clock 3 min ahead, then Download; minutes past the prediction in unit tests
 - [x] A join that fails and is retried starts its bar again — unit test, which fails without the fix

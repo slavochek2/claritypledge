@@ -108,12 +108,24 @@ describe('one wave, no dot', () => {
     return { toggle: screen.getByTestId('call-activity-toggle'), wave: screen.getByTestId('call-activity-wave') };
   };
 
-  it('the Recording label has a moving gray wave that stands still with reduced motion', () => {
+  it('(founder 2026-12-16) the Recording label is the word alone: no wave, no dot', () => {
     render(<CallActivityLabels recording={rec(true)} transcribe={null} barVisible={false} onOpenRoom={vi.fn()} onStopTranscribing={vi.fn()} />);
-    const bars = [...screen.getByTestId('call-recording-pill-wave').querySelectorAll('i')];
-    expect(bars).toHaveLength(14);
+    const pill = screen.getByTestId('call-recording-pill');
+    expect(pill).toHaveTextContent(/^Recording$/);
+    expect(pill.querySelector('i')).toBeNull();
+    expect(pill.querySelector('.h-2\\.5')).toBeNull();
+    expect(screen.queryByTestId('call-recording-pill-space')).toBeNull();
+  });
+
+  it('only under a Transcribing row does the Recording row keep the place of its wave, for the columns', () => {
+    shrunk(rec(true), true);
+    expect(screen.getByTestId('call-recording-pill-space')).toBeInTheDocument();
+  });
+
+  it('the corner wave is gray and stands still with reduced motion', () => {
+    const bars = [...shrunk(rec(true), false).wave.querySelectorAll('i')];
+    expect(bars).toHaveLength(5);
     for (const b of bars) expect(b.className).toMatch(/bg-white\/60.*clarity-wave.*motion-reduce:animate-none/);
-    expect(screen.getByTestId('call-recording-pill').querySelector('.h-2\\.5')).toBeNull();
   });
 
   it.each([

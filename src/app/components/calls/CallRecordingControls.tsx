@@ -14,7 +14,6 @@ import { RECORDING_COPY } from './recording-copy';
 import { StopRecordingDialog } from './RecordingDialogs';
 import { recordingNote, stopBoth } from './recording-actions';
 import type { TranscribeAction } from './CallControls';
-import { CallWave } from './CallWave';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 
 const PILL_BTN = 'inline-flex min-h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/15 text-xs font-semibold text-white transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50';
@@ -61,9 +60,10 @@ function RecordingPill({ recording, transcribe, underTranscribing }: { recording
       data-state={mine.kind}
       className="pointer-events-auto inline-flex min-h-11 max-w-full items-center gap-1 rounded-full bg-black/40 px-1.5 py-1 sm:gap-1.5 sm:px-2 text-xs text-white backdrop-blur"
     >
-      {/* P1853: the transcription pill's shape and spacing, with a wave in place of a dot (founder). */}
+      {/* P1853 (founder 2026-12-16): the word alone. A wave here only repeated the one above and followed no sound. */}
       <span className="inline-flex min-w-0 items-center gap-2 pl-1.5 pr-0.5">
-        <CallWave testId="call-recording-pill-wave" />
+        {/* In the list the wave's place (8 bars on a phone, 14 above) stays empty, so words and Stops stand in columns. */}
+        {underTranscribing && <span aria-hidden="true" data-testid="call-recording-pill-space" className="w-[30px] shrink-0 sm:w-[54px]" />}
         <PillLabel text={label} underTranscribing={underTranscribing} />
       </span>
       {counting && <span className="tabular-nums text-white/70" data-testid="call-recording-countdown">{seconds}</span>}

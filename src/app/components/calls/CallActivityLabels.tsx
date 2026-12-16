@@ -65,7 +65,7 @@ function ShrunkToggle({ transcription, recording, open, onToggle }: { transcript
       onClick={onToggle}
       className="pointer-events-auto inline-flex min-h-11 items-center gap-2 rounded-full bg-black/40 px-3 text-white backdrop-blur transition-colors hover:bg-black/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
     >
-      <CallWave small moving={moving} testId="call-activity-wave" />
+      <CallWave moving={moving} testId="call-activity-wave" />
       <ChevronDown className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
     </button>
   );

@@ -32,6 +32,18 @@ describe('the call pill says what the blue bar said', () => {
     expect(status.className).not.toMatch(/\bhidden\b/);
   });
 
+  // P1853 (founder 2026-12-16): one person's start transcribes everyone, so the list's row does not repeat who it was.
+  it('as a row of the Call activity list it says "Transcribing", the starter only in its tooltip; a warning still wins', () => {
+    h.starter = 'Anna';
+    const view = render(<CallTranscribePill onOpenRoom={vi.fn()} onStop={vi.fn()} named />);
+    const status = screen.getByTestId('call-transcribe-pill-status');
+    expect(status.textContent).toBe('Transcribing');
+    expect(status).toHaveAttribute('title', 'Anna is transcribing');
+    h.capture = { ...base, inputSilent: true };
+    view.rerender(<CallTranscribePill onOpenRoom={vi.fn()} onStop={vi.fn()} named />);
+    expect(screen.getByTestId('call-transcribe-pill-status').textContent).toBe('No sound');
+  });
+
   it('running and unnamed, says Transcribing on a phone only as a row of the Call activity list', () => {
     const view = render(<CallTranscribePill onOpenRoom={vi.fn()} onStop={vi.fn()} />);
     expect(screen.getByTestId('call-transcribe-pill-status').className).toMatch(/(^|\s)hidden(\s|$)/);

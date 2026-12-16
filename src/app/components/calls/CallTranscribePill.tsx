@@ -33,7 +33,9 @@ function PillStatus({ phase, named }: { phase: string; named: boolean }) {
   // Founder 2026-11-27, kept from the blue bar: someone who joined on their own is told who started it ("Anna is
   // transcribing"), on every screen, the long name cut short and " is transcribing" kept whole.
   const startedBy = useAutoJoinedBy(roomId ?? '');
-  if (startedBy && status.kind === 'running') {
+  // P1853 (founder 2026-12-16): the starter is named while the label shows in full; as a row of the list it says
+  // "Transcribing", since one person's start transcribes everyone. The name stays in the row's tooltip.
+  if (startedBy && status.kind === 'running' && !named) {
     return (
       <span className="inline-flex min-w-0 items-center gap-2 pl-1.5 pr-0.5">
         {/* On a phone the name needs the meter's room (e2e: 36 px of name at 360 px with it). */}
@@ -54,7 +56,7 @@ function PillStatus({ phase, named }: { phase: string; named: boolean }) {
       <span
         data-testid="call-transcribe-pill-status"
         data-warn={status.warn}
-        title={status.text}
+        title={startedBy && status.kind === 'running' ? liveSessionLine(startedBy) : status.text}
         // Review round 2 (Gemini): only the all-is-well "Transcribing" hides on a phone. Any other state ("Paused", "Mic
         // changed", "Stopping…") shows on every screen too; a warning is the one drawn in red.
         className={status.warn

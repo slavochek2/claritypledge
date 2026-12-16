@@ -5,7 +5,7 @@
  */
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   auth: {
@@ -70,6 +70,8 @@ async function reopen() {
   await settle();
 }
 
+// ChatLayer loads this part on demand. Its first load alone can outlast the tests' 1 s waits on a busy machine.
+beforeAll(async () => { await import('@/app/contexts/call-layer-overlays'); }, 60_000);
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
@@ -129,6 +131,8 @@ describe('P1849: the app turns calls on at the first open after sign-in', () => 
     const p = installPhone({}, () => false);
     render(tree());
     await screen.findByText(COPY.cannotRing);
+    await waitFor(() => expect(p.asked).toHaveBeenCalledTimes(1)); // the card can be drawn an instant before the question
+    await settle();
     p.phone.notificationsEnabled = true;
     await reopen();
     expect(p.phone.receiveCalls).toBe(false);
