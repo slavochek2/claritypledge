@@ -70,6 +70,7 @@ export function useGuestEntry(opts: {
     let accountReady = false;
     const gone = left.current;
     const enter = async () => {
+      if (gone.signal.aborted) return; // they left while this waited for another tab
       // No account for a dead link: the page shows that it is dead. Already a guest: the ask itself answers.
       if (!latest.current.session && (await readLink()).state === 'gone') return;
       if (gone.signal.aborted) return;

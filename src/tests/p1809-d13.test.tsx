@@ -228,6 +228,7 @@ describe('a leftover guest on the home page', () => {
   it('another tab starts using the session at the last moment, after the look and before the sign-out: kept', async () => {
     guest();
     let release: () => void = () => undefined;
+    const asked = vi.spyOn(locks, 'request');
     const query = vi.spyOn(locks, 'query').mockImplementation(async () => {
       const seen = { held: [...holders], pending: [...queue] };
       release = holdGuestSession(); // right after this tab looked
@@ -236,8 +237,41 @@ describe('a leftover guest on the home page', () => {
     at();
     expect(await screen.findByTestId('sign-up-to-continue')).toBeTruthy();
     expect(signOut).not.toHaveBeenCalled();
+    expect(asked.mock.calls.filter(([, o]) => o.mode === 'exclusive')).toEqual([['cp-guest-session', { mode: 'exclusive', ifAvailable: true }, expect.any(Function)]]); // it did get as far as the sign-out
     query.mockRestore();
+    asked.mockRestore();
     release();
+  });
+
+  it('the tab is hidden just as the lock is granted: nothing is signed out', async () => {
+    guest();
+    const request = locks.request;
+    const asked = vi.spyOn(locks, 'request').mockImplementation(async (name, o, run) => {
+      if (o.mode === 'exclusive') visibility('hidden');
+      return request(name, o, run);
+    });
+    at();
+    expect(await screen.findByTestId('sign-up-to-continue')).toBeTruthy();
+    expect(signOut).not.toHaveBeenCalled();
+    asked.mockRestore();
+  });
+
+  it('they left the door while its press waited for another tab: nothing is read and no account is made', async () => {
+    let ended: () => void = () => undefined;
+    void locks.request('cp-guest-session', { mode: 'exclusive' }, () => new Promise<void>((done) => { ended = done; }));
+    auth.value = { user: null, session: null, isLoading: false, sessionChecked: true, signOut, refreshProfile: vi.fn(async () => undefined) };
+    svc.peekDoor.mockResolvedValue({ state: 'open', hostName: 'Hana' });
+    const door = render(<MemoryRouter initialEntries={[`/m/${CODE}`]}><Routes><Route path="/m/:code" element={<MeetingLinkPage />} /></Routes></MemoryRouter>);
+    press('Continue as guest');
+    fireEvent.change(screen.getByTestId('door-name-input'), { target: { value: 'Gina' } });
+    press('Ask to join');
+    await settle();
+    const before = svc.peekDoor.mock.calls.length;
+    door.unmount();
+    ended();
+    await settle();
+    expect(svc.peekDoor).toHaveBeenCalledTimes(before);
+    expect(entry.enterAsGuest).not.toHaveBeenCalled();
   });
 
   it('the door pressed while the home page is signing out: waits for it, then makes its own account', async () => {

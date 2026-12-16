@@ -36,7 +36,9 @@ export function LeftoverGuestHome() {
       const use = await stillOfUse();
       if (!live) return;
       if (document.visibilityState === 'hidden') return lookWhenVisible(); // hidden meanwhile: no request, and a fresh look later
-      if (!use) await endUnusedGuestSession(() => end.current({ scope: 'local' })); // the gate then lets the page through, and this is gone
+      if (!use) await endUnusedGuestSession(async () => {
+        if (live && document.visibilityState !== 'hidden') await end.current({ scope: 'local' });
+      }); // the gate then lets the page through, and this is gone
       if (live) setKept(true); // still of use (a tab may have started using it just now), or the sign-out ended nothing
     }
     function lookWhenVisible() {

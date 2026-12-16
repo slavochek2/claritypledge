@@ -9,7 +9,7 @@
  */
 // e2e-exclusive: the call engine is shared.
 import { mkdirSync } from 'node:fs';
-import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { test, expect, type Browser, type BrowserContext, type Page, type Request } from '@playwright/test';
 import { supabaseAdmin } from './helpers/supabase-admin';
 import { createTestUser, deleteTestUsers, setTestSession, type TestUser } from './helpers/test-user';
 import { isTestProjectUrl } from './helpers/e2e-namespace';
@@ -166,14 +166,13 @@ test('the door: continue as guest, a name, the terms, and the waiting screen', a
   await shot(pageG, '2-name');
 
   // A press that hangs says on what: requests the server has not answered, or the browser lock the press waits for.
-  const unanswered = new Set<string>();
-  const name = (u: string) => new URL(u).pathname;
-  pageG.on('request', (q) => { if (q.url().startsWith(SUPABASE_URL)) unanswered.add(name(q.url())); });
-  for (const done of ['requestfinished', 'requestfailed'] as const) pageG.on(done as 'requestfinished', (q) => unanswered.delete(name(q.url())));
+  const unanswered = new Set<Request>();
+  pageG.on('request', (q) => { if (q.url().startsWith(SUPABASE_URL)) unanswered.add(q); });
+  for (const done of ['requestfinished', 'requestfailed'] as const) pageG.on(done as 'requestfinished', (q) => unanswered.delete(q));
   await pageG.getByRole('button', { name: 'Ask to join' }).click();
   await expect(pageG.getByText('Please wait until a meeting host brings you into the call')).toBeVisible({ timeout: 30_000 }).catch(async (e: Error) => {
     const locks = await pageG.evaluate(async () => { const q = await navigator.locks.query(); return { held: q.held, pending: q.pending }; });
-    throw new Error(`${e.message}\nUNANSWERED ${JSON.stringify([...unanswered])} LOCKS ${JSON.stringify(locks)}`);
+    throw new Error(`${e.message}\nUNANSWERED ${JSON.stringify([...unanswered].map((q) => new URL(q.url()).pathname))} LOCKS ${JSON.stringify(locks)}`);
   });
   await cameraPlays('waiting, with the camera chosen on the first screen');
   guestId = await pageG.evaluate(() => {
