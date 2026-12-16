@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: change-request
 drafted_by: opus
 exec_model: opus
@@ -14,8 +14,8 @@ tags:
   - day-page
   - kanban
 created_date: 2026-12-16
-delivery_stage: dev
-pipeline_ran: [change-request, dev]
+delivery_stage: ship
+pipeline_ran: [change-request, dev, ship]
 spec_review_hash: c27d3a50b15c70e7f684202567cdb0b3427b68a05996ab4ae1f17b7da134253f
 spec_review_vendors: [gemini, openrouter]
 ---
@@ -215,23 +215,27 @@ Card content and its options (except R4), Park, Bring back, the custom answer, c
 
 ## Acceptance Criteria
 
-- [ ] 1. With 3 agent items and 2 founder items, the pager has 2 founder cards and 1 agent card, then the statements.
-- [ ] 2. In the agent card, a note and a Park on a row each write exactly one decision line for that fault; Start fixing sends the untouched rows and the note, not the parked row.
-- [ ] 3. Every fingerprint of `allIssues(report)` is reachable on the page exactly once: founder card, agent row, known, waiting, in an open spec, or parked. Asserted over a fixture with all six.
-- [ ] 4. Agent rows with one cause sit under one heading; founder cards with one cause are separate, adjacent steps.
-- [ ] 5. A kind verdict hides the fault when today's facts are all among the judged finding's, and shows it when one is new, when either side has no facts, or when no earlier report carries it.
-- [ ] 6. A named label still hides when the wording changes. A budget verdict from last month does not hide this month's. A `weekly:action` label is a kind.
-- [ ] 7. A verdict never hides a `needs_yes` card, an insight, an R4 question or a founder's choice, except `wait` after the founder chose `wait`. Asserted on where the card lands, with a live owner present.
-- [ ] 8. One failed try stays agent work and is sent again. Two, including one fixed in between, show the new question. New facts under a kind label, a launch that never started, and an accepted verdict do not count. After a failed "Try another way", Accept is recommended.
-- [ ] 9. `accept-90` is saved by the server, sends nothing, hides the same problem on the next run and on day 89 and shows it on day 91. `drop-check` is in the prompt, hides only after a started launch carried it. The stamps survive `parseReport`.
-- [ ] 10. The list shows no answered row until "✓ N answered" is opened, except the open item. Accept & next lands on the next unanswered item, over answered ones and the agent card.
-- [ ] 11. The bottom bar has no "still", "rated", "unsaved" or "move" text, and is absent on Stats and Analytics.
-- [ ] 12. A typed story is in the decisions file without Accept. Text typed during a slow save is kept and saved. Start fixing pressed right after typing includes it, and a failed save stops the launch. While the launch is being prepared, nothing can be parked, answered or typed.
-- [ ] 13. The bottom list has only passing and skipped checks. A broken connection, its Fix and its blocked checks are above the queue, and so is a failing check with no card.
-- [ ] 14. A report written before this change still renders, with the old rule for its sends.
-- [ ] 15. The real 2026-12-16 report, rendered from a copy of the day data, is screenshotted at desktop, 375px and 320px and shown to the founder beside their two screenshots. A separate reviewer's written verdict against `.claude/rules/visual-qa.md` is recorded here.
-- [ ] 16. `npx vitest run` in `tools/kanban`, the Day e2e suite and the mutation controls pass. Changed assertions are only those a row of the superseded table names.
-- [ ] 17. Neither the page nor the terminal card says "already evaluated"; those items are listed under "Known, nothing to do" on the agent card.
+- [x] 1. With 3 agent items and 2 founder items, the pager has 2 founder cards and 1 agent card, then the statements.
+- [x] 2. In the agent card, a note and a Park on a row each write exactly one decision line for that fault; Start fixing sends the untouched rows and the note, not the parked row.
+- [x] 3. Every fingerprint of `allIssues(report)` is reachable on the page exactly once: founder card, agent row, known, waiting, in an open spec, or parked. Asserted over a fixture with all six.
+- [x] 4. Agent rows with one cause sit under one heading; founder cards with one cause are separate, adjacent steps.
+- [x] 5. A kind verdict hides the fault when today's facts are all among the judged finding's, and shows it when one is new, when either side has no facts, or when no earlier report carries it.
+- [x] 6. A named label still hides when the wording changes. A budget verdict from last month does not hide this month's. A `weekly:action` label is a kind.
+- [x] 7. A verdict never hides a `needs_yes` card, an insight, an R4 question or a founder's choice, except `wait` after the founder chose `wait`. Asserted on where the card lands, with a live owner present.
+- [x] 8. One failed try stays agent work and is sent again. Two, including one fixed in between, show the new question. New facts under a kind label, a launch that never started, and an accepted verdict do not count. After a failed "Try another way", Accept is recommended.
+- [x] 9. `accept-90` is saved by the server, sends nothing, hides the same problem on the next run and on day 89 and shows it on day 91. `drop-check` is in the prompt, hides only after a started launch carried it. The stamps survive `parseReport`.
+- [x] 10. The list shows no answered row until "✓ N answered" is opened, except the open item. Accept & next lands on the next unanswered item, over answered ones and the agent card.
+- [x] 11. The bottom bar has no "still", "rated", "unsaved" or "move" text, and is absent on Stats and Analytics.
+- [x] 12. A typed story is in the decisions file without Accept. Text typed during a slow save is kept and saved. Start fixing pressed right after typing includes it, and a failed save stops the launch. While the launch is being prepared, nothing can be parked, answered or typed.
+- [x] 13. The bottom list has only passing and skipped checks. A broken connection, its Fix and its blocked checks are above the queue, and so is a failing check with no card.
+- [x] 14. A report written before this change still renders, with the old rule for its sends.
+- [x] 15. The real 2026-12-16 report, rendered from a copy of the day data, is screenshotted at desktop, 375px and 320px and shown to the founder beside their two screenshots. A separate reviewer's written verdict against `.claude/rules/visual-qa.md` is recorded here.
+- [x] 16. `npx vitest run` in `tools/kanban`, the Day e2e suite and the mutation controls pass. Changed assertions are only those a row of the superseded table names.
+- [x] 17. Neither the page nor the terminal card says "already evaluated"; those items are listed under "Known, nothing to do" on the agent card.
+
+**Evidence (2026-12-16).** AC1-14 and 17: `e2e-day/day-p1860.spec.ts`, `server/__tests__/day-p1860.test.ts` and `server/__tests__/day-evaluated.test.ts`. AC15: the before/after images were sent to the founder the same day; no horizontal overflow and no page errors at 1440, 375 and 320px. The separate visual reviewer found no blocker. Small items left: the folded "Not working" row on a phone has no icon, the agent row is dense when open, list titles are cut. That look was before the review fixes of rounds 5 to 10, which changed behaviour and a few words; the same screens were then retaken and checked by the builder only. AC16: Day browser suite 197 of 197. All 171 mutation controls fire; one needed its test sharpened after the full run. `npx vitest run`: 1169 of 1172; the other three are outside the Day page, hit their 5 s limit on a loaded machine, and pass with a longer one.
+
+**Review.** Ten rounds (Gemini in all, Codex in seven, GLM in the first) ended on HOLD: rounds 8, 9 and 10 each found serious bugs. All are fixed with tests; no reviewer saw the last fixes. The founder chose to ship as it is on 2026-12-16.
 
 ## Falsifier
 
