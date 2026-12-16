@@ -81,7 +81,7 @@ test('the door: a name and the accepted terms make a profile with no email', asy
   const { data: terms } = await supabaseAdmin.from('terms_acceptances')
     .select('terms_version,acceptance_mode,accepted_at').eq('user_id', guest.userId);
   expect(terms).toHaveLength(1);
-  expect(terms![0]).toMatchObject({ terms_version: TERMS, acceptance_mode: 'explicit' });
+  expect(terms![0]).toMatchObject({ terms_version: TERMS, acceptance_mode: 'notice' });
   expect(terms![0].accepted_at).toBeTruthy();
 
   // Twice is the same account and one record; a bad name and a bad version are refused; a registered person is refused.
@@ -281,6 +281,108 @@ test('signing up keeps the account: same id, meeting and messages, and the guest
   const own = await ok<Meeting>(guest.client.rpc('circle_create', {}), 'starts a meeting now');
   chats.push(own.conversation_id);
   expect(await ok(host.client.rpc('circle_guests', { p_conversation: meeting.conversation_id }), 'guests')).toEqual([]);
+});
+
+// Founder, 2026-12-16 (D13): they had left, signed up, and found an account without the meeting.
+test('signing up after leaving puts them back in the meeting; a removed, refused, closed or blocked one stays out', async () => {
+  const h = host.userId;
+  const seated = async (g: SignedIn, m: Meeting) => {
+    const { data, error } = await supabaseAdmin.from('chat_circle_members').select('left_at').eq('conversation_id', m.conversation_id).eq('profile_id', g.userId).single();
+    if (error) throw new Error(error.message);
+    return data.left_at === null;
+  };
+  const letIn = async (g: SignedIn, m: Meeting) => {
+    await ok(g.client.rpc('circle_ask', { p_code: m.code }), 'ask');
+    expect(await ok(host.client.rpc('circle_let_in', { p_conversation: m.conversation_id, p_profile: g.userId }), 'let in')).toBe('ok');
+  };
+  const leave = (g: SignedIn, m: Meeting) => ok(g.client.rpc('circle_leave', { p_conversation: m.conversation_id }), 'leave');
+  // The database's own moment of signing up, the same for an email and for Google: the login is there and the account is no guest.
+  const signUp = (g: SignedIn) => testDbSql(`UPDATE auth.users SET email = '${generateTestEmail()}', email_confirmed_at = now(), is_anonymous = false WHERE id = '${g.userId}'`);
+
+  const m = await newMeeting(host);
+  const left = await newGuest('Lea Left');
+  await letIn(left, m);
+  await ok(left.client.rpc('send_chat_message', { p_conversation: m.conversation_id, p_body: 'before I left' }), 'message');
+  await leave(left, m);
+  expect(await seated(left, m), 'control: leaving takes them out').toBe(false);
+  await signUp(left);
+  expect(await seated(left, m)).toBe(true);
+  const members = await ok<string[]>(host.client.rpc('circle_members', { p_conversation: m.conversation_id }), 'members');
+  expect(members).toContain(left.userId);
+  expect(await ok(host.client.rpc('circle_guests', { p_conversation: m.conversation_id }), 'no longer a guest')).toEqual([]);
+  expect(await testDbSql(`SELECT public._circle_host('${m.conversation_id}') AS id`), 'the host is unchanged').toEqual([{ id: h }]);
+
+  // The call's end takes its guests out too, and they come back the same way.
+  const ended = await newGuest('Eva Ended');
+  await letIn(ended, m);
+  await testDbSql(`UPDATE public.chat_circle_members SET left_at = now() WHERE conversation_id = '${m.conversation_id}' AND profile_id = '${ended.userId}'`); // what _held_call_ended writes
+  await signUp(ended);
+  expect(await seated(ended, m)).toBe(true);
+
+  const removed = await newGuest('Rhea Removed');
+  await letIn(removed, m);
+  expect(await ok(host.client.rpc('circle_remove', { p_conversation: m.conversation_id, p_profile: removed.userId }), 'remove')).toBe('ok');
+  await signUp(removed);
+  expect(await seated(removed, m), 'the host removed them').toBe(false);
+
+  // Removed once, let in again, and then left by themselves: the removal is over.
+  const again = await newGuest('Ada Again');
+  await letIn(again, m);
+  await ok(host.client.rpc('circle_remove', { p_conversation: m.conversation_id, p_profile: again.userId }), 'remove');
+  await letIn(again, m);
+  await leave(again, m);
+  await signUp(again);
+  expect(await seated(again, m)).toBe(true);
+
+  const refusedLater = await newGuest('Dora Declined');
+  await letIn(refusedLater, m);
+  await leave(refusedLater, m);
+  await testDbSql(`INSERT INTO public.chat_circle_requests (conversation_id, profile_id, status, decided_at) VALUES ('${m.conversation_id}', '${refusedLater.userId}', 'declined', now())`);
+  await signUp(refusedLater);
+  expect(await seated(refusedLater, m), 'the host refused them after they left').toBe(false);
+
+  const blocked = await newGuest('Bea Blocked');
+  await letIn(blocked, m);
+  await leave(blocked, m);
+  await testDbSql(`INSERT INTO public.chat_blocks (blocker_id, blocked_id) VALUES ('${h}', '${blocked.userId}')`);
+  await signUp(blocked);
+  expect(await seated(blocked, m), 'blocked by a member').toBe(false);
+
+  const shut = await newMeeting(host);
+  const late = await newGuest('Cleo Closed');
+  await letIn(late, shut);
+  await leave(late, shut);
+  await ok(host.client.rpc('circle_leave', { p_conversation: shut.conversation_id }), 'the last one out closes it');
+  await signUp(late);
+  expect(await seated(late, shut), 'the meeting is closed').toBe(false);
+
+  const full = await newMeeting(host);
+  const extra = await newGuest('Fia Full');
+  await letIn(extra, full);
+  await leave(extra, full);
+  // The free seats are filled only inside this one statement, with profiles that exist; nobody else ever sees them seated.
+  await testDbSql(`DO $do$
+    DECLARE v_ids uuid[];
+    BEGIN
+      SELECT array_agg(x.id) INTO v_ids FROM (SELECT p.id FROM public.profiles p WHERE p.email IS NOT NULL AND p.id <> '${h}'
+        LIMIT public._circle_cap() - public._circle_count('${full.conversation_id}')) x;
+      INSERT INTO public.chat_circle_members (conversation_id, profile_id, way) SELECT '${full.conversation_id}', unnest(v_ids), 'link';
+      IF public._circle_count('${full.conversation_id}') <> public._circle_cap() THEN RAISE EXCEPTION 'the meeting was not filled'; END IF;
+      UPDATE auth.users SET email = '${generateTestEmail()}', email_confirmed_at = now(), is_anonymous = false WHERE id = '${extra.userId}';
+      DELETE FROM public.chat_circle_members WHERE conversation_id = '${full.conversation_id}' AND profile_id = ANY(v_ids);
+    END $do$`);
+  expect(await seated(extra, full), 'the meeting is full').toBe(false);
+});
+
+test('an ordinary account confirming its email is not put back into a meeting it left', async () => {
+  const m = await newMeeting(host);
+  await ok(other.client.rpc('circle_ask', { p_code: m.code }), 'ask');
+  await ok(host.client.rpc('circle_let_in', { p_conversation: m.conversation_id, p_profile: other.userId }), 'let in');
+  await ok(other.client.rpc('circle_leave', { p_conversation: m.conversation_id }), 'leave');
+  await testDbSql(`UPDATE auth.users SET email_confirmed_at = NULL WHERE id = '${other.userId}'`);
+  await testDbSql(`UPDATE auth.users SET email_confirmed_at = now() WHERE id = '${other.userId}'`);
+  const { data } = await supabaseAdmin.from('chat_circle_members').select('left_at').eq('conversation_id', m.conversation_id).eq('profile_id', other.userId).single();
+  expect(data?.left_at).not.toBeNull();
 });
 
 test('an ordinary account confirming its email keeps its sessions', async () => {

@@ -790,6 +790,25 @@ describe('P1297 — review round 2 guards', () => {
     random.mockRestore();
   });
 
+  // P1809 review round 9 (Codex): the most a press can read. Two failures, then a guest's email-less success, then its confirmation.
+  it('refreshProfile({ whileVisible }) at its largest: four reads and one session check, then nothing (rule 4)', async () => {
+    const s = seed();
+    getSession.mockResolvedValue({ data: { session: s }, error: null });
+    getProfileResult.mockResolvedValue({ success: false, error: 'not_found' });
+    vi.useFakeTimers();
+    const m = mount();
+    await act(async () => { authCallback?.('INITIAL_SESSION', s); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    getProfileResult.mockReset();
+    getProfileResult.mockResolvedValueOnce(transient).mockResolvedValueOnce(transient).mockResolvedValue({ success: true, data: NO_EMAIL });
+    getSession.mockClear();
+    await act(async () => { void ctxRefresh({ whileVisible: new AbortController().signal }); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(600_000); });
+    expect(m.get().user).toEqual(NO_EMAIL);
+    expect(getProfileResult).toHaveBeenCalledTimes(4);
+    expect(getSession).toHaveBeenCalledTimes(1);
+  });
+
   it('refreshProfile({ whileVisible }): aborted during a wait or during a read, it rejects and stores nothing', async () => {
     const s = seed();
     getSession.mockResolvedValue({ data: { session: s }, error: null });

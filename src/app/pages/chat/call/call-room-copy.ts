@@ -71,7 +71,7 @@ export const ROOM_CALL_COPY = {
     failed: 'The call could not start.',
     mic_refused: 'The microphone was refused, so the call did not start.',
     connection_lost: 'The call connection was lost.',
-    time_limit: 'The call ended: it reached one hour.',
+    time_limit: 'The call ended: it reached its time limit.',
     hidden_limit: '[copy] You left the call: the page was hidden too long.',
     taken_over: 'You joined this call on another device.',
     removed: 'You were removed from the call.',
@@ -79,7 +79,7 @@ export const ROOM_CALL_COPY = {
   } satisfies Record<CallFailure, string>,
   /** A server end, read from the call row (D8). */
   serverEnds: {
-    hour: 'The call ended: it reached one hour.',
+    hour: 'The call ended: it reached its time limit.',
     alone: 'The call ended because you were alone.',
     empty: 'The call ended.',
     budget: "The call ended: this month's calls are used up.",

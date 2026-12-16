@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import type { CallContextValue } from '@/app/contexts/call-context';
 import { chatPath } from '@/app/pages/chat/chat-view-model';
 import { HeldSignUpPanel } from '@/app/components/guest/HeldSignUpPanel';
+import { holdGuestOffer } from '@/app/data/guest-offer-open';
 import { lastGuestCode, meetingCodeOfPath } from '@/app/data/guest-scope';
 import { leaveMeeting } from '@/app/data/meeting-service';
 import { CHATS_PATH } from '@/app/components/layout/app-shell/shell-nav';
@@ -53,6 +54,7 @@ function useLeaveTheMeeting(out: boolean, id: string) {
 
 /** P1809 (founder, 2026-12-15): what a guest is offered once the call is over. It lands on Chats, where New meeting is. */
 function HostYourOwn() {
+  useEffect(() => holdGuestOffer(), []);
   return (
     <div className="mx-auto mt-4 flex w-full max-w-xs flex-col items-center gap-3 text-center" data-testid="call-after-leave-sign-up">
       <p className="text-base font-semibold">{AFTER_LEAVE_COPY.hostYourOwn}</p>

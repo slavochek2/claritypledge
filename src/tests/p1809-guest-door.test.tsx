@@ -1,6 +1,6 @@
 /**
  * @file p1809-guest-door.test.tsx
- * @description P1809: the door of /m/:code for someone with no account (D7): the two doors, the name and tick, one account per
+ * @description P1809: the door of /m/:code for someone with no account (D7): the two doors, the name and the terms line, one account per
  * press and per retry, a held account with and without a profile, and a registered person unaffected.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -47,9 +47,8 @@ function renderPage() {
 }
 
 const toDoor2 = () => fireEvent.click(screen.getByRole('button', { name: 'Continue as guest' }));
-const fill = (name: string, tick: boolean) => {
+const fill = (name: string) => {
   fireEvent.change(screen.getByLabelText('Enter your name'), { target: { value: name } });
-  if (tick) fireEvent.click(screen.getByRole('checkbox'));
 };
 const ask = () => fireEvent.click(screen.getByRole('button', { name: 'Ask to join' }));
 
@@ -83,15 +82,18 @@ describe('P1809 door', () => {
     expect(svc.peekMeeting).not.toHaveBeenCalled();
   });
 
-  it('door 2: name field, the terms tick, Ask to join, and a way back to door 1', async () => {
+  // Changed (founder, 2026-12-16, D13): no tick box; one line under the button, and the press is the acceptance (as P1781).
+  it('door 2: name field, Ask to join, the terms line under it, and a way back to door 1', async () => {
     renderPage();
     toDoor2();
     expect(screen.getByText('Enter your name to join')).toBeTruthy();
     const field = screen.getByLabelText('Enter your name') as HTMLInputElement;
     expect(field.maxLength).toBe(60);
-    expect(screen.getByRole('checkbox')).toBeTruthy();
-    expect(screen.getByText(/I accept the/)).toBeTruthy();
-    expect(screen.queryByText(/We'll create an account/)).toBeNull();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    const line = screen.getByTestId('signup-terms-line');
+    expect(line.textContent).toBe('By joining, you agree to our Terms. Read our Privacy Policy.');
+    expect([...line.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/terms-of-service', '/privacy-policy']);
+    expect(screen.getByRole('button', { name: 'Ask to join' }).compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(screen.getByTestId('door-back'));
     expect(await screen.findByText('Join the meeting')).toBeTruthy();
   });
@@ -99,26 +101,16 @@ describe('P1809 door', () => {
   it('a blank (spaces only) name is refused in place, before any account exists', () => {
     renderPage();
     toDoor2();
-    fill('   ', true);
+    fill('   ');
     ask();
     expect(screen.getByTestId('door-error').textContent).toBe('Enter your name to join.');
     expect(sb.signInAnonymously).not.toHaveBeenCalled();
   });
 
-  it('a name without the tick is refused in place, before any account exists', () => {
-    renderPage();
-    toDoor2();
-    fill('Ana', false);
-    ask();
-    expect(screen.getByTestId('door-error').textContent).toMatch(/Terms of Service and Privacy Policy/);
-    expect(sb.signInAnonymously).not.toHaveBeenCalled();
-    expect(svc.askToJoin).not.toHaveBeenCalled();
-  });
-
   it('one press: one anonymous sign-in, guest_enter with the trimmed name and current terms, the profile read, the ask, the waiting screen', async () => {
     renderPage();
     toDoor2();
-    fill('  Ana  ', true);
+    fill('  Ana  ');
     ask();
     expect(await screen.findByText(WAITING)).toBeTruthy();
     expect(sb.signInAnonymously).toHaveBeenCalledTimes(1);
@@ -144,7 +136,7 @@ describe('P1809 door', () => {
     );
     renderPage();
     toDoor2();
-    fill('Ana', true);
+    fill('Ana');
     ask();
     ask();
     ask();
@@ -160,7 +152,7 @@ describe('P1809 door', () => {
     sb.rpc.mockResolvedValueOnce({ data: null, error: { code: '22023', message: 'bad name' } });
     renderPage();
     toDoor2();
-    fill('Ana', true);
+    fill('Ana');
     ask();
     expect((await screen.findByTestId('door-error')).textContent).toMatch(/couldn't reach the meeting/i);
     ask();
@@ -173,7 +165,7 @@ describe('P1809 door', () => {
     svc.askToJoin.mockRejectedValueOnce(new Error('network'));
     renderPage();
     toDoor2();
-    fill('Ana', true);
+    fill('Ana');
     ask();
     // The account and profile exist, so the page reads the meeting again and offers the ordinary ask.
     await screen.findByText('Ada Lovelace invited you to a meeting');

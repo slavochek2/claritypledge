@@ -1,7 +1,7 @@
 /**
  * @file MeetingLinkPage.tsx
  * @description P1748: the page a meeting link opens (/m/:code; an 8-hex code is the older short event link). Signed out (P1809): the
- * door, "Continue as guest" with a name and the terms, or sign in first and come back here. Signed in: a member goes straight into the meeting's call (founder UAT 2026-12-10: a meeting link opens
+ * door, "Continue as guest" with a name, or sign in first and come back here. Signed in: a member goes straight into the meeting's call (founder UAT 2026-12-10: a meeting link opens
  * the meeting, like Meet, not the chat); anyone else can ask to join and waits until the
  * host lets them in. A guest (P1809 D11) stays on this page: their call lies over it, and it reads the meeting again once the
  * call screen closes. Every decision is the server's (circle_peek / circle_ask); this page only shows the answer.
@@ -9,7 +9,7 @@
 import { useCallback, useContext, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { GuestWaitingScreen } from './GuestWaitingScreen';
 import { GuestTile } from './GuestTile';
-import { useDoorHost } from './use-door-host';
+import { useDoorLink, useFirstDoorLook } from './use-door-host';
 import { useGuestPreview, type GuestHandle } from './use-guest-preview';
 import { analytics } from '@/lib/mixpanel';
 import { whenVisible } from '@/lib/visible-poll';
@@ -289,7 +289,8 @@ function MeetingLinkScreen({ code }: { code: string }) {
   // P1809: the door's press. After it the account exists even when the ask failed, so the page then reads the meeting.
   const readAgain = useCallback(() => setReload((n) => n + 1), []);
   useReadAfterCall(held, readAgain);
-  const entry = useGuestEntry({ code, apply, action, onAccountReady: readAgain });
+  const link = useDoorLink(code);
+  const entry = useGuestEntry({ code, apply, action, readLink: link.read, onAccountReady: readAgain });
   const entryBusy = entry.busyRef;
   const entryHandled = entry.handledRef;
   // P1830: '/m/:code' is this page's route pattern in App.tsx (never the live path); active while "Ask to join" shows.
@@ -321,7 +322,7 @@ function MeetingLinkScreen({ code }: { code: string }) {
   useWaitingPoll(peek?.state === 'waiting', code, apply, action);
 
   const atDoor = valid && showsDoor(entry, authReady, signedIn);
-  const door = useDoorHost(code, atDoor && !session);
+  const door = useFirstDoorLook(link, atDoor && !session);
   const gone = !valid || (atDoor && !entry.busy && door?.state === 'gone');
   const preview = useGuestPreview(guest, !gone && hasTile(atDoor, peek)); // a dead link turns the camera off
   const tile = <GuestTile preview={preview} name={user?.name ?? entry.name} />;

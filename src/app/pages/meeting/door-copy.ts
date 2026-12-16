@@ -13,6 +13,5 @@ export const DOOR_COPY = {
   ask: 'Ask to join',
   back: 'Back',
   missingName: 'Enter your name to join.',
-  missingTick: 'Accept the Terms of Service and Privacy Policy to join.',
   failed: "We couldn't reach the meeting. Please try again.",
 } as const;

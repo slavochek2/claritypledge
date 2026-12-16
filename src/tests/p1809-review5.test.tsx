@@ -88,7 +88,6 @@ describe('Ask to join', () => {
   const fill = () => {
     press('Continue as guest');
     fireEvent.change(screen.getByTestId('door-name-input'), { target: { value: 'Gina' } });
-    fireEvent.click(screen.getByRole('checkbox'));
   };
 
   // As AuthContext: refreshProfile belongs to the render it came from, and does nothing for a render with nobody signed in.
@@ -181,6 +180,7 @@ describe('Ask to join', () => {
     const view = link();
     fill();
     press('Ask to join');
+    await waitFor(() => expect(entry.enterAsGuest).toHaveBeenCalled()); // the link is read first (D13): the account is now being made
     view.unmount();
     await act(async () => { made(); await new Promise((r) => setTimeout(r, 20)); });
     expect(svc.askToJoin).not.toHaveBeenCalled();

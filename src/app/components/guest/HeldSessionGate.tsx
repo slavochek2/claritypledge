@@ -14,6 +14,7 @@ import { chatPath } from '@/app/pages/chat/chat-view-model';
 import { GUEST_REFUSED_EVENT } from '@/lib/guest-refusal';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { HeldSignUpPanel } from './HeldSignUpPanel';
+import { LeftoverGuestHome } from './LeftoverGuestHome';
 import { SignUpToContinue } from './SignUpToContinue';
 
 /** Still a guest after the sign-up trip: they turned back at Google, or the login belongs to another account. Back to the meeting. */
@@ -58,7 +59,10 @@ export function HeldSessionGate({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(GUEST_REFUSED_EVENT, show);
   }, [held]);
   if (held && pathname === '/auth/callback') return <BackFromSignUp />;
-  if (held && !isHeldAllowedPath(pathname)) return inCall && heldReturnPath() !== '/feed' ? <BackToCall onOutside={() => setRefused(true)} /> : <SignUpToContinue />;
+  if (held && !isHeldAllowedPath(pathname)) {
+    if (inCall && heldReturnPath() !== '/feed') return <BackToCall onOutside={() => setRefused(true)} />;
+    return pathname === '/' && !inCall ? <LeftoverGuestHome /> : <SignUpToContinue />;
+  }
   return (
     <>
       {children}

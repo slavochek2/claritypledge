@@ -1,14 +1,15 @@
 /**
  * @file GuestDoor.tsx
  * @description P1809 D7: the door of a meeting link for someone with no account, copied from Google Meet. Door 1: "Continue as
- * guest", or sign in; since the founder's 2026-12-15 review it names the host and has one sign-in choice (an account can be made there). Door 2: a name, the terms tick, "Ask to join".
+ * guest", or sign in; since the founder's 2026-12-15 review it names the host and has one sign-in choice (an account can be made there). Door 2: a name, "Ask to join", and the terms
+ * line under it: the press is the acceptance (D13).
  */
 import type { ReactNode } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ConsentCheckbox } from '@/app/components/legal/consent-checkbox';
+import { SignupTermsLine } from '@/app/components/legal/signup-terms-line';
 import { GUEST_NAME_MAX } from '@/app/data/guest-account';
 import type { MeetingDoor } from '@/app/data/meeting-service';
 import { PRIMARY_ACTION_ATTR, usePrimaryActionWatch } from '@/lib/offscreen-action-detector';
@@ -63,7 +64,7 @@ export function DoorBack({ onBack }: { onBack: () => void }) {
 export function DoorName({ entry, tile }: { entry: GuestEntry; tile: ReactNode }) {
   usePrimaryActionWatch('meeting-link-guest-name', '/m/:code', NAME_ACTIONS);
   const { error } = entry;
-  const problem = error === 'name' ? DOOR_COPY.missingName : error === 'tick' ? DOOR_COPY.missingTick : error === 'failed' ? DOOR_COPY.failed : null;
+  const problem = error === 'name' ? DOOR_COPY.missingName : error === 'failed' ? DOOR_COPY.failed : null;
   return (
     <form
       className="flex w-full flex-col gap-4 text-left"
@@ -86,7 +87,6 @@ export function DoorName({ entry, tile }: { entry: GuestEntry; tile: ReactNode }
         className="h-11"
         data-testid="door-name-input"
       />
-      <ConsentCheckbox checked={entry.ticked} onCheckedChange={entry.setTicked} disabled={entry.busy} note="" />
       <Button type="submit" size="lg" className="w-full" disabled={entry.busy} data-testid="door-ask" {...{ [PRIMARY_ACTION_ATTR]: 'guest-ask-to-join' }}>
         {DOOR_COPY.ask}
       </Button>
@@ -95,6 +95,7 @@ export function DoorName({ entry, tile }: { entry: GuestEntry; tile: ReactNode }
           {problem}
         </p>
       )}
+      <SignupTermsLine verb="joining" />
     </form>
   );
 }

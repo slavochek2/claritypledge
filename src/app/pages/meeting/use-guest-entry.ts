@@ -1,6 +1,7 @@
 /**
  * @file use-guest-entry.ts
- * @description P1809: the door's one press. "Ask to join" needs a name and the terms tick; then, in order: the held
+ * @description P1809: the door's one press. "Ask to join" needs a name; then, in order: the link is checked (a dead one
+ * makes no account), the held
  * account (reused if one is already signed in), its profile (guest_enter), and then together the profile read into the app and the ask.
  * One press leads to the waiting screen; a double press and a retry never make a second account (enterAsGuest).
  */
@@ -8,15 +9,13 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Mutable
 import { useAuth } from '@/auth';
 import { cleanGuestName, enterAsGuest } from '@/app/data/guest-account';
 import { rememberGuestCode } from '@/app/data/guest-scope';
-import { askToJoin, type MeetingPeek } from '@/app/data/meeting-service';
+import { askToJoin, type MeetingDoor, type MeetingPeek } from '@/app/data/meeting-service';
 
-export type DoorError = 'name' | 'tick' | 'failed' | null;
+export type DoorError = 'name' | 'failed' | null;
 
 export interface GuestEntry {
   name: string;
   setName: (name: string) => void;
-  ticked: boolean;
-  setTicked: (ticked: boolean) => void;
   busy: boolean;
   /** True from the press until it settles: the page reads no meeting state meanwhile. */
   busyRef: MutableRefObject<boolean>;
@@ -30,10 +29,12 @@ export function useGuestEntry(opts: {
   code: string;
   apply: (p: MeetingPeek) => void;
   action: { current: number };
+  /** What the server says about the link. Rejects when it cannot be read: the press then says so and can be repeated. */
+  readLink: () => Promise<MeetingDoor>;
   /** The ask did not complete although the account exists: the page reads the meeting again. */
   onAccountReady: () => void;
 }): GuestEntry {
-  const { code, apply, action, onAccountReady } = opts;
+  const { code, apply, action, readLink, onAccountReady } = opts;
   // The press outlives the render it was made in: the sign-in it causes gives a new refreshProfile, and the old one, made with
   // nobody signed in, does nothing.
   const auth = useAuth();
@@ -49,7 +50,6 @@ export function useGuestEntry(opts: {
   }, []);
   const [entered, setEntered] = useState(false);
   const [name, setName] = useState('');
-  const [ticked, setTicked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<DoorError>(null);
   const busyRef = useRef(false);
@@ -58,13 +58,15 @@ export function useGuestEntry(opts: {
   const submit = useCallback(async () => {
     if (busyRef.current) return; // a second press while the first runs
     if (!cleanGuestName(name)) return setError('name');
-    if (!ticked) return setError('tick');
     busyRef.current = true;
     setBusy(true);
     setError(null);
     let accountReady = false;
     const gone = left.current;
     try {
+      // No account for a dead link: the page shows that it is dead. Already a guest: the ask itself answers.
+      if (!latest.current.session && (await readLink()).state === 'gone') return;
+      if (gone.signal.aborted) return;
       await enterAsGuest(name);
       if (gone.signal.aborted) return; // they left meanwhile: no knock for someone who is not there
       accountReady = true;
@@ -86,9 +88,9 @@ export function useGuestEntry(opts: {
       busyRef.current = false;
       setBusy(false);
     }
-  }, [name, ticked, code, action, apply, onAccountReady]);
+  }, [name, code, action, apply, readLink, onAccountReady]);
 
   // The account is there but its profile did not load: the door would stay up without a word. A second press goes on.
   const stalled = entered && !busy && !auth.user;
-  return { name, setName, ticked, setTicked, busy, busyRef, handledRef, error: error ?? (stalled ? 'failed' : null), submit };
+  return { name, setName, busy, busyRef, handledRef, error: error ?? (stalled ? 'failed' : null), submit };
 }

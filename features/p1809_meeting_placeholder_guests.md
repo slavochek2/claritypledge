@@ -69,7 +69,7 @@ the meeting fully, and keep everything if they sign up later?
   "Enter your name" (60 characters), "Ask to join". Meet's "Do you want people to see and hear you" popup is left
   out (founder unsure about it; P1825's waiting page asks for a device only when it is turned on). The terms tick
   stays ("I accept the Terms of Service and Privacy Policy", the sign-up words), though Meet has only a footer
-  line: D2 makes it cover transcription. Agent decision, open to the founder at UAT.
+  line: D2 makes it cover transcription. Agent decision, open to the founder at UAT. (Replaced by a line, D13.2.)
 - **D8 (founder, 2026-12-14, "orient on Google Meet"; agent reading): after the call**, Meet's "You left the
   meeting" with Rejoin. Meet never turns a guest into a user, so the offer keeps this spec's words: "Sign up to
   keep this", "Sign up to continue", button "Sign up".
@@ -101,12 +101,27 @@ the meeting fully, and keep everything if they sign up later?
      in): the screen says why the call ended, not "You were removed from the call".
   3. Join screens, like Meet: the person's own tile with microphone and camera from the first screen on, nothing asked of the
      device until they turn the camera on, and the choices hold into the call; no site header or footer; one "Sign in" (an
-     account is made from there); "{host} invited you to a meeting" before any account exists. The terms checkbox stays.
+     account is made from there); "{host} invited you to a meeting" before any account exists. (The terms checkbox stayed here; D13.2 replaced it.)
      The name comes from `circle_door`, the one thing a signed-out person can read with a link: the host's display name, or that
      the link is dead.
   4. Found by the founder the same day: a browser left signed in as a guest shows "Sign up to continue" on every page, the home
      page too, and "Sign in" was hidden behind "Sign up". "Sign in" is now on that screen and goes to the page they opened.
-     [FOUNDER DECISION: should the home page end a leftover guest session instead; open]
+     Decided 2026-12-16: the home page ends a leftover guest session (D13.3).
+- **D13 (founder, 2026-12-16): after the founder's test of the built flow.**
+  1. **Signing up keeps the meeting, also after leaving.** D10 takes a guest out when they leave or the call ends, so the new
+     account had no meeting and the host's member list lost them, against D3. The seat now comes back in the database when the
+     account gains its login (email or Google, whichever browser opens the mailed link), without the "guest" label. Not when the
+     host removed or refused them, not in a closed or full meeting, not with a block between them and a member.
+  2. **No terms tick box at the door.** One line under "Ask to join": "By joining, you agree to our Terms. Read our Privacy
+     Policy." The press accepts them; time and terms version are still recorded (as `notice`, like sign-up's line). Same change
+     sign-up made in P1781. Replaces the tick in D7 and D12.3.
+  3. **A leftover guest's home page is the normal site.** Out of the meeting, opening `/` ends the guest session in that browser.
+     Not while they are in or waiting for a meeting. The after-call screen keeps its guest, so signing up there still works: the
+     session is also kept while that screen is open in another tab, or a sign-up email is on its way (agent decision).
+     Other pages still say "Sign up to continue".
+  4. The message at the call's time limit says "it reached its time limit", not "one hour" (the length depends on the plan, D11.3).
+  5. Asking to join and then switching tabs still knocks: accepted as an exception to metered rule 3.
+  6. The empty chats page is P1852's. The sign-up email reuses the normal confirmation email's design and words.
 - **D9 (founder, 2026-12-14): a held account has no email.** `profiles.email` may be empty for held accounts only; a
   database rule still requires it for everyone else. Condition set by the founder: it must not be a security issue.
 
@@ -131,17 +146,18 @@ setting and the door can be turned off; held accounts remain). Decision density:
    `profiles.email` was `NOT NULL`, so a held account could not have a profile (D9).
    With the setting on, Google linking starts and reaches Google's own sign-in page; the last press there needs a real
    Google account, so it is the founder's (last Acceptance box below).
-1. **The door.** A signed-out person opening a meeting link sees whose meeting it is, a name field, a terms
-   checkbox linking the terms, and a way to sign in instead. A signed-in person skips the door.
+1. **The door.** A signed-out person opening a meeting link sees whose meeting it is, a name field, a line
+   linking the terms (D13.2), and a way to sign in instead. A signed-in person skips the door.
    Wording: D7. The acceptance (time and terms version)
-   is stored on the held account.
+   is stored on the held account. No account is made before the server has said the link is good; when it cannot be read, the press
+   says so and can be repeated.
 2. **The waiting room.** A signed-in person asks to join through P1825's flow unchanged. A guest asks to join and waits exactly like anyone in P1825; the host sees them
    marked "guest" in the same chip and list and lets them in or not.
 3. **Inside the meeting.** Per D4. The meeting-only scope is enforced by the database, not only by hiding
    buttons: a held account's reads and writes succeed only in the meeting chats it was let into.
 4. **Limits.** Per D5: a guest counts toward the call's size; the existing per-person monthly cap applies.
 5. **After the meeting.** Offer "sign up to keep this". Signing up adds a login to the held account (D3),
-   and from then on it is a normal registered account: the meeting-only scope lifts.
+   and from then on it is a normal registered account: the meeting-only scope lifts, and the meeting they had left is theirs again (D13.1).
 
 ## Invariants
 
@@ -152,7 +168,8 @@ setting and the door can be turned off; held accounts remain). Decision density:
 
 - A held account reads or writes only meeting chats it was let into by a host; enforced by the database
   (row-level security or the function's own check), proven by a test that tries another chat.
-- A guest is seated only by a host's press (P1825). A link alone never seats anyone.
+- A guest is seated only by a host's press (P1825). A link alone never seats anyone. Signing up gives back a seat the host had
+  already given (D13.1), never a new one, and never one the host took away.
 - A held account never becomes the meeting's host. P1748 picks the creator while a member, else the
   earliest member (`p1748_meeting_chats.sql`); that choice skips held accounts.
 - For a guest, leaving the call is leaving the meeting (D10). A lost connection is not.
@@ -180,7 +197,7 @@ setting and the door can be turned off; held accounts remain). Decision density:
 
 ## Acceptance Criteria
 
-- [x] A signed-out person opens a meeting link, types a name, ticks the terms, asks to join, and after the host lets them in is in the call with no email or password given. (`e2e/p1809-meeting-guest.spec.ts`, two browsers on TEST, 5 passed 2026-12-15)
+- [x] A signed-out person opens a meeting link, types a name, asks to join (the terms are in a line under the button; changed from a tick, D13.2), and after the host lets them in is in the call with no email or password given. (`e2e/p1809-meeting-guest.spec.ts`, two browsers on TEST, 5 passed 2026-12-15)
 - [x] Within the meeting the guest can send chat messages and open points and stories shown in it; anything leading outside the meeting shows "sign up to continue".
 - [x] A held account's attempt to read or write a different chat is refused by the server (shown by a test, not only the UI).
 - [x] The host sees the guest marked "guest" in the waiting chip and list within 5 seconds of the guest pressing Ask to join, with the host's tab in front (P1825's bar).
@@ -192,6 +209,10 @@ setting and the door can be turned off; held accounts remain). Decision density:
 - [x] The door, waiting page and call fit at 375 and 320 wide. (Screenshots at 1280, 768, 375, 320; the call's button row was cut off at 320 and now fits, measured by the test.)
 - [x] A guest has no way out of the call screen while the call is on (no Minimise, no Escape, no chat page), and has the meeting chat, threads, the Mirror and Clarify in its panel, at 1280 and at 375. (D11.1; live on TEST 2026-12-15, `e2e/p1809-meeting-guest.spec.ts` step 3, 7 of 7 steps passed. The same run leaves from a phone with Clarify open and the sign-up screen stays.)
 - [x] When the host leaves, the guest's call goes on. (D11.3; two browsers on TEST, 2026-12-15: 90 s after the host left, the guest was still in the call and its row was still open)
+- [x] A guest who left, or whose call ended, signs up and is in the meeting again, shown to members without "guest"; one the host removed or refused, or whose meeting is closed, full or has a block, is not. (D13.1; `e2e/integration/p1809-held-accounts.spec.ts`, 14 of 14 passed on TEST 2026-12-16, migration `20261216050100` applied there)
+- [x] The door has no tick box; the terms line is under "Ask to join"; a dead link makes no account. (D13.2; `src/tests/p1809-guest-door.test.tsx`, `src/tests/p1809-d13.test.tsx`)
+- [x] A guest out of their meeting gets the normal home page; one in or waiting for a meeting does not lose it. (D13.3; `src/tests/p1809-d13.test.tsx`)
+- [ ] Browser check owed: `/` as a leftover guest, and the door's terms line at 375 and 320.
 - [ ] Browser check owed: /m/:code, guest door, waiting page and call on a real iPhone: the guest joins and is heard, and no button hides under the browser's bars.
 
 ## Done-When
@@ -215,7 +236,7 @@ the live database and fails on one without the rule. How it works: [authenticati
 | Transcript | `p1809-held-surfaces`: transcription |
 | Mirror and Clarify | `p1809-held-surfaces`: the Mirror agent and Clarify |
 | Listening rounds | `p1809-held-surfaces`: listening rounds |
-| Signing up | `p1809-held-accounts`: signing up keeps the account |
+| Signing up | `p1809-held-accounts`: signing up keeps the account; signing up after leaving puts them back |
 
 Read-only inside the meeting: a guest opens points and stories but taking a position or adding a story says "Sign up to continue",
 because those are public records under a profile.
@@ -225,7 +246,7 @@ because those are public records under a profile.
 Order matters: the rules before the door.
 
 0. Count the anonymous accounts that already exist on prod (the old /live flow made some). Each becomes a guest the moment the migration runs: decide what happens to any that are still in use.
-1. Apply migration `20261214163515` to prod in a quiet hour. It briefly locks every table; if it meets a busy one it rolls back whole and can be run again. Then `20261215150933` (the host's name on the door) and `20261215155020` (a guest reads why their call ended); both only add, and go before the app code.
+1. Apply migration `20261214163515` to prod in a quiet hour. It briefly locks every table; if it meets a busy one it rolls back whole and can be run again. Then `20261215150933` (the host's name on the door) and `20261215155020` (a guest reads why their call ended); both only add, and go before the app code. Then `20261216050100` (signing up keeps the meeting; the door's terms line), also before the app code.
 2. Deploy the changed server functions.
    Check that the gate is on: `authenticator` must carry `pgrst.db_pre_request = public._held_gate`, and no other function was set there before. After step 3, one guest token must get a 403 on `/rest/v1/events` and on `/graphql/v1`; if not, switch anonymous sign-in off again.
 3. Only then turn on anonymous sign-in and manual linking in prod's Auth settings. Keep the per-IP limit on anonymous sign-ins.
@@ -241,7 +262,7 @@ its live test). Services: Supabase (registry row "Supabase, Free plan") and Live
 
 | Measure | Per user (one guest, one hour in a meeting; a visit is at most 1.5 hours with a Free host, 3 hours otherwise) | Per hour | Per test run |
 |---|---|---|---|
-| Requests | Door to the waiting screen: 30 (measured), plus 1 for the host's name (D12). In the call: 46 in 90 s (measured; 43 in another run) x 40 = 1,840. Waiting: one read every 4 s with the tab visible, unchanged from P1748. Total about 31 + 1,840 = 1,871 | 1,871 x guests in meetings in that hour | Guest's browser 265 (measured up to the last test) + about 60 for that test = about 325; host and member taken as the same each: 325 x 3 = 975. Users: 2 created through the admin API + 1 guest, all 3 deleted |
+| Requests | Door to the waiting screen: 30 (measured), plus 1 for the host's name (D12). In the call: 46 in 90 s (measured; 43 in another run) x 40 = 1,840. The press reads the profile 1 time, at most 4, plus one session check (unstable network; own test), and the link once more only if the first look failed: at most 5 more. An hour in a call: about 31 + 1,840 = 1,871. Waiting is separate: one read every 4 s with the tab visible (P1748) = 900 an hour waited | 1,871 x guests in meetings + 900 x guests waiting in that hour | Guest's browser 265 (measured up to the last test) + about 60 for that test = about 325; host and member taken as the same each: 325 x 3 = 975. Users: 2 created through the admin API + 1 guest, all 3 deleted |
 | Egress (bytes) | 44,035 (measured) + 14,933 in 90 s (measured) x 40 = 597,320, so about 0.64 MB | 0.64 MB x guests in that hour | 148,836 (measured) x 3 browsers = about 0.45 MB, plus the last test's about 0.1 MB |
 | Log lines | A guest's page load provokes about 10 refused background reads (the gate's 403), 2 lines each (API and database) = 20. One load per visit, 2 with a reload: at most 40. Leaving adds 1 refused write = 2 | 42 x guests in that hour | About 8 page loads x 20 = 160, plus 4 |
 | Service unit: LiveKit participant-minutes | 60, so at most 90 a visit with a Free host and 180 otherwise | 60 x guests in that hour | About 4 minutes x 2 people = 8. Opt-in (`P1809_LIVE=1`), never in CI |
@@ -253,23 +274,29 @@ the host's name once (`circle_door`): also a dead link, a visitor who leaves, an
 month: V requests, V API log lines, V x 1 KB of egress (17 body + 343 headers = 360 bytes measured on TEST for a dead link; a
 working one adds the host's name). Nothing repeats it, and a hidden tab asks nothing.
 
-API log lines of the guests themselves: one per request, so 1,871 a guest-hour beside the 42 refusal lines in the table, = 1,913.
+API log lines of the guests themselves: one per request, so 1,871 a guest-hour beside the 42 refusal lines in the table, = 1,913;
+and 900 an hour waited. Waiting spends no LiveKit minutes, so LiveKit does not limit it; a hidden tab stops it.
+
+A leftover guest's home page (D13.3) reads their meeting once (`circle_peek`) and then signs out: 2 requests, once per leftover
+session, or 1 per opening while the session is kept. Signing up adds no request: the seat comes back inside the sign-up itself.
 
 The check on every request (`_held_gate`) adds no request and no egress: it reads the caller's token and returns at once for a
 registered or signed-out person. The migration's triggers write nothing new except closing what a guest leaves open.
 
-1. **Fits the plan limit today?** Yes. With H guest-hours and V signed-out openings a month, the feature adds to the organisation's
+1. **Fits the plan limit today?** Yes. With H guest-hours in calls, W hours waited and V signed-out openings a month, the feature adds to the organisation's
    existing use E (egress) and L (log ingestion), both without this feature:
-   - Egress: E + H x 0.64 MB + V x 1 KB, against 5 GB.
-   - Log ingestion: L + (H x 1,913 + V) lines x 1 KB (line size assumed, not measured), against the limit on the dashboard.
-   LiveKit bounds H: the server refuses new passes at 4,500 of 5,000 minutes, so H is at most 4,500 / 60 = 75. Taking V = 10,000:
-   egress + 75 x 0.64 MB + 10 MB = + 58 MB; logs + (143,475 + 10,000) x 1 KB = + 153 MB. Checked against the latest private reading of
-   E and L, carried to a full cycle: both fit. Each guest is one monthly active user of 50,000.
+   - Egress: E + H x 0.64 MB + W x 0.9 MB (900 reads x 1 KB, size assumed) + V x 1 KB, against 5 GB.
+   - Log ingestion: L + (H x 1,913 + W x 900 + V) lines x 1 KB (line size assumed, not measured), against the limit on the dashboard.
+   LiveKit bounds H, but not at our own check: the server refuses new passes once 4,500 minutes are counted, calls already running go
+   on, and minutes are counted with a delay, so the total can pass 4,500. The plan's own 5,000 is the bound: H is at most
+   5,000 / 60 = 83.3, taken as 84. Nothing bounds W but people's patience. Taking V = 10,000 and W = 84 (as long waiting as in
+   calls): egress + 84 x 0.64 MB + 84 x 0.9 MB + 10 MB = + 139 MB; logs + (84 x 1,913 + 84 x 900 + 10,000) x 1 KB = 246,292 lines
+   = + 246 MB. Checked 2026-12-16 against the latest private reading of E and L, carried to a full cycle: both fit, logs tightly. Each guest is one monthly active user of 50,000.
    Gemini: transcription spends the host's allowance, which exists without guests too. Mirror replies cannot pass the $5 a day
    for everyone (P1604), so guests add no new ceiling; many guests could use it up for that day.
-2. **Fits at 10x?** Gemini: yes, the same two ceilings hold. LiveKit: not if guests and hosts together pass 75 person-hours a month;
+2. **Fits at 10x?** Gemini: yes, the same two ceilings hold. LiveKit: not if guests and hosts together pass 75 to 83 person-hours a month;
    then new calls are refused, with no surprise bill. Supabase: ten times the openings (V = 100,000: + 100 MB of egress and of logs)
-   still fits with today's other use; ten times everything, the existing use included, does not fit the Free plan.
+   fits in egress, and no longer fits in logs beside calls and waiting at their bounds; ten times everything, the existing use included, does not fit the Free plan.
 3. **Upgrade if not:** LiveKit Cloud, Ship plan, from $50 a month for 150,000 participant-minutes (the paid-tier decision is P1750's).
    Supabase, Pro plan, from $25 a month with 250 GB of egress.
 
@@ -285,8 +312,11 @@ registered or signed-out person. The migration's triggers write nothing new exce
   returns to that link, not to Chats.
 - While the camera opens on the join screens, its button still says "Turn on camera"; a second press cancels it.
 - A guest who presses "Ask to join" and switches tab at once still knocks from the hidden tab: at most two requests per press (the
-  account's name, then the knock). Every profile read waits until they are back, and is dropped if they leave the page.
-  [FOUNDER DECISION: accept those two requests as an exception to metered rule 3; open]
+  account's name, then the knock), and one more, the sign-in, when the link's answer was still on its way. Every profile read waits
+  until they are back, and is dropped if they leave the page. Accepted by the founder as an exception to metered rule 3 (D13.5).
+- A leftover guest who is on Google's sign-up page in one tab and opens the home page in another loses that sign-up attempt: the
+  app cannot see a tab that is on Google. They can sign in with Google again; the meeting is then not kept.
+- Signing up gives no seat back when the meeting could not be locked within 3 seconds; the sign-up itself goes on.
 - If the last registered person leaves the meeting chat, guests still in it keep the chat but nobody is host.
 - A guest who closes the call tab without pressing Leave stays in the meeting chat until the call ends (its time limit, or the
   room empties); the server has no per-person call presence to end it sooner.

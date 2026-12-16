@@ -11,8 +11,6 @@ interface ConsentCheckboxProps {
   onCheckedChange: (checked: boolean) => void;
   disabled?: boolean;
   id?: string;
-  /** What follows the sentence. Defaults to the sign-up note; pass an empty string for none (P1809 door). */
-  note?: string;
 }
 
 export function ConsentCheckbox({
@@ -20,7 +18,6 @@ export function ConsentCheckbox({
   onCheckedChange,
   disabled = false,
   id = 'consent-checkbox',
-  note = "We'll create an account to save your responses.",
 }: ConsentCheckboxProps) {
   return (
     <div className="flex items-start gap-2">
@@ -55,7 +52,7 @@ export function ConsentCheckbox({
         >
           Privacy Policy
         </a>
-        .{note ? ` ${note}` : ''}
+        . We&apos;ll create an account to save your responses.
       </label>
     </div>
   );

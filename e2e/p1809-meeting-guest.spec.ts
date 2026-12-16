@@ -109,6 +109,18 @@ test.afterAll(async () => {
   await deleteTestUsers([host?.user.id, member?.user.id].filter(Boolean));
 });
 
+/** The tile shows moving pictures, not an empty box: its video has a live track and its clock runs (review round 9). */
+async function cameraPlays(where: string): Promise<void> {
+  const look = () => pageG.getByTestId('guest-preview').evaluate((v) => {
+    const el = v as HTMLVideoElement;
+    const tracks = el.srcObject instanceof MediaStream ? el.srcObject.getVideoTracks() : [];
+    return { live: tracks.some((t) => t.readyState === 'live'), wide: el.videoWidth > 0, at: el.currentTime };
+  });
+  await expect.poll(async () => { const s = await look(); return s.live && s.wide && s.at > 0; }, { message: `${where}: the camera shows`, timeout: 15_000 }).toBe(true);
+  const before = (await look()).at;
+  await expect.poll(async () => (await look()).at, { message: `${where}: the picture moves`, timeout: 5_000 }).toBeGreaterThan(before);
+}
+
 test('the door: continue as guest, a name, the terms, and the waiting screen', async () => {
   pageG = await open(`/m/${code}`);
   pageG.on('response', (r) => {
@@ -127,25 +139,24 @@ test('the door: continue as guest, a name, the terms, and the waiting screen', a
   await expect(pageG.getByRole('navigation')).toHaveCount(0);
   await expect(pageG.getByRole('contentinfo')).toHaveCount(0);
   await pageG.getByRole('button', { name: 'Turn on camera' }).click();
-  await expect(pageG.getByTestId('guest-preview')).toBeVisible();
+  await cameraPlays('first screen');
   await expect(pageG.getByText('Or sign in to join')).toBeVisible();
   await shot(pageG, '1-door');
   await pageG.getByRole('button', { name: 'Continue as guest' }).click();
   await expect(pageG.getByRole('heading', { name: 'Enter your name to join' })).toBeVisible();
 
-  // Neither an empty name nor an unticked box makes an account.
+  // An empty name makes no account. Changed (founder, 2026-12-16, D13): no tick box; the press accepts the terms under the button.
   await pageG.getByRole('button', { name: 'Ask to join' }).click();
   await expect(pageG.getByTestId('door-error')).toBeVisible();
   await pageG.getByPlaceholder('Enter your name').fill('Gina Guest');
-  await pageG.getByRole('button', { name: 'Ask to join' }).click();
-  await expect(pageG.getByTestId('door-error')).toBeVisible();
+  await expect(pageG.getByRole('checkbox')).toHaveCount(0);
+  await expect(pageG.getByTestId('signup-terms-line')).toHaveText('By joining, you agree to our Terms. Read our Privacy Policy.');
   expect(await pageG.evaluate(() => Object.keys(localStorage).filter((k) => k.endsWith('-auth-token')))).toEqual([]);
   await shot(pageG, '2-name');
 
-  await pageG.getByRole('checkbox').click();
   await pageG.getByRole('button', { name: 'Ask to join' }).click();
   await expect(pageG.getByText('Please wait until a meeting host brings you into the call')).toBeVisible({ timeout: 30_000 });
-  await expect(pageG.getByTestId('guest-preview'), 'the camera chosen on the first screen is still on').toBeVisible();
+  await cameraPlays('waiting, with the camera chosen on the first screen');
   guestId = await pageG.evaluate(() => {
     const k = Object.keys(localStorage).find((x) => x.endsWith('-auth-token'));
     return k ? (JSON.parse(localStorage.getItem(k)!) as { user: { id: string } }).user.id : '';

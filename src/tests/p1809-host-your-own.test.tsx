@@ -109,7 +109,6 @@ describe('the first screen', () => {
     press('Continue as guest');
     expect(screen.getByTestId('guest-preview')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Enter your name'), { target: { value: 'Gina' } });
-    fireEvent.click(screen.getByRole('checkbox'));
     svc.askToJoin.mockResolvedValue(peek('member', 'conv-1'));
     press('Ask to join');
     await waitFor(() => expect(room.value.start).toHaveBeenCalledWith('conv-1', { muted: true, camera: true }));

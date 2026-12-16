@@ -215,6 +215,8 @@ This is the one exception to "two user states" above.
   the confirmed email to the profile; `/auth/callback?source=signup` then gives it a real handle in place of `guest-<hex>`.
   The moment it stops being a guest, every session opened as a guest ends (`zz_p1809_held_claim_ends_sessions`): someone could have
   typed another person's address into their own guest account. The mailed link opens the new session.
+  The same trigger gives back the seats they had left by themselves or with the call's end (`_held_restore_seats`), never one a host
+  took away (`chat_circle_members.removed_at`).
 - **Only while in a meeting:** messages and AI spend by a guest who sits in no meeting are refused by triggers, and leaving or being
   removed ends their recording and hides its transcript.
 - **What it may reach is an allow list, denied by default.** `_held_gate()` runs before every REST request (`pgrst.db_pre_request`
@@ -223,7 +225,8 @@ This is the one exception to "two user states" above.
   and server functions refuse it unless listed in `supabase/functions/_shared/guest-allow-list.ts`.
 - **A new function or table is closed to guests** until it is added to those lists. A new table needs the policy too:
   `e2e/integration/p1809-held-accounts.spec.ts` fails and names any table that lacks it.
-- **In the app:** `HeldSessionGate` shows "Sign up to continue" outside the meeting; a press the server refuses (hint
+- **In the app:** `HeldSessionGate` shows "Sign up to continue" outside the meeting; on `/` a guest who is out of the meeting is
+  signed out instead and sees the normal page (`LeftoverGuestHome`); a press the server refuses (hint
   `p1809_guest`) opens the same offer (`src/lib/guest-refusal.ts`).
 - **Emergency off switch:** turn anonymous sign-in off in the Auth settings. To remove only the request check:
   `ALTER ROLE authenticator RESET pgrst.db_pre_request; NOTIFY pgrst, 'reload config';` (the policies stay).
