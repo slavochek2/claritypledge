@@ -63,6 +63,7 @@ export function useMeetingRegistration(opts: {
       return true;
     }
     setBusy(true);
+    setServerInvalid(null); // P1858: the same refusal twice in a row must mark the question again
     try {
       const result = await registerWithMeetingAnswers(event, opts.userId, answers);
       if (result === 'ok' || result === 'already') {

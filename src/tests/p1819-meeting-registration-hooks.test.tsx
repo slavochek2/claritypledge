@@ -83,6 +83,19 @@ describe('useMeetingRegistration.submit signed in', () => {
     expect(cb.onRegistered).not.toHaveBeenCalled();
   });
 
+  it('a second submit clears the last refusal first, so the same one is shown again', async () => {
+    registerMock.mockResolvedValueOnce({ invalid: 'kinds' });
+    const { result } = setup('u1');
+    await act(async () => { await result.current.submit(ANSWERS); });
+    let release: (v: { invalid: 'kinds' }) => void = () => {};
+    registerMock.mockImplementationOnce(() => new Promise((r) => { release = r; }));
+    let second: Promise<boolean> | undefined;
+    act(() => { second = result.current.submit(ANSWERS); });
+    expect(result.current.serverInvalid).toBeNull();
+    await act(async () => { release({ invalid: 'kinds' }); await second; });
+    expect(result.current.serverInvalid).toBe('kinds');
+  });
+
   it('invalid linkedin makes the form ask for LinkedIn', async () => {
     registerMock.mockResolvedValue({ invalid: 'linkedin' });
     hasLinkedinMock.mockResolvedValue(true);

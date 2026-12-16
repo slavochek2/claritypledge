@@ -99,6 +99,8 @@ describe('model', () => {
   it('own meetings are cleaned, deduplicated, matched to an offered one and stop at five', () => {
     expect(cleanOwnMeeting('  Board \n prep ')).toBe('Board prep');
     expect(cleanOwnMeeting('x'.repeat(80))).toHaveLength(60);
+    expect(cleanOwnMeeting('\u200B')).toBe('');
+    expect(cleanOwnMeeting('取締役会')).toBe('取締役会');
     const none = { kinds: [], own: [] };
     expect(addOwnMeeting(none, '   ')).toEqual(none);
     expect(addOwnMeeting(none, 'hiring')).toEqual({ kinds: ['hiring'], own: [] });

@@ -83,9 +83,9 @@ export const formMeetingLabel = (key: string): string => FORM_MEETING_KINDS.find
 export const MAX_OWN_MEETINGS = 5;
 export const MAX_OWN_MEETING_LENGTH = 60;
 
-/** What was typed, as it is stored: no line breaks or control characters, single spaces, at most 60 characters. */
+/** What was typed, as it is stored: no line breaks or control characters, single spaces, at most 60 characters; empty when it has no letter or digit. */
 export const cleanOwnMeeting = (text: string): string =>
-  [...text.replace(/[\p{Cc}\s]+/gu, ' ').trim()].slice(0, MAX_OWN_MEETING_LENGTH).join('').trim();
+  !/[\p{L}\p{N}]/u.test(text) ? '' : [...text.replace(/[\p{Cc}\s]+/gu, ' ').trim()].slice(0, MAX_OWN_MEETING_LENGTH).join('').trim();
 
 /**
  * The answers after adding what was typed. The name of an offered meeting ticks that one; one already there, an empty text and

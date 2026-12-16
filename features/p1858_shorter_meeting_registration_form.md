@@ -144,13 +144,15 @@ Measured on 2026-12-16 from the browser's responses in one complete run; the app
 | Measure | Per user | Per hour | Per test run |
 |---|---|---|---|
 | Requests | 0 new: one register call, as before | 0: no timer, poll or retry | 229 from the browser + 14 direct (3 sign-ins or reads, 8 register calls, 3 deletes or checks) + about 30 to make and delete 3 users and 1 event = about 273 |
-| Egress (bytes) | at most 5 x 60 characters of own meetings = 300 | 0 | 6.5 MB of response bodies, uncompressed |
+| Egress (bytes) | at most 5 x 60 characters x 4 bytes of own meetings = 1,200 | 0 | 6.5 MB of response bodies, uncompressed |
 | Log lines | 0 | 0 | 7 refusals x 1 = 7 |
-| Service unit | none | none | none: no Cloud Run, model or email vendor is called by the new code |
+| Service unit | 1 confirmation email, as before | none | at most 2 registrations in the browser x 1 confirmation = 2 Mailgun requests |
 
 1. **Fits today?** Yes. The test runs against the self-hosted TEST server (registry row Compute Engine: billed per VM hour, not
-   per request; standard-tier egress has 200 GiB a month free). Runs per month x 6.5 MB: 200 GiB allows about 31,000 runs.
-2. **Fits at 10x?** Yes, by the same arithmetic.
+   per request; standard-tier egress has 200 GiB a month free). Runs per month x 6.5 MB: 200 GiB allows about 31,000 runs. Mailgun's free plan
+   allows 100 emails a day: runs per day x 2 fits up to 50 runs a day.
+2. **Fits at 10x?** Egress yes, by the same arithmetic. Emails: yes up to 5 runs a day today (5 x 10 x 2 = 100).
+3. **If not:** Mailgun Basic, from $15 a month (registry row Mailgun).
 
 ## Next Steps
 

@@ -39,7 +39,9 @@ export const MEETING_COPY = {
 /** One tap button: a native radio or checkbox inside its label, so the keyboard and screen readers work as usual. */
 const CHIP = 'relative inline-flex min-h-10 max-w-full cursor-pointer items-center rounded-full border border-border px-3 text-sm '
   + 'has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50 has-[:checked]:text-blue-700 '
-  + 'has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-blue-600 has-[:focus-visible]:ring-offset-1';
+  + 'has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-blue-600 has-[:focus-visible]:ring-offset-1 '
+  // Windows contrast themes drop colours and shadows: a thick border says selected, an outline says focused.
+  + 'outline-2 outline-offset-2 outline-transparent has-[:focus-visible]:outline forced-colors:has-[:checked]:border-4';
 const CHIP_INPUT = 'absolute inset-0 m-0 h-full w-full cursor-pointer opacity-0';
 
 export function MeetingRegistrationQuestions({
@@ -97,17 +99,18 @@ export function MeetingRegistrationQuestions({
   const toggleKind = (key: string) =>
     setMeetings((m) => ({ ...m, kinds: m.kinds.includes(key) ? m.kinds.filter((k) => k !== key) : [...m.kinds, key] }));
   const refocus = () => {
-    // What had the focus (the field, or a removed meeting) leaves the page, so the focus goes to "Add your own". After the
-    // fifth that button is gone too, and the focus goes to the last one added.
+    // What had the focus (the field, or a removed meeting) leaves the page, so the focus goes to the field when it is
+    // open, else to "Add your own". After the fifth that button is gone too, and the focus goes to the last one added.
     requestAnimationFrame(() => {
       const added = form.current?.querySelectorAll<HTMLElement>('[data-testid="meeting-own"]');
-      (addButton.current ?? added?.[added.length - 1])?.focus({ preventScroll: true });
+      const field = form.current?.querySelector<HTMLElement>('[data-testid="meeting-own-input"]');
+      (field ?? addButton.current ?? added?.[added.length - 1])?.focus({ preventScroll: true });
     });
   };
   const closeOwn = () => { setOwnText(null); refocus(); };
   const removeOwn = (name: string) => {
     setMeetings((m) => ({ ...m, own: m.own.filter((o) => o !== name) }));
-    if (ownText === null) refocus();
+    refocus();
   };
   const addOwn = () => { setMeetings(given); closeOwn(); };
   const chooseFrequency = (value: HighStakesFrequency) => {
