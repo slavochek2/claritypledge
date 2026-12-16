@@ -5,7 +5,7 @@
  * (registration-draft.ts), stored with kind 'meeting' so neither of the other readers takes or removes it.
  */
 import { draftKey, DRAFT_TTL_MS } from './registration-draft';
-import { HOSTING_FREQUENCIES, isLinkedinProfileUrl, MAX_MEETING_KINDS, MEETING_KIND_KEYS, type MeetingAnswers } from './meeting-question-model';
+import { HIGH_STAKES_FREQUENCIES, isLinkedinProfileUrl, meetingsFit, type MeetingAnswers } from './meeting-question-model';
 
 export function saveMeetingDraft(slug: string, answers: MeetingAnswers, now = Date.now()): boolean {
   try {
@@ -19,11 +19,11 @@ export function saveMeetingDraft(slug: string, answers: MeetingAnswers, now = Da
 function validAnswers(a: unknown): a is MeetingAnswers {
   const o = a as Partial<MeetingAnswers> | null;
   if (!o || typeof o !== 'object') return false;
-  const kinds = Array.isArray(o.kinds) ? o.kinds : null;
+  const texts = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
+  // P1858: a draft from the earlier form (another question, no `own`) is not valid; the person answers the new form.
   return (o.linkedin === null || (typeof o.linkedin === 'string' && isLinkedinProfileUrl(o.linkedin)))
-    && HOSTING_FREQUENCIES.some((f) => f.value === o.frequency)
-    && !!kinds && kinds.length >= 1 && kinds.length <= MAX_MEETING_KINDS && new Set(kinds).size === kinds.length
-    && kinds.every((k) => typeof k === 'string' && MEETING_KIND_KEYS.includes(k));
+    && HIGH_STAKES_FREQUENCIES.some((f) => f.value === o.frequency)
+    && texts(o.kinds) && texts(o.own) && meetingsFit(o.frequency as MeetingAnswers['frequency'], o.kinds, o.own);
 }
 
 /** The meeting draft for this event, or null (none, expired, unreadable, another event's, or another kind's). An unusable one is removed. */

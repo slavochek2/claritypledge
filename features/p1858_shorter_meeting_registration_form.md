@@ -1,5 +1,5 @@
 ---
-status: week
+status: in-progress
 type: change-request
 drafted_by: opus
 exec_model: opus
@@ -10,8 +10,10 @@ changes: p1819
 tags: [redesign, p1819, events, registration]
 created_date: '2026-12-16'
 disclosure: public
-delivery_stage: change-request
-pipeline_ran: [change-request]
+delivery_stage: dev
+pipeline_ran: [change-request, dev]
+spec_review_hash: eb263598af583b2f6cbf56efcef9a5417241b5970ba8c510ad830c529b9f5e2f
+spec_review_vendors: [gemini, openrouter]
 ---
 
 # P1858: The roundtable registration form is three quick questions
@@ -87,7 +89,12 @@ The host also sees the LinkedIn link on your profile.   <- only when the field i
 **Data.** The new frequency answers are stored under new values (`hs_daily`, `hs_weekly`, `hs_monthly`, `hs_few_yearly`,
 `hs_never`), so an old "weekly" (all meetings) can never be read as a new one (high-stakes). Own meetings go in a new column
 `own_meetings`, at most 5, each at most 60 characters. The register function gains one parameter with a default, so a page
-opened before the deploy still registers under the old rules.
+opened before the deploy still registers under the old rules. The four-parameter version is dropped in the same migration,
+because two versions would make the old call ambiguous. The table's own checks change with it: both sets of frequency values
+are allowed, and the number of meetings depends on the frequency (old values: one to three listed; never: none; other new
+values: at least one, listed or own). A refused own meeting uses the existing `kinds` hint, so the form marks "Which ones?".
+The form stops offering "Add your own" after five. Signed-out answers kept from the old form are dropped and the person
+answers the new one, because they answered another question.
 
 ## Predecessor Sections Superseded
 
@@ -106,7 +113,7 @@ opened before the deploy still registers under the old rules.
 
 ## What Stays the Same
 
-LinkedIn rules, the seat guard, cancelling deletes the answers, the signed-out draft, hikes and masterminds, the event page's
+LinkedIn rules, the sign-in line and Continue button when signed out, the labels of all 23 stored meetings, the seat guard, cancelling deletes the answers, the signed-out draft, hikes and masterminds, the event page's
 "See examples" list (all 23), /meeting-types.
 
 ## Surfaces in Scope
@@ -119,13 +126,15 @@ LinkedIn rules, the seat guard, cancelling deletes the answers, the signed-out d
 ## Acceptance Criteria
 
 - [ ] The form shows the approved questions, words and order; "Which ones?" disappears on Never.
-- [ ] At 375 x 667 the whole form, with all three questions, fits without scrolling; no sideways overflow at 320.
+- [ ] At 375 x 667 the form as it opens, with all three questions, fits without scrolling, signed in and signed out; no sideways
+      overflow at 320, also with a 60-character own meeting.
 - [ ] Adding an own meeting takes one tap and typing; text left in the field on submit is sent.
 - [ ] Never registers with no meetings; any other answer needs at least one meeting.
 - [ ] The host sees the frequency, the listed meetings and the own ones; an old answer reads as being about all meetings.
 - [ ] A call with the old four parameters and old values still registers; over-long, empty or more than 5 own meetings are refused.
 - [ ] Another attendee still cannot read an answers row.
-- [ ] Hike and plain-event registration are unchanged; the P1819 tests pass, changed only where this spec changes the rule.
+- [ ] Hike and plain-event registration are unchanged; the P1819 tests pass; those changed cover the
+      limit of three, the old frequencies, the removed help texts and the host line.
 
 ## Next Steps
 

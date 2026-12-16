@@ -60,7 +60,7 @@ export function EventPageExtrasFields(p: EventPageExtrasFieldsProps) {
             data-testid="asks-meeting-questions-checkbox"
           />
           <div>
-            <Label htmlFor="asksMeetingQuestions">Ask registration questions (LinkedIn, how often they host, meetings they lead)</Label>
+            <Label htmlFor="asksMeetingQuestions">Ask registration questions (how often they lead high-stakes meetings, which ones, LinkedIn)</Label>
           </div>
         </div>
       )}

@@ -6,7 +6,7 @@
  */
 import { useEffect, useState } from 'react';
 import { getMeetingAnswersForHost, type MeetingAnswerRow } from '@/app/data/meeting-registration';
-import { hostingFrequencyLabel, meetingKindLabel } from '@/app/data/meeting-question-model';
+import { formMeetingLabel, hostingFrequencyLabel, meetingKindLabel } from '@/app/data/meeting-question-model';
 
 export function useMeetingAnswersForHost(
   eventId: string | undefined,
@@ -25,7 +25,14 @@ export function useMeetingAnswersForHost(
   return rows;
 }
 
-/** "Hosts weekly · Hiring decision, Post-mortem" (the LinkedIn link is rendered beside it, not in the text). */
+/**
+ * "High-stakes meetings weekly · Hiring, Board prep" (the LinkedIn link is rendered beside it, not in the text).
+ * An answer to P1819's earlier question says that it was about all meetings.
+ */
 export function meetingHostLine(a: MeetingAnswerRow): string {
-  return `Hosts ${hostingFrequencyLabel(a.frequency).toLowerCase()} · ${a.kinds.map(meetingKindLabel).join(', ')}`;
+  if (a.frequency === 'hs_never') return 'Never leads high-stakes meetings';
+  const often = hostingFrequencyLabel(a.frequency).toLowerCase();
+  const highStakes = a.frequency.startsWith('hs_');
+  const meetings = [...a.kinds.map(highStakes ? formMeetingLabel : meetingKindLabel), ...a.own].join(', ');
+  return highStakes ? `High-stakes meetings ${often} · ${meetings}` : `All meetings ${often} (earlier form) · ${meetings}`;
 }

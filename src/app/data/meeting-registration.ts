@@ -11,7 +11,7 @@ import { invokeEventEmails } from '@/lib/event-emails';
 import { guardSeatWrite, isAnonymousRlsDenial, SessionMismatchError } from '@/lib/session-guard';
 import { logDbError } from './db-error-logger';
 import { isRemovalRefusal } from './event-waitlist';
-import type { HostingFrequency, MeetingAnswers, MeetingQuestionKey } from './meeting-question-model';
+import type { HighStakesFrequency, HostingFrequency, MeetingAnswers, MeetingQuestionKey } from './meeting-question-model';
 
 export type MeetingRegisterResult =
   | 'ok' | 'already' | 'full' | 'cancelled' | 'not_found' | 'closed' | 'failed'
@@ -36,6 +36,7 @@ export async function registerWithMeetingAnswers(
       p_linkedin: answers.linkedin,
       p_frequency: answers.frequency,
       p_kinds: answers.kinds,
+      p_own_meetings: answers.own,
     });
   } finally {
     clearListReturnCache();
@@ -67,20 +68,22 @@ export async function myProfileHasLinkedin(): Promise<boolean> {
 export interface MeetingAnswerRow {
   profileId: string;
   linkedinUrl: string;
-  frequency: HostingFrequency;
+  /** The older values answer P1819's question about all meetings. */
+  frequency: HighStakesFrequency | HostingFrequency;
   kinds: string[];
+  own: string[];
 }
 
 /** The host's read (RLS: own row or the event's host). Never throws to the UI. */
 export async function getMeetingAnswersForHost(eventId: string): Promise<MeetingAnswerRow[]> {
   const { data, error } = await supabase
     .from('event_meeting_answers')
-    .select('profile_id, linkedin_url, hosting_frequency, meeting_kinds')
+    .select('profile_id, linkedin_url, hosting_frequency, meeting_kinds, own_meetings')
     .eq('event_id', eventId);
   if (error) {
     logDbError('getMeetingAnswersForHost', error, { eventId });
     return [];
   }
-  return ((data ?? []) as Array<{ profile_id: string; linkedin_url: string; hosting_frequency: HostingFrequency; meeting_kinds: string[] }>)
-    .map((r) => ({ profileId: r.profile_id, linkedinUrl: r.linkedin_url, frequency: r.hosting_frequency, kinds: r.meeting_kinds ?? [] }));
+  return ((data ?? []) as Array<{ profile_id: string; linkedin_url: string; hosting_frequency: MeetingAnswerRow['frequency']; meeting_kinds: string[]; own_meetings: string[] }>)
+    .map((r) => ({ profileId: r.profile_id, linkedinUrl: r.linkedin_url, frequency: r.hosting_frequency, kinds: r.meeting_kinds ?? [], own: r.own_meetings ?? [] }));
 }

@@ -3,7 +3,7 @@
  * P1819 registration questions: the meeting-kind model and its server allowlist, the signed-out draft, the form,
  * the register RPC wrapper and the plain "places left" line.
  */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
@@ -16,6 +16,7 @@ vi.mock('@/lib/event-emails', () => ({ invokeEventEmails: vi.fn() }));
 vi.mock('@/lib/list-return-cache', () => ({ clearListReturnCache: vi.fn() }));
 
 import {
+  addOwnMeeting, cleanOwnMeeting, FORM_MEETING_KINDS, HIGH_STAKES_FREQUENCIES, MAX_OWN_MEETINGS, meetingsFit,
   MEETING_KIND_KEYS, MEETING_KINDS, MEETING_KIND_GROUPS, isLinkedinProfileUrl, meetingMissingKeys, normalizeLinkedinUrl,
 } from '@/app/data/meeting-question-model';
 import { readMeetingDraft, saveMeetingDraft } from '@/app/data/meeting-draft';
@@ -24,7 +25,7 @@ import { registerWithMeetingAnswers } from '@/app/data/meeting-registration';
 import { MeetingRegistrationQuestions, MEETING_COPY } from '@/app/prototypes/events/components/MeetingRegistrationQuestions';
 import { PlainPlacesLeftLine, placesLeft } from '@/app/prototypes/events/components/PlainPlacesLeftLine';
 
-const ANSWERS = { linkedin: 'https://www.linkedin.com/in/jane-doe', frequency: 'weekly' as const, kinds: ['kickoff', 'hiring'] };
+const ANSWERS = { linkedin: 'https://www.linkedin.com/in/jane-doe', frequency: 'hs_weekly' as const, kinds: ['kickoff', 'hiring'], own: ['Board prep'] };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -63,19 +64,48 @@ describe('model', () => {
       expect(normalizeLinkedinUrl(input)).toBeNull();
     });
 
-  it('meetingMissingKeys flags kinds for 0, 4, duplicate and unknown kinds', () => {
-    const base = { linkedinText: '', frequency: 'weekly' as const };
-    expect(meetingMissingKeys({ ...base, kinds: [] }, false)).toContain('kinds');
-    expect(meetingMissingKeys({ ...base, kinds: MEETING_KIND_KEYS.slice(0, 4) }, false)).toContain('kinds');
-    expect(meetingMissingKeys({ ...base, kinds: ['kickoff', 'kickoff'] }, false)).toContain('kinds');
-    expect(meetingMissingKeys({ ...base, kinds: ['nope'] }, false)).toContain('kinds');
-    expect(meetingMissingKeys({ ...base, kinds: ['kickoff'] }, false)).toEqual([]);
+  it('the form offers eight catalogue meetings, none from the shareholder and board group', () => {
+    expect(FORM_MEETING_KINDS).toHaveLength(8);
+    expect(FORM_MEETING_KINDS.every((k) => MEETING_KIND_KEYS.includes(k.key))).toBe(true);
+    const board = MEETING_KIND_GROUPS.find((g) => /board/i.test(g.group))?.kinds.map((k) => k.key) ?? [];
+    expect(board.length).toBeGreaterThan(0);
+    expect(FORM_MEETING_KINDS.some((k) => board.includes(k.key))).toBe(false);
   });
 
-  it('asksLinkedin false ignores the linkedin text; missing frequency is flagged', () => {
-    expect(meetingMissingKeys({ linkedinText: 'garbage', frequency: 'daily', kinds: ['kickoff'] }, false)).toEqual([]);
-    expect(meetingMissingKeys({ linkedinText: 'garbage', frequency: 'daily', kinds: ['kickoff'] }, true)).toEqual(['linkedin']);
-    expect(meetingMissingKeys({ linkedinText: '', frequency: null, kinds: ['kickoff'] }, false)).toEqual(['frequency']);
+  it('the frequency values equal the ones the server accepts', () => {
+    const dir = resolve(process.cwd(), 'supabase/migrations');
+    const file = readdirSync(dir).filter((f) => f.includes('_p1858_')).sort()[0];
+    const sql = readFileSync(resolve(dir, file ?? 'missing'), 'utf8');
+    const server = new Set([...sql.matchAll(/'(hs_[a-z_]+)'/g)].map((m) => m[1]));
+    expect(server).toEqual(new Set(HIGH_STAKES_FREQUENCIES.map((f) => f.value)));
+  });
+
+  it('meetingMissingKeys: none, duplicate and unknown meetings are flagged; own alone is enough; no limit of three', () => {
+    const base = { linkedinText: '', frequency: 'hs_weekly' as const, own: [] as string[] };
+    expect(meetingMissingKeys({ ...base, kinds: [] }, false)).toEqual(['kinds']);
+    expect(meetingMissingKeys({ ...base, kinds: ['kickoff', 'kickoff'] }, false)).toEqual(['kinds']);
+    expect(meetingMissingKeys({ ...base, kinds: ['nope'] }, false)).toEqual(['kinds']);
+    expect(meetingMissingKeys({ ...base, kinds: [], own: ['Board prep'] }, false)).toEqual([]);
+    expect(meetingMissingKeys({ ...base, kinds: FORM_MEETING_KINDS.map((k) => k.key) }, false)).toEqual([]);
+  });
+
+  it('never needs no meeting; LinkedIn is judged only when asked; the order is the form order', () => {
+    expect(meetingMissingKeys({ linkedinText: 'garbage', frequency: 'hs_never', kinds: [], own: [] }, false)).toEqual([]);
+    expect(meetingMissingKeys({ linkedinText: 'garbage', frequency: 'hs_never', kinds: [], own: [] }, true)).toEqual(['linkedin']);
+    expect(meetingMissingKeys({ linkedinText: '', frequency: null, kinds: [], own: [] }, true)).toEqual(['frequency', 'kinds', 'linkedin']);
+    expect(meetingsFit('hs_never', ['hiring'], [])).toBe(false);
+  });
+
+  it('own meetings are cleaned, deduplicated, matched to an offered one and stop at five', () => {
+    expect(cleanOwnMeeting('  Board \n prep ')).toBe('Board prep');
+    expect(cleanOwnMeeting('x'.repeat(80))).toHaveLength(60);
+    const none = { kinds: [], own: [] };
+    expect(addOwnMeeting(none, '   ')).toEqual(none);
+    expect(addOwnMeeting(none, 'hiring')).toEqual({ kinds: ['hiring'], own: [] });
+    expect(addOwnMeeting({ kinds: [], own: ['Board prep'] }, 'board PREP').own).toEqual(['Board prep']);
+    const full = { kinds: [], own: ['a', 'b', 'c', 'd', 'e'] };
+    expect(full.own).toHaveLength(MAX_OWN_MEETINGS);
+    expect(addOwnMeeting(full, 'f')).toEqual(full);
   });
 });
 
@@ -89,6 +119,12 @@ describe('draft', () => {
     saveMeetingDraft('ev', ANSWERS, 1000);
     expect(readMeetingDraft('ev', 1000 + DRAFT_TTL_MS + 1)).toBeNull();
     expect(localStorage.getItem(draftKey('ev'))).toBeNull();
+  });
+
+  it('a draft from the earlier form is not used as an answer to the new question', () => {
+    const answers = { linkedin: null, frequency: 'weekly', kinds: ['hiring'] };
+    localStorage.setItem(draftKey('ev'), JSON.stringify({ slug: 'ev', kind: 'meeting', intent: 'register', answers, savedAt: Date.now() }));
+    expect(readMeetingDraft('ev')).toBeNull();
   });
 
   it('a hike draft under the same key is neither read nor removed', () => {
@@ -123,40 +159,64 @@ describe('MeetingRegistrationQuestions', () => {
   it('an invalid LinkedIn shows the linkedin message', () => {
     open();
     fireEvent.change(screen.getByTestId('meeting-linkedin'), { target: { value: 'https://evil.com/in/jane' } });
-    fireEvent.click(screen.getByTestId('meeting-frequency-daily'));
+    fireEvent.click(screen.getByTestId('meeting-frequency-hs_daily'));
     fireEvent.click(screen.getByTestId('meeting-kind-kickoff'));
     submit();
     expect(screen.getByTestId('meeting-missing-linkedin').textContent).toBe(MEETING_COPY.missing.linkedin);
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it('after 3 kinds the rest are disabled and the help says the max', () => {
-    open();
-    const [a, b, c, ...rest] = MEETING_KIND_KEYS;
-    for (const k of [a, b, c]) fireEvent.click(screen.getByTestId(`meeting-kind-${k}`));
-    for (const k of rest) expect((screen.getByTestId(`meeting-kind-${k}`) as HTMLInputElement).disabled).toBe(true);
-    expect((screen.getByTestId(`meeting-kind-${a}`) as HTMLInputElement).disabled).toBe(false);
-    expect(screen.getByTestId('meeting-kinds-help').textContent).toBe(MEETING_COPY.kindsFull);
-  });
+  const click = (id: string) => fireEvent.click(screen.getByTestId(id));
+  const typeOwn = (text: string) => { click('meeting-add-own'); fireEvent.change(screen.getByTestId('meeting-own-input'), { target: { value: text } }); };
 
-  it('a valid fill submits once with the normalized answers', () => {
+  it('a valid fill submits once with the normalized answers, more than three meetings included', () => {
     open();
     fireEvent.change(screen.getByTestId('meeting-linkedin'), { target: { value: 'http://www.linkedin.com/in/jane-doe/?utm=x' } });
-    fireEvent.click(screen.getByTestId('meeting-frequency-weekly'));
-    fireEvent.click(screen.getByTestId('meeting-kind-kickoff'));
-    fireEvent.click(screen.getByTestId('meeting-kind-hiring'));
+    click('meeting-frequency-hs_weekly');
+    for (const k of ['kickoff', 'hiring', 'firing', 'rollout']) click(`meeting-kind-${k}`);
     submit();
     expect(onSubmit).toHaveBeenCalledTimes(1);
-    expect(onSubmit).toHaveBeenCalledWith({ linkedin: 'https://www.linkedin.com/in/jane-doe', frequency: 'weekly', kinds: ['kickoff', 'hiring'] });
+    expect(onSubmit).toHaveBeenCalledWith({
+      linkedin: 'https://www.linkedin.com/in/jane-doe', frequency: 'hs_weekly', kinds: ['kickoff', 'hiring', 'firing', 'rollout'], own: [],
+    });
   });
 
-  it('with asksLinkedin false there is no LinkedIn field and linkedin is null', () => {
+  it('add your own: Enter adds it selected, tapping it takes it out', () => {
+    open({ asksLinkedin: false });
+    typeOwn('Board prep');
+    fireEvent.keyDown(screen.getByTestId('meeting-own-input'), { key: 'Enter' });
+    expect(screen.queryByTestId('meeting-own-input')).toBeNull();
+    expect(screen.getByText('Board prep')).toBeTruthy();
+    expect((screen.getByTestId('meeting-own') as HTMLInputElement).checked).toBe(true);
+    click('meeting-own');
+    expect(screen.queryByText('Board prep')).toBeNull();
+  });
+
+  it('text left in the own field is sent', () => {
+    open({ asksLinkedin: false });
+    click('meeting-frequency-hs_monthly');
+    typeOwn('Investor update');
+    submit();
+    expect(onSubmit).toHaveBeenCalledWith({ linkedin: null, frequency: 'hs_monthly', kinds: [], own: ['Investor update'] });
+  });
+
+  it('Never hides the meetings and sends none, also after some were chosen', () => {
+    open({ asksLinkedin: false });
+    click('meeting-kind-hiring');
+    click('meeting-frequency-hs_never');
+    expect(screen.queryByTestId('meeting-kind-hiring')).toBeNull();
+    submit();
+    expect(onSubmit).toHaveBeenCalledWith({ linkedin: null, frequency: 'hs_never', kinds: [], own: [] });
+  });
+
+  it('the LinkedIn line shows only when the field is hidden, and nothing claims an answer is private', () => {
+    const { unmount } = open();
+    expect(screen.getByTestId('meeting-privacy-line').textContent).toBe('Your name will show on the event page.');
+    expect(document.body.textContent).not.toMatch(/only the host|other people/i);
+    unmount();
     open({ asksLinkedin: false });
     expect(screen.queryByTestId('meeting-linkedin')).toBeNull();
-    fireEvent.click(screen.getByTestId('meeting-frequency-monthly_or_less'));
-    fireEvent.click(screen.getByTestId('meeting-kind-budget'));
-    submit();
-    expect(onSubmit).toHaveBeenCalledWith({ linkedin: null, frequency: 'monthly_or_less', kinds: ['budget'] });
+    expect(screen.getByTestId('meeting-privacy-line').textContent).toContain(MEETING_COPY.linkedinOnFile);
   });
 
   it('serverInvalid=kinds opens with the kinds message', () => {
@@ -170,7 +230,7 @@ describe('registerWithMeetingAnswers', () => {
   it('ok', async () => {
     rpc.mockResolvedValue({ data: 'ok', error: null, status: 200 });
     expect(await registerWithMeetingAnswers(ev, 'p1', ANSWERS)).toBe('ok');
-    expect(rpc).toHaveBeenCalledWith('register_with_meeting_answers', { p_slug: 'ev', p_linkedin: ANSWERS.linkedin, p_frequency: 'weekly', p_kinds: ANSWERS.kinds });
+    expect(rpc).toHaveBeenCalledWith('register_with_meeting_answers', { p_slug: 'ev', p_linkedin: ANSWERS.linkedin, p_frequency: 'hs_weekly', p_kinds: ANSWERS.kinds, p_own_meetings: ['Board prep'] });
   });
   it.each(['linkedin', 'kinds'] as const)('hint -> invalid %s', async (key) => {
     const hint = key === 'linkedin' ? 'linkedin_invalid' : 'kinds';

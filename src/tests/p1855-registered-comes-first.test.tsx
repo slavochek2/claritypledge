@@ -238,7 +238,7 @@ const mastermindForm = (join: 'improve' | 'help', prep: 'now' | 'later' | 'home'
 };
 const meetingForm = async () => {
   await click('rsvp-button');
-  await click('meeting-frequency-weekly');
+  await click('meeting-frequency-hs_weekly');
   await click('meeting-kind-kickoff');
   const linkedin = screen.queryByTestId('meeting-linkedin');
   if (linkedin) fireEvent.change(linkedin, { target: { value: 'https://www.linkedin.com/in/test-person' } });

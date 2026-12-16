@@ -1,16 +1,25 @@
 /**
  * @file meeting-question-model.ts
- * @description P1819: the three questions an event can ask before the seat (LinkedIn when the profile has none, how often the
- * person hosts meetings, up to three high-stakes meeting kinds they lead), and the event's film and meeting-kinds settings.
+ * @description P1819, redesigned by P1858: the three questions an event can ask before the seat (how often the person leads
+ * high-stakes meetings, which ones, LinkedIn when the profile has none), and the event's film and meeting-kinds settings.
  * The meeting-kind KEYS must equal the server's allowlist (`_meeting_kind_keys()` in
  * supabase/migrations/20261209155145_p1819_event_meeting_questions.sql; p1819-meeting-questions.test.ts compares them).
  * The labels come from the /meeting-types catalogue (src/app/tree/meeting-types/model.ts), so the two never drift.
  */
 import { MEETINGS } from '@/app/tree/meeting-types/model';
 
-export type HostingFrequency = 'daily' | 'several_weekly' | 'weekly' | 'monthly_or_less';
+/** P1858: the form's answers to "How often do you lead high-stakes meetings?" (founder, 2026-12-16). */
+export type HighStakesFrequency = 'hs_daily' | 'hs_weekly' | 'hs_monthly' | 'hs_few_yearly' | 'hs_never';
+export const HIGH_STAKES_FREQUENCIES: ReadonlyArray<{ value: HighStakesFrequency; label: string }> = [
+  { value: 'hs_daily', label: 'Daily' },
+  { value: 'hs_weekly', label: 'Weekly' },
+  { value: 'hs_monthly', label: 'Monthly' },
+  { value: 'hs_few_yearly', label: 'A few times a year' },
+  { value: 'hs_never', label: 'Never' },
+];
 
-/** The founder's four answers, 2026-12-09 ("a few times" given a unit: proposed). */
+/** P1819's answers about ALL meetings. No longer asked; kept so the host can still read the registrations that have them. */
+export type HostingFrequency = 'daily' | 'several_weekly' | 'weekly' | 'monthly_or_less';
 export const HOSTING_FREQUENCIES: ReadonlyArray<{ value: HostingFrequency; label: string }> = [
   { value: 'daily', label: 'Daily' },
   { value: 'several_weekly', label: 'Several times a week' },
@@ -55,10 +64,45 @@ export const MEETING_KIND_GROUPS: readonly MeetingKindGroup[] = MEETINGS
 
 export const MEETING_KINDS: readonly MeetingKind[] = MEETING_KIND_GROUPS.flatMap((g) => g.kinds);
 export const MEETING_KIND_KEYS: readonly string[] = MEETING_KINDS.map((k) => k.key);
-export const MAX_MEETING_KINDS = 3;
-
 export const meetingKindLabel = (key: string): string => MEETING_KINDS.find((k) => k.key === key)?.label ?? key;
-export const hostingFrequencyLabel = (v: string): string => HOSTING_FREQUENCIES.find((f) => f.value === v)?.label ?? v;
+
+/** P1858: what the form offers, in the founder's short words (2026-12-16). Anything else is "Add your own". */
+export const FORM_MEETING_KINDS: readonly MeetingKind[] = [
+  { key: 'hiring', label: 'Hiring' },
+  { key: 'firing', label: 'Firing' },
+  { key: 'kickoff', label: 'Project kickoff' },
+  { key: 'feedback', label: 'Feedback' },
+  { key: 'conflict', label: 'Conflict' },
+  { key: 'review', label: 'Quarterly review' },
+  { key: 'major_contract', label: 'Major contract' },
+  { key: 'rollout', label: 'Rollout' },
+];
+/** A meeting in the words the person tapped (the catalogue's longer name for one the form does not offer). */
+export const formMeetingLabel = (key: string): string => FORM_MEETING_KINDS.find((k) => k.key === key)?.label ?? meetingKindLabel(key);
+/** The server's limits (`_own_meetings_valid`). */
+export const MAX_OWN_MEETINGS = 5;
+export const MAX_OWN_MEETING_LENGTH = 60;
+
+/** What was typed, as it is stored: no line breaks or control characters, single spaces, at most 60 characters. */
+export const cleanOwnMeeting = (text: string): string =>
+  [...text.replace(/[\p{Cc}\s]+/gu, ' ').trim()].slice(0, MAX_OWN_MEETING_LENGTH).join('').trim();
+
+/**
+ * The answers after adding what was typed. The name of an offered meeting ticks that one; one already there, an empty text and
+ * a sixth own meeting change nothing.
+ */
+export function addOwnMeeting(a: { kinds: string[]; own: string[] }, text: string): { kinds: string[]; own: string[] } {
+  const name = cleanOwnMeeting(text);
+  if (!name) return a;
+  const same = (s: string) => s.toLowerCase() === name.toLowerCase();
+  const listed = FORM_MEETING_KINDS.find((k) => same(k.label));
+  if (listed) return a.kinds.includes(listed.key) ? a : { ...a, kinds: [...a.kinds, listed.key] };
+  if (a.own.some(same) || a.own.length >= MAX_OWN_MEETINGS) return a;
+  return { ...a, own: [...a.own, name] };
+}
+
+export const hostingFrequencyLabel = (v: string): string =>
+  [...HIGH_STAKES_FREQUENCIES, ...HOSTING_FREQUENCIES].find((f) => f.value === v)?.label ?? v;
 
 /**
  * What a person typed, as a LinkedIn profile URL the server accepts (https, linkedin.com/in/<handle>), or null when it is
@@ -86,23 +130,34 @@ export const isLinkedinProfileUrl = (url: string): boolean =>
 export interface MeetingAnswers {
   /** Null when the profile already has one (the question is not asked). */
   linkedin: string | null;
-  frequency: HostingFrequency;
+  frequency: HighStakesFrequency;
+  /** Catalogue keys; empty when the frequency is "never". */
   kinds: string[];
+  /** P1858: meetings in the person's own words. */
+  own: string[];
 }
 
 export type MeetingQuestionKey = 'linkedin' | 'frequency' | 'kinds';
 
+/** Do these meetings go with this frequency, as the server judges it: none on "never", else at least one, all valid? */
+export function meetingsFit(frequency: HighStakesFrequency, kinds: readonly string[], own: readonly string[]): boolean {
+  if (frequency === 'hs_never') return kinds.length + own.length === 0;
+  return kinds.length + own.length >= 1
+    && new Set(kinds).size === kinds.length && kinds.every((k) => MEETING_KIND_KEYS.includes(k))
+    && own.length <= MAX_OWN_MEETINGS && new Set(own.map((m) => m.toLowerCase())).size === own.length
+    && own.every((m) => m !== '' && cleanOwnMeeting(m) === m);
+}
+
 /** Which questions are not answered validly, in the form's order. */
 export function meetingMissingKeys(
-  a: { linkedinText: string; frequency: HostingFrequency | null; kinds: readonly string[] },
+  a: { linkedinText: string; frequency: HighStakesFrequency | null; kinds: readonly string[]; own: readonly string[] },
   asksLinkedin: boolean,
 ): MeetingQuestionKey[] {
   const out: MeetingQuestionKey[] = [];
-  if (asksLinkedin && normalizeLinkedinUrl(a.linkedinText) === null) out.push('linkedin');
   if (!a.frequency) out.push('frequency');
-  const distinct = new Set(a.kinds);
-  if (distinct.size < 1 || distinct.size > MAX_MEETING_KINDS || distinct.size !== a.kinds.length
-      || a.kinds.some((k) => !MEETING_KIND_KEYS.includes(k))) out.push('kinds');
+  // Unanswered frequency: the meetings are judged as for any frequency but "never".
+  if (a.frequency !== 'hs_never' && !meetingsFit(a.frequency ?? 'hs_weekly', a.kinds, a.own)) out.push('kinds');
+  if (asksLinkedin && normalizeLinkedinUrl(a.linkedinText) === null) out.push('linkedin');
   return out;
 }
 

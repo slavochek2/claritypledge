@@ -23,7 +23,7 @@ import type { MeetingAnswers } from '@/app/data/meeting-question-model';
 const registerMock = vi.mocked(registerWithMeetingAnswers);
 const hasLinkedinMock = vi.mocked(myProfileHasLinkedin);
 
-const ANSWERS: MeetingAnswers = { linkedin: 'https://www.linkedin.com/in/some-person', frequency: 'weekly', kinds: ['hiring', 'post_mortem'] };
+const ANSWERS: MeetingAnswers = { linkedin: 'https://www.linkedin.com/in/some-person', frequency: 'hs_weekly', kinds: ['hiring', 'post_mortem'], own: ['Board prep'] };
 const EVENT = { id: 'ev-1', slug: 'night-1' };
 
 function setup(userId: string | undefined) {
@@ -204,8 +204,14 @@ describe('useRegistrationReturn meeting branch', () => {
 });
 
 describe('meetingHostLine', () => {
-  it('uses the model labels', () => {
-    const line = meetingHostLine({ profileId: 'p', linkedinUrl: 'https://www.linkedin.com/in/x-y', frequency: 'weekly', kinds: ['hiring', 'post_mortem'] });
-    expect(line).toBe('Hosts weekly · Hiring decision, Post-mortem');
+  const row = { profileId: 'p', linkedinUrl: 'https://www.linkedin.com/in/x-y', kinds: ['hiring', 'post_mortem'], own: ['Board prep'] };
+  it('names the listed meetings and the own ones', () => {
+    expect(meetingHostLine({ ...row, frequency: 'hs_few_yearly' })).toBe('High-stakes meetings a few times a year · Hiring, Post-mortem, Board prep');
+  });
+  it('never', () => {
+    expect(meetingHostLine({ ...row, frequency: 'hs_never', kinds: [], own: [] })).toBe('Never leads high-stakes meetings');
+  });
+  it('an answer from the earlier form says it was about all meetings', () => {
+    expect(meetingHostLine({ ...row, frequency: 'weekly', own: [] })).toBe('All meetings weekly (earlier form) · Hiring decision, Post-mortem');
   });
 });

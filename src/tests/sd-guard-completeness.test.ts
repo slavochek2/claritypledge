@@ -63,6 +63,11 @@ const CRITICAL_TOKENS: ReadonlyArray<string> = ['p878_relationship_scope'];
  *             "<functionName>:token:<tokenString>" for token guards.
  */
 const KNOWN_INTENTIONAL_REMOVALS = new Set<string>([
+  // P1858 (20261216062359_p1858_high_stakes_questions_own_meetings.sql), founder 2026-12-16: the form asks about high-stakes
+  // meetings with no limit of three. Both refusals stay, reworded, with the same 22023 code and hints; answers to the earlier
+  // question still need one to three meetings (_meeting_answers_fit). Pinned by e2e/p1858-meeting-registration-form.spec.ts.
+  'register_with_meeting_answers:choose how often you host meetings',
+  'register_with_meeting_answers:choose one to three meetings you lead',
   // P1763 review round 9 (20261205161032_p1763_expired_out_of_list.sql), 2026-12-05: round 8's refusal on an
   // expired removal blocked reopening a newer report; Undo on it is now a no-op and it leaves the admin's Undo list.
   // The item stays removed (its row and the edit guards remain); assert_admin still gates the function.
