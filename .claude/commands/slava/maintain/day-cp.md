@@ -1891,6 +1891,33 @@ Then, for each line, apply the first rule that matches, in this order:
   answer to a hold that changed since is refused rather than applied.
 - **Anything else** (a valid hold that is not due, or a `qa` spec): leave it.
 
+**Built, not live.** A hold says only what its author wrote, and nothing asks about it for a week. This list comes from the
+branches themselves: work whose build ran and which is still not on main, read from the branch's own spec (main's copy can
+still say "not started").
+```bash
+python3 scripts/built-not-live.py
+```
+Each `BUILT` line is `pn branch slot days open-boxes total-boxes title`, followed by its open boxes. For each one, unless
+its slot is `live` or `active` in the holds list above, record one card. It uses the same fault key as the hold question, so
+it **replaces** that question for the same `pn` (never file both), and an answer the founder already gave still counts:
+```bash
+"$DAY_STEP" finding --check cp.holds --severity medium --store private --fault-key hold:<pn> \
+  --title "Built, not live: <what a person can do with it, in plain words; never the branch name>" \
+  --point-a "Built <days> days ago; people cannot use it yet" \
+  --obstacle "<the ONE thing needed from the founder, read from the open boxes and the hold's reason; or 'nothing, it only needs releasing'>" \
+  --point-b "It is live, or put away on purpose" \
+  --option finish="Finish it and bring it to prod" \
+  --option keep="Keep it open two more weeks" \
+  --option putaway="Put it away; the branch is kept" \
+  --why "<one line>" --recommend <finish, keep or putaway> --fit <0-100> --risk "<main risk of that option>" --evidence verified <<'BODY'
+<pn>, branch <branch>, slot <slot>. Open boxes: <each one, in plain words, and whether a session or only the founder can do it>.
+finish: the session does every box it can, drafts anything that needs the founder's words, then asks once and runs /ship. Prod steps still need a yes.
+keep and putaway: the hold-reask and hold-release commands above when the slot has a hold; with no hold, keep changes nothing and putaway is ./scripts/git-ops.sh park <slot>.
+BODY
+```
+A prototype the founder is comparing is "waiting for your look", not "bring to prod": say so in the obstacle. `BUILT none` needs
+no card. Exit 2 means the list could not be read: record the check as `problem`, never as none.
+
 Then finish any private archive a release just unblocked, and record the check:
 ```bash
 ./scripts/git-ops.sh archive-spec --finish-pending 2>&1 || true
@@ -1904,7 +1931,7 @@ changes) is a finding with no options:
   --title "A private archive cannot finish" <<<"<pN>: <the reason line, as printed>"
 ```
 ```bash
-"$DAY_STEP" check cp.holds ok --detail "N listed: released <slot (proof)>...; asked <slot>...; K in use; notes <inbox ids>; archives N of M" --step cp.holds
+"$DAY_STEP" check cp.holds ok --detail "N listed: released <slot (proof)>...; asked <slot>...; K in use; built, not live: <pN>...; notes <inbox ids>; archives N of M" --step cp.holds
 ```
 Use `problem` instead of `ok` in the check exactly when this step recorded an unreadable-hold or
 `archive:` finding; a backup wait or an on-hold archive is not a problem. If `holds` printed `HOLDS none`, the detail says so.

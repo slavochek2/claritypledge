@@ -2,7 +2,7 @@
 name: ship
 description: "Ship an approved feature to production. Merges feature/pN → main → closes spec (status: all-done, moves to features/done/). Push is a separate step."
 when_to_use: When a feature is approved for production and lives on a feature branch.
-version: 1.1.0
+version: 1.2.0
 ---
 
 # /ship
@@ -53,6 +53,15 @@ Run all gates, collect results. Only prompt the user on failures. The happy path
    The script is the **sole source of gate truth** — it runs gate 1.5 (**disclosure**, P1255: report-only. For `disclosure: embargo` it says the code merges and the spec does not — `git-ops.sh` withholds the spec seed, the close `git mv` and the branch/worktree teardown, and `./scripts/git-ops.sh archive-spec pN` (run from the main checkout once the fix is confirmed on prod) commits it to the private `.private/features/done/` archive; the spec is never published. It deliberately never blocks the merge: a pre-merge block would deadlock against step 3.7 below, which mandates merge-first-then-migrate, so the prod stamp it would wait for cannot exist yet), gates 2.5 (**completion criteria**: every `## Acceptance Criteria` / `## Done-When` checkbox ticked, plus `dev` or `fix` in `pipeline_ran`), 2.7 / 2.7b (code-review artifact), **3.5 (pre-deploy checklist)**, and **3.65 (deferrals)**, reading the spec branch-authoritatively. **Gate 2.5 does not read `status:`** — since P1169 it reads the artifact rather than a label a skill wrote about the artifact. A spec at `in-progress` with everything ticked ships; a spec at `qa` with an unticked box does not. **Relay its stdout verbatim as the gate report — never re-type your own `✓` lines** (a hand-composed report can claim a gate passed that never ran; that was the whole point of folding these in).
    - Exit 0: paste the script output, proceed silently.
    - Exit non-zero: **hard stop** — paste the failing `[GATE …] FAIL:` lines, "Fix listed issues. Do NOT proceed." Do NOT ask y/n. Do NOT proceed. For gate 3.5, "fix" = apply the infra step and tick the box in the spec (the ticked box is the acknowledgement) or mark the item N/A. For gate 2.5, an unticked `- [ ] Browser check owed:` box is cleared only by looking at the state it names and ticking it with what you saw (`/dev` Feature UAT Gate step 3b); never tick one to pass the gate, and never tick one whose look showed a defect.
+
+**When the founder asked to ship and a gate stops it, the request stays open.** "Ship it" is an instruction to get it live, so a stop is your work, not an ending:
+   - Do every open item a session can do now: run the check, take the screenshots, measure the cost, update the branch.
+   - For an item that needs the founder's words or approval (policy text, copy, pricing), **write the draft** and show it. Never report it only as "missing".
+   - For an item only the founder can do (a real phone call, a live look), give the link and the two or three steps.
+   - Then ask once, in plain words, for everything that is left, and continue `/ship` when the answer comes.
+   - **Never say or imply the session can be closed while the work is not live.** Asked "can I close?", answer "No, <name> is not live yet: it needs <one thing>". If the founder closes anyway, commit, write a hold whose reason names the feature in plain words and that one thing, and say it will be on the Day page under "Built, not live" (`scripts/built-not-live.py`).
+   - Live means on prod: merged to local main and waiting for a push is also "not live yet", so say which.
+   *(P1632, 2026-12-09: the founder wrote "ship" twice, the privacy text was never drafted, the session answered "Can you close this session? Yes", and the finished feature sat unseen for a week.)*
 
 3. **Run pre-commit checks** — `./scripts/pre-commit-checks.sh`
    - Pass → record `✓ Pre-commit checks passed` — proceed silently.
