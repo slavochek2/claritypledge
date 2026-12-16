@@ -237,7 +237,8 @@ test('at 375x667, 320x640, 768x1024 and 1280x800: menus, list and leave screen f
     await pageA.setViewportSize({ width: w, height: h });
     await expect.poll(() => pageA.evaluate(() => window.innerWidth)).toBe(w);
     const where = `${w}x${h}`;
-    expect(await fits(pageA, '[data-testid="call-controls-bar"]'), `${where} controls`).toEqual([]);
+    // Polled: the bar takes the new width's layout a moment after the window has it.
+    await expect.poll(() => fits(pageA, '[data-testid="call-controls-bar"]'), { message: `${where} controls`, timeout: 3_000 }).toEqual([]);
 
     // The devices, opened and used by keyboard: the microphone's arrow on a desktop, More on a phone (P1857, D17).
     const phone = w < 1024;
