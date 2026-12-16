@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: story
 rank: 420
 workstream: events
@@ -238,6 +238,16 @@ The change adds one read, and its browser spec creates test users
       `p1529-auto-rsvp-destination`, `p1675-hike-registration-step`, `p1675-r19-surfaces`, `p1675-r10-stated-minutes`,
       `p1441-uat`, `p1336-registration-prep`, `p1387-mobile-prep-one-page`.
 - [x] The reversal is recorded in `docs/decisions.md` (2026-12-15).
+
+## Known limitations
+
+Found in review, written down rather than fixed: each needs an unusual sequence and loses nothing.
+
+- A hiker the host seated without answers reads "We'll remind you by email".
+- A confirmation left open in one tab still says "You're registered" after the same person cancels in another, until reloaded.
+- A hike answer that is never read (a request with no reply) keeps "Required for this hike" a placeholder; a failed one shows it.
+- "Join the room" stays for an external meeting after it ended.
+- The preparation opened from the confirmation does not lead back to the room (its steps are a Non-Goal here).
 
 ## Related
 
