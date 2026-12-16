@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 558
+**Next ID:** 560
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6285,5 +6285,27 @@ These parts now load after opening; a tap during a slow download shows nothing f
 **due:** month
 
 A reviewer claimed some engines remember a failed dynamic import and never fetch it again in that page, which would leave a part unavailable until reload after a dropped connection on a first visit. Not reproduced. Done when tested in Chrome and Safari; droppable if neither caches the failure.
+
+---
+
+## Make the P1757 same-day test independent of the time of day
+
+**ID:** INBOX-558
+**Date:** 2026-12-15
+**Status:** proposed
+**due:** week
+
+src/tests/p1757-same-day-and-duplicate.test.tsx fails in the first minutes after local midnight ("rejects a start 10 minutes ago" and "moving the start into the past is rejected": ten minutes ago lands on the previous day). It blocked two commits on 2026-12-15 between 00:00 and 00:14 and passed on retry. Fix the test to use a fixed clock. Droppable if the test is rewritten or removed by other work.
+
+---
+
+## A recording whose join failed and then worked shows the old message until the chat is reopened
+
+**ID:** INBOX-559
+**Date:** 2026-12-16
+**Status:** proposed
+**due:** month
+
+The chat stops re-reading the recordings once the only unfinished one is "failed", but the server tries a failed join again after 30 minutes or more. Someone who keeps the chat open keeps seeing "This recording couldn't be put together." although Download is ready. Found in P1853's review; older than P1853 (P1799, stillOpen in src/app/pages/chat/call/use-call-recordings.ts). Done when an open, visible chat picks up the recovered video; droppable if failed joins stay this rare.
 
 ---

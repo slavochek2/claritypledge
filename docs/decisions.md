@@ -6,6 +6,16 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-16 [product]: The recording screens say less, and processing shows a predicted time left (P1853)
+
+**Context:** The founder's notes after the first production recording (2026-12-15): the Record panel stayed open, the upload showed a percentage beside its bar, and the longest wait, joining the video, showed nothing. A look at the built version on 2026-12-16 changed two more things.
+**Decision:** (founder) The Record panel closes itself after Start. The upload keeps its bar and minutes and loses the percentage. "Putting the video together" becomes "Processing video", with a bar that fills on a prediction from the recording's length. In "Call activity" the Recording row is the word and its Stop, with no wave or dot, and the transcribing row says "Transcribing" without the starter's name, because one person's start transcribes everyone. (agent) The shrunk corner keeps one small moving wave, since nothing else there says that something runs. The starter is still named for 5 s in the full label and in the row's tooltip. The prediction is 30 s + 0.6 x length x (recorded devices + 1), counted from the stored start of the join; past it the minutes go away and the bar slows without reaching 100%.
+**Alternatives rejected:** A moving wave on the Recording row, as first built (it repeated the one above and followed no sound, so it looked like a level and was not one). A still dot (the founder prefers a wave). A prediction from length alone (one and two recorded devices differ by half).
+**Consequences:** Shrunk, recording and transcribing look the same until hovered or pressed. The formula is fitted to five recordings of at most 138 s. Falsifier: the first recording over 20 minutes finishes more than 25% away from its prediction; then re-fit it. "57 seconds to a finished video" in the founder's notes was the wait until the join started; that video was ready 3 min 21 s after the stop.
+**References:** [P1853](../features/done/2026-06-10/p1853_recording_screens_say_less.md) · 2026-12-14 (P1799, its screens) · 2026-11-27 (one start transcribes everyone, P1711)
+
+---
+
 ## 2026-12-15 [product]: "You're registered" comes first for every event; required preparation belongs to the event (P1855)
 
 **Context:** The founder registered and saw no confirmation: "it went straight to your introduction, which is weird." In the code, "now" on a hike or mastermind form and a registration from an online event's room skip the confirmation, and a Clarity Night's confirmation leads with the preparation question.
@@ -67,6 +77,8 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **References:** [P1799](../features/p1799_per_person_studio_recording_of_calls.md) · `src/lib/calls/call-camera-size.ts` · `src/lib/recording/upload-pacing.ts`
 
 ## 2026-12-14 [product]: Recording a call needs the host's Premium plan, and its screens say what is happening without covering anything (P1799)
+
+**Reversed in part 2026-12-16, see "The recording screens say less, and processing shows a predicted time left". Still in force: everything except the percentage in the upload message and the words "Putting the video together".**
 
 **Context:** The pricing page already sold video recording as Premium, but the server did not check. After two test calls the founder found the download row, the Stop buttons, the menu and the upload message confusing.
 **Decision:** (founder) The host's plan decides whether a recording can start; one already running goes on. Every call has the meeting's single top row. The menu says "Start recording" or "Stop recording", whichever a press does. The chat row has one Download link that opens a list. (agent, founder-approved) The upload message sits under the buttons of "You left the call", then in a bar that pushes the page down, with a percentage and the time left. It needs no acknowledgement: closing the tab only postpones the upload, and the message says so, except when part of the video is only in memory. Delete is a plain word beside Download, shown only to the person who started the recording.
