@@ -1,0 +1,56 @@
+/**
+ * @file RoomAskPair.tsx
+ * @description P1857 (D4, D16): on a desktop, Request to listen and Transcribe or Clarify, side by side above the tray.
+ * Transcribe while the call is not transcribed, Clarify in the same place while it is.
+ */
+import type { MouseEvent } from 'react';
+import { AudioLines, Hand, MessageCircleQuestion } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { TRANSCRIBE_MENU_LABEL, TRANSCRIBE_STARTING } from '@/app/components/session/capture-copy';
+import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
+import type { TranscribeAction } from '../CallControls';
+import { ClarifyOrElse } from '../CallClarifyControl';
+import { ASK_YIELDS_DARK, DARK_OUTLINE, PILL } from './room-style';
+
+/** Safari does not focus a tapped button, and what opens next (the first-time box, the principle) gives focus back to it. */
+const focusThen = (act: () => void) => (e: MouseEvent<HTMLButtonElement>) => { e.currentTarget.focus(); act(); };
+
+export function TranscribePill({ transcribe }: { transcribe: TranscribeAction | null }) {
+  if (!transcribe) return null;
+  if (transcribe.on) {
+    return (
+      <ClarifyOrElse fallback={null}>
+        {({ press, pending }) => (
+          <button type="button" data-testid="call-clarify" disabled={pending} onClick={focusThen(press)} className={cn(PILL, DARK_OUTLINE)}>
+            <MessageCircleQuestion size={18} aria-hidden="true" />{LISTENING_GAME_UI.clarify}
+          </button>
+        )}
+      </ClarifyOrElse>
+    );
+  }
+  return (
+    <button type="button" data-testid="call-transcribe" aria-busy={transcribe.starting || undefined} aria-disabled={transcribe.starting || undefined} onClick={transcribe.starting ? undefined : focusThen(transcribe.start)} className={cn(PILL, DARK_OUTLINE, 'aria-disabled:opacity-60')}>
+      <AudioLines size={18} aria-hidden="true" />{transcribe.starting ? TRANSCRIBE_STARTING : TRANSCRIBE_MENU_LABEL}
+    </button>
+  );
+}
+
+/** `quiet`: an open panel has the filled button (D19). */
+export function RoomAskPair({ onAsk, busy, quiet, transcribe }: {
+  /** Absent while there is nobody to ask. */
+  onAsk?: () => void;
+  busy: boolean;
+  quiet: boolean;
+  transcribe: TranscribeAction | null;
+}) {
+  return (
+    <div data-testid="call-ask-pair" className="flex items-center justify-center gap-2 pb-2 empty:hidden">
+      {onAsk && (
+        <button type="button" data-testid="call-request-to-listen" disabled={busy} onClick={focusThen(onAsk)} className={cn(PILL, quiet ? DARK_OUTLINE : cn('bg-blue-600 text-white hover:bg-blue-700', ASK_YIELDS_DARK))}>
+          <Hand size={18} aria-hidden="true" />{LISTENING_GAME_UI.pullUpToSpeak}
+        </button>
+      )}
+      <TranscribePill transcribe={transcribe} />
+    </div>
+  );
+}

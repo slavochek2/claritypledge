@@ -4,18 +4,21 @@ import { StrictMode } from 'react';
  * round, End round lives in the header, and the 10/10 view ends without asking.
  */
 import { PostRevealLiveSliders } from '@/app/pages/chat/call/ListeningRoundSections';
-import { cleanup, fireEvent, render, renderHook, screen, within, act } from '@testing-library/react';
-import { useState } from 'react';
+import { cleanup, fireEvent, render, renderHook, screen, waitFor, within, act } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildTileListeningProps } from '@/app/components/calls/call-stage-listening';
+import { buildTileListeningProps, watcherBell } from '@/app/components/calls/call-stage-listening';
+import { RoomAskPair } from '@/app/components/calls/room/RoomAskPair';
+import { useRoomAsk } from '@/app/components/calls/use-room-ask';
 import { CallTileView } from '@/app/components/calls/call-tile';
-import { useCallListeningWiring, useRestorePanelAfterRound } from '@/app/components/calls/use-call-listening-wiring';
+import { useCallListeningWiring } from '@/app/components/calls/use-call-listening-wiring';
+import { useRestorePanelAfterRound } from '@/app/components/calls/use-round-panel';
 import { recallCallPanel, rememberCallPanel } from '@/app/components/calls/call-panel-memory';
 import type { ScreenModel } from '@/app/components/calls/call-screen-model';
 import { FreeModeSuccess } from '@/app/components/partners/free-mode-success';
 import { ComprehensionRatingCard } from '@/app/components/shared/comprehension-rating-card';
-import { soleOptedInOther } from '@/app/hooks/listening-partners';
+import { soleOtherInCall } from '@/app/hooks/listening-partners';
 import { useListeningGame, type ListeningGameState } from '@/app/hooks/use-listening-game';
+import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { ListeningGameContext } from '@/app/pages/chat/call/ListeningGameContext';
 import { ListeningDraftPanel } from '@/app/pages/chat/call/ListeningDraftPanel';
 import { PointListeningResult } from '@/app/pages/chat/call/PointListeningResult';
@@ -25,14 +28,14 @@ import type { CallTile } from '@/lib/calls/use-call';
 import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
 import type { ListeningCheck, ListeningRound } from '@/app/data/call-listening-types';
 
-const h = vi.hoisted(() => ({ optedIn: new Set<string>() }));
+const h = vi.hoisted(() => ({ optedIn: new Set<string>(), ask: vi.fn() }));
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));
 vi.mock('@/lib/supabase', () => ({ supabase: { rpc: vi.fn(), functions: { invoke: vi.fn() } } }));
 vi.mock('@/lib/calls/listening-bell', () => ({ primeListeningBell: vi.fn() }));
 vi.mock('@/app/hooks/use-listening-roster', () => ({
   useListeningRoster: () => ({ selfOptedIn: true, isHost: false, hostId: null, optedInIds: h.optedIn, rosterLoaded: true, selfRoomMemberId: null, optInFromCall: vi.fn(), setOptInChoice: vi.fn() }),
 }));
-vi.mock('@/app/hooks/use-listening-actions', () => ({ useListeningActions: () => ({}) }));
+vi.mock('@/app/hooks/use-listening-actions', () => ({ useListeningActions: () => ({ askToListen: h.ask }) }));
 vi.mock('@/app/hooks/use-listening-sync', () => ({
   useRingFeedback: () => ({ ringingUserId: null, seenRingSeq: { current: 0 }, triggerRingFeedback: vi.fn() }),
   useListeningRefs: () => ({}),
@@ -40,7 +43,7 @@ vi.mock('@/app/hooks/use-listening-sync', () => ({
   useListeningRealtimeSync: () => undefined,
 }));
 
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); h.ask.mockResolvedValue(true); });
 
 const AUTHORS: Record<string, ChatAuthor> = {
   u1: { id: 'u1', name: 'Elif', slug: 'elif', avatarUrl: null, avatarColor: null, hasPledged: true },
@@ -55,6 +58,7 @@ function makeRound(overrides: Partial<ListeningRound> = {}): ListeningRound {
     status: 'active', currentCheckIndex: 1, speakerSlider: null, listenerSlider: null, verified10At: null, lastRingBy: null,
     lastRingAt: null, stateVersion: 1, ringSeq: 0, endedBy: null, endReason: null, createdAt: '2026-12-02T10:00:00Z',
     acceptedAt: '2026-12-02T10:00:05Z', endedAt: null,
+    badgeAgreedAt: null,
     ...overrides,
   };
 }
@@ -83,8 +87,13 @@ function makeGame(overrides: Partial<ListeningGameState> = {}): ListeningGameSta
 }
 
 const tile = (identity: string): CallTile => ({ identity, name: identity.toUpperCase(), isLocal: identity === 'u1', isSpeaking: false, micMuted: false, video: null });
-const tileProps = (id: string, game: ListeningGameState, viewer = 'u1', participantIds: string[] = ['u1', 'u2']) =>
-  buildTileListeningProps(tile(id), game, viewer, {}, false, { participantIds });
+
+const wire = (ids: string[]) => renderHook(() => useCallListeningWiring({
+  ctx: { call: { tiles: ids.map(tile), status: 'in-call' } } as unknown as CallContextValue,
+  model: { conversationId: 'conv1', chat: { event: { id: 'ev1' } } } as unknown as ScreenModel,
+  isEventCall: true, isDesktop: true, userId: 'u1', authors: AUTHORS, chatOpen: false, setChatOpen: vi.fn(), panelKey: 'k1',
+}));
+
 
 function Panel({ game, viewerId = 'u1' }: { game: ListeningGameState; viewerId?: string }) {
   return (
@@ -171,75 +180,92 @@ describe('P1767 item 1: the number moves nothing', () => {
   });
 });
 
+const draft = (game: ListeningGameState, ids = ['u1', 'u2', 'u3']) =>
+  <ListeningDraftPanel conversationId="conv1" userId="u1" tiles={ids.map(tile)} authorNames={{ u2: 'Tessa', u3: 'Hana' }} game={game} onAsk={vi.fn()} />;
+
 describe('P1767: founder notes on the draft and the tiles', () => {
-  it('the picked listener has no "Listener: name" line; the question names them', async () => {
-    render(<ListeningDraftPanel conversationId="conv1" userId="u1" tiles={['u1', 'u2', 'u3'].map(tile)} authorNames={{ u2: 'Tessa' }} game={makeGame({ drafting: true, draftPartnerId: 'u2' })} />);
-    expect(await screen.findByTestId('listening-draft-rating')).toHaveTextContent('Tessa');
+  // P1857 D5, D7: the listener is a pressed chip, and there is no question or number in the draft: Request to listen is the next step.
+  it('the picked listener has no "Listener: name" line; the pressed chip names them and Request to listen follows', async () => {
+    render(draft(makeGame({ drafting: true, draftPartnerId: 'u2' })));
+    const chip = await screen.findByTestId('listening-partner-chip-u2');
+    expect(chip).toHaveTextContent('Tessa');
+    expect(chip.getAttribute('aria-pressed')).toBe('true');
     expect(screen.queryByText(/Listener:/)).toBeNull();
     expect(screen.queryByTestId('listening-draft-choose-hint')).toBeNull();
+    expect(screen.getByTestId('listening-draft-ask')).toBeInTheDocument();
   });
 
   it('"Add a point or story" is blue-bordered (it is optional) and centred', async () => {
-    render(<ListeningDraftPanel conversationId="conv1" userId="u1" tiles={['u1', 'u2'].map(tile)} authorNames={{ u2: 'Tessa' }} game={makeGame({ drafting: true, draftPartnerId: 'u2' })} />);
+    render(draft(makeGame({ drafting: true, draftPartnerId: 'u2' }), ['u1', 'u2']));
     const add = await screen.findByTestId('listening-topic-open');
     expect(add.className).not.toContain('bg-blue-600');
     expect(add.className).toContain('border-blue');
     expect(add.className).toContain('mx-auto');
   });
 
-  it('"Select as listener" stands out until somebody is picked, then steps back, and the pick says so', () => {
-    const at = (draftPartnerId: string | null, id: string) => buildTileListeningProps(tile(id), makeGame({ drafting: true, draftPartnerId, optedInIds: new Set(['u1', 'u2', 'u3']) }), 'u1', {}, false, { participantIds: ['u1', 'u2', 'u3'] });
-    const show = (picked: string | null, id: string) => render(<CallTileView tile={tile(id)} speakingLabel="Speaking" mutedLabel="Muted" listening={at(picked, id)} />);
-    const a = show(null, 'u3');
-    expect(screen.getByRole('button', { name: /^Select as listener: / }).className).toContain('ring-4');
-    expect(screen.getByTestId('tile-select-partner-badge').className).toContain('ring-white');
-    expect(screen.getByTestId('tile-choose-dim')).toBeInTheDocument();
-    a.unmount();
-    const b = show('u2', 'u3');
-    expect(screen.getByTestId('tile-select-partner-badge')).toHaveTextContent('Select as listener');
-    expect(screen.getByTestId('tile-select-partner-badge').className).not.toContain('ring-white');
-    expect(screen.getByTestId('tile-select-partner-badge').className).toContain('bg-blue-950');
-    expect(screen.queryByTestId('tile-choose-dim')).toBeNull();
-    b.unmount();
-    const gone = show('u9', 'u3'); // the picked person left or opted out: choosing again
-    expect(screen.getByTestId('tile-choose-dim')).toBeInTheDocument();
-    gone.unmount();
-    show('u2', 'u2');
-    expect(screen.getByRole('button', { name: /^Selected as listener: / })).toBeInTheDocument();
-    expect(screen.getByTestId('tile-select-partner-badge')).toHaveTextContent('Selected as listener');
+  // P1857 D5, D10: tiles are not tapped to pick; the chips stand out blue when picked and step back otherwise.
+  it('the chips are outlined until somebody is picked, the pick is filled blue, and a pick who left leaves none pressed', async () => {
+    const pressed = () => ['u2', 'u3'].map((id) => screen.getByTestId(`listening-partner-chip-${id}`).getAttribute('aria-pressed'));
+    const none = render(draft(makeGame({ drafting: true, draftPartnerId: null })));
+    expect(pressed()).toEqual(['false', 'false']);
+    expect(screen.getByTestId('listening-partner-chip-u2').className).toContain('border-blue-300');
+    expect(screen.queryByTestId('listening-topic-open')).toBeNull();
+    none.unmount();
+    const picked = render(draft(makeGame({ drafting: true, draftPartnerId: 'u2' })));
+    expect(pressed()).toEqual(['true', 'false']);
+    expect(screen.getByTestId('listening-partner-chip-u2').className).toContain('bg-blue-600');
+    expect(screen.getByTestId('listening-partner-chip-u3').className).not.toContain('bg-blue-600');
+    picked.unmount();
+    render(draft(makeGame({ drafting: true, draftPartnerId: 'u9' })));
+    expect(pressed()).toEqual(['false', 'false']);
+    await waitFor(() => expect(screen.queryByTestId('listening-topic-open')).toBeNull());
   });
 
-  it('tapping the picked listener takes the pick back; tapping someone else switches', () => {
-    const game = makeGame({ drafting: true, draftPartnerId: 'u2', optedInIds: new Set(['u1', 'u2', 'u3']) });
-    tileProps('u2', game, 'u1', ['u1', 'u2', 'u3'])!.onSelectPartner!();
-    expect(game.selectDraftPartner).toHaveBeenLastCalledWith(null);
-    tileProps('u3', game, 'u1', ['u1', 'u2', 'u3'])!.onSelectPartner!();
+  // P1857 D5: a chip always picks its person; there is nothing to take back, because a draft needs a listener to go on.
+  it('pressing another chip switches the pick; pressing the picked one keeps it', () => {
+    const game = makeGame({ drafting: true, draftPartnerId: 'u2' });
+    render(draft(game));
+    fireEvent.click(screen.getByTestId('listening-partner-chip-u3'));
     expect(game.selectDraftPartner).toHaveBeenLastCalledWith('u3');
+    fireEvent.click(screen.getByTestId('listening-partner-chip-u2'));
+    expect(game.selectDraftPartner).toHaveBeenLastCalledWith('u2');
   });
 
-  it('"Request to listen" and "Principle ✓" are blue', () => {
-    const own = buildTileListeningProps(tile('u1'), makeGame({ optedInIds: new Set(['u1', 'u2']) }), 'u1', {}, false, { participantIds: ['u1', 'u2'], onReviewPrinciple: vi.fn() });
+  // P1857 D4, D11, D19: Request to listen is blue (outlined while an open panel has the filled button); the mark is blue once opted in.
+  it('"Request to listen" and the opt-in mark are blue', () => {
+    const ask = render(<RoomAskPair onAsk={vi.fn()} busy={false} quiet={false} transcribe={null} />);
+    expect(screen.getByTestId('call-request-to-listen').className).toContain('bg-blue-600');
+    ask.unmount();
+    const quiet = render(<RoomAskPair onAsk={vi.fn()} busy={false} quiet transcribe={null} />);
+    expect(screen.getByTestId('call-request-to-listen').className).not.toContain('bg-blue-600');
+    expect(screen.getByTestId('call-request-to-listen').className).toContain('border-blue-500');
+    quiet.unmount();
+    const own = buildTileListeningProps('u1', makeGame({ optedInIds: new Set(['u1', 'u2']) }), 'u1', { onReviewPrinciple: vi.fn() });
     render(<CallTileView tile={tile('u1')} speakingLabel="Speaking" mutedLabel="Muted" listening={own} />);
-    expect(screen.getByTestId('tile-pull-up-cue').className).toContain('bg-blue-600');
-    expect(screen.getByTestId('tile-review-principle').className).toContain('bg-blue-900');
+    expect(screen.getByTestId('tile-review-principle').innerHTML).toContain('bg-blue-600');
   });
 });
 
 describe('P1767 item 2: one possible listener is picked', () => {
+  // P1857 D6: anyone in the call can be asked, so the one possible listener is the one other person here.
   it('counts people in this call, each once, never yourself', () => {
-    const opted = new Set(['u1', 'u2', 'u9']);
-    expect(soleOptedInOther(opted, 'u1', ['u1', 'u2', 'u2', 'u3'])).toBe('u2');
-    expect(soleOptedInOther(opted, 'u1', ['u1', 'u2', 'u9'])).toBeNull();
-    expect(soleOptedInOther(opted, 'u1', ['u1', 'u3'])).toBeNull();
+    expect(soleOtherInCall('u1', ['u1', 'u2', 'u2'])).toBe('u2');
+    expect(soleOtherInCall('u1', ['u1', 'u2', 'u3'])).toBeNull();
+    expect(soleOtherInCall('u1', ['u1'])).toBeNull();
   });
 
-  it('the strap picks the only other opted-in person, and picks nobody when there are two', () => {
-    const game = makeGame({ optedInIds: new Set(['u1', 'u2', 'u3']) });
-    tileProps('u1', game, 'u1', ['u1', 'u2'])!.onSlideUp!();
-    expect(game.openDraft).toHaveBeenCalledWith({ partnerId: 'u2' });
-    vi.mocked(game.openDraft).mockClear();
-    tileProps('u1', game, 'u1', ['u1', 'u2', 'u3'])!.onSlideUp!();
-    expect(game.openDraft).toHaveBeenCalledWith();
+  it('Request to listen asks the only other person at once, and with two others asks nobody until one is chosen', async () => {
+    const askToListen = vi.fn().mockResolvedValue(true);
+    const game = makeGame({ optedInIds: new Set(['u1', 'u2', 'u3']), askToListen } as never);
+    const run = (ids: string[]) => renderHook(() => useRoomAsk({ listening: game, userId: 'u1', participantIds: ids, authorNames: {}, principleOpen: false, setPrincipleOpen: vi.fn() }));
+    const one = run(['u1', 'u2']);
+    await act(async () => { one.result.current.requestToListen(); });
+    expect(askToListen).toHaveBeenCalledWith('u2', {});
+    askToListen.mockClear();
+    const two = run(['u1', 'u2', 'u3']);
+    await act(async () => { two.result.current.requestToListen(); });
+    expect(askToListen).not.toHaveBeenCalled();
+    expect(two.result.current.whoTopic).toEqual({});
   });
 
   const hook = (onOpenDraftPanel = vi.fn()) => ({
@@ -247,81 +273,85 @@ describe('P1767 item 2: one possible listener is picked', () => {
     ...renderHook(() => useListeningGame({ conversationId: 'c', eventId: 'ev1', inCall: true, userId: 'u1', userName: 'Elif', authorNames: {}, onOpenDraftPanel })),
   });
 
-  it('a point card picks the only other opted-in person in the call and opens the panel on it', () => {
+  it('a point card asks the only other person in the call at once, with the point', async () => {
     h.optedIn = new Set(['u1', 'u2', 'u9']);
-    const { result, onOpenDraftPanel } = hook();
-    act(() => result.current.startFromPoint('p1', ['u1', 'u2', 'u3']));
-    expect(result.current.draftPartnerId).toBe('u2');
-    expect(result.current.draftPointId).toBe('p1');
-    expect(onOpenDraftPanel).toHaveBeenCalledTimes(1);
+    const { result } = wire(['u1', 'u2']);
+    await act(async () => { result.current.listeningCtxValue.startFromPoint('p1'); });
+    expect(h.ask).toHaveBeenCalledWith('u2', { pointId: 'p1' });
   });
 
-  it('a point card with two possible listeners picks nobody', () => {
+  it('a point card with two possible listeners asks nobody and asks who should listen', async () => {
     h.optedIn = new Set(['u1', 'u2', 'u3']);
-    const { result, onOpenDraftPanel } = hook();
-    act(() => result.current.startFromPoint('p1', ['u1', 'u2', 'u3']));
-    expect(result.current.draftPartnerId).toBeNull();
-    expect(onOpenDraftPanel).not.toHaveBeenCalled();
+    const { result } = wire(['u1', 'u2', 'u3']);
+    await act(async () => { result.current.listeningCtxValue.startFromPoint('p1'); });
+    expect(h.ask).not.toHaveBeenCalled();
+    expect(result.current.ask.whoTopic).toEqual({ pointId: 'p1' });
   });
 
-  it('a point started from an open draft keeps the listener already picked', () => {
+  it('choosing a point in an open draft keeps the listener already picked', () => {
     h.optedIn = new Set(['u1', 'u2']);
     const { result } = hook();
     act(() => result.current.openDraft({ partnerId: 'u7' }));
-    act(() => result.current.startFromPoint('p1', ['u1', 'u2']));
+    act(() => result.current.selectDraftTopic('p1', null));
     expect(result.current.draftPartnerId).toBe('u7');
     expect(result.current.draftPointId).toBe('p1');
   });
 
-  it('the picked sole person\'s tile is no button and has no chip; a third opted-in person brings the picker back', () => {
-    const game = makeGame({ optedInIds: new Set(['u1', 'u2']), drafting: true, draftPartnerId: 'u2' });
-    expect(tileProps('u2', game)).toMatchObject({ canSelectAsPartner: false, isSelectedPartner: false });
-    const three = makeGame({ optedInIds: new Set(['u1', 'u2', 'u3']), drafting: true, draftPartnerId: 'u2' });
-    expect(tileProps('u2', three, 'u1', ['u1', 'u2', 'u3'])).toMatchObject({ canSelectAsPartner: true, isSelectedPartner: true });
-    expect(tileProps('u3', three, 'u1', ['u1', 'u2', 'u3'])).toMatchObject({ canSelectAsPartner: true, isSelectedPartner: false });
+  it('with one other person there are no chips and that person is picked; a third person brings the chips back', async () => {
+    const selectDraftPartner = vi.fn();
+    const one = render(draft(makeGame({ drafting: true, draftPartnerId: null, selectDraftPartner }), ['u1', 'u2']));
+    await waitFor(() => expect(selectDraftPartner).toHaveBeenCalledWith('u2'));
+    expect(screen.queryByTestId('listening-draft-partners')).toBeNull();
+    one.unmount();
+    render(draft(makeGame({ drafting: true, draftPartnerId: 'u2' }), ['u1', 'u2', 'u3']));
+    expect(screen.getByTestId('listening-partner-chip-u2').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('listening-partner-chip-u3').getAttribute('aria-pressed')).toBe('false');
   });
 });
 
-describe('P1767 item 3: idle cards hide while a round runs', () => {
+// P1857 D3, D7, D10: no idle cards at all. The Speaker's card stands from the ask, both cards after the yes, and everyone
+// else's tile has none; on their own screen the mark stays and the bell is the pill under the pair.
+describe('P1767 item 3: cards belong to the pair', () => {
   const opted = new Set(['u1', 'u2', 'u3']);
   const show = (id: string, game: ListeningGameState, viewer: string) =>
-    render(<CallTileView tile={tile(id)} speakingLabel="Speaking" mutedLabel="Muted" listening={tileProps(id, game, viewer, ['u1', 'u2', 'u3'])} />);
+    render(<CallTileView tile={tile(id)} speakingLabel="Speaking" mutedLabel="Muted" listening={buildTileListeningProps(id, game, viewer, { onReviewPrinciple: vi.fn() })} />);
 
-  it('someone outside the round: no card, also on their own screen, where the bell and Principle stay', () => {
+  it('someone outside the round: no card, also on their own screen, where the mark stays and the bell is theirs', () => {
     const round = makeRound();
     const game = makeGame({ optedInIds: opted, openRound: round, activeRound: round });
     const others = show('u3', game, 'u1');
     expect(others.container.querySelector('[data-card-state]')).toHaveAttribute('data-card-state', 'none');
-    expect(screen.queryByTestId('tile-card-down')).toBeNull();
+    expect(screen.queryByTestId('tile-role-card')).toBeNull();
     others.unmount();
-    const own = tileProps('u3', game, 'u3', ['u1', 'u2', 'u3'])!;
-    expect(own).toMatchObject({ hasCard: true, hideIdleCard: true });
-    expect(own.ringAction).not.toBeNull();
     const mine = show('u3', game, 'u3');
     expect(mine.container.querySelector('[data-card-state]')).toHaveAttribute('data-card-state', 'none');
-    expect(screen.queryByTestId('tile-card-down')).toBeNull();
-    expect(screen.getByTestId('tile-ring')).toBeInTheDocument();
+    expect(screen.queryByTestId('tile-role-card')).toBeNull();
+    expect(screen.getByTestId('tile-review-principle')).toBeInTheDocument();
+    expect(watcherBell(game, 'u3', 3)).not.toBeNull();
   });
 
   it('the pair keep their cards', () => {
     const round = makeRound();
     const game = makeGame({ optedInIds: opted, openRound: round, activeRound: round });
     show('u1', game, 'u3');
-    expect(screen.getByTestId('role-card-speaker')).toBeInTheDocument();
+    expect(screen.getByTestId('tile-role-card')).toBeInTheDocument();
+    expect(screen.getByTestId('call-tile')).toHaveAttribute('data-card-state', 'speaker');
     cleanup();
     show('u2', game, 'u3');
-    expect(screen.getByTestId('role-card-listener')).toBeInTheDocument();
+    expect(screen.getByTestId('call-tile')).toHaveAttribute('data-card-state', 'listener');
   });
 
-  it('a pending request hides nothing, and cards are back when the round is over', () => {
+  it('a pending request gives the Speaker the card and nobody else, and cards are gone when the round is over', () => {
     const pending = makeRound({ status: 'pending' });
-    const a = show('u3', makeGame({ optedInIds: opted, openRound: pending, activeRound: null }), 'u1');
-    expect(a.container.querySelector('[data-card-state]')).toHaveAttribute('data-card-state', 'down');
-    expect(screen.getByTestId('tile-card-down')).toBeInTheDocument();
-    a.unmount();
-    const b = show('u3', makeGame({ optedInIds: opted }), 'u1');
-    expect(b.container.querySelector('[data-card-state]')).toHaveAttribute('data-card-state', 'down');
-    expect(screen.getByTestId('tile-card-down')).toBeInTheDocument();
+    const game = makeGame({ optedInIds: opted, openRound: pending, activeRound: null });
+    const speaker = show('u1', game, 'u1');
+    expect(speaker.container.querySelector('[data-card-state]')).toHaveAttribute('data-card-state', 'speaker');
+    speaker.unmount();
+    const asked = show('u2', game, 'u1');
+    expect(asked.container.querySelector('[data-card-state]')).toHaveAttribute('data-card-state', 'none');
+    asked.unmount();
+    const over = show('u1', makeGame({ optedInIds: opted }), 'u1');
+    expect(over.container.querySelector('[data-card-state]')).toHaveAttribute('data-card-state', 'none');
   });
 });
 
@@ -329,7 +359,8 @@ describe('P1767 item 4: End round lives in the header', () => {
   const unrevealed = makeCheck({ listenerAnswered: false, revealedAt: null });
   it.each([
     ['Speaker waiting for the answer', 'u1', false, unrevealed, {}, true],
-    ['Listener who has not answered', 'u2', false, unrevealed, {}, false],
+    // P1857 D8: either person can end at any time after the yes.
+    ['Listener who has not answered', 'u2', false, unrevealed, {}, true],
     ['Listener who is the host, not answered', 'u2', true, unrevealed, {}, true],
     ['Host watching, not answered', 'u3', true, unrevealed, {}, true],
     ['Watcher', 'u3', false, makeCheck(), {}, false],
@@ -358,7 +389,8 @@ describe('P1767 item 4: End round lives in the header', () => {
     const game = gameFor(makeRound({ speakerSlider: 10, listenerSlider: 10 }), makeCheck());
     render(<Panel game={{ ...game, busyAction: 'end' } as ListeningGameState} />);
     expect(screen.getByTestId('listening-end-round-main')).toBeDisabled();
-    expect(within(screen.getByTestId('listening-verified-10')).getAllByRole('button')).toHaveLength(1);
+    // P1857 D9: the numbers inside it carry the (i) beside "Shared understanding"; End round is the only action.
+    expect(within(screen.getByTestId('listening-verified-10')).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual([LISTENING_GAME_UI.sharedInfoLabel, LISTENING_GAME_UI.endRound]);
   });
 
   it('a phone held sideways: one End round, filled, in the header, and it ends at once', () => {
@@ -450,19 +482,6 @@ describe('P1767 item 5: no question after a 10/10', () => {
     expect(screen.queryByTestId('listening-end-confirm')).toBeNull();
   });
 
-  it('the strap ends at once only for the round whose 10/10 view is on screen', () => {
-    const shown = gameFor(ten, makeCheck(), { successShownFor: 'r1' } as Partial<ListeningGameState>);
-    tileProps('u1', shown)!.onSlideDown!();
-    expect(shown.endRound).toHaveBeenCalledWith('r1');
-    expect(shown.askEndRound).not.toHaveBeenCalled();
-    for (const successShownFor of [null, 'other-round']) {
-      const asks = gameFor(ten, makeCheck(), { successShownFor } as Partial<ListeningGameState>);
-      tileProps('u1', asks)!.onSlideDown!();
-      expect(asks.endRound).not.toHaveBeenCalled();
-      expect(asks.askEndRound).toHaveBeenCalledWith('r1');
-    }
-  });
-
   it('a host watching a 10/10 is asked, and reports nothing', () => {
     const noteSuccessShown = vi.fn();
     const game = gameFor(ten, makeCheck(), { isHost: true, noteSuccessShown } as Partial<ListeningGameState>);
@@ -486,7 +505,7 @@ describe('P1767 review: the two problems found', () => {
   const ten = makeRound({ speakerSlider: 10, listenerSlider: 10 });
   const nine = makeRound({ speakerSlider: 10, listenerSlider: 9 });
 
-  it('a 10/10 arriving under an open question is not reported, so the strap does not end the round; answering it is', () => {
+  it('a 10/10 arriving under an open question is not reported; answering it is', () => {
     const noteSuccessShown = vi.fn();
     const o = { noteSuccessShown } as Partial<ListeningGameState>;
     const view = render(<Panel game={gameFor(nine, makeCheck(), o)} />);
@@ -499,28 +518,26 @@ describe('P1767 review: the two problems found', () => {
     expect(noteSuccessShown).toHaveBeenLastCalledWith('r1');
   });
 
-  it('the same with a question opened by the strap', () => {
+  it('the same with a question already asked for by the game state', () => {
     const noteSuccessShown = vi.fn();
     render(<Panel game={gameFor(ten, makeCheck(), { noteSuccessShown, endAskedFor: 'r1' } as Partial<ListeningGameState>)} />);
     expect(screen.getByTestId('listening-end-confirm')).toBeInTheDocument();
     expect(noteSuccessShown).not.toHaveBeenCalledWith('r1');
   });
 
-  const Draft = ({ opted, partner = 'u2' }: { opted: string[]; partner?: string }) => (
-    <ListeningDraftPanel conversationId="conv1" userId="u1" tiles={[tile('u1'), tile('u2'), tile('u3')]} authorNames={{ u2: 'Tessa', u3: 'Hana' }}
-      game={makeGame({ drafting: true, draftPartnerId: partner, optedInIds: new Set(opted) })} />
-  );
+  const Draft = ({ ids, partner = 'u2' }: { ids: string[]; partner?: string }) => draft(makeGame({ drafting: true, draftPartnerId: partner }), ids);
   const searching = () => screen.queryByTestId('listening-topic-sheet') !== null;
 
+  // P1857 D5: who can be picked is who is in the call; the listener leaving the call frees the panel.
   it('the listener leaving while the point list is open frees the panel, and the next listener gets a working form', async () => {
-    const view = render(<Draft opted={['u1', 'u2', 'u3']} />);
+    const view = render(<Draft ids={['u1', 'u2', 'u3']} />);
     await act(async () => { fireEvent.click(screen.getByTestId('listening-topic-open')); });
     expect(searching()).toBe(true);
-    await act(async () => { view.rerender(<Draft opted={['u1', 'u3']} />); });
+    await act(async () => { view.rerender(<Draft ids={['u1', 'u3']} />); });
     expect(searching()).toBe(false);
-    await act(async () => { view.rerender(<Draft opted={['u1', 'u3']} partner="u3" />); });
+    await act(async () => { view.rerender(<Draft ids={['u1', 'u3']} partner="u3" />); });
     expect(searching()).toBe(false);
-    expect(screen.getByTestId('listening-draft-rating').className).not.toContain('max-md:hidden');
+    expect(screen.getByTestId('listening-draft-actions').className).not.toContain('max-md:hidden');
   });
 });
 
@@ -536,19 +553,13 @@ describe('P1767 review: tests that were missing', () => {
     expect(onSelect).toHaveBeenCalledWith(6);
   });
 
-  const wire = (ids: string[]) => renderHook(() => useCallListeningWiring({
-    ctx: { call: { tiles: ids.map(tile), status: 'in-call' } } as unknown as CallContextValue,
-    model: { conversationId: 'conv1', chat: { event: { id: 'ev1' } } } as unknown as ScreenModel,
-    isEventCall: true, userId: 'u1', authors: AUTHORS, chatOpen: false, setChatOpen: vi.fn(), panelKey: 'k1',
-  }));
-
   it('P1775: in a DM or group call, Publish keeps the person in the call: the Mirror closes and the call\'s chat shows', () => {
     const closeMirror = vi.fn();
     const setChatOpen = vi.fn();
     const { result } = renderHook(() => useCallListeningWiring({
       ctx: { call: { tiles: ['u1', 'u2'].map(tile), status: 'in-call' } } as unknown as CallContextValue,
       model: { conversationId: 'conv-dm', chat: {} } as unknown as ScreenModel,
-      isEventCall: false, userId: 'u1', authors: AUTHORS, chatOpen: false, setChatOpen, panelKey: 'k-dm', closeMirror,
+      isEventCall: false, isDesktop: true, userId: 'u1', authors: AUTHORS, chatOpen: false, setChatOpen, panelKey: 'k-dm', closeMirror,
     }));
     expect(result.current.listeningCtxValue.onPublishedInCall).toBeTypeOf('function');
     act(() => result.current.listeningCtxValue.onPublishedInCall!({ conversationId: 'conv-dm', threadRootId: null }));
@@ -568,7 +579,7 @@ describe('P1767 review: tests that were missing', () => {
     const { result } = renderHook(() => useCallListeningWiring({
       ctx: { call: { tiles: ['u1', 'u2'].map(tile), status: 'in-call' } } as unknown as CallContextValue,
       model: { conversationId: 'conv-dm', chat: {} } as unknown as ScreenModel,
-      isEventCall: false, userId: 'u1', authors: AUTHORS, chatOpen: true, setChatOpen: vi.fn(), panelKey: 'k-mem', closeMirror: vi.fn(),
+      isEventCall: false, isDesktop: true, userId: 'u1', authors: AUTHORS, chatOpen: true, setChatOpen: vi.fn(), panelKey: 'k-mem', closeMirror: vi.fn(),
     }));
     act(() => result.current.listeningCtxValue.onPublishedInCall!({ conversationId: 'conv-dm', threadRootId: 'root1' }));
     expect(recallCallPanel('k-mem')).toEqual({ chatOpen: true, activeThreadId: 'root1', beforeRound: null });
@@ -583,7 +594,7 @@ describe('P1767 review: tests that were missing', () => {
     const props = (status: string) => ({
       ctx: { call: { tiles: ['u1', 'u2'].map(tile), status } } as unknown as CallContextValue,
       model: { conversationId: 'conv-dm', chat: {} } as unknown as ScreenModel,
-      isEventCall: false, userId: 'u1', authors: AUTHORS, chatOpen: false, setChatOpen: vi.fn(), panelKey: 'k-status', closeMirror: vi.fn(),
+      isEventCall: false, isDesktop: true, userId: 'u1', authors: AUTHORS, chatOpen: false, setChatOpen: vi.fn(), panelKey: 'k-status', closeMirror: vi.fn(),
     });
     const { result, rerender } = renderHook((p: ReturnType<typeof props>) => useCallListeningWiring(p), { initialProps: props('joining') });
     for (const status of ['joining', 'in-call', 'reconnecting']) {
@@ -600,7 +611,7 @@ describe('P1767 review: tests that were missing', () => {
     const { result } = renderHook(() => useCallListeningWiring({
       ctx: { call: { tiles: ['u1', 'u2'].map(tile), status: 'in-call' } } as unknown as CallContextValue,
       model: { conversationId: 'conv-dm', chat: {} } as unknown as ScreenModel,
-      isEventCall: false, userId: 'u1', authors: AUTHORS, chatOpen: false, setChatOpen: vi.fn(), panelKey: 'k-strict', closeMirror: vi.fn(),
+      isEventCall: false, isDesktop: true, userId: 'u1', authors: AUTHORS, chatOpen: false, setChatOpen: vi.fn(), panelKey: 'k-strict', closeMirror: vi.fn(),
     }), { wrapper: StrictMode });
     let handled = false;
     act(() => { handled = result.current.listeningCtxValue.onPublishedInCall!({ conversationId: 'conv-dm', threadRootId: null }); });
@@ -611,7 +622,7 @@ describe('P1767 review: tests that were missing', () => {
     const { result } = renderHook(() => useCallListeningWiring({
       ctx: { call: { tiles: ['u1', 'u2'].map(tile), status: 'leaving' } } as unknown as CallContextValue,
       model: { conversationId: 'conv-dm', chat: {} } as unknown as ScreenModel,
-      isEventCall: false, userId: 'u1', authors: AUTHORS, chatOpen: false, setChatOpen: vi.fn(), panelKey: 'k-leaving',
+      isEventCall: false, isDesktop: true, userId: 'u1', authors: AUTHORS, chatOpen: false, setChatOpen: vi.fn(), panelKey: 'k-leaving',
     }));
     expect(result.current.listeningCtxValue.onPublishedInCall).toBeUndefined();
   });
@@ -621,79 +632,44 @@ describe('P1767 review: tests that were missing', () => {
     expect(result.current.listeningCtxValue.onPublishedInCall).toBeTypeOf('function');
   });
 
-  it('starting from a point card, through the call\'s own wiring, picks the only person here who opted in', () => {
-    h.optedIn = new Set(['u1', 'u2', 'u9']);
-    const { result } = wire(['u1', 'u2', 'u3']);
-    act(() => result.current.listeningCtxValue.startFromPoint('pt1'));
-    expect(result.current.listening.draftPartnerId).toBe('u2');
-    expect(result.current.listening.draftPointId).toBe('pt1');
+  // P1857 D6: asking needs only the asker's yes, so the one other person is asked whether or not they opted in.
+  it('starting from a point card, through the call\'s own wiring, asks the only other person here, opted in or not', async () => {
+    h.optedIn = new Set(['u1']);
+    const { result } = wire(['u1', 'u2']);
+    await act(async () => { result.current.listeningCtxValue.startFromPoint('pt1'); });
+    expect(h.ask).toHaveBeenCalledTimes(1);
+    expect(h.ask).toHaveBeenCalledWith('u2', { pointId: 'pt1' });
   });
 
-  it('control: two opted in here, nobody is picked', () => {
+  it('control: two others here, nobody is asked until one is chosen, and choosing sends the point', async () => {
     h.optedIn = new Set(['u1', 'u2', 'u3']);
     const { result } = wire(['u1', 'u2', 'u3']);
-    act(() => result.current.listeningCtxValue.startFromPoint('pt1'));
-    expect(result.current.listening.drafting).toBe(true);
-    expect(result.current.listening.draftPartnerId).toBeNull();
+    await act(async () => { result.current.listeningCtxValue.startFromPoint('pt1'); });
+    expect(h.ask).not.toHaveBeenCalled();
+    await act(async () => { result.current.ask.askPerson('u3', result.current.ask.whoTopic ?? {}); });
+    expect(h.ask).toHaveBeenCalledWith('u3', { pointId: 'pt1' });
   });
 
-  it('the picked person opting out mid-draft: nobody else is picked', () => {
+  it('the point card\'s own button, through the call\'s wiring, asks the other person about the point', async () => {
     h.optedIn = new Set(['u1', 'u2']);
-    const { result, rerender } = wire(['u1', 'u2', 'u3']);
-    act(() => result.current.listeningCtxValue.startFromPoint('pt1'));
-    expect(result.current.listening.draftPartnerId).toBe('u2');
-    h.optedIn = new Set(['u1', 'u3']);
-    rerender();
-    // As after a hand-made pick today: the pick is kept as it was, and the panel says who is missing.
-    expect(result.current.listening.draftPartnerId).toBe('u2');
-    render(<ListeningDraftPanel conversationId="conv1" userId="u1" tiles={['u1', 'u2', 'u3'].map(tile)} authorNames={{ u2: 'Tessa', u3: 'Hana' }} game={makeGame({ ...result.current.listening, optedInIds: h.optedIn })} />);
-    expect(screen.getByTestId('listening-draft-choose-hint')).toBeInTheDocument();
-    expect(screen.queryByTestId('listening-draft-rating')).toBeNull();
-  });
-
-  it('the point card\'s own button, through the call\'s wiring, opens the draft on the point with the listener picked', () => {
-    h.optedIn = new Set(['u1', 'u2']);
-    const { result } = wire(['u1', 'u2', 'u3']);
+    const { result } = wire(['u1', 'u2']);
     const card = render(<PointListeningResult pointId="pt1" summaries={[]} canStartRound onStartRound={() => result.current.listeningCtxValue.startFromPoint('pt1')} />);
-    fireEvent.click(screen.getByTestId('point-start-listening-pt1'));
+    await act(async () => { fireEvent.click(screen.getByTestId('point-start-listening-pt1')); });
     card.unmount();
-    expect(result.current.listening).toMatchObject({ drafting: true, draftPartnerId: 'u2', draftPointId: 'pt1' });
-    render(<ListeningDraftPanel conversationId="conv1" userId="u1" tiles={['u1', 'u2', 'u3'].map(tile)} authorNames={{ u2: 'Tessa' }} game={makeGame({ ...result.current.listening, optedInIds: h.optedIn })} />);
-    expect(screen.getByTestId('listening-draft-rating')).toBeInTheDocument();
-    expect(screen.queryByTestId('listening-draft-partners')).toBeNull();
+    expect(h.ask).toHaveBeenCalledWith('u2', { pointId: 'pt1' });
   });
 
-  it('the Speaker\'s draft sends the number picked, once', () => {
-    const submitDraftStart = vi.fn().mockResolvedValue(undefined);
-    render(<ListeningDraftPanel conversationId="conv1" userId="u1" tiles={['u1', 'u2'].map(tile)} authorNames={{ u2: 'Tessa' }} game={makeGame({ drafting: true, draftPartnerId: 'u2', submitDraftStart })} />);
-    const submit = within(screen.getByTestId('listening-draft-rating')).getByRole('button', { name: /submit/i });
-    fireEvent.click(submit);
-    expect(submitDraftStart).not.toHaveBeenCalled();
-    fireEvent.keyDown(screen.getByRole('slider'), { key: 'ArrowRight' });
-    fireEvent.click(submit);
-    expect(submitDraftStart).toHaveBeenCalledTimes(1);
-    expect(submitDraftStart).toHaveBeenCalledWith(6);
-  });
-
-  it('the strap pulled while the question is open over a fresh 10/10 ends nothing and keeps the question', () => {
-    const endRound = vi.fn().mockResolvedValue(undefined);
-    const live = { current: null as ListeningGameState | null };
-    function Call({ round }: { round: ListeningRound }) {
-      const [shown, setShown] = useState<string | null>(null);
-      const [asked, setAsked] = useState<string | null>(null);
-      const game = gameFor(round, makeCheck(), { successShownFor: shown, noteSuccessShown: setShown, endAskedFor: asked, askEndRound: setAsked, dismissEndAsk: () => setAsked(null), endRound } as Partial<ListeningGameState>);
-      live.current = game;
-      return <Panel game={game} />;
-    }
-    const pull = () => act(() => tileProps('u1', live.current!)!.onSlideDown!());
-    const view = render(<Call round={makeRound({ speakerSlider: 10, listenerSlider: 9 })} />);
-    fireEvent.click(HEADER_END()!);
-    view.rerender(<Call round={makeRound({ speakerSlider: 10, listenerSlider: 10 })} />);
-    pull();
-    expect(endRound).not.toHaveBeenCalled();
-    expect(screen.getByTestId('listening-end-confirm')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('listening-end-confirm-no'));
-    pull();
-    expect(endRound).toHaveBeenCalledWith('r1');
+  // P1857 D7: asking carries no number. The draft's one button sends the ask once, and is disabled while it is being sent.
+  it('the draft sends the ask once, with no number, and cannot be pressed while it is sending', () => {
+    const onAsk = vi.fn();
+    const props = { conversationId: 'conv1', userId: 'u1', tiles: ['u1', 'u2'].map(tile), authorNames: { u2: 'Tessa' }, onAsk };
+    const view = render(<ListeningDraftPanel {...props} game={makeGame({ drafting: true, draftPartnerId: 'u2' })} />);
+    expect(screen.queryByRole('slider')).toBeNull();
+    fireEvent.click(screen.getByTestId('listening-draft-ask'));
+    expect(onAsk).toHaveBeenCalledTimes(1);
+    expect(onAsk).toHaveBeenCalledWith('u2', expect.not.objectContaining({ speakerRating: expect.anything() }));
+    view.unmount();
+    render(<ListeningDraftPanel {...props} game={makeGame({ drafting: true, draftPartnerId: 'u2', busyAction: 'start' })} />);
+    expect(screen.getByTestId('listening-draft-ask')).toBeDisabled();
   });
 });

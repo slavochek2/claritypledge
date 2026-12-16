@@ -120,7 +120,7 @@ test('smoke: the host opens the meeting chat and starts the call; the top row is
   await expect(pageH.getByTestId('chat-call-control')).toBeVisible({ timeout: 30_000 });
   await pageH.getByTestId('chat-call-control').click();
   await expect(pageH.getByTestId('call-screen')).toBeVisible({ timeout: 45_000 });
-  await expect(pageH.getByTestId('call-meeting-top-row')).toBeVisible({ timeout: 15_000 });
+  await expect(pageH.getByTestId('call-top-row')).toBeVisible({ timeout: 15_000 });
 });
 
 test('guest 1 asks to join and sees the waiting screen: line, own tile, mic on, camera off, Cancel', async () => {
@@ -147,7 +147,7 @@ test('guest 1 asks to join and sees the waiting screen: line, own tile, mic on, 
 });
 
 test('host sees the chip "1 guest waiting" in the top row', async () => {
-  const chip = pageH.getByTestId('call-meeting-top-row').getByTestId('meeting-waiting-chip');
+  const chip = pageH.getByTestId('call-top-row').getByTestId('meeting-waiting-chip');
   await expect(chip).toBeVisible({ timeout: 20_000 });
   await expect(chip).toHaveAttribute('aria-label', '1 guest waiting');
   await expect(chip).toContainText('1 guest waiting');

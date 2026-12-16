@@ -5,8 +5,8 @@ import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@te
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useRestorePanelAfterRound } from '@/app/components/calls/use-call-listening-wiring';
-import { TilePrinciple } from '@/app/components/calls/call-tile-principle';
+import { useRestorePanelAfterRound } from '@/app/components/calls/use-round-panel';
+import { OptInMark } from '@/app/components/calls/call-tile-principle';
 import { ListeningRoundThreadView } from '@/app/pages/chat/call/ListeningRoundThreadView';
 import { PostRevealLiveSliders } from '@/app/pages/chat/call/ListeningRoundSections';
 import { ListeningGameContext } from '@/app/pages/chat/call/ListeningGameContext';
@@ -74,6 +74,7 @@ function makeRound(overrides: Partial<ListeningRound> = {}): ListeningRound {
     status: 'active', currentCheckIndex: 1, speakerSlider: null, listenerSlider: null, verified10At: null, lastRingBy: null,
     lastRingAt: null, stateVersion: 1, ringSeq: 0, endedBy: null, endReason: null, createdAt: '2026-12-02T10:00:00Z',
     acceptedAt: '2026-12-02T10:00:05Z', endedAt: null,
+    badgeAgreedAt: null,
     ...overrides,
   };
 }
@@ -172,15 +173,20 @@ describe('unrevealed active round', () => {
   });
 });
 
-describe('TilePrinciple', () => {
-  it('Review 26: the button is named by its visible text, Principle done once opted in', () => {
-    render(<TilePrinciple optedIn onClick={vi.fn()} />);
-    expect(screen.getByRole('button', { name: LISTENING_GAME_UI.principleDone })).toBeInTheDocument();
+// P1857 D11: the principle button on the tile became the opt-in mark after the name; yours is always a button.
+describe('OptInMark', () => {
+  it('Review 26: your own mark is a button named for opted in, and says you can opt out', () => {
+    const onClick = vi.fn();
+    render(<OptInMark optedIn onClick={onClick} />);
+    fireEvent.click(screen.getByRole('button', { name: LISTENING_GAME_UI.optedInMarkMine }));
+    expect(onClick).toHaveBeenCalledOnce();
   });
 
-  it('Review 26: the button is named Review principle before opting in', () => {
-    render(<TilePrinciple optedIn={false} onClick={vi.fn()} />);
-    expect(screen.getByRole('button', { name: LISTENING_GAME_UI.reviewPrinciple })).toBeInTheDocument();
+  it('Review 26: your own mark is a button also before opting in, named so', () => {
+    const onClick = vi.fn();
+    render(<OptInMark optedIn={false} onClick={onClick} />);
+    fireEvent.click(screen.getByRole('button', { name: LISTENING_GAME_UI.notOptedInMarkMine }));
+    expect(onClick).toHaveBeenCalledOnce();
   });
 });
 

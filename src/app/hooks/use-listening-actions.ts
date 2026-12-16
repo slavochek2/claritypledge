@@ -25,13 +25,19 @@ import { primeListeningBell } from '@/lib/calls/listening-bell';
 import { upsertCheckInMap } from './use-listening-round-events';
 import type { ListeningRefs } from './use-listening-sync';
 
-export interface DraftHandle {
-  draftPartnerId: string | null;
-  draftPointId: string | null;
-  draftStoryId: string | null;
-  draftCanvasId?: string | null;
+/** What a round is about. Nothing set: what was just said. */
+export interface AskTopic {
+  pointId?: string | null;
+  storyId?: string | null;
+  canvasId?: string | null;
+}
+
+interface DraftHandle {
   clearDraft: () => void;
 }
+
+const serverSays = (err: unknown, fallback: string) =>
+  (err instanceof Error ? err.message : fallback).replace(/^listening_game:\s*/i, '').trim();
 
 export function useListeningActions(opts: {
   conversationId: string | null;
@@ -61,50 +67,54 @@ export function useListeningActions(opts: {
     try {
       return await fn();
     } catch (err) {
-      const cleaned = (err instanceof Error ? err.message : 'Could not complete action').replace(/^listening_game:\s*/i, '').trim();
-      if (cleaned !== 'ring cooldown') toast.error(cleaned);
+      const cleaned = serverSays(err, 'Could not complete action');
+      // The asker cancelled a moment before the answer: say so plainly and show what is true now (perhaps a new request).
+      if (/not pending/i.test(cleaned) && (key === 'accept' || key === 'decline')) {
+        toast(LISTENING_GAME_UI.requestGone);
+        void loadState();
+      } else if (cleaned !== 'ring cooldown') toast.error(cleaned);
       return null;
     } finally {
       setBusyAction(null);
     }
-  }, []);
+  }, [loadState]);
 
-  const submitDraftStart = useCallback(
-    async (speakerRating: number) => {
-      if (!conversationId || !draft.draftPartnerId) {
-        toast.error('Select a listener first.');
-        return;
-      }
+  const { clearDraft } = draft;
+  const askToListen = useCallback(
+    async (partnerId: string, topic: AskTopic = {}) => {
+      if (!conversationId) return false;
       primeListeningBell();
       setBusyAction('start');
       try {
         const created = await startListeningRound({
           conversationId,
-          partnerId: draft.draftPartnerId,
-          speakerRating,
-          pointId: draft.draftPointId,
-          storyId: draft.draftStoryId,
-          canvasId: draft.draftCanvasId ?? null,
+          partnerId,
+          speakerRating: null,
+          pointId: topic.pointId ?? null,
+          storyId: topic.storyId ?? null,
+          canvasId: topic.canvasId ?? null,
         });
         prevRoundStatus.current.set(created.round.id, created.round.status);
         setRounds((prev) => upsertListeningRound(prev, created.round));
         setChecksByRound((prev) => upsertCheckInMap(prev, created.check));
-        draft.clearDraft();
+        clearDraft();
         if (created.round.threadRootId) onOpenThreadRef.current?.(created.round.threadRootId);
+        return true;
       } catch (err) {
-        const cleaned = (err instanceof Error ? err.message : 'Could not start listening round').replace(/^listening_game:\s*/i, '').trim();
+        const cleaned = serverSays(err, 'Could not start listening round');
         if (/already open/i.test(cleaned)) {
-          draft.clearDraft();
+          clearDraft();
           toast(LISTENING_GAME_UI.roundAlreadyOpenNotice());
           void loadState();
         } else {
           toast.error(cleaned);
         }
+        return false;
       } finally {
         setBusyAction(null);
       }
     },
-    [conversationId, draft, prevRoundStatus, setRounds, setChecksByRound, onOpenThreadRef, loadState],
+    [conversationId, clearDraft, prevRoundStatus, setRounds, setChecksByRound, onOpenThreadRef, loadState],
   );
 
   const accept = useCallback(
@@ -118,6 +128,7 @@ export function useListeningActions(opts: {
         setChecksByRound((prev) => upsertCheckInMap(prev, res.check));
         if (res.round.threadRootId) onOpenThreadRef.current?.(res.round.threadRootId);
       }
+      return res !== null;
     },
     [runAction, setDeclineFormOpen, prevRoundStatus, setRounds, setChecksByRound, onOpenThreadRef],
   );
@@ -125,13 +136,17 @@ export function useListeningActions(opts: {
   const decline = useCallback(
     async (roundId: string, reason: string) => {
       const trimmed = reason.trim();
-      if (!trimmed) return void toast.error('Please enter a brief reason to decline.');
+      if (!trimmed) {
+        toast.error('Please enter a brief reason to decline.');
+        return false;
+      }
       const updated = await runAction('decline', () => declineListeningRound(roundId, trimmed));
       if (updated) {
         setDeclineFormOpen(false);
         prevRoundStatus.current.set(updated.id, updated.status);
         setRounds((prev) => upsertListeningRound(prev, updated));
       }
+      return updated !== null;
     },
     [runAction, setDeclineFormOpen, prevRoundStatus, setRounds],
   );
@@ -248,5 +263,5 @@ export function useListeningActions(opts: {
     }
   }, [openRound, userId, checksByRound, pendingSliderRef, lastFlushedSliderRef, sliderWriteSeqRef, setRounds]);
 
-  return { busyAction, submitDraftStart, accept, decline, cancelRound, ring, submitRating, queueSliderValue, commitSliderValue, endRound, endOnLeave };
+  return { busyAction, askToListen, accept, decline, cancelRound, ring, submitRating, queueSliderValue, commitSliderValue, endRound, endOnLeave };
 }

@@ -2,8 +2,8 @@
  * @file p1711-call-clarify-keeps-page.test.tsx
  * @description P1711 (founder UAT, 2026-11-28, two screenshots: "sometimes when I click on clarify in the top transcript
  * banner ... I leave the video call"). The banner's Clarify always opened the call's chat page, and any page change shrinks
- * the call. Pressed in the open call screen on a wide window, it now keeps the page the screen is over, so the call stays up
- * and its side panel shows the Mirror. On a phone, or with the screen minimised, it opens the chat's page as before.
+ * the call. Pressed in the open call screen it keeps the page the screen is over, so the call stays up and its chat shows the
+ * Mirror, at every width and over every page (P1857, D12). With the screen minimised it opens the chat's page as before.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
@@ -67,15 +67,14 @@ describe('P1711: Clarify on the banner in the call keeps the call up', () => {
     expect(await pressAt(chatPath('c1'))).toBe(`${chatPath('c1')}?clarify=t1`);
   });
 
-  // Review round 2 (Gemini 4, Opus 1): a page that does not show ?clarify= would leave the Mirror nowhere once the call is
-  // minimised, so over it Clarify still opens the chat's page.
-  it('control (desktop, call screen over a page that is not a chats page): the chat\'s page opens', async () => {
-    expect(await pressAt('/events')).toBe(`${chatPath('c1')}?clarify=t1`);
+  // P1857, D12: opening the chat or the Mirror never leaves the call, on any page and on a phone too.
+  it('desktop, call screen over a page that is not a chats page: that page stays', async () => {
+    expect(await pressAt('/events')).toBe('/events?clarify=t1');
   });
 
-  it('control (phone): the chat\'s page opens, so the call shrinks to its strip and the chat page\'s Mirror shows', async () => {
+  it('phone: the page stays, and the call\'s own chat sheet shows the Mirror', async () => {
     h.desktop = false;
-    expect(await pressAt('/chats')).toBe(`${chatPath('c1')}?clarify=t1`);
+    expect(await pressAt('/chats')).toBe('/chats?clarify=t1');
   });
 
   it('control (desktop, call minimised): the chat\'s page opens, as before', async () => {

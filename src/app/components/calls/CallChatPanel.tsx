@@ -1,17 +1,25 @@
 /**
  * @file CallChatPanel.tsx
- * @description P1711 / P1725 (2026-12-02 redesign): call side panel (desktop) and bottom drawer
- * (mobile event calls). Drops Chat|Points tabs; hosts Draft, mini-/live Round, Mirror, or Chat.
+ * @description The call's chat (P1857, D12): beside the call on a desktop, over its lower part on a phone, with the tabs
+ * "Meeting chat" and "Your Mirror". The choice of a point for a round, a round's thread and Points stand in its place.
  */
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, MoreVertical, Sparkles, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Hand, MoreVertical, Sparkles, X } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { NarrowColumn } from '@/app/components/shared/presentational/narrow-column';
 import type { ScreenModel } from './call-screen-model';
-import type { CallMirror } from './use-call-mirror';
+import type { CallMirror, ChatTab } from './use-call-mirror';
+import type { TranscribeAction } from './CallControls';
+import { MirrorTab } from './room/MirrorTab';
+import { SHEET_FRAME } from './room/room-style';
+import { useSheetAboveKeyboard } from './room/use-sheet-above-keyboard';
+import { cn } from '@/lib/utils';
+import { useClarifyDraftAvailability } from '@/app/pages/chat/use-clarify-availability';
 import { CallPanelFailed, CallPanelWait, CallPartBoundary } from './call-part-boundary';
+import { useListeningGameContext } from '@/app/pages/chat/call/ListeningGameContext';
+import type { AskTopic } from '@/app/hooks/use-listening-actions';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
 import type { CallTile } from '@/lib/calls/use-call';
 import { ListeningDraftPanel } from '@/app/pages/chat/call/ListeningDraftPanel';
@@ -21,21 +29,35 @@ const ThreadPanel = lazy(() => import('@/app/pages/chat/ThreadPanel').then((m) =
 const PointsPanel = lazy(() => import('@/app/pages/chat/PointsPanel').then((m) => ({ default: m.PointsPanel })));
 const HEAD_BTN = 'flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full px-2.5 text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
-function ChatPanelHead({
-  model,
-  showPointsMenu,
-  onOpenPoints,
-  onClose,
-}: {
-  model: ScreenModel;
-  showPointsMenu: boolean;
-  onOpenPoints: () => void;
+interface HeadProps {
+  tab: ChatTab;
+  onTab: (tab: ChatTab) => void;
+  /** Without the Mirror's tab, the chat's name stands alone. */
+  withMirror: boolean;
+  onOpenPoints?: () => void;
+  /** Absent while nobody can be asked. */
+  onAskAboutTopic?: () => void;
   onClose: () => void;
-}) {
+}
+
+function Tab({ name, label, tab, onTab }: { name: ChatTab; label: string; tab: ChatTab; onTab: (tab: ChatTab) => void }) {
   return (
-    <div className="flex h-12 shrink-0 items-center gap-1.5 border-b px-3">
-      <span className="min-w-0 flex-1 truncate text-sm font-semibold">{model.name}</span>
-      {showPointsMenu && (
+    <button type="button" role="tab" data-testid={`call-tab-${name}`} aria-selected={tab === name} onClick={() => onTab(name)} className={cn('h-10 min-w-0 flex-1 truncate px-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring', tab === name ? 'bg-blue-50 font-semibold text-blue-700 shadow-[inset_0_-2px_0_0_theme(colors.blue.600)]' : 'bg-background text-muted-foreground hover:bg-muted')}>
+      {label}
+    </button>
+  );
+}
+
+function ChatPanelHead({ tab, onTab, withMirror, onOpenPoints, onAskAboutTopic, onClose }: HeadProps) {
+  return (
+    <div className="flex h-12 shrink-0 items-center gap-1 border-b px-2">
+      {withMirror ? (
+        <div role="tablist" aria-label={CALL_SCREEN_COPY.chat} className="flex min-w-0 flex-1 overflow-hidden rounded-lg border">
+          <Tab name="chat" label={CALL_SCREEN_COPY.meetingChat} tab={tab} onTab={onTab} />
+          <Tab name="mirror" label={CALL_SCREEN_COPY.yourMirror} tab={tab} onTab={onTab} />
+        </div>
+      ) : <span className="min-w-0 flex-1 truncate px-2 text-base font-semibold">{CALL_SCREEN_COPY.meetingChat}</span>}
+      {onOpenPoints && tab === 'chat' && (
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
             <button type="button" data-testid="call-panel-more" aria-label="Chat options" title="Chat options" className={HEAD_BTN}>
@@ -47,10 +69,16 @@ function ChatPanelHead({
               <Sparkles className="h-4 w-4" aria-hidden="true" />
               <span>Points</span>
             </DropdownMenuItem>
+            {onAskAboutTopic && (
+              <DropdownMenuItem data-testid="call-panel-ask-topic-item" className="min-h-10 gap-2" onSelect={onAskAboutTopic}>
+                <Hand className="h-4 w-4" aria-hidden="true" />
+                <span>{LISTENING_GAME_UI.askAboutTopic}</span>
+              </DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-      <button type="button" aria-label={CALL_SCREEN_COPY.closeChat} title={CALL_SCREEN_COPY.closeChat} onClick={onClose} className={HEAD_BTN}>
+      <button type="button" data-testid="call-chat-close" aria-label={CALL_SCREEN_COPY.closeChat} title={CALL_SCREEN_COPY.closeChat} onClick={onClose} className={HEAD_BTN}>
         <X className="h-5 w-5" aria-hidden="true" />
       </button>
     </div>
@@ -72,10 +100,13 @@ function ReturnToRoundStrip({ status, onReturn }: { status: 'pending' | 'active'
 }
 
 function PanelBodyContent({
-  model, mirror, showingDraft, showingRoundThread, showPoints, onClosePoints, userId, listening, tiles, authorNames, activeThreadId, onCloseThread, onClose, covered,
+  model, mirror, mirrorTab, transcribe, showingDraft, showingRoundThread, showPoints, onClosePoints, userId, listening, tiles, authorNames, activeThreadId, onCloseThread, onClose, covered, onAsk,
 }: {
   model: ScreenModel;
+  /** The Mirror thread to show, only while its tab is up. */
   mirror: CallMirror | null;
+  mirrorTab: boolean;
+  transcribe: TranscribeAction | null;
   showingDraft: boolean;
   showingRoundThread: boolean;
   showPoints: boolean;
@@ -88,6 +119,7 @@ function PanelBodyContent({
   onCloseThread: () => void;
   onClose: () => void;
   covered: boolean;
+  onAsk?: (partnerId: string, topic: AskTopic) => void;
 }) {
   if (mirror) {
     return (
@@ -96,6 +128,7 @@ function PanelBodyContent({
       </div>
     );
   }
+  if (mirrorTab) return <MirrorTab transcribe={transcribe} />;
   if (showingDraft && listening) {
     return (
       <ListeningDraftPanel
@@ -104,6 +137,7 @@ function PanelBodyContent({
         game={listening}
         tiles={tiles}
         authorNames={authorNames}
+        onAsk={(partnerId, topic) => onAsk?.(partnerId, topic)}
       />
     );
   }
@@ -128,37 +162,70 @@ function useFocusAfterMirror(aside: React.RefObject<HTMLElement | null>, mirror:
   }, [aside, mirror]);
 }
 
-/** The draft panel shows once the Speaker has picked a listener (UAT 3: never while they are still choosing). */
-function isDraftShown(isEventCall: boolean, mirror: CallMirror | null, activeThreadId: string | null, listening?: ListeningGameState): boolean {
-  if (!isEventCall || mirror || activeThreadId || !listening?.drafting) return false;
-  return Boolean(listening.draftPartnerId) && !listening.openRound;
+/** The choice of a point or story for a round, opened from the chat (P1857, D5). */
+function isDraftShown(isEventCall: boolean, mirrorTab: boolean, activeThreadId: string | null, listening?: ListeningGameState): boolean {
+  if (!isEventCall || mirrorTab || activeThreadId || !listening?.drafting) return false;
+  return !listening.openRound;
 }
 
 function resolvePanelViewFlags(
   isEventCall: boolean,
-  mirror: CallMirror | null,
+  mirrorTab: boolean,
   activeThreadId: string | null,
   listening?: ListeningGameState,
 ) {
-  const showingDraft = isDraftShown(isEventCall, mirror, activeThreadId, listening);
-  const showingRoundThread = Boolean(!mirror && activeThreadId);
+  const showingDraft = isDraftShown(isEventCall, mirrorTab, activeThreadId, listening);
+  const showingRoundThread = Boolean(!mirrorTab && activeThreadId);
   const openRound = listening?.openRound ?? null;
   const openRootId = openRound?.threadRootId ?? null;
   const returnStatus =
-    isEventCall && !mirror && !showingDraft && !showingRoundThread && openRootId &&
+    isEventCall && !mirrorTab && !showingDraft && !showingRoundThread && openRootId &&
     (openRound?.status === 'pending' || openRound?.status === 'active')
       ? openRound.status
       : null;
   return { showingDraft, showingRoundThread, openRootId, returnStatus };
 }
 
+/** Each thing the panel can show is its own part: one that failed to load does not stop the others. */
+function boundaryKeyOf(call: string, mirrorTab: boolean, mirror: CallMirror | null, activeThreadId: string | null, points: boolean): string {
+  if (mirrorTab) return `${call}:${mirror?.rootId ?? 'mirror'}`;
+  return `${call}:${activeThreadId ?? (points ? 'points' : 'chat')}`;
+}
+
+/** Your Mirror stands beside the chat while Clarify can be used here. */
+function useMirrorTab(mirror: CallMirror | null, tab: ChatTab, transcribe: TranscribeAction | null) {
+  const clarifyOn = useClarifyDraftAvailability(Boolean(transcribe)) === true;
+  const withMirror = Boolean(mirror || (transcribe && clarifyOn));
+  const mirrorTab = withMirror && tab === 'mirror';
+  return { withMirror, mirrorTab, shownMirror: mirrorTab ? mirror : null };
+}
+
+function PointsHead({ onBack, onClose }: { onBack: () => void; onClose: () => void }) {
+  return (
+    <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-2.5" data-testid="call-points-header">
+      <button type="button" data-testid="call-points-back" onClick={onBack} className="inline-flex min-h-10 items-center gap-1 rounded-md px-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+        <span>{LISTENING_GAME_UI.backToChat}</span>
+      </button>
+      <span className="truncate text-sm font-semibold">Points</span>
+      <button type="button" aria-label={CALL_SCREEN_COPY.closeChat} title={CALL_SCREEN_COPY.closeChat} onClick={onClose} className={HEAD_BTN}>
+        <X className="h-5 w-5" aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
 export function CallChatPanel({
   model, callCount, mirror, isEventCall, userId, listening, tiles, authorNames,
-  activeThreadId, onOpenRoundThread, onCloseThread, onClose, mobileDrawer = false, covered = false,
+  activeThreadId, onOpenRoundThread, onCloseThread, onClose, mobileDrawer = false, covered = false, onAsk, tab, onTab, transcribe,
 }: {
   model: ScreenModel;
   callCount: number;
+  /** The Mirror asked for in this call; it stays asked for while the chat's tab is up. */
   mirror: CallMirror | null;
+  tab: ChatTab;
+  onTab: (tab: ChatTab) => void;
+  transcribe: TranscribeAction | null;
   isEventCall: boolean;
   userId: string;
   listening?: ListeningGameState;
@@ -168,42 +235,36 @@ export function CallChatPanel({
   onOpenRoundThread: (rootId: string) => void;
   onCloseThread: () => void;
   onClose: () => void;
+  /** Sends a request about the point or story picked here. */
+  onAsk?: (partnerId: string, topic: AskTopic) => void;
   mobileDrawer?: boolean;
   /** P1777: the people list is over it; the panel stays mounted (a round keeps its state) but is not on screen. */
   covered?: boolean;
 }) {
   const aside = useRef<HTMLElement>(null);
   const [showPoints, setShowPoints] = useState(false);
+  const { canAsk = false, openTopicPicker } = useListeningGameContext() ?? {};
   useEffect(() => { setShowPoints(false); }, [model.conversationId]);
   const handleClose = () => { setShowPoints(false); onClose(); };
   useFocusAfterMirror(aside, mirror);
+  const aboveKeyboard = useSheetAboveKeyboard(!mobileDrawer);
+  const { withMirror, mirrorTab, shownMirror } = useMirrorTab(mirror, tab, transcribe);
   const { showingDraft, showingRoundThread, openRootId, returnStatus } = resolvePanelViewFlags(
-    isEventCall, mirror, activeThreadId, listening,
+    isEventCall, mirrorTab, activeThreadId, listening,
   );
-  const containerClass = mobileDrawer
-    ? 'flex min-h-0 flex-1 flex-col border-t border-white/15 bg-background text-foreground outline-none shadow-2xl'
-    : 'flex h-full w-[360px] shrink-0 flex-col border-l border-white/10 bg-background text-foreground outline-none xl:w-[440px]';
-  const activePoints = showPoints && !mirror && !showingDraft && !showingRoundThread;
-  const boundaryKey = `${model.conversationId}:${callCount}:${mirror?.rootId ?? activeThreadId ?? (activePoints ? 'points' : 'chat')}`;
+  const containerClass = mobileDrawer ? SHEET_FRAME.phone : SHEET_FRAME.desktop;
+  const activePoints = showPoints && !mirrorTab && !showingDraft && !showingRoundThread;
+  const boundaryKey = boundaryKeyOf(`${model.conversationId}:${callCount}`, mirrorTab, shownMirror, activeThreadId, activePoints);
 
   return (
-    <aside ref={aside} tabIndex={-1} aria-label={CALL_SCREEN_COPY.chat} data-testid={mobileDrawer ? 'call-mobile-drawer' : 'call-chat-panel'} className={containerClass}>
-      {!mirror && !showingDraft && !showingRoundThread && !activePoints && (
-        <ChatPanelHead model={model} showPointsMenu={isEventCall} onOpenPoints={() => setShowPoints(true)} onClose={handleClose} />
+    <aside ref={aside} tabIndex={-1} aria-label={CALL_SCREEN_COPY.chat} data-testid={mobileDrawer ? 'call-mobile-drawer' : 'call-chat-panel'} className={containerClass} style={aboveKeyboard}>
+      {!showingDraft && !showingRoundThread && !activePoints && (
+        <ChatPanelHead tab={mirrorTab ? 'mirror' : 'chat'} onTab={onTab} withMirror={withMirror} onOpenPoints={isEventCall ? () => setShowPoints(true) : undefined} onAskAboutTopic={canAsk ? openTopicPicker : undefined} onClose={handleClose} />
       )}
       {activePoints && (
-        <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-2.5" data-testid="call-points-header">
-          <button type="button" data-testid="call-points-back" onClick={() => setShowPoints(false)} className="inline-flex min-h-10 items-center gap-1 rounded-md px-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            <span>{LISTENING_GAME_UI.backToChat}</span>
-          </button>
-          <span className="truncate text-sm font-semibold">Points</span>
-          <button type="button" aria-label={CALL_SCREEN_COPY.closeChat} title={CALL_SCREEN_COPY.closeChat} onClick={handleClose} className={HEAD_BTN}>
-            <X className="h-5 w-5" aria-hidden="true" />
-          </button>
-        </div>
+        <PointsHead onBack={() => setShowPoints(false)} onClose={handleClose} />
       )}
-      {returnStatus && openRootId && (
+      {!mobileDrawer && returnStatus && openRootId && (
         <ReturnToRoundStrip status={returnStatus} onReturn={() => { setShowPoints(false); onOpenRoundThread(openRootId); }} />
       )}
       <div className="flex min-h-0 flex-1 flex-col">
@@ -212,8 +273,11 @@ export function CallChatPanel({
             <Suspense fallback={<CallPanelWait label={CALL_SCREEN_COPY.chatLoading} slowText={CALL_SCREEN_COPY.chatSlow} />}>
               <PanelBodyContent
                 covered={covered}
+                onAsk={onAsk}
                 model={model}
-                mirror={mirror}
+                mirror={shownMirror}
+                mirrorTab={mirrorTab}
+                transcribe={transcribe}
                 showingDraft={showingDraft}
                 showingRoundThread={showingRoundThread}
                 showPoints={activePoints}

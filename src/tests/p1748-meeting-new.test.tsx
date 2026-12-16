@@ -36,7 +36,7 @@ import { NewMeetingButton } from '@/app/pages/chat/meeting/NewMeetingButton';
 import { NewMeetingDialog } from '@/app/pages/chat/meeting/NewMeetingDialog';
 import { MeetingReadyCard } from '@/app/pages/chat/meeting/MeetingReadyCard';
 import { MeetingLinkDialog } from '@/app/pages/chat/meeting/MeetingLinkDialog';
-import { MeetingCallTitle } from '@/app/pages/chat/meeting/MeetingCallExtras';
+import { MeetingDetailsButton } from '@/app/pages/chat/meeting/MeetingCallExtras';
 import { resetMeetingReady } from '@/app/pages/chat/meeting/meeting-ready-store';
 
 beforeEach(() => {
@@ -172,9 +172,9 @@ describe('P1820 Meeting link dialog', () => {
     expect(screen.queryByRole('button', { name: 'Make a new link' })).toBeNull();
   });
 
-  it('founder UAT 2026-12-10: the (i) beside the call title brings the closed ready card back, host only', async () => {
+  it('founder UAT 2026-12-10 (P1857 D14: the (i) is its own top-bar button): the (i) beside the call name brings the closed ready card back, host only', async () => {
     resetMeetingReady('c1');
-    const { unmount } = render(<><MeetingCallTitle name="Meeting" conversationId="c1" chat={{ kind: 'circle' }} /><MeetingReadyCard conversationId="c1" /></>);
+    const { unmount } = render(<><MeetingDetailsButton conversationId="c1" chat={{ kind: 'circle' }} /><MeetingReadyCard conversationId="c1" /></>);
     await screen.findByTestId('meeting-ready-card');
     await userEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.queryByTestId('meeting-ready-card')).toBeNull();
@@ -182,7 +182,7 @@ describe('P1820 Meeting link dialog', () => {
     expect(await screen.findByTestId('meeting-ready-card')).toBeTruthy();
     unmount();
     h.svc.getMeetingInfo.mockResolvedValue({ code: 'CODE', isHost: false, members: 2, cap: 8 });
-    render(<MeetingCallTitle name="Meeting" conversationId="c2" chat={{ kind: 'circle' }} />);
+    render(<MeetingDetailsButton conversationId="c2" chat={{ kind: 'circle' }} />);
     await waitFor(() => expect(h.svc.getMeetingInfo).toHaveBeenCalledWith('c2'));
     expect(screen.queryByRole('button', { name: 'Meeting details' })).toBeNull();
   });

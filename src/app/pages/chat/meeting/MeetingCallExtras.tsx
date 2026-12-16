@@ -66,20 +66,16 @@ export function MeetingPeopleAction({ conversationId, chat }: { conversationId: 
   );
 }
 
-/** The call's title. In a meeting, for its host, an (i) beside it brings back the closed "Your meeting's ready" card
+/** For a meeting's host, an (i) in the top bar that brings back the closed "Your meeting's ready" card
  *  (founder UAT 2026-12-10: like Meet's meeting-details icon; the card itself, not a side panel). */
-export function MeetingCallTitle({ name, conversationId, chat, start = false }: { name: string; conversationId: string | null; chat: ChatKind; start?: boolean }) {
+export function MeetingDetailsButton({ conversationId, chat }: { conversationId: string | null; chat: ChatKind }) {
   const meeting = chat?.kind === 'circle' ? conversationId : null;
   const { info } = useMeetingInfo(meeting);
   const shown = useMeetingReady(meeting);
-  const title = <h2 className="truncate text-lg font-semibold" data-testid="call-screen-name">{name}</h2>;
-  if (!meeting || !info?.isHost) return title;
+  if (!meeting || !info?.isHost) return null;
   return (
-    <div className={`flex items-center gap-1 ${start ? 'justify-start' : 'justify-center'}`}>
-      {title}
-      <button type="button" aria-label={MEETING_COPY.meetingDetails} aria-pressed={shown} onClick={() => showMeetingReady(meeting)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/80 hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white" data-testid="meeting-details-button">
-        <Info className="h-5 w-5" aria-hidden="true" />
-      </button>
-    </div>
+    <button type="button" aria-label={MEETING_COPY.meetingDetails} title={MEETING_COPY.meetingDetails} aria-pressed={shown} onClick={() => showMeetingReady(meeting)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-black/45 text-white hover:bg-black/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white" data-testid="meeting-details-button">
+      <Info className="h-5 w-5" aria-hidden="true" />
+    </button>
   );
 }

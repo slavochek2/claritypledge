@@ -10,7 +10,7 @@ import type { ChatSummary } from '@/app/data/chat-service';
 import type { ListeningCheck, ListeningRound } from '@/app/data/call-listening-types';
 import { ChatContext, type ChatContextValue } from '@/app/pages/chat/chat-state';
 import { LISTENING_GAME_UI as UI, roundTopicKind } from '@/app/pages/chat/call/call-listening-copy';
-import { RoundJourneyCard } from '@/app/pages/chat/call/ListeningRoundSections';
+import { RoundJourneyCard } from '@/app/pages/chat/call/RoundJourney';
 import { RoundTopic } from '@/app/pages/chat/call/RoundTopic';
 import { useRoundNames } from '@/app/pages/chat/call/use-round-names';
 
@@ -39,10 +39,13 @@ describe('the journey', () => {
     render(<RoundJourneyCard viewer="speaker" speakerName="Slava" listenerName="Tessa" check1={check} liveBelief={a} liveConfidence={b} />);
     expect(screen.getByTestId('listening-shared-understanding').textContent).toBe(`Shared understanding${text}`);
   });
-  it('says belief on both sides, never confidence', () => {
+  // P1857 D9: one line for each person, named by the person, replaces the "Your belief" / "Slava's belief" labels.
+  it('names each person on their own line and never says confidence', () => {
     const { container } = render(<RoundJourneyCard viewer="listener" speakerName="Slava" listenerName="Tessa" check1={check} liveBelief={5} liveConfidence={5} />);
-    expect(container.textContent).toContain('Your belief');
-    expect(container.textContent).toContain("Slava's belief");
+    expect(screen.getAllByTestId('journey-row').map((r) => r.getAttribute('aria-label'))).toEqual([
+      'Slava: started at 8, now 5 out of 10',
+      'You: started at 4, now 5 out of 10',
+    ]);
     expect(container.textContent).not.toMatch(/confidence/i);
   });
 });

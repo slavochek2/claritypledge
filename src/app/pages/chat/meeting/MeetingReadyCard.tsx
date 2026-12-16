@@ -27,6 +27,7 @@ export function MeetingReadyCard({ conversationId, hideOnPhone = false }: { conv
     <div
       className={cn('mx-auto w-full max-w-md px-2 text-left sm:absolute sm:bottom-full sm:left-4 sm:z-30 sm:mx-0 sm:mb-3 sm:w-[360px] sm:px-0', hideOnPhone && 'max-sm:hidden')}
       data-testid="meeting-ready-card"
+      data-call-question
     >
       <div className="relative rounded-xl bg-background p-5 text-foreground shadow-lg">
         <button type="button" aria-label="Close" onClick={() => dismissMeetingReady(conversationId)} className={cn('absolute right-2 top-2 flex h-10 w-10 items-center justify-center rounded-full', HOVER, FOCUS_RING)}>

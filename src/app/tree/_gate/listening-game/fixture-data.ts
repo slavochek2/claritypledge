@@ -45,10 +45,17 @@ export function makeTiles(count: number, localId: string, speakingId?: string, w
     }));
 }
 
+/** The parts of a call the screen reads. */
 export function makeFakeCall(tiles: CallTile[]): UseCall {
   const noop = async () => {};
   return {
     status: 'in-call',
+    canShare: true,
+    sharing: false,
+    sharePending: false,
+    shareRefused: false,
+    share: null,
+    toggleShare: noop,
     failure: null,
     muted: false,
     cameraOn: false,
@@ -70,16 +77,16 @@ export function makeFakeCall(tiles: CallTile[]): UseCall {
     switchCamera: async () => true,
     setSpeaker: async () => true,
     deviceInUse: () => null,
-  };
+  } as unknown as UseCall;
 }
 
 /** No revealed number yet: the request is open, or accepted and waiting for the Listener's answer. */
 function isUnanswered(phase: string): boolean {
-  return phase === 'incoming-request' || phase === 'speaker-waiting' || phase === 'listener-answer';
+  return ['incoming-request', 'asked', 'number-needed', 'speaker-waiting', 'listener-answer'].includes(phase);
 }
 
 export function viewerFor(phase: string): string {
-  if (phase === 'watcher-thread') return 'user-id-3';
+  if (phase === 'watcher-thread' || phase === 'others') return 'user-id-3';
   if (phase === 'host-watcher') return 'user-id-5';
   return phase === 'incoming-request' || phase === 'listener-answer' ? 'user-id-2' : 'user-id-1';
 }
@@ -87,8 +94,8 @@ export function viewerFor(phase: string): string {
 export const FIXTURE_POINT_ID = '00000000-0000-4000-8000-000000000001';
 
 export function buildFixtureRound(phase: string, withPoint = false): ListeningRound | null {
-  if (phase === 'cards-down' || phase === 'drafting' || phase === 'two-idle' || phase === 'before-yes') return null;
-  const isPending = phase === 'incoming-request';
+  if (phase === 'cards-down' || phase === 'alone' || phase === 'drafting' || phase === 'two-idle' || phase === 'before-yes') return null;
+  const isPending = phase === 'incoming-request' || phase === 'asked';
   const is10 = phase === 'verified-10';
   return {
     id: 'round-id-1',
@@ -118,6 +125,7 @@ export function buildFixtureRound(phase: string, withPoint = false): ListeningRo
     createdAt: '2026-01-01T12:00:00Z',
     acceptedAt: isPending ? null : '2026-01-01T12:00:10Z',
     endedAt: null,
+    badgeAgreedAt: null,
   };
 }
 
@@ -133,7 +141,7 @@ export function buildFixtureChecks(phase: string, openRound: ListeningRound | nu
       askedBy: 'user-id-1',
       speakerId: 'user-id-1',
       listenerId: 'user-id-2',
-      speakerAnswered: true,
+      speakerAnswered: !isPending || phase === 'speaker-waiting' || phase === 'listener-answer',
       listenerAnswered: !isPending,
       speakerRating: isPending ? null : 8,
       listenerRating: isPending ? null : 4,
@@ -147,6 +155,7 @@ export function buildFixtureChecks(phase: string, openRound: ListeningRound | nu
 
 export function buildFixtureGame(phase: string, openRound: ListeningRound | null, checks: ListeningCheck[]): ListeningGameState {
   const noop = async () => {};
+  const yes = async () => true;
   const activeRound = openRound?.status === 'active' ? openRound : null;
   return {
     enabled: true,
@@ -174,12 +183,11 @@ export function buildFixtureGame(phase: string, openRound: ListeningRound | null
     cancelDraft: () => {},
     selectDraftPartner: () => {},
     selectDraftTopic: () => {},
-    submitDraftStart: noop,
-    startFromPoint: () => {},
     openDeclineForm: () => {},
     closeDeclineForm: () => {},
-    accept: noop,
-    decline: noop,
+    accept: yes,
+    decline: yes,
+    askToListen: yes,
     cancelRound: noop,
     ring: noop,
     submitRating: noop,

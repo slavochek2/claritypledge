@@ -1,27 +1,20 @@
 /**
  * @file ListeningDraftPanel.tsx
- * @description P1725 (UAT round 2): the Speaker's local draft, in the order of the round:
- * 1) tap the listener's tile (the panel opens only once one is chosen, UAT 3; a list appears only
- *    when tiles may be off screen), 2) an optional point or story through a picker button, shown
- *    once a listener is picked, 3) the sealed 0-10 slider and Submit at the bottom (always enabled:
- *    pressing it with no number asks for one). X cancels the draft, the same as pulling the strap down.
+ * @description A round about a point or story (P1725, P1857 D5), opened from the chat: who should listen when there is a
+ * choice, then the point or story, then Request to listen at the bottom. Both numbers come after the yes. X closes it.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { ComprehensionRatingCard } from '@/app/components/shared/comprehension-rating-card';
+import { Button } from '@/components/ui/button';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
+import type { AskTopic } from '@/app/hooks/use-listening-actions';
 import type { CallTile } from '@/lib/calls/use-call';
-import { LISTENING_GAME_UI, questionClass, roundTopicKind } from '@/app/pages/chat/call/call-listening-copy';
+import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { ListeningPanelHeader } from './ListeningPanelHeader';
 import { ListeningTopicPicker } from './ListeningTopicPicker';
 import { useRoundTopics } from './round-topics';
 import { useCanvasDraftTopics } from './use-canvas-draft-topics';
-
-/** Above this many candidates some may sit on another grid page (mobile shows 4 tiles a page). */
-const LIST_PARTNERS_ABOVE = 3;
-/** A phone's stage page holds 4 tiles (CallStage MOBILE_PAGE_SIZE): with more people, a partner may be on another page, so list them. */
-const TILES_ON_ONE_PAGE = 4;
 
 interface Props {
   conversationId: string;
@@ -29,6 +22,7 @@ interface Props {
   game: ListeningGameState;
   tiles: readonly CallTile[];
   authorNames: Record<string, string>;
+  onAsk: (partnerId: string, topic: AskTopic) => void;
 }
 
 function PartnerChips({ partners, selectedId, onSelect }: {
@@ -61,54 +55,40 @@ function PartnerChips({ partners, selectedId, onSelect }: {
   );
 }
 
-function ListenerSection({ partners, selected, game, someOffPage }: {
-  partners: { id: string; name: string }[];
-  /** More people than one stage page shows: some partner tiles may be out of sight. */
-  someOffPage: boolean;
-  selected: { id: string; name: string } | null;
-  game: ListeningGameState;
-}) {
-  // P1767: once the only possible listener is picked there is nothing to list.
-  const listed = partners.length > 0 && !(partners.length === 1 && selected) && (partners.length > LIST_PARTNERS_ABOVE || someOffPage);
-  // The pick shows on their tile, and the question below names them (founder): no "Listener: name" line.
-  if (selected && !listed) return null;
+/** With one other person there is nobody to choose. */
+function ListenerSection({ partners, game }: { partners: { id: string; name: string }[]; game: ListeningGameState }) {
+  if (partners.length < 2) return null;
   return (
-    <section className="space-y-2" aria-label={LISTENING_GAME_UI.listenerLabel}>
-      {partners.length === 0 ? (
-        <p className="rounded-lg border bg-white p-3 text-xs text-muted-foreground" data-testid="listening-draft-no-partners">
-          {LISTENING_GAME_UI.noOptedInPartners}
-        </p>
-      ) : !selected && (
-        <p className="text-sm font-medium text-foreground" data-testid="listening-draft-choose-hint">
-          {LISTENING_GAME_UI.chooseListenerHint}
-        </p>
-      )}
-      {listed && (
-        <PartnerChips partners={partners} selectedId={game.draftPartnerId} onSelect={game.selectDraftPartner} />
-      )}
+    <section className="space-y-2" aria-label={LISTENING_GAME_UI.whoShouldListen}>
+      <p className="text-sm font-medium text-foreground">{LISTENING_GAME_UI.whoShouldListen}</p>
+      <PartnerChips partners={partners} selectedId={game.draftPartnerId} onSelect={game.selectDraftPartner} />
     </section>
   );
 }
 
 const SHORT_PHONE_ROW = '[@media(max-height:700px)]:flex-row [@media(max-height:700px)]:flex-wrap [@media(max-height:700px)]:content-start [@media(max-height:700px)]:items-center [@media(max-height:700px)]:justify-between [@media(max-height:700px)]:gap-1 [@media(max-height:700px)]:py-1.5';
 
-export function ListeningDraftPanel({ conversationId, userId, game, tiles, authorNames }: Props) {
+export function ListeningDraftPanel({ conversationId, userId, game, tiles, authorNames, onAsk }: Props) {
   const { topics, loading } = useRoundTopics(conversationId, userId);
   const partners = useMemo(() => {
     const map = new Map<string, string>();
     for (const t of tiles) {
-      if (t.identity !== userId && game.optedInIds.has(t.identity)) map.set(t.identity, authorNames[t.identity] || t.name);
+      if (t.identity !== userId) map.set(t.identity, authorNames[t.identity] || t.name);
     }
     return Array.from(map.entries()).map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
-  }, [tiles, userId, game.optedInIds, authorNames]);
+  }, [tiles, userId, authorNames]);
   const selectedPartner = partners.find((p) => p.id === game.draftPartnerId) ?? null;
   const canvas = useCanvasDraftTopics(conversationId, game);
   const selectedTopic = canvas.selected ?? topics.find((t) => (t.kind === 'point' ? t.id === game.draftPointId : t.id === game.draftStoryId)) ?? null;
-  // The search opens in place (founder, P1767); on a phone the number steps aside meanwhile, keeping its value.
+  // The search opens in place (founder, P1767); on a phone the button steps aside meanwhile.
   const [pickerOpen, setPickerOpen] = useState(false);
-  // The search goes with its listener (left, opted out).
+  // The search goes with its listener (left the call).
   const hasPartner = selectedPartner !== null;
   useEffect(() => { if (!hasPartner) setPickerOpen(false); }, [hasPartner]);
+  // Everyone but one person left while this was open: that person is the choice.
+  const soleId = partners.length === 1 ? partners[0]?.id ?? null : null;
+  const { selectDraftPartner } = game;
+  useEffect(() => { if (soleId && !hasPartner) selectDraftPartner(soleId); }, [soleId, hasPartner, selectDraftPartner]);
 
   return (
     <div data-testid="listening-draft-panel" className="relative flex min-h-0 flex-1 flex-col bg-slate-50/80 text-foreground">
@@ -117,7 +97,7 @@ export function ListeningDraftPanel({ conversationId, userId, game, tiles, autho
       {/* P1767: on a short phone the listener and the point or story share a line, so both show above the number. */}
       <div className={`flex min-h-0 flex-1 flex-col gap-3 px-3 py-3 ${pickerOpen ? 'overflow-hidden' : `overflow-y-auto ${SHORT_PHONE_ROW}`}`}>
         <div className={pickerOpen ? 'hidden' : 'empty:hidden'}>
-          <ListenerSection partners={partners} selected={selectedPartner} game={game} someOffPage={tiles.length > TILES_ON_ONE_PAGE} />
+          <ListenerSection partners={partners} game={game} />
         </div>
         {/* UAT 3: the point or story is offered only once a listener is picked. */}
         {selectedPartner && (
@@ -134,30 +114,24 @@ export function ListeningDraftPanel({ conversationId, userId, game, tiles, autho
           />
         )}
       </div>
-      {/* UAT 3: the panel's actions sit at the bottom (score, Submit), never at the top. */}
-      {/* P1779 founder UAT: while a picked canvas point still needs your position, the score is not offered at all (a greyed Submit said nothing about why). */}
-      {/* P1779 founder UAT: the hint sits where the number will appear, in the panel's empty-state style (as "no one
-          opted in"); the score replaces it in place once you hold a position. */}
-      {selectedPartner && canvas.needsPosition && (
-        <div className={cn('shrink-0 border-t bg-slate-50/80 px-3 py-3 [@media(max-height:700px)]:py-1.5', pickerOpen && 'max-md:hidden [@media(max-height:700px)]:hidden')}>
-          <p data-testid="listening-draft-number-waits" className="rounded-lg border bg-white p-3 text-sm font-medium text-foreground">
-            {LISTENING_GAME_UI.canvasNumberWaits}
-          </p>
-        </div>
-      )}
-      {selectedPartner && !canvas.needsPosition && (
-        <div data-testid="listening-draft-rating" className={cn('shrink-0 border-t bg-slate-50/80 px-3 py-3 [@media(max-height:700px)]:py-1.5', pickerOpen && 'max-md:hidden [@media(max-height:700px)]:hidden')}>
-          <ComprehensionRatingCard
-            key={selectedPartner.id}
-            question={LISTENING_GAME_UI.speakerQuestion(selectedPartner.name, roundTopicKind(game.draftPointId, game.draftStoryId))}
-            onSelect={(rating) => void game.submitDraftStart(rating)}
-            disabled={game.busyAction === 'start'}
-            submitLabel={game.busyAction === 'start' ? 'Sending…' : LISTENING_GAME_UI.submitRating}
-            emptySubmitHint={LISTENING_GAME_UI.pickNumberFirst}
-            scale="slider"
-            className="border p-3 shadow-sm sm:p-3.5 [@media(max-height:700px)]:space-y-2 [@media(max-height:700px)]:p-2 max-[340px]:[@media(max-height:700px)]:[&_div.text-muted-foreground]:hidden max-[340px]:[@media(max-height:700px)]:[&_.border-t]:pt-0"
-            questionClassName={questionClass(roundTopicKind(game.draftPointId, game.draftStoryId))}
-          />
+      {/* P1779 founder UAT: while a picked canvas point still needs your position, the hint stands where the button will be. */}
+      {selectedPartner && (
+        <div data-testid="listening-draft-actions" className={cn('shrink-0 border-t bg-slate-50/80 px-3 py-3 [@media(max-height:700px)]:py-1.5', pickerOpen && 'max-md:hidden [@media(max-height:700px)]:hidden')}>
+          {canvas.needsPosition ? (
+            <p data-testid="listening-draft-number-waits" className="rounded-lg border bg-white p-3 text-sm font-medium text-foreground">
+              {LISTENING_GAME_UI.canvasNumberWaits}
+            </p>
+          ) : (
+            <Button
+              type="button"
+              data-testid="listening-draft-ask"
+              className="h-11 w-full text-base"
+              disabled={game.busyAction === 'start'}
+              onClick={() => onAsk(selectedPartner.id, { pointId: game.draftPointId, storyId: game.draftStoryId, canvasId: game.draftCanvasId })}
+            >
+              {LISTENING_GAME_UI.pullUpToSpeak}
+            </Button>
+          )}
         </div>
       )}
     </div>

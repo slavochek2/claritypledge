@@ -3,29 +3,22 @@
  * @description P1725 (2026-12-02 redesign): bundles Listening Game state, side-panel thread/draft
  * routing, Review principle overlay state, and ListeningGameContext value for CallScreen.
  */
+import { roundPairIds } from './call-stage-listening';
+import { roundState } from './room/room-step';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CallContextValue } from '@/app/contexts/call-context';
 import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
 import { useListeningGame } from '@/app/hooks/use-listening-game';
-import type { ListeningRound } from '@/app/data/call-listening-game';
+import { isInRoundPair, type ListeningRound } from '@/app/data/call-listening-game';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
-import { markRoundRoot } from '@/app/pages/chat/call/known-round-roots';
 import { usePreloadRoundTopics } from '@/app/pages/chat/call/round-topics';
 import type { ScreenModel } from './call-screen-model';
-import { recallCallPanel, rememberCallPanel } from './call-panel-memory';
+import { useRoomAsk } from './use-room-ask';
+import { othersInCall, soleOtherInCall } from '@/app/hooks/listening-partners';
+import { rememberCallPanel } from './call-panel-memory';
+import { usePanelThroughRound, useRoundPanel, type RoundPanelInput, type RoundPanelState } from './use-round-panel';
 
-export function useCallListeningWiring({
-  ctx,
-  model,
-  isEventCall,
-  isGameCall = isEventCall,
-  userId,
-  authors,
-  chatOpen,
-  setChatOpen,
-  panelKey,
-  closeMirror,
-}: {
+interface WiringInput extends RoundPanelInput {
   ctx: CallContextValue;
   model: ScreenModel;
   isEventCall: boolean;
@@ -33,51 +26,57 @@ export function useCallListeningWiring({
   isGameCall?: boolean;
   userId: string;
   authors?: Record<string, ChatAuthor>;
-  chatOpen: boolean;
-  setChatOpen: (open: boolean) => void;
-  /** call-panel-memory key of this call (restores the panel after a minimise). */
-  panelKey: string;
   closeMirror?: () => void;
-}) {
-  const [activeThreadId, setActiveThreadId] = useState<string | null>(() => recallCallPanel(panelKey)?.activeThreadId ?? null);
-  // UAT 3: the panel the person had before the round opened it; the round closing puts it back.
-  const beforeRound = useRef<boolean | null>(recallCallPanel(panelKey)?.beforeRound ?? null);
-  useFollowPanelKey(panelKey, setChatOpen, setActiveThreadId, beforeRound);
-  const chatOpenRef = useRef(chatOpen);
-  chatOpenRef.current = chatOpen;
+}
+
+export function useCallListeningWiring(input: WiringInput) {
+  const { ctx, model, isEventCall, isGameCall = isEventCall, userId, isDesktop } = input;
   const [principleOpen, setPrincipleOpen] = useState(false);
   const { tileNotices, showTileNotice } = useTileNotices();
 
-  const authorNames = useMemo(() => {
-    const map: Record<string, string> = {};
-    if (authors) {
-      for (const [id, a] of Object.entries(authors)) map[id] = a.name;
-    }
-    for (const t of ctx.call.tiles) {
-      if (!map[t.identity]) map[t.identity] = t.name;
-    }
-    return map;
-  }, [authors, ctx.call.tiles]);
+  const authorNames = useAuthorNames(input.authors, ctx.call.tiles);
+  const panel = useRoundPanel(input);
 
-  const openThreadInCall = useCallback((rootId: string) => {
-    setActiveThreadId(rootId);
-    setChatOpen(true);
-  }, [setChatOpen]);
+  const listening = useGameOfCall(input, isGameCall, authorNames, panel);
 
-  const openDraftPanel = useCallback(() => {
-    if (beforeRound.current === null) beforeRound.current = chatOpenRef.current;
-    setActiveThreadId(null);
-    setChatOpen(true);
-  }, [setChatOpen]);
+  useEffect(() => {
+    if (!isGameCall && principleOpen) setPrincipleOpen(false);
+  }, [isGameCall, principleOpen]);
 
-  /** The round itself opening its panel (accepted, started): remember what was there first. */
-  const openRoundPanel = useCallback((rootId: string) => {
-    if (beforeRound.current === null) beforeRound.current = chatOpenRef.current;
-    markRoundRoot(rootId);
-    openThreadInCall(rootId);
-  }, [openThreadInCall]);
+  const participantIds = useMemo(() => ctx.call.tiles.map((t) => t.identity), [ctx.call.tiles]);
+  const round = useOwnRound(listening, userId, panel.fold);
+  panel.ownRoot.current = round.rootId;
+  useOwnRoundPlace(round, input, panel);
+  const ask = useRoomAsk({ listening, userId, participantIds, authorNames, principleOpen, setPrincipleOpen, onActed: isDesktop ? undefined : panel.closeSheet });
+  const chatAsk = useChatAsk(listening, ask.requestToListen, userId, participantIds, authorNames);
 
-  const listening = useListeningGame({
+  const onPublishedInCall = usePublishedInCall(input, panel);
+
+  const listeningCtxValue = useGameForChat(listening, authorNames, panel.openThreadInCall, chatAsk, ask.acceptRequest, onPublishedInCall);
+  const pinnedIds = useMemo(() => roundPairIds(listening.openRound), [listening.openRound]);
+
+  const openRoundThreadId = listening.openRound?.threadRootId ?? null;
+  const ready = listening.enabled && listening.selfOptedIn;
+  usePreloadRoundTopics(model.conversationId, userId, ready);
+  usePreloadRoundPanel(ready);
+  usePanelThroughRound(listening, openRoundThreadId, input, panel);
+  useSayWhyAfterOwnDecline(listening.rounds, userId, showTileNotice);
+
+  const { activeThreadId, setActiveThreadId, openThreadInCall, showChat, closeSheet } = panel;
+  return {
+    listening, ask, round, authorNames, activeThreadId, setActiveThreadId, openRoundThreadId, principleOpen, setPrincipleOpen, tileNotices,
+    showTileNotice, openThreadInCall, showChat, closeSheet, listeningCtxValue, pinnedIds,
+  };
+}
+
+/** The game of this call: the event's own, or the one of a one-on-one or group chat. */
+function useGameOfCall(
+  { ctx, model, isEventCall, userId }: WiringInput,
+  isGameCall: boolean,
+  authorNames: Record<string, string>,
+  panel: RoundPanelState,
+) {
+  return useListeningGame({
     conversationId: isGameCall ? model.conversationId : null,
     eventId: isEventCall ? model.chat?.event?.id ?? null : null,
     chatGame: isGameCall && !isEventCall,
@@ -85,25 +84,48 @@ export function useCallListeningWiring({
     userId: userId || null,
     userName: (userId && authorNames[userId]) || 'Participant',
     authorNames,
-    onOpenThread: openRoundPanel,
-    onOpenDraftPanel: openDraftPanel,
+    onOpenThread: panel.openRoundPanel,
+    onOpenDraftPanel: panel.openDraftPanel,
   });
+}
 
-  useEffect(() => {
-    if (!isGameCall && principleOpen) setPrincipleOpen(false);
-  }, [isGameCall, principleOpen]);
-
-  const handleStartFromPoint = useCallback(
-    (pointId: string) => {
-      listening.startFromPoint(pointId, ctx.call.tiles.map((t) => t.identity));
-    },
-    [listening, ctx.call.tiles],
+/** What the chat inside the call needs of the game: who may be asked, what opens a round, and where Publish goes. */
+function useGameForChat(
+  game: ReturnType<typeof useListeningGame>,
+  authorNames: Record<string, string>,
+  openThreadInCall: (rootId: string) => void,
+  chatAsk: ReturnType<typeof useChatAsk>,
+  acceptRequest: () => void,
+  onPublishedInCall: ReturnType<typeof usePublishedInCall>,
+) {
+  return useMemo(
+    () => ({ game, authorNames, openThreadInCall, ...chatAsk, acceptRequest, onPublishedInCall }),
+    [game, authorNames, openThreadInCall, chatAsk, acceptRequest, onPublishedInCall],
   );
+}
 
-  const liveNow = ctx.call.status !== 'leaving' && ctx.call.status !== 'failed' && ctx.call.status !== 'idle'; // P1775 review: an ended call hands the publish to the chat page
+/** Everyone's name: the chat's own people, and whoever else is in the call. */
+function useAuthorNames(authors: Record<string, ChatAuthor> | undefined, tiles: CallContextValue['call']['tiles']) {
+  return useMemo(() => {
+    const map: Record<string, string> = {};
+    if (authors) {
+      for (const [id, a] of Object.entries(authors)) map[id] = a.name;
+    }
+    for (const t of tiles) {
+      if (!map[t.identity]) map[t.identity] = t.name;
+    }
+    return map;
+  }, [authors, tiles]);
+}
+
+/** What Publish does in a call: the person stays in it, with the thread the card went to. */
+function usePublishedInCall({ ctx, model, panelKey, closeMirror, setChatOpen }: WiringInput, { setActiveThreadId, beforeRound }: RoundPanelState) {
+  const { status } = ctx.call;
+  const ownConversationId = model.conversationId;
+  const liveNow = status !== 'leaving' && status !== 'failed' && status !== 'idle'; // P1775 review: an ended call hands the publish to the chat page
 
   const handlePublishedInCall = useCallback(({ conversationId, threadRootId }: { conversationId: string; threadRootId: string | null }) => {
-    if (conversationId !== model.conversationId) return false; // P1775 review: a card in another chat is opened as outside a call
+    if (conversationId !== ownConversationId) return false; // P1775 review: a card in another chat is opened as outside a call
     closeMirror?.();
     setActiveThreadId(threadRootId); // P1775 review: a card posted into a thread opens that thread, as the chat page does
     beforeRound.current = null; // P1775 review: the panel is the person's now; a round ending later leaves it alone
@@ -111,94 +133,81 @@ export function useCallListeningWiring({
     // P1775 review: memory is only re-saved when chatOpen or the thread changes; an already-open panel would keep the old beforeRound across a remount
     rememberCallPanel(panelKey, { chatOpen: true, activeThreadId: threadRootId, beforeRound: null });
     return true;
-  }, [closeMirror, setChatOpen, model.conversationId, panelKey]);
+  }, [closeMirror, setChatOpen, setActiveThreadId, beforeRound, ownConversationId, panelKey]);
+  return liveNow ? handlePublishedInCall : undefined; // P1775 review: a call that is ending hands the publish to the chat page; P1775: every call keeps the person in it after Publish (the Mirror closes, the call's chat shows); before, a DM or group call left for the chat page
+}
 
-  const listeningCtxValue = useMemo(
-    () => ({
-      game: listening,
-      authorNames,
-      openThreadInCall,
-      startFromPoint: handleStartFromPoint,
-      onPublishedInCall: liveNow ? handlePublishedInCall : undefined, // P1775 review: a call that is ending hands the publish to the chat page; P1775: every call keeps the person in it after Publish (the Mirror closes, the call's chat shows); before, a DM or group call left for the chat page
-    }),
-    [listening, authorNames, openThreadInCall, handleStartFromPoint, handlePublishedInCall, liveNow],
-  );
-
-  const pinnedIds = useMemo(
-    () => (listening.activeRound ? [listening.activeRound.speakerId, listening.activeRound.listenerId] : undefined),
-    [listening.activeRound],
-  );
-
-  const openRoundThreadId = listening.openRound?.threadRootId ?? null;
-  useEffect(() => { markRoundRoot(openRoundThreadId); }, [openRoundThreadId]);
-  const ready = listening.enabled && listening.selfOptedIn;
-  usePreloadRoundTopics(model.conversationId, userId, ready);
-  usePreloadRoundPanel(ready);
-  useReturnToChatWhenRoundCloses(openRoundThreadId, activeThreadId, setActiveThreadId);
-  const showsOtherRound = showsClosedRound(activeThreadId, openRoundThreadId, listening.rounds);
-  useRestorePanelAfterRound(Boolean(openRoundThreadId || listening.drafting), beforeRound, setChatOpen, setActiveThreadId, listening.roundsLoaded, showsOtherRound);
-  useEffect(() => {
-    rememberCallPanel(panelKey, { chatOpen, activeThreadId, beforeRound: beforeRound.current });
-  }, [panelKey, chatOpen, activeThreadId, openRoundThreadId, listening.drafting]);
-  useSayWhyAfterOwnDecline(listening.rounds, userId, showTileNotice);
-
+/** This person's own open round: where it stands, and whether its card is folded. Folding lasts for the step it was pressed on. */
+function useOwnRound(listening: ReturnType<typeof useListeningGame>, userId: string, fold: { foldedOn: string | null; setFoldedOn: (key: string | null) => void }) {
+  const open = listening.openRound;
+  const own = open && isInRoundPair(open, userId) ? open : null;
+  const state = own ? roundState(listening, own, userId) : null;
+  const stepKey = own ? `${own.id}:${typeof state === 'number' ? (state === 10 ? 'ten' : 'live') : state}` : null;
+  const { foldedOn, setFoldedOn } = fold;
   return {
-    listening,
-    authorNames,
-    activeThreadId,
-    setActiveThreadId,
-    openRoundThreadId,
-    principleOpen,
-    setPrincipleOpen,
-    tileNotices,
-    showTileNotice,
-    openThreadInCall,
-    listeningCtxValue,
-    pinnedIds,
+    rootId: own?.threadRootId ?? null,
+    stepKey,
+    folded: stepKey !== null && foldedOn === stepKey,
+    fold: useCallback(() => setFoldedOn(stepKey), [setFoldedOn, stepKey]),
+    unfold: useCallback(() => setFoldedOn(null), [setFoldedOn]),
   };
+}
+
+/** Rounds whose panel this page has already opened by itself, once while asked and once while running. */
+const shownByItself = new Set<string>();
+
+/**
+ * On a desktop your round opens in the chat's place by itself, also when you are the one asked and after a reload. An open
+ * chat is left alone then: it carries the way back to the round. A window that turns from one layout into the other takes
+ * the round along: the same round is never in two places, or in none.
+ */
+function useOwnRoundPlace(
+  { rootId, stepKey }: ReturnType<typeof useOwnRound>,
+  { isDesktop, chatOpen }: WiringInput,
+  { activeThreadId, openRoundPanel, closeSheet }: RoundPanelState,
+) {
+  const showsIt = activeThreadId !== null && activeThreadId === rootId;
+  const part = stepKey?.endsWith(':incoming') || stepKey?.endsWith(':waiting') ? 'asked' : 'running';
+  const wasDesktop = useRef(isDesktop);
+  useEffect(() => {
+    const turned = wasDesktop.current !== isDesktop;
+    wasDesktop.current = isDesktop;
+    if (!rootId) return;
+    if (!isDesktop) {
+      if (showsIt) closeSheet();
+      return;
+    }
+    const key = `${rootId}:${part}`;
+    const seen = shownByItself.has(key);
+    shownByItself.add(key);
+    if (!chatOpen && (turned || !seen)) openRoundPanel(rootId);
+  }, [rootId, part, isDesktop, chatOpen, showsIt, openRoundPanel, closeSheet]);
+}
+
+/** P1857 (D5): a round about a point or story starts in the chat: on the card itself, or from the picker. */
+function useChatAsk(
+  listening: ReturnType<typeof useListeningGame>,
+  requestToListen: ReturnType<typeof useRoomAsk>['requestToListen'],
+  userId: string,
+  participantIds: readonly string[],
+  authorNames: Record<string, string>,
+) {
+  const { enabled, openRound, openDraft } = listening;
+  const sole = soleOtherInCall(userId, participantIds);
+  const canAsk = enabled && !openRound && othersInCall(userId, participantIds).length > 0;
+  const askName = sole ? authorNames[sole] ?? null : null;
+  return useMemo(() => ({
+    canAsk,
+    askName,
+    startFromPoint: (pointId: string) => requestToListen({ pointId }),
+    startFromStory: (storyId: string) => requestToListen({ storyId }),
+    openTopicPicker: () => openDraft({ partnerId: sole }),
+  }), [canAsk, askName, requestToListen, openDraft, sole]);
 }
 
 /** P1767: the round's panel is fetched before the first round, so opening it does not wait for code. */
 function usePreloadRoundPanel(on: boolean) {
   useEffect(() => { if (on) void import('@/app/pages/chat/ThreadPanel').catch(() => undefined); }, [on]);
-}
-
-/** The panel shows a listening round's thread, and not the round open now (a chat thread the person opened is theirs). */
-function showsClosedRound(activeThreadId: string | null, openRoundThreadId: string | null, rounds: readonly ListeningRound[]): boolean {
-  return activeThreadId !== null && activeThreadId !== openRoundThreadId && rounds.some((r) => r.threadRootId === activeThreadId);
-}
-
-/**
- * Review round 29 (Codex): the panel state is read for one call key on mount, but the key can change while the screen
- * stays mounted. Declared before the effect that saves the panel, so it reads the new key's memory before anything is
- * written under it. A key that only gained its start time is the same call (what is on screen stays); a key with a
- * memory takes that memory; any other new key keeps the panel open or closed but drops the old call's round thread and
- * the record of what its round opened.
- */
-function useFollowPanelKey(
-  panelKey: string,
-  setChatOpen: (open: boolean) => void,
-  setActiveThreadId: (id: string | null) => void,
-  beforeRound: { current: boolean | null },
-) {
-  const prevKey = useRef(panelKey);
-  useEffect(() => {
-    const was = prevKey.current;
-    prevKey.current = panelKey;
-    if (was === panelKey) return;
-    const recalled = recallCallPanel(panelKey);
-    if (recalled) {
-      setChatOpen(recalled.chatOpen);
-      setActiveThreadId(recalled.activeThreadId);
-      beforeRound.current = recalled.beforeRound;
-      return;
-    }
-    if (was.endsWith(':') && panelKey.startsWith(was)) return;
-    // P1711 (review round 32 there): an open chat panel stays open and shows the new chat; what belonged to the old
-    // call goes (its round's thread, and the record of what that round opened).
-    setActiveThreadId(null);
-    beforeRound.current = null;
-  }, [panelKey, setChatOpen, setActiveThreadId, beforeRound]);
 }
 
 const TILE_NOTICE_MS = 4000;
@@ -242,56 +251,4 @@ function useTileNotices() {
     }, TILE_NOTICE_MS));
   }, []);
   return { tileNotices, showTileNotice };
-}
-
-/** UAT round 2: when the open round closes (ended, cancelled, declined), its panel gives way to chat. */
-function useReturnToChatWhenRoundCloses(
-  openRoundThreadId: string | null,
-  activeThreadId: string | null,
-  setActiveThreadId: (id: string | null) => void,
-) {
-  const prev = useRef(openRoundThreadId);
-  useEffect(() => {
-    const closed = prev.current;
-    prev.current = openRoundThreadId;
-    if (closed && !openRoundThreadId && activeThreadId === closed) setActiveThreadId(null);
-  }, [openRoundThreadId, activeThreadId, setActiveThreadId]);
-}
-
-/**
- * UAT 3: when the round (or the Speaker's draft) is over, the side panel goes back to what the person had before the
- * round opened it: closed if it was closed, chat if it was open. A panel the round never opened is left alone.
- */
-export function useRestorePanelAfterRound(
-  inRound: boolean,
-  beforeRound: { current: boolean | null },
-  setChatOpen: (open: boolean) => void,
-  setActiveThreadId: (id: string | null) => void,
-  /** Codex review: a round can end while the call is minimised. On a remount `beforeRound` survives, so the round counts
-   *  as open until the first read of the rounds says otherwise; nothing is decided before that read. */
-  loaded = true,
-  /** Review round 27 (Codex): on that first read the round open now may be a different one (round A ended while away,
-   *  round B already started); the panel still showing A's round is then stale too. Judged on the first read only. */
-  showsOtherRound = false,
-) {
-  const prev = useRef(inRound || beforeRound.current !== null);
-  const firstRead = useRef(true);
-  useEffect(() => {
-    if (!loaded) {
-      // Review round 28 (Gemini): unloaded again (a room switch): the next read is a first read, judged afresh.
-      firstRead.current = true;
-      prev.current = inRound || beforeRound.current !== null;
-      return;
-    }
-    const first = firstRead.current;
-    firstRead.current = false;
-    const was = prev.current;
-    prev.current = inRound;
-    const over = was && !inRound;
-    if (!(over || (first && showsOtherRound)) || beforeRound.current === null) return;
-    const restore = beforeRound.current;
-    beforeRound.current = null;
-    setActiveThreadId(null);
-    setChatOpen(restore);
-  }, [inRound, beforeRound, setChatOpen, setActiveThreadId, loaded, showsOtherRound]);
 }

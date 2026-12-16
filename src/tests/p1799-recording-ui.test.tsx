@@ -1,5 +1,5 @@
 /**
- * P1799: what a person sees of studio recording: the ⋮ menu's Record, the Record panel and its two questions (founder
+ * P1799: what a person sees of studio recording: the More sheet's Record row (P1857 D17), the Record panel and its two questions (founder
  * 2026-12-10, as Meet), the call pill, the exit
  * notice, and the call line's recordings.
  */
@@ -24,7 +24,9 @@ vi.mock('@/lib/visible-poll', () => ({ startVisiblePoll: () => h.stopper }));
 
 import { useState } from 'react';
 import { CallRecordingPill } from '@/app/components/calls/CallRecordingControls';
-import { CallMoreMenu } from '@/app/components/calls/CallMoreMenu';
+import { CallMoreSheet } from '@/app/components/calls/room/CallMoreSheet';
+import { CallControls } from '@/app/components/calls/CallControls';
+import { fakeCall, fakeCtx } from './helpers/p1711-call-fakes';
 import { CallRecordPanel } from '@/app/components/calls/CallRecordPanel';
 import { RecordingUploadBar, RecordingUploadCard } from '@/app/components/calls/RecordingUploadNotice';
 import { useUploadView } from '@/app/components/calls/use-upload-view';
@@ -58,22 +60,31 @@ function fakeTranscribe(on = false): TranscribeAction {
 
 const liveSnapshot: RecordingSnapshot = { live: LIVE, mine: { kind: 'recording', recordingId: 'rec-1' } };
 
-/** The call screen's wiring, cut down: ⋮ opens its menu, Record opens the panel (founder 2026-12-10, as Meet). */
+/** The call screen's wiring, cut down: More opens its sheet, Record opens the panel (P1857 D17; founder 2026-12-10, as Meet). */
 function RecordFlow({ rec, tr }: { rec: CallRecording; tr: TranscribeAction | null }) {
+  const [more, setMore] = useState<'more' | null>(null);
   const [open, setOpen] = useState(false);
+  const sheets = { open: more, show: () => setMore('more'), close: () => setMore(null), hide: () => setMore(null) };
+  const ctx = fakeCtx({ call: fakeCall({ status: 'in-call' }), recording: rec });
   return (
     <>
-      <CallMoreMenu recording={rec} transcribe={tr} onRecord={() => setOpen(true)} />
+      <button type="button" data-testid="call-more" onClick={() => setMore((m) => (m ? null : 'more'))}>More</button>
+      <CallMoreSheet ctx={ctx} transcribe={tr} listening={{ enabled: false } as never} userId="u1" authorNames={{}} isDesktop sheets={sheets} onRecord={() => setOpen(true)} onOpenRound={vi.fn()} />
       {open && <CallRecordPanel recording={rec} transcribe={tr} onClose={() => setOpen(false)} asDialog={false} />}
     </>
   );
 }
 
+async function openMore(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByTestId('call-more'));
+  return screen.findByTestId('call-sheet-more');
+}
+
 async function openPanel(rec: CallRecording, tr: TranscribeAction | null) {
   const user = userEvent.setup();
   render(<RecordFlow rec={rec} tr={tr} />);
-  await user.click(screen.getByRole('button', { name: 'More options' }));
-  await user.click(await screen.findByRole('menuitem', { name: 'Start recording' }));
+  await openMore(user);
+  await user.click(await screen.findByTestId('call-more-record'));
   expect(await screen.findByTestId('record-panel')).toBeInTheDocument();
   return user;
 }
@@ -86,23 +97,34 @@ async function openReady(rec: CallRecording, tr: TranscribeAction | null) {
 }
 
 describe('Record (⋮ menu and Record panel): starting', () => {
-  it('draws no ⋮ when this device cannot record and is not a phone', () => {
-    const { container } = render(<RecordFlow rec={fakeRecording({ canRecord: false })} tr={null} />);
-    expect(container).toBeEmptyDOMElement();
+  it('shows no Record row in More when this device cannot record and is not a phone', async () => {
+    const user = userEvent.setup();
+    render(<RecordFlow rec={fakeRecording({ canRecord: false })} tr={null} />);
+    await openMore(user);
+    expect(screen.queryByTestId('call-more-record')).toBeNull();
   });
 
-  it('(2026-12-10) the bar has no Record button: Record is in the ⋮ menu', () => {
-    render(<RecordFlow rec={fakeRecording()} tr={null} />);
+  it('(2026-12-10) the dock has no Record button: Record is a row in More', async () => {
+    render(
+      <CallControls model={{ mode: 'connected', direct: false } as never} ctx={fakeCtx({ call: fakeCall({ status: 'in-call' }), recording: fakeRecording() })}
+        chatOpen={false} chatDot={false} onChat={vi.fn()} onEnd={vi.fn()} isDesktop moreOpen={false} onMore={vi.fn()} />,
+    );
     expect(screen.queryByRole('button', { name: 'Record' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'More options' })).toBeInTheDocument();
+    expect(screen.queryByTestId('call-more-record')).toBeNull();
+    expect(screen.getByTestId('call-more')).toBeInTheDocument();
+    cleanup();
+    const user = userEvent.setup();
+    render(<RecordFlow rec={fakeRecording()} tr={null} />);
+    await openMore(user);
+    expect(screen.getByTestId('call-more-record')).toHaveTextContent('Start recording');
   });
 
   it('(Part 1, review r2) on a phone, Record says recording is not available there, and never starts', async () => {
     const user = userEvent.setup();
     const rec = fakeRecording({ canRecord: false, onPhone: true });
     render(<RecordFlow rec={rec} tr={null} />);
-    await user.click(screen.getByRole('button', { name: 'More options' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Start recording' }));
+    await openMore(user);
+    await user.click(await screen.findByTestId('call-more-record'));
     const dialog = await screen.findByTestId('record-unavailable');
     expect(within(dialog).getByText("Recording isn't available on phones yet")).toBeInTheDocument();
     expect(screen.queryByTestId('record-panel')).not.toBeInTheDocument();
@@ -192,13 +214,13 @@ describe('Record (⋮ menu and Record panel): starting', () => {
 });
 
 describe('Record panel: stopping', () => {
-  /** Founder 2026-12-14: while it records, the ⋮ item is "Stop recording" and asks by itself; no panel in between. */
+  /** Founder 2026-12-14: while it records, More's Record row is "Stop recording" and asks by itself; no panel in between (P1857 D17). */
   async function openStop(rec: CallRecording, tr: TranscribeAction | null) {
     const user = userEvent.setup();
     render(<RecordFlow rec={rec} tr={tr} />);
-    await user.click(screen.getByRole('button', { name: 'More options' }));
-    expect(screen.queryByRole('menuitem', { name: 'Start recording' })).toBeNull();
-    await user.click(await screen.findByRole('menuitem', { name: 'Stop recording' }));
+    await openMore(user);
+    expect(screen.getByTestId('call-more-record')).toHaveTextContent('Stop recording');
+    await user.click(screen.getByTestId('call-more-record'));
     expect(screen.queryByTestId('record-panel')).toBeNull();
     expect(await screen.findByText('This stops the recording for everyone. Stop?')).toBeInTheDocument();
     return user;
@@ -249,8 +271,8 @@ describe('Record panel: stopping', () => {
     const user = await openStop(rec, tr);
     await user.click(screen.getByRole('checkbox', { name: 'Also stop transcribing?' }));
     await user.click(screen.getByTestId('record-stop-cancel'));
-    await user.click(screen.getByRole('button', { name: 'More options' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Stop recording' }));
+    // The sheet stays open behind the question; its Record row asks again.
+    await user.click(await screen.findByTestId('call-more-record'));
     expect(await screen.findByRole('checkbox', { name: 'Also stop transcribing?' })).not.toBeChecked();
   });
 
@@ -263,8 +285,8 @@ describe('Record panel: stopping', () => {
       return <CallRecordPanel recording={rec} transcribe={null} onClose={vi.fn()} asDialog={false} />;
     };
     const { rerender } = render(at('rec-1'));
-    if (from === 'menu') await user.click(screen.getByRole('button', { name: 'More options' }));
-    await user.click(await screen.findByRole(from === 'menu' ? 'menuitem' : 'button', { name: 'Stop recording' }));
+    if (from === 'menu') await openMore(user);
+    await user.click(from === 'menu' ? await screen.findByTestId('call-more-record') : await screen.findByRole('button', { name: 'Stop recording' }));
     expect(await screen.findByTestId('record-stop-dialog')).toBeInTheDocument();
     rerender(at('rec-2'));
     await waitFor(() => expect(screen.queryByTestId('record-stop-dialog')).toBeNull());
@@ -280,8 +302,8 @@ describe('Record panel: stopping', () => {
     const rec = fakeRecording({ snapshot: { live: LIVE, mine: { kind: 'countdown', recordingId: 'rec-1', endsAt: Date.now() + 3000 } } });
     const user = userEvent.setup();
     render(<RecordFlow rec={rec} tr={null} />);
-    await user.click(screen.getByRole('button', { name: 'More options' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Stop recording' }));
+    await openMore(user);
+    await user.click(await screen.findByTestId('call-more-record'));
     await waitFor(() => expect(rec.stop).toHaveBeenCalledTimes(1));
     expect(screen.queryByTestId('record-stop-dialog')).not.toBeInTheDocument();
   });
@@ -316,11 +338,13 @@ describe('Record panel: review r1', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
-  it('opening ⋮ puts focus on its Record', async () => {
+  // P1857 D17: More is a sheet; opening it puts focus in the sheet, which holds Record.
+  it('opening More puts focus in its sheet, which holds Record', async () => {
     const user = userEvent.setup();
     render(<RecordFlow rec={fakeRecording()} tr={null} />);
-    await user.click(screen.getByRole('button', { name: 'More options' }));
-    await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Start recording' })).toHaveFocus());
+    const sheet = await openMore(user);
+    await waitFor(() => expect(sheet).toHaveFocus());
+    expect(sheet).toContainElement(screen.getByTestId('call-more-record'));
   });
 
   it('Escape in the Stop question closes the question only; the panel stays', async () => {
@@ -358,14 +382,17 @@ describe('Record panel: review r1', () => {
     expect(unhandled).not.toHaveBeenCalled();
   });
 
-  it('⋮ says it opens a menu, and whether it is open', async () => {
-    const user = userEvent.setup();
-    render(<RecordFlow rec={fakeRecording()} tr={null} />);
-    const more = screen.getByRole('button', { name: 'More options' });
+  it('More says it opens a menu, and whether it is open', () => {
+    const dock = (moreOpen: boolean) => (
+      <CallControls model={{ mode: 'connected', direct: false } as never} ctx={fakeCtx({ call: fakeCall({ status: 'in-call' }), recording: fakeRecording() })}
+        chatOpen={false} chatDot={false} onChat={vi.fn()} onEnd={vi.fn()} isDesktop moreOpen={moreOpen} onMore={vi.fn()} />
+    );
+    const view = render(dock(false));
+    const more = screen.getByTestId('call-more');
     expect(more).toHaveAttribute('aria-haspopup', 'menu');
     expect(more).toHaveAttribute('aria-expanded', 'false');
-    await user.click(more);
-    expect(more).toHaveAttribute('aria-expanded', 'true');
+    view.rerender(dock(true));
+    expect(screen.getByTestId('call-more')).toHaveAttribute('aria-expanded', 'true');
   });
 });
 

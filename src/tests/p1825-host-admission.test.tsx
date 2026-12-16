@@ -116,20 +116,22 @@ describe('P1825 chip', () => {
 });
 
 describe('P1825 top row', () => {
-  it('a meeting call renders the one-row bar with the existing test ids', async () => {
-    await showScreen(circle);
-    expect(screen.getByTestId('call-meeting-top-row')).toBeTruthy();
-    for (const id of ['call-minimise-column', 'call-people-column', 'call-screen-name', 'call-screen-status']) {
-      expect(screen.getByTestId(id), id).toBeTruthy();
+  // The call's time shows once the call has a start (P1857 D14: on a desktop it stands first in the title).
+  const timed = () => connected({ running: new Map([['c1', { startedAt: '2026-12-11T10:00:00.000Z' }]]) as never });
+  // P1857 D1 and D14: every kind of call has the one top bar (call-top-row); its minimise and people controls are no longer in columns.
+  it('a meeting call renders the one-row bar with the minimise, name, time, people and the host\'s (i)', async () => {
+    await showScreen(circle, timed());
+    const row = screen.getByTestId('call-top-row');
+    for (const id of ['call-minimise', 'call-people', 'call-screen-name', 'call-screen-status']) {
+      expect(row.contains(screen.getByTestId(id)), id).toBe(true);
     }
-    expect(await screen.findByTestId('meeting-details-button')).toBeTruthy();
+    expect(row.contains(await screen.findByTestId('meeting-details-button'))).toBe(true);
   });
 
-  // Test change (P1799, founder 2026-12-14): one-on-one and group calls share the meeting's one row.
   it.each([['a group call', group], ['a one-on-one call', dm]])('%s has the same one row, name and people included', async (_n, chat) => {
-    await showScreen(chat);
-    const row = screen.getByTestId('call-meeting-top-row');
-    for (const id of ['call-minimise', 'call-screen-name', 'call-screen-status', 'call-people-column']) {
+    await showScreen(chat, timed());
+    const row = screen.getByTestId('call-top-row');
+    for (const id of ['call-minimise', 'call-screen-name', 'call-screen-status', 'call-people']) {
       expect(row.contains(screen.getByTestId(id)), id).toBe(true);
     }
     expect(screen.queryByTestId('call-name-block')).toBeNull();

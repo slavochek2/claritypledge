@@ -7,6 +7,7 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { MessageSquare } from 'lucide-react';
 import type { ChatSummary } from '@/app/data/chat-service';
+import { isListeningRoundSystemKind } from '@/app/data/call-listening-types';
 import { ChatContext } from '@/app/pages/chat/chat-state';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { listPreview } from '@/app/pages/chat/chat-preview';
@@ -37,7 +38,9 @@ function useArrivedMessage(chat: ChatSummary | undefined, chatOpen: boolean) {
 export function CallChatNotice({ chat, chatOpen, onOpen }: { chat: ChatSummary | undefined; chatOpen: boolean; onOpen: () => void }) {
   const userId = useContext(ChatContext)?.userId ?? null;
   const arrived = useArrivedMessage(chat, chatOpen);
-  const line = chat && arrived && !chat.lastMessage?.isDeleted ? listPreview(chat, userId) : null;
+  // A round's own line in the chat is not a message from someone: the round itself is already on the call screen.
+  const isMessage = Boolean(chat?.lastMessage) && !chat?.lastMessage?.isDeleted && !isListeningRoundSystemKind(chat?.lastMessage?.systemKind);
+  const line = chat && arrived && isMessage ? listPreview(chat, userId) : null;
   return (
     <div className="pointer-events-none absolute right-3 top-14 z-30 flex max-w-[min(20rem,calc(100%-1.5rem))] justify-end">
       {/* Always mounted, so a screen reader hears the message when it arrives; the button is outside it, so it is not read twice. */}

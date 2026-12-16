@@ -47,7 +47,8 @@ vi.mock('@/app/data/clarify-service', async (importActual) => ({
   getActiveClarifyThread: h.active,
   invokeClarifyDraft: h.invoke,
 }));
-vi.mock('@/app/pages/chat/use-clarify-availability', () => ({ useClarifyAvailable: () => true }));
+// The call's chat tabs and its Clarify button read the draft availability too (P1857 D12, D16).
+vi.mock('@/app/pages/chat/use-clarify-availability', () => ({ useClarifyAvailable: () => true, useClarifyDraftAvailability: () => true }));
 vi.mock('@/app/pages/chat/ChatTranscribe', () => ({ ChatTranscribeAction: () => null }));
 vi.mock('@/app/pages/chat/ConversationPane', () => ({ ConversationPane: () => <div data-testid="call-chat-pane" /> }));
 vi.mock('@/app/pages/chat/ThreadPanel', () => ({ ThreadPanel: ({ rootId }: { rootId: string }) => <div data-testid="mirror-thread" data-root={rootId} /> }));
@@ -113,6 +114,8 @@ const press = async (id = 'press') => {
   await act(async () => { fireEvent.click(screen.getByTestId(id)); });
   await settle();
 };
+/** The chat sheet's first tab: the Mirror is hidden while ?clarify= stays in the address (P1857 D12). */
+const showMeetingChat = () => act(async () => { fireEvent.click(screen.getByTestId('call-tab-chat')); });
 const callOpen = () => screen.getByTestId('open').textContent === 'true';
 const where = () => screen.getByTestId('where').textContent;
 const mirrorRoot = () => screen.queryByTestId('mirror-thread')?.dataset.root ?? null;
@@ -138,25 +141,31 @@ beforeEach(() => {
 });
 
 describe('P1846 case 1: pressing again after returning to the call', () => {
-  it('narrow: the second press shows the Mirror again (the call shrinks again)', async () => {
+  // P1857 D12: on a phone the Mirror is the chat sheet's second tab over the call, so the call never shrinks for it.
+  it('narrow: the second press shows the Mirror again, in the sheet over the call', async () => {
     h.desktop.value = false;
     setup(CHAT);
     await press();
     expect(where()).toBe(`${CHAT}?clarify=root1`);
-    expect(callOpen()).toBe(false);
-    await act(async () => setOpen(true)); // back to the call: ?clarify= is still in the address
+    expect(mirrorRoot()).toBe('root1');
     expect(callOpen()).toBe(true);
+    await showMeetingChat(); // ?clarify= is still in the address, so a second press changes nothing there
+    expect(mirrorRoot()).toBeNull();
     await press();
-    expect(callOpen()).toBe(false);
+    expect(mirrorRoot()).toBe('root1');
+    expect(callOpen()).toBe(true);
   });
 
   it('narrow: the same from Clarify on the whole chat', async () => {
     h.desktop.value = false;
     setup(CHAT);
     await press('press-chat');
-    await act(async () => setOpen(true));
+    expect(mirrorRoot()).toBe('root1');
+    await showMeetingChat();
+    expect(mirrorRoot()).toBeNull();
     await press('press-chat');
-    expect(callOpen()).toBe(false);
+    expect(mirrorRoot()).toBe('root1');
+    expect(callOpen()).toBe(true);
   });
 
   it('control (wide): the same steps show the Mirror in the side panel with the call up', async () => {
@@ -181,22 +190,27 @@ describe('P1846 case 1: pressing again after returning to the call', () => {
 });
 
 describe('P1846: Clarify on a message in the call', () => {
-  it('narrow: pressed again after returning to the call, it shows the Mirror again', async () => {
+  it('narrow: pressed again after the meeting chat tab was shown, it shows the Mirror again', async () => {
     h.desktop.value = false;
     setup(CHAT);
     await press('press-message');
     expect(where()).toBe(`${CHAT}?clarify=root1`);
-    await act(async () => setOpen(true));
+    expect(mirrorRoot()).toBe('root1');
+    await showMeetingChat();
+    expect(mirrorRoot()).toBeNull();
     await press('press-message');
-    expect(callOpen()).toBe(false);
+    expect(mirrorRoot()).toBe('root1');
+    expect(callOpen()).toBe(true);
   });
 
-  it('narrow, over a page that cannot show the Mirror: the chat page opens with it', async () => {
+  // P1857 D12: the page under the call stays at every width, and the chat sheet shows the Mirror.
+  it('narrow, over a page that cannot show the Mirror: the page stays and the sheet over the call shows it', async () => {
     h.desktop.value = false;
     setup('/events');
     await press('press-message');
-    expect(where()).toBe(`${CHAT}?clarify=root1`);
-    expect(callOpen()).toBe(false);
+    expect(where()).toBe('/events?clarify=root1');
+    expect(mirrorRoot()).toBe('root1');
+    expect(callOpen()).toBe(true);
   });
 
   it('control (wide): the page under the call stays and the side panel shows the Mirror', async () => {
@@ -209,11 +223,13 @@ describe('P1846: Clarify on a message in the call', () => {
 });
 
 describe('P1846: a wide call opened over another page', () => {
-  it('the recording Clarify opens the chat page with the Mirror and the call shrinks, as before', async () => {
+  // P1857 D12: a Clarify pressed while the call is up never leaves it, over any page.
+  it('the recording Clarify keeps the page and the call, and the Mirror shows in the call\'s chat', async () => {
     setup('/events');
     await press();
-    expect(where()).toBe(`${CHAT}?clarify=root1`);
-    expect(callOpen()).toBe(false);
+    expect(where()).toBe('/events?clarify=root1');
+    expect(mirrorRoot()).toBe('root1');
+    expect(callOpen()).toBe(true);
   });
 
   it('going back to a chat page that still names a Clarify shrinks the call and opens no Mirror over it', async () => {
@@ -233,15 +249,18 @@ describe('P1846 case 2: a call started by New meeting', () => {
     expect(callOpen()).toBe(true);
   });
 
-  it('narrow: Clarify shrinks the call, so the chat page shows the Mirror; pressed again, it does so again', async () => {
+  it('narrow: Clarify shows the Mirror in the sheet over the call; pressed again after returning, it does so again', async () => {
     h.desktop.value = false;
     await newMeeting();
     await press();
     expect(where()).toBe(`${CHAT}?clarify=root1`);
-    expect(callOpen()).toBe(false);
-    await act(async () => setOpen(true));
+    expect(mirrorRoot()).toBe('root1');
+    expect(callOpen()).toBe(true);
+    await showMeetingChat();
+    expect(mirrorRoot()).toBeNull();
     await press();
-    expect(callOpen()).toBe(false);
+    expect(mirrorRoot()).toBe('root1');
+    expect(callOpen()).toBe(true);
   });
 });
 
@@ -261,12 +280,13 @@ describe('P1846 case 3: pressing while a draft is being made opens that draft', 
     expect(h.invoke).not.toHaveBeenCalled();
   });
 
-  it.each(['press', 'press-chat', 'press-message'])('narrow (%s): the call shrinks and the chat page names the draft being made', async (id) => {
+  it.each(['press', 'press-chat', 'press-message'])('narrow (%s): the sheet over the call shows the draft being made, and the call stays up', async (id) => {
     h.desktop.value = false;
     setup(CHAT);
     await press(id);
     expect(where()).toBe(`${CHAT}?clarify=root-busy`);
-    expect(callOpen()).toBe(false);
+    expect(mirrorRoot()).toBe('root-busy');
+    expect(callOpen()).toBe(true);
   });
 
   it.each([

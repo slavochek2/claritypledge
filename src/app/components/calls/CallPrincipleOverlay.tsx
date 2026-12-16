@@ -26,7 +26,7 @@ export function CallPrincipleOverlay({ isEventCall, model, game, userId }: { isE
       incomingRequestFrom={incomingRequesterName(game, userId)}
       callName={model.name}
       onClose={() => game.setPrincipleOpen(false)}
-      onSelectChoice={game.listening.setOptInChoice}
+      onSelectChoice={game.ask.choosePrinciple}
       onJumpToRequest={() => { game.setPrincipleOpen(false); if (game.openRoundThreadId) game.openThreadInCall(game.openRoundThreadId); }}
     />
   );

@@ -712,3 +712,11 @@ body {
 .event-description ul.plain-dots > li:not(:has(> input[type='checkbox'], > p:first-child > input[type='checkbox']))::before {
   content: none;
 }
+
+/* P1857 (D19): the call's ask gives up its fill while a question with its own filled button stands over the call. */
+body:has([data-call-question], [role='alertdialog'], [role='dialog'][data-state='open']) .call-ask-yields-dark {
+  @apply border-2 border-blue-500 bg-neutral-900 text-blue-300;
+}
+body:has([data-call-question], [role='alertdialog'], [role='dialog'][data-state='open']) .call-ask-yields-light {
+  @apply border border-blue-600 bg-white text-blue-700;
+}

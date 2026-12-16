@@ -363,7 +363,7 @@ test('2. Also transcribe: ticked starts both; stopping transcription keeps recor
   const stageRight = vw;
   note('2.stageRight', stageRight);
   // Founder 2026-12-14: one row in every call, with the people button last, so Recording ends just before it.
-  const peopleBox = await a.getByTestId('call-people-column').boundingBox();
+  const peopleBox = await a.getByTestId('call-people').boundingBox();
   expect(rBox && peopleBox && peopleBox.x - (rBox.x + rBox.width) < 24, 'Recording ends at the people button').toBeTruthy();
   expect(peopleBox && peopleBox.x + peopleBox.width > stageRight - 40, 'the people button ends at the stage right edge').toBeTruthy();
   expect(tBox && tBox.x + tBox.width / 2 > stageRight / 4, 'labels are not on the left').toBeTruthy();

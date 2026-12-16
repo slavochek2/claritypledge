@@ -239,25 +239,33 @@ test('at 375x667, 320x640, 768x1024 and 1280x800: menus, list and leave screen f
     const where = `${w}x${h}`;
     expect(await fits(pageA, '[data-testid="call-controls-bar"]'), `${where} controls`).toEqual([]);
 
-    // The device menu, opened and used by keyboard: the sheet on a phone, the microphone arrow from 640 up.
-    const trigger = pageA.getByTestId(w < 640 ? 'device-menu-all' : 'device-menu-mic');
-    await trigger.focus();
+    // The devices, opened and used by keyboard: the microphone's arrow on a desktop, More on a phone (P1857, D17).
+    const phone = w < 1024;
+    const box = phone ? 'device-menu-body' : 'device-menu';
+    if (phone) {
+      await pageA.getByTestId('call-more').focus();
+      await pageA.keyboard.press('Enter');
+      expect(await fits(pageA, '[data-testid="call-more-menu"]'), `${where} More`).toEqual([]);
+      await pageA.getByTestId('more-devices').focus();
+    } else {
+      await pageA.getByTestId('device-menu-mic').focus();
+    }
     await pageA.keyboard.press('Enter');
-    await expect(pageA.getByTestId('device-menu')).toBeVisible();
-    await expect(pageA.getByTestId('device-menu')).toBeFocused();
+    await expect(pageA.getByTestId(box)).toBeVisible();
+    if (!phone) await expect(pageA.getByTestId(box)).toBeFocused();
     await expect.poll(() => pageA.getByTestId('device-option-mic').count()).toBeGreaterThanOrEqual(2);
-    expect(await fits(pageA, '[data-testid="device-menu"]'), `${where} menu`).toEqual([]);
-    // Polled: the menu grows as the lists arrive and is placed again on the next frame.
+    expect(await fits(pageA, `[data-testid="${box}"]`), `${where} menu`).toEqual([]);
+    // Polled: the menu grows as the lists arrive and is placed again on the next frame. A phone's sheet may scroll.
     await expect.poll(async () => {
-      const box = await pageA.getByTestId('device-menu').boundingBox();
-      return !!box && box.x >= 0 && box.x + box.width <= w + 1 && box.y >= 0 && box.y + box.height <= h + 1;
+      const b = await pageA.getByTestId(box).boundingBox();
+      return !!b && b.x >= 0 && b.x + b.width <= w + 1 && b.y >= 0 && (phone || b.y + b.height <= h + 1);
     }, { message: `${where} menu inside the window`, timeout: 3_000 }).toBe(true);
     await pageA.screenshot({ path: `${SHOTS}/menu-${where}.png` });
-    // Tab reaches an option; Enter picks it; Escape closes and keeps the call on screen.
-    await pageA.keyboard.press('Tab');
-    await expect(pageA.locator('[data-testid="device-menu"] :focus')).toHaveCount(1);
+    // Tab reaches an option; Escape closes and keeps the call on screen.
+    for (let i = 0; i < 4 && !(await pageA.locator(`[data-testid="${box}"] :focus`).count()); i += 1) await pageA.keyboard.press('Tab');
+    await expect(pageA.locator(`[data-testid="${box}"] :focus`)).toHaveCount(1);
     await pageA.keyboard.press('Escape');
-    await expect(pageA.getByTestId('device-menu')).toHaveCount(0);
+    await expect(pageA.getByTestId(box)).toHaveCount(0);
     await expect(screen(pageA)).toHaveAttribute('data-mode', 'group');
 
     // The people list.

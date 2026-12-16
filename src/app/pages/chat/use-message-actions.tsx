@@ -11,7 +11,7 @@ import type { ListActions } from './MessageList';
 import { useChat } from './chat-state';
 import { startClarify } from '@/app/data/clarify-service';
 import { pressClarify } from './clarify-press';
-import { askCallMirror, useMessageClarifyPage } from '@/app/components/calls/use-call-mirror';
+import { askCallMirror } from '@/app/components/calls/use-call-mirror';
 import { useClarifyAvailable } from './use-clarify-availability';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useLeaveChat } from './chat-hooks';
@@ -46,7 +46,6 @@ export function useMessageActions({ summary, conv, onReply, onThread }: Options)
   const { remove } = conv;
   const conversationId = summary.conversationId;
   const clarifyOn = useClarifyAvailable(summary);
-  const clarifyPage = useMessageClarifyPage(conversationId);
 
   const actions = useMemo<ListActions>(
     () => ({
@@ -69,12 +68,12 @@ export function useMessageActions({ summary, conv, onReply, onThread }: Options)
                 const r = await startClarify(m.id);
                 return r.status === 'started' ? { status: 'started', draftId: r.draftId, threadRootId: r.threadRootId, mirrorConversationId: r.mirrorConversationId } : { status: 'busy' };
               },
-              navigate, here: () => locationRef.current, alive: () => mounted.current, startedAt: pathname, openOn: clarifyPage, run: true, place: 'message', onOpened: askCallMirror,
+              navigate, here: () => locationRef.current, alive: () => mounted.current, startedAt: pathname, openOn: pathname, run: true, place: 'message', onOpened: askCallMirror,
             });
           }
         : undefined,
     }),
-    [onReply, onThread, leave, navigate, pathname, setManualUnread, conversationId, clarifyOn, clarifyPage],
+    [onReply, onThread, leave, navigate, pathname, setManualUnread, conversationId, clarifyOn],
   );
 
   const forwardTargets = useMemo(

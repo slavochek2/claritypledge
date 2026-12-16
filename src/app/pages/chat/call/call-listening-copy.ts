@@ -61,7 +61,6 @@ export const LISTENING_GAME_UI = {
   ringLabel: (name: string) => `Ring bell from ${who(name)}`, // [copy]
   ringingNotice: 'Bell rung', // [copy]
   reviewPrinciple: 'Review principle', // [copy]
-  principleDone: 'Principle ✓', // founder UAT 3: the same button, quiet, once opted in
   optedInToast: "You're in: you can start or join listening rounds", // [copy] P1772 (founder UAT)
   optedOutToast: "You're out of listening rounds. You can opt in again any time.", // [copy] P1772 (founder UAT)
   openTranscriptRoom: 'Open room', // [copy]
@@ -69,31 +68,56 @@ export const LISTENING_GAME_UI = {
   clarify: 'Clarify', // [copy]
   moreControls: 'More', // [copy]
 
-  // Card states & drafting
-  startRound: 'Start a listening round', // [copy]
-  cardIdleLabel: 'Role card — slide or tap strap up to start as Speaker', // [copy]
-  slideStrapUp: 'Start as Speaker', // [copy]
-  slideStrapDown: 'End round', // [copy]
-  selectToListen: 'Select as listener', // founder, P1767
-  selectShort: 'Select', // [copy]
-  selectedPartner: 'Selected as listener', // founder, P1767
   cancel: 'Cancel', // [copy]
   accept: 'Accept', // [copy]
   decline: 'Decline', // [copy]
   submitRating: 'Submit', // [copy]
   respond: 'Respond', // [copy]
   pullUpToSpeak: 'Request to listen', // founder UAT 3
-  pullUp: 'Accept to listen', // founder, P1767
   pullUpToListen: 'Accept to listen', // founder, P1767
+  // P1857: asking in one tap. Sentences from the approved prototype unless marked.
+  whoShouldListen: 'Who should listen?',
+  sendRequest: 'Send request',
+  understoodYou: (name: string) => `${name} understood you perfectly!`,
+  youUnderstood: (name: string) => `You understood ${name} perfectly!`,
+  optedInMark: 'Opted in',
+  optedInMarkMine: 'You opted in. Tap to read the principle, or to opt out.',
+  notOptedInMarkMine: 'You have not opted in yet. Tap to read the principle.',
+  seesPrincipleOnAccept: 'Sees the principle when they accept',
+  notInCall: (name: string | null | undefined) => `${first(name)} is not in the call`,
+  askToListenAbout: (name: string | null | undefined) => (name?.trim() ? `Ask ${first(name)} to listen about this` : 'Ask someone to listen about this'),
+  /** [FOUNDER DECISION: wording] the chat's way to today's picker (your own stories, canvas points). */
+  askAboutTopic: 'Ask about a point or story',
+  /** Accepting a request that was cancelled meanwhile. */
+  requestGone: 'This listening round is no longer open.',
+  /** [FOUNDER DECISION: wording] under the asker's waiting line after 30 s: an old page does not show the request. */
+  mayNeedReload: (name: string | null | undefined) => `If ${first(name)} doesn't see your request, they may need to reload the page.`,
+  nextStep: 'Next step',
+  someone: 'Someone',
+  roundNotLoaded: 'The round could not be shown. Reload the page to see it.',
+  myRounds: 'My rounds',
+  noRounds: 'No finished rounds in this call yet.',
+  understands: (listener: string, speaker: string) => `${listener} understands ${speaker}`,
+  youSuffix: '(you)',
+  othersHere: 'Everyone else in the call',
+  roundWith: (name: string) => `Round with ${name}`,
+  numberNeeded: 'Your number is needed',
+  numberNeededInLine: 'your number is needed',
+  roundAtReturn: (shared: number) => `Round ${shared}/10 · Return`,
+  openFolded: 'Open',
+  foldRound: 'Hide the round',
+  backToRound: 'Listening round · back to it',
+  othersRound: (a: string, b: string) => `${a} and ${b} are in a listening round`,
+  othersRoundBody: 'You can ask someone to listen when it ends.',
+  watchRound: 'Watch the round',
+  clarifyNeedsTranscript: 'Clarify reads the transcript of what was just said. Nobody is transcribing yet.',
+  startTranscribing: 'Start transcribing for everyone',
   incomingAsk: (speakerName: string) => `${who(speakerName)} asks you to listen`, // [copy]
   notNow: 'Not now', // [copy]
   /** Sent as the pair-only decline reason, which the server requires to be non-empty. */
   notNowReason: 'Not now',
   sayWhyOutLoud: 'Say why out loud', // [copy]
-  nobodyElseOptedIn: 'Only you opted in so far.', // founder UAT 3
   pickNumberFirst: 'Pick a number first', // [copy]
-  chooseListenerHint: 'Tap the person you want to listen', // [copy]
-  listenerLabel: 'Listener', // [copy]
   addTopic: 'Add a point or story', // [copy]
   changeTopic: 'Change', // [copy]
   closeSearch: 'Close search', // [copy]
@@ -109,9 +133,8 @@ export const LISTENING_GAME_UI = {
   canvasPointsFailed: 'Could not load canvas points.', // [copy]
   canvasPointsRetry: 'Try again', // [copy]
   waitingForPullUp: (listenerName: string) => `Waiting for ${who(listenerName)} to accept…`, // [copy]
-  waitingAsListener: (speakerName: string) => `${who(speakerName)} asks you to listen. Accept on your own video.`, // [copy]
-  waitingAsListenerOutsideCall: (speakerName: string) => `${who(speakerName)} asks you to listen. Open the call and accept on your own video.`, // [copy]
-  journeyNow: 'Now', // [copy]
+  waitingAsListenerOutsideCall: (speakerName: string) => `${who(speakerName)} asks you to listen. Open the call to accept.`, // [FOUNDER DECISION: wording] P1857: there is no card on your video any more
+  you: 'You',
 
   // Mini-/live panel
   roundThreadTitle: 'Listening round', // [copy]
@@ -119,7 +142,6 @@ export const LISTENING_GAME_UI = {
   activeRoundReturn: 'Active round · Return', // [copy]
   pendingRoundReturn: 'Pending round · Return', // [copy]
   choosePartnerHeading: 'Choose listener', // [copy]
-  noOptedInPartners: 'No one else in the call has opted in yet.', // [copy]
   topicPickerHeading: 'Topic (optional)', // [copy]
   freeRoundOption: 'Free conversation', // [copy]
   requestPrompt: (speakerName: string) => `${who(speakerName)} asks you to step into the role of Listener`, // [copy]

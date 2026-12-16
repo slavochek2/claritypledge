@@ -20,6 +20,7 @@ export function MeetingWaitingPopup({ state }: { state: PopupState }) {
     <div
       className="mx-auto w-full max-w-md px-2 text-left sm:fixed sm:right-3 sm:top-[calc(4rem+env(safe-area-inset-top))] sm:z-30 sm:mx-0 sm:w-80 sm:px-0"
       data-testid="meeting-waiting-popup"
+      data-call-question
     >
       <div role="group" aria-label={wantsToJoinText(popup.people)} className="relative rounded-xl bg-background p-4 text-foreground shadow-lg">
         <button type="button" aria-label={MEETING_COPY.close} onClick={close} className={cn('absolute right-1.5 top-1.5 flex h-10 w-10 items-center justify-center rounded-full', HOVER, FOCUS_RING)}>

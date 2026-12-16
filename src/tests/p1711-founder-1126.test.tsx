@@ -3,7 +3,7 @@
  * - Transcribe is a main control of the call screen (Mute, Camera, Transcribe, Chat, End), blue and named "Stop transcribing" while on;
  * - "{name} is transcribing · Join" shows on the call screen;
  * - the notification offer is gone from the call screen (P1770: it is a card after the call, p1770-call-notify-card.test.tsx);
- * - Minimise is a filled button, labelled from the sm width up;
+ * - Minimise is the first thing in the top bar, a round filled button with its full name for a screen reader;
  * - when the call ends, the transcript started in it stops, and both people are told; the other person hanging up a
  *   direct call is said in words ("The call has ended."), not only by the tone.
  * The call context, the capture, the chat's transcribe action and the toasts are stand-ins; no engine, no devices.
@@ -26,6 +26,7 @@ const h = vi.hoisted(() => ({
   playEndTone: vi.fn(),
   ios: { value: false },
   noAction: { value: false },
+  desktop: { value: false },
 }));
 vi.mock('@/lib/device/is-ios', () => ({ isIOSDevice: () => h.ios.value }));
 vi.mock('@/app/contexts/call-context', async (importActual) => ({
@@ -38,7 +39,7 @@ vi.mock('@/app/contexts/room-capture-context', async (importActual) => ({
 }));
 vi.mock('@/app/hooks/use-media-query', async (importActual) => ({
   ...(await importActual<typeof import('@/app/hooks/use-media-query')>()),
-  useMediaQuery: () => false,
+  useMediaQuery: () => h.desktop.value,
 }));
 vi.mock('@/lib/calls/call-notify', () => ({ notifyPermission: () => h.perm.value, askNotifications: h.askNotifications }));
 vi.mock('@/lib/calls/call-sounds', async (importActual) => ({
@@ -93,30 +94,48 @@ beforeEach(() => {
   h.toast.mockReset();
   h.playEndTone.mockReset();
   h.noAction.value = false;
+  h.desktop.value = false;
   endMyCapture.mockClear();
   localStorage.clear();
   resetCallEndNotices(); // review round 2 (Gemini 4, GLM 6): the module's per-page state never leaks from one test to the next
   resetCardMemory(); // review round 3 (Codex 5): the unwritable-storage test leaves its in-memory "hidden" behind otherwise
 });
 
+// P1857 D16 and D17: on a desktop Transcribe stands beside the ask, above the tray (Clarify takes its place while it runs);
+// on a phone it is the Transcription row in More. Stop stays in the top label and in More's row, and asks first.
 describe('P1711 call screen: Transcribe is a main control (founder, 2026-11-26)', () => {
-  // Renamed (review round 42, Gemini 3, Codex 4): "not pressed" left the title with the pressed state (round 40, Codex 4).
-  it('off: "Transcribe", between Camera and Chat; pressing it runs the chat\'s transcribe action', async () => {
+  const openMore = async () => {
+    fireEvent.click(await screen.findByTestId('call-more'));
+    return screen.findByTestId('more-transcription');
+  };
+  beforeEach(() => { h.desktop.value = true; });
+
+  it('desktop, off: "Transcribe" above the tray; pressing it runs the chat\'s transcribe action', async () => {
     h.ctx.value = connected();
     render(withChat(<CallScreen />));
     const btn = await screen.findByTestId('call-transcribe');
-    expect(btn.getAttribute('aria-label')).toBe(TRANSCRIBE_MENU_LABEL);
-    // New (review round 19, Gemini 2, Codex 4): its label hides under 640 px too, so it carries its name as a tooltip.
-    expect(btn.getAttribute('title')).toBe(TRANSCRIBE_MENU_LABEL);
-    // Changed (review round 40, Codex 4): an action named for what it does, as Mute is, so it carries no pressed state.
+    expect(btn.textContent).toBe(TRANSCRIBE_MENU_LABEL);
+    // Its word always shows, so it needs no tooltip; no pressed state, as Mute has none.
     expect(btn.hasAttribute('aria-pressed')).toBe(false);
-    const order = ['chat-call-mute', 'chat-call-camera', 'call-transcribe', 'call-chat', 'chat-call-leave'].map((id) => screen.getByTestId(id));
-    order.slice(1).forEach((el, i) => {
-      expect(order[i]!.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    });
+    const pair = screen.getByTestId('call-ask-pair');
+    expect(pair.contains(btn)).toBe(true);
+    expect(pair.compareDocumentPosition(screen.getByTestId('call-controls-bar')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(btn);
     expect(h.ask).toHaveBeenCalledTimes(1);
     expect(endMyCapture).not.toHaveBeenCalled();
+  });
+  it('phone, off: the Transcription row in More says Off, and pressing it runs the chat\'s transcribe action', async () => {
+    h.desktop.value = false;
+    h.ctx.value = connected();
+    render(withChat(<CallScreen />));
+    expect(screen.queryByTestId('call-transcribe')).toBeNull();
+    const row = await openMore();
+    expect(row.textContent).toContain(CALL_SCREEN_COPY.transcription);
+    expect(row.textContent).toContain(CALL_SCREEN_COPY.off);
+    fireEvent.click(row);
+    expect(h.ask).toHaveBeenCalledTimes(1);
+    expect(endMyCapture).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('call-sheet-more')).toBeNull();
   });
   // New (review round 20, Codex 1): a second tap while the first press's seen check is out is ignored by the chat's action,
   // and must not replace that press, or the first check starts nothing and no box opens.
@@ -136,21 +155,31 @@ describe('P1711 call screen: Transcribe is a main control (founder, 2026-11-26)'
     expect(first).not.toBeNull();
     expect(dropStartAfterCallEnded('c1', first)).toBe(false);
   });
-  // Renamed (review round 41, Gemini 2): "pressed" left the title when the pressed state went (round 40, Codex 4).
-  it('on in this call\'s chat: "Stop transcribing" and blue; pressing it stops this person\'s transcript', async () => {
+  it('on in this call\'s chat: the top label\'s "Stop transcribing" asks first, then stops this person\'s transcript', async () => {
     h.ctx.value = connected();
-    h.capture.value = capturing('c1');
+    h.capture.value = { ...capturing('c1'), barVisible: true, subscribeLevel: () => () => {} } as unknown as RoomCaptureContextValue;
     render(withChat(<CallScreen />));
-    const btn = await screen.findByTestId('call-transcribe');
+    const btn = await screen.findByTestId('call-transcribe-stop');
     expect(btn.getAttribute('aria-label')).toBe(CALL_SCREEN_COPY.stopTranscribing);
-    // Changed (review round 40, Codex 4): no pressed state, so a screen reader never meets a pressed "Stop transcribing".
     expect(btn.hasAttribute('aria-pressed')).toBe(false);
-    expect(btn.className).toContain('bg-blue-600');
+    expect(screen.queryByTestId('call-transcribe')).toBeNull();
     fireEvent.click(btn);
     // P1783: Stop asks first; nothing stops until the answer is Stop.
     expect(endMyCapture).not.toHaveBeenCalled();
     fireEvent.click(await screen.findByTestId('stop-confirm-stop'));
     // Test change (P1711 round 122): the call screen's Stop is pressed by hand, so it tells the server it was a Stop.
+    expect(endMyCapture).toHaveBeenCalledWith('r1', { stop: true });
+    expect(h.ask).not.toHaveBeenCalled();
+  });
+  it('on in this call\'s chat, More\'s Transcription row says On and stops this person\'s transcript after the question', async () => {
+    h.ctx.value = connected();
+    h.capture.value = capturing('c1');
+    render(withChat(<CallScreen />));
+    const row = await openMore();
+    expect(row.textContent).toContain(CALL_SCREEN_COPY.on);
+    fireEvent.click(row);
+    expect(endMyCapture).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByTestId('stop-confirm-stop'));
     expect(endMyCapture).toHaveBeenCalledWith('r1', { stop: true });
     expect(h.ask).not.toHaveBeenCalled();
   });
@@ -161,20 +190,20 @@ describe('P1711 call screen: Transcribe is a main control (founder, 2026-11-26)'
     h.ctx.value = connected();
     h.capture.value = capturing('c1');
     render(withChat(<CallScreen />));
-    fireEvent.click(await screen.findByTestId('call-transcribe'));
+    fireEvent.click(await openMore());
     fireEvent.click(await screen.findByTestId('stop-confirm-stop'));   // P1783: Stop asks first
     await act(async () => {});
     expect(err).toHaveBeenCalledWith('[stop-confirm] stop failed:', expect.any(Error));
     err.mockRestore();
   });
-  it('while the microphone and room open for this chat: "Starting…", busy, and a second press does nothing (review, Codex 6)', async () => {
+  it('while the microphone and room open for this chat: "Starting…", disabled, and a second press does nothing (review, Codex 6)', async () => {
     h.ctx.value = connected({ live: live() as never });
     h.capture.value = { ...capturing('c1'), phase: 'starting' } as unknown as RoomCaptureContextValue;
     render(withChat(<CallScreen />));
-    const btn = await screen.findByTestId('call-transcribe');
-    expect(btn.getAttribute('aria-label')).toBe(TRANSCRIBE_STARTING);
-    expect(btn.getAttribute('aria-busy')).toBe('true');
-    expect(btn.getAttribute('aria-disabled')).toBe('true'); // added in review round 3 (Gemini 7, GLM 4)
+    const btn = await screen.findByTestId('call-transcribe') as HTMLButtonElement;
+    expect(btn.textContent).toBe(TRANSCRIBE_STARTING);
+    // Busy, not natively disabled: the first-time box gives focus back to it, and a disabled button takes none.
+    expect(btn).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(btn);
     const join = within(screen.getByTestId('call-live-session')).getByRole('button');
     expect(join.textContent).toBe(TRANSCRIBE_STARTING);
@@ -184,20 +213,20 @@ describe('P1711 call screen: Transcribe is a main control (founder, 2026-11-26)'
   });
   // New (review round 8, Codex 5): Stop was pressed and the last audio is being saved; as on the recording line, the control
   // says the press landed and a second press does nothing.
-  it('after Stop, while the last audio is saved: still "Stop transcribing", busy, and a second press does nothing', async () => {
+  it('after Stop, while the last audio is saved: More\'s row still says On, is disabled, and a second press does nothing', async () => {
     h.ctx.value = connected();
     h.capture.value = { ...capturing('c1'), stopping: true } as unknown as RoomCaptureContextValue;
     render(withChat(<CallScreen />));
-    const btn = await screen.findByTestId('call-transcribe');
-    expect(btn.getAttribute('aria-label')).toBe(CALL_SCREEN_COPY.stopTranscribing);
-    expect(btn.getAttribute('aria-busy')).toBe('true');
-    expect(btn.getAttribute('aria-disabled')).toBe('true');
-    fireEvent.click(btn);
+    const row = await openMore() as HTMLButtonElement;
+    expect(row.textContent).toContain(CALL_SCREEN_COPY.on);
+    expect(row.disabled).toBe(true);
+    fireEvent.click(row);
+    expect(screen.queryByTestId('stop-confirm-stop')).toBeNull();
     expect(endMyCapture).not.toHaveBeenCalled();
   });
   // New (review round 8, Codex 6): Safari does not focus a tapped button, so Transcribe and Join focus themselves, and the
   // first-time box (opened by the chat's action, a stand-in here) can return focus to the one pressed.
-  it('Transcribe and Join take focus on a press, before the chat\'s action runs', async () => {
+  it('Transcribe takes focus on a press, before the chat\'s action runs', async () => {
     let focusedAtAsk: Element | null = null;
     h.ask.mockImplementation(() => { focusedAtAsk = document.activeElement; });
     h.ctx.value = connected({ live: live() as never });
@@ -206,7 +235,13 @@ describe('P1711 call screen: Transcribe is a main control (founder, 2026-11-26)'
     (document.activeElement as HTMLElement | null)?.blur();
     fireEvent.click(btn);
     expect(focusedAtAsk).toBe(btn);
-    const join = screen.getByRole('button', { name: LIVE_SESSION_JOIN });
+  });
+  it('Join takes focus on a press, before the chat\'s action runs', async () => {
+    let focusedAtAsk: Element | null = null;
+    h.ask.mockImplementation(() => { focusedAtAsk = document.activeElement; });
+    h.ctx.value = connected({ live: live() as never });
+    render(withChat(<CallScreen />));
+    const join = await screen.findByRole('button', { name: LIVE_SESSION_JOIN });
     (document.activeElement as HTMLElement | null)?.blur();
     fireEvent.click(join);
     expect(focusedAtAsk).toBe(join);
@@ -217,9 +252,9 @@ describe('P1711 call screen: Transcribe is a main control (founder, 2026-11-26)'
     h.ctx.value = connected();
     h.capture.value = capturing('c1');
     render(withChat(<CallScreen />));
-    const btn = await screen.findByTestId('call-transcribe');
-    expect(btn.getAttribute('aria-label')).toBe(CALL_SCREEN_COPY.stopTranscribing);
-    fireEvent.click(btn);
+    const row = await openMore();
+    expect(row.textContent).toContain(CALL_SCREEN_COPY.on);
+    fireEvent.click(row);
     // P1783: Stop asks first; nothing stops until the answer is Stop.
     expect(endMyCapture).not.toHaveBeenCalled();
     fireEvent.click(await screen.findByTestId('stop-confirm-stop'));
@@ -232,22 +267,28 @@ describe('P1711 call screen: Transcribe is a main control (founder, 2026-11-26)'
     render(withChat(<CallScreen />));
     await screen.findByTestId('chat-call-leave');
     expect(screen.queryByTestId('call-transcribe')).toBeNull();
+    fireEvent.click(screen.getByTestId('call-more'));
+    await screen.findByTestId('call-sheet-more');
+    expect(screen.queryByTestId('more-transcription')).toBeNull();
   });
   it('control: a transcript running in another chat does not count as on here', async () => {
     h.ctx.value = connected();
     h.capture.value = capturing('other');
     render(withChat(<CallScreen />));
-    // Changed (review round 40, Codex 4): "not on" is read from its name now that it has no pressed state.
+    // "Not on" is read from its word: Transcribe, not a Clarify or a Stop.
     const btn = await screen.findByTestId('call-transcribe');
-    expect(btn.getAttribute('aria-label')).toBe(TRANSCRIBE_MENU_LABEL);
-    // P1725 UAT 3: off is a filled blue action now (was: not blue); the aria-label above still tells it from "running".
-    expect(btn.className).toContain('bg-blue-600');
+    expect(btn.textContent).toBe(TRANSCRIBE_MENU_LABEL);
+    // P1857 D19: a blue-bordered action; the one filled button is the ask.
+    expect(btn.className).toContain('border-blue-500');
+    expect(btn.className).not.toContain('bg-blue-600');
   });
-  it('all five controls take the narrow size under sm, so they fit a 320 px phone', async () => {
+  // P1857 D17: the phone's bottom row is Mute, Camera, Chat, More and Leave; all five take the narrow size.
+  it('all five dock controls take the narrow size under sm, so they fit a 320 px phone', async () => {
+    h.desktop.value = false;
     h.ctx.value = connected();
     render(withChat(<CallScreen />));
-    await screen.findByTestId('call-transcribe');
-    for (const id of ['chat-call-mute', 'chat-call-camera', 'call-transcribe', 'call-chat', 'chat-call-leave']) {
+    await screen.findByTestId('call-more');
+    for (const id of ['chat-call-mute', 'chat-call-camera', 'call-chat', 'call-more', 'chat-call-leave']) {
       expect(screen.getByTestId(id).className).toContain('h-12 w-12 sm:h-14 sm:w-14');
     }
   });
@@ -342,8 +383,8 @@ describe('P1711 call screen: "{name} is transcribing · Join" (founder, 2026-11-
   });
   // New (review round 85, Gemini 3): an event chat whose transcript runs from the event page (the capture knows the event,
   // not the chat): the call screen shows it as on, and the line is gone.
-  // Changed (P1725 live UAT round 2, founder): in an event call the bar holds Transcribe only while it is off; "Stop
-  // transcribing" moved to the transcribing banner at the top, so it is looked for there.
+  // Changed (P1725 live UAT round 2, founder): "Stop transcribing" is in the transcribing label at the top. P1857 D17: with
+  // the label hidden it is More's Transcription row.
   it('an event chat recorded from the event page: "Stop transcribing" and no "is transcribing" line', async () => {
     const ev = { ...dm, kind: 'event', event: { id: 'e1' } } as unknown as ChatSummary;
     // Someone else's start as the server last said, before it has seen this person's capture (review round 86, Gemini 3,
@@ -355,11 +396,13 @@ describe('P1711 call screen: "{name} is transcribing · Join" (founder, 2026-11-
     expect(btn.getAttribute('aria-label')).toBe(CALL_SCREEN_COPY.stopTranscribing);
     expect(screen.queryByTestId('call-transcribe')).toBeNull();
     expect(screen.queryByTestId('call-live-session')).toBeNull();
-    // With the banner hidden (an automatic pause), Stop must not vanish: the bar keeps it.
+    // With the banner hidden (an automatic pause), Stop must not vanish: More's row keeps it.
     h.capture.value = capturing(null, 'e1');
     view.rerender(withChat(<CallScreen />, [ev]));
     expect(screen.queryByTestId('call-transcribe-stop')).toBeNull();
-    expect(screen.getByTestId('call-transcribe').getAttribute('aria-label')).toBe(CALL_SCREEN_COPY.stopTranscribing);
+    expect(screen.queryByTestId('call-transcribe')).toBeNull();
+    fireEvent.click(screen.getByTestId('call-more'));
+    expect((await screen.findByTestId('more-transcription')).textContent).toContain(CALL_SCREEN_COPY.on);
   });
   // New (P1783, founder 2026-12-04): a one-on-one call shows the same transcription pill as a meeting call, above the name,
   // and not the page's blue capture bar.
@@ -367,11 +410,11 @@ describe('P1711 call screen: "{name} is transcribing · Join" (founder, 2026-11-
     h.ctx.value = connected();
     h.capture.value = { ...capturing('c1'), barVisible: true, subscribeLevel: () => () => {} } as unknown as RoomCaptureContextValue;
     render(withChat(<CallScreen />));
-    const row = await screen.findByTestId('call-meeting-top-row');
+    const row = await screen.findByTestId('call-top-row');
     expect(within(row).getByTestId('call-transcribe-pill')).toBeTruthy();
     expect(within(row).getByTestId('call-transcribe-stop').getAttribute('aria-label')).toBe(CALL_SCREEN_COPY.stopTranscribing);
     expect(screen.queryByTestId('room-capture-bar')).toBeNull();
-    // Test change (P1799, founder 2026-12-14): one row holds the name and the pill; they used to be two rows.
+    // P1857 D14: one top bar holds the name and the pill.
     expect(within(row).getByTestId('call-screen-name')).toBeTruthy();
   });
   // New (P1783, founder chose "pill with warnings, now"): a dead mic is named on the pill on every screen, with Reconnect mic.
@@ -431,6 +474,8 @@ describe('P1711 call screen: "{name} is transcribing · Join" (founder, 2026-11-
     expect(status.className).not.toContain('truncate');
   });
   it('no line once this person is recording too, or when they started it', async () => {
+    // On a desktop, so the chat's action has arrived once Transcribe (off) or the More row shows.
+    h.desktop.value = true;
     h.ctx.value = connected({ live: live(true) as never });
     const view = render(withChat(<CallScreen />));
     await screen.findByTestId('call-transcribe');
@@ -439,7 +484,8 @@ describe('P1711 call screen: "{name} is transcribing · Join" (founder, 2026-11-
     h.ctx.value = connected({ live: live() as never });
     h.capture.value = capturing('c1');
     render(withChat(<CallScreen />));
-    await screen.findByTestId('call-transcribe');
+    fireEvent.click(await screen.findByTestId('call-more'));
+    await screen.findByTestId('more-transcription');
     expect(screen.queryByTestId('call-live-session')).toBeNull();
   });
 });
@@ -450,26 +496,30 @@ describe('P1711 call screen: no notification offer, and a findable Minimise (fou
     noteCallEnded('u1');
     h.ctx.value = connected();
     render(withChat(<CallScreen />));
-    await screen.findByTestId('call-transcribe');
+    await screen.findByTestId('call-more');
     expect(screen.queryByTestId('call-notify-offer')).toBeNull();
     expect(screen.queryByText(CALL_SCREEN_COPY.notifyOffer)).toBeNull();
   });
-  it('Minimise is a filled button that carries its word from sm up', () => {
+  // Changed (P1857, the approved top bar): Minimise is a round chevron, first in the bar. Its name is on the button, not beside it.
+  it('Minimise is a filled round button, first in the top bar, that still says its name', () => {
     h.ctx.value = connected();
     render(withChat(<CallScreen />));
     const btn = screen.getByTestId('call-minimise');
-    expect(btn.className).toContain('bg-white/15');
-    const word = btn.querySelector('span');
-    expect(word?.textContent).toBe(CALL_SCREEN_COPY.minimise);
-    expect(word?.className).toContain('sm:inline');
+    expect(btn).toHaveAccessibleName(CALL_SCREEN_COPY.minimise);
+    expect(btn).toHaveAttribute('title', CALL_SCREEN_COPY.minimise);
+    expect(btn.className).toMatch(/h-11 w-11/);
+    expect(screen.getByTestId('call-top-row').querySelector('button')).toBe(btn);
   });
-  // New (review round 15, Gemini 5): jsdom has no layout, so this pins the class that caused it. Measured in a browser at
-  // 800px with the 360px chat panel beside the screen: with min-w-0 a long chat name ran under Minimise (title 16-424px,
-  // button 8-102px); without it the title starts at 110px.
-  it('Minimise\'s column keeps the button\'s width, so a long chat name never runs under it', () => {
+  // New (review round 15, Gemini 5): jsdom has no layout, so this pins the class that caused it: with a long chat name the
+  // title ran under Minimise. P1857 D14: Minimise is the first item of the top bar's flex row; it must not shrink, and the name alone truncates.
+  it('Minimise keeps the button\'s width, so a long chat name never runs under it', () => {
+    h.desktop.value = true;
     h.ctx.value = connected();
     render(withChat(<CallScreen />));
-    expect(screen.getByTestId('call-minimise-column').className).not.toContain('min-w-0');
+    expect(screen.getByTestId('call-minimise').className).toContain('shrink-0');
+    const name = screen.getByTestId('call-screen-name');
+    expect(name.className).toContain('min-w-0');
+    expect(name.querySelector('span')?.className).toContain('truncate');
   });
 });
 

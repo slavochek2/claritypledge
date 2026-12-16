@@ -2,8 +2,8 @@
  * P1799 (founder 2026-12-10, UAT beside Google Meet): the call's controls as Meet's.
  * - "Transcribing" and "Recording" sit on the right, Recording after Transcribing, and shrink to one wave 5 s after they last
  *   changed; it opens "Call activity" with each label's Stop. A warning, the countdown or a note keeps them full.
- * - Clarify moved from the transcription label to the bottom bar: it takes Transcribe's slot while transcribing with
- *   Clarify offered; without Clarify the slot is as before.
+ * - Clarify stands where Transcribe does (P1857 D16, above the desktop's tray): it takes Transcribe's slot while transcribing
+ *   with Clarify offered; without Clarify the slot is empty and Stop stays in the label and in More.
  * - Speaking shows on the Mute button.
  */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -19,10 +19,12 @@ vi.mock('@/app/pages/chat/use-clarify-recording', () => ({ useClarifyRecording: 
 vi.mock('@/app/components/session/capture-level-meter', () => ({ CaptureLevelMeter: () => <span data-testid="meter" /> }));
 vi.mock('@/app/data/event-room-service', () => ({ tryRoomRoster: vi.fn().mockResolvedValue([]) }));
 
-vi.mock('@/app/pages/chat/meeting/MeetingCallExtras', () => ({ MeetingCallTitle: () => <h2>Meeting</h2> }));
+vi.mock('@/app/pages/chat/meeting/MeetingCallExtras', () => ({ MeetingDetailsButton: () => null }));
 vi.mock('@/app/pages/chat/meeting/MeetingWaitingChip', () => ({ MeetingWaitingChip: () => null }));
 
-import { MeetingTopRow } from '@/app/components/calls/MeetingTopRow';
+import { RoomTopBar } from '@/app/components/calls/room/RoomTopBar';
+import { RoomAskPair } from '@/app/components/calls/room/RoomAskPair';
+import { CallMoreSheet } from '@/app/components/calls/room/CallMoreSheet';
 import { CallActivityLabels } from '@/app/components/calls/CallActivityLabels';
 import { CallControls, type TranscribeAction } from '@/app/components/calls/CallControls';
 import { MuteIcon } from '@/app/components/calls/MuteIcon';
@@ -228,40 +230,46 @@ describe('Call activity: review r1', () => {
   });
 });
 
-describe('Clarify on the bottom bar', () => {
-  const bar = (on: boolean) => render(
-    <CallControls
-      model={{ mode: 'connected', direct: true } as never}
-      ctx={fakeCtx({ call: fakeCall({ status: 'in-call' }) })}
-      chatOpen={false} chatDot={false} onChat={vi.fn()} onEnd={vi.fn()}
-      transcribe={tr(on)}
-    />,
-  );
+describe('Clarify beside the ask (P1857 D16)', () => {
+  const pair = (on: boolean) => render(<RoomAskPair onAsk={vi.fn()} busy={false} quiet={false} transcribe={tr(on)} />);
 
-  it('while transcribing with Clarify offered, Clarify takes Transcribe\'s place, blue', () => {
-    bar(true);
+  // D19: Clarify is blue-bordered, never filled; the ask is the one filled button.
+  it('while transcribing with Clarify offered, Clarify takes Transcribe\'s place, blue-bordered', () => {
+    pair(true);
     const clarify = screen.getByTestId('call-clarify');
     expect(clarify).toHaveAccessibleName('Clarify');
-    expect(clarify.className).toContain('bg-blue-600');
+    expect(clarify.className).toContain('border-blue-500');
+    expect(clarify.className).not.toContain('bg-blue-600');
     expect(screen.queryByTestId('call-transcribe')).toBeNull();
   });
 
-  it('with Clarify not offered, the slot is as before (Stop transcribing)', () => {
+  it('with Clarify not offered, the slot is empty; Stop transcribing stays in the label and in More', () => {
     h.clarifyOffered = false;
-    bar(true);
+    pair(true);
     expect(screen.queryByTestId('call-clarify')).toBeNull();
-    expect(screen.getByTestId('call-transcribe')).toHaveAccessibleName('Stop transcribing');
+    expect(screen.queryByTestId('call-transcribe')).toBeNull();
+    cleanup();
+    const sheets = { open: 'more' as const, show: vi.fn(), close: vi.fn(), hide: vi.fn() };
+    render(<CallMoreSheet ctx={fakeCtx({ call: fakeCall({ status: 'in-call' }) })} transcribe={tr(true)} listening={{ enabled: false } as never} userId="u1" authorNames={{}} isDesktop sheets={sheets} onRecord={vi.fn()} onOpenRound={vi.fn()} />);
+    expect(screen.getByTestId('more-transcription').textContent).toContain('On');
   });
 
-  it('while not transcribing, the bar has Transcribe and no Clarify', () => {
-    bar(false);
+  it('while not transcribing, the pair has Transcribe and no Clarify', () => {
+    pair(false);
     expect(screen.queryByTestId('call-clarify')).toBeNull();
     expect(screen.getByTestId('call-transcribe')).toBeInTheDocument();
   });
 
-  it('the bar has no Record button (Record is in the ⋮ menu)', () => {
-    bar(false);
+  it('the dock has no Record button (Record is a row in More)', () => {
+    render(
+      <CallControls model={{ mode: 'connected', direct: true } as never} ctx={fakeCtx({ call: fakeCall({ status: 'in-call' }) })}
+        chatOpen={false} chatDot={false} onChat={vi.fn()} onEnd={vi.fn()} isDesktop moreOpen={false} onMore={vi.fn()} />,
+    );
     expect(screen.queryByTestId('call-record')).toBeNull();
+    cleanup();
+    const sheets = { open: 'more' as const, show: vi.fn(), close: vi.fn(), hide: vi.fn() };
+    render(<CallMoreSheet ctx={fakeCtx({ call: fakeCall({ status: 'in-call' }), recording: rec(live) })} transcribe={null} listening={{ enabled: false } as never} userId="u1" authorNames={{}} isDesktop sheets={sheets} onRecord={vi.fn()} onOpenRound={vi.fn()} />);
+    expect(screen.getByTestId('call-more-record')).toBeInTheDocument();
   });
 });
 
@@ -282,17 +290,18 @@ describe('Speaking on the Mute button', () => {
         model={{ mode: 'connected', direct: true } as never}
         ctx={fakeCtx({ call: fakeCall({ status: 'in-call', tiles, muted: false }) })}
         chatOpen={false} chatDot={false} onChat={vi.fn()} onEnd={vi.fn()}
-        transcribe={null}
+        isDesktop moreOpen={false} onMore={vi.fn()}
       />,
     );
     expect(screen.getByTestId('call-mute-speaking')).toBeInTheDocument();
   });
 });
 
-describe("A meeting call's one-row top bar (P1825) with a recording", () => {
+describe("The top bar (P1825, P1857 D14) with a recording", () => {
+  const people = { open: false, list: [], toggle: vi.fn(), close: vi.fn(), hide: vi.fn() } as never;
   const row = (recording: CallRecording | undefined, barVisible: boolean) => render(
-    <MeetingTopRow topHeader="" model={{ mode: 'group', conversationId: 'c1', name: 'Meeting', status: '1:00' } as never} barVisible={barVisible}
-      tr={{ transcribe: tr(false), otherName: null } as never} minimise={vi.fn()} people={null} recording={recording!} hideName={false} />,
+    <RoomTopBar header="" model={{ mode: 'group', conversationId: 'c1', name: 'Meeting', status: '1:00' } as never} barVisible={barVisible}
+      tr={{ transcribe: tr(false), otherName: null } as never} minimise={vi.fn()} people={people} tiles={[]} recording={recording!} isDesktop inCall round={null} />,
   );
   it('says the call is recorded, with Stop, though nothing is transcribed', () => {
     row(rec(live), false);
@@ -300,9 +309,10 @@ describe("A meeting call's one-row top bar (P1825) with a recording", () => {
     expect(screen.getByTestId('call-recording-stop')).toBeInTheDocument();
     expect(screen.queryByTestId('call-transcribe-pill')).toBeNull();
   });
-  it('keeps the bar one row when there is nothing to say', () => {
+  it('keeps the bar to its buttons, name and people when there is nothing to say', () => {
     row(undefined, false);
     expect(screen.queryByTestId('call-activity')).toBeNull();
-    expect(screen.getByTestId('call-meeting-top-row').children).toHaveLength(3); // the buttons, the title, the people
+    const bar = screen.getByTestId('call-top-row');
+    for (const id of ['call-minimise', 'call-screen-name', 'call-people']) expect(bar.contains(screen.getByTestId(id)), id).toBe(true);
   });
 });

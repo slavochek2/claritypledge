@@ -186,6 +186,12 @@ function MenuBody({ sections, lists, prefs, actions, refresh, open }: {
   );
 }
 
+/** The same lists inside a sheet (P1857: More, "Mic, camera, speaker"). */
+export function DeviceLists({ sections, actions }: { sections: Section[]; actions: DeviceActions }) {
+  const { lists, refresh, prefs } = useDeviceLists(true);
+  return <MenuBody sections={sections} lists={lists} prefs={prefs} actions={actions} refresh={refresh} open />;
+}
+
 const TRIGGER_TONE = {
   dark: 'bg-white/15 text-white hover:bg-white/25 focus-visible:ring-white focus-visible:ring-offset-neutral-900',
   // Inside the call controls' grey pill (UAT: as Google Meet): no fill of its own, a light hover.

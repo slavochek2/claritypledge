@@ -1,7 +1,7 @@
 /**
  * P1776: the Listening Game in one-on-one and group calls. The chat kinds that offer it, the one-on-one call on the
- * meeting room stage (D4) and its principle button, the per-chat roster hook, the principle page's member list and paging, and the
- * call screen's wiring (D5: on a phone the plain chat button still leaves the call screen).
+ * meeting room stage (D4) and its opt-in mark, the per-chat roster hook, the principle page's member list and paging, and the
+ * call screen's wiring (P1857 D12: on a phone the chat button opens the chat over the call).
  * Supabase is a stand-in: table reads, rpc answers and the realtime channel's callbacks are driven from `h`.
  */
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
@@ -69,12 +69,10 @@ import { CallScreen } from '@/app/components/calls/CallScreen';
 import { CallStage } from '@/app/components/calls/CallStage';
 import { EventRoomPrincipleOverlay } from '@/app/components/calls/EventRoomPrincipleOverlay';
 import type { ScreenModel } from '@/app/components/calls/call-screen-model';
-import { hidesCallName } from '@/app/components/calls/call-screen-game-layout';
 import { buildFixtureGame } from '@/app/tree/_gate/listening-game/fixture-data';
 import { chatOffersListeningGame, CHAT_OPTINS_PAGE } from '@/app/data/call-listening-chat';
 import { useChatListeningRoster } from '@/app/hooks/use-chat-listening-roster';
 import { ChatContext, type ChatContextValue } from '@/app/pages/chat/chat-state';
-import { chatPath } from '@/app/pages/chat/chat-view-model';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { fakeCall, fakeCtx } from './helpers/p1711-call-fakes';
 
@@ -119,24 +117,41 @@ describe('CallStage in a one-on-one call (D4: the meeting room stage from the st
     render(<CallStage model={stageModel} call={withVideo} preview={null} onOk={() => {}} />);
     expect(screen.getByTestId('call-remote')).toBeTruthy();
   });
-  it('with the game on and nobody but the other person said yes: two equal tiles and the tile principle button, no full-screen remote', () => {
+  // P1857 D2 and D11: the other person is large and you are small (replacing P1776's equal tiles), and the opt-in mark after
+  // your name is a button that opens the principle, also before you have opted in.
+  it('with the game on and nobody but the other person said yes: the other large, you small with the principle button, no mark on the other', () => {
     const onReviewPrinciple = vi.fn();
     stage({ listening: notYet, userId: 'user-id-1', listeningExtras: { onReviewPrinciple } });
     const viewport = screen.getByTestId('call-stage-viewport');
     expect(within(viewport).getAllByTestId('call-tile')).toHaveLength(2);
     expect(screen.queryByTestId('call-remote')).toBeNull();
-    expect(screen.queryByTestId('call-self-view')).toBeNull();
-    const button = screen.getByTestId('tile-review-principle');
-    expect(button.textContent).toContain(LISTENING_GAME_UI.reviewPrinciple);
+    const mine = within(screen.getByTestId('call-self-view')).getByTestId('call-tile');
+    expect(mine.dataset.identity).toBe('user-id-1');
+    const button = within(mine).getByTestId('tile-review-principle');
+    expect(button.tagName).toBe('BUTTON');
+    expect(button.getAttribute('aria-label')).toBe(LISTENING_GAME_UI.notOptedInMarkMine);
+    expect(button.getAttribute('data-opted-in')).toBeNull();
+    // The other person said yes, so their name carries a check that is not a button.
+    expect(within(mine).queryByTestId('tile-opted-in')).toBeNull();
+    const theirs = screen.getAllByTestId('call-tile').find((t) => t.dataset.identity === 'user-id-2')!;
+    expect(within(theirs).getByTestId('tile-opted-in').tagName).not.toBe('BUTTON');
     fireEvent.click(button);
     expect(onReviewPrinciple).toHaveBeenCalledTimes(1);
   });
-  it('after your own yes the same tile button reads Principle ✓, as in the meeting room', () => {
+  it('after your own yes your mark is still the button and says you opted in; the other person gets a check once they opt in too', () => {
     const yes = { ...notYet, selfOptedIn: true, optedInIds: new Set(['user-id-1']) };
-    stage({ listening: yes, userId: 'user-id-1', listeningExtras: { onReviewPrinciple: vi.fn() } });
+    const view = stage({ listening: yes, userId: 'user-id-1', listeningExtras: { onReviewPrinciple: vi.fn() } });
     const button = screen.getByTestId('tile-review-principle');
     expect(button.getAttribute('data-opted-in')).toBe('true');
-    expect(button.textContent).toContain('Principle ✓');
+    expect(button.getAttribute('aria-label')).toBe(LISTENING_GAME_UI.optedInMarkMine);
+    // The other person has not said yes here, so only your own mark shows.
+    expect(screen.queryByTestId('tile-opted-in')).toBeNull();
+    view.unmount();
+    stage({ listening: { ...yes, optedInIds: new Set(['user-id-1', 'user-id-2']) }, userId: 'user-id-1', listeningExtras: { onReviewPrinciple: vi.fn() } });
+    const theirs = screen.getAllByTestId('call-tile').find((t) => t.dataset.identity === 'user-id-2')!;
+    const check = within(theirs).getByTestId('tile-opted-in');
+    expect(check.tagName).not.toBe('BUTTON');
+    expect(check.getAttribute('aria-label')).toBe(LISTENING_GAME_UI.optedInMark);
   });
   it('a game state that is switched off keeps the plain call layout', () => {
     stage({ listening: { ...notYet, enabled: false }, userId: 'user-id-1' });
@@ -266,14 +281,6 @@ describe('EventRoomPrincipleOverlay with chatConversationId', () => {
   });
 });
 
-describe('hidesCallName (founder, phone)', () => {
-  it.each([[true, false, false], [true, true, false], [false, true, true], [false, false, false]])(
-    'event %s, round open under the tiles %s -> %s', (isEvent, drawer, expected) => {
-      expect(hidesCallName(isEvent, drawer)).toBe(expected);
-    },
-  );
-});
-
 describe('CallScreen outside events', () => {
   const remote = { identity: 'user-id-2', name: 'Test Listener', isLocal: false, isSpeaking: false, micMuted: false, video: null };
   // A real call holds your own tile too; the meeting room stage puts the principle button on it (D4).
@@ -306,14 +313,17 @@ describe('CallScreen outside events', () => {
     await waitFor(() => expect(h.rpc).toHaveBeenCalledWith('lg_get_chat_optins', expect.objectContaining({ p_conversation_id: 'c1' })));
   });
 
-  it('dm call on a phone: the plain chat button leaves the call screen to the chat (D5)', async () => {
+  // P1857 D12 replaces P1776 D5: on a phone the chat button opens the chat over the call and never leaves it.
+  it('dm call on a phone: the chat button opens the chat over the call and leaves the call up (D12)', async () => {
     h.desktop.value = false;
     mount('dm');
     await screen.findByTestId('tile-review-principle');
     fireEvent.click(screen.getByTestId('call-chat'));
-    expect(h.ctx.value && (h.ctx.value as CallContextValue).setScreenOpen).toHaveBeenCalledWith(false);
-    expect(goToChat).toHaveBeenCalledWith(chatPath('c1'), 'follow');
-    expect(screen.queryByTestId('call-mobile-drawer')).toBeNull();
+    const sheet = await screen.findByTestId('call-mobile-drawer');
+    expect(await within(sheet).findByTestId('conversation-stand-in')).toBeTruthy();
+    expect(h.ctx.value && (h.ctx.value as CallContextValue).setScreenOpen).not.toHaveBeenCalled();
+    expect(goToChat).not.toHaveBeenCalled();
+    expect(screen.getByTestId('call-screen')).toBeTruthy();
   });
 
   it('group call: the game is offered too, on the meeting room stage', async () => {

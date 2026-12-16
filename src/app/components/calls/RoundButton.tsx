@@ -33,6 +33,8 @@ function NewMark({ dot, count }: { dot: boolean; count: number }) {
   return dot ? <span aria-hidden="true" className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-blue-500 ring-2 ring-neutral-900" /> : null;
 }
 
+const nameWithNews = (label: string, news: string | undefined) => (news ? `${label} (${news})` : label);
+
 /** A control that opens a menu is announced as one, with whether it is open. */
 function menuAria(menuOpen: boolean | undefined) {
   return menuOpen === undefined ? {} : { 'aria-haspopup': 'menu' as const, 'aria-expanded': menuOpen };
@@ -55,8 +57,11 @@ export function RoundButton({
   narrow = false,
   primaryAction,
   menuOpen,
+  caption = label,
 }: {
   label: string;
+  /** The word under the button, when the full name is too long for it. */
+  caption?: string;
   icon: ReactNode;
   tone?: Tone;
   onClick: () => void;
@@ -77,7 +82,7 @@ export function RoundButton({
   /** The control opens a menu: announced as one, with whether it is open. */
   menuOpen?: boolean;
 }) {
-  const name = (dot || count > 0) && dotLabel ? `${label} (${dotLabel})` : label;
+  const name = nameWithNews(label, dot || count > 0 ? dotLabel : undefined);
   return (
     <div className="flex flex-col items-center gap-1.5">
       <button
@@ -113,7 +118,7 @@ export function RoundButton({
         {icon}
         <NewMark dot={dot} count={count} />
       </button>
-      {showLabel && <span className={cn('max-w-[6.5rem] truncate text-xs text-white/80', showLabel === 'sm' && 'hidden sm:block')}>{label}</span>}
+      {showLabel && <span className={cn('max-w-[6.5rem] truncate text-xs text-white/80', showLabel === 'sm' && 'hidden sm:block')}>{caption}</span>}
     </div>
   );
 }

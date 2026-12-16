@@ -8,7 +8,8 @@ import { useCallListeningWiring } from '@/app/components/calls/use-call-listenin
 import { clearCallPanelMemory, recallCallPanel, rememberCallPanel } from '@/app/components/calls/call-panel-memory';
 import type { CallContextValue } from '@/app/contexts/call-context';
 import type { ScreenModel } from '@/app/components/calls/call-screen-model';
-import { CallTileView, type CallTileListeningProps } from '@/app/components/calls/call-tile';
+import { CallTileView } from '@/app/components/calls/call-tile';
+import type { CallTileListeningProps } from '@/app/components/calls/call-stage-listening';
 import { ListeningRoundThreadView } from '@/app/pages/chat/call/ListeningRoundThreadView';
 import { EndRoundQuestion } from '@/app/pages/chat/call/ListeningEndRound';
 import { ListeningGameContext } from '@/app/pages/chat/call/ListeningGameContext';
@@ -54,6 +55,7 @@ function makeRound(overrides: Partial<ListeningRound> = {}): ListeningRound {
     status: 'active', currentCheckIndex: 1, speakerSlider: null, listenerSlider: null, verified10At: null, lastRingBy: null,
     lastRingAt: null, stateVersion: 1, ringSeq: 0, endedBy: null, endReason: null, createdAt: '2026-12-02T10:00:00Z',
     acceptedAt: '2026-12-02T10:00:05Z', endedAt: null,
+    badgeAgreedAt: null,
     ...overrides,
   };
 }
@@ -121,7 +123,7 @@ describe('call panel follows its key', () => {
     const hook = renderHook(({ panelKey }: { panelKey: string }) => {
       const [chatOpen, setChatOpen] = useState(true);
       const wrapped = (o: boolean) => { setChatOpenSpy(o); setChatOpen(o); };
-      const wiring = useCallListeningWiring({ ctx, model, isEventCall: false, userId: 'u1', chatOpen, setChatOpen: wrapped, panelKey });
+      const wiring = useCallListeningWiring({ ctx, model, isEventCall: false, isDesktop: true, userId: 'u1', chatOpen, setChatOpen: wrapped, panelKey });
       return { wiring, chatOpen };
     }, { initialProps: { panelKey: initialKey } });
     return { hook, setChatOpenSpy };
@@ -190,25 +192,25 @@ describe('confirmation buttons are one column', () => {
   });
 });
 
+// P1857 D13: the name row keeps its full width until a role card stands in the corner, then stops short of it. A phone's
+// card sits beside the picture (card="none"), so the name never has to give way there.
 describe('tile name row reserve', () => {
   const tile: CallTile = { identity: 'u2', name: 'Tessa', isLocal: false, isSpeaking: false, micMuted: false, video: null };
-  const rowOf = (roundOpen: boolean) => {
-    const listening = { hasCard: false, cardSide: null, canSlideUp: false, canSlideDown: false, roundOpen } as CallTileListeningProps;
-    render(<CallTileView tile={tile} speakingLabel="Speaking now" mutedLabel="Muted" listening={listening} />);
-    let row: HTMLElement | null = screen.getByText('Tessa');
-    while (row && !/(^| )right-(12|24)( |$)/.test(row.className)) row = row.parentElement;
-    return row;
+  const rowOf = (cardSide: CallTileListeningProps['cardSide'], card: 'corner' | 'none' = 'corner') => {
+    const listening = { optedIn: true, isSelf: false, cardSide, isRinging: false, onReviewPrinciple: null, notice: null } as CallTileListeningProps;
+    render(<CallTileView tile={tile} speakingLabel="Speaking now" mutedLabel="Muted" listening={listening} card={card} />);
+    return screen.getByTestId('call-tile-name').closest('span.absolute') as HTMLElement;
   };
 
-  it('Review 29: the row reserves right-12 outside a round and right-24 during one (class-level: jsdom cannot evaluate container queries)', () => {
-    const idle = rowOf(false);
-    expect(idle?.classList.contains('right-12')).toBe(true);
-    expect(idle?.classList.contains('right-24')).toBe(false);
+  it('Review 29: the row takes the width outside a round and stops at 70% beside a corner card (class-level: jsdom cannot lay out)', () => {
+    const idle = rowOf(null);
+    expect(idle.className).toContain('max-w-[calc(100%-0.75rem)]');
+    expect(idle.className).not.toContain('max-w-[calc(70%-1rem)]');
     cleanup();
-    // Reviews 30, 31: a tile narrower than 200px keeps the plain reserve so the name still shows (a max-width rule, so it
-    // never overrides the taller reserves; which rule wins was measured in a browser, jsdom cannot).
-    const round = rowOf(true);
-    expect(round?.classList.contains('right-24')).toBe(true);
-    expect(round?.classList.contains('[@container_(max-width:199px)]:right-12')).toBe(true);
+    const round = rowOf('speaker');
+    expect(round.className).toContain('max-w-[calc(70%-1rem)]');
+    cleanup();
+    const beside = rowOf('speaker', 'none');
+    expect(beside.className).toContain('max-w-[calc(100%-0.75rem)]');
   });
 });

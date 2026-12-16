@@ -1,8 +1,8 @@
 /**
  * @file ListeningEndRound.tsx
  * @description Ending a round (P1725 UAT 3, P1767): one button in the panel's header, and the question it asks, laid over
- * the panel's content right under the header so nothing moves. The Speaker may end at any time, the Listener once they
- * have answered, a host always. Pulling your strap down asks the same question here. From the 10/10 view neither asks.
+ * the panel's content right under the header so nothing moves. The Speaker may end at any time, and so may the
+ * Listener (P1857, D8), a host always. From the 10/10 view it does not ask.
  */
 import { useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';

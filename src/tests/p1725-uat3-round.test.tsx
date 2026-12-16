@@ -1,9 +1,9 @@
 /**
  * P1725 live UAT round 3 (founder, 2026-12-02): the round, the draft and the tile.
  * - the call panel is remembered per call and restored when the round closes
- * - the draft panel opens only once a listener is picked; topic and rating follow, rating at the bottom as a slider
- * - a request to listen opens no panel; the tile carries the Speaking label, partner chip, Not now and principle button
- * - ending a round asks first, from the strap or the panel's own button
+ * - the draft panel opens at once and the listener is chosen in it; topic and the ask follow, the ask at the bottom
+ * - a request to listen opens no panel; the tile carries the speaking mark and the opt-in mark, the request has Not now
+ * - ending a round asks first, from the panel's own button
  */
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,12 +13,13 @@ import {
   recallCallPanel,
   rememberCallPanel,
 } from '@/app/components/calls/call-panel-memory';
-import { useRestorePanelAfterRound } from '@/app/components/calls/use-call-listening-wiring';
-import { buildTileListeningProps } from '@/app/components/calls/call-stage-listening';
-import { CallTileView, type CallTileListeningProps } from '@/app/components/calls/call-tile';
+import { useRestorePanelAfterRound } from '@/app/components/calls/use-round-panel';
+import type { CallTileListeningProps } from '@/app/components/calls/call-stage-listening';
+import { CallTileView } from '@/app/components/calls/call-tile';
 import { applyRoundSideEffects } from '@/app/hooks/use-listening-round-events';
 import { useListeningGame } from '@/app/hooks/use-listening-game';
 import { ListeningDraftPanel } from '@/app/pages/chat/call/ListeningDraftPanel';
+import { PendingSection } from '@/app/pages/chat/call/ListeningRoundSections';
 import { ListeningRoundThreadView } from '@/app/pages/chat/call/ListeningRoundThreadView';
 import { ListeningGameContext } from '@/app/pages/chat/call/ListeningGameContext';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
@@ -71,6 +72,7 @@ function makeRound(overrides: Partial<ListeningRound> = {}): ListeningRound {
     status: 'active', currentCheckIndex: 1, speakerSlider: null, listenerSlider: null, verified10At: null, lastRingBy: null,
     lastRingAt: null, stateVersion: 1, ringSeq: 0, endedBy: null, endReason: null, createdAt: '2026-12-02T10:00:00Z',
     acceptedAt: '2026-12-02T10:00:05Z', endedAt: null,
+    badgeAgreedAt: null,
     ...overrides,
   };
 }
@@ -99,7 +101,7 @@ function makeGame(overrides: Partial<ListeningGameState> = {}): ListeningGameSta
 }
 
 const baseListening = (o: Partial<CallTileListeningProps> = {}): CallTileListeningProps => ({
-  hasCard: false, cardSide: null, canSlideUp: false, canSlideDown: false, ...o,
+  optedIn: true, isSelf: false, cardSide: null, isRinging: false, onReviewPrinciple: null, notice: null, ...o,
 });
 const renderTile = (tile: CallTile, listening: CallTileListeningProps) =>
   render(<CallTileView tile={tile} speakingLabel="Speaking" mutedLabel="Muted" listening={listening} />);
@@ -166,12 +168,14 @@ describe('draft panel opening', () => {
       conversationId: 'conv1', eventId: 'ev1', inCall: true, userId: 'u1', userName: 'Elif', authorNames: {}, onOpenDraftPanel,
     }));
 
-  it('UAT 3: pulling up your card without a listener opens no panel; choosing a listener opens it; clearing the choice does not', () => {
+  // P1857 D5, D10: nobody taps a picture to pick the listener any more; the listener is chosen in the panel, so the panel opens
+  // at once, and picking or clearing the listener does not open it again.
+  it('UAT 3: opening a draft opens the panel at once; choosing or clearing the listener does not open it again', () => {
     const onOpen = vi.fn();
     const { result } = draftHook(onOpen);
     act(() => result.current.openDraft());
     expect(result.current.drafting).toBe(true);
-    expect(onOpen).not.toHaveBeenCalled();
+    expect(onOpen).toHaveBeenCalledTimes(1);
     act(() => result.current.selectDraftPartner('u2'));
     expect(onOpen).toHaveBeenCalledTimes(1);
     expect(result.current.draftPartnerId).toBe('u2');
@@ -200,24 +204,27 @@ describe('round side effects', () => {
 });
 
 describe('draft panel', () => {
-  const tiles = [makeTile('u1', 'Elif', { isLocal: true }), makeTile('u2', 'Tessa')];
+  const tiles = [makeTile('u1', 'Elif', { isLocal: true }), makeTile('u2', 'Tessa'), makeTile('u4', 'Noor')];
   const panel = (game: ListeningGameState) =>
-    render(<ListeningDraftPanel conversationId="conv1" userId="u1" game={game} tiles={tiles} authorNames={{}} />);
+    render(<ListeningDraftPanel conversationId="conv1" userId="u1" game={game} tiles={tiles} authorNames={{}} onAsk={vi.fn()} />);
 
-  it('UAT 3: with no listener picked there is no topic picker and no rating', async () => {
+  it('UAT 3: with no listener picked there are the chips, and no topic picker and no ask', async () => {
     panel(makeGame({ drafting: true, draftPartnerId: null }));
-    expect(await screen.findByTestId('listening-draft-choose-hint')).toBeTruthy();
+    expect(await screen.findByTestId('listening-draft-partners')).toBeTruthy();
     expect(screen.queryByTestId('listening-topic-open')).toBeNull();
     expect(screen.queryByText(LISTENING_GAME_UI.addTopic)).toBeNull();
+    expect(screen.queryByTestId('listening-draft-ask')).toBeNull();
     expect(screen.queryByTestId('listening-draft-rating')).toBeNull();
   });
 
-  it('UAT 3: with a listener picked the topic picker shows and the rating sits in the bottom footer as a slider', async () => {
+  // P1857 D7: the number is not part of asking, so the bottom holds the Request to listen button, not a slider.
+  it('UAT 3: with a listener picked the topic picker shows and Request to listen sits at the bottom, with no rating', async () => {
     panel(makeGame({ drafting: true, draftPartnerId: 'u2' }));
     expect((await screen.findByTestId('listening-topic-open')).textContent).toContain(LISTENING_GAME_UI.addTopic);
-    const footer = screen.getByTestId('listening-draft-rating');
-    expect(footer.querySelector('[role="slider"]')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /^Rate \d+$/ })).toBeNull();
+    const footer = screen.getByTestId('listening-draft-actions');
+    expect(footer.querySelector('[role="slider"]')).toBeNull();
+    expect(screen.queryByTestId('listening-draft-rating')).toBeNull();
+    expect(footer.querySelector('[data-testid="listening-draft-ask"]')).toHaveTextContent(LISTENING_GAME_UI.pullUpToSpeak);
     const body = footer.parentElement!;
     expect(body.lastElementChild).toBe(footer);
   });
@@ -226,60 +233,70 @@ describe('draft panel', () => {
 describe('call tile', () => {
   const speaker = makeTile('u2', 'Tessa', { isSpeaking: true });
 
-  it('UAT 3: the Speaking label shows beside the name while no round is open and hides once a round is open', () => {
-    const view = renderTile(speaker, baseListening({ roundOpen: false }));
+  // P1857 D14: the speaking mark is the ring on the picture; the name carries the label for assistive tech, in a round or not.
+  it('UAT 3: a speaking tile has the ring and the speaking label, with a round open or not', () => {
+    const view = renderTile(speaker, baseListening());
+    expect(screen.getByTestId('call-tile').getAttribute('data-speaking')).toBe('true');
+    expect(screen.getByTestId('call-tile').className).toContain('ring-2');
     expect(screen.getByTestId('call-tile-speaking').textContent).toBe('Speaking');
     view.unmount();
-    renderTile(speaker, baseListening({ roundOpen: true }));
-    expect(screen.queryByTestId('call-tile-speaking')).toBeNull();
+    renderTile(speaker, baseListening({ cardSide: 'listener' }));
+    expect(screen.getByTestId('call-tile').getAttribute('data-speaking')).toBe('true');
+    expect(screen.getByTestId('call-tile-speaking').textContent).toBe('Speaking');
   });
 
-  it('UAT 3: the partner chip reads "select to listen" until the tile is the selected listener', () => {
-    const onSelectPartner = vi.fn();
-    const view = renderTile(makeTile('u2', 'Tessa'), baseListening({ hasCard: true, canSelectAsPartner: true, isSelectedPartner: false, onSelectPartner }));
-    expect(screen.getByTestId('tile-select-partner-badge').textContent).toContain(LISTENING_GAME_UI.selectToListen);
+  // P1857 D5, D10: tiles are no longer tapped to pick the listener; the chips in the draft panel say who is picked.
+  it('UAT 3: a partner chip is not pressed until that person is the selected listener', () => {
+    const chip = (draftPartnerId: string | null) => render(
+      <ListeningDraftPanel conversationId="conv1" userId="u1" game={makeGame({ drafting: true, draftPartnerId })} tiles={[makeTile('u1', 'Elif', { isLocal: true }), makeTile('u2', 'Tessa'), makeTile('u4', 'Noor')]} authorNames={{}} onAsk={vi.fn()} />,
+    );
+    const view = chip(null);
+    expect(screen.getByTestId('listening-partner-chip-u2').getAttribute('aria-pressed')).toBe('false');
     view.unmount();
-    renderTile(makeTile('u2', 'Tessa'), baseListening({ hasCard: true, canSelectAsPartner: true, isSelectedPartner: true, onSelectPartner }));
-    expect(screen.getByTestId('tile-select-partner-badge').textContent).toContain(LISTENING_GAME_UI.selectedPartner);
+    chip('u2');
+    expect(screen.getByTestId('listening-partner-chip-u2').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('listening-partner-chip-u4').getAttribute('aria-pressed')).toBe('false');
   });
 
-  it('UAT 3: on an incoming request Not now sits after the pull-up card and the card does not name the speaker', () => {
-    renderTile(makeTile('u2', 'Tessa', { isLocal: true }), baseListening({
-      hasCard: true, cardSide: null, isSelf: true,
-      incomingRequest: { speakerName: 'Elif', busy: false, onPullUp: vi.fn(), onNotNow: vi.fn() },
-    }));
-    const accept = screen.getByTestId('tile-accept-round');
-    const notNow = screen.getByTestId('tile-not-now');
+  // P1857 D8: the request has Accept to listen and, after it, Not now. It names who asked.
+  it('UAT 3: on an incoming request Not now sits after Accept to listen, and the request names the asker', () => {
+    render(<PendingSection round={makeRound({ status: 'pending', acceptedAt: null })} viewerId="u2" busy={null} nameOf={(id) => AUTHORS[id]?.name ?? id} onCancel={vi.fn()} onNotNow={vi.fn()} onAccept={vi.fn()} />);
+    const accept = screen.getByTestId('listening-accept');
+    const notNow = screen.getByTestId('listening-not-now');
     expect(accept.compareDocumentPosition(notNow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByTestId('tile-card-incoming').textContent).not.toContain('Elif');
+    expect(screen.getByTestId('listening-pending-partner').textContent).toContain('Elif');
   });
 
-  it('UAT 3: the principle button says Review principle before opting in, and a marked Principle done after', () => {
-    const view = renderTile(makeTile('u2', 'Tessa', { isLocal: true }), baseListening({ isSelf: true, hasCard: false, onReviewPrinciple: vi.fn() }));
+  // P1857 D11: the principle button became the mark after the name, named for where you stand.
+  it('UAT 3: the mark says you have not opted in before opting in, and that you opted in after', () => {
+    const view = renderTile(makeTile('u2', 'Tessa', { isLocal: true }), baseListening({ isSelf: true, optedIn: false, onReviewPrinciple: vi.fn() }));
     const before = screen.getByTestId('tile-review-principle');
-    expect(before.textContent).toContain(LISTENING_GAME_UI.reviewPrinciple);
+    expect(before.getAttribute('aria-label')).toBe(LISTENING_GAME_UI.notOptedInMarkMine);
     expect(before.hasAttribute('data-opted-in')).toBe(false);
     view.unmount();
-    renderTile(makeTile('u2', 'Tessa', { isLocal: true }), baseListening({ isSelf: true, hasCard: true, onReviewPrinciple: vi.fn() }));
+    renderTile(makeTile('u2', 'Tessa', { isLocal: true }), baseListening({ isSelf: true, optedIn: true, onReviewPrinciple: vi.fn() }));
     const after = screen.getByTestId('tile-review-principle');
-    expect(after.textContent).toContain(LISTENING_GAME_UI.principleDone);
+    expect(after.getAttribute('aria-label')).toBe(LISTENING_GAME_UI.optedInMarkMine);
     expect(after.getAttribute('data-opted-in')).toBe('true');
   });
 });
 
-describe('strap down ends by asking', () => {
-  it('UAT 3: the Listener pulling their own strap down asks to end the round and does not end it', () => {
+// P1857 D8, D10: no strap; either person ends from the round's header button, which asks first.
+describe('ending asks first', () => {
+  it('UAT 3: the Listener pressing End round in the header is asked, and nothing ends before the yes', () => {
     const round = makeRound({ speakerSlider: 8, listenerSlider: 5 });
-    const game = makeGame({
-      openRound: round, activeRound: round, rounds: [round],
-      checksByRound: new Map([['r1', [makeCheck()]]]),
-    });
-    const tile = makeTile('u2', 'Tessa', { isLocal: true });
-    const props = buildTileListeningProps(tile, game, 'u2', {}, false)!;
-    expect(props.canSlideDown).toBe(true);
-    props.onSlideDown!();
-    expect(game.askEndRound).toHaveBeenCalledWith('r1');
+    const game = makeGame({ openRound: round, activeRound: round, rounds: [round], checksByRound: new Map([['r1', [makeCheck()]]]) });
+    render(
+      <ListeningGameContext.Provider value={{ game, openThreadInCall: vi.fn(), startFromPoint: vi.fn() }}>
+        <ListeningRoundThreadView conversationId="conv1" rootId="root1" viewerId="u2" authors={AUTHORS} onBackToChat={vi.fn()} />
+      </ListeningGameContext.Provider>,
+    );
+    expect(screen.queryByTestId('listening-end-confirm')).toBeNull();
+    fireEvent.click(screen.getByTestId('listening-end-round-button'));
+    expect(screen.getByTestId('listening-end-confirm')).toBeTruthy();
     expect(game.endRound).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('listening-end-confirm-yes'));
+    expect(game.endRound).toHaveBeenCalledWith('r1');
   });
 });
 

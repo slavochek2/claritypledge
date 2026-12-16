@@ -1,46 +1,34 @@
 /**
  * @file CallScreen.tsx
- * @description P1711 D24 + P1725 (2026-12-02 redesign): full-window call overlay.
+ * @description P1711 D24: the full-window call. P1857: the call itself is room/RoomColumn, what opens over or beside it is
+ * room/RoomSide; this file holds the window (focus, Escape, minimising) and the state they share.
  */
-import { type ReactNode, Suspense, lazy, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
-import { guestStaysInCall, useRoomCall, type CallContextValue } from '@/app/contexts/call-context';
-import { useRoomCapture } from '@/app/contexts/room-capture-context';
+import { useRoomCall, type CallContextValue } from '@/app/contexts/call-context';
 import { useOfflineStripShown } from '@/app/contexts/offline-status-context';
 import { claimRoomBar } from '@/app/components/session/room-bar-owner';
-import { LiveSessionAnnouncer } from '@/app/components/session/LiveSessionText';
 import { ChatContext } from '@/app/pages/chat/chat-state';
-import { useKeptChat } from './use-kept-chat';
 import { chatPath } from '@/app/pages/chat/chat-view-model';
 import { useRecordingOff } from '@/app/pages/chat/use-chat-home';
 import { DESKTOP_QUERY, useMediaQuery } from '@/app/hooks/use-media-query';
-import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
-import { CallStage } from './CallStage';
-import { AfterEndOffer, AfterLeaveActions } from './AfterLeaveActions';
-import { CallPeopleButton } from './CallPeopleButton';
-import { LiveLine, MinimiseButton, PopOutButton } from './call-top-buttons';
-import { MeetingTopRow } from './MeetingTopRow';
-import { chatControlOpen, chatOrBack, useBoundedCallLeave, usePeopleWiring, type PeopleWiring } from './use-call-screen-actions';
-import { CallControls, type ListeningBarActions } from './CallControls';
-import { CallNotices } from './CallNotices';
-import { MeetingCallExtras } from '@/app/pages/chat/meeting/MeetingCallExtras';
-import { MeetingPeoplePanel } from '@/app/pages/chat/meeting/MeetingPeoplePanel';
 import { screenModel, type ScreenModel } from './call-screen-model';
 import { useCallCount, useCallTranscribe } from './use-call-transcribe';
 import { useNow, useWakeLock } from './call-ui-kit';
+import { useBoundedCallLeave, usePeopleWiring } from './use-call-screen-actions';
+import { useCallMirror } from './use-call-mirror';
+import { useSidePanels } from './use-record-panel';
+import { chatPanelProps, useCallChat } from './call-chat-panel-props';
+import { gameCallKinds } from './call-screen-game-layout';
+import { RoomColumn } from './room/RoomColumn';
+import { RoomSide } from './room/RoomSide';
+import { useRoomPanels, useRoomSheets } from './room/use-room-sheets';
 import { useFocusTrap } from './use-focus-trap';
-import { useCallMirror, type CallMirror } from './use-call-mirror';
 import { CALL_SCREEN_ATTR } from './call-screen-layer';
 import { useEndSharedWithFloatingWindow } from './floating-window-store';
 import { CallPartBoundary } from './call-part-boundary';
-import { CallChatPanel } from './CallChatPanel';
-import { CallActivityLabels } from './CallActivityLabels';
-import { CallRecordPanel } from './CallRecordPanel';
-import { closingRecord, useSidePanels } from './use-record-panel';
-import { chatPanelProps } from './call-chat-panel-props';
 import { CallPrincipleOverlay } from './CallPrincipleOverlay';
-import { gameCallKinds, hidesCallName, useCallGame } from './call-screen-game-layout';
 import { useCallListeningWiring } from './use-call-listening-wiring';
 import { callPanelKey, recallCallPanel } from './call-panel-memory';
 import { ListeningGameContext } from '@/app/pages/chat/call/ListeningGameContext';
@@ -77,7 +65,7 @@ function useMinimiseOnNavigation(ctx: CallContextValue | null) {
     const opening = openedAt.current !== null && Date.now() - openedAt.current < OPENING_MOVE_MS;
     const ownChat = opening && !!ctx?.lastConversationId && pathname === chatPath(ctx.lastConversationId);
     openedAt.current = null;
-    if (open && !ownChat && !guestStaysInCall(ctx)) ctx?.setScreenOpen(false);
+    if (open && !ownChat) ctx?.setScreenOpen(false);
   }, [pathname, open, ctx]);
 }
 
@@ -86,220 +74,25 @@ const SCREEN_TOP = {
   offline: { screen: 'top-[calc(1.75rem+env(safe-area-inset-top))]', header: 'pt-2' },
 } as const;
 
+const NO_AUTHORS: Record<string, ChatAuthor> = {};
 const MODAL_CARD = '[role="alertdialog"][aria-modal="true"]';
 
 function StripBand() {
   return <div aria-hidden="true" data-testid="call-screen-band" className="absolute inset-x-0 bottom-full h-[calc(1.75rem+env(safe-area-inset-top))] bg-neutral-900" />;
 }
 
-function useEscapeMinimises(minimise: () => void, callMirror: CallMirror | null, chatOpen: boolean, principleOpen: boolean) {
-  const mirror = useRef<(() => void) | null>(null);
-  mirror.current = callMirror && chatOpen ? callMirror.close : null;
+/** Escape closes what is open over the call first (the Mirror, a phone's chat), then minimises. */
+function useEscapeMinimises(minimise: () => void, closeTop: (() => void) | null, principleOpen: boolean) {
+  const top = useRef(closeTop);
+  top.current = closeTop;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || principleOpen || document.querySelector(MODAL_CARD)) return;
-      (mirror.current ?? minimise)();
+      (top.current ?? minimise)();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [minimise, principleOpen]);
-}
-
-function CallScreenTopChrome({
-  isEventCall, hideName, barVisible, topHeader, model, tr, minimise, people, recording,
-}: {
-  /** P1799: this device's part in the call's studio recording. */
-  recording: CallContextValue['recording'];
-  isEventCall: boolean;
-  /**
-   * P1776 (founder, phone): the name-and-timer block goes while a round is open under the tiles (kept for screen readers);
-   * the top row stays. It stays visible while the other person transcribes (it then holds the Join button) and while the call says
-   * it is reconnecting.
-   */
-  hideName: boolean;
-  barVisible: boolean;
-  topHeader: string;
-  model: ScreenModel;
-  tr: ReturnType<typeof useCallTranscribe>;
-  minimise: (() => void) | null;
-  /** P1777 D2: the people button, in a call only. */
-  people: ReactNode;
-}) {
-  // P1825 §6, and one-on-one and group calls too since 2026-12-14 (founder): one row with the name and the timer on the left.
-  if (!isEventCall) return <MeetingTopRow topHeader={topHeader} model={model} barVisible={barVisible} tr={tr} minimise={minimise} people={people} recording={recording} hideName={hideName} />;
-  return (
-    <>
-      <LiveSessionAnnouncer name={tr.otherName} />
-      <div
-        data-testid="call-floating-top-row"
-        className={`pointer-events-none absolute inset-x-0 top-0 z-30 flex items-center justify-between gap-2 px-2.5 sm:px-3 ${topHeader}`}
-      >
-        <div className="flex shrink-0 gap-1" data-testid="call-minimise-column">
-          <MinimiseButton onClick={minimise} />
-          <PopOutButton />
-        </div>
-        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1">
-          <CallActivityLabels recording={recording} transcribe={tr.transcribe ?? null} barVisible={barVisible} onOpenRoom={minimise} onStopTranscribing={tr.transcribe?.on ? tr.transcribe.stop : undefined} />
-          {!barVisible && tr.otherName && (
-            <div className="pointer-events-auto rounded-full bg-neutral-800/90 px-3 py-0.5 shadow backdrop-blur">
-              <LiveLine name={tr.otherName} onJoin={tr.transcribe?.start} starting={tr.transcribe?.starting} />
-            </div>
-          )}
-        </div>
-        <div className="flex shrink-0 justify-end sm:w-24" data-testid="call-people-column">{people}</div>
-      </div>
-    </>
-  );
-}
-
-function CallScreenMainColumn({
-  barVisible, topHeader, model, tr, minimise, isEventCall, inCall, ctx, userId,
-  game, panel, mobileDrawer, panelProps, listeningBar, onChat, onEnd, goToChat, people, isDesktop, onRecord,
-}: {
-  onRecord: () => void;
-  barVisible: boolean;
-  topHeader: string;
-  model: ScreenModel;
-  tr: ReturnType<typeof useCallTranscribe>;
-  minimise: (() => void) | null;
-  isEventCall: boolean;
-  inCall: boolean;
-  ctx: CallContextValue;
-  userId: string;
-  game: ReturnType<typeof useCallListeningWiring>;
-  panel: boolean;
-  mobileDrawer: boolean;
-  panelProps: Parameters<typeof CallChatPanel>[0];
-  listeningBar: ListeningBarActions | null;
-  onChat: () => void;
-  onEnd: () => void;
-  goToChat: (to: string, intent?: 'follow') => unknown;
-  people: PeopleWiring;
-  isDesktop: boolean;
-}) {
-  const mainPad = isEventCall ? 'pt-14' : '';
-  // P1767: while drafting on a phone the tiles leave room for the number (two people stack, and pushed it under the bar).
-  const mainClass = mobileDrawer
-    ? `relative shrink-0 overflow-hidden ${game.listening.drafting ? 'max-h-[38dvh]' : '[@media(max-height:500px)]:max-h-[42dvh]'} ${mainPad}`
-    : `relative min-h-0 flex-1 overflow-hidden ${mainPad}`;
-  return (
-    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-      <CallScreenTopChrome isEventCall={isEventCall} hideName={hidesCallName(isEventCall, mobileDrawer)} barVisible={barVisible} topHeader={topHeader} model={model} tr={tr} minimise={minimise} recording={ctx.recording} people={inCall ? <CallPeopleButton count={people.list.length} open={people.open} onClick={people.toggle} /> : null} />
-      <main className={mainClass}>
-        <CallStage
-          model={model}
-          call={ctx.call}
-          preview={ctx.direct.preview}
-          onOk={ctx.dismiss}
-          pinnedParticipantIds={game.pinnedIds}
-          listening={game.listening.enabled ? game.listening : undefined}
-          userId={userId}
-          authorNames={game.authorNames}
-          compactStage={mobileDrawer && Boolean(game.listening.activeRound)}
-          afterEnd={<AfterEndOffer ctx={ctx} />}
-          afterLeave={<AfterLeaveActions ctx={ctx} model={model} goToChat={goToChat} />}
-          listeningExtras={game.listening.enabled ? {
-            onReviewPrinciple: () => game.setPrincipleOpen(true),
-            notices: game.tileNotices,
-            showNotice: game.showTileNotice,
-          } : undefined}
-        />
-      </main>
-      {/* P1777: hidden, never unmounted, under the list, so an open round keeps its state (its search, its score). */}
-      {mobileDrawer && <div className={people.open ? 'hidden' : 'contents'}><CallChatPanel {...panelProps} mobileDrawer covered={people.open} /></div>}
-      {/* P1777 D2: on a phone the list is a full-height drawer over the call, which goes on behind it. */}
-      {people.open && !isDesktop && (
-        <div className="absolute inset-0 z-40 flex flex-col bg-neutral-900">
-          <MeetingPeoplePanel people={people.list} onClose={people.close} mobileDrawer conversationId={model.conversationId} chat={model.chat} />
-        </div>
-      )}
-      <div className="relative flex min-h-0 flex-col gap-1">
-        <MeetingCallExtras active={inCall} conversationId={ctx.conversationId} chat={model.chat} peopleOpen={people.open} />
-        {(inCall || model.mode === 'ringing') && <CallNotices call={ctx.call} extra={ctx.direct.cameraRefused ? CALL_SCREEN_COPY.cameraRefused : null} planConversationId={ctx.conversationId} planUserId={userId} />}
-        <CallControls
-          model={model}
-          ctx={ctx}
-          chatOpen={chatControlOpen(panel || mobileDrawer, people)}
-          chatDot={(model.chat?.unreadCount ?? 0) > 0 || Boolean(game.openRoundThreadId)}
-          onChat={onChat}
-          onEnd={onEnd}
-          transcribe={tr.transcribe ?? null}
-          listeningBar={listeningBar}
-          onRecord={onRecord}
-        />
-      </div>
-    </div>
-  );
-}
-
-/** Event calls: the room actions (bell, principle) live on the tiles; the bar keeps call controls only. */
-/** UAT round 2: in an event call Stop lives on the transcribing banner, so the bar drops its Transcribe while that
- *  banner (and so its Stop) is on screen; with the banner hidden (an automatic pause) the bar keeps it. */
-function buildListeningBarActions(isEventCall: boolean, bannerVisible: boolean): ListeningBarActions | null {
-  return isEventCall ? { hideTranscribeWhileOn: bannerVisible } : null;
-}
-
-function buildChatToggleHandler(opts: {
-  /** The chat opens in the call screen (a wide window, an event call, a guest's call), not on its own page. */
-  chatInCall: boolean;
-  chatOpen: boolean;
-  openRoundThreadId: string | null;
-  conversationId: string;
-  minimise: () => void;
-  goToChat: (to: string, intent?: 'follow') => unknown;
-  setActiveThreadId: (id: string | null) => void;
-  setChatOpen: React.Dispatch<React.SetStateAction<boolean>>;
-}) {
-  const { chatInCall, chatOpen, openRoundThreadId, conversationId, minimise, goToChat, setActiveThreadId, setChatOpen } = opts;
-  return () => {
-    if (!chatInCall) {
-      minimise();
-      goToChat(chatPath(conversationId), 'follow');
-      return;
-    }
-    if (!chatOpen && openRoundThreadId) {
-      setActiveThreadId(openRoundThreadId);
-      setChatOpen(true);
-      return;
-    }
-    setChatOpen((o) => !o);
-  };
-}
-
-function ScreenSideOverlays({
-  inCall, model, callCount, callStatus, onTranscribeAction, panel, panelProps, isEventCall, isGameCall, game, userId, people, isDesktop, recordPanel,
-}: {
-  /** P1799: the Record panel, in the chat panel's place on desktop (a dialog below). */
-  recordPanel: ReactNode;
-  inCall: boolean;
-  model: ScreenModel;
-  callCount: number;
-  callStatus: CallContextValue['call']['status'];
-  onTranscribeAction: ReturnType<typeof useCallTranscribe>['onAction'];
-  panel: boolean;
-  panelProps: Parameters<typeof CallChatPanel>[0];
-  isEventCall: boolean;
-  isGameCall: boolean;
-  game: ReturnType<typeof useCallListeningWiring>;
-  userId: string;
-  people: PeopleWiring;
-  isDesktop: boolean;
-}) {
-  // P1777 D2: the list takes the chat panel's place while open; the panel is only hidden, so a round keeps its state behind it.
-  const peopleSide = inCall && isDesktop && (people.open || recordPanel !== null);
-  return (
-    <>
-      {inCall && model.chat && callStatus !== 'leaving' && (
-        <CallPartBoundary key={`${model.conversationId}:${callCount}`} part="chat-transcribe">
-          <Suspense fallback={null}><ChatTranscribeAction chat={model.chat} onAction={onTranscribeAction} /></Suspense>
-        </CallPartBoundary>
-      )}
-      {peopleSide && people.open && <MeetingPeoplePanel people={people.list} onClose={people.close} conversationId={model.conversationId} chat={model.chat} />}
-      {recordPanel}
-      {panel && <div className={peopleSide ? 'hidden' : 'contents'}><CallChatPanel {...panelProps} covered={peopleSide} /></div>}
-      {isGameCall && <CallPrincipleOverlay isEventCall={isEventCall} model={model} game={game} userId={userId} />}
-    </>
-  );
 }
 
 /** UAT 3: minimising unmounts the screen; returning restores the side panel the person had, for this call. */
@@ -310,12 +103,14 @@ function useRecalledChatOpen(ctx: CallContextValue, conversationId: string) {
   return { panelKey, chatOpen, setChatOpen, openPanel };
 }
 
-/** P1809 D11: a guest's call screen has no way out; chat, threads and the Mirror are used in its panel. The after-call screen
- *  too: it carries the sign-up, so only the guest's own choice there (or a page change) takes it away. */
-function useWayOut(ctx: CallContextValue, model: ScreenModel) {
-  const stays = ctx.held === true;
-  const minimise = useCallback(() => { if (!stays) ctx.setScreenOpen(false); }, [ctx, stays]);
-  return { stays, minimise, onMinimise: stays ? null : minimise, pillGone: stays && model.mode === 'left' };
+/** The chat's own Transcribe, running behind the call: the call's buttons press it. */
+function CallTranscription({ chat, onAction }: { chat: ScreenModel['chat']; onAction: ReturnType<typeof useCallTranscribe>['onAction'] }) {
+  if (!chat) return null;
+  return (
+    <CallPartBoundary part="chat-transcribe">
+      <Suspense fallback={null}><ChatTranscribeAction chat={chat} onAction={onAction} /></Suspense>
+    </CallPartBoundary>
+  );
 }
 
 function Screen({ ctx, model, userId, authors, goToChat }: {
@@ -328,41 +123,45 @@ function Screen({ ctx, model, userId, authors, goToChat }: {
   useNoPageScroll();
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
   const { panelKey, chatOpen, setChatOpen, openPanel } = useRecalledChatOpen(ctx, model.conversationId);
-  const { barVisible } = useRoomCapture();
   const offline = useOfflineStripShown();
-  const { stays, minimise, onMinimise, pillGone } = useWayOut(ctx, model);
+  const minimise = useCallback(() => ctx.setScreenOpen(false), [ctx]);
   const { inCall, isEventCall, isGameCall } = gameCallKinds(model);
-  const mirror = useCallMirror({ isDesktop, chatOpen, openPanel, minimise, keepInCallOnMobile: isEventCall || stays });
+  const mirror = useCallMirror({ chatOpen, openPanel });
   const root = useRef<HTMLDivElement>(null);
   const [returnTo] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
   useFocusTrap(root, returnTo);
   const tr = useCallTranscribe(ctx, model, inCall);
   const callCount = useCallCount(ctx.call.status);
-  const { game, mobileDrawer } = useCallGame({ ctx, model, inCall, isDesktop, isEventCall, chatInCall: isEventCall || stays, isGameCall, userId, authors, chatOpen, setChatOpen, panelKey, mirror });
-  useEscapeMinimises(minimise, mirror, chatOpen, game.principleOpen);
-
-  const panel = inCall && chatOpen && isDesktop;
-  const onChat = buildChatToggleHandler({
-    chatInCall: isDesktop || isEventCall || stays, chatOpen, openRoundThreadId: game.openRoundThreadId, conversationId: model.conversationId,
-    minimise, goToChat, setActiveThreadId: game.setActiveThreadId, setChatOpen,
-  });
-  const { record, people } = useSidePanels(isDesktop, usePeopleWiring(ctx.call.tiles, inCall, authors, root), setChatOpen, root);
+  const game = useCallListeningWiring({ ctx, model, isEventCall, isGameCall, userId, authors, chatOpen, setChatOpen, panelKey, isDesktop, closeMirror: mirror.mirror?.close });
+  const { people, record } = useSidePanels(isDesktop, usePeopleWiring(ctx.call.tiles, inCall, authors, root), setChatOpen, root);
+  const panels = useRoomPanels({ sheets: useRoomSheets(inCall, root), people, record, ask: game.ask, isDesktop });
+  const chat = useCallChat({ game, chatOpen, isDesktop, panels, root });
+  const chatUp = inCall && chatOpen;
+  const closeTop = chatUp && mirror.mirror && mirror.tab === 'mirror' ? mirror.mirror.close : chatUp && !isDesktop ? chat.close : null;
+  useEscapeMinimises(minimise, closeTop, game.principleOpen);
   const handleEnd = useEndSharedWithFloatingWindow(useBoundedCallLeave(ctx, model.conversationId, game.listening, true));
   const top = offline ? SCREEN_TOP.offline : SCREEN_TOP.online;
-  const panelProps = chatPanelProps({ model, callCount, mirror, isGameCall, userId, game, tiles: ctx.call.tiles, root, setChatOpen });
+  const known = authors ?? NO_AUTHORS;
+  const openMirrorTab = () => { panels.uncover(); mirror.setTab('mirror'); openPanel(); };
+  const returnToRound = () => { panels.uncover(); game.round.unfold(); game.closeSheet(); };
 
   return (
     <ListeningGameContext.Provider value={game.listeningCtxValue}>
       <div ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label={model.name} data-testid="call-screen" {...{ [CALL_SCREEN_ATTR]: '' }} data-mode={model.mode} className={`fixed inset-x-0 bottom-0 z-50 flex overflow-hidden bg-neutral-900 text-white outline-none ${top.screen}`}>
         {offline && <StripBand />}
-        <CallScreenMainColumn
-          barVisible={barVisible && !pillGone} topHeader={top.header} model={model} tr={tr} minimise={onMinimise}
-          isEventCall={isEventCall} inCall={inCall} ctx={ctx} userId={userId} game={game}
-          panel={panel} mobileDrawer={mobileDrawer} panelProps={panelProps}
-          listeningBar={buildListeningBarActions(isEventCall, barVisible)} onChat={closingRecord(record, chatOrBack(people, chatOpen, onChat))} onRecord={record.show} onEnd={handleEnd} goToChat={goToChat} people={people} isDesktop={isDesktop}
+        <RoomColumn
+          ctx={ctx} model={model} userId={userId} authors={known} game={game} tr={tr} panels={panels}
+          isDesktop={isDesktop} inCall={inCall} panelOpen={chatUp || panels.covering} topHeader={top.header}
+          chat={chat} minimise={minimise} onEnd={handleEnd} onMirror={openMirrorTab} onReturnToRound={returnToRound} goToChat={goToChat}
         />
-        <ScreenSideOverlays inCall={inCall} model={model} callCount={callCount} callStatus={ctx.call.status} onTranscribeAction={tr.onAction} panel={panel} panelProps={panelProps} isEventCall={isEventCall} isGameCall={isGameCall} game={game} userId={userId} people={people} isDesktop={isDesktop}
-          recordPanel={inCall && record.open && ctx.recording ? <CallRecordPanel conversationId={model.conversationId} recording={ctx.recording} transcribe={tr.transcribe ?? null} onClose={record.close} asDialog={!isDesktop} /> : null} />
+        {inCall && ctx.call.status !== 'leaving' && <CallTranscription key={`${model.conversationId}:${callCount}`} chat={model.chat} onAction={tr.onAction} />}
+        {inCall && (
+          <RoomSide
+            ctx={ctx} model={model} userId={userId} authors={known} game={game} transcribe={tr.transcribe ?? null} panels={panels} isDesktop={isDesktop} chatOpen={chatOpen}
+            chatProps={chatPanelProps({ model, callCount, mirror, isGameCall, userId, game, tiles: ctx.call.tiles, transcribe: tr.transcribe ?? null, onClose: chat.close })}
+          />
+        )}
+        {isGameCall && <CallPrincipleOverlay isEventCall={isEventCall} model={model} game={game} userId={userId} />}
       </div>
     </ListeningGameContext.Provider>
   );
@@ -373,8 +172,7 @@ export function CallScreen() {
   const chat = useContext(ChatContext);
   useMinimiseOnNavigation(ctx);
   const now = useNow(Boolean(ctx?.screenOpen));
-  const chats = useKeptChat(ctx, chat?.chats);
-  const model = ctx && chat ? screenModel(ctx, chats, now) : null;
+  const model = ctx && chat ? screenModel(ctx, chat.chats, now) : null;
   const open = Boolean(ctx?.screenOpen && model);
   useWakeLock(open && (model?.mode === 'ringing' || model?.mode === 'connecting' || model?.mode === 'direct' || model?.mode === 'group'));
   const recordingOff = useRecordingOff(open);

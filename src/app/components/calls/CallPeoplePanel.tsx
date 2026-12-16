@@ -3,6 +3,8 @@
  * @description P1777: who is in the call. Side panel on desktop, full-height drawer on a phone.
  * A row with a profile address opens it in a new tab so the call goes on.
  */
+import { SHEET_FRAME } from './room/room-style';
+import { useSheetAboveKeyboard } from './room/use-sheet-above-keyboard';
 import { profilePath } from '@/lib/profile-path';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Input } from '@/components/ui/input';
@@ -66,9 +68,8 @@ export function CallPeoplePanel({ people, onClose, mobileDrawer, action, waiting
   const root = useRef<HTMLElement>(null);
   // Focus moves into the list when it opens (review: Codex 10): on a phone it covers the call, so Tab and Escape act here.
   useEffect(() => { root.current?.focus(); }, []);
-  const containerClass = mobileDrawer
-    ? 'flex min-h-0 flex-1 flex-col border-t border-white/15 bg-background text-foreground outline-none shadow-2xl'
-    : 'flex h-full w-[360px] shrink-0 flex-col border-l border-white/10 bg-background text-foreground outline-none xl:w-[440px]';
+  const containerClass = mobileDrawer ? SHEET_FRAME.phone : SHEET_FRAME.desktop;
+  const aboveKeyboard = useSheetAboveKeyboard(!mobileDrawer);
   return (
     // Escape handling only; the focusable controls inside are the interactive elements.
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
@@ -78,6 +79,7 @@ export function CallPeoplePanel({ people, onClose, mobileDrawer, action, waiting
       tabIndex={-1}
       data-testid="call-people-panel"
       className={containerClass}
+      style={aboveKeyboard}
       onKeyDown={(e) => {
         if (e.key !== 'Escape') return;
         e.preventDefault();

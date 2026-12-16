@@ -3,9 +3,8 @@
  * @description P600: Success screen for free mode when both participants reach 10/10.
  * Matches guided mode celebration pattern: sparkle + headline + journey + Continue button.
  */
-import { Award } from 'lucide-react';
-import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
+import { BadgeEarnedHeadline } from './badge-earned-headline';
 import type { FreeRoundRecord } from '@/app/types';
 
 function DotBar({ value }: { value: number }) {
@@ -41,10 +40,6 @@ interface FreeModeSuccessProps {
   finalListenerConfidence: number;
   /** P810: Actual stored speaker belief for the final row (from liveState.freeSlider*) */
   finalSpeakerBelief: number;
-  /** P1776 (founder): a call counts no explain-back rounds (the sliders move live), so it shows no "Achieved in N rounds". */
-  hideRoundCount?: boolean;
-  /** P1778: where the earned-badge headline links (an in-app route). Without it the headline is plain text, as on /live. */
-  badgeHref?: string;
 }
 
 export function FreeModeSuccess({
@@ -62,17 +57,11 @@ export function FreeModeSuccess({
   isCertifier,
   finalListenerConfidence,
   finalSpeakerBelief,
-  hideRoundCount,
-  badgeHref,
 }: FreeModeSuccessProps) {
   // Role-aware headline — matches guided mode celebration
   const headline = isChecker
     ? `${partnerName} understood you perfectly!`
     : `You understood ${partnerName} perfectly!`;
-
-  const badgeHeadline = isFullBadge
-    ? `Full badge earned! 9/9 clarity points verified`
-    : `Badge point earned! ${Math.min(badgeCount ?? 0, 9)}/9 clarity points verified`;
 
   // Rounds message — count includes guided round(s) + free mode rounds
   const totalRounds = rounds.length + 1; // +1 for the final 10/10 round
@@ -82,20 +71,8 @@ export function FreeModeSuccess({
     <div className="flex flex-col items-center px-4 pt-6 pb-8 max-w-2xl mx-auto w-full">
       {/* P686: Badge headline — shown above celebration when a badge point was earned */}
       {badgePointEarned && (
-        <div className="text-center mb-4">
-          <Award className="h-6 w-6 text-green-600 mx-auto mb-1" aria-hidden />
-          <h2 className="text-green-700 font-semibold">
-            {badgeHref ? (
-              <Link to={badgeHref} data-testid="badge-earned-link" className="inline-flex min-h-10 items-center underline underline-offset-2">
-                {badgeHeadline}
-              </Link>
-            ) : badgeHeadline}
-          </h2>
-          {isCertifier && (
-            <p className="text-sm text-green-600 mt-1">
-              You verified {partnerName} on a clarity point
-            </p>
-          )}
+        <div className="mb-4">
+          <BadgeEarnedHeadline count={badgeCount} full={isFullBadge} verifiedName={isCertifier ? partnerName : undefined} />
         </div>
       )}
 
@@ -103,7 +80,7 @@ export function FreeModeSuccess({
       <div className="text-center space-y-2 mb-4">
         <div className="text-4xl">🎉</div>
         <h2 className="text-xl font-semibold text-green-600">{headline}</h2>
-        {!hideRoundCount && <p className="text-sm text-muted-foreground">{roundsMessage}</p>}
+        <p className="text-sm text-muted-foreground">{roundsMessage}</p>
         {storyTitle && (
           <p className="text-sm text-muted-foreground">{storyTitle}</p>
         )}

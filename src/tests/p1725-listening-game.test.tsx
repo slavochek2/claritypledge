@@ -18,6 +18,8 @@ import { ROLE_CARDS } from '@/app/prototypes/events/prep/listening-game';
 import { CallTileView } from '@/app/components/calls/call-tile';
 import { EventRoomPrincipleOverlay } from '@/app/components/calls/EventRoomPrincipleOverlay';
 import { ListeningRoundThreadView } from '@/app/pages/chat/call/ListeningRoundThreadView';
+import { PendingSection } from '@/app/pages/chat/call/ListeningRoundSections';
+import { WhoListensSheet } from '@/app/components/calls/room/WhoListensSheet';
 import { PointListeningResult } from '@/app/pages/chat/call/PointListeningResult';
 import { ListeningGameContext } from '@/app/pages/chat/call/ListeningGameContext';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
@@ -133,6 +135,7 @@ function makeRound(overrides: Partial<ListeningRound> = {}): ListeningRound {
     createdAt: '2026-12-02T10:00:00Z',
     acceptedAt: '2026-12-02T10:00:05Z',
     endedAt: null,
+    badgeAgreedAt: null,
     ...overrides,
   };
 }
@@ -177,6 +180,8 @@ function makeGame(overrides: Partial<ListeningGameState> = {}): ListeningGameSta
     draftPartnerId: null,
     draftPointId: null,
     draftStoryId: null,
+    draftCanvasId: null,
+    askToListen: vi.fn().mockResolvedValue(true),
     declineFormOpen: false,
     ringingUserId: null,
     busyAction: null,
@@ -184,8 +189,6 @@ function makeGame(overrides: Partial<ListeningGameState> = {}): ListeningGameSta
     cancelDraft: vi.fn(),
     selectDraftPartner: vi.fn(),
     selectDraftTopic: vi.fn(),
-    submitDraftStart: noop,
-    startFromPoint: vi.fn(),
     openDeclineForm: vi.fn(),
     closeDeclineForm: vi.fn(),
     accept: noop,
@@ -233,161 +236,129 @@ describe('P1725 RoleCard 2-state physical strap & wording', () => {
 });
 
 describe('P1725 CallTileView card states, opt-out invisibility & partner highlight', () => {
-  it('shows nothing on opted-out tile (no card, no label, no dimming, no mark even when ringing)', () => {
+  it('shows nothing on opted-out tile (no card, no label, no dimming, no mark; the bell still shows when ringing)', () => {
     const { container } = render(
       <CallTileView
         tile={makeTile('u4', 'Noor')}
         speakingLabel="Speaking"
         mutedLabel="Muted"
-        listening={{
-          hasCard: false,
-          cardSide: null,
-          canSlideUp: false,
-          canSlideDown: false,
-          isRinging: true,
-        }}
+        listening={{ optedIn: false, isSelf: false, cardSide: null, isRinging: true, onReviewPrinciple: null, notice: null }}
       />,
     );
-    expect(screen.queryByTestId('tile-card-down')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('tile-role-card-view')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('tile-ring-button')).not.toBeInTheDocument();
+    // P1857 D10, D11: no card on the picture, and another person who has not opted in has no mark after the name.
+    expect(screen.queryByTestId('tile-role-card')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('tile-opted-in')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('tile-review-principle')).not.toBeInTheDocument();
     expect(screen.getByTestId('tile-ringing-badge')).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/opt/i);
   });
 
-  // Changed (UAT round 2): your own idle card is large, says "Pull up to speak", and only YOUR tile's card is interactive.
-  it('own idle card invites a pull up ("Pull up to speak") and fires slideUp on tap; another person\'s card is inert', () => {
-    const onSlideUp = vi.fn();
+  // P1857 D11: the mark after the name. Others show a check once opted in; your own is always a button that opens the principle.
+  it('your own mark is a button that opens the principle; another opted-in person\'s mark is inert', () => {
+    const onReviewPrinciple = vi.fn();
     render(
       <>
         <CallTileView
           tile={makeTile('u1', 'Elif', { isLocal: true })}
           speakingLabel="Speaking"
           mutedLabel="Muted"
-          listening={{ hasCard: true, cardSide: null, isSelf: true, canSlideUp: true, onSlideUp, canSlideDown: false }}
+          listening={{ optedIn: true, isSelf: true, cardSide: null, isRinging: false, onReviewPrinciple, notice: null }}
         />
         <CallTileView
           tile={makeTile('u2', 'Tessa')}
           speakingLabel="Speaking"
           mutedLabel="Muted"
-          listening={{ hasCard: true, cardSide: null, canSlideUp: false, canSlideDown: false }}
+          listening={{ optedIn: true, isSelf: false, cardSide: null, isRinging: false, onReviewPrinciple: null, notice: null }}
         />
       </>,
     );
-    expect(screen.getByTestId('tile-pull-up-cue')).toHaveTextContent(LISTENING_GAME_UI.pullUpToSpeak);
-    const [own, other] = screen.getAllByTestId('tile-card-down');
-    expect(own!.tagName).toBe('BUTTON');
-    expect(other!.tagName).not.toBe('BUTTON');
-    fireEvent.click(own!);
-    expect(onSlideUp).toHaveBeenCalledTimes(1);
-    expect(screen.getAllByTestId('tile-card-idle-strap').length).toBe(2);
+    const own = screen.getByTestId('tile-review-principle');
+    expect(own.tagName).toBe('BUTTON');
+    fireEvent.click(own);
+    expect(onReviewPrinciple).toHaveBeenCalledTimes(1);
+    const other = screen.getByTestId('tile-opted-in');
+    expect(other.tagName).not.toBe('BUTTON');
+    expect(other).toHaveAttribute('aria-label', LISTENING_GAME_UI.optedInMark);
   });
 
-  // Changed (UAT round 2): no Accept/Decline buttons; the Listener accepts by pulling their own card up, and a tiny
-  // "Not now" declines.
-  it('incoming request on the Listener tile: pull the card up to listen, or Not now', () => {
-    const onPullUp = vi.fn();
+  // P1857 D8: the person asked answers on the step card or panel: Accept to listen, or Not now. No decline form.
+  it('incoming request: accept to listen, or Not now, in one tap each, and no text field', () => {
+    const onAccept = vi.fn();
     const onNotNow = vi.fn();
-    render(
-      <CallTileView
-        tile={makeTile('u2', 'Tessa', { isLocal: true })}
-        speakingLabel="Speaking"
-        mutedLabel="Muted"
-        listening={{
-          hasCard: true,
-          cardSide: null,
-          isSelf: true,
-          canSlideUp: false,
-          canSlideDown: false,
-          incomingRequest: { speakerName: 'Elif', busy: false, onPullUp, onNotNow },
-        }}
-      />,
-    );
-    // Changed (UAT 3): no "{name} asks you to listen" label; the pulsing card and Not now under it say it.
-    expect(screen.getByTestId('tile-card-incoming')).not.toHaveTextContent('Elif');
-    expect(screen.queryByRole('button', { name: /^accept$/i })).not.toBeInTheDocument();
+    render(<PendingSection round={makeRound({ status: 'pending', acceptedAt: null })} viewerId="u2" busy={null} nameOf={(id) => AUTHORS[id]?.name ?? id} onCancel={vi.fn()} onNotNow={onNotNow} onAccept={onAccept} />);
+    expect(screen.getByTestId('listening-pending-partner')).toHaveTextContent(LISTENING_GAME_UI.incomingAsk('Elif'));
     expect(screen.queryByRole('button', { name: /^decline$/i })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('tile-accept-round'));
-    expect(onPullUp).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByTestId('tile-not-now'));
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('listening-accept'));
+    expect(onAccept).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId('listening-not-now'));
     expect(onNotNow).toHaveBeenCalledTimes(1);
   });
 
-  // Changed (UAT round 2): no Cancel pill on the card; the raised strap pulled down is the cancel.
-  it('a raised Speaker card has no Cancel pill (the strap is the cancel) and the opted-in partner tile is selectable', () => {
-    const onSlideDown = vi.fn();
-    const onSelectPartner = vi.fn();
+  // P1857 D7, D10: the Speaker's card appears when the request is sent and has no strap; Cancel is a button in the
+  // waiting card (the pending test below).
+  it('a Speaker\'s card stands in the corner from the ask, with no strap and no Cancel on the picture', () => {
     render(
-      <>
-        <CallTileView
-          tile={makeTile('u1', 'Elif', { isLocal: true })}
-          speakingLabel="Speaking"
-          mutedLabel="Muted"
-          listening={{ hasCard: true, cardSide: 'speaker', isSelf: true, canSlideUp: false, canSlideDown: true, onSlideDown }}
-        />
-        <CallTileView
-          tile={makeTile('u2', 'Tessa')}
-          speakingLabel="Speaking"
-          mutedLabel="Muted"
-          listening={{
-            hasCard: true,
-            cardSide: null,
-            canSlideUp: false,
-            canSlideDown: false,
-            canSelectAsPartner: true,
-            isSelectedPartner: false,
-            onSelectPartner,
-          }}
-        />
-      </>,
+      <CallTileView
+        tile={makeTile('u1', 'Elif', { isLocal: true })}
+        speakingLabel="Speaking"
+        mutedLabel="Muted"
+        listening={{ optedIn: true, isSelf: true, cardSide: 'speaker', isRinging: false, onReviewPrinciple: vi.fn(), notice: null }}
+      />,
     );
-    expect(screen.getByTestId('tile-role-card-view')).toBeInTheDocument();
-    expect(screen.queryByTestId('tile-card-cancel')).not.toBeInTheDocument();
+    expect(screen.getByTestId('tile-role-card')).toBeInTheDocument();
+    expect(screen.queryByTestId('role-card-strap')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^cancel$/i })).not.toBeInTheDocument();
-    expect(screen.getByTestId('tile-select-partner-badge')).toHaveTextContent(LISTENING_GAME_UI.selectToListen);
-    fireEvent.click(screen.getByRole('button', { name: /Select as listener: Tessa/i }));
-    expect(onSelectPartner).toHaveBeenCalledTimes(1);
   });
 
-  // New (UAT round 2): room actions live on the tiles. A non-opted-in person's own tile offers the principle; an
-  // observer's own tile carries the bell; a tile notice shows briefly.
-  it('tile actions: Review principle on a non-opted-in own tile, the bell on an observer tile, and a notice line', () => {
+  // P1857 D5, D6: in a group, "Who should listen?" lists everyone in the call, says who has not opted in, and sends on one tap.
+  it('Who should listen lists everyone else, says who sees the principle on accepting, and sends the pick', () => {
+    const onSend = vi.fn();
+    render(
+      <WhoListensSheet
+        tiles={[makeTile('u1', 'Elif', { isLocal: true }), makeTile('u2', 'Tessa'), makeTile('u4', 'Noor')]}
+        userId="u1" authors={AUTHORS} authorNames={{ u1: 'Elif', u2: 'Tessa', u4: 'Noor' }} optedInIds={new Set(['u1', 'u2'])}
+        isDesktop onClose={vi.fn()} onSend={onSend}
+      />,
+    );
+    expect(screen.queryByTestId('call-who-u1')).not.toBeInTheDocument();
+    expect(screen.getByTestId('call-who-u2')).toHaveTextContent(LISTENING_GAME_UI.optedInMark);
+    expect(screen.getByTestId('call-who-u4')).toHaveTextContent(LISTENING_GAME_UI.seesPrincipleOnAccept);
+    expect(screen.queryByTestId('call-send-request')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('call-who-u4'));
+    fireEvent.click(screen.getByTestId('call-send-request'));
+    expect(onSend).toHaveBeenCalledWith('u4');
+  });
+
+  // P1857 D11: your own mark opens the principle also before you opted in; a notice line shows on a tile for a moment.
+  it('tile actions: the mark opens the principle before opting in, and a notice line shows', () => {
     const onReviewPrinciple = vi.fn();
-    const onRing = vi.fn();
     render(
       <>
         <CallTileView
           tile={makeTile('u4', 'Noor', { isLocal: true })}
           speakingLabel="Speaking"
           mutedLabel="Muted"
-          listening={{ hasCard: false, cardSide: null, isSelf: true, canSlideUp: false, canSlideDown: false, onReviewPrinciple }}
+          listening={{ optedIn: false, isSelf: true, cardSide: null, isRinging: false, onReviewPrinciple, notice: null }}
         />
         <CallTileView
           tile={makeTile('u3', 'Oskar')}
           speakingLabel="Speaking"
           mutedLabel="Muted"
-          listening={{
-            hasCard: true,
-            cardSide: null,
-            isSelf: true,
-            canSlideUp: false,
-            canSlideDown: false,
-            ringAction: { busy: false, onRing },
-            notice: LISTENING_GAME_UI.nobodyElseOptedIn,
-          }}
+          listening={{ optedIn: true, isSelf: false, cardSide: null, isRinging: false, onReviewPrinciple: null, notice: LISTENING_GAME_UI.sayWhyOutLoud }}
         />
       </>,
     );
-    fireEvent.click(screen.getByTestId('tile-review-principle'));
+    const mark = screen.getByTestId('tile-review-principle');
+    expect(mark).toHaveAttribute('aria-label', LISTENING_GAME_UI.notOptedInMarkMine);
+    fireEvent.click(mark);
     expect(onReviewPrinciple).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByTestId('tile-ring'));
-    expect(onRing).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId('tile-notice')).toHaveTextContent(LISTENING_GAME_UI.nobodyElseOptedIn);
+    expect(screen.getByTestId('tile-notice')).toHaveTextContent(LISTENING_GAME_UI.sayWhyOutLoud);
   });
 });
 
 describe('P1725 ListeningRoundThreadView mini-/live reuse & Watcher read-only', () => {
-  it('locks Listener from ending before Check 1 reveal and submits Check 1 rating cleanly', () => {
+  it('lets the Listener end before the numbers are shown (asks first) and submits their rating cleanly', () => {
     const submitRating = vi.fn().mockResolvedValue(undefined);
     const round = makeRound({ status: 'active' });
     const check1 = makeCheck({ speakerAnswered: true, listenerAnswered: false, revealedAt: null });
@@ -403,8 +374,11 @@ describe('P1725 ListeningRoundThreadView mini-/live reuse & Watcher read-only', 
         <ListeningRoundThreadView conversationId="conv1" rootId="root1" viewerId="u2" authors={AUTHORS} onBackToChat={vi.fn()} />
       </ListeningGameContext.Provider>,
     );
-    // Listener cannot see End/Cancel before Check 1 is revealed
-    expect(screen.queryByTestId('listening-end-round-button')).not.toBeInTheDocument();
+    // P1857 D8: either person can end the round at any time after the yes, also before the numbers are shown; it asks first.
+    fireEvent.click(screen.getByTestId('listening-end-round-button'));
+    expect(screen.getByTestId('listening-end-confirm')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('listening-end-confirm-no'));
+    expect(screen.queryByTestId('listening-end-confirm')).not.toBeInTheDocument();
     // No redundant Event room or "Elif started a listening round" banner
     expect(screen.queryByText(/Event room/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/started a listening round/i)).not.toBeInTheDocument();
@@ -444,9 +418,10 @@ describe('P1725 ListeningRoundThreadView mini-/live reuse & Watcher read-only', 
         <ListeningRoundThreadView conversationId="conv1" rootId="root1" viewerId="u1" authors={AUTHORS} onBackToChat={vi.fn()} />
       </ListeningGameContext.Provider>,
     );
-    // The success view carries its own journey, so the panel's journey card steps aside (one journey on screen).
-    expect(screen.queryByTestId('listening-journey-section')).not.toBeInTheDocument();
-    expect(screen.getByTestId('listening-verified-10')).toBeInTheDocument();
+    // The success view carries the journey (P1857 D9), and the panel's own journey steps aside: one journey on screen.
+    expect(screen.getAllByTestId('listening-journey-section')).toHaveLength(1);
+    expect(screen.getByTestId('listening-verified-10')).toContainElement(screen.getByTestId('listening-journey-section'));
+    expect(screen.getByTestId('listening-good-news')).toBeInTheDocument();
     expect(screen.queryByTestId('listening-live-sliders')).not.toBeInTheDocument();
     // Changed (P1767): the 10/10 view's own End round is the only one and ends at once.
     const end = screen.getByRole('button', { name: LISTENING_GAME_UI.endRound });
@@ -468,9 +443,9 @@ describe('P1725 ListeningRoundThreadView mini-/live reuse & Watcher read-only', 
       </ListeningGameContext.Provider>,
     );
     expect(screen.getAllByRole('slider')).toHaveLength(1);
-    const live = screen.getAllByTestId('journey-row').map((r) => r.getAttribute('aria-label')) // P1783: numbers are in the accessible name only;
-    expect(live[0]).toMatch(/now 6 out of 10$/);
-    expect(live[1]).toMatch(/now 7 out of 10$/);
+    // P1857 D9: one line per person by name, yours last; the number now is on the line and in its accessible name.
+    const live = screen.getAllByTestId('journey-row').map((r) => r.getAttribute('aria-label'));
+    expect(live).toEqual(['Elif: started at 8, now 7 out of 10', 'You: started at 4, now 6 out of 10']);
     expect(screen.getAllByTestId('listening-end-round-button')).toHaveLength(1);
     fireEvent.click(screen.getByTestId('listening-end-round-button'));
     expect(endRound).not.toHaveBeenCalled();
@@ -503,9 +478,9 @@ describe('P1725 ListeningRoundThreadView mini-/live reuse & Watcher read-only', 
     );
     const thread = screen.getByTestId('listening-round-thread');
     expect(thread).toHaveAttribute('data-viewer-role', 'watcher');
-    const live = screen.getAllByTestId('journey-row').map((r) => r.getAttribute('aria-label')) // P1783: numbers are in the accessible name only;
-    expect(live[0]).toMatch(/now 7 out of 10$/);
-    expect(live[1]).toMatch(/now 9 out of 10$/);
+    // P1857 D9: a watcher sees one line per person, by name, with the live numbers.
+    const live = screen.getAllByTestId('journey-row').map((r) => r.getAttribute('aria-label'));
+    expect(live).toEqual(['Elif: started at 8, now 9 out of 10', 'Tessa: started at 4, now 7 out of 10']);
     expect(screen.queryByRole('slider')).not.toBeInTheDocument();
     expect(screen.queryByTestId('listening-end-round-button')).not.toBeInTheDocument();
   });

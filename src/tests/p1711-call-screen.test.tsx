@@ -130,9 +130,8 @@ describe('P1711 CallScreen under the offline strip (review round 5d)', () => {
     expect(root.className).not.toMatch(/(^|\s)(inset-0|top-0)(\s|$)/);
     // Founder fix: Minimise now sits in a grid cell, so its direct parent is no longer the header. Checked on the
     // header itself, or this line would pass whatever the header does.
-    // Test change (P1783): in a one-on-one call Minimise sits in the always-present top row above the header (founder:
-    // the same row as the pill, as in meetings), so that row is the one that must not add the inset again.
-    expect(screen.getByTestId('call-minimise').closest('[data-testid="call-meeting-top-row"]')!.className).not.toContain('safe-area-inset-top');
+    // P1857 D14: every kind of call has the one top bar (call-top-row); that row is the one that must not add the inset again.
+    expect(screen.getByTestId('call-minimise').closest('[data-testid="call-top-row"]')!.className).not.toContain('safe-area-inset-top');
   });
 });
 
@@ -260,15 +259,19 @@ describe('P1711 CallScreen', () => {
     fireEvent.click(screen.getByTestId('chat-call-leave'));
     expect(ctx.leave).toHaveBeenCalledTimes(1);
   });
-  // New (review round 18, Gemini 4): the labels under the controls hide under 640 px, so each control names itself on hover.
-  it('each call control whose label can hide carries its name as a tooltip', () => {
+  // P1857 D17: the phone's bottom row shows each control's word at every width, so a hidden label no longer needs a tooltip.
+  // Each control keeps its full name for screen readers and shows its word under the button.
+  it('each in-call control shows its word under the button and keeps its full name', () => {
     show(connected());
-    for (const id of ['chat-call-mute', 'chat-call-camera', 'call-chat', 'chat-call-leave']) {
+    for (const id of ['chat-call-mute', 'chat-call-camera', 'call-chat', 'call-more', 'chat-call-leave']) {
       const b = screen.getByTestId(id);
-      expect(b.getAttribute('title'), id).toBeTruthy();
-      // Changed (review round 19, Gemini 1): the tooltip is the full name, the unread dot's meaning included.
-      expect(b.getAttribute('title'), id).toBe(b.getAttribute('aria-label'));
+      expect(b.getAttribute('aria-label'), id).toBeTruthy();
+      expect(b.getAttribute('title'), `${id}: its word always shows, so it needs no tooltip`).toBeNull();
+      expect(b.parentElement!.textContent, `${id}: a word under the button`).toBeTruthy();
     }
+    expect(screen.getByTestId('chat-call-leave').parentElement!.textContent).toBe(CALL_SCREEN_COPY.leave);
+    expect(screen.getByTestId('call-chat').parentElement!.textContent).toBe(CALL_SCREEN_COPY.chat);
+    expect(screen.getByTestId('call-more').parentElement!.textContent).toBe(CALL_SCREEN_COPY.more);
   });
   // New (review round 19, Gemini 2 and 1, Codex 4): the ringing row's controls too, and a dot's meaning in the tooltip.
   it('the ringing controls carry their names as tooltips, and the unread dot is named in the tooltip', () => {
@@ -284,12 +287,12 @@ describe('P1711 CallScreen', () => {
     render(<RoundButton testId="labelled" label="Accept" icon={null} onClick={() => {}} />);
     expect(screen.getByTestId('labelled').getAttribute('title'), 'a label that always shows needs no tooltip').toBeNull();
   });
-  // New (review round 20, Codex 5, Gemini 4): the same through the call screen's own wiring: an unread message in the
-  // call's chat names itself in Chat's tooltip, and the wide screen's chat panel Close has one.
-  it('an unread message names itself in the Chat tooltip, and the chat panel Close has a tooltip', async () => {
+  // The same through the call screen's own wiring: an unread message in the call's chat names itself in Chat's name
+  // (P1857 D17: the word shows under the button, so the name is no longer a tooltip), and the wide screen's chat panel Close has a tooltip.
+  it('an unread message names itself in the Chat name, and the chat panel Close has a tooltip', async () => {
     h.ctx.value = connected();
     render(tree([{ ...dm, unreadCount: 2 } as ChatSummary]));
-    expect(screen.getByTestId('call-chat').getAttribute('title')).toBe(`${CALL_SCREEN_COPY.chat} (${CALL_SCREEN_COPY.newMessages(2)})`);
+    expect(screen.getByTestId('call-chat').getAttribute('aria-label')).toBe(`${CALL_SCREEN_COPY.chat} (${CALL_SCREEN_COPY.newMessages(2)})`);
     expect(screen.getByTestId('round-button-count').textContent).toBe('2');
     cleanup();
     h.desktop.value = true;
@@ -299,13 +302,14 @@ describe('P1711 CallScreen', () => {
     const close = await within(panel).findByRole('button', { name: CALL_SCREEN_COPY.closeChat });
     expect(close.getAttribute('title')).toBe(CALL_SCREEN_COPY.closeChat);
   });
-  // New (founder, 2026-11-28): the people chat is as wide as the Mirror, one width for both.
-  it('the chat panel has the Mirror width on a wide window', async () => {
+  // P1857 D12: the people chat and the Mirror are two tabs of one card, so they have one width by construction; the card is 380 px.
+  it('the chat panel is one card of the Mirror\'s width on a wide window', async () => {
     h.desktop.value = true;
     show(connected());
     fireEvent.click(screen.getByTestId('call-chat'));
     const panel = await screen.findByTestId('call-chat-panel');
-    expect(panel.className.split(/\s+/)).toEqual(expect.arrayContaining(['w-[360px]', 'xl:w-[440px]']));
+    expect(panel.className.split(/\s+/)).toContain('w-[380px]');
+    expect(within(panel).getByTestId('conversation-stand-in')).toBeTruthy();
   });
   // New (review round 21, Codex 5): the panel's Close leaves with the panel, so focus goes back to Chat.
   it('closing the chat panel from its Close gives focus back to Chat', async () => {
@@ -548,12 +552,14 @@ describe('P1711 CallScreen', () => {
   // jsdom applies no Tailwind, so the class is what is checked; the hover itself is seen in the browser.
   // Changed (review round 20, Codex 4): "takes no pointer" also hid a busy control's tooltip under 640 px, where its label
   // is hidden. It now shows no hover change and keeps the pointer; a press still does nothing (the test above).
-  it('a busy control shows no hover change, keeps its tooltip and keyboard focus; control: a control that is not busy changes on hover', () => {
+  it('a busy control shows no hover change, keeps its word and keyboard focus; control: a control that is not busy changes on hover', () => {
     show(connected({ call: fakeCall({ status: 'leaving', tiles: [remote] as never }) }));
     const end = screen.getByTestId('chat-call-leave');
     expect(end.className).not.toContain('hover:');
     expect(end.className).not.toContain('pointer-events-none');
-    expect(end.getAttribute('title')).toBeTruthy();
+    // P1857 D17: Leave shows its word, so its name needs no tooltip; the word and the name are both there.
+    expect(end.getAttribute('aria-label')).toBe(CALL_SCREEN_COPY.leave);
+    expect(end.parentElement!.textContent).toBe(CALL_SCREEN_COPY.leave);
     end.focus();
     expect(document.activeElement).toBe(end);
     expect(screen.getByTestId('chat-call-mute').className).toContain('hover:');
@@ -605,18 +611,23 @@ describe('P1711 CallScreen', () => {
     show(connected({ direct: fakeDirect({ cameraRefused: true }) }));
     expect(screen.getByText(CALL_SCREEN_COPY.cameraRefused)).toBeTruthy();
   });
-  it('Chat on a phone minimises the call and opens the call chat', () => {
+  // P1857 D12: opening the chat never leaves the call; on a phone it is a sheet over the call.
+  it('Chat on a phone opens the call chat over the call and leaves the call up', async () => {
     const ctx = connected();
     show(ctx);
     fireEvent.click(screen.getByTestId('call-chat'));
-    expect(ctx.setScreenOpen).toHaveBeenCalledWith(false);
-    expect(goToChat).toHaveBeenCalledWith(chatPath('c1'), 'follow');
+    const sheet = await screen.findByTestId('call-mobile-drawer');
+    expect(within(sheet).getByTestId('conversation-stand-in')).toBeTruthy();
+    expect(ctx.setScreenOpen).not.toHaveBeenCalled();
+    expect(goToChat).not.toHaveBeenCalled();
+    expect(screen.getByTestId('call-screen')).toBeTruthy();
   });
   it('ringing: Mute, Camera and Cancel, and Cancel closes the outgoing call', () => {
     const direct = fakeDirect({ outgoing: { conversationId: 'c1', video: false, callId: 'call1', phase: 'ringing', refusal: null } });
     show(fakeCtx({ screenOpen: true, direct }));
     expect(screen.getByTestId('call-screen').getAttribute('data-mode')).toBe('ringing');
-    expect(screen.getByTestId('call-screen-status').textContent).toBe(CALL_SCREEN_COPY.ringing);
+    // P1857 D14: the top bar's one status line names the chat, then the state.
+    expect(screen.getByTestId('call-screen-status').textContent).toBe(`Alex · ${CALL_SCREEN_COPY.ringing}`);
     expect(screen.queryByTestId('chat-call-leave')).toBeNull();
     fireEvent.click(screen.getByTestId('call-cancel'));
     expect(direct.closeOutgoing).toHaveBeenCalled();
@@ -625,7 +636,7 @@ describe('P1711 CallScreen', () => {
     const direct = fakeDirect({ outgoing: { conversationId: 'c1', video: true, callId: 'call1', phase: 'declined', refusal: null } });
     const ctx = fakeCtx({ screenOpen: true, direct });
     show(ctx);
-    expect(screen.getByTestId('call-screen-status').textContent).toBe(CALL_SCREEN_COPY.declined);
+    expect(screen.getByTestId('call-screen-status').textContent).toBe(`Alex · ${CALL_SCREEN_COPY.declined}`);
     fireEvent.click(screen.getByTestId('call-again'));
     expect(ctx.ring).toHaveBeenCalledWith('c1', true);
     fireEvent.click(screen.getByTestId('call-close'));

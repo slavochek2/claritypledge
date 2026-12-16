@@ -14,8 +14,17 @@ export interface ListeningGameContextValue {
   authorNames?: Record<string, string>;
   /** Open a thread inside the call's chat panel/drawer without leaving the call. */
   openThreadInCall?: (rootId: string) => void;
-  /** Open a point-linked listening round partner picker from a point card inside an active event call. */
+  /** Accept the request waiting for this person, through the principle when they have not opted in. */
+  acceptRequest?: () => void;
+  /** P1857: someone else is in the call and no round is open, so a request can be sent from the chat. */
+  canAsk?: boolean;
+  /** The one other person in the call, or null when there is a choice. */
+  askName?: string | null;
+  /** Ask someone in the call to listen about this point or story. */
   startFromPoint?: (pointId: string) => void;
+  startFromStory?: (storyId: string) => void;
+  /** Open the picker with your own stories and the canvas points. */
+  openTopicPicker?: () => void;
   /** After a publish inside the call screen: the Mirror closes and the call's panel shows the card, in its thread when it went into one (P1775). Answers false for a card in another chat, which the caller then opens as outside a call. */
   onPublishedInCall?: (published: { conversationId: string; threadRootId: string | null }) => boolean;
 }

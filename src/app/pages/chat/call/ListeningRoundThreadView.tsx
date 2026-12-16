@@ -11,7 +11,6 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import {
-  acceptListeningRound,
   cancelListeningRound,
   declineListeningRound,
   endListeningRound,
@@ -47,6 +46,8 @@ interface Props {
   authors: Record<string, ChatAuthor>;
   onBackToChat?: () => void;
   onClose?: () => void;
+  /** The round stands in the call's own card on a phone: no way back to a chat, a fold instead (P1857). */
+  onFold?: () => void;
 }
 
 const isTabHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
@@ -152,7 +153,6 @@ function useDeclineReason(round: ListeningRound | null, viewerId: string) {
 
 function useThreadHandlers(
   round: ListeningRound | null,
-  revealed: boolean,
   liveGame: ReturnType<typeof useListeningGameContext> extends infer T ? (T extends { game: infer G } ? G : null) : null,
   standalone: ReturnType<typeof useStandaloneListeningRound>,
 ) {
@@ -185,16 +185,8 @@ function useThreadHandlers(
     onEndOrCancel: () => {
       if (liveGame) return void liveGame.endRound(id);
       void runDirect('end', async () => {
-        const updated = revealed ? await endListeningRound(id, 'ended') : await cancelListeningRound(id);
+        const updated = await endListeningRound(id, 'ended');
         standalone.setFetchedRound((prev) => mergeListeningRound(prev ?? undefined, updated));
-      });
-    },
-    onAccept: () => {
-      if (liveGame) return void liveGame.accept(id);
-      void runDirect('accept', async () => {
-        const res = await acceptListeningRound(id);
-        standalone.setFetchedRound((prev) => mergeListeningRound(prev ?? undefined, res.round));
-        standalone.setFetchedChecks((prev) => upsertListeningCheck(prev, res.check));
       });
     },
     onNotNow: () => {
@@ -250,7 +242,7 @@ function RoundTerminalBanner({
 }
 
 function RoundBodyContent({
-  round, check1, checks, revealed, viewerId, nameOf, handlers, declineReason, onQueueSlider, topicPreview, onCelebrating, ownEnd, inCall,
+  round, check1, checks, revealed, viewerId, nameOf, handlers, declineReason, onQueueSlider, topicPreview, onCelebrating, ownEnd, onAccept,
 }: {
   round: ListeningRound;
   check1: ListeningCheck | null;
@@ -264,8 +256,8 @@ function RoundBodyContent({
   topicPreview: RoundTopicPreview | null;
   onCelebrating: (shown: boolean) => void;
   ownEnd: boolean;
-  /** Inside the expanded call (the tiles, and so the strap, are on screen). */
-  inCall: boolean;
+  /** Inside the call only: accepting goes through the principle when the person has not opted in. */
+  onAccept?: () => void;
 }) {
   const showPostReveal = (round.status === 'active' || round.status === 'ended') && revealed && check1;
   const topic = <RoundTopic round={round} viewerId={viewerId} topicPreview={topicPreview} />;
@@ -276,11 +268,11 @@ function RoundBodyContent({
       {!showPostReveal && <div className={cn('flex min-h-0 flex-col [&:not(:empty)]:min-h-10 overflow-y-auto', TOPIC_OPEN_FULL)} data-testid="listening-round-topic-area">{topic}</div>}
       {/* UAT 3: the panel's actions (your number, Submit, Waiting / Cancel) sit at the bottom, never at the top. */}
       {(round.status === 'pending' || (round.status === 'active' && !revealed)) && (
-        <div className="mt-auto flex shrink-0 flex-col gap-3" data-testid="listening-round-actions">
+        <div className="mt-auto flex shrink-0 flex-col gap-3 lg:mt-0" data-testid="listening-round-actions">
           {round.status === 'pending' ? (
-            <PendingSection round={round} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onCancel={handlers.onCancel} onNotNow={handlers.onNotNow} inCall={inCall} />
+            <PendingSection round={round} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onCancel={handlers.onCancel} onNotNow={handlers.onNotNow} onAccept={onAccept} />
           ) : (
-            <ActivePreRevealSection round={round} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onSubmitRating={handlers.onSubmitRating} />
+            <ActivePreRevealSection round={round} check1={check1} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onSubmitRating={handlers.onSubmitRating} />
           )}
         </div>
       )}
@@ -321,7 +313,7 @@ function ThreadShell({
   );
 }
 
-export function ListeningRoundThreadView({ conversationId, rootId, viewerId, authors, onBackToChat, onClose }: Props) {
+export function ListeningRoundThreadView({ conversationId, rootId, viewerId, authors, onBackToChat, onClose, onFold }: Props) {
   const callCtx = useListeningGameContext();
   const liveGame = callCtx?.game ?? null;
   const callNames = callCtx?.authorNames;
@@ -332,7 +324,7 @@ export function ListeningRoundThreadView({ conversationId, rootId, viewerId, aut
   useRoundNames(round);
   const topicPreview = useTopicPreview(round?.id, round?.pointId, round?.storyId);
   const declineReason = useDeclineReason(round, viewerId);
-  const handlers = useThreadHandlers(round, revealed, liveGame, standalone);
+  const handlers = useThreadHandlers(round, liveGame, standalone);
 
   if (standalone.loading) {
     return (
@@ -364,10 +356,10 @@ export function ListeningRoundThreadView({ conversationId, rootId, viewerId, aut
     <ListeningRoundPanel
       round={round}
       viewerId={viewerId}
-      revealed={revealed}
       liveGame={liveGame}
       handlers={handlers}
       close={onBackToChat ?? onClose}
+      onFold={onFold}
       body={(onCelebrating, ownEnd) => (
         <RoundBodyContent
           round={round}
@@ -381,7 +373,7 @@ export function ListeningRoundThreadView({ conversationId, rootId, viewerId, aut
           onCelebrating={onCelebrating}
           ownEnd={ownEnd}
           onQueueSlider={(v) => liveGame?.queueSliderValue(round.id, v)}
-          inCall={liveGame !== null}
+          onAccept={callCtx?.acceptRequest}
           topicPreview={topicPreview}
         />
       )}

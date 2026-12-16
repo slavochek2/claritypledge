@@ -4,12 +4,12 @@
  * Clarify (the recording banner's, a message's) and New point open the Mirror by adding ?clarify= to the call's own chat
  * address. The path stays, so the call screen used to stay up over the Mirror it had just opened.
  * - desktop: the call's side panel opens on the Mirror's thread; the Mirror's × brings the call's chat back;
- * - phone: the call shrinks to its strip, so the chat page's Mirror shows;
+ * - phone: the chat sheet over the call opens on the Mirror tab, and the call stays up (P1857 D12);
  * - only a Clarify asked for while the screen is up acts (a screen opened over an address that names one does not
- *   minimise itself), and only over the call's own chat with a Mirror to show it in.
+ *   open the Mirror itself), and only over the call's own chat with a Mirror to show it in.
  * The call context, the capture, the chat pane, the thread panel and the media query are stand-ins.
  */
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useEffect } from 'react';
 import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -176,11 +176,17 @@ describe('P1711 in-call Clarify and New point: the Mirror opens with the call up
     expect(minimised()).toHaveBeenCalledWith(false);
   });
 
-  it('phone: a Clarify over the call\'s chat shrinks the call to its strip, so the chat page\'s Mirror shows', async () => {
+  // P1857 D12: opening chat or Clarify never leaves the call; on a phone the Mirror is the chat sheet's second tab.
+  it('phone: a Clarify over the call\'s chat opens the Mirror in the chat sheet over the call; the call stays up', async () => {
     h.desktop.value = false;
     setup();
     await go(`${CHAT}?clarify=root1`);
-    expect(minimised()).toHaveBeenCalledWith(false);
+    const sheet = await screen.findByTestId('call-mobile-drawer');
+    const thread = await within(sheet).findByTestId('mirror-thread');
+    expect(thread.dataset.root).toBe('root1');
+    expect(within(sheet).getByTestId('call-tab-mirror').getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByTestId('call-screen')).toBeTruthy();
+    expect(minimised()).not.toHaveBeenCalledWith(false);
   });
 
   it('control (phone): a screen opened over an address already naming a Clarify does not minimise itself', async () => {
@@ -227,8 +233,8 @@ describe('P1711 in-call Clarify and New point: the Mirror opens with the call up
     expect(await screen.findByTestId('mirror-thread')).toBeTruthy();
   });
 
-  // New (review round 108, Gemini 5): the panel goes below desktop width, so the Mirror would be hidden behind the screen.
-  it('a window narrowed past desktop while the Mirror shows shrinks the call, so the chat page\'s Mirror shows', async () => {
+  // P1857 D12: the panel goes below desktop width and becomes the phone's sheet; the Mirror stays in it and the call stays up.
+  it('a window narrowed past desktop while the Mirror shows keeps the Mirror in the chat sheet and the call up', async () => {
     const view = setup();
     await go(`${CHAT}?clarify=root1`);
     await screen.findByTestId('mirror-thread');
@@ -238,7 +244,9 @@ describe('P1711 in-call Clarify and New point: the Mirror opens with the call up
         <MemoryRouter initialEntries={[`${CHAT}?clarify=root1`]}><Nav /><Where /><CallScreen /></MemoryRouter>
       </ChatContext.Provider>,
     );
-    expect(minimised()).toHaveBeenCalledWith(false);
+    const sheet = await screen.findByTestId('call-mobile-drawer');
+    expect((await within(sheet).findByTestId('mirror-thread')).dataset.root).toBe('root1');
+    expect(minimised()).not.toHaveBeenCalledWith(false);
   });
 
   // New (review round 109, Gemini 2): with the panel closed nothing in the call showed the Mirror, so nothing is hidden.
@@ -299,15 +307,17 @@ describe('P1711 in-call Clarify and New point: the Mirror opens with the call up
     expect(screen.queryByTestId('call-chat-panel')).toBeNull();
     expect(screen.queryByTestId('mirror-thread')).toBeNull();
   });
-  it('phone: a Clarify asked for before the Mirror is in the chats list minimises the call once it arrives', async () => {
+  // P1857 D12: on a phone the late Mirror opens in the chat sheet over the call, which never minimises.
+  it('phone: a Clarify asked for before the Mirror is in the chats list opens the chat sheet on it once it arrives', async () => {
     h.desktop.value = false;
     const view = render(lateMirror([dm]));
     await screen.findByTestId('call-screen');
     await go(`${CHAT}?clarify=root1`);
-    expect(minimised()).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('mirror-thread')).toBeNull();
     view.rerender(lateMirror([dm, mirror]));
-    await act(async () => {});
-    expect(minimised()).toHaveBeenCalledWith(false);
+    const sheet = await screen.findByTestId('call-mobile-drawer');
+    expect((await within(sheet).findByTestId('mirror-thread')).dataset.root).toBe('root1');
+    expect(minimised()).not.toHaveBeenCalled();
   });
 
   // New (founder UAT, 2026-11-28, two screenshots: "sometimes when I click on clarify in the top transcript banner ... I leave

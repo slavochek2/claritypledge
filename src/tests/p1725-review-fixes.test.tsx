@@ -31,7 +31,7 @@ import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import type { CallTile } from '@/lib/calls/use-call';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
 import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
-import type { ListeningRound, PointListeningSummary } from '@/app/data/call-listening-types';
+import type { ListeningCheck, ListeningRound, PointListeningSummary } from '@/app/data/call-listening-types';
 
 const pointsMock = vi.hoisted(() => ({
   getPoint: vi.fn(),
@@ -88,6 +88,7 @@ function makeRound(overrides: Partial<ListeningRound> = {}): ListeningRound {
     status: 'pending', currentCheckIndex: 1, speakerSlider: null, listenerSlider: null, verified10At: null, lastRingBy: null,
     lastRingAt: null, stateVersion: 1, ringSeq: 0, endedBy: null, endReason: null, createdAt: '2026-12-02T10:00:00Z',
     acceptedAt: null, endedAt: null,
+    badgeAgreedAt: null,
     ...overrides,
   };
 }
@@ -126,53 +127,47 @@ function summary(roundId: string): PointListeningSummary {
   };
 }
 
+// P1857 D11: the principle button became the mark after the name. Your own is always a button, whatever the round is doing.
 describe('P1725 review fixes — principle stays reachable when opted in', () => {
   const self = makeTile('u2', 'Tessa', { isLocal: true });
   const onReviewPrinciple = vi.fn();
-  const extras = { participantIds: ['u1', 'u2'], onReviewPrinciple };
+  const extras = { onReviewPrinciple };
 
-  it('idle and during a round you are in (opting out is the Listener\'s way out before answering); not while drafting or asked', () => {
-    expect(buildTileListeningProps(self, makeGame(), 'u2', {}, false, extras)?.onReviewPrinciple).toBe(onReviewPrinciple);
+  it('your own mark is a button idle, in a round, drafting and asked (opting out is the Listener\'s way out before answering); never on someone else\'s tile', () => {
+    expect(buildTileListeningProps('u2', makeGame(), 'u2', extras)?.onReviewPrinciple).toBe(onReviewPrinciple);
     const active = makeRound({ status: 'active' });
-    expect(buildTileListeningProps(self, makeGame({ openRound: active, activeRound: active }), 'u2', {}, false, extras)?.onReviewPrinciple).toBe(onReviewPrinciple);
-    expect(buildTileListeningProps(self, makeGame({ drafting: true }), 'u2', {}, false, extras)?.onReviewPrinciple).toBeNull();
-    expect(buildTileListeningProps(self, makeGame({ openRound: makeRound({ status: 'pending' }) }), 'u2', {}, false, extras)?.onReviewPrinciple).toBeNull();
-    expect(buildTileListeningProps(makeTile('u1', 'Elif'), makeGame(), 'u2', {}, false, extras)?.onReviewPrinciple).toBeNull();
+    expect(buildTileListeningProps('u2', makeGame({ openRound: active, activeRound: active }), 'u2', extras)?.onReviewPrinciple).toBe(onReviewPrinciple);
+    expect(buildTileListeningProps('u2', makeGame({ drafting: true }), 'u2', extras)?.onReviewPrinciple).toBe(onReviewPrinciple);
+    expect(buildTileListeningProps('u2', makeGame({ openRound: makeRound({ status: 'pending' }) }), 'u2', extras)?.onReviewPrinciple).toBe(onReviewPrinciple);
+    expect(buildTileListeningProps('u1', makeGame(), 'u2', extras)?.onReviewPrinciple).toBeNull();
   });
 
-  // Changed (UAT 3): one labelled button in the same place for everyone: blue "Review principle" before opting in,
-  // a quieter, darker blue "Principle ✓" after (P1767) (it was an icon on a card, a separate button on an idle tile).
-  it('renders as one labelled button on the idle tile, on a raised card, and on the compact pinned tile', () => {
-    const idle = buildTileListeningProps(self, makeGame(), 'u2', {}, false, extras)!;
+  // One labelled button after the name for everyone, whether the tile is idle, wears a role card or is small in the strip.
+  it('renders as one labelled button on the idle tile, on a tile with a role card, and on the small strip tile', () => {
+    const idle = buildTileListeningProps('u2', makeGame(), 'u2', extras)!;
     const view = render(<CallTileView tile={self} speakingLabel="Speaking" mutedLabel="Muted" listening={idle} />);
-    expect(screen.getByTestId('tile-pull-up-cue')).toBeInTheDocument();
     expect(screen.getAllByTestId('tile-review-principle')).toHaveLength(1);
     expect(screen.getByTestId('tile-review-principle')).toHaveAttribute('data-opted-in', 'true');
-    expect(screen.getByTestId('tile-review-principle')).toHaveTextContent(LISTENING_GAME_UI.principleDone);
+    expect(screen.getByRole('button', { name: LISTENING_GAME_UI.optedInMarkMine })).toBe(screen.getByTestId('tile-review-principle'));
     fireEvent.click(screen.getByTestId('tile-review-principle'));
     expect(onReviewPrinciple).toHaveBeenCalledTimes(1);
     view.unmount();
 
     const active = makeRound({ status: 'active' });
     const game = makeGame({ openRound: active, activeRound: active });
-    for (const compact of [false, true]) {
-      const props = buildTileListeningProps(self, game, 'u2', {}, compact, extras)!;
-      const v = render(<CallTileView tile={self} speakingLabel="Speaking" mutedLabel="Muted" listening={props} />);
-      expect(screen.getAllByTestId('tile-review-principle')).toHaveLength(1);
-      // The compact tile's name stops short of the button in the same corner row.
-      // Changed (UAT 3 visual QA): the compact tile's principle is a 40px icon, so the name stops a little short of it.
-      if (compact) expect(screen.getByTestId('compact-tile-name').className).toContain('max-w-[calc(100%-3.25rem)]');
-      v.unmount();
-    }
-    // Without the button the compact name keeps its full width.
-    const noIcon = buildTileListeningProps(self, game, 'u2', {}, true, { participantIds: ['u1', 'u2'] })!;
-    const plain = render(<CallTileView tile={self} speakingLabel="Speaking" mutedLabel="Muted" listening={noIcon} />);
-    expect(screen.queryByTestId('tile-review-principle')).not.toBeInTheDocument();
-    expect(screen.getByTestId('compact-tile-name').className).toContain('max-w-[calc(100%-0.5rem)]');
-    plain.unmount();
+    const props = buildTileListeningProps('u2', game, 'u2', extras)!;
+    const withCard = render(<CallTileView tile={self} speakingLabel="Speaking" mutedLabel="Muted" listening={props} />);
+    expect(screen.getAllByTestId('tile-review-principle')).toHaveLength(1);
+    expect(screen.getByTestId('tile-role-card')).toBeInTheDocument();
+    withCard.unmount();
+    // In the strip the mark has its own corner, so the name keeps its width.
+    const strip = render(<CallTileView tile={self} speakingLabel="Speaking" mutedLabel="Muted" listening={props} small markInCorner />);
+    expect(screen.getAllByTestId('tile-review-principle')).toHaveLength(1);
+    expect(screen.getByTestId('tile-review-principle').parentElement!.className).toContain('right-1');
+    strip.unmount();
     // A Speaker waiting on their own request still has it.
     const pendingMine = makeRound({ status: 'pending', speakerId: 'u2', listenerId: 'u1', partnerId: 'u1', starterId: 'u2' });
-    expect(buildTileListeningProps(self, makeGame({ openRound: pendingMine }), 'u2', {}, false, extras)?.onReviewPrinciple).toBe(onReviewPrinciple);
+    expect(buildTileListeningProps('u2', makeGame({ openRound: pendingMine }), 'u2', extras)?.onReviewPrinciple).toBe(onReviewPrinciple);
   });
 });
 
@@ -198,14 +193,18 @@ describe('P1725 review fixes — a point round shows once in chat, and never van
   });
 });
 
+// P1857 D8: accepting happens in the call; outside it (no accept action) the Listener is told to open the call.
 describe('P1725 review fixes — a Listener outside the expanded call', () => {
-  it('is told to open the call, not to pull a card that is not on screen', () => {
+  it('is told to open the call, with nothing to accept there; in the call the same request has Accept to listen', () => {
     const props = { round: makeRound(), viewerId: 'u2', busy: null, nameOf: (id: string) => AUTHORS[id]?.name ?? id, onCancel: vi.fn(), onNotNow: vi.fn() };
-    const view = render(<PendingSection {...props} inCall={false} />);
+    const view = render(<PendingSection {...props} />);
     expect(screen.getByTestId('listening-pending-partner')).toHaveTextContent(LISTENING_GAME_UI.waitingAsListenerOutsideCall('Elif'));
+    expect(screen.queryByTestId('listening-accept')).not.toBeInTheDocument();
+    expect(screen.getByTestId('listening-not-now')).toBeInTheDocument();
     view.unmount();
-    render(<PendingSection {...props} />);
-    expect(screen.getByTestId('listening-pending-partner')).toHaveTextContent(LISTENING_GAME_UI.waitingAsListener('Elif'));
+    render(<PendingSection {...props} onAccept={vi.fn()} />);
+    expect(screen.getByTestId('listening-pending-partner')).toHaveTextContent(LISTENING_GAME_UI.incomingAsk('Elif'));
+    expect(screen.getByTestId('listening-accept')).toBeInTheDocument();
   });
 });
 
@@ -522,10 +521,13 @@ describe('P1725 review fixes — the round point card', () => {
 // Changed (P1767): the accepted wait has no Cancel of its own; End round in the header ends it.
 describe('P1725 review fixes — the Speaker waiting for the Listener\'s answer', () => {
   it('pre-reveal waiting card has no Cancel', () => {
+    // P1857 D7: both give a number after the yes; the one who answered first waits, told only that they answered.
+    const check1 = { speakerAnswered: true, listenerAnswered: false, speakerRating: null, listenerRating: null } as ListeningCheck;
     render(
-      <ActivePreRevealSection round={makeRound({ status: 'active' })} viewerId="u1" busy={null} nameOf={(id) => id} onSubmitRating={vi.fn()} />,
+      <ActivePreRevealSection round={makeRound({ status: 'active' })} check1={check1} viewerId="u1" busy={null} nameOf={(id) => id} onSubmitRating={vi.fn()} />,
     );
     expect(screen.getByTestId('listening-waiting-reveal')).toBeInTheDocument();
+    expect(screen.getByTestId('listening-answered-hidden')).toHaveTextContent(LISTENING_GAME_UI.answeredHidden);
     expect(screen.queryByTestId('listening-waiting-cancel')).not.toBeInTheDocument();
   });
 });
@@ -535,35 +537,43 @@ describe('P1725 review fixes — the draft panel', () => {
 
   it('lists partner chips when more people are in the call than one stage page shows', async () => {
     const game = makeGame({ drafting: true, optedInIds: new Set(['u1', 'u2']) });
-    render(<ListeningDraftPanel conversationId="conv1" userId="u1" game={game} tiles={tiles} authorNames={{ u2: 'Tessa' }} />);
+    render(<ListeningDraftPanel conversationId="conv1" userId="u1" game={game} tiles={tiles} authorNames={{ u2: 'Tessa' }} onAsk={vi.fn()} />);
     expect(await screen.findByTestId('listening-partner-chip-u2')).toBeInTheDocument();
   });
 
-  it('no chips when everyone fits on one page and there are few candidates', async () => {
+  // P1857 D5, D10: tiles can no longer be tapped to pick a listener, so with two or more others the chips always show; with
+  // one other person there is nobody to choose.
+  it('lists the chips with two others in the call, and none with one other (that person is picked)', async () => {
     const game = makeGame({ drafting: true, optedInIds: new Set(['u1', 'u2']) });
-    render(<ListeningDraftPanel conversationId="conv1" userId="u1" game={game} tiles={tiles.slice(0, 3)} authorNames={{ u2: 'Tessa' }} />);
-    await waitFor(() => expect(topicsMock.listEligibleRoundTopics).toHaveBeenCalled());
+    const two = render(<ListeningDraftPanel conversationId="conv1" userId="u1" game={game} tiles={tiles.slice(0, 3)} authorNames={{ u2: 'Tessa' }} onAsk={vi.fn()} />);
+    expect(await screen.findByTestId('listening-partner-chip-u2')).toBeInTheDocument();
+    expect(screen.getByTestId('listening-partner-chip-u5')).toBeInTheDocument();
+    two.unmount();
+    render(<ListeningDraftPanel conversationId="conv1" userId="u1" game={game} tiles={tiles.slice(0, 2)} authorNames={{ u2: 'Tessa' }} onAsk={vi.fn()} />);
+    await waitFor(() => expect(game.selectDraftPartner).toHaveBeenCalledWith('u2'));
     expect(screen.queryByTestId('listening-draft-partners')).not.toBeInTheDocument();
   });
 
-  it('the search opens in place: the header and the number stay usable, and the number steps aside only on a phone', async () => {
+  it('the search opens in place: the header stays usable, and the ask steps aside only on a phone', async () => {
     const game = makeGame({ drafting: true, draftPartnerId: 'u2' });
-    render(<ListeningDraftPanel conversationId="conv1" userId="u1" game={game} tiles={tiles.slice(0, 2)} authorNames={{ u2: 'Tessa' }} />);
-    const rating = await screen.findByTestId('listening-draft-rating');
+    render(<ListeningDraftPanel conversationId="conv1" userId="u1" game={game} tiles={tiles.slice(0, 2)} authorNames={{ u2: 'Tessa' }} onAsk={vi.fn()} />);
+    const actions = await screen.findByTestId('listening-draft-actions');
     fireEvent.click(screen.getByTestId('listening-topic-open'));
     expect(screen.getByTestId('listening-topic-sheet').className).not.toContain('absolute');
     expect(screen.getByTestId('listening-panel-header').closest('[inert]')).toBeNull();
-    expect(rating.className).toContain('max-md:hidden');
+    expect(actions.className).toContain('max-md:hidden');
     fireEvent.keyDown(screen.getByTestId('listening-topic-search'), { key: 'Escape' });
-    expect(rating.className).not.toContain('max-md:hidden');
+    expect(actions.className).not.toContain('max-md:hidden');
   });
 
-  it('the Speaker\'s Submit without a number asks for one and starts nothing', async () => {
-    const submitDraftStart = vi.fn().mockResolvedValue(undefined);
-    const game = makeGame({ drafting: true, draftPartnerId: 'u2', submitDraftStart });
-    render(<ListeningDraftPanel conversationId="conv1" userId="u1" game={game} tiles={tiles.slice(0, 2)} authorNames={{ u2: 'Tessa' }} />);
-    fireEvent.click(await screen.findByRole('button', { name: LISTENING_GAME_UI.submitRating }));
-    expect(screen.getByTestId('rating-empty-hint')).toHaveTextContent(LISTENING_GAME_UI.pickNumberFirst);
-    expect(submitDraftStart).not.toHaveBeenCalled();
+  // P1857 D7: asking carries no number, so there is nothing to pick first: Request to listen sends the ask at once.
+  it('Request to listen sends the ask at once, with the point chosen and no number', async () => {
+    const onAsk = vi.fn();
+    const game = makeGame({ drafting: true, draftPartnerId: 'u2', draftPointId: 'pt1' });
+    render(<ListeningDraftPanel conversationId="conv1" userId="u1" game={game} tiles={tiles.slice(0, 2)} authorNames={{ u2: 'Tessa' }} onAsk={onAsk} />);
+    fireEvent.click(await screen.findByTestId('listening-draft-ask'));
+    expect(screen.queryByTestId('rating-empty-hint')).not.toBeInTheDocument();
+    expect(onAsk).toHaveBeenCalledTimes(1);
+    expect(onAsk).toHaveBeenCalledWith('u2', expect.objectContaining({ pointId: 'pt1', storyId: null }));
   });
 });

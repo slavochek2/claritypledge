@@ -1,7 +1,8 @@
 /**
  * @file p1767-listening-polish.spec.ts
- * @description P1767 measured in a real browser on the gate fixture: the number moves nothing, one possible listener is
- * picked, the end question is reachable and moves nothing, a 10/10 ends without it, and the tablet and 90-person stage.
+ * @description P1767 measured in a real browser on the gate fixture: the number moves nothing, the end question is
+ * reachable and moves nothing, a 10/10 ends without it, and the tablet and 90-person stage. What P1767 said about the
+ * strap and the cards on the pictures went with them (P1857, D5, D6, D10); asking is in p1857-calm-call-screen.spec.ts.
  */
 import { test, expect, type Page } from '@playwright/test';
 
@@ -12,7 +13,6 @@ const open = async (page: Page, w: number, h: number, query: string) => {
   expect(await page.evaluate(() => window.innerWidth)).toBe(w);
 };
 
-/** Inside the panel only: the strap on your own tile also ends the round and carries the same name. */
 const panelEnd = (page: Page) => page.getByTestId('listening-round-thread').getByRole('button', { name: 'End round' });
 
 /** Waits until two reads 300ms apart agree (the stage sizes itself after the first paint). */
@@ -40,88 +40,39 @@ const cardParts = (page: Page) => page.evaluate(() => {
 const WIDTHS = [[375, 667], [320, 640], [768, 1024], [1280, 800]] as const;
 
 for (const [w, h] of WIDTHS) {
-  for (const phase of ['drafting', 'listener-answer']) {
-    test(`${w}x${h} ${phase}: the hint and the first move move nothing on the card`, async ({ page }) => {
-      await open(page, w, h, `phase=${phase}&tiles=4`);
-      const slider = page.getByRole('slider');
-      const submit = page.getByRole('button', { name: 'Submit' });
-      await submit.scrollIntoViewIfNeeded();
-      const untouched = await settled(page, () => cardParts(page));
-      await submit.click();
-      await expect(page.getByTestId('rating-empty-hint')).toBeVisible();
-      const hintFits = await page.getByTestId('rating-empty-hint').evaluate((el) => el.scrollWidth <= el.clientWidth);
-      expect(hintFits).toBe(true);
-      expect(await cardParts(page)).toEqual(untouched);
-      const b = (await slider.boundingBox())!;
-      await slider.click({ position: { x: b.width * 0.7, y: b.height / 2 } });
-      await expect(page.getByTestId('slider-thumb-value')).toHaveText('7');
-      await expect(page.getByTestId('rating-empty-hint')).toHaveCount(0);
-      expect(await cardParts(page)).toEqual(untouched);
-    });
-  }
-
-  test(`${w}x${h}: with one possible listener the strap goes straight to the panel, no one to choose`, async ({ page }) => {
-    await open(page, w, h, 'phase=two-idle&tiles=2');
-    await page.locator('button[data-testid="tile-card-down"]').click();
-    await expect(page.getByTestId('listening-draft-rating')).toBeVisible();
-    await expect(page.getByText('Select as listener')).toHaveCount(0);
-    await expect(page.getByTestId('listening-draft-partners')).toHaveCount(0);
-    // The number and Submit are on screen and on top, with no scrolling (two stacked tiles used to push them under the bar).
-    await settled(page, () => cardParts(page));
-    for (const target of [page.getByTestId('listening-topic-open'), page.getByRole('slider'), page.getByRole('button', { name: 'Submit' })]) {
-      const onTop = await target.evaluate((el) => {
-        const b = el.getBoundingClientRect();
-        return b.bottom <= window.innerHeight && el.contains(document.elementFromPoint(b.left + b.width / 2, b.bottom - 3));
-      });
-      expect(onTop).toBe(true);
-    }
+  test(`${w}x${h} listener-answer: the hint and the first move move nothing on the card`, async ({ page }) => {
+    await open(page, w, h, 'phase=listener-answer&tiles=4');
+    const slider = page.getByRole('slider');
+    const submit = page.getByRole('button', { name: 'Submit' });
+    await submit.scrollIntoViewIfNeeded();
+    const untouched = await settled(page, () => cardParts(page));
+    await submit.click();
+    await expect(page.getByTestId('rating-empty-hint')).toBeVisible();
+    const hintFits = await page.getByTestId('rating-empty-hint').evaluate((el) => el.scrollWidth <= el.clientWidth);
+    expect(hintFits).toBe(true);
+    expect(await cardParts(page)).toEqual(untouched);
+    const b = (await slider.boundingBox())!;
+    await slider.click({ position: { x: b.width * 0.7, y: b.height / 2 } });
+    await expect(page.getByTestId('slider-thumb-value')).toHaveText('7');
+    await expect(page.getByTestId('rating-empty-hint')).toHaveCount(0);
+    expect(await cardParts(page)).toEqual(untouched);
   });
 
-  for (const tiles of [4, 6]) {
-    for (const picked of [false, true]) {
-      test(`${w}x${h}, ${tiles} people, ${picked ? 'one picked' : 'nobody picked'}: every listener label is whole and inside its tile`, async ({ page }) => {
-        await open(page, w, h, `phase=${picked ? 'drafting' : 'two-idle'}&tiles=${tiles}`);
-        if (!picked) await page.locator('button[data-testid="tile-card-down"]').click();
-        const badges = page.getByTestId('tile-select-partner-badge');
-        await expect(badges.first()).toBeVisible();
-        await expect(page.getByTestId('tile-choose-dim')).toHaveCount(picked ? 0 : await badges.count());
-        const bad = await badges.evaluateAll((els) => els.filter((el) => {
-          const b = el.getBoundingClientRect();
-          const t = el.closest('[data-testid="call-tile"]')!.getBoundingClientRect();
-          const label = [...el.querySelectorAll('span')].filter((s) => s.offsetWidth > 0);
-          return label.length !== 1 || label[0].scrollWidth > label[0].clientWidth || b.left < t.left - 1 || b.right > t.right + 1 || b.top < t.top - 1 || b.bottom > t.bottom + 1;
-        }).map((el) => el.textContent));
-        expect(bad).toEqual([]);
-      });
-    }
-  }
-
-  test(`${w}x${h}: "Add a point or story" sits at the top, centred, and its search opens inside the panel`, async ({ page }) => {
+  test(`${w}x${h}: a round about a point or story: its search opens inside the panel, and closing it gives the focus back`, async ({ page }) => {
     await open(page, w, h, 'phase=drafting&tiles=4');
     const add = page.getByTestId('listening-topic-open');
-    await expect(add).toBeVisible();
-    const [off, gap] = await add.evaluate((el) => {
-      const a = el.getBoundingClientRect();
-      const head = document.querySelector('[data-testid="listening-panel-header"]')!.getBoundingClientRect();
-      return [Math.abs((a.left + a.right - head.left - head.right) / 2), a.top - head.bottom];
-    });
-    expect(off).toBeLessThanOrEqual(2);
-    // Optional, so a little down from the header where there is room (founder, second live test).
-    expect(gap).toBeGreaterThanOrEqual(h > 700 ? 30 : 0);
-    expect(gap).toBeLessThanOrEqual(h > 700 ? 64 : 20);
+    await expect(add).toBeInViewport({ ratio: 1 });
     await add.click();
     await expect(page.getByTestId('listening-panel-header')).toBeInViewport();
     const box = await page.getByTestId('listening-topic-sheet').evaluate((el) => {
       const b = el.getBoundingClientRect();
       const head = document.querySelector('[data-testid="listening-panel-header"]')!.getBoundingClientRect();
-      const rating = document.querySelector('[data-testid="listening-draft-rating"]')!.getBoundingClientRect();
-      return { below: b.top >= head.bottom, above: rating.height === 0 || b.bottom <= rating.top + 1, tall: b.height };
+      return { below: b.top >= head.bottom, above: b.bottom <= window.innerHeight, tall: b.height };
     });
     expect(box.below && box.above).toBe(true);
     expect(box.tall).toBeGreaterThanOrEqual(160);
     await page.getByRole('button', { name: 'Close search' }).click();
     await expect(add).toBeFocused();
-    await expect(page.getByRole('slider')).toBeVisible();
   });
 
   test(`${w}x${h}: at 10/10 the main End round is on screen and ends with no question`, async ({ page }) => {
@@ -164,7 +115,8 @@ for (const [w, h] of [...WIDTHS, [844, 390]] as const) {
         });
         expect(onTop, `${id} fully visible`).toBe(true);
       }
-      expect(await settled(page, places)).toEqual(before);
+      // The one line you read while you wait is shorter than the question, so on a phone that card grows (P1857).
+      if (phase !== 'speaker-waiting' || w >= 1024) expect(await settled(page, places)).toEqual(before);
       await page.keyboard.press('Escape');
       await expect(page.getByTestId('listening-end-confirm')).toHaveCount(0);
       await expect(end).toBeFocused();
@@ -173,9 +125,9 @@ for (const [w, h] of [...WIDTHS, [844, 390]] as const) {
 }
 
 for (const phase of ['mobile-drawer', 'verified-10']) {
-  test(`768x1024 ${phase}: with the drawer open the pair is visible, no stage scroll, no clipped card`, async ({ page }) => {
+  test(`768x1024 ${phase}: with the round's card open the pair is visible, no stage scroll, no clipped card`, async ({ page }) => {
     await open(page, 768, 1024, `phase=${phase}&tiles=6`);
-    const drawer = (await page.getByTestId('call-mobile-drawer').boundingBox())!;
+    const drawer = (await page.getByTestId('listening-round-thread').boundingBox())!;
     const stage = await page.getByTestId('call-stage-viewport').evaluate((el) => [el.scrollHeight - el.clientHeight, el.scrollWidth - el.clientWidth]);
     expect(Math.max(...stage)).toBeLessThanOrEqual(1);
     const pair = page.getByTestId('meeting-pinned-tile');
@@ -187,7 +139,7 @@ for (const phase of ['mobile-drawer', 'verified-10']) {
       expect(b.x + b.width).toBeLessThanOrEqual(768);
       expect(b.y + b.height).toBeLessThanOrEqual(drawer.y + 1);
     }
-    const cards = page.locator('[data-testid="role-card-speaker"], [data-testid="role-card-listener"]');
+    const cards = page.getByTestId('tile-role-card');
     await expect(cards).toHaveCount(2);
     const clipped = await cards.evaluateAll((els) => els.some((el) => {
       const c = el.getBoundingClientRect();
@@ -199,37 +151,21 @@ for (const phase of ['mobile-drawer', 'verified-10']) {
   });
 }
 
+// P1857, D3: during a round everyone else stands in a strip beside the large pair, instead of on pages.
 for (const [w, h] of [[1280, 800], [768, 1024], [375, 667]] as const) {
-  test(`${w}x${h}: 90 people, the same pair stays visible on the first, a middle and the last page`, async ({ page }) => {
-    await open(page, w, h, 'phase=ring-active&tiles=90');
-    const pages = Number((await page.getByTestId('meeting-page-indicator').innerText()).match(/of (\d+)/)![1]);
-    expect(pages).toBeGreaterThan(2);
+  test(`${w}x${h}: 90 people, the pair stays whole while the strip reaches the last person`, async ({ page }) => {
+    await open(page, w, h, 'phase=active-round&tiles=90');
     const pair = page.getByTestId('meeting-pinned-tile');
-    const names = () => pair.evaluateAll((els) => els.map((e) => (e as HTMLElement).innerText.replace(/\s+/g, ' ')));
-    const others = () => page.getByTestId('call-group-grid').evaluate((e) => (e as HTMLElement).innerText);
-    const firstPair = await names();
-    expect(firstPair).toHaveLength(2);
-    const seen = new Set<string>();
-    const visible = async () => {
-      for (const i of [0, 1]) {
-        const b = (await pair.nth(i).boundingBox())!;
-        expect(b.y).toBeGreaterThanOrEqual(0);
-        expect(b.y + b.height).toBeLessThanOrEqual(h);
-        expect(b.x + b.width).toBeLessThanOrEqual(w);
-      }
-      expect(await names()).toEqual(firstPair);
-      seen.add(await others());
-    };
-    await visible();
-    const middle = Math.ceil(pages / 2);
-    for (let n = 1; n < pages; n += 1) {
-      await page.getByTestId('meeting-page-next').click();
-      if (n + 1 === middle || n + 1 === pages) await visible();
-    }
-    expect(seen.size).toBe(3);
-    await page.getByTestId('meeting-page-prev').click();
-    await expect(page.getByTestId('meeting-page-indicator')).toContainText(`Page ${pages - 1} of`);
-    expect(await names()).toEqual(firstPair);
+    const places = () => pair.evaluateAll((els) => els.map((e) => { const b = e.getBoundingClientRect(); return [b.top, b.left, b.bottom, b.right].map(Math.round); }));
+    const before = await settled(page, places);
+    expect(before).toHaveLength(2);
+    for (const [top, left, bottom, right] of before) expect(top >= 0 && left >= 0 && bottom <= h && right <= w).toBe(true);
+    const others = page.getByTestId('call-strip').getByTestId('call-tile');
+    await expect(others).toHaveCount(88);
+    await others.last().scrollIntoViewIfNeeded();
+    await expect(others.last()).toBeInViewport({ ratio: 0.9 });
+    await expect(others.first()).not.toBeInViewport();
+    expect(await places()).toEqual(before);
   });
 }
 
@@ -245,26 +181,6 @@ for (const [w, h] of [[375, 667], [390, 844], [768, 1024], [1280, 800]] as const
   });
 }
 
-for (const [w, h] of [[375, 667], [1280, 800]] as const) {
-  test(`${w}x${h}: idle cards hide only during a round, and come back when it ends`, async ({ page }) => {
-    // user-id-3 opted in and is outside the pair.
-    const bystander = page.locator('[data-testid="call-tile"][data-participant-id="user-id-3"]').first();
-    await open(page, w, h, 'phase=incoming-request&tiles=4');
-    await expect(bystander).toHaveAttribute('data-card-state', 'down');
-    await open(page, w, h, 'phase=verified-10&tiles=4');
-    // A phone's round shows only the pair beside the panel, so the bystander has no tile there at all.
-    if (w >= 768) await expect(bystander).toHaveAttribute('data-card-state', 'none');
-    else await expect(bystander).toHaveCount(0);
-    await expect(page.getByTestId('tile-card-down')).toHaveCount(0);
-    await page.getByTestId('listening-end-round-main').click();
-    await expect(bystander).toHaveAttribute('data-card-state', 'down');
-    // Mid-round with the panel closed, every tile is on the stage (phones too).
-    await open(page, w, h, 'phase=ring-active&tiles=4');
-    await expect(bystander).toHaveAttribute('data-card-state', 'none');
-    await expect(page.getByTestId('tile-card-down')).toHaveCount(0);
-  });
-}
-
 test('844x390: a phone held sideways keeps End round in the header at 10/10, and it ends at once', async ({ page }) => {
   await open(page, 844, 390, 'phase=verified-10&tiles=4');
   await expect(page.getByText('understood you perfectly')).toBeInViewport();
@@ -274,14 +190,6 @@ test('844x390: a phone held sideways keeps End round in the header at 10/10, and
   await end.click();
   await expect(page.getByTestId('listening-end-confirm')).toHaveCount(0);
   await expect(page.getByTestId('listening-verified-10')).toHaveCount(0);
-});
-
-test('1280x800: a watcher\'s own idle card hides during a round, and the bell stays', async ({ page }) => {
-  await open(page, 1280, 800, 'phase=watcher-thread&tiles=4');
-  const own = page.locator('[data-testid="call-tile"][data-participant-id="user-id-3"]').first();
-  await expect(own).toHaveAttribute('data-local', 'true');
-  await expect(own).toHaveAttribute('data-card-state', 'none');
-  await expect(own.getByTestId('tile-ring')).toBeVisible();
 });
 
 for (const [w, h] of [[370, 674], [320, 640]] as const) {
@@ -299,35 +207,11 @@ for (const [w, h] of [[370, 674], [320, 640]] as const) {
 }
 
 for (const [w, h] of [[320, 640], [375, 667], [768, 1024], [1280, 800]] as const) {
-  test(`${w}x${h}: Accept to listen and Not now are whole inside the tile, and the button never fades`, async ({ page }) => {
-    await open(page, w, h, 'phase=incoming-request&tiles=2');
-    const bad = await page.getByTestId('tile-card-incoming').evaluate((el) => {
-      const t = el.closest('[data-testid="call-tile"]')!.getBoundingClientRect();
-      return [el.querySelector('[data-testid="tile-accept-round"] > span')!, el.querySelector('[data-testid="tile-not-now"]')!]
-        .filter((e) => { const b = e.getBoundingClientRect(); return b.top < t.top || b.bottom > t.bottom || b.left < t.left || b.right > t.right; }).length;
-    });
-    expect(bad).toBe(0);
-    // Bigger than the 11px idle cue on every size, phones included (founder, second live test).
-    const font = await page.getByTestId('tile-accept-round').locator('> span').first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
-    expect(font).toBeGreaterThanOrEqual(14);
-    for (let i = 0; i < 5; i++) {
-      expect(await page.getByTestId('tile-accept-round').locator('> span').first().evaluate((e) => getComputedStyle(e).opacity)).toBe('1');
-      await page.waitForTimeout(250);
-    }
-  });
-
   test(`${w}x${h}: the Listener's Submit is on screen without scrolling`, async ({ page }) => {
     await open(page, w, h, 'phase=listener-answer&tiles=2');
     await expect(page.getByRole('button', { name: 'Submit' })).toBeInViewport({ ratio: 1 });
   });
 }
-
-test('375x667: an incoming request says Accept', async ({ page }) => {
-  await open(page, 375, 667, 'phase=incoming-request&tiles=2');
-  const accept = page.getByTestId('tile-accept-round');
-  await expect(accept).toHaveAccessibleName('Accept to listen');
-  await expect(accept.getByText('Accept', { exact: true })).toBeVisible();
-});
 
 for (const [w, h] of [[370, 674], [320, 640]] as const) {
   test(`${w}x${h}: the 10/10 view fits without scrolling`, async ({ page }) => {
@@ -348,7 +232,7 @@ for (const [w, h] of [...WIDTHS, [844, 390]] as const) {
     await expect(page.getByTestId('call-chat')).toHaveAccessibleName(/3 new messages/);
     const covered = await settled(page, () => notice.evaluate((n) => {
       const a = n.getBoundingClientRect();
-      return [...document.querySelectorAll('[data-testid="call-controls-bar"] button, [data-testid="tile-accept-round"], [data-testid="tile-not-now"], [data-testid="call-floating-top-row"] button')]
+      return [...document.querySelectorAll('[data-testid="call-controls-bar"] button, [data-testid="listening-accept"], [data-testid="listening-not-now"], [data-testid="call-top-row"] button')]
         .filter((b) => { if (b === n) return false; const r = b.getBoundingClientRect(); return r.width > 0 && r.left < a.right && r.right > a.left && r.top < a.bottom && r.bottom > a.top; })
         .map((b) => b.getAttribute('data-testid') ?? b.textContent);
     }));

@@ -111,7 +111,7 @@ describe('P1688 call proof page', () => {
     expect(tiles[0].getAttribute('data-speaking')).toBe('true');
     expect(screen.getByText(CALL_COPY.speaking)).toBeTruthy();
     expect(tiles[1].getAttribute('data-muted')).toBe('true');
-    expect(screen.getByTestId('call-tile-muted').textContent).toBe(CALL_COPY.mutedMark);
+    expect(screen.getByRole('img', { name: CALL_COPY.mutedMark })).toBe(screen.getByTestId('call-tile-muted'));
   });
 
   it('the mute and camera buttons read their current state', () => {

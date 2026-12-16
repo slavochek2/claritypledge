@@ -1,0 +1,152 @@
+/**
+ * @file p1857-call-layout.spec.ts
+ * @description P1857: the new call screen measured in a real browser on the gate fixture, every round state at every
+ * size. The call buttons and the next step are whole and reachable without scrolling, nothing scrolls the page, one
+ * filled button at a time, and the words in the cards are never cut. The flow itself is p1857-calm-call-screen.spec.ts.
+ */
+import { test, expect, type Page } from '@playwright/test';
+
+const SIZES = [[320, 568], [375, 667], [390, 844], [780, 360], [768, 1024], [1024, 768], [1280, 720]] as const;
+
+/** Each state, and what the person must be able to press in it without scrolling. */
+const STATES: Record<string, string[]> = {
+  'cards-down': ['call-request-to-listen'],
+  'before-yes': ['call-request-to-listen'],
+  alone: [],
+  asked: ['listening-waiting-cancel'],
+  'incoming-request': ['listening-accept', 'listening-not-now'],
+  'number-needed': ['listening-end-round-button', 'submit'],
+  'listener-answer': ['listening-end-round-button', 'submit'],
+  'speaker-waiting': ['listening-end-round-button'],
+  'active-round': ['listening-end-round-button', 'slider'],
+  'verified-10': ['listening-end-round-main'],
+  others: ['call-watch-round'],
+};
+
+async function open(page: Page, w: number, h: number, query: string) {
+  await page.setViewportSize({ width: w, height: h });
+  await page.goto(`/tree/_gate/listening-game?${query}`);
+  await expect(page.getByTestId('p1725-gate-fixture')).toBeVisible();
+  await expect(page.getByTestId('call-tile').first()).toBeVisible();
+  expect(await page.evaluate(() => window.innerWidth)).toBe(w);
+}
+
+const byName = (page: Page, name: string) => {
+  if (name === 'submit') return page.getByRole('button', { name: 'Submit' });
+  if (name === 'slider') return page.getByRole('slider');
+  return page.getByTestId(name);
+};
+
+/** Whole on screen and on top: pressing anywhere on it presses it. */
+async function expectPressable(page: Page, name: string) {
+  const el = byName(page, name);
+  await expect(el, name).toHaveCount(1);
+  await expect.poll(() => el.evaluate((node) => {
+    const b = node.getBoundingClientRect();
+    if (b.top < 0 || b.left < 0 || b.bottom > window.innerHeight || b.right > window.innerWidth) return 'off the screen';
+    const hit = [b.top + 4, b.top + b.height / 2, b.bottom - 4].every((y) => node.contains(document.elementFromPoint(b.left + b.width / 2, y)));
+    return hit ? 'pressable' : 'covered';
+  }), { message: name, timeout: 5_000 }).toBe('pressable');
+}
+
+const problems = (page: Page) => page.evaluate(() => {
+  const out: string[] = [];
+  const doc = document.documentElement;
+  if (doc.scrollWidth > window.innerWidth) out.push(`page scrolls sideways: ${doc.scrollWidth}`);
+  if (doc.scrollHeight > window.innerHeight + 1) out.push(`page scrolls down: ${doc.scrollHeight}`);
+  const shown = (e: Element) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
+  // Founder rule (D19): one filled blue button at a time. The call's own round buttons are not actions of the step.
+  const bar = document.querySelector('[data-testid="call-controls-bar"]');
+  const filled = [...document.querySelectorAll('button')].filter((b) => shown(b) && !bar?.contains(b) && /(^|\s)bg-(blue-600|primary)(\s|$)/.test(b.className));
+  if (filled.length > 1) out.push(`filled buttons: ${filled.map((b) => b.textContent).join(' + ')}`);
+  for (const card of document.querySelectorAll('[data-testid="tile-role-card"]')) {
+    if (shown(card) && (card.scrollHeight > card.clientHeight + 1 || card.scrollWidth > card.clientWidth + 1)) out.push(`card words cut: ${card.textContent?.slice(0, 20)}`);
+  }
+  return out;
+});
+
+for (const [w, h] of SIZES) {
+  for (const kind of ['dm', 'group'] as const) {
+    test(`${w}x${h} ${kind}: in every state the step and the call buttons are whole, and nothing scrolls`, async ({ page }) => {
+      const errors: string[] = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      for (const [phase, needed] of Object.entries(STATES)) {
+        await test.step(phase, async () => {
+          if (kind === 'dm' && phase === 'others') return;
+          await open(page, w, h, `phase=${phase}&${kind === 'dm' ? 'kind=dm' : 'tiles=5'}`);
+          // A phone held sideways has room for End round only in the header, filled there at 10/10.
+          const here = needed.map((n) => (h <= 500 && n === 'listening-end-round-main' ? 'listening-end-round-button' : n));
+          for (const name of [...here, 'call-chat', 'call-more']) await expectPressable(page, name);
+          await expect.poll(() => problems(page), { message: phase, timeout: 5_000 }).toEqual([]);
+        });
+      }
+      expect(errors).toEqual([]);
+    });
+  }
+}
+
+for (const [w, h] of SIZES) {
+  test(`${w}x${h}: the end question is whole, Escape keeps the round and gives the button back its focus`, async ({ page }) => {
+    for (const phase of ['active-round', 'speaker-waiting', 'host-watcher']) {
+      await open(page, w, h, `phase=${phase}&tiles=4`);
+      const end = page.getByTestId('listening-end-round-button');
+      await end.click();
+      for (const id of ['listening-end-confirm-yes', 'listening-end-confirm-no']) await expectPressable(page, id);
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('listening-end-confirm')).toHaveCount(0);
+      await expect(end).toBeFocused();
+    }
+  });
+}
+
+test('a person who only watches can end nothing and has no slider', async ({ page }) => {
+  await open(page, 1280, 720, 'phase=watcher-thread&tiles=4');
+  await expect(page.getByTestId('listening-round-thread')).toBeVisible();
+  await expect(page.getByTestId('listening-end-round-button')).toHaveCount(0);
+  await expect(page.getByRole('slider')).toHaveCount(0);
+});
+
+for (const [w, h] of [[320, 568], [375, 667], [1280, 720]] as const) {
+  test(`${w}x${h}: a new message's preview covers no button, and the count stays after it goes`, async ({ page }) => {
+    await open(page, w, h, 'phase=incoming-request&tiles=2&unread=3');
+    const notice = page.getByTestId('call-chat-notice');
+    await expect(notice).toBeInViewport({ ratio: 1 });
+    for (const id of ['listening-accept', 'listening-not-now', 'call-chat', 'call-minimise']) await expectPressable(page, id);
+    await expect(notice).toHaveCount(0, { timeout: 8_000 });
+    await expect(page.getByTestId('round-button-count')).toHaveText('3');
+  });
+}
+
+/** During a round: the pair whole on screen, and no words or card sticking out of a picture. Cards slide in, so poll. */
+const pairProblems = (page: Page) => page.getByTestId('meeting-pinned-tile').evaluateAll((tiles) => {
+  const out = tiles.length === 2 ? [] : [`${tiles.length} in the pair`];
+  for (const tile of tiles) {
+    const t = tile.getBoundingClientRect();
+    if (t.top < 0 || t.left < 0 || t.bottom > window.innerHeight + 1 || t.right > window.innerWidth + 1 || t.height < 40) out.push('a person is not whole on screen');
+    for (const el of tile.querySelectorAll('*')) {
+      if (el.closest('.sr-only') || ![...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? '').trim())) continue;
+      const b = el.getBoundingClientRect();
+      if (b.width > 0 && (b.left < t.left - 1 || b.right > t.right + 1 || b.top < t.top - 1 || b.bottom > t.bottom + 1)) out.push(`sticks out: ${el.textContent?.trim().slice(0, 30)}`);
+    }
+  }
+  return out;
+});
+
+for (const [w, h] of [...SIZES, [667, 375], [640, 500], [600, 400]] as const) {
+  test(`${w}x${h}: in a round with six people the pair is whole, and a watcher's bell covers nobody`, async ({ page }) => {
+    for (const phase of ['active-round', 'verified-10', 'watcher-thread']) {
+      await open(page, w, h, `phase=${phase}&tiles=6`);
+      await expect.poll(() => pairProblems(page), { message: phase, timeout: 5_000 }).toEqual([]);
+      const stage = await page.getByTestId('call-stage-viewport').evaluate((el) => [el.scrollHeight - el.clientHeight, el.scrollWidth - el.clientWidth]);
+      expect(Math.max(...stage), `${phase}: the stage scrolls`).toBeLessThanOrEqual(1);
+    }
+    // A phone opens the round you watch over the pictures, so that sheet has the bell; a desktop has it on the stage.
+    await expectPressable(page, w < 1024 ? 'round-ring' : 'tile-ring');
+    const bell = (await page.getByTestId('tile-ring').boundingBox())!;
+    for (const tile of await page.getByTestId('meeting-pinned-tile').all()) {
+      const t = (await tile.boundingBox())!;
+      const over = bell.x < t.x + t.width && bell.x + bell.width > t.x && bell.y < t.y + t.height && bell.y + bell.height > t.y;
+      expect(over, 'the bell covers a person').toBe(false);
+    }
+  });
+}

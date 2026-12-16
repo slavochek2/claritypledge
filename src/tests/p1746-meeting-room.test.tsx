@@ -461,7 +461,7 @@ describe('P1746: Inside meeting — unified CallStage paged tiles, Google Meet r
 
     const grid = screen.getByTestId('call-group-grid');
     expect(within(grid).getAllByTestId('call-tile')).toHaveLength(MOBILE_PAGE_SIZE);
-    expect(grid.getAttribute('data-rows')).toBe('2,2');
+    expect(grid.getAttribute('data-cols')).toBe('2');
     expect(screen.getByTestId('meeting-page-indicator').textContent).toBe('Page 1 of 2');
     expect(within(grid).getByText('Participant 1')).toBeTruthy();
     expect(within(grid).queryByText('Participant 5')).toBeNull();
@@ -469,7 +469,7 @@ describe('P1746: Inside meeting — unified CallStage paged tiles, Google Meet r
     // Next page
     fireEvent.click(screen.getByTestId('meeting-page-next'));
     expect(within(screen.getByTestId('call-group-grid')).getAllByTestId('call-tile')).toHaveLength(2);
-    expect(screen.getByTestId('call-group-grid').getAttribute('data-rows')).toBe('1,1');
+    expect(screen.getByTestId('call-group-grid').getAttribute('data-cols')).toBe('2');
     expect(within(screen.getByTestId('call-group-grid')).getByText('Participant 5')).toBeTruthy();
     expect(screen.getByTestId('meeting-page-indicator').textContent).toBe('Page 2 of 2');
 
@@ -500,11 +500,11 @@ describe('P1746: Inside meeting — unified CallStage paged tiles, Google Meet r
 
     const grid = screen.getByTestId('call-group-grid');
     expect(within(grid).getAllByTestId('call-tile')).toHaveLength(DESKTOP_PAGE_SIZE);
-    expect(grid.getAttribute('data-rows')).toBe('3,3,3');
+    expect(grid.getAttribute('data-cols')).toBe('3');
     expect(screen.getByTestId('meeting-page-indicator').textContent).toBe('Page 1 of 2');
   });
 
-  it('renders pinnedParticipantIds in the pinned-pair slot above the paged grid', () => {
+  it('renders pinnedParticipantIds in the pinned-pair slot, everyone else in the strip under it', () => {
     const tiles = makeTiles(6);
     const inCall = makeFakeCall({ status: 'in-call', tiles });
     renderWithRouter(
@@ -524,8 +524,8 @@ describe('P1746: Inside meeting — unified CallStage paged tiles, Google Meet r
     expect(within(pinned).getByText('Participant 2')).toBeTruthy();
     expect(within(pinned).getByText('Participant 5')).toBeTruthy();
 
-    // Remaining 4 participants stay in the grid (1 page of 4 on mobile)
-    const grid = screen.getByTestId('call-group-grid');
+    // P1857, D3: during a round everyone else stands in a strip, not on pages.
+    const grid = screen.getByTestId('call-strip');
     expect(within(grid).getAllByTestId('call-tile')).toHaveLength(4);
     expect(within(grid).queryByText('Participant 2')).toBeNull();
     expect(within(grid).queryByText('Participant 5')).toBeNull();

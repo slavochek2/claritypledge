@@ -1,28 +1,32 @@
 /**
  * @file GateFixture.tsx
- * @description P1725 (2026-12-02 redesign) / P955 deterministic visual QA fixture.
- * Synthetic fake identities (user-id-1..6). Switch state via `?phase=`:
- *   cards-down | drafting | incoming-request | active-round | verified-10 | ring-active | mobile-drawer | watcher-thread
- * P1767: speaker-waiting (accepted, not answered) | listener-answer | host-watcher | two-idle (a draft that really opens).
- * P1776: `kind=dm` is a one-on-one call. It is the meeting room stage in every phase (D4): two equal tiles, the same
- * principle button and cards as the event fixture. `before-yes`: you have not said yes yet. `video=1` gives both tiles video.
- * P1862: `bars=1` rates everyone's connection, one of each kind in turn, mutes every second person, and draws the call's notices.
- * `tiles` goes to 90 (the paged meeting). `point=1`: the round is about a point. `unread=N`: N messages arrive.
+ * @description P1725 / P955 deterministic visual QA fixture of the call screen (P1857: the real column, sheets and panels,
+ * over fake people and a fake round; a live call is needed only for the chat, the transcript and the media).
+ * Switch state via `?phase=`:
+ *   cards-down (nobody asked yet) | drafting (choosing a point in the chat) | asked | incoming-request | number-needed |
+ *   speaker-waiting (you answered) | listener-answer | active-round | verified-10 | ring-active | watcher-thread |
+ *   host-watcher | others (a round you are not watching) | mobile-drawer (as active-round) | two-idle | before-yes (you have not opted in) | alone
+ * `kind=dm`: a one-on-one call. `tiles=N` up to 90. `video=1`: pictures. `point=1`: the round is about a point.
+ * `unread=N`: N messages arrive. `recording=1`: the call is recorded. `transcribe=0`: transcribing is not offered.
+ * P1862: `bars=1` rates everyone's connection, one of each kind in turn, and mutes every second person.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ChevronDown } from 'lucide-react';
-import { CallStage } from '@/app/components/calls/CallStage';
-import { CallNotices } from '@/app/components/calls/CallNotices';
-import { CallControls } from '@/app/components/calls/CallControls';
 import { EventRoomPrincipleOverlay } from '@/app/components/calls/EventRoomPrincipleOverlay';
-import type { CallContextValue } from '@/app/contexts/call-context';
-import { ListeningRoundThreadView } from '@/app/pages/chat/call/ListeningRoundThreadView';
-import { ListeningDraftPanel } from '@/app/pages/chat/call/ListeningDraftPanel';
-import { CallTranscribePill } from '@/app/components/calls/CallTranscribePill';
-import { ListeningGameContext } from '@/app/pages/chat/call/ListeningGameContext';
+import type { ScreenModel } from '@/app/components/calls/call-screen-model';
+import { usePeopleWiring } from '@/app/components/calls/use-call-screen-actions';
+import { useSidePanels } from '@/app/components/calls/use-record-panel';
+import { RoomColumn } from '@/app/components/calls/room/RoomColumn';
+import { RoomSide } from '@/app/components/calls/room/RoomSide';
+import { SHEET_FRAME } from '@/app/components/calls/room/room-style';
+import { useRoomPanels, useRoomSheets } from '@/app/components/calls/room/use-room-sheets';
+import { DESKTOP_QUERY, useMediaQuery } from '@/app/hooks/use-media-query';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
-import { AUTHOR_NAMES, FAKE_AUTHORS, FIXTURE_POINT_ID, MAX_TILES, buildFixtureChecks, buildFixtureGame, buildFixtureRound, makeFakeCall, makeFakeChat, makeTiles, viewerFor } from './fixture-data';
+import { ListeningDraftPanel } from '@/app/pages/chat/call/ListeningDraftPanel';
+import { ListeningGameContext } from '@/app/pages/chat/call/ListeningGameContext';
+import { ListeningRoundThreadView } from '@/app/pages/chat/call/ListeningRoundThreadView';
+import { AUTHOR_NAMES, FAKE_AUTHORS, FIXTURE_POINT_ID, MAX_TILES, buildFixtureChecks, buildFixtureGame, buildFixtureRound, makeFakeChat, makeTiles, viewerFor } from './fixture-data';
+import { useFixtureContext, useFixtureWiring } from './use-fixture-call';
 
 /** P1767: the draft and the end question really open and close, so their pictures and measurements are real. */
 function useFixtureInteractions(phase: string, base: ListeningGameState): ListeningGameState {
@@ -58,157 +62,10 @@ function useArrivingChat(unread: number) {
   const [arrived, setArrived] = useState(0);
   useEffect(() => {
     if (!unread) return;
-    const timer = setTimeout(() => setArrived(unread), 500);
+    const timer = setTimeout(() => setArrived(unread), 800);
     return () => clearTimeout(timer);
   }, [unread]);
   return useMemo(() => (unread ? makeFakeChat(arrived) : undefined), [unread, arrived]);
-}
-
-const RATINGS = ['poor', 'excellent', 'good', 'lost'] as const;
-
-export function GateFixture() {
-  const [params] = useSearchParams();
-  const phase = params.get('phase') ?? 'active-round';
-  const tileCount = Number(params.get('tiles') ?? '6');
-  const showTranscribe = params.get('transcribe') !== '0';
-  const dm = dmView(params);
-  const { isDm, withVideo } = dm;
-  const withBars = params.get('bars') === '1';
-  const [principleOpen, setPrincipleOpen] = useState(false);
-  const [isDesktop, setIsDesktop] = useState(() => (typeof window !== 'undefined' ? window.innerWidth >= 1024 : true));
-
-  useEffect(() => {
-    const sync = () => setIsDesktop(window.innerWidth >= 1024);
-    sync();
-    window.addEventListener('resize', sync);
-    return () => window.removeEventListener('resize', sync);
-  }, []);
-
-  const viewerId = viewerFor(phase);
-  const tiles = useMemo(
-    () => {
-      const made = makeTiles(isDm ? 2 : Math.max(1, Math.min(MAX_TILES, tileCount)), viewerId, 'user-id-2', withVideo);
-      return withBars ? made.map((t, i) => ({ ...t, quality: RATINGS[i % RATINGS.length], micMuted: i % 2 === 1 })) : made;
-    },
-    [tileCount, viewerId, isDm, withVideo, withBars],
-  );
-  const fakeCall = useMemo(() => makeFakeCall(tiles), [tiles]);
-  const withPoint = params.get('point') === '1';
-  const chat = useArrivingChat(Number(params.get('unread') ?? '0'));
-  const openRound = useMemo(() => withoutEvent(buildFixtureRound(phase, withPoint), isDm), [phase, withPoint, isDm]);
-  const checks = useMemo(() => buildFixtureChecks(phase, openRound), [phase, openRound]);
-  const base = useMemo(
-    () => ({ ...withoutEvent(buildFixtureGame(phase, openRound, checks), isDm), draftPointId: withPoint ? FIXTURE_POINT_ID : null }),
-    [phase, openRound, checks, withPoint, isDm],
-  );
-  const game = useFixtureInteractions(phase, base);
-
-  // UAT 3: the requested Listener has no side panel (the call opens it only once the round is accepted); the fixture
-  // draws what the call draws, so its pictures can be checked against that.
-  const roundPanel = ['speaker-waiting', 'listener-answer', 'host-watcher', 'active-round', 'verified-10', 'watcher-thread', 'mobile-drawer'].includes(phase) && game.openRound !== null;
-  const showSidePanel = roundPanel || (game.drafting && game.draftPartnerId !== null);
-  const mobileDrawer = !isDesktop && showSidePanel;
-  const pinnedIds = game.activeRound ? [game.activeRound.speakerId, game.activeRound.listenerId] : undefined;
-
-  const ctxVal = useMemo(
-    () => ({
-      game,
-      openThreadInCall: () => {},
-      startFromPoint: () => {},
-      onPublishedInCall: () => true,
-    }),
-    [game],
-  );
-  const panelBody =
-    game.drafting ? (
-      <ListeningDraftPanel
-        conversationId="conv-id-1"
-        userId={viewerId}
-        game={game}
-        tiles={tiles}
-        authorNames={AUTHOR_NAMES}
-      />
-    ) : (
-      <ListeningRoundThreadView
-        conversationId="conv-id-1"
-        rootId="root-msg-1"
-        viewerId={viewerId}
-        authors={FAKE_AUTHORS}
-        onBackToChat={() => {}}
-      />
-    );
-
-  return (
-    <ListeningGameContext.Provider value={ctxVal}>
-      <div
-        data-testid="p1725-gate-fixture"
-        data-phase={phase}
-        className="fixed inset-0 flex overflow-hidden bg-neutral-900 text-white"
-      >
-        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          <FixtureTopChrome showTranscribe={showTranscribe} />
-
-          <main className={mobileDrawer ? `relative shrink-0 overflow-hidden pt-14 ${game.drafting ? 'max-h-[38dvh]' : '[@media(max-height:500px)]:max-h-[42dvh]'}` : 'relative min-h-0 flex-1 overflow-hidden pt-14'}>
-            <CallStage
-              model={{ ...dm.model, chat: undefined }}
-              call={fakeCall}
-              preview={null}
-              onOk={() => {}}
-              pinnedParticipantIds={pinnedIds}
-              listening={game}
-              userId={viewerId}
-              authorNames={AUTHOR_NAMES}
-              compactStage={mobileDrawer && Boolean(game.activeRound)}
-              listeningExtras={{ onReviewPrinciple: () => setPrincipleOpen(true) }}
-            />
-          </main>
-
-          {mobileDrawer && (
-            <aside
-              data-testid="call-mobile-drawer"
-              className="flex min-h-0 flex-1 flex-col border-t bg-background text-foreground shadow-2xl"
-            >
-              {panelBody}
-            </aside>
-          )}
-
-          {withBars && <CallNotices call={fakeCall} />}
-
-          {/* Real production CallControls bar so 320px/375px/1280px layout checks verify production overflow behavior */}
-          <CallControls
-            model={{ ...dm.model, chat }}
-            ctx={{ call: fakeCall, direct: { preview: null, cameraRefused: false, preMuted: false, preCameraOn: false, togglePreMute: () => {}, togglePreCamera: () => {}, accept: () => {}, decline: () => {}, closeOutgoing: () => {} } } as unknown as CallContextValue}
-            chatOpen={showSidePanel}
-            chatDot={false}
-            onChat={() => {}}
-            onEnd={() => {}}
-            transcribe={showTranscribe ? { on: true, starting: false, start: () => {}, stop: () => {} } : null}
-            listeningBar={{ hideTranscribeWhileOn: true }}
-          />
-        </div>
-
-        {isDesktop && showSidePanel && (
-          <aside
-            data-testid="call-chat-panel"
-            className="flex h-full w-[380px] shrink-0 flex-col border-l bg-background text-foreground"
-          >
-            {panelBody}
-          </aside>
-        )}
-        {isDm && <DmPrinciple open={principleOpen} game={game} onClose={() => setPrincipleOpen(false)} />}
-      </div>
-    </ListeningGameContext.Provider>
-  );
-}
-
-/** P1776: `kind=dm` is a one-on-one call, drawn on the same meeting room stage as an event call (D4). */
-function dmView(params: URLSearchParams) {
-  const isDm = params.get('kind') === 'dm';
-  const withVideo = params.get('video') === '1';
-  const model = isDm
-    ? { mode: 'direct' as const, conversationId: 'conv-id-1', name: 'Test Listener', status: '04:12', direct: true, message: null }
-    : { mode: 'group' as const, conversationId: 'conv-id-1', name: 'Event Meeting', status: '04:12', direct: false, message: null };
-  return { isDm, withVideo, model };
 }
 
 /** Outside events a round and the game carry no event (and no host). */
@@ -216,38 +73,76 @@ function withoutEvent<T extends object | null>(value: T, isDm: boolean): T {
   return value && isDm ? { ...value, eventId: null, ...('hostId' in value ? { hostId: null } : {}) } : value;
 }
 
-function DmPrinciple({ open, game, onClose }: { open: boolean; game: { selfOptedIn: boolean; optedInIds: ReadonlySet<string> }; onClose: () => void }) {
-  return (
-    <EventRoomPrincipleOverlay
-      open={open}
-      eventId={null}
-      chatConversationId="conv-id-1"
-      selfOptedIn={game.selfOptedIn}
-      optedInIds={game.optedInIds}
-      rosterLoaded
-      callName="Test Listener"
-      onClose={onClose}
-      onSelectChoice={async () => true}
-    />
+function useFixtureGame(params: URLSearchParams, phase: string, isDm: boolean) {
+  const withPoint = params.get('point') === '1';
+  const openRound = useMemo(() => withoutEvent(buildFixtureRound(phase, withPoint), isDm), [phase, withPoint, isDm]);
+  const checks = useMemo(() => buildFixtureChecks(phase, openRound), [phase, openRound]);
+  const base = useMemo(
+    () => ({ ...withoutEvent(buildFixtureGame(phase, openRound, checks), isDm), draftPointId: withPoint ? FIXTURE_POINT_ID : null }),
+    [phase, openRound, checks, withPoint, isDm],
   );
+  return useFixtureInteractions(phase, base);
 }
 
-function FixtureTopChrome({ showTranscribe }: { showTranscribe: boolean }) {
+const TRANSCRIBE = { on: false, starting: false, start: () => undefined, stop: () => undefined };
+const nothing = () => undefined;
+
+/** What stands in the chat's place. */
+function panelOf(game: ReturnType<typeof useFixtureWiring>, { viewerId, isDesktop, tiles }: { viewerId: string; isDesktop: boolean; tiles: ReturnType<typeof makeTiles> }) {
+  // Where the round stands in a call: the chat's place on a desktop, a phone's own card (RoomColumn) or, for a watcher, a sheet.
+  const ownRound = game.round.rootId !== null;
+  const watched = game.activeThreadId;
+  const showsRound = game.listening.openRound !== null && (isDesktop ? ownRound || watched !== null : !ownRound && watched !== null);
+  if (game.listening.drafting) return <ListeningDraftPanel conversationId="conv-id-1" userId={viewerId} game={game.listening} tiles={tiles} authorNames={AUTHOR_NAMES} onAsk={nothing} />;
+  if (!showsRound) return null;
+  return <ListeningRoundThreadView conversationId="conv-id-1" rootId="root-msg-1" viewerId={viewerId} authors={FAKE_AUTHORS} onBackToChat={() => game.setActiveThreadId(null)} />;
+}
+
+const RATINGS = ['poor', 'excellent', 'good', 'lost'] as const;
+
+export function GateFixture() {
+  const [params] = useSearchParams();
+  const phase = params.get('phase') ?? 'active-round';
+  const isDm = params.get('kind') === 'dm';
+  const withVideo = params.get('video') === '1';
+  const tileCount = phase === 'alone' ? 1 : isDm ? 2 : Math.max(1, Math.min(MAX_TILES, Number(params.get('tiles') ?? '6')));
+  const isDesktop = useMediaQuery(DESKTOP_QUERY);
+  const root = useRef<HTMLDivElement>(null);
+  const viewerId = viewerFor(phase);
+  const withBars = params.get('bars') === '1';
+  const tiles = useMemo(() => {
+    const made = makeTiles(tileCount, viewerId, 'user-id-2', withVideo);
+    return withBars ? made.map((t, i) => ({ ...t, quality: RATINGS[i % RATINGS.length], micMuted: i % 2 === 1 })) : made;
+  }, [tileCount, viewerId, withVideo, withBars]);
+  const ctx = useFixtureContext(tiles, params.get('recording') === '1');
+  const listening = useFixtureGame(params, phase, isDm);
+  const game = useFixtureWiring(listening, viewerId, tiles, phase === 'watcher-thread' || phase === 'host-watcher');
+  const { people, record } = useSidePanels(isDesktop, usePeopleWiring(tiles, true, FAKE_AUTHORS, root), nothing, root);
+  const panels = useRoomPanels({ sheets: useRoomSheets(true, root), people, record, ask: game.ask, isDesktop });
+  const chat = useArrivingChat(Number(params.get('unread') ?? '0'));
+  const model: ScreenModel = { mode: isDm ? 'direct' : 'group', conversationId: 'conv-id-1', name: isDm ? 'Test Listener' : 'Event Meeting', status: '04:12', direct: isDm, message: null, chat } as unknown as ScreenModel;
+
+  const panel = panelOf(game, { viewerId, isDesktop, tiles });
+
   return (
-    <div
-      data-testid="call-floating-top-row"
-      className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-center justify-between gap-2 px-2.5 pt-2 sm:px-3"
-    >
-      <button
-        type="button"
-        data-testid="call-minimise"
-        className="pointer-events-auto flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-full bg-neutral-800/85 px-2.5 text-sm font-medium text-white shadow backdrop-blur sm:pr-4"
-      >
-        <ChevronDown className="h-5 w-5" aria-hidden="true" />
-        <span className="hidden sm:inline">Minimise</span>
-      </button>
-      {showTranscribe && <CallTranscribePill onOpenRoom={() => {}} onStop={() => {}} />}
-      <span aria-hidden="true" className="hidden w-24 shrink-0 sm:block" />
-    </div>
+    <ListeningGameContext.Provider value={game.listeningCtxValue}>
+      <div ref={root} data-testid="p1725-gate-fixture" data-phase={phase} className="fixed inset-0 flex overflow-hidden bg-neutral-900 text-white">
+        <RoomColumn
+          ctx={ctx} model={model} userId={viewerId} authors={FAKE_AUTHORS} game={game}
+          tr={{ transcribe: params.get('transcribe') === '0' ? undefined : TRANSCRIBE, otherName: null, onAction: nothing }}
+          panels={panels} isDesktop={isDesktop} inCall panelOpen={panel !== null || panels.covering} topHeader="pt-2"
+          chat={{ press: nothing, shown: false }} minimise={nothing} onEnd={nothing} onMirror={nothing}
+          onReturnToRound={() => { panels.uncover(); game.round.unfold(); }} goToChat={nothing}
+        />
+        {panel && !panels.covering && (
+          <aside data-testid={isDesktop ? 'call-chat-panel' : 'call-mobile-drawer'} className={isDesktop ? SHEET_FRAME.desktop : SHEET_FRAME.phone}>{panel}</aside>
+        )}
+        <RoomSide ctx={ctx} model={model} userId={viewerId} authors={FAKE_AUTHORS} game={game} transcribe={TRANSCRIBE} panels={panels} isDesktop={isDesktop} chatOpen={false} chatProps={{} as never} />
+        <EventRoomPrincipleOverlay
+          open={game.principleOpen} eventId={null} chatConversationId="conv-id-1" selfOptedIn={game.listening.selfOptedIn} optedInIds={game.listening.optedInIds}
+          rosterLoaded callName={model.name} onClose={() => game.setPrincipleOpen(false)} onSelectChoice={game.ask.choosePrinciple}
+        />
+      </div>
+    </ListeningGameContext.Provider>
   );
 }

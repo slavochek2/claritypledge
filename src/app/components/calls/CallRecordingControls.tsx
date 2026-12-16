@@ -1,6 +1,6 @@
 /**
  * @file CallRecordingControls.tsx
- * @description P1799: the call screen's "Recording" label. Record itself lives in the bar's ⋮ menu (CallMoreMenu.tsx,
+ * @description P1799: the call screen's "Recording" label. Record itself lives in More (room/CallMoreSheet.tsx,
  * founder 2026-12-10, as Google Meet), which opens the Record panel (CallRecordPanel.tsx).
  * - CallRecordingPill: the "Recording" indicator beside the transcription pill, styled the same (founder 2026-12-09), with
  *   its own Stop. During this device's 3 s countdown it reads "<name> started recording" and Stop cancels at once, with no

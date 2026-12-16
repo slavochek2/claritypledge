@@ -2,7 +2,7 @@
  * P1779 founder UAT: while the picked canvas point still needs the Speaker's position, the hint sits in the score's own
  * place (the bottom strip), and the score replaces it there once a position is held.
  */
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ListeningDraftPanel } from '@/app/pages/chat/call/ListeningDraftPanel';
@@ -31,8 +31,9 @@ function game(): ListeningGameState {
   } as unknown as ListeningGameState;
 }
 
+const onAsk = vi.fn();
 const panel = () => render(
-  <MemoryRouter><ListeningDraftPanel conversationId="conv1" userId="u1" game={game()} tiles={[tile('u1', 'Elif', true), tile('u2', 'Tessa')]} authorNames={{}} /></MemoryRouter>,
+  <MemoryRouter><ListeningDraftPanel conversationId="conv1" userId="u1" game={game()} tiles={[tile('u1', 'Elif', true), tile('u2', 'Tessa')]} authorNames={{}} onAsk={onAsk} /></MemoryRouter>,
 );
 
 describe('the number waits in its own place', () => {
@@ -41,12 +42,20 @@ describe('the number waits in its own place', () => {
     panel();
     expect(screen.getByTestId('listening-draft-number-waits').textContent).toBe(LISTENING_GAME_UI.canvasNumberWaits);
     expect(screen.queryByTestId('listening-draft-rating')).toBeNull();
+    expect(screen.queryByTestId('listening-draft-ask')).toBeNull();
   });
 
-  it('a position held: the score stands there and the hint is gone', () => {
+  // P1857 D5, D7: asking carries no number; Request to listen stands where the score used to, and sends the ask.
+  it('a position held: Request to listen stands there, the hint is gone, and the ask carries no number', () => {
     h.needsPosition = false;
+    onAsk.mockClear();
     panel();
-    expect(screen.getByTestId('listening-draft-rating')).toBeTruthy();
+    const ask = screen.getByTestId('listening-draft-ask');
+    expect(ask.textContent).toBe(LISTENING_GAME_UI.pullUpToSpeak);
+    expect(screen.queryByTestId('listening-draft-rating')).toBeNull();
     expect(screen.queryByTestId('listening-draft-number-waits')).toBeNull();
+    fireEvent.click(ask);
+    expect(onAsk).toHaveBeenCalledOnce();
+    expect(onAsk).toHaveBeenCalledWith('u2', { pointId: 'p-1', storyId: null, canvasId: undefined });
   });
 });

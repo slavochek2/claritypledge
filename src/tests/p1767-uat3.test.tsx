@@ -8,7 +8,7 @@ import { conversationCopy } from '@/app/pages/chat/conversation-derived';
 import { ListeningRoundPointCard } from '@/app/pages/chat/call/ListeningRoundPointCard';
 import { forgetAllPointReads } from '@/app/pages/chat/call/listening-round-point-kept';
 import { ListeningTopicPicker } from '@/app/pages/chat/call/ListeningTopicPicker';
-import { RoundJourneyCard } from '@/app/pages/chat/call/ListeningRoundSections';
+import { RoundJourneyCard } from '@/app/pages/chat/call/RoundJourney';
 import { forgetRoundTopics, keptTopicText, usePreloadRoundTopics, useRoundTopics } from '@/app/pages/chat/call/round-topics';
 import { isKnownRoundRoot, markRoundRoot } from '@/app/pages/chat/call/known-round-roots';
 import { ListeningRoundLineRow } from '@/app/pages/chat/call/ListeningRoundLineRow';
@@ -160,12 +160,13 @@ describe('nothing flashes on the way into a round', () => {
 });
 
 describe('the journey', () => {
-  it('comes first, the outcome under it', () => {
+  // P1857 D9: "Shared understanding" large first, then one line for each person (it was the lines first, the outcome under them).
+  it('shows the shared understanding first, then one line for each person', () => {
     render(<RoundJourneyCard viewer="speaker" speakerName="Slava" listenerName="Tessa" check1={{ speakerRating: 5, listenerRating: 7 } as ListeningCheck} liveBelief={7} liveConfidence={7} />);
     const [row] = screen.getAllByTestId('journey-row');
-    expect(row!.compareDocumentPosition(screen.getByTestId('listening-shared-understanding')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // P1783: no numbers on screen; each row's accessible name carries them.
-    expect(screen.getAllByTestId('journey-row').map((r) => r.getAttribute('aria-label'))).toEqual(["Tessa's belief: started at 7, now 7 out of 10", 'Your belief: started at 5, now 7 out of 10']);
+    expect(screen.getByTestId('listening-shared-understanding').compareDocumentPosition(row!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // P1783: each row's accessible name carries its numbers.
+    expect(screen.getAllByTestId('journey-row').map((r) => r.getAttribute('aria-label'))).toEqual(['Tessa: started at 7, now 7 out of 10', 'You: started at 5, now 7 out of 10']);
   });
 });
 

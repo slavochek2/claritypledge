@@ -1,7 +1,7 @@
 /**
  * P1725 live UAT round 3 (founder, 2026-12-02): call chrome.
  * - the transcribe pill: quiet grey waveform, order Stop, Open room, hover hints (P1799: Clarify moved to the bottom bar)
- * - the bottom bar's Transcribe is filled blue while nobody transcribes
+ * - Transcribe beside the ask is blue-bordered while nobody transcribes (P1857 D16, D19)
  * - the principle overlay's strip is the call bar's own (timer, Mute, Leave)
  */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -27,6 +27,7 @@ vi.mock('@/app/data/event-room-service', () => ({ tryRoomRoster: vi.fn().mockRes
 
 import { CallTranscribePill } from '@/app/components/calls/CallTranscribePill';
 import { CallControls } from '@/app/components/calls/CallControls';
+import { RoomAskPair } from '@/app/components/calls/room/RoomAskPair';
 import { EventRoomPrincipleOverlay } from '@/app/components/calls/EventRoomPrincipleOverlay';
 import { ChatContext, type ChatContextValue } from '@/app/pages/chat/chat-state';
 import { fakeCall, fakeCtx } from './helpers/p1711-call-fakes';
@@ -49,35 +50,41 @@ describe('transcribe pill', () => {
   });
 });
 
-describe('bottom bar Transcribe', () => {
-  const bar = (on: boolean) => {
-    const ctx = fakeCtx({ call: fakeCall({ status: 'in-call' }) });
-    render(
-      <CallControls
-        model={{ mode: 'connected', direct: false } as never}
-        ctx={ctx}
-        chatOpen={false}
-        chatDot={false}
-        onChat={vi.fn()}
-        onEnd={vi.fn()}
-        transcribe={{ on, starting: false, start: vi.fn(), stop: vi.fn() }}
-      />,
-    );
-    return screen.getByTestId('call-transcribe');
+// P1857 D16 and D19: Transcribe stands beside Request to listen above the desktop's tray, as a blue-bordered button;
+// the one filled button is the ask.
+describe('desktop Transcribe beside the ask', () => {
+  const pair = (on: boolean, quiet = false) => {
+    render(<RoomAskPair onAsk={vi.fn()} busy={false} quiet={quiet} transcribe={{ on, starting: false, start: vi.fn(), stop: vi.fn() }} />);
   };
-  it('is filled blue while nobody transcribes', () => {
-    expect(bar(false).className).toContain('bg-blue-600');
+  it('is blue-bordered, not filled, while nobody transcribes; the ask is the filled one', () => {
+    pair(false);
+    const cls = screen.getByTestId('call-transcribe').className;
+    expect(cls).toContain('border-blue-500');
+    expect(cls).not.toContain('bg-blue-600');
+    expect(screen.getByTestId('call-request-to-listen').className).toContain('bg-blue-600');
   });
   it('is never a white or grey outlined action', () => {
-    const cls = bar(false).className;
+    pair(false);
+    const cls = screen.getByTestId('call-transcribe').className;
     expect(cls).not.toContain('bg-white');
+    expect(cls).not.toMatch(/border-(white|gray|neutral|zinc)/);
+  });
+  it('while it is transcribing, Clarify stands in the same place and Transcribe is gone', () => {
+    pair(true);
+    expect(screen.queryByTestId('call-transcribe')).toBeNull();
+    expect(screen.getByTestId('call-clarify')).toBeTruthy();
+  });
+  it('with a panel open, the ask is blue-bordered too, so one filled button shows (D19)', () => {
+    pair(false, true);
+    expect(screen.getByTestId('call-request-to-listen').className).toContain('border-blue-500');
+    expect(screen.getByTestId('call-request-to-listen').className).not.toContain('bg-blue-600');
   });
 });
 
 describe('P1777 UAT: device arrows as in Google Meet', () => {
   it('the arrow sits first in one pill with its microphone or camera button', () => {
     const ctx = fakeCtx({ call: fakeCall({ status: 'in-call' }) });
-    render(<CallControls model={{ mode: 'connected', direct: false } as never} ctx={ctx} chatOpen={false} chatDot={false} onChat={vi.fn()} onEnd={vi.fn()} transcribe={null} />);
+    render(<CallControls model={{ mode: 'connected', direct: false } as never} ctx={ctx} chatOpen={false} chatDot={false} onChat={vi.fn()} onEnd={vi.fn()} isDesktop moreOpen={false} onMore={vi.fn()} />);
     for (const [section, button] of [['mic', 'chat-call-mute'], ['cam', 'chat-call-camera']] as const) {
       const pill = screen.getByTestId(`device-pill-${section}`);
       const arrow = screen.getByTestId(`device-menu-${section}`);

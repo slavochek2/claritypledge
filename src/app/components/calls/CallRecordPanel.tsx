@@ -19,6 +19,7 @@ import type { TranscribeAction } from './CallControls';
 import { RECORDING_COPY } from './recording-copy';
 import { startBoth, stopBoth } from './recording-actions';
 import { useStopAsking } from './use-stop-asking';
+import { SHEET_FRAME } from './room/room-style';
 import { ReadyToRecordDialog, StopRecordingDialog } from './RecordingDialogs';
 
 const HEAD_BTN = 'flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
@@ -172,7 +173,7 @@ export function CallRecordPanel({ recording, transcribe, conversationId, onClose
       aria-label={RECORDING_COPY.panelTitle}
       tabIndex={-1}
       data-testid="record-panel"
-      className="flex h-full w-[360px] shrink-0 flex-col border-l border-white/10 bg-background text-foreground outline-none xl:w-[440px]"
+      className={SHEET_FRAME.desktop}
       onKeyDown={(e) => {
         // A Stop or Start question is drawn outside the panel but bubbles through it in React: it closes itself only.
         if (e.key !== 'Escape' || !(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return;

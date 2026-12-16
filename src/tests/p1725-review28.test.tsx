@@ -4,9 +4,10 @@
 import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { useRestorePanelAfterRound } from '@/app/components/calls/use-call-listening-wiring';
-import { TilePrinciple } from '@/app/components/calls/call-tile-principle';
+import { useRestorePanelAfterRound } from '@/app/components/calls/use-round-panel';
+import { OptInMark } from '@/app/components/calls/call-tile-principle';
 import { CallTileView } from '@/app/components/calls/call-tile';
+import type { CallTileListeningProps } from '@/app/components/calls/call-stage-listening';
 import { ListeningRoundThreadView } from '@/app/pages/chat/call/ListeningRoundThreadView';
 import { EndRoundButton, EndRoundQuestion } from '@/app/pages/chat/call/ListeningEndRound';
 import { ListeningGameContext } from '@/app/pages/chat/call/ListeningGameContext';
@@ -52,6 +53,7 @@ function makeRound(overrides: Partial<ListeningRound> = {}): ListeningRound {
     status: 'active', currentCheckIndex: 1, speakerSlider: null, listenerSlider: null, verified10At: null, lastRingBy: null,
     lastRingAt: null, stateVersion: 1, ringSeq: 0, endedBy: null, endReason: null, createdAt: '2026-12-02T10:00:00Z',
     acceptedAt: '2026-12-02T10:00:05Z', endedAt: null,
+    badgeAgreedAt: null,
     ...overrides,
   };
 }
@@ -216,32 +218,33 @@ describe('confirmation buttons', () => {
   });
 });
 
-describe('principle button icons', () => {
-  it('Review 28: opted in shows a check icon next to the document icon, both hidden from assistive tech', () => {
-    render(<TilePrinciple optedIn onClick={vi.fn()} />);
-    const svgs = screen.getByTestId('tile-review-principle').querySelectorAll('svg');
-    expect(svgs).toHaveLength(2);
-    svgs.forEach((s) => expect(s.getAttribute('aria-hidden')).toBe('true'));
-  });
-
-  it('Review 28: not opted in shows only the document icon', () => {
-    render(<TilePrinciple optedIn={false} onClick={vi.fn()} />);
+// P1857 D11: the principle button became the opt-in mark after the name: one icon, a check once opted in, a cross before.
+describe('opt-in mark icons', () => {
+  it('Review 28: opted in shows one check icon, hidden from assistive tech', () => {
+    render(<OptInMark optedIn onClick={vi.fn()} />);
     const svgs = screen.getByTestId('tile-review-principle').querySelectorAll('svg');
     expect(svgs).toHaveLength(1);
     expect(svgs[0]?.getAttribute('aria-hidden')).toBe('true');
+    expect(svgs[0]?.getAttribute('class')).toContain('lucide-check');
+  });
+
+  it('Review 28: not opted in shows one cross icon, hidden from assistive tech', () => {
+    render(<OptInMark optedIn={false} onClick={vi.fn()} />);
+    const svgs = screen.getByTestId('tile-review-principle').querySelectorAll('svg');
+    expect(svgs).toHaveLength(1);
+    expect(svgs[0]?.getAttribute('aria-hidden')).toBe('true');
+    expect(svgs[0]?.getAttribute('class')).toContain('lucide-x');
   });
 });
 
+// P1857 D13: the role card stands in the picture's bottom-right corner on a desktop, so the name row stops short of it.
 describe('tile name row', () => {
-  it('Review 28: the name row stops short of the principle button, more on taller tiles (class-level: jsdom cannot evaluate container queries)', () => {
+  it('Review 28: the name row stops short of the corner card (class-level: jsdom cannot lay out)', () => {
     const tile: CallTile = { identity: 'u2', name: 'Tessa', isLocal: false, isSpeaking: false, micMuted: false, video: null };
-    render(<CallTileView tile={tile} speakingLabel="Speaking now" mutedLabel="Muted" />);
-    const name = screen.getByText('Tessa');
-    let row: HTMLElement | null = name;
-    while (row && !row.classList.contains('right-12')) row = row.parentElement;
-    expect(row).not.toBeNull();
-    expect(row!.className).toContain('[@container_(min-height:150px)]:right-[4.5rem]');
-    expect(row!.className).toContain('[@container_(min-height:210px)]:right-20');
-    expect(row!.parentElement!.className).toContain('[container-type:size]');
+    const listening = { optedIn: true, isSelf: false, cardSide: 'speaker', isRinging: false, onReviewPrinciple: null, notice: null } as CallTileListeningProps;
+    render(<CallTileView tile={tile} speakingLabel="Speaking now" mutedLabel="Muted" listening={listening} />);
+    expect(screen.getByTestId('tile-role-card')).toBeInTheDocument();
+    const row = screen.getByTestId('call-tile-name').closest('span.absolute') as HTMLElement;
+    expect(row.className).toContain('max-w-[calc(70%-1rem)]');
   });
 });

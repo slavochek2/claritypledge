@@ -7,8 +7,8 @@
  *  2. A real dm round against TEST with two browsers on the round's thread page, up to 10/10 and End round; the result line
  *     is in that dm.
  *  3. The same in a group chat with a third member's browser watching the thread.
- * The call itself is a `chat_calls` row plus passes (as P1725's test does); the strap pull is the call tile's gesture, so accept
- * goes through the RPC. Refuses to run unless VITE_SUPABASE_URL is the TEST server.
+ * The call itself is a `chat_calls` row plus passes (as P1725's test does); the thread page is outside a call, so
+ * accept goes through the RPC. Refuses to run unless VITE_SUPABASE_URL is the TEST server.
  */
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import fs from 'node:fs';
@@ -117,7 +117,8 @@ test.describe('P1776 one-on-one call layout on the gate fixture', () => {
           await expectNoOverflow(page, w);
           await expect(page.getByTestId('call-stage-viewport')).toBeVisible();
           await expect(page.getByTestId('call-remote')).toHaveCount(0);
-          await expect(page.getByTestId('call-self-view')).toHaveCount(0);
+          // Without a round a phone shows the other person large and you small (P1857, D2); the event room does the same.
+          await expect(page.getByTestId('call-self-view')).toHaveCount(w < 1024 && phase.startsWith('before-yes') ? 1 : 0);
           await expectTilesInside(page, w, h);
           // The incoming request covers your tile in the event meeting too; whatever the event shows, the dm shows.
           const hasPrinciple = phase !== 'incoming-request';
@@ -248,12 +249,13 @@ async function playRound(browser: Browser, conversationId: string, calls: string
     await expect(pageB.getByTestId('listening-not-now')).toBeVisible({ timeout: 20_000 });
     await expect(pageB.getByTestId('listening-round-thread').getByRole('textbox')).toHaveCount(0);
 
-    // The strap pull is the call tile's gesture; this thread page is outside a call, so accept through the RPC.
+    // This thread page is outside a call, so accept through the RPC.
     const { error: accErr } = await fx.listenerClient.rpc('lg_accept_round', { p_round_id: fx.roundId });
     if (accErr) throw accErr;
 
     await expect(pageB.getByTestId('listening-listener-rating-card')).toBeVisible({ timeout: 20_000 });
-    await expect(pageB.getByTestId('listening-end-round-button')).toHaveCount(0);
+    // From the yes on, both can end it (P1857, D8).
+    await expect(pageB.getByTestId('listening-end-round-button')).toBeVisible();
     await expect(pageA.getByTestId('listening-answered-hidden')).toBeVisible({ timeout: 20_000 });
 
     // The listener rates through the UI: the slider starts in the middle, one step left is 4.

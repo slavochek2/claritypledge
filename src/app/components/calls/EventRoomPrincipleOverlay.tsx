@@ -151,7 +151,8 @@ function OverlayBody({
   const deferredHiddenRef = useRef(false);
   // Review (Codex): a save that finishes after this overlay was dismissed must not close or toast over a reopened one.
   const mountedRef = useRef(true);
-  useEffect(() => () => { mountedRef.current = false; }, []);
+  // Set again on mount: in development React mounts twice, and the first unmount would leave the screen open for good.
+  useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
 
   const loadRoster = useCallback(async (showSpinner = false) => {
     if (!eventId && !chatConversationId) {

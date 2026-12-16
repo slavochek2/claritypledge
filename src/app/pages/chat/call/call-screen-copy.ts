@@ -58,6 +58,16 @@ export const CALL_SCREEN_COPY = {
   chatNotLoaded: 'The chat could not load. Close it and open it again. If it still does not load, reload the page after the call.',
   chatSlow: 'The chat is taking longer than usual to load.', // [copy] the panel's wait passed its 10 s deadline (P1586)
   chatLoading: 'Loading the chat', // [copy] the screen-reader name of the panel's wait (review round 23, Gemini 3)
+  /** P1857: the approved words of More. */
+  more: 'More',
+  someone: 'Someone',
+  transcription: 'Transcription',
+  on: 'On',
+  off: 'Off',
+  devices: 'Mic, camera, speaker',
+  camera: 'Camera',
+  meetingChat: 'Meeting chat',
+  yourMirror: 'Your Mirror',
   leave: 'Leave', // [copy]
   /** P1793: the person who stays in a one-on-one, after the other pressed Leave or closed their page. */
   otherLeft: (name: string) => `${name} left the call. You're the only one here.`, // [FOUNDER DECISION: copy, proposed]

@@ -23,6 +23,7 @@ import { ATTACHMENT_NOTE as NOTE } from './artifact-card-style';
 import { useCanvasRenamed } from './use-canvas-renamed';
 import { useListeningGameContext, usePointListeningSummaries } from './call/ListeningGameContext';
 import { PointListeningResult } from './call/PointListeningResult';
+import { StoryAsk } from './call/StoryAsk';
 import { ChatContext } from './chat-state';
 import { liveOwnerRow, useLivePoint, useOnScreen, withFresh } from './use-live-point';
 
@@ -113,9 +114,7 @@ function PointAttachmentBody({ point: read, viewerId, compact, conversationId, m
   const hasPosition = Boolean(point.userPosition?.position || positionSaved);
   const canStartRound = Boolean(
     !compact &&
-      lgCtx?.game?.enabled &&
-      lgCtx.game.selfOptedIn &&
-      !lgCtx.game.openRound &&
+      lgCtx?.canAsk &&
       hasPosition &&
       lgCtx.startFromPoint,
   );
@@ -131,6 +130,7 @@ function PointAttachmentBody({ point: read, viewerId, compact, conversationId, m
         pointId={point.id}
         summaries={summaries}
         canStartRound={canStartRound}
+        askName={lgCtx?.askName}
         onStartRound={canStartRound ? () => lgCtx?.startFromPoint?.(point.id) : undefined}
         onOpenRoundThread={onOpenRoundThread}
       />
@@ -149,6 +149,7 @@ function ReadyAttachment({ kind, item, viewerId, compact, conversationId, messag
     <div className={`mt-1 w-full max-w-md ${shareable ? HIDE_CARD_CHROME_KEEP_SHARE : HIDE_CARD_CHROME}`} data-testid={`attachment-${kind}`}>
       {item.kind === 'point' && item.point && <PointAttachmentBody point={item.point} viewerId={viewerId} compact={compact} conversationId={conversationId} messageId={messageId} sharedBy={sharedBy} />}
       {item.kind === 'story' && item.story && <FeedStoryCard story={item.story} linkedPoints={item.linkedPoints} currentUserId={viewerId} compact={compact} inChat />}
+      {item.kind === 'story' && item.story && !compact && <StoryAsk storyId={item.story.id} />}
     </div>
     </TodaysStoryPage.Provider>
   );

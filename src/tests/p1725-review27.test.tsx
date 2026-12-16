@@ -6,8 +6,8 @@ import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } 
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useRestorePanelAfterRound } from '@/app/components/calls/use-call-listening-wiring';
-import { TilePrinciple } from '@/app/components/calls/call-tile-principle';
+import { useRestorePanelAfterRound } from '@/app/components/calls/use-round-panel';
+import { OptInMark } from '@/app/components/calls/call-tile-principle';
 import { CallTileView } from '@/app/components/calls/call-tile';
 import { ListeningRoundThreadView } from '@/app/pages/chat/call/ListeningRoundThreadView';
 import { PostRevealLiveSliders } from '@/app/pages/chat/call/ListeningRoundSections';
@@ -98,6 +98,7 @@ function makeRound(overrides: Partial<ListeningRound> = {}): ListeningRound {
     status: 'active', currentCheckIndex: 1, speakerSlider: null, listenerSlider: null, verified10At: null, lastRingBy: null,
     lastRingAt: null, stateVersion: 1, ringSeq: 0, endedBy: null, endReason: null, createdAt: '2026-12-02T10:00:00Z',
     acceptedAt: '2026-12-02T10:00:05Z', endedAt: null,
+    badgeAgreedAt: null,
     ...overrides,
   };
 }
@@ -345,12 +346,14 @@ describe('Clarify last drafts', () => {
 });
 
 describe('call tile labels', () => {
-  it('Review 27: the principle label sits in an sr-only span and still names the button, opted in or not', () => {
-    for (const [optedIn, label] of [[true, LISTENING_GAME_UI.principleDone], [false, LISTENING_GAME_UI.reviewPrinciple]] as const) {
-      const { unmount } = render(<TilePrinciple optedIn={optedIn} onClick={vi.fn()} />);
+  // P1857 D11: the label is the mark's own accessible name (the visible part is only the icon), opted in or not.
+  it('Review 27: your own mark is named by its label, opted in or not, with the icon hidden from assistive tech', () => {
+    for (const [optedIn, label] of [[true, LISTENING_GAME_UI.optedInMarkMine], [false, LISTENING_GAME_UI.notOptedInMarkMine]] as const) {
+      const { unmount } = render(<OptInMark optedIn={optedIn} onClick={vi.fn()} />);
       const button = screen.getByRole('button', { name: label });
-      const span = within(button).getByText(label);
-      expect(span.className).toContain('sr-only');
+      expect(button.getAttribute('aria-label')).toBe(label);
+      expect(button.textContent).toBe('');
+      button.querySelectorAll('svg').forEach((svg) => expect(svg.getAttribute('aria-hidden')).toBe('true'));
       unmount();
     }
   });

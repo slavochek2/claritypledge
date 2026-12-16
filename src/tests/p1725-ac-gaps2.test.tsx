@@ -87,8 +87,6 @@ vi.mock('@/app/components/feed/feed-point-card', () => ({
   FeedPointCard: ({ point }: { point: { statement: string } }) => <div data-testid="feed-point-card">{point.statement}</div>,
 }));
 
-import { CallTileView } from '@/app/components/calls/call-tile';
-import { buildTileListeningProps } from '@/app/components/calls/call-stage-listening';
 import { CallStage } from '@/app/components/calls/CallStage';
 import { CallScreen } from '@/app/components/calls/CallScreen';
 import { ListeningRoundThreadView } from '@/app/pages/chat/call/ListeningRoundThreadView';
@@ -97,7 +95,7 @@ import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { ChatContext, type ChatContextValue } from '@/app/pages/chat/chat-state';
 import { fakeCall, fakeCtx } from './helpers/p1711-call-fakes';
 import { ListeningDraftPanel } from '@/app/pages/chat/call/ListeningDraftPanel';
-import { RoundJourneyCard } from '@/app/pages/chat/call/ListeningRoundSections';
+import { RoundJourneyCard } from '@/app/pages/chat/call/RoundJourney';
 import { useRingFeedback } from '@/app/hooks/use-listening-sync';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 
@@ -133,6 +131,7 @@ function makeRound(overrides: Partial<ListeningRound> = {}): ListeningRound {
     status: 'active', currentCheckIndex: 1, speakerSlider: null, listenerSlider: null, verified10At: null, lastRingBy: null,
     lastRingAt: null, stateVersion: 1, ringSeq: 0, endedBy: null, endReason: null, createdAt: '2026-12-02T10:00:00Z',
     acceptedAt: '2026-12-02T10:00:05Z', endedAt: null,
+    badgeAgreedAt: null,
     ...overrides,
   };
 }
@@ -192,7 +191,7 @@ describe('P1725 AC gaps 2: the panel (AC 251, 247, 236)', () => {
       const r = { ...round, status };
       const view = render(
         <CallChatPanel model={{ mode: 'group', conversationId: 'conv-ev', chat: eventChat, name: 'Room', direct: false, status: '', message: null } as never}
-          callCount={1} mirror={null} isEventCall userId="u1" listening={makeGame({ openRound: r, rounds: [r] })} tiles={threeTiles}
+          callCount={1} mirror={null} tab="chat" onTab={vi.fn()} transcribe={null} isEventCall userId="u1" listening={makeGame({ openRound: r, rounds: [r] })} tiles={threeTiles}
           authorNames={{}} activeThreadId={null} onOpenRoundThread={onOpenRoundThread} onCloseThread={vi.fn()} onClose={vi.fn()} />,
       );
       const bar = await screen.findByTestId('call-return-to-round');
@@ -204,7 +203,7 @@ describe('P1725 AC gaps 2: the panel (AC 251, 247, 236)', () => {
     // Control: no open round, no bar.
     render(
       <CallChatPanel model={{ mode: 'group', conversationId: 'conv-ev', chat: eventChat, name: 'Room', direct: false, status: '', message: null } as never}
-        callCount={1} mirror={null} isEventCall userId="u1" listening={makeGame()} tiles={threeTiles}
+        callCount={1} mirror={null} tab="chat" onTab={vi.fn()} transcribe={null} isEventCall userId="u1" listening={makeGame()} tiles={threeTiles}
         authorNames={{}} activeThreadId={null} onOpenRoundThread={vi.fn()} onCloseThread={vi.fn()} onClose={vi.fn()} />,
     );
     expect(await screen.findByTestId('conversation-stand-in')).toBeInTheDocument();
@@ -243,7 +242,7 @@ describe('P1725 AC gaps 2: the panel (AC 251, 247, 236)', () => {
       { kind: 'story', id: 's1', label: 'My trip to Lisbon' },
     ]);
     const game = makeGame({ drafting: true, draftPartnerId: 'u2' });
-    render(<ListeningDraftPanel conversationId="conv1" userId="u1" game={game} tiles={threeTiles} authorNames={{ u2: 'Tessa' }} />);
+    render(<ListeningDraftPanel conversationId="conv1" userId="u1" game={game} tiles={threeTiles} authorNames={{ u2: 'Tessa' }} onAsk={vi.fn()} />);
     fireEvent.click(await screen.findByTestId('listening-topic-open'));
     expect(await screen.findByTestId('listening-topic-point-p1')).toBeInTheDocument();
     expect(screen.getByTestId('listening-topic-story-s1')).toBeInTheDocument();
@@ -280,7 +279,7 @@ describe('P1725 AC gaps 2: call chrome (AC 250, 242)', () => {
   });
 });
 
-describe('P1725 AC gaps 2: bell, strap, journey (AC 249, 234, 239)', () => {
+describe('P1725 AC gaps 2: bell and journey (AC 249, 239)', () => {
   // AC 249: a ring already seen is not replayed; a higher ringSeq plays the bell again.
   it('the bell plays once per ringSeq: the same seq again is silent, a higher one rings', () => {
     const { result } = renderHook(() => useRingFeedback());
@@ -293,23 +292,17 @@ describe('P1725 AC gaps 2: bell, strap, journey (AC 249, 234, 239)', () => {
     expect(h.playBell).toHaveBeenCalledTimes(2);
   });
 
-  // AC 234: the raised strap is black (bg-neutral-950).
-  it('the raised strap carries the black bg-neutral-950 class', () => {
-    const drafting = makeGame({ drafting: true });
-    const props = buildTileListeningProps(makeTile('u1', 'Elif'), drafting, 'u1', {}, false, { participantIds: ['u1', 'u2'] })!;
-    render(<CallTileView tile={makeTile('u1', 'Elif', { isLocal: true })} speakingLabel="Speaking" mutedLabel="Muted" listening={props} />);
-    expect(screen.getByTestId('role-card-strap').className).toContain('bg-neutral-950');
-  });
-
   // AC 239, changed (founder, P1767 third live test): one line a person, black to the start, blue for the gain, hollow for a loss.
-  it('the journey paints the start in text-foreground, the gain in text-blue-500 and a loss hollow', () => {
+  it('the journey paints the start black, the gain blue and a loss hollow', () => {
     render(<RoundJourneyCard viewer="watcher" speakerName="Elif" listenerName="Tessa" check1={makeCheck({ speakerRating: 6, listenerRating: 7 })} liveBelief={8} liveConfidence={5} />);
     const rows = screen.getAllByTestId('journey-row');
     expect(rows).toHaveLength(2);
+    // P1857 D9: the lines go by name (the viewer's own last); a watcher's order is not part of the claim.
+    const rowOf = (name: string) => rows.find((r) => r.getAttribute('aria-label')?.startsWith(`${name}:`))!;
     const dots = (row: HTMLElement) => Array.from(row.querySelectorAll('[data-testid="journey-dots"] > span')).map((d) =>
-      d.textContent === '○' ? 'lost' : d.className.includes('text-blue-500') ? 'gain' : d.className.includes('text-foreground') ? 'start' : 'empty');
+      d.className.includes('border-foreground') ? 'lost' : d.className.includes('bg-blue-600') ? 'gain' : d.className.includes('bg-foreground') ? 'start' : 'empty');
     const want = (start: number, gain: number, lost: number) => [...Array(start).fill('start'), ...Array(gain).fill('gain'), ...Array(lost).fill('lost'), ...Array(10 - start - gain - lost).fill('empty')];
-    expect(dots(rows[0]!)).toEqual(want(5, 0, 2));
-    expect(dots(rows[1]!)).toEqual(want(6, 2, 0));
+    expect(dots(rowOf('Tessa'))).toEqual(want(5, 0, 2));
+    expect(dots(rowOf('Elif'))).toEqual(want(6, 2, 0));
   });
 });

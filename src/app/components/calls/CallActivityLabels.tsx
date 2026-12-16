@@ -74,13 +74,13 @@ function ShrunkToggle({ transcription, recording, open, onToggle }: { transcript
 const LIST = 'pointer-events-auto absolute right-0 top-full z-40 mt-2 flex w-max max-w-[calc(100vw-1rem)] flex-col items-stretch gap-2 rounded-2xl bg-neutral-800 p-3 shadow-xl ring-1 ring-white/10';
 
 /** One element in both states, the title's slot always there, so the labels are never remounted by a shrink. */
-function Labels({ shrunk, open, children }: { shrunk: boolean; open: boolean; children: ReactNode }) {
+function Labels({ shrunk, open, below, children }: { shrunk: boolean; open: boolean; below: boolean; children: ReactNode }) {
   return (
     <div
       data-testid={shrunk ? 'call-activity-list' : 'call-activity-labels'}
       role="group"
       aria-label={RECORDING_COPY.callActivity}
-      className={!shrunk ? 'flex min-w-0 flex-wrap items-center justify-end gap-1' : open ? LIST : 'hidden'}
+      className={!shrunk ? below ? 'absolute right-0 top-[26px] flex w-max max-w-[calc(100vw-1rem)] flex-col items-end gap-1' : 'flex min-w-0 flex-wrap items-center justify-end gap-1' : open ? LIST : 'hidden'}
     >
       {shrunk && <p className="px-1 text-sm font-semibold text-white">{RECORDING_COPY.callActivity}</p>}
       {children}
@@ -88,25 +88,11 @@ function Labels({ shrunk, open, children }: { shrunk: boolean; open: boolean; ch
   );
 }
 
-export function CallActivityLabels({ recording, transcribe, barVisible, onOpenRoom, onStopTranscribing }: {
-  recording: CallRecording | undefined;
-  transcribe: TranscribeAction | null;
-  /** The transcription label is on show (this call's, or one running in another chat). */
-  barVisible: boolean;
-  /** null for a guest (P1809 D11): the room is outside their call screen. */
-  onOpenRoom: (() => void) | null;
-  onStopTranscribing: (() => unknown) | undefined;
-}) {
-  const status = useCaptureStatus();
+/** The shrunk labels' list: opened by a press (stays until pressed again or Escape) or by a mouse resting on it. */
+function useActivityList(shrunk: boolean, root: React.RefObject<HTMLDivElement | null>) {
   const [open, setOpen] = useState(false);
   // Opened by hovering (closes when the pointer leaves) rather than pressed (stays until pressed again or Escape).
   const [byHover, setByHover] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  const recShown = recordingShown(recording);
-  const live = recording?.snapshot.live;
-  const signature = `${barVisible}|${barVisible ? status.kind : ''}|${live?.recordingId ?? ''}|${recording?.snapshot.mine.kind ?? ''}`;
-  const hold = (barVisible && status.warn) || recordingNeedsFull(recording);
-  const shrunk = useShrinkAfter(signature, hold) && (barVisible || recShown);
   // Review r1: the list closes when the labels grow again, so the next shrink does not open it by itself.
   if (!shrunk && open) setOpen(false);
   const close = () => setOpen(false);
@@ -131,12 +117,33 @@ export function CallActivityLabels({ recording, transcribe, barVisible, onOpenRo
     setOpen((o) => !o);
   };
   useCloseOutside(open && shrunk, root, close);
+  return { open, hover, toggle };
+}
+
+export function CallActivityLabels({ recording, transcribe, barVisible, onOpenRoom, onStopTranscribing, below = false }: {
+  recording: CallRecording | undefined;
+  transcribe: TranscribeAction | null;
+  /** The transcription label is on show (this call's, or one running in another chat). */
+  barVisible: boolean;
+  onOpenRoom: () => void;
+  onStopTranscribing: (() => unknown) | undefined;
+  /** A phone: at full size the labels take a line of their own under the top bar (P1857). */
+  below?: boolean;
+}) {
+  const status = useCaptureStatus();
+  const root = useRef<HTMLDivElement>(null);
+  const recShown = recordingShown(recording);
+  const live = recording?.snapshot.live;
+  const signature = `${barVisible}|${barVisible ? status.kind : ''}|${live?.recordingId ?? ''}|${recording?.snapshot.mine.kind ?? ''}`;
+  const hold = (barVisible && status.warn) || recordingNeedsFull(recording);
+  const shrunk = useShrinkAfter(signature, hold) && (barVisible || recShown);
+  const { open, hover, toggle } = useActivityList(shrunk, root);
   if (!barVisible && !recShown) return null;
   return (
     <div ref={root} className="pointer-events-auto relative flex min-w-0 justify-end" data-testid="call-activity" data-shrunk={shrunk}
       onPointerEnter={(e) => hover(e, true)} onPointerLeave={(e) => hover(e, false)}>
       {shrunk && <ShrunkToggle transcription={barVisible ? status.kind : null} recording={recShown} open={open} onToggle={toggle} />}
-      <Labels shrunk={shrunk} open={open}>
+      <Labels shrunk={shrunk} open={open} below={below}>
         {barVisible && <CallTranscribePill onOpenRoom={onOpenRoom} onStop={onStopTranscribing} named={shrunk} />}
         <CallRecordingPill recording={recording} transcribe={transcribe} underTranscribing={shrunk && barVisible} />
       </Labels>

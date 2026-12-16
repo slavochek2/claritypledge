@@ -1,0 +1,42 @@
+/**
+ * @file RoomSide.tsx
+ * @description P1857 (D12, D13, D17): what opens beside the call on a desktop and over it on a phone: the chat (with the
+ * round in its place), the people list, Record, More and "Who should listen?". One of them is on screen at a time.
+ */
+import type { CallContextValue } from '@/app/contexts/call-context';
+import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
+import { MeetingPeoplePanel } from '@/app/pages/chat/meeting/MeetingPeoplePanel';
+import { CallChatPanel } from '../CallChatPanel';
+import { CallRecordPanel } from '../CallRecordPanel';
+import type { TranscribeAction } from '../CallControls';
+import type { ScreenModel } from '../call-screen-model';
+import type { useCallListeningWiring } from '../use-call-listening-wiring';
+import { CallMoreSheet } from './CallMoreSheet';
+import { WhoListensSheet } from './WhoListensSheet';
+import type { RoomPanels } from './use-room-sheets';
+
+export function RoomSide({ ctx, model, userId, authors, game, transcribe, panels, isDesktop, chatOpen, chatProps }: {
+  ctx: CallContextValue;
+  model: ScreenModel;
+  userId: string;
+  authors: Record<string, ChatAuthor>;
+  game: ReturnType<typeof useCallListeningWiring>;
+  transcribe: TranscribeAction | null;
+  panels: RoomPanels;
+  isDesktop: boolean;
+  chatOpen: boolean;
+  chatProps: Parameters<typeof CallChatPanel>[0];
+}) {
+  const { sheets, people, record, covering } = panels;
+  const { whoTopic, closeWho, askPerson } = game.ask;
+  return (
+    <>
+      {/* P1777: hidden, never unmounted, under what covers it, so a round and unfinished text keep their state. */}
+      {chatOpen && <div className={covering ? 'hidden' : 'contents'}><CallChatPanel {...chatProps} mobileDrawer={!isDesktop} covered={covering} /></div>}
+      {people.open && <MeetingPeoplePanel people={people.list} onClose={people.close} mobileDrawer={!isDesktop} conversationId={model.conversationId} chat={model.chat} />}
+      {record.open && ctx.recording && <CallRecordPanel conversationId={model.conversationId} recording={ctx.recording} transcribe={transcribe} onClose={record.close} asDialog={!isDesktop} />}
+      <CallMoreSheet ctx={ctx} transcribe={transcribe} listening={game.listening} userId={userId} authorNames={game.authorNames} isDesktop={isDesktop} sheets={sheets} onRecord={record.show} onOpenRound={(rootId) => { sheets.hide(); game.openThreadInCall(rootId); }} />
+      {whoTopic && <WhoListensSheet tiles={ctx.call.tiles} userId={userId} authors={authors} authorNames={game.authorNames} optedInIds={game.listening.optedInIds} isDesktop={isDesktop} onClose={closeWho} onSend={(id) => askPerson(id, whoTopic)} />}
+    </>
+  );
+}

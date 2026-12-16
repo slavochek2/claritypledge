@@ -10,7 +10,7 @@ vi.mock('@/app/contexts/room-capture-context', () => ({ useRoomCapture: () => ({
 vi.mock('@/app/data/transcribe-capture-status', () => ({ countOthersInTranscript: h.others }));
 vi.mock('sonner', () => ({ toast: { error: h.toastError } }));
 
-import { RoundJourneyCard } from '@/app/pages/chat/call/ListeningRoundSections';
+import { RoundJourneyCard } from '@/app/pages/chat/call/RoundJourney';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { StopCaptureButton } from '@/app/components/session/capture-controls';
 import { STOP_CONFIRM_COPY } from '@/app/components/session/confirm-stop';
@@ -19,13 +19,16 @@ const card = (viewer: 'speaker' | 'listener' | 'watcher') =>
   render(<RoundJourneyCard viewer={viewer} speakerName="Sam" listenerName="Lee" check1={{ speakerRating: 5, listenerRating: 7 } as ListeningCheck} liveBelief={7} liveConfidence={6} />);
 
 describe('the journey shows one number', () => {
-  it('no start → now numbers on screen; each row is named with them; the only number is the shared one', () => {
+  // P1857 D9: "Shared understanding" large, then one line per person with that person's number now. The start is still
+  // not printed as a number: it is in the line's accessible name and in the dots.
+  it('no start → now numbers on screen; each line shows only the number now and is named with both; the shared number is the large one', () => {
     card('speaker');
     const rows = screen.getAllByTestId('journey-row');
-    for (const r of rows) expect(r.textContent).not.toMatch(/\d/);
+    expect(rows.map((r) => r.textContent)).toEqual(['Lee6', 'You7']);
+    expect(screen.getAllByTestId('journey-now').map((n) => n.textContent)).toEqual(['6', '7']);
     expect(rows.map((r) => r.getAttribute('aria-label'))).toEqual([
-      "Lee's belief: started at 7, now 6 out of 10",
-      'Your belief: started at 5, now 7 out of 10',
+      'Lee: started at 7, now 6 out of 10',
+      'You: started at 5, now 7 out of 10',
     ]);
     expect(screen.getByTestId('listening-journey-section').textContent).not.toContain('→');
     expect(screen.getByTestId('listening-shared-understanding').textContent).toMatch(/Shared understanding6\/10$/);
