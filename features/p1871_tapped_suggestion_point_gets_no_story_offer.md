@@ -1,5 +1,5 @@
 ---
-status: week
+status: in-progress
 type: bug
 rank: 429
 severity: high
@@ -11,8 +11,10 @@ exec_model: opus
 exec_effort: medium
 tags: [clarify, mirror, stories, p1632]
 disclosure: public
-delivery_stage: create-bug
-pipeline_ran: [create-bug]
+delivery_stage: fix
+pipeline_ran: [create-bug, fix]
+date_resolved: 2026-12-17
+root_cause: clarify_another (the tapped-suggestion path) never set story_plan, so no story offer after Publish
 ---
 
 # P1871: A point drafted from a tapped Mirror suggestion never gets a story offer
@@ -54,7 +56,7 @@ A point drafted from a tapped suggestion is the thread's first point, so after P
 
 ## Affected Files
 
-- `supabase/migrations/20261204130001_p1632_merge_p1775_round_2.sql`: `clarify_message`, `v_first` and the final `ELSE` branch.
+- `supabase/migrations/20261204130001_p1632_merge_p1775_round_2.sql`: `clarify_another`, which never set `story_plan`. Fixed in `supabase/migrations/20261217094709_p1871_suggestion_point_story_offer.sql`.
 
 ## Severity
 
@@ -66,6 +68,6 @@ New migration redefining `clarify_another`: after the insert, set `story_plan = 
 
 ## Acceptance Criteria
 
-- [ ] A point drafted from a tapped suggestion after a refused press gets `story_plan = 'ask'` and the story offer after Publish
-- [ ] A second point in a thread that already has a drafted point is unchanged (no extra offer)
-- [ ] Regression test proves both, calling the real RPC
+- [x] A point drafted from a tapped suggestion after a refused press gets `story_plan = 'ask'` and the story offer after Publish (TEST, real RPC: e2e/integration/p1871-suggestion-story-offer.spec.ts failed "Expected ask, Received none" before the migration, passed after) [post-deploy] check the next tapped suggestion on prod gets `story_plan = ask`
+- [x] A second point in a thread that already has a drafted point is unchanged (no extra offer) (same spec, second test: story_plan none, passed before and after)
+- [x] Regression test proves both, calling the real RPC (2 passed on TEST, 2026-12-17)
