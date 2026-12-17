@@ -5,6 +5,7 @@
  */
 
 import type { ClarifyCaller } from './clarify-model.ts';
+import { jsonbSafe } from './clarify-parse.ts';
 
 export type Cors = Record<string, string>;
 export type RpcResult = { data: unknown; error: { code?: string } | null };
@@ -81,6 +82,18 @@ export async function failRun(d: ClarifyDeps, t: Target, code: string, usd: numb
   } catch (e) {
     console.error('clarify-draft: fail record threw', { error: (e as Error).name, kind: t.kind });
   }
+}
+
+/** Store a model answer through _clarify_complete_run. Returns the stored row, or the failure response to send (the run is then charged). */
+export async function completeRun(d: ClarifyDeps, t: Target, begun: Reserved, result: Record<string, unknown>, costUsd: number | null, label: string): Promise<{ done: unknown } | { response: Response }> {
+  const usd = costUsd ?? begun.reserved_usd;
+  const { data: done, error } = await d.rpc('_clarify_complete_run', { p_draft: t.id, p_result: jsonbSafe(result), p_usd: usd, p_run: begun.run_token, p_topics: null, p_kept: null });
+  if (error || !done) {
+    console.error(`clarify-draft: ${label} complete failed`, { code: error?.code });
+    await failRun(d, t, 'complete', usd, begun.run_token);
+    return { response: json(failedBody(t, 'MODEL_ERROR'), 502, d.cors) };
+  }
+  return { done };
 }
 
 /** The model answered with no body. */

@@ -12,9 +12,8 @@
 
 import type { GeminiRequest } from '../_shared/mirror-agent.ts';
 import { buildStoryRequest, parseStoryResponse, type StoryFirmer, type StoryOutcome, type StoryRun } from './clarify-story.ts';
-import { jsonbSafe } from './clarify-parse.ts';
 import { CLARIFY_CALL_TIMEOUT_MS } from './clarify-model.ts';
-import { GONE_BODY, beginAnswer, beginWithRetry, failRun, failedBody, hasRoomFor, json, modelFailed, outputRejected, type ClarifyDeps, type Reserved, type Target } from './handler-common.ts';
+import { GONE_BODY, beginAnswer, beginWithRetry, completeRun, failRun, failedBody, hasRoomFor, json, modelFailed, outputRejected, type ClarifyDeps, type Reserved, type Target } from './handler-common.ts';
 
 /** What _clarify_story_begin returns for a run. */
 export interface StoryBegin extends StoryRun, Reserved {
@@ -28,13 +27,9 @@ export const isStoryBegin = (b: { kind?: unknown }): b is StoryBegin => b.kind =
 
 /** Store the answer and say what state the draft ended in. */
 async function storeStory(d: ClarifyDeps, t: Target, begun: StoryBegin, result: Record<string, unknown>, costUsd: number | null, why: string): Promise<Response> {
-  const usd = costUsd ?? begun.reserved_usd;
-  const { data: done, error } = await d.rpc('_clarify_complete_run', { p_draft: t.id, p_result: jsonbSafe(result), p_usd: usd, p_run: begun.run_token, p_topics: null, p_kept: null });
-  if (error || !done) {
-    console.error('clarify-draft: story complete failed', { code: error?.code });
-    await failRun(d, t, 'complete', usd, begun.run_token);
-    return json(failedBody(t, 'MODEL_ERROR'), 502, d.cors);
-  }
+  const stored0 = await completeRun(d, t, begun, result, costUsd, 'story');
+  if ('response' in stored0) return stored0.response;
+  const done = stored0.done;
   const status = (done as { status?: string }).status;
   if (status === 'gone') return json(GONE_BODY, 409, d.cors);
   if (status === 'failed') {
