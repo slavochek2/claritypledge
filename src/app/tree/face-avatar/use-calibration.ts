@@ -10,8 +10,10 @@ const COLLECT_MS = 2500;
 
 export function useCalibration(ctxRef: MutableRefObject<LoopCtx>) {
   const timers = useRef<number[]>([]);
+  const baselineRef = useRef(false);
   const [calib, setCalibState] = useState<Calib>('none');
   const [count, setCount] = useState(3);
+  const [hasBaseline, setHasBaseline] = useState(false);
 
   const setMode = useCallback((c: Calib) => { ctxRef.current.calibMode = c; setCalibState(c); }, [ctxRef]);
   const clear = useCallback(() => { timers.current.forEach((t) => window.clearTimeout(t)); timers.current = []; }, []);
@@ -19,12 +21,12 @@ export function useCalibration(ctxRef: MutableRefObject<LoopCtx>) {
 
   const finish = () => {
     const ctx = ctxRef.current;
-    if (ctx.samples.length > 0) {
-      ctx.base = calibrate(ctx.samples);
-      ctx.poseBase = medianPose(ctx.poseSamples);
-      setMode('done');
-    }
-    else setMode('failed');
+    if (ctx.samples.length === 0) { setMode('failed'); return; }
+    ctx.base = calibrate(ctx.samples);
+    ctx.poseBase = medianPose(ctx.poseSamples);
+    baselineRef.current = true;
+    setHasBaseline(true);
+    setMode('done');
   };
 
   const start = () => {
@@ -37,7 +39,22 @@ export function useCalibration(ctxRef: MutableRefObject<LoopCtx>) {
     later(finish, 3000 + COLLECT_MS);
   };
 
-  const reset = () => { clear(); ctxRef.current.base = {}; ctxRef.current.poseBase = ZERO_POSE; setMode('none'); };
+  const reset = () => {
+    clear();
+    ctxRef.current.base = {};
+    ctxRef.current.poseBase = ZERO_POSE;
+    baselineRef.current = false;
+    setHasBaseline(false);
+    setMode('none');
+  };
 
-  return { calib, count, start, reset, clear };
+  /** Abandon a running calibration (page hidden, camera off): back to where it was, no failure text. */
+  const cancel = useCallback(() => {
+    const mode = ctxRef.current.calibMode;
+    if (mode !== 'count' && mode !== 'collecting') return;
+    clear();
+    setMode(baselineRef.current ? 'done' : 'none');
+  }, [ctxRef, clear, setMode]);
+
+  return { calib, count, hasBaseline, start, reset, clear, cancel };
 }

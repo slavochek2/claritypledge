@@ -31,6 +31,16 @@ describe('openCamera error mapping', () => {
     expect((await rejectionFor(name)).kind).toBe(kind);
   });
 
+  it('a page without mediaDevices is insecure', async () => {
+    vi.stubGlobal('navigator', {});
+    const err = await openCamera().then(
+      () => { throw new Error('openCamera resolved but should have rejected'); },
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(CameraError);
+    expect((err as CameraError).kind).toBe('insecure');
+  });
+
   it('busy keeps the error name and message for display', async () => {
     const err = await rejectionFor('NotReadableError');
     expect(err.message).toContain('NotReadableError');

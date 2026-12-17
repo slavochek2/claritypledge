@@ -31,7 +31,7 @@ export interface Detection {
 }
 
 export class CameraError extends Error {
-  constructor(public kind: 'denied' | 'none' | 'busy', message: string) {
+  constructor(public kind: 'denied' | 'none' | 'busy' | 'insecure', message: string) {
     super(message);
   }
 }
@@ -55,6 +55,10 @@ export async function loadLandmarker(): Promise<Landmarker> {
 }
 
 export async function openCamera(): Promise<MediaStream> {
+  // Browsers expose no mediaDevices on an insecure page (plain http on a non-localhost address).
+  if (!navigator.mediaDevices?.getUserMedia) {
+    throw new CameraError('insecure', 'The camera only works on a secure page.');
+  }
   try {
     return await navigator.mediaDevices.getUserMedia({
       video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },

@@ -84,6 +84,9 @@ Checked here with a fake camera fed by a public-domain portrait (real face reade
 - [ ] Face readings per second never count the same camera frame twice (unit test), so the meter cannot exceed the camera's frame rate
 - [ ] Light mode holds readings at about 12 a second or less and draws more frames than it takes readings (smoothing between readings, meter); in light mode the slow warning says the phone is too slow, never "try light mode"
 - [ ] Error states, each with "Try again": camera denied shows the blocked message; another camera failure shows "The camera couldn't start…" with the technical detail; no face for 0.7 s shows "Can't see your face. Move into the light."
+- [ ] "Turn off camera" stops the camera and returns to the first screen; "Turn on camera" works again without reloading
+- [ ] Opened over plain http (not localhost or https), the page says the camera needs a secure page, not "close other apps"
+- [ ] At 320 px wide every control is fully visible (no clipped button)
 - [ ] No text on the page names an emotion
 - [ ] Network log: only GET requests to `cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0` and `storage.googleapis.com/mediapipe-models/` for the reader, no POST, nothing carrying camera images
 - [ ] Not in a production build: no shipped `.js` file contains the route or the page text, checked against a known public route as a control

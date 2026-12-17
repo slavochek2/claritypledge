@@ -1,19 +1,18 @@
 /**
  * @file use-face-avatar.ts
- * @description Camera, face reader and animation loop state for the face-avatar prototype page.
+ * @description Camera, face reader and page state for the face-avatar prototype page.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { NEUTRAL, type AmplifyLevel } from './expression';
 import { createExpressionStore } from './expression-store';
 import { CameraError, loadLandmarker, openCamera, stopStream } from './face-reader';
-import { advanceFrame, computeStats, createCtx, detectIfDue, type Stats } from './face-loop';
+import { createCtx, type Stats } from './face-loop';
+import { EMPTY_STATS, useFaceLoop } from './use-face-loop';
 import { useCalibration } from './use-calibration';
 
 export type Phase = 'idle' | 'loading' | 'running' | 'error';
-export type ErrorKind = 'denied' | 'none' | 'busy' | 'library';
+export type ErrorKind = 'denied' | 'none' | 'busy' | 'insecure' | 'library';
 export interface FaceError { kind: ErrorKind; detail: string }
-
-const STATS_EVERY_MS = 250;
 
 /** Anything that is not a camera problem is the reader (library, model or detection) failing. */
 function describeError(err: unknown): FaceError {
@@ -34,8 +33,9 @@ export function useFaceAvatar() {
   const [amplify, setAmplify] = useState<AmplifyLevel>('off');
   const [light, setLight] = useState(false);
   const [noFace, setNoFace] = useState(false);
-  const [stats, setStats] = useState<Stats>({ readings: 0, frames: 0, ms: 0, slow: false });
+  const [stats, setStats] = useState<Stats>(EMPTY_STATS);
   const calibration = useCalibration(ctxRef);
+  const { cancel: cancelCalibration, clear: clearCalibrationTimers } = calibration;
 
   const fail = useCallback((err: unknown) => {
     wantedRef.current = false;
@@ -43,71 +43,64 @@ export function useFaceAvatar() {
     setPhase('error');
   }, []);
 
-  const stopLoop = useCallback(() => { cancelAnimationFrame(rafRef.current); rafRef.current = 0; }, []);
   const stopCamera = useCallback(() => {
-    stopLoop();
+    cancelAnimationFrame(rafRef.current);
+    rafRef.current = 0;
     stopStream(streamRef.current);
     streamRef.current = null;
     if (videoRef.current) videoRef.current.srcObject = null;
-  }, [stopLoop]);
+  }, []);
 
-  const startLoop = useCallback(() => {
-    stopLoop();
-    const ctx = ctxRef.current;
-    ctx.failedFrames = 0;
-    ctx.lastVideoTime = -1;
-    let prev = performance.now();
-    let lastStats = 0;
-    const tick = () => {
-      const now = performance.now();
-      const failure = detectIfDue(ctx, videoRef.current, now);
-      if (failure) {
-        stopCamera();
-        // A reader that failed 30 frames in a row is not reused: "Try again" loads a fresh one.
-        ctx.landmarker?.close();
-        ctx.landmarker = null;
-        fail(failure.error);
-        return;
-      }
-      advanceFrame(ctx, now - prev, now);
-      prev = now;
-      store.set(ctx.current);
-      if (now - lastStats > STATS_EVERY_MS) {
-        lastStats = now;
-        const s = computeStats(ctx, now);
-        setStats(s.stats);
-        setNoFace(s.noFace);
-      }
-      rafRef.current = requestAnimationFrame(tick);
-    };
-    rafRef.current = requestAnimationFrame(tick);
-  }, [stopLoop, stopCamera, fail, store]);
+  const onFatal = useCallback((err: unknown) => {
+    stopCamera();
+    // A reader that failed 30 frames in a row is not reused: "Try again" loads a fresh one.
+    ctxRef.current.landmarker?.close();
+    ctxRef.current.landmarker = null;
+    fail(err);
+  }, [stopCamera, fail]);
 
-  /** Open the camera once: a call while one is opening, or while a stream is already held, does nothing. */
-  const openAndRun = useCallback(async () => {
-    if (openingRef.current || streamRef.current) return;
+  const startLoop = useFaceLoop({ ctxRef, videoRef, rafRef, store, onFatal, setStats, setNoFace });
+
+  /** Attach the stream to the video and start the loop, unless the page moved on while play() was pending. */
+  const attach = useCallback(async (stream: MediaStream): Promise<boolean> => {
+    const video = videoRef.current;
+    if (video) {
+      video.srcObject = stream;
+      await video.play().catch(() => undefined);
+    }
+    if (streamRef.current !== stream) { stopStream(stream); return false; }
+    if (!wantedRef.current || document.hidden) { stopCamera(); return false; }
+    startLoop();
+    return true;
+  }, [startLoop, stopCamera]);
+
+  /** One try at opening the camera. A call while one is opening does nothing; a held stream counts as open. */
+  const attemptOpen = useCallback(async (): Promise<boolean> => {
+    if (streamRef.current) return true;
+    if (openingRef.current) return false;
     openingRef.current = true;
     try {
       const stream = await openCamera();
-      if (!wantedRef.current || document.hidden || streamRef.current) { stopStream(stream); return; }
+      if (!wantedRef.current || document.hidden || streamRef.current) { stopStream(stream); return false; }
       streamRef.current = stream;
-      const video = videoRef.current;
-      if (video) {
-        video.srcObject = stream;
-        await video.play().catch(() => undefined);
-      }
-      startLoop();
+      return await attach(stream);
     } finally {
       openingRef.current = false;
     }
-  }, [startLoop]);
+  }, [attach]);
+
+  /** Open the camera; if that bailed while the page is still wanted and visible with no stream, try once more. */
+  const openAndRun = useCallback(async (): Promise<boolean> => {
+    if (await attemptOpen()) return true;
+    const again = wantedRef.current && !document.hidden && ctxRef.current.landmarker && !streamRef.current && !openingRef.current;
+    return again ? attemptOpen() : false;
+  }, [attemptOpen]);
 
   const start = useCallback(async () => {
     if (startingRef.current) return;
     startingRef.current = true;
     wantedRef.current = true;
     setPhase('loading');
-    setNoFace(false);
     try {
       if (!ctxRef.current.landmarker) {
         const reader = await loadLandmarker();
@@ -115,8 +108,11 @@ export function useFaceAvatar() {
         if (!wantedRef.current) { reader.close(); return; }
         ctxRef.current.landmarker = reader;
       }
-      await openAndRun();
-      if (wantedRef.current) setPhase('running');
+      // Hidden now: the visibility handler opens the camera when the page comes back.
+      const opened = document.hidden ? false : await openAndRun();
+      if (!wantedRef.current) return;
+      if (opened || document.hidden || streamRef.current) setPhase('running');
+      else fail(new CameraError('busy', 'The camera did not start.'));
     } catch (err) {
       stopCamera();
       fail(err);
@@ -125,11 +121,18 @@ export function useFaceAvatar() {
     }
   }, [openAndRun, stopCamera, fail]);
 
-  const { clear: clearCalibrationTimers } = calibration;
+  const stop = useCallback(() => {
+    wantedRef.current = false;
+    cancelCalibration();
+    stopCamera();
+    setNoFace(false);
+    setPhase('idle');
+  }, [cancelCalibration, stopCamera]);
+
   useEffect(() => {
     const ctx = ctxRef.current; // created once and never replaced, so the cleanup sees the same object
     const onVisibility = () => {
-      if (document.hidden) { stopCamera(); return; }
+      if (document.hidden) { cancelCalibration(); stopCamera(); return; }
       if (wantedRef.current && ctx.landmarker && !streamRef.current) openAndRun().catch(fail);
     };
     document.addEventListener('visibilitychange', onVisibility);
@@ -141,12 +144,12 @@ export function useFaceAvatar() {
       ctx.landmarker?.close();
       ctx.landmarker = null;
     };
-  }, [openAndRun, stopCamera, fail, clearCalibrationTimers]);
+  }, [openAndRun, stopCamera, fail, cancelCalibration, clearCalibrationTimers]);
 
   const setAmplifyLevel = (a: AmplifyLevel) => { ctxRef.current.amplify = a; setAmplify(a); };
   const setLightMode = (v: boolean) => { ctxRef.current.light = v; setLight(v); };
 
-  return { videoRef, store, phase, error, stats, noFace, amplify, light, calibration, start, setAmplifyLevel, setLightMode };
+  return { videoRef, store, phase, error, stats, noFace, amplify, light, calibration, start, stop, setAmplifyLevel, setLightMode };
 }
 
 export type FaceAvatarState = ReturnType<typeof useFaceAvatar>;

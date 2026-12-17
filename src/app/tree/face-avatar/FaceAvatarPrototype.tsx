@@ -14,6 +14,7 @@ const ERROR_TEXT: Record<ErrorKind, string> = {
   denied: 'Camera access was blocked. Allow the camera for this site in the browser settings, then try again.',
   none: 'No front camera found.',
   busy: "The camera couldn't start. Close other apps using the camera, then try again.",
+  insecure: 'The camera only works on a secure page. Open it at localhost (adb reverse) or over https.',
   library: "The face reader didn't load. Check the connection and try again.",
 };
 
