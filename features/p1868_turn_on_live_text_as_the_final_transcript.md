@@ -137,9 +137,10 @@ when 2 or more words match after). The audio of the next own German call may be 
 into this spec. Check it there and on public meetings not used above before the switch decision.
 
 **The rule as built (spec review, 2026-12-17).** Matching keeps letters, marks and digits of every script (`\p{L}\p{M}\p{N}`,
-apostrophes dropped so "don't" = "dont"). The repeat may be up to **6** words, not 8. Up to 2 words may be skipped at **either** edge
-(the start of the new piece, the end of the old one) only when 2 or more words match after the skip, and an exact match without a skip
-always wins over one with a skip; among skips, the shortest wins. Skipped words at the start of the new piece are removed; the old
+apostrophes dropped so "don't" = "dont", spellings joined to one Unicode form). The matched repeat may be up to **6** words, not 8.
+Up to 2 words may be skipped at **each** edge (the start of the new piece, the end of the old one; so up to 4 in one match, and up to 8
+words removed with the 6 matched) only when 2 or more words match after the skip, and an exact match without a skip always wins over
+one with a skip; among skips, the fewest skipped words win, then the longest match. Skipped words at the start of the new piece are removed; the old
 piece is already stored and is never changed. Why 6 and exact-first, re-measured on the same 8 meetings: both score the same as the
 founder's option (10.7%, 10 doubles left), and both keep more of the P1236 recording, which is mostly repeated counting and "test test":
 
@@ -152,6 +153,9 @@ founder's option (10.7%, 10 doubles left), and both keep more of the P1236 recor
 Known cost: on speech that repeats itself ("test test test", "1 2 3 4 5 1 2 3"), the skip still removes about 11 more words per
 3 minutes than today. On the public meetings every word a reviewer's check flagged (8) was read by hand and was a misheard repeat
 ("VCR" / "PCR", "we're" / "you're"), so none was real speech. Skip only at the start: 33 doubles left; only at the end: 25.
+Known costs found in code review, accepted: a skip deletes up to 2 words on the strength of 2 matching words after them ("I think the
+store" after "...to the store" loses "I think"); with apostrophes joined, "its" / "it's" is a 1-word exact match; scripts written
+without spaces (Chinese, Thai) get no repeat removal. None of these was seen in the 32 public microphones measured.
 
 ### Results (2026-12-17): held-out public meetings, the built rule
 

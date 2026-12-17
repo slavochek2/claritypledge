@@ -244,3 +244,13 @@ Deno.test('P1868: an exact match wins over a longer strip through a skip', () =>
   const r = dedupeSliceText('one two a b', 'a b x one two a b');
   assertEquals(r.strippedTokens, 2);
 });
+
+Deno.test('P1868 review: a dash between a cut-off word and the repeat goes with the repeat', () => {
+  assertEquals(dedupeSliceText('we need to get the actual', 'want — to get the actual screen on').text, 'screen on');
+  // A dash BEFORE any matched word still stops the loop (the vacuous-match guard above).
+  assertEquals(dedupeSliceText('test test', '— test test more').text, '— test test more');
+});
+
+Deno.test('P1868 review: the two Unicode spellings of one letter match', () => {
+  assertEquals(dedupeSliceText('ich bin f\u00FCr dich', 'fu\u0308r dich da').text, 'da');
+});

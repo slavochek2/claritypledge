@@ -156,7 +156,9 @@ export function normaliseForMatch(raws: string[]): NormToken[] {
     // P1868: letters, marks and digits of every script. The old `[^\w\s']` was ASCII-only in
     // JavaScript, so "für" became "f r" and a Cyrillic word became nothing (Russian repeats
     // were never removed). Apostrophes are dropped, not split on, so "don't" matches "dont".
+    // NFC first, so "für" typed as one letter and as u + combining mark compare equal.
     const cleaned = raw
+      .normalize('NFC')
       .toLowerCase()
       .replace(/['\u2019]/g, '')
       .replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ');
@@ -231,6 +233,7 @@ export function findOverlap(
   };
   for (let skip = 0; skip <= maxSkip; skip++) {
     for (let tailSkip = 0; tailSkip <= maxSkip; tailSkip++) {
+      if (tailSkip >= previous.length || skip >= current.length) continue; // nothing left to match (a negative slice end would only repeat a smaller skip)
       const prev = tailSkip ? previous.slice(0, previous.length - tailSkip) : previous;
       const cur = current.slice(skip);
       const matched = overlapTokenCount(prev, cur, window);
@@ -298,11 +301,16 @@ export function dedupeSliceText(
   const allPartsMatched = (rawIndex: number) =>
     candidateNorm.every((t, i) => t.rawIndex !== rawIndex || i < k);
 
+  // P1868: a punctuation-only token BETWEEN stripped words and the rest of the match ("want — to
+  // get the actual") is inside the verified span, not before it, so it goes with it. One at the
+  // very start still stops the loop, as above.
+  const insideSpan = (rawIndex: number) => rawIndex > 0 && rawIndex < lastMatchedRawIndex;
+
   let strippedTokens = 0;
   while (
     strippedTokens <= lastMatchedRawIndex &&
     strippedTokens < candidateRaws.length &&
-    contributes(strippedTokens) &&
+    (contributes(strippedTokens) || insideSpan(strippedTokens)) &&
     allPartsMatched(strippedTokens)
   ) {
     strippedTokens++;
