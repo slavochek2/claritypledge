@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 428
 workstream: foundation
 created_date: '2026-12-17'
 tags: [performance, pwa, bundle, analytics]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: anomaly
 spec_review_hash: a359c08d52c4cfcafebaab744ec60ff725260d6af66b523038a6b4a6ecef5d92
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-17
 ---
 
 # P1870: A deploy stops making every visitor download the whole app again
@@ -152,9 +152,9 @@ Scratch tools and raw logs were in the session scratchpad; the numbers below are
 
 ## Related
 
-- [P1854](p1854_page_speed_beyond_opening.md): main-file size and route speed. This spec keeps files cached across deploys and never reduces their size; P1854 B3 owns the entry closure's contents.
-- [P1587](done/2026-06-10/p1587_page_speed.md): installed launch opens its own version; entry budget (decisions.md 2026-12-15).
-- [P1848](done/2026-06-10/p1848_app_open_hangs_or_says_offline_while_online.md): the `app_open` event.
+- [P1854](../../p1854_page_speed_beyond_opening.md): main-file size and route speed. This spec keeps files cached across deploys and never reduces their size; P1854 B3 owns the entry closure's contents.
+- [P1587](p1587_page_speed.md): installed launch opens its own version; entry budget (decisions.md 2026-12-15).
+- [P1848](p1848_app_open_hangs_or_says_offline_while_online.md): the `app_open` event.
 - P1416 (decisions.md 2026-10-05): "New version available" and the build fingerprint.
-- P1337 (decisions.md 2026-10-05) and [P1677](done/2026-06-10/p1677_offline_strip_episodes_tracked_in_mixpanel.md): "Saved copy · updating…" and its Mixpanel episodes.
-- [P119](bugs_and_debt/p119_bundle_size_optimization.md): an older backlog spec whose Option 2 proposed vendor chunks for size; P1854 records it as out of date.
+- P1337 (decisions.md 2026-10-05) and [P1677](p1677_offline_strip_episodes_tracked_in_mixpanel.md): "Saved copy · updating…" and its Mixpanel episodes.
+- [P119](../../bugs_and_debt/p119_bundle_size_optimization.md): an older backlog spec whose Option 2 proposed vendor chunks for size; P1854 records it as out of date.
