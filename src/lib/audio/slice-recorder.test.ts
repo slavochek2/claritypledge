@@ -31,12 +31,11 @@ describe('the capture cadence and the server\'s de-dup window are one number, in
     expect(LEAD_IN_MS / 1000).toBe(OVERLAP_SECONDS);
   });
 
-  it('the strip window stays derived from speech rate, not fitted to the corpus', () => {
-    // 3 words/second is conversational English (~2.5-3 w/s), measured against the P1236
-    // fixture at 0/2/3/4/6/8 words per overlap second. Bias is deliberately UNDER-strip: a
-    // surviving duplicate is visible and harmless, a deleted word is invisible and — since
-    // no per-slice audio is retained — unrecoverable.
-    expect(MAX_WORDS_PER_OVERLAP_SECOND).toBe(3);
+  it('the strip window is the one P1868 measured', () => {
+    // P1236 set 3 from speech rate; P1868 measured the real repeat at 4 to 8 words on 13 s
+    // pieces and chose 6 (the same doubles removed as 8, fewer real words lost on repeated
+    // speech). Changing it changes what the transcript loses: re-run P1868's replay first.
+    expect(MAX_WORDS_PER_OVERLAP_SECOND).toBe(6);
   });
 
   // P1307 Decision 5 / Part 4: cadence moves from 4s to 13s (D5's measured verdict —

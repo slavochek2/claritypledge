@@ -11,6 +11,7 @@
 import { assertEquals, assertGreater } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import {
   dedupeSliceText,
+  MAX_EDGE_SKIP,
   MAX_WORDS_PER_OVERLAP_SECOND,
   normaliseForMatch,
   rawTokens,
@@ -144,12 +145,12 @@ Deno.test('a raw token only partially inside the match is kept whole', () => {
 
 /** Replays the 43 real overlapping slices the way the handler will: each slice is
  *  de-duplicated against the previously STORED (already de-duplicated) row. */
-function replayCorpus(maxWordsPerSecond: number): number {
+function replayCorpus(maxWordsPerSecond: number, maxEdgeSkip = MAX_EDGE_SKIP): number {
   let previousStored = '';
   let total = 0;
   for (const slice of fixture.overlap_4s_1s.texts) {
     if (rawTokens(slice).length === 0) continue; // silence: no row is inserted
-    const { text } = dedupeSliceText(previousStored, slice, { maxWordsPerSecond });
+    const { text } = dedupeSliceText(previousStored, slice, { maxWordsPerSecond, maxEdgeSkip });
     total += wordCount(text);
     if (rawTokens(text).length > 0) previousStored = text;
   }
@@ -169,31 +170,27 @@ Deno.test('the fixture reproduces the spec\'s own measured figures', () => {
 
 Deno.test('replaying the real corpus lands near the whole-file reference', () => {
   const words = replayCorpus(MAX_WORDS_PER_OVERLAP_SECOND);
-  // 129, from a raw overlapped total of 155, against a whole-file reference of 134 and a
-  // no-overlap 4s cut of 132. Under both, which is the intended direction: what is missing
-  // is duplicate-adjacent material in the ambiguous "test test test" region, not sentences.
-  assertEquals(words, 129);
+  // P1868: 121, from a raw overlapped total of 155, against a whole-file reference of 134 and a
+  // no-overlap 4s cut of 132. P1236's 3-word exact rule kept 129. The 8 extra words are all in
+  // the "test test test" and "1 2 3 4 5" runs, where text alone cannot tell a repeat from a
+  // real word: the measured cost of removing 153 of 163 doubled words on the public meetings.
+  assertEquals(words, 121);
 });
 
 Deno.test('the window bound is load-bearing — removing it deletes real speech', () => {
   // epistemic.md gate 7: a guard nobody has watched fail is unproven. This watches it fail.
-  // With the window widened past what one second of speech can hold, longest-match runs on
-  // through repeated content and eats words that were never duplicated.
   const bounded = replayCorpus(MAX_WORDS_PER_OVERLAP_SECOND);
   const unbounded = replayCorpus(1000);
-  assertEquals(unbounded, 122);
-  assertGreater(bounded, unbounded); // 129 > 122 — seven real words saved by the bound
+  assertEquals(unbounded, 116);
+  assertGreater(bounded, unbounded);
 });
 
-Deno.test('widening the window past one second of speech only ever removes words', () => {
-  // Monotone: every step up the window deletes more. There is no setting above 3 that
-  // recovers text, which is why the constant is derived from speech rate rather than tuned.
-  assertEquals(replayCorpus(0), 155); // de-duplication disabled entirely
-  assertEquals(replayCorpus(2), 138);
-  assertEquals(replayCorpus(3), 129);
-  assertEquals(replayCorpus(4), 127);
-  assertEquals(replayCorpus(6), 127);
-  assertEquals(replayCorpus(8), 122);
+Deno.test('the window and the edge skip, measured on the corpus', () => {
+  // Without the skip this is P1236's own table, unchanged: the skip is the only new freedom.
+  const exact = [0, 2, 3, 4, 6, 8].map((w) => replayCorpus(w, 0));
+  assertEquals(exact, [155, 138, 129, 127, 127, 122]);
+  const withSkip = [2, 3, 4, 6, 8].map((w) => replayCorpus(w));
+  assertEquals(withSkip, [129, 123, 121, 121, 116]);
 });
 
 Deno.test('overlap + dedup RECOVERS the sentence the no-overlap cut destroys', () => {
@@ -220,4 +217,30 @@ Deno.test('normalisation splits digit runs but leaves alphanumerics alone', () =
   assertEquals(normaliseForMatch(['341113']).map((t) => t.value), ['3', '4', '1', '1', '1', '3']);
   assertEquals(normaliseForMatch(['S22']).map((t) => t.value), ['s22']);
   assertEquals(normaliseForMatch(['Three,']).map((t) => t.value), ['3']);
+});
+
+Deno.test('P1868: letters of every script survive normalisation; apostrophes join', () => {
+  assertEquals(normaliseForMatch(['für']).map((t) => t.value), ['für']);
+  assertEquals(normaliseForMatch(['Это,']).map((t) => t.value), ['это']);
+  assertEquals(normaliseForMatch(["don't"]).map((t) => t.value), ['dont']);
+});
+
+Deno.test('P1868: German and Russian repeats at a joint are removed', () => {
+  assertEquals(dedupeSliceText('это правда хорошо', 'правда хорошо да').text, 'да');
+  assertEquals(dedupeSliceText('Ich bin für dich da.', 'für dich da, und so.').text, 'und so.');
+});
+
+Deno.test('P1868: a cut-off or misheard edge word is passed over only with 2 matching words after it', () => {
+  // Public-meeting joints, verbatim (spec P1868, Results 2).
+  assertEquals(dedupeSliceText('then like another one to get the actual', 'want to get the actual screen on').text, 'screen on');
+  assertEquals(dedupeSliceText('all the VCR stuff is here.', 'PCR stuff is here, all the whatever').text, 'all the whatever');
+  assertEquals(dedupeSliceText('you might put in later or', 'might put in there').text, 'there');
+  // One matching word after a skip is not enough evidence.
+  assertEquals(dedupeSliceText('we said no', 'well yes no problem').text, 'well yes no problem');
+});
+
+Deno.test('P1868: an exact match wins over a longer strip through a skip', () => {
+  // Exact "a b" (2 words) beats skipping "x y" to match more.
+  const r = dedupeSliceText('one two a b', 'a b x one two a b');
+  assertEquals(r.strippedTokens, 2);
 });

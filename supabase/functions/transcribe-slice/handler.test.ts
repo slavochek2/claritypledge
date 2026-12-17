@@ -879,6 +879,12 @@ Deno.test('P1861: a real repeat after a silent piece is kept', async () => {
   assertEquals(rows.map((r) => r.outcome), ['stored', 'silent', 'stored', 'silent', 'stored']);
 });
 
+Deno.test('P1868: a real second "Ja" after a silence stays; a German repeat at a joint goes', async () => {
+  const { deps, lines } = withLines(['Ja.', '', 'Ja.', 'Ich bin für dich da', 'für dich da, und so.']);
+  for (let i = 0; i < 5; i++) await call(deps, 'alice', { ...SLICE, sequence: i, ...PIECE });
+  assertEquals([...lines.values()], ['Ja.', 'Ja.', 'Ich bin für dich da', 'und so.']);
+});
+
 Deno.test('P1861: a real repeat at the start of a new run is kept; the lead-in inside a run is still removed', async () => {
   const { deps, lines } = withLines(['Do you want to sell? No.', 'No, do not sell.', 'do not sell. It is ours.']);
   const second = { ...PIECE, runId: '99999999-9999-4999-8999-999999999999' };

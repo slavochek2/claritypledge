@@ -7,6 +7,14 @@
  * is that the overlapped second is transcribed twice, so the same member's consecutive
  * slices repeat a few words. This module removes that repeat before the row is inserted.
  *
+ * ## P1868 changes (13 s pieces, conversation)
+ *
+ * The text below is P1236's derivation and still holds for the exact-match core. P1868 widened
+ * three things after measuring 8 public meetings: the window is 6 words, not 3; letters of every
+ * script count; and up to 2 cut-off or misheard words at either edge may be passed over when 2 or
+ * more words match after them, an exact match always winning. The measured cost on this file's
+ * repeated-counting corpus is 121 words kept instead of 129 (tests pin both tables).
+ *
  * ## Why the longest match is the WRONG rule, measured
  *
  * The obvious algorithm — strip the longest prefix of the new slice that matches a suffix
@@ -63,10 +71,21 @@
  * Pure — no Deno, no network, no database. Unit-tested in `dedup.test.ts`.
  */
 
-/** Upper bound on words one second of speech can carry. Conversational English runs
- *  ~2.5-3 words/second, so one second of lead-in holds about three. See the table above for
- *  what every other value in 0..unbounded measures on the fixture. */
-export const MAX_WORDS_PER_OVERLAP_SECOND = 3;
+/** Upper bound on words the repeated second can carry. P1868 raised it from 3 to 6: on 8 public
+ *  meetings (16 microphones, 13 s pieces) the real repeat held 4 to 8 words in 151 of 163 doubled
+ *  words, and the 3-word limit left 115 of them on screen. 6 and 8 score the same there (11.5%
+ *  error, 48 doubles left without the edge skip); 6 keeps more of the P1236 counting recording
+ *  (127 against 122 words), so the smaller one is used. The replay tests below hold the numbers. */
+export const MAX_WORDS_PER_OVERLAP_SECOND = 6;
+
+/** P1868: how many words at either edge may be passed over as cut off or misheard. Measured
+ *  causes: the first word of the new piece cut or heard differently (17 doubled words), the last
+ *  word of the old piece cut or dropped (14). */
+export const MAX_EDGE_SKIP = 2;
+
+/** P1868: a match after a skip must be at least this long. One word after a skip deleted real
+ *  speech twice on the public meetings ("1-word match" row of the spec's fix table); two did not. */
+export const MIN_MATCH_AFTER_SKIP = 2;
 
 /** Capture-side lead-in, in seconds. Mirrors `slice-recorder.ts`; Finding 8 measured 1 s
  *  as sufficient to recover a word straddling the cut. */
@@ -77,6 +96,8 @@ export interface DedupOptions {
   overlapSeconds?: number;
   /** Words-per-second bound used to convert that duration into a token window. */
   maxWordsPerSecond?: number;
+  /** Edge words that may be passed over (P1868). 0 = the exact-match rule of P1236. */
+  maxEdgeSkip?: number;
 }
 
 export interface DedupResult {
@@ -132,7 +153,13 @@ export function rawTokens(text: string): string[] {
 export function normaliseForMatch(raws: string[]): NormToken[] {
   const out: NormToken[] = [];
   raws.forEach((raw, rawIndex) => {
-    const cleaned = raw.toLowerCase().replace(/[^\w\s']/g, ' ');
+    // P1868: letters, marks and digits of every script. The old `[^\w\s']` was ASCII-only in
+    // JavaScript, so "für" became "f r" and a Cyrillic word became nothing (Russian repeats
+    // were never removed). Apostrophes are dropped, not split on, so "don't" matches "dont".
+    const cleaned = raw
+      .toLowerCase()
+      .replace(/['\u2019]/g, '')
+      .replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ');
     for (const piece of cleaned.split(/\s+/)) {
       if (!piece) continue;
       const mapped = SPOKEN_DIGITS[piece] ?? piece;
@@ -171,6 +198,51 @@ export function overlapTokenCount(
   return best;
 }
 
+/** Where the repeat sits: `skip` normalised tokens of the current piece are passed over, then
+ *  `matched` tokens equal the previous piece's tail (less `tailSkip` dropped tokens). */
+export interface OverlapMatch {
+  skip: number;
+  tailSkip: number;
+  matched: number;
+}
+
+/**
+ * P1868: the repeat, allowing up to `maxSkip` cut-off or misheard words at either edge.
+ *
+ * Order of preference, each step the under-strip choice:
+ *   1. an exact match with no skip at all (the old rule), longest within the window;
+ *   2. otherwise the match with the fewest skipped words, and among those the longest.
+ * A match after any skip must be at least `minAfterSkip` long. Null when nothing qualifies.
+ */
+export function findOverlap(
+  previous: NormToken[],
+  current: NormToken[],
+  window: number,
+  maxSkip = MAX_EDGE_SKIP,
+  minAfterSkip = MIN_MATCH_AFTER_SKIP,
+): OverlapMatch | null {
+  let best: OverlapMatch | null = null;
+  const rank = (m: OverlapMatch) => [m.skip === 0 && m.tailSkip === 0 ? 1 : 0, -(m.skip + m.tailSkip), m.matched];
+  const better = (a: OverlapMatch, b: OverlapMatch) => {
+    const ra = rank(a);
+    const rb = rank(b);
+    for (let i = 0; i < ra.length; i++) if (ra[i] !== rb[i]) return ra[i] > rb[i];
+    return false;
+  };
+  for (let skip = 0; skip <= maxSkip; skip++) {
+    for (let tailSkip = 0; tailSkip <= maxSkip; tailSkip++) {
+      const prev = tailSkip ? previous.slice(0, previous.length - tailSkip) : previous;
+      const cur = current.slice(skip);
+      const matched = overlapTokenCount(prev, cur, window);
+      if (matched === 0) continue;
+      if ((skip || tailSkip) && matched < minAfterSkip) continue;
+      const m = { skip, tailSkip, matched };
+      if (!best || better(m, best)) best = m;
+    }
+  }
+  return best;
+}
+
 /**
  * Removes from `candidateText` the leading words it shares with the end of `previousText`.
  *
@@ -203,8 +275,11 @@ export function dedupeSliceText(
 
   const previousNorm = normaliseForMatch(previousRaws);
   const candidateNorm = normaliseForMatch(candidateRaws);
-  const k = overlapTokenCount(previousNorm, candidateNorm, window);
-  if (k === 0) return unchanged;
+  const match = findOverlap(previousNorm, candidateNorm, window, options.maxEdgeSkip ?? MAX_EDGE_SKIP);
+  if (!match) return unchanged;
+  // Skipped leading tokens are removed with the repeat: they are the cut-off or misheard copy of
+  // a word the previous piece already holds. The previous piece is stored and never changed.
+  const k = match.skip + match.matched;
 
   // Strip whole raw tokens only. A raw token that normalises to several parts (a digit run)
   // is removed only when EVERY one of its parts lies inside the matched region — a partial

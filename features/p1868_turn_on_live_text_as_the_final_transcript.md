@@ -1,16 +1,18 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 423
 workstream: calls
 created_date: '2026-12-16'
 tags: [calls, transcription, chat]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
+spec_review_hash: 7ecac5f349d83bb9e47f73f204d1a133b12639ca4aca1e1634f631be9b0658f1
+spec_review_vendors: [gemini, openrouter]
 ---
 
 # P1868: Switch on the live text as the final transcript, once its doubled words are gone
@@ -134,11 +136,30 @@ word read by hand. Not yet known: German and Russian speech, and recordings not 
 when 2 or more words match after). The audio of the next own German call may be kept locally to score it, then deleted; only numbers go
 into this spec. Check it there and on public meetings not used above before the switch decision.
 
+**The rule as built (spec review, 2026-12-17).** Matching keeps letters, marks and digits of every script (`\p{L}\p{M}\p{N}`,
+apostrophes dropped so "don't" = "dont"). The repeat may be up to **6** words, not 8. Up to 2 words may be skipped at **either** edge
+(the start of the new piece, the end of the old one) only when 2 or more words match after the skip, and an exact match without a skip
+always wins over one with a skip; among skips, the shortest wins. Skipped words at the start of the new piece are removed; the old
+piece is already stored and is never changed. Why 6 and exact-first, re-measured on the same 8 meetings: both score the same as the
+founder's option (10.7%, 10 doubles left), and both keep more of the P1236 recording, which is mostly repeated counting and "test test":
+
+| Rule | Error rate | Doubles left | P1236 recording, words kept (today 129, audio ~132) |
+|---|---|---|---|
+| Option 4 as replayed (limit 8, largest strip wins) | 10.7% | 10 | 111 |
+| Limit 8, exact match first | 10.7% | 10 | 116 |
+| **Limit 6, exact match first (built)** | 10.7% | 10 | 118 |
+
+Known cost: on speech that repeats itself ("test test test", "1 2 3 4 5 1 2 3"), the skip still removes about 11 more words per
+3 minutes than today. On the public meetings every word a reviewer's check flagged (8) was read by hand and was a misheard repeat
+("VCR" / "PCR", "we're" / "you're"), so none was real speech. Skip only at the start: 33 doubles left; only at the end: 25.
+
 ## Done-When
 
 - [ ] The decision rule above passes: on our own calls and on public meetings not used to choose the fix, live text is within about
       1 point of the cleanup, with almost no doubled words, and loses or changes no more "not"s, numbers and names. Otherwise the shortcut
       is deleted, and by 2027-01-17 at the latest
+      (read as: live text error rate at most 1.0 point above the cleanup's, pooled per set; at most 5 doubled words per 20 minutes of
+      one microphone; the count of reference "not"s, numbers and names missing or changed is no higher than the cleanup's)
 - [ ] P1861 Decision Criterion 2 passes on recordings that were not used to choose the limit
 - [ ] Test: German and Russian repeats at a joint are removed; a real second "Ja" after a silence stays
 - [ ] The switch is on in production, after the founder says so
