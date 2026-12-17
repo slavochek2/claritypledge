@@ -33,6 +33,7 @@ Blast radius: one flow, plus the live text everyone sees. Reversibility: high, o
 
 1. **Doubled words at the joints.** Each piece repeats the last second of the one before. The repeat is removed only when both pieces
    heard exactly the same words, so a word cut at the edge stays twice. Measured: the joints hold 24% of the words and 45% of the extra ones.
+   Measured again 2026-12-17: the main cause is the 3-word limit, not the exact match (Results below).
 2. **Other alphabets.** `normaliseForMatch` in `supabase/functions/transcribe-slice/dedup.ts` keeps only a to z, so "für" becomes two words, and a
    word in Cyrillic becomes none: for Russian no repeat is ever removed. It should keep letters of every script.
 3. **The overlap limit.** Try 2% instead of 5%: in the test every leak read 2.3% or more and every real separate session 1.8% or less. That number was
@@ -59,10 +60,81 @@ Moved from P1861, where they could not be checked with the switch off.
 - [ ] Session history shows the same text as the chat thread to someone who was there throughout, including
       their last words; someone who joined late sees no words from before the minute they joined
 
+## Decision Criteria
+
+**Decision rule (founder, 2026-12-17).** Turn the switch on only if live text comes within about 1 point of the cleanup's error rate,
+with almost no doubled words. Otherwise delete the shortcut. If neither has happened by **2027-01-17**, delete it.
+
+### Results (2026-12-17): root causes, before any fix
+
+Measured on the 8 public meetings of P1861 (16 headset tracks, 4,862 reference words, English, human transcript). Our own German calls
+were not measured again: their audio was deleted after P1861 by design. The live model gave the same answer every time a piece was sent
+(305 of 305 identical), and replaying the handler reproduced P1861's live text piece for piece (304 of 304), so every number below starts
+from the same text P1861 scored. Labels: **proven** = measured with a control; **partly known** = measured, with a stated gap; **guess**.
+
+**1. How much of the gap is the doubled words? Nearly all of it, and more (proven on English; own calls a guess).**
+
+| Live text | Error rate | Extra words |
+|---|---|---|
+| As shipped | 14.0% | 241 |
+| Every doubled word at a joint removed | 10.7% | 78 |
+| Cleanup (P1861) | 12.8% | 65 |
+
+163 doubled words (169 with a wider search) sit at 49 of 195 joints, about 51 per 20 minutes of one microphone. Removing them puts live
+text 2.1 points *better* than the cleanup (95% range 0.2 to 4.1). Controls: planted doubles cut from the human transcript, 373 planted and
+363 found; fake joints inside pieces, where nothing is shared, 5 found over 239 joints. Own calls: if their ~80 doubled words per 20
+minutes went too, live text would be about 17.5% against the cleanup's 17.3% (guess: a sum on P1861's totals, not a measurement).
+
+**2. Why the doubles happen (proven on English; the alphabet causes proven on text only).** Each double was assigned to the first single
+change that removes it.
+
+| Cause | Doubled words | Joints | Public example (end of one piece / start of the next) |
+|---|---|---|---|
+| The shared second held more than 3 words, and the rule strips at most 3 | 115 | 29 | "...do not know how to work" / "i do not know how to..." |
+| The first word of the new piece was cut off or heard differently | 17 | 8 | "...another 1 to get the actual" / "want to get the actual..." |
+| A word inside the repeat was heard differently | 15 | 4 | "...wrap up pretty quick" / "wrap up pretty quickly in the..." |
+| The last word of the old piece was cut off or dropped | 14 | 6 | "...you might put in later or" / "might put in there..." |
+| Other | 2 | 2 | "...and what is" / "cost is ok and what is..." |
+| Punctuation or case; the shared second judged silent | 0 | 0 | |
+
+- The repeat is the real shared second, not more: in 151 of 163 doubled words it is no longer than the words heard in that second (4 to
+  8). The rule's "3 words per second" came from P1236's counting test and is too low for conversation.
+- `normaliseForMatch` keeps only a to z. On text with the real rule: Russian is never stripped ("это правда хорошо" / "правда хорошо да":
+  0 words; with any alphabet, 2). German still matches, because both pieces split "für" the same way, but each umlaut word uses up more
+  of the 3-place limit. It cannot occur in this English set; its share on German speech is not measured.
+
+**3. Do short pieces cost accuracy by themselves? Yes, about 1 point (proven).** The same audio was cut at pauses (no word cut, nothing
+shared, so no joints to repair) and sent to the live model.
+
+| Pieces | Live model | Cleanup model |
+|---|---|---|
+| 13 s | 11.0% | 18.4% |
+| 60 s | 9.9% | 9.8% |
+| whole 4 min | 9.4% | |
+
+13 s against 60 s: +1.1 points (95% range 0.7 to 1.8). Controls: the shipped cut against the pause cut, +3.0 (2.0 to 4.0); a known 1%
+and 0.5% of words deleted at random read +0.86 (0.69 to 1.02) and +0.51 (0.31 to 0.74). At 60 s the two models do not differ (0.0,
+range -1.5 to 1.4), so the model is not part of the gap. The cleanup model invents words in silence at 13 s: 281 words on 46 pieces with
+nobody speaking, where the live model wrote none.
+
+**Fix options, replayed on the live model's raw answers (expected effect, partly known: chosen on these same recordings).**
+
+| Option | Error rate | Doubles left | Real words wrongly removed |
+|---|---|---|---|
+| Today's rule | 14.0% | 163 | 0 |
+| Alphabet fix only | 14.0% | 163 | 0 (English cannot show it) |
+| Limit 6 or 8 words, any alphabet | 11.5% | 48 | 0 found |
+| Limit 8, any alphabet, may skip up to 2 cut-off edge words when 2 or more words match after the skip | 10.7% | 10 | 0 found |
+| The same, but a 1-word match after a skip is enough | 10.8% | 6 | 2 cases, up to 6 words |
+
+"Real words wrongly removed" means a stripped word the person did not say in the shared second, by the human timings, with every flagged
+word read by hand. Not yet known: German and Russian speech, and recordings not used to choose the option.
+
 ## Done-When
 
-- [ ] P1861 Decision Criterion 1 passes: on 20 one-minute stretches of our own calls and on the public meetings, live text is at most
-      2 points worse than the cleanup, and loses or changes no more "not"s, numbers and names
+- [ ] The decision rule above passes: on our own calls and on public meetings not used to choose the fix, live text is within about
+      1 point of the cleanup, with almost no doubled words, and loses or changes no more "not"s, numbers and names. Otherwise the shortcut
+      is deleted, and by 2027-01-17 at the latest
 - [ ] P1861 Decision Criterion 2 passes on recordings that were not used to choose the limit
 - [ ] Test: German and Russian repeats at a joint are removed; a real second "Ja" after a silence stays
 - [ ] The switch is on in production, after the founder says so
