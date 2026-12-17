@@ -50,8 +50,14 @@ function encode(text: string, spans: MentionSpan[]): string {
  * from ("@Ann" typed on to "@Anna"), is ordinary words from then on. `caret` (where the field's caret is after the change) says which of two
  * equal names went: the text after it is untouched.
  */
-export function editMentions(value: string, next: string, caret?: number): string {
-  const { text, spans } = decodeMentions(value);
+/** No glue after the name, or the same glue the message was sent with. */
+const glueKept = (glue: string | undefined, before: string): boolean => glue === undefined || before.startsWith(glue);
+
+export function editMentions(value: string, next: string, caret?: number, replaced?: { start: number; end: number }): string {
+  const decoded = decodeMentions(value);
+  const { text } = decoded;
+  // a tag inside a selection that was typed or pasted over is gone, whatever the new words say
+  const spans = replaced && replaced.end > replaced.start ? decoded.spans.filter((s) => s.end <= replaced.start || s.start >= replaced.end) : decoded.spans;
   if (spans.length === 0) return next;
   const limit = Math.min(text.length, next.length);
   const after = caret === undefined ? 0 : next.length - caret;
@@ -61,9 +67,56 @@ export function editMentions(value: string, next: string, caret?: number): strin
   while (tail < limit - head && text[text.length - 1 - tail] === next[next.length - 1 - tail]) tail++;
   const shift = next.length - text.length;
   const kept = spans
-    .map((s) => (s.end <= head ? s : s.start >= text.length - tail ? { ...s, start: s.start + shift, end: s.end + shift } : null))
-    .filter((s): s is MentionSpan => s !== null && !/^[\p{L}\p{N}]/u.test(next.slice(s.end)));
+    .map((s) => (s.end <= head ? { now: s, was: s } : s.start >= text.length - tail ? { now: { ...s, start: s.start + shift, end: s.end + shift }, was: s } : null))
+    // a letter typed against the name ends the tag; one that was already there (the message was sent that way) does not
+    // the database's word rules (_chat_mentions_spot_ok): a letter after the name, or an address around it ("x@Bob", "@Bob.example"),
+    // ends the tag, unless the message was sent that way and those characters are untouched
+    .filter((p): p is { now: MentionSpan; was: MentionSpan } => p !== null
+      && glueKept(/^[.@]*[\p{L}\p{N}]/u.exec(next.slice(p.now.end))?.[0], text.slice(p.was.end))
+      && (!/[\p{L}\p{N}_%+]$/u.test(next.slice(0, p.now.start)) || [...next.slice(0, p.now.start)].pop() === [...text.slice(0, p.was.start)].pop()))
+    .map((p) => p.now);
   return encode(next, kept);
+}
+
+/**
+ * A sent message as the edit box's stored value: each tag it carries back as a token, so the edit says exactly which tags it keeps
+ * (the database never has to guess them from the words). `at` counts characters as the database does, not UTF-16 units.
+ */
+export function storedFromMessage(body: string, mentions: readonly ChatMention[] | null | undefined): string {
+  // a textarea holds line ends as \n only; the tokens never contain one, so the positions are untouched
+  if (!mentions?.length) return body.replace(/\r\n?/g, '\n');
+  const unit: number[] = [];
+  for (let i = 0; i < body.length; i += (body.codePointAt(i) ?? 0) > 0xffff ? 2 : 1) unit.push(i);
+  unit.push(body.length);
+  const spans: MentionSpan[] = [];
+  let last = 0;
+  for (const m of [...mentions].sort((a, b) => a.at - b.at)) {
+    const start = unit[m.at];
+    if (start === undefined || start < last) continue;
+    const end = start + m.name.length + 1;
+    if (body.slice(start, end) !== `@${m.name}` || tokenName(m.name) !== m.name) continue;   // a name a token cannot hold stays words
+    spans.push({ start, end, id: m.id, name: m.name });
+    last = end;
+  }
+  return encode(body, spans).replace(/\r\n?/g, '\n');
+}
+
+/** Does every tag of this message fit in a token? If not, an edit sends words alone and the database finds the names in them. */
+export const allMarkable = (body: string, mentions: readonly ChatMention[] | null | undefined): boolean =>
+  decodeMentions(storedFromMessage(body, mentions)).spans.length === (mentions?.length ?? 0);
+
+/** The token an edit carries when it keeps none of the message's tags; the database writes no words for it. */
+export const NO_TAGS = '<@00000000-0000-0000-0000-000000000000|->';
+
+/**
+ * What an edit sends: its tokens (or NO_TAGS when a tagged message keeps none), unless they would push it over the length a message may
+ * have, counted in characters as the database counts them (then its words alone).
+ */
+export function editToSend(stored: string, hadTags = false, limit = 4000, markable = true): string {
+  if (decodeMentions(stored).text.trim() === '') return '';
+  if (!markable) return decodeMentions(stored).text;                                  // an empty edit stays empty: the server refuses it
+  const marked = hadTags && decodeMentions(stored).spans.length === 0 ? NO_TAGS + stored : stored;
+  return [...marked].length <= limit ? marked : decodeMentions(stored).text;
 }
 
 /** The stored value with the shown text's `from..to` (the typed "@que") replaced by a tag and a space, and where the caret goes. */

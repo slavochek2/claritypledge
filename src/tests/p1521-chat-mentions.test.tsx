@@ -4,6 +4,7 @@
  */
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const BOB = '11111111-1111-4111-8111-111111111111';
@@ -20,7 +21,8 @@ vi.mock('@/app/pages/chat/chat-state', () => ({
 import { Composer } from '@/app/pages/chat/Composer';
 import { MentionWords } from '@/app/pages/chat/MentionWords';
 import { matchMentions, mentionQuery, type MentionEntry } from '@/app/pages/chat/mention-picker';
-import { decodeMentions, editMentions, insertMention, mentionParts, mentionToken, sentPreview } from '@/app/pages/chat/mention-text';
+import { decodeMentions, editMentions, allMarkable, editToSend, insertMention, NO_TAGS, mentionParts, mentionToken, sentPreview, storedFromMessage } from '@/app/pages/chat/mention-text';
+import { EditBox } from '@/app/pages/chat/EditBox';
 import { CanvasMessageBody } from '@/app/pages/chat/CanvasMessageBody';
 import { useConversationRead } from '@/app/pages/chat/use-conversation-read';
 import { useThreadMentionsRead } from '@/app/pages/chat/use-thread-mentions-read';
@@ -269,5 +271,143 @@ describe('marking tags as seen', () => {
       vi.advanceTimersByTime(60_000);
     }
     expect(markRead).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('P1521 an edit says exactly which tags it keeps', () => {
+  const BOB = '00000000-0000-4000-8000-00000000000b';
+  it('turns a sent message back into tokens, only on the tagged occurrence', () => {
+    const body = 'Plain @Bob, then 😀 @Bob';
+    expect(storedFromMessage(body, [{ id: BOB, name: 'Bob', at: 19 }])).toBe(`Plain @Bob, then 😀 ${mentionToken(BOB, 'Bob')}`);
+  });
+  it('leaves out a tag whose position no longer spells its name', () => {
+    expect(storedFromMessage('Ask @Bo', [{ id: BOB, name: 'Bob', at: 4 }])).toBe('Ask @Bo');
+  });
+  it('sends words alone when the tokens would pass the length a message may have', () => {
+    const stored = `${'x'.repeat(3990)} ${mentionToken(BOB, 'Bob')}`;
+    expect(editToSend(stored)).toBe(`${'x'.repeat(3990)} @Bob`);
+    expect(editToSend(`hi ${mentionToken(BOB, 'Bob')}`)).toBe(`hi ${mentionToken(BOB, 'Bob')}`);
+    expect(editToSend(`${'😀'.repeat(2000)} ${mentionToken(BOB, 'Bob')}`)).toContain(mentionToken(BOB, 'Bob'));   // characters, not UTF-16 units
+    expect(editToSend('no tags left', true)).toBe(`${NO_TAGS}no tags left`);
+    expect(editToSend('never had any', false)).toBe('never had any');
+    expect(editToSend('  ', true)).toBe('');
+  });
+  it('a tag sent glued to a letter survives an edit elsewhere; a letter typed against it ends it', () => {
+    const value = `Ask ${mentionToken(BOB, 'Bob')}Lee`;
+    expect(editMentions(value, 'Ask @BobLee!', 12)).toBe(`Ask ${mentionToken(BOB, 'Bob')}Lee!`);
+    expect(editMentions(`Ask ${mentionToken(BOB, 'Bob')} x`, 'Ask @Bobx x', 9)).toBe('Ask @Bobx x');
+    expect(editMentions(`${mentionToken(BOB, 'Bob')}𐐀`, '@Bob𐐁', 6)).toBe('@Bob𐐁');   // a different letter sharing a surrogate half
+  });
+  it('Undo brings back the tag with the words', () => {
+    const start = `Ask ${mentionToken(BOB, 'Bob')}`;
+    const Box = () => {
+      const [draft, setDraft] = useState(start);
+      return <><EditBox draft={draft} saving={false} error={null} onChange={setDraft} onSave={() => {}} onCancel={() => {}} /><output data-testid="stored">{draft}</output></>;
+    };
+    render(<Box />);
+    const box = screen.getByLabelText('Edit message') as HTMLTextAreaElement;
+    fireEvent.input(box, { target: { value: 'Ask @Bo', selectionStart: 7 } });
+    expect(screen.getByTestId('stored').textContent).toBe('Ask @Bo');
+    fireEvent.input(box, { target: { value: 'Ask @Bob', selectionStart: 8 }, inputType: 'historyUndo' });
+    expect(screen.getByTestId('stored').textContent).toBe(start);
+  });
+  it('Undo past a plain copy of the same words still brings back the tag', () => {
+    const start = `Ask ${mentionToken(BOB, 'Bob')}`;
+    const Box = () => {
+      const [draft, setDraft] = useState(start);
+      return <><EditBox draft={draft} saving={false} error={null} onChange={setDraft} onSave={() => {}} onCancel={() => {}} /><output data-testid="stored">{draft}</output></>;
+    };
+    render(<Box />);
+    const box = screen.getByLabelText('Edit message') as HTMLTextAreaElement;
+    box.setSelectionRange(4, 8);
+    fireEvent.select(box);
+    fireEvent.input(box, { target: { value: 'Ask @Bo', selectionStart: 7 } });
+    fireEvent.input(box, { target: { value: 'Ask @Bob', selectionStart: 8 } });      // the same words again, plain
+    expect(screen.getByTestId('stored').textContent).toBe('Ask @Bob');
+    fireEvent.input(box, { target: { value: 'Ask @Bo', selectionStart: 7 }, inputType: 'historyUndo' });
+    fireEvent.input(box, { target: { value: 'Ask @Bob', selectionStart: 8 }, inputType: 'historyUndo' });
+    expect(screen.getByTestId('stored').textContent).toBe(start);
+  });
+  it('Undo and Redo move between two states with the same words, one tagged and one not', () => {
+    const start = `Ask ${mentionToken(BOB, 'Bob')}`;
+    const Box = () => {
+      const [draft, setDraft] = useState(start);
+      return <><EditBox draft={draft} saving={false} error={null} onChange={setDraft} onSave={() => {}} onCancel={() => {}} /><output data-testid="stored">{draft}</output></>;
+    };
+    render(<Box />);
+    const box = screen.getByLabelText('Edit message') as HTMLTextAreaElement;
+    const stored = () => screen.getByTestId('stored').textContent;
+    fireEvent.input(box, { target: { value: 'Ask @Bob!', selectionStart: 9 } });               // S1: tagged
+    box.setSelectionRange(0, 9);
+    fireEvent.select(box);
+    fireEvent.input(box, { target: { value: 'Ask @Bob!', selectionStart: 9 } });               // S2: the same words pasted over, plain
+    expect(stored()).toBe('Ask @Bob!');
+    const caretAtEnd = () => { box.setSelectionRange(9, 9); fireEvent.select(box); };
+    caretAtEnd();
+    fireEvent.input(box, { target: { value: 'Ask @Bob!', selectionStart: 9 }, inputType: 'historyUndo' });
+    expect(stored()).toBe(`${start}!`);
+    caretAtEnd();
+    fireEvent.input(box, { target: { value: 'Ask @Bob!', selectionStart: 9 }, inputType: 'historyRedo' });
+    expect(stored()).toBe('Ask @Bob!');
+  });
+  it('the selection is known from a key, not only from select', () => {
+    const onChange = vi.fn();
+    render(<EditBox draft={`${mentionToken(BOB, 'Bob')} and more`} saving={false} error={null} onChange={onChange} onSave={() => {}} onCancel={() => {}} />);
+    const box = screen.getByLabelText('Edit message') as HTMLTextAreaElement;
+    box.setSelectionRange(0, 8);
+    fireEvent.select(box);                       // a mouse selection over the tag…
+    box.setSelectionRange(17, 17);
+    fireEvent.keyUp(box, { key: 'End' });        // …then the caret moved by a key, with no select event
+    fireEvent.input(box, { target: { value: '@Bob and more!', selectionStart: 18 } });
+    expect(onChange).toHaveBeenLastCalledWith(`${mentionToken(BOB, 'Bob')} and more!`);
+  });
+  it('a tag glued to the word in front of it by an edit is gone; one sent that way stays', () => {
+    expect(editMentions(`Email x ${mentionToken(BOB, 'Bob')}.example`, 'Email x@Bob.example', 7)).toBe('Email x@Bob.example');
+    expect(editMentions(`x${mentionToken(BOB, 'Bob')} hi`, 'x@Bob hi!', 9)).toBe(`x${mentionToken(BOB, 'Bob')} hi!`);
+    expect(editMentions(`Ask ${mentionToken(BOB, 'Bob')}`, 'Ask-@Bob', 4)).toBe(`Ask-${mentionToken(BOB, 'Bob')}`);       // a hyphen is no word
+    expect(editMentions(`Ask ${mentionToken(BOB, 'Bob')}`, 'Ask...@Bob', 6)).toBe(`Ask...${mentionToken(BOB, 'Bob')}`);
+    expect(editMentions(`Email ${mentionToken(BOB, 'Bob')}`, 'Email @Bob.example', 18)).toBe('Email @Bob.example');   // now an address
+    expect(editMentions(`Mail ${mentionToken(BOB, 'Bob')}..`, 'Mail @Bob..example', 18)).toBe('Mail @Bob..example');
+    expect(editMentions(`ax${mentionToken(BOB, 'Bob')} today`, 'bx@Bob today', 1)).toBe(`bx${mentionToken(BOB, 'Bob')} today`);   // the glue itself is unchanged
+  });
+  it('text dropped into the box does not take out a tag selected earlier', () => {
+    const onChange = vi.fn();
+    render(<EditBox draft={`${mentionToken(BOB, 'Bob')} and more`} saving={false} error={null} onChange={onChange} onSave={() => {}} onCancel={() => {}} />);
+    const box = screen.getByLabelText('Edit message') as HTMLTextAreaElement;
+    box.setSelectionRange(0, 4);
+    fireEvent.select(box);
+    fireEvent.input(box, { target: { value: '@Bob and more x', selectionStart: 15 }, inputType: 'insertFromDrop' });
+    expect(onChange).toHaveBeenLastCalledWith(`${mentionToken(BOB, 'Bob')} and more x`);
+  });
+  it('line ends become \\n without moving a tag', () => {
+    expect(storedFromMessage('First\r\n😀 @Bob here', [{ id: BOB, name: 'Bob', at: 9 }])).toBe(`First\n😀 ${mentionToken(BOB, 'Bob')} here`);
+  });
+  it('pasting the same words over a selected tag still takes the tag out', () => {
+    const onChange = vi.fn();
+    render(<EditBox draft={`Ask ${mentionToken(BOB, 'Bob')}`} saving={false} error={null} onChange={onChange} onSave={() => {}} onCancel={() => {}} />);
+    const box = screen.getByLabelText('Edit message') as HTMLTextAreaElement;
+    box.setSelectionRange(4, 8);
+    fireEvent.select(box);
+    fireEvent.input(box, { target: { value: 'Ask @Bob', selectionStart: 8 } });
+    expect(onChange).toHaveBeenLastCalledWith('Ask @Bob');
+  });
+  it('a tag inside a replaced selection is gone, even when the new words repeat the name', () => {
+    const value = `😀 Ask ${mentionToken(BOB, 'Bob')} today`;
+    expect(editMentions(value, '😀 Ask @Bob tomorrow', 19, { start: 7, end: 17 })).toBe('😀 Ask @Bob tomorrow');
+    expect(editMentions(value, '😀 Ask @Bob tomorrow', 19)).toContain(mentionToken(BOB, 'Bob'));   // without the selection it stays (typing on)
+  });
+  it('a name a token cannot hold stays plain words in the edit box', () => {
+    expect(storedFromMessage('hi @<>', [{ id: BOB, name: '<>', at: 3 }])).toBe('hi @<>');
+    expect(allMarkable('hi @<>', [{ id: BOB, name: '<>', at: 3 }])).toBe(false);
+    expect(editToSend('hi @<> now', true, 4000, false)).toBe('hi @<> now');   // words alone: the database finds the name
+  });
+  it('the edit box shows names and keeps the token through typing elsewhere', () => {
+    const onChange = vi.fn();
+    const draft = `Ask ${mentionToken(BOB, 'Bob')}`;
+    render(<EditBox draft={draft} saving={false} error={null} onChange={onChange} onSave={() => {}} onCancel={() => {}} />);
+    const box = screen.getByLabelText('Edit message') as HTMLTextAreaElement;
+    expect(box.value).toBe('Ask @Bob');
+    fireEvent.input(box, { target: { value: 'Please ask @Bob', selectionStart: 7 } });
+    expect(onChange).toHaveBeenCalledWith(`Please ask ${mentionToken(BOB, 'Bob')}`);
   });
 });

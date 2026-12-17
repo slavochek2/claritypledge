@@ -131,6 +131,32 @@ test('a tag inside a thread: the marker stays until the thread is opened, and th
   await expect(row(bob).getByTestId('mention-badge')).toHaveCount(0);
 });
 
+test('the edit box keeps the exact tag, and saves taking it out even when the words look the same', async () => {
+  const tagged = async () => (await supabaseAdmin.from('chat_messages').select('body, mentions').eq('conversation_id', channel).ilike('body', '%on Sunday?%').single()).data;
+  const msg = anna.getByTestId('message').filter({ hasText: 'on Sunday?' }).first();
+  await anna.goto(`/chats/c/${channel}`);
+  await msg.click({ button: 'right' });
+  await anna.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+  const box = anna.getByLabel('Edit message');
+  await expect(box).toHaveValue(`Can you drive, @${bobName} on Sunday?`);         // names, never tokens
+  await box.press('Home');
+  await box.pressSequentially('Plain @Bob. ');
+  await box.press('Enter');
+  await expect.poll(async () => (await tagged())?.mentions).toEqual([{ id: b.user.id, name: bobName, at: 27 }]);
+  // Take the tag apart and type the same name back as plain words: the same text, but no tag.
+  await msg.click({ button: 'right' });
+  await anna.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+  const name = `@${bobName}`;
+  const at = `Plain @Bob. Can you drive, ${name}`.length;                          // the caret just after the name's last letter
+  await box.evaluate((el: HTMLTextAreaElement, p) => el.setSelectionRange(p, p), at);
+  await box.press('Backspace');
+  await box.pressSequentially(name.slice(-1));
+  await expect(box).toHaveValue(`Plain @Bob. Can you drive, ${name} on Sunday?`);
+  await box.press('Enter');
+  await expect.poll(async () => (await tagged())?.mentions ?? null).toBeNull();
+  await expect(anna.getByTestId('mention-chip')).toHaveCount(0);
+});
+
 test('editing the name out removes the marker', async () => {
   const m = await ok<Row>(sA.client.rpc('send_chat_message', { p_conversation: channel, p_body: `Hey <@${b.user.id}|x> now` }), 'send');
   expect(m.body).toBe(`Hey @${bobName} now`);

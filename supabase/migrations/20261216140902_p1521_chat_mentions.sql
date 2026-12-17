@@ -99,6 +99,25 @@ GRANT EXECUTE ON FUNCTION public.chat_mention_people(uuid) TO authenticated;
 
 -- Tokens to words, and who was tagged. An INSERT accepts people; an UPDATE only keeps those already tagged whose "@Name"
 -- is still in the text, so an edit can never tag (or alert) anybody new.
+-- Can "@Name" at this 1-based position still be that tag? A whole word, not inside an address, not the start of a longer
+-- tagged name, and not overlapping a tag already placed.
+CREATE OR REPLACE FUNCTION public._chat_mentions_spot_ok(p_body text, p_pos integer, p_name text, p_old jsonb, p_placed jsonb)
+RETURNS boolean
+LANGUAGE sql IMMUTABLE SET search_path = ''
+AS $$
+  SELECT substr(p_body, p_pos, char_length(p_name) + 1) = '@' || p_name
+     AND substr(p_body, p_pos + char_length(p_name) + 1) !~ '^([[:alnum:]]|[.@][[:alnum:]])'   -- "@Bob.example" is an address
+     AND (p_pos = 1 OR substr(p_body, p_pos - 1, 1) !~ '[[:alnum:]_%+]')
+     AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(p_placed) k
+                      WHERE p_pos - 1 < (k ->> 'at')::integer + char_length(k ->> 'name') + 1
+                        AND (k ->> 'at')::integer < p_pos + char_length(p_name))
+     AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(p_old) o
+                      WHERE char_length(o ->> 'name') > char_length(p_name)
+                        AND starts_with(substr(p_body, p_pos), '@' || (o ->> 'name'))
+                        AND substr(p_body, p_pos + char_length(o ->> 'name') + 1) !~ '^[[:alnum:]]');
+$$;
+REVOKE ALL ON FUNCTION public._chat_mentions_spot_ok(text, integer, text, jsonb, jsonb) FROM PUBLIC, anon, authenticated;
+
 CREATE OR REPLACE FUNCTION public._chat_mentions_before()
 RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
@@ -118,11 +137,29 @@ DECLARE
   v_takes boolean;
   v_old   jsonb;
   v_from  integer := 1;
+  v_pre   integer;
+  v_suf   integer;
+  v_at    integer;
+  v_long  integer;
   v_scan  integer;
   v_next  text;
+  v_keep  jsonb := '[]'::jsonb;
+  v_marked boolean := false;
 BEGIN
   IF NEW.body IS NULL OR NEW.deleted_at IS NOT NULL THEN
     NEW.mentions := NULL;
+    RETURN NEW;
+  END IF;
+  -- An administrator's removal (P1763): its kept original holds the tags too, so an erasure can reach that copy.
+  IF TG_OP = 'UPDATE' AND OLD.mentions IS NOT NULL AND current_setting('p1763.removing', true) = 'on' THEN
+    UPDATE public.report_removals r SET original = r.original || jsonb_build_object('mentions', OLD.mentions)
+     WHERE r.kind = 'chat_message' AND r.item_id = OLD.id AND NOT r.original ? 'mentions';
+  END IF;
+  -- Its undo puts the tags back with the words, so a later erasure still finds them (born seen: nobody is alerted again).
+  IF TG_OP = 'UPDATE' AND OLD.mentions IS NULL AND current_setting('p1763.removing', true) = 'on' THEN
+    SELECT r.original -> 'mentions' INTO NEW.mentions FROM public.report_removals r
+     WHERE r.kind = 'chat_message' AND r.item_id = OLD.id AND r.original #>> '{row,body}' = NEW.body
+       AND jsonb_typeof(r.original -> 'mentions') = 'array' AND jsonb_array_length(r.original -> 'mentions') > 0;
     RETURN NEW;
   END IF;
   -- _chat_mentions_forget wrote the text and the positions together (no client can write this column).
@@ -150,44 +187,100 @@ BEGIN
        AND public._chat_joined_at(NEW.conversation_id, v_id) IS NOT NULL THEN
       SELECT NULLIF(btrim(p.name), '') INTO v_name FROM public.profiles p WHERE p.id = v_id;
     END IF;
-    IF v_name IS NOT NULL THEN
+    -- An edit marks the tags it keeps (the edit box sends them as tokens): only a tag the message already had.
+    IF TG_OP = 'UPDATE' THEN
+      v_marked := true;
+      SELECT o ->> 'name' INTO v_name FROM jsonb_array_elements(COALESCE(OLD.mentions, '[]'::jsonb)) o
+       WHERE o ->> 'id' = v_id::text LIMIT 1;
+      IF v_name IS NOT NULL THEN
+        v_keep := v_keep || jsonb_build_object('id', v_id, 'name', v_name, 'at', char_length(v_out));
+      END IF;
+    ELSIF v_name IS NOT NULL THEN
       v_list := v_list || jsonb_build_object('id', v_id, 'name', v_name, 'at', char_length(v_out));
       IF NOT v_id = ANY (v_ids) THEN v_ids := v_ids || v_id; END IF;
     END IF;
-    v_out := v_out || '@' || COALESCE(v_name, v_m[2]);
+    IF v_id = '00000000-0000-0000-0000-000000000000'::uuid AND TG_OP = 'UPDATE' THEN
+      CONTINUE;                                                  -- the edit box's "this edit keeps no tags": no words of its own
+    ELSIF v_name IS NULL AND v_id <> '00000000-0000-0000-0000-000000000000'::uuid
+          AND NOT EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = v_id) THEN
+      v_out := v_out || '@Deleted user';                         -- a draft opened before that account was erased
+    ELSE
+      v_out := v_out || '@' || COALESCE(v_name, v_m[2]);
+    END IF;
   END LOOP;
   NEW.body := v_out || v_rest;
+  IF TG_OP = 'UPDATE' AND btrim(NEW.body) = '' THEN                -- only marks were sent: an empty edit, refused like any other
+    RAISE EXCEPTION 'chat: empty message' USING ERRCODE = '22023';
+  END IF;
   -- A hand-made token inside a token would leave one behind: such a message is plain words and tags nobody.
   IF NEW.body ~ c_token THEN
     WHILE NEW.body ~ c_token LOOP
       NEW.body := regexp_replace(NEW.body, c_token, '@\2', 'g');
     END LOOP;
     v_list := '[]'::jsonb;
+    v_keep := '[]'::jsonb;
   END IF;
 
-  IF TG_OP = 'UPDATE' THEN
+  IF TG_OP = 'UPDATE' AND v_marked THEN
+    v_list := v_keep;
+  ELSIF TG_OP = 'UPDATE' THEN
+    -- An edit with no marks (an app version from before them): which "@Name" is still the tag is read from the text.
     v_list := '[]'::jsonb;
-    FOR v_old IN SELECT x FROM jsonb_array_elements(COALESCE(OLD.mentions, '[]'::jsonb)) WITH ORDINALITY t(x, n) ORDER BY n LOOP
+    -- how much of the start and of the end the edit left alone (never overlapping in the shorter text)
+    v_pre := 0;
+    WHILE v_pre < LEAST(char_length(OLD.body), char_length(NEW.body))
+          AND substr(OLD.body, v_pre + 1, 1) = substr(NEW.body, v_pre + 1, 1) LOOP
+      v_pre := v_pre + 1;
+    END LOOP;
+    SELECT COALESCE(max(char_length(x ->> 'name')), 0) + 1 INTO v_long FROM jsonb_array_elements(OLD.mentions) x;
+    v_suf := 0;
+    WHILE v_suf < LEAST(char_length(OLD.body), char_length(NEW.body)) - v_pre
+          AND substr(OLD.body, char_length(OLD.body) - v_suf, 1) = substr(NEW.body, char_length(NEW.body) - v_suf, 1) LOOP
+      v_suf := v_suf + 1;
+    END LOOP;
+    -- First, every tag in the untouched start or end of the text stays exactly where it was.
+    FOR v_old IN SELECT x || jsonb_build_object('n', n) FROM jsonb_array_elements(COALESCE(OLD.mentions, '[]'::jsonb)) WITH ORDINALITY t(x, n) LOOP
       v_tok := '@' || (v_old ->> 'name');
-      v_scan := v_from;
+      v_at := (v_old ->> 'at')::integer;
+      v_pos := CASE WHEN v_at + char_length(v_tok) <= v_pre THEN v_at + 1
+                    WHEN v_at >= char_length(OLD.body) - v_suf THEN v_at + char_length(NEW.body) - char_length(OLD.body) + 1 END;
+      -- untouched with everything around it (up to the longest tagged name): it is still the tag it was
+      IF v_pos IS NOT NULL AND (
+           CASE WHEN v_at + v_long + 1 <= v_pre OR (v_at >= char_length(OLD.body) - v_suf + 1 OR v_at = 0 AND v_suf >= char_length(OLD.body))
+                THEN substr(NEW.body, v_pos, char_length(v_tok)) = v_tok
+                 AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(v_list) k
+                                  WHERE v_pos - 1 < (k ->> 'at')::integer + char_length(k ->> 'name') + 1
+                                    AND (k ->> 'at')::integer < v_pos - 1 + char_length(v_tok))
+                ELSE public._chat_mentions_spot_ok(NEW.body, v_pos, v_old ->> 'name', OLD.mentions, v_list) END) THEN
+        v_list := v_list || jsonb_build_object('id', v_old ->> 'id', 'name', v_old ->> 'name', 'at', v_pos - 1, 'n', v_old -> 'n');
+      END IF;
+    END LOOP;
+    -- Then the rest, in the edited part: longer names first, so "@Team @Bob" is claimed before "@Bob" inside it, and
+    -- same-named tags keep their order.
+    FOR v_old IN SELECT x || jsonb_build_object('n', n) FROM jsonb_array_elements(COALESCE(OLD.mentions, '[]'::jsonb)) WITH ORDINALITY t(x, n)
+                  WHERE NOT v_list @> jsonb_build_array(jsonb_build_object('n', n))
+                  ORDER BY char_length(x ->> 'name') DESC, n LOOP
+      v_tok := '@' || (v_old ->> 'name');
+      -- anywhere tags may have been moved to, but never onto words the edit left alone that were plain before it
+      v_scan := 1;
       LOOP
         v_pos := position(v_tok IN substr(NEW.body, v_scan));
         EXIT WHEN v_pos = 0;
         v_pos := v_scan + v_pos - 1;                                   -- 1-based position in the new text
-        v_next := substr(NEW.body, v_pos + char_length(v_tok));
-        -- "@Ann" does not survive as "@Anna", nor as another tagged person's "@Ann Lee"
-        EXIT WHEN v_next !~ '^[[:alnum:]]'
-              AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(OLD.mentions) o
-                               WHERE char_length(o ->> 'name') > char_length(v_old ->> 'name')
-                                 AND starts_with(substr(NEW.body, v_pos), '@' || (o ->> 'name'))
-                                 AND substr(NEW.body, v_pos + char_length(o ->> 'name') + 1) !~ '^[[:alnum:]]');
+        -- where this text sat in the old message, if the edit left it alone
+        v_at := CASE WHEN v_pos + char_length(v_tok) - 1 <= v_pre THEN v_pos - 1
+                     WHEN v_pos - 1 >= char_length(NEW.body) - v_suf THEN v_pos - 1 - char_length(NEW.body) + char_length(OLD.body) END;
+        EXIT WHEN public._chat_mentions_spot_ok(NEW.body, v_pos, v_old ->> 'name', OLD.mentions, v_list)
+              AND (v_at IS NULL OR EXISTS (SELECT 1 FROM jsonb_array_elements(OLD.mentions) o
+                                            WHERE v_at < (o ->> 'at')::integer + char_length(o ->> 'name') + 1
+                                              AND (o ->> 'at')::integer < v_at + char_length(v_tok)));
         v_scan := v_pos + 1;
       END LOOP;
       IF v_pos > 0 THEN
         v_list := v_list || jsonb_build_object('id', v_old ->> 'id', 'name', v_old ->> 'name', 'at', v_pos - 1);
-        v_from := v_pos + char_length(v_tok);
       END IF;
     END LOOP;
+    SELECT COALESCE(jsonb_agg(x - 'n' ORDER BY (x ->> 'at')::integer), '[]'::jsonb) INTO v_list FROM jsonb_array_elements(v_list) x;
   END IF;
   NEW.mentions := NULLIF(v_list, '[]'::jsonb);
   RETURN NEW;
@@ -200,7 +293,8 @@ CREATE TRIGGER chat_messages_mentions_insert BEFORE INSERT ON public.chat_messag
   FOR EACH ROW WHEN (NEW.body LIKE '%<@%') EXECUTE FUNCTION public._chat_mentions_before();
 DROP TRIGGER IF EXISTS chat_messages_mentions_update ON public.chat_messages;
 CREATE TRIGGER chat_messages_mentions_update BEFORE UPDATE OF body, deleted_at ON public.chat_messages
-  FOR EACH ROW WHEN (OLD.mentions IS NOT NULL OR (NEW.body IS DISTINCT FROM OLD.body AND NEW.body LIKE '%<@%'))
+  FOR EACH ROW WHEN (OLD.mentions IS NOT NULL OR (NEW.body IS DISTINCT FROM OLD.body
+                     AND (NEW.body LIKE '%<@%' OR current_setting('p1763.removing', true) = 'on')))
   EXECUTE FUNCTION public._chat_mentions_before();
 
 -- One row per tagged person, following chat_messages.mentions.
@@ -214,12 +308,16 @@ BEGIN
      WHERE cm.message_id = NEW.id
        AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(NEW.mentions, '[]'::jsonb)) x
                         WHERE (x ->> 'id')::uuid = cm.profile_id);
-    RETURN NULL;
+    -- Only an administrator's undo gives a message tags it did not have; an edit only ever keeps or drops them.
+    IF OLD.mentions IS NOT NULL OR NEW.mentions IS NULL THEN
+      RETURN NULL;
+    END IF;
   END IF;
   -- Born seen: yourself, a blocked pair (neither side is told), and a main message the person's read marker already covers.
   INSERT INTO public.chat_mentions (message_id, profile_id, conversation_id, thread_root_id, created_at, seen_at)
   SELECT NEW.id, d.pid, NEW.conversation_id, NEW.thread_root_id, NEW.created_at,
          CASE WHEN d.pid = NEW.author_id
+                OR TG_OP = 'UPDATE'                                        -- an administrator's undo (above): seen already
                 OR public._chat_blocked_either(d.pid, NEW.author_id)
                 OR (NEW.thread_root_id IS NULL
                     AND EXISTS (SELECT 1 FROM public.chat_member_state st
@@ -227,6 +325,7 @@ BEGIN
                                    AND st.last_read_at >= NEW.created_at))
               THEN now() END
     FROM (SELECT DISTINCT (x ->> 'id')::uuid AS pid FROM jsonb_array_elements(NEW.mentions) x) d
+   WHERE TG_OP = 'INSERT' OR EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = d.pid)  -- an undo never fails on an account gone since
   ON CONFLICT (message_id, profile_id) DO NOTHING;
   RETURN NULL;
 END;
@@ -242,17 +341,138 @@ CREATE TRIGGER chat_messages_mentions_rows_update AFTER UPDATE ON public.chat_me
 
 -- An erased account: "@Name" in the messages that tagged it becomes "@Deleted user" and its id leaves them. The row above
 -- goes by cascade with the profile; this follows it into the message. (After an edit the id is already gone: nothing runs.)
-CREATE OR REPLACE FUNCTION public._chat_mentions_forget()
-RETURNS trigger
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+-- A text with the erased person's tags replaced: {body, mentions}. The short label only when the long one would not fit
+-- in a message (4000): nobody else's words are ever cut.
+CREATE OR REPLACE FUNCTION public._chat_mentions_splice(p_body text, p_mentions jsonb, p_profile uuid, p_cap integer DEFAULT 4000)
+RETURNS jsonb
+LANGUAGE plpgsql IMMUTABLE SET search_path = ''
 AS $$
 DECLARE
-  v_msg   public.chat_messages;
   v_x     jsonb;
   v_label text;
   v_body  text;
   v_list  jsonb;
   v_from  integer;
+BEGIN
+  FOREACH v_label IN ARRAY ARRAY['@Deleted user', '@…'] LOOP
+    v_body := '';
+    v_list := '[]'::jsonb;
+    v_from := 0;
+    FOR v_x IN SELECT x FROM jsonb_array_elements(p_mentions) x ORDER BY (x ->> 'at')::integer LOOP
+      v_body := v_body || substr(p_body, v_from + 1, (v_x ->> 'at')::integer - v_from);
+      v_from := (v_x ->> 'at')::integer + char_length(v_x ->> 'name') + 1;
+      IF v_x ->> 'id' = p_profile::text THEN
+        v_body := v_body || v_label;
+      ELSE
+        v_list := v_list || jsonb_set(v_x, '{at}', to_jsonb(char_length(v_body)));
+        v_body := v_body || '@' || (v_x ->> 'name');
+      END IF;
+    END LOOP;
+    v_body := v_body || substr(p_body, v_from + 1);
+    EXIT WHEN char_length(v_body) <= p_cap;
+  END LOOP;
+  RETURN jsonb_build_object('body', v_body, 'mentions', v_list);
+END;
+$$;
+REVOKE ALL ON FUNCTION public._chat_mentions_splice(text, jsonb, uuid, integer) FROM PUBLIC, anon, authenticated;
+
+-- A forwarded or clarified copy's tags, kept where no reader can see them (entry -1 = the copied words, n = thread reply n),
+-- so erasing an account finds every copy that names the person, wherever it went and whatever happened to its source.
+CREATE TABLE IF NOT EXISTS public.chat_copy_tags (
+  message_id uuid NOT NULL REFERENCES public.chat_messages(id) ON DELETE CASCADE,
+  entry      integer NOT NULL,
+  tags       jsonb NOT NULL,
+  PRIMARY KEY (message_id, entry)
+);
+ALTER TABLE public.chat_copy_tags ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.chat_copy_tags FROM PUBLIC, anon, authenticated;
+CREATE INDEX IF NOT EXISTS chat_copy_tags_tags ON public.chat_copy_tags USING gin (tags jsonb_path_ops);
+
+-- Do the stored positions still point at "@Name" in this text? (A moderation notice or a redraw may have replaced it.)
+CREATE OR REPLACE FUNCTION public._chat_mentions_fit(p_body text, p_tags jsonb)
+RETURNS boolean
+LANGUAGE sql IMMUTABLE SET search_path = ''
+AS $$
+  SELECT p_body IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM jsonb_array_elements(p_tags) x
+     WHERE substr(p_body, (x ->> 'at')::integer + 1, char_length(x ->> 'name') + 1) IS DISTINCT FROM '@' || (x ->> 'name'));
+$$;
+REVOKE ALL ON FUNCTION public._chat_mentions_fit(text, jsonb) FROM PUBLIC, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public._chat_mentions_copy_tags()
+RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+AS $$
+DECLARE
+  v_src  public.chat_messages;
+  v_root uuid;
+  v_tags jsonb;
+BEGIN
+  SELECT * INTO v_src FROM public.chat_messages m WHERE m.id = NEW.forwarded_from_message_id;
+  IF NOT FOUND THEN
+    RETURN NULL;
+  END IF;
+  IF jsonb_typeof(NEW.forward_snapshot -> 'body') = 'string' THEN
+    IF v_src.forward_snapshot IS NOT NULL THEN             -- a copy of a copy quotes the copy, never its note
+      SELECT c.tags INTO v_tags FROM public.chat_copy_tags c WHERE c.message_id = v_src.id AND c.entry = -1;
+    ELSIF EXISTS (SELECT 1 FROM public.report_removals r WHERE r.kind = 'chat_message' AND r.item_id = v_src.id) THEN
+      -- hidden by an administrator: the copy shows the notice now, and the words on undo
+      SELECT r.original -> 'mentions' INTO v_tags FROM public.report_removals r
+       WHERE r.kind = 'chat_message' AND r.item_id = v_src.id;
+    ELSIF v_src.body = NEW.forward_snapshot ->> 'body' THEN
+      v_tags := v_src.mentions;
+    END IF;
+    IF jsonb_typeof(v_tags) = 'array' AND jsonb_array_length(v_tags) > 0 THEN
+      INSERT INTO public.chat_copy_tags (message_id, entry, tags) VALUES (NEW.id, -1, v_tags);
+    END IF;
+  END IF;
+  IF jsonb_typeof(NEW.forward_snapshot -> 'thread') = 'array' AND jsonb_typeof(v_src.forward_snapshot -> 'thread') = 'array' THEN
+    -- a copy of a clarified thread: its replies' tags come from that copy, whatever happened to the replies since
+    INSERT INTO public.chat_copy_tags (message_id, entry, tags)
+    SELECT DISTINCT ON (t.n) NEW.id, (t.n - 1)::integer, c.tags
+      FROM jsonb_array_elements(NEW.forward_snapshot -> 'thread') WITH ORDINALITY t(e, n)
+      JOIN jsonb_array_elements(v_src.forward_snapshot -> 'thread') WITH ORDINALITY o(e, n) ON o.e = t.e
+      JOIN public.chat_copy_tags c ON c.message_id = v_src.id AND c.entry = (o.n - 1)::integer
+     ORDER BY t.n, abs(t.n - o.n)
+    ON CONFLICT DO NOTHING;
+  ELSIF jsonb_typeof(NEW.forward_snapshot -> 'thread') = 'array' THEN
+    v_root := COALESCE(v_src.thread_root_id, v_src.id);
+    INSERT INTO public.chat_copy_tags (message_id, entry, tags)
+    SELECT NEW.id, (t.n - 1)::integer, q.mentions
+      FROM jsonb_array_elements(NEW.forward_snapshot -> 'thread') WITH ORDINALITY t(e, n)
+      CROSS JOIN LATERAL (
+        -- a reply hidden by an administrator shows the notice here, and its words come back on undo
+        SELECT COALESCE(x.mentions, rr.original -> 'mentions') AS mentions FROM public.chat_messages x
+          LEFT JOIN public.report_removals rr ON rr.kind = 'chat_message' AND rr.item_id = x.id
+         WHERE x.conversation_id = v_src.conversation_id AND (x.id = v_root OR x.thread_root_id = v_root)
+           AND jsonb_typeof(COALESCE(x.mentions, rr.original -> 'mentions')) = 'array'
+           AND (x.body = t.e ->> 'body' OR rr.item_id IS NOT NULL)
+           AND x.created_at = (t.e ->> 'created_at')::timestamptz
+           AND (NOT t.e ? 'author_ref' OR t.e ->> 'author_ref' = public._chat_author_ref(x.author_id))
+         ORDER BY x.id LIMIT 1) q
+     WHERE t.e ? 'created_at'
+    ON CONFLICT DO NOTHING;
+  END IF;
+  RETURN NULL;
+END;
+$$;
+REVOKE ALL ON FUNCTION public._chat_mentions_copy_tags() FROM PUBLIC, anon, authenticated;
+-- an earlier draft of this change kept the tags inside the copy, where readers could see them (TEST only)
+DROP TRIGGER IF EXISTS chat_messages_snapshot_tags ON public.chat_messages;
+DROP FUNCTION IF EXISTS public._chat_mentions_snap_tags(), public._chat_mentions_forget_snap(jsonb, uuid),
+  public._chat_mentions_unname(text, text[]), public._chat_mentions_unname_snap(jsonb, text[]), public._chat_mentions_unname_copies(uuid[], text[]);
+DROP TRIGGER IF EXISTS chat_messages_copy_tags ON public.chat_messages;
+CREATE TRIGGER chat_messages_copy_tags AFTER INSERT ON public.chat_messages
+  FOR EACH ROW WHEN (NEW.forward_snapshot IS NOT NULL AND NEW.forwarded_from_message_id IS NOT NULL)
+  EXECUTE FUNCTION public._chat_mentions_copy_tags();
+
+CREATE OR REPLACE FUNCTION public._chat_mentions_forget()
+RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+AS $$
+DECLARE
+  v_msg public.chat_messages;
+  v_new jsonb;
 BEGIN
   SELECT * INTO v_msg FROM public.chat_messages m
    WHERE m.id = OLD.message_id AND m.mentions @> jsonb_build_array(jsonb_build_object('id', OLD.profile_id))
@@ -260,36 +480,9 @@ BEGIN
   IF NOT FOUND THEN
     RETURN NULL;
   END IF;
-  -- The short label only when the long one would not fit: nobody else's words are ever cut.
-  FOREACH v_label IN ARRAY ARRAY['@Deleted user', '@…'] LOOP
-    v_body := '';
-    v_list := '[]'::jsonb;
-    v_from := 0;
-    FOR v_x IN SELECT x FROM jsonb_array_elements(v_msg.mentions) x ORDER BY (x ->> 'at')::integer LOOP
-      v_body := v_body || substr(v_msg.body, v_from + 1, (v_x ->> 'at')::integer - v_from);
-      v_from := (v_x ->> 'at')::integer + char_length(v_x ->> 'name') + 1;
-      IF v_x ->> 'id' = OLD.profile_id::text THEN
-        v_body := v_body || v_label;
-      ELSE
-        v_list := v_list || jsonb_set(v_x, '{at}', to_jsonb(char_length(v_body)));
-        v_body := v_body || '@' || (v_x ->> 'name');
-      END IF;
-    END LOOP;
-    v_body := v_body || substr(v_msg.body, v_from + 1);
-    EXIT WHEN char_length(v_body) <= 4000;
-  END LOOP;
+  v_new := public._chat_mentions_splice(v_msg.body, v_msg.mentions, OLD.profile_id);
   -- text and positions together: the BEFORE trigger leaves a write that sets `mentions` alone
-  UPDATE public.chat_messages m SET body = v_body, mentions = NULLIF(v_list, '[]'::jsonb) WHERE m.id = v_msg.id;
-  -- forwarded or clarified copies of those same words, and forwards of those
-  WITH RECURSIVE copies AS (
-    SELECT m.id FROM public.chat_messages m
-     WHERE m.forwarded_from_message_id = v_msg.id AND m.forward_snapshot ->> 'body' = v_msg.body
-    UNION
-    SELECT m.id FROM public.chat_messages m JOIN copies c ON m.forwarded_from_message_id = c.id
-     WHERE m.forward_snapshot ->> 'body' = v_msg.body
-  )
-  UPDATE public.chat_messages m SET forward_snapshot = jsonb_set(m.forward_snapshot, '{body}', to_jsonb(v_body))
-    FROM copies c WHERE m.id = c.id;
+  UPDATE public.chat_messages m SET body = v_new ->> 'body', mentions = NULLIF(v_new -> 'mentions', '[]'::jsonb) WHERE m.id = v_msg.id;
   RETURN NULL;
 END;
 $$;
@@ -297,6 +490,68 @@ REVOKE ALL ON FUNCTION public._chat_mentions_forget() FROM PUBLIC, anon, authent
 DROP TRIGGER IF EXISTS chat_mentions_forget ON public.chat_mentions;
 CREATE TRIGGER chat_mentions_forget AFTER DELETE ON public.chat_mentions
   FOR EACH ROW EXECUTE FUNCTION public._chat_mentions_forget();
+
+-- An erased account also leaves every copy (its tags are kept above) and the original an administrator's removal keeps for
+-- undo (P1763). Accepted (founder, 2026-12-17): the moderation records a reader never sees, a removed copy's kept base and
+-- a report's evidence copy, keep the name.
+CREATE OR REPLACE FUNCTION public._chat_mentions_forget_removed()
+RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+AS $$
+DECLARE
+  v_one jsonb := jsonb_build_array(jsonb_build_object('id', OLD.id));
+  v_new  jsonb;
+  v_txt  text;
+  v_path text[];
+  r      record;
+BEGIN
+  -- every copy that names this person, in its words or in a thread reply it holds
+  FOR r IN SELECT c.message_id, c.entry, c.tags FROM public.chat_copy_tags c WHERE c.tags @> v_one FOR UPDATE LOOP
+    v_path := CASE WHEN r.entry < 0 THEN ARRAY['body'] ELSE ARRAY['thread', r.entry::text, 'body'] END;
+    -- the copy is locked first, so an administrator's undo cannot land between reading it and its kept base
+    SELECT m.forward_snapshot #>> v_path INTO v_txt FROM public.chat_messages m WHERE m.id = r.message_id FOR UPDATE;
+    IF public._chat_mentions_fit(v_txt, r.tags) THEN
+      v_new := public._chat_mentions_splice(v_txt, r.tags, OLD.id, 2147483647);
+      UPDATE public.chat_messages m SET forward_snapshot = jsonb_set(m.forward_snapshot, v_path, v_new -> 'body')
+       WHERE m.id = r.message_id;
+      v_new := v_new -> 'mentions';
+    ELSE
+      -- the copy shows a removal notice: its words wait in the kept base for an undo, and are cut there
+      SELECT f.base #>> v_path INTO v_txt FROM public.report_removed_forwards f WHERE f.message_id = r.message_id;
+      IF public._chat_mentions_fit(v_txt, r.tags) THEN
+        v_new := public._chat_mentions_splice(v_txt, r.tags, OLD.id, 2147483647);
+        UPDATE public.report_removed_forwards f SET base = jsonb_set(f.base, v_path, v_new -> 'body') WHERE f.message_id = r.message_id;
+        v_new := v_new -> 'mentions';
+      ELSE
+        SELECT COALESCE(jsonb_agg(x), '[]'::jsonb) INTO v_new FROM jsonb_array_elements(r.tags) x WHERE x ->> 'id' <> OLD.id::text;
+      END IF;
+    END IF;
+    IF jsonb_array_length(v_new) = 0 THEN
+      DELETE FROM public.chat_copy_tags c WHERE c.message_id = r.message_id AND c.entry = r.entry;
+    ELSE
+      UPDATE public.chat_copy_tags c SET tags = v_new WHERE c.message_id = r.message_id AND c.entry = r.entry;
+    END IF;
+  END LOOP;
+  -- a message an administrator removed keeps its words and tags for undo
+  FOR r IN SELECT x.item_id, x.original FROM public.report_removals x
+            WHERE x.kind = 'chat_message' AND x.original -> 'mentions' @> v_one FOR UPDATE LOOP
+    IF public._chat_mentions_fit(r.original #>> '{row,body}', r.original -> 'mentions') THEN
+      v_new := public._chat_mentions_splice(r.original #>> '{row,body}', r.original -> 'mentions', OLD.id);
+    ELSE
+      v_new := jsonb_build_object('body', r.original #>> '{row,body}', 'mentions', (
+        SELECT COALESCE(jsonb_agg(x), '[]'::jsonb) FROM jsonb_array_elements(r.original -> 'mentions') x WHERE x ->> 'id' <> OLD.id::text));
+    END IF;
+    UPDATE public.report_removals x
+       SET original = jsonb_set(x.original, '{row,body}', v_new -> 'body') || jsonb_build_object('mentions', v_new -> 'mentions')
+     WHERE x.kind = 'chat_message' AND x.item_id = r.item_id;
+  END LOOP;
+  RETURN OLD;
+END;
+$$;
+REVOKE ALL ON FUNCTION public._chat_mentions_forget_removed() FROM PUBLIC, anon, authenticated;
+DROP TRIGGER IF EXISTS profiles_forget_removed_mentions ON public.profiles;
+CREATE TRIGGER profiles_forget_removed_mentions BEFORE DELETE ON public.profiles
+  FOR EACH ROW EXECUTE FUNCTION public._chat_mentions_forget_removed();
 
 -- Reading the chat sees the tags in its main messages, on whichever path the read marker moves (mark_chat_read, or your
 -- own send). A tag inside a thread stays until the thread is opened.

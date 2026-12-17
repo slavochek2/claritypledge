@@ -72,8 +72,11 @@ client leaves readable messages. Decision density: low; the open calls are under
    chat's read marker, both when an alert is chosen and again just before an email is sent. A message
    that is both a reply and a tag alerts once, as a tag. In custom
    groups and meetings only the tag alerts; their other messages stay silent as today.
-6. **Edits.** Editing keeps the tags whose name is still in the text, in order, and drops the others. It never adds
-   one, so an edit can never alert or mark anybody.
+6. **Edits.** The edit box opens with the message's tags marked (as tokens, like the composer) and sends the marks it
+   kept, so the database keeps exactly those and never guesses them from the words (founder decision 2026-12-17). A mark
+   for someone the message did not tag adds nobody, so an edit can never alert or mark anybody. An edit without marks
+   (an app version from before them, or one whose marks would pass 4000 characters) falls back to finding the tags'
+   names in the text.
 
 ## Review findings of 2026-10-20, resolved
 
@@ -155,9 +158,7 @@ as a reply alert; retries after a failed read; a slow tags read; hidden-tab read
 Accepted:
 - Someone who leaves and rejoins sees an old tag they never opened. It is theirs, and opening it clears it.
 - A person who joined within the last minute may be missing from an already loaded list.
-- An erased name stays in a copy of a message that was edited or deleted after it was forwarded, and in the
-  replies copied into a clarified thread. These are the forwarder's copies, with no chip and no id in them. The same holds
-  for a message an administrator removed before the erasure and restores after it.
+- A restored message that an administrator removed before an erasure shows the names in it as plain words (no chips).
 - **Meeting guests (P1809) cannot tag.** A guest can be tagged by others, but cannot list people or read their own tags. Whichever
   of the two specs lands second turns the @ list off for guests on the screen; until then a guest who types @ sees a load error.
 - Two people with the same name tagged in one message, and the sender later edits one name out: the tag that
@@ -189,6 +190,15 @@ open legal and cost criteria. Whoever lands second merges both props by hand.
 - [x] With alerts on (in a rolled-back test), a tag is a `mention` candidate for email and push in a group, an event and a custom group; a muted chat gives none; a reply that also tags gives one.
 - [x] Ordinary messages in a custom group still alert nobody.
 - [x] An erased account leaves neither its id nor its name in a message that tagged it.
+- [x] Nor in a copy of it: a forward made before an edit, a clarified thread's replies, or a message an administrator removed
+  and restores later (founder decision 2026-12-17). A copy's tags are kept server-side, never in what readers load.
+- Accepted (founder, 2026-12-17, option A): moderation records no reader sees keep an erased name: a removed copy's kept
+  original and a report's evidence copy.
+- Accepted: a message forwarded, or hidden by an administrator, in the same instant an account is erased can keep that
+  name (two transactions racing; the same class as the re-forward race above). So can an edit left open while the
+  tagged account is erased, if its tags would take it past 4000 characters, or if a tagged name holds characters a
+  mark cannot (both are then sent as plain words), or if the edit replaces the tagged name with the same words.
+- Accepted: a mark the author places by hand mid-word is kept where they put it, as a new message's token is.
 - [x] A photo caption with a tag works like a typed message.
 - [x] At 320, 375 and 1280 px the picker, chip and marker do not overflow.
 

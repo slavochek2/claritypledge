@@ -20,7 +20,7 @@ DECLARE
   z uuid := gen_random_uuid(); -- in no chat
   w uuid := gen_random_uuid(); -- left the custom group
   cir uuid; dm uuid; ev uuid := gen_random_uuid(); c_ev uuid; og uuid; c_gr uuid;
-  m uuid; m2 uuid; root uuid; r public.chat_messages; n integer; txt text; e1 uuid;
+  m uuid; m2 uuid; root uuid; me uuid; fe uuid; tr uuid; tc uuid; mr uuid; rp uuid; f2 uuid; f3 uuid; m3 uuid; mu uuid; ml uuid; tc2 uuid; mh uuid; fh uuid; fw uuid; rh uuid; m4 uuid; tch uuid; fc uuid; msw uuid; rk uuid; rt uuid; tcb uuid; r public.chat_messages; n integer; txt text; e1 uuid;
 BEGIN
   INSERT INTO auth.users (id, instance_id, aud, role, email, email_confirmed_at, created_at, updated_at)
   SELECT u, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'p1521t-' || left(u::text, 8) || '@example.invalid', now(), now(), now()
@@ -83,16 +83,17 @@ BEGIN
 
   -- 4. Editing: keeps, moves, drops, never adds
   PERFORM pg_temp.as_user(a);
-  r := public.edit_chat_message(m, 'well @Bob Lee and ' || pg_temp.tok(x, 'Xan') || ' and ' || pg_temp.tok(z, 'Zoe') || ' @Bobby');
+  -- the edit box marks every tag it keeps (an edit with marks keeps only those)
+  r := public.edit_chat_message(m, 'well ' || pg_temp.tok(l, 'Bob Lee') || ' and ' || pg_temp.tok(x, 'Xan') || ' and ' || pg_temp.tok(z, 'Zoe') || ' @Bobby');
   RESET ROLE;
   IF r.body <> 'well @Bob Lee and @Xan and @Zoe @Bobby' THEN RAISE EXCEPTION 'FAIL 4a: %', r.body; END IF;
   SELECT string_agg((q ->> 'name') || '@' || (q ->> 'at'), '|') INTO txt FROM jsonb_array_elements(r.mentions) q;
   IF txt IS DISTINCT FROM 'Bob Lee@5|Xan@18' THEN RAISE EXCEPTION 'FAIL 4b: %', txt; END IF;
   IF EXISTS (SELECT 1 FROM public.chat_mentions WHERE message_id = m AND profile_id = b) THEN RAISE EXCEPTION 'FAIL 4c: dropped tag stays'; END IF;
   SET LOCAL ROLE authenticated;
-  r := public.edit_chat_message(m, 'now ' || pg_temp.tok(b, 'Bob') || ' and @Bob Lee');
+  r := public.edit_chat_message(m, 'now ' || pg_temp.tok(b, 'Bob') || ' and ' || pg_temp.tok(l, 'Bob Lee'));   -- keeps Bob Lee, tries to add Bob
   RESET ROLE;
-  IF jsonb_array_length(r.mentions) <> 1 OR EXISTS (SELECT 1 FROM public.chat_mentions WHERE message_id = m AND profile_id = b) THEN
+  IF r.mentions IS DISTINCT FROM jsonb_build_array(jsonb_build_object('id', l, 'name', 'Bob Lee', 'at', 13)) OR EXISTS (SELECT 1 FROM public.chat_mentions WHERE message_id = m AND profile_id = b) THEN
     RAISE EXCEPTION 'FAIL 4d: an edit tagged someone: %', r.mentions; END IF;
   -- "Bob" stays although "Bob Lee" starts the longer word after it
   SET LOCAL ROLE authenticated;
@@ -188,7 +189,180 @@ BEGIN
   INSERT INTO public.chat_messages (conversation_id, author_id, kind, forwarded_from_message_id, forward_snapshot)
   SELECT cir, b, 'forward', root, q.forward_snapshot FROM public.chat_messages q WHERE q.id = root RETURNING id INTO root;
   INSERT INTO public.chat_messages (conversation_id, author_id, body) VALUES (cir, a, pg_temp.tok(x, 'Xan') || ' ' || repeat('y', 3995)) RETURNING id INTO m2;
-  DELETE FROM public.profiles WHERE id = x;
+  -- copies the person must leave too: a forward whose source was edited (tag kept or taken out), one whose middle copy is
+  -- gone, a sibling reply carried by a clarified thread, a message an administrator removed (and one removed and restored)
+  INSERT INTO public.chat_messages (conversation_id, author_id, body) VALUES (cir, a, 'Ask ' || pg_temp.tok(x, 'Xan')) RETURNING id INTO me;
+  INSERT INTO public.chat_messages (conversation_id, author_id, kind, forwarded_from_message_id, forward_snapshot)
+  SELECT cir, b, 'forward', me, jsonb_build_object('body', q.body, 'author_name', 'Anna A') FROM public.chat_messages q WHERE q.id = me RETURNING id INTO fe;
+  UPDATE public.chat_messages SET body = 'Ask @Xan' WHERE id = fe;                    -- a note that reads like the quote, untagged
+  INSERT INTO public.chat_messages (conversation_id, author_id, kind, forwarded_from_message_id, forward_snapshot)
+  SELECT cir, a, 'forward', fe, q.forward_snapshot FROM public.chat_messages q WHERE q.id = fe RETURNING id INTO f2;
+  INSERT INTO public.chat_messages (conversation_id, author_id, kind, forwarded_from_message_id, forward_snapshot)
+  SELECT cir, b, 'forward', f2, q.forward_snapshot FROM public.chat_messages q WHERE q.id = f2 RETURNING id INTO f3;
+  IF (SELECT forward_snapshot ? 'mentions' FROM public.chat_messages WHERE id = fe) THEN RAISE EXCEPTION 'FAIL 8k: a copy shows its tags to readers'; END IF;
+  IF has_table_privilege('authenticated', 'public.chat_copy_tags', 'SELECT') OR has_table_privilege('anon', 'public.chat_copy_tags', 'SELECT') THEN
+    RAISE EXCEPTION 'FAIL 8k: readers can see copy tags'; END IF;
+  DELETE FROM public.chat_messages WHERE id = f2;                                    -- the middle copy goes for good
+  UPDATE public.chat_messages SET body = 'Please ask nobody' WHERE id = me;           -- and the source no longer tags anyone
+  IF EXISTS (SELECT 1 FROM public.chat_mentions WHERE message_id = me) THEN RAISE EXCEPTION 'FAIL 8e0: the edit kept the tag'; END IF;
+  INSERT INTO public.chat_messages (conversation_id, author_id, body) VALUES (cir, b, 'Route') RETURNING id INTO tr;
+  INSERT INTO public.chat_messages (conversation_id, author_id, body, thread_root_id) VALUES (cir, a, 'with ' || pg_temp.tok(x, 'Xan'), tr) RETURNING id INTO rp;
+  INSERT INTO public.chat_messages (conversation_id, author_id, body, thread_root_id) VALUES (cir, b, 'sure', tr) RETURNING id INTO m3;
+  INSERT INTO public.chat_messages (conversation_id, author_id, kind, forwarded_from_message_id, forward_snapshot)
+  SELECT cir, b, 'clarify', m3, jsonb_build_object('body', 'sure', 'thread', jsonb_build_array(
+           jsonb_build_object('body', q.body, 'created_at', q.created_at, 'author_name', 'Anna A')))
+    FROM public.chat_messages q WHERE q.id = rp RETURNING id INTO tc;
+  INSERT INTO public.chat_messages (conversation_id, author_id, kind, forwarded_from_message_id, forward_snapshot)  -- a copy of the clarified copy
+  SELECT cir, a, 'clarify', tc, q.forward_snapshot FROM public.chat_messages q WHERE q.id = tc RETURNING id INTO tc2;
+  UPDATE public.chat_messages SET body = 'with nobody' WHERE id = rp;                    -- the copied reply is edited since
+  INSERT INTO public.chat_messages (conversation_id, author_id, body) VALUES (cir, a, 'Bad words to ' || pg_temp.tok(x, 'Xan')) RETURNING id INTO mr;
+  INSERT INTO public.chat_messages (conversation_id, author_id, body) VALUES (cir, a, 'Hidden, ' || pg_temp.tok(x, 'Xan')) RETURNING id INTO mh;
+  INSERT INTO public.chat_messages (conversation_id, author_id, kind, forwarded_from_message_id, forward_snapshot)  -- a copy that gets hidden
+  SELECT cir, b, 'forward', mh, jsonb_build_object('body', q.body, 'author_name', 'Anna A') FROM public.chat_messages q WHERE q.id = mh RETURNING id INTO fh;
+  INSERT INTO public.chat_messages (conversation_id, author_id, body) VALUES (cir, a, 'Undone, ' || pg_temp.tok(x, 'Xan')) RETURNING id INTO mu;
+  INSERT INTO public.chat_messages (conversation_id, author_id, body) VALUES (cir, a, 'Only ' || pg_temp.tok(x, 'Xan')) RETURNING id INTO ml;
+  PERFORM pg_temp.as_user((SELECT p.id FROM public.profiles p WHERE p.is_admin LIMIT 1)); -- the one administrator, in this rolled-back run
+  PERFORM public.admin_remove_item('chat_message', mr);
+  PERFORM public.admin_remove_item('chat_message', mu);
+  PERFORM public.admin_remove_item('chat_message', mh);
+  INSERT INTO public.chat_messages (conversation_id, author_id, kind, forwarded_from_message_id, forward_snapshot)  -- the copy itself gets hidden
+  SELECT cir, b, 'forward', fe, q.forward_snapshot FROM public.chat_messages q WHERE q.id = fe RETURNING id INTO fc;
+  PERFORM public.admin_remove_item('chat_message', fc);
+  INSERT INTO public.chat_messages (conversation_id, author_id, body, thread_root_id) VALUES (cir, a, 'also ' || pg_temp.tok(x, 'Xan'), tr) RETURNING id INTO rh;
+  INSERT INTO public.chat_messages (conversation_id, author_id, body, thread_root_id) VALUES (cir, b, 'ok', tr) RETURNING id INTO m4;
+  PERFORM public.admin_remove_item('chat_message', rh);                                -- a tagged reply hidden, then its thread clarified
+  INSERT INTO public.chat_messages (conversation_id, author_id, kind, forwarded_from_message_id, forward_snapshot)
+  SELECT cir, b, 'clarify', m4, jsonb_build_object('body', 'ok', 'thread', jsonb_build_array(jsonb_build_object(
+           'body', q.body, 'created_at', q.created_at, 'author_ref', public._chat_author_ref(q.author_id), 'author_name', 'Anna A')))
+    FROM public.chat_messages q WHERE q.id = rh RETURNING id INTO tch;
+  -- a clarified thread: one reply tags Xan, another is hidden later; restoring that one must not bring Xan back
+  INSERT INTO public.chat_messages (conversation_id, author_id, body, thread_root_id, created_at) VALUES (cir, b, 'later hidden', tr, now() - interval '2 seconds') RETURNING id INTO rk;
+  INSERT INTO public.chat_messages (conversation_id, author_id, body, thread_root_id, created_at) VALUES (cir, a, 'hi ' || pg_temp.tok(x, 'Xan'), tr, now() - interval '1 second') RETURNING id INTO rt;
+  INSERT INTO public.chat_messages (conversation_id, author_id, kind, forwarded_from_message_id, forward_snapshot)
+  SELECT cir, b, 'clarify', m4, jsonb_build_object('body', 'ok', 'thread', jsonb_agg(jsonb_build_object(
+           'body', q.body, 'created_at', q.created_at, 'author_ref', public._chat_author_ref(q.author_id), 'author_name', 'P') ORDER BY q.created_at))
+    FROM public.chat_messages q WHERE q.id IN (rk, rt) RETURNING id INTO tcb;
+  PERFORM public.admin_remove_item('chat_message', rk);
+  IF NOT EXISTS (SELECT 1 FROM public.chat_copy_tags WHERE message_id = tch AND entry = 0) THEN
+    RAISE EXCEPTION 'FAIL 8p: a clarified thread with a hidden tagged reply kept no tags'; END IF;
+  INSERT INTO public.chat_messages (conversation_id, author_id, kind, forwarded_from_message_id, forward_snapshot)  -- forwarded while hidden
+  SELECT cir, b, 'forward', mu, jsonb_build_object('body', q.body, 'author_name', 'Anna A') FROM public.chat_messages q WHERE q.id = mu RETURNING id INTO fw;
+  PERFORM public.admin_restore_item('chat_message', mu);
+  SELECT * INTO r FROM public.chat_messages WHERE id = mu;
+  IF r.mentions IS NULL OR pg_temp.unseen(x, mu) OR NOT EXISTS (SELECT 1 FROM public.chat_mentions WHERE message_id = mu AND profile_id = x) THEN
+    RAISE EXCEPTION 'FAIL 8i0: undo lost the tag or alerts again: %', r.mentions; END IF;
+  PERFORM pg_temp.as_user(x);
+  PERFORM public.erase_my_account();                                                -- the real erasure, as the person
+  PERFORM pg_temp.as_user((SELECT p.id FROM public.profiles p WHERE p.is_admin LIMIT 1));
+  IF EXISTS (SELECT 1 FROM public.profiles WHERE id = x) THEN RAISE EXCEPTION 'FAIL 8l: erase_my_account kept the profile'; END IF;
+  SELECT forward_snapshot ->> 'body' INTO txt FROM public.chat_messages WHERE id = fe;
+  IF txt IS DISTINCT FROM 'Ask @Deleted user' THEN RAISE EXCEPTION 'FAIL 8e: forward of a source edited since: %', txt; END IF;
+  SELECT forward_snapshot ->> 'body' INTO txt FROM public.chat_messages WHERE id = f3;
+  IF txt IS DISTINCT FROM 'Ask @Deleted user' THEN RAISE EXCEPTION 'FAIL 8g: copy whose middle copy is gone: %', txt; END IF;
+  SELECT forward_snapshot -> 'thread' -> 0 ->> 'body' INTO txt FROM public.chat_messages WHERE id = tc;
+  IF txt IS DISTINCT FROM 'with @Deleted user' THEN RAISE EXCEPTION 'FAIL 8f: a sibling reply in a clarified thread: %', txt; END IF;
+  SELECT body INTO txt FROM public.chat_messages WHERE id = mu;
+  IF txt IS DISTINCT FROM 'Undone, @Deleted user' THEN RAISE EXCEPTION 'FAIL 8i: removed and restored before the erasure: %', txt; END IF;
+  PERFORM public.admin_restore_item('chat_message', mr);
+  PERFORM public.admin_restore_item('chat_message', mh);
+  PERFORM public.admin_restore_item('chat_message', fc);
+  SELECT forward_snapshot ->> 'body' INTO txt FROM public.chat_messages WHERE id = fc;
+  IF txt IS DISTINCT FROM 'Ask @Deleted user' THEN RAISE EXCEPTION 'FAIL 8q: a hidden copy itself, restored after the erasure: %', txt; END IF;
+  SELECT forward_snapshot ->> 'body' INTO txt FROM public.chat_messages WHERE id = fw;
+  IF txt IS DISTINCT FROM 'Undone, @Deleted user' THEN RAISE EXCEPTION 'FAIL 8m: forwarded while hidden, then restored: %', txt; END IF;
+  SELECT forward_snapshot ->> 'body' INTO txt FROM public.chat_messages WHERE id = fh;
+  IF txt IS DISTINCT FROM 'Hidden, @Deleted user' THEN RAISE EXCEPTION 'FAIL 8n: a hidden copy, restored after the erasure: %', txt; END IF;
+  PERFORM public.admin_restore_item('chat_message', rk);
+  SELECT forward_snapshot::text INTO txt FROM public.chat_messages WHERE id = tcb;
+  IF txt LIKE '%@Xan%' OR txt NOT LIKE '%later hidden%' THEN RAISE EXCEPTION 'FAIL 8r: restoring a sibling reply brought the name back: %', txt; END IF;
+  SELECT forward_snapshot -> 'thread' -> 0 ->> 'body' INTO txt FROM public.chat_messages WHERE id = tc2;
+  IF txt IS DISTINCT FROM 'with @Deleted user' THEN RAISE EXCEPTION 'FAIL 8o: a copy of a clarified copy: %', txt; END IF;
+  SELECT body INTO txt FROM public.chat_messages WHERE id = mr;
+  IF txt IS DISTINCT FROM 'Bad words to @Deleted user' THEN RAISE EXCEPTION 'FAIL 8h: restored after the erasure: %', txt; END IF;
+  PERFORM pg_temp.as_user(NULL);
+  -- an edit that swaps two tags keeps both
+  INSERT INTO public.chat_messages (conversation_id, author_id, body) VALUES (cir, a, pg_temp.tok(b, 'Bob') || ' and ' || pg_temp.tok(a, 'Anna A')) RETURNING id INTO msw;
+  UPDATE public.chat_messages SET body = '@Anna A and @Bob' WHERE id = msw;
+  SELECT * INTO r FROM public.chat_messages WHERE id = msw;
+  IF COALESCE(jsonb_array_length(r.mentions), 0) <> 2 OR r.mentions -> 0 ->> 'name' IS DISTINCT FROM 'Anna A' OR (r.mentions -> 1 ->> 'at')::int IS DISTINCT FROM 12 THEN
+    RAISE EXCEPTION 'FAIL 4g: a swap lost a tag: %', r.mentions; END IF;
+  -- an edit keeps a tag on the tag, not on the same letters inside an address
+  INSERT INTO public.chat_messages (conversation_id, author_id, body) VALUES (cir, a, 'Mail u@Bob.example or ask ' || pg_temp.tok(b, 'Bob')) RETURNING id INTO msw;
+  UPDATE public.chat_messages SET body = 'Mail u@Bob.example or ask @Bob today' WHERE id = msw;
+  SELECT * INTO r FROM public.chat_messages WHERE id = msw;
+  IF (r.mentions -> 0 ->> 'at')::int IS DISTINCT FROM 26 THEN RAISE EXCEPTION 'FAIL 4h: the tag moved into an address: %', r.mentions; END IF;
+  -- the tag stays on the tagged occurrence when an edit adds words before it, and after a hyphen
+  INSERT INTO public.chat_messages (conversation_id, author_id, body) VALUES (cir, a, 'Plain @Bob, then tagged ' || pg_temp.tok(b, 'Bob')) RETURNING id INTO msw;
+  UPDATE public.chat_messages SET body = 'Updated: Plain @Bob, then tagged @Bob' WHERE id = msw;
+  SELECT * INTO r FROM public.chat_messages WHERE id = msw;
+  IF (r.mentions -> 0 ->> 'at')::int IS DISTINCT FROM 33 THEN RAISE EXCEPTION 'FAIL 4j: the tag moved to the plain name: %', r.mentions; END IF;
+  INSERT INTO public.chat_messages (conversation_id, author_id, body) VALUES (cir, a, 'Ask ' || pg_temp.tok(b, 'Bob') || ' today') RETURNING id INTO msw;
+  UPDATE public.chat_messages SET body = 'Ask-@Bob today' WHERE id = msw;
+  IF (SELECT mentions FROM public.chat_messages WHERE id = msw) IS NULL THEN RAISE EXCEPTION 'FAIL 4k: a hyphen dropped the tag'; END IF;
+  -- two tags of one person: the one in the untouched end keeps its place, the edited one is found again
+  INSERT INTO public.chat_messages (conversation_id, author_id, body) VALUES (cir, a, pg_temp.tok(b, 'Bob') || ' x ' || pg_temp.tok(b, 'Bob')) RETURNING id INTO msw;
+  UPDATE public.chat_messages SET body = 'hey @Bob y @Bob' WHERE id = msw;
+  SELECT * INTO r FROM public.chat_messages WHERE id = msw;
+  IF r.mentions IS DISTINCT FROM jsonb_build_array(jsonb_build_object('id', b, 'name', 'Bob', 'at', 4), jsonb_build_object('id', b, 'name', 'Bob', 'at', 11)) THEN
+    RAISE EXCEPTION 'FAIL 4l: %', r.mentions; END IF;
+  -- the kept-place rule still checks the word: a tag that became "@Bobby", or the start of "@Bob Lee", is gone
+  INSERT INTO public.chat_messages (conversation_id, author_id, body) VALUES (cir, a, 'Ask ' || pg_temp.tok(b, 'Bob')) RETURNING id INTO msw;
+  UPDATE public.chat_messages SET body = 'Ask @Bobby' WHERE id = msw;
+  IF (SELECT mentions FROM public.chat_messages WHERE id = msw) IS NOT NULL THEN RAISE EXCEPTION 'FAIL 4m: @Bobby kept the tag'; END IF;
+  INSERT INTO public.chat_messages (conversation_id, author_id, body) VALUES (cir, a, pg_temp.tok(b, 'Bob') || ' then ' || pg_temp.tok(l, 'Bob Lee')) RETURNING id INTO msw;
+  UPDATE public.chat_messages SET body = '@Bob Lee then @Bob' WHERE id = msw;
+  SELECT * INTO r FROM public.chat_messages WHERE id = msw;
+  IF r.mentions IS DISTINCT FROM jsonb_build_array(jsonb_build_object('id', l, 'name', 'Bob Lee', 'at', 0), jsonb_build_object('id', b, 'name', 'Bob', 'at', 14)) THEN
+    RAISE EXCEPTION 'FAIL 4n: a swap with a longer name: %', r.mentions; END IF;
+  -- an edit that removes the only tag does not move it onto a plain name left untouched
+  INSERT INTO public.chat_messages (conversation_id, author_id, body) VALUES (cir, a, 'Ask ' || pg_temp.tok(b, 'Bob') || '. Literal @Bob.') RETURNING id INTO msw;
+  UPDATE public.chat_messages SET body = 'Ask nobody. Literal @Bob.' WHERE id = msw;
+  IF (SELECT mentions FROM public.chat_messages WHERE id = msw) IS NOT NULL THEN RAISE EXCEPTION 'FAIL 4o: the tag moved onto plain text'; END IF;
+  -- an untouched tag stays even when a longer tagged name follows it as plain words; "..." before a tag keeps it;
+  -- a hyphenated address does not take one
+  INSERT INTO public.chat_messages (conversation_id, author_id, body)
+  VALUES (cir, a, 'Ask ' || pg_temp.tok(b, 'Bob') || ' Lee called, then ask ' || pg_temp.tok(l, 'Bob Lee') || '.') RETURNING id INTO msw;
+  UPDATE public.chat_messages SET body = 'Tell @Bob Lee called, then ask @Bob Lee.' WHERE id = msw;
+  IF COALESCE(jsonb_array_length((SELECT mentions FROM public.chat_messages WHERE id = msw)), 0) <> 2 THEN RAISE EXCEPTION 'FAIL 4p: untouched tag dropped'; END IF;
+  INSERT INTO public.chat_messages (conversation_id, author_id, body) VALUES (cir, a, 'Ask: ' || pg_temp.tok(b, 'Bob')) RETURNING id INTO msw;
+  UPDATE public.chat_messages SET body = 'Ask...@Bob' WHERE id = msw;
+  IF (SELECT mentions FROM public.chat_messages WHERE id = msw) IS NULL THEN RAISE EXCEPTION 'FAIL 4q: "..." dropped the tag'; END IF;
+  INSERT INTO public.chat_messages (conversation_id, author_id, body) VALUES (cir, a, 'Ask ' || pg_temp.tok(b, 'Bob')) RETURNING id INTO msw;
+  UPDATE public.chat_messages SET body = 'Mail team-@Bob.example' WHERE id = msw;
+  IF (SELECT mentions FROM public.chat_messages WHERE id = msw) IS NOT NULL THEN RAISE EXCEPTION 'FAIL 4r: an address took the tag'; END IF;
+  -- an edit from the edit box marks its kept tags: no guessing, and a mark cannot add anyone
+  INSERT INTO public.chat_messages (conversation_id, author_id, body) VALUES (cir, a, 'Ask ' || pg_temp.tok(b, 'Bob') || '. Literal @Bob.') RETURNING id INTO msw;
+  UPDATE public.chat_messages SET body = 'Mail u@Bob.example, Literal @Bob, ask ' || pg_temp.tok(b, 'Bob') || ' and ' || pg_temp.tok(l, 'Bob Lee') WHERE id = msw;
+  SELECT * INTO r FROM public.chat_messages WHERE id = msw;
+  IF r.body <> 'Mail u@Bob.example, Literal @Bob, ask @Bob and @Bob Lee'
+     OR r.mentions IS DISTINCT FROM jsonb_build_array(jsonb_build_object('id', b, 'name', 'Bob', 'at', 38)) THEN
+    RAISE EXCEPTION 'FAIL 4s: % %', r.body, r.mentions; END IF;
+  -- an edit that keeps no tags says so, and is not guessed; a stale draft's token for an erased account writes no name
+  UPDATE public.chat_messages SET body = '<@00000000-0000-0000-0000-000000000000|->Mail u@Bob.example, Literal @Bob, ask @Bob' WHERE id = msw;
+  SELECT * INTO r FROM public.chat_messages WHERE id = msw;
+  IF r.mentions IS NOT NULL OR r.body <> 'Mail u@Bob.example, Literal @Bob, ask @Bob' THEN RAISE EXCEPTION 'FAIL 4t: % %', r.body, r.mentions; END IF;
+  UPDATE public.chat_messages SET body = 'hi ' || pg_temp.tok(gen_random_uuid(), 'Gone Person') WHERE id = msw;
+  IF (SELECT body FROM public.chat_messages WHERE id = msw) <> 'hi @Deleted user' THEN RAISE EXCEPTION 'FAIL 4u: a stale token wrote a name'; END IF;
+  INSERT INTO public.chat_messages (conversation_id, author_id, body) VALUES (cir, a, 'new <@00000000-0000-0000-0000-000000000000|x>') RETURNING id INTO msw;
+  IF (SELECT body FROM public.chat_messages WHERE id = msw) <> 'new @x' THEN RAISE EXCEPTION 'FAIL 4v: the no-tags mark ate words in a new message'; END IF;
+  BEGIN                                                                                  -- the no-tags mark alone is still an empty edit
+    PERFORM pg_temp.as_user(a); SET LOCAL ROLE authenticated;
+    PERFORM public.edit_chat_message(msw, '<@00000000-0000-0000-0000-000000000000|->');
+    RAISE EXCEPTION 'FAIL 4w: a mark alone saved a blank message';
+  EXCEPTION WHEN SQLSTATE '22023' THEN NULL;
+  END;
+  RESET ROLE;
+  -- a tag whose name holds another tagged name survives a swap
+  UPDATE public.profiles SET name = 'Team @Bob' WHERE id = l;
+  INSERT INTO public.chat_messages (conversation_id, author_id, body) VALUES (cir, a, pg_temp.tok(b, 'Bob') || ' and ' || pg_temp.tok(l, 'Team @Bob')) RETURNING id INTO msw;
+  UPDATE public.chat_messages SET body = '@Team @Bob and @Bob' WHERE id = msw;
+  SELECT * INTO r FROM public.chat_messages WHERE id = msw;
+  IF COALESCE(jsonb_array_length(r.mentions), 0) <> 2 THEN RAISE EXCEPTION 'FAIL 4i: a longer name lost to a shorter one: %', r.mentions; END IF;
+  UPDATE public.profiles SET name = 'Bob Lee' WHERE id = l;
+  -- the last tag gone, the message is still an ordinary one to edit
+  UPDATE public.chat_messages SET body = 'Only @Deleted user, edited' WHERE id = ml;
+  SELECT * INTO r FROM public.chat_messages WHERE id = ml;
+  IF r.mentions IS NOT NULL OR r.body <> 'Only @Deleted user, edited' THEN RAISE EXCEPTION 'FAIL 8j: % %', r.body, r.mentions; END IF;
   SELECT forward_snapshot ->> 'body' INTO txt FROM public.chat_messages WHERE id = root;
   IF txt IS DISTINCT FROM '@Deleted user and @Bob' THEN RAISE EXCEPTION 'FAIL 8b: the forward of a forward: %', txt; END IF;
   SELECT body INTO txt FROM public.chat_messages WHERE id = m2;
