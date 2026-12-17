@@ -9,8 +9,8 @@ disclosure: public
 depends_on: [p1825, p1748, p1820]
 related: [p1748, p1825, p1820, p1822, p1302, p1494, p747, p1711, p396]
 intent: cold-start
-delivery_stage: dev
-pipeline_ran: [create-spec, dev]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high

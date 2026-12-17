@@ -21,7 +21,7 @@
  */
 
 import { createClient } from '@supabase/supabase-js';
-import { buildCorsHeaders, serve } from '../_shared/members-only-serve.ts'; // P1809: refuses a guest
+import { buildCorsHeaders, serve } from '../_shared/members-only-serve.ts';
 
 // ── Environment ──────────────────────────────────────────────────────────────
 
