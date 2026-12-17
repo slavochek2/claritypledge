@@ -85,6 +85,7 @@ Last updated: 2026-12-17
 - **P765** (Apr 20) Live invite overlay missing Realtime — INSERT handler SELECTed non-existent `clarity_sessions` columns → PostgREST 42703 → null → no dispatch; fix: nested FK join mirroring `getOpenLiveInviteForUser`; mock must match real DB schema, not TypeScript type shape
 - **P745** (Apr 18) Letter-hosted /live injection — conflict-resolved SELECT helpers may carry null defaults for the chosen query's fields; always audit `mapRecord()` after resolving SELECT conflicts; Sentry over `console.warn` for enrichment failures
 - **P609** (Mar 30) Free Mode Slider Sync — `confirmedLiveStateRef` not updated during in-flight Realtime merges; partner slider values overwrote on next optimistic write. Also shipped: P612 header CTA reload, P613 toast top-center, P614 mode switcher prop forwarding
+- **P1868** (Dec 26) Live-text joint repeats removed — measured window (6), any script, 2-word-anchored edge skip; switch decision postponed
 
 ## Clarity Chat
 - **P1812** (Dec 26) Phone alerts for messages and calls — browser push is a channel of the email rule; needs the public key in the site build

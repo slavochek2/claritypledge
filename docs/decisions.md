@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-17 [technical]: Live-text repeat removal widened by measurement; the switch decision postponed (P1868)
+
+**Context:** Live text is built from 13 s pieces that share 1 s with the piece before. P1236's rule removed a repeat only when it was an exact match of at most 3 ASCII words, so on 8 public meetings 163 doubled words stayed on screen and live text read worse than the cleanup (14.0% against 12.8% errors). Russian repeats were never removed, because JavaScript's `\w` keeps only a to z.
+**Decision:** The matched repeat may be up to 6 words, letters of every script count (NFC, apostrophes joined), and up to 2 cut-off or misheard words at each edge may be passed over when 2 or more words match after them; an exact match without a skip always wins. On 8 held-out public meetings: live text 11.6% against the cleanup's 13.3%, doubled words 48 → 7.2 per 20 microphone-minutes, no real speech removed (every flagged strip read by hand). The founder postponed scoring an own German call and the switch decision (INBOX-585, deadline 2027-01-17); the switch stays off, so the fix shows today only in the live captions.
+**Alternatives rejected:** Limit 8 (the option first approved): same result on the meetings, more real words lost on repetitive speech (P1236 counting corpus 116 against 121 words kept). Choosing the largest strip on ties: dropped for exact-match-first, same meeting scores, fewer words lost. Fuzzy matching inside the repeat: not needed after the edge skip.
+**Consequences:** Known accepted costs: 2 matching words can delete up to 2 real words before them; "its" / "it's" match as one word; scripts without spaces get no removal. A Done-When number the agent writes to read a founder's rule ("at most 5 doubles per 20 minutes") is a proposal and must be marked so; it was briefly treated as the founder's threshold until review caught it.
+**References:** [P1868](../features/done/2026-06-10/p1868_turn_on_live_text_as_the_final_transcript.md) · `supabase/functions/transcribe-slice/dedup.ts`
+
 ## 2026-12-17 [technical]: A meeting guest is a held account: an anonymous user that every member surface refuses by default (P1809)
 
 **Context:** Guests join a meeting from a link with only a name, and may claim the seat later by signing up. They must reach the call and nothing else, and signing up must keep the meeting.
