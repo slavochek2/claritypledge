@@ -53,9 +53,16 @@ function encode(text: string, spans: MentionSpan[]): string {
 /** No glue after the name, or the same glue the message was sent with. */
 const glueKept = (glue: string | undefined, before: string): boolean => glue === undefined || before.startsWith(glue);
 
-export function editMentions(value: string, next: string, caret?: number, replaced?: { start: number; end: number }): string {
+export function editMentions(value: string, next: string, caret?: number, replaced?: { start: number; end: number }, insertedAt?: number): string {
   const decoded = decodeMentions(value);
   const { text } = decoded;
+  // words put in at a known point (dictation): nothing to guess, tags after it move by what was put in, a tag it lands inside is gone
+  if (insertedAt !== undefined) {
+    const shift = next.length - text.length;
+    return encode(next, decoded.spans
+      .filter((s) => s.end <= insertedAt || s.start >= insertedAt)
+      .map((s) => (s.start >= insertedAt ? { ...s, start: s.start + shift, end: s.end + shift } : s)));
+  }
   // a tag inside a selection that was typed or pasted over is gone, whatever the new words say
   const spans = replaced && replaced.end > replaced.start ? decoded.spans.filter((s) => s.end <= replaced.start || s.start >= replaced.end) : decoded.spans;
   if (spans.length === 0) return next;

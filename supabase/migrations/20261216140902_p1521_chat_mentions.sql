@@ -308,6 +308,12 @@ BEGIN
      WHERE cm.message_id = NEW.id
        AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(NEW.mentions, '[]'::jsonb)) x
                         WHERE (x ->> 'id')::uuid = cm.profile_id);
+    -- An edit that drops a tag: the Clarify text (P1632) split from the older words still holds the name and is no longer linked to the
+    -- person, so an erasure could not find it. It ends now, as P1632 already stops using an edited message's old lines. (An
+    -- administrator's removal is left alone: its undo brings the words back.)
+    IF FOUND AND current_setting('p1763.removing', true) IS DISTINCT FROM 'on' THEN
+      UPDATE public.clarify_sources s SET expires_at = now() - interval '1 second' WHERE s.message_id = NEW.id AND s.expires_at > now();
+    END IF;
     -- Only an administrator's undo gives a message tags it did not have; an edit only ever keeps or drops them.
     IF OLD.mentions IS NOT NULL OR NEW.mentions IS NULL THEN
       RETURN NULL;
@@ -500,11 +506,22 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
 AS $$
 DECLARE
   v_one jsonb := jsonb_build_array(jsonb_build_object('id', OLD.id));
+  v_msgs uuid[];
   v_new  jsonb;
   v_txt  text;
   v_path text[];
   r      record;
 BEGIN
+  -- P1632's Clarify keeps the split text of its owner's message for 30 days and shows it on the owner's story screens. The erasure changes
+  -- the words of every message that tagged this person, so that text ends as it does when the message is deleted (P1632's own
+  -- _clarify_source_expire_on_delete): every reader refuses an expired source, the hourly job removes it, and a new run splits the new words.
+  -- the messages first, then their sources: the order a deletion takes them in (_clarify_source_expire_on_delete), so the two never deadlock
+  -- The messages that tag the person now, and those an administrator removed while they did (the tag waits in the kept original).
+  v_msgs := ARRAY(SELECT cm.message_id FROM public.chat_mentions cm WHERE cm.profile_id = OLD.id
+                  UNION SELECT x.item_id FROM public.report_removals x WHERE x.kind = 'chat_message' AND x.original -> 'mentions' @> v_one);
+  PERFORM m.id FROM public.chat_messages m WHERE m.id = ANY (v_msgs) ORDER BY m.id FOR UPDATE;
+  UPDATE public.clarify_sources s SET expires_at = now() - interval '1 second'
+   WHERE s.expires_at > now() AND s.message_id = ANY (v_msgs);
   -- every copy that names this person, in its words or in a thread reply it holds
   FOR r IN SELECT c.message_id, c.entry, c.tags FROM public.chat_copy_tags c WHERE c.tags @> v_one FOR UPDATE LOOP
     v_path := CASE WHEN r.entry < 0 THEN ARRAY['body'] ELSE ARRAY['thread', r.entry::text, 'body'] END;
@@ -852,3 +869,76 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.message_alert_email_items_live(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.message_alert_email_items_live(uuid) TO service_role;
+
+-- P1632's story screen: the tick list read the lines of a source without asking whether it had expired, so text an erasure (above) or a
+-- deletion (_clarify_source_expire_on_delete) had ended stayed on screen until the hourly job ran. Diffed against
+-- 20261204130011_p1632_guess_sweep_card_refusal.sql: one join added to the tick-list query; nothing else changed. Client-safe: same answer shape.
+CREATE OR REPLACE FUNCTION public._clarify_draft_story_json(p_d public.clarify_drafts, p_uid uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+DECLARE
+  v_ps     jsonb := public._clarify_partner_state(p_d);
+  v_gone   boolean := COALESCE((v_ps ->> 'has')::boolean AND (v_ps ->> 'gone')::boolean, false);
+  v_src    public.clarify_sources;
+  v_cited  jsonb;
+  v_ticks  jsonb := NULL;
+  v_two    boolean := false;
+  v_tochat boolean := false; -- P1632 r20
+BEGIN
+  IF p_d.source_file_id IS NOT NULL THEN
+    SELECT s.* INTO v_src FROM public.clarify_sources s WHERE s.id = p_d.source_file_id AND s.owner_id = p_uid AND s.expires_at > now();
+  END IF;
+  IF p_d.kind = 'story' AND p_d.state = 'done' THEN
+    SELECT COALESCE(jsonb_agg(jsonb_build_object('id', c.id, 'text', c.t) ORDER BY c.o), '[]'::jsonb) INTO v_cited
+      FROM (SELECT x.id, x.o, CASE WHEN x.id = 'instruction' THEN public._clarify_reply_words(p_d) -- P1632 r1: the typed answer
+                                   ELSE COALESCE(public._clarify_line_text(x.id, p_uid, p_d), -- P1632 r1: or an earlier correction
+                                                 (SELECT public._clarify_reply_words(e) FROM public.clarify_drafts e WHERE e.id::text = x.id AND e.owner_id = p_uid AND e.thread_root_id = p_d.thread_root_id AND e.kind = 'story')) END AS t -- P1632 r1
+              FROM unnest(p_d.cited_line_ids) WITH ORDINALITY AS x(id, o)) c WHERE c.t IS NOT NULL; -- P1632 r1
+  END IF;
+  IF p_d.state = 'ticks' THEN
+    SELECT COALESCE(jsonb_agg(jsonb_build_object('id', l.id, 'text', l.text) ORDER BY l.n), '[]'::jsonb) INTO v_ticks
+      FROM public.clarify_source_lines l
+      JOIN public.clarify_sources s ON s.id = l.source_id AND s.expires_at > now() -- P1521: an expired source shows no lines, as every other reader already refuses it
+     WHERE l.id = ANY (p_d.plan_lines) AND l.owner_id = p_uid;
+    IF v_ticks = '[]'::jsonb THEN
+      SELECT COALESCE(jsonb_agg(jsonb_build_object('id', m.id, 'text', left(public._clarify_row_text(m), 4000)) ORDER BY m.created_at, m.id), '[]'::jsonb) INTO v_ticks
+        FROM public.chat_messages m WHERE m.id = ANY (p_d.plan_lines) AND public._clarify_owner_line_ok(m, p_uid);
+    END IF;
+  END IF;
+  IF cardinality(p_d.ticked_line_ids) > 0 THEN
+    v_two := EXISTS (SELECT 1 FROM public.clarify_source_lines l WHERE l.id = ANY (p_d.ticked_line_ids) AND l.speaker IS NOT NULL GROUP BY l.source_id HAVING count(DISTINCT l.speaker) > 1); -- P1632 r1: inside one source
+  END IF;
+  -- P1632 r20 (decision 31): a story draft of a thread started from a live chat card publishes to that chat
+  v_tochat := p_d.kind = 'story' AND CASE WHEN p_d.published_story_id IS NOT NULL -- P1632 r22 (decision 33): a published story says "This chat" while it is bound to a card, live or not
+                                          THEN EXISTS (SELECT 1 FROM public.point_chat_stories b WHERE b.story_id = p_d.published_story_id)
+                                          ELSE EXISTS (SELECT 1 FROM public.clarify_thread_starts t -- P1632 r22: unpublished: the answer Publish will give (the card is live and readable)
+                                                        WHERE t.root_id = p_d.thread_root_id AND t.owner_id = p_uid AND t.card_message_id IS NOT NULL
+                                                          AND public._clarify_card_ok(t.card_message_id, p_d.link_point_id, p_uid)) END; -- P1632 r22
+  RETURN jsonb_build_object(
+    'to_chat', v_tochat, -- P1632 r20
+    'kind', p_d.kind, 'story_text', p_d.story_text, 'story_tags', to_jsonb(p_d.story_tags), 'reply_text', public._clarify_reply_words(p_d), -- P1632 r1
+    'link_point_id', p_d.link_point_id, 'link_story_id', p_d.link_story_id, 'doc_id', p_d.doc_id,
+    'published_story_id', p_d.published_story_id, 'story_published', p_d.story_published_at IS NOT NULL,
+    'partner_gone', v_gone OR p_d.partner_lost, 'visibility_locked', p_d.visibility_locked AND NOT v_gone,
+    'visibility', CASE WHEN p_d.visibility_locked AND v_gone THEN 'private'
+                       -- P1632 r1: what clarify_story_publish will require now. A point needs none of this: its partner is a story, and a story's visibility never changes
+                       WHEN p_d.kind = 'story' AND p_d.story_published_at IS NULL AND (p_d.visibility_locked OR p_d.link_point_id IS NOT NULL) THEN COALESCE(v_ps ->> 'vis', p_d.visibility) -- P1632 r1
+                       ELSE p_d.visibility END,
+    'story_plan', p_d.story_plan, 'offer_state', p_d.offer_state, 'offer_kind', p_d.offer_kind,
+    'is_latest_story', CASE WHEN p_d.kind = 'story' THEN public._clarify_story_is_latest(p_d) END,
+    'cited_lines', v_cited, 'tick_lines', v_ticks, 'ticked_line_ids', to_jsonb(p_d.ticked_line_ids), 'two_labels', v_two,
+    'source', CASE WHEN v_src.id IS NOT NULL THEN jsonb_build_object('id', v_src.id, 'kind', v_src.kind, 'name', v_src.name, 'mode', v_src.mode, 'cut', v_src.cut,
+                                                                     'chars_kept', v_src.chars_kept, 'chars_total', v_src.chars_total) END);
+END;
+$function$;
+REVOKE ALL ON FUNCTION public._clarify_draft_story_json(public.clarify_drafts, uuid) FROM PUBLIC, anon, authenticated;
+
+-- P1632's lines were readable by their owner straight from the table until the hourly job removed an expired source's rows. The owner's
+-- read now refuses an expired source too, as every function reading them does. (ALTER, not DROP and CREATE: the rule is replaced in place.)
+ALTER POLICY clarify_source_lines_select ON public.clarify_source_lines
+  USING (owner_id = (SELECT auth.uid())
+         AND EXISTS (SELECT 1 FROM public.clarify_sources s WHERE s.id = clarify_source_lines.source_id AND s.expires_at > now()));

@@ -22,9 +22,13 @@ export interface MergedDictation {
  * Never cuts the dictated words. If the result would pass the message cap the draft is returned
  * unchanged with `fits: false`, so the caller can tell the person and keep the words for a retry.
  */
+/** Where dictated words go in `draft`: the caret, kept inside the draft (its end when the caret is unknown). */
+export const dictationAt = (draft: string, caret: number): number =>
+  Math.max(0, Math.min(Number.isFinite(caret) ? caret : draft.length, draft.length));
+
 export function mergeDictation(draft: string, text: string, caret: number, max = DICTATION_BODY_MAX): MergedDictation {
   const said = text.trim();
-  const at = Math.max(0, Math.min(Number.isFinite(caret) ? caret : draft.length, draft.length));
+  const at = dictationAt(draft, caret);
   if (!said) return { value: draft, caret: at, fits: true };
 
   const before = draft.slice(0, at);

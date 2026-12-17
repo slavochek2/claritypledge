@@ -199,6 +199,17 @@ open legal and cost criteria. Whoever lands second merges both props by hand.
   tagged account is erased, if its tags would take it past 4000 characters, or if a tagged name holds characters a
   mark cannot (both are then sent as plain words), or if the edit replaces the tagged name with the same words.
 - Accepted: a mark the author places by hand mid-word is kept where they put it, as a new message's token is.
+- Erasure also ends the Clarify text (P1632) split from a message that tagged the person, the same way P1632 ends it when the
+  message is deleted: the owner's story screens stop showing it, the hourly job removes it, and a new run splits the cleaned words.
+  An unpublished story draft built on it goes with it (P1632's own expiry rule). The tick list and the owner's direct read of the
+  lines now refuse an expired source like P1632's other readers (8s2, 8s3). An edit that drops a tag ends the Clarify text split
+  from the older words, which P1632 already stops using (8t). A message an administrator removed while it tagged the person is
+  included (its tag waits in the kept original). Accepted, as the other races: a Clarify split made in the same instant as the erasure,
+  and an erasure meeting an administrator's undo of the same message (the database cancels one; that person retries; nothing leaks).
+- Accepted: in a field within a tag's length of full, dictation that lands inside a tagged name is held (the usual "no room" notice)
+  even though removing that tag would make room. Nothing is lost; it can be retried.
+- Boundary (agent call, founder to confirm): a Clarify story is new text its author writes from their own message, so a name in it
+  is the author's own words, like a name typed as plain text. Erasure does not rewrite story drafts or published stories.
 - [x] A photo caption with a tag works like a typed message.
 - [x] At 320, 375 and 1280 px the picker, chip and marker do not overflow.
 

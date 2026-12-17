@@ -21,7 +21,7 @@ export function useComposerTags(field: RefObject<HTMLTextAreaElement | null>, dr
   tags: string[];
   words: string;
   /** `caret`: where the field's caret is after a typed change. */
-  setWords: (words: string, caret?: number) => void;
+  setWords: (words: string, caret?: number, insertedAt?: number) => void;
   /** P1521: the words as stored (tagged people as tokens), where those people sit in the shown words, and a direct write of the stored words. */
   stored: string;
   spans: MentionSpan[];
@@ -44,9 +44,9 @@ export function useComposerTags(field: RefObject<HTMLTextAreaElement | null>, dr
     return () => { alive.current = false; };
   }, []);
 
-  const setWords = useCallback((next: string, caret?: number) => {
+  const setWords = useCallback((next: string, caret?: number, insertedAt?: number) => {
     const was = splitTagged(now.current.value);
-    const v = joinTagged(was.tags, editMentions(was.words, next, caret));
+    const v = joinTagged(was.tags, editMentions(was.words, next, caret, undefined, insertedAt));
     now.current.value = v;
     now.current.setValue(v);
   }, []);

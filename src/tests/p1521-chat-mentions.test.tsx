@@ -23,6 +23,7 @@ import { MentionWords } from '@/app/pages/chat/MentionWords';
 import { matchMentions, mentionQuery, type MentionEntry } from '@/app/pages/chat/mention-picker';
 import { decodeMentions, editMentions, allMarkable, editToSend, insertMention, NO_TAGS, mentionParts, mentionToken, sentPreview, storedFromMessage } from '@/app/pages/chat/mention-text';
 import { EditBox } from '@/app/pages/chat/EditBox';
+import { useComposerTags } from '@/app/pages/chat/use-composer-tags';
 import { CanvasMessageBody } from '@/app/pages/chat/CanvasMessageBody';
 import { useConversationRead } from '@/app/pages/chat/use-conversation-read';
 import { useThreadMentionsRead } from '@/app/pages/chat/use-thread-mentions-read';
@@ -111,6 +112,36 @@ describe('the composer', () => {
   let n = 0;
   const show = () => render(<MemoryRouter><Composer draftKey={`p1521-${n++}`} placeholder="Message" onSend={onSend} mentions={people} onMentionStart={onStart} /></MemoryRouter>);
   beforeEach(() => vi.clearAllMocks());
+
+  // The shared composer: no long field passes people today (a story answer has no @ list), so this guards the composer, not a screen.
+  it('a field longer than a chat message takes a tag past 4,000 characters', async () => {
+    const long = `${'a'.repeat(4990)} @bob`;
+    render(<MemoryRouter><Composer draftKey={`p1521-${n++}`} placeholder="Message" onSend={onSend} mentions={people} maxLength={10000} /></MemoryRouter>);
+    type(long);
+    fireEvent.keyDown(field(), { key: 'Enter' });
+    await act(async () => { await new Promise((r) => requestAnimationFrame(r)); });
+    expect(field().value.endsWith('@Bob ')).toBe(true);
+  });
+
+  it('typing on past a picked name does not search again from its @', async () => {
+    show();
+    type('hi @bob');
+    fireEvent.keyDown(field(), { key: 'Enter' });
+    await act(async () => { await new Promise((r) => requestAnimationFrame(r)); });
+    expect(field().value).toBe('hi @Bob ');
+    type('hi @Bob Lee');
+    expect(screen.queryAllByRole('option')).toHaveLength(0);
+  });
+  it('an @ inside a picked name does not start a search either', async () => {
+    const team: MentionEntry[] = [entry(BOB, 'Team @Bob', 'team'), entry(LEE, 'Bob Lee', 'lee')];
+    render(<MemoryRouter><Composer draftKey={`p1521-${n++}`} placeholder="Message" onSend={onSend} mentions={team} /></MemoryRouter>);
+    type('hi @team');
+    fireEvent.keyDown(field(), { key: 'Enter' });
+    await act(async () => { await new Promise((r) => requestAnimationFrame(r)); });
+    expect(field().value).toBe('hi @Team @Bob ');
+    type('hi @Team @Bob Lee');
+    expect(screen.queryAllByRole('option')).toHaveLength(0);
+  });
 
   it('asks for the people only once an @ is typed', () => {
     show();
@@ -378,6 +409,24 @@ describe('P1521 an edit says exactly which tags it keeps', () => {
     fireEvent.select(box);
     fireEvent.input(box, { target: { value: '@Bob and more x', selectionStart: 15 }, inputType: 'insertFromDrop' });
     expect(onChange).toHaveBeenLastCalledWith(`${mentionToken(BOB, 'Bob')} and more x`);
+  });
+  it('dictated words put in before a tag leave the tag on its own words', () => {
+    const tagged = mentionToken(BOB, 'Bob');
+    expect(editMentions(tagged, '@Bob @Bob', undefined, undefined, 0)).toBe(`@Bob ${tagged}`);
+    expect(editMentions(`hi ${tagged}`, 'hi @Bob said @Bob', undefined, undefined, 7)).toBe(`hi ${tagged} said @Bob`);
+    expect(editMentions(`hi ${tagged}`, 'hi @Bo x b', undefined, undefined, 6)).toBe('hi @Bo x b');   // put in inside the name: gone
+    const key = `p1521-dict-${Math.random()}`;
+    stashDraft(key, tagged);
+    expect(insertIntoDraft(key, '@Bob', 0)).toBe(true);   // the off-screen path: the draft it was spoken in
+    expect(peekDraft(key)).toBe(`@Bob ${tagged}`);
+  });
+  it('the on-screen path: the composer keeps a tag where dictation put words in before it', () => {
+    const tagged = mentionToken(BOB, 'Bob');
+    const setValue = vi.fn();
+    const field = { current: null };
+    const { result } = renderHook(() => useComposerTags(field, 'p1521-onscreen', tagged, setValue, undefined));
+    act(() => result.current.setWords('@Bob @Bob', undefined, 0));
+    expect(setValue).toHaveBeenLastCalledWith(`@Bob ${tagged}`);
   });
   it('line ends become \\n without moving a tag', () => {
     expect(storedFromMessage('First\r\n😀 @Bob here', [{ id: BOB, name: 'Bob', at: 9 }])).toBe(`First\n😀 ${mentionToken(BOB, 'Bob')} here`);

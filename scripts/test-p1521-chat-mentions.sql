@@ -15,6 +15,7 @@ DECLARE
   T timestamptz := now() + interval '400 days';
   a uuid := gen_random_uuid(); -- Anna, writes
   b uuid := gen_random_uuid(); -- Bob, tagged
+  mq uuid;                     -- P1521 8t: a message whose tag is edited out
   l uuid := gen_random_uuid(); -- "Bob Lee": overlaps Bob's name
   x uuid := gen_random_uuid(); -- blocks Anna
   z uuid := gen_random_uuid(); -- in no chat
@@ -251,10 +252,38 @@ BEGIN
   SELECT * INTO r FROM public.chat_messages WHERE id = mu;
   IF r.mentions IS NULL OR pg_temp.unseen(x, mu) OR NOT EXISTS (SELECT 1 FROM public.chat_mentions WHERE message_id = mu AND profile_id = x) THEN
     RAISE EXCEPTION 'FAIL 8i0: undo lost the tag or alerts again: %', r.mentions; END IF;
+  -- P1632 Clarify text split from a message that tags Xan, and a control split from one that does not
+  INSERT INTO public.clarify_sources (owner_id, thread_root_id, kind, chars_total, chars_kept, mode, message_id, text_hash)
+  VALUES (a, tr, 'paste', 10, 10, 'none', rt, 'p1521-tagged'), (b, tr, 'paste', 2, 2, 'none', m4, 'p1521-plain'),
+         (a, tr, 'paste', 9, 9, 'none', rh, 'p1521-hidden');                       -- the tagged reply an administrator removed
+  INSERT INTO public.clarify_source_lines (source_id, owner_id, n, text)
+  SELECT id, a, 1, 'hi @Xan' FROM public.clarify_sources WHERE text_hash = 'p1521-tagged';
+  -- a message whose tag of Xan is edited out before the erasure: its Clarify text from the older words ends at the edit
+  INSERT INTO public.chat_messages (conversation_id, author_id, body, thread_root_id) VALUES (cir, a, 'ask ' || pg_temp.tok(x, 'Xan'), tr) RETURNING id INTO mq;
+  INSERT INTO public.clarify_sources (owner_id, thread_root_id, kind, chars_total, chars_kept, mode, message_id, text_hash)
+  VALUES (a, tr, 'paste', 8, 8, 'none', mq, 'p1521-edited');
+  PERFORM pg_temp.as_user(a); SET LOCAL ROLE authenticated;
+  PERFORM public.edit_chat_message(mq, 'ask nobody');
+  RESET ROLE;
+  IF EXISTS (SELECT 1 FROM public.clarify_sources WHERE text_hash = 'p1521-edited' AND expires_at > now()) THEN
+    RAISE EXCEPTION 'FAIL 8t: an edit that dropped the tag left the older Clarify text live'; END IF;
   PERFORM pg_temp.as_user(x);
   PERFORM public.erase_my_account();                                                -- the real erasure, as the person
   PERFORM pg_temp.as_user((SELECT p.id FROM public.profiles p WHERE p.is_admin LIMIT 1));
   IF EXISTS (SELECT 1 FROM public.profiles WHERE id = x) THEN RAISE EXCEPTION 'FAIL 8l: erase_my_account kept the profile'; END IF;
+  IF EXISTS (SELECT 1 FROM public.clarify_sources WHERE text_hash IN ('p1521-tagged', 'p1521-hidden') AND expires_at > now())
+     OR NOT EXISTS (SELECT 1 FROM public.clarify_sources WHERE text_hash = 'p1521-plain' AND expires_at > now()) THEN
+    RAISE EXCEPTION 'FAIL 8s: Clarify text of a tagging message did not end, or an untagged one ended'; END IF;
+  IF (public._clarify_draft_story_json(jsonb_populate_record(NULL::public.clarify_drafts, jsonb_build_object(
+        'id', gen_random_uuid(), 'owner_id', a, 'thread_root_id', tr, 'kind', 'story', 'state', 'ticks',
+        'plan_lines', (SELECT jsonb_agg(l.id) FROM public.clarify_source_lines l JOIN public.clarify_sources c ON c.id = l.source_id WHERE c.text_hash = 'p1521-tagged'))), a)
+      -> 'tick_lines')::text LIKE '%Xan%' THEN
+    RAISE EXCEPTION 'FAIL 8s2: the owner''s tick list still shows the erased name'; END IF;
+  PERFORM pg_temp.as_user(a); SET LOCAL ROLE authenticated;                          -- the owner reading the table directly
+  IF EXISTS (SELECT 1 FROM public.clarify_source_lines WHERE text = 'hi @Xan') THEN
+    RESET ROLE; RAISE EXCEPTION 'FAIL 8s3: the owner can still read the expired line'; END IF;
+  RESET ROLE;
+  PERFORM pg_temp.as_user((SELECT p.id FROM public.profiles p WHERE p.is_admin LIMIT 1));
   SELECT forward_snapshot ->> 'body' INTO txt FROM public.chat_messages WHERE id = fe;
   IF txt IS DISTINCT FROM 'Ask @Deleted user' THEN RAISE EXCEPTION 'FAIL 8e: forward of a source edited since: %', txt; END IF;
   SELECT forward_snapshot ->> 'body' INTO txt FROM public.chat_messages WHERE id = f3;

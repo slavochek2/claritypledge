@@ -5,7 +5,7 @@ import { decodeMentions, editMentions, mentionsReserve } from './mention-text';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { backPlan, chatNav, HOME, leavePlan, routeLevel, type NavIntent, type NavPlan } from './chat-view-model';
-import { DICTATION_BODY_MAX, mergeDictation } from './dictation-text';
+import { DICTATION_BODY_MAX, dictationAt, mergeDictation } from './dictation-text';
 import { joinTagged, pillsReserve, splitTagged } from './composer-tags';
 import { clearPendingExcept } from './pending-dictation';
 
@@ -92,7 +92,7 @@ export function insertIntoDraft(key: string, text: string, caret: number, cap = 
   const { tags, words } = splitTagged(stored);
   const merged = mergeDictation(decodeMentions(words).text, text, caret, cap - pillsReserve(tags) - mentionsReserve(words)); // P1632: cap is the field's own where it is longer than a chat message
   if (!merged.fits) return false;
-  const value = joinTagged(tags, editMentions(words, merged.value, merged.caret));
+  const value = joinTagged(tags, editMentions(words, merged.value, undefined, undefined, dictationAt(decodeMentions(words).text, caret)));
   if (value) drafts.set(key, value);
   return true;
 }

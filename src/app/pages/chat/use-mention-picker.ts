@@ -25,16 +25,22 @@ interface Options {
   onStart?: () => void;
   /** An entry that is not a person switches the composer's mode. */
   onMode?: (entry: MentionEntry) => void;
+  /** The field's own limit (a story answer is longer than a chat message). */
+  max?: number;
 }
 
 export type MentionPickerState = ReturnType<typeof useMentionPicker>;
 
-export function useMentionPicker({ field, draftKey, text, caret, mentions, loading: reading, off, tags, trackCaret, onStart, onMode }: Options) {
+export function useMentionPicker({ field, draftKey, text, caret, mentions, loading: reading, off, tags, trackCaret, onStart, onMode, max = COMPOSER_MAX }: Options) {
   const [chosen, setActive] = useState(0);
   const [closed, setClosed] = useState(false);
   // Not with the caret in or right after a name already picked: Enter there sends, it does not pick again.
   const onTag = tags.spans.some((s) => caret > s.start && caret <= s.end);
-  const query = mentions && !off && !onTag ? mentionQuery(text, caret) : null;
+  const typed = mentions && !off && !onTag ? mentionQuery(text, caret) : null;
+  // Nor from an @ inside a name already picked, typed on past ("@Bob Lee" after picking Bob, or the inner @ of "Team @Bob"):
+  // that @ belongs to the tag, and a pick would swap the person.
+  const from = typed === null ? -1 : caret - typed.length - 1;
+  const query = typed !== null && tags.spans.some((s) => from >= s.start && from < s.end) ? null : typed;
   const typing = query !== null;
   useEffect(() => {
     if (typing) onStart?.();
@@ -51,7 +57,7 @@ export function useMentionPicker({ field, draftKey, text, caret, mentions, loadi
 
   const pickPerson = (person: { id: string; name: string }, from: number, at: number) => {
     const next = insertMention(tags.stored, from, at, person);
-    if (joinTagged(tags.tags, next.value).length > COMPOSER_MAX) {
+    if (joinTagged(tags.tags, next.value).length > max) {
       toast.error('That message is too long to tag another person.');
       return;
     }

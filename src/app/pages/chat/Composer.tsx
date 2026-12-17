@@ -108,7 +108,7 @@ export function Composer({ draftKey, placeholder, onSend, onAttach, photos: stag
   // P1576: dictation. The mic, the recorder bar that takes the field's place, and where the words go.
   const voice = useVoiceNote(draftKey, tags.voice);
   const dict = useComposerDictation(draftKey, field, latest, keyNow, tags.setWords, setCaret, text, reserve, fieldMax(maxLength));
-  const picker = useMentionPicker({ field, draftKey, text, caret, mentions, loading: mentionsLoading, off: !!privateTo, tags, trackCaret: dict.trackCaret, onStart: onMentionStart, onMode: onPrivateChange });
+  const picker = useMentionPicker({ field, draftKey, text, caret, mentions, loading: mentionsLoading, off: !!privateTo, tags, trackCaret: dict.trackCaret, onStart: onMentionStart, onMode: onPrivateChange, max: fieldMax(maxLength) });
 
   // Grow with the text up to ~5 lines, then scroll inside the field (and again when its width changes).
   useFieldFit(field, text);

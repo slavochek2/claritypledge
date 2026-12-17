@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react';
 import { isDictationSupported, useDictation, type Dictation, type DictationOrigin } from '@/hooks/use-dictation';
 import { insertIntoDraft } from './chat-hooks';
-import { DICTATION_BODY_MAX, mergeDictation, type MergedDictation } from './dictation-text';
+import { DICTATION_BODY_MAX, dictationAt, mergeDictation, type MergedDictation } from './dictation-text';
 import { clearPending, getPending, holdPending, usePending, type PendingDictation } from './pending-dictation';
 
 export interface ComposerDictation {
@@ -46,7 +46,7 @@ export function useComposerDictation(
   field: RefObject<HTMLTextAreaElement | null>,
   latest: RefObject<string>,
   keyNow: RefObject<string>,
-  setValue: (value: string) => void,
+  setValue: (value: string, caret?: number, insertedAt?: number) => void,
   onCaret: (caret: number) => void,
   value: string,
   /** P1621: how much of the message cap the box pills take (the field holds only the words). */
@@ -78,8 +78,8 @@ export function useComposerDictation(
   }, [onCaret]);
 
   /** The merged draft on screen, with the caret just after the new words. */
-  const land = useCallback((merged: MergedDictation) => {
-    setValue(merged.value);
+  const land = useCallback((merged: MergedDictation, at: number) => {
+    setValue(merged.value, undefined, at); // the exact point the words went in, so a tag already there stays on its own words
     requestAnimationFrame(() => {
       const el = field.current;
       if (!el) return;
@@ -97,7 +97,7 @@ export function useComposerDictation(
       return;
     }
     const merged = mergeDictation(latest.current ?? '', text, origin.caret, max);
-    if (merged.fits) land(merged);
+    if (merged.fits) land(merged, dictationAt(latest.current ?? '', origin.caret));
     else holdPending(origin.draftKey, text, origin.caret);
   }, [keyNow, latest, land, max]);
 
@@ -109,7 +109,7 @@ export function useComposerDictation(
     const merged = mergeDictation(latest.current ?? '', held.text, held.caret, max);
     if (!merged.fits) return;
     clearPending(keyNow.current ?? '');
-    land(merged);
+    land(merged, dictationAt(latest.current ?? '', held.caret));
   }, [keyNow, latest, land, max]);
   const discardOverflow = useCallback(() => clearPending(keyNow.current ?? ''), [keyNow]);
 
