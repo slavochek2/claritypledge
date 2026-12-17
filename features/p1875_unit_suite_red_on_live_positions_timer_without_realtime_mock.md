@@ -5,6 +5,9 @@ rank: 432
 severity: high
 workstream: infra
 date_reported: 2026-12-17
+date_resolved: 2026-12-17
+root_cause: "the live positions store subscribes 300 ms after a card watches; a test still running then with a realtime-less supabase mock threw from the timer, and vitest exited 1 with all tests passing"
+resolution: "src/tests/setup.tsx wraps the live positions service so a realtime-less mock gets an inert channel; real realtime still subscribes; canary p1875-reproduce covers four mock shapes and the control"
 created_date: 2026-12-17
 drafted_by: opus
 exec_model: opus
@@ -89,8 +92,8 @@ Rejected: catching the error in production `subscribeToPositions`, whether it re
 
 ## Acceptance Criteria
 
-- [ ] The committed canary `src/tests/p1875-reproduce.test.ts` passes with the guard. With the guard removed, every realtime-less case fails and the real-subscription case still passes. This is the lasting check.
-- [ ] One-off, on a throwaway edit with `RESUBSCRIBE_DELAY_MS` forced to 0: the full unit run reports zero unhandled errors of any kind (before the fix: 2 errors, both from p1632)
-- [ ] The same forced-0 throwaway: `src/tests/p1632-client-buttons.test.tsx` exits 0 with 57/57 passed (before the fix: exit 1, 2 errors)
-- [ ] The same forced-0 throwaway: every file that mocks the service itself (`p1772-live-positions`, `p1772-cards`, `p1631-publish-client`, `p1725-review-fixes`, `p1767-uat3`) passes. These files assert on their own fake channels, so a setup mock overriding theirs would fail them.
-- [ ] The full unit suite at the shipped delay passes (`./scripts/pre-commit-checks.sh`)
+- [x] The committed canary `src/tests/p1875-reproduce.test.ts` passes with the guard. With the guard removed, every realtime-less case fails and the real-subscription case still passes. This is the lasting check. *Evidence: without the guard, 4 failed and 1 passed, with each failure naming its mock shape (`channel is not a function`, `reading 'on'`, `removeChannel is not a function`, `No "supabase" export`). With it, 5 of 5 pass.*
+- [x] One-off, on a throwaway edit with `RESUBSCRIBE_DELAY_MS` forced to 0: the full unit run reports zero unhandled errors of any kind (before the fix: 2 errors, both from p1632). *Evidence: before the fix, 1,536 files, 22,297 passed, `Errors 2 errors`, exit 1. With the final guard, 1,535 passed + 2 skipped, 22,302 passed, no errors line, exit 0.*
+- [x] The same forced-0 throwaway: `src/tests/p1632-client-buttons.test.tsx` exits 0 with 57/57 passed (before the fix: exit 1, 2 errors). *Evidence: `Tests 57 passed (57)`, exit 0.*
+- [x] The same forced-0 throwaway: every file that mocks the service itself (`p1772-live-positions`, `p1772-cards`, `p1631-publish-client`, `p1725-review-fixes`, `p1767-uat3`) passes. These files assert on their own fake channels, so a setup mock overriding theirs would fail them. *Evidence: the 7-file forced-0 run (these 5, p1632 and the canary) gave 7 files and 141 tests passed, exit 0.*
+- [x] The full unit suite at the shipped delay passes (`./scripts/pre-commit-checks.sh`). *Evidence: the commit 7599b0117 pre-commit ran the FULL suite (1,537 files), `Tests... ✓`.*
