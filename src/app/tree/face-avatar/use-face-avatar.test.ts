@@ -73,6 +73,18 @@ afterEach(() => {
 });
 
 describe('opening the camera', () => {
+  it('a play() refused while the page is visible shows the camera error and stops the stream', async () => {
+    const { stream, track } = fakeStream();
+    openCamera.mockResolvedValueOnce(stream);
+    const err = Object.assign(new Error('autoplay blocked'), { name: 'NotAllowedError' });
+    const { result } = setup(() => Promise.reject(err));
+    await startAndWait(result);
+    expect(result.current.phase).toBe('error');
+    expect(result.current.error.kind).toBe('busy');
+    expect(track.stop).toHaveBeenCalled();
+    expect(raf).not.toHaveBeenCalled();
+  });
+
   it('a double start opens getUserMedia once', async () => {
     const { result } = setup();
     await act(async () => { await Promise.all([result.current.start(), result.current.start()]); });
@@ -234,6 +246,16 @@ describe('calibration', () => {
     expect(ctx.result.current.phase).toBe('error');
     expect(ctx.result.current.calibration.calib).toBe('none');
     act(() => { vi.advanceTimersByTime(10000); });
+    expect(ctx.result.current.calibration.calib).toBe('none');
+  });
+
+  it('hiding the page clears a failed status', async () => {
+    const ctx = setup();
+    await startAndWait(ctx.result);
+    act(() => { ctx.result.current.calibration.start(); });
+    act(() => { vi.advanceTimersByTime(3000 + 2500); }); // no frame, so no samples
+    expect(ctx.result.current.calibration.calib).toBe('failed');
+    setHidden(true);
     expect(ctx.result.current.calibration.calib).toBe('none');
   });
 

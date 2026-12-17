@@ -35,7 +35,7 @@ export function useFaceAvatar() {
   const [noFace, setNoFace] = useState(false);
   const [stats, setStats] = useState<Stats>(EMPTY_STATS);
   const calibration = useCalibration(ctxRef);
-  const { cancel: cancelCalibration, cancelAndClearStatus, clear: clearCalibrationTimers } = calibration;
+  const { cancelAndClearStatus, clear: clearCalibrationTimers } = calibration;
 
   const fail = useCallback((err: unknown) => {
     wantedRef.current = false;
@@ -52,25 +52,32 @@ export function useFaceAvatar() {
   }, []);
 
   const onFatal = useCallback((err: unknown) => {
-    cancelCalibration();
+    cancelAndClearStatus();
     stopCamera();
     // A reader that failed 30 frames in a row is not reused: "Try again" loads a fresh one.
     ctxRef.current.landmarker?.close();
     ctxRef.current.landmarker = null;
     fail(err);
-  }, [cancelCalibration, stopCamera, fail]);
+  }, [cancelAndClearStatus, stopCamera, fail]);
 
   const startLoop = useFaceLoop({ ctxRef, videoRef, rafRef, store, onFatal, setStats, setNoFace });
 
   /** Attach the stream to the video and start the loop, unless the page moved on while play() was pending. */
   const attach = useCallback(async (stream: MediaStream): Promise<boolean> => {
     const video = videoRef.current;
+    let playError: unknown = null;
     if (video) {
       video.srcObject = stream;
-      await video.play().catch(() => undefined);
+      await video.play().catch((err: unknown) => { playError = err; });
     }
     if (streamRef.current !== stream) { stopStream(stream); return false; }
     if (!wantedRef.current || document.hidden) { stopCamera(); return false; }
+    // A play() refused while the page is visible leaves a paused video and a frozen avatar: show the error instead.
+    if (playError) {
+      stopCamera();
+      const why = playError instanceof Error ? `${playError.name}: ${playError.message}` : String(playError);
+      throw new CameraError('busy', `The camera picture did not start. ${why}`);
+    }
     startLoop();
     return true;
   }, [startLoop, stopCamera]);
@@ -142,7 +149,7 @@ export function useFaceAvatar() {
   useEffect(() => {
     const ctx = ctxRef.current; // created once and never replaced, so the cleanup sees the same object
     const onVisibility = () => {
-      if (document.hidden) { cancelCalibration(); stopCamera(); return; }
+      if (document.hidden) { cancelAndClearStatus(); stopCamera(); return; }
       if (wantedRef.current && ctx.landmarker && !streamRef.current) reopen().catch(fail);
     };
     document.addEventListener('visibilitychange', onVisibility);
@@ -154,7 +161,7 @@ export function useFaceAvatar() {
       ctx.landmarker?.close();
       ctx.landmarker = null;
     };
-  }, [reopen, stopCamera, fail, cancelCalibration, clearCalibrationTimers]);
+  }, [reopen, stopCamera, fail, cancelAndClearStatus, clearCalibrationTimers]);
 
   const setAmplifyLevel = (a: AmplifyLevel) => { ctxRef.current.amplify = a; setAmplify(a); };
   const setLightMode = (v: boolean) => { ctxRef.current.light = v; setLight(v); };
