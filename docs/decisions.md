@@ -432,6 +432,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Consequences:** The canary `src/tests/p1875-reproduce.test.ts` (9 cases) fails without the guard and with each part of it removed. Same failure class as P1710 (all tests pass, the run exits 1 on an unhandled error): when CI's `test` is red with zero failed tests, read the "Unhandled Errors" block first, and reproduce by forcing the timer's delay to 0 rather than by retrying.
 **References:** [p1875 spec](../features/done/2026-06-10/p1875_unit_suite_red_on_live_positions_timer_without_realtime_mock.md), "Vitest workers keep the real console" 2026-11-18 (P1710)
 
+## 2026-12-17 [process]: A commit that already failed a quick check skips the build and tests (Status: proposed)
+
+**Context:** Twice on P1857 a commit ran the full unit suite for about an hour and was then refused by the quality ratchet, which had already failed in the first seconds. `scripts/pre-commit-checks.sh` counts a ratchet, TypeScript or lint failure in `ERRORS` and reads it only at the summary, so Build and Tests still run on a commit that cannot land.
+**Decision:** (founder approved 2026-12-17) Wrap the Build and Tests sections in `if [ "$ERRORS" -eq 0 ]`. Otherwise print a skip line naming the earlier errors, worded differently from "skipped, no build-affecting files", and let the remaining quick checks still report in one pass.
+**Alternatives rejected:** Exit right after the quick checks (hides later quick findings until the next try). A prose step telling /dev to run the ratchet first (nobody has to remember the mechanical fix).
+**Consequences:** Not built yet. Needs a failure-path proof (an over-limit file shows Tests skipped and exits 1), a check that a clean commit still runs Build and Tests (gate 7c), and a re-run of the canaries that source hook blocks (`test-p1009-single-value-canary.sh`, `test-p1711-canary-stacked.sh`).
+**References:** `scripts/pre-commit-checks.sh` (sections 2b to 4, summary) · [P1857](../features/p1857_calm_call_screen_phone_and_desktop.md)
+
 ## 2026-12-17 [product]: On a desktop call nothing moves because of someone else's press; your job is read off the other person's card (P1857 rounds 2 and 3)
 
 **Context:** The founder looked at the built call screen twice on 2026-12-17. Round 2 (D20 to D38) was answered with "yes to all" and built. Using it at desktop size, the founder found that a request from the other person replaced their own buttons and made the screen jump, that the role cards showed two jobs in tiny text with no way to tell whose was whose, and that End round sat at the top of the round panel.
