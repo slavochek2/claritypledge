@@ -63,3 +63,12 @@ export const COULD_NOT_READ = 'Could not read replies'
 
 /** The container the page lives in at >=1200 px: bounded to its parent, never scrolling itself. */
 export const PAGE_BOUND_STYLE = { height: '100%', minHeight: 0, overflow: 'hidden' } as const
+
+/** Initials for the avatar: first and last word. */
+export function initials(name: string): string {
+  const w = name.trim().split(/\s+/).filter(Boolean)
+  if (w.length === 0) return '?'
+  // by code point, so a name that starts with an emoji never yields half a character
+  const first = (x: string) => Array.from(x)[0] ?? ''
+  return (first(w[0]) + (w.length > 1 ? first(w[w.length - 1]) : '')).toUpperCase()
+}

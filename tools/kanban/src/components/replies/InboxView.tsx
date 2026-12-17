@@ -3,9 +3,9 @@
 // thread and the assistant log scroll (replies.css).
 
 import { useState } from 'react'
-import { STATUSES, STATUS_LABEL, TYPE_LABEL, type Lead, type LeadStatus, type RepliesView } from '../../lib/replies'
+import { STATUSES, STATUS_LABEL, TYPE_LABEL, type Lead, type LeadStatus, type LeadType, type RepliesView } from '../../lib/replies'
 import { LeadPanel, type LeadActions } from './LeadPanel'
-import { checkedAt, formatTime, leadKey, notChecked, shownCampaigns, shownLeads, PAGE_BOUND_STYLE } from './util'
+import { checkedAt, formatTime, initials, leadKey, notChecked, shownCampaigns, shownLeads, PAGE_BOUND_STYLE } from './util'
 import './replies.css'
 
 export type InboxMode = 'list' | 'board'
@@ -29,7 +29,22 @@ export interface InboxViewProps {
   unconfirmed: ReadonlySet<string>
 }
 
-function LeadList({ leads, selectedKey, onSelect }: { leads: Lead[]; selectedKey: string | null; onSelect: (k: string) => void }) {
+export function TypePill({ type }: { type: LeadType | null }) {
+  if (!type) return null
+  return <span className={`rp-type rp-type-${type}`}>{TYPE_LABEL[type]}</span>
+}
+
+function Meta({ lead, short }: { lead: Lead; short: string | undefined }) {
+  if (!lead.type && !short) return null
+  return (
+    <span className="rp-meta">
+      <TypePill type={lead.type} />
+      {short && <span className="rp-tag">{short}</span>}
+    </span>
+  )
+}
+
+function LeadList({ leads, shorts, selectedKey, onSelect }: { leads: Lead[]; shorts: Map<string, string>; selectedKey: string | null; onSelect: (k: string) => void }) {
   return (
     <nav className="rp-list" aria-label="People">
       {STATUSES.map((s) => {
@@ -42,10 +57,15 @@ function LeadList({ leads, selectedKey, onSelect }: { leads: Lead[]; selectedKey
             </div>
             {group.map((l) => (
               <button type="button" key={leadKey(l)} className="rp-row" aria-current={leadKey(l) === selectedKey} onClick={() => onSelect(leadKey(l))}>
-                <b>{l.name}</b>
-                <span className="rp-muted">{l.headline}</span>
-                <span>{l.text}</span>
-                {l.type && <span className="rp-chip" style={{ display: 'inline-block' }}>{TYPE_LABEL[l.type]}</span>}
+                <span className="rp-av" aria-hidden="true">{initials(l.name)}</span>
+                <span className="rp-rb">
+                  <span className="rp-r1">
+                    <b>{l.name}</b>
+                    <span className="rp-rt">{formatTime(l.at)}</span>
+                  </span>
+                  <span className="rp-rs">{l.text}</span>
+                  <Meta lead={l} short={shorts.get(l.campaign)} />
+                </span>
               </button>
             ))}
           </div>
@@ -55,7 +75,7 @@ function LeadList({ leads, selectedKey, onSelect }: { leads: Lead[]; selectedKey
   )
 }
 
-function Board({ leads, onSelect, actions }: { leads: Lead[]; onSelect: (k: string) => void; actions: LeadActions }) {
+function Board({ leads, shorts, onSelect, actions }: { leads: Lead[]; shorts: Map<string, string>; onSelect: (k: string) => void; actions: LeadActions }) {
   const [over, setOver] = useState<LeadStatus | null>(null)
   const byKey = new Map(leads.map((l) => [leadKey(l), l]))
   return (
@@ -82,9 +102,9 @@ function Board({ leads, onSelect, actions }: { leads: Lead[]; onSelect: (k: stri
             if (l && l.status !== s) actions.setStatus(l, s)
           }}
         >
-          <div className="rp-group" style={{ position: 'static', borderRadius: 6 }}>
-            {STATUS_LABEL[s]} · {leads.filter((l) => l.status === s).length}
-          </div>
+          <h3 className="rp-col-h">
+            {STATUS_LABEL[s]} <span>{leads.filter((l) => l.status === s).length}</span>
+          </h3>
           {leads
             .filter((l) => l.status === s)
             .map((l) => (
@@ -97,8 +117,15 @@ function Board({ leads, onSelect, actions }: { leads: Lead[]; onSelect: (k: stri
                   onClick={() => onSelect(leadKey(l))}
                   className="rp-card-open"
                 >
-                  <b>{l.name}</b>
-                  <span className="rp-muted">{l.text}</span>
+                  <span className="rp-r1">
+                    <span className="rp-av" aria-hidden="true">{initials(l.name)}</span>
+                    <span className="rp-bn">
+                      <b>{l.name}</b>
+                      {l.headline && <span className="rp-muted">{l.headline}</span>}
+                    </span>
+                  </span>
+                  <span className="rp-bq">{l.text}</span>
+                  <Meta lead={l} short={shorts.get(l.campaign)} />
                 </button>
                 <select className="rp-select" aria-label={`Status of ${l.name}`} value={l.status} onChange={(e) => actions.setStatus(l, e.target.value as LeadStatus)}>
                   {STATUSES.map((x) => (
@@ -120,6 +147,7 @@ export function InboxView(p: InboxViewProps) {
   const leads = shownLeads(p.view, p.filter)
   const stale = notChecked(campaigns)
   const checked = checkedAt(campaigns)
+  const shorts = new Map(p.view.campaigns.map((c) => [c.campaign, c.meta.short]))
   const selected = leads.find((l) => leadKey(l) === p.selectedKey) ?? leads[0] ?? null
   // on a phone, "a person is open" only where the chat (and its back button) is actually shown
   const detail = p.detailOpen && p.mode === 'list' && selected !== null
@@ -161,10 +189,10 @@ export function InboxView(p: InboxViewProps) {
       {leads.length === 0 ? (
         !stale && <div className="rp-empty">No replies yet</div>
       ) : p.mode === 'board' ? (
-        <Board leads={leads} onSelect={(k) => { p.onSelect(k); p.onMode('list', false) }} actions={p.actions} />
+        <Board leads={leads} shorts={shorts} onSelect={(k) => { p.onSelect(k); p.onMode('list', false) }} actions={p.actions} />
       ) : (
         <div className="rp-body">
-          <LeadList leads={leads} selectedKey={selected ? leadKey(selected) : null} onSelect={p.onSelect} />
+          <LeadList leads={leads} shorts={shorts} selectedKey={selected ? leadKey(selected) : null} onSelect={p.onSelect} />
           {selected && <LeadPanel key={leadKey(selected)} lead={selected} canSend={p.view.capabilities.send} unconfirmed={p.unconfirmed.has(leadKey(selected))} actions={p.actions} onBack={p.onBack} />}
         </div>
       )}

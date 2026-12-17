@@ -3,6 +3,7 @@
 
 import { useLayoutEffect, useRef, useState } from 'react'
 import { MAX_TEXT, safeLink, type AssistantEntry, type Lead } from '../../lib/replies'
+import { initials } from './util'
 
 export function ExtLink({ href, children }: { href: string | null | undefined; children: React.ReactNode }) {
   const safe = safeLink(href)
@@ -18,11 +19,16 @@ export function PersonCard({ lead }: { lead: Lead }) {
   const role = [lead.position, lead.company].filter(Boolean).join(' at ')
   return (
     <section className="rp-person" aria-label="Person">
-      <b>{lead.name}</b>
-      {lead.headline && <div className="rp-muted">{lead.headline}</div>}
-      {role && <div>{role}</div>}
-      {lead.mutual !== null && <div className="rp-muted">{lead.mutual} mutual connections</div>}
-      {lead.about && <p style={{ margin: '8px 0', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{lead.about}</p>}
+      <div className="rp-p-top">
+        <span className="rp-av rp-av-lg" aria-hidden="true">{initials(lead.name)}</span>
+        <div>
+          <div className="rp-p-name">{lead.name}</div>
+          {lead.headline && <div className="rp-p-head">{lead.headline}</div>}
+        </div>
+      </div>
+      {role && <div className="rp-p-facts">{role}</div>}
+      {lead.mutual !== null && <div className="rp-p-facts">{lead.mutual} mutual connections</div>}
+      {lead.about && <p className="rp-p-about">{lead.about}</p>}
       <ExtLink href={lead.profile_url}>View profile</ExtLink>
     </section>
   )
@@ -56,15 +62,15 @@ export function Assistant({ entries, asking, failed, onAsk, onPutInDraft }: Assi
   }, [entries.length, asking])
   return (
     <section className="rp-assistant" aria-label="Assistant">
-      <b>Assistant</b>
+      <div className="rp-as-h"><b>✦ Assistant</b></div>
       <div className="rp-alog" ref={log}>
         {entries.map((e, i) => (
           <div key={i} className={`rp-ai ${e.who}`}>
             <div>{e.text}</div>
             {e.who === 'ai' && e.draft ? (
               <>
-                <div style={{ marginTop: 6, borderTop: '1px solid var(--cp-line2)', paddingTop: 6 }}>{e.draft}</div>
-                <button type="button" className="rp-btn" style={{ marginTop: 6 }} onClick={() => onPutInDraft(e.draft ?? '')}>
+                <div className="rp-prop">{e.draft}</div>
+                <button type="button" className="rp-btn rp-btn-sm" style={{ marginTop: 6 }} onClick={() => onPutInDraft(e.draft ?? '')}>
                   Put in draft
                 </button>
               </>

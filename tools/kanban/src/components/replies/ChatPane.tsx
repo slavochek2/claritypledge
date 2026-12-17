@@ -49,7 +49,7 @@ export function ChatPane(p: ChatProps) {
             </option>
           ))}
         </select>
-        <select className="rp-select" aria-label="Type" value={lead.type ?? ''} onChange={(e) => p.onType(e.target.value as LeadType)}>
+        <select className="rp-select rp-type-select" data-type={lead.type ?? ""} aria-label="Type" value={lead.type ?? ''} onChange={(e) => p.onType(e.target.value as LeadType)}>
           {lead.type === null && (
             <option value="" disabled>
               Type

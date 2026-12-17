@@ -9,7 +9,7 @@ import { InboxView, type InboxViewProps } from '../InboxView'
 import { PAGE_BOUND_STYLE } from '../util'
 import { CampaignDetail, CampaignsView } from '../CampaignsPage'
 import { Assistant } from '../Side'
-import { afterSend, checkedAt, DRAFT_NOT_SAVED, NOT_CONFIRMED, withDraft } from '../util'
+import { afterSend, checkedAt, DRAFT_NOT_SAVED, NOT_CONFIRMED, initials, withDraft } from '../util'
 import { ChatPane } from '../ChatPane'
 import type { LeadActions } from '../LeadPanel'
 
@@ -280,5 +280,40 @@ describe('review fixes (round 4)', () => {
   it('a note reaches the phone view while a person is open', () => {
     const out = inbox(viewOf(), { detailOpen: true, note: 'Could not save the change. Try again' })
     expect(out).toMatch(/rp-phone-note[^>]*>Could not save the change/)
+  })
+})
+
+describe('P1873 restyle helpers', () => {
+  it('initials take the first and last word, by code point', () => {
+    expect(initials('Ada Lovelace')).toBe('AL')
+    expect(initials('Ada Byron Lovelace')).toBe('AL')
+    expect(initials('cher')).toBe('C')
+    expect(initials('   ')).toBe('?')
+    expect(initials('🚀 Ada')).toBe('🚀A')
+  })
+
+  it('a campaign with no links shows no empty links card', () => {
+    const view = viewOf((raw) => {
+      raw.campaigns[0].meta.target_list_url = null
+      raw.campaigns[0].meta.copy_doc_url = null
+    })
+    const id = view.campaigns[0].campaign
+    const out = renderToStaticMarkup(<CampaignsView view={view} openId={id} onOpen={noop} onOpenInbox={noop} />)
+    expect(out).not.toContain('rp-links')
+  })
+  it('a running campaign reads green, any other status grey, none shows no pill', () => {
+    const render = (status: string | null) => {
+      const view = viewOf((raw) => (raw.campaigns[0].meta.status = status))
+      return renderToStaticMarkup(<CampaignsView view={view} openId={null} onOpen={noop} onOpenInbox={noop} />)
+    }
+    expect(render('running')).toContain('rp-pill rp-pill-run')
+    expect(render('finished')).toContain('rp-pill rp-pill-fin')
+    expect(render(null)).not.toContain('rp-pill')
+  })
+
+  it('list rows carry the type pill and the campaign tag', () => {
+    const html = inbox(viewOf())
+    expect(html).toMatch(/rp-type rp-type-(positive|neutral|negative|notnow)/)
+    expect(html).toContain('class="rp-tag"')
   })
 })

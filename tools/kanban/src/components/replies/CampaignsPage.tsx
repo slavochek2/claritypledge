@@ -2,11 +2,17 @@
 // never writes anything.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Campaign, RepliesView } from '../../lib/replies'
+import { safeLink, type Campaign, type RepliesView } from '../../lib/replies'
 import * as api from './api'
 import { ExtLink } from './Side'
 import { COULD_NOT_READ } from './util'
 import './replies.css'
+
+/** running reads green, anything else grey; the text is the command's own status */
+function StatePill({ status }: { status: string | null }) {
+  if (!status) return null
+  return <span className={`rp-pill ${status.toLowerCase() === 'running' ? 'rp-pill-run' : 'rp-pill-fin'}`}>{status}</span>
+}
 
 export function CampaignDetail({ campaign: c, onBack, onOpenInbox }: { campaign: Campaign; onBack: () => void; onOpenInbox: (id: string) => void }) {
   const n = c.numbers
@@ -19,26 +25,30 @@ export function CampaignDetail({ campaign: c, onBack, onOpenInbox }: { campaign:
   return (
     <div className="rp-page">
       <div className="rp-head">
-        <button type="button" className="rp-btn" onClick={onBack}>
-          ← All campaigns
-        </button>
-        <h2>{c.meta.title}</h2>
-        {c.meta.status && <span className="rp-chip">{c.meta.status}</span>}
+        <div className="rp-head-l">
+          <button type="button" className="rp-link" onClick={onBack}>
+            ← All campaigns
+          </button>
+          <h2>
+            {c.meta.title} <StatePill status={c.meta.status} />
+          </h2>
+        </div>
         <span className="rp-spacer" />
-        <button type="button" className="rp-btn rp-btn-primary" onClick={() => onOpenInbox(c.campaign)}>
+        <button type="button" className="rp-btn" onClick={() => onOpenInbox(c.campaign)}>
           See replies in the inbox
         </button>
       </div>
       <div className="rp-tiles">
         {tiles.map(([label, v]) => (
           <div className="rp-tile" key={label}>
-            <span className="rp-muted">{label}</span>
+            <span className="rp-tn">{label}</span>
             <b>{v}</b>
           </div>
         ))}
       </div>
-      <h3 style={{ margin: 0 }}>Results by message</h3>
-      <div style={{ overflowX: 'auto' }}>
+      <div className="rp-box">
+        <h3>Results by message</h3>
+        <div style={{ overflowX: 'auto' }}>
         <table className="rp-table">
           <thead>
             <tr>
@@ -59,11 +69,14 @@ export function CampaignDetail({ campaign: c, onBack, onOpenInbox }: { campaign:
             ))}
           </tbody>
         </table>
+        </div>
       </div>
-      <div className="rp-actions">
+      {(safeLink(c.meta.target_list_url) || safeLink(c.meta.copy_doc_url)) && (
+      <div className="rp-box rp-links">
         <ExtLink href={c.meta.target_list_url}>Target list</ExtLink>
         <ExtLink href={c.meta.copy_doc_url}>Copy document</ExtLink>
       </div>
+      )}
     </div>
   )
 }
@@ -81,9 +94,11 @@ export function CampaignsView({ view, openId, onOpen, onOpenInbox }: { view: Rep
         <div className="rp-cards">
           {view.campaigns.map((c) => (
             <button type="button" key={c.campaign} className="rp-ccard" onClick={() => onOpen(c.campaign)}>
-              <b>{c.meta.title}</b>
-              {c.meta.status && <div className="rp-muted">{c.meta.status}</div>}
-              <div>
+              <span className="rp-cc-h">
+                <b>{c.meta.title}</b>
+                <StatePill status={c.meta.status} />
+              </span>
+              <div className="rp-muted">
                 Written to {c.numbers.written_to} · Replied {c.numbers.replied}
               </div>
             </button>
