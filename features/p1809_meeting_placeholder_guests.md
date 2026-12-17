@@ -212,7 +212,7 @@ setting and the door can be turned off; held accounts remain). Decision density:
 - [x] Within the meeting the guest can send chat messages and open points and stories shown in it; anything leading outside the meeting shows "sign up to continue".
 - [x] A held account's attempt to read or write a different chat is refused by the server (shown by a test, not only the UI).
 - [x] The host sees the guest marked "guest" in the waiting chip and list within 5 seconds of the guest pressing Ask to join, with the host's tab in front (P1825's bar).
-- [ ] The guest signs up with Google afterwards and finds the meeting and their messages in their account. (Same path by email: proven on TEST, same id, meeting and messages. Google: opens Google's page; the founder presses once as a test guest.)
+- [x] The guest signs up with Google afterwards and finds the meeting and their messages in their account. (Same path by email: proven on TEST, same id, meeting and messages. Google: opens Google's page; the founder presses once as a test guest.) — founder 2026-12-17 on localhost:5500 against TEST: guest left, signed up with Google, landed on Chats with the meeting ("works").
 - [x] A signed-in person opening the link skips the guest door and asks to join through P1825's flow.
 - [x] A held account is refused by the server on a sample of non-meeting surfaces (another chat, profiles, creating a chat), shown by tests.
 - [x] After the guest signs up, the same account can use the rest of the site normally.
