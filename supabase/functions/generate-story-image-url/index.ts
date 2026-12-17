@@ -16,7 +16,7 @@
  */
 
 import { createClient } from '@supabase/supabase-js';
-import { buildCorsHeaders, serve } from '../_shared/members-only-serve.ts';
+import { buildCorsHeaders, preflight, serve } from '../_shared/members-only-serve.ts';
 import { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_ANON_KEY } from '../_shared/supabase-env.ts';
 
 // ── Environment ──────────────────────────────────────────────────────────────
@@ -225,9 +225,8 @@ function validateInput(body: RequestBody): { valid: true } | { valid: false; err
 serve(async (req: Request) => {
   const corsHeaders = buildCorsHeaders(req);
 
-  if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders });
-  }
+  const pre = preflight(req, corsHeaders);
+  if (pre) return pre;
 
   // ── Guards: required env vars ────────────────────────────────────────────
   if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !SUPABASE_ANON_KEY || !GCS_SERVICE_ACCOUNT_KEY) {

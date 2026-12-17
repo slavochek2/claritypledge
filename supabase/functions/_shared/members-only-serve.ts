@@ -23,3 +23,8 @@ export function serve(handler: Handler): void {
 export function stdServe(handler: Handler): void {
   void listenStd(membersOnly(handler));
 }
+
+/** The answer to a browser's CORS preflight, or null when the request is not one. */
+export function preflight(req: Request, corsHeaders: Record<string, string>): Response | null {
+  return req.method === 'OPTIONS' ? new Response('ok', { headers: corsHeaders }) : null;
+}
