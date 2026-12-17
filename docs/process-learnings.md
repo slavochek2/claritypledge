@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 582
+**Next ID:** 585
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6541,5 +6541,38 @@ The P1632 commits reached /push step 2.2 with 2 code-shape findings: a 10-line d
 **due:** week
 
 The founder, on seeing "Please wait until a meeting host brings you into the call" (P1825's page, a copy of Google Meet's) on 2026-12-17: "were we not supposed to improve this design? I thought we had better." The founder said yes to it being its own spec. P1857 leaves the lobby out, and P1809 changes the same meeting pages, so write it once P1809 has shipped. Done when /create-spec has filed it; droppable if P1809 or another spec already redesigns the waiting page.
+
+---
+
+## Diagnose the unit-test job failing on an unhandled supabase.channel error
+
+**ID:** INBOX-582
+**Date:** 2026-12-17
+**Status:** proposed
+**due:** week
+
+The CI unit-test job exits 1 although all 22051 tests pass, because vitest catches an unhandled "TypeError: supabase.channel is not a function" thrown from a timer in src/app/data/live-point-positions.ts (syncChannel, line 295) while src/tests/p1632-client-buttons.test.tsx runs. Seen 2026-12-17 on main at 32910b019 (run 50016738334, red; the staging run for the same commit an hour earlier was green) and twice on the staging branch for 59ec555e6 (runs 50024469591 and 50030823855, identical), so it blocks every /push to main until fixed. Likely cause, untested: the test's supabase mock has no channel() and a timer left by the P1772 live positions code fires after the test ends; drop this note if a later CI run on main is green with no change to either file.
+
+---
+
+## Fix flaky p1632-client-buttons test (timer outlives teardown)
+
+**ID:** INBOX-583
+**Date:** 2026-12-17
+**Status:** proposed
+**due:** week
+
+src/tests/p1632-client-buttons.test.tsx leaves a LivePointPositions timer running after teardown; it calls subscribeToPositions on a mocked supabase with no .channel, giving "TypeError: supabase.channel is not a function" (live-point-positions-service.ts:75). Reproduced in 1 of 2 isolated runs; it blocked one pre-commit run as "1 error" with every test passing. Done when the timer stops on unmount or the mock has .channel; droppable if the test is rewritten or removed.
+
+---
+
+## Flaky unit test p887-reproduce: live positions timer fires after its mock is gone
+
+**ID:** INBOX-584
+**Date:** 2026-12-17
+**Status:** proposed
+**due:** week
+
+Under load (1 worker, 2026-12-17 P1871 commit) the pre-commit unit run failed once with an uncaught "supabase.channel is not a function" from LivePointPositions.syncChannel (src/app/data/live-point-positions.ts:266/295), a timer that outlives the test's supabase mock; src/tests/p887-reproduce.test.ts passed 17/17 twice alone. Fix: clear the resync timer on teardown or fake timers in that test. Done when the leak is closed; droppable if it never recurs in a month.
 
 ---
