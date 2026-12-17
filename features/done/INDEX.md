@@ -325,6 +325,7 @@ Last updated: 2026-12-17
 ## UI / Design System
 
 - **P1863** (Dec 26) The call bar is full width and says "Return to call" — while minimised and transcribed one bar only; fold by the capture's own status, never a list of states
+- **P1866** (Dec 17) Pricing leads with Guided start, between Free and Premium, bought through a Stripe payment link — a live test code must leave at least $1, Stripe refuses a $0 one-time checkout; code terms stay private
 - **P1841** (Dec 14) Pricing page says who each plan is for — before changing a headline, grep every test for the old one; absence checks pass silently
 
 - **P1784** (Dec 26) Artifacts search opens below the tabs — Radix fires no change for the open tab; close search on the trigger's click
