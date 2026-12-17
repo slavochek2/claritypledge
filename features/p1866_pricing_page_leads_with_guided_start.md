@@ -6,8 +6,8 @@ workstream: monetization
 created_date: '2026-12-16'
 tags: [pricing, offer, copy]
 disclosure: public
-delivery_stage: dev
-pipeline_ran: [create-spec, dev]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: medium
