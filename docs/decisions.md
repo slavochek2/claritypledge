@@ -6,6 +6,21 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-17 [technical]: A meeting guest is a held account: an anonymous user that every member surface refuses by default (P1809)
+
+**Context:** Guests join a meeting from a link with only a name, and may claim the seat later by signing up. They must reach the call and nothing else, and signing up must keep the meeting.
+**Decision:** A guest is an anonymous Supabase user (a "held account"). Each table readable by `authenticated` carries the RESTRICTIVE policy `p1809_no_held_accounts`, or is listed in `_held_tables()`; a live-catalog integration test fails on any new table that has neither. Server functions not meant for guests start through `_shared/members-only-serve.ts`, which refuses a held account's token before the function runs. Sign-up links the identity to the same user id, so the meeting and messages stay; a guest the host removed keeps nothing.
+**Alternatives rejected:** a per-meeting guest token outside auth (every surface would need a second auth path); a check inside each function (one forgotten check exposes members' data).
+**Consequences:** A new table or member-only function is closed to guests by default and the test names any gap. Recording guests is a separate spec.
+**References:** [p1809 spec](../features/done/2026-06-10/p1809_meeting_placeholder_guests.md)
+
+## 2026-12-17 [process]: Deleting a TEST user frees the profile's email and slug too
+
+**Context:** To re-test Google sign-up, a TEST user was soft-deleted through GoTrue (a hard delete was refused by foreign keys). The leftover profile row still held the email and slug, so the new sign-up failed with a 409 and "Error creating profile".
+**Decision:** When a TEST account is removed to free an email for a sign-up test, also rewrite its profile's email and slug to `deleted-<id>` values (an update, not a delete, so references hold).
+**Alternatives rejected:** hard-deleting the profile (breaks rows that reference it).
+**Consequences:** A 409 from `upsert_my_profile` after a re-sign-up points at a leftover profile first, not at the sign-up code.
+
 ## 2026-12-16 [product]: A minimised call that is transcribed shows one bar from start to end; it says "Transcribing" (P1863)
 
 **Context:** Using the new blue bar, the founder saw the transcription bar above it for the first seconds, then a thin "{name} is transcribing" line under it instead, then the transcription bar again at the end: "why two banners? … it's just a bit overwhelming". Each was deliberate: the 2026-11-28 (P1711) entry folded the transcription bar only once the live read named who is transcribing (up to 15 s), and brought it back for any pause and while stopping.
