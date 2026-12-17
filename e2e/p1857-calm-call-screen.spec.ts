@@ -181,8 +181,8 @@ test('smoke: a one-on-one call opens on a phone and a desktop with the calm scre
 });
 
 test('D5, D6: asking without having opted in opens the principle, and Opt in there sends the request', async () => {
-  // Round 2, D20: not opted in, the ask says what it needs first.
-  await expect(ask(pageA)).toHaveText('Opt in to ask');
+  // Round 2, D20: not opted in, the ask says what it needs first. Round 3, D40: that word is "Opt in".
+  await expect(ask(pageA)).toHaveText('Opt in');
   await ask(pageA).click();
   await expect(pageA.getByTestId('in-call-principle-overlay')).toBeVisible({ timeout: STEP });
   expect(await latestRound(dm), 'nothing was sent yet').toBeNull();
@@ -190,10 +190,11 @@ test('D5, D6: asking without having opted in opens the principle, and Opt in the
   await expect(pageA.getByTestId('listening-pending-waiting')).toBeVisible({ timeout: STEP });
   await expect(pageA.getByTestId('in-call-principle-overlay')).toHaveCount(0);
   await expect(pageB.getByTestId('listening-accept')).toBeVisible({ timeout: STEP });
-  // Round 2, D22: on the desktop the request stands above the tray, in place of the ask, and no panel opens for it.
-  await expect(pageB.getByTestId('next-step')).toHaveAttribute('data-step', 'round');
+  // Round 2, D22, then round 3, D39: on the desktop a request to you floats at the top right, no panel opens for it, and
+  // your own Request to listen stays where it was (it brings the request's Accept into focus).
+  await expect(pageB.getByTestId('next-step').filter({ has: pageB.getByTestId('listening-accept') })).toHaveAttribute('data-floating', '');
   await expect(pageB.getByTestId('call-chat-panel')).toHaveCount(0);
-  await expect(ask(pageB)).toHaveCount(0);
+  await expect(ask(pageB)).toBeVisible();
   // Round 2, D23: someone not opted in reads the order before they tap.
   await expect(pageB.getByTestId('listening-accept-order')).toBeVisible();
   await shot(pageA, 'phone-asked');
@@ -392,8 +393,11 @@ test('D3, D5: three people: choose who listens, the pair stands large, the third
   await giveNumber(pageA, 'speaker', 2);
   await giveNumber(pageB, 'listener', 1);
   await expect(pageA.getByTestId('listening-shared-understanding')).toContainText('6/10', { timeout: STEP });
-  await expect(pageC.getByTestId('meeting-pinned-tile')).toHaveCount(2);
-  await expect(pageC.getByTestId('call-strip').getByTestId('call-tile')).toHaveCount(1);
+  // D39 (round 3): on a desktop a round between two others is a line in the floating place; no picture moves, so the
+  // watcher's three pictures stay as they were (round 2 pinned the pair here).
+  await expect(pageC.getByTestId('meeting-pinned-tile')).toHaveCount(0);
+  await expect(pageC.getByTestId('call-tile')).toHaveCount(3);
+  await expect(pageC.locator('[data-floating]').getByTestId('call-watch-round')).toBeVisible();
   await shot(pageC, 'desktop-others-round');
   await pageC.getByTestId('call-watch-round').click();
   await expect(roundView(pageC)).toBeVisible({ timeout: STEP });

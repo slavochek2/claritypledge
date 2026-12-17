@@ -3,7 +3,7 @@
  * @description P1725 (2026-12-02 redesign): bundles Listening Game state, side-panel thread/draft
  * routing, Review principle overlay state, and ListeningGameContext value for CallScreen.
  */
-import { roundPairIds } from './call-stage-listening';
+import { pinnedPairIds } from './call-stage-listening';
 import { roundState } from './room/room-step';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CallContextValue } from '@/app/contexts/call-context';
@@ -55,13 +55,14 @@ export function useCallListeningWiring(input: WiringInput) {
   const onPublishedInCall = usePublishedInCall(input, panel);
 
   const listeningCtxValue = useGameForChat(listening, authorNames, panel.openThreadInCall, chatAsk, ask.acceptRequest, onPublishedInCall);
-  const pinnedIds = useMemo(() => roundPairIds(listening.openRound), [listening.openRound]);
+  const pinnedNow = useMemo(() => pinnedPairIds(listening.openRound, userId, isDesktop), [listening.openRound, userId, isDesktop]);
+  const pinnedIds = useEndedPairStays(pinnedNow, listening.openRound, listening.rounds, userId, isDesktop && input.chatOpen ? panel.activeThreadId : null);
 
   const openRoundThreadId = listening.openRound?.threadRootId ?? null;
   const ready = listening.enabled && listening.selfOptedIn;
   usePreloadRoundTopics(model.conversationId, userId, ready);
   usePreloadRoundPanel(ready);
-  usePanelThroughRound(listening, openRoundThreadId, input, panel);
+  usePanelThroughRound(listening, openRoundThreadId, input, panel, userId);
   useSayWhyAfterOwnDecline(listening.rounds, userId, showTileNotice);
 
   const { activeThreadId, setActiveThreadId, openThreadInCall, showChat, closeSheet } = panel;
@@ -69,6 +70,31 @@ export function useCallListeningWiring(input: WiringInput) {
     listening, ask, round, authorNames, activeThreadId, setActiveThreadId, openRoundThreadId, principleOpen, setPrincipleOpen, tileNotices,
     showTileNotice, openThreadInCall, showChat, closeSheet, listeningCtxValue, pinnedIds,
   };
+}
+
+/**
+ * P1857 round 3, D43: on a desktop a round someone else ended keeps its pair on the stage while your panel still shows
+ * that round, so their End round moves nothing; your own × or Back (or a new round) lets the stage change. `shownRoot`
+ * is the round the desktop panel shows, null on a phone or with the panel closed.
+ */
+export function useEndedPairStays(
+  pinned: string[] | undefined,
+  openRound: ListeningRound | null,
+  rounds: readonly ListeningRound[],
+  userId: string,
+  shownRoot: string | null,
+): string[] | undefined {
+  const [kept, setKept] = useState<{ root: string; ids: string[] } | null>(null);
+  const key = pinned?.join(',');
+  // Remembered while it is pinned (state set during render: the stage must not show one frame without it).
+  const openRoot = openRound?.threadRootId ?? null;
+  if (openRoot && pinned?.length && (kept?.root !== openRoot || kept.ids.join(',') !== key)) {
+    setKept({ root: openRoot, ids: pinned });
+  }
+  if (pinned?.length || !kept || shownRoot !== kept.root) return pinned;
+  const ended = rounds.find((r) => r.threadRootId === kept.root);
+  const byOther = ended && ended.status !== 'pending' && ended.status !== 'active' && ended.endedBy !== userId;
+  return byOther ? kept.ids : pinned;
 }
 
 /** The game of this call: the event's own, or the one of a one-on-one or group chat. */

@@ -75,7 +75,7 @@ async function latestRound(conversation: string) {
 }
 
 /** Chat, its menu, the point or story, Request to listen; then the Listener accepts. */
-async function askAbout(topicTestId: string, search: string) {
+async function askAbout(topicTestId: string, search: string, pointCardWhole = false) {
   await pageA.getByTestId('call-chat').click();
   await pageA.getByTestId('call-panel-more').click();
   await pageA.getByTestId('call-panel-ask-topic-item').click();
@@ -84,6 +84,18 @@ async function askAbout(topicTestId: string, search: string) {
   await pageA.getByTestId(topicTestId).click();
   await pageA.getByTestId('listening-draft-ask').click();
   await expect(pageA.getByTestId('listening-pending-waiting')).toBeVisible({ timeout: STEP });
+  if (pointCardWhole) {
+    // Round 3: the desktop's request floats at the top right (D39), outside the chat panel; its point card must still be
+    // whole. A point with an owner row (D44) had its position buttons cut at the right: they took the window's desktop
+    // sizes until the card became a narrow column, as the panel is (P1711).
+    const card = pageB.locator('[data-floating]').getByTestId('listening-round-point-card');
+    await expect(card).toBeVisible({ timeout: STEP });
+    // Polled: the card is visible before its owner row and positions finish loading, and a part can read cut for a moment.
+    const cutParts = () => card.evaluate((pc) => [...pc.querySelectorAll('*')]
+      .filter((e) => e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1)
+      .map((e) => `${e.tagName.toLowerCase()}[${e.getAttribute('data-testid') ?? e.className.toString().slice(0, 40)}] ${e.scrollWidth}>${e.clientWidth} "${(e.textContent ?? '').slice(0, 30)}"`));
+    await expect.poll(cutParts, { message: 'parts of the point card cut at the right', timeout: STEP }).toEqual([]);
+  }
   await pageB.getByTestId('listening-accept').click();
 }
 
@@ -191,8 +203,14 @@ test('smoke: the call opens for two people who have both opted in, and one tap s
 });
 
 test('a point from the chat: 10 and 10 earns the Listener the badge', async () => {
-  await askAbout(`listening-topic-point-${points[0]}`, 'chat point');
+  await askAbout(`listening-topic-point-${points[0]}`, 'chat point', true);
   await expect.poll(async () => (await latestRound(dm))?.point_id).toBe(points[0]);
+  // D44: the round's point card names the other person and their position above the point, as the chat's card does.
+  const ownerRow = pageB.getByTestId('listening-round-point-card').getByTestId('point-owner-row');
+  await expect(ownerRow).toBeVisible({ timeout: STEP });
+  await expect(ownerRow).toContainText(A.name);
+  await expect(ownerRow.getByTestId('point-owner-no-position')).toHaveCount(0);
+  await pageB.screenshot({ path: `${SHOTS}/desktop-d44-point-owner.png` });
   await bothTen();
   await expect(pageB.getByTestId('listening-round-thread')).toContainText('Badge point earned!', { timeout: STEP });
   await pageA.screenshot({ path: `${SHOTS}/phone-point-badge.png` });
@@ -213,6 +231,7 @@ for (const [what, search, id] of [
     expect(await latestRound(dm)).toMatchObject({ point_id: want.point, story_id: want.story });
     await expect(pageA.getByTestId('listening-round-thread')).toContainText(`P1857 ${search}`, { timeout: STEP });
     await pageA.screenshot({ path: `${SHOTS}/phone-${search.replace(' ', '-')}.png` });
+    await pageB.screenshot({ path: `${SHOTS}/desktop-${search.replace(' ', '-')}.png` });
     await bothTen();
     await finish();
   });
@@ -232,7 +251,8 @@ test('an event call: going back leaves the request waiting, Opt out declines it,
 
   await ask(pageA).click();
   await pageB.getByTestId('listening-accept').click();
-  await principle.getByRole('button', { name: /Tap to return/ }).click();
+  // P1863: the call bar's way back says "Return to call" ("Tap to return" is gone).
+  await principle.getByRole('button', { name: /Return to call/ }).click();
   await expect(pageB.getByTestId('listening-accept')).toBeVisible();
   expect((await latestRound(eventChat))?.status).toBe('pending');
 

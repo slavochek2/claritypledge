@@ -32,8 +32,11 @@ export function RoomSide({ ctx, model, userId, authors, game, transcribe, panels
   const { whoTopic, askPerson } = game.ask;
   return (
     <>
-      {/* P1777: hidden, never unmounted, under what covers it, so a round and unfinished text keep their state. */}
-      {chatOpen && <div className={covering ? 'hidden' : 'contents'}><CallChatPanel {...chatProps} mobileDrawer={!isDesktop} covered={covering} /></div>}
+      {/* P1777: hidden, never unmounted, under what covers it, so a round and unfinished text keep their state. P1857 D46:
+          and closed while a point or story is being chosen, so the choice is there again when the panel opens. */}
+      {(chatOpen || game.listening.drafting) && (
+        <div className={covering || !chatOpen ? 'hidden' : 'contents'}><CallChatPanel {...chatProps} mobileDrawer={!isDesktop} covered={covering || !chatOpen} /></div>
+      )}
       {people.open && <MeetingPeoplePanel people={people.list} onClose={people.close} mobileDrawer={!isDesktop} conversationId={model.conversationId} chat={model.chat} />}
       {record.open && ctx.recording && <CallRecordPanel conversationId={model.conversationId} recording={ctx.recording} transcribe={transcribe} onClose={record.close} asDialog={!isDesktop} />}
       <CallMoreSheet ctx={ctx} transcribe={transcribe} listening={game.listening} userId={userId} authorNames={game.authorNames} isDesktop={isDesktop} duoSwitch={isDesktop && roomStageShows(model.mode, game.listening.enabled) && duoOnStage(ctx.call, game.pinnedIds ?? [])} sheets={sheets} onRecord={record.show} onOpenRound={(rootId) => { sheets.hide(); game.openThreadInCall(rootId); }} />

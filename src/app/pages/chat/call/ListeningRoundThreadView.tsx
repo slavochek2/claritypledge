@@ -245,7 +245,7 @@ function RoundTerminalBanner({
 }
 
 function RoundBodyContent({
-  round, check1, checks, revealed, viewerId, nameOf, handlers, declineReason, onQueueSlider, topicPreview, onCelebrating, ownEnd, onAccept,
+  round, check1, checks, revealed, viewerId, nameOf, handlers, declineReason, onQueueSlider, topicPreview, onCelebrating, ownEnd, onAccept, fromBottom = false,
 }: {
   round: ListeningRound;
   check1: ListeningCheck | null;
@@ -261,6 +261,8 @@ function RoundBodyContent({
   ownEnd: boolean;
   /** Inside the call only: accepting goes through the principle when the person has not opted in. */
   onAccept?: () => void;
+  /** P1857 D42: a desktop call's side panel, End round at its bottom edge: the question and sliders sit right above it. */
+  fromBottom?: boolean;
 }) {
   const showPostReveal = (round.status === 'active' || round.status === 'ended') && revealed && check1;
   const hasTopic = Boolean(round.pointId || round.storyId);
@@ -273,7 +275,7 @@ function RoundBodyContent({
       {/* UAT 3: the panel's actions (your number, Submit, Waiting / Cancel) sit at the bottom. P1857: right under the header on a
           desktop when there is no point or story; with one they stay down, or its card, loading, moves them from under a press. */}
       {(round.status === 'pending' || (round.status === 'active' && !revealed)) && (
-        <div className={cn('mt-auto flex shrink-0 flex-col gap-3', !hasTopic && 'lg:mt-0')} data-testid="listening-round-actions">
+        <div className={cn('mt-auto flex shrink-0 flex-col gap-3', !hasTopic && !fromBottom && 'lg:mt-0')} data-testid="listening-round-actions">
           {round.status === 'pending' ? (
             <PendingSection round={round} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onCancel={handlers.onCancel} onNotNow={handlers.onNotNow} onAccept={onAccept} />
           ) : (
@@ -282,7 +284,7 @@ function RoundBodyContent({
         </div>
       )}
       {showPostReveal && (
-        <PostRevealLiveSliders round={round} check1={check1} checks={checks} viewerId={viewerId} nameOf={nameOf} onQueueSlider={onQueueSlider} onCommitSlider={handlers.onCommitSlider} onCelebrating={onCelebrating} ending={handlers.busy !== null} onEnd={ownEnd ? handlers.onEndOrCancel : undefined} topic={topic} />
+        <PostRevealLiveSliders round={round} check1={check1} checks={checks} viewerId={viewerId} nameOf={nameOf} onQueueSlider={onQueueSlider} onCommitSlider={handlers.onCommitSlider} onCelebrating={onCelebrating} ending={handlers.busy !== null} onEnd={ownEnd ? handlers.onEndOrCancel : undefined} topic={topic} fromBottom={fromBottom} />
       )}
       <RoundTerminalBanner round={round} nameOf={nameOf} declineReason={declineReason} />
     </div>
@@ -376,7 +378,7 @@ export function ListeningRoundThreadView({ conversationId, rootId, viewerId, aut
       close={closePanel ?? onBackToChat ?? onClose}
       onChat={closePanel ? onBackToChat : undefined}
       onFold={onFold}
-      body={(onCelebrating, ownEnd) => (
+      body={(onCelebrating, ownEnd, fromBottom) => (
         <RoundBodyContent
           round={round}
           check1={check1}
@@ -388,6 +390,7 @@ export function ListeningRoundThreadView({ conversationId, rootId, viewerId, aut
           declineReason={declineReason}
           onCelebrating={onCelebrating}
           ownEnd={ownEnd}
+          fromBottom={fromBottom}
           onQueueSlider={(v) => liveGame?.queueSliderValue(round.id, v)}
           onAccept={callCtx?.acceptRequest}
           topicPreview={topicPreview}

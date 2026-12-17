@@ -6,23 +6,27 @@
  */
 import { useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { LISTENING_GAME_UI } from './call-listening-copy';
 
 /** `main`: filled, for the 10/10 view of a phone held sideways, where ending is the main action but has room only here. */
-export function EndRoundButton({ asking, busy, main = false, onClick }: { asking: boolean; busy: boolean; main?: boolean; onClick: () => void }) {
+/** `wide`: P1857 D42, the whole width of a desktop round panel's bottom edge. */
+export function EndRoundButton({ asking, busy, main = false, wide = false, onClick }: { asking: boolean; busy: boolean; main?: boolean; wide?: boolean; onClick: () => void }) {
   return (
-    <Button type="button" variant={main ? 'default' : 'outline'} size="sm" className="min-h-10 shrink-0" disabled={busy} aria-expanded={asking} onClick={onClick} data-testid="listening-end-round-button">
+    <Button type="button" variant={main ? 'default' : 'outline'} size="sm" className={wide ? 'min-h-10 w-full' : 'min-h-10 shrink-0'} disabled={busy} aria-expanded={asking} onClick={onClick} data-testid="listening-end-round-button">
       {LISTENING_GAME_UI.endRound}
     </Button>
   );
 }
 
-/** Lies over the panel's content and scrolls by itself, so both answers stay reachable in a short drawer. */
-export function EndRoundQuestion({ busy, onDismiss, onConfirm }: { busy: boolean; onDismiss: () => void; onConfirm: () => void }) {
+/** Lies over the panel's content and scrolls by itself, so both answers stay reachable in a short drawer. `atBottom`
+ *  (P1857 D42): it opens right above End round at the panel's bottom edge. */
+export function EndRoundQuestion({ busy, onDismiss, onConfirm, atBottom = false }: { busy: boolean; onDismiss: () => void; onConfirm: () => void; atBottom?: boolean }) {
   useEscapeKeepsGoing(onDismiss);
   return (
-    <div className="absolute inset-0 z-20 overflow-y-auto bg-slate-900/20 p-2">
-      <div role="group" aria-label={LISTENING_GAME_UI.endRoundConfirm} data-testid="listening-end-confirm" className="rounded-lg border bg-white p-3 shadow-lg">
+    // mt-auto, not justify-end: a question taller than a short panel still scrolls to its top.
+    <div className={cn('absolute inset-0 z-20 overflow-y-auto bg-slate-900/20 p-2', atBottom && 'flex flex-col')}>
+      <div role="group" aria-label={LISTENING_GAME_UI.endRoundConfirm} data-testid="listening-end-confirm" className={cn('rounded-lg border bg-white p-3 shadow-lg', atBottom && 'mt-auto')}>
         <p className="text-sm font-medium text-foreground">{LISTENING_GAME_UI.endRoundConfirm}</p>
         {/* Design system rule 7 (review rounds 28, 29): the main action filled, backing out ghost, stacked with the main
             action on top. One column at every width (the panel is narrow), so reading, visual and Tab order agree. */}

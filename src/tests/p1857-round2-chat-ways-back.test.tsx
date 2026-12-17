@@ -17,6 +17,7 @@ function setup({ activeThreadId, tab, chatOpen = true, covering = false }: { act
     openThreadInCall: vi.fn(),
     showChat: vi.fn(),
     closeSheet: vi.fn(),
+    listening: { rounds: [] },
   } as unknown as Args['game'];
   const panels = { covering, uncover: vi.fn() } as unknown as Args['panels'];
   const mirror = { tab, setTab: vi.fn() } as unknown as Args['mirror'];

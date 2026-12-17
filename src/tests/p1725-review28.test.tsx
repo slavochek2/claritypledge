@@ -228,12 +228,12 @@ describe('opt-in mark icons', () => {
     expect(svgs[0]?.getAttribute('class')).toContain('lucide-check');
   });
 
-  // Changed by P1857 round 2, D21 (approved 2026-12-17): not opted in says "Opt in" in words, with no icon. Was: a cross.
-  it('Review 28, P1857 D21: not opted in shows the words "Opt in" and no icon', () => {
+  // Changed by P1857 round 2, D21: words, with no icon (was a cross); round 3, D40: the word is "Undecided" (was "Opt in").
+  it('Review 28, P1857 D40: not opted in shows the word "Undecided" and no icon', () => {
     render(<OptInMark optedIn={false} onClick={vi.fn()} />);
     const mark = screen.getByTestId('tile-review-principle');
     expect(mark.querySelectorAll('svg')).toHaveLength(0);
-    expect(mark).toHaveTextContent(LISTENING_GAME_UI.optInMark);
+    expect(mark).toHaveTextContent(LISTENING_GAME_UI.undecidedMark);
   });
 });
 

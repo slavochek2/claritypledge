@@ -17,6 +17,8 @@ export interface ListeningGameState {
   hostId: string | null;
   isHost: boolean;
   optedInIds: ReadonlySet<string>;
+  /** P1857 D40: who chose Opt out. Absent or empty when unknown: those people read "Undecided". */
+  optedOutIds?: ReadonlySet<string>;
   selfOptedIn: boolean;
   rosterLoaded: boolean;
   selfRoomMemberId: string | null;

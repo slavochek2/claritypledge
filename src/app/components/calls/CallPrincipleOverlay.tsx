@@ -17,6 +17,7 @@ function incomingRequesterName(game: Game, userId: string): string | null {
 
 export function CallPrincipleOverlay({ isEventCall, model, game, userId }: { isEventCall: boolean; model: ScreenModel; game: Game; userId: string }) {
   // Round 2, D23: opened by Accept, the page is about that request: no bell line, and Opt in says it also accepts.
+  // Round 3, D40: opened by the ask button, Opt in says it also sends the request.
   const fromAccept = game.ask.openedForAccept;
   return (
     <EventRoomPrincipleOverlay
@@ -27,7 +28,7 @@ export function CallPrincipleOverlay({ isEventCall, model, game, userId }: { isE
       optedInIds={game.listening.optedInIds}
       rosterLoaded={game.listening.rosterLoaded}
       incomingRequestFrom={fromAccept ? null : incomingRequesterName(game, userId)}
-      optInLabel={fromAccept ? LISTENING_GAME_UI.optInAndListen : undefined}
+      optInLabel={fromAccept ? LISTENING_GAME_UI.optInAndListen : game.ask.openedForAsk ? LISTENING_GAME_UI.optInAndAsk : undefined}
       callName={model.name}
       onClose={() => game.setPrincipleOpen(false)}
       onSelectChoice={game.ask.choosePrinciple}

@@ -120,11 +120,16 @@ afterEach(() => {
 });
 
 describe('P1777: people list over an open round', () => {
+  const shownDraft = () => {
+    const panel = screen.queryByTestId('listening-draft-panel');
+    return panel !== null && panel.closest('.hidden') === null;
+  };
   it.each([['desktop', true], ['phone', false]] as const)('%s: opening and closing the people list leaves the round draft as it was', async (_name, desktop) => {
     h.desktop.value = desktop;
     openScreen();
     // The draft is open (on desktop the chat panel may need opening; the draft panel is what hosts the round).
-    if (!screen.queryByTestId('listening-draft-panel')) fireEvent.click(await screen.findByTestId('call-chat'));
+    // P1857 D46: a closed panel keeps the choice mounted, hidden; Chat opens it.
+    if (!shownDraft()) fireEvent.click(await screen.findByTestId('call-chat'));
     expect(await screen.findByTestId('listening-draft-panel')).toBeInTheDocument();
 
     // Local round UI state: the topic search opened in place.
@@ -150,7 +155,8 @@ describe('P1777: people list over an open round', () => {
   it.each([['desktop', true], ['phone', false]] as const)('%s: Chat while the list is open returns to the round, keeps its search, and is not shown as "close chat"', async (_name, desktop) => {
     h.desktop.value = desktop;
     openScreen();
-    if (!screen.queryByTestId('listening-draft-panel')) fireEvent.click(await screen.findByTestId('call-chat'));
+    // P1857 D46: a closed panel keeps the choice mounted, hidden; Chat opens it.
+    if (!shownDraft()) fireEvent.click(await screen.findByTestId('call-chat'));
     fireEvent.click(await screen.findByTestId('listening-topic-open'));
     expect(await screen.findByTestId('listening-topic-search')).toBeInTheDocument();
 

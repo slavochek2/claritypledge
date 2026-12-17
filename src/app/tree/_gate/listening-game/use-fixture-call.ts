@@ -8,7 +8,8 @@ import type { CallContextValue } from '@/app/contexts/call-context';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
 import { isInRoundPair } from '@/app/data/call-listening-game';
 import type { useCallListeningWiring } from '@/app/components/calls/use-call-listening-wiring';
-import { roundPairIds } from '@/app/components/calls/call-stage-listening';
+import { pinnedPairIds } from '@/app/components/calls/call-stage-listening';
+import { DESKTOP_QUERY, useMediaQuery } from '@/app/hooks/use-media-query';
 import { roundState } from '@/app/components/calls/room/room-step';
 import { useRoomAsk } from '@/app/components/calls/use-room-ask';
 import type { CallTile } from '@/lib/calls/use-call';
@@ -18,6 +19,7 @@ export function useFixtureWiring(listening: ListeningGameState, userId: string, 
   const [foldedOn, setFoldedOn] = useState<string | null>(null);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(watching ? 'root-msg-1' : null);
   const [principleOpen, setPrincipleOpen] = useState(false);
+  const isDesktop = useMediaQuery(DESKTOP_QUERY);
   const participantIds = useMemo(() => tiles.map((t) => t.identity), [tiles]);
   const ask = useRoomAsk({ listening, userId, participantIds, authorNames: AUTHOR_NAMES, principleOpen, setPrincipleOpen });
   const open = listening.openRound;
@@ -51,7 +53,7 @@ export function useFixtureWiring(listening: ListeningGameState, userId: string, 
       acceptRequest: ask.acceptRequest,
       onPublishedInCall: () => true,
     },
-    pinnedIds: roundPairIds(open),
+    pinnedIds: pinnedPairIds(open, userId, isDesktop),
   };
 }
 

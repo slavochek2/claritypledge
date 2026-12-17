@@ -346,15 +346,16 @@ describe('Clarify last drafts', () => {
 });
 
 describe('call tile labels', () => {
-  // P1857 D11: the label is the mark's own accessible name, opted in or not. Changed by round 2, D21 (founder,
-  // 2026-12-17): not opted in, the mark shows the word "Opt in" instead of a red ✗, and its name starts with that word.
-  it('Review 27: your own mark is named by its label, opted in or not; opted in it shows only the icon, not yet it shows "Opt in"', () => {
+  // P1857 D11: the label is the mark's own accessible name, opted in or not. Changed by round 2, D21, then by round 3,
+  // D40 (founder: "undecided, and then opted in or opted out"): the mark shows its word, and its name starts with it.
+  it('Review 27, P1857 D40: your own mark is named by its label and shows its word: "Opted in" with the check, or "Undecided"', () => {
     for (const [optedIn, label] of [[true, LISTENING_GAME_UI.optedInMarkMine], [false, LISTENING_GAME_UI.notOptedInMarkMine]] as const) {
       const { unmount } = render(<OptInMark optedIn={optedIn} onClick={vi.fn()} />);
       const button = screen.getByRole('button', { name: label });
       expect(button.getAttribute('aria-label')).toBe(label);
-      expect(button.textContent).toBe(optedIn ? '' : LISTENING_GAME_UI.optInMark);
-      if (!optedIn) expect(label.startsWith(LISTENING_GAME_UI.optInMark)).toBe(true);
+      const word = optedIn ? LISTENING_GAME_UI.optedInMark : LISTENING_GAME_UI.undecidedMark;
+      expect(button.textContent).toBe(word);
+      expect(label.startsWith(word)).toBe(true);
       button.querySelectorAll('svg').forEach((svg) => expect(svg.getAttribute('aria-hidden')).toBe('true'));
       unmount();
     }

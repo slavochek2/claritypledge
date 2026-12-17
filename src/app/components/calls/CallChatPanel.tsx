@@ -180,6 +180,7 @@ function PanelBodyContent({
         tiles={tiles}
         authorNames={authorNames}
         onAsk={(partnerId, topic) => onAsk?.(partnerId, topic)}
+        onClosePanel={onClose}
       />
     );
   }

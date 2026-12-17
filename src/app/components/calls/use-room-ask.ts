@@ -133,6 +133,8 @@ export function useRoomAsk({ listening, userId, participantIds, authorNames, pri
     acceptRequest,
     /** D23: the principle screen is open because the person pressed Accept on a request. */
     openedForAccept: openedFor === 'accept',
+    /** D40: the principle screen is open because the person pressed the ask button ("Opt in") before opting in. */
+    openedForAsk: openedFor === 'ask',
     declineRequest,
     choosePrinciple,
     /** Read it, opt in or out, with nothing waiting on the answer. */

@@ -129,6 +129,7 @@ export function GateFixture() {
   const model: ScreenModel = { mode: isDm ? 'direct' : 'group', conversationId: 'conv-id-1', name: isDm ? 'Test Listener' : 'Event Meeting', status: '04:12', direct: isDm, message: null, chat } as unknown as ScreenModel;
 
   const panel = panelOf(game, { viewerId, isDesktop, tiles });
+  const sideGame = useMemo(() => (game.listening.drafting ? { ...game, listening: { ...game.listening, drafting: false } } : game), [game]);
 
   return (
     <ListeningGameContext.Provider value={game.listeningCtxValue}>
@@ -143,7 +144,9 @@ export function GateFixture() {
         {panel && !panels.covering && (
           <aside data-testid={isDesktop ? 'call-chat-panel' : 'call-mobile-drawer'} className={isDesktop ? SHEET_FRAME.desktop : SHEET_FRAME.phone}>{panel}</aside>
         )}
-        <RoomSide ctx={ctx} model={model} userId={viewerId} authors={FAKE_AUTHORS} game={game} transcribe={TRANSCRIBE} panels={panels} isDesktop={isDesktop} chatOpen={false} chatProps={{} as never} />
+        {/* The fixture has no chat panel (chatProps is empty) and draws the point-or-story choice itself (panelOf), so its
+            RoomSide is told no choice is open: P1857 D46 keeps the chat panel mounted while one is, which needs real props. */}
+        <RoomSide ctx={ctx} model={model} userId={viewerId} authors={FAKE_AUTHORS} game={sideGame} transcribe={TRANSCRIBE} panels={panels} isDesktop={isDesktop} chatOpen={false} chatProps={{} as never} />
         <EventRoomPrincipleOverlay
           open={game.principleOpen} eventId={null} chatConversationId="conv-id-1" selfOptedIn={game.listening.selfOptedIn} optedInIds={game.listening.optedInIds}
           rosterLoaded callName={model.name} onClose={() => game.setPrincipleOpen(false)} onSelectChoice={game.ask.choosePrinciple}

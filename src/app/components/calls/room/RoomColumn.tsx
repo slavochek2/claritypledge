@@ -13,6 +13,7 @@ import { MeetingCallExtras } from '@/app/pages/chat/meeting/MeetingCallExtras';
 import { useRoomCapture } from '@/app/contexts/room-capture-context';
 import { useClarifyDraftAvailability } from '@/app/pages/chat/use-clarify-availability';
 import { CallStage } from '../CallStage';
+import { watcherBell } from '../call-stage-listening';
 import { CallControls } from '../CallControls';
 import { ClarifyOrElse } from '../CallClarifyControl';
 import { useSharePhoneLayout } from '../call-share-layout';
@@ -54,20 +55,29 @@ interface Props {
 }
 
 /** The phone's Clarify (D16): it runs when the call is transcribed, and otherwise opens the place that offers to start. */
-function PhoneStep({ step, hidden, quiet, onMirror, ...p }: Pick<Props, 'game' | 'userId' | 'authors' | 'model' | 'tr' | 'onMirror' | 'isDesktop'> & { step: RoomStep; hidden: boolean; quiet: boolean }) {
+function PhoneStep({ step, hidden, quiet, onMirror, bell, ...p }: Pick<Props, 'game' | 'userId' | 'authors' | 'model' | 'tr' | 'onMirror' | 'isDesktop'> & { step: RoomStep; hidden: boolean; quiet: boolean; bell: ReturnType<typeof watcherBell> }) {
   const { transcribe } = p.tr;
   const clarifyOn = useClarifyDraftAvailability(Boolean(transcribe)) === true;
   const card = (onClarify?: () => void) => (
-    <RoomStepCard step={step} game={p.game} userId={p.userId} authors={p.authors} conversationId={p.model.conversationId} isDesktop={p.isDesktop} hidden={hidden} quiet={quiet} onAsk={step.kind === 'idle' ? () => p.game.ask.requestToListen() : undefined} onClarify={onClarify} />
+    <RoomStepCard step={step} game={p.game} userId={p.userId} authors={p.authors} conversationId={p.model.conversationId} isDesktop={p.isDesktop} hidden={hidden} quiet={quiet} onAsk={step.kind === 'idle' ? () => p.game.ask.requestToListen() : undefined} onClarify={onClarify} bell={bell} />
   );
   return <ClarifyOrElse on={transcribe?.on === true} fallback={card(clarifyOn ? onMirror : undefined)}>{({ press, pending }) => card(pending ? () => undefined : press)}</ClarifyOrElse>;
 }
 
-/** Over a desktop's tray: the ask with Transcribe or Clarify, or the way back to your round while it is out of sight. */
-function AboveTray({ step, ownRound, game, tr, quiet }: Pick<Props, 'game' | 'tr'> & { step: RoomStep; ownRound: { word: string; onReturn: () => void } | null; quiet: boolean }) {
+/** D39: while a request to you waits, the ask (one open round per call) brings the floating card's Accept into focus. */
+function focusFloatingAccept() {
+  document.querySelector<HTMLElement>('[data-floating] [data-testid="listening-accept"]')?.focus();
+}
+
+/** Over a desktop's tray: the ask with Transcribe or Clarify, or the way back to your round while it is out of sight. A
+ *  request to you floats (D39), so the pair stays where it is, its ask leading to Accept. */
+function AboveTray({ step, ownRound, game, tr, quiet, userId }: Pick<Props, 'game' | 'tr' | 'userId'> & { step: RoomStep; ownRound: { word: string; onReturn: () => void } | null; quiet: boolean }) {
   if (ownRound) return <RoundReturnPill {...ownRound} quiet={quiet} />;
-  if (step.kind === 'round') return null;
-  return <RoomAskPair onAsk={step.kind === 'idle' ? () => game.ask.requestToListen() : undefined} busy={game.listening.busyAction !== null} quiet={quiet} transcribe={tr.transcribe ?? null} optedIn={!askedToOptIn(game.listening)} />;
+  const askedOfMe = step.kind === 'round' && step.round.status === 'pending' && step.round.partnerId === userId;
+  if (step.kind === 'round' && !askedOfMe) return null;
+  const onAsk = askedOfMe ? focusFloatingAccept : step.kind === 'idle' ? () => game.ask.requestToListen() : undefined;
+  // D19: the floating card's Accept is the one filled button while a request to you waits.
+  return <RoomAskPair onAsk={onAsk} busy={game.listening.busyAction !== null} quiet={quiet || askedOfMe} transcribe={tr.transcribe ?? null} optedIn={!askedToOptIn(game.listening)} />;
 }
 
 /** A phone's lines under the top bar, one under the other: Join, the shared screen, the activity labels (room-style.ts).
@@ -117,10 +127,16 @@ export function RoomColumn(p: Props) {
           </main>
           {said}
         </div>
-        {inCall && <PhoneStep step={step} hidden={covered} quiet={panelOpen} game={game} userId={userId} authors={p.authors} model={model} tr={tr} onMirror={p.onMirror} isDesktop={isDesktop} />}
+        {inCall && <PhoneStep step={step} hidden={covered} quiet={panelOpen} game={game} userId={userId} authors={p.authors} model={model} tr={tr} onMirror={p.onMirror} isDesktop={isDesktop} bell={isDesktop ? watcherBell(listening, userId, participantIds.length) : null} />}
       </div>
       <div className={cn('shrink-0', isDesktop && 'pt-2')}>
-        {isDesktop && inCall && <AboveTray step={step} ownRound={ownRound} game={game} tr={tr} quiet={panelOpen} />}
+        {/* D39, D43: the row keeps its height when it is empty (a round running in the panel), so the stage never resizes
+            because a round started or ended. */}
+        {isDesktop && inCall && (
+          <div data-testid="call-above-tray" className="min-h-[3.25rem]">
+            <AboveTray step={step} ownRound={ownRound} game={game} tr={tr} quiet={panelOpen} userId={userId} />
+          </div>
+        )}
         <CallControls
           model={model}
           ctx={ctx}

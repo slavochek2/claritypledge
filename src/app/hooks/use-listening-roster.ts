@@ -14,12 +14,15 @@ import {
   setRoomRating,
 } from '@/app/data/event-room-service';
 import { getEventOptedInUserIds } from '@/app/data/call-listening-game';
+import { applyOptOutPatch, getEventOptedOutUserIds, optedOutOrNone } from '@/app/data/listening-opted-out';
 import { freshSelfWrite, withMember, writeOwnChoice, type SelfWrite } from './self-optin-write';
 
 export interface ListeningRosterState {
   hostId: string | null;
   isHost: boolean;
   optedInIds: ReadonlySet<string>;
+  /** P1857 D40: who said no (an explicit Opt out); anyone in neither set has not answered. */
+  optedOutIds: ReadonlySet<string>;
   selfOptedIn: boolean;
   rosterLoaded: boolean;
   selfRoomMemberId: string | null;
@@ -62,6 +65,7 @@ export function useListeningRoster(
 ): ListeningRosterState {
   const [hostId, setHostId] = useState<string | null>(null);
   const [optedInIds, setOptedInIds] = useState<Set<string>>(() => new Set());
+  const [optedOutIds, setOptedOutIds] = useState<ReadonlySet<string>>(() => new Set());
   const [rosterLoaded, setRosterLoaded] = useState(false);
   const [selfRoomMemberId, setSelfRoomMemberId] = useState<string | null>(null);
   // Review round 36: your own latest opt-in choice. A roster read that overlapped one of your writes may have
@@ -76,6 +80,7 @@ export function useListeningRoster(
     // previous event's membership row, host or roster (a later opt-in would otherwise write the old event's row).
     setHostId(null);
     setOptedInIds(new Set());
+    setOptedOutIds(new Set());
     setRosterLoaded(false);
     setSelfRoomMemberId(null);
     if (!enabled || !eventId || !userId) return;
@@ -101,14 +106,17 @@ export function useListeningRoster(
           const writeInFlightAtRead = selfWrite.current.inFlight > 0;
           const writeOverlapped = () =>
             writeInFlightAtRead || selfWrite.current.inFlight > 0 || selfWrite.current.seq !== writeSeqAtRead;
-          const [ids, myStatus] = await Promise.all([
+          const [ids, myStatus, outIds] = await Promise.all([
             getEventOptedInUserIds(eventId),
             getMyRoomStatus(eventId).catch(() => null),
+            optedOutOrNone(() => getEventOptedOutUserIds(eventId)),
           ]);
           if (!alive) return;
           initialDone = true;
           const choice = selfWrite.current.optedIn;
-          setOptedInIds(writeOverlapped() && choice !== null ? withMember(ids, userId, choice) : ids);
+          const overlapped = writeOverlapped() && choice !== null;
+          setOptedInIds(overlapped ? withMember(ids, userId, choice) : ids);
+          setOptedOutIds(overlapped ? applyOptOutPatch(outIds, { profile_id: userId, opted_in: choice }) : outIds);
           if (myStatus?.id) setSelfRoomMemberId(myStatus.id);
           setRosterLoaded(true);
         } while (dirty && alive);
@@ -150,6 +158,7 @@ export function useListeningRoster(
           if (!alive || payload.eventType === 'DELETE') return;
           const row = payload.new as { id?: unknown; profile_id?: unknown; opted_in?: unknown } | null;
           setOptedInIds((prev) => applyRoomMemberRealtimePatch(prev, row));
+          setOptedOutIds((prev) => applyOptOutPatch(prev, row));
           if (row && row.profile_id === userId && typeof row.id === 'string') {
             setSelfRoomMemberId(row.id);
           }
@@ -211,7 +220,7 @@ export function useListeningRoster(
     async (optedIn: boolean): Promise<boolean> => {
       if (!eventId || !userId) return false;
       // Opting out drops your card at once (review round 34, AC 243), before the join too (round 38).
-      return writeOwnChoice({
+      const done = await writeOwnChoice({
         selfWrite, userId, optedIn, wasIn: optedInIds.has(userId), setOptedInIds,
         send: async (isCurrent) => {
           let memberId = selfRoomMemberId;
@@ -223,6 +232,9 @@ export function useListeningRoster(
           await setRoomOptIn(memberId, optedIn, null);
         },
       });
+      // D40: your own word follows a choice that landed (Realtime confirms it a moment later too).
+      if (done) setOptedOutIds((prev) => applyOptOutPatch(prev, { profile_id: userId, opted_in: optedIn }));
+      return done;
     },
     [eventId, userId, userName, selfRoomMemberId, optedInIds],
   );
@@ -231,6 +243,7 @@ export function useListeningRoster(
     hostId,
     isHost,
     optedInIds,
+    optedOutIds,
     selfOptedIn,
     rosterLoaded,
     selfRoomMemberId,

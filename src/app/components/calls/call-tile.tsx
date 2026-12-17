@@ -10,10 +10,11 @@ import { getFirstName } from '@/app/components/partners/utils';
 import { PersonAvatar } from '@/components/ui/person-avatar';
 import { cn } from '@/lib/utils';
 import type { CallTile } from '@/lib/calls/use-call';
-import { RoleCard } from '@/app/prototypes/events/prep/RoleCards';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
-import { callRoleCardSide, type CallTileListeningProps } from './call-stage-listening';
+import { callRoleCardSide, type CallTileListeningProps, type CardViewer } from './call-stage-listening';
+import type { RoleCardSide } from '@/app/prototypes/events/prep/RoleCards';
 import { OptInMark } from './call-tile-principle';
+import { CallRoleCard } from './call-role-card';
 import { ConnectionBars } from './ConnectionBars';
 
 interface CallTileViewProps {
@@ -61,7 +62,9 @@ const WAVE = [30, 55, 85, 60, 100, 70, 45, 80, 35];
 /** A camera that is off: a line of sound that moves only while this person is talking. */
 function VoiceWave({ moving }: { moving: boolean }) {
   return (
-    <span data-testid="tile-voice-wave" data-moving={moving ? 'true' : undefined} aria-hidden="true" className="flex h-10 items-center gap-1">
+    // Only where it clears the name row: 40 px, centred, above a 26 px row needs a picture 92 px high. A round's pair on a
+    // 320 px phone in a group is two rows of about 28 px (round 3 visual check), where it sat on the name.
+    <span data-testid="tile-voice-wave" data-moving={moving ? 'true' : undefined} aria-hidden="true" className="hidden h-10 items-center gap-1 [@container(min-height:92px)]:flex">
       {WAVE.map((h, i) => (
         <span key={i} className={cn('w-1 rounded-full bg-white/80', moving && 'motion-safe:animate-bounce')} style={{ height: moving ? `${h}%` : '12%', animationDelay: `${i * 90}ms`, animationDuration: '900ms' }} />
       ))}
@@ -81,7 +84,7 @@ function Picture({ tile, small }: { tile: CallTile; small: boolean }) {
   // P1843: out of the flow, so a picture never sets its tile's size. A small tile's person sits above its name row,
   // which would otherwise cover them on a phone's 64 px strip tile.
   return (
-    <div className={cn('absolute inset-0 flex items-center justify-center', small && !tile.video && 'pb-5')}>
+    <div className={cn('absolute inset-0 flex items-center justify-center', small && !tile.video && 'pb-5', !small && !tile.video && '[container-type:size]')}>
       {tile.video
         // eslint-disable-next-line jsx-a11y/media-has-caption -- live call video: there is no caption source
         ? <video ref={ref} data-testid="call-video" autoPlay playsInline muted={tile.isLocal} className={cn('h-full w-full object-cover', tile.isLocal && '-scale-x-100')} />
@@ -97,7 +100,8 @@ function NameRow({ tile, small, mutedLabel, speakingLabel, listening, besideCard
   tile: CallTile; small: boolean; mutedLabel: string; speakingLabel: string; listening?: CallTileListeningProps; besideCard: boolean; markInCorner: boolean;
 }) {
   return (
-    <span className={cn('absolute bottom-1.5 left-1.5 z-10 flex items-center gap-1', besideCard ? 'max-w-[calc(70%-1rem)]' : 'max-w-[calc(100%-0.75rem)]')}>
+    // D41: the other person's card is wider (it carries your job), so their name stops shorter.
+    <span className={cn('absolute bottom-1.5 left-1.5 z-10 flex items-center gap-1', !besideCard ? 'max-w-[calc(100%-0.75rem)]' : listening?.cardViewer === 'theirs' && listening.cardSide ? 'max-w-[calc(44%-1rem)]' : 'max-w-[calc(70%-1rem)]')}>
       <span className={cn('flex min-w-0 items-center rounded-md bg-black/55 px-1.5 py-0.5 font-medium text-white', small ? 'text-[11px]' : 'text-xs')}>
         <ConnectionBars quality={tile.quality} className="mr-1" />
         <span data-testid="call-tile-name" className="truncate">{small ? getFirstName(tile.name) : tile.name}</span>
@@ -107,7 +111,7 @@ function NameRow({ tile, small, mutedLabel, speakingLabel, listening, besideCard
         <span data-testid="call-tile-muted" role="img" aria-label={mutedLabel} title={mutedLabel} className="shrink-0 rounded-md bg-black/55 p-1 text-white"><MicOff size={12} aria-hidden="true" /></span>
       )}
       {tile.isSpeaking && <span data-testid="call-tile-speaking" className="sr-only">{speakingLabel}</span>}
-      {listening && !markInCorner && <OptInMark optedIn={listening.optedIn} onClick={listening.onReviewPrinciple} />}
+      {listening && !markInCorner && <OptInMark optedIn={listening.optedIn} state={listening.optIn} small={small} onClick={listening.onReviewPrinciple} />}
     </span>
   );
 }
@@ -124,6 +128,7 @@ function tileData(tile: CallTile, listening?: CallTileListeningProps) {
     'data-ringing': yes(listening?.isRinging),
     'data-card-state': listening?.cardSide ?? 'none',
     'data-opted-in': yes(listening?.optedIn),
+    'data-opt-in': listening?.optIn ?? undefined,
   };
 }
 
@@ -138,12 +143,40 @@ export function CallTileView({ tile, speakingLabel, mutedLabel, listening, small
     >
       <Picture tile={tile} small={small} />
       <NameRow tile={tile} small={small} mutedLabel={mutedLabel} speakingLabel={speakingLabel} listening={listening} besideCard={corner || clearCorner} markInCorner={markInCorner} />
-      {listening && markInCorner && <span className="absolute right-1 top-1 z-10 flex"><OptInMark optedIn={listening.optedIn} onClick={listening.onReviewPrinciple} /></span>}
-      {listening?.isRinging && <TileRingBadge />}
-      {listening?.notice && <TileNotice text={listening.notice} />}
-      {corner && side && (
-        <div data-testid="tile-role-card" className="absolute bottom-2 right-2 w-[30%] min-w-[96px] max-w-[150px]"><RoleCard compact side={side} /></div>
+      {listening && <TileListeningMarks listening={listening} small={small} markInCorner={markInCorner} />}
+      {corner && side && <TileCornerCard side={side} viewer={listening?.cardViewer ?? 'watcher'} clearCorner={clearCorner} />}
+    </div>
+  );
+}
+
+/** What a round puts on a picture besides the card: the opt-in mark in the corner of a strip's narrow tile, the bell's
+ *  ring, and a short notice. */
+function TileListeningMarks({ listening, small, markInCorner }: { listening: CallTileListeningProps; small: boolean; markInCorner: boolean }) {
+  return (
+    <>
+      {markInCorner && <span className="absolute right-1 top-1 z-10 flex"><OptInMark optedIn={listening.optedIn} state={listening.optIn} small={small} onClick={listening.onReviewPrinciple} /></span>}
+      {listening.isRinging && <TileRingBadge />}
+      {listening.notice && <TileNotice text={listening.notice} />}
+    </>
+  );
+}
+
+/** The role card in a desktop picture's corner.
+ *  D39: where your own small picture stands in the bottom right (a desktop call of two, someone asking you), the card
+ *  takes the top left instead of hiding under it.
+ *  D41: the other person's card carries your job and may grow, up to a third of the picture's height; it stays in its
+ *  corner, clear of the face at the picture's centre. Your own card and a watcher's are the role alone. */
+function TileCornerCard({ side, viewer, clearCorner }: { side: RoleCardSide; viewer: CardViewer; clearCorner: boolean }) {
+  return (
+    <div
+      data-testid="tile-role-card"
+      className={cn(
+        'absolute flex max-h-[33%]',
+        viewer === 'theirs' ? 'w-[56%] max-w-[300px]' : 'max-w-[32%]',
+        clearCorner ? 'left-2 top-2' : 'bottom-2 right-2',
       )}
+    >
+      <CallRoleCard side={side} viewer={viewer} />
     </div>
   );
 }

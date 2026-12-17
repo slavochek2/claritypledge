@@ -165,6 +165,8 @@ export function buildFixtureGame(phase: string, openRound: ListeningRound | null
     isHost: phase === 'host-watcher',
     // P1776 `before-yes` (one-on-one, only the other person has said yes): you have not.
     optedInIds: phase === 'before-yes' ? new Set(['user-id-2']) : new Set(['user-id-1', 'user-id-2', 'user-id-3', 'user-id-6']),
+    // D40: one person said no, the rest of the six read "Undecided".
+    optedOutIds: new Set(['user-id-4']),
     selfOptedIn: phase !== 'before-yes',
     rosterLoaded: true,
     selfRoomMemberId: 'member-1',

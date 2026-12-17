@@ -21,8 +21,9 @@ import type { ScreenModel } from './call-screen-model';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
 import { getParticipantCardSide } from '@/app/data/call-listening-game';
 import { DESKTOP_QUERY, useMediaQuery } from '@/app/hooks/use-media-query';
-import { RoleCard, type RoleCardSide } from '@/app/prototypes/events/prep/RoleCards';
-import { buildTileListeningProps, callRoleCardSide, watcherBell, type StageListeningExtras } from './call-stage-listening';
+import type { RoleCardSide } from '@/app/prototypes/events/prep/RoleCards';
+import { buildTileListeningProps, callRoleCardSide, cardViewer, watcherBell, type CardViewer, type StageListeningExtras } from './call-stage-listening';
+import { CallRoleCard } from './call-role-card';
 import { DARK_OUTLINE, PILL } from './room/room-style';
 import { SharedStage } from './CallShareStage';
 import { BELOW_TOP_BAR } from './room/room-style';
@@ -121,25 +122,15 @@ function GroupPages({ tiles, isDesktop, tileOf }: { tiles: CallTile[]; isDesktop
   );
 }
 
-/** D24 (review round 1, Opus): the job needs 94 px on a card 139 px wide or more and 106 px on a 320 px phone's 129 px
- *  card (measured), so a narrow card waits for 108 px before it shows the job, and otherwise shows the role alone. */
-const JOB_FITS = {
-  show: '[@container(min-height:96px)_and_(min-width:136px)]:flex [@container(min-height:108px)]:flex',
-  hide: '[@container(min-height:96px)_and_(min-width:136px)]:hidden [@container(min-height:108px)]:hidden',
-};
-
 /** A phone's round: the card beside the picture, never on it (D2). Round 2, D24: the card fills the row's height; a row
- *  too low for the role and its job shows the role alone. */
-function RoundRow({ tile, side, tileOf }: { tile: CallTile; side: RoleCardSide | null; tileOf: TileOf }) {
+ *  too low for the role and its job shows the role alone. Round 3, D41: the card says what its reader needs. */
+function RoundRow({ tile, side, viewer, tileOf }: { tile: CallTile; side: RoleCardSide | null; viewer: CardViewer; tileOf: TileOf }) {
   return (
     <div data-testid="meeting-pinned-tile" className="flex min-h-0 min-w-0 items-stretch gap-1.5">
       <div className="min-w-0 flex-1">{tileOf(tile, { card: 'none' })}</div>
       {side && (
         <div data-testid="tile-role-card" className="flex w-[44%] max-w-[190px] shrink-0 items-stretch [container-type:size]">
-          <RoleCard compact side={side} className={cn('hidden h-full', JOB_FITS.show)} />
-          <p data-testid="tile-role-only" className={cn('w-full self-center rounded-lg px-2 py-1 text-xs font-extrabold leading-none text-white shadow-md', JOB_FITS.hide)} style={{ backgroundColor: side.color }}>
-            <span className="block text-[9px] font-bold tracking-wide">I AM</span>{side.role}
-          </p>
+          <CallRoleCard side={side} viewer={viewer} fit />
         </div>
       )}
     </div>
@@ -147,7 +138,7 @@ function RoundRow({ tile, side, tileOf }: { tile: CallTile; side: RoleCardSide |
 }
 
 /** The two people of a round, large. */
-function RoundPair({ pair, isDesktop, listening, tileOf }: { pair: CallTile[]; isDesktop: boolean; listening?: ListeningGameState; tileOf: TileOf }) {
+function RoundPair({ pair, isDesktop, listening, userId, tileOf }: { pair: CallTile[]; isDesktop: boolean; listening?: ListeningGameState; userId?: string | null; tileOf: TileOf }) {
   if (isDesktop) {
     return (
       <section data-testid="meeting-pinned-pair" aria-label="Pinned participants" className={cn('grid min-h-0 flex-1 gap-2', pair.length > 1 ? 'grid-cols-2' : 'grid-cols-1')}>
@@ -159,7 +150,7 @@ function RoundPair({ pair, isDesktop, listening, tileOf }: { pair: CallTile[]; i
     <section data-testid="meeting-pinned-pair" aria-label="Pinned participants" className={cn('grid min-h-0 flex-1 gap-1.5', pair.length > 1 && 'grid-rows-2')}>
       {pair.map((t) => {
         const role = getParticipantCardSide(listening?.openRound ?? null, t.identity);
-        return <RoundRow key={t.identity} tile={t} side={role ? callRoleCardSide(role) : null} tileOf={tileOf} />;
+        return <RoundRow key={t.identity} tile={t} side={role ? callRoleCardSide(role) : null} viewer={cardViewer(listening?.openRound ?? null, t.identity, userId)} tileOf={tileOf} />;
       })}
     </section>
   );
@@ -178,16 +169,16 @@ function BellPill({ bell }: { bell: ReturnType<typeof watcherBell> }) {
 }
 
 /** A group's round: the pair large, everyone else in a strip that scrolls sideways, and a watcher's bell (D3). */
-function PairAndStrip({ tiles, pairIds, isDesktop, listening, tileOf, bell, sharing }: {
+function PairAndStrip({ tiles, pairIds, isDesktop, listening, userId, tileOf, bell, sharing }: {
   /** The line about a shared screen takes a row: a short phone then leaves the strip out, so the pair stays large enough. */
   sharing: boolean;
-  tiles: CallTile[]; pairIds: readonly string[]; isDesktop: boolean; listening?: ListeningGameState; tileOf: TileOf; bell: ReturnType<typeof watcherBell>;
+  tiles: CallTile[]; pairIds: readonly string[]; isDesktop: boolean; listening?: ListeningGameState; userId?: string | null; tileOf: TileOf; bell: ReturnType<typeof watcherBell>;
 }) {
   const pair = othersFirst(tiles.filter((t) => pairIds.includes(t.identity)));
   const rest = selfFirst(tiles.filter((t) => !pairIds.includes(t.identity)));
   return (
     <div className="flex h-full min-h-0 flex-col gap-1.5">
-      <RoundPair pair={pair} isDesktop={isDesktop} listening={listening} tileOf={tileOf} />
+      <RoundPair pair={pair} isDesktop={isDesktop} listening={listening} userId={userId} tileOf={tileOf} />
       {rest.length > 0 && (
         // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- it scrolls sideways: the arrow keys need a stop
         <div data-testid="call-strip" role="group" aria-label={LISTENING_GAME_UI.othersHere} tabIndex={0} className={cn('flex shrink-0 gap-1.5 overflow-x-auto p-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white [@media(max-height:500px)]:hidden', sharing && '[@media(max-height:599px)]:hidden')}>
@@ -253,7 +244,7 @@ function RoomStage({ call, pinnedParticipantIds = [], isDesktop, listening, user
     <div data-testid="call-stage-viewport" className={cn('relative h-full w-full overflow-hidden p-1.5 lg:p-2', clearsBar && BELOW_TOP_BAR)}>
       {notice && <StageNotice message={notice} />}
       {inRound
-        ? <PairAndStrip tiles={tiles} pairIds={pinnedParticipantIds} isDesktop={isDesktop} listening={listening} tileOf={tileOf} bell={watcherBell(listening, userId, tiles.length)} sharing={Boolean(call.share)} />
+        ? <PairAndStrip tiles={tiles} pairIds={pinnedParticipantIds} isDesktop={isDesktop} listening={listening} userId={userId} tileOf={tileOf} bell={watcherBell(listening, userId, tiles.length)} sharing={Boolean(call.share)} />
         : tiles.length === 2
           ? <Duo tiles={tiles} isDesktop={isDesktop} tileOf={tileOf} />
           : <GroupPages tiles={tiles} isDesktop={isDesktop} tileOf={tileOf} />}

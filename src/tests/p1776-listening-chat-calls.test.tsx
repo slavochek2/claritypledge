@@ -17,6 +17,8 @@ const h = vi.hoisted(() => ({
   rpc: vi.fn(),
   handler: { current: null as null | ((payload: { eventType: string; new: unknown }) => void) },
   subscribe: { current: null as null | ((status: string) => void) },
+  /** Every channel's status callback, so a whole call screen's lists can be marked loaded (P1857 D40). */
+  subscribers: [] as ((status: string) => void)[],
   ctx: { value: null as unknown },
   desktop: { value: false },
 }));
@@ -34,7 +36,7 @@ vi.mock('@/lib/supabase', () => {
   const channel = () => {
     const ch: Record<string, unknown> = {};
     ch.on = (_t: string, _f: unknown, cb: Handler) => { h.handler.current = cb; return ch; };
-    ch.subscribe = (cb: (s: string) => void) => { h.subscribe.current = cb; return ch; };
+    ch.subscribe = (cb: (s: string) => void) => { h.subscribe.current = cb; h.subscribers.push(cb); return ch; };
     return ch;
   };
   return {
@@ -82,6 +84,7 @@ beforeEach(() => {
   h.rpc.mockResolvedValue({ data: [], error: null } satisfies Rpc);
   h.handler.current = null;
   h.subscribe.current = null;
+  h.subscribers = [];
   h.ctx.value = null;
   h.desktop.value = false;
 });
@@ -298,9 +301,16 @@ describe('CallScreen outside events', () => {
     );
   };
   beforeEach(() => goToChat.mockReset());
+  // P1857 D40: the opt-in words, your own included, wait until the list of answers has loaded; the call screen's
+  // lists load when their channels report SUBSCRIBED.
+  const loadLists = async () => {
+    await waitFor(() => expect(h.subscribers.length).toBeGreaterThan(0));
+    await act(async () => { for (const cb of h.subscribers) cb('SUBSCRIBED'); });
+  };
 
   it('dm call: the principle button appears', async () => {
     mount('dm');
+    await loadLists();
     expect(await screen.findByTestId('tile-review-principle')).toBeTruthy();
     // Control for the mirror test below: a dm call does subscribe to the chat's yes.
     expect(h.subscribe.current).not.toBeNull();
@@ -308,6 +318,7 @@ describe('CallScreen outside events', () => {
 
   it('dm call: the button opens the principle page for this chat (members come from the chat rpc)', async () => {
     mount('dm');
+    await loadLists();
     fireEvent.click(await screen.findByTestId('tile-review-principle'));
     await screen.findByTestId('in-call-principle-overlay');
     await waitFor(() => expect(h.rpc).toHaveBeenCalledWith('lg_get_chat_optins', expect.objectContaining({ p_conversation_id: 'c1' })));
@@ -317,6 +328,7 @@ describe('CallScreen outside events', () => {
   it('dm call on a phone: the chat button opens the chat over the call and leaves the call up (D12)', async () => {
     h.desktop.value = false;
     mount('dm');
+    await loadLists();
     await screen.findByTestId('tile-review-principle');
     fireEvent.click(screen.getByTestId('call-chat'));
     const sheet = await screen.findByTestId('call-mobile-drawer');
@@ -329,6 +341,7 @@ describe('CallScreen outside events', () => {
   it('group call: the game is offered too, on the meeting room stage', async () => {
     mount('group');
     expect(screen.getByTestId('call-screen').getAttribute('data-mode')).toBe('group');
+    await loadLists();
     expect(await screen.findByTestId('tile-review-principle')).toBeTruthy();
   });
 

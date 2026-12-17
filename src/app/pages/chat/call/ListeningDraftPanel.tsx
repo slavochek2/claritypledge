@@ -1,7 +1,9 @@
 /**
  * @file ListeningDraftPanel.tsx
  * @description A round about a point or story (P1725, P1857 D5), opened from the chat: who should listen when there is a
- * choice, then the point or story, then Request to listen at the bottom. Both numbers come after the yes. X closes it.
+ * choice, then the point or story, then Request to listen at the bottom. Both numbers come after the yes. P1857 round 3,
+ * D46: in a call's side panel × closes the panel and the choice waits there (RoomSide.tsx keeps it mounted); "Back"
+ * cancels the choice and shows the chat. Without a panel to close, × cancels the choice.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { Check } from 'lucide-react';
@@ -12,6 +14,7 @@ import type { AskTopic } from '@/app/hooks/use-listening-actions';
 import type { CallTile } from '@/lib/calls/use-call';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { ListeningPanelHeader } from './ListeningPanelHeader';
+import { CALL_SCREEN_COPY } from './call-screen-copy';
 import { ListeningTopicPicker } from './ListeningTopicPicker';
 import { useRoundTopics } from './round-topics';
 import { useCanvasDraftTopics } from './use-canvas-draft-topics';
@@ -23,6 +26,8 @@ interface Props {
   tiles: readonly CallTile[];
   authorNames: Record<string, string>;
   onAsk: (partnerId: string, topic: AskTopic) => void;
+  /** D46: closes the call's side panel, keeping the choice. */
+  onClosePanel?: () => void;
 }
 
 function PartnerChips({ partners, selectedId, onSelect }: {
@@ -68,7 +73,7 @@ function ListenerSection({ partners, game }: { partners: { id: string; name: str
 
 const SHORT_PHONE_ROW = '[@media(max-height:700px)]:flex-row [@media(max-height:700px)]:flex-wrap [@media(max-height:700px)]:content-start [@media(max-height:700px)]:items-center [@media(max-height:700px)]:justify-between [@media(max-height:700px)]:gap-1 [@media(max-height:700px)]:py-1.5';
 
-export function ListeningDraftPanel({ conversationId, userId, game, tiles, authorNames, onAsk }: Props) {
+export function ListeningDraftPanel({ conversationId, userId, game, tiles, authorNames, onAsk, onClosePanel }: Props) {
   const { topics, loading } = useRoundTopics(conversationId, userId);
   const partners = useMemo(() => {
     const map = new Map<string, string>();
@@ -92,7 +97,11 @@ export function ListeningDraftPanel({ conversationId, userId, game, tiles, autho
 
   return (
     <div data-testid="listening-draft-panel" className="relative flex min-h-0 flex-1 flex-col bg-slate-50/80 text-foreground">
-      <ListeningPanelHeader onClose={game.cancelDraft} closeLabel={LISTENING_GAME_UI.cancel} />
+      <ListeningPanelHeader
+        onClose={onClosePanel ?? game.cancelDraft}
+        onChat={onClosePanel ? game.cancelDraft : undefined}
+        closeLabel={onClosePanel ? CALL_SCREEN_COPY.closeChat : LISTENING_GAME_UI.cancel}
+      />
       {/* A phone's drawer can be shorter than the draft: it scrolls rather than run under the call controls. */}
       {/* P1767: on a short phone the listener and the point or story share a line, so both show above the number. */}
       <div className={`flex min-h-0 flex-1 flex-col gap-3 px-3 py-3 ${pickerOpen ? 'overflow-hidden' : `overflow-y-auto ${SHORT_PHONE_ROW}`}`}>

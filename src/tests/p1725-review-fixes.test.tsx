@@ -97,6 +97,8 @@ function makeGame(overrides: Partial<ListeningGameState> = {}): ListeningGameSta
   return {
     enabled: true,
     optedInIds: new Set(['u1', 'u2']),
+    // P1857 D40: the opt-in words wait for the list of answers; this game models one that has loaded.
+    rosterLoaded: true,
     openRound: null,
     activeRound: null,
     rounds: [],

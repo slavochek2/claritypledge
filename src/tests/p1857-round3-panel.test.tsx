@@ -1,0 +1,182 @@
+/**
+ * P1857 round 3: the round panel on a desktop. D42 (End round at the bottom, "Back" in the header), D43 (only your own
+ * press closes the side panel when a round ends) and D46 (× in the point-or-story choice closes the panel, Back cancels).
+ */
+import { cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ListeningRound } from '@/app/data/call-listening-types';
+import type { ListeningGameState } from '@/app/hooks/use-listening-game';
+
+const h = vi.hoisted(() => ({ desktop: { value: true } }));
+vi.mock('@/app/hooks/use-media-query', async (importActual) => ({
+  ...(await importActual<typeof import('@/app/hooks/use-media-query')>()),
+  useMediaQuery: (q: string) => (q.includes('max-height: 500px') ? false : h.desktop.value),
+}));
+vi.mock('@/app/pages/chat/call/round-topics', () => ({ useRoundTopics: () => ({ topics: [], loading: false }) }));
+vi.mock('@/app/pages/chat/call/use-canvas-draft-topics', () => ({
+  useCanvasDraftTopics: () => ({ selected: null, pick: vi.fn(), picker: undefined, notePositionSet: vi.fn(), needsPosition: false }),
+}));
+
+import { ListeningRoundPanel } from '@/app/pages/chat/call/ListeningRoundPanel';
+import { ListeningDraftPanel } from '@/app/pages/chat/call/ListeningDraftPanel';
+import { useDesktopRoundEnd } from '@/app/components/calls/use-round-panel';
+import { useEndedPairStays } from '@/app/components/calls/use-call-listening-wiring';
+import { useCallChat } from '@/app/components/calls/call-chat-panel-props';
+import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
+import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
+
+afterEach(cleanup);
+beforeEach(() => { h.desktop.value = true; });
+
+const round = (over: Partial<ListeningRound> = {}) =>
+  ({ id: 'r1', threadRootId: 'root1', speakerId: 'u1', partnerId: 'u2', listenerId: 'u2', status: 'active', endedBy: null, ...over }) as ListeningRound;
+
+describe('D42: End round at the bottom of a desktop call\'s round panel', () => {
+  const panel = (onChat?: () => void) => render(
+    <ListeningRoundPanel
+      round={round()}
+      viewerId="u1"
+      liveGame={null}
+      handlers={{ busy: null, onEndOrCancel: vi.fn() }}
+      close={vi.fn()}
+      onChat={onChat}
+      body={(_c, _o, fromBottom) => <div data-testid="body" data-from-bottom={String(fromBottom)} />}
+    />,
+  );
+  it('desktop, in the call: End round sits in the footer, full width; the header has Back and no End round', () => {
+    panel(vi.fn());
+    const footer = screen.getByTestId('listening-round-footer');
+    const end = within(footer).getByTestId('listening-end-round-button');
+    expect(end.className).toContain('w-full');
+    expect(within(screen.getByTestId('listening-panel-header')).queryByTestId('listening-end-round-button')).toBeNull();
+    expect(screen.getByTestId('listening-panel-chat')).toHaveTextContent(LISTENING_GAME_UI.roundBack);
+    expect(screen.getByTestId('body').dataset.fromBottom).toBe('true');
+    // The footer is the panel's last part: its bottom edge.
+    expect(screen.getByTestId('listening-round-thread').lastElementChild).toBe(footer);
+  });
+  it('the end question opens right above it', () => {
+    panel(vi.fn());
+    fireEvent.click(screen.getByTestId('listening-end-round-button'));
+    expect(screen.getByTestId('listening-end-confirm').className).toContain('mt-auto');
+    expect(screen.getByTestId('listening-round-footer')).toBeInTheDocument();
+  });
+  it('a phone keeps End round in the header', () => {
+    h.desktop.value = false;
+    panel(vi.fn());
+    expect(screen.queryByTestId('listening-round-footer')).toBeNull();
+    expect(within(screen.getByTestId('listening-panel-header')).getByTestId('listening-end-round-button')).toBeInTheDocument();
+  });
+  it('outside a call (no way back to a call\'s chat) it stays in the header', () => {
+    panel(undefined);
+    expect(screen.queryByTestId('listening-round-footer')).toBeNull();
+  });
+});
+
+describe('D43: when the round ends, only your own press closes your desktop panel', () => {
+  const run = (isDesktop: boolean, endedBy: string | null, status: ListeningRound['status'] = 'ended', was: ListeningRound['status'] = 'active') => {
+    const setChatOpen = vi.fn();
+    const setActiveThreadId = vi.fn();
+    const beforeRound = { current: true as boolean | null };
+    const hook = renderHook(({ open, rounds }) => useDesktopRoundEnd(isDesktop, open, rounds, 'u1', { beforeRound, setChatOpen, setActiveThreadId }), {
+      initialProps: { open: 'root1' as string | null, rounds: [round({ status: was })] },
+    });
+    hook.rerender({ open: null, rounds: [round({ status, endedBy })] });
+    return { setChatOpen, setActiveThreadId, beforeRound };
+  };
+  it('your End round closes the side panel, before the numbers too (the server stores that as cancelled)', () => {
+    const r = run(true, 'u1');
+    expect(r.setChatOpen).toHaveBeenCalledWith(false);
+    expect(r.setActiveThreadId).toHaveBeenCalledWith(null);
+    expect(run(true, 'u1', 'cancelled').setChatOpen).toHaveBeenCalledWith(false);
+  });
+  it('D39: your Not now or your withdrawal of a request leaves the panel as it was', () => {
+    for (const status of ['declined', 'cancelled'] as const) {
+      const r = run(true, 'u1', status, 'pending');
+      expect(r.setChatOpen).not.toHaveBeenCalled();
+      expect(r.setActiveThreadId).not.toHaveBeenCalled();
+    }
+  });
+  it('the other person\'s End round leaves the panel showing the ended round, and nothing is put back', () => {
+    const r = run(true, 'u2');
+    expect(r.setChatOpen).not.toHaveBeenCalled();
+    expect(r.setActiveThreadId).not.toHaveBeenCalled();
+    expect(r.beforeRound.current).toBeNull();
+  });
+  it('a round the server ended counts as someone else\'s', () => {
+    expect(run(true, null).setChatOpen).not.toHaveBeenCalled();
+  });
+  it('a phone is left to its own rules', () => {
+    const r = run(false, 'u1');
+    expect(r.setChatOpen).not.toHaveBeenCalled();
+    expect(r.beforeRound.current).toBe(true);
+  });
+});
+
+describe('D43: a round someone else ended keeps its pair on a desktop stage while the panel shows it', () => {
+  const pair = ['u2', 'u1'];
+  const run = (endedBy: string | null, shownAfter: string | null) => {
+    const hook = renderHook(({ pinned, open, rounds, shown }) => useEndedPairStays(pinned, open, rounds, 'u1', shown), {
+      initialProps: { pinned: pair as string[] | undefined, open: round() as ListeningRound | null, rounds: [round()], shown: 'root1' as string | null },
+    });
+    expect(hook.result.current).toEqual(pair);
+    hook.rerender({ pinned: undefined, open: null, rounds: [round({ status: 'ended', endedBy })], shown: shownAfter });
+    return hook.result.current;
+  };
+  it('their End round: the pair stays while the panel shows the ended round', () => {
+    expect(run('u2', 'root1')).toEqual(pair);
+  });
+  it('your own End round, or the panel moved on or closed by you: the stage is free to change', () => {
+    expect(run('u1', 'root1')).toBeUndefined();
+    expect(run('u2', null)).toBeUndefined();
+    expect(run('u2', 'other-thread')).toBeUndefined();
+  });
+});
+
+describe('D43: a round someone else ended, still in the panel, keeps the Chat button as it was', () => {
+  type Args = Parameters<typeof useCallChat>[0];
+  const chat = (rounds: ListeningRound[]) => {
+    const game = {
+      round: { rootId: null }, activeThreadId: 'root1', openRoundThreadId: null, openThreadInCall: vi.fn(), showChat: vi.fn(), closeSheet: vi.fn(),
+      listening: { rounds },
+    } as unknown as Args['game'];
+    const out = renderHook(() => useCallChat({
+      game, chatOpen: true, isDesktop: true, panels: { covering: false, uncover: vi.fn() } as unknown as Args['panels'],
+      mirror: { tab: 'chat', setTab: vi.fn() } as unknown as Args['mirror'], root: { current: null },
+    })).result.current;
+    return { out, game };
+  };
+  it('the ended round stands in the chat\'s place: Chat reads "Chat" and shows the chat', () => {
+    const { out, game } = chat([round({ status: 'ended', endedBy: 'u2' })]);
+    expect(out.shown).toBe(false);
+    out.press();
+    expect(game.showChat).toHaveBeenCalledTimes(1);
+    expect(game.closeSheet).not.toHaveBeenCalled();
+  });
+  it('a thread that is not a round: Chat closes the panel as before', () => {
+    const { out, game } = chat([]);
+    expect(out.shown).toBe(true);
+    out.press();
+    expect(game.closeSheet).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('D46: the point-or-story choice in a call\'s side panel', () => {
+  const game = { draftPartnerId: 'u2', draftPointId: null, draftStoryId: null, draftCanvasId: null, busyAction: null, cancelDraft: vi.fn(), selectDraftPartner: vi.fn() } as unknown as ListeningGameState;
+  const tiles = [{ identity: 'u1', name: 'Ada' }, { identity: 'u2', name: 'Ben' }] as never;
+  it('× closes the panel and keeps the choice; Back cancels the choice', () => {
+    const onClosePanel = vi.fn();
+    render(<ListeningDraftPanel conversationId="c1" userId="u1" game={game} tiles={tiles} authorNames={{}} onAsk={vi.fn()} onClosePanel={onClosePanel} />);
+    fireEvent.click(screen.getByRole('button', { name: CALL_SCREEN_COPY.closeChat }));
+    expect(onClosePanel).toHaveBeenCalledTimes(1);
+    expect(game.cancelDraft).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('listening-panel-chat'));
+    expect(game.cancelDraft).toHaveBeenCalledTimes(1);
+  });
+  it('without a panel to close, × cancels the choice as before', () => {
+    const cancel = vi.fn();
+    render(<ListeningDraftPanel conversationId="c1" userId="u1" game={{ ...game, cancelDraft: cancel }} tiles={tiles} authorNames={{}} onAsk={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: LISTENING_GAME_UI.cancel }));
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('listening-panel-chat')).toBeNull();
+  });
+});

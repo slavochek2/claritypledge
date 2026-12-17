@@ -39,21 +39,23 @@ const listening = (r: ListeningRound | null, checks: unknown[] = []) =>
 const transcribe = (over: Partial<TranscribeAction> = {}): TranscribeAction =>
   ({ on: false, starting: false, start: vi.fn(), stop: vi.fn(), ...over }) as TranscribeAction;
 
-describe('D20: the ask says what it needs first', () => {
-  it('not opted in it says "Opt in to ask"; opted in, the old word', () => {
-    expect(askWord(false)).toBe('Opt in to ask');
+// Round 3, D40 replaces D20's "Opt in to ask" (read as "opt in to be asked") with "Opt in".
+describe('D20, D40: the ask says what it needs first', () => {
+  it('not opted in it says "Opt in"; opted in, the old word', () => {
+    expect(askWord(false)).toBe('Opt in');
     expect(askWord(true)).toBe(LISTENING_GAME_UI.pullUpToSpeak);
     render(<RoomAskPair onAsk={vi.fn()} busy={false} quiet={false} transcribe={null} optedIn={false} />);
-    expect(screen.getByText('Opt in to ask')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Opt in' })).toBeInTheDocument();
   });
 });
 
-describe('D21: the mark on your own picture', () => {
-  it('says "Opt in" in words until you have opted in, then a check', () => {
+// Round 3, D40 replaces D21's "Opt in" word with "Undecided", and adds "Opted in" beside the check.
+describe('D21, D40: the mark on your own picture', () => {
+  it('says "Undecided" until you have opted in, then "Opted in" with a check', () => {
     const view = render(<OptInMark optedIn={false} onClick={vi.fn()} />);
-    expect(screen.getByTestId('tile-review-principle')).toHaveTextContent('Opt in');
+    expect(screen.getByTestId('tile-review-principle')).toHaveTextContent('Undecided');
     view.rerender(<OptInMark optedIn onClick={vi.fn()} />);
-    expect(screen.getByTestId('tile-review-principle').textContent).toBe('');
+    expect(screen.getByTestId('tile-review-principle').textContent).toBe('Opted in');
     expect(screen.getByTestId('tile-review-principle').querySelector('.lucide-check')).not.toBeNull();
   });
 });
@@ -86,13 +88,16 @@ describe('D26: the bar above the panel says "Listening round" and where it stand
   });
 });
 
-describe('D27: the round panel has Chat and a × that closes the panel', () => {
-  it('with onChat: a blue-bordered Chat button, and the × is named "Close chat"', () => {
+// Round 3, D42 (founder: "chat has to be a back button") replaces D27's blue-bordered "Chat" with a back arrow and "Back".
+describe('D27, D42: the round panel has Back and a × that closes the panel', () => {
+  it('with onChat: a back arrow with "Back" first in the header, and the × is named "Close chat"', () => {
     const onChat = vi.fn();
     const onClose = vi.fn();
     render(<ListeningPanelHeader onClose={onClose} onChat={onChat} closeLabel={CALL_SCREEN_COPY.closeChat} />);
     const chat = screen.getByTestId('listening-panel-chat');
-    expect(chat.className).toContain('border-blue-600');
+    expect(chat).toHaveTextContent(LISTENING_GAME_UI.roundBack);
+    expect(chat.querySelector('.lucide-arrow-left')).not.toBeNull();
+    expect(screen.getByTestId('listening-panel-header').firstElementChild).toBe(chat);
     fireEvent.click(chat);
     expect(onChat).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: CALL_SCREEN_COPY.closeChat }));

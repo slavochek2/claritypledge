@@ -74,19 +74,26 @@ export const LISTENING_GAME_UI = {
   submitRating: 'Submit', // [copy]
   respond: 'Respond', // [copy]
   pullUpToSpeak: 'Request to listen', // founder UAT 3
-  /** P1857 D20 (founder, 2026-12-17): the same button for someone who has not opted in; it says what the tap does first. */
-  optInToAsk: 'Opt in to ask',
+  /** P1857 D40 (founder, round 3: "Opt in to ask" read as "opt in to be asked"): the same button for someone who has not
+   *  opted in. The principle screen it opens says the rest ("Opt in and ask"). */
+  optInToAsk: 'Opt in',
   pullUpToListen: 'Accept to listen', // founder, P1767
   // P1857: asking in one tap. Sentences from the approved prototype unless marked.
   whoShouldListen: 'Who should listen?',
   sendRequest: 'Send request',
   understoodYou: (name: string) => `${name} understood you perfectly!`,
   youUnderstood: (name: string) => `You understood ${name} perfectly!`,
+  /** P1857 D41: the call tiles' card. Your own says "I am" and your role; the other person's says your job. */
+  cardIAm: 'I am',
+  cardYourJob: 'Your job:',
   optedInMark: 'Opted in',
-  /** P1857 D21 (founder, 2026-12-17): your own mark while you have not opted in. */
-  optInMark: 'Opt in',
+  /** P1857 D40 (founder, round 3: "undecided, and then opted in or opted out"): the word on each picture. */
+  undecidedMark: 'Undecided',
+  optedOutMark: 'Opted out',
   /** P1857 D23 (founder, 2026-12-17): Opt in on the principle page opened by accepting a request. */
   optInAndListen: 'Opt in and listen',
+  /** [FOUNDER DECISION: wording] P1857 D40: Opt in on the principle page opened by the ask button; the press sends the request. Drafted. */
+  optInAndAsk: 'Opt in and ask',
   /** P1857 D26 (founder, 2026-12-17: "Listening round · 6/10", "Listening round · waiting", the same pattern for the rest). */
   roundBar: (state: string) => `Listening round · ${state}`,
   roundBarWaiting: 'waiting',
@@ -94,9 +101,10 @@ export const LISTENING_GAME_UI = {
   roundBarPair: (speaker: string, listener: string) => `${speaker} and ${listener}`,
   /** [FOUNDER DECISION: wording] P1857 D23: on the request card of someone not opted in, the order before they tap. Drafted. */
   acceptOrder: 'Accept opens the principle first. Opt in there and the round starts.',
-  optedInMarkMine: 'You opted in. Tap to read the principle, or to opt out.',
-  /** Starts with D21's visible word, so the button's name contains what it shows. */
-  notOptedInMarkMine: 'Opt in: you have not opted in yet. Tap to read the principle.',
+  /** Each starts with the visible word (D40), so the button's name contains what it shows. */
+  optedInMarkMine: 'Opted in: you opted in. Tap to read the principle, or to opt out.',
+  notOptedInMarkMine: 'Undecided: you have not opted in yet. Tap to read the principle.',
+  optedOutMarkMine: 'Opted out: you are out of listening rounds. Tap to read the principle, or to opt in.',
   seesPrincipleOnAccept: 'Sees the principle when they accept',
   notInCall: (name: string | null | undefined) => `${first(name)} is not in the call`,
   askToListenAbout: (name: string | null | undefined) => (name?.trim() ? `Ask ${first(name)} to listen about this` : 'Ask someone to listen about this'),
@@ -157,6 +165,10 @@ export const LISTENING_GAME_UI = {
   // Mini-/live panel
   roundThreadTitle: 'Listening round', // [copy]
   backToChat: 'Chat', // [copy]
+  /** P1857 D42 (founder: "chat has to be a back button"): the round panel's own way back, its own wording, not the
+   *  shared "Chat" that Points and the other panels use. The label names where it goes. */
+  roundBack: 'Back',
+  roundBackLabel: 'Back to the chat',
   activeRoundReturn: 'Active round · Return', // [copy]
   pendingRoundReturn: 'Pending round · Return', // [copy]
   choosePartnerHeading: 'Choose listener', // [copy]

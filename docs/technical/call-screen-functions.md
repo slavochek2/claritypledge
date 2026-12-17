@@ -1,6 +1,8 @@
 # Call screen: every function and where it is
 
-Every function of the call screen, made from the code on `main` before P1857 moved anything, with its place in the new screen. It exists so that a redesign cannot drop one silently: a change that moves or removes a function edits its row here.
+Every function of the call screen, made from the code on `main` before P1857 moved anything, with its place in the new screen. It exists so that a redesign cannot drop one silently: a change that moves or removes a function edits its row here. The "New place" column includes P1857's rounds 2 and 3 (decisions D20 to D46 in the spec); a D-number in a row names the decision that put it there.
+
+**On a desktop nothing moves, resizes or closes because of someone else's press (D39).** A request to you floats at the top right over the call; the row above the dock keeps its height whether it holds the ask, the way back to your round or nothing; a round someone else ended stays in your panel, with its pair on the stage and the Chat button unchanged, until your own press.
 
 **Kinds of call:** D = direct call (two people), G = group chat call, M = meeting link, E = event room. "All" = D G M E.
 **Places:** *top bar*, *dock* (bottom buttons), *stage* (the people), *step card* (phone: the white card above the dock; desktop: the pair of buttons above the dock, and the round panel), *People*, *More*, *chat* (panel on desktop, sheet on a phone).
@@ -18,21 +20,21 @@ Every function of the call screen, made from the code on `main` before P1857 mov
 | 5 | Stop your own share | Notice above the controls | All | Same notice | p1780-call-share-controls |
 | 6 | Watch a shared screen, full screen, leave full screen | Stage | All | Stage | p1780-call-share-stage |
 | 7 | Shared screen while a round is open | Line above the round, opens the share | All | Same | p1780-call-share-stage |
-| 8 | Transcribe the call | Bottom bar (hidden in event calls while its banner is on) | All | Desktop: beside the ask, above the dock. Phone: More | p1711-founder-1126 |
+| 8 | Transcribe the call | Bottom bar (hidden in event calls while its banner is on) | All | Desktop: "AI transcribe" beside the ask, above the dock. Phone: More. Your Mirror before anyone transcribes: "Start AI transcription for everyone" (D31, D32) | p1711-founder-1126, e2e/p1857-round2 |
 | 9 | Clarify what was just said | Replaces Transcribe while transcribing | All | Desktop: beside the ask. Phone: step card, offers to start transcribing first | p1799-meet-controls, p1846-clarify-in-call |
 | 10 | Stop transcribing (asks first), reconnect the microphone, open the transcript room | Label at the top | All | Same label, top bar | p1711-founder-1126, p1799-meet-controls |
 | 11 | Pause while muted (transcript) | Automatic | All | Unchanged | p1853-recording-screens |
-| 12 | Start recording | ⋮ More, from 640 px up | All | More; a phone says it is not available yet | p1799-recording-ui |
+| 12 | Start recording | ⋮ More, from 640 px up | All | More; a phone says it is not available yet. A host on the free plan reads the plan line right under the explanation (D36) | p1799-recording-ui, e2e/p1857-round2 |
 | 13 | Stop recording (asks first) | Label at the top, ⋮ More | All | Same label; More | p1799-recording-ui |
 | 14 | Recording consent question | Dialog over the call | All | Unchanged | p1799-recording-consent |
 | 15 | Recording upload: progress, time left, retry | Label, card on the after-leave screen | All | Unchanged | p1799-recording-ui |
 | 16 | Call activity list | Wave at the top, after 5 s | All | Top bar | p1799-meet-controls |
-| 17 | Open the chat, unread count | Bottom bar; a phone left the call for the chat page | All | Dock; a phone opens the chat over the call | e2e/p1857-calm-call-screen, p1711-call-screen |
+| 17 | Open the chat, unread count | Bottom bar; a phone left the call for the chat page | All | Dock; a phone opens the chat over the call. While a round stands in the chat's place (running, watched, or ended by someone else while shown), Chat shows the chat rather than closing the panel (D27, D43) | e2e/p1857-calm-call-screen, p1711-call-screen, p1857-round3-panel |
 | 18 | New-message notice | Toast above the controls | All | Same | e2e/p1857-call-layout, p1857-calm-call-screen |
 | 19 | Leave | Bottom bar | All | Dock | e2e/p1857-calm-call-screen |
 | 20 | Minimise, come back | Top left | All | Top bar, left | e2e/p1857-calm-call-screen |
 | 21 | Minimise by Escape and by moving to another page | Keyboard, navigation | All | Unchanged | p1711-call-screen |
-| 22 | Pop out (floating window) | Top | All, where the browser can | More, desktop | p1796-floating-window |
+| 22 | Pop out (floating window) | Top | All, where the browser can | More, desktop. Closing a window opened by Pop out, or by Chrome when the tab takes over 0.5 s to come back, turns opening by itself off until Pop out is pressed again (P1796; checked for D45). Shows the call's pictures and controls only, never a round or a request | p1796-floating-window |
 | 23 | Call time | Top | All | Top bar | p1825-host-admission |
 | 24 | Who the call is with, meeting name | Top | All | Top bar (desktop); People button (phone) | p1777-call-people, p1799-meet-controls |
 | 25 | Meeting details with the invite link | (i) beside the name, host | M E | Same (i); link also in People | p1799-meet-controls |
@@ -49,27 +51,29 @@ Every function of the call screen, made from the code on `main` before P1857 mov
 | 33 | Pages of people, swipe | Arrows and swipe, 4 a page on a phone, 9 on a desktop | G M E | Same | p1725-ac-gaps2 |
 | 34 | Who is talking, muted, reconnecting | Marks on the picture | All | Same | p1725-uat3-round |
 | 35 | Camera off | Avatar | All | Voice wave, small avatar | e2e/p1857-call-layout |
+| 72 | Two people: the other person large and you small, or side by side | Two equal tiles | D G M E (two people, no share) | Desktop: large picture with yours in the corner; "Side by side" in More switches, kept after a reload (D35). Phone: large picture | e2e/p1857-round2 |
+| 73 | Your own camera while a video call rings | Dimmed behind the name | All (caller) | Full screen at full brightness, name and status small at the top (D38) | e2e/p1857-round2 |
 
 ## The listening round
 
 | # | Function | On main before P1857 | Calls | New place | Test |
 |---|---|---|---|---|---|
-| 36 | Ask someone to listen | Pull up the card on your own picture, give a number, Submit | All | One tap on "Request to listen" | e2e/p1857-calm-call-screen, p1857-calm-call-screen |
+| 36 | Ask someone to listen | Pull up the card on your own picture, give a number, Submit | All | One tap on "Request to listen"; before you opt in it reads "Opt in" and opens the principle, whose button reads "Opt in and ask" (D40). While a request to you waits, it brings that request's Accept into focus (D39) | e2e/p1857-calm-call-screen, p1857-calm-call-screen, e2e/p1857-round3 |
 | 37 | Choose who listens | Tap a person's tile | G M E | "Who should listen?" after the tap | e2e/p1857-calm-call-screen, p1857-calm-call-screen |
-| 38 | Start about a point, story, canvas point or your own story; take a position first | Draft panel, "Add a point or story" | All | Chat: on the point or story | p1767-listening-polish, p1779-canvas-round-picker |
-| 39 | Accept, "Not now" | On your own picture | All | Step card (phone), panel (desktop) | e2e/p1857-calm-call-screen |
-| 40 | Cancel your request | Round panel, strap | All | Step card, panel | e2e/p1857-calm-call-screen |
+| 38 | Start about a point, story, canvas point or your own story; take a position first | Draft panel, "Add a point or story" | All | Chat: on the point or story, and "Ask about a point or story" at the top of the chat panel (D29). In the choice, × closes the panel and keeps the choice for when it opens again; "Back" cancels it and shows the chat (D46) | p1767-listening-polish, p1779-canvas-round-picker, p1857-round3-panel, e2e/p1857-round3 |
+| 39 | Accept, "Not now" | On your own picture | All | Step card (phone). Desktop: a card floating at the top right over the call, outside the layout, so no picture, panel or the dock moves; Not now leaves your panel and its typed text as they were (D39) | e2e/p1857-calm-call-screen, e2e/p1857-round3 |
+| 40 | Cancel your request | Round panel, strap | All | Step card (phone); above the dock, where your ask was (desktop, D22). The other person's panel stays as it was (D39) | e2e/p1857-calm-call-screen, e2e/p1857-round3 |
 | 41 | Give a number | Speaker before the request, Listener after | All | Both after the yes, in either order | e2e/p1857-calm-call-screen |
 | 42 | Result, move your number, both see it live | Round panel | All | Step card, panel | e2e/p1857-calm-call-screen |
 | 43 | What "Shared understanding" means | (i) beside the number | All | Same | p1783-shared-understanding-and-stop |
 | 44 | 10 out of 10, badge outcome | Celebration | All | Step card, panel; badge only with a point | e2e/p1857-calm-call-screen, p1778-uat1-badge-outcome |
-| 45 | End the round (asks first) | Panel header, strap; Listener only before the numbers | All | Panel header and step card header, both people, any time | e2e/p1857-calm-call-screen, e2e/p1857-call-layout |
+| 45 | End the round (asks first) | Panel header, strap; Listener only before the numbers | All | Both people, any time. Phone: the step card's header. Desktop: the round panel's bottom edge, the same place in every state, the question opening above it; 10/10 shows its own (D42). Your own End round closes your side panel; someone else's leaves it showing the ended round (D43) | e2e/p1857-calm-call-screen, e2e/p1857-call-layout, e2e/p1857-round3 |
 | 46 | A host ends someone else's round | Round panel | G M E | Same | e2e/p1857-call-layout, p1725-uat3-round |
-| 47 | Role cards | Both pictures | All | Beside the picture (phone), in its corner (desktop) | e2e/p1857-call-layout |
-| 48 | Watch another pair's round | Pinned pair, round thread | G M E | Same, "Watch the round" | e2e/p1857-calm-call-screen |
+| 47 | Role cards | Both pictures | All | Beside the picture (phone), in its corner (desktop). Your card reads "I am" and your role; the other person's card reads its role and "Your job:" with your job; a watcher sees roles only (D41) | e2e/p1857-call-layout, p1857-round3-role-cards |
+| 48 | Watch another pair's round | Pinned pair, round thread | G M E | Phone: same, "Watch the round". Desktop: no pinned pair; the round's line and the bell float over the pictures (D39) | e2e/p1857-calm-call-screen |
 | 49 | Ring the bell | Own picture, pill under the pair | G M E | Same pill; on a phone also in the round you watch | p1725-ac-gaps, e2e/p1857-call-layout |
 | 50 | Read the point of the round in full | Round panel | All | Same; opens in full on a phone | e2e/p1843-round-point-readable |
-| 51 | Hide the round and come back to it | ×, "Active round · Return" | All | Fold (phone), × back to the chat (desktop), the word above the call buttons (desktop) or in the top bar (phone) while something covers it | e2e/p1857-calm-call-screen, p1857-round-in-view |
+| 51 | Hide the round and come back to it | ×, "Active round · Return" | All | Fold (phone). Desktop: × closes the side panel and "Back" with an arrow, first in the panel's header, shows the chat (D27, D42); the chat's bar above its tabs leads back (D26), and the word above the call buttons while something covers it. Phone: the word in the top bar | e2e/p1857-calm-call-screen, p1857-round-in-view, e2e/p1857-round2, e2e/p1857-round3 |
 | 52 | Round survives minimise, reload, reconnect, leaving the call | Automatic | All | Unchanged | e2e/p1857-calm-call-screen |
 | 53 | My rounds, round line in the chat | Chat | All | More; chat | e2e/p1857-calm-call-screen, p1725-review26 |
 
@@ -77,7 +81,7 @@ Every function of the call screen, made from the code on `main` before P1857 mov
 
 | # | Function | On main before P1857 | Calls | New place | Test |
 |---|---|---|---|---|---|
-| 54 | Read the principle, opt in, opt out, who opted in | "Review principle" on your own picture | All | The mark after your name; People; the first ask or accept | e2e/p1857-calm-call-screen, p1776-listening-chat-calls |
+| 54 | Read the principle, opt in, opt out, who opted in | "Review principle" on your own picture | All | The word after every name once the list has loaded: "Undecided", "Opted in" with the check, or "Opted out"; your own is a button that opens the principle (D40); People; the first ask ("Opt in and ask") or accept ("Opt in and listen", D23) | e2e/p1857-calm-call-screen, p1776-listening-chat-calls, p1857-round3-opt-in-words, e2e/p1857-round3 |
 | 55 | Declining open requests when you opt out | Automatic | All | Unchanged | integration/p1725-listening-game-server, integration/p1776-listening-chat-server |
 
 ## Before, after, and when things go wrong
@@ -103,5 +107,5 @@ Every function of the call screen, made from the code on `main` before P1857 mov
 | 67 | Write, photos, voice note, dictation, points and stories from + | Panel (desktop), chat page (phone) | All | Chat, both | e2e/p1711-chat-calls, e2e/p1857-calm-call-screen |
 | 68 | React, reply, thread, forward, copy, report, edit, delete | Message menu | All | Chat, both | e2e/p1711-chat-calls |
 | 69 | Points in this chat: search, position, start a round | Panel, chat page | All | Chat, both | p1725-ac-gaps, e2e/p1857-calm-call-screen |
-| 70 | Your Mirror: draft, edit, publish | Mirror thread | All | Chat, "Your Mirror" | p1711-call-mirror, p1846-clarify-in-call |
+| 70 | Your Mirror: draft, edit, publish | Mirror thread | All | Chat, "Your Mirror"; its own × became a back arrow, the tabs' × closes the panel (D30); before any Clarify it says what Clarify does (D31) | p1711-call-mirror, p1846-clarify-in-call, p1857-round2, e2e/p1857-round2 |
 | 71 | Unfinished text survives a panel change | Panel kept mounted | All | Same | e2e/p1857-calm-call-screen, p1777-people-during-round |

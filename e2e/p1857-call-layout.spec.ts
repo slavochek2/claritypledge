@@ -132,6 +132,13 @@ const pairProblems = (page: Page) => page.getByTestId('meeting-pinned-tile').eva
       const b = el.getBoundingClientRect();
       if (b.width > 0 && (b.left < t.left - 1 || b.right > t.right + 1 || b.top < t.top - 1 || b.bottom > t.bottom + 1)) out.push(`sticks out: ${el.textContent?.trim().slice(0, 30)}`);
     }
+    // Round 3 visual check: a camera-off voice wave never sits on the name row (a 320 px group pair's rows are ~28 px).
+    const wave = tile.querySelector('[data-testid="tile-voice-wave"]');
+    const name = tile.querySelector('[data-testid="call-tile-name"]');
+    if (wave && name && getComputedStyle(wave).display !== 'none') {
+      const [a, n] = [wave.getBoundingClientRect(), name.getBoundingClientRect()];
+      if (a.bottom > n.top + 1 && a.top < n.bottom - 1 && a.right > n.left + 1 && a.left < n.right - 1) out.push('the voice wave covers a name');
+    }
   }
   return out;
 });
@@ -140,12 +147,20 @@ for (const [w, h] of [...SIZES, [667, 375], [640, 500], [600, 400]] as const) {
   test(`${w}x${h}: in a round with six people the pair is whole, and a watcher's bell covers nobody`, async ({ page }) => {
     for (const phase of ['active-round', 'verified-10', 'watcher-thread']) {
       await open(page, w, h, `phase=${phase}&tiles=6`);
-      await expect.poll(() => pairProblems(page), { message: phase, timeout: 5_000 }).toEqual([]);
+      // Round 3, D39: on a desktop a watcher's pictures do not change for two others' round, so there is no pair to measure.
+      if (w >= 1024 && phase === 'watcher-thread') await expect(page.getByTestId('meeting-pinned-tile')).toHaveCount(0);
+      else await expect.poll(() => pairProblems(page), { message: phase, timeout: 5_000 }).toEqual([]);
       const stage = await page.getByTestId('call-stage-viewport').evaluate((el) => [el.scrollHeight - el.clientHeight, el.scrollWidth - el.clientWidth]);
       expect(Math.max(...stage), `${phase}: the stage scrolls`).toBeLessThanOrEqual(1);
     }
-    // A phone opens the round you watch over the pictures, so that sheet has the bell; a desktop has it on the stage.
-    await expectPressable(page, w < 1024 ? 'round-ring' : 'tile-ring');
+    // A phone opens the round you watch over the pictures, so that sheet has the bell; a desktop has it in the card floating
+    // at the top right (D39), which is over the pictures by design and has no pair to keep clear of.
+    if (w >= 1024) {
+      await expectPressable(page, 'tile-ring');
+      await expect(page.locator('[data-testid="next-step"][data-floating]').getByTestId('tile-ring')).toBeVisible();
+      return;
+    }
+    await expectPressable(page, 'round-ring');
     const bell = (await page.getByTestId('tile-ring').boundingBox())!;
     for (const tile of await page.getByTestId('meeting-pinned-tile').all()) {
       const t = (await tile.boundingBox())!;
@@ -302,17 +317,21 @@ for (const [w, h] of [[1024, 768], [1280, 720]] as const) {
   }
 }
 
-// Round 2, D24 (founder, 2026-12-17): beside the picture each role card shows its job while the number question and
-// while the sliders are up; the number question ends at Submit, with no empty band under it.
+// Round 2, D24 (founder, 2026-12-17): beside the picture the role card shows the job while the number question and
+// while the sliders are up; the number question ends at Submit, with no empty band under it. Round 3, D41: the job is
+// on the other person's card (it is yours, read off them), and your own card says "I am" and your role, with no job.
 for (const phase of ['number-needed', 'active-round'] as const) {
-  test(`375x667 dm ${phase}: each role card shows its job, and nothing empty sits under the question`, async ({ page }) => {
+  test(`375x667 dm ${phase}: the other card shows your job, yours says "I am", and nothing empty sits under the question`, async ({ page }) => {
     await open(page, 375, 667, `phase=${phase}&kind=dm&video=1`);
     const cards = page.getByTestId('tile-role-card');
     await expect(cards).toHaveCount(2);
-    for (const card of await cards.all()) {
-      await expect(card.getByText(/your job/i)).toBeVisible();
-      await expect(card.getByTestId('tile-role-only')).toBeHidden();
-    }
+    const theirs = cards.filter({ has: page.locator('[data-viewer="theirs"]') });
+    const mine = cards.filter({ has: page.locator('[data-viewer="mine"]') });
+    await expect(theirs.getByTestId('role-card-your-job')).toBeVisible();
+    await expect(theirs.getByTestId('tile-role-only')).toBeHidden();
+    await expect(theirs).not.toContainText(/i am/i);
+    await expect(mine).toContainText(/i am/i);
+    await expect(mine.getByTestId('role-card-your-job')).toHaveCount(0);
     if (phase === 'number-needed') {
       const step = (await page.getByTestId('next-step').boundingBox())!;
       const submit = (await page.getByRole('button', { name: 'Submit' }).boundingBox())!;
@@ -343,9 +362,10 @@ for (const [w, h] of [[320, 640], [320, 700], [360, 640], [375, 600], [412, 732]
   test(`${w}x${h} dm: a role card shows its whole job or the role alone, never a cut job`, async ({ page }) => {
     for (const phase of ['number-needed', 'active-round', 'listener-answer']) {
       await open(page, w, h, `phase=${phase}&kind=dm&video=1`);
+      // D41: the card (its first child) holds the job or the role alone; a job that does not fit overflows the card.
       const cut = await page.getByTestId('tile-role-card').evaluateAll((cards) => cards.filter((c) => {
-        const job = [...c.children].find((e) => (e as HTMLElement).dataset.testid !== 'tile-role-only' && getComputedStyle(e).display !== 'none') as HTMLElement | undefined;
-        return job !== undefined && job.scrollHeight > job.clientHeight + 1;
+        const card = c.firstElementChild as HTMLElement | null;
+        return card !== null && card.scrollHeight > card.clientHeight + 1;
       }).length);
       expect(cut, `${phase}: cards with a cut job`).toBe(0);
     }
@@ -364,12 +384,13 @@ test('1280x600: a request about a long story keeps the pictures and Accept in si
   expect(await problems(page)).toEqual([]);
 });
 
-// D20 (review round 2, Gemini): not opted in, "Opt in to ask" sits beside Clarify on a 320 px phone without being cut.
-test('320x568 dm, not opted in: "Opt in to ask" and Clarify side by side, neither cut', async ({ page }) => {
+// D20 (review round 2, Gemini): not opted in, the ask sits beside Clarify on a 320 px phone without being cut. Round 3, D40
+// (founder): its word is "Opt in", since "Opt in to ask" read like opting in to be asked.
+test('320x568 dm, not opted in: "Opt in" and Clarify side by side, neither cut', async ({ page }) => {
   await open(page, 320, 568, 'phase=before-yes&kind=dm&video=1&clarify=1');
   const ask = page.getByTestId('call-request-to-listen');
   const clarify = page.getByTestId('call-clarify');
-  await expect(ask).toHaveText('Opt in to ask');
+  await expect(ask).toHaveText('Opt in');
   await expect(clarify).toBeVisible();
   for (const b of [ask, clarify]) expect(await b.evaluate((e) => e.scrollWidth <= e.clientWidth + 1), 'whole').toBe(true);
   const [a, c] = [(await ask.boundingBox())!, (await clarify.boundingBox())!];

@@ -18,16 +18,27 @@ import type { RoomPanels } from './room/use-room-sheets';
 
 type Game = ReturnType<typeof useCallListeningWiring>;
 
+/** What stands in the chat's place in an open chat tab: your own round (`roundShown`), or anything that makes Chat show
+ *  the chat rather than close it (`standsIn`). */
+function inChatsPlace(game: Game, chatTabOpen: boolean, ownRoot: string | null) {
+  const active = game.activeThreadId;
+  const roundShown = chatTabOpen && ownRoot !== null && active === ownRoot;
+  // Someone else's round being watched stands in the chat's place too: Chat then shows the chat, it does not "close" it.
+  const watching = chatTabOpen && game.round.rootId === null && game.openRoundThreadId !== null && active === game.openRoundThreadId;
+  // P1857 round 3, D43: so does a round that ended while the panel showed it (someone else's End round leaves it there),
+  // so the Chat button does not change under you.
+  const endedShown = chatTabOpen && active !== null && game.listening.rounds.some((r) => r.threadRootId === active);
+  return { roundShown, standsIn: roundShown || watching || endedShown };
+}
+
 export function useCallChat({ game, chatOpen, isDesktop, panels, mirror, root }: {
   game: Game; chatOpen: boolean; isDesktop: boolean; panels: RoomPanels; mirror: Pick<ReturnType<typeof useCallMirror>, 'tab' | 'setTab'>; root: RefObject<HTMLDivElement | null>;
 }) {
   const ownRoot = isDesktop ? game.round.rootId : null;
   const { tab, setTab } = mirror;
   const onChatTab = tab === 'chat';
-  const roundShown = chatOpen && onChatTab && ownRoot !== null && game.activeThreadId === ownRoot;
+  const { roundShown, standsIn } = inChatsPlace(game, chatOpen && onChatTab, ownRoot);
   const { openThreadInCall, showChat, closeSheet } = game;
-  // Someone else's round being watched stands in the chat's place too: Chat then shows the chat, it does not "close" it.
-  const watching = chatOpen && onChatTab && game.round.rootId === null && game.openRoundThreadId !== null && game.activeThreadId === game.openRoundThreadId;
   const { covering, uncover } = panels;
 
   const toRound = useCallback(() => {
@@ -43,17 +54,17 @@ export function useCallChat({ game, chatOpen, isDesktop, panels, mirror, root }:
 
   const press = useCallback(() => {
     if (covering) uncover();
-    const chatShown = chatOpen && !roundShown && !watching;
+    const chatShown = chatOpen && !standsIn;
     if (!chatShown) showChat();
     else if (!covering) close();
-  }, [covering, uncover, chatOpen, roundShown, watching, showChat, close]);
+  }, [covering, uncover, chatOpen, standsIn, showChat, close]);
 
   // The chat panel carries a way back to the round (D26: its bar, on Meeting chat and Your Mirror alike); anything else
   // that stands in the round's place does not. Your Mirror shows no thread, so it carries the bar whatever thread is
   // open behind it (review round 1, Opus: a round accepted while the asker was on Your Mirror showed two ways back).
   const chatLeadsBack = chatOpen && (game.activeThreadId === null || !onChatTab);
   const roundAway = ownRoot !== null && (covering || (!roundShown && !chatLeadsBack));
-  return { press, close, shown: chatOpen && !roundShown && !watching && !covering, roundAway, toRound };
+  return { press, close, shown: chatOpen && !standsIn && !covering, roundAway, toRound };
 }
 
 export function chatPanelProps(o: {

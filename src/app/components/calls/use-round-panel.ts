@@ -74,15 +74,19 @@ export function useRoundPanel({ panelKey, isDesktop, chatOpen, setChatOpen }: Ro
   return { activeThreadId, setActiveThreadId, beforeRound, fold: { foldedOn, setFoldedOn }, ownRoot, openThreadInCall, openDraftPanel, openRoundPanel, closeSheet, showChat };
 }
 
-/** The panel before, during and after a round: what the round opened closes with it, and a remount finds it as it was. */
+/** The panel before, during and after a round: what the round opened closes with it, and a remount finds it as it was.
+ *  P1857 round 3, D43: on a desktop the round's end changes the panel only when it was your own press. */
 export function usePanelThroughRound(
   listening: ListeningGameState,
   openRoundThreadId: string | null,
-  { chatOpen, setChatOpen, panelKey }: RoundPanelInput,
+  { chatOpen, setChatOpen, panelKey, isDesktop }: RoundPanelInput,
   { activeThreadId, setActiveThreadId, beforeRound }: RoundPanelState,
+  userId: string | null = null,
 ) {
   useEffect(() => { markRoundRoot(openRoundThreadId); }, [openRoundThreadId]);
-  useReturnToChatWhenRoundCloses(openRoundThreadId, activeThreadId, setActiveThreadId);
+  // Declared first: it settles a desktop round's end before the two phone rules below would put the panel back.
+  useDesktopRoundEnd(isDesktop, openRoundThreadId, listening.rounds, userId, { beforeRound, setChatOpen, setActiveThreadId });
+  useReturnToChatWhenRoundCloses(openRoundThreadId, activeThreadId, setActiveThreadId, isDesktop);
   const showsOtherRound = showsClosedRound(activeThreadId, openRoundThreadId, listening.rounds);
   useRestorePanelAfterRound(Boolean(openRoundThreadId || listening.drafting), beforeRound, setChatOpen, setActiveThreadId, listening.roundsLoaded, showsOtherRound);
   useEffect(() => {
@@ -128,18 +132,51 @@ function useFollowPanelKey(
   }, [panelKey, setChatOpen, setActiveThreadId, beforeRound]);
 }
 
-/** UAT round 2: when the open round closes (ended, cancelled, declined), its panel gives way to chat. */
+/** UAT round 2: when the open round closes (ended, cancelled, declined), its panel gives way to chat. A desktop decides
+ *  by D43 instead (`skip`). */
 function useReturnToChatWhenRoundCloses(
   openRoundThreadId: string | null,
   activeThreadId: string | null,
   setActiveThreadId: (id: string | null) => void,
+  skip = false,
 ) {
   const prev = useRef(openRoundThreadId);
   useEffect(() => {
     const closed = prev.current;
     prev.current = openRoundThreadId;
-    if (closed && !openRoundThreadId && activeThreadId === closed) setActiveThreadId(null);
-  }, [openRoundThreadId, activeThreadId, setActiveThreadId]);
+    if (!skip && closed && !openRoundThreadId && activeThreadId === closed) setActiveThreadId(null);
+  }, [openRoundThreadId, activeThreadId, setActiveThreadId, skip]);
+}
+
+/**
+ * P1857 round 3, D43 (founder: "When I close the round, the chat has to close"), on a desktop only: a round ended by your
+ * own End round closes the side panel; a round ended by someone else (or by the server) leaves the panel as it is,
+ * showing the ended round, until you close it. A request answered Not now or withdrawn (D39) leaves the panel as it was,
+ * whoever pressed. Either way the panel is not put back to what it held before the round (UAT 3 stays for the phone):
+ * the record of it is dropped here.
+ */
+export function useDesktopRoundEnd(
+  isDesktop: boolean,
+  openRoundThreadId: string | null,
+  rounds: readonly ListeningRound[],
+  userId: string | null,
+  panel: { beforeRound: { current: boolean | null }; setChatOpen: (open: boolean) => void; setActiveThreadId: (id: string | null) => void },
+) {
+  // Whether the open round had started: the server stores an End round before the numbers as 'cancelled', the same word
+  // as a withdrawal, so what tells End round from Not now and a withdrawal is that the round was running.
+  const prev = useRef({ id: openRoundThreadId, running: false });
+  const { beforeRound, setChatOpen, setActiveThreadId } = panel;
+  useEffect(() => {
+    const { id: closed, running } = prev.current;
+    const open = rounds.find((r) => r.threadRootId === openRoundThreadId);
+    prev.current = { id: openRoundThreadId, running: open?.status === 'active' || (running && openRoundThreadId === closed) };
+    if (!isDesktop || !closed || openRoundThreadId === closed) return;
+    const round = rounds.find((r) => r.threadRootId === closed);
+    beforeRound.current = null;
+    if (!round || !userId || !running || round.endedBy !== userId) return;
+    setActiveThreadId(null);
+    setChatOpen(false);
+  }, [isDesktop, openRoundThreadId, rounds, userId, beforeRound, setChatOpen, setActiveThreadId]);
 }
 
 /**

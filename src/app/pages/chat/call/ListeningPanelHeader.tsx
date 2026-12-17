@@ -1,17 +1,19 @@
 /**
  * @file ListeningPanelHeader.tsx
  * @description P1725 (UAT round 2) and P1767: the one header of the listening-round panel: its name, End round while
- * this person may end the round (always in this one place), and X, which goes back to chat while the round carries on.
+ * this person may end the round (on a phone; a desktop call's panel keeps it at its bottom edge, P1857 D42), and X, which
+ * goes back to chat while the round carries on. In a call's side panel (D27) × closes the panel, and D42's back arrow
+ * with "Back" shows the chat (founder: "chat has to be a back button").
  */
 import type { ReactNode } from 'react';
-import { ChevronDown, MessageSquare, X } from 'lucide-react';
+import { ArrowLeft, ChevronDown, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { LISTENING_GAME_UI } from './call-listening-copy';
-import { SECONDARY_PILL_COLOURS } from '@/app/components/canvas/canvas-pill-styles';
+import { FOCUS_RING, HOVER } from '../chat-kit';
 
 export function ListeningPanelHeader({ onClose, onChat, closeLabel, end, onFold, foldHidden }: {
   onClose?: () => void;
-  /** P1857 D27: in a call's side panel the way to the chat is its own button; × then closes the panel. */
+  /** P1857 D27, D42: in a call's side panel the way to the chat is a back arrow with "Back"; × then closes the panel. */
   onChat?: () => void;
   closeLabel: string;
   end?: ReactNode;
@@ -21,13 +23,13 @@ export function ListeningPanelHeader({ onClose, onChat, closeLabel, end, onFold,
   foldHidden?: boolean;
 }) {
   return (
-    <header data-testid="listening-panel-header" className="flex h-12 shrink-0 items-center gap-1 border-b bg-white/90 px-3">
-      <span className="min-w-0 flex-1 truncate text-sm font-semibold">{LISTENING_GAME_UI.roundThreadTitle}</span>
+    <header data-testid="listening-panel-header" className={cn('flex h-12 shrink-0 items-center gap-1 border-b bg-white/90', onChat ? 'pl-1 pr-3' : 'px-3')}>
       {onChat && (
-        <button type="button" data-testid="listening-panel-chat" onClick={onChat} className={cn('inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', SECONDARY_PILL_COLOURS)}>
-          <MessageSquare className="h-4 w-4" aria-hidden="true" />{LISTENING_GAME_UI.backToChat}
+        <button type="button" data-testid="listening-panel-chat" aria-label={LISTENING_GAME_UI.roundBackLabel} onClick={onChat} className={cn('inline-flex h-10 shrink-0 items-center gap-1 rounded-lg px-2 text-sm font-medium text-foreground', HOVER, FOCUS_RING)}>
+          <ArrowLeft className="h-5 w-5" aria-hidden="true" />{LISTENING_GAME_UI.roundBack}
         </button>
       )}
+      <span className="min-w-0 flex-1 truncate text-sm font-semibold">{LISTENING_GAME_UI.roundThreadTitle}</span>
       {end}
       {onFold && (
         <button

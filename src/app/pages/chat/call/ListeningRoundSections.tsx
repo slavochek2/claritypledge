@@ -243,7 +243,19 @@ function OwnSlider({ question, kind, value, onChange, onCommit }: {
   );
 }
 
-export function PostRevealLiveSliders({ round, check1, checks = [], viewerId, nameOf, onQueueSlider, onCommitSlider, onCelebrating, ending, onEnd, topic }: {
+function roundViewer(isSpeaker: boolean, isPair: boolean): 'speaker' | 'listener' | 'watcher' {
+  if (isSpeaker) return 'speaker';
+  return isPair ? 'listener' : 'watcher';
+}
+
+/** The information above your slider: it scrolls on a short screen; at 10/10 it gives the room to the good news.
+ *  P1857 D42: in a desktop call's panel it sits right above End round. */
+function roundInfoClass(celebrating: boolean, fromBottom: boolean): string {
+  if (celebrating) return 'flex shrink-0 flex-col gap-3';
+  return cn('flex min-h-10 flex-1 flex-col gap-3 overflow-y-auto lg:flex-initial [@media(max-height:700px)]:gap-1.5', fromBottom && 'mt-auto', TOPIC_OPEN_FULL);
+}
+
+export function PostRevealLiveSliders({ round, check1, checks = [], viewerId, nameOf, onQueueSlider, onCommitSlider, onCelebrating, ending, onEnd, topic, fromBottom = false }: {
   round: ListeningRound;
   check1: ListeningCheck;
   checks?: readonly ListeningCheck[];
@@ -257,10 +269,12 @@ export function PostRevealLiveSliders({ round, check1, checks = [], viewerId, na
   onEnd?: () => void;
   /** The round's point or story, shown under the journey as in /live. */
   topic?: ReactNode;
+  /** P1857 D42: End round sits at the panel's bottom edge; the journey and your slider sit right above it. */
+  fromBottom?: boolean;
 }) {
   const isSpeaker = round.speakerId === viewerId;
   const isPair = isInRoundPair(round, viewerId);
-  const viewer = isSpeaker ? 'speaker' : isPair ? 'listener' : 'watcher';
+  const viewer = roundViewer(isSpeaker, isPair);
   const speakerName = nameOf(round.speakerId);
   const listenerName = nameOf(round.listenerId);
   const partnerName = isSpeaker ? listenerName : speakerName;
@@ -282,7 +296,7 @@ export function PostRevealLiveSliders({ round, check1, checks = [], viewerId, na
     <div className={cn('flex min-h-0 flex-1 flex-col gap-3 max-sm:[@media(max-height:700px)]:gap-1.5', TOPIC_OPEN_FULL)}>
       {/* Information scrolls if the screen is short; your slider (or the 10/10 view) below never leaves the screen, except
           while the point is open: then it shows in full and the panel scrolls (P1843). */}
-      <div className={celebrating ? 'flex shrink-0 flex-col gap-3' : cn('flex min-h-10 flex-1 flex-col gap-3 overflow-y-auto lg:flex-initial [@media(max-height:700px)]:gap-1.5', TOPIC_OPEN_FULL)} data-testid="listening-round-info">
+      <div className={roundInfoClass(celebrating, fromBottom)} data-testid="listening-round-info">
         {!celebrating && (
           <RoundJourneyCard viewer={viewer} speakerName={speakerName} listenerName={listenerName} check1={check1} liveBelief={belief} liveConfidence={confidence} />
         )}
