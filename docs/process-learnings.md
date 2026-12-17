@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 580
+**Next ID:** 581
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6519,5 +6519,16 @@ Decisions 30 and 32 ask stories in fresh words; the founder shipped P1632 as is 
 **due:** month
 
 From P1632 review rounds 3 and 4, all judged minor: keep the dictation cap on the saved origin rather than in the hook; clamp fieldMax for a zero or negative limit; add one test combining tag pills with the 10,000 cap. Droppable if the Composer dictation code is rewritten first.
+
+---
+
+## Find why the P1632 build and ship path let a duplicate-block ratchet regression through
+
+**ID:** INBOX-580
+**Date:** 2026-12-17
+**Status:** proposed
+**due:** week
+
+The P1632 commits reached /push step 2.2 with 2 code-shape findings: a 10-line duplicated complete-run block in clarify-draft guess-run.ts and story-run.ts, fixed on main in 242b3a1d4 (a second session fixed it while /push was running; the /push fix lane P1869 was abandoned as redundant). Neither the build-time hook nor /ship gate 3.8 caught it. Likely cause, unchecked: the ratchet judged each commit alone, while storeGuess and storeStory were added in separate commits, so only the whole push range showed the duplicate. Droppable if gate 3.8 is shown to judge the whole branch range already.
 
 ---
