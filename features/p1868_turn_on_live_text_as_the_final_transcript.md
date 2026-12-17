@@ -153,6 +153,28 @@ Known cost: on speech that repeats itself ("test test test", "1 2 3 4 5 1 2 3"),
 3 minutes than today. On the public meetings every word a reviewer's check flagged (8) was read by hand and was a misheard repeat
 ("VCR" / "PCR", "we're" / "you're"), so none was real speech. Skip only at the start: 33 doubles left; only at the end: 25.
 
+### Results (2026-12-17): held-out public meetings, the built rule
+
+Eight AMI meetings fixed before any result and not used above (ES2003a, ES2009a, ES2014a, IS1001a, IS1004a, IS1006a, TS3005a,
+TS3008a), built like P1861's S01-S08: two headsets, 4 minutes, 16 microphones, 4,341 human-transcript words. Each 13 s piece went
+through the real handler on this branch with the real live model; the cleanup is the P1861 rig's (cleanup model, 60 s, loudest-mic
+masks). The old rule was replayed on the same model answers. A Python copy of the new rule matched the handler at all 189 joints.
+
+| | Error rate | Doubled words | "not" / numbers / names lost or changed |
+|---|---|---|---|
+| Live, new rule | 11.6% | 23 (7.2 per 20 min of one microphone) | 2 of 39 / 5 of 67 / 107 of 533 |
+| Live, old rule | 14.9% | 154 (48 per 20 min) | |
+| Cleanup | 13.3% | | 5 / 8 / 133 |
+
+Live text with the new rule is 1.7 points better than the cleanup (95% range 0.4 to 3.2 better) and 3.2 better than the old rule (2.2
+to 4.5). Words the new rule removes beyond the old one: 154; the 6 a timing check flagged were read by hand and all were misheard
+repeats ("used" / "useful" heard the same way in both pieces), so no real speech was removed (proven on English; German and Russian
+not measured on speech). 22 of the 23 doubles left are joints with one matching word, which the 2-word minimum refuses by design
+("And uh" / "And what"); 1 is a shared second judged silent.
+
+**Decision rule on the public half:** error rate passes; "not"s, numbers and names pass; doubled words at 7.2 per 20 minutes miss the
+"at most 5" reading above (the investigation set had 3.1). Our own German call is not measured yet, so the rule is not decided.
+
 ## Done-When
 
 - [ ] The decision rule above passes: on our own calls and on public meetings not used to choose the fix, live text is within about
