@@ -6,6 +6,22 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-18 [technical]: An edited chat message carries its tags as markers; the server never guesses them from the words
+
+**Context:** P1521 stores a tag as positions in `chat_messages.mentions`. Letting the server work out which tags an edit kept, by diffing the old and new words, failed review after review: a name retyped as plain text, a tag pasted over with the same words, two people sharing a name.
+**Decision (founder option A, 2026-12-17):** The edit box shows the words but stores `<@id|Name>` markers; the database keeps exactly the marked tags the message already had and adds none. A nil-id marker means "this edit keeps no tags". The old guessing remains only as a fallback for an edit that cannot carry markers (over 4,000 characters, or a name a marker cannot hold). The client applies the database's word rules (`_chat_mentions_spot_ok`) when deciding whether an edit glued a name to a word. Undo/redo keep an explicit history of stored states. Dictation passes its exact insertion point instead of letting the diff guess.
+**Alternatives rejected:** server-side guessing from the words alone (an unbounded set of edge cases); dropping every tag on any edit (loses tags the author kept).
+**Consequences:** Any new writer of an edited body must send markers, or it falls back to guessing. A tag survives only while its exact marker is in the edit.
+**References:** [P1521](../features/done/2026-06-10/p1521_chat_mentions.md), `src/app/pages/chat/mention-text.ts`
+
+## 2026-12-18 [product]: Deleting an account clears a tagged name everywhere a reader sees it; moderation records and authored stories keep their words
+
+**Context:** A tag writes "@Name" into a message, and that text is copied: forwards, Clarify copies, and P1632's saved Clarify split text. Erasing the account cleaned only the message itself.
+**Decision (founder option A, 2026-12-17):** Erasure rewrites the name to "@Deleted user" in the message and in every copy (positions kept server-only in `chat_copy_tags`), and ends the Clarify split text of any message that tagged the person, including one an admin removed, the same way P1632 ends it on deletion. An edit that drops a tag ends the split of the older words. P1632's tick list and the owner's direct read refuse an expired source. Admin moderation records no reader sees (undo backups, report evidence) keep the name. A Clarify story is the author's own new text and is not rewritten (agent call, founder to confirm).
+**Alternatives rejected:** rewriting moderation records (breaks undo and evidence); plain-text search and replace of "@Name" (would touch names the author typed for someone else).
+**Consequences:** Accepted races, all retryable and none leaking: a copy, a hide, a Clarify split or an admin undo at the same instant as the erasure. A new feature that copies message text must either track tag positions or be listed here.
+**References:** [P1521](../features/done/2026-06-10/p1521_chat_mentions.md), `scripts/test-p1521-chat-mentions.sql` (8e to 8t)
+
 ## 2026-12-18 [technical]: A Mirror suggestion card inherits its press's story plan, scoped to the thread's newest press (P1871)
 
 **Context:** On prod, points made by tapping a Mirror suggestion (after Clarify refused a vague press) never got the story offer a direct press gets: `clarify_another` never set `story_plan`. The refused press had already computed a plan.

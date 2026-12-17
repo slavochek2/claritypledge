@@ -1,7 +1,7 @@
 # Done Features Index
 
 Quick reference for past completed work. Consult when starting work on a related topic.
-Last updated: 2026-12-17
+Last updated: 2026-12-18
 
 ---
 
@@ -113,6 +113,7 @@ Last updated: 2026-12-17
 - **P1652** (Nov 26) Chat links, own-app cards, copy text, reactions — realtime DELETE ignores RLS and sends the primary key; use a surrogate id.
 - **P1803** (Dec 08) New DM showed "chat isn't available" for ~5s — a chat missing from a ready list is re-read once before "not available"; one `ensureChatListed` helper for every entry point.
 - **P1804** (Dec 08) Point embed crashed on a row without statement — treat as not found, report key names only to Sentry; same shape as P1795
+- **P1521** (Dec 26) @mentions in chats: edits carry exact tag markers; erasure cleans every copy a reader sees, incl. Clarify split text
 
 ## Clarity Docs
 
