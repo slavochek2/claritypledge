@@ -30,6 +30,22 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Consequences:** Known accepted costs: 2 matching words can delete up to 2 real words before them; "its" / "it's" match as one word; scripts without spaces get no removal. A Done-When number the agent writes to read a founder's rule ("at most 5 doubles per 20 minutes") is a proposal and must be marked so; it was briefly treated as the founder's threshold until review caught it.
 **References:** [P1868](../features/done/2026-06-10/p1868_turn_on_live_text_as_the_final_transcript.md) · `supabase/functions/transcribe-slice/dedup.ts`
 
+## 2026-12-17 [process]: An approved prototype is a visual contract, and the build is checked against it, not only for defects
+
+**Context:** P1873 built the Kanban Inbox and Campaigns pages from a founder-approved HTML prototype. The build copied its layout (three panes, board columns, assistant side chat) but not its skin: the prototype gives each status and reply type a coloured pill on tinted panes; the build rendered plain grey tags on white. Visual QA passed, because its checklist looks for overflow, clipping, contrast and dead controls, never for "does this look like what was approved". The founder saw the gap at first look: "it doesn't look anything like the nice prototype we did".
+**Decision:** When a spec rests on an approved prototype, the build's visual QA compares screenshots of the build side by side with screenshots of the prototype, at the same width and state, and a visible difference in colour, type or component treatment is a finding. Port the prototype's design tokens (colours, pill and panel styles) before the first QA screenshot, not after.
+**Alternatives rejected:** Trusting the defect checklist alone (it passed this build). Rebuilding from the prototype's markup (the prototype is static HTML, the page is React with live data; tokens and styles port, markup does not).
+**Consequences:** P1873 got its styling pass before ship: tokens ported, side-by-side QA against the prototype at 1440/768/375. (Status: proposed) for the visual QA brief: pass the prototype screenshots alongside the build's.
+**Falsifier:** a later prototype-based build whose side-by-side QA still misses a gap the founder names at first look.
+
+## 2026-12-17 [process]: Before killing a process, confirm its ancestry is yours; and never pipe a gate command through a filter in an && chain
+
+**Context:** In P1873 a pre-commit run sat for ~90 minutes (it runs the full app suite whenever a `tools/` file is staged, at one worker under concurrent load). Killing it by PIDs read off `ps` took down another session's pre-commit test step, whose parent was that session's hook, not this one's. Separately, `review_receipt.py write ... | tail -1 && append-stamp` appended a review stamp although `write` had refused: `tail` exited 0.
+**Decision:** (1) Before `kill`, walk each PID's parent chain to a process this session started (its own shell or `git commit` PID); a matching command line is not ownership. (2) A command whose exit code is a gate (`write`, `commit-to-main`, a test run) is never piped through `tail`/`grep`/`head` in an `&&` chain: redirect it to a file, capture `rc=$?`, then read the file.
+**Alternatives rejected:** `pkill -f` by pattern (same mistake, wider). Relying on `pipefail` in the agent shell (not set by default in zsh tool calls).
+**Consequences:** The other session was told and re-ran its commit. The early stamp line duplicated a valid one and was backed by a receipt a round later, so nothing needed undoing.
+**Falsifier:** a further cross-session kill or a stamp written past a refused gate after this entry.
+
 ## 2026-12-17 [technical]: A meeting guest is a held account: an anonymous user that every member surface refuses by default (P1809)
 
 **Context:** Guests join a meeting from a link with only a name, and may claim the seat later by signing up. They must reach the call and nothing else, and signing up must keep the meeting.
