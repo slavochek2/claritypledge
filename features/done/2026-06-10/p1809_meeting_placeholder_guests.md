@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 404
 workstream: clarity-chat
@@ -9,7 +9,6 @@ disclosure: public
 depends_on: [p1825, p1748, p1820]
 related: [p1748, p1825, p1820, p1822, p1302, p1494, p747, p1711, p396]
 intent: cold-start
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -17,6 +16,7 @@ exec_effort: high
 driver: heuristic
 spec_review_hash: 01ce574c74a656a4b114cb10d902d653d87e89e1a764c4fa0e50e253f1c77ab9
 spec_review_vendors: [codex, openrouter]
+completed_at: 2026-12-17
 ---
 
 # P1809: Guests join a meeting from a link with a name, as a held account they can claim later
@@ -238,7 +238,7 @@ setting and the door can be turned off; held accounts remain). Decision density:
 
 The lists in force are `_held_tables()` and `_held_functions()` in `supabase/migrations/20261214163515_p1809_guests_held_accounts.sql`
 and `supabase/functions/_shared/guest-allow-list.ts`; everything else is refused, and a test derives the full set of tables from
-the live database and fails on one without the rule. How it works: [authentication.md](../docs/technical/authentication.md#held-accounts-meeting-guests-p1809).
+the live database and fails on one without the rule. How it works: [authentication.md](../../../docs/technical/authentication.md#held-accounts-meeting-guests-p1809).
 
 | Surface | Held-account test (`e2e/integration/`) |
 |---|---|
@@ -270,7 +270,7 @@ Order matters: the rules before the door.
 
 Added at /finish round 2 (Codex, HIGH: the change runs a check on every request, adds a kind of user and spends call minutes in
 its live test). Services: Supabase (registry row "Supabase, Free plan") and LiveKit (row "LiveKit Cloud, Build plan") in
-[metered-services.md](../docs/technical/metered-services.md). "Measured" is the live test's own count of the guest's browser on TEST
+[metered-services.md](../../../docs/technical/metered-services.md). "Measured" is the live test's own count of the guest's browser on TEST
 (`TRAFFIC` lines of `e2e/p1809-meeting-guest.spec.ts`), recorded audio included in requests where it goes through our server.
 
 | Measure | Per user (one guest, one hour in a meeting; a visit is at most 1.5 hours with a Free host, 3 hours otherwise) | Per hour | Per test run |
@@ -368,5 +368,5 @@ registered or signed-out person. The migration's triggers write nothing new exce
 - [P1825](p1825_meeting_admission_like_google_meet.md) — the waiting room and admission guests pass through.
 - [P1822](p1822_plan_record_limits_and_upgrade_prompts.md) — pricing enforcement; owns billing guests to the host's plan.
 - P1820 — meetings start and fill like Google Meet (on the same branch).
-- [P747](p747_guest_live_with_claim.md) — guest /live with a claim moment.
+- [P747](../../p747_guest_live_with_claim.md) — guest /live with a claim moment.
 - P1302, P1494 — /live guest seats and seat takeover.
