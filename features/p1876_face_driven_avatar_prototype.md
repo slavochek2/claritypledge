@@ -74,16 +74,32 @@ Phone access: the founder's S22 reaches the dev server as `localhost` via `adb r
 
 ## Acceptance Criteria
 
-- [ ] On the founder's Galaxy S22, opening `/tree/face-avatar` and allowing the camera shows an avatar that follows smile, frown, raised brows, eye closing and mouth opening, verified by a screenshot or recording from the real phone
-- [ ] A one-sided smile shows on the matching side of the avatar, as in a mirror
-- [ ] Three avatars can be switched without reloading
-- [ ] After calibrating with a relaxed face, the avatar's resting expression is neutral
-- [ ] With amplify on, a slight brow raise is visibly larger on the avatar than with amplify off (side-by-side screenshots)
-- [ ] The smoothness meter shows readings per second on the S22, and the number is recorded in this spec
-- [ ] Light mode lowers the reading rate and the avatar still moves smoothly
-- [ ] Denying the camera shows an explanation and a retry, not a blank page
-- [ ] No network request carries camera images, verified in the network log (only the library and model downloads)
-- [ ] The route does not exist in a production build
+Checked here with a fake camera fed by a public-domain portrait (real face reader, real browser):
+
+- [ ] A real face drives the avatar: with the portrait in view there is no "Can't see your face" message and the drawing differs from the neutral one
+- [ ] Three avatars switch without reloading, and the selected one is marked (`aria-pressed`)
+- [ ] After calibrating on the still portrait, the avatar draws the neutral face looking straight ahead: every drawn coordinate within 0.5 of the neutral avatar's (calibration records the resting expression and the resting head position)
+- [ ] Calibrating with no face in view ends with "Couldn't see your face. Try again." and the button works again
+- [ ] Amplify: a 0.1 score draws at 0.18 or more on Medium and 0.3 or more on Strong, and a 0.03 resting score draws as 0 (unit tests); on the portrait, Strong changes the drawing
+- [ ] Face readings per second never count the same camera frame twice (unit test), so the meter cannot exceed the camera's frame rate
+- [ ] Light mode holds readings at about 12 a second or less and draws more frames than it takes readings (smoothing between readings, meter); in light mode the slow warning says the phone is too slow, never "try light mode"
+- [ ] Error states, each with "Try again": camera denied shows the blocked message; another camera failure shows "The camera couldn't start…" with the technical detail; no face for 0.7 s shows "Can't see your face. Move into the light."
+- [ ] No text on the page names an emotion
+- [ ] Network log: only GET requests to `cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0` and `storage.googleapis.com/mediapipe-models/` for the reader, no POST, nothing carrying camera images
+- [ ] Not in a production build: no shipped `.js` file contains the route or the page text, checked against a known public route as a control
+
+On real phones (only the founder can do these):
+
+- [ ] Browser check owed: `/tree/face-avatar` on the founder's Galaxy S22 with the camera on: the avatar follows smile, frown, raised brows, eye closing and mouth opening; readings per second recorded under Results
+- [ ] Browser check owed: `/tree/face-avatar` on the S22: a one-sided smile shows on the same side of the avatar, as in a mirror
+- [ ] Browser check owed: `/tree/face-avatar` on the S22 with light mode on: drawing stays at 30 frames a second or more (meter)
+- [ ] Browser check owed: `/tree/face-avatar` on a weaker phone: readings per second with light mode off and on, recorded under Results (or the founder records that no weaker phone was available)
+
+## Results
+
+Real-phone numbers go here (phone, readings/s off, readings/s light mode, reading time ms).
+
+Fake camera on a Mac in headless Chrome without a graphics card, for scale only: 15–18 readings/s, 46–74 ms per reading. Light mode there: 12 readings/s, 26 drawn frames/s. Each reading blocks drawing for ~65 ms without a graphics card, so the 30-frames bar is checked on the phone, not here.
 
 ## Open Questions
 

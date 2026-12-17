@@ -5,10 +5,9 @@
  */
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { FaceAvatar } from './avatars';
-import { AVATARS, type AvatarId } from './avatar-list';
+import type { AvatarId } from './avatar-list';
+import { AvatarView } from './AvatarView';
 import { FaceAvatarControls } from './FaceAvatarControls';
-import { NEUTRAL } from './expression';
 import { useFaceAvatar, type ErrorKind, type FaceAvatarState } from './use-face-avatar';
 
 const ERROR_TEXT: Record<ErrorKind, string> = {
@@ -47,7 +46,6 @@ export function FaceAvatarPrototype() {
   const fa = useFaceAvatar();
   const [avatar, setAvatar] = useState<AvatarId>('face');
   const [preview, setPreview] = useState(false);
-  const Active = AVATARS.find((a) => a.id === avatar)?.Component ?? FaceAvatar;
   const running = fa.phase === 'running';
   const videoClass = preview && running
     ? 'absolute bottom-2 right-2 h-[72px] w-[96px] scale-x-[-1] rounded border border-blue-600 object-cover'
@@ -59,7 +57,7 @@ export function FaceAvatarPrototype() {
       <p className="text-sm text-muted-foreground">Your face stays on this phone. Only the avatar is shown.</p>
 
       <div className="relative aspect-square w-[min(90vw,420px)] overflow-hidden rounded-xl border border-blue-600 bg-white">
-        <Active e={running ? fa.expr : NEUTRAL} />
+        <AvatarView store={fa.store} avatar={avatar} live={running} />
         <video ref={fa.videoRef} playsInline muted autoPlay className={videoClass} />
       </div>
 

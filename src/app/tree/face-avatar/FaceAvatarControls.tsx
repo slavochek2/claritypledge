@@ -10,6 +10,8 @@ import type { FaceAvatarState } from './use-face-avatar';
 const AMPLIFY: { id: AmplifyLevel; label: string }[] = [
   { id: 'off', label: 'Off' }, { id: 'medium', label: 'Medium' }, { id: 'strong', label: 'Strong' },
 ];
+const SLOW_TEXT = 'Below 10 readings a second the avatar looks jerky. Try light mode.';
+const SLOW_LIGHT_TEXT = 'Still below 10 readings a second in light mode. This phone is too slow for a smooth avatar.';
 const RING = 'ring-2 ring-blue-600 ring-offset-1';
 
 function Switch({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
@@ -30,6 +32,7 @@ function CalibrationRow({ fa }: { fa: FaceAvatarState }) {
         {calib === 'count' && `Relax your face… ${count}`}
         {calib === 'collecting' && 'Relax your face…'}
         {calib === 'done' && 'Calibrated'}
+        {calib === 'failed' && "Couldn't see your face. Try again."}
       </span>
       {calib === 'done' && <Button variant="outline" className="h-10" onClick={reset}>Reset</Button>}
     </div>
@@ -75,7 +78,7 @@ export function FaceAvatarControls({ fa, avatar, onAvatar, preview, onPreview }:
       <p className="font-mono text-xs">
         Face readings: {stats.readings}/s · Frames: {stats.frames}/s · Reading time: {Math.round(stats.ms)} ms
       </p>
-      {stats.slow && <p className="text-xs text-red-700">Below 10 readings a second the avatar looks jerky. Try light mode.</p>}
+      {stats.slow && <p className="text-xs text-red-700">{fa.light ? SLOW_LIGHT_TEXT : SLOW_TEXT}</p>}
     </div>
   );
 }

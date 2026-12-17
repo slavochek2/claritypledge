@@ -28,7 +28,8 @@ export const MIRROR_ROLL = -1;
 export const PITCH_SIGN = 1;
 export const POSE_LIMIT_DEG = 30;
 export const EYE_OPEN_MAX = 1.3;
-export const LIGHT_MIN_INTERVAL_MS = 95;
+export const LIGHT_MIN_INTERVAL_MS = 80;
+export const AMPLIFY_DEADZONE = 0.06;
 export const TAU_NORMAL_MS = 60;
 export const TAU_LIGHT_MS = 110;
 
@@ -39,16 +40,18 @@ export function clamp(v: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, v));
 }
 
+function medianOf(values: number[]): number {
+  const vals = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(vals.length / 2);
+  return vals.length % 2 ? (vals[mid] ?? 0) : ((vals[mid - 1] ?? 0) + (vals[mid] ?? 0)) / 2;
+}
+
 /** Per-name median over the samples (robust to a stray outlier frame). */
 export function calibrate(samples: Blend[]): Blend {
   const names = new Set<string>();
   for (const s of samples) for (const k of Object.keys(s)) names.add(k);
   const out: Blend = {};
-  for (const name of names) {
-    const vals = samples.map((s) => s[name] ?? 0).sort((a, b) => a - b);
-    const mid = Math.floor(vals.length / 2);
-    out[name] = vals.length % 2 ? (vals[mid] ?? 0) : ((vals[mid - 1] ?? 0) + (vals[mid] ?? 0)) / 2;
-  }
+  for (const name of names) out[name] = medianOf(samples.map((s) => s[name] ?? 0));
   return out;
 }
 
@@ -63,12 +66,17 @@ export function applyBaseline(b: Blend, base: Blend): Blend {
 }
 
 /** v'' = v' ** gamma on every score except eyeBlink* (amplified blinks make the eyes look half shut). */
+/** Frame noise at rest must not be lifted by the gamma curve: scores under the dead zone read as 0. */
+function removeDeadzone(v: number): number {
+  return Math.max(0, (v - AMPLIFY_DEADZONE) / (1 - AMPLIFY_DEADZONE));
+}
+
 export function amplify(b: Blend, level: AmplifyLevel): Blend {
   const gamma = GAMMA[level];
   if (gamma === 1) return { ...b };
   const out: Blend = {};
   for (const [name, v] of Object.entries(b)) {
-    out[name] = name.startsWith('eyeBlink') ? v : clamp(v, 0, 1) ** gamma;
+    out[name] = name.startsWith('eyeBlink') ? v : removeDeadzone(clamp(v, 0, 1)) ** gamma;
   }
   return out;
 }
@@ -101,6 +109,7 @@ export function blendToExpression(b: Blend): Expression {
 }
 
 export interface Pose { yaw: number; pitch: number; roll: number }
+export const ZERO_POSE: Pose = { yaw: 0, pitch: 0, roll: 0 };
 
 /** Raw head rotation in degrees from a column-major 4x4 matrix (R[row][col] = m[col*4+row]). No mirroring, no clamp. */
 export function rawPose(m: ArrayLike<number>): Pose {
@@ -114,17 +123,30 @@ export function rawPose(m: ArrayLike<number>): Pose {
 }
 
 /** Display pose: mirrored where needed and clamped to +-30 degrees. */
-export function headPose(m: ArrayLike<number> | undefined): Pose {
+export function headPose(m: ArrayLike<number> | undefined, poseBase: Pose = ZERO_POSE): Pose {
   if (!m || m.length < 16) return { yaw: 0, pitch: 0, roll: 0 };
   const p = rawPose(m);
   const lim = (v: number) => clamp(v, -POSE_LIMIT_DEG, POSE_LIMIT_DEG);
-  return { yaw: lim(p.yaw * MIRROR_YAW) || 0, pitch: lim(p.pitch * PITCH_SIGN) || 0, roll: lim(p.roll * MIRROR_ROLL) || 0 };
+  return {
+    yaw: lim((p.yaw - poseBase.yaw) * MIRROR_YAW) || 0,
+    pitch: lim((p.pitch - poseBase.pitch) * PITCH_SIGN) || 0,
+    roll: lim((p.roll - poseBase.roll) * MIRROR_ROLL) || 0,
+  };
 }
 
-/** Full pipeline for one detection: baseline, amplify, map, attach pose. */
-export function toExpression(b: Blend, base: Blend, level: AmplifyLevel, matrix?: ArrayLike<number>): Expression {
+/** Per-axis median of raw resting poses (the angle the head rests at, so a phone held low does not read as looking down). */
+export function medianPose(samples: Pose[]): Pose {
+  if (samples.length === 0) return ZERO_POSE;
+  const med = (pick: (p: Pose) => number) => medianOf(samples.map(pick));
+  return { yaw: med((p) => p.yaw), pitch: med((p) => p.pitch), roll: med((p) => p.roll) };
+}
+
+/** Full pipeline for one detection: baseline, amplify, map, attach pose relative to the resting pose. */
+export function toExpression(
+  b: Blend, base: Blend, level: AmplifyLevel, matrix?: ArrayLike<number>, poseBase: Pose = ZERO_POSE,
+): Expression {
   const e = blendToExpression(amplify(applyBaseline(b, base), level));
-  return { ...e, ...headPose(matrix) };
+  return { ...e, ...headPose(matrix, poseBase) };
 }
 
 /** Exponential smoothing toward the target: alpha = 1 - exp(-dt / tau). */

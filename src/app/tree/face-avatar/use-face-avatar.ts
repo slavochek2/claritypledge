@@ -3,7 +3,8 @@
  * @description Camera, face reader and animation loop state for the face-avatar prototype page.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { NEUTRAL, type AmplifyLevel, type Expression } from './expression';
+import { NEUTRAL, type AmplifyLevel } from './expression';
+import { createExpressionStore } from './expression-store';
 import { CameraError, loadLandmarker, openCamera, stopStream } from './face-reader';
 import { advanceFrame, computeStats, createCtx, detectIfDue, type Stats } from './face-loop';
 import { useCalibration } from './use-calibration';
@@ -25,12 +26,14 @@ export function useFaceAvatar() {
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef(0);
   const wantedRef = useRef(false);
+  const openingRef = useRef(false);
+  const startingRef = useRef(false);
+  const [store] = useState(() => createExpressionStore(NEUTRAL));
   const [phase, setPhase] = useState<Phase>('idle');
   const [error, setError] = useState<FaceError>({ kind: 'library', detail: '' });
   const [amplify, setAmplify] = useState<AmplifyLevel>('off');
   const [light, setLight] = useState(false);
   const [noFace, setNoFace] = useState(false);
-  const [expr, setExpr] = useState<Expression>(NEUTRAL);
   const [stats, setStats] = useState<Stats>({ readings: 0, frames: 0, ms: 0, slow: false });
   const calibration = useCalibration(ctxRef);
 
@@ -52,6 +55,7 @@ export function useFaceAvatar() {
     stopLoop();
     const ctx = ctxRef.current;
     ctx.failedFrames = 0;
+    ctx.lastVideoTime = -1;
     let prev = performance.now();
     let lastStats = 0;
     const tick = () => {
@@ -67,7 +71,7 @@ export function useFaceAvatar() {
       }
       advanceFrame(ctx, now - prev, now);
       prev = now;
-      setExpr(ctx.current);
+      store.set(ctx.current);
       if (now - lastStats > STATS_EVERY_MS) {
         lastStats = now;
         const s = computeStats(ctx, now);
@@ -77,31 +81,47 @@ export function useFaceAvatar() {
       rafRef.current = requestAnimationFrame(tick);
     };
     rafRef.current = requestAnimationFrame(tick);
-  }, [stopLoop, stopCamera, fail]);
+  }, [stopLoop, stopCamera, fail, store]);
 
+  /** Open the camera once: a call while one is opening, or while a stream is already held, does nothing. */
   const openAndRun = useCallback(async () => {
-    const stream = await openCamera();
-    if (!wantedRef.current) { stopStream(stream); return; }
-    streamRef.current = stream;
-    const video = videoRef.current;
-    if (video) {
-      video.srcObject = stream;
-      await video.play().catch(() => undefined);
+    if (openingRef.current || streamRef.current) return;
+    openingRef.current = true;
+    try {
+      const stream = await openCamera();
+      if (!wantedRef.current || document.hidden || streamRef.current) { stopStream(stream); return; }
+      streamRef.current = stream;
+      const video = videoRef.current;
+      if (video) {
+        video.srcObject = stream;
+        await video.play().catch(() => undefined);
+      }
+      startLoop();
+    } finally {
+      openingRef.current = false;
     }
-    startLoop();
   }, [startLoop]);
 
   const start = useCallback(async () => {
+    if (startingRef.current) return;
+    startingRef.current = true;
     wantedRef.current = true;
     setPhase('loading');
     setNoFace(false);
     try {
-      ctxRef.current.landmarker ??= await loadLandmarker();
+      if (!ctxRef.current.landmarker) {
+        const reader = await loadLandmarker();
+        // The page was left while the model downloaded: do not keep (or leak) the new reader.
+        if (!wantedRef.current) { reader.close(); return; }
+        ctxRef.current.landmarker = reader;
+      }
       await openAndRun();
       if (wantedRef.current) setPhase('running');
     } catch (err) {
       stopCamera();
       fail(err);
+    } finally {
+      startingRef.current = false;
     }
   }, [openAndRun, stopCamera, fail]);
 
@@ -126,7 +146,7 @@ export function useFaceAvatar() {
   const setAmplifyLevel = (a: AmplifyLevel) => { ctxRef.current.amplify = a; setAmplify(a); };
   const setLightMode = (v: boolean) => { ctxRef.current.light = v; setLight(v); };
 
-  return { videoRef, phase, error, expr, stats, noFace, amplify, light, calibration, start, setAmplifyLevel, setLightMode };
+  return { videoRef, store, phase, error, stats, noFace, amplify, light, calibration, start, setAmplifyLevel, setLightMode };
 }
 
 export type FaceAvatarState = ReturnType<typeof useFaceAvatar>;

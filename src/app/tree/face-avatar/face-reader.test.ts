@@ -6,33 +6,34 @@ function stubGetUserMedia(errName: string) {
   vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } });
 }
 
-async function kindFor(errName: string): Promise<string | undefined> {
+/** The CameraError openCamera rejects with; the test fails if openCamera resolves. */
+async function rejectionFor(errName: string): Promise<CameraError> {
   stubGetUserMedia(errName);
-  try {
-    await openCamera();
-  } catch (err) {
-    expect(err).toBeInstanceOf(CameraError);
-    return (err as CameraError).kind;
-  }
-  return undefined;
+  const err = await openCamera().then(
+    () => { throw new Error('openCamera resolved but should have rejected'); },
+    (e: unknown) => e,
+  );
+  expect(err).toBeInstanceOf(CameraError);
+  return err as CameraError;
 }
 
 describe('openCamera error mapping', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('NotAllowedError is denied', async () => {
-    expect(await kindFor('NotAllowedError')).toBe('denied');
+  it.each([
+    ['NotAllowedError', 'denied'],
+    ['SecurityError', 'denied'],
+    ['NotFoundError', 'none'],
+    ['OverconstrainedError', 'none'],
+    ['NotReadableError', 'busy'],
+    ['AbortError', 'busy'],
+  ])('%s maps to %s', async (name, kind) => {
+    expect((await rejectionFor(name)).kind).toBe(kind);
   });
-  it('NotFoundError is none', async () => {
-    expect(await kindFor('NotFoundError')).toBe('none');
-  });
-  it('NotReadableError is busy and keeps the name and message', async () => {
-    expect(await kindFor('NotReadableError')).toBe('busy');
-    try {
-      await openCamera();
-    } catch (err) {
-      expect((err as CameraError).message).toContain('NotReadableError');
-      expect((err as CameraError).message).toContain('boom');
-    }
+
+  it('busy keeps the error name and message for display', async () => {
+    const err = await rejectionFor('NotReadableError');
+    expect(err.message).toContain('NotReadableError');
+    expect(err.message).toContain('boom');
   });
 });

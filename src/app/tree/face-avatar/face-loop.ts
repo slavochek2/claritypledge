@@ -3,12 +3,12 @@
  * @description The per-frame steps of the face-avatar loop as plain functions over one mutable context. No React.
  */
 import {
-  LIGHT_MIN_INTERVAL_MS, NEUTRAL, RateMeter, TAU_LIGHT_MS, TAU_NORMAL_MS, smooth, toExpression,
-  type AmplifyLevel, type Blend, type Expression,
+  LIGHT_MIN_INTERVAL_MS, NEUTRAL, RateMeter, TAU_LIGHT_MS, TAU_NORMAL_MS, ZERO_POSE, rawPose, smooth, toExpression,
+  type AmplifyLevel, type Blend, type Expression, type Pose,
 } from './expression';
 import { detect, type Detection, type Landmarker } from './face-reader';
 
-export type Calib = 'none' | 'count' | 'collecting' | 'done';
+export type Calib = 'none' | 'count' | 'collecting' | 'done' | 'failed';
 export interface Stats { readings: number; frames: number; ms: number; slow: boolean }
 
 export const MAX_FAILED_FRAMES = 30;
@@ -21,13 +21,18 @@ export interface LoopCtx {
   target: Expression;
   current: Expression;
   base: Blend;
+  /** The resting head pose (raw degrees) recorded by calibration, subtracted before mirroring. */
+  poseBase: Pose;
   samples: Blend[];
+  poseSamples: Pose[];
   calibMode: Calib;
   amplify: AmplifyLevel;
   light: boolean;
   readings: RateMeter;
   frames: RateMeter;
   lastDetectMs: number;
+  /** The video's currentTime at the last detection: an unchanged value means the camera has not delivered a new frame. */
+  lastVideoTime: number;
   lastDurationMs: number;
   noFaceSince: number | null;
   lowSince: number | null;
@@ -36,13 +41,19 @@ export interface LoopCtx {
 
 export function createCtx(): LoopCtx {
   return {
-    landmarker: null, target: NEUTRAL, current: NEUTRAL, base: {}, samples: [], calibMode: 'none', amplify: 'off', light: false,
-    readings: new RateMeter(), frames: new RateMeter(), lastDetectMs: 0, lastDurationMs: 0, noFaceSince: null, lowSince: null, failedFrames: 0,
+    landmarker: null, target: NEUTRAL, current: NEUTRAL, base: {}, poseBase: ZERO_POSE, samples: [], poseSamples: [], calibMode: 'none', amplify: 'off', light: false,
+    readings: new RateMeter(), frames: new RateMeter(), lastDetectMs: 0, lastVideoTime: -1, lastDurationMs: 0, noFaceSince: null, lowSince: null, failedFrames: 0,
   };
 }
 
 function shouldDetect(ctx: LoopCtx, video: HTMLVideoElement, now: number): boolean {
-  return video.readyState >= 2 && (!ctx.light || now - ctx.lastDetectMs >= LIGHT_MIN_INTERVAL_MS);
+  return video.readyState >= 2 && video.currentTime !== ctx.lastVideoTime && (!ctx.light || now - ctx.lastDetectMs >= LIGHT_MIN_INTERVAL_MS);
+}
+
+/** A calibration sample: the blendshapes, plus the raw head pose when the frame has a matrix. */
+function collectSample(ctx: LoopCtx, d: Detection): void {
+  if (d.blend) ctx.samples.push(d.blend);
+  if (d.matrix && d.matrix.length >= 16) ctx.poseSamples.push(rawPose(d.matrix));
 }
 
 function applyDetection(ctx: LoopCtx, d: Detection, now: number): void {
@@ -50,8 +61,8 @@ function applyDetection(ctx: LoopCtx, d: Detection, now: number): void {
   ctx.lastDurationMs = d.durationMs;
   if (d.blend) {
     ctx.noFaceSince = null;
-    if (ctx.calibMode === 'collecting') ctx.samples.push(d.blend);
-    ctx.target = toExpression(d.blend, ctx.base, ctx.amplify, d.matrix);
+    if (ctx.calibMode === 'collecting') collectSample(ctx, d);
+    ctx.target = toExpression(d.blend, ctx.base, ctx.amplify, d.matrix, ctx.poseBase);
     return;
   }
   ctx.noFaceSince ??= now;
@@ -61,6 +72,7 @@ function applyDetection(ctx: LoopCtx, d: Detection, now: number): void {
 /** Run one detection. Returns the error only once MAX_FAILED_FRAMES frames failed in a row; a success resets the count. */
 function runDetection(ctx: LoopCtx, lm: Landmarker, video: HTMLVideoElement, now: number): { error: unknown } | null {
   ctx.lastDetectMs = now;
+  ctx.lastVideoTime = video.currentTime;
   let d: Detection;
   try {
     d = detect(lm, video);

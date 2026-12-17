@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  NEUTRAL, RateMeter, amplify, applyBaseline, blendToExpression, calibrate, headPose, rawPose, smooth, toExpression,
+  NEUTRAL, RateMeter, ZERO_POSE, medianPose, amplify, applyBaseline, blendToExpression, calibrate, headPose, rawPose, smooth, toExpression,
   type Expression,
 } from './expression';
 
@@ -44,9 +44,16 @@ describe('baseline', () => {
 });
 
 describe('amplify', () => {
-  it('lifts small values', () => {
-    expect(amplify({ browInnerUp: 0.1 }, 'medium').browInnerUp).toBeCloseTo(0.251, 2);
-    expect(amplify({ browInnerUp: 0.1 }, 'strong').browInnerUp).toBeCloseTo(0.398, 2);
+  it('lifts small values after the dead zone', () => {
+    expect(amplify({ browInnerUp: 0.1 }, 'medium').browInnerUp).toBeCloseTo(((0.1 - 0.06) / 0.94) ** 0.6, 9);
+    expect(amplify({ browInnerUp: 0.1 }, 'strong').browInnerUp).toBeCloseTo(((0.1 - 0.06) / 0.94) ** 0.4, 9);
+  });
+  it('does not lift frame noise at rest', () => {
+    expect(amplify({ mouthSmileLeft: 0.03 }, 'strong').mouthSmileLeft).toBe(0);
+    expect(amplify({ mouthSmileLeft: 0.03 }, 'medium').mouthSmileLeft).toBe(0);
+  });
+  it('keeps full scale: 1 stays 1', () => {
+    expect(amplify({ jawOpen: 1 }, 'strong').jawOpen).toBeCloseTo(1, 9);
   });
   it('off is identity', () => {
     expect(amplify({ browInnerUp: 0.1 }, 'off').browInnerUp).toBe(0.1);
@@ -81,6 +88,33 @@ describe('head pose', () => {
   });
   it('missing matrix gives zero pose', () => {
     expect(headPose(undefined)).toEqual({ yaw: 0, pitch: 0, roll: 0 });
+  });
+});
+
+describe('resting head pose baseline', () => {
+  const rest = { yaw: 12, pitch: 0, roll: 0 };
+  it('a raw yaw equal to the baseline displays 0', () => {
+    expect(headPose(rotY(12), rest).yaw).toBeCloseTo(0, 4);
+  });
+  it('a raw yaw of 20 over a baseline of 12 displays -8 after the mirror sign', () => {
+    expect(headPose(rotY(20), rest).yaw).toBeCloseTo(-8, 4);
+  });
+  it('no baseline (reset) is identity', () => {
+    expect(headPose(rotY(20), ZERO_POSE).yaw).toBeCloseTo(-20, 4);
+    expect(headPose(rotY(20)).yaw).toBeCloseTo(-20, 4);
+  });
+  it('subtracts before the clamp', () => {
+    expect(headPose(rotY(50), { yaw: 30, pitch: 0, roll: 0 }).yaw).toBeCloseTo(-20, 4);
+  });
+  it('toExpression applies the baseline', () => {
+    expect(toExpression({}, {}, 'off', rotY(12), rest).yaw).toBeCloseTo(0, 4);
+  });
+  it('medianPose is per-axis and robust to an outlier; empty is zero', () => {
+    const m = medianPose([
+      { yaw: 11, pitch: 1, roll: 0 }, { yaw: 12, pitch: 2, roll: 0 }, { yaw: 40, pitch: 3, roll: 0 },
+    ]);
+    expect(m).toEqual({ yaw: 12, pitch: 2, roll: 0 });
+    expect(medianPose([])).toEqual(ZERO_POSE);
   });
 });
 
