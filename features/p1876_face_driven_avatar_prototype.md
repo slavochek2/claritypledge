@@ -76,21 +76,21 @@ Phone access: the founder's S22 reaches the dev server as `localhost` via `adb r
 
 Checked here with a fake camera fed by a public-domain portrait (real face reader, real browser):
 
-- [ ] A real face drives the avatar: with the portrait in view there is no "Can't see your face" message and the drawing differs from the neutral one
-- [ ] Head tilt is mirrored: the portrait rotated 15° clockwise in the raw camera feed (counter-clockwise in the mirrored view) tilts the avatar counter-clockwise, and the reverse
-- [ ] Three avatars switch without reloading, and the selected one is marked (`aria-pressed`)
-- [ ] After calibrating on the still portrait, the avatar draws the neutral face looking straight ahead: every drawn coordinate within 0.5 of the neutral avatar's (calibration records the resting expression and the resting head position)
-- [ ] Calibrating with no face in view ends with "Couldn't see your face. Try again." and the button works again
-- [ ] Amplify: a 0.1 score draws at 0.18 or more on Medium and 0.3 or more on Strong, and a 0.03 resting score draws as 0 (unit tests); on the portrait, Strong changes the drawing
-- [ ] Face readings per second never count the same camera frame twice (unit test), so the meter cannot exceed the camera's frame rate
-- [ ] Light mode holds readings at about 12 a second or less and draws more frames than it takes readings (smoothing between readings, meter); in light mode the slow warning says the phone is too slow, never "try light mode"
-- [ ] Error states, each with "Try again": camera denied shows the blocked message; another camera failure shows "The camera couldn't start…" with the technical detail; no face for 0.7 s shows "Can't see your face. Move into the light."
-- [ ] "Turn off camera" stops the camera and returns to the first screen; "Turn on camera" works again without reloading
-- [ ] Opened over plain http (not localhost or https), the page says the camera needs a secure page, not "close other apps"
-- [ ] At 320 px wide every control is fully visible (no clipped button)
-- [ ] No text on the page names an emotion
-- [ ] Network log: only GET requests to `cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0` and `storage.googleapis.com/mediapipe-models/` for the reader, no POST, nothing carrying camera images
-- [ ] Not in a production build: no shipped `.js` file contains the route or the page text, checked against a known public route as a control
+- [x] A real face drives the avatar: with the portrait in view there is no "Can't see your face" message and the drawing differs from the neutral one — no-face message absent; live drawing differs from neutral by up to 9.6 units
+- [x] Head tilt is mirrored: the portrait rotated 15° clockwise in the raw camera feed (counter-clockwise in the mirrored view) tilts the avatar counter-clockwise, and the reverse — clockwise feed → rotate(-16.1), counter-clockwise → rotate(+12.5); before the fix the signs were reversed
+- [x] Three avatars switch without reloading, and the selected one is marked (`aria-pressed`) — Fox and Blob each aria-pressed=true after a tap, no reload
+- [x] After calibrating on the still portrait, the avatar draws the neutral face looking straight ahead: every drawn coordinate within 0.5 of the neutral avatar's (calibration records the resting expression and the resting head position) — max coordinate difference 0.05 after calibrating
+- [x] Calibrating with no face in view ends with "Couldn't see your face. Try again." and the button works again — browser shows the failed text, Calibrate enabled again
+- [x] Amplify: a 0.1 score draws at 0.18 or more on Medium and 0.3 or more on Strong, and a 0.03 resting score draws as 0 (unit tests); on the portrait, Strong changes the drawing — expression.test.ts; Strong changed the portrait drawing in the browser
+- [x] Face readings per second never count the same camera frame twice (unit test), so the meter cannot exceed the camera's frame rate — face-loop.test.ts same-frame test, which fails with the check removed
+- [x] Light mode holds readings at about 12 a second or less and draws more frames than it takes readings (smoothing between readings, meter); in light mode the slow warning says the phone is too slow, never "try light mode" — meter 12 readings/s, 47 frames/s; warning text per mode in FaceAvatarControls.test.tsx
+- [x] Error states, each with "Try again": camera denied shows the blocked message; another camera failure shows "The camera couldn't start…" with the technical detail; no face for 0.7 s shows "Can't see your face. Move into the light." — denied and busy (NotSupportedError detail) shown in the browser; no-face message shown with no face in view
+- [x] "Turn off camera" stops the camera and returns to the first screen; "Turn on camera" works again without reloading — track released, Turn on camera back, second start ran at 25 readings/s
+- [x] Opened over plain http (not localhost or https), the page says the camera needs a secure page, not "close other apps" — browser with navigator.mediaDevices removed (what a plain-http page lacks) shows the secure-page text; a real plain-http load was not reachable from this Mac
+- [x] At 320 px wide every control is fully visible (no clipped button) — no control outside the 320 px viewport, every button at least 40 px tall
+- [x] No text on the page names an emotion — page text scanned for emotion words: none
+- [x] Network log: only GET requests to `cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0` and `storage.googleapis.com/mediapipe-models/` for the reader, no POST, nothing carrying camera images — reader requests all GET, no POST
+- [x] Not in a production build: no shipped `.js` file contains the route or the page text, checked against a known public route as a control — final code: 0 shipped .js files contain the route or page text; control /meeting-types found in 1
 
 On real phones (only the founder can do these):
 
