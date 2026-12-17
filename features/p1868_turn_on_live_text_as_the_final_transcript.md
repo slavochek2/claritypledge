@@ -170,24 +170,31 @@ masks). The old rule was replayed on the same model answers. A Python copy of th
 | Live, old rule | 14.9% | 154 (48 per 20 min) | |
 | Cleanup | 13.3% | | 5 / 8 / 133 |
 
-Live text with the new rule is 1.7 points better than the cleanup (95% range 0.4 to 3.2 better) and 3.2 better than the old rule (2.2
-to 4.5). Words the new rule removes beyond the old one: 154; the 6 a timing check flagged were read by hand and all were misheard
-repeats ("used" / "useful" heard the same way in both pieces), so no real speech was removed (proven on English; German and Russian
+Live text with the new rule is 1.7 points better than the cleanup (95% range 0.4 to 3.2 better) and 3.25 better than the old rule
+(11.61% against 14.86%; 2.2 to 4.5). Raw words the new rule removes beyond the old one: 154 (the same number as the old rule's doubles
+by coincidence: the double counter works on normalised words near a joint and drops fillers, so the two counts differ in kind). The 6
+of those a timing check flagged were read by hand and all were repeats the model misheard identically in both pieces (both pieces say
+"used", the person said "useful"), so no real speech was removed (proven on English; German and Russian
 not measured on speech). 22 of the 23 doubles left are joints with one matching word, which the 2-word minimum refuses by design
 ("And uh" / "And what"); 1 is a shared second judged silent.
 
-**Decision rule on the public half:** error rate passes; "not"s, numbers and names pass; doubled words at 7.2 per 20 minutes miss the
-"at most 5" reading above (the investigation set had 3.1). Our own German call is not measured yet, so the rule is not decided.
+**Decision rule on the public half:** error rate passes; "not"s, numbers and names pass. Doubled words: 7.2 per 20 minutes of one
+microphone (the old rule 48; the investigation set 3.1). Whether that is "almost no" is the founder's call; it is above the agent's
+proposed 5 in Done-When below, a number the founder has not agreed. Our own German call is not measured yet, and the rule needs both,
+so it is not decided. Two choices in the built rule also wait for the founder's ok: limit 6 instead of the approved 8, and up to 2
+skipped words at each edge rather than 2 in all (both measured above).
 
 ## Done-When
 
 - [ ] The decision rule above passes: on our own calls and on public meetings not used to choose the fix, live text is within about
       1 point of the cleanup, with almost no doubled words, and loses or changes no more "not"s, numbers and names. Otherwise the shortcut
       is deleted, and by 2027-01-17 at the latest
-      (read as: live text error rate at most 1.0 point above the cleanup's, pooled per set; at most 5 doubled words per 20 minutes of
-      one microphone; the count of reference "not"s, numbers and names missing or changed is no higher than the cleanup's)
+      (proposed reading, agent's, not yet the founder's: live text error rate at most 1.0 point above the cleanup's, pooled per set;
+      at most 5 doubled words per 20 minutes of one microphone, a number chosen by the agent and not derived from anything; the count
+      of reference "not"s, numbers and names missing or changed no higher than the cleanup's)
 - [ ] P1861 Decision Criterion 2 passes on recordings that were not used to choose the limit
-- [ ] Test: German and Russian repeats at a joint are removed; a real second "Ja" after a silence stays
+- [x] Test: German and Russian repeats at a joint are removed; a real second "Ja" after a silence stays
+      (dedup.test.ts "German and Russian repeats at a joint are removed"; handler.test.ts "a real second \"Ja\" after a silence stays")
 - [ ] The switch is on in production, after the founder says so
 
 ## Related
