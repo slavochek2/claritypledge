@@ -44,8 +44,16 @@ const SENTRY_CORE_LAZY_FILES = ['/build/esm/utils/debounce.js', '/build/esm/util
 /** Chunks that must never be part of the opening (checked by libraryChunksGuardPlugin). */
 export const LIBRARY_LAZY_CHUNKS = ['lib-sentry-lazy'];
 
+/**
+ * Chunks the opening must import (checked by libraryChunksGuardPlugin). If an id stops matching (a renamed package, a
+ * new id shape), the library falls back into the entry and its name changes on every deploy: the build fails instead.
+ */
+export const LIBRARY_EAGER_CHUNKS = ['lib-react', 'lib-supabase', 'lib-sentry'];
+
 /** Library chunk name for a module id, or undefined to leave the module where Rollup puts it. */
-export function libraryChunkFor(id: string): string | undefined {
+export function libraryChunkFor(rawId: string): string | undefined {
+  // Compared as a path: a resolver query (`?commonjs-module`, `?v=`) and Windows separators are not part of it.
+  const id = rawId.replace(/\\/g, '/').split('?')[0] ?? '';
   const at = id.lastIndexOf('/node_modules/');
   if (at === -1) return undefined;
   const rest = id.slice(at + '/node_modules/'.length);
@@ -69,8 +77,8 @@ interface ChunkLike {
   imports?: string[];
 }
 
-/** Names of the lazy library chunks the entry reaches through static imports (empty when the split is right). */
-export function lazyChunksInOpening(bundle: Record<string, ChunkLike>, lazy: string[] = LIBRARY_LAZY_CHUNKS): string[] {
+/** Files of the opening: the entry and every chunk it reaches through static imports. */
+function openingFiles(bundle: Record<string, ChunkLike>): Set<string> {
   const seen = new Set<string>();
   const visit = (fileName: string) => {
     const out = bundle[fileName];
@@ -79,7 +87,18 @@ export function lazyChunksInOpening(bundle: Record<string, ChunkLike>, lazy: str
     for (const dep of out.imports ?? []) visit(dep);
   };
   for (const out of Object.values(bundle)) if (out.type === 'chunk' && out.isEntry) visit(out.fileName);
-  return [...seen].filter((f) => lazy.includes(bundle[f]?.name ?? ''));
+  return seen;
+}
+
+/** Names of the lazy library chunks the entry reaches through static imports (empty when the split is right). */
+export function lazyChunksInOpening(bundle: Record<string, ChunkLike>, lazy: string[] = LIBRARY_LAZY_CHUNKS): string[] {
+  return [...openingFiles(bundle)].filter((f) => lazy.includes(bundle[f]?.name ?? ''));
+}
+
+/** Eager library chunks the opening does not import (empty when the split is right). */
+export function missingLibraryChunks(bundle: Record<string, ChunkLike>, eager: string[] = LIBRARY_EAGER_CHUNKS): string[] {
+  const names = new Set([...openingFiles(bundle)].map((f) => bundle[f]?.name));
+  return eager.filter((n) => !names.has(n));
 }
 
 /** Fails the build when a chunk that must stay lazy became part of the opening. */
@@ -88,11 +107,21 @@ export function libraryChunksGuardPlugin(): Plugin {
     name: 'p1870-library-chunks-guard',
     apply: 'build',
     generateBundle(_options, bundle) {
-      const eager = lazyChunksInOpening(bundle as unknown as Record<string, ChunkLike>);
-      if (eager.length) {
-        const message =
-          `P1870: ${eager.join(', ')} must stay lazy but the opening now imports it. A module named in ` +
-          'src/pwa/library-chunks.ts (SENTRY_CORE_LAZY_FILES) is used by the opening: remove it from the list.';
+      const chunks = bundle as unknown as Record<string, ChunkLike>;
+      const eager = lazyChunksInOpening(chunks);
+      const missing = missingLibraryChunks(chunks);
+      const problems = [
+        ...(eager.length
+          ? [`${eager.join(', ')} must stay lazy but the opening now imports it. A module named in ` +
+            'src/pwa/library-chunks.ts (SENTRY_CORE_LAZY_FILES) is used by the opening: remove it from the list.']
+          : []),
+        ...(missing.length
+          ? [`${missing.join(', ')} missing from the opening: libraryChunkFor no longer matches those libraries, so ` +
+            'they fell back into the entry and would be downloaded again on every deploy.']
+          : []),
+      ];
+      if (problems.length) {
+        const message = `P1870: ${problems.join(' ')}`;
         // Printed as well as thrown: a failed build still runs the service-worker plugin's closing step, whose own
         // error can be what the build reports, hiding this one (same as src/pwa/entry-size-budget.ts).
         console.error(`\n${message}\n`);

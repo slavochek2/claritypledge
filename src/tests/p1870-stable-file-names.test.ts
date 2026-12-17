@@ -16,7 +16,7 @@ import {
   sentryReleaseMetaPlugin,
 } from '@/pwa/sentry-release';
 import { readSentryRelease, SENTRY_RELEASE_META_NAME as APP_META_NAME } from '@/lib/sentry-release';
-import { lazyChunksInOpening, libraryChunkFor } from '@/pwa/library-chunks';
+import { lazyChunksInOpening, libraryChunkFor, missingLibraryChunks } from '@/pwa/library-chunks';
 
 const emptyDir = () => mkdtempSync(join(tmpdir(), 'p1870-'));
 
@@ -110,6 +110,25 @@ describe('B2: library chunks', () => {
   it('a nested copy of a package is grouped by the innermost node_modules', () => {
     expect(libraryChunkFor(`${nm}some-lib/node_modules/react/index.js`)).toBe('lib-react');
     expect(libraryChunkFor(`${nm}@supabase/x/node_modules/tslib/tslib.es6.mjs`)).toBeUndefined();
+  });
+
+  it('a resolver query or Windows separators do not change the match', () => {
+    expect(libraryChunkFor(`${nm}@sentry/core/build/esm/utils/debounce.js?v=abc123`)).toBe('lib-sentry-lazy');
+    expect(libraryChunkFor(`${nm}react/index.js?commonjs-module`)).toBe('lib-react');
+    expect(libraryChunkFor('C:\\repo\\node_modules\\@supabase\\supabase-js\\dist\\index.mjs')).toBe('lib-supabase');
+  });
+
+  it('reports an eager library chunk the opening does not import', () => {
+    const chunk = (fileName: string, name: string, imports: string[], isEntry = false) => ({ type: 'chunk' as const, fileName, name, imports, isEntry });
+    const bundle = {
+      'index.js': chunk('index.js', 'index', ['lib-react.js', 'lib-supabase.js', 'lib-sentry.js'], true),
+      'lib-react.js': chunk('lib-react.js', 'lib-react', []),
+      'lib-supabase.js': chunk('lib-supabase.js', 'lib-supabase', []),
+      'lib-sentry.js': chunk('lib-sentry.js', 'lib-sentry', []),
+    };
+    expect(missingLibraryChunks(bundle)).toEqual([]);
+    bundle['index.js'].imports = ['lib-react.js', 'lib-sentry.js'];
+    expect(missingLibraryChunks(bundle)).toEqual(['lib-supabase']);
   });
 
   it('finds a lazy chunk the opening imports, and passes when it stays lazy', () => {

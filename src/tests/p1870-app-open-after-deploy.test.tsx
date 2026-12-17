@@ -153,8 +153,9 @@ describe('A2: the splash\'s slow notice', () => {
 });
 
 describe('A3: the open after a deploy', () => {
-  const A = 'https://claritypledge.com/assets/index-AAAA.js';
-  const B = 'https://claritypledge.com/assets/index-BBBB.js';
+  // On the page's own origin: readMainFileUrl only accepts the app's own /assets/ script.
+  const A = `${window.location.origin}/assets/index-AAAA.js`;
+  const B = `${window.location.origin}/assets/index-BBBB.js`;
 
   it('nothing stored: no_record, then the same file reads same and another reads new', () => {
     const s = memoryStorage();
@@ -173,6 +174,19 @@ describe('A3: the open after a deploy', () => {
     const writeFails = { ...memoryStorage({ [MAIN_FILE_STORAGE_KEY]: '/assets/index-AAAA.js' }) } as Storage;
     writeFails.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); };
     expect(noteMainFile(B, () => writeFails)).toBe('no_record');
+  });
+
+  it('reads the app\'s own /assets/ module script, not one an extension or another origin put first', () => {
+    const doc = document.implementation.createHTMLDocument('t');
+    doc.head.innerHTML = [
+      '<script type="module" src="chrome-extension://abcdef/inject.js"></script>',
+      '<script type="module" src="https://cdn.example.com/assets/x.js"></script>',
+      `<script type="module" src="${window.location.origin}/registerSW.js"></script>`,
+      `<script type="module" crossorigin src="${A}"></script>`,
+    ].join('');
+    expect(readMainFileUrl(doc)).toBe(A);
+    doc.head.innerHTML = '<script type="module" src="chrome-extension://abcdef/inject.js"></script>';
+    expect(readMainFileUrl(doc)).toBeNull();
   });
 
   it('no main file found, or an unreadable URL: no_record', () => {
@@ -206,7 +220,7 @@ describe('A3: the open after a deploy', () => {
     expect(readMainFileTiming(A, perf)).toEqual({ transferBytes: 0, delivery: 'cache-storage', ms: 3 });
     expect(readMainFileTiming(B, perf)).toEqual({ transferBytes: 0, delivery: 'cache', ms: 6342 });
     const none = { transferBytes: null, delivery: null, ms: null };
-    expect(readMainFileTiming('https://claritypledge.com/assets/other.js', perf)).toEqual(none);
+    expect(readMainFileTiming(`${window.location.origin}/assets/other.js`, perf)).toEqual(none);
     expect(readMainFileTiming(null, perf)).toEqual(none);
     expect(readMainFileTiming(A, { getEntriesByName: () => { throw new Error('x'); } })).toEqual(none);
   });
@@ -235,6 +249,34 @@ describe('A3: the open after a deploy', () => {
       Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
       startAppOpenTracking();
       expect(window.localStorage.getItem(MAIN_FILE_STORAGE_KEY)).toBe('/assets/index-AAAA.js');
+    });
+
+    it('a watched open sends the main file, how it arrived, and the splash notice, read from the real page', () => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+      const track = vi.fn();
+      const w = window as unknown as { mixpanel?: { track: typeof track } };
+      w.mixpanel = { track };
+      document.body.innerHTML = '<div id="root"></div><div id="app-shell-loader" data-slow=""></div>';
+      const timing = [{ transferSize: 0, deliveryType: 'cache', startTime: 157, responseEnd: 6499 } as unknown as PerformanceEntry];
+      const spy = vi.spyOn(performance, 'getEntriesByName').mockImplementation((n: string) => (n === A ? timing : []));
+      try {
+        startAppOpenTracking();
+        window.dispatchEvent(new Event('pagehide'));
+        expect(track).toHaveBeenCalledTimes(1);
+        expect(track.mock.calls[0][0]).toBe('app_open');
+        expect(track.mock.calls[0][1]).toMatchObject({
+          outcome: 'left',
+          saw_slow: true,
+          main_file: 'no_record',
+          main_file_transfer_bytes: 0,
+          main_file_delivery: 'cache',
+          main_file_ms: 6342,
+        });
+      } finally {
+        spy.mockRestore();
+        delete w.mixpanel;
+        document.body.innerHTML = '';
+      }
     });
   });
 });

@@ -180,10 +180,20 @@ export function readSplashSlow(doc: Document = document): boolean {
 /** Where this browser keeps the path of the last main file it ran. */
 export const MAIN_FILE_STORAGE_KEY = 'p1870_main_file';
 
-/** The main file's URL: the page's own module script (Vite writes exactly one into the built index.html). */
-export function readMainFileUrl(doc: Document = document): string | null {
-  const src = doc.querySelector<HTMLScriptElement>('script[type="module"][src]')?.src;
-  return src || null;
+/**
+ * The main file's URL: the module script Vite writes into the built index.html, a hashed file under /assets/ on this
+ * page's origin. Anything else (an extension's or another tool's script) is skipped, so it cannot stand in for it.
+ */
+export function readMainFileUrl(doc: Document = document, origin: string = window.location.origin): string | null {
+  for (const s of doc.querySelectorAll<HTMLScriptElement>('script[type="module"][src]')) {
+    try {
+      const u = new URL(s.src);
+      if (u.origin === origin && u.pathname.startsWith('/assets/')) return u.href;
+    } catch {
+      /* not a URL: skip it */
+    }
+  }
+  return null;
 }
 
 /** Compares the main file with the one this browser ran last, and stores it for the next open. Never throws. */

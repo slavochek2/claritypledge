@@ -225,7 +225,7 @@ const gateFixtures = [
   {
     path: '/tree/_gate/offline-strip',
     label: 'Gate fixture: Offline strip',
-    description: 'The strip above the public nav: slow (no icon), cached and offline (?phase=)'
+    description: 'The offline strip on its own: slow (no icon), cached and offline (?phase=)'
   },
 ];
 
