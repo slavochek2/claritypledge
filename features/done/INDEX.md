@@ -533,6 +533,7 @@ Last updated: 2026-12-17
 ## Infrastructure / Process
 - **P1875** (Dec 17) CI red with every test passing: a store's 300 ms timer hit test mocks without realtime — force the delay to 0 to reproduce; shared setup gives those mocks an inert channel
 - **P1860** (Dec 16) The Day page shows only what needs you — hiding needs proof of the same problem; lock the page during a launch, don't patch each late click
+- **P1870** (Dec 26) A deploy keeps library code cached — release id in index.html not the JS; React/Supabase/Sentry in named chunks; build guard on the opening
 
 - **P1856** (Dec 16) The app size limit stopped every production deploy — measure builds with production's settings before setting a limit
 - **P1587** (Dec 15) Pages that load fast: the app's opening — installed app opens the version it has, then offers the new one
