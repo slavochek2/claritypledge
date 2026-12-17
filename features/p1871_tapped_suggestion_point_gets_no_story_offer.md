@@ -1,0 +1,71 @@
+---
+status: week
+type: bug
+rank: 429
+severity: high
+workstream: mirror
+date_reported: 2026-12-17
+created_date: 2026-12-17
+drafted_by: opus
+exec_model: opus
+exec_effort: medium
+tags: [clarify, mirror, stories, p1632]
+disclosure: public
+delivery_stage: create-bug
+pipeline_ran: [create-bug]
+---
+
+# P1871: A point drafted from a tapped Mirror suggestion never gets a story offer
+
+## Summary
+
+When Clarify cannot find a clear disagreement, the Mirror offers suggestions. A point drafted by tapping one of them is published without any story offer, while a point drafted directly gets one (P1632).
+
+## Root Cause
+
+A tapped suggestion calls `clarify_another(p_instruction)` (latest definition: `supabase/migrations/20261204130001_p1632_merge_p1775_round_2.sql`), which inserts the draft and never sets `story_plan`, so it stays `none`. The direct press sets `ask`; `clarify_message` sets it only for a thread with no draft at all. Publish then offers nothing.
+
+Prod evidence, 2026-12-17 (founder's own call, private drafts):
+
+| Draft | How made | story_plan | Story offered |
+|---|---|---|---|
+| a3c292bb | tapped suggestion after refused b642aa71 | none | no |
+| 4deb1357 | direct press | ask | yes, story published |
+| 3c7b6b62 | tapped suggestion after refused 4cab8914 | none | no |
+
+Founder's words: "the first time it just gives me the point and then it doesn't give the story."
+
+## Reproduction Steps
+
+1. Verified user, a chat with a message too vague for a point (or a live call transcript).
+2. Press Clarify. The Mirror answers with suggestions (draft state `refused`).
+3. Tap a suggestion. A point is drafted.
+4. Publish to chat. Observe: no story offer; the card shows only "+ Add a story".
+
+**Reproduction rate:** 100% on the suggestion path.
+
+## Expected Behavior
+
+A point drafted from a tapped suggestion is the thread's first point, so after Publish the Mirror offers its story, the same as a direct press.
+
+## Actual Behavior
+
+`story_plan = 'none'`; no offer after Publish.
+
+## Affected Files
+
+- `supabase/migrations/20261204130001_p1632_merge_p1775_round_2.sql`: `clarify_message`, `v_first` and the final `ELSE` branch.
+
+## Severity
+
+**High**: vague conversations, common in live calls, always go through suggestions, so those users never see the story feature.
+
+## Fix Approach
+
+New migration redefining `clarify_another`: after the insert, set `story_plan = ask` when the thread has no done point draft yet, the owner is verified and no story is linked (the same rule as a direct press). "Another point" after an existing point is unchanged.
+
+## Acceptance Criteria
+
+- [ ] A point drafted from a tapped suggestion after a refused press gets `story_plan = 'ask'` and the story offer after Publish
+- [ ] A second point in a thread that already has a drafted point is unchanged (no extra offer)
+- [ ] Regression test proves both, calling the real RPC
