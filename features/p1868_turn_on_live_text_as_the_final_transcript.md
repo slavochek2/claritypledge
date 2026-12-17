@@ -130,6 +130,10 @@ nobody speaking, where the live model wrote none.
 "Real words wrongly removed" means a stripped word the person did not say in the shared second, by the human timings, with every flagged
 word read by hand. Not yet known: German and Russian speech, and recordings not used to choose the option.
 
+**Founder, 2026-12-17 ("ok" to the recommendation):** build the fourth option (limit 8, any alphabet, skip up to 2 cut-off edge words only
+when 2 or more words match after). The audio of the next own German call may be kept locally to score it, then deleted; only numbers go
+into this spec. Check it there and on public meetings not used above before the switch decision.
+
 ## Done-When
 
 - [ ] The decision rule above passes: on our own calls and on public meetings not used to choose the fix, live text is within about
