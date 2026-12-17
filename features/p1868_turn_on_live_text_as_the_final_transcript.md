@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: story
 rank: 423
 workstream: calls
@@ -50,17 +50,7 @@ Blast radius: one flow, plus the live text everyone sees. Reversibility: high, o
 
 ## Acceptance Criteria
 
-Moved from P1861, where they could not be checked with the switch off.
-
-- [ ] After an online call with separate microphones, the transcript thread is in the chat within 90 seconds
-      of the last person stopping when every device reported that it finished, and within 4 minutes when one did
-      not but the live text is known to be complete; "Cleaning up the transcript…" never appears
-- [ ] Each person's words in that thread are under their own name, at most one block per speaker per
-      minute, blocks in minute order
-- [ ] After a session where the microphones overlap, the chat shows "Cleaning up the transcript…" and then the
-      cleaned thread, as today
-- [ ] Session history shows the same text as the chat thread to someone who was there throughout, including
-      their last words; someone who joined late sees no words from before the minute they joined
+Postponed by the founder on 2026-12-17, with the switch decision: moved to INBOX-585 (they describe behaviour with the switch on).
 
 ## Decision Criteria
 
@@ -186,16 +176,13 @@ skipped words at each edge rather than 2 in all (both measured above).
 
 ## Done-When
 
-- [ ] The decision rule above passes: on our own calls and on public meetings not used to choose the fix, live text is within about
-      1 point of the cleanup, with almost no doubled words, and loses or changes no more "not"s, numbers and names. Otherwise the shortcut
-      is deleted, and by 2027-01-17 at the latest
-      (proposed reading, agent's, not yet the founder's: live text error rate at most 1.0 point above the cleanup's, pooled per set;
-      at most 5 doubled words per 20 minutes of one microphone, a number chosen by the agent and not derived from anything; the count
-      of reference "not"s, numbers and names missing or changed no higher than the cleanup's)
-- [ ] P1861 Decision Criterion 2 passes on recordings that were not used to choose the limit
+- [x] Fix A built: the repeat at a joint is removed with the rule above (6-word window, every script, up to 2 cut-off edge words), tested
+      on public meetings not used to choose it (Results, held-out)
 - [x] Test: German and Russian repeats at a joint are removed; a real second "Ja" after a silence stays
       (dedup.test.ts "German and Russian repeats at a joint are removed"; handler.test.ts "a real second \"Ja\" after a silence stays")
-- [ ] The switch is on in production, after the founder says so
+
+**Postponed by the founder (2026-12-17), moved to INBOX-585 with the 2027-01-17 deadline:** scoring one own German call, P1861 Decision
+Criterion 2 on new recordings, the decision rule, and switching on. The switch stays off.
 
 ## Related
 
