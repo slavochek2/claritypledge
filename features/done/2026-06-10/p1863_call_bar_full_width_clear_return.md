@@ -1,12 +1,11 @@
 ---
-status: in-progress
+status: all-done
 type: story
 rank: 424
 workstream: live
 created_date: '2026-12-16'
 tags: [calls, call-bar, navigation, prototype]
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: anomaly
 spec_review_hash: 9a2522fbb4db5b33f1554b8670d8660570fa85d5d803ecfb30e98b93dd0763bd
 spec_review_vendors: [gemini]
+completed_at: 2026-12-17
 ---
 
 # P1863: The call bar is full width everywhere and clearly leads back to the call
