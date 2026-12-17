@@ -64,10 +64,10 @@ A point drafted from a tapped suggestion is the thread's first point, so after P
 
 ## Fix Approach
 
-New migration redefining `clarify_another`: after the insert, set `story_plan = ask` when the thread has no done point draft yet, the owner is verified and no story is linked (the same rule as a direct press). "Another point" after an existing point is unchanged.
+New migration redefining `clarify_another`: a tapped suggestion takes the story plan its refused press already made (`story_plan`, `plan_lines`, `reason_line_ids`), unless the thread already finished a point (even one since deleted), has a story or made an offer. "Another point" without an instruction is unchanged. (Review round 1: the first version hard-coded `ask` and re-offered after a deleted point.)
 
 ## Acceptance Criteria
 
-- [x] A point drafted from a tapped suggestion after a refused press gets `story_plan = 'ask'` and the story offer after Publish (TEST, real RPC: e2e/integration/p1871-suggestion-story-offer.spec.ts failed "Expected ask, Received none" before the migration, passed after) [post-deploy] check the next tapped suggestion on prod gets `story_plan = ask`
-- [x] A second point in a thread that already has a drafted point is unchanged (no extra offer) (same spec, second test: story_plan none, passed before and after)
-- [x] Regression test proves both, calling the real RPC (2 passed on TEST, 2026-12-17)
+- [x] A point drafted from a tapped suggestion after a refused press gets the refused press's story plan and the story offer after Publish (TEST, real RPCs incl. `clarify_publish`: offer kind `reason`, offer_state `offered`; failed "Expected ask, Received none" before the fix) [post-deploy] check the next tapped suggestion on prod is offered its story
+- [x] No second offer: a later suggestion, a suggestion after a deleted point, plain "Another point" and an unverified owner all stay `none` (the deleted-point case failed on the first version, passes now)
+- [x] Regression test proves both, calling the real RPC (3 passed on TEST, 2026-12-17)
