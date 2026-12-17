@@ -84,8 +84,8 @@ export function useRoomAsk({ listening, userId, participantIds, authorNames, pri
     const { listening: game, participantIds: here } = now.current;
     if (game.openRound || game.busyAction || othersInCall(userId, here).length === 0) return;
     // P1857 D46: a point or story kept after × opens again, so the request carries it (Request on its own would ask
-    // about nothing and then clear it).
-    if (game.drafting) {
+    // about nothing and then clear it). A press that names its own topic (a point's or a story's Start) is that topic.
+    if (game.drafting && !topic.pointId && !topic.storyId && !topic.canvasId) {
       game.openDraft();
       return;
     }

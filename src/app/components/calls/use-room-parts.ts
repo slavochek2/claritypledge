@@ -8,7 +8,7 @@ import type { CallContextValue } from '@/app/contexts/call-context';
 import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
 import { useCallChat } from './call-chat-panel-props';
 import type { ScreenModel } from './call-screen-model';
-import { useCallListeningWiring } from './use-call-listening-wiring';
+import { panelViewOf, useCallListeningWiring, useEndedPairStays } from './use-call-listening-wiring';
 import { useCallMirror } from './use-call-mirror';
 import { usePeopleWiring } from './use-call-screen-actions';
 import { useSidePanels } from './use-record-panel';
@@ -41,9 +41,14 @@ export function useRoomParts({ ctx, model, userId, authors, root, isDesktop, inC
   const { setTab } = mirror;
   // Watch the round, a finished round from More: what the person chose is shown, whatever stood in its place.
   const openThreadInCall = useCallback((rootId: string) => { clearWay.current(); setTab('chat'); openThread(rootId); }, [openThread, setTab]);
-  const game = { ...wiring, openThreadInCall };
   const { people, record } = useSidePanels(isDesktop, usePeopleWiring(ctx.call.tiles, inCall, authors, root), root);
-  const panels = useRoomPanels({ sheets: useRoomSheets(inCall, root), people, record, ask: game.ask, isDesktop, root });
+  const panels = useRoomPanels({ sheets: useRoomSheets(inCall, root), people, record, ask: wiring.ask, isDesktop, root });
+  // P1857 D39, D43: after someone else's End round the pair stays until your own panel changes: ×, a thread, the chat,
+  // Your Mirror, People or Record (round 3 review, round 2).
+  const cover = people.open ? 'people' : record.open ? 'record' : null;
+  const view = panelViewOf(isDesktop, chatOpen, wiring.activeThreadId, mirror.tab, cover);
+  const pinnedIds = useEndedPairStays(wiring.pinnedNow, wiring.listening.openRound, wiring.listening.rounds, userId, view);
+  const game = { ...wiring, openThreadInCall, pinnedIds };
   clearWay.current = panels.uncover;
   const chat = useCallChat({ game, chatOpen, isDesktop, panels, mirror, root });
   const chatUp = inCall && chatOpen;

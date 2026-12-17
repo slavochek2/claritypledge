@@ -20,7 +20,7 @@ vi.mock('@/app/pages/chat/call/use-canvas-draft-topics', () => ({
 import { ListeningRoundPanel } from '@/app/pages/chat/call/ListeningRoundPanel';
 import { ListeningDraftPanel } from '@/app/pages/chat/call/ListeningDraftPanel';
 import { useDesktopRoundEnd } from '@/app/components/calls/use-round-panel';
-import { useEndedPairStays } from '@/app/components/calls/use-call-listening-wiring';
+import { panelViewOf, useEndedPairStays } from '@/app/components/calls/use-call-listening-wiring';
 import { useCallChat } from '@/app/components/calls/call-chat-panel-props';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
@@ -143,6 +143,31 @@ describe('D39, D43: a round someone else ended keeps its pair on a desktop stage
     expect(end(start('root1'), 'u1', 'root1')).toBeUndefined();
     expect(end(start(null), 'u2', null)).toBeUndefined();
     expect(end(start('closed', 'pending'), 'u2', 'closed', 'declined')).toBeUndefined();
+  });
+  // Review round 2 (Gemini): a round gone from the list released the pair without remembering it, so it pinned again.
+  it('the round gone from the list lets it go for good', () => {
+    const hook = start('closed');
+    expect(end(hook, 'u2', 'closed')).toEqual(pair);
+    hook.rerender({ pinned: undefined, open: null, rounds: [], shown: 'closed' });
+    expect(hook.result.current).toBeUndefined();
+    expect(end(hook, 'u2', 'closed')).toBeUndefined();
+  });
+});
+
+// Review round 2 (Gemini): the view the hold compares counted only the chat and a thread, so switching to Your Mirror,
+// People or Record was not your panel changing.
+describe('D39: what your desktop panel shows, as the hold reads it', () => {
+  it('tells the chat from Your Mirror, and People or Record from what is under them; a phone has none', () => {
+    const views = [
+      panelViewOf(true, true, null, 'chat', null),
+      panelViewOf(true, true, null, 'mirror', null),
+      panelViewOf(true, true, 'root1', 'chat', null),
+      panelViewOf(true, true, null, 'chat', 'people'),
+      panelViewOf(true, false, null, 'chat', 'record'),
+      panelViewOf(true, false, null, 'chat', null),
+    ];
+    expect(new Set(views).size).toBe(views.length);
+    expect(panelViewOf(false, true, null, 'mirror', 'people')).toBeNull();
   });
 });
 

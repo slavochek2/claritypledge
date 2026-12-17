@@ -20,7 +20,7 @@ import { useSharePhoneLayout } from '../call-share-layout';
 import { CallNotices } from '../CallNotices';
 import { AfterEndOffer, AfterLeaveActions } from '../AfterLeaveActions';
 import type { ScreenModel } from '../call-screen-model';
-import type { useCallListeningWiring } from '../use-call-listening-wiring';
+import type { RoomGame } from '../use-call-listening-wiring';
 import type { useCallTranscribe } from '../use-call-transcribe';
 import { RoomAskPair, RoundReturnPill } from './RoomAskPair';
 import { RoomStepCard } from './RoomStepCard';
@@ -34,7 +34,7 @@ interface Props {
   model: ScreenModel;
   userId: string;
   authors: Record<string, ChatAuthor>;
-  game: ReturnType<typeof useCallListeningWiring>;
+  game: RoomGame;
   tr: ReturnType<typeof useCallTranscribe>;
   panels: RoomPanels;
   isDesktop: boolean;
@@ -72,6 +72,7 @@ const PULSE: Keyframe[] = [{ boxShadow: '0 0 0 0 rgb(37 99 235 / 0.7)' }, { boxS
 function focusFloatingAccept() {
   const accept = document.querySelector<HTMLElement>('[data-floating] [data-testid="listening-accept"]');
   accept?.focus();
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
   (accept ?? document.querySelector<HTMLElement>('[data-floating]'))?.animate?.(PULSE, { duration: 700, iterations: 2 });
 }
 

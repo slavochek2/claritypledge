@@ -10,7 +10,7 @@ import { CallChatPanel } from '../CallChatPanel';
 import { CallRecordPanel } from '../CallRecordPanel';
 import type { TranscribeAction } from '../CallControls';
 import type { ScreenModel } from '../call-screen-model';
-import type { useCallListeningWiring } from '../use-call-listening-wiring';
+import type { RoomGame } from '../use-call-listening-wiring';
 import { CallMoreSheet } from './CallMoreSheet';
 import { duoOnStage, roomStageShows } from '../duo-layout';
 import { WhoListensSheet } from './WhoListensSheet';
@@ -21,7 +21,7 @@ export function RoomSide({ ctx, model, userId, authors, game, transcribe, panels
   model: ScreenModel;
   userId: string;
   authors: Record<string, ChatAuthor>;
-  game: ReturnType<typeof useCallListeningWiring>;
+  game: RoomGame;
   transcribe: TranscribeAction | null;
   panels: RoomPanels;
   isDesktop: boolean;

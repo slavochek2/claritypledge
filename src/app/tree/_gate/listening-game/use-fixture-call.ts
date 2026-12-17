@@ -7,7 +7,7 @@ import { useMemo, useState } from 'react';
 import type { CallContextValue } from '@/app/contexts/call-context';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
 import { isInRoundPair } from '@/app/data/call-listening-game';
-import type { useCallListeningWiring } from '@/app/components/calls/use-call-listening-wiring';
+import type { RoomGame } from '@/app/components/calls/use-call-listening-wiring';
 import { pinnedPairIds } from '@/app/components/calls/call-stage-listening';
 import { DESKTOP_QUERY, useMediaQuery } from '@/app/hooks/use-media-query';
 import { roundState } from '@/app/components/calls/room/room-step';
@@ -15,7 +15,7 @@ import { useRoomAsk } from '@/app/components/calls/use-room-ask';
 import type { CallTile } from '@/lib/calls/use-call';
 import { AUTHOR_NAMES, makeFakeCall } from './fixture-data';
 
-export function useFixtureWiring(listening: ListeningGameState, userId: string, tiles: CallTile[], watching = false): ReturnType<typeof useCallListeningWiring> {
+export function useFixtureWiring(listening: ListeningGameState, userId: string, tiles: CallTile[], watching = false): RoomGame {
   const [foldedOn, setFoldedOn] = useState<string | null>(null);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(watching ? 'root-msg-1' : null);
   const [principleOpen, setPrincipleOpen] = useState(false);
@@ -53,6 +53,7 @@ export function useFixtureWiring(listening: ListeningGameState, userId: string, 
       acceptRequest: ask.acceptRequest,
       onPublishedInCall: () => true,
     },
+    pinnedNow: pinnedPairIds(open, userId, isDesktop),
     pinnedIds: pinnedPairIds(open, userId, isDesktop),
   };
 }

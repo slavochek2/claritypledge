@@ -135,6 +135,19 @@ describe('asking and accepting (D5, D6)', () => {
     expect(result.current.whoTopic).toBeNull();
   });
 
+  // Round 3, D46 (review round 2, Gemini): a kept point-or-story choice opens again on Request to listen, but a press that
+  // names its own topic (a point's or a story's Start) asks about that topic.
+  it('a kept choice opens again on Request to listen; a point\'s own Start still asks about that point', () => {
+    const g = game({ drafting: true, openDraft: vi.fn() } as Partial<ListeningGameState>);
+    const { result } = setup(g);
+    act(() => result.current.requestToListen());
+    expect(g.openDraft).toHaveBeenCalledTimes(1);
+    expect(g.askToListen).not.toHaveBeenCalled();
+    act(() => result.current.requestToListen({ pointId: 'p1' }));
+    expect(g.openDraft).toHaveBeenCalledTimes(1);
+    expect(g.askToListen).toHaveBeenCalledWith('u2', { pointId: 'p1' });
+  });
+
   it('without your own yes the principle opens, and the yes there sends the request', async () => {
     const g = game({ selfOptedIn: false });
     const { result } = setup(g);
@@ -365,7 +378,7 @@ describe('what the call screen shows on top of the call', () => {
   it('Request to listen and Transcribe take the focus on a press, for what opens next to give it back (Safari)', async () => {
     const onAsk = vi.fn();
     const start = vi.fn();
-    render(<RoomAskPair onAsk={onAsk} busy={false} quiet={false} transcribe={{ on: false, starting: false, start, stop: vi.fn() } as never} />);
+    render(<RoomAskPair onAsk={onAsk} busy={false} optedIn quiet={false} transcribe={{ on: false, starting: false, start, stop: vi.fn() } as never} />);
     for (const id of ['call-request-to-listen', 'call-transcribe']) {
       fireEvent.click(screen.getByTestId(id));
       await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId(id)));
@@ -375,9 +388,9 @@ describe('what the call screen shows on top of the call', () => {
   });
 
   it('one filled button: the ask gives way to an open panel\'s own (D19)', () => {
-    const { rerender } = render(<RoomAskPair onAsk={vi.fn()} busy={false} quiet={false} transcribe={null} />);
+    const { rerender } = render(<RoomAskPair onAsk={vi.fn()} busy={false} optedIn quiet={false} transcribe={null} />);
     expect(screen.getByTestId('call-request-to-listen').className).toContain('bg-blue-600');
-    rerender(<RoomAskPair onAsk={vi.fn()} busy={false} quiet transcribe={null} />);
+    rerender(<RoomAskPair onAsk={vi.fn()} busy={false} optedIn quiet transcribe={null} />);
     expect(screen.getByTestId('call-request-to-listen').className).not.toContain('bg-blue-600');
   });
 });

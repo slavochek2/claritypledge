@@ -31,6 +31,9 @@ interface WiringInput extends RoundPanelInput {
   onAsked?: () => void;
 }
 
+/** The room's game: the wiring, and the stage's pair as useRoomParts holds it (useEndedPairStays). */
+export type RoomGame = ReturnType<typeof useCallListeningWiring> & { pinnedIds: string[] | undefined };
+
 export function useCallListeningWiring(input: WiringInput) {
   const { ctx, model, isEventCall, isGameCall = isEventCall, userId, isDesktop } = input;
   const [principleOpen, setPrincipleOpen] = useState(false);
@@ -55,8 +58,9 @@ export function useCallListeningWiring(input: WiringInput) {
   const onPublishedInCall = usePublishedInCall(input, panel);
 
   const listeningCtxValue = useGameForChat(listening, authorNames, panel.openThreadInCall, chatAsk, ask.acceptRequest, onPublishedInCall);
+  // The stage's pair as the round has it now; useRoomParts holds it after someone else's end (useEndedPairStays), since
+  // only it knows every panel the person may switch to.
   const pinnedNow = useMemo(() => pinnedPairIds(listening.openRound, userId, isDesktop), [listening.openRound, userId, isDesktop]);
-  const pinnedIds = useEndedPairStays(pinnedNow, listening.openRound, listening.rounds, userId, panelViewOf(isDesktop, input.chatOpen, panel.activeThreadId));
 
   const openRoundThreadId = listening.openRound?.threadRootId ?? null;
   const ready = listening.enabled && listening.selfOptedIn;
@@ -68,16 +72,18 @@ export function useCallListeningWiring(input: WiringInput) {
   const { activeThreadId, setActiveThreadId, openThreadInCall, showChat, closeSheet } = panel;
   return {
     listening, ask, round, authorNames, activeThreadId, setActiveThreadId, openRoundThreadId, principleOpen, setPrincipleOpen, tileNotices,
-    showTileNotice, openThreadInCall, showChat, closeSheet, listeningCtxValue, pinnedIds,
+    showTileNotice, openThreadInCall, showChat, closeSheet, listeningCtxValue, pinnedNow,
   };
 }
 
 type KeptPair = { root: string; ids: string[]; ran: boolean; atEnd?: string; released?: boolean };
 
-/** What the desktop side panel shows, as the stage's hold reads it: a thread's root, the chat, or nothing. */
-export function panelViewOf(isDesktop: boolean, chatOpen: boolean, activeThreadId: string | null): string | null {
+/** What the desktop side panel shows, as the stage's hold reads it: People or Record over it, else a thread's root, the
+ *  chat's tab (chat or Your Mirror), or nothing. Points is a view inside the chat panel's own state and is not seen. */
+export function panelViewOf(isDesktop: boolean, chatOpen: boolean, activeThreadId: string | null, tab: string, cover: string | null): string | null {
   if (!isDesktop) return null;
-  return chatOpen ? (activeThreadId ?? 'chat') : 'closed';
+  if (cover) return cover;
+  return chatOpen ? (activeThreadId ?? tab) : 'closed';
 }
 
 /**
@@ -117,7 +123,9 @@ function pairToRemember(kept: KeptPair | null, openRound: ListeningRound | null,
  *  first render after it); your own panel change lets it go for good. */
 function holdAfterEnd(kept: KeptPair, rounds: readonly ListeningRound[], userId: string, panelView: string): { hold: boolean; next?: KeptPair } {
   const ended = rounds.find((r) => r.threadRootId === kept.root);
-  const byOther = ended && ended.status !== 'pending' && ended.status !== 'active' && ended.endedBy !== userId;
+  // A round gone from the list (read again, cut short) lets the pair go for good, so it cannot pin again later.
+  if (!ended) return { hold: false, next: { ...kept, released: true } };
+  const byOther = ended.status !== 'pending' && ended.status !== 'active' && ended.endedBy !== userId;
   if (!byOther) return { hold: false };
   if (kept.atEnd === undefined) return { hold: true, next: { ...kept, atEnd: panelView } };
   if (panelView === kept.atEnd) return { hold: true };
