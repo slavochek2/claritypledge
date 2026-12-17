@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 581
+**Next ID:** 582
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6530,5 +6530,16 @@ From P1632 review rounds 3 and 4, all judged minor: keep the dictation cap on th
 **due:** week
 
 The P1632 commits reached /push step 2.2 with 2 code-shape findings: a 10-line duplicated complete-run block in clarify-draft guess-run.ts and story-run.ts, fixed on main in 242b3a1d4 (a second session fixed it while /push was running; the /push fix lane P1869 was abandoned as redundant). Neither the build-time hook nor /ship gate 3.8 caught it. Likely cause, unchecked: the ratchet judged each commit alone, while storeGuess and storeStory were added in separate commits, so only the whole push range showed the duplicate. Droppable if gate 3.8 is shown to judge the whole branch range already.
+
+---
+
+## Spec a better meeting waiting page
+
+**ID:** INBOX-581
+**Date:** 2026-12-17
+**Status:** proposed
+**due:** week
+
+The founder, on seeing "Please wait until a meeting host brings you into the call" (P1825's page, a copy of Google Meet's) on 2026-12-17: "were we not supposed to improve this design? I thought we had better." The founder said yes to it being its own spec. P1857 leaves the lobby out, and P1809 changes the same meeting pages, so write it once P1809 has shipped. Done when /create-spec has filed it; droppable if P1809 or another spec already redesigns the waiting page.
 
 ---
