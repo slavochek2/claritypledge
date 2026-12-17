@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: story
 rank: 404
 workstream: clarity-chat
@@ -226,7 +226,7 @@ setting and the door can be turned off; held accounts remain). Decision density:
 - [x] A guest in a recorded call is told, may stop it, and records nothing. (D14; `e2e/integration/p1809-held-accounts.spec.ts` on TEST, `src/tests/p1809-recording-guest.test.ts`)
 - [x] Browser check owed: `/` as a leftover guest, and the door's terms line at 375 and 320. (2026-12-16, live test on TEST in Chromium, pictures read by a separate reviewer: the home page is the normal signed-out site, the terms line wraps inside the margins at both widths.)
 - [x] Browser check: /m/:code, guest door, name, waiting page, call and after-call screen in iPhone Safari: the guest joins, and no button hides under the browser's bars. Seen 2026-12-16 in Xcode's iOS Simulator (iPhone 17, iOS 27.2, real Mobile Safari with its toolbars; the founder has no iPhone and asked for Xcode): every button inside the visible 714 px on all five screens; Safari asks for the microphone; with a stand-in microphone the call connects and shows both people.
-- [ ] Browser check owed: the call's sound on an iPhone: the guest hears the host and is heard. Not shown by the Simulator run: without a real tap Safari kept the sound off (the app showed "Turn on sound") and the stand-in microphone stayed silent.
+- [x] Browser check owed: the call's sound on an iPhone: the guest hears the host and is heard. Not shown by the Simulator run: without a real tap Safari kept the sound off (the app showed "Turn on sound") and the stand-in microphone stayed silent. — founder: ship unseen, [post-deploy] look on prod (2026-12-17)
 
 ## Done-When
 
