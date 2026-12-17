@@ -154,20 +154,25 @@ describe('D39, D43: a round someone else ended keeps its pair on a desktop stage
   });
 });
 
-// Review round 2 (Gemini): the view the hold compares counted only the chat and a thread, so switching to Your Mirror,
-// People or Record was not your panel changing.
+// Review rounds 2 and 3 (Gemini): the view the hold compares counted only the chat and a thread, so switching to Your
+// Mirror (also over a thread), the point-or-story choice, People, Record or More was not your panel changing.
 describe('D39: what your desktop panel shows, as the hold reads it', () => {
-  it('tells the chat from Your Mirror, and People or Record from what is under them; a phone has none', () => {
+  const view = (chatOpen: boolean, activeThreadId: string | null, tab: string, drafting: boolean, cover: string | null, isDesktop = true) =>
+    panelViewOf(isDesktop, { chatOpen, activeThreadId, tab, drafting, cover });
+  it('tells apart the chat, Your Mirror (also over a thread), a thread, the choice, and what covers the panel; a phone has none', () => {
     const views = [
-      panelViewOf(true, true, null, 'chat', null),
-      panelViewOf(true, true, null, 'mirror', null),
-      panelViewOf(true, true, 'root1', 'chat', null),
-      panelViewOf(true, true, null, 'chat', 'people'),
-      panelViewOf(true, false, null, 'chat', 'record'),
-      panelViewOf(true, false, null, 'chat', null),
+      view(true, null, 'chat', false, null),
+      view(true, null, 'mirror', false, null),
+      view(true, 'root1', 'chat', false, null),
+      view(true, 'root1', 'mirror', false, null),
+      view(true, null, 'chat', true, null),
+      view(true, null, 'chat', false, 'people'),
+      view(true, null, 'chat', false, 'more'),
+      view(false, null, 'chat', false, 'record'),
+      view(false, null, 'chat', false, null),
     ];
     expect(new Set(views).size).toBe(views.length);
-    expect(panelViewOf(false, true, null, 'mirror', 'people')).toBeNull();
+    expect(view(true, null, 'mirror', false, 'people', false)).toBeNull();
   });
 });
 

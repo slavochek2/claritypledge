@@ -78,12 +78,13 @@ export function useCallListeningWiring(input: WiringInput) {
 
 type KeptPair = { root: string; ids: string[]; ran: boolean; atEnd?: string; released?: boolean };
 
-/** What the desktop side panel shows, as the stage's hold reads it: People or Record over it, else a thread's root, the
- *  chat's tab (chat or Your Mirror), or nothing. Points is a view inside the chat panel's own state and is not seen. */
-export function panelViewOf(isDesktop: boolean, chatOpen: boolean, activeThreadId: string | null, tab: string, cover: string | null): string | null {
+/** What shows on the desktop's right, as one key the stage's hold compares: a panel over the chat (People, Record, More,
+ *  who listens), and the chat panel's tab, thread and point-or-story choice, or nothing. Any part changing is your panel
+ *  changing. Points is a view inside the chat panel's own state and is not seen. */
+export function panelViewOf(isDesktop: boolean, v: { chatOpen: boolean; activeThreadId: string | null; tab: string; drafting: boolean; cover: string | null }): string | null {
   if (!isDesktop) return null;
-  if (cover) return cover;
-  return chatOpen ? (activeThreadId ?? tab) : 'closed';
+  const chat = v.chatOpen ? `${v.tab}|${v.activeThreadId ?? ''}|${v.drafting ? 'choice' : ''}` : 'closed';
+  return `${v.cover ?? ''}|${chat}`;
 }
 
 /**

@@ -44,9 +44,9 @@ export function useRoomParts({ ctx, model, userId, authors, root, isDesktop, inC
   const { people, record } = useSidePanels(isDesktop, usePeopleWiring(ctx.call.tiles, inCall, authors, root), root);
   const panels = useRoomPanels({ sheets: useRoomSheets(inCall, root), people, record, ask: wiring.ask, isDesktop, root });
   // P1857 D39, D43: after someone else's End round the pair stays until your own panel changes: ×, a thread, the chat,
-  // Your Mirror, People or Record (round 3 review, round 2).
-  const cover = people.open ? 'people' : record.open ? 'record' : null;
-  const view = panelViewOf(isDesktop, chatOpen, wiring.activeThreadId, mirror.tab, cover);
+  // Your Mirror, the point-or-story choice, People, Record, More or who listens (round 3 review, rounds 2 and 3).
+  const cover = people.open ? 'people' : record.open ? 'record' : panels.sheets.open ?? (wiring.ask.whoTopic ? 'who' : null);
+  const view = panelViewOf(isDesktop, { chatOpen, activeThreadId: wiring.activeThreadId, tab: mirror.tab, drafting: wiring.listening.drafting, cover });
   const pinnedIds = useEndedPairStays(wiring.pinnedNow, wiring.listening.openRound, wiring.listening.rounds, userId, view);
   const game = { ...wiring, openThreadInCall, pinnedIds };
   clearWay.current = panels.uncover;
