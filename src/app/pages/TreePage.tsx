@@ -222,6 +222,11 @@ const gateFixtures = [
     label: 'Gate fixture: Listening Game in call',
     description: 'Event call tiles, Speaker/Listener RoleCards, pause band, ring, and round thread (?phase=)'
   },
+  {
+    path: '/tree/_gate/offline-strip',
+    label: 'Gate fixture: Offline strip',
+    description: 'The strip above the public nav: slow (no icon), cached and offline (?phase=)'
+  },
 ];
 
 const notFoundVariants = [

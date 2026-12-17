@@ -291,8 +291,8 @@ describe('the app-open event', () => {
   const send = vi.fn();
   const open = () =>
     createAppOpen({
-      send, now: () => now, startedAt: 0, screen: () => shown, phase: () => waiting,
-      surface: 'pwa', route: '/', onlineAtStart: true,
+      send, now: () => now, startedAt: 0, screen: () => shown, phase: () => waiting, splashSlow: () => false,
+      surface: 'pwa', route: '/', onlineAtStart: true, mainFile: 'same', mainFileTiming: { transferBytes: 0, delivery: 'cache', ms: 3 },
     } satisfies AppOpenDeps);
   const run = (o: ReturnType<typeof open>, until: number) => {
     while (now < until) {

@@ -10,6 +10,9 @@
  *   - code:    the app or this page's code is still downloading;
  *   - sign_in: the stored session is still being checked;
  *   - data:    everything else, until no page-level loader is on screen.
+ *
+ * P1870 adds what makes an open after a deploy visible: whether either slow notice was on screen (`saw_slow`), whether
+ * this browser had run this main file before (`main_file`), and how the main file arrived (`main_file_*`, MainFileTiming).
  */
 import { getStoreAppInfo } from './store-app';
 import { heartbeatAllowed, sendToMixpanel } from './engagement';
@@ -40,6 +43,14 @@ export function noteAuthSettled(): void {
   authSettled = true;
 }
 
+/**
+ * P1870: is this browser running this main file for the first time? `new`: a main file other than the one it last
+ * ran (a deploy changed it); `same`: the one it last ran; `no_record`: nothing stored, or storage unavailable. A first
+ * visit and an existing visitor's first open after this shipped both read `no_record`; they cannot be told apart.
+ * Deliberately not P1416's build fingerprint, which ignores deploys that change no app code.
+ */
+export type MainFileKind = 'new' | 'same' | 'no_record';
+
 export interface AppOpenDeps {
   send: (event: string, props: Record<string, unknown>, beacon: boolean) => void;
   now: () => number;
@@ -47,9 +58,29 @@ export interface AppOpenDeps {
   startedAt: number;
   screen: () => OpenScreen;
   phase: () => OpenPhase;
+  /** P1870: the index.html splash is showing its "taking longer" notice (or did: it never removes the mark). */
+  splashSlow: () => boolean;
   surface: OpenSurface;
   route: string;
   onlineAtStart: boolean;
+  mainFile: MainFileKind;
+  mainFileTiming: MainFileTiming;
+}
+
+/**
+ * P1870: how the main file arrived, from its Resource Timing entry; each field null when the browser does not say.
+ * Measured in Chromium (P1870 D harness): with a service worker in control, which is every returning visitor,
+ * `transferSize` is 0 even when the worker downloaded the file from the network, so bytes alone cannot tell a
+ * download from a cache. `delivery` can (`cache-storage` = the worker's precache, as after an installed app updated
+ * in the background), and `ms` shows a download (6342 ms over a throttled link against 3 ms from the precache).
+ */
+export interface MainFileTiming {
+  /** `transferSize`: bytes over the network; 0 from any cache and whenever a service worker answered. */
+  transferBytes: number | null;
+  /** `deliveryType`: '' (network), 'cache', 'cache-storage', 'navigational-prefetch'. Chromium only. */
+  delivery: string | null;
+  /** From the request's start to its last byte. */
+  ms: number | null;
 }
 
 export function createAppOpen(deps: AppOpenDeps) {
@@ -61,8 +92,15 @@ export function createAppOpen(deps: AppOpenDeps) {
   let sawOffline = false;
   let sawSlow = false;
 
+  // P1870: read apart from `screen`. The splash keeps its mark for the rest of the page's life, so as a screen it
+  // would read `slow` forever and the open could never end as `content`.
+  const lookAtSplash = () => {
+    if (deps.splashSlow()) sawSlow = true;
+  };
+
   const finish = (outcome: 'content' | 'left' | 'gave_up', beacon: boolean) => {
     done = true;
+    lookAtSplash();
     const total = Math.round(deps.now() - deps.startedAt);
     const longest = (Object.keys(spent) as OpenPhase[]).reduce((a, b) => (spent[b] > spent[a] ? b : a));
     deps.send(
@@ -79,6 +117,10 @@ export function createAppOpen(deps: AppOpenDeps) {
         surface: deps.surface,
         start_route: deps.route,
         navigator_online_start: deps.onlineAtStart,
+        main_file: deps.mainFile,
+        main_file_transfer_bytes: deps.mainFileTiming.transferBytes,
+        main_file_delivery: deps.mainFileTiming.delivery,
+        main_file_ms: deps.mainFileTiming.ms,
       },
       beacon,
     );
@@ -96,6 +138,7 @@ export function createAppOpen(deps: AppOpenDeps) {
     sample(): boolean {
       if (done) return true;
       account();
+      lookAtSplash();
       const screen = deps.screen();
       if (screen === 'offline') sawOffline = true;
       if (screen === 'slow') sawSlow = true;
@@ -113,6 +156,10 @@ export function createAppOpen(deps: AppOpenDeps) {
 
 /** Page-level loaders only: a skeleton inside a page that already shows its content is not "opening". */
 export const PAGE_LOADING_SELECTOR = '.clarity-page-loader, [data-page-skeleton]';
+/** P1870: marks the page loader's slow notice (SlowLoadNotice, src/components/ui/clarity-loader.tsx). */
+export const SLOW_LOAD_NOTICE_ATTR = 'data-slow-load-notice';
+/** The index.html splash's slow notice: its inline script sets `data-slow` here at 15 s and never removes it. */
+export const SPLASH_SLOW_SELECTOR = '#app-shell-loader[data-slow]';
 
 export function readScreen(doc: Document = document): OpenScreen {
   const root = doc.getElementById('root');
@@ -121,7 +168,61 @@ export function readScreen(doc: Document = document): OpenScreen {
   const stuck = doc.querySelector('[data-testid="needs-connection"]');
   if (stuck) return stuck.hasAttribute('data-offline') ? 'offline' : 'slow';
   if (doc.querySelector('[data-page-stuck]')) return 'slow'; // "We could not load your account" is not an opened app
+  // P1870: the page loader's "This is taking longer than usual." It goes with the loader, so the open can still end as content.
+  if (doc.querySelector(`[${SLOW_LOAD_NOTICE_ATTR}]`)) return 'slow';
   return doc.querySelector(PAGE_LOADING_SELECTOR) ? 'loading' : 'content';
+}
+
+export function readSplashSlow(doc: Document = document): boolean {
+  return doc.querySelector(SPLASH_SLOW_SELECTOR) !== null;
+}
+
+/** Where this browser keeps the path of the last main file it ran. */
+export const MAIN_FILE_STORAGE_KEY = 'p1870_main_file';
+
+/** The main file's URL: the page's own module script (Vite writes exactly one into the built index.html). */
+export function readMainFileUrl(doc: Document = document): string | null {
+  const src = doc.querySelector<HTMLScriptElement>('script[type="module"][src]')?.src;
+  return src || null;
+}
+
+/** Compares the main file with the one this browser ran last, and stores it for the next open. Never throws. */
+export function noteMainFile(url: string | null, storage: () => Storage): MainFileKind {
+  if (!url) return 'no_record';
+  let path: string;
+  try {
+    path = new URL(url).pathname;
+  } catch {
+    return 'no_record';
+  }
+  try {
+    const store = storage();
+    const before = store.getItem(MAIN_FILE_STORAGE_KEY);
+    if (before !== path) store.setItem(MAIN_FILE_STORAGE_KEY, path);
+    if (before === null) return 'no_record';
+    return before === path ? 'same' : 'new';
+  } catch {
+    return 'no_record'; // storage blocked or full
+  }
+}
+
+const NO_TIMING: MainFileTiming = { transferBytes: null, delivery: null, ms: null };
+
+/** How the main file arrived, from Resource Timing; all null when the browser has no entry for it. Never throws. */
+export function readMainFileTiming(url: string | null, perf: Pick<Performance, 'getEntriesByName'> = performance): MainFileTiming {
+  if (!url) return NO_TIMING;
+  try {
+    const entry = perf.getEntriesByName(url, 'resource')[0] as (PerformanceResourceTiming & { deliveryType?: string }) | undefined;
+    if (!entry) return NO_TIMING;
+    const num = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? Math.round(n) : null);
+    return {
+      transferBytes: num(entry.transferSize),
+      delivery: typeof entry.deliveryType === 'string' ? entry.deliveryType : null,
+      ms: num(entry.responseEnd - entry.startTime),
+    };
+  } catch {
+    return NO_TIMING;
+  }
 }
 
 export function readSurface(): OpenSurface {
@@ -134,6 +235,10 @@ export function readSurface(): OpenSurface {
 
 export function startAppOpenTracking(): void {
   if (!import.meta.env.PROD || typeof window === 'undefined') return;
+  // P1870: noted before the checks below, so a load nobody watched (a background tab) still counts as having run
+  // this main file, and the next open is not reported as a new one.
+  const mainFileUrl = readMainFileUrl();
+  const mainFile = noteMainFile(mainFileUrl, () => window.localStorage);
   if (!heartbeatAllowed(window.__p1669Bot) || document.visibilityState !== 'visible') return;
   const open = createAppOpen({
     send: sendToMixpanel,
@@ -145,9 +250,13 @@ export function startAppOpenTracking(): void {
       if (codePending > 0 || !root?.hasChildNodes() || root.hasAttribute('data-filled')) return 'code';
       return authSettled ? 'data' : 'sign_in';
     },
+    splashSlow: () => readSplashSlow(),
     surface: readSurface(),
     route: reduceRoute(window.location.pathname),
     onlineAtStart: navigator.onLine,
+    mainFile,
+    // The main file has finished downloading: this code is in it.
+    mainFileTiming: readMainFileTiming(mainFileUrl),
   });
   const watch = new AbortController();
   const { signal } = watch;

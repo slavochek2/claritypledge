@@ -1087,13 +1087,28 @@ send nothing. A load that starts in the background sends nothing.
 | `duration_ms` | number | From the start of the navigation to that outcome |
 | `waited_for` | string | The longest phase: `code` (the app's or the page's code), `sign_in` (restoring the stored session and the person's profile) or `data` |
 | `code_ms` / `sign_in_ms` / `data_ms` | number | Time in each phase; they add up to `duration_ms` (sampled every 100 ms) |
-| `saw_offline` / `saw_slow` | boolean | "You're offline", or "This is taking longer than usual." on the page body, showed during the open |
+| `saw_offline` / `saw_slow` | boolean | "You're offline", or "This is taking longer than usual.", showed during the open. Since P1870 `saw_slow` also counts the page loader's own slow notice (`data-slow-load-notice`) and the index.html splash's (`#app-shell-loader[data-slow]`, read on every sample and at the send); before P1870 neither reached the event, so older events read `false` for every slow open |
 | `surface` | string | `website`, `pwa` (installed from the browser) or `android_app` (the store app) |
 | `start_route` | string | Known top-level route, as in `offline_strip_episode` |
 | `navigator_online_start` | boolean | `navigator.onLine` when the app's code started |
+| `main_file` | string | P1870. `new`: this browser last ran a different main file (a deploy changed it); `same`: the main file it ran last; `no_record`: nothing stored or storage unavailable (a first visit and any visitor's first open after P1870 shipped look the same). Compares the page's `<script type="module" src>` with localStorage `p1870_main_file`, stored on every load, a background one included. Not P1416's `app-build` fingerprint, which ignores deploys that change no app code |
+| `main_file_transfer_bytes` | number | P1870. Resource Timing `transferSize` of the main file. **0 whenever a service worker answered**, including when the worker downloaded it from the network (measured in Chromium), so read it only with `main_file_delivery` and `main_file_ms`. null when the browser has no entry |
+| `main_file_delivery` | string | P1870. Resource Timing `deliveryType`: `cache-storage` (the service worker's precache: an installed app that updated in the background), `cache`, `` (network), or null (browsers without it: Safari, Firefox) |
+| `main_file_ms` | number | P1870. The main file's request, start to last byte. A download shows here (6342 ms over a throttled link against 3 ms from the precache, P1870 D harness) |
 
 **Reading it:** median and 90th percentile of `duration_ms` for `outcome = content`, by `surface`; share of `left` and
 `gave_up`; `waited_for` of the slowest tenth. `left` is a person who gave up, so leaving it out flatters the result.
+
+**P1870 queries** (base filter for both: event `is_bot` is not set; user `is_internal` is not true. A boolean
+breakdown on `is_internal` shows `false` for profiles where it is not set, so read the `false` row):
+
+1. **Baseline, all opens:** Insights on `app_open` over 30 days, table, breakdown user `is_internal`; metrics: total
+   events, median and p90 of `duration_ms`, median and p90 of `code_ms`, and total events filtered `duration_ms > 15000`.
+2. **After a deploy:** the same metrics with breakdown `main_file` (`new` / `same` / `no_record`), from the day
+   P1870 shipped. The comparison is `new` against `same`: a returning visitor's open on a new main file against one on
+   the main file they already had. Add the median of `main_file_ms` to see the download itself, and break `new` down
+   by `main_file_delivery` to separate a download (`cache`, ``, or `main_file_ms` in the seconds) from the
+   service worker's precache (`cache-storage`).
 
 ## Page views and visit length (P1669)
 

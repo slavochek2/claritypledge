@@ -82,6 +82,8 @@ function SlowLoadNotice({ startedAgoMs, inColumn = false }: { startedAgoMs: numb
   return (
     <div
       role="status"
+      // P1870: the app-open event reads this (SLOW_LOAD_NOTICE_ATTR in src/lib/app-open.ts) to report saw_slow.
+      data-slow-load-notice=""
       className={`pointer-events-none fixed right-0 top-1/2 mt-10 flex flex-col items-center gap-3 px-6 text-center ${inColumn ? 'left-[var(--shell-sidebar-w,0px)]' : 'left-0'}`}
     >
       {/* [FOUNDER DECISION: slow page-load copy is a placeholder.] */}

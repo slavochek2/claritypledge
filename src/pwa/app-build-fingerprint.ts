@@ -4,8 +4,11 @@
  * `<meta name="app-build">`. BUILD-TIME ONLY — imported by vite.config.ts, never by the app.
  *
  * The update prompt (src/lib/app-update-check.ts) needs "has the app changed since this page
- * loaded?". The entry chunk's hash cannot answer it: every deploy bakes a new Sentry release id
- * (the commit) into the entry, and most deploys change only docs, skills or tests. So this hashes
+ * loaded?". The entry chunk's hash was not that answer: until P1870 every deploy baked a new Sentry
+ * release id (the commit) into the entry, and most deploys change only docs, skills or tests. Since
+ * P1870 the release lives in index.html and the entry's name changes only with its content, but the
+ * prompt keeps this definition of a new build (decisions.md 2026-10-05), and P1870's entry-URL
+ * comparison (src/lib/app-open.ts) is for measurement only. So this hashes
  * the build's own inputs instead — the files that change the bundle, the shell, or the CSS — and
  * nothing else. A file missing from this list costs a missed prompt (the next app change prompts);
  * a file wrongly on it costs a needless one.

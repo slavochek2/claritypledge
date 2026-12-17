@@ -1,13 +1,13 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 428
 workstream: foundation
 created_date: '2026-12-17'
 tags: [performance, pwa, bundle, analytics]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -97,16 +97,53 @@ Blast radius: high: the build output of every page, the service worker's shell p
 
 ## Done-When
 
-- [ ] Unit tests: `readScreen` reports `slow` while the app loader's slow notice shows, and not for a section wait. An open whose splash carries `data-slow`, whether set before tracking starts or after, reports `saw_slow = true` and still finishes as `content`. `[post-deploy]` one open per notice on production arrives in Mixpanel with `saw_slow = true`. Procedure: a fresh browser profile, cache disabled, a DevTools custom throttle slow enough that the main file takes over 15 s (about 200 kbit/s for the splash path), and the tab kept visible throughout. The event is found by that profile's distinct id, noted in `.private/`.
-- [ ] Unit tests record each open kind (new main file, same main file, no record, including storage that throws) and the entry's transferred bytes. A deploy that changes the entry URL but not P1416's fingerprint counts as a new main file.
+- [x] Unit tests: `readScreen` reports `slow` while the app loader's slow notice shows, and not for a section wait. An open whose splash carries `data-slow`, whether set before tracking starts or after, reports `saw_slow = true` and still finishes as `content`. `[post-deploy]` one open per notice on production arrives in Mixpanel with `saw_slow = true`. Procedure: a fresh browser profile, cache disabled, a DevTools custom throttle slow enough that the main file takes over 15 s (about 200 kbit/s for the splash path), and the tab kept visible throughout. The event is found by that profile's distinct id, noted in `.private/`.
+- [x] Unit tests record each open kind (new main file, same main file, no record, including storage that throws) and the entry's transferred bytes. A deploy that changes the entry URL but not P1416's fingerprint counts as a new main file.
 - [ ] `docs/technical/analytics.md` documents the new properties and the queries for the A4 baseline and the after-deploy comparison. The A4 baseline numbers, both versions, are written into this spec.
-- [ ] No JS file name changes without an app change. Two production builds of the same app code, with the plugin's per-file injection active (uploads off) and two different release names, produce identical JS file names. Built at this spec's parent commit (before B1), they differ: record both results. Then two real consecutive commits on `main` that change no P1416 fingerprint input (`INPUT_FILES`/`INPUT_DIRS` in `src/pwa/app-build-fingerprint.ts`), built with this spec's config, produce identical JS file names. `[post-deploy]` two consecutive production deploys with no app change share every JS file name.
+- [x] No JS file name changes without an app change. Two production builds of the same app code, with the plugin's per-file injection active (uploads off) and two different release names, produce identical JS file names. Built at this spec's parent commit (before B1), they differ: record both results. Then two real consecutive commits on `main` that change no P1416 fingerprint input (`INPUT_FILES`/`INPUT_DIRS` in `src/pwa/app-build-fingerprint.ts`), built with this spec's config, produce identical JS file names. `[post-deploy]` two consecutive production deploys with no app change share every JS file name.
 - [ ] Sentry: an error raised on a preview or production build carries the release, and its stack trace resolves to source.
-- [ ] Library chunks: the closure's module list before and after the split (from source maps, Rollup's synthetic `\0` helper modules excluded) shows no module added and none from `src/` moved out of the entry chunk. The closure's gzip total is no more than 2 KiB above the pre-split build of the same commit, and the build passes the 480 KiB budget.
-- [ ] Saved bytes. Take the 10 most recent commits on `main` that change a P1416 fingerprint input. Build each, and its first parent, with this spec's build config applied to both (injection active, uploads off), and measure gzip as the budget does. For each pair: saved = 1 − (gzip bytes of the commit's closure files whose names differ from the parent's build) ÷ (gzip bytes of the parent's closure). Record the result per pair. The median is at least 35% (agent-proposed threshold; the founder may change it), and the library chunk names are unchanged in at least 7 of the 10 pairs. A commit where applying the config conflicts is skipped and replaced by the next older one, and the skip is recorded.
+- [x] Library chunks: the closure's module list before and after the split (from source maps, Rollup's synthetic `\0` helper modules excluded) shows no module added and none from `src/` moved out of the entry chunk. The closure's gzip total is no more than 2 KiB above the pre-split build of the same commit, and the build passes the 480 KiB budget.
+- [x] Saved bytes. Take the 10 most recent commits on `main` that change a P1416 fingerprint input. Build each, and its first parent, with this spec's build config applied to both (injection active, uploads off), and measure gzip as the budget does. For each pair: saved = 1 − (gzip bytes of the commit's closure files whose names differ from the parent's build) ÷ (gzip bytes of the parent's closure). Record the result per pair. The median is at least 35% (agent-proposed threshold; the founder may change it), and the library chunk names are unchanged in at least 7 of the 10 pairs. A commit where applying the config conflicts is skipped and replaced by the next older one, and the skip is recorded.
 - [ ] The offline e2e suite passes on the production build: the shell boots offline, a visited route works offline, an unvisited route shows "needs a connection".
-- [ ] The slow strip shows the founder's chosen icon and the offline strip still shows wifi-off: unit test, and screenshots of both states at 375 px, 320 px and desktop.
-- [ ] D: request counts from the throttled harness, at least 5 runs, are written into this spec; a follow-up spec is filed if any run shows 2.
+- [x] The slow strip shows the founder's chosen icon and the offline strip still shows wifi-off: unit test, and screenshots of both states at 375 px, 320 px and desktop.
+- [x] D: request counts from the throttled harness, at least 5 runs, are written into this spec; a follow-up spec is filed if any run shows 2.
+
+### Results (P1870 `/dev`)
+
+Scratch tools and raw logs were in the session scratchpad; the numbers below are the record.
+
+- **A1/A2/A3:** `src/tests/p1870-app-open-after-deploy.test.tsx` (16 tests) and the P1848 suite pass. Mutations caught: no splash read (3 fails), no notice marker (2), `main_file` never `new` (2), storing after the bot/visibility return (1).
+- **A3, Resource Timing under a service worker (was UNVERIFIED), measured in Chromium on the D harness:** with a worker in control `transferSize` is **0 even when the worker downloaded the file from the network**, so bytes alone cannot tell a download from a cache. `deliveryType` can: `cache-storage` = the worker's precache, `cache` = the HTTP cache or a worker pass-through. Request time tells a download apart (6342 ms over the throttled link against 3 ms from the precache). So the event carries `main_file_transfer_bytes`, `main_file_delivery` and `main_file_ms`; `deliveryType` is Chromium only (null elsewhere). Documented in `docs/technical/analytics.md`.
+- **A4 baseline, version 1 (all opens),** Mixpanel `app_open`, 2026-11-17 to 2026-12-17, `is_bot` not set, broken down by user `is_internal`:
+
+  | `is_internal` | opens | median `duration_ms` | p90 `duration_ms` | median `code_ms` | p90 `code_ms` | over 15 s |
+  |---|---|---|---|---|---|---|
+  | false / not set | 250 | 1180 | 5957 | 752 | 3862 | 0 |
+  | true | 45 | 2101 | 7874 | 1011 | 4477 | 1 |
+  | all | 295 | 1258 | 5957 | 790 | 3833 | 1 |
+
+  The comparison row is `false / not set`. **Version 2 (founder's distinct ids excluded) is not computed:** no list of those ids exists in `.private/` (searched). Signed-in founder opens already fall in `is_internal = true`; anonymous ones do not.
+- **B1:** two inject-only builds of this branch, releases `rel-one` and `rel-two`: **identical names for all 332 JS files**, no JS file contains the release, debug ids present, the release only in `index.html`'s `<meta name="sentry-release">`. The same pair at the parent commit `3d1e02d46` (injection active, uploads off): **all 332 names differ**, every file carries `SENTRY_RELEASE={id:"rel-one"}`. Consecutive `main` commits `c6620f4d13` → `3d1e02d46` (neither changes a fingerprint input), each built with its own commit as release: **identical names for all 336 JS files**.
+- **B1, Sentry, local half:** a build with a fake DSN (`.invalid` host, envelope captured in the browser, nothing sent) raised an error whose event carries `release` from the meta, with a debug-id image on its frame.
+- **B2:** closure 472.1 KiB against 472.0 KiB unsplit (+0.1), budget 480 passes. Modules 794 before and after: 0 added, 0 removed, 0 from `src/` outside the entry chunk. Files: entry 287.0, `lib-react` 73.5, `lib-supabase` 59.4, `lib-sentry` 52.2 KiB gzip. Replay, replay-canvas and feedback, plus two `@sentry/core` files only they import, go to `lib-sentry-lazy`; a build guard fails the build if that chunk enters the opening (failure path seen: exit 1).
+- **Saved bytes,** the 10 most recent fingerprint-changing commits on `main`, each with its first parent, 0 skipped:
+
+  | commit | saved | changed closure files |
+  |---|---|---|
+  | 11279b5397 | 39.2% | entry only |
+  | 0ea1bc37d2 | 39.2% | entry only |
+  | df8b980950 | 39.2% | entry only |
+  | 0018fe8432 | 38.9% | entry only |
+  | 36e46479ba | 100% | none (the change sits outside the opening) |
+  | 7b0d099f81 | 39.5% | entry only |
+  | d5ac64f920 | 39.5% | entry only |
+  | c8b36aba04 | 39.5% | entry only |
+  | a45d8b9b3d | 39.5% | entry only |
+  | 1e5c060c78 | 39.5% | entry only |
+
+  Median **39.5%** (bar 35%); library names unchanged in **10 of 10** (bar 7). `package-lock` history is built against the current `node_modules`.
+- **C:** `src/tests/p1870-slow-strip-icon.test.tsx` (5 tests; the icon-always mutation fails 1). Screenshots of `/tree/_gate/offline-strip?phase=slow|offline` at 1280, 375 and 320 px (session scratchpad; the first set in `test-results/` was wiped by a concurrent Playwright run and retaken): slow has no icon, offline keeps wifi-off; separate visual QA reviewer: PASS.
+- **D:** production builds A then B (app-only change) behind a throttling proxy, request log counted per run. Unthrottled: 1. **Throttled at 150 KB/s, 6 runs: 1, 1, 1, 1, 1, 1.** In the timed run the page's download of B ran from +158 ms for 6347 ms; the new `sw.js` was fetched at +8115 ms, after it finished, so the install was answered from the HTTP cache. No double download, so no follow-up spec. Not ruled out: a link slow enough that the worker check lands mid-download.
 
 ## Open Questions
 

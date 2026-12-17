@@ -16,6 +16,8 @@ import { UNIT_TEST_ENV } from './src/tests/unit-test-env'
 import { testFunctionsCheckPlugin } from './src/dev/test-functions-plugin'
 import { prerenderPlugin } from './scripts/prerender/plugin'
 import { entrySizeBudgetPlugin } from './src/pwa/entry-size-budget'
+import { sentryPluginOptions, sentryReleaseMetaPlugin } from './src/pwa/sentry-release'
+import { libraryChunkFor, libraryChunksGuardPlugin } from './src/pwa/library-chunks'
 
 // P1666: a unit run sees the same VITE_* values on a laptop as in CI, which has no env file and
 // no exports. envDir:false (below) keeps env files out; this drops VITE_* values exported in the
@@ -77,6 +79,9 @@ function getCacheDir(): string {
 // P1369: records the shell's JS chunks at bundle time for the service worker's precache.
 const shellPrecache = createShellPrecache()
 
+// P1870 B1: the Sentry release goes into index.html, not into every JS file (src/pwa/sentry-release.ts).
+const sentry = sentryPluginOptions(process.env, __dirname)
+
 // https://vite.dev/config/
 export default defineConfig({
   cacheDir: getCacheDir(),
@@ -133,6 +138,8 @@ export default defineConfig({
   build: {
     sourcemap: 'hidden', // Required for Sentry source maps
     chunkSizeWarningLimit: 1400, // heic2any is ~1353kB, lazy-loaded so no perf impact
+    // P1870 B2: libraries every opening needs keep their own file names when only our code changes.
+    rollupOptions: { output: { manualChunks: libraryChunkFor } },
   },
   plugins: [
     // P1606: a dev server aimed at hosted TEST is refused while self-hosted is active. Dev server
@@ -245,15 +252,11 @@ export default defineConfig({
     },
     react(),
     shellPrecache.plugin,
-    // Sentry plugin uploads source maps during build
-    // Only runs when SENTRY_AUTH_TOKEN is available (production builds)
-    sentryVitePlugin({
-      org: process.env.SENTRY_ORG,
-      project: process.env.SENTRY_PROJECT,
-      authToken: process.env.SENTRY_AUTH_TOKEN,
-      // Disable plugin when auth token is not available (local dev)
-      disable: !process.env.SENTRY_AUTH_TOKEN,
-    }),
+    // Sentry plugin uploads source maps during build. Only runs when SENTRY_AUTH_TOKEN is available (production
+    // builds), or with SENTRY_INJECT_ONLY=1, which injects as production does and uploads nothing (P1870).
+    sentryVitePlugin(sentry.options),
+    // P1870 B1: <meta name="sentry-release">, read by Sentry.init in src/main.tsx.
+    sentryReleaseMetaPlugin(sentry.release),
     // PWA configuration
     VitePWA({
       injectRegister: 'script-defer', // P553: defer SW registration to avoid blocking first paint
@@ -342,6 +345,8 @@ export default defineConfig({
     }),
     // P1587: the build fails when the code every opening downloads passes its size limit.
     entrySizeBudgetPlugin(),
+    // P1870 B2: a library chunk that must stay lazy (Sentry's replay) never becomes part of the opening.
+    libraryChunksGuardPlugin(),
     // P1765: last, so the service worker's file list exists first. Writes dist/filled/<page>.html.
     prerenderPlugin(),
   ],

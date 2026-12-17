@@ -12,6 +12,7 @@ import {
   IGNORED_ERROR_PATTERNS,
 } from "@/lib/sentry-filters";
 import { shouldStartReplay } from "@/lib/sentry-replay-guard";
+import { readSentryRelease } from "@/lib/sentry-release";
 import { installNavTrace } from "@/lib/nav-trace";
 import { stampHistoryBoot } from "@/app/hooks/use-go-back";
 import { retryPendingOfflineClear } from "@/lib/offline-read-cache";
@@ -37,6 +38,8 @@ if (sentryDsn && import.meta.env.PROD) {
   Sentry.init({
     dsn: sentryDsn,
     environment: import.meta.env.MODE,
+    // P1870: from index.html, not from the JS files, so a deploy that changes no app code renames no file.
+    release: readSentryRelease(),
 
     // Privacy: Do NOT send PII without explicit user consent
     sendDefaultPii: false,
