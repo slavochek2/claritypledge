@@ -16,6 +16,7 @@
  * After any change here, compare the opening's module list before and after (P1870 Done-When).
  */
 import type { Plugin } from 'vite';
+import { entryClosureFiles } from './entry-size-budget';
 
 /**
  * Parts of Sentry the opening never runs. @sentry/browser imports them all, so unclaimed they would join lib-sentry
@@ -77,27 +78,14 @@ interface ChunkLike {
   imports?: string[];
 }
 
-/** Files of the opening: the entry and every chunk it reaches through static imports. */
-function openingFiles(bundle: Record<string, ChunkLike>): Set<string> {
-  const seen = new Set<string>();
-  const visit = (fileName: string) => {
-    const out = bundle[fileName];
-    if (seen.has(fileName) || !out || out.type !== 'chunk') return;
-    seen.add(fileName);
-    for (const dep of out.imports ?? []) visit(dep);
-  };
-  for (const out of Object.values(bundle)) if (out.type === 'chunk' && out.isEntry) visit(out.fileName);
-  return seen;
-}
-
 /** Names of the lazy library chunks the entry reaches through static imports (empty when the split is right). */
 export function lazyChunksInOpening(bundle: Record<string, ChunkLike>, lazy: string[] = LIBRARY_LAZY_CHUNKS): string[] {
-  return [...openingFiles(bundle)].filter((f) => lazy.includes(bundle[f]?.name ?? ''));
+  return [...entryClosureFiles(bundle)].filter((f) => lazy.includes(bundle[f]?.name ?? ''));
 }
 
 /** Eager library chunks the opening does not import (empty when the split is right). */
 export function missingLibraryChunks(bundle: Record<string, ChunkLike>, eager: string[] = LIBRARY_EAGER_CHUNKS): string[] {
-  const names = new Set([...openingFiles(bundle)].map((f) => bundle[f]?.name));
+  const names = new Set([...entryClosureFiles(bundle)].map((f) => bundle[f]?.name));
   return eager.filter((n) => !names.has(n));
 }
 

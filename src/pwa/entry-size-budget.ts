@@ -30,8 +30,8 @@ interface ChunkLike {
   code?: string;
 }
 
-/** The entry chunk(s) and their static-import closure, with each file's gzipped size. */
-export function entryClosureSizes(bundle: Record<string, ChunkLike>): { file: string; gzip: number }[] {
+/** The entry chunk(s) and every chunk they reach through static imports: the files every opening loads. */
+export function entryClosureFiles(bundle: Record<string, Omit<ChunkLike, 'code'>>): Set<string> {
   const seen = new Set<string>();
   const visit = (fileName: string) => {
     const out = bundle[fileName];
@@ -40,7 +40,12 @@ export function entryClosureSizes(bundle: Record<string, ChunkLike>): { file: st
     for (const dep of out.imports ?? []) visit(dep);
   };
   for (const out of Object.values(bundle)) if (out.type === 'chunk' && out.isEntry) visit(out.fileName);
-  return [...seen].map((file) => ({ file, gzip: gzipSync(bundle[file].code ?? '').length }));
+  return seen;
+}
+
+/** The entry chunk(s) and their static-import closure, with each file's gzipped size. */
+export function entryClosureSizes(bundle: Record<string, ChunkLike>): { file: string; gzip: number }[] {
+  return [...entryClosureFiles(bundle)].map((file) => ({ file, gzip: gzipSync(bundle[file].code ?? '').length }));
 }
 
 export function checkEntrySize(
