@@ -1,18 +1,18 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 423
 workstream: calls
 created_date: '2026-12-16'
 tags: [calls, transcription, chat]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
 spec_review_hash: 7ecac5f349d83bb9e47f73f204d1a133b12639ca4aca1e1634f631be9b0658f1
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-17
 ---
 
 # P1868: Switch on the live text as the final transcript, once its doubled words are gone
