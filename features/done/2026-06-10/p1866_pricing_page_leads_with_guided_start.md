@@ -1,12 +1,11 @@
 ---
-status: in-progress
+status: all-done
 type: story
 rank: 427
 workstream: monetization
 created_date: '2026-12-16'
 tags: [pricing, offer, copy]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: medium
 driver: heuristic
 spec_review_hash: 940f70a5763e0704a0d976ef240917d79cf7a1914c228ad42dc3b7a9a384f891
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-17
 ---
 
 # P1866: The pricing page leads with a guided start
