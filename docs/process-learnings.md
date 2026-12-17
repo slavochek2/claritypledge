@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 578
+**Next ID:** 580
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6497,5 +6497,27 @@ Seen during the P1862 visual check: at a 320 px wide screen the call control row
 **due:** week
 
 `e2e/p1711-chat-calls.spec.ts`, "A goes offline while minimised": Rejoin works, but the final "no unexpected console errors" check failed in 2 of 2 runs (one on matching TEST functions) because background polls log "Failed to fetch" while the test has the network cut (`get_call_recording_live`, listening-game `loadState`). Decide whether those polls should stay quiet while offline, or the test's allowed-offline list should name them. Done when the test passes on main.
+
+---
+
+## P1632: story drafts sometimes reuse an owner sentence word for word
+
+**ID:** INBOX-578
+**Date:** 2026-12-17
+**Status:** proposed
+**due:** month
+
+Decisions 30 and 32 ask stories in fresh words; the founder shipped P1632 as is on 2026-12-17 while drafts sometimes repeat an owner sentence. Fix with a stricter story prompt or a check that rewrites any run of 8 or more words copied from the owner's lines, measured on the 10-input real-model set (e2e/p1632-real-files.spec.ts). Droppable if owners do not mind or edit these lines themselves.
+
+---
+
+## P1632: three minor review points on long-answer dictation
+
+**ID:** INBOX-579
+**Date:** 2026-12-17
+**Status:** proposed
+**due:** month
+
+From P1632 review rounds 3 and 4, all judged minor: keep the dictation cap on the saved origin rather than in the hook; clamp fieldMax for a zero or negative limit; add one test combining tag pills with the 10,000 cap. Droppable if the Composer dictation code is rewritten first.
 
 ---
