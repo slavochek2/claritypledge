@@ -1,7 +1,7 @@
 # Done Features Index
 
 Quick reference for past completed work. Consult when starting work on a related topic.
-Last updated: 2026-12-16
+Last updated: 2026-12-17
 
 ---
 
@@ -322,6 +322,8 @@ Last updated: 2026-12-16
 - **P602** (Mar 29) Feed Multi-Tag + Version Filter — fetch all then filter client-side (not server) when dataset is small; `isInternalTag()` must cover both `st\d+` and `v\d+`; tag cloud from ALL content not filtered subset (otherwise multi-select breaks); `searchParams.getAll()` for repeated URL params alongside comma-separated
 
 ## UI / Design System
+
+- **P1863** (Dec 26) The call bar is full width and says "Return to call" — while minimised and transcribed one bar only; fold by the capture's own status, never a list of states
 - **P1841** (Dec 14) Pricing page says who each plan is for — before changing a headline, grep every test for the old one; absence checks pass silently
 
 - **P1784** (Dec 26) Artifacts search opens below the tabs — Radix fires no change for the open tab; close search on the trigger's click
