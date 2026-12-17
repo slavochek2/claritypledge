@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 429
 severity: high
@@ -11,10 +11,10 @@ exec_model: opus
 exec_effort: medium
 tags: [clarify, mirror, stories, p1632]
 disclosure: public
-delivery_stage: fix
 pipeline_ran: [create-bug, fix]
 date_resolved: 2026-12-17
 root_cause: clarify_another (the tapped-suggestion path) never set story_plan, so no story offer after Publish
+completed_at: 2026-12-17
 ---
 
 # P1871: A point drafted from a tapped Mirror suggestion never gets a story offer
