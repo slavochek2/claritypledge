@@ -17,9 +17,10 @@ afterEach(() => {
 
 // P1875: a point card watches its point in the live positions store, which opens a Realtime channel a moment later. Many tests mock
 // supabase without working realtime; one still running when the store subscribes (it depends on machine load) threw from a timer, and
-// the run exited 1 with every test passing. Here such a test gets an inert channel instead, as if the store had never joined: no reads,
-// nothing thrown. A mock WITH realtime still gets the real subscription. The check is made on every call, because a test may change its
-// mock after import. A test file that mocks this service itself replaces this mock.
+// the run exited 1 with every test passing. Here a mock MISSING realtime (no `supabase` export, no `channel` or `removeChannel`, or a
+// `channel` that returns nothing chainable) gets an inert channel instead, as if the store had never joined: no reads, nothing thrown.
+// A mock WITH realtime still gets the real subscription, and a mock that throws on purpose still throws. The check is made on every
+// call, because a test may change its mock after import. A test file that mocks this service itself replaces this mock.
 vi.mock('@/app/data/live-point-positions-service', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/app/data/live-point-positions-service')>();
   const client = await import('@/lib/supabase');
@@ -52,7 +53,10 @@ vi.mock('@/app/data/live-point-positions-service', async (importOriginal) => {
           }
         };
       try {
-        return real.subscribeToPositions(pointIds, { change: pass(on.change), remove: pass(on.remove), state: pass(on.state) });
+        const stop = real.subscribeToPositions(pointIds, { change: pass(on.change), remove: pass(on.remove), state: pass(on.state) });
+        return () => {
+          if (hasRealtime()) stop(); // the test may have taken its realtime away since it subscribed
+        };
       } catch (e) {
         if (brokenChain(e) && !fromHandler.has(e as object)) return () => undefined;
         throw e;

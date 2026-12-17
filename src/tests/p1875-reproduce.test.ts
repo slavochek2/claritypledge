@@ -70,6 +70,23 @@ describe('P1875: the live positions channel in a test whose supabase has no work
     expect(watchThenLeave).not.toThrow();
   });
 
+  it('a chain with no subscribe: throws nothing', () => {
+    const half = { on: () => half }; // `.subscribe is not a function`
+    mod.supabase = { channel: () => half, removeChannel: async () => 'ok' };
+    expect(watchThenLeave).not.toThrow();
+  });
+
+  it('realtime taken away between subscribing and leaving: leaving the point throws nothing', () => {
+    const { client, names } = working();
+    mod.supabase = client;
+    const stop = livePointPositions.watch('me', 'point-1', 'owner-1', () => undefined);
+    vi.runAllTimers();
+    expect(names).toHaveLength(1);
+    mod.supabase = {}; // the test swaps its mock while the channel is open
+    stop();
+    expect(() => vi.runAllTimers()).not.toThrow();
+  });
+
   it('a channel but no removeChannel: no channel is opened, and leaving the point throws nothing', () => {
     const { client, names } = working();
     mod.supabase = { channel: client.channel };
