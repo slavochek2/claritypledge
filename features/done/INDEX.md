@@ -531,6 +531,7 @@ Last updated: 2026-12-17
 - **P160** (Feb 5) Private Session Mode — new session mode; DB columns + RLS policy isolation
 
 ## Infrastructure / Process
+- **P1875** (Dec 17) CI red with every test passing: a store's 300 ms timer hit test mocks without realtime — force the delay to 0 to reproduce; shared setup gives those mocks an inert channel
 - **P1860** (Dec 16) The Day page shows only what needs you — hiding needs proof of the same problem; lock the page during a launch, don't patch each late click
 
 - **P1856** (Dec 16) The app size limit stopped every production deploy — measure builds with production's settings before setting a limit
