@@ -114,7 +114,7 @@ One analytics event per click on "Work with the founder". At 1,000 pricing visit
 - [x] The Terms page says when the refund weeks start, in the wording of Solution 7.
 - [x] The founder has seen the page and read the Terms wording before release (2026-12-17, on localhost: "great lets bring it ship").
 
-**Moved to a follow-up (agent's call, founder put the agent in charge 2026-12-17):** the test-clock run of the three-month Premium code (nothing charged for three months, then $29). The code itself exists in test and live and is refused on Guided start; the founder sends it to each buyer by hand. Live checkout with the founder's one-use test code reached $1.24 in USD (2026-12-17; Stripe refuses a one-time payment brought to $0). [post-deploy] the founder completes that purchase and sees the thank-you line.
+**Moved to a follow-up (agent's call, founder put the agent in charge 2026-12-17):** the test-clock run of the three-month Premium code (nothing charged for three months, then $29). The code itself exists in test and live and is refused on Guided start; the founder sends it to each buyer by hand. Live checkout with the founder's one-use test code reached a small non-zero total (2026-12-17; Stripe refuses a one-time payment brought to $0). [post-deploy] the founder completes that purchase and sees the thank-you line.
 
 ## Related
 

@@ -125,6 +125,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Consequences:** P1868 reuses these checks. The test also found by accident that the cleanup fails on calls of about an hour (P1867): the job table and the worker's log showed it, no alert did.
 **References:** [P1861](../features/done/2026-06-10/p1861_skip_transcript_cleanup_when_mics_are_separate.md) "Results"
 
+## 2026-12-17 [technical]: Stripe refuses a one-time checkout brought to $0, so live test codes leave at least $1 (P1866)
+
+**Context:** To test the live Guided start payment link end to end, a one-use code was made so the founder could pay for real without paying the full price. A code that brought the one-time payment to $0 was refused at checkout.
+**Decision:** A live test code for a one-time payment link always leaves at least $1 to pay. The test purchase is then refunded in the Stripe dashboard.
+**Alternatives rejected:** a 100% code (Stripe refuses a $0 one-time payment); testing only in test mode (it does not prove the live link, live tax settings or the thank-you return on prod).
+**Consequences:** Every live test of a payment link costs a small charge and a refund. Code names and amounts stay in the private notes, never here.
+**References:** [p1866 spec](../features/p1866_pricing_page_leads_with_guided_start.md)
+
 ## 2026-12-17 [product]: Guided start sits between Free and Premium and is bought directly; no free first session (P1866)
 
 **Context:** The founder looked at two layouts on localhost. A wide Guided start card above the plans read as "completely different than what we have ... overwhelming"; "if it's a package it should be among the three". On the second layout the founder added that buyers "don't start with the first session", that Guided start belongs in the middle, and that the two-week guarantee was "super super small but it's actually a big thing".
