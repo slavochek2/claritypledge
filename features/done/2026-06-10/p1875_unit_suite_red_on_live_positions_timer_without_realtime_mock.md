@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 432
 severity: high
@@ -14,7 +14,6 @@ exec_model: opus
 exec_effort: high
 tags: [ci, flaky-test, vitest, live-positions]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-bug, reproduce, fix, ship]
 reproduce_artifact:
   test_file: src/tests/p1875-reproduce.test.ts
@@ -25,6 +24,7 @@ reproduce_artifact:
   reproduced_at: 2026-12-17
 spec_review_hash: 4c9ebbc2088506f41a4d65c6837487f4af37f28398df73b6036e41884837d49b
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-17
 ---
 
 # P1875: Unit suite goes red on a live-positions timer when a test's supabase mock has no realtime
