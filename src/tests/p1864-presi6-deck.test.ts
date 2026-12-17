@@ -16,17 +16,27 @@ const p5 = slidesOf(parse(read('public/presi5/index.html')));
 const isHostScreen = (s: Element) => /\/host\?/.test(s.querySelector('iframe')?.getAttribute('src') ?? '');
 const head = (s: Element) => s.querySelector('h2,h1')?.textContent ?? '';
 const isMoved = (s: Element) => /^Listen for the speaker|^When my hand goes up/.test(head(s));
+const isDeleted = (s: Element) => /communication.activism/.test(head(s));
 
 describe('P1864 /presi6 deck', () => {
   it('opens on the roundtable title, with the /roundtable link', () => {
     expect(p6[0].querySelector('h1')!.textContent).toBe('How to keep your high-stakes meetings from getting stuck');
     expect(p6[0].querySelector('.t-sub')).toBeNull();
     expect(p6[0].querySelector('.url')!.textContent).toBe('claritypledge.com/roundtable');
-    expect(p6[0].querySelector('.qr')!.getAttribute('aria-label')).toBe('QR code to claritypledge.com/roundtable');
+    expect(p6[0].querySelector('.badge')!.textContent!.trim()).toBe('Roundtable · Online');
+    expect(p6[0].querySelector('.qr')).toBeNull();
   });
 
   it('shows the four agenda lines of the event page word for word', () => {
+    expect(p6[1].querySelector('.kicker')!.textContent).toBe('The next 60 minutes');
     expect([...p6[1].querySelectorAll('.ritual-lab')].map((e) => e.textContent)).toEqual([
+      'Welcome and introductions',
+      'Your experience:',
+      'Live example:',
+      'Questions and what you take away',
+    ]);
+    expect([...p6[1].querySelectorAll('.agn-t')].map((e) => e.textContent)).toEqual(['(5 min)', '(20 min)', '(20 min)', '(15 min)']);
+    expect([...p6[1].querySelectorAll('.ritual-h')].map((e) => e.textContent)).toEqual([
       'Welcome and introductions (5 min)',
       'Your experience: what made a past high-stakes meeting succeed or fail, and what it cost (20 min)',
       'Live example: the host and a partner use the app on something they really disagree about, so you see a hidden gap come up and get bridged (20 min)',
@@ -50,7 +60,7 @@ describe('P1864 /presi6 deck', () => {
 
   it('differs from /presi5 in no other slide', () => {
     expect(p5.filter(isHostScreen)).toHaveLength(2);
-    const before = p5.filter((s) => !isHostScreen(s) && !isMoved(s));
+    const before = p5.filter((s) => !isHostScreen(s) && !isMoved(s) && !isDeleted(s));
     const after = p6.filter((s) => !isMoved(s));
     expect(after).toHaveLength(before.length);
     // Speaker notes are compared too, except on Q & A, which gained the film link.
@@ -60,11 +70,23 @@ describe('P1864 /presi6 deck', () => {
     expect(after[qa].textContent).toBe(before[qa].textContent);
   });
 
+  it('has no community slide and no price, even in the notes', () => {
+    expect(p6.some(isDeleted)).toBe(false);
+    expect(html).not.toMatch(/€\s?\d+\s*\/\s*month|\$\d+ a month/);
+  });
+
   it('embeds the roundtable page and names no other event', () => {
     expect(p6.flatMap((s) => [...s.querySelectorAll('iframe')]).map((f) => f.getAttribute('src'))).toEqual([
       'https://claritypledge.com/roundtable',
     ]);
     expect(html).not.toMatch(/mastermind|\/sales\b|slash sales/i);
+  });
+
+  it('keeps every slide a direct child of the deck, as in /presi5', () => {
+    // A stray </div> closes the deck early, and the browser then moves later slides out of it.
+    expect(p6.every((s) => s.parentElement?.id === 'deck')).toBe(true);
+    const body = html.replace(/<!--[\s\S]*?-->|<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, '');
+    expect((body.match(/<div\b/g) ?? []).length).toBe((body.match(/<\/div>/g) ?? []).length);
   });
 
   it('ships the files it references', () => {

@@ -54,6 +54,12 @@ Copy `/presi5` whole to `/presi6` and make these five changes. Nothing else: sam
   > It's hard enough to be clear and to understand the other person. It's even harder to find out how big the gap is in their understanding of you. Without that, it's hard to bridge it.
 - The film link moves to the speaker notes of Q & A.
 
+**Changed by the founder after shipping (2026-12-17):**
+
+- Slide 1 says "Roundtable · Online" and has no QR code: everyone in the call has already registered. The link stays.
+- The agenda keeps its words; only the label of each line is blue, and the time is grey. Its small heading reads "The next 60 minutes" (agent's choice, the founder said "up to you").
+- "Join the communication activism community" is deleted, and with it a speaker note that named an old price.
+
 Slides that only fit a physical evening (group photo, the Chiang Mai calendar) stay where they are. The founder skips them or names the ones to drop after seeing the deck.
 
 ## Invariants
