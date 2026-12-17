@@ -6,6 +6,15 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-18 [product]: No consent tick box at registration for recorded online events: the event description and an announcement at the call are the consent (P1872, rejected)
+
+**Context:** P1872 built a required box on the roundtable registration form: "I'm OK with being recorded and transcribed, and with parts being published on YouTube. I can ask to be cut out after the call." The server refused a registration without it. It was built, reviewed and verified on TEST.
+**Decision:** Dropped before shipping. No consent box at registration for these events. The host states the recording and YouTube publishing in the event description and announces it at the start of the call, and cuts anyone who asks. The privacy policy does not change: consent is the host's job (founder: "It's my job to ensure as a host that they are consented"). This keeps the earlier no-checkbox rulings (2026-09-15 P1307, 2026-11-26) intact everywhere.
+**Why:** A box that asks about YouTube publishing at the moment of sign-up is a big ask and risks drop-off. Other webinars don't do it (founder, 2026-12-18).
+**Alternatives rejected:** the required box (drop-off); a passive one-line notice under the form (not needed: the description already says it).
+**Consequences:** No stored per-person consent. If a published clip is ever disputed, the evidence is the event description and the recorded announcement. **Falsifier:** a guest objects to a published clip and the description and announcement are judged insufficient.
+**References:** [p1872 spec (archived)](../features/archive/2026-12/p1872_meeting_registration_recording_consent.md)
+
 ## 2026-12-17 [technical]: Library code gets stable chunk names, and the release id lives in index.html, not in the JS (P1870)
 
 **Context:** Every deploy renamed all 336 JS files, so a returning visitor downloaded the whole opening again, libraries included. Two causes: the Sentry plugin injected the release id (the commit) into every chunk, so even an unchanged file changed hash; and React, Supabase and Sentry sat inside the entry chunk, which changes with any app edit.
