@@ -1,0 +1,95 @@
+/* P1873: Inbox and Campaigns. Layout from the approved design; colours from the board's theme variables. */
+.rp { display: flex; flex-direction: column; flex: 1; min-height: 0; height: 100%; overflow: hidden; padding: 12px 16px; gap: 10px; box-sizing: border-box; color: var(--cp-fg); }
+.rp * { box-sizing: border-box; }
+.rp button, .rp select, .rp textarea { font: inherit; color: inherit; }
+.rp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.rp-head h2 { font-size: 18px; margin: 0; }
+.rp-spacer { flex: 1; }
+.rp-muted { color: var(--cp-fg3); font-size: 13px; }
+.rp-banner { background: var(--cp-amber-50); border: 1px solid var(--cp-amber-200); color: var(--cp-amber-800); border-radius: var(--cp-r); padding: 8px 12px; font-size: 14px; }
+.rp-note { color: var(--cp-fg2); font-size: 13px; }
+.rp-empty { padding: 32px; text-align: center; color: var(--cp-fg3); }
+.rp-btn { min-height: 40px; padding: 6px 14px; border-radius: var(--cp-r); border: 1px solid var(--cp-blue); background: transparent; color: var(--cp-blue-800); cursor: pointer; font-weight: 600; }
+.rp-btn:disabled { opacity: .5; cursor: not-allowed; }
+.rp-btn-primary { background: var(--cp-blue); color: #fff; border-color: var(--cp-blue); }
+.rp-btn-primary:hover:not(:disabled) { background: var(--cp-blue-d); }
+.rp-select { min-height: 40px; padding: 4px 8px; border: 1px solid var(--cp-line2); border-radius: var(--cp-r); background: var(--cp-card); }
+.rp-seg { display: inline-flex; background: var(--cp-track); border-radius: 10px; padding: 2px; gap: 2px; }
+.rp-seg button { border: 0; background: transparent; min-height: 36px; padding: 4px 12px; border-radius: 8px; cursor: pointer; color: var(--cp-fg3); font-weight: 600; }
+.rp-seg button[aria-pressed="true"] { background: var(--cp-card); color: var(--cp-fg); box-shadow: var(--cp-sh); }
+.rp-spin { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--cp-blue-200); border-top-color: var(--cp-blue); border-radius: 50%; animation: rp-rot .8s linear infinite; vertical-align: -2px; margin-right: 6px; }
+@keyframes rp-rot { to { transform: rotate(360deg); } }
+
+/* panes */
+.rp-body { flex: 1; min-height: 0; display: grid; gap: 12px; grid-template-columns: 300px minmax(0, 1fr) 340px; grid-template-rows: minmax(0, 1fr); }
+.rp-list { min-height: 0; overflow-y: auto; background: var(--cp-card); border-radius: var(--cp-r-lg); box-shadow: var(--shadow-card); }
+.rp-detail { display: contents; }
+.rp-chat { min-height: 0; min-width: 0; display: flex; flex-direction: column; background: var(--cp-card); border-radius: var(--cp-r-lg); box-shadow: var(--shadow-card); }
+.rp-side { min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.rp-person { background: var(--cp-card); border-radius: var(--cp-r-lg); box-shadow: var(--shadow-card); padding: 12px; max-height: 40%; overflow-y: auto; flex-shrink: 0; }
+.rp-assistant { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--cp-card); border-radius: var(--cp-r-lg); box-shadow: var(--shadow-card); padding: 12px; gap: 8px; }
+.rp-thread, .rp-alog { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 12px; }
+.rp-alog { padding: 0; }
+.rp-chat-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--cp-line); }
+.rp-chat-foot { padding: 10px 12px; border-top: 1px solid var(--cp-line); display: flex; flex-direction: column; gap: 8px; }
+.rp-chat-foot textarea, .rp-assistant textarea { width: 100%; min-height: 72px; max-height: 30vh; resize: vertical; padding: 8px; border: 1px solid var(--cp-line2); border-radius: var(--cp-r); background: var(--cp-card); }
+.rp-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.rp-msg { max-width: 85%; padding: 8px 10px; border-radius: var(--cp-r); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--cp-soft); }
+.rp-msg.me { align-self: flex-end; background: var(--cp-blue-50); }
+.rp-msg small { display: block; color: var(--cp-fg3); margin-bottom: 2px; }
+.rp-group { padding: 6px 12px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--cp-fg3); background: var(--cp-soft); position: sticky; top: 0; }
+.rp-row { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--cp-line); background: transparent; padding: 10px 12px; cursor: pointer; min-height: 48px; }
+.rp-row[aria-current="true"] { background: var(--cp-blue-50); }
+.rp-row b, .rp-row span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-chip { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; background: var(--cp-soft); color: var(--cp-fg2); }
+.rp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.rp-chips button { border: 1px solid var(--cp-blue); background: transparent; color: var(--cp-blue-800); border-radius: 999px; padding: 4px 10px; min-height: 32px; cursor: pointer; }
+.rp-back { display: none; }
+.rp-ai { background: var(--cp-soft); border-radius: var(--cp-r); padding: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rp-ai.me { background: var(--cp-blue-50); }
+
+/* board */
+.rp-board { flex: 1; min-height: 0; display: grid; gap: 12px; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow-x: auto; }
+.rp-col { min-height: 0; overflow-y: auto; background: var(--cp-soft); border-radius: var(--cp-r-lg); padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+.rp-col[data-over="true"] { outline: 2px dashed var(--cp-blue); }
+.rp-card { background: var(--cp-card); border-radius: var(--cp-r); box-shadow: var(--shadow-card); padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+/* the card's open button is also its drag handle */
+.rp-card-open { all: unset; box-sizing: border-box; cursor: grab; display: flex; flex-direction: column; min-width: 0; border-radius: 4px; }
+.rp-card-open:focus-visible { outline: 2px solid var(--cp-blue); outline-offset: 2px; }
+.rp-card b, .rp-card span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* campaigns */
+.rp-page { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+.rp-cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.rp-ccard { text-align: left; background: var(--cp-card); border: 0; border-radius: var(--cp-r-lg); box-shadow: var(--shadow-card); padding: 14px; cursor: pointer; min-height: 48px; }
+.rp-tiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.rp-tile { background: var(--cp-card); border-radius: var(--cp-r-lg); box-shadow: var(--shadow-card); padding: 12px; }
+.rp-tile b { display: block; font-size: 24px; }
+.rp-table { border-collapse: collapse; width: 100%; background: var(--cp-card); }
+.rp-table th, .rp-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--cp-line); }
+
+.rp-phone-note { display: none; }
+
+@media (max-width: 1199px) {
+  .rp-body { grid-template-columns: 280px minmax(0, 1fr); }
+  .rp-detail { display: flex; flex-direction: column; gap: 12px; min-height: 0; min-width: 0; overflow-y: auto; }
+  /* the chat fills the pane, so the thread scrolls inside it and the reply box stays on screen;
+     person and assistant follow below it */
+  .rp-chat { flex: 0 0 100%; min-height: 460px; }
+  .rp-side { flex-shrink: 0; }
+  .rp-assistant { min-height: 320px; }
+  .rp-person { max-height: none; }
+}
+@media (max-width: 739px) {
+  .rp { padding: 8px; }
+  .rp-body { grid-template-columns: minmax(0, 1fr); }
+  .rp[data-detail="true"] .rp-list { display: none; }
+  .rp[data-detail="false"] .rp-detail { display: none; }
+  .rp[data-detail="true"] .rp-back { display: inline-block; }
+  /* one column under another: nothing scrolls sideways on a phone */
+  .rp-board { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; overflow-x: visible; overflow-y: auto; }
+  .rp-col { overflow-y: visible; min-height: auto; }
+  /* a person open on a phone: the chat gets the height; "← All replies" leads back to the header */
+  .rp[data-detail="true"] .rp-head { display: none; }
+  .rp[data-detail="true"] .rp-phone-note { display: block; }
+}

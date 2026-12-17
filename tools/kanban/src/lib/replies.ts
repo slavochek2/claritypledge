@@ -1,0 +1,258 @@
+// P1873: the Inbox (outreach campaign replies) and Campaigns pages — the public contract.
+//
+// The board never reads a reply store and never calls a model. A private command
+// (KANBAN_CAMPAIGNS_CMD) prints JSON; this file is the ONLY description of what the page reads
+// from it. A response that does not match is "Could not read replies", never an empty inbox.
+
+export const VIEW_VERSION = 1
+
+export const STATUSES = ['answer', 'answered', 'meeting', 'closed'] as const
+export type LeadStatus = (typeof STATUSES)[number]
+export const STATUS_LABEL: Record<LeadStatus, string> = {
+  answer: 'To answer',
+  answered: 'Answered',
+  meeting: 'Meeting',
+  closed: 'Closed',
+}
+
+export const TYPES = ['positive', 'neutral', 'negative', 'notnow'] as const
+export type LeadType = (typeof TYPES)[number]
+export const TYPE_LABEL: Record<LeadType, string> = {
+  positive: 'Positive',
+  neutral: 'Neutral',
+  negative: 'Negative',
+  notnow: 'Not now',
+}
+
+export const CAMPAIGN_ID = /^[a-z0-9][a-z0-9-]{0,63}$/
+export const LEAD_ID = /^[0-9]{1,12}$/
+export const MAX_TEXT = 5000
+
+export interface ThreadMessage {
+  author: 'me' | 'them'
+  at: string
+  text: string
+  /** the campaign message number for an automatic message, null for a typed one */
+  step: number | null
+}
+
+export interface AssistantEntry {
+  who: 'me' | 'ai'
+  text: string
+  /** a proposed message, offered with "Put in draft"; empty when none */
+  draft?: string
+  at: string
+}
+
+export interface Lead {
+  id: string
+  campaign: string
+  first: string
+  name: string
+  headline: string
+  position: string | null
+  company: string | null
+  about: string
+  mutual: number | null
+  profile_url: string | null
+  chat_url: string | null
+  /** which campaign message they answered */
+  msg: number | null
+  text: string
+  at: string
+  status: LeadStatus
+  type: LeadType | null
+  draft: string | null
+  thread: ThreadMessage[]
+  assistant: AssistantEntry[]
+  /** a send that was not confirmed: Send stays off until the command reports otherwise */
+  send_state: 'not-confirmed' | null
+}
+
+export interface MessageNumbers {
+  step: number
+  sent: number
+  replied: number
+  positive: number
+}
+
+export interface Campaign {
+  campaign: string
+  meta: {
+    title: string
+    short: string
+    status: string | null
+    target_list_url: string | null
+    copy_doc_url: string | null
+    people_total: number | null
+  }
+  leads: Lead[]
+  people_messaged: number
+  /** when the replies were last checked; null = never checked */
+  checked: string | null
+  stale: boolean
+  failure: string | null
+  numbers: {
+    written_to: number
+    replied: number
+    positive: number
+    meetings: number
+    messages: MessageNumbers[]
+  }
+}
+
+export interface RepliesView {
+  version: 1
+  capabilities: { send: boolean }
+  campaigns: Campaign[]
+}
+
+// ---------------------------------------------------------------- shape check
+
+class Shape extends Error {}
+const fail = (where: string): never => {
+  throw new Shape(where)
+}
+const obj = (v: unknown, w: string): Record<string, unknown> =>
+  v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : fail(w)
+const arr = (v: unknown, w: string): unknown[] => (Array.isArray(v) ? v : fail(w))
+const str = (v: unknown, w: string): string => (typeof v === 'string' ? v : fail(w))
+const strOrNull = (v: unknown, w: string): string | null => (v === null || v === undefined ? null : str(v, w))
+const num = (v: unknown, w: string): number => (typeof v === 'number' && Number.isFinite(v) ? v : fail(w))
+const numOrNull = (v: unknown, w: string): number | null => {
+  if (v === null || v === undefined || v === '') return null
+  if (typeof v === 'string' && /^[0-9]{1,9}$/.test(v)) return Number(v)
+  return num(v, w)
+}
+const bool = (v: unknown, w: string): boolean => (typeof v === 'boolean' ? v : fail(w))
+
+function oneOf<T extends string>(list: readonly T[], v: unknown, w: string): T {
+  return typeof v === 'string' && (list as readonly string[]).includes(v) ? (v as T) : fail(w)
+}
+
+function parseLead(v: unknown, campaign: string): Lead {
+  const l = obj(v, 'lead')
+  const id = str(l.id, 'lead.id')
+  if (!LEAD_ID.test(id)) fail('lead.id')
+  return {
+    id,
+    campaign,
+    first: str(l.first, 'lead.first'),
+    name: str(l.name, 'lead.name'),
+    headline: strOrNull(l.headline, 'lead.headline') ?? '',
+    position: strOrNull(l.position, 'lead.position'),
+    company: strOrNull(l.company, 'lead.company'),
+    about: strOrNull(l.about, 'lead.about') ?? '',
+    mutual: numOrNull(l.mutual, 'lead.mutual'),
+    profile_url: strOrNull(l.profile_url, 'lead.profile_url'),
+    chat_url: strOrNull(l.chat_url, 'lead.chat_url'),
+    msg: numOrNull(l.msg, 'lead.msg'),
+    text: str(l.text, 'lead.text'),
+    at: str(l.at, 'lead.at'),
+    status: oneOf(STATUSES, l.status, 'lead.status'),
+    type: l.type === null || l.type === undefined ? null : oneOf(TYPES, l.type, 'lead.type'),
+    draft: strOrNull(l.draft, 'lead.draft'),
+    thread: arr(l.thread, 'lead.thread').map((m) => {
+      const o = obj(m, 'thread')
+      return {
+        author: oneOf(['me', 'them'] as const, o.author, 'thread.author'),
+        at: str(o.at, 'thread.at'),
+        text: str(o.text, 'thread.text'),
+        step: numOrNull(o.step, 'thread.step'),
+      }
+    }),
+    assistant: arr(l.assistant ?? [], 'lead.assistant').map(parseEntry),
+    send_state: l.send_state === 'not-confirmed' ? 'not-confirmed' : null,
+  }
+}
+
+function parseEntry(v: unknown): AssistantEntry {
+  const o = obj(v, 'assistant')
+  return {
+    who: oneOf(['me', 'ai'] as const, o.who, 'assistant.who'),
+    text: str(o.text, 'assistant.text'),
+    draft: strOrNull(o.draft, 'assistant.draft') ?? '',
+    at: str(o.at, 'assistant.at'),
+  }
+}
+
+function parseCampaign(v: unknown): Campaign {
+  const c = obj(v, 'campaign')
+  const id = str(c.campaign, 'campaign.campaign')
+  if (!CAMPAIGN_ID.test(id)) fail('campaign.campaign')
+  const m = obj(c.meta, 'campaign.meta')
+  const n = obj(c.numbers, 'campaign.numbers')
+  return {
+    campaign: id,
+    meta: {
+      title: str(m.title, 'meta.title'),
+      short: strOrNull(m.short, 'meta.short') ?? id,
+      status: strOrNull(m.status, 'meta.status'),
+      target_list_url: strOrNull(m.target_list_url, 'meta.target_list_url'),
+      copy_doc_url: strOrNull(m.copy_doc_url, 'meta.copy_doc_url'),
+      people_total: numOrNull(m.people_total, 'meta.people_total'),
+    },
+    leads: arr(c.leads, 'campaign.leads').map((l) => parseLead(l, id)),
+    people_messaged: num(c.people_messaged, 'campaign.people_messaged'),
+    checked: strOrNull(c.checked, 'campaign.checked'),
+    stale: bool(c.stale, 'campaign.stale'),
+    failure: strOrNull(c.failure, 'campaign.failure'),
+    numbers: {
+      written_to: num(n.written_to, 'numbers.written_to'),
+      replied: num(n.replied, 'numbers.replied'),
+      positive: num(n.positive, 'numbers.positive'),
+      meetings: num(n.meetings, 'numbers.meetings'),
+      messages: arr(n.messages, 'numbers.messages').map((x) => {
+        const o = obj(x, 'numbers.message')
+        return { step: num(o.step, 'm.step'), sent: num(o.sent, 'm.sent'), replied: num(o.replied, 'm.replied'), positive: num(o.positive, 'm.positive') }
+      }),
+    },
+  }
+}
+
+/** The command's `view` output, checked field by field. null = not the shape this page reads. */
+export function parseView(v: unknown): RepliesView | null {
+  try {
+    const o = obj(v, 'view')
+    if (o.version !== VIEW_VERSION || o.ok !== true) return null
+    const caps = obj(o.capabilities, 'capabilities')
+    return { version: 1, capabilities: { send: caps.send === true }, campaigns: arr(o.campaigns, 'campaigns').map(parseCampaign) }
+  } catch (e) {
+    if (e instanceof Shape) return null
+    throw e
+  }
+}
+
+export function parseEntries(v: unknown): AssistantEntry[] | null {
+  try {
+    const o = obj(v, 'ask')
+    if (o.ok !== true) return null
+    return arr(o.entries, 'entries').map(parseEntry)
+  } catch (e) {
+    if (e instanceof Shape) return null
+    throw e
+  }
+}
+
+// ---------------------------------------------------------------- links
+
+/**
+ * The only links the pages make clickable: https on an allowed host and path, parsed with URL,
+ * never matched as text. Anything else is shown as plain text or not at all.
+ */
+export function safeLink(raw: string | null | undefined): string | null {
+  if (!raw) return null
+  let u: URL
+  try {
+    u = new URL(raw)
+  } catch {
+    return null
+  }
+  if (u.protocol !== 'https:' || u.username || u.password || u.port) return null
+  const host = u.hostname.toLowerCase()
+  if (host === 'www.linkedin.com' || host === 'linkedin.com') {
+    return u.pathname.startsWith('/in/') || u.pathname.startsWith('/messaging/') ? u.toString() : null
+  }
+  if (host === 'docs.google.com') return u.toString()
+  return null
+}

@@ -10,6 +10,7 @@ import { shouldSkipFolder, isFeatureFile, VALID_STATUS, VALID_TYPE, VALID_SIZE, 
 import { KANBAN_CONFIG } from '../config'
 import { inboxEnabled, registerInboxRoutes } from './inbox'
 import { dayEnabled, registerDayRoutes } from './day'
+import { registerRepliesRoutes, repliesEnabled } from './replies'
 import { registerMixpanelBoardRoutes } from './mixpanelBoards'
 import { isRemoteWorktreeId, registerRemoteWorktreeRoutes } from './remoteWorktrees'
 
@@ -936,6 +937,7 @@ app.get('/api/config', (_req, res) => {
     wipLimits: WIP_LIMITS,
     inboxEnabled: inboxEnabled(),
     dayEnabled: dayEnabled(),
+    repliesEnabled: repliesEnabled(),
     extraLinks: EXTRA_LINKS,
   })
 })
@@ -1376,6 +1378,8 @@ registerInboxRoutes(app, DEFAULT_PROJECT_ROOT, (target, res) => openInVSCode(['-
 
 // P1399: the Day page — /day runs and the founder's decisions. Off unless KANBAN_DAY_DIR is set.
 registerDayRoutes(app)
+// P1873: the Inbox and Campaigns pages, enabled only by KANBAN_CAMPAIGNS_CMD (.private/kanban.env)
+registerRepliesRoutes(app)
 // P1669: the Analytics tab's public Mixpanel boards, links read from .env.local per request.
 registerMixpanelBoardRoutes(app)
 // P1756: opt-in read-only remote worktrees (e.g. cp-devbox) via forced-command SSH.

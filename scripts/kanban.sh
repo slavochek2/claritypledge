@@ -28,6 +28,16 @@ LOG_FILE="/tmp/kanban.log"
 export KANBAN_WIP_LIMITS="today=5,week=10,in-progress=3"
 # P1610: the Day page lives on this board. Its private data stays outside every repo.
 export KANBAN_DAY_DIR="$HOME/.claude-day"
+# P1873: the Inbox and Campaigns pages are enabled by KANBAN_CAMPAIGNS_CMD, which lives only in the
+# gitignored .private/kanban.env (it names a private command). A public clone has no such file, so
+# the pages are absent there. set -a exports every variable the file sets, with or without `export`.
+KANBAN_PRIVATE_ENV="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/.private/kanban.env"
+if [ -f "$KANBAN_PRIVATE_ENV" ]; then
+    set -a
+    # shellcheck disable=SC1090
+    . "$KANBAN_PRIVATE_ENV"
+    set +a
+fi
 PID_FILE="/tmp/kanban.pid"
 
 # Parse flags

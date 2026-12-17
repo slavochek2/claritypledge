@@ -17,6 +17,8 @@ import { FocusPage } from './components/FocusPage'
 import { ContentPage } from './components/ContentPage'
 import { PipelinePage } from './components/PipelinePage'
 import { DayPage } from './components/day/DayPage'
+import { InboxPage } from './components/replies/InboxPage'
+import { CampaignsPage } from './components/replies/CampaignsPage'
 import { Feature, FeatureType, Status } from './lib/types'
 import { resolveStoredPage } from './lib/pages'
 import { pollRemoteHostsOnce, startRemotePolling } from './lib/remotePolling'
@@ -64,6 +66,8 @@ interface KanbanConfig {
   inboxEnabled?: boolean
   // P1399: the Day page. On only when the server has a private day-data dir (pp).
   dayEnabled?: boolean
+  // P1873: the Inbox and Campaigns pages. On only when the server has the private replies command.
+  repliesEnabled?: boolean
 }
 
 interface ColumnConfig {
@@ -101,6 +105,8 @@ const ALL_PAGES: { id: PageId; icon: string; label: string }[] = [
   { id: 'focus', icon: '\u{1F3AF}', label: 'Focus' },
   { id: 'content', icon: '✏️', label: 'Content' },
   { id: 'pipeline', icon: '🤝', label: 'Pipeline' },
+  { id: 'replies', icon: '📨', label: 'Inbox' },
+  { id: 'campaigns', icon: '📣', label: 'Campaigns' },
 ]
 
 type ViewMode = 'active' | 'backlog' | 'all-done'
@@ -124,6 +130,7 @@ const TYPE_CHIPS: { id: TypeFilter; label: string; color: string }[] = [
 function isPageVisible(id: PageId, config: KanbanConfig): boolean {
   if (config.hidePages.includes(id)) return false
   if (id === 'day') return config.dayEnabled === true
+  if (id === 'replies' || id === 'campaigns') return config.repliesEnabled === true
   return true
 }
 
@@ -170,6 +177,8 @@ export default function App() {
   const [focusViewMode, setFocusViewMode] = useState<FocusViewMode>('active')
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all')
   const [currentPage, setCurrentPage] = useState<PageId>('board')
+  // P1873: which campaign the Inbox shows ('all' or one id); "See replies in the inbox" sets it.
+  const [repliesCampaign, setRepliesCampaign] = useState('all')
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
 
@@ -181,7 +190,7 @@ export default function App() {
   }, [config])
 
   const filteredPages = useMemo(() => {
-    if (!config) return ALL_PAGES.filter(p => p.id !== 'day')
+    if (!config) return ALL_PAGES.filter(p => p.id !== 'day' && p.id !== 'replies' && p.id !== 'campaigns')
     return ALL_PAGES.filter(p => isPageVisible(p.id, config))
   }, [config])
 
@@ -1061,6 +1070,19 @@ export default function App() {
             <div style={{ overflow: 'auto', flex: 1 }}>
               <DayPage />
             </div>
+          )}
+
+          {currentPage === 'replies' && (
+            <InboxPage campaign={repliesCampaign} onCampaign={setRepliesCampaign} />
+          )}
+
+          {currentPage === 'campaigns' && (
+            <CampaignsPage
+              onOpenInbox={(id) => {
+                setRepliesCampaign(id)
+                changePage('replies')
+              }}
+            />
           )}
 
           {currentPage === 'content' && (

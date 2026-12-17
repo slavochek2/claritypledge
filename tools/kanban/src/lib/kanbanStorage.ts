@@ -12,6 +12,7 @@ export const STORAGE_KEYS = {
   worktree: 'worktree',
   page: 'page',
   sidebarCollapsed: 'sidebar-collapsed',
+  repliesView: 'replies-view',
 } as const
 
 export function setStorageApiPort(port: number): void {

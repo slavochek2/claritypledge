@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-export type PageId = 'day' | 'board' | 'focus' | 'content' | 'pipeline'
+export type PageId = 'day' | 'board' | 'focus' | 'content' | 'pipeline' | 'replies' | 'campaigns'
 
 interface SidebarProps {
   currentPage: PageId

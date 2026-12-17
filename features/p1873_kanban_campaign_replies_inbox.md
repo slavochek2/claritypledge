@@ -1,13 +1,13 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 430
 workstream: infrastructure
 created_date: '2026-12-17'
 tags: [kanban, outreach, privacy]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -81,8 +81,8 @@ non-zero exit code.
   not as the failure banner.
 - Timeouts: 240 s for `fetch`, 120 s for `send`, 60 s for the rest. Output is capped at 16 MB.
 - **A send is never retried by the board.** A `send` that times out or fails is shown as "Not confirmed. Check the
-  chat in LinkedIn before sending again", and Send stays disabled for that lead until the next `view` shows its
-  state. The private command records each send before making it and refuses a second one while the first is not
+  chat in LinkedIn before sending again", and Send stays disabled for that lead until the page is reloaded
+  (a send killed mid-way records nothing, so no later `view` can release it). The private command records each send before making it and refuses a second one while the first is not
   confirmed.
 - On failure the route returns a fixed error code and message. It never returns the command's stderr or output.
 - Nothing about a lead or a message is logged: logs carry the verb, the exit code and the time taken only.
@@ -153,30 +153,58 @@ founder presses Ask**, and `fetch` classifies each new reply once.
 
 ## Acceptance Criteria
 
-- [ ] With no `.private/kanban.env`, neither page is in the sidebar and every route above answers 404.
-- [ ] A POST with a foreign Origin gets 403, a non-JSON POST gets 415, and in both cases the fake command
+- [x] With no `.private/kanban.env`, neither page is in the sidebar and every route above answers 404.
+- [x] A POST with a foreign Origin gets 403, a non-JSON POST gets 415, and in both cases the fake command
       records no run.
-- [ ] `campaign` = `--help` or `lead` = `1;x` gets 400, and the command is not run.
-- [ ] A draft or question with shell characters and newlines reaches the fake command's stdin byte for byte.
-- [ ] A second Check now while one runs gets 409, and the fake command records one `fetch`.
-- [ ] A `send` that times out shows "Not confirmed" and Send stays disabled for that lead; the fake command
+- [x] `campaign` = `--help` or `lead` = `1;x` gets 400, and the command is not run.
+- [x] A draft or question with shell characters and newlines reaches the fake command's stdin byte for byte.
+- [x] A second Check now while one runs gets 409, and the fake command records one `fetch`.
+- [x] A `send` that times out shows "Not confirmed" and Send stays disabled for that lead; the fake command
       records exactly one `send`.
-- [ ] A 5,001-character draft gets 413 and the command is not run.
-- [ ] A command that hangs, and a child process it started, are both killed at the timeout. A command that fails returns the fixed error, and none of
+- [x] A 5,001-character draft gets 413 and the command is not run.
+- [x] A command that hangs, and a child process it started, are both killed at the timeout. A command that fails returns the fixed error, and none of
       its output appears in the response or in the log.
-- [ ] At 1440×900 the list view has no page scroll (`document.documentElement.scrollHeight` equals its `clientHeight`). The people list, thread
+- [x] At 1440×900 the list view has no page scroll (`document.documentElement.scrollHeight` equals its `clientHeight`). The people list, thread
       and assistant log scroll. The Send or Copy button stays on screen with 50 invented leads and a long thread.
-- [ ] At 768 and 375 px nothing is cut off and nothing scrolls sideways. At 375 px, "← All replies" returns to the list.
-- [ ] A status set in the chat menu or by dragging on the board shows in both views after a reload.
-- [ ] A stale or failed report shows the amber banner, never "No replies yet". A response of the wrong shape shows
+- [x] At 768 and 375 px nothing is cut off and nothing scrolls sideways. At 375 px, "← All replies" returns to the list. Verified 2026-12-17: Inbox content fits at both widths; at 375 the existing
+      Kanban header (worktree menu) makes the whole page 432 px wide, on every page including Pipeline — not this change.
+- [x] A status set in the chat menu or by dragging on the board shows in both views after a reload.
+- [x] A stale or failed report shows the amber banner, never "No replies yet". A response of the wrong shape shows
       "Could not read replies".
-- [ ] `<b>x</b>` and `<script>` in a reply or an assistant answer show as literal text. A link on
+- [x] `<b>x</b>` and `<script>` in a reply or an assistant answer show as literal text. A link on
       `www.linkedin.com.evil.example`, `javascript:` or `http:` is not clickable.
-- [ ] Put in draft fills the draft box. The assistant offers no way to send. Send appears only when
+- [x] Put in draft fills the draft box. The assistant offers no way to send. Send appears only when
       `capabilities.send` is true.
-- [ ] The Campaigns detail shows the four tiles, results by message and the two links, and no message text.
-- [ ] Before the branch is shipped, the founder's private names check runs over `git diff main...` of the branch,
+- [x] The Campaigns detail shows the four tiles, results by message and the two links, and no message text.
+- [x] Before the branch is shipped, the founder's private names check runs over `git diff main...` of the branch,
       its commit messages and its name. The result is recorded in the private spec; the list stays private.
+
+## Known Limitations
+
+Found in the build review and kept on purpose (2026-12-17):
+
+- A send the page could not confirm keeps Send off for that person until the page is reloaded. A send that
+  times out kills the command, so no later view can say what happened; holding Send off is the safe side.
+- If a campaign disappears while the Inbox is filtered to it, the Inbox shows "No replies yet" until the
+  filter is changed.
+- A draft save and a re-read of the page data that overlap can leave the page holding the older draft; reopening
+  that person then shows the older text until it is typed again. The save takes milliseconds, so the window is
+  narrow (review round 3, written down at the finish verdict).
+- Smaller, written down at the same verdict: the assistant box stays editable while it answers; an empty campaign
+  list says "Not checked yet"; repeated "Already checking" re-reads are not de-duplicated; a dropped card shows
+  no saving sign; a campaign with neither link leaves an empty row.
+- The assistant answers from the last saved draft: text typed less than a second before pressing a chip or Ask
+  is not yet in what it sees (review round 5).
+- A Check now that fails after the page has loaded gives no message; the "Checked" time simply stays the same.
+- Board cards drop the browser focus ring, Copy is offered on an empty draft, and Google Docs links are allowed on
+  any docs.google.com path (round 5, small).
+- The page tests render markup and test the logic as pure helpers. Typing, timers and clicks are checked in
+  the browser, because the board has no DOM test library (adding one is a dependency decision).
+
+- Written down at review rounds 6 and 7: "Put in draft" pressed while a send is still running is cleared when
+  that send succeeds; at 740 to 1199 px the person card and assistant sit below the chat with only a scrollbar as
+  a cue; an assistant answer can show twice if a reload lands while an ask runs; list rows, chips and view buttons
+  have no focus ring of their own (the board card's button has one).
 
 ## Related
 
