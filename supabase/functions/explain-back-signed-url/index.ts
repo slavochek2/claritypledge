@@ -22,12 +22,10 @@
 
 import { createClient } from '@supabase/supabase-js';
 import { buildCorsHeaders, serve } from '../_shared/members-only-serve.ts';
+import { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_ANON_KEY } from '../_shared/supabase-env.ts';
 
 // ── Environment ──────────────────────────────────────────────────────────────
 
-const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
-const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
-const SUPABASE_ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
 const GCS_SERVICE_ACCOUNT_KEY = Deno.env.get('GCS_SERVICE_ACCOUNT_KEY') ?? '';
 
 // ── Constants ────────────────────────────────────────────────────────────────
