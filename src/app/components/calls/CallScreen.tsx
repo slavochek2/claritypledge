@@ -6,11 +6,12 @@
 import { Suspense, lazy, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
-import { useRoomCall, type CallContextValue } from '@/app/contexts/call-context';
+import { guestStaysInCall, useRoomCall, type CallContextValue } from '@/app/contexts/call-context';
 import { useOfflineStripShown } from '@/app/contexts/offline-status-context';
 import { claimRoomBar } from '@/app/components/session/room-bar-owner';
 import { ChatContext } from '@/app/pages/chat/chat-state';
 import { chatPath } from '@/app/pages/chat/chat-view-model';
+import { useKeptChat } from './use-kept-chat';
 import { useRecordingOff } from '@/app/pages/chat/use-chat-home';
 import { DESKTOP_QUERY, useMediaQuery } from '@/app/hooks/use-media-query';
 import { screenModel, type ScreenModel } from './call-screen-model';
@@ -62,7 +63,7 @@ function useMinimiseOnNavigation(ctx: CallContextValue | null) {
     const opening = openedAt.current !== null && Date.now() - openedAt.current < OPENING_MOVE_MS;
     const ownChat = opening && !!ctx?.lastConversationId && pathname === chatPath(ctx.lastConversationId);
     openedAt.current = null;
-    if (open && !ownChat) ctx?.setScreenOpen(false);
+    if (open && !ownChat && !guestStaysInCall(ctx)) ctx?.setScreenOpen(false);
   }, [pathname, open, ctx]);
 }
 
@@ -100,6 +101,15 @@ function useRecalledChatOpen(ctx: CallContextValue, conversationId: string) {
   return { panelKey, chatOpen, setChatOpen, openPanel };
 }
 
+/** P1809 D11: a guest's call screen has no way out; chat, threads and the Mirror are used in its panel (P1857 D12 keeps them
+ *  there for everyone). The after-call screen too: it carries the sign-up, so only the guest's own choice there (or a page
+ *  change) takes it away. */
+function useWayOut(ctx: CallContextValue, model: ScreenModel) {
+  const stays = ctx.held === true;
+  const minimise = useCallback(() => { if (!stays) ctx.setScreenOpen(false); }, [ctx, stays]);
+  return { minimise, onMinimise: stays ? null : minimise, pillGone: stays && model.mode === 'left' };
+}
+
 /** The chat's own Transcribe, running behind the call: the call's buttons press it. */
 function CallTranscription({ chat, onAction }: { chat: ScreenModel['chat']; onAction: ReturnType<typeof useCallTranscribe>['onAction'] }) {
   if (!chat) return null;
@@ -121,7 +131,7 @@ function Screen({ ctx, model, userId, authors, goToChat }: {
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
   const { panelKey, chatOpen, setChatOpen, openPanel } = useRecalledChatOpen(ctx, model.conversationId);
   const offline = useOfflineStripShown();
-  const minimise = useCallback(() => ctx.setScreenOpen(false), [ctx]);
+  const { minimise, onMinimise, pillGone } = useWayOut(ctx, model);
   const { inCall, isEventCall, isGameCall } = gameCallKinds(model);
   const root = useRef<HTMLDivElement>(null);
   const [returnTo] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
@@ -143,7 +153,7 @@ function Screen({ ctx, model, userId, authors, goToChat }: {
         <RoomColumn
           ctx={ctx} model={model} userId={userId} authors={known} game={game} tr={tr} panels={panels}
           isDesktop={isDesktop} inCall={inCall} panelOpen={chatUp || panels.covering} topHeader={top.header}
-          chat={chat} minimise={minimise} onEnd={handleEnd} onMirror={openMirrorTab} onReturnToRound={returnToRound} goToChat={goToChat}
+          chat={chat} minimise={onMinimise} pillGone={pillGone} onEnd={handleEnd} onMirror={openMirrorTab} onReturnToRound={returnToRound} goToChat={goToChat}
         />
         {inCall && ctx.call.status !== 'leaving' && <CallTranscription key={`${model.conversationId}:${callCount}`} chat={model.chat} onAction={tr.onAction} />}
         {inCall && (
@@ -163,7 +173,8 @@ export function CallScreen() {
   const chat = useContext(ChatContext);
   useMinimiseOnNavigation(ctx);
   const now = useNow(Boolean(ctx?.screenOpen));
-  const model = ctx && chat ? screenModel(ctx, chat.chats, now) : null;
+  const chats = useKeptChat(ctx, chat?.chats);
+  const model = ctx && chat ? screenModel(ctx, chats, now) : null;
   const open = Boolean(ctx?.screenOpen && model);
   useWakeLock(open && (model?.mode === 'ringing' || model?.mode === 'connecting' || model?.mode === 'direct' || model?.mode === 'group'));
   const recordingOff = useRecordingOff(open);

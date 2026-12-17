@@ -1,5 +1,5 @@
 ---
-status: qa
+status: in-progress
 type: story
 rank: 417
 workstream: live
@@ -7,7 +7,7 @@ created_date: '2026-12-16'
 tags: [calls, listening-round, phone, desktop]
 disclosure: public
 delivery_stage: dev
-pipeline_ran: [create-spec, dev]
+pipeline_ran: [create-spec, dev, dev.2]
 drafted_by: opus
 exec_model: opus
 exec_effort: high

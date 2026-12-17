@@ -53,6 +53,12 @@ function Title({ model }: { model: ScreenModel }) {
   );
 }
 
+/** P1809 D11: `onClick` null (a guest's call) means no way out of the call screen, so no button. */
+function MinimiseRound({ onClick }: { onClick: (() => void) | null }) {
+  if (!onClick) return null;
+  return <button type="button" data-testid="call-minimise" aria-label={CALL_SCREEN_COPY.minimise} title={CALL_SCREEN_COPY.minimise} onClick={onClick} className={ROUND}><ChevronDown size={20} aria-hidden="true" /></button>;
+}
+
 interface Round { word: string; onReturn: () => void }
 
 /** The way back to your covered round, or on a phone the people and the time. */
@@ -71,7 +77,8 @@ export function RoomTopBar({ model, header, tr, barVisible, minimise, people, ti
   header: string;
   tr: ReturnType<typeof useCallTranscribe>;
   barVisible: boolean;
-  minimise: () => void;
+  /** null for a guest (P1809 D11): no Minimise. */
+  minimise: (() => void) | null;
   people: PeopleWiring;
   tiles: CallContextValue['call']['tiles'];
   recording: CallContextValue['recording'];
@@ -92,7 +99,7 @@ export function RoomTopBar({ model, header, tr, barVisible, minimise, people, ti
     <div data-testid="call-top-row" className={cn('pointer-events-none absolute inset-x-0 top-0 z-30 px-2', header)}>
       <LiveSessionAnnouncer name={tr.otherName} />
       <div className="flex items-center gap-2">
-        <button type="button" data-testid="call-minimise" aria-label={CALL_SCREEN_COPY.minimise} title={CALL_SCREEN_COPY.minimise} onClick={minimise} className={ROUND}><ChevronDown size={20} aria-hidden="true" /></button>
+        <MinimiseRound onClick={minimise} />
         {isDesktop && <Title model={model} />}
         {!isDesktop && <h2 className="sr-only" data-testid="call-screen-name">{model.name}</h2>}
         <Middle model={model} people={people} tiles={tiles} isDesktop={isDesktop} inCall={inCall} round={round} />

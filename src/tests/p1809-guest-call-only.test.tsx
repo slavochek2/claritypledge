@@ -46,7 +46,7 @@ vi.mock('@/app/pages/chat/ChatTranscribe', () => ({ ChatTranscribeAction: () => 
 vi.mock('@/app/pages/chat/ConversationPane', () => ({ ConversationPane: () => <div data-testid="call-chat-pane" /> }));
 vi.mock('@/app/pages/chat/ThreadPanel', () => ({ ThreadPanel: ({ rootId }: { rootId: string }) => <div data-testid="mirror-thread" data-root={rootId} /> }));
 vi.mock('@/app/pages/chat/meeting/MeetingWaitingChip', () => ({ MeetingWaitingChip: () => null }));
-vi.mock('@/app/pages/chat/meeting/MeetingCallExtras', () => ({ MeetingCallExtras: () => null, MeetingCallTitle: ({ name }: { name: string }) => <h2>{name}</h2> }));
+vi.mock('@/app/pages/chat/meeting/MeetingCallExtras', () => ({ MeetingCallExtras: () => null, MeetingDetailsButton: () => null, MeetingCallTitle: ({ name }: { name: string }) => <h2>{name}</h2> }));
 
 import { CallScreen } from '@/app/components/calls/CallScreen';
 import { clearCallPanelMemory } from '@/app/components/calls/call-panel-memory';
@@ -189,12 +189,15 @@ describe('the meeting chat and the Mirror are in the call screen', () => {
     expect(open()).toBe('true');
   });
 
-  it('phone control: a registered person still goes to the chat page', async () => {
+  // Changed by P1857 D12 (founder, P1844): opening the chat never leaves the call, for a registered person too, so the
+  // guest's rule above is now everyone's. Was: "a registered person still goes to the chat page".
+  it('phone: a registered person\'s Chat also stays in the call (P1857 D12)', async () => {
     h.desktop.value = false;
     setup(false);
     await act(async () => { fireEvent.click(screen.getByTestId('call-chat')); });
-    expect(goToChat).toHaveBeenCalled();
-    expect(open()).toBe('false');
+    expect(await screen.findByTestId('call-chat-pane')).toBeTruthy();
+    expect(goToChat).not.toHaveBeenCalled();
+    expect(open()).toBe('true');
   });
 
   it.each([['wide', true], ['phone', false]])('%s: Clarify opens the Mirror in the panel and stays on the meeting link', async (_l, desktop) => {

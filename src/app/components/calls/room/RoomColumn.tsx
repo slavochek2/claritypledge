@@ -17,14 +17,14 @@ import { CallControls } from '../CallControls';
 import { ClarifyOrElse } from '../CallClarifyControl';
 import { useSharePhoneLayout } from '../call-share-layout';
 import { CallNotices } from '../CallNotices';
-import { AfterLeaveActions } from '../AfterLeaveActions';
+import { AfterEndOffer, AfterLeaveActions } from '../AfterLeaveActions';
 import type { ScreenModel } from '../call-screen-model';
 import type { useCallListeningWiring } from '../use-call-listening-wiring';
 import type { useCallTranscribe } from '../use-call-transcribe';
 import { RoomAskPair, RoundReturnPill } from './RoomAskPair';
 import { RoomStepCard } from './RoomStepCard';
 import { RoomTopBar } from './RoomTopBar';
-import { roomStep, roundWord, type RoomStep } from './room-step';
+import { ownRoundReturnWord, roomStep, type RoomStep } from './room-step';
 import type { RoomPanels } from './use-room-sheets';
 
 interface Props {
@@ -42,7 +42,10 @@ interface Props {
   topHeader: string;
   /** `roundAway`: your own round is out of sight on a desktop, with nothing else leading back to it. */
   chat: { press: () => void; shown: boolean; roundAway: boolean };
-  minimise: () => void;
+  /** null for a guest (P1809 D11): no way out of the call screen. */
+  minimise: (() => void) | null;
+  /** A guest's after-call screen hides the transcription label (P1809). */
+  pillGone: boolean;
   onEnd: () => void;
   onMirror: () => void;
   onReturnToRound: () => void;
@@ -63,7 +66,7 @@ function PhoneStep({ step, hidden, quiet, onMirror, ...p }: Pick<Props, 'game' |
 function AboveTray({ step, ownRound, game, tr, quiet }: Pick<Props, 'game' | 'tr'> & { step: RoomStep; ownRound: { word: string; onReturn: () => void } | null; quiet: boolean }) {
   if (ownRound) return <RoundReturnPill {...ownRound} quiet={quiet} />;
   if (step.kind === 'round') return null;
-  return <RoomAskPair onAsk={step.kind === 'idle' ? () => game.ask.requestToListen() : undefined} busy={game.listening.busyAction !== null} quiet={quiet} transcribe={tr.transcribe ?? null} />;
+  return <RoomAskPair onAsk={step.kind === 'idle' ? () => game.ask.requestToListen() : undefined} busy={game.listening.busyAction !== null} quiet={quiet} transcribe={tr.transcribe ?? null} optedIn={game.listening.selfOptedIn} />;
 }
 
 /** A phone's lines under the top bar, one under the other: Join, the shared screen, the activity labels (room-style.ts).
@@ -84,7 +87,8 @@ export function RoomColumn(p: Props) {
   const step = roomStep(listening, userId, participantIds);
   const nameOf = (id: string) => game.authorNames[id] ?? CALL_SCREEN_COPY.someone;
   const covered = !isDesktop && panelOpen;
-  const ownRound = (covered || p.chat.roundAway) && step.kind === 'round' ? { word: roundWord(listening, step.round, userId, nameOf), onReturn: p.onReturnToRound } : null;
+  const returnWord = ownRoundReturnWord(listening, step, userId, nameOf, { away: covered || p.chat.roundAway, isDesktop });
+  const ownRound = returnWord ? { word: returnWord, onReturn: p.onReturnToRound } : null;
   const said: ReactNode = (
     <div className="relative flex min-h-0 flex-col gap-1">
       <MeetingCallExtras active={inCall} conversationId={ctx.conversationId} chat={model.chat} peopleOpen={panels.people.open} />
@@ -95,7 +99,7 @@ export function RoomColumn(p: Props) {
     <div data-testid="call-column" className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden', topLines)}>
       <div className="flex min-h-0 flex-1 flex-col [@media(max-height:500px)]:flex-row">
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-          <RoomTopBar model={model} header={p.topHeader} tr={tr} barVisible={barVisible} minimise={p.minimise} people={panels.people} tiles={ctx.call.tiles} recording={ctx.recording} isDesktop={isDesktop} inCall={inCall} round={isDesktop ? null : ownRound} inRound={step.kind === 'round'} />
+          <RoomTopBar model={model} header={p.topHeader} tr={tr} barVisible={barVisible && !p.pillGone} minimise={p.minimise} people={panels.people} tiles={ctx.call.tiles} recording={ctx.recording} isDesktop={isDesktop} inCall={inCall} round={isDesktop ? null : ownRound} inRound={step.kind === 'round'} />
           <main className="relative min-h-0 flex-1 overflow-hidden">
             <CallStage
               model={model}
@@ -105,6 +109,7 @@ export function RoomColumn(p: Props) {
               pinnedParticipantIds={game.pinnedIds}
               listening={listening.enabled ? listening : undefined}
               userId={userId}
+              afterEnd={<AfterEndOffer ctx={ctx} />}
               afterLeave={<AfterLeaveActions ctx={ctx} model={model} goToChat={p.goToChat} />}
               listeningExtras={listening.enabled ? { onReviewPrinciple: game.ask.reviewPrinciple, notices: game.tileNotices } : undefined}
             />
