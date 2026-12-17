@@ -37,7 +37,7 @@ function PhaseMessage({ fa }: { fa: FaceAvatarState }) {
   return (
     <div className="flex flex-col items-center gap-2 text-center" role="alert">
       <p className="text-sm">{ERROR_TEXT[error.kind]}</p>
-      {showDetail && <p className="text-xs text-gray-500">{error.detail}</p>}
+      {showDetail && <p className="text-xs text-muted-foreground">{error.detail}</p>}
       <Button variant="outline" className="h-10" onClick={start}>Try again</Button>
     </div>
   );

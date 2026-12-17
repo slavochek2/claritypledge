@@ -12,6 +12,20 @@ function rotY(deg: number): number[] {
   return [c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1];
 }
 
+/** Column-major 4x4 rotation about Z (roll) by `deg` degrees. */
+function rotZ(deg: number): number[] {
+  const t = (deg * Math.PI) / 180;
+  const c = Math.cos(t), s = Math.sin(t);
+  return [c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+}
+
+/** Column-major 4x4 rotation about X (pitch) by `deg` degrees. */
+function rotX(deg: number): number[] {
+  const t = (deg * Math.PI) / 180;
+  const c = Math.cos(t), s = Math.sin(t);
+  return [1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1];
+}
+
 const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
 describe('mirror rule', () => {
@@ -81,6 +95,15 @@ describe('head pose', () => {
     expect(rawPose(rotY(20)).yaw).toBeCloseTo(20, 4);
     expect(Math.abs(headPose(rotY(20)).yaw)).toBeCloseTo(20, 4);
     expect(headPose(rotY(20)).yaw).toBeCloseTo(-20, 4);
+  });
+  it('roll keeps its sign (no extra flip): +15 displays +15, -15 displays -15', () => {
+    expect(headPose(rotZ(15)).roll).toBeCloseTo(15, 4);
+    expect(headPose(rotZ(-15)).roll).toBeCloseTo(-15, 4);
+    expect(rawPose(rotZ(15)).roll).toBeCloseTo(15, 4);
+  });
+  it('pitch keeps its sign', () => {
+    expect(headPose(rotX(10)).pitch).toBeCloseTo(10, 4);
+    expect(headPose(rotX(-10)).pitch).toBeCloseTo(-10, 4);
   });
   it('a uniformly scaled matrix gives the same pose', () => {
     const scaled = rotY(20).map((v, i) => (i < 12 ? v * 1.5 : v));

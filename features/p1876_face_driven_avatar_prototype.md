@@ -77,6 +77,7 @@ Phone access: the founder's S22 reaches the dev server as `localhost` via `adb r
 Checked here with a fake camera fed by a public-domain portrait (real face reader, real browser):
 
 - [ ] A real face drives the avatar: with the portrait in view there is no "Can't see your face" message and the drawing differs from the neutral one
+- [ ] Head tilt is mirrored: the portrait rotated 15° clockwise in the raw camera feed (counter-clockwise in the mirrored view) tilts the avatar counter-clockwise, and the reverse
 - [ ] Three avatars switch without reloading, and the selected one is marked (`aria-pressed`)
 - [ ] After calibrating on the still portrait, the avatar draws the neutral face looking straight ahead: every drawn coordinate within 0.5 of the neutral avatar's (calibration records the resting expression and the resting head position)
 - [ ] Calibrating with no face in view ends with "Couldn't see your face. Try again." and the button works again

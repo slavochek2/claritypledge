@@ -82,7 +82,7 @@ export function FaceAvatarControls({ fa, avatar, onAvatar, preview, onPreview }:
       <p className="font-mono text-xs">
         Face readings: {stats.readings}/s · Frames: {stats.frames}/s · Reading time: {Math.round(stats.ms)} ms
       </p>
-      {stats.slow && <p className="text-xs text-red-700">{fa.light ? SLOW_LIGHT_TEXT : SLOW_TEXT}</p>}
+      {stats.slow && <p className="text-xs text-destructive">{fa.light ? SLOW_LIGHT_TEXT : SLOW_TEXT}</p>}
       <Button variant="outline" className="h-10" onClick={fa.stop}>Turn off camera</Button>
     </div>
   );

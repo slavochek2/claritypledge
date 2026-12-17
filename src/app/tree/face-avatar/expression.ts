@@ -23,8 +23,11 @@ export const NEUTRAL: Expression = {
   yaw: 0, pitch: 0, roll: 0,
 };
 
+// Measured with a fake camera: the avatar behaves like a mirror. MediaPipe's image Y points up, so a raw roll is
+// positive for a counter-clockwise tilt in the raw image, which a mirrored view shows clockwise, and a positive SVG
+// rotate() is clockwise. Roll therefore passes through unchanged; yaw flips (turning left shows on the screen-left).
 export const MIRROR_YAW = -1;
-export const MIRROR_ROLL = -1;
+export const MIRROR_ROLL = 1;
 export const PITCH_SIGN = 1;
 export const POSE_LIMIT_DEG = 30;
 export const EYE_OPEN_MAX = 1.3;

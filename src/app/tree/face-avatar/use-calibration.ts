@@ -7,6 +7,8 @@ import { ZERO_POSE, calibrate, medianPose } from './expression';
 import type { Calib, LoopCtx } from './face-loop';
 
 const COLLECT_MS = 2500;
+/** A resting face from fewer frames than this is not a baseline worth trusting. */
+export const MIN_CALIBRATION_SAMPLES = 5;
 
 export function useCalibration(ctxRef: MutableRefObject<LoopCtx>) {
   const timers = useRef<number[]>([]);
@@ -21,7 +23,7 @@ export function useCalibration(ctxRef: MutableRefObject<LoopCtx>) {
 
   const finish = () => {
     const ctx = ctxRef.current;
-    if (ctx.samples.length === 0) { setMode('failed'); return; }
+    if (ctx.samples.length < MIN_CALIBRATION_SAMPLES) { setMode('failed'); return; }
     ctx.base = calibrate(ctx.samples);
     ctx.poseBase = medianPose(ctx.poseSamples);
     baselineRef.current = true;

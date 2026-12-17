@@ -19,8 +19,14 @@ function deferred<T>(): Deferred<T> {
 }
 
 function fakeStream() {
-  const track = { stop: vi.fn() };
-  return { track, stream: { getTracks: () => [track] } as unknown as MediaStream };
+  const listeners: Record<string, (() => void)[]> = {};
+  const track = {
+    stop: vi.fn(),
+    addEventListener: (type: string, fn: () => void) => { (listeners[type] ??= []).push(fn); },
+    /** What the browser does when the camera is taken away. */
+    end: () => { listeners.ended?.forEach((fn) => fn()); },
+  };
+  return { track, stream: { getTracks: () => [track], getVideoTracks: () => [track] } as unknown as MediaStream };
 }
 
 function fakeLandmarker() {
@@ -202,6 +208,50 @@ describe('reopening on return', () => {
   });
 });
 
+describe('camera taken away', () => {
+  it('shows the busy error when the track ends while wanted and visible', async () => {
+    const first = fakeStream();
+    openCamera.mockResolvedValueOnce(first.stream);
+    const { result } = setup();
+    await startAndWait(result);
+    act(() => { first.track.end(); });
+    expect(result.current.phase).toBe('error');
+    expect(result.current.error).toEqual({ kind: 'busy', detail: 'The camera stopped. Another app may have taken it.' });
+  });
+
+  it('does not fire after we stopped the camera ourselves', async () => {
+    const first = fakeStream();
+    openCamera.mockResolvedValueOnce(first.stream);
+    const { result } = setup();
+    await startAndWait(result);
+    act(() => { result.current.stop(); });
+    act(() => { first.track.end(); });
+    expect(result.current.phase).toBe('idle');
+  });
+
+  it('does not fire while the page is hidden', async () => {
+    const first = fakeStream();
+    openCamera.mockResolvedValueOnce(first.stream);
+    const { result } = setup();
+    await startAndWait(result);
+    hidden = true;
+    act(() => { first.track.end(); });
+    expect(result.current.phase).toBe('running');
+  });
+});
+
+describe('hiding the page', () => {
+  it('clears the stats and the no-face state', async () => {
+    const { result, video } = setup();
+    await startAndWait(result);
+    frame(video);
+    expect(result.current.stats.readings).toBeGreaterThan(0);
+    setHidden(true);
+    expect(result.current.stats).toEqual({ readings: 0, frames: 0, ms: 0, slow: false });
+    expect(result.current.noFace).toBe(false);
+  });
+});
+
 describe('expression reset on restart', () => {
   it('the old expression never shows on the first frames back', async () => {
     const { result } = setup();
@@ -217,12 +267,36 @@ describe('expression reset on restart', () => {
 describe('calibration', () => {
   beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
 
-  async function calibrateWithFrames(ctx: ReturnType<typeof setup>) {
+  async function calibrateWithFrames(ctx: ReturnType<typeof setup>, frames = 5) {
     act(() => { ctx.result.current.calibration.start(); });
     act(() => { vi.advanceTimersByTime(3000); });
-    frame(ctx.video);
+    for (let i = 0; i < frames; i++) frame(ctx.video);
     act(() => { vi.advanceTimersByTime(2500); });
   }
+
+  it('needs at least 5 samples: 4 frames fail, 5 frames succeed', async () => {
+    const ctx = setup();
+    await startAndWait(ctx.result);
+    await calibrateWithFrames(ctx, 4);
+    expect(ctx.result.current.calibration.calib).toBe('failed');
+    expect(ctx.result.current.calibration.hasBaseline).toBe(false);
+    await calibrateWithFrames(ctx, 5);
+    expect(ctx.result.current.calibration.calib).toBe('done');
+    expect(ctx.result.current.calibration.hasBaseline).toBe(true);
+  });
+
+  it('an error path (the camera taken away) leaves no calibration timers running', async () => {
+    const first = fakeStream();
+    openCamera.mockResolvedValueOnce(first.stream);
+    const ctx = setup();
+    await startAndWait(ctx.result);
+    act(() => { ctx.result.current.calibration.start(); });
+    act(() => { first.track.end(); });
+    expect(ctx.result.current.phase).toBe('error');
+    expect(ctx.result.current.calibration.calib).toBe('none');
+    act(() => { vi.advanceTimersByTime(10000); });
+    expect(ctx.result.current.calibration.calib).toBe('none');
+  });
 
   it('hiding the page mid-calibration cancels it without the failed text', async () => {
     const ctx = setup();

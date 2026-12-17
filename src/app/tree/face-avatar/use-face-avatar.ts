@@ -39,9 +39,10 @@ export function useFaceAvatar() {
 
   const fail = useCallback((err: unknown) => {
     wantedRef.current = false;
+    cancelAndClearStatus();
     setError(describeError(err));
     setPhase('error');
-  }, []);
+  }, [cancelAndClearStatus]);
 
   const stopCamera = useCallback(() => {
     cancelAnimationFrame(rafRef.current);
@@ -52,13 +53,12 @@ export function useFaceAvatar() {
   }, []);
 
   const onFatal = useCallback((err: unknown) => {
-    cancelAndClearStatus();
     stopCamera();
     // A reader that failed 30 frames in a row is not reused: "Try again" loads a fresh one.
     ctxRef.current.landmarker?.close();
     ctxRef.current.landmarker = null;
     fail(err);
-  }, [cancelAndClearStatus, stopCamera, fail]);
+  }, [stopCamera, fail]);
 
   const startLoop = useFaceLoop({ ctxRef, videoRef, rafRef, store, onFatal, setStats, setNoFace });
 
@@ -82,6 +82,15 @@ export function useFaceAvatar() {
     return true;
   }, [startLoop, stopCamera]);
 
+  /** The camera was taken away (another app, unplugged) while we hold it: say so instead of freezing the avatar. */
+  const watchForEnd = useCallback((stream: MediaStream) => {
+    stream.getVideoTracks()[0]?.addEventListener('ended', () => {
+      if (streamRef.current !== stream || !wantedRef.current || document.hidden) return;
+      stopCamera();
+      fail(new CameraError('busy', 'The camera stopped. Another app may have taken it.'));
+    });
+  }, [stopCamera, fail]);
+
   /** One try at opening the camera. A call while one is opening does nothing; a held stream counts as open. */
   const attemptOpen = useCallback(async (): Promise<boolean> => {
     if (streamRef.current) return true;
@@ -91,11 +100,12 @@ export function useFaceAvatar() {
       const stream = await openCamera();
       if (!wantedRef.current || document.hidden || streamRef.current) { stopStream(stream); return false; }
       streamRef.current = stream;
+      watchForEnd(stream);
       return await attach(stream);
     } finally {
       openingRef.current = false;
     }
-  }, [attach]);
+  }, [attach, watchForEnd]);
 
   /** Open the camera; if that bailed while the page is still wanted and visible with no stream, try once more. */
   const openAndRun = useCallback(async (): Promise<boolean> => {
@@ -149,7 +159,7 @@ export function useFaceAvatar() {
   useEffect(() => {
     const ctx = ctxRef.current; // created once and never replaced, so the cleanup sees the same object
     const onVisibility = () => {
-      if (document.hidden) { cancelAndClearStatus(); stopCamera(); return; }
+      if (document.hidden) { cancelAndClearStatus(); stopCamera(); setNoFace(false); setStats(EMPTY_STATS); return; }
       if (wantedRef.current && ctx.landmarker && !streamRef.current) reopen().catch(fail);
     };
     document.addEventListener('visibilitychange', onVisibility);
