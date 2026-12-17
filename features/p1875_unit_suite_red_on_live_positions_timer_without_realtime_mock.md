@@ -1,5 +1,5 @@
 ---
-status: week
+status: in-progress
 type: bug
 rank: 432
 severity: high
@@ -11,8 +11,15 @@ exec_model: opus
 exec_effort: high
 tags: [ci, flaky-test, vitest, live-positions]
 disclosure: public
-delivery_stage: create-bug
-pipeline_ran: [create-bug]
+delivery_stage: reproduce
+pipeline_ran: [create-bug, reproduce]
+reproduce_artifact:
+  test_file: src/tests/p1875-reproduce.test.ts
+  root_cause: "the live positions store subscribes RESUBSCRIBE_DELAY_MS after a card watches; a test that outlives the delay with a supabase mock lacking channel throws from the timer, and vitest exits 1 with every test passing"
+  confidence: high
+  surfaces_in_scope: [unit-suite-global-setup]
+  surfaces_deferred: []
+  reproduced_at: 2026-12-17
 ---
 
 # P1875: Unit suite goes red on a live-positions timer when a test's supabase mock has no realtime
@@ -30,6 +37,10 @@ Confirmed by deterministic reproduction (below).
 Many component tests mock `@/lib/supabase` with only `from`/`rpc`/`auth`, without `channel`. If such a test keeps a card mounted for more than 300 ms, the timer fires inside the test and throws. The test's own assertions still pass, but vitest counts the throw as an unhandled error and exits 1.
 
 Whether a test lasts past 300 ms depends on machine load. That is why the failure passes alone and on an idle machine but fails on CI and under the full pre-commit run, and why each sighting named a different test file (p1632-client-buttons, p887-reproduce).
+
+**Census (forced-0 full-suite sweep):** with `RESUBSCRIBE_DELAY_MS = 0`, the whole unit suite (1,536 files, 22,297 tests passed) raised exactly 2 unhandled errors, both from `p1632-client-buttons.test.tsx`. So today one file is exposed. The fix is still global, because any new test that renders a point card with a realtime-less mock joins the class.
+
+**The p887-reproduce sighting (INBOX-584) is unexplained.** That file imports only node modules and renders nothing, so the timer cannot be its own. It must have been scheduled by another file in the same worker. How vitest attributed it to p887 was not reproduced. The fix covers it anyway: the guard is installed in every file's own module graph, so a timer is guarded wherever it fires.
 
 It is not a teardown leak. After `cleanup()` unmounts every card, the watched set is empty, so the pending `syncChannel()` only stops the channel and never subscribes.
 
