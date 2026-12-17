@@ -1,12 +1,11 @@
 ---
-status: in-progress
+status: all-done
 type: story
 rank: 48
 workstream: clarity-chat
 created_date: '2026-10-20'
 tags: [chat, mentions, clarity-chat, unread, notifications]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: heuristic
 spec_review_hash: 47d3f64c9100b579af05b2ff91eb93633e0e6f527eab57b5a5122894b3e90204
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-17
 ---
 
 # P1521: @mentions in chats
@@ -216,4 +216,4 @@ open legal and cost criteria. Whoever lands second merges both props by hand.
 ## Related
 
 - P1512 Clarity Chat · P1520 mirror agent in the picker · P1810 email alerts · P1812 phone alerts ·
-  P1817 full history · P1800 custom groups · [P1632](done/2026-06-10/p1632_mirror_drafts_linked_owner_stories.md).
+  P1817 full history · P1800 custom groups · [P1632](p1632_mirror_drafts_linked_owner_stories.md).
