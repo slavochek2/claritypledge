@@ -64,10 +64,12 @@ A point drafted from a tapped suggestion is the thread's first point, so after P
 
 ## Fix Approach
 
-New migration redefining `clarify_another`: a tapped suggestion takes the story plan its refused press already made (`story_plan`, `plan_lines`, `reason_line_ids`), unless the thread already finished a point (even one since deleted), has a story or made an offer. "Another point" without an instruction is unchanged. (Review round 1: the first version hard-coded `ask` and re-offered after a deleted point.)
+New migration redefining `clarify_another`: a tapped suggestion takes the story plan of the thread's newest press when that press was refused and planned (`story_plan`, `plan_lines`, `reason_line_ids`, and the press as `plan_group`, so one offer covers every card from it). It is skipped when, after that press, the thread published a point (even one since deleted), has a story or made an offer. An unpublished point does not use up the offer. "Another point" without an instruction is unchanged. A live-call thread holds several presses, and each keeps its own offer.
+
+Review: 5 rounds (Gemini every round, GLM and Opus in round 1). Fixed: the hard-coded plan, the re-offer after a deleted point, the unpublished point blocking, two cards of one press both offered, and the older press used in a call thread. Known and accepted (rare timing in multi-press calls): a card from before the newest press, published after it, uses up that press's suggestion offer; tapping an older press's card after a newer press takes the newer press's plan. The typed-reply path is filed as P1874.
 
 ## Acceptance Criteria
 
 - [x] A point drafted from a tapped suggestion after a refused press gets the refused press's story plan and the story offer after Publish (TEST, real RPCs incl. `clarify_publish`: offer kind `reason`, offer_state `offered`; failed "Expected ask, Received none" before the fix) [post-deploy] check the next tapped suggestion on prod is offered its story
 - [x] No second offer: a later suggestion, a suggestion after a deleted point, plain "Another point" and an unverified owner all stay `none` (the deleted-point case failed on the first version, passes now)
-- [x] Regression test proves both, calling the real RPC (3 passed on TEST, 2026-12-17)
+- [x] Regression test proves both, calling the real RPC (5 passed on TEST, 2026-12-17, incl. a second press in a call thread)

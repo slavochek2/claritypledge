@@ -13,12 +13,12 @@ import { signIn, ok, mirrorOf, RUN, type SignedIn } from '../helpers/test-chat';
 test.describe.configure({ mode: 'serial', timeout: 180_000 });
 
 type Res = { status: string; draft_id: string; thread_root_id: string; offer?: { kind?: string; state?: string } | null };
-type Draft = { story_plan: string; offer_state: string };
+type Draft = { story_plan: string; offer_state: string; plan_lines: string[]; reason_line_ids: string[] };
 
 test.describe('P1871: a tapped suggestion is offered its story', () => {
   const created: TestUser[] = [];
   const points: string[] = [];
-  const draftOf = async (id: string) => ok<Draft>(admin.from('clarify_drafts').select('story_plan, offer_state').eq('id', id).single(), 'read draft');
+  const draftOf = async (id: string) => ok<Draft>(admin.from('clarify_drafts').select('story_plan, offer_state, plan_lines, reason_line_ids').eq('id', id).single(), 'read draft');
 
   /** A signed-in owner with a Mirror and a file thread whose press the Mirror refused with suggestions (planned 'ask', as on prod). */
   async function refusedThread(verified: boolean): Promise<{ who: SignedIn; root: string }> {
@@ -65,13 +65,41 @@ test.describe('P1871: a tapped suggestion is offered its story', () => {
     expect((await draftOf(next.draft_id)).story_plan).toBe('none');
   });
 
-  test('a deleted point still counts: no second offer after it', async () => {
+  test('an unpublished point does not use up the offer; a published one, even deleted, does', async () => {
     const { who, root } = await refusedThread(true);
-    const r = await tap(who, root, 'Clarify whether giving birth matters');
-    const pt = await drafted(who, r.draft_id);
+    const a = await tap(who, root, 'Clarify whether giving birth matters');
+    await drafted(who, a.draft_id); // drafted, never published
+    const b = await tap(who, root, 'Clarify something else');
+    expect((await draftOf(b.draft_id)).story_plan).toBe('ask');
+    const pt = await drafted(who, b.draft_id);
+    await ok<Res>(who.client.rpc('clarify_publish', { p_draft: b.draft_id, p_visibility: 'private' }), 'clarify_publish');
+    expect((await draftOf(a.draft_id)).offer_state).toBe('offered'); // one offer for every card from the press: publishing A later offers nothing
     expect((await admin.from('points').delete().eq('id', pt)).error).toBeNull(); // the draft's point_id becomes NULL
     const next = await tap(who, root, 'Clarify something else');
     expect((await draftOf(next.draft_id)).story_plan).toBe('none');
+  });
+
+  test('a later refused press in the same call thread is offered again (each press has its own offer)', async () => {
+    const { who, root } = await refusedThread(true);
+    const a = await tap(who, root, 'Clarify whether giving birth matters');
+    await drafted(who, a.draft_id);
+    await ok<Res>(who.client.rpc('clarify_publish', { p_draft: a.draft_id, p_visibility: 'private' }), 'clarify_publish'); // the first press's offer is used
+    // a second recording press in the same thread, refused with suggestions, as on prod 2026-12-17 (rec_kind marks it a press)
+    const first = await ok<Record<string, unknown>>(admin.from('clarify_drafts').select('owner_id, mirror_conversation_id, thread_root_id, source_conversation_id, source_message_id').eq('id', a.draft_id).single(), 'copy');
+    const p2 = await ok<{ id: string; is_press: boolean }>(admin.from('clarify_drafts').insert({ ...first, rec_kind: 'room', rec_until: new Date().toISOString() }).select('id, is_press').single(), 'second press');
+    expect(p2.is_press).toBe(true);
+    expect((await admin.from('clarify_drafts').update({ state: 'refused', story_plan: 'ask' }).eq('id', p2.id)).error).toBeNull();
+    const b = await tap(who, root, 'Clarify a new thing');
+    expect((await draftOf(b.draft_id)).story_plan).toBe('ask');
+  });
+
+  test('a computed plan (lines picked) is carried over whole', async () => {
+    const { who, root } = await refusedThread(true);
+    const line = '00000000-0000-4000-8000-000000001871';
+    const press = await ok<{ id: string }>(admin.from('clarify_drafts').select('id').eq('thread_root_id', root).eq('is_press', true).single(), 'press');
+    expect((await admin.from('clarify_drafts').update({ story_plan: 'tick', plan_lines: [line], reason_line_ids: [line] }).eq('id', press.id)).error).toBeNull();
+    const d = await draftOf((await tap(who, root, 'Clarify whether giving birth matters')).draft_id);
+    expect([d.story_plan, d.plan_lines, d.reason_line_ids]).toEqual(['tick', [line], [line]]);
   });
 
   test('plain "Another point" and an unverified owner are unchanged', async () => {
