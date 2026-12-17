@@ -15,9 +15,6 @@ vi.mock('@/lib/supabase', () => mod);
 
 import { livePointPositions } from '@/app/data/live-point-positions';
 
-/** Longer than any resubscribe delay the store uses. */
-const PAST_RESUBSCRIBE = 5_000;
-
 const working = () => {
   const names: string[] = [];
   const removed: unknown[] = [];
@@ -35,12 +32,12 @@ const working = () => {
   return { client, names, removed };
 };
 
-/** A card watches a point past the resubscribe delay, then goes away past it again. */
+/** A card watches a point until the store has subscribed, then goes away until the store has let the channel go. */
 const watchThenLeave = () => {
   const stop = livePointPositions.watch('me', 'point-1', 'owner-1', () => undefined);
-  vi.advanceTimersByTime(PAST_RESUBSCRIBE);
+  vi.runAllTimers();
   stop();
-  vi.advanceTimersByTime(PAST_RESUBSCRIBE);
+  vi.runAllTimers();
 };
 
 beforeEach(() => {
@@ -53,7 +50,8 @@ afterEach(() => {
 });
 
 describe('P1875: the live positions channel in a test whose supabase has no working realtime', () => {
-  // First, so it runs before any case that (without the guard) leaves a half-stopped channel behind.
+  // First: without the guard, a failing case below leaves a half-stopped channel in the store, which would then land on this client.
+  // With the guard nothing is left behind and the order does not matter.
   it('a supabase WITH realtime still gets the real subscription and its removal (the guard does not silence every channel)', () => {
     const { client, names, removed } = working();
     mod.supabase = client;
@@ -72,11 +70,33 @@ describe('P1875: the live positions channel in a test whose supabase has no work
     expect(watchThenLeave).not.toThrow();
   });
 
-  it('a working channel but no removeChannel: leaving the point throws nothing', () => {
+  it('a channel but no removeChannel: no channel is opened, and leaving the point throws nothing', () => {
     const { client, names } = working();
     mod.supabase = { channel: client.channel };
     expect(watchThenLeave).not.toThrow();
-    expect(names).toHaveLength(1); // it did subscribe; only the unsubscribe had nothing to call
+    expect(names).toHaveLength(0); // a channel that could never be removed is not opened
+  });
+
+  it("an error thrown by the store's own handler is never swallowed, even a TypeError (that is the code under test)", async () => {
+    const chain: Chain = { on: () => chain, subscribe: (cb) => (cb('SUBSCRIBED'), chain) }; // joins at once, inside the call
+    mod.supabase = { channel: () => chain, removeChannel: async () => 'ok' };
+    const { subscribeToPositions } = await import('@/app/data/live-point-positions-service');
+    const handlerBug = new TypeError("Cannot read properties of undefined (reading 'on')");
+    const state = () => {
+      throw handlerBug;
+    };
+    expect(() => subscribeToPositions(['point-1'], { change: () => undefined, remove: () => undefined, state })).toThrow(handlerBug);
+  });
+
+  it('any other error from the client is rethrown', () => {
+    mod.supabase = {
+      channel: () => {
+        throw new Error('boom');
+      },
+      removeChannel: async () => 'ok',
+    };
+    livePointPositions.watch('me', 'point-1', 'owner-1', () => undefined);
+    expect(() => vi.runAllTimers()).toThrow('boom');
   });
 
   it('no `supabase` export on the mock at all: throws nothing', () => {

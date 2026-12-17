@@ -18,27 +18,45 @@ afterEach(() => {
 // P1875: a point card watches its point in the live positions store, which opens a Realtime channel a moment later. Many tests mock
 // supabase without working realtime; one still running when the store subscribes (it depends on machine load) threw from a timer, and
 // the run exited 1 with every test passing. Here such a test gets an inert channel instead, as if the store had never joined: no reads,
-// nothing thrown. A mock WITH realtime still gets the real subscription, any other error is rethrown, and the check is made on every
-// call because a test may change its mock after import. A test file that mocks this service itself replaces this mock.
+// nothing thrown. A mock WITH realtime still gets the real subscription. The check is made on every call, because a test may change its
+// mock after import. A test file that mocks this service itself replaces this mock.
 vi.mock('@/app/data/live-point-positions-service', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/app/data/live-point-positions-service')>();
-  // A realtime-less mock fails one of two ways: a TypeError on a missing function, or vitest refusing a missing `supabase` export.
-  const noRealtime = (e: unknown) => e instanceof TypeError || /No "supabase" export is defined on the .* mock/.test(String(e));
-  const guarded = (call: () => void) => {
+  const client = await import('@/lib/supabase');
+  const hasRealtime = () => {
+    let sb: { channel?: unknown; removeChannel?: unknown } | undefined;
     try {
-      call();
-    } catch (e) {
-      if (!noRealtime(e)) throw e;
+      sb = client.supabase as typeof sb;
+    } catch {
+      return false; // the mock has no `supabase` export: vitest throws on reading it
     }
+    return typeof sb?.channel === 'function' && typeof sb?.removeChannel === 'function';
   };
+  // A `channel` mock that returns nothing chainable (a bare vi.fn()) fails on the chain itself, and only there.
+  const brokenChain = (e: unknown) =>
+    e instanceof TypeError && /\(reading '(on|subscribe)'\)|\.(on|subscribe) is not a function/.test(e.message);
   return {
     ...real,
-    subscribeToPositions: (...args: Parameters<typeof real.subscribeToPositions>) => {
-      let stop: () => void = () => undefined;
-      guarded(() => {
-        stop = real.subscribeToPositions(...args);
-      });
-      return () => guarded(stop);
+    subscribeToPositions: (pointIds: readonly string[], on: Parameters<typeof real.subscribeToPositions>[1]) => {
+      if (!hasRealtime()) return () => undefined;
+      // A mock may call the store's handlers inside this call. Whatever they throw is the code under test, never a mock's shape.
+      const fromHandler = new WeakSet<object>();
+      const pass =
+        <A extends unknown[]>(fn: (...a: A) => void) =>
+        (...a: A) => {
+          try {
+            fn(...a);
+          } catch (e) {
+            if (e !== null && typeof e === 'object') fromHandler.add(e);
+            throw e;
+          }
+        };
+      try {
+        return real.subscribeToPositions(pointIds, { change: pass(on.change), remove: pass(on.remove), state: pass(on.state) });
+      } catch (e) {
+        if (brokenChain(e) && !fromHandler.has(e as object)) return () => undefined;
+        throw e;
+      }
     },
   };
 });
