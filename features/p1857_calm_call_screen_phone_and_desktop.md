@@ -73,6 +73,67 @@ All by the founder in P1844. Do not ask again.
 
 **Wording:** the founder approved the prototype with its wording on screen. Reuse existing production strings where a step has one; take the rest from the prototype's `copy.ts`, skipping entries only rejected versions use and lines that start with "Prototype:". `[FOUNDER DECISION: any sentence the build needs that neither source has]`.
 
+## Founder's look, round 2 (2026-12-17)
+
+The founder used the built screen in two browsers on one computer, at desktop size and at 370 x 674, and wrote 20 notes on screenshots. Each note is below with what it changes.
+
+- **Founder:** the founder decided it in their notes. Build it.
+- **Recommended:** the founder asked a question; this is the answer to build once the founder says yes. A Recommended row that changes D1 to D19 or an earlier founder decision says so, and is not built without that yes.
+- **Ask the founder:** a real choice, or it would reverse a recent founder decision. Nothing is built until the founder answers.
+- `[FOUNDER DECISION]` marks words the founder chooses. A suggestion is only a suggestion.
+
+> Founder, round 1, still the test for every row: "Simple means showing less at once, not having less."
+
+### Bugs to find first
+
+| # | What the founder saw | What to do |
+|---|---|---|
+| R1 | Testing in two browsers on one computer (one normal, one private), a camera picture sometimes turns black by itself while the camera is still on. Both went black once while the Record panel was open. | Find the cause before changing anything: try main and this branch, two browsers on one computer and two separate devices, with and without opening Record. If this branch causes it, fix it here. If main has it too, file it as its own bug (`/create-bug`); it does not hold this spec. If it cannot be made to happen again, list the runs tried and file it as a bug with that list. No earlier fix was found in the decision log or the done specs. |
+| R2 | After a reload or a first visit, a signed-in person often lands on Feed, not Chats. Founder: "At some point we changed to put chats as the main page… the person is supposed to land on the chats, right? Not feed. You can change it within this scope." | **Founder.** Signed in, every way in lands on Chats: "/" (already does), the page after signing in (`AuthCallbackPage`), the demo sign-in, both logos (the app sidebar's and the public top bar's) and "Open app". A link to a page still opens that page, so reloading `/feed` stays on Feed. Signed out is unchanged. This reverses part of P1801 (2026-12-08), which kept the logo, "Open app" and the page after signing in on Feed and left only the last one open. First reproduce the founder's path and name which way in it was. |
+
+### The round
+
+| # | What the founder saw | Decision |
+|---|---|---|
+| D20 | A person who has not opted in sees "Request to listen", taps it and gets the principle screen. Nothing said they had to opt in first. | **Recommended.** For someone who has not opted in, the same button says what it does: `[FOUNDER DECISION: wording, short enough to sit beside Clarify on a 320 px phone without being cut; suggested "Opt in to ask"]`. The flow is unchanged (D6): in a one-on-one call the tap opens the principle; in a group, "Who should listen?" comes first and the principle after the pick. Opt in sends the request. |
+| D21 | The ✓ and ✗ after names do not say what they mean. | **Recommended.** Only your own mark can show ✗; other people show a check with the name "Opted in" once they opt in, and nothing before (D11, `call-tile-principle.tsx`), so theirs stay as they are. Your own mark, while you have not opted in, becomes a small blue-bordered word button `[FOUNDER DECISION: wording; suggested "Opt in"]` that opens the principle (D11), instead of a red ✗: red is only Leave (D8). Once you opt in it is the blue check, as now. On a small tile your name is cut first; the word stays whole. |
+| D22 | On a desktop a request appears in the side panel, far from where the founder looks. "Maybe here, instead of the buttons?", pointing above the controls. | **Recommended; changes D4 and D13.** On a desktop the request sits where the phone has it, above the tray, in place of the Request to listen and Clarify pair while it waits: for the person asked, "Ada asks you to listen" with Accept and Not now; for the asker, the waiting card with Cancel and the 30 s reload line (see Invariants). The side panel no longer opens by itself for a request. Accept and Cancel follow D19 as the ask does: blue-bordered while an open panel or question has its own filled button. People watching are unchanged. After a reload, minimising and coming back, or a window resized across the phone width, the card is in the same place again and never in two places. The popped-out window is unchanged. |
+| D23 | Accepting sends a person who has not opted in to the principle page, with a bell line "asks you to step into the role of Listener" and a "… is transcribing" line above it. It is unclear whether they read first and then accept, or accept and then read. | **Recommended.** The request card of someone not opted in says the order before they tap: `[FOUNDER DECISION: wording]`. On the principle page opened by Accept, the bell line is not shown, since the page is about that request, and Opt in reads `[FOUNDER DECISION: wording; suggested "Opt in and listen"]`. Opened from your own mark or by asking, the page is as today, bell line included while a request waits. The transcribing line stays: it is about the call, for everyone. |
+| D24 | Phone, during a round: the role cards beside the pictures are thin strips with dark space above and below, while the number question below takes most of the screen, with white space. "Lots of unutilized space… make the card higher in such cases?" | **Recommended.** A role card fills the height beside its picture. At 375 x 667 its job shows while the number question and while the sliders are up; it shrinks to the role alone only where the picture beside it is shorter than the job. The number question is compact: no empty band under Submit. The folded line keeps "your number is needed" whole and cuts the name first (test with a 12-letter first name at 320 px). This replaces the round-1 risk "a 375 px phone shows only the role". |
+| D25 | Desktop, during a round: the number question sits at the top of the side panel with the rest of it empty. "Where should this be?" | **Ask the founder.** (a) It stays in the round panel, which on a desktop is what the round sheet is on a phone: the question, End round and later the result stay together. (b) It moves above the tray like the request (D22), and End round moves with it. Recommended: (a), because End round must sit with the question until the numbers show (D8), and (b) puts the round in two places. |
+| D26 | The chat's link back to a round reads "Round 6/10 · Return →", inside the Meeting chat tab. "Should it say listening round? Should it be more filled and blue? Above the switcher?" | **Recommended.** The bar moves above the tabs, so it shows in Meeting chat and Your Mirror alike. It is already a light blue bar across the panel; it gets a stronger blue and the round's name first, in every state it has today (pending, active, the result, watching): `[FOUNDER DECISION: wording; suggested "Listening round · 6/10", "Listening round · waiting"]`. It stays a bar, not a filled button (D19). |
+| D27 | In the round panel × takes you to the chat; in the chat × closes it. Pressing × again and again moves between them, and nobody can tell what it does. | **Recommended; changes D13.** × closes the side panel in every view it shows: chat, Your Mirror, the round, Points, and a chat thread opened in the call (which gets a ×). From the round to the chat: a "Chat" button in the round's header (today's word). From the chat to the round: the bar in D26. With the panel closed during a round, the place above the tray shows a line back to the round, as the phone's folded line does. |
+| D28 | "Can I clarify within the listening round? Should I be able to?" Clarify and Transcribe leave the desktop bar during a round. | **Recommended, no change.** As the approved prototype has it. During a round Clarify is two taps away on a desktop (Chat, then Your Mirror) and in the Your Mirror tab on a phone. |
+| D29 | "When I click Request to listen, we had the function to pick a story or point. Is it gone?" | **Ask the founder.** `[FOUNDER DECISION: keep as is, or bring the choice back to the ask]`. It moved on purpose: D5 and round 1's note (a), approved 2026-12-16, put a round about a point or story in the chat. Today that is "Ask about a point or story" in the chat panel's ⋮ menu, which the founder did not find. If kept, recommended: show it where people look, not only in ⋮. |
+
+### Chat and Your Mirror
+
+| # | What the founder saw | Decision |
+|---|---|---|
+| D30 | Your Mirror shows two × buttons: the tabs' one and the Mirror's own. | **Recommended.** The Mirror's own × closes the Clarify you were reading and goes back to the Mirror tab; it is the only way to do that, so it stays as a back arrow, as the Mirror already shows below 1280 px. The tabs' × closes the panel. One × left. |
+| D31 | Your Mirror after transcription started and before any Clarify: one Clarify button at the top and an empty panel; on a phone nowhere to type. "Am I not supposed to be able to speak to my Mirror agent?" | **Recommended.** In that state, one or two sentences in the middle say what Clarify does, with the button under them: `[FOUNDER DECISION: wording]`. Typing to the Mirror without a draft is not part of this spec: the Mirror can answer typed messages (P1520), but replies stay off in production until the privacy policy names the AI provider (decision log, Mirror v2). That is the founder's call, separately. |
+| D32 | The button says Transcribe; the Mirror says "Start transcribing for everyone". Should it say AI? | **Ask the founder.** `[FOUNDER DECISION: "Transcribe" or "AI transcribe", and "Start transcribing for everyone" or "Start AI transcription for everyone"]`. If changed, only on the call screen: the desktop button, the Mirror tab, More's row and the Record panel's "Also transcribe". The chat's own Transcribe and the transcribe room are outside this spec. |
+
+### Top of the call
+
+| # | What the founder saw | Decision |
+|---|---|---|
+| D33 | Transcribing and Recording show as two long labels side by side on a desktop and stacked on a phone, and "Stopping…" squeezes in. "It says NAME is transcribing… but are we all transcribing? Or just one guy started?" | **Ask the founder.** The facts: one person starts transcription and it transcribes everyone in the call; the founder decided on 2026-12-16 (P1853) that the full label names who started it, for 5 s. The labels stay in full on purpose while something needs attention: a warning such as no sound (two browsers sharing one microphone can cause it), or a recording starting. Choices: (a) keep P1853's words; (b) say what happens to everyone first: `[FOUNDER DECISION: wording; suggested "Transcribing everyone · started by Ada"]`. Either way, phones keep today's rules for small widths (words drop below 360 px), and the starter's own label says "you". |
+| D34 | Phone: Request to listen and Clarify sit on a white card. Desktop: blue-bordered on the dark call. The founder likes both and asks whether they must match. | **Recommended, no change.** Order, words and colours match; only the surface differs, as D4 decided. |
+
+### Desktop layout
+
+| # | What the founder saw | Decision |
+|---|---|---|
+| D35 | Desktop, two people: two equal tiles, you on the right. The phone has the other person large and you small. "Do people expect themselves left or right? Maybe a big view, me at the bottom, and a switcher?" | **Recommended; reverses the rest of P1776's equal-tile rule, for desktops.** Outside a round with exactly two people in the call, of any kind: the other person large, you small in the bottom-right corner, as on the phone (D2) and as Google Meet does for two people ("your self-view shows as a floating picture in the bottom-right corner"). More gets one row to switch to side by side and back `[FOUNDER DECISION: wording]`, remembered on that device. Side by side keeps you on the right. During a round, two side-by-side tiles as today, so D13's cards never sit under your picture. Screen sharing and the popped-out window are unchanged. |
+| D36 | The Record panel on a call whose host is on the free plan has no button, and its one line sits at the very bottom, far from the rest. | **Recommended.** The line, and for the host the upgrade button, sit right under the explanation. Words unchanged (founder-approved 2026-12-14). |
+| D37 | Add people: the only tab, "Invite", has a blue background and looks like a button. | **Recommended.** The tab heading stays, copied from Google Meet on the founder's "copy!!" (P1820), but loses its blue background and keeps only the underline, as Meet's does. |
+
+### Outside this spec
+
+- **The waiting page** ("Please wait until a meeting host brings you into the call"). The founder asked "were we not supposed to improve this design?". It is P1825's page, which copies Google Meet's; the prototype never redesigned it, and this spec's Non-Goals exclude the lobby. A better waiting page needs its own spec.
+- **Typing to the Mirror without a draft** (D31): waits for the privacy-policy decision.
+
 ## Solution
 
 Change the real call screen (`src/app/components/calls/`, `src/app/pages/chat/call/`) to the approved design, in four stages on one branch. Each stage leaves calls working.
@@ -125,7 +186,7 @@ A round without a topic earns no badge, as today.
 - Clarify opens only through `pressClarify` with `onOpened` (P1846).
 - Every Stop that ends a transcript or recording for others asks first (2026-12-04, P1783).
 
-**Reversed on purpose.** 2026-12-04 (P1776) says every game call uses equal tiles with no one-on-one layout, and that the principle button sits on the tile. D2 and D11 replace those two points. The rest of that decision stands. Record the reversal in `docs/decisions.md` when this ships.
+**Reversed on purpose.** 2026-12-04 (P1776) says every game call uses equal tiles with no one-on-one layout, and that the principle button sits on the tile. D2 and D11 replace those two points, and round 2's D35 replaces the equal tiles for two people on a desktop outside a round. The rest of that decision stands. Record the reversal in `docs/decisions.md` when this ships.
 
 ## Risks / Non-Goals
 
@@ -139,7 +200,7 @@ A round without a topic earns no badge, as today.
 | People who are not opted in get requests from anyone in an event call | ACCEPT | Founder decision D6; one open round per call limits it, and Not now is one tap |
 | On an old page, a Listener who answers first keeps seeing the form until the Speaker answers | ACCEPT | The round still completes; only pages opened before the deploy |
 | One-tap rounds have no topic, so fewer rounds can earn a badge | ACCEPT | Follows from D5; a topic round is still one step away in the chat |
-| While the slider is up, a 375 px phone shows only the role on each card, not its job | ACCEPT | Known in P1844 |
+| While the slider is up, a 375 px phone shows only the role on each card, not its job | REPLACED | Round 2, D24: the job shows at 375 x 667 |
 | Cards may still cover faces on a desktop | DEFER | Judged on a real call after ship, as agreed in P1844 round 6 |
 
 **Non-Goals**
@@ -149,7 +210,8 @@ A round without a topic earns no badge, as today.
 - Do NOT change calibration or badge rules.
 - Do NOT redesign ringing, the lobby, or the screens after a call.
 - Do NOT import anything from `src/app/tree/` into production code.
-- Do NOT build the rejected versions or a switch between designs.
+- Do NOT build the rejected versions or a switch between designs. The layout switch in D35 is a viewing choice for people, not a switch between designs.
+- Round 2 reaches outside the call screen in two places only, on the founder's word: where signed-in people land (R2) and the Add people dialog's tab bar (D37).
 
 ## Acceptance Criteria
 
@@ -179,6 +241,26 @@ Each is checked on a phone size and a desktop size unless it names one, with two
 - [x] On a real Android phone, the next step and the call controls are fully visible in each round state of a real call. `scripts/phone-check-android.mjs` measures only marked elements and does not play a round, so mark both and drive the call to each state. — Checked in Chrome on a real Android phone (643 px visible of 699 px `100vh`) in a real call played against a second person: before a round, asked, waiting, number needed, answered, sliders, the end question and 10/10. In each, the step's buttons and every call button are whole, on top and inside what the phone shows. With Chat or More open the sheet covers the call buttons, as designed (D12).
 - Release day: someone asked by a new page while their own page is still the old one keeps seeing the number's form after sending it, until the other person answers or they reload. The number is saved.
 - On a phone held sideways, someone who is not in the running round does not see their own tile, and with it the way to their principle choice, until they turn the phone back or the round ends.
+
+### Round 2 (founder's look, 2026-12-17)
+
+Before building, the founder has answered every **Ask the founder** row and said yes to the **Recommended** ones (or changed them). Each box is checked at 320 px, 375 px and 1280 px with two real people unless it says otherwise.
+
+- [ ] The founder's answers to D25, D29, D32, D33 and their yes or change to each Recommended row are written into the rows above, with every `[FOUNDER DECISION]` filled in, before the build starts.
+- [ ] R1: the black camera has a cause named from a run that shows it, on main or this branch, and is fixed here or filed; or the runs tried are listed and it is filed as a bug with that list.
+- [ ] R2: the founder's path is reproduced and named. Signed in, "/" on a cold load, the page after signing in, the demo sign-in, both logos and "Open app" each land on Chats, each with a test; signed out still lands on Feed.
+- [ ] D20: someone not opted in sees the new wording, whole beside Clarify at 320 px; in a one-on-one call one tap opens the principle and Opt in sends the request; in a call of three, the pick comes first.
+- [ ] D21: your own mark reads the word while you have not opted in, is blue-bordered not red, and opens the principle; at 320 px your name is cut before the word. Other people's marks are unchanged.
+- [ ] D22: on a desktop the request (asked) and the waiting card with Cancel (asker) sit above the tray; the side panel stays as it was; after a reload, minimise and a resize across the phone width each is in one place only.
+- [ ] D23: opened by Accept, the principle page shows no bell line for that request and its Opt in reads the new words; opened from your own mark it is unchanged; the request card says the order.
+- [ ] D24: at 375 x 667 during the number question and the sliders, each role card shows its job; at 320 px the folded line keeps "your number is needed" whole with a 12-letter name; no empty band under Submit.
+- [ ] D25, D29: built as the founder answered.
+- [ ] D26, D27: × closes the panel in chat, Your Mirror, the round, Points and a chat thread; "Chat" leads from the round to the chat and the bar, above the tabs, leads back in each round state; with the panel closed in a round, the line above the tray leads back.
+- [ ] D30, D31: one × in Your Mirror and a back arrow out of a Clarify; while transcribing and before any Clarify, the tab shows the founder's sentences above the button.
+- [ ] D32, D33: built as the founder answered, in every place D32 lists.
+- [ ] D35: a desktop call of two, outside a round: the other large, you small bottom-right; More switches to side by side and back, and the choice survives a reload; in a round, side by side with each card clear of the other picture.
+- [ ] D36, D37: the free-plan line, and the host's upgrade button, sit under the explanation; the Invite heading has no blue background.
+- [ ] At most one filled button (D19) in each new state: the request and the waiting card above the tray with the chat open and closed, your own Opt in word, the Mirror's explanation, the round line above the tray, both D35 layouts, the Record panel for host and guest, Add people. Seen by a separate visual check at the three sizes, and on the real Android phone for the phone round states.
 
 ### Known and left as it is
 
