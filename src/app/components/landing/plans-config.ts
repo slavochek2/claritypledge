@@ -57,7 +57,7 @@ export const PLAN_ROWS: PlanRow[] = [
 
 export const FREE_PLAN = {
   name: "Free",
-  audience: "For one-on-one conversations",
+  audience: "For short one-on-one calls",
   price: "$0",
 };
 
@@ -67,7 +67,7 @@ export const SUBSCRIPTION_PLAN: {
   prices: Record<BillingPeriod, { amount: string; unit: string; note?: string }>;
 } = {
   name: "Premium",
-  audience: "For people who host group calls",
+  audience: "Keep going after Guided start",
   prices: {
     monthly: { amount: "$29", unit: "/month" },
     yearly: { amount: "$290", unit: "/year", note: "about $24 a month" },
@@ -77,19 +77,31 @@ export const SUBSCRIPTION_PLAN: {
 export const CUSTOM_PLAN = {
   name: "Custom",
   audience: "For companies training whole teams",
-  price: "Let's talk",
-  lead: "Everything in Premium, plus:",
-  items: [
-    "Integration with the tools you already use",
-    "Training and coaching for your teams",
-    "Clarity certification for your teams and facilitators",
-    "Custom features for your company",
+  items: ["Training", "Coaching", "Custom features and integrations", "Certification"],
+};
+
+// Live link created 2026-12-17; the env var is the test-mode override (P954).
+export const GUIDED_START_URL: string = import.meta.env.VITE_STRIPE_GUIDED_START_URL ?? "https://buy.stripe.com/14A3cv3Lb88D0p55m41Jm0d";
+
+// Founder-approved copy (P1866).
+export const GUIDED_START = {
+  name: "Guided start",
+  audience: "For leaders of high-stakes meetings",
+  price: "$1,200",
+  duration: "for 3 months",
+  /** Not a feature row: the plan it contains, said once above the rows. */
+  includes: "Everything in Premium included",
+  rows: [
+    { label: "Personal coaching", value: "6 x 45 min", note: "with the founder, every two weeks" },
+    { label: "Group training", value: "6 x 60 min", note: "with the founder, every two weeks" },
   ],
+  cta: "Work with the founder",
+  guarantee: "Two-week money-back guarantee",
 };
 
 export const YEARLY_BADGE = "2 months free";
 export const TRANSCRIPTION_FOOTNOTE =
   "Transcription is counted per microphone: a one-hour call with four microphones uses four hours.";
-export const SUBSCRIBE_NOTE = "Cancel any time. Your guests join free.";
+export const SUBSCRIBE_NOTE = "Cancel any time. Your guests join free, up to 30.";
 export const VAT_NOTE =
   "Prices exclude VAT. VAT is calculated at checkout based on your location; EU businesses can enter a VAT ID for reverse charge.";

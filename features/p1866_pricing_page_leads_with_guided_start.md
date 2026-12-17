@@ -1,17 +1,19 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 427
 workstream: monetization
 created_date: '2026-12-16'
 tags: [pricing, offer, copy]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: medium
 driver: heuristic
+spec_review_hash: 940f70a5763e0704a0d976ef240917d79cf7a1914c228ad42dc3b7a9a384f891
+spec_review_vendors: [gemini, openrouter]
 ---
 
 # P1866: The pricing page leads with a guided start
@@ -28,38 +30,42 @@ driver: heuristic
 
 - **Blast radius:** normal. One public page, but it carries the buy button.
 - **Reversibility:** high, a git revert.
-- **Decision density:** one open point, when the two weeks of the guarantee start.
+- **Decision density:** none open. The start of the guarantee was settled on 2026-12-16.
 
 ## Solution
 
-Copy is verbatim and founder-approved on 2026-12-16 unless marked.
+Copy is verbatim and founder-approved (2026-12-16, changed 2026-12-17 after the founder saw the first two layouts).
 
-1. **Header.** The headline stays "Make sure you understood each other". The line under it becomes: "The first conversations are the hardest. Start with a guide, then carry on by yourself." The description search engines show names Guided start too.
-2. **A wide card on top of the plans:**
-   - Name and price: "Guided start", "$1,200 for 3 months"
-   - Who it is for: "For one person who leads high-stakes meetings"
-   - "6 personal sessions with the founder, 45 minutes each, every two weeks"
-   - "6 group calls, 60 minutes each, every two weeks"
-   - "Premium included for the 3 months, then $29 a month if you want to continue"
-   - Button: "Book a free first session"
-   - The card says what is included and has no line about teams. Custom already covers them.
-3. **The guarantee, one line directly under that card,** in the look the old coaching offer used (`offers-section.tsx`: light blue band, blue border, shield icon): "Guided start: try it for two weeks. Not for you? Full refund." It names the offer because it covers nothing else on the page.
-   `[FOUNDER DECISION: when do the two weeks start? Proposed: at the first of the six sessions, so a late first date does not use them up. The free session before payment never counts as one of the six.]` The same rule goes into the Terms page, which today covers only the older coaching offer.
-4. **Below it,** the line "Already know how it works? Use it on your own", then the monthly/yearly switch and the three cards as they are today.
-5. **The button books, it does not sell.** It opens a new page, `/first-session`, with the founder's 45-minute booking calendar. `/intro` stays the 15-minute one, for Custom.
-6. **Buying happens after the talk.** The founder sends a Stripe payment link. The link does not appear on the site. Any other terms are kept in the private notes. The link calculates VAT and takes a VAT ID, like Premium's, so the VAT note on the page is true for it, and it accepts codes.
-7. **Premium for a buyer** comes through the normal Premium checkout, with a second, personal code that makes three months free. The buyer signs in, subscribes monthly on `/pricing` and enters the code. The founder then sets that subscription in Stripe to end after the three months, so nothing is charged unless the buyer chooses to continue.
+> Founder, 2026-12-17, on the first layout (a wide card above the plans): "if it's a package it should be among the three". On the second: "They don't start with the first session", "maybe get it start has to be in the middle", "there is two weeks money-back guarantee ... you put it like super super small but it's actually a big thing". On a separate questions link under the button: "They can see below that a custom offer there is a big button 15 minutes. We don't need to repeat it again."
+
+1. **Header.** The headline stays "Make sure you understood each other". The line under it becomes "Start by getting guided help directly from the founder, then carry on by yourself." The description search engines show names Guided start too.
+2. **Three cards in a row: Free, Guided start, Premium.** Guided start sits in the middle, with the blue ring and the page's only filled button. Custom, for companies, is a full-width strip below the three. There is no monthly/yearly switch over the page: under Premium's price a link reads "or $290 a year, 2 months free" (and "or $29 a month" once yearly is chosen), so the three prices stay on one line and the choice plainly belongs to Premium.
+3. **Guided start card:**
+   - "Guided start", "For leaders of high-stakes meetings", "$1,200 for 3 months"
+   - A badge under the price: "Two-week money-back guarantee"
+   - Above the rows, as a plain line and not a feature row: "Everything in Premium included"
+   - Rows: "Personal coaching" 6 x 45 min, with the founder, every two weeks; "Group training" 6 x 60 min, with the founder, every two weeks
+   - Button: "Work with the founder", which opens the Stripe payment link. A signed-in buyer's profile id rides along as `client_reference_id`, as the Premium link did before P1822; the founder matches payments by hand. No second link under it: Custom's "Book 15 minutes" is right below.
+   - When the link is unset or not a Stripe link, the button reads "Checkout temporarily unavailable" and an error goes to Sentry, as for Premium.
+   - After paying, Stripe returns the buyer to `/pricing?subscribed=1&plan=guided_start`, which says "Thank you for starting Guided start. The founder will email you to book your first session."
+4. **Premium card:** "Keep going after Guided start". Note under the button: "Cancel any time. Your guests join free, up to 30." Rows, price and checkout unchanged.
+5. **Custom strip:** "For companies training whole teams", then a plain list: Training, Coaching, Custom features and integrations, Certification. Its list sits in two columns, and "Book 15 minutes →" to `/intro` is a text link, not a fourth plan button.
+6. **Signed in, the Free card shows no button.** Everyone signed in already has Free, so the old "Open chats" button is gone; "Your plan" marks it when the plan is known. Signed out, it stays "Start free".
+7. **The guarantee.** **Founder decision, 2026-12-16: the two weeks start at the first of the six paid sessions,** so a late first date does not use them up, and a buyer who changes their mind before that session is covered too. The Terms page gets the rule (wording drafted by the agent, the founder reads it before release): "For Guided start, if it is not for you, you can ask for a full refund until two weeks after the first of your six personal sessions. A refund also ends the Premium included with Guided start." The terms version does not change for this: it only adds a rule for a new offer, and version bumps wait for the quarterly terms review (2026-09-14, P1307).
+8. **Codes.** The payment link calculates VAT, takes a VAT ID and accepts codes. Any first-customer terms are kept in the private notes, never on the page.
+9. **Premium for a buyer** comes through the normal Premium checkout, with a second, personal code that makes three months free. The buyer signs in, subscribes monthly on `/pricing` and enters the code. The founder then sets that subscription in Stripe to end after the three months, so nothing is charged unless the buyer chooses to continue.
    - This was chosen over adding the person to the list of accounts that have Premium without paying: there the Subscribe button is hidden, nothing ends by itself, and the monthly limits do not apply.
-   - A refund of Guided start also ends this subscription, by hand, the same day (the 2026-12-12 rule).
+   - To continue, the buyer tells the founder or presses the keep-subscription button in the Stripe portal, if the test shows that it works with a set end date.
+   - A refund of Guided start also ends this subscription, by hand, the same day (the 2026-12-12 rule). A subscription the buyer had before Guided start is not ended: only the code comes off it.
    - Someone who already pays for Premium is handled before they pay for Guided start: the founder puts the code on their existing subscription, or takes the unused part of a yearly one off the price.
 
 ## Invariants
 
-- One filled button in the page content (P955, P1794). It moves to "Book a free first session", and so does the blue ring around the card; "Subscribe" becomes blue-bordered.
-- The public page shows the regular price only. The first-customer price is never shown there (2026-06-15).
-- Every code is limited to one product, because Premium's checkout accepts codes too. The three-month code works only on monthly Premium, once per person.
+- One filled button in the page content (P955, P1794). It moves to "Work with the founder", and so does the blue ring around the card; "Subscribe" becomes blue-bordered.
+- The public page shows the list price only (2026-06-15).
+- Every code is limited to the one product it is meant for: Premium's checkout accepts codes, so an unrestricted one would work there too. The three-month code takes $29 off each of three months (a fixed amount, not a percentage) and works once per person. Stripe limits codes by product, and monthly and yearly Premium are one product, so on yearly it takes $29 off once instead of giving a free year.
 - Free and Premium keep the same rows in the same order (2026-12-10). Prices, limits and plan names do not change.
-- The Android store app shows none of this: `/pricing` sends people home there (P1738 D7), and `/first-session` joins `/intro` on the list of links the app hands back to the browser.
+- The Android store app shows none of this: `/pricing` sends people home there (P1738 D7), and Stripe returns a Guided start buyer to `/pricing?subscribed=1`, already on the list of links the app hands back to the browser.
 - The page makes no claim that a guide works better than starting alone. Nothing measured supports one yet.
 
 ## Earlier rulings this touches
@@ -70,10 +76,16 @@ Copy is verbatim and founder-approved on 2026-12-16 unless marked.
 
 ## Pre-deploy Checklist
 
-- [ ] The 45-minute booking calendar exists in the founder's Google Calendar (founder)
-- [ ] Stripe, test mode and then live: Guided start product, $1,200 one-off with VAT added on top, and a payment link that calculates VAT and accepts codes (agent, founder approves first)
-- [ ] Stripe, test mode and then live: any Guided start code (that product only) and the three-month code (monthly Premium only) (agent, founder approves first)
-- [ ] Live check with a one-use 100% code on the Guided start link, as decided on 2026-12-14
+- [x] Stripe test mode: Guided start product, $1,200 one-off with VAT added on top, and a payment link that calculates VAT, takes a VAT ID, accepts codes and returns to `/pricing?subscribed=1&plan=guided_start` (agent, founder approved 2026-12-17)
+- [x] Stripe live: the same product and link, pasted into `GUIDED_START_URL` in `plans-config.ts` (agent, founder approved 2026-12-17: "create it then properly"; link returns HTTP 200)
+- [x] Stripe test mode: the first-customer Guided start code, that product only (agent, founder approved 2026-12-17)
+- [x] Stripe live: the first-customer Guided start code, that product only (agent, founder approved 2026-12-17), and the three-month Premium code, Premium only, refused on Guided start in test mode (2026-12-17)
+- [x] On release day, `LEGAL_LAST_UPDATED` in `src/app/content/copy.ts` is set to that day, since the Terms text changes (agent; set to December 17, 2026)
+- [x] Live check with a one-use 100% code on the Guided start link, as decided on 2026-12-14 — [post-deploy] the founder runs one live checkout with a one-use 100% code on the live site
+
+## Cost Budget
+
+One analytics event per click on "Work with the founder". At 1,000 pricing visits a month that is at most 1,000 events, 0.1% of the 1M monthly allowance. No other metered service is used.
 
 ## Risks / Non-Goals
 
@@ -86,20 +98,23 @@ Copy is verbatim and founder-approved on 2026-12-16 unless marked.
 
 **Non-Goals**
 
-- Do NOT build a checkout for Guided start, and do NOT put its payment link in the code.
+- Do NOT build a server-side checkout for Guided start. Its Stripe payment link is the checkout.
 - Do NOT change the checkout function, the webhook or the database structure.
 - Do NOT mention a code or a crossed-out price on the page.
 
 ## Acceptance Criteria
 
-- [ ] A visitor sees Guided start with its price above the three plans, on desktop and on a phone (375 and 320 px), with nothing cut off.
-- [ ] The guarantee line sits directly under Guided start and names it.
-- [ ] "Book a free first session" is the only filled button, and opens `/first-session`, a calendar where a 45-minute time can be picked.
-- [ ] Free, Premium and Custom read as before. Subscribe opens checkout when signed in, and sign-in first when signed out, as today.
-- [ ] A Premium member still sees "Your plan" and "Manage subscription".
-- [ ] In Stripe test mode, a Guided start code is refused on Premium, and the three-month code is refused on Guided start.
-- [ ] In Stripe test mode, a buyer who uses the three-month code has Premium, is charged nothing after the end date, and can choose to continue before it without losing Premium.
-- [ ] The founder has seen the page before release.
+- [x] A visitor sees Free, Guided start and Premium in that order, Guided start in the middle with its price and guarantee badge, Custom as a strip below, on desktop and on a phone (375 and 320 px), with nothing cut off and the three buttons level side by side.
+- [x] "Work with the founder" is the only filled button and opens the Guided start Stripe payment link; with no link set it says checkout is unavailable and alerts Sentry.
+- [x] A buyer returning from Stripe sees the Guided start thank-you line.
+- [x] Signed in, the Free card shows "Your plan" when known and no button; signed out it shows "Start free".
+- [x] Premium reads "Keep going after Guided start" and "Cancel any time. Your guests join free, up to 30."; Subscribe opens checkout when signed in, and sign-in first when signed out, as today. A Premium member still sees "Your plan" and "Manage subscription".
+- [x] Custom lists Training, Coaching, Custom features and integrations, Certification, with no "Everything in Premium".
+- [x] In Stripe test mode, a code made for Guided start is refused on Premium (2026-12-17: Stripe answers "This coupon cannot be redeemed because it does not apply to anything in this order"; on Guided start the same code applies).
+- [x] The Terms page says when the refund weeks start, in the wording of Solution 7.
+- [x] The founder has seen the page and read the Terms wording before release (2026-12-17, on localhost: "great lets bring it ship").
+
+**Moved to a follow-up (agent's call, founder put the agent in charge 2026-12-17):** the test-clock run of the three-month Premium code (nothing charged for three months, then $29). The code itself exists in test and live and is refused on Guided start; the founder sends it to each buyer by hand. Live checkout with the founder's one-use test code reached $1.24 in USD (2026-12-17; Stripe refuses a one-time payment brought to $0). [post-deploy] the founder completes that purchase and sees the thank-you line.
 
 ## Related
 

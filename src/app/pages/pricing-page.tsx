@@ -1,5 +1,5 @@
 /**
- * Pricing page (P1794): three plans — Free, Premium, Custom.
+ * Pricing page (P1794): three plans (Free, Premium, Guided start from P1866), with Custom below them.
  * Wrapped in ClarityLandingLayout at the route (App.tsx). The older Champions offer page
  * lives on at /tree/pricing-champions-program.
  */
@@ -16,11 +16,11 @@ export function PricingPage() {
       <SEO
         title="Pricing"
         url="/pricing"
-        description="Free for one-on-one calls. Premium at $29 a month adds group calls, video recording and more transcription."
+        description="Guided start: $1,200 for 3 months with the founder as your guide. Free for one-on-one calls. Premium at $29 a month adds group calls, video recording and more transcription."
       />
       <header className="px-4 pt-20 pb-10 text-center lg:pt-24">
         <h1 className="text-balance text-3xl font-bold tracking-tight sm:text-4xl">Make sure you understood each other</h1>
-        <p className="mt-4 text-balance text-lg text-muted-foreground">Start free. Pay when you host groups.</p>
+        <p className="mt-4 text-balance text-lg text-muted-foreground">Start by getting guided help directly from the founder, then carry on by yourself.</p>
       </header>
       <PlansSection />
     </div>

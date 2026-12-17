@@ -1,6 +1,6 @@
 /**
- * Three-plan pricing cards (P1794): Free, Premium, Custom.
- * The subscription button is the page's only filled primary; the others are blue-bordered.
+ * Three plans in a row (P1794, P1866): Free, Guided start in the middle, Premium. Custom, for companies, is a strip below them.
+ * Guided start holds the page's only filled button; every other plan button is blue-bordered.
  */
 import { useEffect, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
@@ -15,11 +15,14 @@ import {
   CUSTOM_PLAN,
   CUSTOMER_PORTAL_URL,
   FREE_PLAN,
+  GUIDED_START,
+  GUIDED_START_URL,
   PLAN_ROWS,
   SUBSCRIBE_NOTE,
   TRANSCRIPTION_FOOTNOTE,
   VAT_NOTE,
   YEARLY_BADGE,
+  checkoutHref,
   SUBSCRIPTION_MONTHLY_URL,
   SUBSCRIPTION_PLAN,
   SUBSCRIPTION_YEARLY_URL,
@@ -46,32 +49,31 @@ function PlanCard({
   name,
   audience,
   price,
-  emphasised = false,
   current = false,
   children,
   action,
   note,
-  keepNoteSpace = false,
+  featured = false,
+  badge,
 }: {
   name: string;
   /** One line: who the plan is for. */
   audience: string;
   price: React.ReactNode;
-  emphasised?: boolean;
   /** The signed-in person has this plan. */
   current?: boolean;
   children: React.ReactNode;
   action: React.ReactNode;
   /** One short line under the button. */
   note?: string;
-  /** Another card shows a note: side by side, keep its line free here so the buttons stay level. */
-  keepNoteSpace?: boolean;
+  /** The plan the page leads with: a blue ring around the card. */
+  featured?: boolean;
+  /** A short promise shown under the price. */
+  badge?: string;
 }) {
   return (
     <div
-      className={`flex h-full flex-col rounded-2xl border bg-card p-6 shadow-sm sm:p-7 ${
-        emphasised ? "border-blue-600 ring-2 ring-blue-600" : "border-border"
-      }`}
+      className={`flex h-full flex-col rounded-2xl border bg-card p-6 shadow-sm ${featured ? "border-blue-600 ring-2 ring-blue-600" : "border-border"}`}
     >
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-xl font-bold text-foreground">{name}</h2>
@@ -82,13 +84,47 @@ function PlanCard({
         )}
       </div>
       <p className="mt-1 text-sm text-muted-foreground">{audience}</p>
-      <div className="mt-3 flex min-h-[3rem] items-end">{price}</div>
+      {/* Side by side, every card keeps the same room for the price and what sits under it (the guarantee badge,
+          the yearly link), so the dividers and the lists below line up across the three cards. */}
+      <div className="lg:min-h-[7.5rem] xl:min-h-[6.5rem]">
+        <div className="mt-3 flex min-h-[3rem] items-start">{price}</div>
+        {badge && (
+          <p className="mt-3 inline-flex w-fit items-center gap-1.5 rounded-full bg-blue-100 px-3 py-1 text-sm font-semibold text-blue-700">
+            <CheckIcon className="h-4 w-4" aria-hidden="true" />
+            {badge}
+          </p>
+        )}
+      </div>
       <div className="mt-6 flex-1 border-t border-border pt-5">{children}</div>
       {/* The action comes last, after what the plan includes, and lines up across the cards. */}
       <div className="mt-8">{action}</div>
-      {note && <p className="mt-3 text-center text-xs text-muted-foreground">{note}</p>}
-      {!note && keepNoteSpace && <div className="mt-3 hidden h-4 lg:block" aria-hidden="true" />}
+      {/* Side by side, every card keeps room for the note (two lines below xl, where it wraps), so the buttons stay level. */}
+      <p className={`mt-3 text-balance text-center text-xs text-muted-foreground lg:min-h-8 xl:min-h-4 ${note ? "" : "hidden lg:block"}`}>{note}</p>
     </div>
+  );
+}
+
+/** One line of a plan: the label on the left, the allowance on the right. */
+function PlanLine({ label, value, note, footnote }: { label: string; value: string | boolean; note?: string; footnote?: boolean }) {
+  const included = value !== false;
+  return (
+    <li className="flex items-start justify-between gap-3 text-sm">
+      <span className={`flex gap-2 ${included ? "text-foreground" : "text-muted-foreground"}`}>
+        {included ? (
+          <CheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" aria-hidden="true" />
+        ) : (
+          <MinusIcon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        )}
+        <span>
+          {label}
+          {footnote && <sup aria-hidden="true">*</sup>}
+          {footnote && <span className="sr-only"> (see note below the plans)</span>}
+          {!included && <span className="sr-only"> (not included)</span>}
+          {note && <span className="block text-xs text-muted-foreground">{note}</span>}
+        </span>
+      </span>
+      {typeof value === "string" && <span className="shrink-0 text-right font-medium text-foreground">{value}</span>}
+    </li>
   );
 }
 
@@ -96,59 +132,29 @@ function PlanCard({
 function PlanRows({ plan }: { plan: "free" | "subscription" }) {
   return (
     <ul className="space-y-3">
-      {PLAN_ROWS.map((row) => {
-        const value = row[plan];
-        const included = value !== false;
-        return (
-          <li key={row.label} className="flex items-start justify-between gap-3 text-sm">
-            <span className={`flex gap-2 ${included ? "text-foreground" : "text-muted-foreground"}`}>
-              {included ? (
-                <CheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" aria-hidden="true" />
-              ) : (
-                <MinusIcon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-              )}
-              <span>
-                {row.label}
-                {row.footnote && <sup aria-hidden="true">*</sup>}
-                {row.footnote && <span className="sr-only"> (see note below the plans)</span>}
-                {!included && <span className="sr-only"> (not included)</span>}
-                {row.note && <span className="block text-xs text-muted-foreground">{row.note}</span>}
-              </span>
-            </span>
-            {typeof value === "string" && <span className="shrink-0 text-right font-medium text-foreground">{value}</span>}
-          </li>
-        );
-      })}
+      {PLAN_ROWS.map((row) => (
+        <PlanLine key={row.label} label={row.label} value={row[plan]} note={row.note} footnote={row.footnote} />
+      ))}
     </ul>
   );
 }
 
-function PeriodToggle({ period, onChange }: { period: BillingPeriod; onChange: (p: BillingPeriod) => void }) {
-  // One blue-bordered pill holding both options (founder's choice). Colour and focus ring come from the
-  // Button variants (P1568); the chosen side is the light-blue outline variant, never filled, so the
-  // Subscribe button stays the page's only filled primary (P955).
-  const option = (value: BillingPeriod, label: string, badge?: string) => (
-    <Button
-      type="button"
-      variant={period === value ? "outline" : "ghost"}
-      aria-pressed={period === value}
-      aria-label={badge ? `${label}, ${badge}` : label}
-      onClick={() => onChange(value)}
-      className="h-10 gap-2 whitespace-nowrap rounded-full px-4 font-semibold shadow-none sm:px-5"
-    >
-      {label}
-      {badge && (
-        <span className="whitespace-nowrap rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-700">
-          {badge}
-        </span>
-      )}
-    </Button>
-  );
+/**
+ * Yearly is a Premium-only choice, so it is a link under Premium's price, not a switch over the whole page (founder):
+ * the three prices stay on one line and read side by side.
+ */
+function PeriodLink({ period, onChange }: { period: BillingPeriod; onChange: (p: BillingPeriod) => void }) {
+  const { yearly, monthly } = SUBSCRIPTION_PLAN.prices;
+  const toYearly = period === "monthly";
   return (
-    <div role="group" aria-label="Billing period" className="inline-flex gap-1 rounded-full border border-blue-600 bg-card p-1">
-      {option("monthly", "Monthly")}
-      {option("yearly", "Yearly", YEARLY_BADGE)}
-    </div>
+    <button
+      type="button"
+      data-testid="plan-period-switch"
+      onClick={() => onChange(toYearly ? "yearly" : "monthly")}
+      className="-my-2.5 mt-[-0.375rem] rounded-sm py-2.5 text-sm font-medium text-blue-700 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+    >
+      {toYearly ? `or ${yearly.amount} a year, ${YEARLY_BADGE}` : `or ${monthly.amount} a month`}
+    </button>
   );
 }
 
@@ -173,7 +179,7 @@ function SignedInCheckout({ period, label }: { period: BillingPeriod; label: str
   };
   return (
     <div className="w-full">
-      <Button className={BTN} onClick={start} disabled={busy} data-testid="plan-subscription-cta">
+      <Button variant="outline" className={BTN} onClick={start} disabled={busy} data-testid="plan-subscription-cta">
         {busy ? "Opening checkout…" : label}
       </Button>
       {outcome === "failed" && (
@@ -211,7 +217,7 @@ function SubscriptionCta({ period }: { period: BillingPeriod }) {
     );
   }
   return (
-    <Button asChild className={BTN}>
+    <Button asChild variant="outline" className={BTN}>
       <Link
         to={signInHref(period)}
         data-testid="plan-subscription-cta"
@@ -223,7 +229,6 @@ function SubscriptionCta({ period }: { period: BillingPeriod }) {
   );
 }
 
-/** A Premium member has nothing left to buy here, so this is blue-bordered, not the filled primary. */
 function ManageSubscription() {
   return (
     <Button asChild variant="outline" className={BTN}>
@@ -239,7 +244,15 @@ function ManageSubscription() {
   );
 }
 
-function SubscriptionCard({ period, plan }: { period: BillingPeriod; plan: CurrentPlan }) {
+function SubscriptionCard({
+  period,
+  plan,
+  onPeriodChange,
+}: {
+  period: BillingPeriod;
+  plan: CurrentPlan;
+  onPeriodChange: (p: BillingPeriod) => void;
+}) {
   const price = SUBSCRIPTION_PLAN.prices[period];
   // Only a confirmed Premium answer removes the buy button; an unknown plan may still buy.
   const isMember = plan === "premium";
@@ -247,15 +260,17 @@ function SubscriptionCard({ period, plan }: { period: BillingPeriod; plan: Curre
     <PlanCard
       name={SUBSCRIPTION_PLAN.name}
       audience={SUBSCRIPTION_PLAN.audience}
-      emphasised
       current={isMember}
       price={
-        <div className="flex items-end gap-1">
-          <span className="text-4xl font-bold text-foreground">{price.amount}</span>
-          <span className="pb-0.5 text-sm leading-tight text-muted-foreground">
-            <span className="block">{price.unit}</span>
-            {price.note && <span className="block whitespace-nowrap text-xs">{price.note}</span>}
-          </span>
+        <div className="flex flex-col items-start">
+          <div className="flex items-end gap-1">
+            <span className="text-4xl font-bold text-foreground">{price.amount}</span>
+            <span className="pb-0.5 text-sm leading-tight text-muted-foreground">
+              <span className="block">{price.unit}</span>
+              {price.note && <span className="block whitespace-nowrap text-xs">{price.note}</span>}
+            </span>
+          </div>
+          <PeriodLink period={period} onChange={onPeriodChange} />
         </div>
       }
       action={isMember ? <ManageSubscription /> : <SubscriptionCta period={period} />}
@@ -266,6 +281,7 @@ function SubscriptionCard({ period, plan }: { period: BillingPeriod; plan: Curre
   );
 }
 
+/** Signed in, everyone already has Free, so the card shows no button (the founder's rule; Slack and Notion do the same). */
 function FreeCard({ plan }: { plan: CurrentPlan }) {
   const { user } = useAuth();
   return (
@@ -273,18 +289,15 @@ function FreeCard({ plan }: { plan: CurrentPlan }) {
       name={FREE_PLAN.name}
       audience={FREE_PLAN.audience}
       current={plan === "free"}
-      keepNoteSpace={plan !== "premium"}
       price={<span className="text-4xl font-bold text-foreground">{FREE_PLAN.price}</span>}
       action={
-        <Button asChild variant="outline" className={BTN}>
-          <Link
-            to={user ? "/chats" : "/signup"}
-            data-testid="plan-free-cta"
-            onClick={() => trackPlanClick("free", user ? "chats" : "signup")}
-          >
-            {user ? "Open chats" : "Start free"}
-          </Link>
-        </Button>
+        user ? null : (
+          <Button asChild variant="outline" className={BTN}>
+            <Link to="/signup" data-testid="plan-free-cta" onClick={() => trackPlanClick("free", "signup")}>
+              Start free
+            </Link>
+          </Button>
+        )
       }
     >
       <PlanRows plan="free" />
@@ -292,31 +305,90 @@ function FreeCard({ plan }: { plan: CurrentPlan }) {
   );
 }
 
-function CustomCard({ plan }: { plan: CurrentPlan }) {
+/** Sells directly through a Stripe Payment Link; a signed-in buyer's profile id rides along for matching by hand. */
+function GuidedStartCta() {
+  const { user } = useAuth();
+  if (!isStripeLink(GUIDED_START_URL)) {
+    return (
+      <span
+        aria-disabled="true"
+        data-testid="guided-start-cta"
+        className="inline-flex h-12 w-full cursor-not-allowed items-center justify-center rounded-md border border-border bg-muted px-6 text-sm font-semibold text-muted-foreground"
+      >
+        Checkout temporarily unavailable
+      </span>
+    );
+  }
+  return (
+    <Button asChild className={BTN}>
+      <a
+        href={checkoutHref(GUIDED_START_URL, user?.id ?? null)}
+        rel="noopener noreferrer"
+        data-testid="guided-start-cta"
+        onClick={() => trackPlanClick("guided_start", "stripe")}
+      >
+        {GUIDED_START.cta}
+      </a>
+    </Button>
+  );
+}
+
+function GuidedStartCard() {
   return (
     <PlanCard
-      name={CUSTOM_PLAN.name}
-      audience={CUSTOM_PLAN.audience}
-      keepNoteSpace={plan !== "premium"}
-      price={<span className="text-2xl font-bold text-foreground">{CUSTOM_PLAN.price}</span>}
-      action={
-        <Button asChild variant="outline" className={BTN}>
-          <Link to="/intro" data-testid="plan-custom-cta" onClick={() => trackPlanClick("custom", "intro")}>
-            Book 15 minutes
-          </Link>
-        </Button>
+      featured
+      name={GUIDED_START.name}
+      audience={GUIDED_START.audience}
+      price={
+        <p data-testid="guided-start-price" className="flex flex-wrap items-end gap-x-1">
+          <span className="text-4xl font-bold text-foreground">{GUIDED_START.price}</span>{" "}
+          <span className="pb-0.5 text-sm text-muted-foreground">{GUIDED_START.duration}</span>
+        </p>
       }
+      badge={GUIDED_START.guarantee}
+      action={<GuidedStartCta />}
     >
-      <p className="mb-3 text-sm font-medium text-foreground">{CUSTOM_PLAN.lead}</p>
+      <p className="mb-4 text-sm font-semibold text-foreground">{GUIDED_START.includes}</p>
       <ul className="space-y-3">
-        {CUSTOM_PLAN.items.map((item) => (
-          <li key={item} className="flex gap-2 text-sm text-foreground">
-            <CheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" aria-hidden="true" />
-            <span>{item}</span>
-          </li>
+        {GUIDED_START.rows.map((row) => (
+          <PlanLine key={row.label} {...row} />
         ))}
       </ul>
     </PlanCard>
+  );
+}
+
+/** For companies, not a fourth choice for one person, so it sits under the plans and not among them. */
+function CustomStrip() {
+  return (
+    <div
+      data-testid="plan-custom"
+      className="mt-6 flex flex-col gap-5 rounded-2xl border border-border bg-card p-6 shadow-sm lg:flex-row lg:items-center lg:gap-10"
+    >
+      <div className="lg:w-64 lg:shrink-0">
+        <h2 className="text-xl font-bold text-foreground">{CUSTOM_PLAN.name}</h2>
+        <p className="mt-1 text-sm text-muted-foreground">{CUSTOM_PLAN.audience}</p>
+      </div>
+      <ul className="grid flex-1 gap-x-8 gap-y-1.5 text-sm text-foreground sm:grid-cols-2">
+        {CUSTOM_PLAN.items.map((item) => (
+          <li key={item} className="flex gap-2">
+            <CheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" aria-hidden="true" />
+            {item}
+          </li>
+        ))}
+      </ul>
+      {/* A text link, not a fourth plan button: Custom is a conversation, not a plan to pick (founder). */}
+      <div className="lg:shrink-0">
+        <Link
+          to="/intro"
+          data-testid="plan-custom-cta"
+          onClick={() => trackPlanClick("custom", "intro")}
+          className="inline-flex min-h-10 items-center gap-1 rounded-sm text-base font-semibold text-blue-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+        >
+          Book 15 minutes <span aria-hidden="true">→</span>
+        </Link>
+      </div>
+    </div>
   );
 }
 
@@ -326,13 +398,17 @@ let brokenLinkAlerted = false;
 function useBrokenLinkAlert() {
   const monthlyBroken = !isStripeLink(SUBSCRIPTION_MONTHLY_URL);
   const yearlyBroken = !isStripeLink(SUBSCRIPTION_YEARLY_URL);
+  const guidedBroken = !isStripeLink(GUIDED_START_URL);
   useEffect(() => {
-    if (brokenLinkAlerted || (!monthlyBroken && !yearlyBroken)) return;
+    if (brokenLinkAlerted || (!monthlyBroken && !yearlyBroken && !guidedBroken)) return;
     brokenLinkAlerted = true;
     const message = "P1794: Stripe subscription payment link unset/invalid on /pricing";
     if (monthlyBroken) Sentry.captureMessage(message, { level: "error", tags: { feature: "p1794-pricing", period: "monthly" } });
     if (yearlyBroken) Sentry.captureMessage(message, { level: "error", tags: { feature: "p1794-pricing", period: "yearly" } });
-  }, [monthlyBroken, yearlyBroken]);
+    if (guidedBroken) {
+      Sentry.captureMessage("P1866: Guided start payment link unset/invalid on /pricing", { level: "error", tags: { feature: "p1866-guided-start" } });
+    }
+  }, [monthlyBroken, yearlyBroken, guidedBroken]);
 }
 
 export function PlansSection() {
@@ -340,7 +416,9 @@ export function PlansSection() {
   const { user } = useAuth();
   const plan = useCurrentPlan(user?.id);
   useBrokenLinkAlert();
-  const subscribed = new URLSearchParams(search).get("subscribed") === "1";
+  const params = new URLSearchParams(search);
+  const subscribed = params.get("subscribed") === "1";
+  const boughtGuidedStart = subscribed && params.get("plan") === "guided_start";
   // The period lives in the URL, so refresh, back and a shared link keep it.
   const [searchParams, setSearchParams] = useSearchParams();
   const period = periodFromSearch(`?${searchParams.toString()}`);
@@ -363,21 +441,25 @@ export function PlansSection() {
             data-testid="pricing-subscribed"
             className="mb-6 rounded-md border border-green-600 bg-green-50 px-4 py-3 text-sm text-green-800"
           >
-            Thank you for subscribing.{" "}
-            <a href={CUSTOMER_PORTAL_URL} rel="noopener noreferrer" className="font-medium underline">
-              Manage or cancel your subscription
-            </a>
-            .
+            {boughtGuidedStart ? (
+              "Thank you for starting Guided start. The founder will email you to book your first session."
+            ) : (
+              <>
+                Thank you for subscribing.{" "}
+                <a href={CUSTOMER_PORTAL_URL} rel="noopener noreferrer" className="font-medium underline">
+                  Manage or cancel your subscription
+                </a>
+                .
+              </>
+            )}
           </p>
         )}
-        <div className="mb-8 flex justify-center">
-          <PeriodToggle period={period} onChange={setPeriod} />
-        </div>
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <FreeCard plan={plan} />
-          <SubscriptionCard period={period} plan={plan} />
-          <CustomCard plan={plan} />
+          <GuidedStartCard />
+          <SubscriptionCard period={period} plan={plan} onPeriodChange={setPeriod} />
         </div>
+        <CustomStrip />
         <div className="mx-auto mt-8 max-w-3xl space-y-2 text-center text-xs text-muted-foreground">
           <p>* {TRANSCRIPTION_FOOTNOTE}</p>
           <p>{VAT_NOTE}</p>

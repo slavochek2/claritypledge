@@ -31,7 +31,7 @@ const tree = (url = '/pricing') => (
   </MemoryRouter>
 );
 const card = (name: string) => screen.getByRole('heading', { level: 2, name }).closest('.rounded-2xl') as HTMLElement;
-const NOTE = 'Cancel any time. Your guests join free.';
+const NOTE = 'Cancel any time. Your guests join free, up to 30.';
 
 beforeEach(() => {
   mockUser = null;
@@ -48,21 +48,20 @@ describe('P1841 copy', () => {
       </HelmetProvider>,
     );
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Make sure you understood each other');
-    expect(screen.getByText('Start free. Pay when you host groups.')).toBeInTheDocument();
+    expect(screen.getByText('Start by getting guided help directly from the founder, then carry on by yourself.')).toBeInTheDocument();
   });
 
-  it('says who each plan is for, and fills the Custom price slot', () => {
+  it('says who each plan is for (P1866 wording)', () => {
     render(tree());
-    expect(within(card('Free')).getByText('For one-on-one conversations')).toBeInTheDocument();
-    expect(within(card('Premium')).getByText('For people who host group calls')).toBeInTheDocument();
+    expect(within(card('Free')).getByText('For short one-on-one calls')).toBeInTheDocument();
+    expect(within(card('Premium')).getByText('Keep going after Guided start')).toBeInTheDocument();
     expect(within(card('Custom')).getByText('For companies training whole teams')).toBeInTheDocument();
-    expect(within(card('Custom')).getByText("Let's talk")).toBeInTheDocument();
   });
 
   it('shows the monthly equivalent on Yearly only', () => {
     render(tree());
     expect(screen.queryByText('about $24 a month')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /^Yearly/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'or $290 a year, 2 months free' }));
     expect(within(card('Premium')).getByText('about $24 a month')).toBeInTheDocument();
   });
 
@@ -105,7 +104,7 @@ describe('P1841 current plan', () => {
     render(tree());
     await screen.findByText('Your plan');
     expect(within(card('Free')).getByText('Your plan')).toBeInTheDocument();
-    expect(screen.getByTestId('plan-free-cta')).toHaveTextContent('Open chats');
+    expect(screen.queryByTestId('plan-free-cta')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('plan-subscription-cta'));
     expect(createCheckoutUrl).toHaveBeenCalledWith('month');
     expect(await screen.findByTestId('plan-checkout-error')).toBeInTheDocument();
@@ -117,7 +116,7 @@ describe('P1841 current plan', () => {
     render(tree());
     expect(screen.queryByText('Your plan')).not.toBeInTheDocument();
     expect(screen.getByTestId('plan-subscription-cta')).toBeEnabled();
-    expect(screen.getByTestId('plan-free-cta')).toHaveTextContent('Open chats');
+    expect(screen.queryByTestId('plan-free-cta')).not.toBeInTheDocument();
   });
 
   it('when the read fails: marks nothing, keeps Subscribe, and reports it', async () => {
