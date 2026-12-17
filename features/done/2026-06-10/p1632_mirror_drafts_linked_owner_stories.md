@@ -1,12 +1,11 @@
 ---
-status: in-progress
+status: all-done
 type: story
 rank: 102
 workstream: clarity-chat
 created_date: '2026-11-05'
 tags: [clarity-chat, mirror-agent, stories, drafting]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: heuristic
 spec_review_hash: e7d19acc9166353fc5c6ca75bf1be9860093e245683336064fa219a9deb7cf6b
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-17
 ---
 
 # P1632: Clarify makes points and stories, linked
@@ -381,7 +381,7 @@ On Gemini alone the result is 3 wrong of 16, plus 12 of 12 on the later cases.
 
 ## Cost Budget
 
-Vendor rows: Gemini API and Supabase in [metered-services.md](../docs/technical/metered-services.md). Rates are the higher 2027 schedule in `_shared/mirror-limits.ts`: $1.50 per million tokens in, $7.50 out. Limits unchanged: 60,000 in and 8,000 out per call, each call reserves $0.27, at most 60 runs and $6.00 per person per day, $45.00 per day for everyone in this group.
+Vendor rows: Gemini API and Supabase in [metered-services.md](../../../docs/technical/metered-services.md). Rates are the higher 2027 schedule in `_shared/mirror-limits.ts`: $1.50 per million tokens in, $7.50 out. Limits unchanged: 60,000 in and 8,000 out per call, each call reserves $0.27, at most 60 runs and $6.00 per person per day, $45.00 per day for everyone in this group.
 
 | Measure | Per user (one point and story pair) | Per hour | Per test run |
 |---|---|---|---|
@@ -419,12 +419,12 @@ The file deletion runs as one server statement in the shipped hourly clean-up jo
 
 ## Related
 
-- [P1631](done/2026-06-10/p1631_mirror_drafts_reviewable_point_set.md), [P1722](done/2026-06-10/p1722_solo_clarify_in_the_mirror.md), [P1733](done/2026-06-10/p1733_clarify_issue_list_on_long_input.md): the shipped Clarify this extends. P1631's "Part 2: upload" is now part of this spec.
-- [P1431](p1431_mirror_agent_letter_chat.md): letters, after this. It uses the published stories and links.
-- [P1720](p1720_canvas_points_with_stories.md): stories in canvases, later.
-- [P1497](p1497_clarity_chat_their_story.md), [P1458](p1458_clarity_chat_agents_on_other_people.md), [P1574](p1574_canvas_partner_story_requests.md): other people's stories and confirmations, later.
-- [P1601](p1601_one_phone_several_speakers.md): telling speakers apart on one phone.
-- [P572](p572_ai_point_extraction.md), [P981](p981_story_point_splitter.md), [P419](p419_filing_chat_v1.md): probably covered by this. Read each in full before closing it.
+- [P1631](p1631_mirror_drafts_reviewable_point_set.md), [P1722](p1722_solo_clarify_in_the_mirror.md), [P1733](p1733_clarify_issue_list_on_long_input.md): the shipped Clarify this extends. P1631's "Part 2: upload" is now part of this spec.
+- [P1431](../../p1431_mirror_agent_letter_chat.md): letters, after this. It uses the published stories and links.
+- [P1720](../../p1720_canvas_points_with_stories.md): stories in canvases, later.
+- [P1497](../../p1497_clarity_chat_their_story.md), [P1458](../../p1458_clarity_chat_agents_on_other_people.md), [P1574](../../p1574_canvas_partner_story_requests.md): other people's stories and confirmations, later.
+- [P1601](../../p1601_one_phone_several_speakers.md): telling speakers apart on one phone.
+- [P572](../../p572_ai_point_extraction.md), [P981](../../p981_story_point_splitter.md), [P419](../../p419_filing_chat_v1.md): probably covered by this. Read each in full before closing it.
 
 ## Follow-up (next spec, not built here)
 
