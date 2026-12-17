@@ -1,13 +1,13 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 432
 workstream: live
 created_date: '2026-12-18'
 tags: [calls, avatar, camera, prototype]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: sonnet
 exec_effort: high
@@ -68,7 +68,7 @@ Phone access: the founder's S22 reaches the dev server as `localhost` via `adb r
 ## UX Notes
 
 - Happy path: open page → explain camera use in one line → allow camera → avatar moves with the face within a second or two → pick avatar → calibrate → try amplify.
-- Loading: "Loading face reader…" while the model downloads (several MB on first open).
+- Loading: the "Turn on camera" button itself reads "Starting the camera…" while the model downloads (several MB on first open). It is an operation label in the control, per the P1586 loading standard.
 - Error: camera denied, no camera, model failed to load, no face in view ("Can't see your face, move into the light").
 - Phone first: portrait layout, avatar large, controls below, touch targets ≥ 40 px, one primary action per view.
 

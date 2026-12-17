@@ -120,6 +120,11 @@ const devPages = [
     description: 'Versions A, B and C of the bar shown after you leave the call screen, in every state, on a phone and a desktop. Mock data only.'
   },
   {
+    path: '/tree/face-avatar',
+    label: 'P1876: Face avatar',
+    description: 'The camera reads your face on the device and a chosen avatar copies the expression (no emotion labels). Calibrate, amplify, light mode and a smoothness meter, for testing on phones.'
+  },
+  {
     path: '/tree/new-meeting',
     label: 'P1748: Where New meeting goes',
     description: 'Four placements for New meeting on the Chats screen (no new tab), as clickable phones. Mock data only.'

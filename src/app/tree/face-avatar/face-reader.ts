@@ -1,0 +1,90 @@
+/**
+ * @file face-reader.ts
+ * @description Loads MediaPipe Face Landmarker from a pinned CDN, owns the camera stream and runs the detect loop.
+ * Everything stays on the device: camera frames are only passed to the in-browser model.
+ */
+import type { Blend } from './expression';
+
+const VERSION = '1.4.0';
+const BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VERSION}`;
+const MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+
+interface Category { categoryName: string; score: number }
+interface LandmarkerResult {
+  faceBlendshapes?: { categories: Category[] }[];
+  facialTransformationMatrixes?: { data: number[] }[];
+}
+interface Landmarker {
+  detectForVideo(video: HTMLVideoElement, timestampMs: number): LandmarkerResult;
+  close(): void;
+}
+interface VisionModule {
+  FilesetResolver: { forVisionTasks(basePath: string): Promise<unknown> };
+  FaceLandmarker: { createFromOptions(fileset: unknown, options: Record<string, unknown>): Promise<Landmarker> };
+}
+
+export interface Detection {
+  /** Blendshape scores by name, or null when no face is in view. */
+  blend: Blend | null;
+  matrix: number[] | undefined;
+  durationMs: number;
+}
+
+export class CameraError extends Error {
+  constructor(public kind: 'denied' | 'none' | 'busy', message: string) {
+    super(message);
+  }
+}
+
+export async function loadLandmarker(): Promise<Landmarker> {
+  const vision = (await import(/* @vite-ignore */ `${BASE}/vision_bundle.mjs`)) as VisionModule;
+  const fileset = await vision.FilesetResolver.forVisionTasks(`${BASE}/wasm`);
+  const make = (delegate: 'GPU' | 'CPU') =>
+    vision.FaceLandmarker.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: MODEL, delegate },
+      runningMode: 'VIDEO',
+      numFaces: 1,
+      outputFaceBlendshapes: true,
+      outputFacialTransformationMatrixes: true,
+    });
+  try {
+    return await make('GPU');
+  } catch {
+    return make('CPU');
+  }
+}
+
+export async function openCamera(): Promise<MediaStream> {
+  try {
+    return await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+      audio: false,
+    });
+  } catch (err) {
+    const e = err as { name?: unknown; message?: unknown } | null;
+    const name = typeof e?.name === 'string' ? e.name : '';
+    if (name === 'NotAllowedError' || name === 'SecurityError') throw new CameraError('denied', 'Camera access was blocked.');
+    if (name === 'NotFoundError' || name === 'OverconstrainedError') throw new CameraError('none', 'No front camera found.');
+    const detail = name ? `${name}: ${String(e?.message ?? '')}` : String(err);
+    throw new CameraError('busy', detail);
+  }
+}
+
+export function stopStream(stream: MediaStream | null): void {
+  stream?.getTracks().forEach((t) => t.stop());
+}
+
+/** Run one detection on the (un-mirrored) video element. */
+export function detect(landmarker: Landmarker, video: HTMLVideoElement): Detection {
+  const t0 = performance.now();
+  const r = landmarker.detectForVideo(video, t0);
+  const cats = r.faceBlendshapes?.[0]?.categories;
+  let blend: Blend | null = null;
+  if (cats && cats.length) {
+    blend = {};
+    for (const c of cats) blend[c.categoryName] = c.score;
+  }
+  return { blend, matrix: r.facialTransformationMatrixes?.[0]?.data, durationMs: performance.now() - t0 };
+}
+
+export type { Landmarker };

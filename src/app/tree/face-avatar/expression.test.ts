@@ -1,0 +1,130 @@
+import { describe, it, expect } from 'vitest';
+import {
+  NEUTRAL, RateMeter, amplify, applyBaseline, blendToExpression, calibrate, headPose, rawPose, smooth, toExpression,
+  type Expression,
+} from './expression';
+
+/** Column-major 4x4 rotation about Y by `deg` degrees. */
+function rotY(deg: number): number[] {
+  const t = (deg * Math.PI) / 180;
+  const c = Math.cos(t), s = Math.sin(t);
+  // R = [[c,0,s],[0,1,0],[-s,0,c]]; m[col*4+row]
+  return [c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1];
+}
+
+const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+
+describe('mirror rule', () => {
+  it('maps ...Left to screen-left and leaves the other side at 0', () => {
+    const e = blendToExpression({ mouthSmileLeft: 0.8 });
+    expect(e.smileL).toBeGreaterThan(0.7);
+    expect(e.smileR).toBe(0);
+  });
+  it('reads missing names as 0 and neutral eyes as open', () => {
+    const e = blendToExpression({});
+    expect(e.eyeOpenL).toBe(1);
+    expect(e.jawOpen).toBe(0);
+  });
+  it('brow up uses the larger of outer and inner', () => {
+    const e = blendToExpression({ browOuterUpLeft: 0.2, browInnerUp: 0.5, browOuterUpRight: 0.9 });
+    expect(e.browUpL).toBe(0.5);
+    expect(e.browUpR).toBe(0.9);
+  });
+});
+
+describe('baseline', () => {
+  it('removes the resting level', () => {
+    const base = calibrate([{ mouthFrownLeft: 0.3 }]);
+    expect(applyBaseline({ mouthFrownLeft: 0.3 }, base).mouthFrownLeft).toBeCloseTo(0, 6);
+    expect(applyBaseline({ mouthFrownLeft: 0.65 }, base).mouthFrownLeft).toBeCloseTo(0.5, 6);
+  });
+  it('is identity with an empty baseline', () => {
+    expect(applyBaseline({ jawOpen: 0.4 }, {}).jawOpen).toBeCloseTo(0.4, 6);
+  });
+});
+
+describe('amplify', () => {
+  it('lifts small values', () => {
+    expect(amplify({ browInnerUp: 0.1 }, 'medium').browInnerUp).toBeCloseTo(0.251, 2);
+    expect(amplify({ browInnerUp: 0.1 }, 'strong').browInnerUp).toBeCloseTo(0.398, 2);
+  });
+  it('off is identity', () => {
+    expect(amplify({ browInnerUp: 0.1 }, 'off').browInnerUp).toBe(0.1);
+  });
+  it('does not amplify eyeBlink', () => {
+    expect(amplify({ eyeBlinkLeft: 0.1 }, 'strong').eyeBlinkLeft).toBe(0.1);
+  });
+});
+
+describe('calibrate', () => {
+  it('is the median, robust to one outlier', () => {
+    const base = calibrate([{ jawOpen: 0.1 }, { jawOpen: 0.12 }, { jawOpen: 0.9 }, { jawOpen: 0.11 }, { jawOpen: 0.1 }]);
+    expect(base.jawOpen).toBeCloseTo(0.11, 6);
+  });
+});
+
+describe('head pose', () => {
+  it('identity gives zero pose', () => {
+    const p = headPose(IDENTITY);
+    expect(p.yaw).toBeCloseTo(0, 6);
+    expect(p.pitch).toBeCloseTo(0, 6);
+    expect(p.roll).toBeCloseTo(0, 6);
+  });
+  it('20 degrees about Y gives raw yaw 20 and mirrored display yaw -20', () => {
+    expect(rawPose(rotY(20)).yaw).toBeCloseTo(20, 4);
+    expect(Math.abs(headPose(rotY(20)).yaw)).toBeCloseTo(20, 4);
+    expect(headPose(rotY(20)).yaw).toBeCloseTo(-20, 4);
+  });
+  it('clamps to +-30', () => {
+    expect(headPose(rotY(60)).yaw).toBe(-30);
+    expect(headPose(rotY(-60)).yaw).toBe(30);
+  });
+  it('missing matrix gives zero pose', () => {
+    expect(headPose(undefined)).toEqual({ yaw: 0, pitch: 0, roll: 0 });
+  });
+});
+
+describe('clamps', () => {
+  it('eyeOpen stays within [0, 1.3]', () => {
+    expect(blendToExpression({ eyeBlinkLeft: 1, eyeSquintLeft: 1 }).eyeOpenL).toBe(0);
+    expect(blendToExpression({ eyeWideLeft: 1 }).eyeOpenL).toBe(1.3);
+  });
+});
+
+describe('toExpression', () => {
+  it('runs the whole pipeline', () => {
+    const e = toExpression({ mouthSmileRight: 0.5 }, {}, 'off', rotY(10));
+    expect(e.smileR).toBeCloseTo(0.5, 6);
+    expect(e.yaw).toBeCloseTo(-10, 4);
+  });
+});
+
+describe('smooth', () => {
+  const target: Expression = { ...NEUTRAL, jawOpen: 1 };
+  it('dt 0 leaves prev unchanged', () => {
+    expect(smooth(NEUTRAL, target, 0, 60).jawOpen).toBe(0);
+  });
+  it('large dt reaches the target', () => {
+    expect(smooth(NEUTRAL, target, 100000, 60).jawOpen).toBeCloseTo(1, 6);
+  });
+  it('follows the alpha formula', () => {
+    const alpha = 1 - Math.exp(-60 / 60);
+    expect(smooth(NEUTRAL, target, 60, 60).jawOpen).toBeCloseTo(alpha, 9);
+    // longer tau moves less
+    expect(smooth(NEUTRAL, target, 60, 110).jawOpen).toBeLessThan(alpha);
+  });
+});
+
+describe('RateMeter', () => {
+  it('counts 30 ticks spread over one second', () => {
+    const m = new RateMeter();
+    for (let i = 0; i < 30; i++) m.tick(10 + i * 33);
+    expect(m.perSecond(999)).toBe(30);
+  });
+  it('drops ticks older than 1 s', () => {
+    const m = new RateMeter();
+    for (let i = 0; i < 30; i++) m.tick(10 + i * 33);
+    expect(m.perSecond(1500)).toBeLessThan(30);
+    expect(m.perSecond(5000)).toBe(0);
+  });
+});

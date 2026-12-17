@@ -57,6 +57,7 @@ const GateFixtureOfflineStrip = /* @__PURE__ */ lazy(() => import('@/app/tree/_g
 const OffersPage = /* @__PURE__ */ lazy(() => import("@/app/pages/offers-page").then(m => ({ default: m.OffersPage })));
 const NewMeetingMockups = /* @__PURE__ */ lazy(() => import("@/app/tree/new-meeting/NewMeetingMockups").then(m => ({ default: m.NewMeetingMockups })));
 const CallBarPrototype = /* @__PURE__ */ lazy(() => import("@/app/tree/call-bar/CallBarPrototype").then(m => ({ default: m.CallBarPrototype })));
+const FaceAvatarPrototype = /* @__PURE__ */ lazy(() => import("@/app/tree/face-avatar/FaceAvatarPrototype").then(m => ({ default: m.FaceAvatarPrototype })));
 const CallProofPage = /* @__PURE__ */ lazy(() => import("@/app/tree/calls/CallProofPage").then(m => ({ default: m.CallProofPage })));
 
 type LazyRouteComponent = ComponentType<{ children: ReactNode }>;
@@ -150,6 +151,7 @@ function prototypeRoutes(LazyRoute: LazyRouteComponent) {
       {import.meta.env.DEV && <Route path="/tree/calls" element={<LazyRoute><CallProofPage /></LazyRoute>} />}
       {import.meta.env.DEV && <Route path="/tree/call-bar" element={<LazyRoute><CallBarPrototype /></LazyRoute>} />}
       {import.meta.env.DEV && <Route path="/tree/clarify-topics" element={<LazyRoute><ClarifyTopicsMockups /></LazyRoute>} />}
+      {import.meta.env.DEV && <Route path="/tree/face-avatar" element={<LazyRoute><FaceAvatarPrototype /></LazyRoute>} />}
       {import.meta.env.DEV && <Route path="/tree/new-meeting" element={<LazyRoute><NewMeetingMockups /></LazyRoute>} />}
     </>
   );

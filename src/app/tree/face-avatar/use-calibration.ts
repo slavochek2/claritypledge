@@ -1,0 +1,39 @@
+/**
+ * @file use-calibration.ts
+ * @description Resting-face calibration: a 3-2-1 countdown, then 2.5 s of samples whose per-name median becomes the baseline.
+ */
+import { useCallback, useRef, useState, type MutableRefObject } from 'react';
+import { calibrate } from './expression';
+import type { Calib, LoopCtx } from './face-loop';
+
+const COLLECT_MS = 2500;
+
+export function useCalibration(ctxRef: MutableRefObject<LoopCtx>) {
+  const timers = useRef<number[]>([]);
+  const [calib, setCalibState] = useState<Calib>('none');
+  const [count, setCount] = useState(3);
+
+  const setMode = useCallback((c: Calib) => { ctxRef.current.calibMode = c; setCalibState(c); }, [ctxRef]);
+  const clear = useCallback(() => { timers.current.forEach((t) => window.clearTimeout(t)); timers.current = []; }, []);
+  const later = (fn: () => void, ms: number) => { timers.current.push(window.setTimeout(fn, ms)); };
+
+  const finish = () => {
+    const ctx = ctxRef.current;
+    if (ctx.samples.length > 0) { ctx.base = calibrate(ctx.samples); setMode('done'); }
+    else setMode('none');
+  };
+
+  const start = () => {
+    clear();
+    setMode('count');
+    setCount(3);
+    later(() => setCount(2), 1000);
+    later(() => setCount(1), 2000);
+    later(() => { ctxRef.current.samples = []; setMode('collecting'); }, 3000);
+    later(finish, 3000 + COLLECT_MS);
+  };
+
+  const reset = () => { clear(); ctxRef.current.base = {}; setMode('none'); };
+
+  return { calib, count, start, reset, clear };
+}
