@@ -33,6 +33,18 @@ export interface TermsChangeSummary {
 
 /** Newest first: termsPrompt reads this order to find what someone has not seen. */
 export const TERMS_CHANGES: Record<string, TermsChangeSummary> = {
+  'v2.2': {
+    // Notice, not re-acceptance (P1632, as v1.9 for P1631): Clarify drafts stories as well as points, also from files.
+    requiresConsent: false,
+    kind: 'feature',
+    title: 'New feature: your mirror agent can draft your story, not only your point',
+    headline: "Clarify can now draft the story behind your point from a chat, a file or a pasted conversation, using Google's Gemini. A draft is private to you until you publish it. If you publish it as public, anyone can read it.",
+    highlights: [
+      'Your agent asks which lines in a file or pasted conversation are yours before it writes a story from them.',
+      'We keep the text of a file, not the file, and delete it after about 30 days. A conversation you paste also stays in your chat until you delete that message.',
+      'If your material names other people, their details go to Google too, so only share what you have the right to share.',
+    ],
+  },
   'v2.1': {
     // Notice, not re-acceptance (P1815): event reminders and message alerts are optional notification emails, on by default.
     requiresConsent: false,

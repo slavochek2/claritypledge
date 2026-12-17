@@ -60,6 +60,10 @@ describe('termsPrompt', () => {
     expect(TERMS_CHANGES['v2.1'].requiresConsent).toBe(false);
     expect(termsPrompt('v2.0')).toEqual({ mode: 'notice', missed: [] });
   });
+  it('P1632: v2.2 is a notice for someone who accepted v2.1', () => {
+    expect(TERMS_CHANGES['v2.2'].requiresConsent).toBe(false);
+    expect(termsPrompt('v2.1')).toEqual({ mode: 'notice', missed: [] });
+  });
   it('treats an unknown version as having seen nothing', () => {
     expect(termsPrompt(null).mode).toBe('block');
     expect(termsPrompt('v0.9').missed).toContain(TERMS_CHANGES['v1.5']);

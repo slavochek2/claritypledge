@@ -262,7 +262,9 @@ API. So a message you post in a group, event or direct chat can be read by anoth
 mirror agent when they ask it about the chat or copy your message into it. Your own mirror
 agent works the same way on what you can read. Nothing it reads is posted anywhere.
 
-**Clarify.** When you use Clarify on a message, a thread, a whole chat, or a recording that is running, your mirror agent reads what you can read there and drafts a point for you to consider. For a recording at an event it reads only your own table's speech in the current round, or only your own words outside a round. The text goes to Google's Gemini API without the authors' names. A draft is private to you, and nothing is posted in the original chat unless you publish it. A published point is a card in that chat: only the people who can read that chat can read it and take a position on it, and nobody can forward it.
+**Clarify.** When you use Clarify on a message, a thread, a whole chat, or a recording that is running, your mirror agent reads what you can read there and drafts a point, a story or both for you to consider. A story is the reason behind a point, written in your name. You can also start from a point or a story you already have, or give your agent a file or a pasted conversation. For a recording at an event it reads only your own table's speech in the current round, or only your own words outside a round. The text goes to Google's Gemini API without the authors' names. A draft is private to you, and nothing is posted in the original chat unless you publish it. A published point is a card in that chat: only the people who can read that chat can read it and take a position on it, and nobody can forward it. Before you publish from your own mirror chat, the screen says whether the point or story will be private or public. You can choose, except that a story for a public point is public too. Anyone can read a public one.
+
+**Files and pasted conversations in Clarify.** We keep the text, not the file. A PDF, image, Word or PowerPoint file is sent whole to Google's Gemini API to be read. Speaker labels are removed before drafting, but names inside sentences stay. Your agent asks which lines you said before it writes a story from them. The text we took from a file or a pasted conversation, the lines you picked and any unpublished drafts made from them are deleted about 30 days after you add them, or within about an hour after you delete the thread or the pasted message, and also when you delete your account. A pasted conversation is also a message you sent to your agent: that message stays in the chat until you delete it. Points and stories you published stay.
 
 **Stories on a published point.** A story you write from a point card in a chat can be read by exactly the people who can read that card, and by nobody else.
 
@@ -460,7 +462,7 @@ When you use one of the AI features below, or one of the same kind that writes, 
     or by forwarding. A copy holds the author's name, the text, the name of the chat it came
     from and part of its thread. It can come from a direct message. A copy made before its
     original was deleted is still sent.
-  - **Who sees the answer.** Only you. Nothing is posted in the original chat unless you publish a point you drafted (see Clarify), and an answer
+  - **Who sees the answer.** Only you. Nothing is posted in the original chat unless you publish a point or story you drafted (see Clarify), and an answer
     cannot be forwarded or Clarified in the app.
   - **Portrait.** Your mirror agent gets a painted portrait the first time you open it, and a
     new one when you press New portrait. What is sent to make it describes an invented person in the
@@ -597,7 +599,7 @@ by the person's name, never the bare name on its own.
 | Brevo | Delivers sign-in emails | Email address, sign-in link | European Union |
 | Google (Sign-In) | Optional sign-in | Google account email, name, picture | Google's global infrastructure |
 | Google Cloud (Storage, Cloud Run, Cloud Functions) | Audio, call videos, images, transcription and video-joining services we run | Recordings, including call videos, transcripts, voice profiles, images | United States |
-| Google Gemini API | AI story guide (`/create`) replies; generated banners; live and saved transcription in transcribe rooms; mirror agent answers and portraits; canvas drafts | AI story-guide text; event/story titles and descriptions; recorded voice segments; chat messages and copies, with authors' names, sent to a mirror agent; files, web page text and messages given to draft a canvas | Google's global infrastructure |
+| Google Gemini API | AI story guide (`/create`) replies; generated banners; live and saved transcription in transcribe rooms; mirror agent answers and portraits; canvas drafts | AI story-guide text; event/story titles and descriptions; recorded voice segments; chat messages and copies, with authors' names, sent to a mirror agent; files, web page text and messages given to draft a canvas; files, pasted conversations and messages given to draft a point or story | Google's global infrastructure |
 | Mailgun | Letters, agreement, event, newsletter, sign-in and message alert emails | Email address, sender name, links; for message alerts, who wrote and the first ~140 characters of each message | European Union |
 | Ghost (self-hosted) | Blog and newsletter | Subscriber name and email | United States (Google Cloud) |
 | Mixpanel | Analytics and session recording | User ID, email, name, events, session replays | European Union |
@@ -726,7 +728,7 @@ The full list is under Your Rights, Erasure.
 
 ## Data Retention
 
-Apart from call recordings, we do not delete what you have written or recorded on a timer. It stays available to you for
+Apart from the cases listed here and the 30-day limits described above for voice notes, canvas drafts and Clarify, we do not delete what you have written or recorded on a timer. It stays available to you for
 as long as you have an account, because that is what makes it worth writing; you can delete
 any of it whenever you want, and all of it by deleting your account.
 
@@ -739,6 +741,8 @@ any of it whenever you want, and all of it by deleting your account.
   no fixed retention period and nothing deletes them on a schedule.
 - **Call recordings** — deleted 90 days after the recording stops, or earlier if the person who
   started it deletes it (see Calls in Clarity Chat).
+- **Files and pasted conversations given to Clarify** — the text we took from them, and unpublished
+  drafts made from it, are deleted after about 30 days (see Clarify).
 - **Explain-back recordings** — kept while the letter exists.
 - **Clarity Chat messages** — kept until the author deletes them or their account, or the group
   or event they belong to is deleted. Leaving a group or cancelling an RSVP ends your access but
