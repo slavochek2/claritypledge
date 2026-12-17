@@ -82,6 +82,14 @@ describe('head pose', () => {
     expect(Math.abs(headPose(rotY(20)).yaw)).toBeCloseTo(20, 4);
     expect(headPose(rotY(20)).yaw).toBeCloseTo(-20, 4);
   });
+  it('a uniformly scaled matrix gives the same pose', () => {
+    const scaled = rotY(20).map((v, i) => (i < 12 ? v * 1.5 : v));
+    const a = rawPose(rotY(20));
+    const b = rawPose(scaled);
+    expect(b.yaw).toBeCloseTo(a.yaw, 6);
+    expect(b.pitch).toBeCloseTo(a.pitch, 6);
+    expect(b.roll).toBeCloseTo(a.roll, 6);
+  });
   it('clamps to +-30', () => {
     expect(headPose(rotY(60)).yaw).toBe(-30);
     expect(headPose(rotY(-60)).yaw).toBe(30);

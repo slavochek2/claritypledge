@@ -56,5 +56,11 @@ export function useCalibration(ctxRef: MutableRefObject<LoopCtx>) {
     setMode(baselineRef.current ? 'done' : 'none');
   }, [ctxRef, clear, setMode]);
 
-  return { calib, count, hasBaseline, start, reset, clear, cancel };
+  /** Camera turned off: also drop a 'failed' status, so the next session starts with a clean line. */
+  const cancelAndClearStatus = useCallback(() => {
+    cancel();
+    if (ctxRef.current.calibMode === 'failed') setMode(baselineRef.current ? 'done' : 'none');
+  }, [ctxRef, cancel, setMode]);
+
+  return { calib, count, hasBaseline, start, reset, clear, cancel, cancelAndClearStatus };
 }

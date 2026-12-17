@@ -157,6 +157,51 @@ describe('turn off', () => {
   });
 });
 
+describe('reopening on return', () => {
+  it('an open still in flight is not reported as a failure', async () => {
+    const play = deferred<undefined>();
+    const { result, video } = setup();
+    video.play.mockReturnValueOnce(play.promise);
+    let started!: Promise<void>;
+    await act(async () => { started = result.current.start(); });
+    await waitFor(() => expect(video.play).toHaveBeenCalledTimes(1));
+    setHidden(true);
+    setHidden(false);
+    expect(result.current.phase).toBe('loading');
+    play.resolve(undefined);
+    await act(async () => { await started; });
+    expect(result.current.phase).toBe('running');
+  });
+
+  it('a reopen that bails with nothing held shows the camera error', async () => {
+    const { result, video } = setup();
+    await startAndWait(result);
+    setHidden(true);
+    // From now on the page is hidden and shown again inside play(), without the handler seeing a stable state.
+    video.play.mockImplementation(() => {
+      hidden = true;
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+      hidden = false;
+      return Promise.resolve(undefined);
+    });
+    setHidden(false);
+    await waitFor(() => expect(result.current.phase).toBe('error'));
+    expect(result.current.error.kind).toBe('busy');
+  });
+});
+
+describe('expression reset on restart', () => {
+  it('the old expression never shows on the first frames back', async () => {
+    const { result } = setup();
+    await startAndWait(result);
+    act(() => { result.current.store.set({ ...result.current.store.get(), jawOpen: 1, smileL: 1 }); });
+    act(() => { result.current.stop(); });
+    await startAndWait(result);
+    expect(result.current.store.get().jawOpen).toBe(0);
+    expect(result.current.store.get().smileL).toBe(0);
+  });
+});
+
 describe('calibration', () => {
   beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
 
@@ -176,6 +221,41 @@ describe('calibration', () => {
     expect(ctx.result.current.calibration.calib).toBe('none');
     act(() => { vi.advanceTimersByTime(10000); });
     expect(ctx.result.current.calibration.calib).toBe('none');
+  });
+
+  it('a fatal reader failure cancels a running calibration so its timers cannot fire later', async () => {
+    const lm = fakeLandmarker();
+    (lm.detectForVideo as ReturnType<typeof vi.fn>).mockImplementation(() => { throw new Error('bad frame'); });
+    loadLandmarker.mockResolvedValue(lm);
+    const ctx = setup();
+    await startAndWait(ctx.result);
+    act(() => { ctx.result.current.calibration.start(); });
+    for (let i = 0; i < 30; i++) frame(ctx.video);
+    expect(ctx.result.current.phase).toBe('error');
+    expect(ctx.result.current.calibration.calib).toBe('none');
+    act(() => { vi.advanceTimersByTime(10000); });
+    expect(ctx.result.current.calibration.calib).toBe('none');
+  });
+
+  it('turning the camera off clears a failed status', async () => {
+    const ctx = setup();
+    await startAndWait(ctx.result);
+    act(() => { ctx.result.current.calibration.start(); });
+    act(() => { vi.advanceTimersByTime(3000 + 2500); }); // no frame, so no samples
+    expect(ctx.result.current.calibration.calib).toBe('failed');
+    act(() => { ctx.result.current.stop(); });
+    expect(ctx.result.current.calibration.calib).toBe('none');
+  });
+
+  it('turning the camera off after a failed recalibration returns to done while a baseline is active', async () => {
+    const ctx = setup();
+    await startAndWait(ctx.result);
+    await calibrateWithFrames(ctx);
+    act(() => { ctx.result.current.calibration.start(); });
+    act(() => { vi.advanceTimersByTime(3000 + 2500); });
+    expect(ctx.result.current.calibration.calib).toBe('failed');
+    act(() => { ctx.result.current.stop(); });
+    expect(ctx.result.current.calibration.calib).toBe('done');
   });
 
   it('a failed recalibration after a successful one still offers Reset', async () => {

@@ -4,7 +4,7 @@
  * publish the expression every frame and the stats four times a second.
  */
 import { useCallback, type Dispatch, type MutableRefObject, type RefObject, type SetStateAction } from 'react';
-import { RateMeter } from './expression';
+import { NEUTRAL, RateMeter } from './expression';
 import type { ExpressionStore } from './expression-store';
 import { advanceFrame, computeStats, detectIfDue, type LoopCtx, type Stats } from './face-loop';
 
@@ -26,6 +26,10 @@ interface LoopDeps {
 function resetLoopState(ctx: LoopCtx): void {
   ctx.failedFrames = 0;
   ctx.lastVideoTime = -1;
+  ctx.lastDetectMs = 0;
+  ctx.lastDurationMs = 0;
+  ctx.target = NEUTRAL;
+  ctx.current = NEUTRAL;
   ctx.lowSince = null;
   ctx.noFaceSince = null;
   ctx.readings = new RateMeter();
@@ -37,6 +41,7 @@ export function useFaceLoop({ ctxRef, videoRef, rafRef, store, onFatal, setStats
     cancelAnimationFrame(rafRef.current);
     const ctx = ctxRef.current;
     resetLoopState(ctx);
+    store.set(NEUTRAL);
     setStats(EMPTY_STATS);
     setNoFace(false);
     let prev = performance.now();

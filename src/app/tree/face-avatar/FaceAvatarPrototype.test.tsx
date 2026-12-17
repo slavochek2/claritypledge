@@ -1,0 +1,77 @@
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { FaceAvatarPrototype } from './FaceAvatarPrototype';
+import { NEUTRAL } from './expression';
+import { createExpressionStore } from './expression-store';
+import type { ErrorKind, FaceAvatarState, Phase } from './use-face-avatar';
+
+const mockHook = vi.hoisted(() => ({ current: null as unknown }));
+vi.mock('./use-face-avatar', () => ({ useFaceAvatar: () => mockHook.current }));
+
+afterEach(cleanup);
+
+function show(phase: Phase, error: { kind: ErrorKind; detail: string } = { kind: 'library', detail: '' }) {
+  mockHook.current = {
+    videoRef: { current: null },
+    store: createExpressionStore(NEUTRAL),
+    phase,
+    error,
+    stats: { readings: 0, frames: 0, ms: 0, slow: false },
+    noFace: false,
+    amplify: 'off',
+    light: false,
+    calibration: {
+      calib: 'none', count: 3, hasBaseline: false,
+      start: vi.fn(), reset: vi.fn(), clear: vi.fn(), cancel: vi.fn(), cancelAndClearStatus: vi.fn(),
+    },
+    start: vi.fn(), stop: vi.fn(), setAmplifyLevel: vi.fn(), setLightMode: vi.fn(),
+  } satisfies Partial<FaceAvatarState> as unknown;
+  render(<FaceAvatarPrototype />);
+}
+
+describe('FaceAvatarPrototype phases', () => {
+  it('idle shows the one Turn on camera button and no controls', () => {
+    show('idle');
+    expect(screen.getByRole('button', { name: 'Turn on camera' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Turn off camera' })).toBeNull();
+  });
+
+  it('loading shows Starting the camera… as a busy control', () => {
+    show('loading');
+    const button = screen.getByRole('button', { name: 'Starting the camera…' });
+    expect(button.getAttribute('aria-busy')).toBe('true');
+  });
+
+  it('running shows the controls and Turn off camera', () => {
+    show('running');
+    expect(screen.getByRole('button', { name: 'Turn off camera' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Calibrate resting face' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Turn on camera' })).toBeNull();
+  });
+
+  it('always states that the face stays on the phone', () => {
+    show('idle');
+    expect(screen.getByText('Your face stays on this phone. Only the avatar is shown.')).toBeTruthy();
+  });
+});
+
+describe('FaceAvatarPrototype errors', () => {
+  const cases: { kind: ErrorKind; text: string; detail: boolean }[] = [
+    { kind: 'denied', text: 'Camera access was blocked. Allow the camera for this site in the browser settings, then try again.', detail: false },
+    { kind: 'none', text: 'No front camera found.', detail: false },
+    { kind: 'insecure', text: 'The camera only works on a secure page. Open it at localhost (adb reverse) or over https.', detail: false },
+    { kind: 'busy', text: "The camera couldn't start. Close other apps using the camera, then try again.", detail: true },
+    { kind: 'library', text: "The face reader didn't load. Check the connection and try again.", detail: true },
+  ];
+
+  it.each(cases)('$kind shows its text and a Try again button', ({ kind, text }) => {
+    show('error', { kind, detail: 'technical-detail' });
+    expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+  });
+
+  it.each(cases)('$kind shows the technical detail only when expected', ({ kind, detail }) => {
+    show('error', { kind, detail: 'technical-detail' });
+    expect(screen.queryByText('technical-detail') !== null).toBe(detail);
+  });
+});

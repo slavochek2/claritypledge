@@ -115,9 +115,11 @@ export const ZERO_POSE: Pose = { yaw: 0, pitch: 0, roll: 0 };
 export function rawPose(m: ArrayLike<number>): Pose {
   const deg = 180 / Math.PI;
   const r = (row: number, col: number) => m[col * 4 + row] ?? 0;
+  // The matrix may carry a uniform scale: normalise by the first column's length so asin stays in range and unbiased.
+  const scale = Math.hypot(r(0, 0), r(1, 0), r(2, 0)) || 1;
   return {
     pitch: Math.atan2(r(2, 1), r(2, 2)) * deg,
-    yaw: Math.asin(clamp(-r(2, 0), -1, 1)) * deg,
+    yaw: Math.asin(clamp(-r(2, 0) / scale, -1, 1)) * deg,
     roll: Math.atan2(r(1, 0), r(0, 0)) * deg,
   };
 }

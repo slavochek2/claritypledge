@@ -35,7 +35,7 @@ export function useFaceAvatar() {
   const [noFace, setNoFace] = useState(false);
   const [stats, setStats] = useState<Stats>(EMPTY_STATS);
   const calibration = useCalibration(ctxRef);
-  const { cancel: cancelCalibration, clear: clearCalibrationTimers } = calibration;
+  const { cancel: cancelCalibration, cancelAndClearStatus, clear: clearCalibrationTimers } = calibration;
 
   const fail = useCallback((err: unknown) => {
     wantedRef.current = false;
@@ -52,12 +52,13 @@ export function useFaceAvatar() {
   }, []);
 
   const onFatal = useCallback((err: unknown) => {
+    cancelCalibration();
     stopCamera();
     // A reader that failed 30 frames in a row is not reused: "Try again" loads a fresh one.
     ctxRef.current.landmarker?.close();
     ctxRef.current.landmarker = null;
     fail(err);
-  }, [stopCamera, fail]);
+  }, [cancelCalibration, stopCamera, fail]);
 
   const startLoop = useFaceLoop({ ctxRef, videoRef, rafRef, store, onFatal, setStats, setNoFace });
 
@@ -123,17 +124,26 @@ export function useFaceAvatar() {
 
   const stop = useCallback(() => {
     wantedRef.current = false;
-    cancelCalibration();
+    cancelAndClearStatus();
     stopCamera();
     setNoFace(false);
     setPhase('idle');
-  }, [cancelCalibration, stopCamera]);
+  }, [cancelAndClearStatus, stopCamera]);
+
+  /** Reopen after the page comes back; a bail with nothing held and the page still wanted is an error, as in start(). */
+  const reopen = useCallback(async () => {
+    const opened = await openAndRun();
+    // An open still in flight owns the outcome, so only a bail with nothing opening counts.
+    if (!opened && wantedRef.current && !document.hidden && !streamRef.current && !openingRef.current) {
+      fail(new CameraError('busy', 'The camera did not start.'));
+    }
+  }, [openAndRun, fail]);
 
   useEffect(() => {
     const ctx = ctxRef.current; // created once and never replaced, so the cleanup sees the same object
     const onVisibility = () => {
       if (document.hidden) { cancelCalibration(); stopCamera(); return; }
-      if (wantedRef.current && ctx.landmarker && !streamRef.current) openAndRun().catch(fail);
+      if (wantedRef.current && ctx.landmarker && !streamRef.current) reopen().catch(fail);
     };
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
@@ -144,7 +154,7 @@ export function useFaceAvatar() {
       ctx.landmarker?.close();
       ctx.landmarker = null;
     };
-  }, [openAndRun, stopCamera, fail, cancelCalibration, clearCalibrationTimers]);
+  }, [reopen, stopCamera, fail, cancelCalibration, clearCalibrationTimers]);
 
   const setAmplifyLevel = (a: AmplifyLevel) => { ctxRef.current.amplify = a; setAmplify(a); };
   const setLightMode = (v: boolean) => { ctxRef.current.light = v; setLight(v); };
