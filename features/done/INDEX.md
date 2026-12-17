@@ -531,6 +531,7 @@ Last updated: 2026-12-17
 - **P160** (Feb 5) Private Session Mode — new session mode; DB columns + RLS policy isolation
 
 ## Infrastructure / Process
+- **P1873** (Dec 26) Kanban Inbox and Campaigns for campaign replies — side-by-side QA against the approved prototype caught a plain build; a `.rp button` reset outranked component colours, so resets go in `:where()`.
 - **P1875** (Dec 17) CI red with every test passing: a store's 300 ms timer hit test mocks without realtime — force the delay to 0 to reproduce; shared setup gives those mocks an inert channel
 - **P1860** (Dec 16) The Day page shows only what needs you — hiding needs proof of the same problem; lock the page during a launch, don't patch each late click
 - **P1870** (Dec 26) A deploy keeps library code cached — release id in index.html not the JS; React/Supabase/Sentry in named chunks; build guard on the opening
