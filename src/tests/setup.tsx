@@ -15,6 +15,34 @@ afterEach(() => {
   __returnStateForTest().clear();
 });
 
+// P1875: a point card watches its point in the live positions store, which opens a Realtime channel a moment later. Many tests mock
+// supabase without working realtime; one still running when the store subscribes (it depends on machine load) threw from a timer, and
+// the run exited 1 with every test passing. Here such a test gets an inert channel instead, as if the store had never joined: no reads,
+// nothing thrown. A mock WITH realtime still gets the real subscription, any other error is rethrown, and the check is made on every
+// call because a test may change its mock after import. A test file that mocks this service itself replaces this mock.
+vi.mock('@/app/data/live-point-positions-service', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/app/data/live-point-positions-service')>();
+  // A realtime-less mock fails one of two ways: a TypeError on a missing function, or vitest refusing a missing `supabase` export.
+  const noRealtime = (e: unknown) => e instanceof TypeError || /No "supabase" export is defined on the .* mock/.test(String(e));
+  const guarded = (call: () => void) => {
+    try {
+      call();
+    } catch (e) {
+      if (!noRealtime(e)) throw e;
+    }
+  };
+  return {
+    ...real,
+    subscribeToPositions: (...args: Parameters<typeof real.subscribeToPositions>) => {
+      let stop: () => void = () => undefined;
+      guarded(() => {
+        stop = real.subscribeToPositions(...args);
+      });
+      return () => guarded(stop);
+    },
+  };
+});
+
 // Mock react-helmet-async to prevent "Cannot read properties of undefined (reading 'add')" errors
 // This happens because Helmet requires HelmetProvider context which isn't present in isolated tests
 vi.mock('react-helmet-async', () => ({
