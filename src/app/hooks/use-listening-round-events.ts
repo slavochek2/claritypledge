@@ -47,12 +47,12 @@ function maybeAutoOpenThread(
   incoming: ListeningRound,
   prevStatus: ListeningRound['status'] | undefined,
   userId: string,
-  onOpenThread: ((rootId: string) => void) | undefined,
+  onOpenThread: ((rootId: string, status?: ListeningRound['status']) => void) | undefined,
 ): void {
   if (!incoming.threadRootId || !onOpenThread) return;
   // UAT 3: a request to listen opens no panel (the pulsing card and Not now say it); the round opens it once accepted.
   const becameActive = incoming.status === 'active' && prevStatus !== 'active' && isInRoundPair(incoming, userId);
-  if (becameActive) onOpenThread(incoming.threadRootId);
+  if (becameActive) onOpenThread(incoming.threadRootId, incoming.status);
 }
 
 function notifyTerminalTransition(
@@ -93,7 +93,7 @@ export function applyRoundSideEffects(opts: {
   prevStatus: ListeningRound['status'] | undefined;
   userId: string;
   authorNames: Record<string, string>;
-  onOpenThread?: (rootId: string) => void;
+  onOpenThread?: (rootId: string, status?: ListeningRound['status']) => void;
   clearDraft: () => void;
   closeDeclineForm: () => void;
   clearPendingSlider: (roundId: string) => void;
@@ -101,7 +101,8 @@ export function applyRoundSideEffects(opts: {
   const { incoming, prevStatus, userId, authorNames, onOpenThread, clearDraft, closeDeclineForm, clearPendingSlider } = opts;
   // P1767: your own new request replaces the draft with its round at once, so nothing else shows until Submit answers.
   const ownRequest = incoming.status === 'pending' && prevStatus !== 'pending' && incoming.starterId === userId;
-  if (ownRequest && incoming.threadRootId) onOpenThread?.(incoming.threadRootId);
+  // P1857 D22: the status tells the call screen a request is still waiting (a desktop keeps it above the tray).
+  if (ownRequest && incoming.threadRootId) onOpenThread?.(incoming.threadRootId, incoming.status);
   if (incoming.status === 'pending' || incoming.status === 'active') clearDraft();
   if (incoming.status !== 'pending') closeDeclineForm();
   maybeAutoOpenThread(incoming, prevStatus, userId, onOpenThread);

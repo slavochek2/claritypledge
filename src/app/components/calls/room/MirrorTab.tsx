@@ -13,10 +13,16 @@ import { cn } from '@/lib/utils';
 
 export function MirrorTab({ transcribe }: { transcribe: TranscribeAction | null }) {
   if (transcribe?.on) {
+    // Round 2, D31: in the middle, what Clarify does, then the button under it.
     return (
-      <div className="p-4" data-testid="call-mirror-ready">
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 p-6 text-center" data-testid="call-mirror-ready">
         <ClarifyOrElse on fallback={<p className="text-sm text-muted-foreground">{LISTENING_GAME_UI.clarifyWaits}</p>}>
-          {({ press, pending }) => <Button type="button" data-testid="mirror-clarify" disabled={pending} onClick={press} className={cn('h-11 w-full text-base', ASK_YIELDS_LIGHT)}>{LISTENING_GAME_UI.clarify}</Button>}
+          {({ press, pending }) => (
+            <>
+              <p data-testid="mirror-intro" className="max-w-xs text-sm leading-relaxed text-muted-foreground">{LISTENING_GAME_UI.mirrorIntro}</p>
+              <Button type="button" data-testid="mirror-clarify" disabled={pending} onClick={press} className={cn('h-11 w-full max-w-xs text-base', ASK_YIELDS_LIGHT)}>{LISTENING_GAME_UI.clarify}</Button>
+            </>
+          )}
         </ClarifyOrElse>
       </div>
     );

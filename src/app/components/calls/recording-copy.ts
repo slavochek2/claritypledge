@@ -36,7 +36,7 @@ export const RECORDING_COPY = {
   /** P1853: the shrunk corner's name says what is on, in the labels' own words. */
   showActivity: (on: string[]) => `${on.join(', ').replace(/…$/, '')}. Show call activity`,
   /** spec 2026-12-08: "Also start a transcript", ticked by default; on and locked while transcription runs. */
-  alsoTranscribe: 'Also transcribe',
+  alsoTranscribe: 'Also AI transcribe', // P1857 D32 (founder's words; confirmed before ship)
   /** spec 2026-12-08 (b): what everyone already in the call sees, with Stop. */
   startedBy: (name: string) => `${name} started recording`,
   /** spec 2026-12-08: stopping the recording asks this (default: keep transcribing). */

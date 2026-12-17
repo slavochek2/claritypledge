@@ -74,6 +74,8 @@ export const LISTENING_GAME_UI = {
   submitRating: 'Submit', // [copy]
   respond: 'Respond', // [copy]
   pullUpToSpeak: 'Request to listen', // founder UAT 3
+  /** P1857 D20 (founder, 2026-12-17): the same button for someone who has not opted in; it says what the tap does first. */
+  optInToAsk: 'Opt in to ask',
   pullUpToListen: 'Accept to listen', // founder, P1767
   // P1857: asking in one tap. Sentences from the approved prototype unless marked.
   whoShouldListen: 'Who should listen?',
@@ -81,16 +83,28 @@ export const LISTENING_GAME_UI = {
   understoodYou: (name: string) => `${name} understood you perfectly!`,
   youUnderstood: (name: string) => `You understood ${name} perfectly!`,
   optedInMark: 'Opted in',
+  /** P1857 D21 (founder, 2026-12-17): your own mark while you have not opted in. */
+  optInMark: 'Opt in',
+  /** P1857 D23 (founder, 2026-12-17): Opt in on the principle page opened by accepting a request. */
+  optInAndListen: 'Opt in and listen',
+  /** P1857 D26 (founder, 2026-12-17: "Listening round · 6/10", "Listening round · waiting", the same pattern for the rest). */
+  roundBar: (state: string) => `Listening round · ${state}`,
+  roundBarWaiting: 'waiting',
+  roundBarAnswered: 'answered',
+  roundBarPair: (speaker: string, listener: string) => `${speaker} and ${listener}`,
+  /** [FOUNDER DECISION: wording] P1857 D23: on the request card of someone not opted in, the order before they tap. Drafted. */
+  acceptOrder: 'Accept opens the principle first. Opt in there and the round starts.',
   optedInMarkMine: 'You opted in. Tap to read the principle, or to opt out.',
-  notOptedInMarkMine: 'You have not opted in yet. Tap to read the principle.',
+  /** Starts with D21's visible word, so the button's name contains what it shows. */
+  notOptedInMarkMine: 'Opt in: you have not opted in yet. Tap to read the principle.',
   seesPrincipleOnAccept: 'Sees the principle when they accept',
   notInCall: (name: string | null | undefined) => `${first(name)} is not in the call`,
   askToListenAbout: (name: string | null | undefined) => (name?.trim() ? `Ask ${first(name)} to listen about this` : 'Ask someone to listen about this'),
-  /** [FOUNDER DECISION: wording] the chat's way to today's picker (your own stories, canvas points). */
+  /** The chat's way to today's picker (your own stories, canvas points). Wording kept by the founder (P1857 round 2). */
   askAboutTopic: 'Ask about a point or story',
   /** Accepting a request that was cancelled meanwhile. */
   requestGone: 'This listening round is no longer open.',
-  /** [FOUNDER DECISION: wording] under the asker's waiting line after 30 s: an old page does not show the request. */
+  /** Under the asker's waiting line after 30 s: an old page does not show the request. Wording kept by the founder (P1857 round 2). */
   mayNeedReload: (name: string | null | undefined) => `If ${first(name)} doesn't see your request, they may need to reload the page.`,
   nextStep: 'Next step',
   someone: 'Someone',
@@ -112,7 +126,10 @@ export const LISTENING_GAME_UI = {
   watchRound: 'Watch the round',
   clarifyNeedsTranscript: 'Clarify reads the transcript of what was just said. Nobody is transcribing yet.',
   clarifyWaits: 'Clarify comes back when your transcript is running again.', // [copy]
-  startTranscribing: 'Start transcribing for everyone',
+  /** P1857 D32 (founder's words, read from "yes to all", 2026-12-17; confirmed before ship). */
+  startTranscribing: 'Start AI transcription for everyone',
+  /** [FOUNDER DECISION: wording] P1857 D31: Your Mirror once transcription runs, before any Clarify. Drafted. */
+  mirrorIntro: 'Clarify reads what was just said in the transcript and tells you what it understood. Use it whenever you want to check you heard it right.',
   incomingAsk: (speakerName: string) => `${who(speakerName)} asks you to listen`, // [copy]
   notNow: 'Not now', // [copy]
   /** Sent as the pair-only decline reason, which the server requires to be non-empty. */

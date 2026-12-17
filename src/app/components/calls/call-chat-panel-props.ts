@@ -3,8 +3,9 @@
  * @description The call screen's chat: the Chat control, what closing it does, and the panel's props.
  *
  * P1857 (D12, D13): opening the chat never leaves the call. On a desktop your own round stands in the chat's place, so Chat
- * and the round take turns there: the round's × shows the chat, and closing the chat brings the round back. On a phone the
- * round has its own card, and the chat is a sheet over it.
+ * and the round take turns there. Round 2, D27: × closes the panel in every view; the round's header has "Chat", the chat
+ * has the bar back to the round (D26), and with the panel closed the place above the tray leads back to the round. On a
+ * phone the round has its own card, and the chat is a sheet over it.
  */
 import { useCallback, type RefObject } from 'react';
 import type { CallContextValue } from '@/app/contexts/call-context';
@@ -36,10 +37,9 @@ export function useCallChat({ game, chatOpen, isDesktop, panels, mirror, root }:
   }, [ownRoot, uncover, setTab, openThreadInCall]);
 
   const close = useCallback(() => {
-    if (ownRoot && !roundShown) toRound();
-    else closeSheet();
+    closeSheet();
     root.current?.querySelector<HTMLElement>('[data-testid="call-chat"]')?.focus();
-  }, [ownRoot, roundShown, toRound, closeSheet, root]);
+  }, [closeSheet, root]);
 
   const press = useCallback(() => {
     if (covering) uncover();
@@ -48,8 +48,10 @@ export function useCallChat({ game, chatOpen, isDesktop, panels, mirror, root }:
     else if (!covering) close();
   }, [covering, uncover, chatOpen, roundShown, watching, showChat, close]);
 
-  // The chat itself carries a way back to the round; anything else that stands in the round's place does not.
-  const chatLeadsBack = chatOpen && onChatTab && game.activeThreadId === null;
+  // The chat panel carries a way back to the round (D26: its bar, on Meeting chat and Your Mirror alike); anything else
+  // that stands in the round's place does not. Your Mirror shows no thread, so it carries the bar whatever thread is
+  // open behind it (review round 1, Opus: a round accepted while the asker was on Your Mirror showed two ways back).
+  const chatLeadsBack = chatOpen && (game.activeThreadId === null || !onChatTab);
   const roundAway = ownRoot !== null && (covering || (!roundShown && !chatLeadsBack));
   return { press, close, shown: chatOpen && !roundShown && !watching && !covering, roundAway, toRound };
 }

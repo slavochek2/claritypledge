@@ -72,6 +72,15 @@ describe('P1820 Add people dialog', () => {
     expect(screen.getAllByTestId('add-people-person')).toHaveLength(3);
   });
 
+  // P1857 round 2, D37: the one tab is a heading, not a button: Meet's underline, no blue background.
+  it('the Invite tab keeps its underline and has no background', async () => {
+    open();
+    const tab = await screen.findByTestId('add-people-invite-tab');
+    expect(tab).toHaveTextContent('Invite');
+    expect(tab.className).toContain('border-b-2');
+    expect(tab.className).not.toMatch(/\bbg-/);
+  });
+
   it('a person already in the meeting shows In meeting and cannot be chosen', async () => {
     open();
     const box = await screen.findByRole('checkbox', { name: 'Cai Test' });

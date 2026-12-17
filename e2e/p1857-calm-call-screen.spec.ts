@@ -181,6 +181,8 @@ test('smoke: a one-on-one call opens on a phone and a desktop with the calm scre
 });
 
 test('D5, D6: asking without having opted in opens the principle, and Opt in there sends the request', async () => {
+  // Round 2, D20: not opted in, the ask says what it needs first.
+  await expect(ask(pageA)).toHaveText('Opt in to ask');
   await ask(pageA).click();
   await expect(pageA.getByTestId('in-call-principle-overlay')).toBeVisible({ timeout: STEP });
   expect(await latestRound(dm), 'nothing was sent yet').toBeNull();
@@ -188,6 +190,12 @@ test('D5, D6: asking without having opted in opens the principle, and Opt in the
   await expect(pageA.getByTestId('listening-pending-waiting')).toBeVisible({ timeout: STEP });
   await expect(pageA.getByTestId('in-call-principle-overlay')).toHaveCount(0);
   await expect(pageB.getByTestId('listening-accept')).toBeVisible({ timeout: STEP });
+  // Round 2, D22: on the desktop the request stands above the tray, in place of the ask, and no panel opens for it.
+  await expect(pageB.getByTestId('next-step')).toHaveAttribute('data-step', 'round');
+  await expect(pageB.getByTestId('call-chat-panel')).toHaveCount(0);
+  await expect(ask(pageB)).toHaveCount(0);
+  // Round 2, D23: someone not opted in reads the order before they tap.
+  await expect(pageB.getByTestId('listening-accept-order')).toBeVisible();
   await shot(pageA, 'phone-asked');
   await shot(pageB, 'desktop-incoming');
 });
@@ -195,10 +203,15 @@ test('D5, D6: asking without having opted in opens the principle, and Opt in the
 test('D6: the person asked has not opted in: going back leaves the request waiting, Opt in accepts it', async () => {
   await pageB.getByTestId('listening-accept').click();
   await expect(pageB.getByTestId('in-call-principle-overlay')).toBeVisible({ timeout: STEP });
-  await pageB.getByTestId('in-call-principle-overlay').getByRole('button', { name: /Tap to return/ }).click();
+  // Round 2, D23: opened by Accept, the principle has no request line, so the way back is the top bar's Return to call.
+  await expect(pageB.getByTestId('in-call-principle-overlay')).not.toContainText('asks you to step into the role');
+  await pageB.getByTestId('in-call-principle-overlay').getByRole('button', { name: 'Return to call' }).click();
   await expect(pageB.getByTestId('listening-accept')).toBeVisible({ timeout: STEP });
   expect((await latestRound(dm))?.status).toBe('pending');
   await pageB.getByTestId('listening-accept').click();
+  // Round 2, D23: from Accept, the principle's button says what it does, and the request is not repeated inside.
+  await expect(pageB.getByTestId('principle-opt-in-yes')).toHaveText('Opt in and listen');
+  await shot(pageB, 'desktop-principle-from-accept');
   await pageB.getByTestId('principle-opt-in-yes').click();
   await expect(pageB.getByTestId('listening-listener-rating-card')).toBeVisible({ timeout: STEP });
   await expect(pageA.getByTestId('listening-speaker-rating-card')).toBeVisible({ timeout: STEP });

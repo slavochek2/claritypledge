@@ -155,6 +155,20 @@ describe('asking and accepting (D5, D6)', () => {
     expect(g.askToListen).not.toHaveBeenCalled();
   });
 
+  // Round 2, D23 (review round 1, GLM): the screen opened by Accept promises "Opt in and listen" only while that request is
+  // still waiting; once the asker cancels it reads as any principle screen.
+  it('opened by Accept, the request-specific wording goes when the asker cancels, and the screen stays open', () => {
+    const asked = round({ status: 'pending', starterId: 'u2', partnerId: ME, speakerId: 'u2', listenerId: ME });
+    const g = game({ selfOptedIn: false, openRound: asked });
+    const { result, rerender } = setup(g);
+    act(() => result.current.acceptRequest());
+    expect(result.current.principleOpen).toBe(true);
+    expect(result.current.openedForAccept).toBe(true);
+    rerender({ listening: game({ selfOptedIn: false, openRound: null }), participantIds: [ME, 'u2'] });
+    expect(result.current.openedForAccept).toBe(false);
+    expect(result.current.principleOpen).toBe(true);
+  });
+
   it('leaving the call screen while the yes is being saved sends nothing afterwards', async () => {
     let saved: (v: boolean) => void = () => {};
     const g = game({ selfOptedIn: false, setOptInChoice: vi.fn(() => new Promise<boolean>((r) => { saved = r; })) });
@@ -264,7 +278,8 @@ describe('the server\'s reply arrives after the news that the round is already o
   it.each(['accept', 'ask'] as const)('%s, not over: the round opens', async (what) => {
     const { result, open } = late();
     await act(async () => { await acts[what](result.current); });
-    expect(open).toHaveBeenCalledWith('m1');
+    // Round 2, D22: the round's status goes with it, so a desktop can leave a request above the tray.
+    expect(open).toHaveBeenCalledWith('m1', what === 'accept' ? 'active' : 'pending');
   });
 });
 

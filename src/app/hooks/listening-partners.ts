@@ -14,3 +14,9 @@ export function soleOtherInCall(selfId: string | null | undefined, participantId
   const others = othersInCall(selfId, participantIds);
   return others.length === 1 ? (others[0] ?? null) : null;
 }
+
+/** P1857 round 2 (review round 1, Opus): words that ask someone to opt in wait until their roster has loaded, so a person
+ *  who already said yes is never asked again while it loads. What a tap does still reads `selfOptedIn` itself. */
+export function askedToOptIn(game: { selfOptedIn: boolean; rosterLoaded: boolean }): boolean {
+  return game.rosterLoaded && !game.selfOptedIn;
+}

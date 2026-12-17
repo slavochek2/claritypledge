@@ -25,11 +25,12 @@ function fill() {
 describe('DemoLoginPage', () => {
   beforeEach(() => { invoke.mockReset(); setSession.mockReset(); navigate.mockReset(); });
 
-  it('signs in with the session the function returns, then opens the feed', async () => {
+  // Changed by P1857 R2 (founder, 2026-12-17): signed in, every way in lands on Chats. Was: "then opens the feed".
+  it('signs in with the session the function returns, then opens Chats', async () => {
     invoke.mockResolvedValue({ data: { access_token: 'a', refresh_token: 'r' }, error: null });
     setSession.mockResolvedValue({ error: null });
     fill();
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/feed', { replace: true }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/chats', { replace: true }));
     expect(invoke).toHaveBeenCalledWith('demo-login', { body: { email: 'reviewer1@demo.claritypledge.com', password: 'secret' } });
     expect(setSession).toHaveBeenCalledWith({ access_token: 'a', refresh_token: 'r' });
   });

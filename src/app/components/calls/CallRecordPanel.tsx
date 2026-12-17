@@ -133,12 +133,13 @@ function PanelBody({ recording, transcribe, conversationId, onStarted }: { recor
     <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-5">
       <RecordPicture />
       <p className="text-center text-sm text-muted-foreground" data-testid="record-panel-body">{RECORDING_COPY.panelBody}</p>
+      {/* P1857 round 2, D36: the plan's line, and the host's upgrade, right under the explanation, not at the foot. */}
+      {!live && (limit === 'host' || limit === 'other') && (
+        <UpgradePrompt testId="record-panel-plan" message={limit === 'host' ? RECORDING_COPY.planHost : RECORDING_COPY.planOther} showButton={limit === 'host'} />
+      )}
       <div className="mt-auto flex flex-col gap-3">
         {live && <LivePart recording={recording} transcribe={transcribe} />}
         {!live && limit === null && <StartPart recording={guarded} transcribe={transcribe} onStarted={onStarted} />}
-        {!live && (limit === 'host' || limit === 'other') && (
-          <UpgradePrompt testId="record-panel-plan" message={limit === 'host' ? RECORDING_COPY.planHost : RECORDING_COPY.planOther} showButton={limit === 'host'} />
-        )}
       </div>
     </div>
   );

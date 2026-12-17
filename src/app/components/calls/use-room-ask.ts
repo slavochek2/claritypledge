@@ -36,6 +36,8 @@ export function useRoomAsk({ listening, userId, participantIds, authorNames, pri
   acted.current = onActed;
   const [whoTopic, setWhoTopic] = useState<AskTopic | null>(null);
   const intent = useRef<PrincipleIntent | null>(null);
+  // Round 2, D23: the screen opened by Accept is about that request; it reads differently (CallPrincipleOverlay.tsx).
+  const [openedFor, setOpenedFor] = useState<PrincipleIntent['kind'] | null>(null);
   // What is true when an answer comes back, not when it was asked for (saving the yes takes a moment).
   const now = useRef({ listening, participantIds });
   now.current = { listening, participantIds };
@@ -45,12 +47,20 @@ export function useRoomAsk({ listening, userId, participantIds, authorNames, pri
   const nobody = othersInCall(userId, participantIds).length === 0;
   useEffect(() => { if (hasOpenRound || nobody) setWhoTopic(null); }, [hasOpenRound, nobody]);
   // However the principle screen closed, what waited for it is over.
-  useEffect(() => { if (!principleOpen) intent.current = null; }, [principleOpen]);
+  useEffect(() => { if (!principleOpen) { intent.current = null; setOpenedFor(null); } }, [principleOpen]);
   // So is it when the person leaves the call screen while their yes is being saved.
   useEffect(() => () => { intent.current = null; }, []);
+  // D23: the request Accept was pressed for went (the asker cancelled): the screen reads as any principle screen again,
+  // so its button no longer promises a listening round. A yes there still says the request is gone (afterYes).
+  const incomingId = incomingRound(listening, userId)?.id ?? null;
+  useEffect(() => {
+    const waiting = intent.current;
+    if (openedFor === 'accept' && waiting?.kind === 'accept' && waiting.roundId !== incomingId) setOpenedFor(null);
+  }, [openedFor, incomingId]);
 
   const openPrinciple = useCallback((next: PrincipleIntent | null) => {
     intent.current = next;
+    setOpenedFor(next?.kind ?? null);
     setPrincipleOpen(true);
   }, [setPrincipleOpen]);
 
@@ -121,6 +131,8 @@ export function useRoomAsk({ listening, userId, participantIds, authorNames, pri
     requestToListen,
     askPerson,
     acceptRequest,
+    /** D23: the principle screen is open because the person pressed Accept on a request. */
+    openedForAccept: openedFor === 'accept',
     declineRequest,
     choosePrinciple,
     /** Read it, opt in or out, with nothing waiting on the answer. */

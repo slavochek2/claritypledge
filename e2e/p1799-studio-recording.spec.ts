@@ -33,7 +33,7 @@ const COPY = {
   planHost: 'Video recording is part of Premium.',
   planOther: "The host's free plan doesn't include video recording.",
   readyTitle: 'Make sure everyone is ready',
-  alsoTranscribe: 'Also transcribe',
+  alsoTranscribe: 'Also AI transcribe', // P1857 D32
   startedBy: (name: string) => `${name} started recording`,
   recording: 'Recording',
   stopQuestion: 'This stops the recording for everyone. Stop?',

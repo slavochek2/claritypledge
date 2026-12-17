@@ -14,7 +14,8 @@ const LIVE_SESSION_ANNOUNCE_MS = 5_000;
  *  change a screen reader announces (a live region mounted with its text can go unannounced). A poll that reads the same
  *  name again changes nothing, so nothing is said again. Review round 16 (Gemini 1): emptied again once said, so reading
  *  the page line by line meets the sentence once, in the visible line, not twice. */
-export function LiveSessionAnnouncer({ name }: { name: string | null }) {
+/** `line` words the announcement; the call screen says D33's words (P1857), a chat says the live-session line. */
+export function LiveSessionAnnouncer({ name, line = liveSessionLine }: { name: string | null; line?: (name: string) => string }) {
   const [said, setSaid] = useState<string | null>(null);
   // The line gone or showing someone else, the next time this person shows is new again (review round 17, Gemini 3: a
   // name changing to another before its time ran out left the earlier one marked said).
@@ -25,7 +26,7 @@ export function LiveSessionAnnouncer({ name }: { name: string | null }) {
     return () => clearTimeout(t);
   }, [name]);
   // Said while the name is new; `said` records that this name's announcement has run its time.
-  const text = name && said !== name ? liveSessionLine(name) : '';
+  const text = name && said !== name ? line(name) : '';
   return (
     <span role="status" className="sr-only" data-testid="live-session-announcer">
       {text}

@@ -610,11 +610,11 @@ describe('P1725 AC gaps: Chat in the call bar (AC 251)', () => {
     );
   };
 
-  // AC 251, P1857 D12, D13: on a desktop your round stands in the chat's place by itself; Chat shows the chat, and the
-  // round has a way back.
-  it.each(['pending', 'active'] as const)('on a desktop a %s round stands in the chat\'s place, Chat shows the chat, and the bar brings the round back', async (status) => {
-    const round = makeRound({ status, threadRootId: 'root-xyz', acceptedAt: status === 'active' ? '2026-12-02T10:00:05Z' : null });
-    open(makeGame({ openRound: round, activeRound: status === 'active' ? round : null, rounds: [round] }));
+  // AC 251, P1857 D12, D13: on a desktop your running round stands in the chat's place by itself; Chat shows the chat,
+  // and the round has a way back. Round 2, D22 (approved 2026-12-17) took the pending case out: see the next test.
+  it('on a desktop an active round stands in the chat\'s place, Chat shows the chat, and the bar brings the round back', async () => {
+    const round = makeRound({ status: 'active', threadRootId: 'root-xyz', acceptedAt: '2026-12-02T10:00:05Z' });
+    open(makeGame({ openRound: round, activeRound: round, rounds: [round] }));
     const thread = await screen.findByTestId('thread-stand-in');
     expect(thread.getAttribute('data-root')).toBe('root-xyz');
     fireEvent.click(await screen.findByTestId('call-chat'));
@@ -623,6 +623,16 @@ describe('P1725 AC gaps: Chat in the call bar (AC 251)', () => {
     fireEvent.click(await screen.findByTestId('call-return-to-round'));
     expect((await screen.findByTestId('thread-stand-in')).getAttribute('data-root')).toBe('root-xyz');
     expect(screen.queryByTestId('conversation-stand-in')).not.toBeInTheDocument();
+  });
+
+  // P1857 round 2, D22: on a desktop a request (asked, not yet accepted) stands above the tray as on a phone, and the
+  // panel stays shut. Was: it stood in the chat's place.
+  it('on a desktop a pending round is the card above the tray and opens no panel', async () => {
+    const round = makeRound({ status: 'pending', threadRootId: 'root-xyz' });
+    open(makeGame({ openRound: round, activeRound: null, rounds: [round] }));
+    expect(await screen.findByTestId('next-step')).toHaveAttribute('data-step', 'round');
+    expect(screen.queryByTestId('call-chat-panel')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('thread-stand-in')).not.toBeInTheDocument();
   });
 
   // AC 251, P1857 D4, D12: on a phone your round is the step card and Chat opens the chat over the call, not the round.

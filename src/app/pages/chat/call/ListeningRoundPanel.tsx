@@ -8,6 +8,7 @@ import type { ListeningGameState } from '@/app/hooks/use-listening-game';
 import { isInRoundPair, type ListeningRound } from '@/app/data/call-listening-game';
 import { useMediaQuery } from '@/app/hooks/use-media-query';
 import { cn } from '@/lib/utils';
+import { CALL_SCREEN_COPY } from './call-screen-copy';
 import { LISTENING_GAME_UI } from './call-listening-copy';
 import { EndRoundButton, EndRoundQuestion } from './ListeningEndRound';
 import { ListeningPanelHeader } from './ListeningPanelHeader';
@@ -29,13 +30,20 @@ function headerEndPress(asking: boolean, celebrating: boolean, endAsk: ReturnTyp
 
 const SIDEWAYS_PHONE = '(max-height: 500px)';
 
+/** D27: in the call's side panel × closes the panel; elsewhere it goes back to the chat. */
+function closeLabelFor(onChat: (() => void) | undefined): string {
+  return onChat ? CALL_SCREEN_COPY.closeChat : LISTENING_GAME_UI.backToChat;
+}
+
 /** The panel's frame: the header with End round, the body, and the end question over it. */
-export function ListeningRoundPanel({ round, viewerId, liveGame, handlers, close, onFold, body }: {
+export function ListeningRoundPanel({ round, viewerId, liveGame, handlers, close, onChat, onFold, body }: {
   round: ListeningRound;
   viewerId: string;
   liveGame: ListeningGameState | null;
   handlers: { busy: string | null; onEndOrCancel: () => void };
   close?: () => void;
+  /** P1857 D27: the call's side panel: "Chat" shows the chat, and × (`close`) closes the panel. */
+  onChat?: () => void;
   onFold?: () => void;
   /** `ownEnd`: the 10/10 view has room for its own End round. */
   body: (onCelebrating: (shown: boolean) => void, ownEnd: boolean) => ReactNode;
@@ -59,9 +67,10 @@ export function ListeningRoundPanel({ round, viewerId, liveGame, handlers, close
       {(close || onFold || end) && (
         <ListeningPanelHeader
           onClose={close}
+          onChat={onChat}
           onFold={onFold}
           foldHidden={asking}
-          closeLabel={LISTENING_GAME_UI.backToChat}
+          closeLabel={closeLabelFor(onChat)}
           end={end}
         />
       )}

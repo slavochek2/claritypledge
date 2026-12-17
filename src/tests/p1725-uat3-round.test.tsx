@@ -197,8 +197,8 @@ describe('round side effects', () => {
 
   it('UAT 3: an incoming request to listen opens no thread; the round becoming active opens it for a pair member only', () => {
     expect(effects(makeRound({ status: 'pending', acceptedAt: null }), undefined, 'u2')).not.toHaveBeenCalled();
-    expect(effects(makeRound({ status: 'active' }), 'pending', 'u2')).toHaveBeenCalledWith('root1');
-    expect(effects(makeRound({ status: 'active' }), 'pending', 'u1')).toHaveBeenCalledWith('root1');
+    expect(effects(makeRound({ status: 'active' }), 'pending', 'u2')).toHaveBeenCalledWith('root1', 'active'); // round 2, D22: the status goes with it
+    expect(effects(makeRound({ status: 'active' }), 'pending', 'u1')).toHaveBeenCalledWith('root1', 'active');
     expect(effects(makeRound({ status: 'active' }), 'pending', 'u4')).not.toHaveBeenCalled();
   });
 });

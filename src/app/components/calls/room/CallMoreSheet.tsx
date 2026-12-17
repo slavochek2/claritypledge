@@ -4,7 +4,8 @@
  * a phone allows it, Pop out on a desktop, devices and finished rounds. A Stop that reaches everyone asks first here too.
  */
 import { useState } from 'react';
-import { Captions, Circle, History, MonitorUp, MonitorX, PictureInPicture2, Settings2, Square } from 'lucide-react';
+import { Captions, Circle, Columns2, History, MonitorUp, MonitorX, PictureInPicture2, Settings2, Square } from 'lucide-react';
+import { setDuoLayout, useDuoLayout } from '../duo-layout';
 import type { CallContextValue } from '@/app/contexts/call-context';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
 import { useMediaQuery } from '@/app/hooks/use-media-query';
@@ -60,7 +61,14 @@ function RecordingRow({ recording, transcribe, onRecord, onDone }: { recording: 
   );
 }
 
-function MoreList({ ctx, transcribe, listening, userId, isDesktop, sheets, onRecord }: Props) {
+/** D35: switches this device between the other person large and side by side. */
+function SideBySideRow({ onDone }: { onDone: () => void }) {
+  const layout = useDuoLayout();
+  const on = layout === 'side-by-side';
+  return <SheetRow testId="more-side-by-side" icon={<Columns2 className={ICON} />} label={CALL_SCREEN_COPY.sideBySide} value={on ? CALL_SCREEN_COPY.on : CALL_SCREEN_COPY.off} onClick={() => { setDuoLayout(on ? 'spotlight' : 'side-by-side'); onDone(); }} />;
+}
+
+function MoreList({ ctx, transcribe, listening, userId, isDesktop, sheets, onRecord, duoSwitch }: Props) {
   // A computer, however narrow its window: what decides is the mouse, not the width.
   const withMouse = useMediaQuery('(pointer: fine)');
   const popOut = useFloatingWindowAvailable() && (isDesktop || withMouse);
@@ -72,6 +80,7 @@ function MoreList({ ctx, transcribe, listening, userId, isDesktop, sheets, onRec
       {!isDesktop && (call.canShare || call.sharing) && (
         <SheetRow testId="more-share" icon={call.sharing ? <MonitorX className={ICON} /> : <MonitorUp className={ICON} />} label={call.sharing ? ROOM_CALL_COPY.stopSharing : ROOM_CALL_COPY.shareScreen} disabled={call.sharePending} onClick={() => { void call.toggleShare(); sheets.close(); }} />
       )}
+      {duoSwitch && <SideBySideRow onDone={sheets.close} />}
       {popOut && <SheetRow testId="call-pop-out" icon={<PictureInPicture2 className={ICON} />} label={CALL_SCREEN_COPY.popOut} onClick={() => { sheets.close(); openFloatingWindow(); }} />}
       {callDeviceActions(call) && <SheetRow testId="more-devices" icon={<Settings2 className={ICON} />} label={CALL_SCREEN_COPY.devices} onClick={() => sheets.show('devices')} />}
       {listening.enabled && <SheetRow testId="more-rounds" icon={<History className={ICON} />} label={LISTENING_GAME_UI.myRounds} value={String(finishedRounds(listening, userId).length)} onClick={() => sheets.show('rounds')} />}
@@ -107,6 +116,8 @@ interface Props {
   sheets: RoomSheets;
   onRecord: () => void;
   onOpenRound: (rootId: string) => void;
+  /** D35: a desktop call of two, outside a round and with no screen shared. Absent: no switch. */
+  duoSwitch?: boolean;
 }
 
 export function CallMoreSheet(props: Props) {

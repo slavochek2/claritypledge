@@ -10,12 +10,35 @@ import { ArrowLeft, PanelRight, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { FOCUS_RING, HOVER } from './chat-kit';
+import { CALL_SCREEN_COPY } from './call/call-screen-copy';
 
 /** From which width the × shows. */
 const CLOSE_SHOWS = { route: 'hidden lg:flex', draft: 'hidden xl:flex', clarify: 'hidden xl:flex', cancel: 'flex' } as const;
 
-export function ThreadHeader({ onClose, menu, workspace, onBackToChat, clarifyPanel = false, children }: {
+/** P1857 round 2 (D27, D30): a thread inside a call's side panel. Its own way out is a back arrow at every width (to the
+ *  chat, or for the Mirror to the Mirror tab); the × closes the whole panel, and shows only where the panel has no other. */
+function CallPanelThreadHeader({ back, backLabel, closePanel, menu, children }: { back: () => void; backLabel: string; closePanel?: () => void; menu?: ReactNode; children: ReactNode }) {
+  return (
+    <header data-testid="call-thread-header" className="flex min-h-14 shrink-0 items-center gap-1 border-b px-2">
+      <button type="button" onClick={back} aria-label={backLabel} title={backLabel} data-testid="thread-back" className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-foreground', HOVER, FOCUS_RING)}>
+        <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+      </button>
+      <div className="min-w-0 flex-1">{children}</div>
+      {menu}
+      {closePanel && (
+        <button type="button" onClick={closePanel} aria-label={CALL_SCREEN_COPY.closeChat} title={CALL_SCREEN_COPY.closeChat} data-testid="call-thread-close" className={cn('-mr-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground', HOVER, FOCUS_RING)}>
+          <X className="h-[18px] w-[18px]" aria-hidden="true" />
+        </button>
+      )}
+    </header>
+  );
+}
+
+export function ThreadHeader({ onClose, menu, workspace, onBackToChat, clarifyPanel = false, inCallPanel, children }: {
   onClose: () => void;
+  /** P1857 round 2: the thread is inside a call's side panel; `closePanel` closes that panel (absent for the Mirror,
+   *  whose panel head already has the ×). */
+  inCallPanel?: { closePanel?: () => void };
   /** P1631 (AC 137): the Clarify Mirror beside its source is full screen below 1280px, so its Back shows up to 1280px and its × (and panel icon) from there. */
   clarifyPanel?: boolean;
   /** P1631: the thread is in the left area beside the Clarify Mirror (from 1280px): "← Chat" at the top left puts the chat back, and there is no × or panel icon. */
@@ -25,6 +48,13 @@ export function ThreadHeader({ onClose, menu, workspace, onBackToChat, clarifyPa
   menu?: ReactNode;
   children: ReactNode;
 }) {
+  if (inCallPanel) {
+    return (
+      <CallPanelThreadHeader back={onBackToChat ?? onClose} backLabel={onBackToChat ? 'Back to chat' : 'Back'} closePanel={inCallPanel.closePanel} menu={menu}>
+        {children}
+      </CallPanelThreadHeader>
+    );
+  }
   return (
     <header className="flex min-h-14 shrink-0 items-center gap-1 border-b px-2 lg:gap-2 lg:px-4">
       {onBackToChat && (

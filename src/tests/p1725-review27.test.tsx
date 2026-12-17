@@ -346,13 +346,15 @@ describe('Clarify last drafts', () => {
 });
 
 describe('call tile labels', () => {
-  // P1857 D11: the label is the mark's own accessible name (the visible part is only the icon), opted in or not.
-  it('Review 27: your own mark is named by its label, opted in or not, with the icon hidden from assistive tech', () => {
+  // P1857 D11: the label is the mark's own accessible name, opted in or not. Changed by round 2, D21 (founder,
+  // 2026-12-17): not opted in, the mark shows the word "Opt in" instead of a red ✗, and its name starts with that word.
+  it('Review 27: your own mark is named by its label, opted in or not; opted in it shows only the icon, not yet it shows "Opt in"', () => {
     for (const [optedIn, label] of [[true, LISTENING_GAME_UI.optedInMarkMine], [false, LISTENING_GAME_UI.notOptedInMarkMine]] as const) {
       const { unmount } = render(<OptInMark optedIn={optedIn} onClick={vi.fn()} />);
       const button = screen.getByRole('button', { name: label });
       expect(button.getAttribute('aria-label')).toBe(label);
-      expect(button.textContent).toBe('');
+      expect(button.textContent).toBe(optedIn ? '' : LISTENING_GAME_UI.optInMark);
+      if (!optedIn) expect(label.startsWith(LISTENING_GAME_UI.optInMark)).toBe(true);
       button.querySelectorAll('svg').forEach((svg) => expect(svg.getAttribute('aria-hidden')).toBe('true'));
       unmount();
     }

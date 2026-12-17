@@ -12,6 +12,7 @@ import type { TranscribeAction } from '../CallControls';
 import type { ScreenModel } from '../call-screen-model';
 import type { useCallListeningWiring } from '../use-call-listening-wiring';
 import { CallMoreSheet } from './CallMoreSheet';
+import { duoOnStage, roomStageShows } from '../duo-layout';
 import { WhoListensSheet } from './WhoListensSheet';
 import type { RoomPanels } from './use-room-sheets';
 
@@ -35,7 +36,7 @@ export function RoomSide({ ctx, model, userId, authors, game, transcribe, panels
       {chatOpen && <div className={covering ? 'hidden' : 'contents'}><CallChatPanel {...chatProps} mobileDrawer={!isDesktop} covered={covering} /></div>}
       {people.open && <MeetingPeoplePanel people={people.list} onClose={people.close} mobileDrawer={!isDesktop} conversationId={model.conversationId} chat={model.chat} />}
       {record.open && ctx.recording && <CallRecordPanel conversationId={model.conversationId} recording={ctx.recording} transcribe={transcribe} onClose={record.close} asDialog={!isDesktop} />}
-      <CallMoreSheet ctx={ctx} transcribe={transcribe} listening={game.listening} userId={userId} authorNames={game.authorNames} isDesktop={isDesktop} sheets={sheets} onRecord={record.show} onOpenRound={(rootId) => { sheets.hide(); game.openThreadInCall(rootId); }} />
+      <CallMoreSheet ctx={ctx} transcribe={transcribe} listening={game.listening} userId={userId} authorNames={game.authorNames} isDesktop={isDesktop} duoSwitch={isDesktop && roomStageShows(model.mode, game.listening.enabled) && duoOnStage(ctx.call, game.pinnedIds ?? [])} sheets={sheets} onRecord={record.show} onOpenRound={(rootId) => { sheets.hide(); game.openThreadInCall(rootId); }} />
       {whoTopic && <WhoListensSheet tiles={ctx.call.tiles} userId={userId} authors={authors} authorNames={game.authorNames} optedInIds={game.listening.optedInIds} isDesktop={isDesktop} onClose={closeWho} onSend={(id) => askPerson(id, whoTopic)} />}
     </>
   );

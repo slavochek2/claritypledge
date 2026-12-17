@@ -20,7 +20,7 @@ import {
 import { MenuIcon, XIcon, CalendarIcon, LandmarkIcon, UserIcon, NewspaperIcon, MessageSquareIcon, ShapesIcon, CalendarCheckIcon, UsersIcon, ChevronDownIcon } from "lucide-react";
 import { ClarityLogo } from "@/components/ui/clarity-logo";
 import { useChatUnreadCount } from "@/app/pages/chat/chat-state";
-import { FEED_PATH } from "@/app/components/layout/app-shell/shell-nav";
+import { CHATS_PATH, FEED_PATH } from "@/app/components/layout/app-shell/shell-nav";
 import { GravatarAvatar } from "@/components/ui/gravatar-avatar";
 // P1179/P1323: the Links trigger. Renders as a sibling of the avatar in EVERY right-hand group
 // so it holds the same position at every width. It returns null when the layout's `surface` is
@@ -250,7 +250,7 @@ export const NAV_CENTER_SLOT_ID = "nav-center-slot";
 function OpenAppCta({ className, onNavigate }: { className: string; onNavigate?: () => void }) {
   return (
     <Link
-      to={FEED_PATH}
+      to={CHATS_PATH /* P1857 R2: back into the app is Chats, where a signed-in person lands */}
       data-testid="open-app"
       className={`inline-flex items-center justify-center whitespace-nowrap text-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring shadow rounded-md bg-blue-500 hover:bg-blue-700 text-white font-semibold ${className}`}
       onClick={() => {
@@ -549,16 +549,20 @@ export function SimpleNavigation({ compact, logoOnly, publicSite = false }: { co
         <div className="relative flex items-center justify-between h-16 lg:h-20">
           {/* Logo */}
           <Link
-            // P1512: signed in, the logo goes where the sidebar's logo goes: the feed (P1801: only a signed-in "/" moved to Chats).
-            to={showUserMenu ? FEED_PATH : "/"}
+            // P1512: signed in, the logo goes where the sidebar's logo goes: Chats (P1857 R2; was the feed, P1801).
+            to={showUserMenu ? CHATS_PATH : "/"}
             state={{ fromLogo: true }}
             className="hover:opacity-80 transition-opacity shrink-0"
             // P1227: the wordmark is display:none below lg, so the mobile link had no name.
             aria-label="ClarityPledge"
             onClick={(e) => {
               // P1392: "/" is /feed now — the logo on the feed scrolls to top instead of
-              // pushing a duplicate /feed entry; with filters set, the click still resets them.
-              if (location.pathname === "/" || (location.pathname === "/feed" && !location.search)) {
+              // pushing a duplicate /feed entry; with filters set, the click still resets them. Signed in, the logo's
+              // place is Chats (P1857 R2), so only a click on Chats itself scrolls.
+              const atLogoTarget = showUserMenu
+                ? location.pathname === CHATS_PATH
+                : location.pathname === "/" || (location.pathname === "/feed" && !location.search);
+              if (atLogoTarget) {
                 e.preventDefault();
                 window.scrollTo({ top: 0, behavior: "smooth" });
               }

@@ -103,8 +103,6 @@ interface ThreadPanelProps {
   onClarifyThread?: (isClarify: boolean | null) => void;
   /** In the canvas workspace the pane is sized by its frame (full width below 1280px, 440px beside the canvas), not by this panel. */
   fill?: boolean;
-  /** P1521: this panel is the call screen's own, so the call does not cover it. */
-  inCall?: boolean;
   /** The workspace's Publish spot reads "Updating…" while a run goes: told whenever that changes. */
   onRunActive?: (active: boolean) => void;
   /** False while the panel is out of reach (the workspace's hidden pane below 1280px): it must not take focus on mount. */
@@ -115,17 +113,20 @@ interface ThreadPanelProps {
   canvasTitle?: string;
   /** The canvas workspace names its panel itself (3c X8: the mirror agent's face and name): it replaces the thread's own header title. */
   panelTitle?: ReactNode;
+  /** P1857 round 2 (D27, D30): the thread is inside a call's side panel; see ThreadHeader. */
+  inCallPanel?: { closePanel?: () => void };
   /** The canvas workspace's own props for the thread it hosts (its presence: a canvas draft's thread from the first render, before the root has loaded; and the cap's words). */
   workspace?: CanvasWorkspaceProps;
 }
 
-export function ThreadPanel({ summary, rootId, highlightId, onClose, onBackToChat, clarifyPanel = false, onClarifyThread, fill = false, inCall = false, onRunActive, focusable = true, headerActions, canvasTitle, panelTitle, workspace }: ThreadPanelProps) {
+export function ThreadPanel({ summary, rootId, highlightId, onClose, onBackToChat, clarifyPanel = false, onClarifyThread, fill = false, onRunActive, focusable = true, headerActions, canvasTitle, panelTitle, workspace, inCallPanel }: ThreadPanelProps) {
   const chat = useChat();
   const conversationId = summary.conversationId;
   const conv = useConversationMessages({ conversationId, threadRootId: rootId });
   // P1546: a mirror thread's own questions get their thinking / failed state back after a reload.
   useRestoreMirrorStatuses(summary.kind === 'mirror' ? conv.server : null, chat.userId);
-  useThreadMentionsRead(summary, rootId, conv, inCall);
+  // P1521: the call screen's own thread is not covered by the call, unless its panel is hidden (P1857 keeps it mounted).
+  useThreadMentionsRead(summary, rootId, conv, Boolean(inCallPanel) && focusable);
   const [focusToken, setFocusToken] = useState(0);
   // Every Reply inside a thread is a reply to the thread: it just moves focus to the field.
   const onReply = useCallback((_m: ChatMessage) => setFocusToken((t) => t + 1), []);
@@ -166,6 +167,7 @@ export function ThreadPanel({ summary, rootId, highlightId, onClose, onBackToCha
       asClarify={layout.asClarify}
       close={close}
       onBackToChat={onBackToChat}
+      inCallPanel={inCallPanel}
       headerActions={headerActions}
       fill={fill}
       headerTitle={panelTitle ?? canvas.headerTitle ?? clarify.headerTitle}
@@ -198,6 +200,7 @@ function ThreadPanelShell({
   asClarify,
   close,
   onBackToChat,
+  inCallPanel,
   headerActions,
   fill,
   headerTitle,
@@ -226,6 +229,7 @@ function ThreadPanelShell({
   asClarify: boolean;
   close: () => void;
   onBackToChat?: () => void;
+  inCallPanel?: { closePanel?: () => void };
   headerActions?: React.ReactNode;
   fill: boolean;
   headerTitle?: React.ReactNode;
@@ -249,7 +253,7 @@ function ThreadPanelShell({
   return (
     <section aria-label={label} data-testid="thread-panel" className={panelClass}>
       {!isListeningRound && (
-        <ThreadHeader onClose={close} onBackToChat={onBackToChat} clarifyPanel={asClarify} menu={<><EventRoomLink chat={summary} />{headerActions}</>} workspace={fill ? 'draft' : undefined}>
+        <ThreadHeader onClose={close} onBackToChat={onBackToChat} inCallPanel={inCallPanel} clarifyPanel={asClarify} menu={<><EventRoomLink chat={summary} />{headerActions}</>} workspace={fill ? 'draft' : undefined}>
           {headerTitle ?? (
             <>
               <h2 className="truncate text-base font-semibold text-foreground">{label}</h2>
@@ -266,6 +270,7 @@ function ThreadPanelShell({
           authors={authors}
           onBackToChat={onBackToChat}
           onClose={close}
+          closePanel={inCallPanel?.closePanel}
         />
       ) : (
         <>

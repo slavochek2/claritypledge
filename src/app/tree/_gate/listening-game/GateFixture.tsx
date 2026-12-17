@@ -28,6 +28,7 @@ import { ListeningGameContext } from '@/app/pages/chat/call/ListeningGameContext
 import { ListeningRoundThreadView } from '@/app/pages/chat/call/ListeningRoundThreadView';
 import { AUTHOR_NAMES, FAKE_AUTHORS, FIXTURE_POINT_ID, MAX_TILES, buildFixtureChecks, buildFixtureGame, buildFixtureRound, makeFakeChat, makeTiles, viewerFor } from './fixture-data';
 import { useFixtureContext, useFixtureWiring } from './use-fixture-call';
+import { seedClarifyAvailability } from '@/app/pages/chat/use-clarify-availability';
 
 /** P1767: the draft and the end question really open and close, so their pictures and measurements are real. */
 function useFixtureInteractions(phase: string, base: ListeningGameState): ListeningGameState {
@@ -91,12 +92,14 @@ const nothing = () => undefined;
 /** What stands in the chat's place. */
 function panelOf(game: ReturnType<typeof useFixtureWiring>, { viewerId, isDesktop, tiles }: { viewerId: string; isDesktop: boolean; tiles: ReturnType<typeof makeTiles> }) {
   // Where the round stands in a call: the chat's place on a desktop, a phone's own card (RoomColumn) or, for a watcher, a sheet.
+  // P1857 D22: a desktop's request (asked, not yet accepted) stands above the tray instead, never in the panel as well.
   const ownRound = game.round.rootId !== null;
   const watched = game.activeThreadId;
-  const showsRound = game.listening.openRound !== null && (isDesktop ? ownRound || watched !== null : !ownRound && watched !== null);
+  const desktopPanelRound = ownRound && game.listening.openRound?.status !== 'pending';
+  const showsRound = game.listening.openRound !== null && (isDesktop ? desktopPanelRound || watched !== null : !ownRound && watched !== null);
   if (game.listening.drafting) return <ListeningDraftPanel conversationId="conv-id-1" userId={viewerId} game={game.listening} tiles={tiles} authorNames={AUTHOR_NAMES} onAsk={nothing} />;
   if (!showsRound) return null;
-  return <ListeningRoundThreadView conversationId="conv-id-1" rootId="root-msg-1" viewerId={viewerId} authors={FAKE_AUTHORS} onBackToChat={() => game.setActiveThreadId(null)} />;
+  return <ListeningRoundThreadView conversationId="conv-id-1" rootId="root-msg-1" viewerId={viewerId} authors={FAKE_AUTHORS} onBackToChat={() => game.setActiveThreadId(null)} closePanel={() => game.setActiveThreadId(null)} />;
 }
 
 const RATINGS = ['poor', 'excellent', 'good', 'lost'] as const;
@@ -111,6 +114,8 @@ export function GateFixture() {
   const root = useRef<HTMLDivElement>(null);
   const viewerId = viewerFor(phase);
   const withBars = params.get('bars') === '1';
+  // ?clarify=1: the server has said Clarify drafting is on, so a phone's card shows Clarify beside the ask (D20 at 320 px).
+  useState(() => { if (params.get('clarify') === '1') seedClarifyAvailability(true); });
   const tiles = useMemo(() => {
     const made = makeTiles(tileCount, viewerId, 'user-id-2', withVideo);
     return withBars ? made.map((t, i) => ({ ...t, quality: RATINGS[i % RATINGS.length], micMuted: i % 2 === 1 })) : made;
@@ -132,7 +137,7 @@ export function GateFixture() {
           ctx={ctx} model={model} userId={viewerId} authors={FAKE_AUTHORS} game={game}
           tr={{ transcribe: params.get('transcribe') === '0' ? undefined : TRANSCRIBE, otherName: params.get('other') === '1' ? 'Test Listener' : null, onAction: nothing }}
           panels={panels} isDesktop={isDesktop} inCall panelOpen={panel !== null || panels.covering} topHeader="pt-2"
-          chat={{ press: nothing, shown: false, roundAway: panels.covering }} minimise={nothing} onEnd={nothing} onMirror={nothing}
+          chat={{ press: nothing, shown: false, roundAway: panels.covering }} minimise={nothing} pillGone={false} onEnd={nothing} onMirror={nothing}
           onReturnToRound={() => { panels.uncover(); game.round.unfold(); }} goToChat={nothing}
         />
         {panel && !panels.covering && (

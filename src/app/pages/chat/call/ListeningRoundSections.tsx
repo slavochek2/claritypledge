@@ -17,7 +17,9 @@ import { isInRoundPair, type ListeningCheck, type ListeningRound } from '@/app/d
 import { JourneyRow, RoundJourneyCard } from './RoundJourney';
 import { RoundGoodNews } from './RoundGoodNews';
 import { TOPIC_OPEN_FULL } from './round-topics';
+import { useListeningGameContext } from './ListeningGameContext';
 import { LISTENING_GAME_UI, questionClass, roundTopicKind, type RoundTopicKind } from './call-listening-copy';
+import { askedToOptIn } from '@/app/hooks/listening-partners';
 
 function WaitingCard({ testId, children, onCancel, cancelBusy }: { testId: string; children: ReactNode; onCancel?: () => void; cancelBusy?: boolean }) {
   return (
@@ -48,13 +50,17 @@ function useWaitedLong(round: ListeningRound) {
   return waited;
 }
 
-/** The person asked: one tap to accept, one to say not now (P1857, D8). Outside the call there is nothing to accept yet. */
+/** The person asked: one tap to accept, one to say not now (P1857, D8). Outside the call there is nothing to accept yet.
+ *  Round 2, D23: someone not opted in is told the order (principle, then the round) before they tap. */
 function IncomingRequest({ askerName, busy, onAccept, onNotNow }: { askerName: string; busy: boolean; onAccept?: () => void; onNotNow: () => void }) {
+  const game = useListeningGameContext()?.game;
+  const needsOptIn = Boolean(onAccept && game && askedToOptIn(game));
   return (
     <div className="space-y-2" data-testid="listening-pending-partner">
       <p className="text-base font-semibold text-foreground">
         {onAccept ? LISTENING_GAME_UI.incomingAsk(askerName) : LISTENING_GAME_UI.waitingAsListenerOutsideCall(askerName)}
       </p>
+      {needsOptIn && <p className="text-sm text-muted-foreground" data-testid="listening-accept-order">{LISTENING_GAME_UI.acceptOrder}</p>}
       {onAccept && (
         <Button type="button" className="h-11 w-full text-base" disabled={busy} data-testid="listening-accept" onClick={onAccept}>
           {LISTENING_GAME_UI.pullUpToListen}

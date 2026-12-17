@@ -42,6 +42,8 @@ interface Props {
   onClose: () => void;
   onSelectChoice: (optedIn: boolean) => Promise<boolean>;
   onJumpToRequest?: () => void;
+  /** P1857 D23: the Opt in button's word when the page was opened by accepting a request. */
+  optInLabel?: string;
 }
 
 function RosterSection({ title, testId, members }: { title: string; testId: string; members: EventRoomMember[] }) {
@@ -138,6 +140,7 @@ function OverlayBody({
   onClose,
   onSelectChoice,
   onJumpToRequest,
+  optInLabel = 'Opt in',
 }: Omit<Props, 'open'>) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [returnTo] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
@@ -314,7 +317,7 @@ function OverlayBody({
               size="lg"
               className={cn(PRIMARY_BUTTON_CLASS, 'min-h-12 flex-1')}
             >
-              {saving && !selfOptedIn ? 'Saving…' : selfOptedIn ? 'Opted in ✓' : 'Opt in'}
+              {saving && !selfOptedIn ? 'Saving…' : selfOptedIn ? 'Opted in ✓' : optInLabel}
             </Button>
             <Button
               type="button"

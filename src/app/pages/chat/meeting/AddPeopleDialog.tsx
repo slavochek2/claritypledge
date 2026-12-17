@@ -61,7 +61,7 @@ export function AddPeopleDialog({ conversationId, onClose }: { conversationId: s
             </button>
           </DialogClose>
         </DialogHeader>
-        <div className="mx-6 flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-t-md border-b-2 border-blue-700 bg-blue-50 text-sm font-medium text-blue-700">
+        <div data-testid="add-people-invite-tab" className="mx-6 flex min-h-12 shrink-0 items-center justify-center gap-2 border-b-2 border-blue-700 text-sm font-medium text-blue-700">
           <UserPlus className="h-5 w-5" aria-hidden="true" />
           {MEETING_COPY.inviteTab}
         </div>

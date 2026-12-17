@@ -78,9 +78,10 @@ function Picture({ tile, small }: { tile: CallTile; small: boolean }) {
     track.attach(el);
     return () => { track.detach(el); };
   }, [tile.video]);
-  // P1843: out of the flow, so a picture never sets its tile's size.
+  // P1843: out of the flow, so a picture never sets its tile's size. A small tile's person sits above its name row,
+  // which would otherwise cover them on a phone's 64 px strip tile.
   return (
-    <div className="absolute inset-0 flex items-center justify-center">
+    <div className={cn('absolute inset-0 flex items-center justify-center', small && !tile.video && 'pb-5')}>
       {tile.video
         // eslint-disable-next-line jsx-a11y/media-has-caption -- live call video: there is no caption source
         ? <video ref={ref} data-testid="call-video" autoPlay playsInline muted={tile.isLocal} className={cn('h-full w-full object-cover', tile.isLocal && '-scale-x-100')} />

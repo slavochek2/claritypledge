@@ -74,7 +74,8 @@ interface UseListeningGameInput {
   userId: string | null;
   userName: string;
   authorNames: Record<string, string>;
-  onOpenThread?: (rootId: string) => void;
+  /** The status says whether the round still waits for an answer (P1857 D22). */
+  onOpenThread?: (rootId: string, status?: ListeningRound['status']) => void;
   onOpenDraftPanel?: () => void;
 }
 
@@ -131,7 +132,7 @@ function useListeningDraft(hasOpenRound: boolean, onOpenDraftPanel?: () => void)
 }
 
 /** UAT 3: asking to end; the round's panel shows the confirmation. Cleared once the round is no longer active. */
-function useEndAsk(rounds: readonly ListeningRound[], onOpenThread?: (rootId: string) => void) {
+function useEndAsk(rounds: readonly ListeningRound[], onOpenThread?: (rootId: string, status?: ListeningRound['status']) => void) {
   const [endAskedFor, setEndAskedFor] = useState<string | null>(null);
   const onOpenRef = useRef(onOpenThread);
   onOpenRef.current = onOpenThread;

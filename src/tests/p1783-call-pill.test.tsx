@@ -24,21 +24,24 @@ const base = {
 describe('the call pill says what the blue bar said', () => {
   beforeEach(() => { h.starter = null; h.capture = { ...base }; });
 
+  // Changed by P1857 round 2, D33 (approved 2026-12-17): what happens to everyone first, then who started it.
+  // Was: "Anna is transcribing".
   it('names who started it, on every screen', () => {
     h.starter = 'Anna';
     render(<CallTranscribePill onOpenRoom={vi.fn()} onStop={vi.fn()} />);
     const status = screen.getByTestId('call-transcribe-pill-status');
-    expect(status.textContent).toBe('Anna is transcribing');
+    expect(status.textContent).toBe('Transcribing everyone · started by Anna');
     expect(status.className).not.toMatch(/\bhidden\b/);
   });
 
   // P1853 (founder 2026-12-16): one person's start transcribes everyone, so the list's row does not repeat who it was.
+  // Tooltip changed by P1857 round 2, D33 (approved 2026-12-17), in the label's own words. Was: "Anna is transcribing".
   it('as a row of the Call activity list it says "Transcribing", the starter only in its tooltip; a warning still wins', () => {
     h.starter = 'Anna';
     const view = render(<CallTranscribePill onOpenRoom={vi.fn()} onStop={vi.fn()} named />);
     const status = screen.getByTestId('call-transcribe-pill-status');
     expect(status.textContent).toBe('Transcribing');
-    expect(status).toHaveAttribute('title', 'Anna is transcribing');
+    expect(status).toHaveAttribute('title', 'Transcribing everyone · started by Anna');
     h.capture = { ...base, inputSilent: true };
     view.rerender(<CallTranscribePill onOpenRoom={vi.fn()} onStop={vi.fn()} named />);
     expect(screen.getByTestId('call-transcribe-pill-status').textContent).toBe('No sound');
@@ -61,11 +64,12 @@ describe('the call pill says what the blue bar said', () => {
     expect(screen.queryByTestId('call-transcribe-reconnect')).toBeNull();
   });
 
-  it('started here: "Transcribing", shown on wide screens only', () => {
+  // Changed by P1857 round 2, D33: the starter's own label says "you". Was: "Transcribing".
+  it('started here: "Transcribing everyone · started by you", shown on wide screens only', () => {
     render(<CallTranscribePill onOpenRoom={vi.fn()} onStop={vi.fn()} />);
     const status = screen.getByTestId('call-transcribe-pill-status');
-    expect(status.textContent).toBe('Transcribing');
-    expect(status.className).toMatch(/\bhidden\b.*\bsm:inline\b/);
+    expect(status.textContent).toBe('Transcribing everyone · started by you');
+    expect(status.className).toMatch(/\bhidden\b.*\bsm:flex\b/);
   });
 
   // Review round 2 (Gemini): every state but the all-is-well one shows on a phone too.

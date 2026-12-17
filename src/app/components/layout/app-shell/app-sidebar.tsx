@@ -34,7 +34,7 @@ import { analytics } from '@/lib/mixpanel';
 import { cn } from '@/lib/utils';
 import { useNavAuthState } from '@/hooks/use-nav-auth-state';
 import {
-  FEED_PATH,
+  CHATS_PATH,
   SIDEBAR_ENTRY_IDS,
   useShellEntries,
   shellMenuOmissions,
@@ -398,8 +398,8 @@ export function AppSidebar({ collapsed, onToggle, belowStrip = false }: AppSideb
     <nav aria-label="Main" data-nav="sidebar" className={cn(shellClass, 'w-[248px]')}>
       <div className="mb-2 flex items-center justify-between gap-1">
         <Link
-          // P1801: the logo still opens the feed; only a signed-in "/" moved to Chats.
-          to={FEED_PATH}
+          // P1857 R2 (reverses P1801 here): the logo opens Chats, where a signed-in person lands.
+          to={CHATS_PATH}
           aria-label="ClarityPledge"
           className="flex min-h-10 min-w-0 items-center rounded-lg px-1.5 transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >

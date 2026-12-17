@@ -64,9 +64,9 @@ import { _resetMyStopsForTesting, noteMyStop } from '@/app/contexts/my-stops';
 import { announceOtherEnded, dropStartAfterCallEnded, noteCallTranscribeStart, noteChatTranscribeStart, resetCallEndNotices, useTranscriptStopsWithCall, withdrawCallTranscribeStart } from '@/app/contexts/use-call-end-notices';
 import { noteCallEnded, resetCardMemory } from '@/app/pages/chat/call/call-notify-card-state';
 import { ChatContext, type ChatContextValue } from '@/app/pages/chat/chat-state';
-import { CALL_SCREEN_COPY, INCOMING_COPY } from '@/app/pages/chat/call/call-screen-copy';
+import { CALL_SCREEN_COPY, INCOMING_COPY, transcribingEveryoneLine } from '@/app/pages/chat/call/call-screen-copy';
 // Test changed (merge of P1722): P1722 removed CHAT_EXPLANATION; the same "Starting…" wording is TRANSCRIBE_STARTING now.
-import { LIVE_SESSION_JOIN, LIVE_SESSION_STATUS, TRANSCRIBE_MENU_LABEL, TRANSCRIBE_STARTING, liveSessionLine } from '@/app/components/session/capture-copy';
+import { LIVE_SESSION_JOIN, LIVE_SESSION_STATUS, TRANSCRIBE_STARTING, liveSessionLine } from '@/app/components/session/capture-copy';
 import { fakeCall, fakeCtx, fakeDirect } from './helpers/p1711-call-fakes';
 
 const dm = { conversationId: 'c1', kind: 'dm', other: { name: 'Alex' }, unreadCount: 0 } as unknown as ChatSummary;
@@ -114,7 +114,7 @@ describe('P1711 call screen: Transcribe is a main control (founder, 2026-11-26)'
     h.ctx.value = connected();
     render(withChat(<CallScreen />));
     const btn = await screen.findByTestId('call-transcribe');
-    expect(btn.textContent).toBe(TRANSCRIBE_MENU_LABEL);
+    expect(btn.textContent).toBe(CALL_SCREEN_COPY.aiTranscribe); // P1857 D32: the call screen says "AI transcribe"
     // Its word always shows, so it needs no tooltip; no pressed state, as Mute has none.
     expect(btn.hasAttribute('aria-pressed')).toBe(false);
     const pair = screen.getByTestId('call-ask-pair');
@@ -277,7 +277,7 @@ describe('P1711 call screen: Transcribe is a main control (founder, 2026-11-26)'
     render(withChat(<CallScreen />));
     // "Not on" is read from its word: Transcribe, not a Clarify or a Stop.
     const btn = await screen.findByTestId('call-transcribe');
-    expect(btn.textContent).toBe(TRANSCRIBE_MENU_LABEL);
+    expect(btn.textContent).toBe(CALL_SCREEN_COPY.aiTranscribe); // P1857 D32: the call screen says "AI transcribe"
     // P1857 D19: a blue-bordered action; the one filled button is the ask.
     expect(btn.className).toContain('border-blue-500');
     expect(btn.className).not.toContain('bg-blue-600');
@@ -456,7 +456,8 @@ describe('P1711 call screen: "{name} is transcribing · Join" (founder, 2026-11-
     h.ctx.value = connected({ live: live() as never });
     view.rerender(withChat(<CallScreen />));
     expect(screen.getByTestId('live-session-announcer')).toBe(announcer);
-    expect(announcer.textContent).toBe(liveSessionLine('Alex'));
+    // Changed by P1857 round 2, D33 (approved 2026-12-17): the call screen reads the label's words. Was: "Alex is transcribing".
+    expect(announcer.textContent).toBe(transcribingEveryoneLine('Alex'));
   });
   // New (review round 10, Codex 4): at 320 px a long name must not push "is transcribing" out of view.
   // Changed (review round 11, Codex 5): a long name, not "Alex". jsdom measures no layout, so this pins the structure that

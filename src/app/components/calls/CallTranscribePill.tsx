@@ -8,13 +8,11 @@
  */
 import { ArrowUpRight, Mic, Square } from 'lucide-react';
 import { SHORT, useCaptureStatus } from '@/app/components/session/capture-status';
-import { liveSessionLine } from '@/app/components/session/capture-copy';
-import { LiveSessionText } from '@/app/components/session/LiveSessionText';
 import { useAutoJoinedBy } from '@/app/contexts/call-auto-transcribe';
 import { useRoomCapture } from '@/app/contexts/room-capture-context';
 import { CaptureLevelMeter } from '@/app/components/session/capture-level-meter';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
-import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
+import { CALL_SCREEN_COPY, transcribingEveryoneLine } from '@/app/pages/chat/call/call-screen-copy';
 import { ConfirmStopDialog } from '@/app/components/session/confirm-stop-dialog';
 import { useStopQuestion } from '@/app/components/session/confirm-stop';
 import { CALL_WAVE_METER } from './call-wave-style';
@@ -24,14 +22,24 @@ const RECONNECT_MIC = 'Reconnect mic';
 const ACTION_BTN = 'inline-flex min-h-10 shrink-0 items-center justify-center rounded-full bg-blue-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50';
 const PILL_BTN = 'inline-flex min-h-10 shrink-0 items-center justify-center gap-1 rounded-full bg-white/15 px-3 text-xs font-semibold text-white transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50';
 
+/** P1857 D33 (b): "Transcribing everyone · started by Ada". The name is cut short first; the rest stays whole. */
+function EveryoneLine({ by }: { by: string }) {
+  return (
+    <span className="flex min-w-0" data-testid="call-transcribe-everyone">
+      <span className="shrink-0 whitespace-pre">{CALL_SCREEN_COPY.transcribingEveryone}</span>
+      <span className="min-w-0 truncate">{by}</span>
+    </span>
+  );
+}
+
 /** P1783 (founder, 2026-12-04): the pill says what the blue bar says, in the bar's short words. All is well: "Transcribing",
  *  on wide screens only. A warning (mic lost, no sound, not recording, audio not reaching us, live text stalled) shows on
  *  every screen, in red, so nobody talks for ten minutes into a dead mic. */
 function PillStatus({ phase, named }: { phase: string; named: boolean }) {
   const status = useCaptureStatus();
   const { roomId } = useRoomCapture();
-  // Founder 2026-11-27, kept from the blue bar: someone who joined on their own is told who started it ("Anna is
-  // transcribing"), on every screen, the long name cut short and " is transcribing" kept whole.
+  // Founder 2026-11-27, kept from the blue bar: someone who joined on their own is told who started it, on every screen,
+  // the long name cut short and the rest kept whole. P1857 D33: in the words "Transcribing everyone · started by Anna".
   const startedBy = useAutoJoinedBy(roomId ?? '');
   // P1853 (founder 2026-12-16): the starter is named while the label shows in full; as a row of the list it says
   // "Transcribing", since one person's start transcribes everyone. The name stays in the row's tooltip.
@@ -43,25 +51,26 @@ function PillStatus({ phase, named }: { phase: string; named: boolean }) {
         {/* Below 360 px the line does not fit beside Minimise and the buttons: as on the blue bar, it becomes a dot and
             stays readable to assistive tech. */}
         <span aria-hidden="true" data-testid="call-transcribe-pill-dot" className="hidden h-2.5 w-2.5 shrink-0 rounded-full bg-white/85 max-[359px]:inline-block" />
-        <span data-testid="call-transcribe-pill-status" data-warn="false" title={liveSessionLine(startedBy)} className="min-w-0 font-medium text-white/85 max-[359px]:sr-only">
-          <LiveSessionText name={startedBy} />
+        <span data-testid="call-transcribe-pill-status" data-warn="false" title={transcribingEveryoneLine(startedBy)} className="min-w-0 font-medium text-white/85 max-[359px]:sr-only">
+          <EveryoneLine by={startedBy} />
         </span>
       </span>
     );
   }
-  const words = status.kind === 'running' ? LISTENING_GAME_UI.transcribing : SHORT[status.kind];
+  // D33: the starter's own label, in full, says it transcribes everyone and that they started it.
+  const words = status.kind !== 'running' ? SHORT[status.kind] : named ? LISTENING_GAME_UI.transcribing : <EveryoneLine by={CALL_SCREEN_COPY.startedByYou} />;
   return (
     <span className={`inline-flex min-w-0 items-center gap-2 pl-1.5 pr-0.5 ${CALL_WAVE_METER}`}>
       {phase !== 'observing' && !status.warn && <CaptureLevelMeter quiet active={phase === 'capturing' || phase === 'stalled'} />}
       <span
         data-testid="call-transcribe-pill-status"
         data-warn={status.warn}
-        title={startedBy && status.kind === 'running' ? liveSessionLine(startedBy) : status.text}
+        title={startedBy && status.kind === 'running' ? transcribingEveryoneLine(startedBy) : status.text}
         // Review round 2 (Gemini): only the all-is-well "Transcribing" hides on a phone. Any other state ("Paused", "Mic
         // changed", "Stopping…") shows on every screen too; a warning is the one drawn in red.
         className={status.warn
           ? 'truncate rounded-full bg-red-600 px-2 py-0.5 font-semibold text-white'
-          : status.kind === 'running' ? `${named ? 'inline' : 'hidden sm:inline'} truncate font-medium text-white/85` : 'truncate font-medium text-white/85'}
+          : status.kind === 'running' ? `${named ? 'inline' : 'hidden min-w-0 sm:flex'} truncate font-medium text-white/85` : 'truncate font-medium text-white/85'}
       >
         {words}
       </span>

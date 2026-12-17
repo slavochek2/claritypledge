@@ -26,6 +26,7 @@ import { RoomStepCard } from './RoomStepCard';
 import { RoomTopBar } from './RoomTopBar';
 import { ownRoundReturnWord, roomStep, type RoomStep } from './room-step';
 import type { RoomPanels } from './use-room-sheets';
+import { askedToOptIn } from '@/app/hooks/listening-partners';
 
 interface Props {
   ctx: CallContextValue;
@@ -66,7 +67,7 @@ function PhoneStep({ step, hidden, quiet, onMirror, ...p }: Pick<Props, 'game' |
 function AboveTray({ step, ownRound, game, tr, quiet }: Pick<Props, 'game' | 'tr'> & { step: RoomStep; ownRound: { word: string; onReturn: () => void } | null; quiet: boolean }) {
   if (ownRound) return <RoundReturnPill {...ownRound} quiet={quiet} />;
   if (step.kind === 'round') return null;
-  return <RoomAskPair onAsk={step.kind === 'idle' ? () => game.ask.requestToListen() : undefined} busy={game.listening.busyAction !== null} quiet={quiet} transcribe={tr.transcribe ?? null} optedIn={game.listening.selfOptedIn} />;
+  return <RoomAskPair onAsk={step.kind === 'idle' ? () => game.ask.requestToListen() : undefined} busy={game.listening.busyAction !== null} quiet={quiet} transcribe={tr.transcribe ?? null} optedIn={!askedToOptIn(game.listening)} />;
 }
 
 /** A phone's lines under the top bar, one under the other: Join, the shared screen, the activity labels (room-style.ts).

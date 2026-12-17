@@ -50,7 +50,7 @@ export function DemoLoginPage() {
       setState({ kind: 'error', message: UNAVAILABLE });
       return;
     }
-    navigate('/feed', { replace: true });
+    navigate('/chats', { replace: true }); // P1857 R2: signed in, every way in lands on Chats
   }
 
   return (

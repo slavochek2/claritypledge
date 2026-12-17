@@ -1,0 +1,138 @@
+/**
+ * P1857 round 2 (founder's look, approved 2026-12-17): the words and places decided in D20, D21, D23, D24, D26, D27,
+ * D30, D31 and D32, one test each. D22 (a desktop request above the tray) is in p1857-round-in-view and p1725-ac-gaps;
+ * D33 (the transcribing label) in p1783-call-pill.
+ */
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ListeningGameState } from '@/app/hooks/use-listening-game';
+import type { ListeningRound } from '@/app/data/call-listening-types';
+
+vi.mock('@/app/contexts/room-capture-context', () => ({ useRoomCapture: () => ({ roomId: 'r1', phase: 'capturing', conversationId: 'c1' }) }));
+vi.mock('@/app/pages/chat/use-clarify-availability', () => ({ useClarifyDraftAvailability: () => true }));
+vi.mock('@/app/pages/chat/use-clarify-recording', () => ({ useClarifyRecording: () => ({ press: vi.fn(), pending: false }) }));
+
+import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
+import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
+import { RECORDING_COPY } from '@/app/components/calls/recording-copy';
+import { askWord, foldedRoundParts, roundBarWord } from '@/app/components/calls/room/room-step';
+import { RoomAskPair } from '@/app/components/calls/room/RoomAskPair';
+import { MirrorTab } from '@/app/components/calls/room/MirrorTab';
+import { OptInMark } from '@/app/components/calls/call-tile-principle';
+import { ListeningPanelHeader } from '@/app/pages/chat/call/ListeningPanelHeader';
+import { ThreadHeader } from '@/app/pages/chat/ThreadHeader';
+import type { TranscribeAction } from '@/app/components/calls/CallControls';
+
+afterEach(cleanup);
+
+const NAMES: Record<string, string> = { u1: 'Ada Lovelace', u2: 'Ben Okri', u3: 'Cleo Park' };
+const nameOf = (id: string) => NAMES[id] ?? 'Someone';
+const round = (over: Partial<ListeningRound> = {}): ListeningRound => ({
+  id: 'r1', callId: 'c1', conversationId: 'conv1', eventId: 'ev1', threadRootId: 'root1', pointId: null, storyId: null,
+  starterId: 'u1', partnerId: 'u2', speakerId: 'u1', listenerId: 'u2', speakerCard: 'speaker', listenerCard: 'listener',
+  status: 'active', currentCheckIndex: 1, speakerSlider: null, listenerSlider: null, verified10At: null, lastRingBy: null,
+  lastRingAt: null, stateVersion: 1, ringSeq: 0, endedBy: null, endReason: null, createdAt: '2026-12-02T10:00:00Z',
+  acceptedAt: '2026-12-02T10:00:05Z', endedAt: null, ...over,
+}) as ListeningRound;
+const listening = (r: ListeningRound | null, checks: unknown[] = []) =>
+  ({ openRound: r, rounds: r ? [r] : [], checksByRound: new Map(r ? [[r.id, checks]] : []) }) as unknown as ListeningGameState;
+const transcribe = (over: Partial<TranscribeAction> = {}): TranscribeAction =>
+  ({ on: false, starting: false, start: vi.fn(), stop: vi.fn(), ...over }) as TranscribeAction;
+
+describe('D20: the ask says what it needs first', () => {
+  it('not opted in it says "Opt in to ask"; opted in, the old word', () => {
+    expect(askWord(false)).toBe('Opt in to ask');
+    expect(askWord(true)).toBe(LISTENING_GAME_UI.pullUpToSpeak);
+    render(<RoomAskPair onAsk={vi.fn()} busy={false} quiet={false} transcribe={null} optedIn={false} />);
+    expect(screen.getByText('Opt in to ask')).toBeInTheDocument();
+  });
+});
+
+describe('D21: the mark on your own picture', () => {
+  it('says "Opt in" in words until you have opted in, then a check', () => {
+    const view = render(<OptInMark optedIn={false} onClick={vi.fn()} />);
+    expect(screen.getByTestId('tile-review-principle')).toHaveTextContent('Opt in');
+    view.rerender(<OptInMark optedIn onClick={vi.fn()} />);
+    expect(screen.getByTestId('tile-review-principle').textContent).toBe('');
+    expect(screen.getByTestId('tile-review-principle').querySelector('.lucide-check')).not.toBeNull();
+  });
+});
+
+describe('D24: the folded line gives way in its name, never in what it says', () => {
+  it('splits into who and what the round needs', () => {
+    expect(foldedRoundParts(listening(round()), round(), 'u1', nameOf)).toEqual({ who: LISTENING_GAME_UI.roundWith('Ben'), says: LISTENING_GAME_UI.numberNeededInLine });
+    expect(foldedRoundParts(listening(round()), round(), 'u2', nameOf).who).toBe(LISTENING_GAME_UI.roundWith('Ada'));
+  });
+});
+
+describe('D26: the bar above the panel says "Listening round" and where it stands', () => {
+  const bar = LISTENING_GAME_UI.roundBar;
+  it('your own request has no bar: it stands above the tray', () => {
+    expect(roundBarWord(listening(round({ status: 'pending', acceptedAt: null })), 'u2', nameOf)).toBeNull();
+    expect(roundBarWord(listening(round({ status: 'pending', acceptedAt: null })), 'u1', nameOf)).toBeNull();
+  });
+  it('your own running round: your number, then answered, then the shown number', () => {
+    expect(roundBarWord(listening(round()), 'u1', nameOf)).toBe(bar('your number is needed'));
+    expect(roundBarWord(listening(round(), [{ checkIndex: 1, speakerAnswered: true, listenerAnswered: false }]), 'u1', nameOf)).toBe(bar('answered'));
+    const shown = round({ speakerSlider: 7, listenerSlider: 9 });
+    expect(roundBarWord(listening(shown, [{ checkIndex: 1, revealedAt: '2020-01-01T00:00:00Z' }]), 'u1', nameOf)).toBe(bar('7/10'));
+  });
+  it('someone else\'s round: waiting, then the two first names', () => {
+    expect(roundBarWord(listening(round({ status: 'pending', acceptedAt: null })), 'u3', nameOf)).toBe(bar('waiting'));
+    expect(roundBarWord(listening(round()), 'u3', nameOf)).toBe('Listening round · Ada and Ben');
+  });
+  it('no round, no bar (control)', () => {
+    expect(roundBarWord(listening(null), 'u1', nameOf)).toBeNull();
+  });
+});
+
+describe('D27: the round panel has Chat and a × that closes the panel', () => {
+  it('with onChat: a blue-bordered Chat button, and the × is named "Close chat"', () => {
+    const onChat = vi.fn();
+    const onClose = vi.fn();
+    render(<ListeningPanelHeader onClose={onClose} onChat={onChat} closeLabel={CALL_SCREEN_COPY.closeChat} />);
+    const chat = screen.getByTestId('listening-panel-chat');
+    expect(chat.className).toContain('border-blue-600');
+    fireEvent.click(chat);
+    expect(onChat).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: CALL_SCREEN_COPY.closeChat }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+  it('a thread in the call panel: a back arrow always, and × only where the panel can be closed from it (D30: not the Mirror)', () => {
+    const closePanel = vi.fn();
+    const back = vi.fn();
+    const view = render(<ThreadHeader onClose={vi.fn()} onBackToChat={back} inCallPanel={{ closePanel }}>Thread</ThreadHeader>);
+    fireEvent.click(screen.getByTestId('thread-back'));
+    expect(back).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId('call-thread-close'));
+    expect(closePanel).toHaveBeenCalledTimes(1);
+    view.rerender(<ThreadHeader onClose={vi.fn()} onBackToChat={back} inCallPanel={{}}>Thread</ThreadHeader>);
+    expect(screen.getByTestId('thread-back')).toBeInTheDocument();
+    expect(screen.queryByTestId('call-thread-close')).toBeNull();
+  });
+});
+
+describe('D31 and D32: Your Mirror, and the AI words', () => {
+  it('nobody transcribing: says so, and offers "Start AI transcription for everyone"', () => {
+    const t = transcribe();
+    render(<MirrorTab transcribe={t} />);
+    expect(screen.getByTestId('call-mirror-cold')).toHaveTextContent(LISTENING_GAME_UI.clarifyNeedsTranscript);
+    fireEvent.click(screen.getByRole('button', { name: 'Start AI transcription for everyone' }));
+    expect(t.start).toHaveBeenCalledTimes(1);
+  });
+  it('transcribing: what Clarify does, in the middle, and Clarify under it', () => {
+    render(<MirrorTab transcribe={transcribe({ on: true })} />);
+    const ready = screen.getByTestId('call-mirror-ready');
+    expect(ready.className).toContain('justify-center');
+    const intro = screen.getByTestId('mirror-intro');
+    expect(intro).toHaveTextContent(LISTENING_GAME_UI.mirrorIntro);
+    expect(intro.compareDocumentPosition(screen.getByTestId('mirror-clarify')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+  it('the call screen\'s transcribe words say AI', () => {
+    expect(CALL_SCREEN_COPY.aiTranscribe).toBe('AI transcribe');
+    expect(CALL_SCREEN_COPY.transcription).toBe('AI transcription');
+    expect(RECORDING_COPY.alsoTranscribe).toBe('Also AI transcribe');
+    render(<RoomAskPair busy={false} quiet={false} transcribe={transcribe()} optedIn />);
+    expect(screen.getByTestId('call-transcribe')).toHaveTextContent('AI transcribe');
+  });
+});

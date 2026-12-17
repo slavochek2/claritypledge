@@ -228,12 +228,12 @@ describe('opt-in mark icons', () => {
     expect(svgs[0]?.getAttribute('class')).toContain('lucide-check');
   });
 
-  it('Review 28: not opted in shows one cross icon, hidden from assistive tech', () => {
+  // Changed by P1857 round 2, D21 (approved 2026-12-17): not opted in says "Opt in" in words, with no icon. Was: a cross.
+  it('Review 28, P1857 D21: not opted in shows the words "Opt in" and no icon', () => {
     render(<OptInMark optedIn={false} onClick={vi.fn()} />);
-    const svgs = screen.getByTestId('tile-review-principle').querySelectorAll('svg');
-    expect(svgs).toHaveLength(1);
-    expect(svgs[0]?.getAttribute('aria-hidden')).toBe('true');
-    expect(svgs[0]?.getAttribute('class')).toContain('lucide-x');
+    const mark = screen.getByTestId('tile-review-principle');
+    expect(mark.querySelectorAll('svg')).toHaveLength(0);
+    expect(mark).toHaveTextContent(LISTENING_GAME_UI.optInMark);
   });
 });
 

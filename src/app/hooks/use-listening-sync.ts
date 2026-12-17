@@ -33,13 +33,13 @@ export interface ListeningRefs {
   prevRoundStatus: React.MutableRefObject<Map<string, ListeningRound['status']>>;
   staleWhileHiddenRef: React.MutableRefObject<boolean>;
   authorNamesRef: React.MutableRefObject<Record<string, string>>;
-  onOpenThreadRef: React.MutableRefObject<((rootId: string) => void) | undefined>;
+  onOpenThreadRef: React.MutableRefObject<((rootId: string, status?: ListeningRound['status']) => void) | undefined>;
 }
 
 export function useListeningRefs(
   rounds: ListeningRound[],
   authorNames: Record<string, string>,
-  onOpenThread?: (rootId: string) => void,
+  onOpenThread?: (rootId: string, status?: ListeningRound['status']) => void,
 ): ListeningRefs {
   const prevRoundStatus = useRef<Map<string, ListeningRound['status']>>(new Map());
   const pendingSliderRef = useRef<{ roundId: string; value: number } | null>(null);

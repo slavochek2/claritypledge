@@ -717,6 +717,11 @@ body {
 body:has([data-call-question], [role='alertdialog'], [role='dialog'][data-state='open']) .call-ask-yields-dark {
   @apply border-2 border-blue-500 bg-neutral-900 text-blue-300;
 }
+/* Blue-bordered is the outline variant's look, blue-50 behind a blue-600 border (P1529 G1; P1857 review round 2). */
 body:has([data-call-question], [role='alertdialog'], [role='dialog'][data-state='open']) .call-ask-yields-light {
-  @apply border border-blue-600 bg-white text-blue-700;
+  @apply border border-blue-600 bg-blue-50 text-blue-700;
+}
+/* P1857 D22: a desktop's request card above the tray; its Accept yields the same way. */
+body:has([data-call-question], [role='alertdialog'], [role='dialog'][data-state='open']) .call-accept-yields [data-testid='listening-accept'] {
+  @apply border border-blue-600 bg-blue-50 text-blue-700;
 }

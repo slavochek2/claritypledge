@@ -47,9 +47,11 @@ export function useRoundPanel({ panelKey, isDesktop, chatOpen, setChatOpen }: Ro
     setChatOpen(true);
   }, [setChatOpen]);
 
-  /** The round itself opening its panel (accepted, started): remember what was there first. */
-  const openRoundPanel = useCallback((rootId: string) => {
+  /** The round itself opening its panel (accepted, started): remember what was there first. P1857 D22: a request still
+   *  waiting for an answer opens no panel on a desktop either; it stands above the tray (RoomStepCard.tsx). */
+  const openRoundPanel = useCallback((rootId: string, status?: ListeningRound['status']) => {
     markRoundRoot(rootId);
+    if (status === 'pending') return;
     if (!isDesktop) {
       setFoldedOn(null);
       return;

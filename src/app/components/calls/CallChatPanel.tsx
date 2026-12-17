@@ -13,8 +13,7 @@ import type { ScreenModel } from './call-screen-model';
 import type { CallMirror, ChatTab } from './use-call-mirror';
 import type { TranscribeAction } from './CallControls';
 import { MirrorTab } from './room/MirrorTab';
-import { roundWord } from './room/room-step';
-import { isInRoundPair } from '@/app/data/call-listening-game';
+import { roundBarWord } from './room/room-step';
 import { SHEET_FRAME } from './room/room-style';
 import { useSheetAboveKeyboard } from './room/use-sheet-above-keyboard';
 import { cn } from '@/lib/utils';
@@ -25,6 +24,7 @@ import type { AskTopic } from '@/app/hooks/use-listening-actions';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
 import type { CallTile } from '@/lib/calls/use-call';
 import { ListeningDraftPanel } from '@/app/pages/chat/call/ListeningDraftPanel';
+import { SECONDARY_PILL_COLOURS } from '@/app/components/canvas/canvas-pill-styles';
 
 const ConversationPane = lazy(() => import('@/app/pages/chat/ConversationPane').then((m) => ({ default: m.ConversationPane })));
 const ThreadPanel = lazy(() => import('@/app/pages/chat/ThreadPanel').then((m) => ({ default: m.ThreadPanel })));
@@ -59,7 +59,28 @@ function Tab({ name, label, tab, onTab }: { name: ChatTab; label: string; tab: C
   );
 }
 
-function ChatPanelHead({ tab, onTab, withMirror, onOpenPoints, onAskAboutTopic, onClose }: HeadProps) {
+/** D29: a round about a point or story starts in the chat, from a button anyone can see (it stays in ⋮ as well). Never
+ *  filled (D19). */
+function AskAboutTopicRow({ onAsk }: { onAsk: () => void }) {
+  return (
+    <div className="flex shrink-0 border-b px-2 py-1.5">
+      <button type="button" data-testid="call-panel-ask-topic" onClick={onAsk} className={cn('inline-flex h-9 min-w-0 items-center gap-1.5 rounded-full border px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', SECONDARY_PILL_COLOURS)}>
+        <Hand className="h-4 w-4 shrink-0" aria-hidden="true" /><span className="truncate">{LISTENING_GAME_UI.askAboutTopic}</span>
+      </button>
+    </div>
+  );
+}
+
+function ChatPanelHead(props: HeadProps) {
+  return (
+    <>
+      <ChatPanelTopRow {...props} />
+      {props.onAskAboutTopic && props.tab === 'chat' && <AskAboutTopicRow onAsk={props.onAskAboutTopic} />}
+    </>
+  );
+}
+
+function ChatPanelTopRow({ tab, onTab, withMirror, onOpenPoints, onAskAboutTopic, onClose }: HeadProps) {
   return (
     <div className="flex h-12 shrink-0 items-center gap-1 border-b px-2">
       {withMirror ? (
@@ -96,24 +117,26 @@ function ChatPanelHead({ tab, onTab, withMirror, onOpenPoints, onAskAboutTopic, 
   );
 }
 
-/** Your own round in a few words, or null when the open round is between two other people. */
-function ownRoundWord(listening: ListeningGameState | undefined, userId: string, authorNames: Record<string, string>): string | null {
-  const round = listening?.openRound;
-  if (!listening || !round || !isInRoundPair(round, userId)) return null;
-  return roundWord(listening, round, userId, (id) => authorNames[id] ?? LISTENING_GAME_UI.someone);
+/** D30: the Mirror's own way out is a back arrow to the Mirror tab; the panel head above it has the panel's ×. */
+const MIRROR_IN_PANEL = {} as const;
+
+/** D26: the bar's words, or null when there is no round to go back to. */
+function returnBarWord(returnStatus: unknown, listening: ListeningGameState | undefined, userId: string, authorNames: Record<string, string>): string | null {
+  if (!returnStatus || !listening) return null;
+  return roundBarWord(listening, userId, (id) => authorNames[id] ?? LISTENING_GAME_UI.someone);
 }
 
-/** `word`: where your own round stands. Someone else's is only named. */
-function ReturnToRoundStrip({ status, word, onReturn }: { status: 'pending' | 'active'; word: string | null; onReturn: () => void }) {
+/** D26: the bar back to the round, above the tabs, the round named first. */
+function ReturnToRoundStrip({ word, onReturn }: { word: string; onReturn: () => void }) {
   return (
     <button
       type="button"
       data-testid="call-return-to-round"
       onClick={onReturn}
-      className="flex min-h-10 shrink-0 items-center justify-between gap-2 border-b bg-blue-50 px-3 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+      className="flex min-h-11 shrink-0 items-center justify-between gap-2 border-b border-blue-200 bg-blue-100 px-3 text-sm font-semibold text-blue-800 hover:bg-blue-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600"
     >
-      <span>{word ?? (status === 'pending' ? LISTENING_GAME_UI.pendingRoundReturn : LISTENING_GAME_UI.activeRoundReturn)}</span>
-      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+      <span className="min-w-0 truncate">{word}</span>
+      <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
     </button>
   );
 }
@@ -143,7 +166,7 @@ function PanelBodyContent({
   if (mirror) {
     return (
       <div className="flex min-h-0 flex-1" data-testid="call-mirror-frame">
-        <ThreadPanel key={`clarify:${mirror.rootId}`} summary={mirror.summary} rootId={mirror.rootId} highlightId={null} onClose={mirror.close} clarifyPanel fill inCall />
+        <ThreadPanel key={`clarify:${mirror.rootId}`} summary={mirror.summary} rootId={mirror.rootId} highlightId={null} onClose={mirror.close} clarifyPanel fill inCallPanel={MIRROR_IN_PANEL} />
       </div>
     );
   }
@@ -162,7 +185,7 @@ function PanelBodyContent({
   }
   if (showingRoundThread && model.chat && activeThreadId) {
     return (
-      <ThreadPanel key={`thread:${activeThreadId}`} summary={model.chat} rootId={activeThreadId} highlightId={null} onBackToChat={onCloseThread} onClose={onClose} fill inCall />
+      <ThreadPanel key={`thread:${activeThreadId}`} summary={model.chat} rootId={activeThreadId} highlightId={null} onBackToChat={onCloseThread} onClose={onClose} fill inCallPanel={{ closePanel: onClose }} />
     );
   }
   if (showPoints) {
@@ -207,8 +230,9 @@ function resolvePanelViewFlags(
   const showingRoundThread = Boolean(!mirrorTab && activeThreadId);
   const openRound = listening?.openRound ?? null;
   const openRootId = openRound?.threadRootId ?? null;
+  // D26: in Meeting chat and Your Mirror alike (round 2).
   const returnStatus =
-    isEventCall && !mirrorTab && !showingDraft && !showingRoundThread && openRootId &&
+    isEventCall && !showingDraft && !showingRoundThread && openRootId &&
     (openRound?.status === 'pending' || openRound?.status === 'active')
       ? openRound.status
       : null;
@@ -282,20 +306,21 @@ export function CallChatPanel({
   const { showingDraft, showingRoundThread, openRootId, returnStatus } = resolvePanelViewFlags(
     isEventCall, mirrorTab, activeThreadId, listening,
   );
+  const barWord = returnBarWord(returnStatus, listening, userId, authorNames);
   const containerClass = mobileDrawer ? SHEET_FRAME.phone : SHEET_FRAME.desktop;
   const activePoints = showPoints && !mirrorTab && !showingDraft && !showingRoundThread;
   const boundaryKey = boundaryKeyOf(`${model.conversationId}:${callCount}`, mirrorTab, shownMirror, activeThreadId, activePoints);
 
   return (
     <aside ref={aside} tabIndex={-1} aria-label={CALL_SCREEN_COPY.chat} data-testid={mobileDrawer ? 'call-mobile-drawer' : 'call-chat-panel'} className={containerClass} style={aboveKeyboard}>
+      {!mobileDrawer && barWord && openRootId && (
+        <ReturnToRoundStrip word={barWord} onReturn={() => { setShowPoints(false); onTab('chat'); onOpenRoundThread(openRootId); }} />
+      )}
       {!showingDraft && !showingRoundThread && !activePoints && (
         <ChatPanelHead tab={mirrorTab ? 'mirror' : 'chat'} onTab={onTab} withMirror={withMirror} onOpenPoints={isEventCall ? () => setShowPoints(true) : undefined} onAskAboutTopic={canAsk ? openTopicPicker : undefined} onClose={handleClose} />
       )}
       {activePoints && (
         <PointsHead onBack={() => setShowPoints(false)} onClose={handleClose} />
-      )}
-      {!mobileDrawer && returnStatus && openRootId && (
-        <ReturnToRoundStrip status={returnStatus} word={ownRoundWord(listening, userId, authorNames)} onReturn={() => { setShowPoints(false); onOpenRoundThread(openRootId); }} />
       )}
       <div className="flex min-h-0 flex-1 flex-col">
         <NarrowColumn value={true}>

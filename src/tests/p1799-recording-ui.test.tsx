@@ -139,7 +139,7 @@ describe('Record (⋮ menu and Record panel): starting', () => {
     await openPanel(rec, tr);
     expect(screen.getByTestId('record-panel-picture')).toBeInTheDocument();
     expect(screen.getByTestId('record-panel-body')).toHaveTextContent('Everyone in the call can download it for 90 days.');
-    expect(screen.getByRole('checkbox', { name: 'Also transcribe' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Also AI transcribe' })).toBeChecked();
     expect(rec.start).not.toHaveBeenCalled();
   });
 
@@ -185,8 +185,8 @@ describe('Record (⋮ menu and Record panel): starting', () => {
     const rec = fakeRecording();
     const tr = fakeTranscribe(false);
     const user = await openPanel(rec, tr);
-    await user.click(screen.getByRole('checkbox', { name: 'Also transcribe' }));
-    expect(screen.getByRole('checkbox', { name: 'Also transcribe' })).not.toBeChecked();
+    await user.click(screen.getByRole('checkbox', { name: 'Also AI transcribe' }));
+    expect(screen.getByRole('checkbox', { name: 'Also AI transcribe' })).not.toBeChecked();
     await user.click(screen.getByRole('button', { name: 'Start recording' }));
     await user.click(await screen.findByTestId('record-start-confirm'));
     await waitFor(() => expect(rec.start).toHaveBeenCalledTimes(1));
@@ -197,7 +197,7 @@ describe('Record (⋮ menu and Record panel): starting', () => {
     const rec = fakeRecording();
     const tr = fakeTranscribe(true);
     const user = await openPanel(rec, tr);
-    const box = screen.getByRole('checkbox', { name: 'Also transcribe' });
+    const box = screen.getByRole('checkbox', { name: 'Also AI transcribe' });
     expect(box).toBeChecked();
     expect(box).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Start recording' }));
@@ -749,6 +749,15 @@ describe('Record panel: recording is part of Premium, by the host of the call (f
     expect(await screen.findByText('Video recording is part of Premium.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Upgrade to Premium' })).toHaveAttribute('href', '/pricing');
     expect(screen.queryByTestId('record-panel-start')).toBeNull();
+  });
+
+  // P1857 round 2, D36: the line and the host's upgrade sit right under the explanation, not at the foot of the panel.
+  it('the plan line comes right after the explanation, outside the foot of the panel', async () => {
+    planState.mockResolvedValue({ is_host: true, host_limited: true });
+    panel();
+    const line = await screen.findByTestId('record-panel-plan');
+    expect(screen.getByTestId('record-panel-body').nextElementSibling).toBe(line);
+    expect(line.closest('.mt-auto')).toBeNull();
   });
 
   it("anyone else on a free host's call sees why, with no button", async () => {

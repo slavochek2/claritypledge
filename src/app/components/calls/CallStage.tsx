@@ -14,6 +14,7 @@ import type { CallTile, UseCall } from '@/lib/calls/use-call';
 import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { CallTileView } from './call-tile';
+import { roomStageShows, useDuoLayout } from './duo-layout';
 import { StreamVideo, TrackVideo } from './CallVideo';
 import { CornerBars } from './ConnectionBars';
 import type { ScreenModel } from './call-screen-model';
@@ -120,15 +121,23 @@ function GroupPages({ tiles, isDesktop, tileOf }: { tiles: CallTile[]; isDesktop
   );
 }
 
-/** A phone's round: the card beside the picture, never on it (D2). A row too low for the whole card shows its role alone. */
+/** D24 (review round 1, Opus): the job needs 94 px on a card 139 px wide or more and 106 px on a 320 px phone's 129 px
+ *  card (measured), so a narrow card waits for 108 px before it shows the job, and otherwise shows the role alone. */
+const JOB_FITS = {
+  show: '[@container(min-height:96px)_and_(min-width:136px)]:flex [@container(min-height:108px)]:flex',
+  hide: '[@container(min-height:96px)_and_(min-width:136px)]:hidden [@container(min-height:108px)]:hidden',
+};
+
+/** A phone's round: the card beside the picture, never on it (D2). Round 2, D24: the card fills the row's height; a row
+ *  too low for the role and its job shows the role alone. */
 function RoundRow({ tile, side, tileOf }: { tile: CallTile; side: RoleCardSide | null; tileOf: TileOf }) {
   return (
     <div data-testid="meeting-pinned-tile" className="flex min-h-0 min-w-0 items-stretch gap-1.5">
       <div className="min-w-0 flex-1">{tileOf(tile, { card: 'none' })}</div>
       {side && (
-        <div data-testid="tile-role-card" className="flex w-[44%] max-w-[190px] shrink-0 items-center [container-type:size]">
-          <RoleCard compact side={side} className="hidden h-[106px] [@container(min-height:106px)]:flex" />
-          <p data-testid="tile-role-only" className="w-full rounded-lg px-2 py-1 text-xs font-extrabold leading-none text-white shadow-md [@container(min-height:106px)]:hidden" style={{ backgroundColor: side.color }}>
+        <div data-testid="tile-role-card" className="flex w-[44%] max-w-[190px] shrink-0 items-stretch [container-type:size]">
+          <RoleCard compact side={side} className={cn('hidden h-full', JOB_FITS.show)} />
+          <p data-testid="tile-role-only" className={cn('w-full self-center rounded-lg px-2 py-1 text-xs font-extrabold leading-none text-white shadow-md', JOB_FITS.hide)} style={{ backgroundColor: side.color }}>
             <span className="block text-[9px] font-bold tracking-wide">I AM</span>{side.role}
           </p>
         </div>
@@ -191,20 +200,25 @@ function PairAndStrip({ tiles, pairIds, isDesktop, listening, tileOf, bell, shar
 }
 
 /** Two people and no round: on a phone the other person fills the stage and you stand small in its corner (D2). */
+/** P1857 round 2, D35: on a desktop, as on a phone, the other person large and you in the bottom-right corner (Google
+ *  Meet's floating self-view), unless this device chose side by side in More; side by side keeps you on the right. */
+const SELF_VIEW = { phone: 'absolute bottom-2 right-2 h-28 max-h-[62%] w-20', desktop: 'absolute bottom-3 right-3 aspect-video w-[22%] min-w-44 max-w-72' };
+
 function Duo({ tiles, isDesktop, tileOf }: { tiles: CallTile[]; isDesktop: boolean; tileOf: TileOf }) {
   const [theirs, mine] = othersFirst(tiles);
+  const layout = useDuoLayout();
   if (!theirs || !mine) return null;
-  if (isDesktop) {
+  if (isDesktop && layout === 'side-by-side') {
     return (
-      <div data-testid="call-duo" className="grid h-full min-h-0 grid-cols-2 gap-2">
+      <div data-testid="call-duo" data-layout="side-by-side" className="grid h-full min-h-0 grid-cols-2 gap-2">
         {[theirs, mine].map((t) => <div key={t.identity} className="flex min-h-0 min-w-0 items-center">{tileOf(t, { className: 'aspect-video h-auto max-h-full' })}</div>)}
       </div>
     );
   }
   return (
-    <div data-testid="call-duo" className="relative h-full">
+    <div data-testid="call-duo" data-layout={isDesktop ? 'spotlight' : undefined} className="relative h-full">
       {tileOf(theirs, { clearCorner: true })}
-      <div data-testid="call-self-view" className="absolute bottom-2 right-2 h-28 max-h-[62%] w-20">{tileOf(mine, { small: true, markInCorner: true, className: 'border border-white/30 shadow-lg' })}</div>
+      <div data-testid="call-self-view" className={isDesktop ? SELF_VIEW.desktop : SELF_VIEW.phone}>{tileOf(mine, { small: true, markInCorner: true, className: 'border border-white/30 shadow-lg' })}</div>
     </div>
   );
 }
@@ -271,17 +285,18 @@ export function CallStage(props: {
     // Always through SharedStage, so a share starting or stopping keeps the stage mounted (review round 7).
     return <SharedStage {...props} base={<DirectStage model={model} call={call} />} ring={ring} />;
   }
-  if (model.mode === 'direct' || model.mode === 'group') {
+  if (roomStageShows(model.mode, Boolean(props.listening?.enabled))) {
     return <SharedStage {...props} base={<RoomStage {...props} isDesktop={isDesktop} notice={model.message} />} ring={ring} />;
   }
+  // P1857 round 2, D38: while it rings, the caller's own camera fills the screen at full brightness, cropped to fill, as
+  // WhatsApp does; the name and Calling…/Ringing… stay small in the top bar. Camera off: today's picture and name.
+  const selfie = model.mode === 'ringing' ? preview : null;
   return (
     <div className="relative flex h-full w-full justify-center overflow-y-auto">
-      {preview && model.mode === 'ringing' && (
-        <div className="absolute inset-0 opacity-60"><StreamVideo stream={preview} /></div>
-      )}
+      {selfie && <div className="absolute inset-0" data-testid="call-ringing-self"><StreamVideo stream={selfie} /></div>}
       {/* my-auto, not items-center: in a low window the column scrolls from its top instead of being cut. */}
       <div className="relative my-auto flex w-full flex-col items-center gap-6 py-2">
-        <Portrait model={model} />
+        {!selfie && <Portrait model={model} />}
         {model.mode === 'ended' && (
           <Button data-testid="call-screen-ok" className="min-h-11 min-w-24" onClick={onOk}>{ROOM_CALL_COPY.dismiss}</Button>
         )}

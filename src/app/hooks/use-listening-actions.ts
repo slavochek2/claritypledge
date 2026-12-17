@@ -105,7 +105,7 @@ export function useListeningActions(opts: {
         setRounds((prev) => upsertListeningRound(prev, created.round));
         setChecksByRound((prev) => upsertCheckInMap(prev, created.check));
         clearDraft();
-        if (!over && created.round.threadRootId) onOpenThreadRef.current?.(created.round.threadRootId);
+        if (!over && created.round.threadRootId) onOpenThreadRef.current?.(created.round.threadRootId, created.round.status);
         return true;
       } catch (err) {
         const cleaned = serverSays(err, 'Could not start listening round');
@@ -134,7 +134,7 @@ export function useListeningActions(opts: {
         if (!over) prevRoundStatus.current.set(res.round.id, res.round.status);
         setRounds((prev) => upsertListeningRound(prev, res.round));
         setChecksByRound((prev) => upsertCheckInMap(prev, res.check));
-        if (!over && res.round.threadRootId) onOpenThreadRef.current?.(res.round.threadRootId);
+        if (!over && res.round.threadRootId) onOpenThreadRef.current?.(res.round.threadRootId, res.round.status);
       }
       return res !== null;
     },

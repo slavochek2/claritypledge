@@ -159,14 +159,16 @@ function useOwnRound(listening: ReturnType<typeof useListeningGame>, userId: str
 const shownByItself = new Set<string>();
 
 /**
- * On a desktop your round opens in the chat's place by itself, also when you are the one asked and after a reload. An open
- * chat is left alone then: it carries the way back to the round. A window that turns from one layout into the other takes
- * the round along: the same round is never in two places, or in none.
+ * On a desktop your running round opens in the chat's place by itself, also after a reload. An open chat is left alone
+ * then: it carries the way back to the round. A window that turns from one layout into the other takes the round along:
+ * the same round is never in two places, or in none. P1857 D22: a request (asked, not yet accepted) never opens there on
+ * a desktop; it stands above the tray as on a phone, so a panel still showing it gives it back: on a phone the sheet
+ * closes onto the round's card, on a desktop the panel shows the chat again and stays open (review round 1, Opus).
  */
 function useOwnRoundPlace(
   { rootId, stepKey }: ReturnType<typeof useOwnRound>,
   { isDesktop, chatOpen }: WiringInput,
-  { activeThreadId, openRoundPanel, closeSheet }: RoundPanelState,
+  { activeThreadId, setActiveThreadId, openRoundPanel, closeSheet }: RoundPanelState,
 ) {
   const showsIt = activeThreadId !== null && activeThreadId === rootId;
   const part = stepKey?.endsWith(':incoming') || stepKey?.endsWith(':waiting') ? 'asked' : 'running';
@@ -175,15 +177,16 @@ function useOwnRoundPlace(
     const turned = wasDesktop.current !== isDesktop;
     wasDesktop.current = isDesktop;
     if (!rootId) return;
-    if (!isDesktop) {
-      if (showsIt) closeSheet();
+    if (!isDesktop || part === 'asked') {
+      if (showsIt && isDesktop) setActiveThreadId(null);
+      else if (showsIt) closeSheet();
       return;
     }
     const key = `${rootId}:${part}`;
     const seen = shownByItself.has(key);
     shownByItself.add(key);
     if (!chatOpen && (turned || !seen)) openRoundPanel(rootId);
-  }, [rootId, part, isDesktop, chatOpen, showsIt, openRoundPanel, closeSheet]);
+  }, [rootId, part, isDesktop, chatOpen, showsIt, openRoundPanel, closeSheet, setActiveThreadId]);
 }
 
 /** P1857 (D5): a round about a point or story starts in the chat: on the card itself, or from the picker. */

@@ -183,27 +183,35 @@ function openScreen(game: ListeningGameState, tiles: CallTile[] = threeTiles) {
 
 describe('P1725 AC gaps 2: the panel (AC 251, 247, 236)', () => {
   // AC 251: the pinned return bar (chat view, round open) shows the text and click opens the round thread.
-  // P1857 (D4): on your own round it says where the round stands; someone watching still reads "Active round".
+  // Changed by P1857 round 2, D26 (approved 2026-12-17): the bar reads "Listening round · <state>" on both tabs; your
+  // own request has no bar, since it stands above the tray (D22). Was: "Waiting…" / "Active round" words.
   it('the pinned return bar shows over the plain chat and clicking it opens the round thread', async () => {
     const { CallChatPanel } = await import('@/app/components/calls/CallChatPanel');
     const round = makeRound({ status: 'pending', threadRootId: 'root-xyz', acceptedAt: null });
     const onOpenRoundThread = vi.fn();
+    const bar = LISTENING_GAME_UI.roundBar;
     const cases = [
-      ['pending', 'u1', LISTENING_GAME_UI.pendingRoundReturn], ['active', 'u1', LISTENING_GAME_UI.numberNeeded],
-      ['pending', 'u9', LISTENING_GAME_UI.pendingRoundReturn], ['active', 'u9', LISTENING_GAME_UI.activeRoundReturn],
+      ['pending', 'u1', null], ['active', 'u1', bar(LISTENING_GAME_UI.numberNeededInLine)],
+      ['pending', 'u9', bar(LISTENING_GAME_UI.roundBarWaiting)], ['active', 'u9', bar('Ada and Ben')],
     ] as const;
     for (const [status, viewer, says] of cases) {
-      const r = { ...round, status };
-      const view = render(
-        <CallChatPanel model={{ mode: 'group', conversationId: 'conv-ev', chat: eventChat, name: 'Room', direct: false, status: '', message: null } as never}
-          callCount={1} mirror={null} tab="chat" onTab={vi.fn()} transcribe={null} isEventCall userId={viewer} listening={makeGame({ openRound: r, rounds: [r] })} tiles={threeTiles}
-          authorNames={{}} activeThreadId={null} onOpenRoundThread={onOpenRoundThread} onCloseThread={vi.fn()} onClose={vi.fn()} />,
-      );
-      const bar = await screen.findByTestId('call-return-to-round');
-      expect(bar).toHaveTextContent(says);
-      fireEvent.click(bar);
-      expect(onOpenRoundThread).toHaveBeenLastCalledWith('root-xyz');
-      view.unmount();
+      for (const tab of ['chat', 'mirror'] as const) {
+        const r = { ...round, status };
+        const view = render(
+          <CallChatPanel model={{ mode: 'group', conversationId: 'conv-ev', chat: eventChat, name: 'Room', direct: false, status: '', message: null } as never}
+            callCount={1} mirror={null} tab={tab} onTab={vi.fn()} transcribe={null} isEventCall userId={viewer} listening={makeGame({ openRound: r, rounds: [r] })} tiles={threeTiles}
+            authorNames={{ u1: 'Ada Lovelace', u2: 'Ben Okri' }} activeThreadId={null} onOpenRoundThread={onOpenRoundThread} onCloseThread={vi.fn()} onClose={vi.fn()} />,
+        );
+        if (says === null) {
+          expect(screen.queryByTestId('call-return-to-round')).not.toBeInTheDocument();
+        } else {
+          const el = await screen.findByTestId('call-return-to-round');
+          expect(el).toHaveTextContent(says);
+          fireEvent.click(el);
+          expect(onOpenRoundThread).toHaveBeenLastCalledWith('root-xyz');
+        }
+        view.unmount();
+      }
     }
     // Control: no open round, no bar.
     render(

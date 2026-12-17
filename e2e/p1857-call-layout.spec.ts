@@ -301,3 +301,92 @@ for (const [w, h] of [[1024, 768], [1280, 720]] as const) {
     });
   }
 }
+
+// Round 2, D24 (founder, 2026-12-17): beside the picture each role card shows its job while the number question and
+// while the sliders are up; the number question ends at Submit, with no empty band under it.
+for (const phase of ['number-needed', 'active-round'] as const) {
+  test(`375x667 dm ${phase}: each role card shows its job, and nothing empty sits under the question`, async ({ page }) => {
+    await open(page, 375, 667, `phase=${phase}&kind=dm&video=1`);
+    const cards = page.getByTestId('tile-role-card');
+    await expect(cards).toHaveCount(2);
+    for (const card of await cards.all()) {
+      await expect(card.getByText(/your job/i)).toBeVisible();
+      await expect(card.getByTestId('tile-role-only')).toBeHidden();
+    }
+    if (phase === 'number-needed') {
+      const step = (await page.getByTestId('next-step').boundingBox())!;
+      const submit = (await page.getByRole('button', { name: 'Submit' }).boundingBox())!;
+      expect(step.y + step.height - (submit.y + submit.height), 'space under Submit').toBeLessThanOrEqual(32);
+    }
+  });
+}
+
+// D24: folded at 320 px, "your number is needed" stays whole and the name gives way, here a 12-letter first name.
+test('320x568 dm: the folded line keeps "your number is needed" whole beside a 12-letter name', async ({ page }) => {
+  await open(page, 320, 568, 'phase=number-needed&kind=dm&video=1');
+  await page.getByTestId('round-fold').first().click();
+  const line = page.getByTestId('round-folded-line');
+  await expect(line).toContainText('your number is needed');
+  const fit = await line.evaluate((el) => {
+    (el.children[0] as HTMLElement).textContent = 'Round with Christabella';
+    const says = el.children[1] as HTMLElement;
+    const who = el.children[0] as HTMLElement;
+    return { saysWhole: says.scrollWidth <= says.clientWidth, whoCut: who.scrollWidth > who.clientWidth, inside: el.getBoundingClientRect().right <= innerWidth };
+  });
+  expect(fit).toEqual({ saysWhole: true, whoCut: true, inside: true });
+  await expectPressable(page, 'round-unfold');
+});
+
+// D24 (review round 1, Opus): a shown job is never cut. The job's height depends on the card's width, so at heights where
+// it would not fit the card shows the role alone (measured: 320x640 during the number question cut it at one threshold).
+for (const [w, h] of [[320, 640], [320, 700], [360, 640], [375, 600], [412, 732]] as const) {
+  test(`${w}x${h} dm: a role card shows its whole job or the role alone, never a cut job`, async ({ page }) => {
+    for (const phase of ['number-needed', 'active-round', 'listener-answer']) {
+      await open(page, w, h, `phase=${phase}&kind=dm&video=1`);
+      const cut = await page.getByTestId('tile-role-card').evaluateAll((cards) => cards.filter((c) => {
+        const job = [...c.children].find((e) => (e as HTMLElement).dataset.testid !== 'tile-role-only' && getComputedStyle(e).display !== 'none') as HTMLElement | undefined;
+        return job !== undefined && job.scrollHeight > job.clientHeight + 1;
+      }).length);
+      expect(cut, `${phase}: cards with a cut job`).toBe(0);
+    }
+  });
+}
+
+// D22 (review round 1, Opus): the desktop request card is capped like the phone's, so a story opened in full scrolls
+// inside it; the pictures and Accept stay in sight in a short window.
+test('1280x600: a request about a long story keeps the pictures and Accept in sight', async ({ page }) => {
+  await open(page, 1280, 600, 'phase=incoming-request&kind=dm&video=1&point=1');
+  await page.getByTestId('listening-round-topic').evaluate((el) => { (el as HTMLElement).style.minHeight = '900px'; });
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const stage = (await page.locator('main').boundingBox())!;
+  expect(stage.height, 'the pictures keep their room').toBeGreaterThanOrEqual(100);
+  await expectPressable(page, 'listening-accept');
+  expect(await problems(page)).toEqual([]);
+});
+
+// D20 (review round 2, Gemini): not opted in, "Opt in to ask" sits beside Clarify on a 320 px phone without being cut.
+test('320x568 dm, not opted in: "Opt in to ask" and Clarify side by side, neither cut', async ({ page }) => {
+  await open(page, 320, 568, 'phase=before-yes&kind=dm&video=1&clarify=1');
+  const ask = page.getByTestId('call-request-to-listen');
+  const clarify = page.getByTestId('call-clarify');
+  await expect(ask).toHaveText('Opt in to ask');
+  await expect(clarify).toBeVisible();
+  for (const b of [ask, clarify]) expect(await b.evaluate((e) => e.scrollWidth <= e.clientWidth + 1), 'whole').toBe(true);
+  const [a, c] = [(await ask.boundingBox())!, (await clarify.boundingBox())!];
+  expect(Math.abs(a.y - c.y), 'one row').toBeLessThan(2);
+  expect(a.x + a.width, 'no overlap').toBeLessThanOrEqual(c.x);
+  expect(c.x + c.width, 'inside the screen').toBeLessThanOrEqual(320);
+  await expectPressable(page, 'call-request-to-listen');
+  expect(await problems(page)).toEqual([]);
+});
+
+// D19, D22 (review round 2, Gemini): with More open the desktop request's Accept yields to blue-bordered, the outline
+// variant's look (blue-50 behind a blue-600 border, P1529 G1), never white.
+test('1280x800: the request\'s Accept yields to blue-bordered while More is open', async ({ page }) => {
+  await open(page, 1280, 800, 'phase=incoming-request&kind=dm&video=1');
+  const accept = page.getByTestId('listening-accept');
+  await expect(accept).toHaveCSS('background-color', 'rgb(37, 99, 235)');
+  await page.getByTestId('call-more').click();
+  await expect(accept).toHaveCSS('background-color', 'rgb(239, 246, 255)');
+  await expect(accept).toHaveCSS('border-top-color', 'rgb(37, 99, 235)');
+});

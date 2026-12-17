@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils';
 import type { CallContextValue } from '@/app/contexts/call-context';
 import { useRoomCapture } from '@/app/contexts/room-capture-context';
 import { LiveSessionAnnouncer } from '@/app/components/session/LiveSessionText';
-import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
+import { CALL_SCREEN_COPY, transcribingEveryoneLine } from '@/app/pages/chat/call/call-screen-copy';
 import { MeetingDetailsButton } from '@/app/pages/chat/meeting/MeetingCallExtras';
 import { MeetingWaitingChip } from '@/app/pages/chat/meeting/MeetingWaitingChip';
 import { CallActivityLabels } from '../CallActivityLabels';
@@ -97,7 +97,7 @@ export function RoomTopBar({ model, header, tr, barVisible, minimise, people, ti
   const details = <MeetingDetailsButton conversationId={model.conversationId} chat={model.chat} />;
   return (
     <div data-testid="call-top-row" className={cn('pointer-events-none absolute inset-x-0 top-0 z-30 px-2', header)}>
-      <LiveSessionAnnouncer name={tr.otherName} />
+      <LiveSessionAnnouncer name={tr.otherName} line={transcribingEveryoneLine} />
       <div className="flex items-center gap-2">
         <MinimiseRound onClick={minimise} />
         {isDesktop && <Title model={model} />}

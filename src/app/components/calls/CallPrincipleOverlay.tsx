@@ -4,6 +4,7 @@
  */
 import type { ScreenModel } from './call-screen-model';
 import type { useCallListeningWiring } from './use-call-listening-wiring';
+import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { EventRoomPrincipleOverlay } from './EventRoomPrincipleOverlay';
 
 type Game = ReturnType<typeof useCallListeningWiring>;
@@ -15,6 +16,8 @@ function incomingRequesterName(game: Game, userId: string): string | null {
 }
 
 export function CallPrincipleOverlay({ isEventCall, model, game, userId }: { isEventCall: boolean; model: ScreenModel; game: Game; userId: string }) {
+  // Round 2, D23: opened by Accept, the page is about that request: no bell line, and Opt in says it also accepts.
+  const fromAccept = game.ask.openedForAccept;
   return (
     <EventRoomPrincipleOverlay
       open={game.principleOpen}
@@ -23,7 +26,8 @@ export function CallPrincipleOverlay({ isEventCall, model, game, userId }: { isE
       selfOptedIn={game.listening.selfOptedIn}
       optedInIds={game.listening.optedInIds}
       rosterLoaded={game.listening.rosterLoaded}
-      incomingRequestFrom={incomingRequesterName(game, userId)}
+      incomingRequestFrom={fromAccept ? null : incomingRequesterName(game, userId)}
+      optInLabel={fromAccept ? LISTENING_GAME_UI.optInAndListen : undefined}
       callName={model.name}
       onClose={() => game.setPrincipleOpen(false)}
       onSelectChoice={game.ask.choosePrinciple}

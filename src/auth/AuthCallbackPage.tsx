@@ -655,8 +655,9 @@ export function AuthCallbackPage() {
 
       // Redirect after auth: validate redirect against allowed prefixes
       setStatus("Redirecting...");
-      // P1545: Home is the feed; with nowhere explicit to go, a signed-in person lands there.
-      const finalRedirect = isSafeRedirectPath(redirectPath) ? redirectPath : '/feed';
+      // P1857 R2 (founder, 2026-12-17): with nowhere explicit to go, a signed-in person lands on Chats, as a signed-in "/" does
+      // (P1801). Was the feed (P1545).
+      const finalRedirect = isSafeRedirectPath(redirectPath) ? redirectPath : '/chats';
       navigate(finalRedirect, { replace: true });
     };
 

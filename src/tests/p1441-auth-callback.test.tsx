@@ -159,9 +159,10 @@ describe('P1441: auth callback', () => {
     expect(mockTrack).not.toHaveBeenCalledWith('login_complete', expect.anything());
   });
 
-  it('P1545: with nowhere explicit to go, a signed-in person lands on Home, which is the feed; an explicit redirect is kept', async () => {
+  // Changed by P1857 R2 (founder, 2026-12-17): with nowhere explicit to go, a signed-in person lands on Chats. Was: the feed.
+  it('P1545, P1857 R2: with nowhere explicit to go, a signed-in person lands on Chats; an explicit redirect is kept', async () => {
     renderCallback('/auth/callback?source=signup');
-    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/feed', { replace: true }));
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/chats', { replace: true }));
     expect(mockNavigate).not.toHaveBeenCalledWith('/home', expect.anything());
   });
 

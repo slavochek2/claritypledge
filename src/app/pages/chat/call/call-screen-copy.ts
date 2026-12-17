@@ -63,7 +63,15 @@ export const CALL_SCREEN_COPY = {
   /** P1857: the approved words of More. */
   more: 'More',
   someone: 'Someone',
-  transcription: 'Transcription',
+  /** P1857 D32 (founder's words; confirmed before ship): the call screen says the transcription is by AI. */
+  transcription: 'AI transcription',
+  aiTranscribe: 'AI transcribe',
+  /** P1857 D33 (b), read from the founder's "yes to all" (2026-12-17; confirmed before ship); reverses P1853's
+   *  "Ada is transcribing": what happens to everyone first, then who started it. */
+  transcribingEveryone: 'Transcribing everyone · started by ',
+  startedByYou: 'you',
+  /** [FOUNDER DECISION: wording] P1857 D35: More's row on a desktop call of two. Drafted; shown before ship. */
+  sideBySide: 'Side by side',
   on: 'On',
   off: 'Off',
   devices: 'Mic, camera, speaker',
@@ -121,4 +129,9 @@ export function formatCallTimer(ms: number): string {
   const mm = String(m).padStart(2, '0');
   const ss = String(s).padStart(2, '0');
   return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+}
+
+/** D33, read aloud and in tooltips: the same words as the label (review round 1, Opus: those still said "Ada is transcribing"). */
+export function transcribingEveryoneLine(by: string): string {
+  return `${CALL_SCREEN_COPY.transcribingEveryone}${by}`;
 }

@@ -147,47 +147,68 @@ async function open(people = tiles) {
 }
 
 describe('P1857: your own round on a desktop', () => {
-  it('opens by itself when nothing is in its place, and then offers no second way to it (control)', async () => {
+  // Changed by round 2, D22 (approved 2026-12-17): a request stands above the tray, as on a phone, and never opens the
+  // panel; the running round opens it by itself. Was: the request opened in the chat's place. The card's words come from
+  // the lazily loaded round view, which this file stubs, so the card is read by its state.
+  const requestCard = () => shown('next-step').filter((e) => e.getAttribute('data-step') === 'round');
+
+  it('a request stands above the tray and opens no panel; the running round opens it by itself, with no second way to it (control)', async () => {
     const show = await open();
-    await show(round());
+    const r = round();
+    await show(r);
+    expect(requestCard()).toHaveLength(1);
+    expect(requestCard()[0]).toHaveAttribute('data-round-state', 'incoming');
+    expect(shown('thread-stand-in')).toHaveLength(0);
+    expect(shown('call-round-return')).toHaveLength(0);
+    await show({ ...r, status: 'active' });
+    expect(requestCard()).toHaveLength(0);
     expect(shown('thread-stand-in')).toHaveLength(1);
     expect(shown('call-round-return')).toHaveLength(0);
   });
 
-  it.each([['People', 'call-people'], ['More', 'call-more']])('%s open: the request is named above the call buttons, and one press shows it', async (_name, opener) => {
+  it.each([['People', 'call-people'], ['More', 'call-more']])('%s open: the request stands above the tray; once it runs, the way back is above the call buttons and one press shows it', async (_name, opener) => {
     const show = await open();
     await press(opener);
-    await show(round());
-    expect(shown('thread-stand-in')).toHaveLength(0);
-    expect(shown('call-round-return')[0]).toHaveTextContent('Tessa asks you to listen');
+    const r = round();
+    await show(r);
+    expect(requestCard()[0]).toHaveAttribute('data-round-state', 'incoming');
+    expect(shown('call-round-return')).toHaveLength(0); // the request is on screen itself
+    await show({ ...r, status: 'active' });
+    expect(shown('call-round-return')[0]).toHaveTextContent('Your number is needed');
     await press('call-round-return');
     expect(shown('thread-stand-in')).toHaveLength(1);
     expect(shown('call-round-return')).toHaveLength(0);
   });
 
-  it('Your Mirror open: the way back stands for a request and for a running round; Chat and × lead to it too', async () => {
+  // Round 2, D26 and D27: the bar back to the round stands above the tabs on Your Mirror too, and × closes the panel.
+  it('Your Mirror open: the request stands above the tray; a running round has the bar above the tabs; × closes the panel and the way back moves above the call buttons', async () => {
     const show = await open();
     await press('call-chat');
     await press('call-tab-mirror');
     const r = round();
     await show(r);
-    expect(shown('call-round-return')[0]).toHaveTextContent('Tessa asks you to listen');
+    expect(requestCard()[0]).toHaveAttribute('data-round-state', 'incoming');
+    expect(shown('call-return-to-round')).toHaveLength(0);
+    expect(shown('call-round-return')).toHaveLength(0);
     await show({ ...r, status: 'active' });
-    expect(shown('call-round-return')[0]).toHaveTextContent('Your number is needed');
-    await press('call-chat');
+    expect(shown('call-return-to-round')[0]).toHaveTextContent('Listening round · your number is needed');
+    expect(shown('call-round-return')).toHaveLength(0); // one way back is enough
+    await press('call-return-to-round');
     expect(shown('thread-stand-in')).toHaveLength(1);
     await press('call-chat'); // the chat, with its own way back
-    await press('call-tab-mirror');
     await press('call-chat-close');
-    expect(shown('thread-stand-in')).toHaveLength(1);
+    expect(shown('call-chat-panel')).toHaveLength(0);
+    expect(shown('call-round-return')[0]).toHaveTextContent('Your number is needed');
   });
 
-  it('a request arriving in the open chat says who asks', async () => {
+  it('a request arriving in the open chat stands above the tray only: no bar in the chat, no second way to it', async () => {
     const show = await open();
     await press('call-chat');
     await show(round());
-    expect(shown('call-return-to-round')[0]).toHaveTextContent('Tessa asks you to listen');
-    expect(shown('call-round-return')).toHaveLength(0); // one way back is enough
+    expect(requestCard()[0]).toHaveAttribute('data-round-state', 'incoming');
+    expect(shown('call-return-to-round')).toHaveLength(0);
+    expect(shown('call-round-return')).toHaveLength(0);
+    expect(shown('conversation-stand-in')).toHaveLength(1);
   });
 
   it('Record stands over the round: it stays mounted, and is there again when Record closes', async () => {

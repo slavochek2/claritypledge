@@ -31,6 +31,7 @@ import {
 } from '@/app/data/call-listening-game';
 import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
 import { LISTENING_GAME_UI } from './call-listening-copy';
+import { CALL_SCREEN_COPY } from './call-screen-copy';
 import { useListeningGameContext } from './ListeningGameContext';
 import { ActivePreRevealSection, PendingSection, PostRevealLiveSliders } from './ListeningRoundSections';
 import { ListeningPanelHeader } from './ListeningPanelHeader';
@@ -48,6 +49,8 @@ interface Props {
   onClose?: () => void;
   /** The round stands in the call's own card on a phone: no way back to a chat, a fold instead (P1857). */
   onFold?: () => void;
+  /** P1857 D27: in a call's side panel, × closes the panel and "Chat" (`onBackToChat`) shows the chat. */
+  closePanel?: () => void;
 }
 
 const isTabHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
@@ -297,25 +300,35 @@ function resolveRoundAndChecks(
   return { round, checks, check1: checks.find((c) => c.checkIndex === 1) ?? null };
 }
 
+/** P1857 D27 (review round 1, Opus): while the round loads, fails or is gone, × and Chat mean what they mean on the
+ *  round itself: × closes the panel beside the call, Chat goes back to the chat. */
 function ThreadShell({
   onBackToChat,
   onClose,
+  closePanel,
   children,
 }: {
   onBackToChat?: () => void;
   onClose?: () => void;
+  closePanel?: () => void;
   children: React.ReactNode;
 }) {
-  const close = onBackToChat ?? onClose;
+  const close = closePanel ?? onBackToChat ?? onClose;
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-slate-50/80 text-foreground">
-      {close && <ListeningPanelHeader onClose={close} closeLabel={LISTENING_GAME_UI.backToChat} />}
+      {close && (
+        <ListeningPanelHeader
+          onClose={close}
+          onChat={closePanel ? onBackToChat : undefined}
+          closeLabel={closePanel ? CALL_SCREEN_COPY.closeChat : LISTENING_GAME_UI.backToChat}
+        />
+      )}
       {children}
     </div>
   );
 }
 
-export function ListeningRoundThreadView({ conversationId, rootId, viewerId, authors, onBackToChat, onClose, onFold }: Props) {
+export function ListeningRoundThreadView({ conversationId, rootId, viewerId, authors, onBackToChat, onClose, onFold, closePanel }: Props) {
   const callCtx = useListeningGameContext();
   const liveGame = callCtx?.game ?? null;
   const callNames = callCtx?.authorNames;
@@ -330,14 +343,14 @@ export function ListeningRoundThreadView({ conversationId, rootId, viewerId, aut
 
   if (standalone.loading) {
     return (
-      <ThreadShell onBackToChat={onBackToChat} onClose={onClose}>
+      <ThreadShell onBackToChat={onBackToChat} onClose={onClose} closePanel={closePanel}>
         <div className="space-y-2 p-4" data-testid="listening-round-loading"><Skeleton className="h-5 w-40" /><Skeleton className="h-24 w-full" /></div>
       </ThreadShell>
     );
   }
   if (standalone.failed) {
     return (
-      <ThreadShell onBackToChat={onBackToChat} onClose={onClose}>
+      <ThreadShell onBackToChat={onBackToChat} onClose={onClose} closePanel={closePanel}>
         <div className="space-y-2 p-4 text-sm text-muted-foreground" data-testid="listening-round-error">
           <p>Could not load this listening round.</p>
           <Button type="button" variant="outline" size="sm" onClick={() => void standalone.retry()}>Try again</Button>
@@ -347,7 +360,7 @@ export function ListeningRoundThreadView({ conversationId, rootId, viewerId, aut
   }
   if (!round) {
     return (
-      <ThreadShell onBackToChat={onBackToChat} onClose={onClose}>
+      <ThreadShell onBackToChat={onBackToChat} onClose={onClose} closePanel={closePanel}>
         <div className="p-4 text-sm text-muted-foreground" data-testid="listening-round-empty">This listening round is no longer open.</div>
       </ThreadShell>
     );
@@ -360,7 +373,8 @@ export function ListeningRoundThreadView({ conversationId, rootId, viewerId, aut
       viewerId={viewerId}
       liveGame={liveGame}
       handlers={handlers}
-      close={onBackToChat ?? onClose}
+      close={closePanel ?? onBackToChat ?? onClose}
+      onChat={closePanel ? onBackToChat : undefined}
       onFold={onFold}
       body={(onCelebrating, ownEnd) => (
         <RoundBodyContent

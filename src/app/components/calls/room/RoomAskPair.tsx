@@ -6,11 +6,13 @@
 import type { MouseEvent } from 'react';
 import { ArrowRight, AudioLines, Hand, MessageCircleQuestion } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { TRANSCRIBE_MENU_LABEL, TRANSCRIBE_STARTING } from '@/app/components/session/capture-copy';
+import { TRANSCRIBE_STARTING } from '@/app/components/session/capture-copy';
+import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import type { TranscribeAction } from '../CallControls';
 import { ClarifyOrElse } from '../CallClarifyControl';
 import { ASK_YIELDS_DARK, DARK_OUTLINE, PILL } from './room-style';
+import { askWord } from './room-step';
 
 /** Safari does not focus a tapped button, and what opens next (the first-time box, the principle) gives focus back to it. */
 const focusThen = (act: () => void) => (e: MouseEvent<HTMLButtonElement>) => { e.currentTarget.focus(); act(); };
@@ -30,7 +32,7 @@ export function TranscribePill({ transcribe }: { transcribe: TranscribeAction | 
   }
   return (
     <button type="button" data-testid="call-transcribe" aria-busy={transcribe.starting || undefined} aria-disabled={transcribe.starting || undefined} onClick={transcribe.starting ? undefined : focusThen(transcribe.start)} className={cn(PILL, DARK_OUTLINE, 'aria-disabled:opacity-60')}>
-      <AudioLines size={18} aria-hidden="true" />{transcribe.starting ? TRANSCRIBE_STARTING : TRANSCRIBE_MENU_LABEL}
+      <AudioLines size={18} aria-hidden="true" />{transcribe.starting ? TRANSCRIBE_STARTING : CALL_SCREEN_COPY.aiTranscribe}
     </button>
   );
 }
@@ -47,10 +49,12 @@ export function RoundReturnPill({ word, onReturn, quiet }: { word: string; onRet
 }
 
 /** `quiet`: an open panel has the filled button (D19). */
-export function RoomAskPair({ onAsk, busy, quiet, transcribe }: {
+export function RoomAskPair({ onAsk, busy, quiet, transcribe, optedIn }: {
   /** Absent while there is nobody to ask. */
   onAsk?: () => void;
   busy: boolean;
+  /** D20: not opted in, the ask says "Opt in to ask"; the tap opens the principle first (D6). */
+  optedIn: boolean;
   quiet: boolean;
   transcribe: TranscribeAction | null;
 }) {
@@ -58,7 +62,7 @@ export function RoomAskPair({ onAsk, busy, quiet, transcribe }: {
     <div data-testid="call-ask-pair" className="flex items-center justify-center gap-2 pb-2 empty:hidden">
       {onAsk && (
         <button type="button" data-testid="call-request-to-listen" disabled={busy} onClick={focusThen(onAsk)} className={cn(PILL, quiet ? DARK_OUTLINE : cn('bg-blue-600 text-white hover:bg-blue-700', ASK_YIELDS_DARK))}>
-          <Hand size={18} aria-hidden="true" />{LISTENING_GAME_UI.pullUpToSpeak}
+          <Hand size={18} aria-hidden="true" />{askWord(optedIn)}
         </button>
       )}
       <TranscribePill transcribe={transcribe} />

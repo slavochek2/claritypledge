@@ -663,7 +663,7 @@ describe('P1512 — the public website, signed in', () => {
     // One per breakpoint group (desktop row, phone bar); CSS shows exactly one.
     const openApp = nav.getAllByRole('link', { name: 'Open app' });
     expect(openApp).toHaveLength(2);
-    for (const link of openApp) expect(link).toHaveAttribute('href', '/feed');
+    for (const link of openApp) expect(link).toHaveAttribute('href', '/chats');
     expect(nav.getByRole('button', { name: 'Log out' })).toBeInTheDocument();
     expect(nav.queryByRole('link', { name: /^log in$/i })).toBeNull();
     expect(nav.queryByRole('link', { name: /create account/i })).toBeNull();
@@ -767,9 +767,10 @@ describe('P1512 — the public website, signed in', () => {
     expect(sidebar(container)).toBeNull();
   });
 
-  it('the sidebar logo still goes to the feed (P1801: only "/" changed)', () => {
+  // Changed by P1857 R2 (founder, 2026-12-17): the logo leads to Chats, where a signed-in person lands. Was: the feed (P1801).
+  it('the sidebar logo goes to Chats, also from the feed (P1857 R2)', () => {
     const { container } = renderLayout('/feed');
-    expect(sidebar(container)?.querySelector('a[aria-label="ClarityPledge"]')?.getAttribute('href')).toBe('/feed');
+    expect(sidebar(container)?.querySelector('a[aria-label="ClarityPledge"]')?.getAttribute('href')).toBe('/chats');
   });
 });
 
@@ -895,10 +896,11 @@ describe('P1512/P1545 — "/", "/chats" and the old "/home" redirects', () => {
 });
 
 describe('P1512 review round 2 — logo and readiness', () => {
-  it('the sidebar logo goes to the feed when signed in (the phone focus page has no logo nav any more), and the logo goes to "/" when signed out', () => {
+  // Changed by P1857 R2: signed in, the logo leads to Chats (was the feed).
+  it('the sidebar logo goes to Chats when signed in (the phone focus page has no logo nav any more), and the logo goes to "/" when signed out', () => {
     const inShell = renderLayout('/create');
     expect(inShell.container.querySelector('.lg\\:hidden > [data-nav="main"] a[aria-label="ClarityPledge"]')).toBeNull();
-    expect(sidebar(inShell.container)?.querySelector('a[aria-label="ClarityPledge"]')?.getAttribute('href')).toBe('/feed');
+    expect(sidebar(inShell.container)?.querySelector('a[aria-label="ClarityPledge"]')?.getAttribute('href')).toBe('/chats');
     inShell.unmount();
     mockUseAuth.mockReturnValue(signedOut);
     const out = renderLayout('/create');

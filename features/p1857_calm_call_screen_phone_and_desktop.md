@@ -257,22 +257,27 @@ The founder answered and approved round 2 on 2026-12-17. Each box is checked at 
 
 - [ ] The founder approves, or changes, before this ships: the words the build drafts (D23's card line, D31's sentences, D35's switch row), D33's label and D32's "AI transcribe", both read from "yes to all" rather than said, and the plain answer for R4.
 - [ ] R1: the black camera has a cause named from a run that shows it, on main or this branch, and is fixed here or filed; or the runs tried are listed and it is filed as a bug with that list.
-- [ ] R2: the founder's path is reproduced and named. Signed in, "/" on a cold load, the page after signing in, the demo sign-in, both logos and "Open app" each land on Chats, each with a test; signed out still lands on Feed.
-- [ ] D20: someone not opted in sees the new wording, whole beside Clarify at 320 px; in a one-on-one call one tap opens the principle and Opt in sends the request; in a call of three, the pick comes first.
-- [ ] D21: your own mark reads the word while you have not opted in, is blue-bordered not red, and opens the principle; at 320 px your name is cut before the word. Other people's marks are unchanged.
-- [ ] D22: on a desktop the request (asked) and the waiting card with Cancel (asker) sit above the tray; the side panel stays as it was; after a reload, minimise and a resize across the phone width each is in one place only.
-- [ ] D23: opened by Accept, the principle page shows no bell line for that request and its Opt in reads the new words; opened from your own mark it is unchanged; the request card says the order.
-- [ ] D24: at 375 x 667 during the number question and the sliders, each role card shows its job; at 320 px the folded line keeps "your number is needed" whole with a 12-letter name; no empty band under Submit.
-- [ ] D25, D29: built as the founder answered.
-- [ ] D26, D27: × closes the panel in chat, Your Mirror, the round, Points and a chat thread; "Chat" leads from the round to the chat and the bar, above the tabs, leads back in each round state; with the panel closed in a round, the line above the tray leads back.
-- [ ] D30, D31: one × in Your Mirror and a back arrow out of a Clarify; while transcribing and before any Clarify, the tab shows the founder's sentences above the button.
-- [ ] D32, D33: built as the founder answered, in every place D32 lists.
-- [ ] D35: a desktop call of two, outside a round: the other large, you small bottom-right; More switches to side by side and back, and the choice survives a reload; in a round, side by side with each card clear of the other picture.
+- [x] R2: the founder's path is reproduced and named. Signed in, "/" on a cold load, the page after signing in, the demo sign-in, both logos and "Open app" each land on Chats, each with a test; signed out still lands on Feed. *Evidence: the path was the page after signing in, whose default was Feed (fresh private window). e2e/p1857-signed-in-lands-on-chats 5/5 (email link, "/" cold, sidebar logo, top-bar logo and Open app, signed out unchanged; no account error painted on the way); demo sign-in in p1762-demo-login-page.*
+- [x] D20: someone not opted in sees the new wording, whole beside Clarify at 320 px; in a one-on-one call one tap opens the principle and Opt in sends the request; in a call of three, the pick comes first. *Evidence: calm-call-screen e2e (Opt in to ask, principle opens, Opt in sends) 13/13; layout e2e at 320x568 with Clarify, neither cut; the pick first in a call of three in p1857-calm-call-screen unit tests.*
+- [x] D21: your own mark reads the word while you have not opted in, is blue-bordered not red, and opens the principle; at 320 px your name is cut before the word. Other people's marks are unchanged. *Evidence: p1857-round2 unit tests (OptInMark) and the 320 px screenshots, name cut first.*
+- [x] D22: on a desktop the request (asked) and the waiting card with Cancel (asker) sit above the tray; the side panel stays as it was; after a reload, minimise and a resize across the phone width each is in one place only. *Evidence: real-call e2e p1857-calm-call-screen 13/13 and p1857-round2 5/5 (request above the tray, its own row keeps the panel, Accept blue-bordered with the chat or More open); layout e2e 78/78; p1857-round-in-view unit tests for reload, minimise and resize.*
+- [x] D23: opened by Accept, the principle page shows no bell line for that request and its Opt in reads the new words; opened from your own mark it is unchanged; the request card says the order. *Evidence: p1857-calm-call-screen unit tests, including the wording clearing when the asker cancels; e2e accept-order line.*
+- [x] D24: at 375 x 667 during the number question and the sliders, each role card shows its job; at 320 px the folded line keeps "your number is needed" whole with a 12-letter name; no empty band under Submit. *Evidence: layout e2e: the job at 375x667 in both states, no cut job at five sizes, the folded line at 320 px with a 12-letter name, at most 32 px under Submit.*
+- [x] D25, D29: built as the founder answered. *Evidence: p1857-round2 unit tests and the desktop round e2e (Ask about a point or story row).*
+- [x] D26, D27: × closes the panel in chat, Your Mirror, the round, Points and a chat thread; "Chat" leads from the round to the chat and the bar, above the tabs, leads back in each round state; with the panel closed in a round, the line above the tray leads back. *Evidence: p1857-round2 e2e desktop round walk; unit tests p1857-round2-chat-ways-back (one way back on each tab) and p1857-round2-shell-close (× and Chat also while loading, failed or gone).*
+- [x] D30, D31: one × in Your Mirror and a back arrow out of a Clarify; while transcribing and before any Clarify, the tab shows the founder's sentences above the button. *Evidence: p1857-round2 unit tests (MirrorTab) and e2e screenshots.*
+- [x] D32, D33: built as the founder answered, in every place D32 lists. *Evidence: p1857-round2 and p1783 unit tests; tooltip and the call screen's announcement read the same words (p1857-round2-d33-words, p1711-founder-1126).*
+- [x] D35: a desktop call of two, outside a round: the other large, you small bottom-right; More switches to side by side and back, and the choice survives a reload; in a round, side by side with each card clear of the other picture. *Evidence: p1857-round2 e2e (spotlight, side by side, survives a reload, both pictures playing); p1857-duo-layout unit tests, the switch only where the room stage is drawn.*
 - [ ] D38: calling with the camera on, your camera fills the screen at full brightness with the name and status small at the top and today's ringing controls at the bottom; calling with the camera off shows today's picture and name. Both seen on the real Android phone and at 1280 px.
 - [ ] R3: the zoomed-in camera has a cause measured on the real phone against WhatsApp. If it is this screen's drawing, your whole picture shows; if it is the camera shape, the measurements are handed to P1806 or a new spec and the founder is told.
 - [ ] R4: what Devices lists and does on the real Android phone with Bluetooth connected, in Chrome and in the app, is written here; anything listed that does not work is fixed; the founder gets a plain answer.
-- [ ] D36, D37: the free-plan line, and the host's upgrade button, sit under the explanation; the Invite heading has no blue background.
+- [x] D36, D37: the free-plan line, and the host's upgrade button, sit under the explanation; the Invite heading has no blue background. *Evidence: p1857-round2 e2e (plan line under the explanation, strict) and p1820 unit tests.*
 - [ ] At most one filled button (D19) in each new state: the request and the waiting card above the tray with the chat open and closed, your own Opt in word, the Mirror's explanation, the round line above the tray, both D35 layouts, the Record panel for host and guest, Add people, the ringing screen with the camera on and off. Seen by a separate visual check at the three sizes, and on the real Android phone for the phone round states.
+
+### Round 2 measurements
+
+- **R1, runs so far (not reproduced).** Four two-person calls in two browsers on one computer, each through the same steps: side by side, Record opened by each person, one person's panel covering the other's, minimised and restored, and a resize back to desktop. This branch on :5800 and main on :5001, each with Chrome's stand-in camera and with a virtual (OBS) camera. In every step both pictures stayed live and unpaused, with brightness unchanged (42 to 45 of 255), and none turned black. Not yet tried: the computer's built-in camera, and two devices; both need the founder. If those do not show it either, R1 is filed as a bug with this list.
+- **R3, R4 and D38 on the phone:** not measured yet. No Android phone was connected during the build (`adb devices` empty).
 
 ### Known and left as it is
 
@@ -282,6 +287,13 @@ The founder answered and approved round 2 on 2026-12-17. Each box is checked at 
 - Someone else's round starting clears a point or story you were still choosing, as before: one round runs per call.
 - While a screen is shared during a round on a phone, the people's pictures are small.
 - A person who watches a round on a phone and goes back to the chat closes the chat to find the round again.
+- D22's popped-out window, checked: it shows the call's pictures and controls only, never a round or a request, and this branch leaves it unchanged, so "as today" holds and a request is answered in the main window.
+- A guest with no meeting link who signs up from a guest page is sent to sign in with Feed as the page after (P1809's guest code). R2 named the ways in it changes, and this one is not among them; it is rare, since a guest arrives by a meeting link.
+- Two round-panel words are typed into the component rather than the copy file ("Back to chat", "Back"), as the same file already does for its label.
+- While a dialog or sheet is open, the blue-bordered ask and Accept have no hover change on a desktop (review round 3).
+- The "Side by side" row in More reads On or Off like the Transcription row, without switch semantics for a screen reader (review round 3).
+- Your own tile's "Opt in" mark can show for a moment after a reload, until the list of who opted in has loaded; it showed as the red cross before round 2 (review round 4).
+- **For the founder:** in the panel where a point or story is chosen for a request, × cancels the choice and goes back to the chat; D27's list does not name this view. Should × close the panel there too? (review round 4)
 
 ## Cost Budget
 
@@ -291,16 +303,18 @@ a running round's numbers have not arrived, the rounds are read again (`use-miss
 requests (the rounds, then their checks), so at worst 16 requests per person per round, and none when both messages arrive.
 
 - **Target:** the active TEST server, self-hosted: a fixed-price VM in the registry, so a run adds no per-request charge.
-- **Users created and deleted per full run:** p1857-calm-call-screen 3 + p1857-round-topics 2 + the integration test 5 = 10.
-  The layout suite draws a fixture and creates none. Playwright's one local retry makes it at most 3x2 + 2x2 + 5 = 15.
-- **Requests:** about 10 users x 10 (profile, sign-in, clean-up) + 13 integration tests x about 40 = about 620, and the
-  two call suites' own app traffic: 5 signed-in browsers for about 10 minutes, the same reads as any call suite here.
-- **Realtime:** at most 3 + 2 + 2 = 7 connections at once, against 200 on hosted TEST's free plan.
+- **Users created and deleted per full run:** p1857-calm-call-screen 3 + p1857-round-topics 2 + the integration test 5
+  + p1857-round2 2 + p1857-signed-in-lands-on-chats 1 = 13. The layout suite draws a fixture and creates none.
+  The three call suites set `retries: 0`; only the sign-in suite takes Playwright's one local retry, so at most 14.
+- **Requests:** about 13 users x 10 (profile, sign-in, clean-up) + 13 integration tests x about 40 = about 650, and the
+  three call suites' own app traffic: 7 signed-in browsers for about 13 minutes, the same reads as any call suite here.
+- **Realtime:** at most 3 + 2 + 2 + 2 = 9 connections at once, against 200 on hosted TEST's free plan.
 - **Call minutes** (LiveKit Cloud free plan, the test project's own account: 5,000 participant-minutes a month, a hard cap):
-  3 people x about 8 minutes + 2 people x about 2 minutes = about 28 per run, at most 56 with the one retry.
-- **Runs:** by hand on changes to the call screen, about 25 a month: 25 x 15 = 375 users and 25 x 620 = 15,500 requests.
-  At 10x, 3,750 users is 7.5% of the free plan's 50,000, should TEST be flipped to hosted.
-  Call minutes: 25 x 28 = 700, 14% of the 5,000.
+  3 people x about 8 minutes + 2 people x about 2 minutes + round 2's 2 people x about 3 minutes = about 34 per run
+  (no retries in the call suites).
+- **Runs:** by hand on changes to the call screen, about 25 a month: 25 x 14 = 350 users, 25 x 650 = 16,250 requests,
+  and 25 x 34 = 850 call minutes, 17% of the 5,000 cap. At 10x, 3,500 users is 7% of the free plan's 50,000, should TEST
+  be flipped to hosted; call minutes (8,500) would pass the cap, so at that rate the call suites run less.
 
 **Round 2** adds real-phone runs for R1, R3, R4 and D38 and a ringing check: about 4 more two-person calls of about 5 minutes, 40 call minutes once, and no new test users beyond the suites above.
 
