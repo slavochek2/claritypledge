@@ -14,8 +14,8 @@ exec_model: opus
 exec_effort: high
 tags: [ci, flaky-test, vitest, live-positions]
 disclosure: public
-delivery_stage: fix
-pipeline_ran: [create-bug, reproduce, fix]
+delivery_stage: ship
+pipeline_ran: [create-bug, reproduce, fix, ship]
 reproduce_artifact:
   test_file: src/tests/p1875-reproduce.test.ts
   root_cause: "the live positions store subscribes RESUBSCRIBE_DELAY_MS after a card watches; a test that outlives the delay with a supabase mock lacking channel throws from the timer, and vitest exits 1 with every test passing"
