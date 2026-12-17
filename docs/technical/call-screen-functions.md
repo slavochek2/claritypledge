@@ -2,7 +2,7 @@
 
 Every function of the call screen, made from the code on `main` before P1857 moved anything, with its place in the new screen. It exists so that a redesign cannot drop one silently: a change that moves or removes a function edits its row here. The "New place" column includes P1857's rounds 2 and 3 (decisions D20 to D46 in the spec); a D-number in a row names the decision that put it there.
 
-**On a desktop nothing moves, resizes or closes because of someone else's press (D39).** A request to you floats at the top right over the call; the row above the dock keeps its height whether it holds the ask, the way back to your round or nothing; a round someone else ended stays in your panel, with its pair on the stage and the Chat button unchanged, until your own press.
+**On a desktop nothing moves, resizes or closes because of someone else's press (D39).** A request to you floats at the top right over the call; the row above the dock keeps its height whether it holds the ask, the way back to your round or nothing; a round someone else ended stays in your panel, with its pair on the stage and the Chat button unchanged, until your own press; with your panel closed or on the chat, the pair stays until your panel changes. The asker is the one exception D39 names: their waiting card stays above the tray (D22), and the partner's Accept opens the round in their panel, as before, since the request was their own press.
 
 **Kinds of call:** D = direct call (two people), G = group chat call, M = meeting link, E = event room. "All" = D G M E.
 **Places:** *top bar*, *dock* (bottom buttons), *stage* (the people), *step card* (phone: the white card above the dock; desktop: the pair of buttons above the dock, and the round panel), *People*, *More*, *chat* (panel on desktop, sheet on a phone).
@@ -34,7 +34,7 @@ Every function of the call screen, made from the code on `main` before P1857 mov
 | 19 | Leave | Bottom bar | All | Dock | e2e/p1857-calm-call-screen |
 | 20 | Minimise, come back | Top left | All | Top bar, left | e2e/p1857-calm-call-screen |
 | 21 | Minimise by Escape and by moving to another page | Keyboard, navigation | All | Unchanged | p1711-call-screen |
-| 22 | Pop out (floating window) | Top | All, where the browser can | More, desktop. Closing a window opened by Pop out, or by Chrome when the tab takes over 0.5 s to come back, turns opening by itself off until Pop out is pressed again (P1796; checked for D45). Shows the call's pictures and controls only, never a round or a request | p1796-floating-window |
+| 22 | Pop out (floating window) | Top | All, where the browser can | More, desktop. Closing a window opened by Pop out, or by Chrome when the tab takes over 0.5 s to come back, turns opening by itself off until Pop out is pressed again (P1796). Shows the call's pictures and controls only, never a round or a request | p1796-floating-window |
 | 23 | Call time | Top | All | Top bar | p1825-host-admission |
 | 24 | Who the call is with, meeting name | Top | All | Top bar (desktop); People button (phone) | p1777-call-people, p1799-meet-controls |
 | 25 | Meeting details with the invite link | (i) beside the name, host | M E | Same (i); link also in People | p1799-meet-controls |

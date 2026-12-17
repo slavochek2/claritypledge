@@ -56,7 +56,7 @@ export function useCallListeningWiring(input: WiringInput) {
 
   const listeningCtxValue = useGameForChat(listening, authorNames, panel.openThreadInCall, chatAsk, ask.acceptRequest, onPublishedInCall);
   const pinnedNow = useMemo(() => pinnedPairIds(listening.openRound, userId, isDesktop), [listening.openRound, userId, isDesktop]);
-  const pinnedIds = useEndedPairStays(pinnedNow, listening.openRound, listening.rounds, userId, isDesktop && input.chatOpen ? panel.activeThreadId : null);
+  const pinnedIds = useEndedPairStays(pinnedNow, listening.openRound, listening.rounds, userId, panelViewOf(isDesktop, input.chatOpen, panel.activeThreadId));
 
   const openRoundThreadId = listening.openRound?.threadRootId ?? null;
   const ready = listening.enabled && listening.selfOptedIn;
@@ -72,29 +72,56 @@ export function useCallListeningWiring(input: WiringInput) {
   };
 }
 
+type KeptPair = { root: string; ids: string[]; ran: boolean; atEnd?: string; released?: boolean };
+
+/** What the desktop side panel shows, as the stage's hold reads it: a thread's root, the chat, or nothing. */
+export function panelViewOf(isDesktop: boolean, chatOpen: boolean, activeThreadId: string | null): string | null {
+  if (!isDesktop) return null;
+  return chatOpen ? (activeThreadId ?? 'chat') : 'closed';
+}
+
 /**
- * P1857 round 3, D43: on a desktop a round someone else ended keeps its pair on the stage while your panel still shows
- * that round, so their End round moves nothing; your own × or Back (or a new round) lets the stage change. `shownRoot`
- * is the round the desktop panel shows, null on a phone or with the panel closed.
+ * P1857 round 3, D39 and D43: on a desktop a round someone else ended keeps its pair on the stage until your own panel
+ * changes (your ×, Back, opening the chat, another thread), whatever it showed when they ended it, open on the round,
+ * on the chat or closed; so their End round moves nothing. Once your panel has moved on the pair is let go for good,
+ * so opening that round again later does not pin it. `panelView` is panelViewOf's value; null (a phone) never holds.
  */
 export function useEndedPairStays(
   pinned: string[] | undefined,
   openRound: ListeningRound | null,
   rounds: readonly ListeningRound[],
   userId: string,
-  shownRoot: string | null,
+  panelView: string | null,
 ): string[] | undefined {
-  const [kept, setKept] = useState<{ root: string; ids: string[] } | null>(null);
-  const key = pinned?.join(',');
+  const [kept, setKept] = useState<KeptPair | null>(null);
   // Remembered while it is pinned (state set during render: the stage must not show one frame without it).
+  const remember = pairToRemember(kept, openRound, pinned);
+  if (remember) setKept(remember);
+  if (pinned?.length || !kept?.ran || kept.released || panelView === null) return pinned;
+  const { hold, next } = holdAfterEnd(kept, rounds, userId, panelView);
+  if (next) setKept(next);
+  return hold ? kept.ids : pinned;
+}
+
+/** The pair to remember while a round is pinned, or null when the remembered one already matches. A request that never
+ *  ran (declined, withdrawn, expired) is marked so: there was no round on the stage to hold. */
+function pairToRemember(kept: KeptPair | null, openRound: ListeningRound | null, pinned: string[] | undefined): KeptPair | null {
   const openRoot = openRound?.threadRootId ?? null;
-  if (openRoot && pinned?.length && (kept?.root !== openRoot || kept.ids.join(',') !== key)) {
-    setKept({ root: openRoot, ids: pinned });
-  }
-  if (pinned?.length || !kept || shownRoot !== kept.root) return pinned;
+  if (!openRoot || !pinned?.length) return null;
+  const ran = openRound?.status === 'active' || (kept !== null && kept.root === openRoot && kept.ran);
+  const same = kept !== null && kept.root === openRoot && kept.ids.join(',') === pinned.join(',') && kept.ran === ran;
+  return same ? null : { root: openRoot, ids: pinned, ran };
+}
+
+/** After the round ended: someone else's end holds the pair while your panel shows what it showed then (recorded on the
+ *  first render after it); your own panel change lets it go for good. */
+function holdAfterEnd(kept: KeptPair, rounds: readonly ListeningRound[], userId: string, panelView: string): { hold: boolean; next?: KeptPair } {
   const ended = rounds.find((r) => r.threadRootId === kept.root);
   const byOther = ended && ended.status !== 'pending' && ended.status !== 'active' && ended.endedBy !== userId;
-  return byOther ? kept.ids : pinned;
+  if (!byOther) return { hold: false };
+  if (kept.atEnd === undefined) return { hold: true, next: { ...kept, atEnd: panelView } };
+  if (panelView === kept.atEnd) return { hold: true };
+  return { hold: false, next: { ...kept, released: true } };
 }
 
 /** The game of this call: the event's own, or the one of a one-on-one or group chat. */

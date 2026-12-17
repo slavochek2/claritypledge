@@ -94,7 +94,7 @@ export function ListeningRoundPanel({ round, viewerId, liveGame, handlers, close
 function RoundPanelTop({ close, onChat, onFold, asking, end }: {
   close?: () => void; onChat?: () => void; onFold?: () => void; asking: boolean; end: ReactNode;
 }) {
-  if (!close && !onFold && !end) return null;
+  if (!close && !onChat && !onFold && !end) return null;
   return <ListeningPanelHeader onClose={close} onChat={onChat} onFold={onFold} foldHidden={asking} closeLabel={closeLabelFor(onChat)} end={end} />;
 }
 

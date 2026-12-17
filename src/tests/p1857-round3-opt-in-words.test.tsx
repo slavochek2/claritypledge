@@ -129,13 +129,15 @@ describe('D40: your own word is a blue-bordered button that opens the principle'
 });
 
 describe('D40: the no answers', () => {
-  it('a no adds the person, a yes takes them out, an empty answer changes nothing', () => {
+  it('a no adds the person, a yes or a reset answer takes them out', () => {
     const none = new Set<string>();
     const out = applyOptOutPatch(none, { profile_id: 'u2', opted_in: false });
     expect([...out]).toEqual(['u2']);
     expect([...applyOptOutPatch(out, { profile_id: 'u2', opted_in: true })]).toEqual([]);
-    // An event member's empty answer falls back to their preparation's: only the next read knows it.
-    expect(applyOptOutPatch(out, { profile_id: 'u2', opted_in: null })).toBe(out);
+    // Round 3 review (Opus): reset_room_answer writes NULL, and the P1336 trigger writes the same NULL into the
+    // preparation, so a reset answer is "Undecided", not a stale "Opted out".
+    expect([...applyOptOutPatch(out, { profile_id: 'u2', opted_in: null })]).toEqual([]);
+    expect(applyOptOutPatch(out, { profile_id: 'u2' })).toBe(out);
     expect(applyOptOutPatch(out, { opted_in: false })).toBe(out);
     expect(applyOptOutPatch(out, null)).toBe(out);
   });
@@ -188,6 +190,15 @@ describe('D40: a chat call keeps the no answers live', () => {
     h.setChatOptIn.mockRejectedValueOnce(new Error('not allowed'));
     await act(async () => { await result.current.setOptInChoice(false).catch(() => {}); });
     expect(result.current.optedOutIds.has('user-id-1')).toBe(false);
+    // Round 3 review (Gemini, Opus): while the no is on its way your word already says "Opted out", never "Undecided".
+    let land = () => {};
+    h.setChatOptIn.mockImplementationOnce(() => new Promise<void>((resolve) => { land = resolve; }));
+    let pending: Promise<boolean> = Promise.resolve(false);
+    act(() => { pending = result.current.setOptInChoice(false); });
+    await waitFor(() => expect(result.current.optedOutIds.has('user-id-1')).toBe(true));
+    expect(result.current.optedInIds.has('user-id-1')).toBe(false);
+    await act(async () => { land(); await pending; });
+    expect(result.current.optedOutIds.has('user-id-1')).toBe(true);
   });
 });
 

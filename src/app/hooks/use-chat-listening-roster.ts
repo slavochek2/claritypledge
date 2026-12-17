@@ -97,11 +97,11 @@ export function useChatListeningRoster(enabled: boolean, conversationId: string 
     const done = await writeOwnChoice({
       selfWrite, userId, optedIn, wasIn: optedInIds.has(userId), setOptedInIds,
       send: () => setChatOptIn(conversationId, optedIn),
+      // D40: your own word changes with the press, and goes back if the write is refused.
+      no: { wasOut: optedOutIds.has(userId), setOptedOutIds },
     });
-    // D40: your own word follows a choice that landed (Realtime confirms it a moment later too).
-    if (done) setOptedOutIds((prev) => applyOptOutPatch(prev, { profile_id: userId, opted_in: optedIn }));
     return done;
-  }, [conversationId, userId, optedInIds]);
+  }, [conversationId, userId, optedInIds, optedOutIds]);
 
   const optInFromCall = useCallback(async () => setOptInChoice(true), [setOptInChoice]);
 

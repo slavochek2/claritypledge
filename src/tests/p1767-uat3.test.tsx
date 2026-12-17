@@ -142,7 +142,9 @@ describe('nothing flashes on the way into a round', () => {
     fireEvent.click(screen.getByTestId('listening-round-line-open'));
     expect(onOpen).toHaveBeenCalledOnce();
   });
-  it('your own new request opens its round and clears the draft together; somebody else\'s only clears it', () => {
+  // P1857 D39 (founder) reverses "somebody else's only clears it": a request to you, or two other people's round, leaves
+  // a point or story you are choosing as it is; the round you accept clears it as it opens.
+  it('your own new request opens its round and clears the draft together; somebody else\'s leaves it', () => {
     const run = (over: Partial<ListeningRound>, userId: string, prevStatus?: ListeningRound['status']) => {
       const clearDraft = vi.fn();
       const onOpenThread = vi.fn();
@@ -154,7 +156,11 @@ describe('nothing flashes on the way into a round', () => {
     };
     expect(run({}, 'u1')).toEqual([1, 1]);
     expect(run({}, 'u1', 'pending')).toEqual([1, 0]);
-    expect(run({}, 'u2')).toEqual([1, 0]);
+    expect(run({}, 'u2')).toEqual([0, 0]);
+    expect(run({}, 'u3')).toEqual([0, 0]);
+    expect(run({ status: 'cancelled', endedBy: 'u1' }, 'u2', 'pending')).toEqual([0, 0]);
+    expect(run({ status: 'active' }, 'u3', 'pending')).toEqual([0, 0]);
+    expect(run({ status: 'active' }, 'u2', 'pending')).toEqual([1, 1]);
     expect(keptTopicText('u2', 'point', 'p1')).toBeNull();
   });
 });

@@ -231,12 +231,12 @@ export function useListeningRoster(
           }
           await setRoomOptIn(memberId, optedIn, null);
         },
+        // D40: your own word changes with the press, and goes back if the write is refused.
+        no: { wasOut: optedOutIds.has(userId), setOptedOutIds },
       });
-      // D40: your own word follows a choice that landed (Realtime confirms it a moment later too).
-      if (done) setOptedOutIds((prev) => applyOptOutPatch(prev, { profile_id: userId, opted_in: optedIn }));
       return done;
     },
-    [eventId, userId, userName, selfRoomMemberId, optedInIds],
+    [eventId, userId, userName, selfRoomMemberId, optedInIds, optedOutIds],
   );
 
   return {

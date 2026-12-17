@@ -24,6 +24,9 @@ export function withMember(prev: ReadonlySet<string>, id: string, member: boolea
   return next;
 }
 
+/** Your own "no" (P1857 D40): set with your yes, so your word never reads "Undecided" while the write is on its way. */
+type OwnNo = { wasOut: boolean; setOptedOutIds: Dispatch<SetStateAction<ReadonlySet<string>>> };
+
 /** Runs one opt-in write; `send` does the server call(s) and receives `isCurrent` (this roster still on screen). */
 export async function writeOwnChoice(o: {
   selfWrite: MutableRefObject<SelfWrite>;
@@ -32,14 +35,18 @@ export async function writeOwnChoice(o: {
   wasIn: boolean;
   setOptedInIds: Dispatch<SetStateAction<Set<string>>>;
   send: (isCurrent: () => boolean) => Promise<void>;
+  no?: OwnNo;
 }): Promise<boolean> {
-  const { selfWrite, userId, optedIn, wasIn, setOptedInIds } = o;
+  const { selfWrite, userId, optedIn, wasIn, setOptedInIds, no } = o;
   const write = selfWrite.current;
   const seq = ++write.seq;
   const latest = () => selfWrite.current === write && write.seq === seq;
   if (latest()) {
     write.optedIn = optedIn;
-    if (!optedIn) setOptedInIds((prev) => withMember(prev, userId, false));
+    if (!optedIn) {
+      setOptedInIds((prev) => withMember(prev, userId, false));
+      no?.setOptedOutIds((prev) => withMember(prev, userId, true));
+    }
   }
   write.inFlight += 1;
   const prior = write.tail;
@@ -52,12 +59,16 @@ export async function writeOwnChoice(o: {
     if (latest()) {
       write.optedIn = wasIn;
       setOptedInIds((prev) => withMember(prev, userId, wasIn));
+      if (no) no.setOptedOutIds((prev) => withMember(prev, userId, no.wasOut));
     }
     throw err;
   } finally {
     write.inFlight -= 1;
     release();
   }
-  if (latest()) setOptedInIds((prev) => withMember(prev, userId, optedIn));
+  if (latest()) {
+    setOptedInIds((prev) => withMember(prev, userId, optedIn));
+    no?.setOptedOutIds((prev) => withMember(prev, userId, !optedIn));
+  }
   return true;
 }

@@ -64,9 +64,15 @@ function PhoneStep({ step, hidden, quiet, onMirror, bell, ...p }: Pick<Props, 'g
   return <ClarifyOrElse on={transcribe?.on === true} fallback={card(clarifyOn ? onMirror : undefined)}>{({ press, pending }) => card(pending ? () => undefined : press)}</ClarifyOrElse>;
 }
 
-/** D39: while a request to you waits, the ask (one open round per call) brings the floating card's Accept into focus. */
+const PULSE: Keyframe[] = [{ boxShadow: '0 0 0 0 rgb(37 99 235 / 0.7)' }, { boxShadow: '0 0 0 10px rgb(37 99 235 / 0)' }];
+
+/** D39: while a request to you waits, the ask (one open round per call) brings the floating card's Accept into focus.
+ *  A mouse press shows no focus ring (Chrome draws it for the keyboard only), so Accept, or the card while it is still
+ *  loading, also pulses twice (round 3 review). */
 function focusFloatingAccept() {
-  document.querySelector<HTMLElement>('[data-floating] [data-testid="listening-accept"]')?.focus();
+  const accept = document.querySelector<HTMLElement>('[data-floating] [data-testid="listening-accept"]');
+  accept?.focus();
+  (accept ?? document.querySelector<HTMLElement>('[data-floating]'))?.animate?.(PULSE, { duration: 700, iterations: 2 });
 }
 
 /** Over a desktop's tray: the ask with Transcribe or Clarify, or the way back to your round while it is out of sight. A
@@ -75,9 +81,13 @@ function AboveTray({ step, ownRound, game, tr, quiet, userId }: Pick<Props, 'gam
   if (ownRound) return <RoundReturnPill {...ownRound} quiet={quiet} />;
   const askedOfMe = step.kind === 'round' && step.round.status === 'pending' && step.round.partnerId === userId;
   if (step.kind === 'round' && !askedOfMe) return null;
-  const onAsk = askedOfMe ? focusFloatingAccept : step.kind === 'idle' ? () => game.ask.requestToListen() : undefined;
+  const optedIn = !askedToOptIn(game.listening);
+  // D40: not opted in, the button says "Opt in" and opens the principle; with a request to you waiting that is the
+  // principle of the Accept ("Opt in and listen", D23), since a second request cannot be sent (round 3 review).
+  const answer = optedIn ? focusFloatingAccept : game.ask.acceptRequest;
+  const onAsk = askedOfMe ? answer : step.kind === 'idle' ? () => game.ask.requestToListen() : undefined;
   // D19: the floating card's Accept is the one filled button while a request to you waits.
-  return <RoomAskPair onAsk={onAsk} busy={game.listening.busyAction !== null} quiet={quiet || askedOfMe} transcribe={tr.transcribe ?? null} optedIn={!askedToOptIn(game.listening)} />;
+  return <RoomAskPair onAsk={onAsk} busy={game.listening.busyAction !== null} quiet={quiet || askedOfMe} transcribe={tr.transcribe ?? null} optedIn={optedIn} />;
 }
 
 /** A phone's lines under the top bar, one under the other: Join, the shared screen, the activity labels (room-style.ts).

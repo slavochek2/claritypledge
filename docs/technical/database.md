@@ -824,6 +824,7 @@ A person's yes to the Listening Game in one dm or group chat. Columns: `id uuid`
 
 - **Surrogate key on purpose** (as `chat_message_reactions`): Realtime sends a DELETE's primary key to every subscriber without RLS; a (conversation, user) key would leak who is in which dm. In the `supabase_realtime` publication.
 - **RLS:** select for current members of the chat (`chat_my_access()`); `authenticated` has SELECT only. Written only by `lg_set_chat_optin(p_conversation_id, p_opted_in)`; the members list with answers, 50 a page, by `lg_get_chat_optins(p_conversation_id, p_after, p_limit)`. Mirror and event chats are refused (events keep `event_room_members.opted_in`).
+- **The no answers (P1857 D40):** a call reads its members' `opted_in = false` rows directly, so a picture can say "Opted out". An event call reads them through `lg_get_opted_out_users(p_event_id)` (migrations `20261217152924`, `20261217180415`): room members who said no, for anyone with access to the event chat; a preparation's answer is never returned (P1336), since only the room roster is public (P1114).
 - **Triggers:** a no ends the person's open round in that chat; leaving the organisation (`membership` delete) sets the yes to false and ends rounds (`end_reason 'left'`); a dm block ends the pair's round (`'blocked'`).
 - **Rounds outside events:** `call_listening_rounds.event_id` is NULL for dm and group rounds (no host); `end_reason` also allows `'blocked'`. Server switch: `_lg_chat_game_on()` (STABLE; replace with `SELECT false` to turn the game off outside events).
 

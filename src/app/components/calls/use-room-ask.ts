@@ -83,6 +83,12 @@ export function useRoomAsk({ listening, userId, participantIds, authorNames, pri
   const requestToListen = useCallback((topic: AskTopic = {}) => {
     const { listening: game, participantIds: here } = now.current;
     if (game.openRound || game.busyAction || othersInCall(userId, here).length === 0) return;
+    // P1857 D46: a point or story kept after × opens again, so the request carries it (Request on its own would ask
+    // about nothing and then clear it).
+    if (game.drafting) {
+      game.openDraft();
+      return;
+    }
     const sole = soleOtherInCall(userId, here);
     if (sole) askPerson(sole, topic);
     else setWhoTopic(topic);

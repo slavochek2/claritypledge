@@ -215,10 +215,10 @@ function useFocusAfterMirror(aside: React.RefObject<HTMLElement | null>, mirror:
   }, [aside, mirror]);
 }
 
-/** The choice of a point or story for a round, opened from the chat (P1857, D5). */
+/** The choice of a point or story for a round, opened from the chat (P1857, D5). D39: it stays while a request to you
+ *  waits or two other people run a round; a round of yours clears the choice itself (use-listening-round-events). */
 function isDraftShown(isEventCall: boolean, mirrorTab: boolean, activeThreadId: string | null, listening?: ListeningGameState): boolean {
-  if (!isEventCall || mirrorTab || activeThreadId || !listening?.drafting) return false;
-  return !listening.openRound;
+  return Boolean(isEventCall && !mirrorTab && !activeThreadId && listening?.drafting);
 }
 
 function resolvePanelViewFlags(

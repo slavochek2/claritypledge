@@ -167,16 +167,20 @@ function TileListeningMarks({ listening, small, markInCorner }: { listening: Cal
  *  D41: the other person's card carries your job and may grow, up to a third of the picture's height; it stays in its
  *  corner, clear of the face at the picture's centre. Your own card and a watcher's are the role alone. */
 function TileCornerCard({ side, viewer, clearCorner }: { side: RoleCardSide; viewer: CardViewer; clearCorner: boolean }) {
+  // A layer the size of the picture, so the card can ask how big the picture is (the job or the role alone) without the
+  // picture itself becoming a size container (which would stop it growing with its content).
   return (
-    <div
-      data-testid="tile-role-card"
-      className={cn(
-        'absolute flex max-h-[33%]',
-        viewer === 'theirs' ? 'w-[56%] max-w-[300px]' : 'max-w-[32%]',
-        clearCorner ? 'left-2 top-2' : 'bottom-2 right-2',
-      )}
-    >
-      <CallRoleCard side={side} viewer={viewer} />
+    <div className="pointer-events-none absolute inset-0 [container-type:size]">
+      <div
+        data-testid="tile-role-card"
+        className={cn(
+          'absolute flex max-h-[33%]',
+          viewer === 'theirs' ? 'w-[56%] max-w-[300px]' : 'max-w-[32%]',
+          clearCorner ? 'left-2 top-2' : 'bottom-2 right-2',
+        )}
+      >
+        <CallRoleCard side={side} viewer={viewer} corner />
+      </div>
     </div>
   );
 }

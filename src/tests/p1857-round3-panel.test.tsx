@@ -112,23 +112,37 @@ describe('D43: when the round ends, only your own press closes your desktop pane
   });
 });
 
-describe('D43: a round someone else ended keeps its pair on a desktop stage while the panel shows it', () => {
+// Round 3 review (Opus, GLM): the hold was tied to the panel showing the round, so with the panel closed or on the chat
+// their End round still re-laid out the stage, and a round reopened later pinned its pair again. The end and your own
+// panel change now come in separate renders, as they do in a call.
+describe('D39, D43: a round someone else ended keeps its pair on a desktop stage until your panel changes', () => {
   const pair = ['u2', 'u1'];
-  const run = (endedBy: string | null, shownAfter: string | null) => {
-    const hook = renderHook(({ pinned, open, rounds, shown }) => useEndedPairStays(pinned, open, rounds, 'u1', shown), {
-      initialProps: { pinned: pair as string[] | undefined, open: round() as ListeningRound | null, rounds: [round()], shown: 'root1' as string | null },
-    });
-    expect(hook.result.current).toEqual(pair);
-    hook.rerender({ pinned: undefined, open: null, rounds: [round({ status: 'ended', endedBy })], shown: shownAfter });
+  const start = (shown: string | null, status: ListeningRound['status'] = 'active') => renderHook(
+    ({ pinned, open, rounds, shown: view }) => useEndedPairStays(pinned, open, rounds, 'u1', view),
+    { initialProps: { pinned: pair as string[] | undefined, open: round({ status }) as ListeningRound | null, rounds: [round({ status })], shown } },
+  );
+  const end = (hook: ReturnType<typeof start>, endedBy: string | null, shown: string | null, status: ListeningRound['status'] = 'ended') => {
+    hook.rerender({ pinned: undefined, open: null, rounds: [round({ status, endedBy })], shown });
     return hook.result.current;
   };
-  it('their End round: the pair stays while the panel shows the ended round', () => {
-    expect(run('u2', 'root1')).toEqual(pair);
+  it('their End round: the pair stays whatever the panel showed, the round, the chat or nothing', () => {
+    for (const shown of ['root1', 'chat', 'closed']) {
+      const hook = start(shown);
+      expect(hook.result.current).toEqual(pair);
+      expect(end(hook, 'u2', shown)).toEqual(pair);
+      expect(end(hook, 'u2', shown)).toEqual(pair);
+    }
   });
-  it('your own End round, or the panel moved on or closed by you: the stage is free to change', () => {
-    expect(run('u1', 'root1')).toBeUndefined();
-    expect(run('u2', null)).toBeUndefined();
-    expect(run('u2', 'other-thread')).toBeUndefined();
+  it('your own panel change lets it go, for good: opening that round again later pins nothing', () => {
+    const hook = start('closed');
+    expect(end(hook, 'u2', 'closed')).toEqual(pair);
+    expect(end(hook, 'u2', 'chat')).toBeUndefined();
+    expect(end(hook, 'u2', 'root1')).toBeUndefined();
+  });
+  it('your own End round, a phone, or a request that never ran: nothing is held', () => {
+    expect(end(start('root1'), 'u1', 'root1')).toBeUndefined();
+    expect(end(start(null), 'u2', null)).toBeUndefined();
+    expect(end(start('closed', 'pending'), 'u2', 'closed', 'declined')).toBeUndefined();
   });
 });
 

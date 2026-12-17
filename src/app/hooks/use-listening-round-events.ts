@@ -88,6 +88,8 @@ function notifyTerminalTransition(
   }
 }
 
+const keepDraft = () => {};
+
 export function applyRoundSideEffects(opts: {
   incoming: ListeningRound;
   prevStatus: ListeningRound['status'] | undefined;
@@ -103,8 +105,13 @@ export function applyRoundSideEffects(opts: {
   const ownRequest = incoming.status === 'pending' && prevStatus !== 'pending' && incoming.starterId === userId;
   // P1857 D22: the status tells the call screen a request is still waiting (a desktop keeps it above the tray).
   if (ownRequest && incoming.threadRootId) onOpenThread?.(incoming.threadRootId, incoming.status);
-  if (incoming.status === 'pending' || incoming.status === 'active') clearDraft();
+  // P1857 D39: a point or story you are still choosing goes only when a round of yours takes its place (your request, or
+  // a round you are in starting). Someone else's request to you, its withdrawal, your Not now, or a round between two other
+  // people leaves it as it is.
+  const open = incoming.status === 'pending' || incoming.status === 'active';
+  const yours = incoming.starterId === userId || (incoming.status === 'active' && isInRoundPair(incoming, userId));
+  if (open && yours) clearDraft();
   if (incoming.status !== 'pending') closeDeclineForm();
   maybeAutoOpenThread(incoming, prevStatus, userId, onOpenThread);
-  notifyTerminalTransition(incoming, prevStatus, userId, authorNames, clearDraft, clearPendingSlider);
+  notifyTerminalTransition(incoming, prevStatus, userId, authorNames, incoming.starterId === userId ? clearDraft : keepDraft, clearPendingSlider);
 }

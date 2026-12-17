@@ -71,7 +71,8 @@ function OthersRoundCard({ round, nameOf, isDesktop, quiet, onWatch, bell }: { r
       {onWatch && (
         <Button type="button" variant={quiet ? 'outline' : 'default'} data-testid="call-watch-round" onClick={onWatch} className={cn('h-11 w-full text-base', !quiet && ASK_YIELDS_LIGHT)}>{LISTENING_GAME_UI.watchRound}</Button>
       )}
-      {/* D39: a desktop watcher's bell (D3) is here, since their pictures no longer change for the round. */}
+      {/* D39: a desktop watcher's bell (D3) is here, since their pictures no longer change for the round; also while you
+          watch it in the panel, whose own bell (WatcherBell) is phone-only. */}
       {isDesktop && bell && (
         <Button type="button" variant="outline" data-testid="tile-ring" disabled={bell.busy} onClick={bell.onRing} className="h-11 w-full text-base">
           <Bell className="h-4 w-4" aria-hidden="true" />{LISTENING_GAME_UI.ringBellAction}
