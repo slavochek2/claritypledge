@@ -24,7 +24,7 @@
       "send-event-emails": "fc1c3f0aac1aef13a9b2e2c1db8d8a7cf93c1ec29da9dd0ad24114f3dd89d805",
       "send-letter-emails": "21c1756f8c4b68dd640c828673805cf8b1c0d787c1804ea9e60b67d435ee7d5a",
       "transcribe-clip": "da0e5b84aca01ccce11fc71d182b195d910cdd7bb6dca3d88f3be76e1513deeb",
-      "transcribe-slice": "5870f56d096712e5e7dfa04aec24876cb13a4d580609f2bf1b9d9eb30f1cc883",
+      "transcribe-slice": "599da57c0b5343f31ac8d4cdfa34cb3054e26a0080a636ec17db62a8d6582036",
       "clarify-draft": "454211d1f5cf81287d4f8f5ab49010dbac2514f2c3b3e522069b43716c354f73",
       "call-pass": "e6ca45a6f5eeb30b6399b6382cddb90605671e666aad426cc8feb176fde67b44",
       "demo-login": "7834cabc20412dbca7971e446657b06813361cb975c9c51bf45fbf4bc7406c53",
@@ -40,7 +40,7 @@
       "call-recording": "23e86dfc6f01cad62e4395771bfc799bbd6b19c763449f5888b128b84dc9e74b",
       "mail-counts": "d517d5f3d84c0db758663caf15947a1d5605e3d5f2150514649ea009f638572f"
     },
-    "functions_deployed_at": "2026-12-16T10:50:21Z",
+    "functions_deployed_at": "2026-12-17T03:28:43Z",
     "migrations": [
       "20250101",
       "20250117",
