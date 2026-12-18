@@ -59,7 +59,9 @@
 # represent one and callers splitting on spaces would wait forever for a context that
 # does not exist. One format, one splitting rule, both paths.
 if [[ -z "${REQUIRED_CHECKS_FALLBACK+x}" ]]; then
-  REQUIRED_CHECKS_FALLBACK=$'audit-privacy\ndisclosure\nschema-ready'
+  # P1885: synced to the live ruleset (main-privacy-gate) plus `Vercel`.
+  # scripts/test-p1885-fallback-matches-ruleset.sh compares the two.
+  REQUIRED_CHECKS_FALLBACK=$'audit-privacy\ndisclosure\nschema-ready\nquality-ratchet\ngitleaks\nui-gate\nclosure-gate\ngoal-gate\ntest\nVercel'
 fi
 
 # derive_required_contexts [branch] — echo one required status-check context per line.
@@ -141,7 +143,44 @@ evaluate_check_context() {
   [[ "$check_run" == "null" ]] && check_run=""
 
   if [[ -z "$check_run" ]]; then
-    echo "absent"
+    # P1885: no check-run of that name, so read the COMMIT STATUS of that context. Vercel
+    # reports its build of the commit as a status (context `Vercel`), never a check-run;
+    # this function read only check-runs, so a red Vercel build of the staging SHA was
+    # invisible and push-docs promoted a commit whose production build then failed
+    # (2026-12-18, 481.6 KB over the P1587 entry budget, 25 min after Vercel said so).
+    #
+    # The COMBINED endpoint (`/status`), not the `/statuses` list: it returns the newest
+    # status per context, which is exactly what GitHub's ruleset enforces, while the list
+    # holds every event (4 on one SHA for one context) paginated at 30.
+    #
+    # NO push-epoch staleness rule here, deliberately: a build verdict is a function of
+    # the commit, so an older status on the same SHA is still valid evidence. push-docs
+    # re-creates the staging branch at the SAME sha on a retry; if Vercel does not rebuild
+    # it, a staleness rule would read the valid old verdict as stale and wait out the
+    # whole budget holding main.lock.
+    #
+    # A gh failure reads as `absent` (holds), same as the check-run path above.
+    local st
+    st="$(gh api -X GET "repos/:owner/:repo/commits/${sha}/status" -f per_page=100 2>/dev/null \
+      | RC_CTX="$context" python3 -c '
+import sys, json, os
+want = os.environ.get("RC_CTX", "")
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    d = {}
+rows = d.get("statuses") if isinstance(d, dict) else None
+rows = [r for r in (rows or []) if isinstance(r, dict) and r.get("context") == want]
+if rows:
+    rows.sort(key=lambda r: r.get("updated_at") or r.get("created_at") or "")
+    print(rows[-1].get("state") or "")
+' 2>/dev/null || true)"
+    case "$st" in
+      success)        echo "success" ;;
+      pending)        echo "pending" ;;
+      failure|error)  echo "$st" ;;
+      *)              echo "absent" ;;
+    esac
     return 0
   fi
 
