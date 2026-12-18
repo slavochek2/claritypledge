@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: task
 rank: 437
 workstream: foundation
 created_date: '2026-12-18'
 tags: [push, ci, deploy, bundle]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: anomaly
 spec_review_hash: 5927f98cb2169d60b677742d6df322a3d73e56f285b4ff88391c2e8b9b6e2257
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-18
 ---
 
 # P1885: The promote to main waits on Vercel's build of the same commit
