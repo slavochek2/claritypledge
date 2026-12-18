@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: all-done
 type: task
 rank: 50
 workstream: infrastructure
@@ -11,6 +11,7 @@ drafted_by: opus
 exec_model: opus
 exec_effort: low
 driver: anomaly
+completed_at: 2026-12-18
 ---
 
 # P1877: Run the allowlist co-commit guard locally before the staging push
