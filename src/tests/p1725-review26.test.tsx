@@ -165,11 +165,11 @@ describe('unrevealed active round', () => {
     expect(game.endRound).toHaveBeenCalledWith('r1');
   });
 
-  it('Review 26: a host outside the pair sees exactly one End round, in the header', () => {
+  it('Review 26: a host outside the pair sees exactly one End round, at the bottom edge (P1857 D53)', () => {
     renderRound('u3', true);
     const buttons = screen.getAllByTestId('listening-end-round-button');
     expect(buttons).toHaveLength(1);
-    expect(within(screen.getByTestId('listening-panel-header')).getByTestId('listening-end-round-button')).toBe(buttons[0]);
+    expect(within(screen.getByTestId('listening-round-footer')).getByTestId('listening-end-round-button')).toBe(buttons[0]);
   });
 });
 
@@ -307,7 +307,7 @@ describe('own slider echoes', () => {
     const check1 = makeCheck();
     const onQueueSlider = vi.fn();
     const ui = (r: ListeningRound) => (
-      <PostRevealLiveSliders round={r} check1={check1} viewerId="u2" nameOf={(id) => AUTHORS[id]?.name ?? 'P'} onQueueSlider={onQueueSlider} onCommitSlider={vi.fn()} ending={false} onEnd={vi.fn()} />
+      <PostRevealLiveSliders round={r} check1={check1} viewerId="u2" nameOf={(id) => AUTHORS[id]?.name ?? 'P'} onQueueSlider={onQueueSlider} onCommitSlider={vi.fn()} />
     );
     const { rerender } = render(ui(round));
     const slider = () => screen.getByRole('slider');

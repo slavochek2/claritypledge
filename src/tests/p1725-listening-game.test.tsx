@@ -423,9 +423,9 @@ describe('P1725 ListeningRoundThreadView mini-/live reuse & Watcher read-only', 
     expect(screen.getByTestId('listening-verified-10')).toContainElement(screen.getByTestId('listening-journey-section'));
     expect(screen.getByTestId('listening-good-news')).toBeInTheDocument();
     expect(screen.queryByTestId('listening-live-sliders')).not.toBeInTheDocument();
-    // Changed (P1767): the 10/10 view's own End round is the only one and ends at once.
+    // Changed (P1767, P1857 D53): the one End round is at the panel's bottom edge and ends at once.
     const end = screen.getByRole('button', { name: LISTENING_GAME_UI.endRound });
-    expect(screen.getByTestId('listening-verified-10')).toContainElement(end);
+    expect(screen.getByTestId('listening-round-footer')).toContainElement(end);
     fireEvent.click(end);
     expect(screen.queryByTestId('listening-end-confirm')).not.toBeInTheDocument();
     expect(endRound).toHaveBeenCalledWith('r1');

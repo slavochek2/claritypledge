@@ -14,6 +14,7 @@ import { GUEST_NAME_MAX } from '@/app/data/guest-account';
 import type { MeetingDoor } from '@/app/data/meeting-service';
 import { PRIMARY_ACTION_ATTR, usePrimaryActionWatch } from '@/lib/offscreen-action-detector';
 import type { GuestEntry } from './use-guest-entry';
+import { DARK_ERROR, DARK_INPUT, DARK_MUTED, DARK_PRIMARY, DARK_SECONDARY, DARK_TERMS } from './meeting-dark';
 import { DOOR_COPY } from './door-copy';
 
 const DOOR_ACTIONS = ['meeting-continue-guest', 'meeting-sign-in'] as const;
@@ -26,17 +27,17 @@ export function DoorChoice({ door, tile, onGuest, onSignIn }: { door: MeetingDoo
   return (
     <>
       {door ? (
-        <h1 className="max-w-full break-words text-xl font-semibold text-foreground">{door.hostName ? DOOR_COPY.invited(door.hostName) : DOOR_COPY.heading}</h1>
+        <h1 className="max-w-full break-words text-xl font-semibold">{door.hostName ? DOOR_COPY.invited(door.hostName) : DOOR_COPY.heading}</h1>
       ) : (
-        <Skeleton className="h-7 w-56" />
+        <Skeleton className="h-7 w-56 bg-neutral-700" />
       )}
       {tile}
       <div className="flex w-full flex-col gap-3">
-        <Button size="lg" className="w-full" onClick={onGuest} data-testid="door-continue-guest" {...{ [PRIMARY_ACTION_ATTR]: 'meeting-continue-guest' }}>
+        <Button size="lg" className={`w-full ${DARK_PRIMARY}`} onClick={onGuest} data-testid="door-continue-guest" {...{ [PRIMARY_ACTION_ATTR]: 'meeting-continue-guest' }}>
           {DOOR_COPY.continueGuest}
         </Button>
-        <p className="text-sm text-muted-foreground">{DOOR_COPY.orSignIn}</p>
-        <Button size="lg" variant="outline" className="w-full" onClick={onSignIn} {...{ [PRIMARY_ACTION_ATTR]: 'meeting-sign-in' }}>
+        <p className={`text-sm ${DARK_MUTED}`}>{DOOR_COPY.orSignIn}</p>
+        <Button size="lg" variant="outline" className={`w-full ${DARK_SECONDARY}`} onClick={onSignIn} {...{ [PRIMARY_ACTION_ATTR]: 'meeting-sign-in' }}>
           {DOOR_COPY.signIn}
         </Button>
       </div>
@@ -51,7 +52,7 @@ export function DoorBack({ onBack }: { onBack: () => void }) {
       type="button"
       variant="ghost"
       onClick={onBack}
-      className="-ml-2 mb-4 inline-flex min-h-11 items-center gap-1 px-3 text-sm text-muted-foreground hover:text-foreground"
+      className="-ml-2 mb-4 inline-flex min-h-11 items-center gap-1 px-3 text-sm text-neutral-200 hover:bg-white/10 hover:text-white"
       data-testid="door-back"
     >
       <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -74,7 +75,7 @@ export function DoorName({ entry, tile }: { entry: GuestEntry; tile: ReactNode }
       }}
       data-testid="door-name"
     >
-      <h1 className="text-center text-xl font-semibold text-foreground">{DOOR_COPY.nameHeading}</h1>
+      <h1 className="text-center text-xl font-semibold">{DOOR_COPY.nameHeading}</h1>
       {tile}
       <Input
         value={entry.name}
@@ -84,18 +85,18 @@ export function DoorName({ entry, tile }: { entry: GuestEntry; tile: ReactNode }
         aria-label={DOOR_COPY.nameLabel}
         autoComplete="name"
         disabled={entry.busy}
-        className="h-11"
+        className={DARK_INPUT}
         data-testid="door-name-input"
       />
-      <Button type="submit" size="lg" className="w-full" disabled={entry.busy} data-testid="door-ask" {...{ [PRIMARY_ACTION_ATTR]: 'guest-ask-to-join' }}>
+      <Button type="submit" size="lg" className={`w-full ${DARK_PRIMARY}`} disabled={entry.busy} data-testid="door-ask" {...{ [PRIMARY_ACTION_ATTR]: 'guest-ask-to-join' }}>
         {DOOR_COPY.ask}
       </Button>
       {problem && (
-        <p className="text-center text-sm text-red-600" role="alert" data-testid="door-error">
+        <p className={`text-center text-sm ${DARK_ERROR}`} role="alert" data-testid="door-error">
           {problem}
         </p>
       )}
-      <SignupTermsLine verb="joining" />
+      <SignupTermsLine verb="joining" className={DARK_TERMS} />
     </form>
   );
 }

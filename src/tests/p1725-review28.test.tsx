@@ -169,12 +169,11 @@ describe('useRestorePanelAfterRound re-seeds when unloaded', () => {
 });
 
 describe('end question focus', () => {
-  // Changed (P1767): from the 10/10 view End round is in the header and ends without asking.
-  it('Review 28, P1767: at 10/10 the success view carries the one End round, it ends at once, and the header has none', () => {
+  // Changed (P1767, P1857 D53): at 10/10 End round keeps its place at the bottom edge and ends without asking.
+  it('Review 28, P1767: at 10/10 the one End round is at the bottom edge and ends at once', () => {
     render(<Stateful round={makeRound({ speakerSlider: 10, listenerSlider: 10 })} check1={makeCheck({ speakerRating: 10, listenerRating: 10 })} viewerId="u1" />);
-    expect(within(screen.getByTestId('listening-panel-header')).queryByTestId('listening-end-round-button')).toBeNull();
     expect(screen.getAllByRole('button', { name: LISTENING_GAME_UI.endRound })).toHaveLength(1);
-    fireEvent.click(within(screen.getByTestId('listening-verified-10')).getByRole('button', { name: LISTENING_GAME_UI.endRound }));
+    fireEvent.click(within(screen.getByTestId('listening-round-footer')).getByRole('button', { name: LISTENING_GAME_UI.endRound }));
     expect(screen.queryByTestId('listening-end-confirm')).toBeNull();
   });
 
@@ -183,7 +182,7 @@ describe('end question focus', () => {
     const check = makeCheck({ speakerRating: 5, listenerRating: 10 });
     const { rerender } = render(<Stateful round={below} check1={check} viewerId="u2" />);
     expect(screen.getByRole('slider')).toBeInTheDocument();
-    const end = within(screen.getByTestId('listening-panel-header')).getByTestId('listening-end-round-button');
+    const end = within(screen.getByTestId('listening-round-footer')).getByTestId('listening-end-round-button');
     end.focus();
     fireEvent.click(end);
     expect(document.activeElement).toBe(screen.getByTestId('listening-end-confirm-no'));
@@ -245,6 +244,6 @@ describe('tile name row', () => {
     render(<CallTileView tile={tile} speakingLabel="Speaking now" mutedLabel="Muted" listening={listening} />);
     expect(screen.getByTestId('tile-role-card')).toBeInTheDocument();
     const row = screen.getByTestId('call-tile-name').closest('span.absolute') as HTMLElement;
-    expect(row.className).toContain('max-w-[calc(70%-1rem)]');
+    expect(row.className).toContain('max-w-[calc(44%-1rem)]');
   });
 });

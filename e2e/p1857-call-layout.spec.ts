@@ -74,9 +74,7 @@ for (const [w, h] of SIZES) {
         await test.step(phase, async () => {
           if (kind === 'dm' && phase === 'others') return;
           await open(page, w, h, `phase=${phase}&${kind === 'dm' ? 'kind=dm' : 'tiles=5'}`);
-          // A phone held sideways has room for End round only in the header, filled there at 10/10.
-          const here = needed.map((n) => (h <= 500 && n === 'listening-end-round-main' ? 'listening-end-round-button' : n));
-          for (const name of [...here, 'call-chat', 'call-more']) await expectPressable(page, name);
+          for (const name of [...needed, 'call-chat', 'call-more']) await expectPressable(page, name);
           if (needed.includes('submit')) {
             const [handle, submit] = [(await byName(page, 'slider').boundingBox())!, (await byName(page, 'submit').boundingBox())!];
             expect(submit.y, `${phase}: a finger on the slider cannot press Submit`).toBeGreaterThanOrEqual(handle.y + handle.height - 0.5);
@@ -132,12 +130,13 @@ const pairProblems = (page: Page) => page.getByTestId('meeting-pinned-tile').eva
       const b = el.getBoundingClientRect();
       if (b.width > 0 && (b.left < t.left - 1 || b.right > t.right + 1 || b.top < t.top - 1 || b.bottom > t.bottom + 1)) out.push(`sticks out: ${el.textContent?.trim().slice(0, 30)}`);
     }
-    // Round 3 visual check: a camera-off voice wave never sits on the name row (a 320 px group pair's rows are ~28 px).
-    const wave = tile.querySelector('[data-testid="tile-voice-wave"]');
+    // Round 3 visual check, round 4 D50: a camera-off picture's initials never sit on the name row (a 320 px group pair's
+    // rows are ~28 px).
+    const wave = tile.querySelector('[data-testid="tile-avatar"]');
     const name = tile.querySelector('[data-testid="call-tile-name"]');
     if (wave && name && getComputedStyle(wave).display !== 'none') {
       const [a, n] = [wave.getBoundingClientRect(), name.getBoundingClientRect()];
-      if (a.bottom > n.top + 1 && a.top < n.bottom - 1 && a.right > n.left + 1 && a.left < n.right - 1) out.push('the voice wave covers a name');
+      if (a.bottom > n.top + 1 && a.top < n.bottom - 1 && a.right > n.left + 1 && a.left < n.right - 1) out.push('the initials cover a name');
     }
   }
   return out;
@@ -259,7 +258,9 @@ for (const [w, h] of [[320, 568], [375, 667], [1280, 800]] as const) {
       await open(page, w, h, `phase=${phase}&kind=dm&video=1&other=1`);
       await expectPressable(page, 'call-live-session');
       const join = (await page.getByTestId('call-live-session').boundingBox())!;
-      for (const tile of await page.getByTestId('call-tile').all()) expect((await tile.boundingBox())!.y, phase).toBeGreaterThanOrEqual(join.y + join.height - 1);
+      // P1857 D56: while a request only waits nothing is laid out for a round, so the other person still fills the stage
+      // behind the top bar's lines, as outside a round.
+      if (phase !== 'incoming-request') for (const tile of await page.getByTestId('call-tile').all()) expect((await tile.boundingBox())!.y, phase).toBeGreaterThanOrEqual(join.y + join.height - 1);
       await expect.poll(() => problems(page), { message: phase, timeout: 5_000 }).toEqual([]);
     }
   });
@@ -318,24 +319,29 @@ for (const [w, h] of [[1024, 768], [1280, 720]] as const) {
 }
 
 // Round 2, D24 (founder, 2026-12-17): beside the picture the role card shows the job while the number question and
-// while the sliders are up; the number question ends at Submit, with no empty band under it. Round 3, D41: the job is
-// on the other person's card (it is yours, read off them), and your own card says "I am" and your role, with no job.
+// while the sliders are up; the number question ends at Submit, with no empty band under it. Round 4, D51 and D52 (these
+// replace D41): each card names its wearer's role and that role's own job; no "I am", no "Your job". D54: no band above
+// the question either, and its words use the sheet's width.
 for (const phase of ['number-needed', 'active-round'] as const) {
-  test(`375x667 dm ${phase}: the other card shows your job, yours says "I am", and nothing empty sits under the question`, async ({ page }) => {
+  test(`375x667 dm ${phase}: both cards show their own role's job, and nothing empty sits around the question`, async ({ page }) => {
     await open(page, 375, 667, `phase=${phase}&kind=dm&video=1`);
     const cards = page.getByTestId('tile-role-card');
     await expect(cards).toHaveCount(2);
-    const theirs = cards.filter({ has: page.locator('[data-viewer="theirs"]') });
-    const mine = cards.filter({ has: page.locator('[data-viewer="mine"]') });
-    await expect(theirs.getByTestId('role-card-your-job')).toBeVisible();
-    await expect(theirs.getByTestId('tile-role-only')).toBeHidden();
-    await expect(theirs).not.toContainText(/i am/i);
-    await expect(mine).toContainText(/i am/i);
-    await expect(mine.getByTestId('role-card-your-job')).toHaveCount(0);
+    for (const card of await cards.all()) {
+      await expect(card.getByTestId('role-card-job')).toBeVisible();
+      await expect(card.getByTestId('tile-role-only')).toBeHidden();
+      await expect(card).not.toContainText(/i am|your job/i);
+    }
+    await expect(cards.filter({ hasText: 'LISTENER' })).toContainText('Explain back what they mean.');
+    await expect(cards.filter({ hasText: 'SPEAKER' })).toContainText("Share what's missing.");
     if (phase === 'number-needed') {
       const step = (await page.getByTestId('next-step').boundingBox())!;
       const submit = (await page.getByRole('button', { name: 'Submit' }).boundingBox())!;
-      expect(step.y + step.height - (submit.y + submit.height), 'space under Submit').toBeLessThanOrEqual(32);
+      expect(step.y + step.height - (submit.y + submit.height), 'space under Submit, End round in its bar included').toBeLessThanOrEqual(80);
+      const head = (await page.getByTestId('listening-panel-header').boundingBox())!;
+      const question = (await page.getByTestId('next-step').getByRole('heading', { level: 2 }).boundingBox())!;
+      expect(question.y - (head.y + head.height), 'space above the question (D54)').toBeLessThanOrEqual(24);
+      expect(question.width, 'the question uses the sheet (D54)').toBeGreaterThanOrEqual(step.width - 32);
     }
   });
 }

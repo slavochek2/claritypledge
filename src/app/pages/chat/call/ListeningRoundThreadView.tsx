@@ -1,8 +1,8 @@
 /**
  * @file ListeningRoundThreadView.tsx
  * @description P1725: the listening-round panel inside the call side panel (and a round thread
- * opened from chat). The header holds "Listening round", End round (P1767: its one place, whenever the viewer may end)
- * and X (back to chat). A request still waiting has the Speaker's Cancel under the waiting line.
+ * opened from chat). The header holds "Listening round" and X (back to chat); End round is at the bottom edge (P1857,
+ * D53). A request still waiting has the Speaker's Cancel under the waiting line, at the top (D55).
  */
 import type { RoundTopicPreview } from '@/app/data/call-listening-topics';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -245,7 +245,7 @@ function RoundTerminalBanner({
 }
 
 function RoundBodyContent({
-  round, check1, checks, revealed, viewerId, nameOf, handlers, declineReason, onQueueSlider, topicPreview, onCelebrating, ownEnd, onAccept, fromBottom = false,
+  round, check1, checks, revealed, viewerId, nameOf, handlers, declineReason, onQueueSlider, topicPreview, onCelebrating, onAccept,
 }: {
   round: ListeningRound;
   check1: ListeningCheck | null;
@@ -258,35 +258,37 @@ function RoundBodyContent({
   onQueueSlider: (v: number) => void;
   topicPreview: RoundTopicPreview | null;
   onCelebrating: (shown: boolean) => void;
-  ownEnd: boolean;
   /** Inside the call only: accepting goes through the principle when the person has not opted in. */
   onAccept?: () => void;
-  /** P1857 D42: a desktop call's side panel, End round at its bottom edge: the question and sliders sit right above it. */
-  fromBottom?: boolean;
 }) {
   const showPostReveal = (round.status === 'active' || round.status === 'ended') && revealed && check1;
-  const hasTopic = Boolean(round.pointId || round.storyId);
   const topic = <RoundTopic round={round} viewerId={viewerId} topicPreview={topicPreview} />;
+  const asksYou = round.status === 'pending' && round.partnerId === viewerId;
+  const waits = round.status === 'pending' && !asksYou;
+  const pending = <PendingSection round={round} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onCancel={handlers.onCancel} onNotNow={handlers.onNotNow} onAccept={onAccept} />;
   return (
-    <div data-testid="listening-round-panel-scroll" className="flex min-h-0 flex-1 flex-col gap-3 [@media(max-height:700px)]:gap-1.5 overflow-y-auto px-3 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] [@media(max-height:700px)]:pt-1.5 [@media(max-height:700px)]:pb-[max(0.375rem,env(safe-area-inset-bottom))]">
+    <div data-testid="listening-round-panel-scroll" className="flex min-h-0 flex-1 flex-col gap-3 [@media(max-height:700px)]:gap-1.5 overflow-y-auto px-3 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] [@media(max-height:700px)]:pt-1.5 [@media(max-height:500px)]:pt-1 [@media(max-height:700px)]:pb-[max(0.375rem,env(safe-area-inset-bottom))]">
+      {/* D53, D55: information first. What became of your request, or the wait with its Cancel, stands above the point or
+          story, where a card that loads late cannot move it. */}
+      {(round.status === 'declined' || round.status === 'cancelled') && <RoundTerminalBanner round={round} nameOf={nameOf} declineReason={declineReason} />}
+      {waits && <div className="flex shrink-0 flex-col" data-testid="listening-round-actions">{pending}</div>}
       {/* P1778: a story card is tall; it scrolls in its own area so the actions below stay on screen (P1767).
           P1843: never less than the closed line; opened from its line it shows in full and the panel scrolls instead. */}
       {!showPostReveal && <div className={cn('flex min-h-0 flex-col [&:not(:empty)]:min-h-10 overflow-y-auto', TOPIC_OPEN_FULL)} data-testid="listening-round-topic-area">{topic}</div>}
-      {/* UAT 3: the panel's actions (your number, Submit, Waiting / Cancel) sit at the bottom. P1857: right under the header on a
-          desktop when there is no point or story; with one they stay down, or its card, loading, moves them from under a press. */}
-      {(round.status === 'pending' || (round.status === 'active' && !revealed)) && (
-        <div className={cn('mt-auto flex shrink-0 flex-col gap-3', !hasTopic && !fromBottom && 'lg:mt-0')} data-testid="listening-round-actions">
-          {round.status === 'pending' ? (
-            <PendingSection round={round} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onCancel={handlers.onCancel} onNotNow={handlers.onNotNow} onAccept={onAccept} />
-          ) : (
-            <ActivePreRevealSection round={round} check1={check1} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onSubmitRating={handlers.onSubmitRating} />
-          )}
+      {/* A request to you keeps Accept at the bottom of its card, whose height is fixed while it has a point or story
+          (RoomStepCard.tsx), so a card that loads late cannot push Accept from under a press. */}
+      {asksYou && <div className="mt-auto flex shrink-0 flex-col" data-testid="listening-round-actions">{pending}</div>}
+      {/* D53: the question right under the point or story. A card that grows while it loads can still move the slider and
+          Submit; a slip there sends nothing, since Submit needs a number picked first. */}
+      {round.status === 'active' && !revealed && (
+        <div className="flex shrink-0 flex-col" data-testid="listening-round-actions">
+          <ActivePreRevealSection round={round} check1={check1} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onSubmitRating={handlers.onSubmitRating} />
         </div>
       )}
       {showPostReveal && (
-        <PostRevealLiveSliders round={round} check1={check1} checks={checks} viewerId={viewerId} nameOf={nameOf} onQueueSlider={onQueueSlider} onCommitSlider={handlers.onCommitSlider} onCelebrating={onCelebrating} ending={handlers.busy !== null} onEnd={ownEnd ? handlers.onEndOrCancel : undefined} topic={topic} fromBottom={fromBottom} />
+        <PostRevealLiveSliders round={round} check1={check1} checks={checks} viewerId={viewerId} nameOf={nameOf} onQueueSlider={onQueueSlider} onCommitSlider={handlers.onCommitSlider} onCelebrating={onCelebrating} topic={topic} />
       )}
-      <RoundTerminalBanner round={round} nameOf={nameOf} declineReason={declineReason} />
+      {round.status === 'ended' && <RoundTerminalBanner round={round} nameOf={nameOf} declineReason={declineReason} />}
     </div>
   );
 }
@@ -378,7 +380,7 @@ export function ListeningRoundThreadView({ conversationId, rootId, viewerId, aut
       close={closePanel ?? onBackToChat ?? onClose}
       onChat={closePanel ? onBackToChat : undefined}
       onFold={onFold}
-      body={(onCelebrating, ownEnd, fromBottom) => (
+      body={(onCelebrating) => (
         <RoundBodyContent
           round={round}
           check1={check1}
@@ -389,8 +391,6 @@ export function ListeningRoundThreadView({ conversationId, rootId, viewerId, aut
           handlers={handlers}
           declineReason={declineReason}
           onCelebrating={onCelebrating}
-          ownEnd={ownEnd}
-          fromBottom={fromBottom}
           onQueueSlider={(v) => liveGame?.queueSliderValue(round.id, v)}
           onAccept={callCtx?.acceptRequest}
           topicPreview={topicPreview}

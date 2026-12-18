@@ -97,8 +97,7 @@ for (const [w, h] of [...WIDTHS, [844, 390]] as const) {
   for (const phase of ['active-round', 'speaker-waiting', 'host-watcher']) {
     test(`${w}x${h} ${phase}: the end question is reachable, moves nothing, and Escape keeps the round`, async ({ page }) => {
       await open(page, w, h, `phase=${phase}&tiles=4`);
-      const header = page.getByTestId('listening-panel-header');
-      const end = header.getByTestId('listening-end-round-button');
+      const end = page.getByTestId('listening-round-footer').getByTestId('listening-end-round-button'); // P1857 D53: the bottom edge
       await expect(panelEnd(page)).toHaveCount(1);
       const places = () => page.evaluate(() => [...document.querySelectorAll('[data-testid="listening-round-thread"] [data-testid]')]
         .filter((e) => !e.closest('[data-testid="listening-end-confirm"]'))
@@ -172,6 +171,7 @@ for (const [w, h] of [[1280, 800], [768, 1024], [375, 667]] as const) {
 for (const [w, h] of [[375, 667], [390, 844], [768, 1024], [1280, 800]] as const) {
   test(`${w}x${h}: the Listener's number and Submit are on screen without scrolling`, async ({ page }) => {
     await open(page, w, h, 'phase=listener-answer&tiles=4');
+    await expect(page.getByRole('slider')).toBeVisible();
     await settled(page, () => cardParts(page));
     const fits = await page.getByRole('button', { name: 'Submit' }).evaluate((el) => {
       const b = el.getBoundingClientRect();
@@ -181,11 +181,11 @@ for (const [w, h] of [[375, 667], [390, 844], [768, 1024], [1280, 800]] as const
   });
 }
 
-test('844x390: a phone held sideways keeps End round in the header at 10/10, and it ends at once', async ({ page }) => {
+// P1857 D53: the bottom edge there too.
+test('844x390: a phone held sideways has End round at the bottom edge at 10/10, and it ends at once', async ({ page }) => {
   await open(page, 844, 390, 'phase=verified-10&tiles=4');
   await expect(page.getByText('understood you perfectly')).toBeInViewport();
-  await expect(page.getByTestId('listening-end-round-main')).toHaveCount(0);
-  const end = page.getByTestId('listening-end-round-button');
+  const end = page.getByTestId('listening-round-footer').getByTestId('listening-end-round-main');
   await expect(end).toHaveCSS('background-color', 'rgb(37, 99, 235)');
   await end.click();
   await expect(page.getByTestId('listening-end-confirm')).toHaveCount(0);

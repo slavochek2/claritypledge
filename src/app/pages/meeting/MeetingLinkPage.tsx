@@ -33,24 +33,28 @@ import { useRoomCall } from '@/app/contexts/call-context';
 import { RoomCaptureBarClaimSilent } from '@/app/components/session/room-capture-bar';
 import { AFTER_LEAVE_COPY } from '@/app/components/calls/call-screen-model';
 import { PRIMARY_ACTION_ATTR, usePrimaryActionWatch } from '@/lib/offscreen-action-detector';
+import { DARK_BACK_SCOPE, DARK_ERROR, DARK_MUTED, DARK_PRIMARY } from './meeting-dark';
+import { MeetingStage } from './MeetingStage';
 import { ShortMeetingRedirect } from '@/app/prototypes/events/components/ShortMeetingRedirect';
 
 const POLL_MS = 4000;
 const MEETING_ACTIONS = ['ask-to-join'] as const;
 
-/** The page has no site header or footer (founder, 2026-12-15, like Meet). Back is for a registered person only: a guest has nowhere
+/** P1857 D49: every step stands on the call's dark stage. The page has no site header or footer (founder, 2026-12-15, like Meet). Back is for a registered person only: a guest has nowhere
  *  to go back to. `back` is the door's own step back. */
 function Shell({ children, testId, back }: { children: ReactNode; testId: string; back?: ReactNode }) {
   const { user, session } = useAuth();
   const covered = useRoomCall()?.screenOpen === true; // the call screen over the page says itself that a recording runs
   return (
-    <div className="mx-auto w-full max-w-sm px-4 pb-4 pt-[max(1rem,env(safe-area-inset-top))]">
-      {covered && <RoomCaptureBarClaimSilent />}
-      {back ?? (user && !isHeldSession(session) ? <FocusHeader fallback="/chats" /> : null)}
-      <section className="flex min-h-[80dvh] flex-col items-center justify-center gap-5 text-center" data-testid={testId}>
-        {children}
-      </section>
-    </div>
+    <MeetingStage>
+      <div className="mx-auto w-full max-w-sm px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]">
+        {covered && <RoomCaptureBarClaimSilent />}
+        {back ?? (user && !isHeldSession(session) ? <div className={DARK_BACK_SCOPE}><FocusHeader fallback="/chats" /></div> : null)}
+        <section className="flex min-h-[80dvh] flex-col items-center justify-center gap-5 text-center" data-testid={testId}>
+          {children}
+        </section>
+      </div>
+    </MeetingStage>
   );
 }
 
@@ -185,10 +189,10 @@ function StillInMeeting({ peek, host }: { peek: MeetingPeek; host: string }) {
   return (
     <Shell testId="meeting-link-member">
       <HostAvatar host={peek.host} />
-      <h1 className="text-xl font-semibold text-foreground">{DOOR_COPY.invited(host)}</h1>
+      <h1 className="text-xl font-semibold">{DOOR_COPY.invited(host)}</h1>
       {/* Under the call screen this page is covered, and "You left the meeting" has its own Rejoin. */}
       {!call?.screenOpen && (
-        <Button size="lg" className="w-full" onClick={() => void call?.start(peek.conversationId ?? '').catch(() => undefined)}>
+        <Button size="lg" className={`w-full ${DARK_PRIMARY}`} onClick={() => void call?.start(peek.conversationId ?? '').catch(() => undefined)}>
           {AFTER_LEAVE_COPY.rejoin}
         </Button>
       )}
@@ -199,9 +203,9 @@ function StillInMeeting({ peek, host }: { peek: MeetingPeek; host: string }) {
 function Unreachable({ onRetry }: { onRetry: () => void }) {
   return (
     <Shell testId="meeting-link-offline">
-      <h1 className="text-2xl font-bold text-foreground">We couldn&apos;t reach the meeting</h1>
-      <p className="text-muted-foreground">Check your connection and try again.</p>
-      <Button size="lg" className="w-full" onClick={onRetry}>
+      <h1 className="text-2xl font-bold">We couldn&apos;t reach the meeting</h1>
+      <p className={DARK_MUTED}>Check your connection and try again.</p>
+      <Button size="lg" className={`w-full ${DARK_PRIMARY}`} onClick={onRetry}>
         Try again
       </Button>
     </Shell>
@@ -225,9 +229,9 @@ function MeetingState({ peek, tile, busy, error, onAsk, onCancel }: {
     case 'can_ask':
       return (
         <Shell testId="meeting-link-can-ask">
-          <h1 className="max-w-full break-words text-xl font-semibold text-foreground">{DOOR_COPY.invited(host)}</h1>
+          <h1 className="max-w-full break-words text-xl font-semibold">{DOOR_COPY.invited(host)}</h1>
           {tile}
-          <Button size="lg" className="w-full" onClick={onAsk} disabled={busy} {...{ [PRIMARY_ACTION_ATTR]: 'ask-to-join' }}>
+          <Button size="lg" className={`w-full ${DARK_PRIMARY}`} onClick={onAsk} disabled={busy} {...{ [PRIMARY_ACTION_ATTR]: 'ask-to-join' }}>
             Ask to join
           </Button>
           {error}
@@ -236,20 +240,20 @@ function MeetingState({ peek, tile, busy, error, onAsk, onCancel }: {
     case 'waiting':
       return (
         <Shell testId="meeting-link-waiting">
-          <GuestWaitingScreen tile={tile} onCancel={onCancel} busy={busy} error={error} />
+          <GuestWaitingScreen host={host} tile={tile} onCancel={onCancel} busy={busy} error={error} />
         </Shell>
       );
     case 'declined':
       return (
         <Shell testId="meeting-link-declined">
           <HostAvatar host={peek.host} />
-          <h1 className="text-xl font-semibold text-foreground">{host} didn&apos;t let you in</h1>
+          <h1 className="text-xl font-semibold">{host} didn&apos;t let you in</h1>
         </Shell>
       );
     case 'full':
       return (
         <Shell testId="meeting-link-full">
-          <h1 className="text-xl font-semibold text-foreground">This meeting is full</h1>
+          <h1 className="text-xl font-semibold">This meeting is full</h1>
         </Shell>
       );
     default:
@@ -383,7 +387,7 @@ function MeetingLinkScreen({ code }: { code: string }) {
   };
 
   const error = failed ? (
-    <p className="text-sm text-red-600" role="alert" data-testid="meeting-link-error">
+    <p className={`text-sm ${DARK_ERROR}`} role="alert" data-testid="meeting-link-error">
       We couldn&apos;t reach the meeting. Please try again.
     </p>
   ) : null;
@@ -394,17 +398,19 @@ function MeetingLinkScreen({ code }: { code: string }) {
 function Gone() {
   return (
     <Shell testId="meeting-link-gone">
-      <h1 className="text-xl font-semibold text-foreground">This meeting link no longer works</h1>
+      <h1 className="text-xl font-semibold">This meeting link no longer works</h1>
     </Shell>
   );
 }
 
 function LoadingSkeleton() {
   return (
-    <div className="mx-auto flex w-full max-w-sm flex-col items-center gap-4 px-4 py-16" data-testid="meeting-link-loading" aria-busy="true">
-      <Skeleton className="h-16 w-16 rounded-full" />
-      <Skeleton className="h-6 w-56" />
-      <Skeleton className="h-11 w-full" />
-    </div>
+    <MeetingStage>
+      <div className="mx-auto flex w-full max-w-sm flex-col items-center gap-4 px-4 py-16" data-testid="meeting-link-loading" aria-busy="true">
+        <Skeleton className="h-16 w-16 rounded-full bg-neutral-700" />
+        <Skeleton className="h-6 w-56 bg-neutral-700" />
+        <Skeleton className="h-11 w-full bg-neutral-700" />
+      </div>
+    </MeetingStage>
   );
 }

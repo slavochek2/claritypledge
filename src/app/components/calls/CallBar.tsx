@@ -1,6 +1,6 @@
 /**
  * @file CallBar.tsx
- * @description P1711 D24: the strip. While the call screen is minimised, a blue strip at the top of every page (the
+ * @description P1711 D24: the strip. While the call screen is minimised, a strip in the call screen's own dark colour at the top of every page (the
  * call's own chat included) with an arrow and "Return to call" (P1863), the chat's name, the timer (or Ringing…,
  * Reconnecting…), Mute, and the red Leave (every answered call, P1793) or Cancel (ringing). Pressing anything left of
  * Mute returns to the call screen. It keeps D8's place rules: in normal flow inside its slot, never covering the transcript bar. After the timer
@@ -25,8 +25,8 @@ import { requestPeopleOpen } from './call-people-intent';
 import { AFTER_LEAVE_COPY, screenModel } from './call-screen-model';
 import { chatName, useNow } from './call-ui-kit';
 import { useCallBarTranscribing } from './use-capture-in-call-bar';
-// P1863 (founder): blue, not green. Blue-700 keeps white text above 4.5:1. One row at every width: the name gives way, not the row.
-const ROW = 'flex min-h-12 items-center gap-2 bg-blue-700 text-sm text-white';
+// P1857 D58: the call screen's own near-black, not blue: blue here competed with the page's own blue main button. One row at every width: the name gives way, not the row.
+const ROW = 'flex min-h-12 items-center gap-2 bg-neutral-900 text-sm text-white';
 const ICON_BTN = 'flex h-10 w-10 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white';
 
 /** Mute and Leave/End/Cancel on the strip. Mute is white while muted: the founder's exception to the no-white-buttons rule (P1863). */

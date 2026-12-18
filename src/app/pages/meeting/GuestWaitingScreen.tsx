@@ -4,19 +4,23 @@
  * (GuestTile), the waiting line with a spinner, and Cancel.
  */
 import type { ReactNode } from 'react';
-import { ClarityLoader } from '@/components/ui/clarity-loader';
 import { Button } from '@/components/ui/button';
+import { DOOR_COPY } from './door-copy';
+import { DARK_SECONDARY } from './meeting-dark';
 import { GUEST_WAITING_LINE } from './guest-waiting-copy';
 
-export function GuestWaitingScreen({ tile, onCancel, busy, error }: { tile: ReactNode; onCancel: () => void; busy: boolean; error: ReactNode }) {
+/** P1857 D49: the inviter's name above the tile (the ask step's sentence), a plain neutral spinner beside the waiting line
+ *  (no logo), Cancel blue-bordered on dark. */
+export function GuestWaitingScreen({ host, tile, onCancel, busy, error }: { host: string; tile: ReactNode; onCancel: () => void; busy: boolean; error: ReactNode }) {
   return (
     <>
+      <h1 className="max-w-full break-words text-xl font-semibold">{DOOR_COPY.invited(host)}</h1>
       {tile}
-      <p role="status" className="flex items-center justify-center gap-2 text-base text-foreground">
-        <ClarityLoader size="sm" />
+      <p role="status" className="flex items-center justify-center gap-2 text-base">
+        <span aria-hidden="true" data-testid="guest-waiting-spinner" className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-neutral-500 border-t-white motion-reduce:animate-none" />
         <span>{GUEST_WAITING_LINE}</span>
       </p>
-      <Button size="lg" variant="outline" className="w-full" onClick={onCancel} disabled={busy}>
+      <Button size="lg" variant="outline" className={`w-full ${DARK_SECONDARY}`} onClick={onCancel} disabled={busy}>
         Cancel
       </Button>
       {error}

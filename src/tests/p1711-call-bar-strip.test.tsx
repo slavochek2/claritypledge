@@ -51,13 +51,20 @@ describe('P1711 CallBar strip', () => {
     expect(back.textContent).toMatch(/^Return to callAlex/);
     expect(screen.getByTestId('call-bar-label').textContent).not.toContain(CALL_HEADER_COPY.returnToCall);
   });
-  it('P1863: the bar is blue with an arrow first, and a muted Mute is white with a dark icon', () => {
+  it('P1863 + P1857 D58: the bar is dark (was blue) with an arrow first, and a muted Mute is white with a dark icon', () => {
     show(inCall({ call: fakeCall({ status: 'in-call', muted: true, tiles: [remote] as never }) }));
     const back = screen.getByTestId('call-bar-return');
-    expect(back.parentElement?.className).toContain('bg-blue-700');
+    expect(back.parentElement?.className).toContain('bg-neutral-900'); // P1857 D58: dark, no longer blue
+    expect(back.parentElement?.className).not.toContain('blue');
     expect(screen.getByTestId('call-bar').innerHTML).not.toContain('green');
     expect(back.firstElementChild?.tagName.toLowerCase()).toBe('svg');
     expect(screen.getByTestId('call-bar-mute').className).toContain('bg-white text-zinc-900');
+  });
+  it('P1857 D58: the bar\'s row is the call screen\'s dark and carries no blue', () => {
+    show(inCall({ screenOpen: false }));
+    const row = screen.getByTestId('call-bar-return').parentElement?.className ?? '';
+    expect(row).toContain('bg-neutral-900');
+    expect(row).not.toMatch(/blue/);
   });
   it('tapping call-bar-return opens the call screen', () => {
     const ctx = inCall();

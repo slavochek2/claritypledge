@@ -323,5 +323,22 @@ describe('P1825 guest waiting screen', () => {
     expect(camera().getAttribute('aria-pressed')).toBe('true');
     expect(mic().getAttribute('aria-pressed')).toBe('false');
   });
+
+  it('P1857 D49: the inviter\'s name stands above the tile, there is no logo loader, and the page is the call\'s dark stage', async () => {
+    await waitingScreen();
+    const heading = screen.getByRole('heading', { name: 'Ada Lovelace invited you to a meeting' });
+    expect(heading.compareDocumentPosition(screen.getByTestId('guest-tile')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.querySelector('[aria-label="Loading"]')).toBeNull();
+    expect(screen.getByRole('status').querySelector('[data-testid="guest-waiting-spinner"]')).toBeTruthy();
+    expect(screen.getByTestId('meeting-link-stage').className).toContain('bg-neutral-900');
+    expect(screen.getByRole('button', { name: 'Cancel' }).className).toContain('border-blue-500'); // blue-bordered on dark, never white
+  });
+
+  it('P1857 D49: the toggles are the tray\'s round buttons: neutral while on, filled light while off', async () => {
+    await waitingScreen();
+    expect(mic().className).toContain('rounded-full');
+    expect(mic().className).toContain('bg-white/15');
+    expect(camera().className).toContain('bg-white text-neutral-900');
+  });
 });
 

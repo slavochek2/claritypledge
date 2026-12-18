@@ -130,7 +130,7 @@ const nameOf = (id: string) => AUTHORS[id]?.name ?? 'P';
 
 describe('own slider echo window', () => {
   const ui = (r: ListeningRound) => (
-    <PostRevealLiveSliders round={r} check1={makeCheck()} viewerId="u2" nameOf={nameOf} onQueueSlider={vi.fn()} onCommitSlider={vi.fn()} ending={false} onEnd={vi.fn()} />
+    <PostRevealLiveSliders round={r} check1={makeCheck()} viewerId="u2" nameOf={nameOf} onQueueSlider={vi.fn()} onCommitSlider={vi.fn()} />
   );
   const now = () => screen.getByRole('slider').getAttribute('aria-valuenow');
   const key = (k: string) => fireEvent.keyDown(screen.getByRole('slider'), { key: k });
@@ -187,10 +187,10 @@ describe('End round on the slider card and focus', () => {
     );
   }
 
-  // Changed (P1767): End round moved to the header; its question lies over the content, so the slider stays in place.
-  it('Review 27: End round sits in the header, its question leaves the slider in place, and Keep going closes it', () => {
+  // Changed (P1767, P1857 D53): End round is at the bottom edge; its question lies over the content, so the slider stays in place.
+  it('Review 27: End round sits at the bottom edge, its question leaves the slider in place, and Keep going closes it', () => {
     render(<Stateful round={makeRound({ status: 'active', speakerSlider: 5, listenerSlider: 6 })} check1={makeCheck()} viewerId="u2" />);
-    const end = within(screen.getByTestId('listening-panel-header')).getByTestId('listening-end-round-button');
+    const end = within(screen.getByTestId('listening-round-footer')).getByTestId('listening-end-round-button');
     expect(screen.getAllByTestId('listening-end-round-button')).toHaveLength(1);
     end.focus();
     fireEvent.click(end);

@@ -108,7 +108,11 @@ const gameFor = (round: ListeningRound, check: ListeningCheck, overrides: Partia
   checksByRound: new Map([['r1', [check]]]), successShownFor: null, noteSuccessShown: vi.fn(), ...overrides,
 } as Partial<ListeningGameState>);
 
-const HEADER_END = () => within(screen.getByTestId('listening-panel-header')).queryByTestId('listening-end-round-button');
+// P1857 D53: End round's one place is the panel's bottom edge, not its header.
+const FOOTER_END = () => {
+  const footer = screen.queryByTestId('listening-round-footer');
+  return footer && (within(footer).queryByTestId('listening-end-round-button') ?? within(footer).queryByTestId('listening-end-round-main'));
+};
 
 describe('P1767 item 1: the number moves nothing', () => {
   const Card = ({ scale }: { scale?: 'slider' }) => (
@@ -341,11 +345,12 @@ describe('P1767 item 3: cards belong to the pair', () => {
     expect(screen.getByTestId('call-tile')).toHaveAttribute('data-card-state', 'listener');
   });
 
-  it('a pending request gives the Speaker the card and nobody else, and cards are gone when the round is over', () => {
+  // P1857 D56: changed from "a pending request gives the Speaker the card": no card while a request only waits.
+  it('a pending request gives nobody a card (P1857 D56), and cards are gone when the round is over', () => {
     const pending = makeRound({ status: 'pending' });
     const game = makeGame({ optedInIds: opted, openRound: pending, activeRound: null });
     const speaker = show('u1', game, 'u1');
-    expect(speaker.container.querySelector('[data-card-state]')).toHaveAttribute('data-card-state', 'speaker');
+    expect(speaker.container.querySelector('[data-card-state]')).toHaveAttribute('data-card-state', 'none');
     speaker.unmount();
     const asked = show('u2', game, 'u1');
     expect(asked.container.querySelector('[data-card-state]')).toHaveAttribute('data-card-state', 'none');
@@ -355,7 +360,8 @@ describe('P1767 item 3: cards belong to the pair', () => {
   });
 });
 
-describe('P1767 item 4: End round lives in the header', () => {
+// Changed by P1857 D53: the bottom edge at every size, 10/10 and a phone held sideways included.
+describe('P1767 item 4: End round has one place', () => {
   const unrevealed = makeCheck({ listenerAnswered: false, revealedAt: null });
   it.each([
     ['Speaker waiting for the answer', 'u1', false, unrevealed, {}, true],
@@ -372,37 +378,35 @@ describe('P1767 item 4: End round lives in the header', () => {
     ['Ended round', 'u1', true, makeCheck(), { status: 'ended' }, false],
   ] as const)('%s', (_label, viewerId, isHost, check, round, shown) => {
     render(<Panel viewerId={viewerId} game={gameFor(makeRound(round as Partial<ListeningRound>), check, { isHost })} />);
-    expect(HEADER_END() !== null).toBe(shown);
+    expect(FOOTER_END() !== null).toBe(shown);
     expect(screen.queryAllByRole('button', { name: 'End round' })).toHaveLength(shown ? 1 : 0);
   });
 
-  it.each([['Speaker', 'u1'], ['Listener', 'u2']])('%s at 10/10: one End round, in the success view, the main button', (_label, viewerId) => {
+  it.each([['Speaker', 'u1'], ['Listener', 'u2']])('%s at 10/10: one End round, at the bottom edge, the main button', (_label, viewerId) => {
     render(<Panel viewerId={viewerId} game={gameFor(makeRound({ speakerSlider: 10, listenerSlider: 10 }), makeCheck())} />);
-    expect(HEADER_END()).toBeNull();
     const all = screen.getAllByRole('button', { name: 'End round' });
-    expect(all).toHaveLength(1);
-    expect(screen.getByTestId('listening-verified-10')).toContainElement(all[0]!);
+    expect(all).toEqual([FOOTER_END()]);
+    expect(screen.getByTestId('listening-verified-10')).not.toContainElement(all[0]!);
     expect(all[0]!.className).toContain('bg-blue-600');
   });
 
-  it('the 10/10 view offers only End round, which cannot be pressed twice', () => {
+  it('the 10/10 view offers no action of its own, and End round cannot be pressed twice', () => {
     const game = gameFor(makeRound({ speakerSlider: 10, listenerSlider: 10 }), makeCheck());
     render(<Panel game={{ ...game, busyAction: 'end' } as ListeningGameState} />);
     expect(screen.getByTestId('listening-end-round-main')).toBeDisabled();
-    // P1857 D9: the numbers inside it carry the (i) beside "Shared understanding"; End round is the only action.
-    expect(within(screen.getByTestId('listening-verified-10')).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual([LISTENING_GAME_UI.sharedInfoLabel, LISTENING_GAME_UI.endRound]);
+    // P1857 D9: the numbers inside it carry the (i) beside "Shared understanding"; End round is below it (D53).
+    expect(within(screen.getByTestId('listening-verified-10')).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual([LISTENING_GAME_UI.sharedInfoLabel]);
   });
 
-  it('a phone held sideways: one End round, filled, in the header, and it ends at once', () => {
+  it('a phone held sideways: one End round, filled, at the bottom edge, and it ends at once', () => {
     const original = window.matchMedia;
     window.matchMedia = ((q: string) => ({ matches: q === '(max-height: 500px)', media: q, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia;
     try {
       const game = gameFor(makeRound({ speakerSlider: 10, listenerSlider: 10 }), makeCheck());
       render(<Panel game={game} />);
-      expect(screen.queryByTestId('listening-end-round-main')).toBeNull();
-      expect(screen.getAllByRole('button', { name: 'End round' })).toEqual([HEADER_END()]);
-      expect(HEADER_END()!.className).toContain('bg-blue-600');
-      fireEvent.click(HEADER_END()!);
+      expect(screen.getAllByRole('button', { name: 'End round' })).toEqual([FOOTER_END()]);
+      expect(FOOTER_END()!.className).toContain('bg-blue-600');
+      fireEvent.click(FOOTER_END()!);
       expect(screen.queryByTestId('listening-end-confirm')).toBeNull();
       expect(game.endRound).toHaveBeenCalledWith('r1');
     } finally {
@@ -417,7 +421,7 @@ describe('P1767 item 4: End round lives in the header', () => {
 
   it('Escape closes the question and is marked handled, so the call does not minimise', () => {
     render(<Panel game={gameFor(makeRound({ speakerSlider: 6, listenerSlider: 5 }), makeCheck())} />);
-    fireEvent.click(HEADER_END()!);
+    fireEvent.click(FOOTER_END()!);
     const onWindow = vi.fn((e: KeyboardEvent) => e.defaultPrevented);
     window.addEventListener('keydown', onWindow);
     fireEvent.keyDown(document.body, { key: 'Escape' });
@@ -426,12 +430,12 @@ describe('P1767 item 4: End round lives in the header', () => {
     expect(screen.queryByTestId('listening-end-confirm')).toBeNull();
   });
 
-  it('pressing the header button again while the question is open closes it and ends nothing', () => {
+  it('pressing End round again while the question is open closes it and ends nothing', () => {
     const game = gameFor(makeRound({ speakerSlider: 6, listenerSlider: 5 }), makeCheck());
     render(<Panel game={game} />);
-    fireEvent.click(HEADER_END()!);
-    expect(HEADER_END()).toHaveAttribute('aria-expanded', 'true');
-    fireEvent.click(HEADER_END()!);
+    fireEvent.click(FOOTER_END()!);
+    expect(FOOTER_END()).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(FOOTER_END()!);
     expect(screen.queryByTestId('listening-end-confirm')).toBeNull();
     expect(game.endRound).not.toHaveBeenCalled();
   });
@@ -448,7 +452,7 @@ describe('P1767 item 4: End round lives in the header', () => {
 
 describe('P1767: the point gives way to the good news', () => {
   it('the point shows during the round and not at 10/10', () => {
-    const base = { check1: makeCheck(), viewerId: 'u1', nameOf: (id: string) => id, onQueueSlider: vi.fn(), onCommitSlider: vi.fn(), ending: false, topic: <p>the point</p> };
+    const base = { check1: makeCheck(), viewerId: 'u1', nameOf: (id: string) => id, onQueueSlider: vi.fn(), onCommitSlider: vi.fn(), topic: <p>the point</p> };
     const view = render(<PostRevealLiveSliders {...base} round={makeRound({ speakerSlider: 7, listenerSlider: 8 })} />);
     expect(screen.getByText('the point')).toBeInTheDocument();
     view.unmount();
@@ -486,7 +490,7 @@ describe('P1767 item 5: no question after a 10/10', () => {
     const noteSuccessShown = vi.fn();
     const game = gameFor(ten, makeCheck(), { isHost: true, noteSuccessShown } as Partial<ListeningGameState>);
     render(<Panel game={game} viewerId="u3" />);
-    fireEvent.click(HEADER_END()!);
+    fireEvent.click(FOOTER_END()!);
     expect(screen.getByTestId('listening-end-confirm')).toBeInTheDocument();
     expect(game.endRound).not.toHaveBeenCalled();
     expect(noteSuccessShown).not.toHaveBeenCalledWith('r1');
@@ -496,7 +500,7 @@ describe('P1767 item 5: no question after a 10/10', () => {
     const game = gameFor(ten, makeCheck());
     const view = render(<Panel game={game} />);
     view.rerender(<Panel game={gameFor({ ...ten, listenerSlider: 9 }, makeCheck())} />);
-    fireEvent.click(HEADER_END()!);
+    fireEvent.click(FOOTER_END()!);
     expect(screen.getByTestId('listening-end-confirm')).toBeInTheDocument();
   });
 });
@@ -509,7 +513,7 @@ describe('P1767 review: the two problems found', () => {
     const noteSuccessShown = vi.fn();
     const o = { noteSuccessShown } as Partial<ListeningGameState>;
     const view = render(<Panel game={gameFor(nine, makeCheck(), o)} />);
-    fireEvent.click(HEADER_END()!);
+    fireEvent.click(FOOTER_END()!);
     view.rerender(<Panel game={gameFor(ten, makeCheck(), o)} />);
     expect(screen.getByTestId('listening-end-confirm')).toBeInTheDocument();
     expect(screen.getByTestId('listening-verified-10')).toBeInTheDocument();

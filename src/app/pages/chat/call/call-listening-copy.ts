@@ -83,9 +83,6 @@ export const LISTENING_GAME_UI = {
   sendRequest: 'Send request',
   understoodYou: (name: string) => `${name} understood you perfectly!`,
   youUnderstood: (name: string) => `You understood ${name} perfectly!`,
-  /** P1857 D41: the call tiles' card. Your own says "I am" and your role; the other person's says your job. */
-  cardIAm: 'I am',
-  cardYourJob: 'Your job:',
   optedInMark: 'Opted in',
   /** P1857 D40 (founder, round 3: "undecided, and then opted in or opted out"): the word on each picture. */
   undecidedMark: 'Undecided',

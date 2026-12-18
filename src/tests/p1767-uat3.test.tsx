@@ -186,7 +186,8 @@ describe('the chat', () => {
 
 describe('the cards in a call', () => {
   it('the Listener\'s card gives the Speaker the next step; the Speaker\'s card is unchanged', () => {
-    expect(callRoleCardSide('listener').job).toEqual(["Explain what's missing.", 'Ask questions to test understanding.']);
-    expect(callRoleCardSide('speaker').job).toEqual(['Explain back what I mean.', 'Ask me open questions.']);
+    // P1857 D51: each role's own job on the call's cards.
+    expect(callRoleCardSide('listener').job).toEqual(['Explain back what they mean.', 'Ask open questions.']);
+    expect(callRoleCardSide('speaker').job).toEqual(["Share what's missing.", 'Ask questions to test understanding.']);
   });
 });

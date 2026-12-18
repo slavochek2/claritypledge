@@ -173,6 +173,10 @@ const ALLOWLIST: Record<string, { counts: Partial<Record<Kind, number>>; why: st
     counts: { 'loose-spinner': 1 },
     why: 'Status indicator: "Waiting for <partner> to return…" with the reconnect countdown; the partner, not the page, is being waited on.',
   },
+  'src/app/pages/meeting/GuestWaitingScreen.tsx': {
+    counts: { 'loose-spinner': 1 },
+    why: 'P1857 D49: the small spinner beside "Please wait until a meeting host brings you into the call" (role="status"), in place of the logo mark the founder asked to remove. The host, not the page, is being waited on; the page is drawn and usable.',
+  },
   'src/app/components/letters/letter-cover.tsx': {
     counts: { 'animate-pulse': 1 },
     why: 'Classified at :138: "Setting up your access…" hint under an already-drawn CTA when sign-in is slow (authDelayed). A status line on a drawn page, not a page or section wait.',

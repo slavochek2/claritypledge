@@ -131,6 +131,7 @@ export function RoomColumn(p: Props) {
               pinnedParticipantIds={game.pinnedIds}
               listening={listening.enabled ? listening : undefined}
               userId={userId}
+              authors={p.authors}
               afterEnd={<AfterEndOffer ctx={ctx} />}
               afterLeave={<AfterLeaveActions ctx={ctx} model={model} goToChat={p.goToChat} />}
               listeningExtras={listening.enabled ? { onReviewPrinciple: game.ask.reviewPrinciple, notices: game.tileNotices } : undefined}

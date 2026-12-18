@@ -31,7 +31,8 @@ beforeEach(() => { h.desktop.value = true; });
 const round = (over: Partial<ListeningRound> = {}) =>
   ({ id: 'r1', threadRootId: 'root1', speakerId: 'u1', partnerId: 'u2', listenerId: 'u2', status: 'active', endedBy: null, ...over }) as ListeningRound;
 
-describe('D42: End round at the bottom of a desktop call\'s round panel', () => {
+// Changed by D53 (round 4): the bottom edge on a phone and outside a call too, and the content fills from the top.
+describe('D42, D53: End round at the bottom of the round panel', () => {
   const panel = (onChat?: () => void) => render(
     <ListeningRoundPanel
       round={round()}
@@ -40,35 +41,32 @@ describe('D42: End round at the bottom of a desktop call\'s round panel', () => 
       handlers={{ busy: null, onEndOrCancel: vi.fn() }}
       close={vi.fn()}
       onChat={onChat}
-      body={(_c, _o, fromBottom) => <div data-testid="body" data-from-bottom={String(fromBottom)} />}
+      body={() => <div data-testid="body" />}
     />,
   );
-  it('desktop, in the call: End round sits in the footer, full width; the header has Back and no End round', () => {
-    panel(vi.fn());
+  it.each([
+    ['a desktop call', true, true],
+    ['a phone call', false, true],
+    ['outside a call', true, false],
+  ])('%s: End round sits in the footer, full width, and not in the header', (_where, desktop, inCall) => {
+    h.desktop.value = desktop;
+    panel(inCall ? vi.fn() : undefined);
     const footer = screen.getByTestId('listening-round-footer');
     const end = within(footer).getByTestId('listening-end-round-button');
     expect(end.className).toContain('w-full');
     expect(within(screen.getByTestId('listening-panel-header')).queryByTestId('listening-end-round-button')).toBeNull();
-    expect(screen.getByTestId('listening-panel-chat')).toHaveTextContent(LISTENING_GAME_UI.roundBack);
-    expect(screen.getByTestId('body').dataset.fromBottom).toBe('true');
     // The footer is the panel's last part: its bottom edge.
     expect(screen.getByTestId('listening-round-thread').lastElementChild).toBe(footer);
+  });
+  it('in the call the header has Back', () => {
+    panel(vi.fn());
+    expect(screen.getByTestId('listening-panel-chat')).toHaveTextContent(LISTENING_GAME_UI.roundBack);
   });
   it('the end question opens right above it', () => {
     panel(vi.fn());
     fireEvent.click(screen.getByTestId('listening-end-round-button'));
     expect(screen.getByTestId('listening-end-confirm').className).toContain('mt-auto');
     expect(screen.getByTestId('listening-round-footer')).toBeInTheDocument();
-  });
-  it('a phone keeps End round in the header', () => {
-    h.desktop.value = false;
-    panel(vi.fn());
-    expect(screen.queryByTestId('listening-round-footer')).toBeNull();
-    expect(within(screen.getByTestId('listening-panel-header')).getByTestId('listening-end-round-button')).toBeInTheDocument();
-  });
-  it('outside a call (no way back to a call\'s chat) it stays in the header', () => {
-    panel(undefined);
-    expect(screen.queryByTestId('listening-round-footer')).toBeNull();
   });
 });
 

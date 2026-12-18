@@ -162,18 +162,18 @@ describe('call panel follows its key', () => {
 });
 
 describe('end question dismissal after a remount', () => {
-  it('Review 29: question opened mid-round, partner reaches 10, Keep going puts focus on the success view\'s End round', () => {
+  it('Review 29: question opened mid-round, partner reaches 10, Keep going puts focus on the 10/10 End round', () => {
     const below = makeRound({ speakerSlider: 5, listenerSlider: 10 });
     const check = makeCheck({ speakerRating: 5, listenerRating: 10 });
     const { rerender } = render(<Stateful round={below} check1={check} viewerId="u2" />);
-    const end = within(screen.getByTestId('listening-panel-header')).getByTestId('listening-end-round-button');
+    const end = within(screen.getByTestId('listening-round-footer')).getByTestId('listening-end-round-button');
     end.focus();
     fireEvent.click(end);
     rerender(<Stateful round={{ ...below, speakerSlider: 10 }} check1={check} viewerId="u2" />);
     expect(screen.getByTestId('listening-end-confirm')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('listening-end-confirm-no'));
     expect(screen.queryByTestId('listening-end-confirm')).not.toBeInTheDocument();
-    const successEnd = within(screen.getByTestId('listening-verified-10')).getByTestId('listening-end-round-main');
+    const successEnd = within(screen.getByTestId('listening-round-footer')).getByTestId('listening-end-round-main');
     expect(document.activeElement).toBe(successEnd);
     expect(document.activeElement).not.toBe(document.body);
   });
@@ -202,13 +202,13 @@ describe('tile name row reserve', () => {
     return screen.getByTestId('call-tile-name').closest('span.absolute') as HTMLElement;
   };
 
-  it('Review 29: the row takes the width outside a round and stops at 70% beside a corner card (class-level: jsdom cannot lay out)', () => {
+  it('Review 29: the row takes the width outside a round and stops at 44% (P1857 D51: one card for everyone) beside a corner card (class-level: jsdom cannot lay out)', () => {
     const idle = rowOf(null);
     expect(idle.className).toContain('max-w-[calc(100%-0.75rem)]');
-    expect(idle.className).not.toContain('max-w-[calc(70%-1rem)]');
+    expect(idle.className).not.toContain('max-w-[calc(44%-1rem)]');
     cleanup();
     const round = rowOf('speaker');
-    expect(round.className).toContain('max-w-[calc(70%-1rem)]');
+    expect(round.className).toContain('max-w-[calc(44%-1rem)]');
     cleanup();
     const beside = rowOf('speaker', 'none');
     expect(beside.className).toContain('max-w-[calc(100%-0.75rem)]');

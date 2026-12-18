@@ -4,7 +4,7 @@
  * - asked: the asker waits and can cancel; the person asked accepts or says not now;
  * - accepted: each gives a number when ready, hidden until both have;
  * - shown: the shared understanding large, a line per person, and your own slider; at 10 and 10 the good news.
- * End round is in the panel's header (ListeningRoundPanel.tsx), except at 10 and 10.
+ * End round is at the panel's bottom edge (ListeningRoundPanel.tsx).
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
@@ -105,7 +105,10 @@ export function PendingSection({ round, viewerId, busy, nameOf, onCancel, onNotN
   );
 }
 
-const RATE_CARD_SHORT_PHONE = '[@media(max-height:700px)]:space-y-2 [@media(max-height:500px)]:!p-2 [@media(max-height:500px)]:[&_.border-t]:space-y-4 [@media(max-height:500px)]:[&_.border-t]:pt-1 max-[340px]:[@media(max-height:700px)]:[&_div.text-muted-foreground]:hidden max-[340px]:[@media(max-height:700px)]:[&_.border-t]:pt-0';
+/** D24, D54: the panel is the card, so the shared rating card's own padding, shadow and corners go; its 20 px inset under
+ *  the panel's own left a band above the question and a narrow column of text on a phone. */
+const RATE_CARD_FLUSH = 'space-y-2 !rounded-none !bg-transparent !p-0 !shadow-none';
+const RATE_CARD_SHORT_PHONE = '[@media(max-height:700px)]:space-y-2 [@media(max-height:500px)]:[&_.border-t]:space-y-4 [@media(max-height:500px)]:[&_.border-t]:pt-0 max-[340px]:[@media(max-height:700px)]:[&_div.text-muted-foreground]:hidden max-[340px]:[@media(max-height:700px)]:[&_.border-t]:pt-0';
 const RATE_CARD_TOPIC = '[@media(max-height:700px)]:[&_div.text-muted-foreground]:hidden [@media(max-height:700px)]:[&_.border-t]:pt-0';
 
 /** Before the numbers are shown (P1857, D7): each of the two answers when they are ready, in either order. */
@@ -137,9 +140,9 @@ export function ActivePreRevealSection({ round, check1, viewerId, busy, nameOf, 
           submitLabel={LISTENING_GAME_UI.submitRating}
           emptySubmitHint={LISTENING_GAME_UI.pickNumberFirst}
           scale="slider"
-          className={cn('space-y-2 p-0', RATE_CARD_SHORT_PHONE, kind && RATE_CARD_TOPIC)}
+          className={cn(RATE_CARD_FLUSH, RATE_CARD_SHORT_PHONE, kind && RATE_CARD_TOPIC)}
           questionClassName={questionClass(kind)}
-          ctaClassName="!mt-4 h-11 w-full text-base"
+          ctaClassName="!mt-4 h-11 w-full text-base [@media(max-height:500px)]:h-10"
         />
       </div>
     );
@@ -248,14 +251,14 @@ function roundViewer(isSpeaker: boolean, isPair: boolean): 'speaker' | 'listener
   return isPair ? 'listener' : 'watcher';
 }
 
-/** The information above your slider: it scrolls on a short screen; at 10/10 it gives the room to the good news.
- *  P1857 D42: in a desktop call's panel it sits right above End round. */
-function roundInfoClass(celebrating: boolean, fromBottom: boolean): string {
+/** The information, at the panel's top with your slider right under it (P1857, D53): it scrolls on a short screen; at 10/10
+ *  it gives the room to the good news. */
+function roundInfoClass(celebrating: boolean): string {
   if (celebrating) return 'flex shrink-0 flex-col gap-3';
-  return cn('flex min-h-10 flex-1 flex-col gap-3 overflow-y-auto lg:flex-initial [@media(max-height:700px)]:gap-1.5', fromBottom && 'mt-auto', TOPIC_OPEN_FULL);
+  return cn('flex min-h-10 flex-initial flex-col gap-3 overflow-y-auto [@media(max-height:700px)]:gap-1.5', TOPIC_OPEN_FULL);
 }
 
-export function PostRevealLiveSliders({ round, check1, checks = [], viewerId, nameOf, onQueueSlider, onCommitSlider, onCelebrating, ending, onEnd, topic, fromBottom = false }: {
+export function PostRevealLiveSliders({ round, check1, checks = [], viewerId, nameOf, onQueueSlider, onCommitSlider, onCelebrating, topic }: {
   round: ListeningRound;
   check1: ListeningCheck;
   checks?: readonly ListeningCheck[];
@@ -265,12 +268,8 @@ export function PostRevealLiveSliders({ round, check1, checks = [], viewerId, na
   onCommitSlider: (value: number) => void;
   /** P1767: the 10/10 view is (or is no longer) on screen: ending from it asks nothing. */
   onCelebrating?: (shown: boolean) => void;
-  ending: boolean;
-  onEnd?: () => void;
   /** The round's point or story, shown under the journey as in /live. */
   topic?: ReactNode;
-  /** P1857 D42: End round sits at the panel's bottom edge; the journey and your slider sit right above it. */
-  fromBottom?: boolean;
 }) {
   const isSpeaker = round.speakerId === viewerId;
   const isPair = isInRoundPair(round, viewerId);
@@ -296,7 +295,7 @@ export function PostRevealLiveSliders({ round, check1, checks = [], viewerId, na
     <div className={cn('flex min-h-0 flex-1 flex-col gap-3 max-sm:[@media(max-height:700px)]:gap-1.5', TOPIC_OPEN_FULL)}>
       {/* Information scrolls if the screen is short; your slider (or the 10/10 view) below never leaves the screen, except
           while the point is open: then it shows in full and the panel scrolls (P1843). */}
-      <div className={roundInfoClass(celebrating, fromBottom)} data-testid="listening-round-info">
+      <div className={roundInfoClass(celebrating)} data-testid="listening-round-info">
         {!celebrating && (
           <RoundJourneyCard viewer={viewer} speakerName={speakerName} listenerName={listenerName} check1={check1} liveBelief={belief} liveConfidence={confidence} />
         )}
@@ -305,7 +304,7 @@ export function PostRevealLiveSliders({ round, check1, checks = [], viewerId, na
         {!celebrating && topic}
       </div>
       {celebrating && (
-        <RoundGoodNews round={round} viewerId={viewerId} speakerName={speakerName} listenerName={listenerName} ending={ending} onEnd={onEnd}>
+        <RoundGoodNews round={round} viewerId={viewerId} speakerName={speakerName} listenerName={listenerName}>
           <RoundJourneyCard viewer={viewer} speakerName={speakerName} listenerName={listenerName} check1={check1} liveBelief={belief} liveConfidence={confidence} />
         </RoundGoodNews>
       )}

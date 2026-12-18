@@ -1,0 +1,34 @@
+/**
+ * @file meeting-dark.ts
+ * @description P1857 D49: the looks of the meeting-link page on the call's dark stage. The stage and the secondary button are the
+ * call screen's own (CallScreen.tsx, room-style.ts); the rest are the few overrides the shared components need on a dark ground.
+ */
+import { DARK_OUTLINE } from '@/app/components/calls/room/room-style';
+
+/** The call screen's ground and words, as tall as the viewport, behind the phone's safe areas too. */
+export const STAGE = 'min-h-dvh bg-neutral-900 text-white';
+/** The same ground (neutral-900) for what lies behind the page. */
+export const GROUND = '#171717';
+
+/** A secondary button (Sign in, Cancel): blue-bordered on dark, like the call's own. Sits on `Button variant="outline"`. */
+export const DARK_SECONDARY = `${DARK_OUTLINE} shadow-none focus-visible:ring-2 focus-visible:ring-white`;
+
+/** The one primary stays the default blue; only its focus ring needs to be seen on dark. */
+export const DARK_PRIMARY = 'focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-900';
+
+/** Muted words (4.5:1 or better on neutral-900). */
+export const DARK_MUTED = 'text-neutral-300';
+
+/** Error words, readable on dark. */
+export const DARK_ERROR = 'text-red-400';
+
+export const DARK_INPUT = 'h-11 border-neutral-600 bg-neutral-800 text-white placeholder:text-neutral-400 focus-visible:ring-white';
+
+/** The shared terms line, recoloured from outside: its own default look stays for every other page. */
+export const DARK_TERMS = '!text-neutral-300 [&_a]:!text-blue-300';
+
+/** The shared FocusHeader's Back, readable on dark. */
+export const DARK_BACK_SCOPE = '[&_button]:text-neutral-200 [&_button:hover]:bg-white/10 [&_button:hover]:text-white';
+
+/** A dark tile one step lighter than the stage, so it shows. */
+export const DARK_TILE = 'bg-neutral-800';

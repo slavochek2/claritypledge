@@ -1,23 +1,12 @@
 /**
  * @file call-stage-listening.ts
- * @description What the Listening Game adds to one person's tile (P1725, P1857 D7, D10, D11): the role card from the
- * moment of the ask, the opt-in mark after the name, a ringing bell and a short notice. Asking, accepting and ending are
+ * @description What the Listening Game adds to one person's tile (P1725, P1857 D7, D10, D11, D56): the role card from the
+ * moment the request is accepted (never while it only waits), the opt-in mark after the name, a ringing bell and a short notice. Asking, accepting and ending are
  * buttons outside the tiles (calls/room/), so a tile starts nothing but the principle.
  */
 import { getParticipantCardSide, type CardSide, type ListeningRound } from '@/app/data/call-listening-game';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
 import { getRoleCardSide, type RoleCardId, type RoleCardSide } from '@/app/prototypes/events/prep/RoleCards';
-
-/** P1857 D41: the card's words depend on who reads it. Its job lines are written for the person facing the wearer. */
-export type CardViewer = 'mine' | 'theirs' | 'watcher';
-
-/** D41: the wearer reads "I am" and their role; the other person in the round reads the job; anyone else, the roles. */
-export function cardViewer(round: ListeningRound | null, identity: string, userId: string | null | undefined): CardViewer {
-  if (userId && identity === userId) return 'mine';
-  if (!round || !userId) return 'watcher';
-  const other = round.status === 'pending' ? round.partnerId : round.listenerId;
-  return userId === round.speakerId || userId === other ? 'theirs' : 'watcher';
-}
 
 /** P1857 D40: a person's answer to listening rounds. */
 export type OptInState = 'in' | 'out' | 'undecided';
@@ -28,10 +17,8 @@ export interface CallTileListeningProps {
   optIn: OptInState | null;
   /** The viewer's own tile: its opt-in mark is a button. */
   isSelf: boolean;
-  /** The card this person wears: the Speaker's from the ask, both after the yes. */
+  /** The card this person wears: both once the request is accepted, none while it waits (D56). */
   cardSide: CardSide | null;
-  /** D41: who reads that card: its wearer, the other person in the round, or someone watching. */
-  cardViewer: CardViewer;
   /** This person rang the bell a moment ago. */
   isRinging: boolean;
   onReviewPrinciple: (() => void) | null;
@@ -58,12 +45,16 @@ export function buildTileListeningProps(
     optedIn: listening.optedInIds.has(identity),
     optIn: optInState(listening, identity),
     isSelf,
-    cardSide: getParticipantCardSide(listening.openRound, identity),
-    cardViewer: cardViewer(listening.openRound, identity, userId),
+    cardSide: tileCardSide(listening.openRound, identity),
     isRinging: Boolean(listening.activeRound && listening.ringingUserId === identity),
     onReviewPrinciple: isSelf ? extras?.onReviewPrinciple ?? null : null,
     notice: extras?.notices?.[identity] ?? null,
   };
+}
+
+/** P1857 D56: a role card shows only once the request is accepted; a request that waits puts nothing on anyone. */
+export function tileCardSide(round: ListeningRound | null, identity: string): CardSide | null {
+  return round && round.status !== 'pending' ? getParticipantCardSide(round, identity) : null;
 }
 
 /** D40: nothing until the list has loaded, so nobody reads "Undecided" for a moment on a reload. */
@@ -81,30 +72,31 @@ export function watcherBell(listening: ListeningGameState | undefined, userId: s
   return { busy: listening.busyAction === 'ring', onRing: () => void listening.ring() };
 }
 
-/** The two people of a round, from the ask on: their pictures stay large (D3). */
+/** The two people of a round once it is accepted: their pictures are large (D56). Nothing moves while it only waits. */
 export function roundPairIds(round: ListeningRound | null): string[] | undefined {
-  return round ? [round.speakerId, round.status === 'pending' ? round.partnerId : round.listenerId] : undefined;
+  return round && round.status !== 'pending' ? [round.speakerId, round.listenerId] : undefined;
 }
 
 /**
- * P1857 round 3, D39: whose pictures the stage pins for this viewer. A phone pins the pair from the ask on (D3). On a
- * desktop nothing moves for someone else's press: the asker's own ask pins the pair at once, the person asked once they
- * accept, and a watcher never (their line and bell float over the pictures instead, RoomStepCard.tsx).
+ * P1857 round 3, D39 and round 4, D56: whose pictures the stage pins for this viewer. Nobody's, until the request is
+ * accepted. Then a phone pins the pair for everyone (D3); on a desktop nothing moves for someone else's press: the two
+ * people of the round pin it, a watcher never (their line and bell float over the pictures instead, RoomStepCard.tsx).
  */
 export function pinnedPairIds(round: ListeningRound | null, userId: string | null | undefined, isDesktop: boolean): string[] | undefined {
   if (!round || !isDesktop) return roundPairIds(round);
-  const askedByMe = round.speakerId === userId;
-  const acceptedByMe = round.status !== 'pending' && round.listenerId === userId;
-  return askedByMe || acceptedByMe ? roundPairIds(round) : undefined;
+  const inRound = round.speakerId === userId || round.listenerId === userId;
+  return inRound ? roundPairIds(round) : undefined;
 }
 
 /**
- * P1767 (founder, after the third live test): in a call the screen already asks the Speaker's question, so the
- * Listener's card gives the Speaker the next step instead. The printed card and the game page keep the question.
+ * The call's own words on the cards (D51, founder-approved): each role's own job, the same for everyone who sees it.
+ * The printed card and the game page keep their lines (prep/listening-game.ts).
  */
-const CALL_LISTENER_JOB = ["Explain what's missing.", 'Ask questions to test understanding.'];
+const CALL_JOBS: Record<RoleCardId, string[]> = {
+  listener: ['Explain back what they mean.', 'Ask open questions.'],
+  speaker: ["Share what's missing.", 'Ask questions to test understanding.'],
+};
 
 export function callRoleCardSide(id: RoleCardId): RoleCardSide {
-  const side = getRoleCardSide(id);
-  return id === 'listener' ? { ...side, job: CALL_LISTENER_JOB } as unknown as RoleCardSide : side;
+  return { ...getRoleCardSide(id), job: CALL_JOBS[id] } as unknown as RoleCardSide;
 }

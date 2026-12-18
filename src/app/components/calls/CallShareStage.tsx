@@ -18,6 +18,7 @@ import { useSwipePager } from './use-swipe-pager';
 import type { CallShare, CallTile, UseCall } from '@/lib/calls/use-call';
 import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
+import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
 import { CallTileView } from './call-tile';
 import { TrackVideo } from './CallVideo';
 import { buildTileListeningProps, type StageListeningExtras } from './call-stage-listening';
@@ -112,11 +113,12 @@ function selfFirst(tiles: CallTile[]): CallTile[] {
 }
 
 /** The people beside (wide) or above (phone) the share, paged with their own smaller page size. */
-function PeopleStrip({ tiles, phone, listening, userId, extras }: {
+function PeopleStrip({ tiles, phone, listening, userId, extras, authors }: {
   tiles: CallTile[];
   phone: boolean;
   listening?: ListeningGameState;
   userId?: string | null;
+  authors?: Record<string, ChatAuthor>;
   extras: StageListeningExtras;
 }) {
   const [page, setPage] = useState(0);
@@ -149,7 +151,7 @@ function PeopleStrip({ tiles, phone, listening, userId, extras }: {
     >
       {visible.map((t) => (
         <div key={t.identity} className={cn('min-h-0 min-w-0', phone ? 'flex-1' : 'aspect-video w-full shrink')}>
-          <CallTileView tile={t} small speakingLabel={ROOM_CALL_COPY.speaking} mutedLabel={ROOM_CALL_COPY.mutedMark} listening={buildTileListeningProps(t.identity, listening, userId, extras)} />
+          <CallTileView tile={t} small speakingLabel={ROOM_CALL_COPY.speaking} mutedLabel={ROOM_CALL_COPY.mutedMark} listening={buildTileListeningProps(t.identity, listening, userId, extras)} author={authors?.[t.identity]} />
         </div>
       ))}
       {pager}
@@ -158,10 +160,11 @@ function PeopleStrip({ tiles, phone, listening, userId, extras }: {
 }
 
 /** Wide screen, during a round: the two players stacked beside the share; the watcher's bell under them. */
-function RoundSide({ players, listening, userId, extras, ring }: {
+function RoundSide({ players, listening, userId, extras, ring, authors }: {
   players: CallTile[];
   listening?: ListeningGameState;
   userId?: string | null;
+  authors?: Record<string, ChatAuthor>;
   extras: StageListeningExtras;
   ring: ReactNode;
 }) {
@@ -169,7 +172,7 @@ function RoundSide({ players, listening, userId, extras, ring }: {
     <section data-testid="call-share-round-side" aria-label="Pinned participants" className="flex h-full w-[min(42%,380px)] shrink-0 flex-col items-stretch justify-center gap-2">
       {players.map((t) => (
         <div key={t.identity} data-testid="meeting-pinned-tile" className="aspect-video min-h-0 w-full min-w-0 shrink">
-          <CallTileView tile={t} speakingLabel={ROOM_CALL_COPY.speaking} mutedLabel={ROOM_CALL_COPY.mutedMark} listening={buildTileListeningProps(t.identity, listening, userId, extras)} />
+          <CallTileView tile={t} speakingLabel={ROOM_CALL_COPY.speaking} mutedLabel={ROOM_CALL_COPY.mutedMark} listening={buildTileListeningProps(t.identity, listening, userId, extras)} author={authors?.[t.identity]} />
         </div>
       ))}
       {ring && <div className="flex justify-center">{ring}</div>}
@@ -178,13 +181,14 @@ function RoundSide({ players, listening, userId, extras, ring }: {
 }
 
 /** A viewer's stage while someone else shares, on a wide screen or a phone outside a round. */
-export function ShareViewerStage({ call, share, phone, pinnedIds, listening, userId, extras, ring }: {
+export function ShareViewerStage({ call, share, phone, pinnedIds, listening, userId, extras, ring, authors }: {
   call: UseCall;
   share: CallShare;
   phone: boolean;
   pinnedIds?: string[];
   listening?: ListeningGameState;
   userId?: string | null;
+  authors?: Record<string, ChatAuthor>;
   extras: StageListeningExtras;
   /** The watcher's own bell during a round, placed by the caller. */
   ring: ReactNode;
@@ -209,17 +213,17 @@ export function ShareViewerStage({ call, share, phone, pinnedIds, listening, use
       {inRound && !phone ? (
         <>
           {picture}
-          <RoundSide players={players} listening={listening} userId={userId} extras={extras} ring={ring} />
+          <RoundSide players={players} listening={listening} userId={userId} authors={authors} extras={extras} ring={ring} />
         </>
       ) : phone ? (
         <>
-          <PeopleStrip tiles={ordered} phone listening={listening} userId={userId} extras={extras} />
+          <PeopleStrip tiles={ordered} phone listening={listening} userId={userId} authors={authors} extras={extras} />
           {picture}
         </>
       ) : (
         <>
           {picture}
-          <PeopleStrip tiles={ordered} phone={false} listening={listening} userId={userId} extras={extras} />
+          <PeopleStrip tiles={ordered} phone={false} listening={listening} userId={userId} authors={authors} extras={extras} />
         </>
       )}
       {full && <ShareFullscreen share={share} onBack={() => setFull(false)} />}
@@ -236,10 +240,11 @@ function TopOverlay({ children }: { children: ReactNode }) {
  * The stage while someone shares. The sharer keeps today's stage (`base`) plus a notice. A viewer on a phone during a
  * round keeps the round stage plus one line that opens the share; every other viewer gets the share stage.
  */
-export function SharedStage({ call, listening, userId, pinnedParticipantIds, listeningExtras, base, ring }: {
+export function SharedStage({ call, listening, userId, pinnedParticipantIds, listeningExtras, base, ring, authors }: {
   call: UseCall;
   listening?: ListeningGameState;
   userId?: string | null;
+  authors?: Record<string, ChatAuthor>;
   pinnedParticipantIds?: string[];
   listeningExtras?: StageListeningExtras;
   base: ReactNode;
@@ -265,6 +270,6 @@ export function SharedStage({ call, listening, userId, pinnedParticipantIds, lis
   }
   return (
     <ShareViewerStage call={call} share={share} phone={phone} pinnedIds={pinnedParticipantIds} listening={listening}
-      userId={userId} extras={listeningExtras ?? {}} ring={ring} />
+      userId={userId} authors={authors} extras={listeningExtras ?? {}} ring={ring} />
   );
 }

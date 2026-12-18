@@ -129,7 +129,8 @@ describe('principle overlay strip', () => {
       const back = screen.getByTestId('principle-back-to-call');
       expect(back.textContent).toBe(text);
       expect(back.getAttribute('aria-label')).toBe(label);
-      expect(back.parentElement?.className).toContain('bg-blue-700');
+      expect(back.parentElement?.className).toContain('bg-neutral-900'); // P1857 D58: the bar is the call's dark, no longer blue (was P1863's blue)
+      expect(back.parentElement?.className).not.toContain('blue');
       fireEvent.click(back);
       expect(onClose).toHaveBeenCalledTimes(1);
     });
