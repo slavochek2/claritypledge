@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: change-request
 drafted_by: opus
 exec_model: opus
@@ -11,14 +11,14 @@ tags:
   - p1866
   - pricing
 created_date: 2026-12-18
-delivery_stage: ship
 pipeline_ran: [change-request, dev, ship]
 disclosure: public
+completed_at: 2026-12-18
 ---
 
 # P1878: Guided start sells team sessions, not group training
 
-> **Redesign of:** [P1866: The pricing page leads with a guided start](done/2026-06-10/p1866_pricing_page_leads_with_guided_start.md)
+> **Redesign of:** [P1866: The pricing page leads with a guided start](p1866_pricing_page_leads_with_guided_start.md)
 > **What was wrong:** The card promises "Group training 6 x 60 min, with the founder, every two weeks" next to six personal sessions. No group exists yet, so the founder would be selling something they would first have to fill, and the fixed two-week rhythm is a schedule the buyer never asked for. The two-week refund window was tied to that rhythm.
 
 ## Operating Mode
