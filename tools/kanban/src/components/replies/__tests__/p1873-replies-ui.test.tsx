@@ -131,8 +131,10 @@ describe('P1873 Inbox page', () => {
     expect(html).toContain('Put in draft')
     const assistant = html.slice(html.indexOf('aria-label="Assistant"'))
     expect(assistant).not.toMatch(/>\s*Send\s*</)
-    expect(assistant).toContain('Make it shorter')
-    expect(assistant).toContain('Answer their question')
+    // founder, 2026-12-18: no ready-made questions, only the box to type in
+    expect(assistant).not.toContain('Make it shorter')
+    expect(assistant).not.toContain('Answer their question')
+    expect(assistant).toContain('aria-label="Ask the assistant"')
   })
 
   it('has exactly one filled primary button in the list view', () => {

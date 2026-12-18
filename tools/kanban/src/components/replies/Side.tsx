@@ -90,8 +90,6 @@ function Proposal({ text, suggested, onPutInDraft }: { text: string; suggested: 
   )
 }
 
-const CHIPS = ['Make it shorter', 'Answer their question']
-
 export interface AssistantProps {
   entries: AssistantEntry[]
   asking: boolean
@@ -128,13 +126,6 @@ export function Assistant({ entries, asking, failed, onAsk, onPutInDraft }: Assi
         ))}
         {asking && <div className="rp-muted"><span className="rp-spin" />Thinking</div>}
         {failed && <div className="rp-note">The assistant did not answer. Your draft is unchanged.</div>}
-      </div>
-      <div className="rp-chips">
-        {CHIPS.map((c) => (
-          <button type="button" key={c} disabled={asking} onClick={() => submit(c)}>
-            {c}
-          </button>
-        ))}
       </div>
       <textarea
         aria-label="Ask the assistant"

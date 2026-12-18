@@ -135,6 +135,9 @@ order stays chronological. It carries the label "Suggested answer" above its pro
 - **Draft box untouched.** A suggestion never fills the draft box by itself: the founder's typed draft is never
   overwritten.
 
+**5b. No ready-made questions.** The "Make it shorter" and "Answer their question" buttons above the ask box are
+removed (founder, after looking at the demo, 2026-12-18: "This makes no sense"). The ask box stays.
+
 **6. The person's location and local time.** The person pane shows `location` when present, and the local time
 when `timezone` is valid, each independently. The time line is written as "14:05 their time (UTC+1)":
 
@@ -220,6 +223,7 @@ when `timezone` is valid, each independently. The time line is written as "14:05
       Put in draft fills the draft box. Copy puts exactly the proposed text on the clipboard and shows "Copied".
       An entry with `suggested: true` and an empty proposed text shows no label and no buttons. Opening the
       person never changes a draft the founder typed.
+- [x] The assistant pane has no ready-made question buttons, only the ask box.
 - [x] With the clock fixed at 2026-12-18 13:05 UTC:
   - `timezone: "Europe/Berlin"` shows "14:05 their time (UTC+1)";
   - `timezone: "Asia/Kolkata"` shows "18:35 their time (UTC+5:30)";
