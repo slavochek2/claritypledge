@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 594
+**Next ID:** 595
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6703,5 +6703,16 @@ The founder asked on 2026-12-18, trying P1555, why Help does not take voice like
 **due:** month
 
 e2e/p1799-studio-recording.spec.ts, "A records a call with B", on the P1857 branch on 2026-12-18: the Stop press on B's recording label landed, but the question "This stops the recording for everyone. Stop?" never showed within 5 s and the label was folded again in the picture. The next run of the same test passed, and the recording code is unchanged by round 5. Not diagnosed. One thing to check: whether the label can fold away between the press and the question, which a person could also hit. Done when the cause is named, or drop if ten runs in a row pass.
+
+---
+
+## support-agent cannot deploy to prod: bare @supabase/supabase-js import, no deno.json
+
+**ID:** INBOX-594
+**Date:** 2026-12-18
+**Status:** proposed
+**due:** week
+
+Found 2026-12-18 by /push step 7 (P1732) at bf6d9c944: Supabase refused to bundle supabase/functions/support-agent/index.ts:10 (Relative import path "@supabase/supabase-js" not prefixed). 35 functions use the same bare import; the ones that deploy carry a deno.json import map, and support-agent has none. Fix: add a deno.json like a sibling (e.g. call-push/deno.json), test-deploy to TEST, then the next /push step 7 deploys it. Until then prod runs no support-agent (or an older one); /day reports it as stale.
 
 ---
