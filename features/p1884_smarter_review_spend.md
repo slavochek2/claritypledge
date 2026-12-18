@@ -24,7 +24,7 @@ Gemini Carbon reads every spec and every code change, in every round. Its price 
 
 > Founder, verbatim: "how do we know it pays off, maybe we should have a spec for smarter decision with what to review. I heard Neon is cheaper and we review everything with Carbon."
 
-Goal: spend less on reviews without missing more serious bugs. This spec holds the measurement and one recommendation. **No model, roster, budget or prompt rule changes until the founder says yes to the decisions below.**
+Goal: spend less on reviews without missing more serious bugs. This spec holds the measurement and one recommendation. **No model, roster, budget or prompt rule changes until the founder says yes to the decisions below.** The answers are under Founder decisions.
 
 Account figures are kept private (`.private/docs/usage/p1884-review-spend/`). Here, cost is an index: what Gemini reviews cost per month today = 100.
 
@@ -141,9 +141,11 @@ Yes. The spike on 1 and 2 December was coding agents on Neon, not reviews. About
 
 ## Founder decisions
 
-- [FOUNDER DECISION: switch off cache writes for `ask-model` Gemini calls before 12 January, and record tokens per call? Recommended: yes.]
-- [FOUNDER DECISION: test option B (about $56 of review credit), and switch it on only if the test passes? Recommended: yes.]
-- [FOUNDER DECISION: a separate key for coding agents, and its monthly limit? Recommended: yes; the amount is yours.]
+Answered 2026-12-18.
+
+- **D1, yes:** switch off cache writes for `ask-model` Gemini calls before 12 January, and record tokens per call.
+- **D2, yes to the test:** test option B (about $56 of review credit), and switch it on only if the test passes.
+- **D3, yes:** a separate key for coding agents, with a monthly limit. The amount is kept private.
 
 ## Solution
 
@@ -218,7 +220,7 @@ Options A to K above. Skipping rounds (E to H) was rejected because it loses 11 
 
 ## Done-When
 
-- [ ] The founder's answer to each of the three decisions is recorded here
+- [x] The founder's answer to each of the three decisions is recorded here
 - [ ] If yes to 1: a call through the shared wrapper carries the switch, shown by the captured request, and a review still returns a valid result. `[post-deploy]` re-check the first bill after 12 January for a cache-write charge
 - [ ] If yes to 2: the result of Decision Criterion 1 is recorded here, and option B is on or dropped accordingly
 - [ ] If option B is on: in a repeat round over 300 KB, Gemini's prompt holds only changed files and names the rest, and Codex's prompt is complete. A first round, a round of 300 KB or less, a round with no changed file, and a file Gemini has not reviewed are each sent whole
