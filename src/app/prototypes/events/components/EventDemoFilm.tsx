@@ -41,6 +41,13 @@ export function EventDemoFilm({ film }: { film: DemoFilmChoice | null | undefine
           onError={() => setFailed(true)}
         />
       )}
+      {/* Founder 2026-12-18: the manifesto link sits under the film, after the registration content. */}
+      <p className="mt-2 text-sm text-muted-foreground">
+        Want the why and the how behind this?{' '}
+        <a href="/manifesto" target="_blank" rel="noopener" className="text-blue-600 underline underline-offset-2 dark:text-blue-400">
+          Read the manifesto
+        </a>
+      </p>
     </section>
   );
 }

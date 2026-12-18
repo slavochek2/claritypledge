@@ -28,7 +28,14 @@ describe('EventDemoFilm', () => {
     expect(screen.queryByText(/Full film/)).toBeNull();
   });
 
-  it('full: no link', () => {
+  it('links the manifesto under the film, in a new tab', () => {
+    render(<EventDemoFilm film="short" />);
+    const link = screen.getByRole('link', { name: 'Read the manifesto' });
+    expect(link).toHaveAttribute('href', '/manifesto');
+    expect(link).toHaveAttribute('target', '_blank');
+  });
+
+  it('full: no full-film link', () => {
     render(<EventDemoFilm film="full" />);
     expect(screen.getByTestId('event-demo-film')).toBeInTheDocument();
     expect(screen.queryByText(/Full film/)).toBeNull();
