@@ -463,6 +463,16 @@ the log and expand it with `git rev-parse`; never substitute `HEAD` or `origin/m
 
 Run this block with `run_in_background`: the CI poll alone can outlast a foreground command.
 
+**A red `Vercel` in the log (P1885)** means Vercel's build of this exact commit failed on the staging
+branch: the promote was refused and nothing landed. Production would most likely fail the same way, though
+a staging-only cause (a missing preview variable) is possible. Once main's ruleset lists `Vercel` (a
+commit status, pinned to the Vercel app), the waiter waits on it like any check-run. Read the status
+description first, `gh api repos/:owner/:repo/commits/<sha>/status --jq '.statuses[]|select(.context=="Vercel")|.description'`:
+it names the command that prints the build's own error, `npx vercel inspect dpl_… --logs`. Running
+that needs the Vercel CLI and its login, and `npx` may download the CLI, so ask before running it if it
+is not installed. Most often it is the P1587 entry-size budget: move code out
+of the opening with a lazy import, never raise the limit without the founder.
+
 **`LANDED=unclear`, or the command was killed before that line:** read the log at the printed path, run
 `git fetch origin main`, then `git merge-base --is-ancestor <snapshot sha> origin/main`. Exit 0 means it
 landed: do step 5.5. Otherwise treat it as `LANDED=no`. If the `rc=` line is missing too, skip steps 6
@@ -563,7 +573,9 @@ Verify and report: `git rev-list --left-right --count origin/main...HEAD` → ex
 
 Vercel builds production by itself after the promote, and that build can fail while every check is
 green and the old version keeps serving. On 2026-12-15 two builds failed that way and nobody was told
-until the founder asked the next morning.
+until the founder asked the next morning. Once main's ruleset lists `Vercel` (P1885), the promote waits
+on Vercel's build of the same commit, so a build failure is caught before landing; this check stays for
+what only production has (its own environment variables, a Vercel outage after the promote).
 
 | Step 5 printed | Do |
 |---|---|
