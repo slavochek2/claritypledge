@@ -12,7 +12,7 @@ drafted_by: opus
 exec_model: opus
 exec_effort: high
 driver: heuristic
-spec_review_hash: 343c3aeb4c175a2db14d5b8b53662243b5e7c58e0f251aaa595f67142200de81
+spec_review_hash: 0b0dbe64d47b30535c27614f9a6a32c5945ebceec79ec930f0bfec7e89ef7244
 spec_review_vendors: [gemini, openrouter]
 ---
 
@@ -307,7 +307,7 @@ Each is checked on a phone size and a desktop size unless it names one, with two
 - [x] Server tests show that a blocked person still cannot be asked, and that only one `lg_start_round` exists. *Evidence: same file; in an event call too.*
 - [x] Server tests in both answer orders show the first number cannot be got by the other person, the host or a watcher before the reveal: not from a function's reply, the round, check and hidden-number tables, or a Realtime message. *Evidence: same file, with a control that the number is readable after the second answer.*
 - [x] The old built page, not only its requests, completes a round with the new screen, with each side asking once and the Listener answering first once. *Evidence: main's build against the new screen in one real call, 3/3.*
-- [x] Existing call tests pass. A test changed because the design changed names the decision (D1 to D46) that changed it. *Evidence: 80 call test files 1515/1515; real calls p1711, p1725, p1776, p1778, p1796, p1799, p1825, p1843, p1846.*
+- [x] Existing call tests pass. A test changed because the design changed names the decision (D1 to D58) that changed it. *Evidence, on round 4's code: p1711-chat-calls 18/18, p1776 31 passed and 1 passed on its second try, p1778 3/3, p1725-listening-game 1/1, p1767 68/68; live with real guests p1809 9/9, p1825 7/7, p1846 at 375 and 1280 px. Also p1796 9/9, p1799-studio-recording 3/3, p1843 16/16, p1777 5/5, p1805 1/1, p1822 6/6, p1849 2/2, p1862 2/2. p1847 11 of 12: the one that fails expects a hidden window to read nothing but its call pass, and the recording feature (P1799) reads more at the join; the files that do it are the same on main, filed in the task inbox. Not run: p1799-machine-checks (opt-in, about 45 minutes of real cloud uploads) and p1688-android (needs the phone).*
 - [x] Screens at 320, 375 and 1280 px are reviewed by a separate visual check in these states: no round, asked, numbers hidden, sliders, 10/10, chat open with a draft typed, Record panel open, a Stop question open, sharing the screen, group in a round. Pass means no open layout problem; anything left is written down. *Evidence: 76 pictures read by a separate reviewer; what is left is under Known and left as it is.*
 - [x] On a real Android phone, the next step and the call controls are fully visible in each round state of a real call. `scripts/phone-check-android.mjs` measures only marked elements and does not play a round, so mark both and drive the call to each state. — Checked in Chrome on a real Android phone (643 px visible of 699 px `100vh`) in a real call played against a second person: before a round, asked, waiting, number needed, answered, sliders, the end question and 10/10. In each, the step's buttons and every call button are whole, on top and inside what the phone shows. With Chat or More open the sheet covers the call buttons, as designed (D12).
 - Release day: someone asked by a new page while their own page is still the old one keeps seeing the number's form after sending it, until the other person answers or they reload. The number is saved.
@@ -390,7 +390,8 @@ Desktop boxes at 1280 px with two real people unless they name more; phone boxes
 - **Second round (Gemini, 1 of 1 reported), fixed:** the live Clarify test looked for Back in the wrong part of the panel.
 - **Third round (Gemini, 1 of 1 reported), fixed:** the real-call test named after a reload while you wait never reloaded (it does now); with People or Record over Your Mirror, pressing Chat with its unread dot showed Your Mirror instead of the meeting chat (unit `p1857-round4-mirror`); and a request to you was no longer said to a screen reader, because this spec had taken the round's own line out of the new-message notice, so the call now says "… asks you to listen" in a region of its own (unit `p1857-round4-request`).
 - **Fourth and fifth rounds (Gemini, 1 of 1 reported each): nothing verified, FINISH** (GLM skipped, unknown disclosure; Codex skipped, its weekly budget). Over five rounds 33 findings were raised, some more than once: 26 were disproved or are decided behaviour, 5 were fixed, 2 small ones are written down below.
-- **Two live suites only run with their flag** (`P1809_LIVE=1`, `P1825_LIVE=1`, `P1846_LIVE=1`); without it they pass by skipping. Run with it, two of them stopped at a step an earlier round had changed, which nobody had seen.
+- **Two more rounds on the committed code (Gemini, 1 of 1 reported each): FINISH.** Sixteen findings, two true and small, both written down below; the rest disproved or decided behaviour. The review stamp is on that commit.
+- **Three live suites only run with their flag** (`P1809_LIVE=1`, `P1825_LIVE=1`, `P1846_LIVE=1`); without it they pass by skipping. Run with it, two of them stopped at a step an earlier round had changed, which nobody had seen.
 - **Old tests that expected what round 4 or an earlier decision changed,** each naming it: `p1767-listening-polish` (the topic list, D55), `p1776-listening-chat-calls` (your own picture, D2, D35, D47), `p1711-chat-calls` (the transcription label, D33), `p1846-clarify-in-call` (Back instead of the thread's own header, D57), `p1809-meeting-guest` (a phone's chat closes with its own ×, D12), `p1822-plan-prompts` (the blue-bordered Upgrade, D19).
 
 ### Known and left as it is
@@ -419,6 +420,8 @@ Desktop boxes at 1280 px with two real people unless they name more; phone boxes
 - On a phone held sideways, a round about a point or story needs a scroll to reach Submit.
 - While a request to you waits on a desktop, its card covers the newest lines of a short chat, and the Back of an open Mirror thread (D56: the panel's content is covered, never swapped).
 - "Nothing specific" looks like a radio button and is announced as a pressed toggle (round 4's review).
+- While the part that starts a transcription is still loading, or failed to load, Back from an open Clarify leads to Meeting chat, not to the list of Your Mirror (round 4's review). The Clarify stays in the Mirror chat.
+- On a desktop, pressing "Request to listen" while a request to you waits leads to its Accept and also turns the panel from Your Mirror to Meeting chat (round 4's review). Typed text is kept.
 - A choice kept from a group that has shrunk to one other person shows for one frame without that person picked (round 4's review).
 - Your own tile's "Opt in" mark can show for a moment after a reload, until the list of who opted in has loaded; it showed as the red cross before round 2 (review round 4).
 
