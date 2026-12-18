@@ -73,7 +73,8 @@ describe('P1873 Inbox page', () => {
     const html = inbox(viewOf((raw) => (raw.campaigns[0].leads[0].profile_url = url)))
     expect(html).not.toContain('evil.example')
     expect(html).not.toContain('javascript:')
-    expect(html).not.toContain('View profile')
+    // P1880: the profile link is the LinkedIn icon now, named for the person
+    expect(html).not.toContain('LinkedIn profile of Ada Example')
   })
 
   it('links a good profile with noopener and a new tab', () => {

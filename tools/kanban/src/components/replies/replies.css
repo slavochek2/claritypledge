@@ -64,6 +64,12 @@
 .rp-p-top { display: flex; gap: 12px; align-items: center; min-width: 0; }
 .rp-p-top > div { min-width: 0; }
 .rp-p-name { font-size: 16px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+/* P1880: the LinkedIn icon sits at the name's line height; ::after gives it a 40px target */
+.rp-li { position: relative; display: inline-flex; margin-left: 6px; vertical-align: -3px; border-radius: 4px; }
+.rp-li svg { width: 18px; height: 18px; }
+.rp-li::after { content: ''; position: absolute; inset: -11px; }
+.rp-li:hover { opacity: .8; }
+.rp-li:focus-visible { outline: 2px solid var(--cp-blue); outline-offset: 2px; }
 .rp-p-head { color: var(--cp-fg2); overflow-wrap: anywhere; }
 .rp-p-facts { font-size: 13px; color: var(--cp-fg2); }
 .rp-p-about { margin: 2px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -82,6 +88,11 @@
 .rp-msg { max-width: min(560px, 92%); padding: 10px 14px; border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--rp-them); font-size: 15px; align-self: flex-start; }
 .rp-msg.me { align-self: flex-end; background: var(--rp-me); font-size: 14px; }
 .rp-msg small { display: block; font-size: 12px; font-weight: 600; color: var(--cp-fg3); margin-bottom: 2px; white-space: normal; }
+/* P1880: delivery marks. Grey until the command says read; amber only for "not confirmed". */
+.rp-tick { display: inline-flex; margin-left: 5px; vertical-align: -3px; color: var(--cp-fg3); }
+.rp-tick svg { width: 15px; height: 15px; }
+.rp-tick[data-delivery="read"] { color: var(--cp-blue); }
+.rp-tick[data-delivery="not-confirmed"] { color: var(--cp-amber-800); }
 .rp-group { padding: 10px 14px 4px; font-size: 12px; font-weight: 600; color: var(--cp-fg3); background: var(--cp-card); position: sticky; top: 0; z-index: 1; }
 .rp-row { display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: left; border: 0; background: transparent; padding: 10px 14px; cursor: pointer; min-height: 56px; }
 .rp-row:hover { background: var(--cp-soft); }
@@ -98,6 +109,9 @@
 .rp-ai { max-width: 92%; padding: 8px 12px; border-radius: 12px; font-size: 13px; line-height: 1.45; background: var(--cp-soft); white-space: pre-wrap; overflow-wrap: anywhere; align-self: flex-start; }
 .rp-ai.me { align-self: flex-end; background: var(--cp-blue-50); }
 .rp-prop { margin-top: 6px; padding: 8px 10px; background: var(--cp-card); border: 1px solid var(--cp-line2); border-radius: 8px; }
+.rp-prop-actions { margin-top: 6px; align-items: center; white-space: normal; }
+.rp-sug { margin-top: 6px; font-size: 12px; font-weight: 600; color: var(--cp-blue-800); }
+.rp-sug + .rp-prop { margin-top: 2px; }
 
 /* board */
 .rp-board { flex: 1; min-height: 0; display: grid; gap: 12px; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow-x: auto; }
@@ -106,14 +120,14 @@
 .rp-col-h { font-size: 14px; font-weight: 700; padding: 2px 4px; margin: 0; position: sticky; top: -10px; z-index: 1; background: var(--cp-soft); margin: -10px -10px 0; padding: 12px 14px 6px; border-radius: var(--cp-r-lg) var(--cp-r-lg) 0 0; }
 .rp-col-h span { color: var(--cp-fg3); font-weight: 500; }
 .rp-card { flex: none; background: var(--cp-card); border-radius: var(--cp-r-lg); box-shadow: var(--shadow-card); padding: 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-/* the card's open button is also its drag handle */
-.rp-card-open { all: unset; box-sizing: border-box; cursor: grab; display: grid; gap: 8px; min-width: 0; border-radius: 4px; }
+/* the card's open button is also its drag handle. `all: unset` also wipes what draggable="true" sets, so
+   both lines are put back here: without user-drag the card cannot be dragged at all (P1880) */
+.rp-card-open { all: unset; -webkit-user-drag: element; user-select: none; box-sizing: border-box; cursor: grab; display: grid; gap: 8px; min-width: 0; border-radius: 4px; }
 .rp-card-open:focus-visible { outline: 2px solid var(--cp-blue); outline-offset: 2px; }
 .rp-card .rp-r1 { align-items: center; gap: 10px; }
 .rp-bn { display: grid; min-width: 0; }
 .rp-bn b, .rp-bn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rp-bq { font-size: 13px; color: var(--cp-fg2); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-.rp-card .rp-select { min-height: 32px; font-size: 13px; color: var(--cp-fg2); }
 
 /* campaigns */
 .rp-page { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
@@ -156,6 +170,8 @@
   /* one column under another: nothing scrolls sideways on a phone */
   .rp-board { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; overflow-x: visible; overflow-y: auto; }
   .rp-col { overflow-y: visible; min-height: auto; }
+  /* P1880: Put in draft and Copy, big enough for a thumb */
+  .rp-prop-actions .rp-btn { min-height: 40px; }
   /* a person open on a phone: the chat gets the height; "← All replies" leads back to the header */
   .rp[data-detail="true"] .rp-head { display: none; }
   .rp[data-detail="true"] .rp-phone-note { display: block; }

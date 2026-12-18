@@ -1,9 +1,28 @@
-// P1873: the chat — thread, status and type menus, the draft, and Send (or Copy and Open chat).
+// P1873: the chat — thread, status and type menus, the draft, and Send (or Copy), with Open chat beside it.
 // Presentational: the draft's timing lives in LeadPanel.
 
-import { useLayoutEffect, useRef } from 'react'
-import { MAX_TEXT, STATUSES, STATUS_LABEL, TYPES, TYPE_LABEL, safeLink, type Lead, type LeadStatus, type LeadType } from '../../lib/replies'
-import { DRAFT_NOT_SAVED, formatTime, NOT_CONFIRMED } from './util'
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
+import { Check, CheckCheck, Clock, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { chatLink, MAX_TEXT, STATUSES, STATUS_LABEL, TYPES, TYPE_LABEL, type Delivery, type Lead, type LeadStatus, type LeadType } from '../../lib/replies'
+import { DELIVERY_TEXT, DRAFT_NOT_SAVED, formatTime, NOT_CONFIRMED } from './util'
+
+const DELIVERY_ICON: Record<Delivery, LucideIcon> = {
+  sending: Clock,
+  sent: Check,
+  confirmed: CheckCheck,
+  read: CheckCheck,
+  'not-confirmed': TriangleAlert,
+}
+
+/** P1880: how far our answer got, exactly as the command reported it. */
+function DeliveryMark({ delivery }: { delivery: Delivery }) {
+  const Icon = DELIVERY_ICON[delivery]
+  return (
+    <span className="rp-tick" data-delivery={delivery} role="img" aria-label={DELIVERY_TEXT[delivery]} title={DELIVERY_TEXT[delivery]}>
+      <Icon aria-hidden="true" />
+    </span>
+  )
+}
 
 export interface ChatProps {
   lead: Lead
@@ -22,12 +41,22 @@ export interface ChatProps {
   onStatus: (s: LeadStatus) => void
   onType: (t: LeadType) => void
   onBack: () => void
+  /** true when a board card opened this chat: focus goes to the status menu, once */
+  focusStatus?: RefObject<boolean>
 }
 
 export function ChatPane(p: ChatProps) {
-  const { lead } = p
-  const chat = safeLink(lead.chat_url ?? lead.profile_url)
-  const showSend = p.canSend && !p.notConfirmed
+  const { lead, focusStatus } = p
+  const chat = chatLink(lead.chat_url)
+  // while this page's own send runs the button stays, off, as "Sending"; the hold shows once it returns
+  const held = p.notConfirmed && !p.sending
+  const showSend = p.canSend && !held
+  const statusRef = useRef<HTMLSelectElement>(null)
+  useEffect(() => {
+    if (!focusStatus?.current) return
+    focusStatus.current = false
+    statusRef.current?.focus()
+  }, [focusStatus])
   // Open at the newest message, and follow new ones.
   const threadRef = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -42,7 +71,7 @@ export function ChatPane(p: ChatProps) {
         </button>
         <b>{lead.name}</b>
         <span className="rp-spacer" />
-        <select className="rp-select" aria-label="Status" value={lead.status} onChange={(e) => p.onStatus(e.target.value as LeadStatus)}>
+        <select ref={statusRef} className="rp-select" aria-label="Status" value={lead.status} onChange={(e) => p.onStatus(e.target.value as LeadStatus)}>
           {STATUSES.map((s) => (
             <option key={s} value={s}>
               {STATUS_LABEL[s]}
@@ -68,6 +97,7 @@ export function ChatPane(p: ChatProps) {
             <small>
               {m.step !== null ? `Automatic message ${m.step}` : m.author === 'me' ? 'You' : lead.first}
               {m.at ? ` · ${formatTime(m.at)}` : ''}
+              {m.delivery && <DeliveryMark delivery={m.delivery} />}
             </small>
             {m.text}
           </div>
@@ -75,7 +105,7 @@ export function ChatPane(p: ChatProps) {
       </div>
       <div className="rp-chat-foot">
         <textarea aria-label="Draft" placeholder="Your reply" maxLength={MAX_TEXT} value={p.draft} disabled={p.sending} onChange={(e) => p.onDraft(e.target.value)} />
-        {p.notConfirmed && <div className="rp-banner" role="alert">{NOT_CONFIRMED}</div>}
+        {held && <div className="rp-banner" role="alert">{NOT_CONFIRMED}</div>}
         {p.refusal && <div className="rp-note">Not sent: {p.refusal}</div>}
         {p.draftFailed && <div className="rp-note" role="alert">{DRAFT_NOT_SAVED}</div>}
         {p.copyNote && <div className="rp-muted" role="status">{p.copyNote}</div>}
@@ -85,16 +115,14 @@ export function ChatPane(p: ChatProps) {
               {p.sending ? 'Sending' : 'Send'}
             </button>
           ) : (
-            <>
-              <button type="button" className="rp-btn rp-btn-primary" onClick={p.onCopy}>
-                Copy
-              </button>
-              {chat && (
-                <a className="rp-btn" href={chat} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}>
-                  Open chat
-                </a>
-              )}
-            </>
+            <button type="button" className="rp-btn rp-btn-primary" onClick={p.onCopy}>
+              Copy
+            </button>
+          )}
+          {chat && (
+            <a className="rp-btn" href={chat} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }}>
+              Open chat
+            </a>
           )}
         </div>
       </div>

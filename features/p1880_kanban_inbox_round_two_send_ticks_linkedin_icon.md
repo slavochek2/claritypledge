@@ -1,13 +1,13 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 434
 workstream: infrastructure
 created_date: '2026-12-18'
 tags: [kanban, outreach, privacy]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -189,51 +189,63 @@ when `timezone` is valid, each independently. The time line is written as "14:05
   button, and Open chat stays visible.
 - **No suggestion yet:** the assistant pane looks as today. There is no "generating" placeholder, because
   suggestions arrive with Check now.
-- **Visual reference:** the prototype has no ticks, icon or suggestion label. They use its colour and size
-  tokens: grey and blue from its palette, icon at the name's line height. Visual QA compares the unchanged parts
+- **Visual reference:** the prototype has the LinkedIn icon (a filled badge after the name; corrected during the
+  build, 2026-12-18) and no ticks or suggestion label. Those two use its colour and size tokens: grey and blue
+  from its palette. Visual QA compares the unchanged parts
   side by side against the prototype screenshots (decisions.md 2026-12-17, P1873).
 
 ## Acceptance Criteria
 
-- [ ] The person pane shows a LinkedIn icon right after the name, opening the profile in a new tab. No "View
+- [x] The person pane shows a LinkedIn icon right after the name, opening the profile in a new tab. No "View
       profile" text link exists anywhere on the page. With `profile_url` absent, on a `/messaging/` path, or on
       `docs.google.com`, there is no icon.
-- [ ] With `chat_url` absent, "Open chat" is not shown. With a LinkedIn `/messaging/` `chat_url`, it opens that
+- [x] With `chat_url` absent, "Open chat" is not shown. With a LinkedIn `/messaging/` `chat_url`, it opens that
       chat, both next to Send and next to Copy. A `chat_url` on an `/in/` path or on `docs.google.com` is not
       shown.
-- [ ] With the fake command reporting `capabilities.send: true` and nothing held, Send shows and Copy does not.
+- [x] With the fake command reporting `capabilities.send: true` and nothing held, Send shows and Copy does not.
       Each `delivery` value renders its mark and text from the table.
-- [ ] `delivery` set to `"bogus"`, `42`, `null` or `{}`, and `location` or `timezone` set to a number, still
+- [x] `delivery` set to `"bogus"`, `42`, `null` or `{}`, and `location` or `timezone` set to a number, still
       load the view; the affected mark or line is absent. The same holds for `suggested: "true"` in a `view` and
       in an `ask` answer.
-- [ ] `delivery: confirmed` on an `author: them` message or on a campaign step shows no mark.
-- [ ] Send is held, and Open chat stays visible, when a thread message is `sending` or `not-confirmed` with
+- [x] `delivery: confirmed` on an `author: them` message or on a campaign step shows no mark.
+- [x] Send is held, and Open chat stays visible, when a thread message is `sending` or `not-confirmed` with
       `send_state: null`. Clicking Send twice fast sends one request.
-- [ ] Sending never adds a message to the thread before the command's view contains it. With the fake command
+- [x] Sending never adds a message to the thread before the command's view contains it. With the fake command
       keeping an answer at `sending` across three Check nows, it still shows only the clock.
-- [ ] Board cards have no dropdown. Dragging a card to another column changes its status, and the change
+- [x] Board cards have no dropdown. Dragging a card to another column changes its status, and the change
       survives a reload. Pressing Enter on a focused card opens that person in the list with focus on the
       status menu. The card button's accessible description reads "Opens the conversation, where you can change
       the status".
-- [ ] An assistant entry with `suggested: true` appears in its log position, labelled "Suggested answer".
+- [x] An assistant entry with `suggested: true` appears in its log position, labelled "Suggested answer".
       Put in draft fills the draft box. Copy puts exactly the proposed text on the clipboard and shows "Copied".
       An entry with `suggested: true` and an empty proposed text shows no label and no buttons. Opening the
       person never changes a draft the founder typed.
-- [ ] With the clock fixed at 2026-12-18 13:05 UTC:
+- [x] With the clock fixed at 2026-12-18 13:05 UTC:
   - `timezone: "Europe/Berlin"` shows "14:05 their time (UTC+1)";
   - `timezone: "Asia/Kolkata"` shows "18:35 their time (UTC+5:30)";
   - `timezone: "UTC"` shows "13:05 their time (UTC)";
   - `timezone: "Mars/Olympus"` shows no time line, and the view loads.
-- [ ] With `location: "Berlin, Germany"` and no `timezone`, only the location shows. With `timezone` and no
+- [x] With `location: "Berlin, Germany"` and no `timezone`, only the location shows. With `timezone` and no
       `location`, only the time line shows.
-- [ ] A thread message `author: me` with no `delivery` renders as our message with no mark.
-- [ ] Today's private command output, which has none of the new fields, renders as before with exactly these
+- [x] A thread message `author: me` with no `delivery` renders as our message with no mark.
+- [x] Today's private command output, which has none of the new fields, renders as before with exactly these
       differences: no board dropdown, the icon instead of "View profile", and no Open chat (it has no
       `chat_url`).
-- [ ] At 1440×900 with every person field filled and a long about text, the page does not scroll and the
+- [x] At 1440×900 with every person field filled and a long about text, the page does not scroll and the
       assistant log is at least 120 px tall. At 768 and 375 px nothing is cut off and nothing scrolls sideways.
 - [ ] Before ship, the private names check runs over the branch diff, commit messages and branch name, and the
       result is recorded in the private spec.
+
+## Known limitations
+
+Written down at the review finish (2026-12-18), not fixed:
+
+- An answer stuck at `sending` also shows the "Not confirmed" line. It has not been confirmed, and the line is
+  what stops a second send by hand.
+- Opening a board card with the mouse also moves focus to the status menu. "Copied" stays under each proposal
+  that was copied. The LinkedIn icon's 40 px target touches the end of the name.
+- An assistant entry whose proposed text is not text still fails the whole view: that field is P1873's and strict.
+- Dragging was tested in Chromium only. A column may keep its highlight when a drag is cancelled with Escape.
 
 ## Related
 

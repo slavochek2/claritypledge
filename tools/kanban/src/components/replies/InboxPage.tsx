@@ -7,7 +7,7 @@ import { readPref, STORAGE_KEYS, writePref } from '../../lib/kanbanStorage'
 import * as api from './api'
 import { InboxView, type InboxMode } from './InboxView'
 import type { LeadActions } from './LeadPanel'
-import { afterSend, ALREADY_CHECKING, COULD_NOT_READ, leadKey, SAVE_FAILED, withDraft } from './util'
+import { afterRead, afterSend, ALREADY_CHECKING, COULD_NOT_READ, leadKey, SAVE_FAILED, withDraft, withSend, type Sends } from './util'
 
 const MODE_PREF = STORAGE_KEYS.repliesView
 
@@ -20,18 +20,33 @@ export function InboxPage({ campaign, onCampaign }: { campaign: string; onCampai
   const [checking, setChecking] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const [unconfirmed, setUnconfirmed] = useState<ReadonlySet<string>>(new Set())
+  const [sends, setSends] = useState<Sends>(new Map())
   const alive = useRef(true)
 
   const apply = useCallback((r: api.ViewResult) => {
     if (!alive.current) return
     if (r.kind === 'ok') {
       setView(r.view)
+      setSends(afterRead)
       setState('ok')
     } else if (r.kind === 'unreadable') setState('unreadable')
     else if (r.kind === 'error') setState('error')
   }, [])
 
-  const reload = useCallback(async () => apply(await api.getView()), [apply])
+  // A read that began before a send finished may lack that answer: showing it would hide the answer and turn
+  // Send back on. Such a read is dropped and the view read again.
+  const sentCount = useRef(0)
+  const readFresh = useCallback(async (read: () => Promise<api.ViewResult>) => {
+    let before = sentCount.current
+    let r = await read()
+    while (r.kind === 'ok' && before !== sentCount.current) {
+      before = sentCount.current
+      r = await api.getView()
+    }
+    return r
+  }, [])
+
+  const reload = useCallback(async () => apply(await readFresh(api.getView)), [apply, readFresh])
 
   useEffect(() => {
     alive.current = true
@@ -50,17 +65,32 @@ export function InboxPage({ campaign, onCampaign }: { campaign: string; onCampai
     [reload],
   )
 
+  // per lead, the last draft save: a lead's panel is rebuilt when the person is reopened, so the order of its
+  // saves and its send is kept here
+  const saves = useRef(new Map<string, Promise<unknown>>())
+
   const actions: LeadActions = useMemo(
     () => ({
       saveDraft: async (l, text) => {
-        const ok = await api.saveDraft(l.campaign, l.id, text)
+        const key = leadKey(l)
+        const save = (saves.current.get(key) ?? Promise.resolve()).then(() => api.saveDraft(l.campaign, l.id, text))
+        saves.current.set(key, save)
+        const ok = await save
         // keep the page's copy in step, or reopening this lead would show the older draft
         if (ok && alive.current) setView((v) => (v ? withDraft(v, l.campaign, l.id, text) : v))
         return ok
       },
       send: async (l, text) => {
+        const key = leadKey(l)
+        setSends((s) => withSend(s, key, 'running'))
+        await saves.current.get(key)
         const out = await api.send(l.campaign, l.id, text)
-        if (alive.current) setUnconfirmed((u) => afterSend(u, leadKey(l), out.state))
+        if (out.state === 'sent') sentCount.current++
+        if (!alive.current) return out
+        setUnconfirmed((u) => afterSend(u, key, out.state))
+        setSends((s) => withSend(s, key, out.state === 'sent' ? 'unseen' : null))
+        // the page's copy of the draft has been sent: reopening this lead must not offer it again
+        if (out.state === 'sent') setView((v) => (v ? withDraft(v, l.campaign, l.id, '') : v))
         return out
       },
       ask: (l, text) => api.ask(l.campaign, l.id, text),
@@ -78,7 +108,7 @@ export function InboxPage({ campaign, onCampaign }: { campaign: string; onCampai
   const onCheck = async () => {
     setChecking(true)
     setNote(null)
-    const r = await api.checkNow()
+    const r = await readFresh(api.checkNow)
     setChecking(false)
     if (r.kind === 'busy') {
       setNote(ALREADY_CHECKING)
@@ -124,6 +154,7 @@ export function InboxPage({ campaign, onCampaign }: { campaign: string; onCampai
       onCheck={() => void onCheck()}
       actions={actions}
       unconfirmed={unconfirmed}
+      sends={sends}
     />
   )
 }

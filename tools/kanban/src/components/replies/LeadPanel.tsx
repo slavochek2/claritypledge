@@ -5,10 +5,11 @@
 //  - leaving the lead (unmount) saves what is typed but not yet saved.
 // Remount this component per lead (key) so one lead's draft never reaches another.
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { AssistantEntry, Lead, LeadStatus, LeadType } from '../../lib/replies'
 import { ChatPane } from './ChatPane'
 import { Assistant, PersonCard } from './Side'
+import { copyText, sendHeld, type SendPhase } from './util'
 
 export interface LeadActions {
   saveDraft: (lead: Lead, text: string) => Promise<boolean>
@@ -25,13 +26,17 @@ export interface LeadPanelProps {
   canSend: boolean
   /** this page could not confirm a send to this lead: Send stays off */
   unconfirmed: boolean
+  /** where this page's own send to this lead is; it outlives this panel */
+  phase?: SendPhase
   actions: LeadActions
   onBack: () => void
+  /** set by a board card that opened this person: the chat takes focus to its status menu */
+  focusStatus?: RefObject<boolean>
 }
 
 const SAVE_DELAY_MS = 1000
 
-export function LeadPanel({ lead, canSend, unconfirmed, actions, onBack }: LeadPanelProps) {
+export function LeadPanel({ lead, canSend, unconfirmed, phase, actions, onBack, focusStatus }: LeadPanelProps) {
   const [draft, setDraft] = useState(lead.draft ?? '')
   const [sending, setSending] = useState(false)
   const [copyNote, setCopyNote] = useState<string | null>(null)
@@ -45,6 +50,9 @@ export function LeadPanel({ lead, canSend, unconfirmed, actions, onBack }: LeadP
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const chain = useRef<Promise<unknown>>(Promise.resolve())
   const alive = useRef(true)
+  // a ref, not the `sending` state: two clicks at once both see the old state and both send, and the
+  // server's refusal of the second would then hold Send for this person as "not confirmed"
+  const inFlight = useRef(false)
   useEffect(() => {
     alive.current = true
     return () => {
@@ -106,23 +114,33 @@ export function LeadPanel({ lead, canSend, unconfirmed, actions, onBack }: LeadP
     [],
   )
 
+  // The running send took the text, whether this panel or an earlier one for the same person began it: empty
+  // the box. Only at that moment: what is typed afterwards is new, and reopening the person must keep it.
+  const phaseBefore = useRef(phase)
+  useEffect(() => {
+    const before = phaseBefore.current
+    phaseBefore.current = phase
+    if (before !== 'running' || phase !== 'unseen') return
+    cancelTimer()
+    setDraft('')
+    latest.current = ''
+  }, [phase])
+
   const onSend = async () => {
     const text = latest.current
-    if (!text.trim() || sending) return
+    if (!text.trim() || inFlight.current) return
+    inFlight.current = true
     cancelTimer()
     setSending(true)
     setRefusal(null)
     await chain.current
     const out = await actions.send(lead, text)
-    setSending(false)
-    if (out.state === 'sent') {
-      setDraft('')
-      latest.current = ''
-    } else if (out.state === 'refused') {
-      setRefusal(out.reason ?? 'refused')
-    }
-    // not-confirmed is held by the page (afterSend), so it outlives this panel and any reload
+    if (out.state === 'refused') setRefusal(out.reason ?? 'refused')
+    // Any hold is kept by the page, so it outlives this panel. Send stays off until the view is read
+    // again: before that, the page cannot show the answer it has just sent.
     await actions.reload()
+    inFlight.current = false
+    setSending(false)
   }
 
   const onAsk = async (text: string): Promise<boolean> => {
@@ -135,15 +153,7 @@ export function LeadPanel({ lead, canSend, unconfirmed, actions, onBack }: LeadP
     return entries !== null
   }
 
-  const onCopy = async () => {
-    try {
-      if (!navigator.clipboard) throw new Error('no clipboard')
-      await navigator.clipboard.writeText(latest.current)
-      setCopyNote('Copied')
-    } catch {
-      setCopyNote('Could not copy. Select the text and copy it')
-    }
-  }
+  const onCopy = async () => setCopyNote(await copyText(latest.current))
 
   return (
     <div className="rp-detail">
@@ -151,8 +161,8 @@ export function LeadPanel({ lead, canSend, unconfirmed, actions, onBack }: LeadP
         lead={lead}
         draft={draft}
         canSend={canSend}
-        sending={sending}
-        notConfirmed={unconfirmed || lead.send_state === 'not-confirmed'}
+        sending={sending || phase === 'running'}
+        notConfirmed={unconfirmed || phase === 'unseen' || sendHeld(lead)}
         copyNote={copyNote}
         draftFailed={draftFailed}
         refusal={refusal}
@@ -165,6 +175,7 @@ export function LeadPanel({ lead, canSend, unconfirmed, actions, onBack }: LeadP
         onStatus={(s) => actions.setStatus(lead, s)}
         onType={(t) => actions.setType(lead, t)}
         onBack={onBack}
+        focusStatus={focusStatus}
       />
       <div className="rp-side">
         <PersonCard lead={lead} />

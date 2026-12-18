@@ -28,12 +28,18 @@ export const CAMPAIGN_ID = /^[a-z0-9][a-z0-9-]{0,63}$/
 export const LEAD_ID = /^[0-9]{1,12}$/
 export const MAX_TEXT = 5000
 
+/** P1880: how far an answer sent from the board got. Set only by the command, never by the page. */
+export const DELIVERIES = ['sending', 'sent', 'confirmed', 'read', 'not-confirmed'] as const
+export type Delivery = (typeof DELIVERIES)[number]
+
 export interface ThreadMessage {
   author: 'me' | 'them'
   at: string
   text: string
   /** the campaign message number for an automatic message, null for a typed one */
   step: number | null
+  /** P1880, optional: null = not known, or not an answer of ours sent from the board */
+  delivery: Delivery | null
 }
 
 export interface AssistantEntry {
@@ -42,6 +48,8 @@ export interface AssistantEntry {
   /** a proposed message, offered with "Put in draft"; empty when none */
   draft?: string
   at: string
+  /** P1880, optional: the command proposed it unasked, for a new reply */
+  suggested?: boolean
 }
 
 export interface Lead {
@@ -67,6 +75,10 @@ export interface Lead {
   assistant: AssistantEntry[]
   /** a send that was not confirmed: Send stays off until the command reports otherwise */
   send_state: 'not-confirmed' | null
+  /** P1880, optional: where they are, as the profile states it */
+  location: string | null
+  /** P1880, optional: an IANA zone name; whether it is a real zone is checked where it is shown */
+  timezone: string | null
 }
 
 export interface MessageNumbers {
@@ -130,6 +142,14 @@ function oneOf<T extends string>(list: readonly T[], v: unknown, w: string): T {
   return typeof v === 'string' && (list as readonly string[]).includes(v) ? (v as T) : fail(w)
 }
 
+// P1880: the optional fields. These never throw: one bad optional value must not turn every reply into
+// "Could not read replies". A wrong type or an unknown value reads as absent.
+const softText = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null)
+const softOneOf = <T extends string>(list: readonly T[], v: unknown): T | null => list.find((x) => x === v) ?? null
+
+/** An assistant entry that proposes a message: the only kind with a label, "Put in draft" or "Copy". */
+export const isProposal = (e: Pick<AssistantEntry, 'who' | 'draft'>): boolean => e.who === 'ai' && !!e.draft?.trim()
+
 function parseLead(v: unknown, campaign: string): Lead {
   const l = obj(v, 'lead')
   const id = str(l.id, 'lead.id')
@@ -154,25 +174,34 @@ function parseLead(v: unknown, campaign: string): Lead {
     draft: strOrNull(l.draft, 'lead.draft'),
     thread: arr(l.thread, 'lead.thread').map((m) => {
       const o = obj(m, 'thread')
+      const author = oneOf(['me', 'them'] as const, o.author, 'thread.author')
+      const step = numOrNull(o.step, 'thread.step')
       return {
-        author: oneOf(['me', 'them'] as const, o.author, 'thread.author'),
+        author,
         at: str(o.at, 'thread.at'),
         text: str(o.text, 'thread.text'),
-        step: numOrNull(o.step, 'thread.step'),
+        step,
+        // only on our own typed answers: never on a received message or a campaign step
+        delivery: author === 'me' && step === null ? softOneOf(DELIVERIES, o.delivery) : null,
       }
     }),
     assistant: arr(l.assistant ?? [], 'lead.assistant').map(parseEntry),
     send_state: l.send_state === 'not-confirmed' ? 'not-confirmed' : null,
+    location: softText(l.location),
+    timezone: softText(l.timezone),
   }
 }
 
 function parseEntry(v: unknown): AssistantEntry {
   const o = obj(v, 'assistant')
+  const who = oneOf(['me', 'ai'] as const, o.who, 'assistant.who')
+  const draft = strOrNull(o.draft, 'assistant.draft') ?? ''
   return {
-    who: oneOf(['me', 'ai'] as const, o.who, 'assistant.who'),
+    who,
     text: str(o.text, 'assistant.text'),
-    draft: strOrNull(o.draft, 'assistant.draft') ?? '',
+    draft,
     at: str(o.at, 'assistant.at'),
+    suggested: o.suggested === true && isProposal({ who, draft }),
   }
 }
 
@@ -256,3 +285,16 @@ export function safeLink(raw: string | null | undefined): string | null {
   if (host === 'docs.google.com') return u.toString()
   return null
 }
+
+/** P1880: a safe link that is also on LinkedIn under this path. safeLink alone allows profile, chat and Docs. */
+function linkedInLink(raw: string | null | undefined, path: '/in/' | '/messaging/'): string | null {
+  const safe = safeLink(raw)
+  if (!safe) return null
+  const u = new URL(safe)
+  return u.hostname.endsWith('linkedin.com') && u.pathname.startsWith(path) ? safe : null
+}
+
+/** The person's LinkedIn profile, or null when the link is anything else. */
+export const profileLink = (raw: string | null | undefined) => linkedInLink(raw, '/in/')
+/** A real LinkedIn chat, or null: the profile never stands in for it. */
+export const chatLink = (raw: string | null | undefined) => linkedInLink(raw, '/messaging/')

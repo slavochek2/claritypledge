@@ -2,10 +2,10 @@
 // At >=1200 px the page container is height-bounded and never scrolls; only the people list, the
 // thread and the assistant log scroll (replies.css).
 
-import { useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { STATUSES, STATUS_LABEL, TYPE_LABEL, type Lead, type LeadStatus, type LeadType, type RepliesView } from '../../lib/replies'
 import { LeadPanel, type LeadActions } from './LeadPanel'
-import { checkedAt, formatTime, initials, leadKey, notChecked, shownCampaigns, shownLeads, PAGE_BOUND_STYLE } from './util'
+import { checkedAt, formatTime, initials, leadKey, notChecked, shownCampaigns, shownLeads, PAGE_BOUND_STYLE, type Sends } from './util'
 import './replies.css'
 
 export type InboxMode = 'list' | 'board'
@@ -27,6 +27,8 @@ export interface InboxViewProps {
   actions: LeadActions
   /** lead keys whose send this page could not confirm */
   unconfirmed: ReadonlySet<string>
+  /** this page's own sends that are running or not yet seen in a view */
+  sends?: Sends
 }
 
 export function TypePill({ type }: { type: LeadType | null }) {
@@ -78,8 +80,11 @@ function LeadList({ leads, shorts, selectedKey, onSelect }: { leads: Lead[]; sho
 function Board({ leads, shorts, onSelect, actions }: { leads: Lead[]; shorts: Map<string, string>; onSelect: (k: string) => void; actions: LeadActions }) {
   const [over, setOver] = useState<LeadStatus | null>(null)
   const byKey = new Map(leads.map((l) => [leadKey(l), l]))
+  // dragging is the only way to change status here; this tells a keyboard user where else to do it
+  const hint = useId()
   return (
     <div className="rp-board">
+      <span id={hint} hidden>Opens the conversation, where you can change the status</span>
       {STATUSES.map((s) => (
         <section
           key={s}
@@ -116,6 +121,7 @@ function Board({ leads, shorts, onSelect, actions }: { leads: Lead[]; shorts: Ma
                   onDragStart={(e) => e.dataTransfer.setData('text/plain', leadKey(l))}
                   onClick={() => onSelect(leadKey(l))}
                   className="rp-card-open"
+                  aria-describedby={hint}
                 >
                   <span className="rp-r1">
                     <span className="rp-av" aria-hidden="true">{initials(l.name)}</span>
@@ -127,13 +133,6 @@ function Board({ leads, shorts, onSelect, actions }: { leads: Lead[]; shorts: Ma
                   <span className="rp-bq">{l.text}</span>
                   <Meta lead={l} short={shorts.get(l.campaign)} />
                 </button>
-                <select className="rp-select" aria-label={`Status of ${l.name}`} value={l.status} onChange={(e) => actions.setStatus(l, e.target.value as LeadStatus)}>
-                  {STATUSES.map((x) => (
-                    <option key={x} value={x}>
-                      {STATUS_LABEL[x]}
-                    </option>
-                  ))}
-                </select>
               </div>
             ))}
         </section>
@@ -151,6 +150,8 @@ export function InboxView(p: InboxViewProps) {
   const selected = leads.find((l) => leadKey(l) === p.selectedKey) ?? leads[0] ?? null
   // on a phone, "a person is open" only where the chat (and its back button) is actually shown
   const detail = p.detailOpen && p.mode === 'list' && selected !== null
+  // set when a board card opens a person, and used up by the chat when it mounts
+  const focusStatus = useRef(false)
   return (
     <div className="rp" data-detail={detail} style={PAGE_BOUND_STYLE}>
       <div className="rp-head">
@@ -189,11 +190,11 @@ export function InboxView(p: InboxViewProps) {
       {leads.length === 0 ? (
         !stale && <div className="rp-empty">No replies yet</div>
       ) : p.mode === 'board' ? (
-        <Board leads={leads} shorts={shorts} onSelect={(k) => { p.onSelect(k); p.onMode('list', false) }} actions={p.actions} />
+        <Board leads={leads} shorts={shorts} onSelect={(k) => { focusStatus.current = true; p.onSelect(k); p.onMode('list', false) }} actions={p.actions} />
       ) : (
         <div className="rp-body">
           <LeadList leads={leads} shorts={shorts} selectedKey={selected ? leadKey(selected) : null} onSelect={p.onSelect} />
-          {selected && <LeadPanel key={leadKey(selected)} lead={selected} canSend={p.view.capabilities.send} unconfirmed={p.unconfirmed.has(leadKey(selected))} actions={p.actions} onBack={p.onBack} />}
+          {selected && <LeadPanel key={leadKey(selected)} lead={selected} canSend={p.view.capabilities.send} unconfirmed={p.unconfirmed.has(leadKey(selected))} phase={p.sends?.get(leadKey(selected))} actions={p.actions} onBack={p.onBack} focusStatus={focusStatus} />}
         </div>
       )}
     </div>

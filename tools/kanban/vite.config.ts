@@ -59,8 +59,9 @@ export default defineConfig({
       '**/node_modules/**',
       '**/dist/**',
       '**/.{idea,git,cache,output,temp}/**',
-      // Playwright specs (run by playwright.day.config.ts), not vitest
+      // Playwright specs (run by playwright.day.config.ts and playwright.inbox.config.ts), not vitest
       'e2e-day/**',
+      'e2e-inbox/**',
     ],
   },
 })
