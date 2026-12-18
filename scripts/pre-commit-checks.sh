@@ -2964,10 +2964,10 @@ if [ -f "$FN_MAP_CHECK" ]; then
   if [ "$FN_MAP_RC" -eq 0 ]; then
     :
   elif [ "$FN_MAP_RC" -eq 1 ]; then
-    echo -e "${RED}✗ ${FN_MAP_OUT}${NC}"
+    printf "${RED}✗ %s${NC}\n" "$FN_MAP_OUT"   # %s: folder names are data, never escapes
     ERRORS=$((ERRORS + 1))
   else
-    echo -e "${YELLOW}⚠ ${FN_MAP_OUT}${NC}"
+    printf "${YELLOW}⚠ %s${NC}\n" "$FN_MAP_OUT"
     WARNINGS=$((WARNINGS + 1))
   fi
 else

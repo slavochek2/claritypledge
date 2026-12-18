@@ -27,7 +27,10 @@ ok()  { echo "  PASS  $1"; PASSES=$((PASSES+1)); }
 bad() { echo "  FAIL  $1"; FAILS=$((FAILS+1)); }
 mk() {  # mk <name> [--no-commit]: real functions tree, committed as the base (HEAD) unless --no-commit
   local r="$TMP/$1"; mkdir -p "$r"
-  git -C "$ROOT" archive "$TREE" supabase/functions | tar -x -C "$r"
+  # checkout-index, not git archive: archive honours export-ignore and would hand us a different tree
+  GIT_INDEX_FILE="$TMP/.idx-$1" git -C "$ROOT" read-tree "$TREE"
+  GIT_INDEX_FILE="$TMP/.idx-$1" git -C "$ROOT" ls-files -z -- supabase/functions \
+    | GIT_INDEX_FILE="$TMP/.idx-$1" git -C "$ROOT" checkout-index -z --stdin --prefix="$r/"
   ( cd "$r" && git init -q && git add supabase && { [ "${2:-}" = --no-commit ] || git commit -qm base --no-verify; } )
   echo "$r"
 }
@@ -66,16 +69,18 @@ R=$(mk allgone);   ( cd "$R" && git ls-files -- "$FN/*deno.json" | xargs git rm 
                    expect "every map deleted in one commit: refused" 1 "$R"
 R=$(mk sharedgone); ( cd "$R" && git rm -q --cached $FN/deno.json )
                    expect "shared map removed from the index: refused" 1 "$R"
-R=$(mk sharedbad); printf '{ broken' > $R/$FN/deno.json; ( cd "$R" && git add $FN/deno.json )
-                   expect "malformed shared map: refused" 1 "$R"
 R=$(mk lockgone);  ( cd "$R" && git rm -q --cached $FN/deno.lock )
                    expect "shared lock removed from the index: refused" 1 "$R"
-R=$(mk emptyimp); printf '{"imports":{}}\n' > $R/$FN/deno.json; ( cd "$R" && git add $FN/deno.json )
-                   expect "shared map with an empty imports object: refused" 1 "$R"
+R=$(mk gitlink);  ( cd "$R" && git rm -q --cached $FN/call-push/deno.json && git update-index --add --cacheinfo "160000,$(git rev-parse HEAD),$FN/call-push/deno.json" )
+                   expect "a non-blob at a function's deno.json: refused" 1 "$R"; says "refusal names call-push" "call-push(missing deno.json)"
+                   n="$(printf '%s\n' "$LAST" | head -1 | tr ' ' '\n' | grep -c 'supabase/functions/')"
+                   [ "$n" = 1 ] && ok "only call-push is named (the batch stream stayed in step)" || bad "batch stream out of step: $n folders named after a non-blob entry"
 R=$(mk nlname);    mkdir -p "$R/$FN/zzz
 "; touch "$R/$FN/zzz
 /index.ts"; cp $R/$FN/call-push/deno.json "$R/$FN/zzz"; ( cd "$R" && git add $FN )
                    expect "folder name with a newline: refused, never matched to another blob" 1 "$R"
+R=$(mk emptydir);  mkdir -p $R/$FN/leftover-empty
+                   expect "--tree: an empty leftover folder is not a function" 0 "$R" --tree
 R=$(mk dotdir);    mkdir -p $R/$FN/.vscode; echo '{}' > $R/$FN/.vscode/settings.json; ( cd "$R" && git add $FN/.vscode/settings.json )
                    expect "dot-folder is not a function: passes" 0 "$R"
 # Inherited: the base commit (HEAD) already lacks support-agent's map, as on a branch cut before the fix.

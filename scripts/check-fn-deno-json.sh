@@ -10,7 +10,7 @@
 # prod deploy ("Relative import path ... not prefixed"), while the local deno check falls back and
 # passes. The deploy builds from a clone of the commit, so the default reads the index, not the disk.
 #
-# The rule: the shared deno.json (valid JSON with a non-empty "imports" object) and deno.lock exist, and every
+# The rule: the shared deno.json and deno.lock exist (their content is checked by the P1563 deno check), and every
 # folder directly under supabase/functions/ whose name starts with neither `_` nor `.` has a deno.json
 # that is exactly {"importMap": "../deno.json", "lock": "../deno.lock"}. Extra keys are refused:
 # with "imports" or "scopes" present, Deno ignores "importMap".
@@ -49,9 +49,10 @@ def batch(prefix, wanted):
     for w in wanted:
         nl = raw.index(b"\n", i); head = dec(raw[i:nl]); i = nl + 1
         parts = head.split()
-        if head.endswith(" missing") or len(parts) != 3 or parts[1] != "blob":
+        if head.endswith(" missing") or len(parts) != 3:
             res[w] = None; continue
-        size = int(parts[2]); res[w] = dec(raw[i:i + size]); i += size + 1
+        size = int(parts[2]); body = raw[i:i + size]; i += size + 1   # skip the body whatever its type
+        res[w] = dec(body) if parts[1] == "blob" else None
     return res
 
 def folders(paths):
@@ -64,18 +65,9 @@ def folders(paths):
 
 def problems(dirs, got):
     bad = set()
-    shared = got.get(f"{FN}/deno.json")
-    if shared is None:
-        bad.add(f"{FN}/deno.json(missing)")
-    else:
-        try:
-            imports = json.loads(shared).get("imports")
-            ok = isinstance(imports, dict) and len(imports) > 0
-        except (ValueError, AttributeError):
-            ok = False
-        if not ok: bad.add(f"{FN}/deno.json(invalid: no imports map)")
-    if got.get(f"{FN}/deno.lock") is None:
-        bad.add(f"{FN}/deno.lock(missing)")
+    for shared in (f"{FN}/deno.json", f"{FN}/deno.lock"):  # presence only: their content is the P1563 deno check's job
+        if got.get(shared) is None:
+            bad.add(f"{shared}(missing)")
     for d in dirs:
         if any(ch in d for ch in "\n\r"):  # cat-file requests are newline-framed; such a name cannot be read safely
             bad.add(f"{FN}/{d!r}(unsupported folder name)"); continue
@@ -94,7 +86,8 @@ def wanted_for(dirs):
 
 def main(mode):
     if mode == "tree":
-        dirs = sorted(n for n in os.listdir(FN) if os.path.isdir(os.path.join(FN, n)) and not n.startswith(("_", "."))) if os.path.isdir(FN) else []
+        paths = [os.path.join(dp, f) for dp, _, fs in os.walk(FN) for f in fs] if os.path.isdir(FN) else []
+        dirs = folders(paths)   # folders holding at least one file, as in index mode
         got = {}
         for w in wanted_for(dirs):
             try:
