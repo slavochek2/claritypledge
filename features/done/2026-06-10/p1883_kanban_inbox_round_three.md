@@ -1,12 +1,11 @@
 ---
-status: in-progress
+status: all-done
 type: story
 rank: 436
 workstream: infrastructure
 created_date: '2026-12-18'
 tags: [kanban, outreach, privacy]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: heuristic
 spec_review_hash: d74ee2fc699e3ba8a62aa97ca85702fe66dd0d513971057e7cda8b0a1e682c34
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-18
 ---
 
 # P1883: Kanban Inbox round three: the same buttons for everyone, cards that keep their place, Dropped instead of Closed
