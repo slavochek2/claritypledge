@@ -197,14 +197,15 @@ if rows:
         except Exception:
             at = None
         # No skew allowance here, unlike check-runs: a quick retry must not be refused by the
-        # red of the previous attempt, posted seconds before this push. A fresh red arrives a
-        # whole build after the push, so clock drift cannot misread it as old.
+        # red of the previous attempt, posted seconds before (or in the same second as) this
+        # push. Clock drift between this machine and GitHub can misread a fresh status as old,
+        # and that error only ever holds the poll (fail closed), never promotes.
         # (No apostrophes in this block: it sits inside a single-quoted shell string.)
         try:
             epoch = int(os.environ.get("RC_EPOCH") or 0)
         except ValueError:
             epoch = 0
-        if epoch > 0 and (at is None or at < epoch):
+        if epoch > 0 and (at is None or at <= epoch):
             state = "stale"
     print(state)
 ' 2>/dev/null || true)"
@@ -386,13 +387,12 @@ wait_for_required_checks() {
   return 1
 }
 
-# ── P1635: the unit-test job was optional on main when this was written (the live ruleset now requires `test`); promotion still reports it ──
+# ── P1635: the unit-test job (`test`) and its report at promotion ──
 #
-# WHY: wait_for_required_checks judges only the contexts NAMED in main's ruleset. The unit job
-# (.github/workflows/test.yml, job id `test`) now runs on every staging/** push, but it is not a
-# required check at the time (it has since been made required; the report below still runs). Without this, a red or unfinished unit run is invisible at promotion: the required
-# checks go green, the promote proceeds, and the first anyone hears of a broken suite is a red CI
-# on main after Vercel has deployed it.
+# WHY: when this was written, `test` (.github/workflows/test.yml) was not a required check, so
+# a red or unfinished unit run was invisible at promotion. The live ruleset now requires it, so
+# wait_for_required_checks enforces it and this report returns without waiting again; it is kept
+# so the promote still prints the unit result, and still works if `test` is ever made optional.
 #
 # CONTRACT (the tests in scripts/test-p1290-required-checks-poll.sh Part 5 hold each clause):
 #   - NEVER refuses. Always returns 0; a red unit job is printed, not enforced.

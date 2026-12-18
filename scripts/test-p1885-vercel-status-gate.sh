@@ -37,6 +37,7 @@ NOW=$(date +%s)
 iso() { date -u -r "$1" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ; }
 FRESH="$(iso "$NOW")"
 OLD="$(iso "$((NOW-9000))")"
+AFTER="$(iso "$((NOW+60))")"   # a status posted after this push (same-second reds count as old)
 
 # gh stub. check-runs: filtered by the check_name query parameter, newest wins (as the real
 # endpoint plus the library's --jq). status: the combined endpoint's JSON, from STATUS_JSON.
@@ -82,15 +83,15 @@ export CHECK_RUNS_JSON='[]'
 echo "P1885 canary — Vercel commit status as a required check"
 echo
 echo "── Part 1: one status-only context ──"
-status_json success "$FRESH"
+status_json success "$AFTER"
 check "status success → success" "success" "$(evaluate_check_context "$SHA" Vercel "$NOW")"
-status_json pending "$FRESH"
+status_json pending "$AFTER"
 check "status pending → pending" "pending" "$(evaluate_check_context "$SHA" Vercel "$NOW")"
-status_json failure "$FRESH"
+status_json failure "$AFTER"
 check "status failure → failure" "failure" "$(evaluate_check_context "$SHA" Vercel "$NOW")"
-status_json error "$FRESH"
+status_json error "$AFTER"
 check "status error → error"     "error"   "$(evaluate_check_context "$SHA" Vercel "$NOW")"
-status_json success "$FRESH" Netlify
+status_json success "$AFTER" Netlify
 check "no status of that context → absent" "absent" "$(evaluate_check_context "$SHA" Vercel "$NOW")"
 status_json success "$OLD"
 check "old success before the push still counts" "success" \
@@ -101,17 +102,20 @@ check "old failure before the push reads stale (a retry is not refused)" "stale"
 status_json failure "$(iso "$((NOW-30))")"
 check "a red from 30 s before this push reads stale (quick retry)" "stale" \
   "$(evaluate_check_context "$SHA" Vercel "$NOW")"
+status_json failure "$(iso "$NOW")"
+check "a red from the same second as this push reads stale" "stale" \
+  "$(evaluate_check_context "$SHA" Vercel "$NOW")"
 status_json failure "$(iso "$((NOW+60))")"
 check "a red posted after this push refuses" "failure" \
   "$(evaluate_check_context "$SHA" Vercel "$NOW")"
-status_json success "$FRESH" audit-privacy
+status_json success "$AFTER" audit-privacy
 check "a status never satisfies a non-allowlisted context" "absent" \
   "$(evaluate_check_context "$SHA" audit-privacy "$NOW")"
 
 echo
 echo "── Part 2: a check-run of the same name decides ──"
 export CHECK_RUNS_JSON="[{\"name\":\"Vercel\",\"status\":\"completed\",\"conclusion\":\"failure\",\"head_sha\":\"$SHA\",\"started_at\":\"$FRESH\"}]"
-status_json success "$FRESH"
+status_json success "$AFTER"
 check "check-run failure beats status success" "failure" "$(evaluate_check_context "$SHA" Vercel "$NOW")"
 export CHECK_RUNS_JSON='[]'
 
@@ -121,16 +125,16 @@ export RC_SLEEP_CMD=:
 GREEN_AP="[{\"name\":\"audit-privacy\",\"status\":\"completed\",\"conclusion\":\"success\",\"head_sha\":\"$SHA\",\"started_at\":\"$FRESH\"}]"
 export CHECK_RUNS_JSON="$GREEN_AP"
 
-status_json failure "$FRESH"
+status_json failure "$AFTER"
 wait_for_required_checks "$SHA" "$NOW" 40 10 audit-privacy Vercel >/dev/null 2>&1; rc=$?
 check "red Vercel refuses" "2" "$rc"
 check "red Vercel is named" "Vercel" "${RC_FAILED_CONTEXT:-}"
 
-status_json success "$FRESH"
+status_json success "$AFTER"
 wait_for_required_checks "$SHA" "$NOW" 40 10 audit-privacy Vercel >/dev/null 2>&1; rc=$?
 check "green Vercel + green check-run promotes" "0" "$rc"
 
-SEQ="$STUB_DIR/seq"; export STATUS_AT="$FRESH"
+SEQ="$STUB_DIR/seq"; export STATUS_AT="$AFTER"
 printf 'pending\npending\nsuccess\n' > "$SEQ"; export STATUS_SEQ_FILE="$SEQ"
 wait_for_required_checks "$SHA" "$NOW" 100 10 Vercel >/dev/null 2>&1; rc=$?
 check "pending then success waits, then promotes" "0" "$rc"
@@ -142,7 +146,7 @@ check "absent then success waits, then promotes" "0" "$rc"
 export STATUS_AT="$OLD"; printf 'failure\nfailure\n' > "$SEQ"
 wait_for_required_checks "$SHA" "$NOW" 20 10 Vercel >/dev/null 2>&1; rc=$?
 check "old red only: holds, never refuses at once" "1" "$rc"
-export STATUS_AT="$FRESH"
+export STATUS_AT="$AFTER"
 
 printf 'none\n' > "$SEQ"
 wait_for_required_checks "$SHA" "$NOW" 30 10 Vercel >/dev/null 2>&1; rc=$?
