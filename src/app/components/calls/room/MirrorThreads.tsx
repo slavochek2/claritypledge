@@ -7,7 +7,8 @@
 import { useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { countClarifiesBefore, type ChatMessage, type ChatSummary } from '@/app/data/chat-service';
+import type { ChatMessage, ChatSummary } from '@/app/data/chat-service';
+import { countClarifiesBefore } from '@/app/data/clarify-thread-read';
 import { ClarifyCountsScope } from '@/app/pages/chat/ClarifyCountsScope';
 import { MessageList, type ConversationApi } from '@/app/pages/chat/MessageList';
 import { useChat } from '@/app/pages/chat/chat-state';
@@ -43,19 +44,37 @@ function openPressed(e: MouseEvent<HTMLElement>, onOpen: (rootId: string) => voi
   onOpen(row.dataset.msg);
 }
 
+/** Reads one page after another while `more` is wanted: each page once, so a page that failed is not asked for again by
+ *  itself (`stuck`: the list then shows its own "Load earlier"). Nothing is read while the tab is not on screen. */
+function useReadOn(conv: ConversationApi, more: boolean, visible: boolean): boolean {
+  const { messages, loadingEarlier, loadEarlier, status } = conv;
+  const from = messages[0]?.id ?? null;
+  const [askedFrom, setAskedFrom] = useState<string | null>(null);
+  const wanted = status === 'ready' && more && from !== null && !loadingEarlier;
+  const asked = askedFrom === from;
+  useEffect(() => {
+    if (!wanted || !visible || asked) return;
+    setAskedFrom(from);
+    void loadEarlier();
+  }, [wanted, visible, asked, from, loadEarlier]);
+  return wanted && asked;
+}
+
 /** This call's Clarifies, with the older ones while "Earlier" is open. */
-function useClarifyList(conv: ConversationApi, since: string, earlierOpen: boolean) {
-  const { messages, hasMore, loadingEarlier, loadEarlier, status } = conv;
-  const oldest = messages[0];
-  // The Mirror holds other messages too: read on until all of this call's Clarifies are in.
-  const more = hasMore && oldest !== undefined && madeSince(oldest, since);
-  useEffect(() => { if (status === 'ready' && more && !loadingEarlier) void loadEarlier(); }, [status, more, loadingEarlier, loadEarlier]);
-  return useMemo(() => {
+function useClarifyList(conv: ConversationApi, since: string, earlierOpen: boolean, visible: boolean) {
+  const { messages, hasMore } = conv;
+  const split = useMemo(() => {
     const clarifies = messages.filter(isClarify);
     const here = clarifies.filter((m) => madeSince(m, since));
-    const shown = earlierOpen ? clarifies : here;
-    return { none: here.length === 0, older: clarifies.length - here.length, list: { ...conv, messages: shown, hasMore: earlierOpen && hasMore } };
-  }, [conv, messages, hasMore, since, earlierOpen]);
+    return { clarifies, here, older: clarifies.length - here.length };
+  }, [messages, since]);
+  const oldest = messages[0];
+  // The Mirror holds other messages too: read on until all of this call's Clarifies are in and, once "Earlier" is opened,
+  // until it has something to show.
+  const more = hasMore && oldest !== undefined && (madeSince(oldest, since) || (earlierOpen && split.older === 0));
+  const stuck = useReadOn(conv, more, visible);
+  const list = useMemo(() => ({ ...conv, messages: earlierOpen ? split.clarifies : split.here, hasMore: (earlierOpen || stuck) && hasMore }), [conv, split, hasMore, earlierOpen, stuck]);
+  return { none: split.here.length === 0, older: split.older, list };
 }
 
 function EarlierLine({ count, open, onToggle }: { count: number | null; open: boolean; onToggle: () => void }) {
@@ -85,9 +104,9 @@ export function MirrorThreads({ summary, mirror, visible, intro, above }: {
   const open = useCallback((m: ChatMessage) => onOpen(m.threadRootId ?? m.id), [onOpen]);
   const { actions, dialogs } = useMessageActions({ summary, conv, onReply: open, onThread: open });
   const counted = useEarlierCount(conversationId, since);
-  const { list, none, older } = useClarifyList(conv, since, earlierOpen);
+  const { list, none, older } = useClarifyList(conv, since, earlierOpen, visible);
   const earlier = counted ?? (older > 0 ? older : null);
-  const showsList = conv.status !== 'ready' || list.messages.length > 0;
+  const showsList = conv.status !== 'ready' || list.messages.length > 0 || list.hasMore;
   return (
     <ClarifyCountsScope conversationId={conversationId} enabled>
       {earlier !== null && earlier > 0 && <EarlierLine count={counted} open={earlierOpen} onToggle={() => setEarlierOpen(!earlierOpen)} />}

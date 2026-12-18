@@ -4,7 +4,7 @@
  * "Meeting chat" and "Your Mirror". The choice before a request, a round's thread and Points stand in its place. D57: Your
  * Mirror, once seen, stays mounted behind the other tab, so its open thread and typed text are there again.
  */
-import { Suspense, lazy, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState, type KeyboardEvent, type ComponentProps } from 'react';
 import { ArrowLeft, ArrowRight, Hand, MoreVertical, Sparkles, X } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
@@ -140,33 +140,13 @@ function ReturnToRoundStrip({ word, onReturn }: { word: string; onReturn: () => 
 }
 
 function PanelBodyContent({
-  model, showingDraft, showPoints, onClosePoints, userId, listening, tiles, authorNames, onClose, covered, onAsk,
+  model, showPoints, onClosePoints, covered,
 }: {
   model: ScreenModel;
-  showingDraft: boolean;
   showPoints: boolean;
   onClosePoints: () => void;
-  userId: string;
-  listening?: ListeningGameState;
-  tiles: readonly CallTile[];
-  authorNames: Record<string, string>;
-  onClose: () => void;
   covered: boolean;
-  onAsk?: (partnerId: string, topic: AskTopic) => void;
 }) {
-  if (showingDraft && listening) {
-    return (
-      <ListeningDraftPanel
-        conversationId={model.conversationId}
-        userId={userId}
-        game={listening}
-        tiles={tiles}
-        authorNames={authorNames}
-        onAsk={(partnerId, topic) => onAsk?.(partnerId, topic)}
-        onClosePanel={onClose}
-      />
-    );
-  }
   if (showPoints) {
     return <PointsPanel conversationId={model.conversationId} onClose={onClosePoints} embedded />;
   }
@@ -264,6 +244,21 @@ function MirrorPart({ call, mirror, shown, transcribe, trayHasClarify }: { call:
   );
 }
 
+/** D65: the choice before a request. The chat or Your Mirror hides it and it stays mounted, so a point found by searching,
+ *  and what was typed, are there when you come back. */
+function DraftPart({ on, call, shown, listening, onAsk, ...draft }: Omit<ComponentProps<typeof ListeningDraftPanel>, 'game' | 'onAsk'> & { on: boolean; call: string; shown: boolean; listening?: ListeningGameState; onAsk?: (partnerId: string, topic: AskTopic) => void }) {
+  if (!on || !listening?.drafting) return null;
+  return (
+    <div className={shown ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
+      <CallPartBoundary key={call} part="chat-panel" fallback={<CallPanelFailed text={CALL_SCREEN_COPY.chatNotLoaded} />}>
+        <Suspense fallback={<CallPanelWait label={CALL_SCREEN_COPY.chatLoading} slowText={CALL_SCREEN_COPY.chatSlow} />}>
+          <ListeningDraftPanel {...draft} game={listening} shown={shown} onAsk={(partnerId, topic) => onAsk?.(partnerId, topic)} />
+        </Suspense>
+      </CallPartBoundary>
+    </div>
+  );
+}
+
 function PointsHead({ onBack, onClose }: { onBack: () => void; onClose: () => void }) {
   return (
     <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-2.5" data-testid="call-points-header">
@@ -309,7 +304,7 @@ function usePanelParts(o: { model: ScreenModel; callCount: number; flags: Return
     round: roundRoot && model.chat ? { rootId: roundRoot, summary: model.chat } : null,
     plain,
     activePoints: o.showPoints && !mirrorTab && plain,
-    showsBody: !mirrorTab && !(flags.showingRoundThread && model.chat),
+    showsBody: !mirrorTab && !flags.showingDraft && !(flags.showingRoundThread && model.chat),
   };
 }
 
@@ -377,20 +372,14 @@ export function CallChatPanel({
         <NarrowColumn value={true}>
           {mounted && mirror && <MirrorPart call={call} mirror={mirror} shown={mirrorTab && !covered} transcribe={transcribe} trayHasClarify={trayHasClarify} />}
           {round && <RoundPart call={call} summary={round.summary} rootId={round.rootId} shown={showingRoundThread && !covered} onCloseThread={onCloseThread} onClose={handleClose} />}
+          <DraftPart on={isEventCall} call={call} shown={showingDraft && !covered} listening={listening} conversationId={model.conversationId} userId={userId} tiles={tiles} authorNames={authorNames} onAsk={onAsk} onClosePanel={handleClose} />
           {showsBody && <CallPartBoundary key={`${call}:${activePoints ? 'points' : 'chat'}`} part="chat-panel" fallback={<CallPanelFailed text={CALL_SCREEN_COPY.chatNotLoaded} />}>
             <Suspense fallback={<CallPanelWait label={CALL_SCREEN_COPY.chatLoading} slowText={CALL_SCREEN_COPY.chatSlow} />}>
               <PanelBodyContent
                 covered={covered}
-                onAsk={onAsk}
                 model={model}
-                showingDraft={showingDraft}
                 showPoints={activePoints}
                 onClosePoints={() => setShowPoints(false)}
-                userId={userId}
-                listening={listening}
-                tiles={tiles}
-                authorNames={authorNames}
-                onClose={handleClose}
               />
             </Suspense>
           </CallPartBoundary>}

@@ -54,14 +54,17 @@ export interface CallMirror {
 }
 
 /** Until the server's start time is known, the moment this screen opened; after the call its last known start stays. */
-function useCallStart(startedAt: string | undefined) {
-  const [opened] = useState(() => new Date().toISOString());
-  const known = useRef<string | null>(null);
-  if (startedAt) known.current = startedAt;
-  const since = known.current ?? opened;
-  const [openFor, setOpenFor] = useState<string | null>(null);
-  const setEarlierOpen = useCallback((open: boolean) => setOpenFor(open ? since : null), [since]);
-  return { since, earlierOpen: openFor === since, setEarlierOpen };
+function useCallStart(chatId: string | null | undefined, startedAt: string | undefined) {
+  // Another chat's call starts its own count, so the last call's start never stands in for it.
+  const start = useRef({ chatId, at: new Date().toISOString() });
+  if (startedAt || (chatId && start.current.chatId && start.current.chatId !== chatId)) start.current = { chatId, at: startedAt ?? new Date().toISOString() };
+  else if (chatId) start.current.chatId = chatId;
+  const since = start.current.at;
+  const [openFor, setOpenFor] = useState<{ chatId: typeof chatId; startedAt?: string } | null>(null);
+  const setEarlierOpen = useCallback((open: boolean) => setOpenFor(open ? { chatId, startedAt } : null), [chatId, startedAt]);
+  // The start becoming known keeps an opened "Earlier" open; another call closes it.
+  const same = openFor !== null && openFor.chatId === chatId && (!openFor.startedAt || !startedAt || openFor.startedAt === startedAt);
+  return { since, earlierOpen: same, setEarlierOpen };
 }
 
 export type ChatTab = 'chat' | 'mirror';
@@ -113,7 +116,7 @@ export function useCallMirror({ chatOpen, openPanel }: { chatOpen: boolean; open
     if (asked) closeClarify();
   }, [asked, closeClarify]);
   const showChat = useCallback(() => setTab('chat'), []);
-  const start = useCallStart(ownId ? call?.running?.get(ownId)?.startedAt : undefined);
+  const start = useCallStart(ownId, ownId ? call?.running?.get(ownId)?.startedAt : undefined);
   const mirror: CallMirror = { summary, rootId: summary ? openRoot : null, open: setOpenRoot, back, ...start };
   return { mirror, tab, setTab, showChat };
 }

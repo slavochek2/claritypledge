@@ -89,6 +89,11 @@ function useTopLines(tr: Props['tr'], ctx: CallContextValue, inRound: boolean, i
   return isDesktop ? undefined : cn(tr.otherName && '[--join-line:3rem]', line && '[--shared-line:3rem]');
 }
 
+/** A phone's round that is over stays on its sheet until it is closed (D74), unless two others' round takes the card. */
+function phoneStepOf(step: RoomStep, game: RoomGame): RoomStep {
+  return game.over && step.kind !== 'round' && step.kind !== 'others' && step.kind !== 'off' ? { kind: 'round', round: game.over.round } : step;
+}
+
 export function RoomColumn(p: Props) {
   const { ctx, model, userId, game, tr, panels, isDesktop, inCall, panelOpen } = p;
   const { barVisible } = useRoomCapture();
@@ -127,7 +132,7 @@ export function RoomColumn(p: Props) {
           </main>
           {said}
         </div>
-        {inCall && !isDesktop && <PhoneStep step={step} hidden={covered} quiet={panelOpen} game={game} userId={userId} authors={p.authors} model={model} tr={tr} onMirror={p.onMirror} />}
+        {inCall && !isDesktop && <PhoneStep step={phoneStepOf(step, game)} hidden={covered} quiet={panelOpen} game={game} userId={userId} authors={p.authors} model={model} tr={tr} onMirror={p.onMirror} />}
       </div>
       <div className={cn('shrink-0', isDesktop && 'pt-2')}>
         {/* D39, D43: the row keeps its height when it is empty (a call without Clarify), so the stage never resizes because a
@@ -149,7 +154,7 @@ export function RoomColumn(p: Props) {
           onMore={() => (panels.sheets.open ? panels.sheets.close() : panels.sheets.show('more'))}
         />
       </div>
-      {inCall && <RoomNotices step={step} game={game} userId={userId} knock={knock} isDesktop={isDesktop} panelOpen={panelOpen} bell={isDesktop ? watcherBell(listening, userId, participantIds.length) : null} />}
+      {inCall && <RoomNotices step={step} game={game} userId={userId} knock={knock} isDesktop={isDesktop} panelOpen={panelOpen} bell={isDesktop ? watcherBell(listening, userId, participantIds.length) : null} chat={model.chat} chatOpen={p.chat.shown} onChat={p.chat.press} />}
     </div>
   );
 }

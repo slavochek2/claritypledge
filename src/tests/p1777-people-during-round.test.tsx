@@ -177,7 +177,7 @@ describe('P1777: people list over an open round', () => {
     expect(screen.getByTestId('call-chat')).toHaveAttribute('aria-label', CALL_SCREEN_COPY.chat);
     fireEvent.click(screen.getByTestId('call-chat'));
     expect(await screen.findByTestId('conversation-stand-in')).toBeInTheDocument();
-    expect(screen.queryByTestId('listening-draft-panel')).not.toBeInTheDocument();
+    expect(shownDraft()).toBe(false);
     expect(screen.getByTestId('call-chat')).toHaveAttribute('aria-label', CALL_SCREEN_COPY.closeChat);
   });
 

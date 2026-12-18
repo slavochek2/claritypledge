@@ -115,6 +115,15 @@ describe('D64: a read that failed says so, and a press loads the list', () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
+  it('one read fails and the others found something: a search without a hit says "Nothing matches"', async () => {
+    db.fail.add('chat_messages');
+    render(<Host canvas={canvasPicker()} />);
+    expect(await screen.findByTestId('listening-topics-failed')).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId('listening-topic-search'), { target: { value: 'qqqq' } });
+    expect(screen.getByText(LISTENING_GAME_UI.noTopicsFound)).toBeInTheDocument();
+    expect(screen.getByTestId('listening-topics-failed')).toBeInTheDocument();
+  });
+
   it('a failed read with nothing found does not say "Nothing matches" and not the empty sentence', async () => {
     db.empty = true;
     db.fail.add('own_stories');

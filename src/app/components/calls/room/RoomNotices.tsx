@@ -2,14 +2,16 @@
  * @file RoomNotices.tsx
  * @description P1857 D72: what asks for your attention during a call, in one place: at the top, under the top bar, over an
  * open sheet on a phone and left of the side panel on a desktop. The request to you, or on a desktop the card about two
- * others' round (D39), then the host's "wants to join". Outside the layout: no picture, tray or panel moves for them.
+ * others' round (D39), then the host's "wants to join", then for a few seconds a message that arrived. Outside the layout: no picture, tray or panel moves for them.
  */
 import { cn } from '@/lib/utils';
 import { MeetingWaitingPopup } from '@/app/pages/chat/meeting/MeetingWaitingPopup';
 import type { useMeetingKnock } from '@/app/pages/chat/meeting/use-waiting-popup';
+import type { ChatSummary } from '@/app/data/chat-service';
 import type { RoomGame } from '../use-call-listening-wiring';
 import type { RoomStep } from './room-step';
 import { UNDER_TOP_BAR } from './room-style';
+import { CallChatNotice } from '../CallChatNotice';
 import { OthersRoundCard, type WatcherBell } from './OthersRoundCard';
 import { RequestNotice } from './RequestNotice';
 
@@ -19,7 +21,7 @@ const PLACE = {
   phone: 'inset-x-2 z-[45] max-h-[calc(100%-9rem)] [@media(max-height:500px)]:left-auto [@media(max-height:500px)]:w-80 [@media(max-height:500px)]:overflow-y-auto',
 } as const;
 
-export function RoomNotices({ step, game, userId, knock, isDesktop, panelOpen, bell }: {
+export function RoomNotices({ step, game, userId, knock, isDesktop, panelOpen, bell, chat, chatOpen, onChat }: {
   step: RoomStep;
   game: RoomGame;
   userId: string;
@@ -28,6 +30,10 @@ export function RoomNotices({ step, game, userId, knock, isDesktop, panelOpen, b
   /** An open panel has the filled button (D19). */
   panelOpen: boolean;
   bell: WatcherBell;
+  chat: ChatSummary | undefined;
+  /** While the chat is open, or a phone's sheet covers the call, a message that arrives is only counted. */
+  chatOpen: boolean;
+  onChat: () => void;
 }) {
   // A phone's round has its filled button in the card; a desktop's is in the panel, or above the tray, where it yields.
   const roundFilled = step.kind === 'asked' || step.kind === 'others' || (step.kind === 'round' && !isDesktop);
@@ -36,6 +42,7 @@ export function RoomNotices({ step, game, userId, knock, isDesktop, panelOpen, b
       {step.kind === 'asked' && <RequestNotice key={step.round.id} round={step.round} game={game} userId={userId} quiet={panelOpen} />}
       {isDesktop && step.kind === 'others' && <OthersRoundCard round={step.round} game={game} isDesktop quiet={panelOpen} bell={bell} />}
       <MeetingWaitingPopup state={knock} quiet={panelOpen || roundFilled} />
+      <CallChatNotice chat={chat} chatOpen={chatOpen || (!isDesktop && panelOpen)} onOpen={onChat} />
     </div>
   );
 }

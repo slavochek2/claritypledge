@@ -532,14 +532,14 @@ requests (the rounds, then their checks), so at worst 16 requests per person per
 **Round 2** adds real-phone runs for R1, R3, R4 and D38 and a ringing check: about 4 more two-person calls of about 5 minutes, 40 call minutes once, and no new test users beyond the suites above.
 
 **Round 5** adds `e2e/p1857-round5` (the founder's walk): 3 users, about 30 more requests than a round 2 run, 3 connections at
-once, and 2 people for about 5 minutes plus a third for under a minute = about 11 call minutes a run, no retries. At the same
-25 runs a month that is 75 users and 275 call minutes. D70 adds one read per opening of Your Mirror in a call (a count, no
+once, and 2 people for about 5 minutes plus a third for under a minute = about 11 call minutes a run, no retries. With all
+the suites a run is then about 34 + 18 + 11 = 63 call minutes, and 25 runs a month 1,575 (32% of the cap). D70 adds one read per opening of Your Mirror in a call (a count, no
 rows). D59's and D60's parts add no request. Someone let in from a meeting link reads the running call once, at the start, if no chat has read it.
 
 **Round 4** adds one real-call suite, `e2e/p1857-round4.spec.ts`: 3 users and about 3 people x 6 minutes = 18 call minutes a run, so a full run is about 52 minutes, and 25 runs a month 1,300 (26% of the cap). `retries: 0`.
 
-**Fits the plan limit today?** Yes: users, requests and connections on both TEST servers, call minutes at 14%.
-**At 10x?** Not the call minutes: 7,000 is over the 5,000. New test calls are then refused until the next month; production
+**Fits the plan limit today?** Yes: users, requests and connections on both TEST servers, call minutes at 32%.
+**At 10x?** Not the call minutes: 15,750 is over the 5,000. New test calls are then refused until the next month; production
 has its own account and is not affected. The suites are not run by CI, so the number of runs is ours to hold down.
 **What tells us?** The daily `cp.livekit` check warns at 80%, but only for the account signed in to the dashboard; if that is
 production's, the first sign on the test account is a test call that cannot start.

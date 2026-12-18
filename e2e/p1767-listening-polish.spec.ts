@@ -118,7 +118,14 @@ for (const [w, h] of [...WIDTHS, [844, 390]] as const) {
         expect(onTop, `${id} fully visible`).toBe(true);
       }
       // The one line you read while you wait is shorter than the question, so on a phone that card grows (P1857).
-      if (phase !== 'speaker-waiting' || w >= 1024) expect(await settled(page, places)).toEqual(before);
+      // A sheet whose height is not a whole pixel may round one pixel either way: that is not a move.
+      if (phase !== 'speaker-waiting' || w >= 1024) {
+        const after = await settled(page, places);
+        const parts = (line: string) => { const [id, ...n] = line.split(' '); return { id, n: n.map(Number) }; };
+        expect(after.map((l) => parts(l).id)).toEqual(before.map((l) => parts(l).id));
+        const moved = after.filter((l, i) => parts(l).n.some((v, k) => Math.abs(v - parts(before[i]).n[k]) > 1));
+        expect(moved).toEqual([]);
+      }
       await page.keyboard.press('Escape');
       await expect(page.getByTestId('listening-end-confirm')).toHaveCount(0);
       await expect(end).toBeFocused();

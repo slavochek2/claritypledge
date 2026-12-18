@@ -31,7 +31,8 @@ export function OthersRoundCard({ round, game, isDesktop, quiet, bell }: {
     <section data-testid="next-step" data-step="others" data-floating={isDesktop ? '' : undefined} data-primary-action="next-step" aria-label={LISTENING_GAME_UI.nextStep} className={cn(isDesktop ? 'w-full shrink-0 rounded-2xl bg-white text-foreground shadow-xl' : PHONE_CARD, 'space-y-2 px-4 py-3')}>
       <div className="space-y-0.5">
         <p className="text-base font-semibold leading-snug">{LISTENING_GAME_UI.othersRound(nameOf(round.speakerId), nameOf(second))}</p>
-        <p className="text-sm leading-snug text-muted-foreground">{LISTENING_GAME_UI.othersRoundBody}</p>
+        {/* One line on a desktop, so in a low window the card ends above the role card under it. */}
+        <p className={cn('leading-snug text-muted-foreground', isDesktop ? 'text-xs' : 'text-sm')}>{LISTENING_GAME_UI.othersRoundBody}</p>
       </div>
       {/* Side by side, so on a desktop the card ends above the role card of the picture under it (D51). */}
       <div className="flex gap-2 empty:hidden">

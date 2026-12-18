@@ -224,7 +224,7 @@ test('D40: "Undecided", then "Opted out" after an Opt out, then "Opted in"; the 
 });
 
 test('D39, D40: the request floats at the top right with the panel closed; no box moves; not opted in, "Review principle" opens the principle of the Accept', async () => {
-  await expect(panelOf(pageA)).toHaveCount(0);
+  await expect(panelOf(pageA)).toBeHidden();
   const before = await boxes(pageA);
   await bAsks();
   const card = (await pageA.getByTestId('listening-request-notice').boundingBox())!; // D72
@@ -356,7 +356,7 @@ test('D39, D42, D43: Accept opens the round in the panel, End round at its botto
 
   // Ada's × closes the panel.
   await panel.getByTestId('listening-panel-close').click();
-  await expect(panelOf(pageA)).toHaveCount(0);
+  await expect(panelOf(pageA)).toBeHidden();
 });
 
 test('D39: over a round\'s thread, the request floats and no box moves', async () => {
@@ -372,7 +372,7 @@ test('D39: over a round\'s thread, the request floats and no box moves', async (
   await bWithdraws();
   expectSame(before, await boxes(pageA), 'a thread, after the withdrawal');
   await panel.getByRole('button', { name: 'Close chat' }).first().click();
-  await expect(panelOf(pageA)).toHaveCount(0);
+  await expect(panelOf(pageA)).toBeHidden();
 });
 
 test('D39, D43: Request to listen focuses Accept; your own End round closes your panel; the other person\'s panel stays', async () => {
@@ -401,7 +401,7 @@ test('D39: with your round panel closed, the other person\'s End round moves not
   await expect(panelOf(pageA).getByTestId('listening-round-thread')).toBeVisible({ timeout: STEP });
   await expect(panelOf(pageB).getByTestId('listening-round-thread')).toBeVisible({ timeout: STEP });
   await panelOf(pageA).getByTestId('round-hide').click(); // D65: while a round runs the way out is Hide
-  await expect(panelOf(pageA)).toHaveCount(0);
+  await expect(panelOf(pageA)).toBeHidden();
   const before = await boxes(pageA);
   await panelOf(pageB).getByTestId('listening-end-round-button').click();
   await panelOf(pageB).getByTestId('listening-end-confirm-yes').click();
@@ -413,7 +413,7 @@ test('D39: with your round panel closed, the other person\'s End round moves not
   await expect(panelOf(pageB)).toHaveCount(0, { timeout: STEP });
 });
 
-test('D46: × in the point-or-story choice closes the panel and keeps the choice; Back cancels it and shows the chat', async () => {
+test('D46, D65: × in the point-or-story choice closes the panel and keeps the choice; Chat shows the chat', async () => {
   await pageA.getByTestId('call-chat').click();
   const panel = panelOf(pageA);
   await panel.getByTestId('call-panel-ask-topic').click();
@@ -422,9 +422,11 @@ test('D46: × in the point-or-story choice closes the panel and keeps the choice
   await atMostOneFilled(pageA);
   await panel.getByRole('button', { name: 'Close chat' }).click();
   await expect(pageA.locator('[data-testid="call-chat-panel"]:visible')).toHaveCount(0);
+  // D65: the Chat button leads to the chat, and Request to listen to the kept choice, which has no Back.
   await pageA.getByTestId('call-chat').click();
+  await expect(panelOf(pageA).getByTestId('composer')).toBeVisible({ timeout: STEP });
+  await ask(pageA).click();
   await expect(panelOf(pageA).getByTestId('listening-draft-panel')).toBeVisible({ timeout: STEP });
-  // D65: no Back in the choice; × closes the panel and the Chat button shows the chat.
   await expect(panelOf(pageA).getByTestId('listening-panel-chat')).toHaveCount(0);
   await panelOf(pageA).getByTestId('listening-panel-close').click();
   await pageA.getByTestId('call-chat').click();

@@ -63,6 +63,8 @@ export function useGuestPreview(handle: MutableRefObject<GuestHandle | null>, sh
   const seq = useRef(0);
   /** A first camera request is waiting for its answer. */
   const pending = useRef(false);
+  /** D59: a camera picked while the first one is still opening; the preview changes to it as soon as it is open. */
+  const pickedMeanwhile = useRef<string | null>(null);
 
   const release = useCallback(() => {
     seq.current += 1;
@@ -124,6 +126,7 @@ export function useGuestPreview(handle: MutableRefObject<GuestHandle | null>, sh
     const old = streamRef.current;
     if (!old) { // preview off: only the choice; choosing never turns a camera on
       rememberDevice('cam', deviceId);
+      if (pending.current) pickedMeanwhile.current = deviceId;
       return true;
     }
     const oldId = trackDeviceId(old.getVideoTracks?.()[0]);
@@ -183,6 +186,7 @@ export function useGuestPreview(handle: MutableRefObject<GuestHandle | null>, sh
     }
     const mine = ++seq.current;
     pending.current = true;
+    pickedMeanwhile.current = null;
     setCamHint(null);
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new DOMException('no devices', 'NotFoundError');
@@ -191,12 +195,14 @@ export function useGuestPreview(handle: MutableRefObject<GuestHandle | null>, sh
       if (!alive.current || mine !== seq.current) return stopTracks(s); // turned off, or the page is gone, meanwhile
       adopt(s);
       setCamOn(true);
+      const wanted = pickedMeanwhile.current;
+      if (wanted && wanted !== trackDeviceId(s.getVideoTracks?.()[0])) await pickCamera(wanted);
     } catch (e) {
       if (mine === seq.current) pending.current = false;
       if (!alive.current || mine !== seq.current) return;
       setCamHint(REFUSED.has((e as { name?: string })?.name ?? '') ? HINT_BLOCKED : HINT_NO_CAMERA);
     }
-  }, [stopAll, adopt]);
+  }, [stopAll, adopt, pickCamera]);
 
   return { micOn, camOn, stream, micHint, camHint, toggleMic, toggleCamera, stopAll, devices };
 }

@@ -34,7 +34,11 @@ interface WiringInput extends RoundPanelInput {
 }
 
 /** The room's game: the wiring, and the stage's pair as useRoomParts holds it (useEndedPairStays). */
-export type RoomGame = ReturnType<typeof useCallListeningWiring> & { pinnedIds: string[] | undefined };
+export type RoomGame = ReturnType<typeof useCallListeningWiring> & {
+  pinnedIds: string[] | undefined;
+  /** D74: a phone's own round that is over and still on its sheet (use-phone-round-over.ts). */
+  over?: { round: ListeningRound; close: () => void } | null;
+};
 
 export function useCallListeningWiring(input: WiringInput) {
   const { ctx, model, isEventCall, isGameCall = isEventCall, userId, isDesktop } = input;

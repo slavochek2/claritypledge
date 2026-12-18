@@ -44,3 +44,17 @@ export async function getActiveClarifyThread(): Promise<string | null> {
   if (error) throw new Error(`clarify_drafts read failed: ${error.message}`);
   return str((data as Row | null)?.thread_root_id);
 }
+
+/** P1857 D70: how many Clarifies a conversation (the Mirror) holds from before a moment. */
+export async function countClarifiesBefore(conversationId: string, before: string): Promise<number> {
+  const { count, error } = await supabase
+    .from('chat_messages')
+    .select('id', { count: 'exact', head: true })
+    .eq('conversation_id', conversationId)
+    .eq('kind', 'clarify')
+    .is('thread_root_id', null)
+    .is('deleted_at', null)
+    .lt('created_at', before);
+  if (error) throw new Error(`countClarifiesBefore failed: ${error.message}`);
+  return count ?? 0;
+}

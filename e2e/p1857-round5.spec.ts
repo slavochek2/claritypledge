@@ -305,6 +305,7 @@ test('D63, D64, D66, D69: the choice before a request, with stories and with non
   await p.getByTestId(`listening-topic-story-${stories[0]}`).click();
   const card = p.getByTestId('listening-topic-selected');
   await expect(p.getByTestId('listening-topic-remove')).toBeVisible();
+  await expect(card).toContainText(/long walk/, { timeout: STEP });
   await shot(pageA, '06-story-picked');
   const change = await boxOf(p.getByTestId('listening-topic-change'));
   const send = await boxOf(p.getByTestId('listening-draft-ask'));
@@ -440,8 +441,9 @@ async function finishDrafts() {
   await ok(admin.from('clarify_drafts').update({ state: 'failed', error_code: 'e2e' }).eq('owner_id', B.user.id).in('state', ['queued', 'running']), 'finish drafts');
 }
 
-test('D70: Your Mirror lists this call\'s Clarifies, the older ones under "Earlier (2)"; a reload keeps the same list', async () => {
-  await pageB.route('**/functions/v1/clarify-draft', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
+test('D70: Your Mirror lists this call\'s Clarifies, the older ones under "Earlier (2)"; a press goes inside', async () => {
+  // A draft's run is answered here (no model); "is Clarify on?" goes to the server.
+  await pageB.route('**/functions/v1/clarify-draft', (r) => (r.request().postData()?.includes('draft_id') ? r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }) : r.continue()));
   await pageB.getByTestId('call-transcribe').click();
   await expect(pageB.getByTestId('call-clarify')).toBeVisible({ timeout: 60_000 });
   const room = await ok<{ id: string }>(admin.from('transcribe_rooms').select('id').eq('conversation_id', conv).is('ended_at', null).single(), 'room');
@@ -480,6 +482,24 @@ test('D70: Your Mirror lists this call\'s Clarifies, the older ones under "Earli
   await expect(frame).toBeVisible({ timeout: STEP });
   await b.getByTestId('thread-back').click();
   await b.getByTestId('call-chat-close').click();
+});
+
+test('D70: after a reload during the call the same Clarifies are listed', async () => {
+  await pageB.reload();
+  await pageB.goto(`/chats/c/${conv}`);
+  await pageB.getByTestId('chat-call-control').click({ timeout: 60_000 });
+  await expect(pageB.getByTestId('call-screen')).toBeVisible({ timeout: 60_000 });
+  await expect(clarify(pageB)).toHaveAttribute('data-testid', 'call-clarify', { timeout: 60_000 });
+  if (await panelOf(pageB).isHidden()) await pageB.getByTestId('call-chat').click();
+  const b = panelOf(pageB);
+  await b.getByTestId('call-tab-mirror').click();
+  await expect(b.getByTestId('mirror-earlier')).toHaveText('Earlier (2)', { timeout: STEP });
+  const list = b.getByTestId('call-mirror-threads');
+  await expect(list.locator('[data-testid="message"]')).toHaveCount(1, { timeout: STEP });
+  await expect(list.getByText(/^Recording · up to/)).toBeVisible();
+  await b.getByTestId('call-chat-close').click();
+  await pageB.getByTestId('chat-call-camera').click();
+  await expect.poll(async () => (await cuts(pageA)).length, { timeout: STEP }).toBeGreaterThanOrEqual(1);
 });
 
 test('D74, D75: ended by the other person, said once; the Return to call bar keeps its colour', async () => {
@@ -565,14 +585,53 @@ test('a phone (D72, D73, D67): the notice over People, the round in its sheet, f
   await drawer.getByTestId('call-chat-close').click();
   await expect(pageB.getByTestId('round-unfold')).toBeVisible(); // closing what covers the round leads back to it
   await pageB.getByTestId('round-unfold').click();
-  await sheet.getByTestId('listening-end-round-button').click();
-  await sheet.getByTestId('listening-end-confirm').getByRole('button', { name: 'End round' }).click();
-  await expect(panelOf(pageA).getByTestId('listening-ended-notice')).toBeVisible({ timeout: STEP });
+  // D74, D65: the other person ends it while the sheet is on screen: the sheet stays, says so once, and × closes it.
+  await panelOf(pageA).getByTestId('listening-end-round-button').click();
+  await panelOf(pageA).getByTestId('listening-end-confirm').getByRole('button', { name: 'End round' }).click();
+  await expect(sheet.getByTestId('listening-ended-notice')).toBeVisible({ timeout: STEP });
+  await expect(pageB.getByText(/ended the round/)).toHaveCount(1);
+  await expect(sheet.getByTestId('listening-shared-understanding')).toContainText('/10');
+  await expect(sheet.getByTestId('round-hide')).toHaveCount(0);
+  await shot(pageB, '23b-phone-ended-by-the-other');
+  await sheet.getByTestId('listening-panel-close').click();
+  await expect(pageB.getByTestId('call-request-to-listen')).toBeVisible();
+  await expect(pageB.getByTestId('listening-round-thread')).toHaveCount(0);
   await size(pageB, DESKTOP);
 });
 
+test('D72: during a shared screen the request is the same notice in the same place, and nothing moves', async () => {
+  await expect(panelOf(pageA).getByTestId('listening-panel-close')).toHaveCount(0); // A ended the round, so nothing is left open on A's side
+  // A drawn picture stands in for the shared screen, so the run never shows this computer's own.
+  await pageB.evaluate(() => {
+    const c = document.createElement('canvas');
+    [c.width, c.height] = [1280, 720];
+    const g = c.getContext('2d')!;
+    let n = 0;
+    setInterval(() => { g.fillStyle = '#e2e8f0'; g.fillRect(0, 0, 1280, 720); g.fillStyle = '#0f172a'; g.font = '48px sans-serif'; g.fillText(`Shared screen ${n += 1}`, 80, 120); }, 200);
+    navigator.mediaDevices.getDisplayMedia = () => Promise.resolve(c.captureStream(5));
+  });
+  await pageB.getByTestId('chat-call-share').click();
+  await expect(pageA.getByTestId('call-share')).toBeVisible({ timeout: STEP });
+  const before = await partsAtRest(pageA);
+  await ask(pageB).click();
+  await panelOf(pageB).getByTestId('listening-draft-ask').click();
+  await expect(notice(pageA)).toBeVisible({ timeout: STEP });
+  expectNothingMoved(before, await parts(pageA), 'a request during a shared screen');
+  const n = await boxOf(notice(pageA));
+  expect(Math.abs(n.width - 320)).toBeLessThanOrEqual(1);
+  expect(n.x + n.width).toBeGreaterThan(DESKTOP.width - 24);
+  expect(n.height).toBeLessThanOrEqual(130);
+  await oneFilled(pageA, 'a request during a shared screen');
+  await shot(pageA, '24a-request-during-shared-screen');
+  await notice(pageA).getByTestId('listening-not-now').click();
+  await expect(notice(pageA)).toHaveCount(0);
+  await expect(panelOf(pageB).getByTestId('listening-declined-notice')).toBeVisible({ timeout: STEP });
+  await panelOf(pageB).getByTestId('listening-panel-close').click();
+  await pageB.getByTestId('chat-call-share').click();
+  await expect(pageA.getByTestId('call-share')).toHaveCount(0, { timeout: STEP });
+});
+
 test('D72: someone asks and someone else waits to join: one stack, the request first, both answered', async () => {
-  await panelOf(pageA).getByTestId('listening-panel-close').click();
   await ask(pageB).click();
   await panelOf(pageB).getByTestId('listening-draft-ask').click(); // nothing picked (D63)
   await expect(notice(pageA)).toBeVisible({ timeout: STEP });

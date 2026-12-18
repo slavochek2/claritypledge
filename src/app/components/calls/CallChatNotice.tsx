@@ -1,7 +1,8 @@
 /**
  * @file CallChatNotice.tsx
  * @description P1767 (founder): a message that arrives while the chat is closed shows for a few seconds at the top of the
- * call, over the empty corner, so it covers neither a tile's card nor the controls. Tapping it opens the chat. The
+ * call, over the empty corner, so it covers neither a tile's card nor the controls. It is the last in the stack of
+ * notices (RoomNotices.tsx), so it stands under a request to you and never covers its Accept (P1857 D72). Tapping it opens the chat. The
  * Chat button's number stays after it goes.
  */
 import { useContext, useEffect, useRef, useState } from 'react';
@@ -42,7 +43,7 @@ export function CallChatNotice({ chat, chatOpen, onOpen }: { chat: ChatSummary |
   const isMessage = Boolean(chat?.lastMessage) && !chat?.lastMessage?.isDeleted && !isListeningRoundSystemKind(chat?.lastMessage?.systemKind);
   const line = chat && arrived && isMessage ? listPreview(chat, userId) : null;
   return (
-    <div className="pointer-events-none absolute right-3 top-14 z-30 flex max-w-[min(20rem,calc(100%-1.5rem))] justify-end">
+    <div className="flex max-w-[min(20rem,100%)] shrink-0 justify-end">
       {/* Always mounted, so a screen reader hears the message when it arrives; the button is outside it, so it is not read twice. */}
       <span role="status" className="sr-only">{line ? `${line.prefix}${line.text}` : ''}</span>
       {line && (

@@ -167,8 +167,11 @@ export function CallTileView({ tile, speakingLabel, mutedLabel, listening, small
 function TileListeningMarks({ listening, small, underBar }: { listening: CallTileListeningProps; small: boolean; underBar: boolean }) {
   return (
     <>
-      <span data-testid="tile-opt-in-corner" className={cn('absolute z-10 flex', small ? 'left-1 top-1' : underBar ? CORNER_UNDER_BAR : 'left-2 top-2')}>
+      {/* A picture too low for two rows (a round on a 320 px phone with lines above it) keeps the name, not the word. */}
+      <span className="pointer-events-none absolute inset-0 z-10 [container-type:size]">
+      <span data-testid="tile-opt-in-corner" className={cn('pointer-events-auto absolute flex [@container(max-height:52px)]:hidden', small ? 'left-1 top-1' : underBar ? CORNER_UNDER_BAR : 'left-2 top-2')}>
         <OptInMark optedIn={listening.optedIn} state={listening.optIn} small={small} onClick={listening.onReviewPrinciple} />
+      </span>
       </span>
       {listening.isRinging && <TileRingBadge />}
       {listening.notice && <TileNotice text={listening.notice} />}

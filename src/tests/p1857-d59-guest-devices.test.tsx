@@ -58,6 +58,20 @@ describe('P1857 D59 guest devices', () => {
     expect(result.current.camOn).toBe(false);
   });
 
+  it('a pick while the first camera is still opening: the preview changes to the picked one, and the first is let go', async () => {
+    let open: (s: MediaStream) => void = () => undefined;
+    getUserMedia.mockImplementationOnce(() => new Promise<MediaStream>((r) => { open = r; }));
+    const { result } = setup();
+    let turning: Promise<void> = Promise.resolve();
+    act(() => { turning = result.current.toggleCamera(); });
+    await act(async () => { await result.current.devices.pick('cam', 'c2'); });
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
+    await act(async () => { open(stream('c1')); await turning; });
+    expect(result.current.devices.inUse?.('cam')).toBe('c2');
+    expect(result.current.camOn).toBe(true);
+    expect(made.find((m) => m.id === 'c1')?.stop).toHaveBeenCalled();
+  });
+
   it('mic and speaker picks are remembered, no device opened', async () => {
     const { result } = setup();
     await act(async () => { await result.current.devices.pick('mic', 'm2'); await result.current.devices.pick('speaker', 's2'); });

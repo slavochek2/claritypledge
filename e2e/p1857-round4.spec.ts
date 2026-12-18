@@ -240,12 +240,12 @@ test('D47, D55: "Review principle" opens the principle; the yes opens the choice
   // the chat with the bar; both lead back to Cancel.
   await expect(panel.getByTestId('listening-panel-chat')).toHaveCount(0);
   await panel.getByTestId('round-hide').click();
-  await expect(panel).toHaveCount(0);
+  await expect(panel).toBeHidden();
   await expect(pageB.getByTestId('call-round-return')).toHaveText('Back to round · waiting');
   await pageB.getByTestId('call-chat').click();
   await expect(panel.getByTestId('call-return-to-round')).toHaveText(/Listening round · waiting/, { timeout: STEP });
   await panel.getByTestId('call-chat-close').click();
-  await expect(panel).toHaveCount(0);
+  await expect(panel).toBeHidden();
   await pageB.getByTestId('call-round-return').click();
   await expect(panel.getByTestId('listening-waiting-cancel')).toBeVisible({ timeout: STEP });
   await expect(requestCard(pageA)).toBeVisible({ timeout: STEP });
@@ -276,7 +276,7 @@ test('D56, D72: the request is a notice left of the open panel and over no pictu
   await shot(pageA, 'request-over-chat');
 
   await pageA.getByTestId('call-chat-close').click();
-  await expect(panel).toHaveCount(0);
+  await expect(panel).toBeHidden();
   await expect(requestCard(pageA)).toBeVisible();
   // D72: it stands at the top right of the stage, which is wider now that the panel is closed; same height, same width.
   const wider = (await requestCard(pageA).boundingBox())!;
@@ -288,10 +288,10 @@ test('D56, D72: the request is a notice left of the open panel and over no pictu
   // Not now: gone, and nothing else on either screen.
   await requestCard(pageA).getByTestId('listening-not-now').click();
   await expect(requestCard(pageA)).toHaveCount(0, { timeout: STEP });
-  await expect(panelOf(pageA)).toHaveCount(0);
+  await expect(panelOf(pageA)).toBeHidden();
   await expect(panelOf(pageB)).toBeVisible();
   await pageB.getByTestId('listening-panel-close').click();
-  await expect(panelOf(pageB)).toHaveCount(0);
+  await expect(panelOf(pageB)).toBeHidden();
 });
 
 test('D55: a reload while you wait opens the panel on it; the yes leaves a chat being read and opens nothing', async () => {
@@ -419,7 +419,7 @@ test('D57: two Clarifies are two threads in Your Mirror; the open one and its ty
   await pageC.getByTestId('call-people-panel').getByRole('button', { name: /close/i }).click();
   await stays('after People');
   await panel.getByTestId('call-chat-close').click();
-  await expect(panel).toHaveCount(0);
+  await expect(panel).toBeHidden();
   await pageC.getByTestId('call-chat').click();
   await stays('after closing the panel');
 

@@ -2,7 +2,7 @@
  * P1857 round 5: D69 (the ask pair above a desktop's tray), D70 (Your Mirror's list), D72 (the request notice and the
  * host's knock), D74 (the "ended the round" words once).
  */
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -21,7 +21,7 @@ vi.mock('@/app/pages/chat/use-clarify-recording', () => ({ useClarifyRecording: 
 vi.mock('@/app/pages/chat/call/RoundTopic', () => ({ RoundTopicCard: () => <div data-testid="topic-card">the point</div> }));
 vi.mock('@/app/pages/chat/call/use-topic-preview', () => ({ useTopicPreview: () => ({ text: 'the point' }) }));
 vi.mock('@/app/pages/chat/use-conversation', async (importActual) => ({ ...(await importActual<typeof import('@/app/pages/chat/use-conversation')>()), useConversationMessages: () => h.conv.value }));
-vi.mock('@/app/data/chat-service', async (importActual) => ({ ...(await importActual<typeof import('@/app/data/chat-service')>()), countClarifiesBefore: () => Promise.resolve(h.count.value) }));
+vi.mock('@/app/data/clarify-thread-read', async (importActual) => ({ ...(await importActual<typeof import('@/app/data/clarify-thread-read')>()), countClarifiesBefore: () => Promise.resolve(h.count.value) }));
 vi.mock('@/app/pages/chat/use-conversation-read', () => ({ useConversationRead: () => undefined }));
 vi.mock('@/app/pages/chat/mirror-state', async (importActual) => ({ ...(await importActual<typeof import('@/app/pages/chat/mirror-state')>()), useRestoreMirrorStatuses: () => undefined }));
 vi.mock('@/app/pages/chat/ClarifyCountsScope', () => ({ ClarifyCountsScope: ({ children }: { children: ReactNode }) => <>{children}</> }));
@@ -30,6 +30,7 @@ vi.mock('@/app/pages/chat/MessageList', () => ({
   MessageList: ({ conv }: { conv: { messages: { id: string }[] } }) => <ul>{conv.messages.map((m) => <li key={m.id} data-msg={m.id}><p>{m.id}</p><button type="button" aria-label={`menu ${m.id}`} /></li>)}</ul>,
 }));
 
+import { usePhoneRoundOver } from '@/app/components/calls/use-phone-round-over';
 import { RoomAskPair } from '@/app/components/calls/room/RoomAskPair';
 import { RequestNotice } from '@/app/components/calls/room/RequestNotice';
 import { MirrorThreads } from '@/app/components/calls/room/MirrorThreads';
@@ -197,6 +198,39 @@ describe('D74: "ended the round" once: the notice only when the round\'s view is
   });
 });
 
+describe('D74: a phone keeps the round the other person ended on its sheet', () => {
+  type P = Parameters<typeof usePhoneRoundOver>[0];
+  const r = (status: string, endedBy: string | null = null, root = 'root-1') => ({ id: `id-${root}`, threadRootId: root, status, endedBy }) as unknown as ListeningRound;
+  const run = (first: Partial<P>) => renderHook((p: P) => usePhoneRoundOver(p), { initialProps: { inView: true, ownRoot: 'root-1', rounds: [r('active')], userId: 'me', ...first } });
+  const over = (round: ListeningRound): P => ({ inView: false, ownRoot: null, rounds: [round], userId: 'me' });
+
+  it('on screen when they ended, declined or withdrew it: it stays until closed', () => {
+    for (const s of ['ended', 'declined', 'cancelled']) {
+      const { result, rerender } = run({});
+      expect(result.current).toBeNull();
+      rerender(over(r(s, 'them')));
+      expect(result.current?.round.status).toBe(s);
+      act(() => result.current?.close());
+      expect(result.current).toBeNull();
+    }
+  });
+  it('folded or covered then, or ended by you: nothing stays', () => {
+    const covered = run({});
+    covered.rerender({ inView: false, ownRoot: 'root-1', rounds: [r('active')], userId: 'me' });
+    covered.rerender(over(r('ended', 'them')));
+    expect(covered.result.current).toBeNull();
+    const own = run({});
+    own.rerender(over(r('ended', 'me')));
+    expect(own.result.current).toBeNull();
+  });
+  it('your next round takes its place', () => {
+    const { result, rerender } = run({});
+    rerender(over(r('ended', 'them')));
+    rerender({ inView: true, ownRoot: 'root-2', rounds: [r('ended', 'them'), r('pending', null, 'root-2')], userId: 'me' });
+    expect(result.current).toBeNull();
+  });
+});
+
 describe('D70: Your Mirror lists this call\'s Clarifies', () => {
   const SINCE = '2026-12-18T09:00:00Z';
   const summary = { conversationId: 'mirror-1', kind: 'mirror', unreadCount: 0 } as unknown as ChatSummary;
@@ -257,6 +291,22 @@ describe('D70: Your Mirror lists this call\'s Clarifies', () => {
     cleanup();
     await show(mirror(), true);
     expect(screen.getAllByTestId('mirror-clarify')).toHaveLength(1);
+  });
+  it('"Earlier" reads on until an older Clarify is in; a page that fails is asked for once, and "Load earlier" stays in reach', async () => {
+    const loadEarlier = vi.fn(() => Promise.resolve());
+    const reply = { id: 'reply', threadRootId: 'x', kind: 'text', createdAt: '2026-12-10T10:00:00Z', isDeleted: false };
+    h.conv.value = { ...h.conv.value, messages: [reply], hasMore: true, loadEarlier };
+    await show(mirror());
+    expect(loadEarlier).not.toHaveBeenCalled(); // closed: nothing older is wanted
+    cleanup();
+    await show(mirror({ earlierOpen: true }));
+    expect(loadEarlier).toHaveBeenCalledTimes(1); // the page did not come: no loop
+    expect(screen.getByTestId('call-mirror-threads')).toBeInTheDocument();
+    cleanup();
+    h.conv.value = { ...h.conv.value, messages: [clarify('earlier-a', '2026-12-01T10:00:00Z'), reply] };
+    await show(mirror({ earlierOpen: true }));
+    expect(loadEarlier).toHaveBeenCalledTimes(1); // found one: the rest is for the list's own button
+    h.conv.value = { ...h.conv.value, hasMore: false, loadEarlier: () => Promise.resolve() };
   });
   it('a reload keeps the same list: the split is by the server\'s start time, not by when this page opened', async () => {
     await show(mirror({ since: '2026-12-18T10:30:00Z' }));

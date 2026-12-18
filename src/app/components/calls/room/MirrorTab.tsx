@@ -72,7 +72,7 @@ function MirrorIntro({ transcribe, withButton, centred }: { transcribe: Transcri
 function ThreadClarify({ transcribe }: { transcribe: TranscribeAction | null }) {
   return (
     <ClarifyOrElse on={transcribe?.on === true} fallback={null}>
-      {({ press, pending }) => <Button type="button" variant="outline" size="sm" data-testid="mirror-clarify" disabled={pending} onClick={press} className="h-9 shrink-0">{LISTENING_GAME_UI.clarify}</Button>}
+      {({ press, pending }) => <Button type="button" variant="outline" size="sm" data-testid="mirror-clarify" disabled={pending} onClick={press} className="h-10 shrink-0">{LISTENING_GAME_UI.clarify}</Button>}
     </ClarifyOrElse>
   );
 }

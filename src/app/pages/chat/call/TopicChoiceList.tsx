@@ -62,6 +62,18 @@ function ReadFailed({ testId, text, onRetry }: { testId: string; text: string; o
   );
 }
 
+function FailedReads({ topics, canvas, onRetry, onCanvasRetry }: { topics?: boolean; canvas?: boolean; onRetry?: () => void; onCanvasRetry?: () => void }) {
+  return (
+    <>
+      {topics && <ReadFailed testId="topics" text={LISTENING_GAME_UI.topicsFailed} onRetry={onRetry} />}
+      {canvas && <ReadFailed testId="canvas" text={LISTENING_GAME_UI.canvasPointsFailed} onRetry={onCanvasRetry} />}
+    </>
+  );
+}
+
+/** A search without a hit says so, unless reads failed and there was nothing to search. */
+const searched = (hasQuery: boolean, unread: boolean, topics: readonly EligibleRoundTopic[], canvas: CanvasPicker | undefined) => hasQuery && (!unread || topics.length > 0 || (canvas?.topics.length ?? 0) > 0);
+
 /** Nothing listed yet: still loading, or no hit for what was typed. */
 function NothingListed({ loading, hasQuery }: { loading: boolean; hasQuery: boolean }) {
   if (loading) return <li className="p-3 text-sm text-muted-foreground" data-testid="listening-topic-loading">{LISTENING_GAME_UI.loadingTopics}</li>;
@@ -110,8 +122,9 @@ export function TopicChoiceList({ topics, loading, failed, onRetry, canvas, view
   const nothing = shown.length === 0 && canvasShown.length === 0;
   const stillLoading = loading || Boolean(canvas?.loading);
   const hasQuery = query.trim() !== '';
+  const unread = Boolean(failed || canvas?.failed);
   // D64: both sources loaded, none failed, nothing listed and no search typed: nothing to search.
-  const empty = !stillLoading && !failed && !canvas?.failed && nothing && !hasQuery;
+  const empty = !stillLoading && !unread && nothing && !hasQuery;
   return (
     <div ref={list} role="group" aria-label={LISTENING_GAME_UI.whatAbout} data-testid="listening-topic-choice" tabIndex={-1} className="flex flex-none flex-col gap-2 outline-none">
       <p className="text-sm font-medium text-foreground">{LISTENING_GAME_UI.whatAbout}</p>
@@ -142,7 +155,7 @@ export function TopicChoiceList({ topics, loading, failed, onRetry, canvas, view
           )}
         </div>
         <ul className="p-2">
-          {nothing && <NothingListed loading={stillLoading} hasQuery={hasQuery} />}
+          {nothing && <NothingListed loading={stillLoading} hasQuery={searched(hasQuery, unread, topics, canvas)} />}
           {shown.map((t) => (
             <li key={`${t.kind}:${t.id}`}>
               <button type="button" data-testid={`listening-topic-${t.kind}-${t.id}`} onClick={() => onPick(t)} className="flex min-h-11 w-full items-start rounded-lg px-2.5 py-2 text-left text-sm hover:bg-blue-50">
@@ -151,8 +164,7 @@ export function TopicChoiceList({ topics, loading, failed, onRetry, canvas, view
               </button>
             </li>
           ))}
-          {failed && <ReadFailed testId="topics" text={LISTENING_GAME_UI.topicsFailed} onRetry={onRetry} />}
-          {canvas?.failed && <ReadFailed testId="canvas" text={LISTENING_GAME_UI.canvasPointsFailed} onRetry={canvas.onRetry} />}
+          <FailedReads topics={failed} canvas={canvas?.failed} onRetry={onRetry} onCanvasRetry={canvas?.onRetry} />
           {canvas && (
             <CanvasTopicGroups topics={canvasShown} viewerId={viewerId} onPick={onPick} onLoadMore={!hasQuery && canvas.hasMore ? canvas.onLoadMore : undefined} />
           )}

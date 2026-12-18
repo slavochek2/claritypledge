@@ -6,7 +6,8 @@
  */
 import { useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { loadCallRuntime } from '@/lib/calls/call-loader';
 import { useCall, type UseCall } from '@/lib/calls/use-call';
 
 const tick = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -42,6 +43,8 @@ async function pendingJoin() {
   return answer;
 }
 
+// P1749: the join also waits for the call engine. Loaded first, or both cases would end before the join gets anywhere.
+beforeAll(() => loadCallRuntime());
 beforeEach(async () => {
   prevActEnv = actEnv.IS_REACT_ACT_ENVIRONMENT;
   actEnv.IS_REACT_ACT_ENVIRONMENT = false;

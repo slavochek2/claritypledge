@@ -10,10 +10,11 @@ import { TOPIC_OPEN_FULL } from './round-topics';
 
 const GAP = 'gap-3 [@media(max-height:700px)]:gap-1.5';
 
-/** The result, then the point or story. Never less than one line of it: a window shorter than that scrolls as a whole. */
+/** The result, then the point or story. Never less than one line of it: a window shorter than that scrolls as a whole. With
+ *  nothing to say yet it takes no room from the pictures and Submit. */
 export function RoundInfo({ children }: { children: ReactNode }) {
   return (
-    <div data-testid="listening-round-info" className={cn('flex min-h-16 flex-1 flex-col overflow-y-auto px-3 pb-3 pt-3 [@media(max-height:700px)]:pb-1.5 [@media(max-height:700px)]:pt-1.5 [@media(max-height:500px)]:pt-1', GAP, TOPIC_OPEN_FULL)}>
+    <div data-testid="listening-round-info" className={cn('flex min-h-16 flex-1 flex-col overflow-y-auto empty:-mb-px empty:min-h-0 empty:!py-0 px-3 pb-3 pt-3 [@media(max-height:700px)]:pb-1.5 [@media(max-height:700px)]:pt-1.5 [@media(max-height:500px)]:pt-1', GAP, TOPIC_OPEN_FULL)}>
       {children}
     </div>
   );

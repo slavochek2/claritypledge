@@ -102,10 +102,15 @@ for (const [w, h] of [[370, 674], [320, 640], [390, 844]] as const) {
 
 test('opened in a short window, then enlarged: the card scrolls in its own area again and the actions stay on screen', async ({ page }) => {
   await open(page, 1280, 640, 'listener-answer');
-  const area = page.getByTestId('listening-round-topic-area');
+  const area = page.getByTestId('listening-round-info');
   const overflow = () => area.evaluate((el) => getComputedStyle(el).overflowY);
   await page.getByTestId('listening-topic-line').click();
   await expect.poll(overflow).toBe('visible');
+  // P1857 D67: with room to spare, what to do still ends at the bottom, right above End round.
+  await expect.poll(async () => {
+    const [submit, footer] = [await page.getByRole('button', { name: 'Submit' }).boundingBox(), await page.getByTestId('listening-round-footer').boundingBox()];
+    return Math.round(footer!.y - (submit!.y + submit!.height));
+  }).toBeLessThanOrEqual(24);
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(page.getByTestId('listening-topic-line')).toBeHidden();
   await expect.poll(overflow).toBe('auto');

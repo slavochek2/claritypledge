@@ -50,6 +50,8 @@ interface Props {
   onFold?: () => void;
   /** P1857 D65: in a call's side panel, closes the panel (the round's Hide, or ×). */
   closePanel?: () => void;
+  /** What × says: on a phone it closes the round's sheet, not the chat. */
+  closeName?: string;
 }
 
 const isTabHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
@@ -279,7 +281,7 @@ function useRanHere(round: ListeningRound | null): boolean {
   return round !== null && ran.current === round.id;
 }
 
-export function ListeningRoundThreadView({ conversationId, rootId, viewerId, authors, onBackToChat, onClose, onFold, closePanel }: Props) {
+export function ListeningRoundThreadView({ conversationId, rootId, viewerId, authors, onBackToChat, onClose, onFold, closePanel, closeName = CALL_SCREEN_COPY.closeChat }: Props) {
   const callCtx = useListeningGameContext();
   const liveGame = callCtx?.game ?? null;
   const callNames = callCtx?.authorNames;
@@ -293,7 +295,7 @@ export function ListeningRoundThreadView({ conversationId, rootId, viewerId, aut
   const handlers = useThreadHandlers(round, liveGame, standalone);
   const ran = useRanHere(round);
   const close = closePanel ?? onBackToChat ?? onClose;
-  const closeLabel = closePanel ? CALL_SCREEN_COPY.closeChat : LISTENING_GAME_UI.backToChat;
+  const closeLabel = closePanel ? closeName : LISTENING_GAME_UI.backToChat;
 
   if (standalone.loading) {
     return (

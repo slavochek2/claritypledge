@@ -336,8 +336,10 @@ test('1280x720: a point or story that loads late cannot move the buttons from un
   await open(page, 1280, 720, 'phase=incoming-request&kind=dm&video=1&point=1');
   const accept = page.getByTestId('listening-accept');
   const before = (await accept.boundingBox())!;
-  await page.getByTestId('listening-round-topic').evaluate((el) => { (el as HTMLElement).style.minHeight = '220px'; });
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  // D72: the notice says only "About a point" until you press it, so what loads has no place in it to grow.
+  await expect(page.getByTestId('request-topic')).toHaveText('About a point');
+  await expect(page.getByTestId('listening-round-topic')).toHaveCount(0);
+  await page.waitForTimeout(1500);
   expect((await accept.boundingBox())!.y).toBe(before.y);
 });
 
@@ -415,20 +417,99 @@ for (const [w, h] of [[320, 640], [320, 700], [360, 640], [375, 600], [412, 732]
   });
 }
 
-// D22 (review round 1, Opus): the desktop request card is capped like the phone's, so a story opened in full scrolls
-// inside it; the pictures and Accept stay in sight in a short window.
+// D60: on a desktop no picture loses more than a tenth of its height or width, wide or upright, in every arrangement. Each
+// picture plays a drawn video of that shape, and the cut is measured from the drawn box and the video's own size.
+for (const [w, h] of [[1280, 720], [1440, 900], [1900, 800]] as const) {
+  test(`${w}x${h}: a wide and an upright picture each lose at most a tenth, in a call of two and in a group (D60)`, async ({ page }) => {
+    test.setTimeout(90_000);
+    for (const query of ['kind=dm&phase=idle', 'kind=dm&phase=number-needed', 'kind=dm&phase=active-round', 'kind=group&tiles=4&phase=idle', 'kind=group&tiles=6&phase=idle', 'kind=group&tiles=9&phase=idle']) {
+      await open(page, w, h, `${query}&video=1`);
+      for (const size of [[1280, 720], [720, 1280]] as const) {
+        const playing = await page.evaluate(([vidW, vidH]) => {
+          const videos = [...document.querySelectorAll<HTMLVideoElement>('[data-testid="call-tile"] video')];
+          const canvas = Object.assign(document.createElement('canvas'), { width: vidW, height: vidH });
+          const draw = () => { canvas.getContext('2d')?.fillRect(0, 0, vidW, vidH); requestAnimationFrame(draw); };
+          draw();
+          for (const v of videos) { v.srcObject = canvas.captureStream(10); v.muted = true; void v.play().catch(() => undefined); }
+          return videos.length;
+        }, size);
+        expect(playing, query).toBeGreaterThan(0);
+        await expect.poll(() => page.evaluate(([vidW, vidH]) => {
+          const all = [...document.querySelectorAll<HTMLVideoElement>('[data-testid="call-tile"] video')];
+          if (!all.every((v) => v.videoWidth === vidW && v.videoHeight === vidH)) return 1;
+          return Math.max(...all.filter((v) => v.offsetParent !== null).map((v) => {
+            const b = v.getBoundingClientRect();
+            const [box, own] = [b.width / b.height, vidW / vidH];
+            return 1 - Math.min(box, own) / Math.max(box, own);
+          }));
+        }, size), { message: `${query}, video ${size.join('x')}: the most any picture is cut`, timeout: 8_000 }).toBeLessThanOrEqual(0.102);
+      }
+    }
+  });
+}
+
+// D62: the role card's words are 12 to 20 px, whole, or the role alone; a desktop's card takes at most a third of the
+// picture's height; a phone's card of 160 px or more has words over at least half of it.
+for (const [w, h] of [[320, 568], [375, 667], [1024, 768], [1280, 720]] as const) {
+  test(`${w}x${h}: the role card's words keep D62's sizes`, async ({ page }) => {
+    for (const phase of ['number-needed', 'active-round']) {
+      await open(page, w, h, `kind=dm&phase=${phase}&video=1`);
+      const measure = () => page.locator('[data-testid="role-card-speaker"]:visible, [data-testid="role-card-listener"]:visible').evaluateAll((els) => els.map((e) => {
+        const words = [...e.querySelectorAll('span, p')].map((x) => { const r = document.createRange(); r.selectNodeContents(x); return r.getBoundingClientRect(); });
+        return {
+          size: Number.parseFloat(getComputedStyle(e.firstElementChild ?? e).fontSize),
+          cut: e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1,
+          height: e.getBoundingClientRect().height,
+          job: e.querySelector('[data-testid="role-card-job"]') !== null,
+          tile: e.closest('[data-testid="call-tile"]')?.getBoundingClientRect().height ?? 0,
+          words: Math.max(...words.map((r) => r.bottom)) - Math.min(...words.map((r) => r.top)),
+        };
+      }));
+      // The round's card below loads after the pictures and takes its room: measured once nothing changes any more.
+      let cards = await measure();
+      await expect.poll(async () => { const was = JSON.stringify(cards); cards = await measure(); return was === JSON.stringify(cards); }, { intervals: [500], timeout: 10_000 }).toBe(true);
+      expect(cards, phase).toHaveLength(2);
+      for (const c of cards) {
+        expect(c.size, `${phase}: the words' size`).toBeGreaterThanOrEqual(12);
+        expect(c.size, `${phase}: the words' size`).toBeLessThanOrEqual(20);
+        expect(c.cut, `${phase}: a word is cut`).toBe(false);
+        if (w >= 1024) expect(c.height, `${phase}: at most a third of the picture`).toBeLessThanOrEqual(c.tile / 3 + 1);
+        else if (c.job && c.height >= 160) expect(c.words, `${phase}: words over at least half the card`).toBeGreaterThanOrEqual(c.height / 2);
+      }
+    }
+  });
+}
+
+// D22 (review round 1, Opus), D72: a story opened in full scrolls inside the request's notice, which is never taller than
+// half the screen; the pictures and Accept stay in sight in a short window.
 test('1280x600: a request about a long story keeps the pictures and Accept in sight', async ({ page }) => {
   await open(page, 1280, 600, 'phase=incoming-request&kind=dm&video=1&point=1');
-  await page.getByTestId('listening-round-topic').evaluate((el) => { (el as HTMLElement).style.minHeight = '900px'; });
+  await page.getByTestId('request-topic').click();
+  const body = page.getByTestId('request-topic-body');
+  await body.evaluate((el) => { (el.firstElementChild as HTMLElement).style.minHeight = '900px'; });
+  await expect.poll(() => body.evaluate((el) => el.scrollHeight > el.clientHeight), { message: 'a long story scrolls in the notice' }).toBe(true);
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const stage = (await page.locator('main').boundingBox())!;
   expect(stage.height, 'the pictures keep their room').toBeGreaterThanOrEqual(100);
+  expect((await page.getByTestId('listening-request-notice').boundingBox())!.height, 'half the screen at most').toBeLessThanOrEqual(300.5);
   await expectPressable(page, 'listening-accept');
   expect(await problems(page)).toEqual([]);
 });
 
 // D20 (review round 2, Gemini): not opted in, the ask sits beside Clarify on a 320 px phone without being cut. Round 4,
 // D47 (founder): its words are "Review principle".
+for (const [w, h] of [[320, 568], [375, 667], [1280, 720]] as const) {
+  test(`${w}x${h}: the closed notice of a request about a point is at most 130 px high, also with its line for someone not opted in (D72)`, async ({ page }) => {
+    await open(page, w, h, 'phase=incoming-request&kind=dm&video=1&point=1');
+    const notice = page.getByTestId('listening-request-notice');
+    await expect(notice.getByTestId('request-topic')).toBeVisible();
+    const height = (await notice.boundingBox())!.height;
+    const line = await notice.getByTestId('listening-accept-order').count();
+    expect(height + (line ? 0 : 16)).toBeLessThanOrEqual(130);
+    await expectPressable(page, 'listening-accept');
+  });
+}
+
 test('320x568 dm, not opted in: "Review principle" and Clarify side by side, neither cut', async ({ page }) => {
   await open(page, 320, 568, 'phase=before-yes&kind=dm&video=1&clarify=1');
   const ask = page.getByTestId('call-request-to-listen');

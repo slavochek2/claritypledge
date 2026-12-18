@@ -260,6 +260,9 @@ test('an event call: going back leaves the request waiting, Opt out declines it,
   await pageB.getByTestId('listening-accept').click();
   await pageB.getByTestId('principle-opt-in-no').click();
   await expect.poll(async () => (await latestRound(eventChat))?.status, { timeout: STEP }).toBe('declined');
+  // Round 5, D65: the phone that asked keeps its sheet, which says so, until ×.
+  await expect(pageA.getByTestId('listening-declined-notice')).toBeVisible({ timeout: STEP });
+  await pageA.getByTestId('listening-panel-close').click();
   await expect(ask(pageA)).toBeVisible({ timeout: STEP });
 
   await ask(pageA).click();

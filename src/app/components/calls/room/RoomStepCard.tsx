@@ -11,8 +11,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import type { ListeningRound } from '@/app/data/call-listening-game';
 import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
+import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
-import type { useCallListeningWiring } from '../use-call-listening-wiring';
+import type { RoomGame } from '../use-call-listening-wiring';
 import { CallPartBoundary, CallPanelFailed } from '../call-part-boundary';
 import { askWord, foldedRoundParts, roundState, type RoomStep } from './room-step';
 import { OthersRoundCard } from './OthersRoundCard';
@@ -22,7 +23,7 @@ import { NarrowColumn } from '@/app/components/shared/presentational/narrow-colu
 
 const RoundView = lazy(() => import('@/app/pages/chat/call/ListeningRoundThreadView').then((m) => ({ default: m.ListeningRoundThreadView })));
 
-type Game = ReturnType<typeof useCallListeningWiring>;
+type Game = Omit<RoomGame, 'pinnedIds'>;
 
 function IdleCard({ onAsk, busy, onClarify, quiet, optedIn }: { onAsk?: () => void; busy: boolean; onClarify?: () => void; quiet: boolean; optedIn: boolean }) {
   if (!onAsk && !onClarify) return null;
@@ -60,6 +61,8 @@ function RoundCard({ round, game, userId, authors, conversationId, nameOf }: {
   round: ListeningRound; game: Game; userId: string; authors: Record<string, ChatAuthor>; conversationId: string; nameOf: (id: string) => string;
 }) {
   const { folded } = game.round;
+  // D65, D74: once it is over there is nothing to hide: × closes it.
+  const wayOut = game.over?.round.id === round.id ? { closePanel: game.over.close, closeName: CALL_SCREEN_COPY.close } : { onFold: game.round.fold };
   return (
     <>
       {folded && (
@@ -73,7 +76,7 @@ function RoundCard({ round, game, userId, authors, conversationId, nameOf }: {
         <NarrowColumn value={true}>
           <CallPartBoundary key={round.id} part="chat-panel" fallback={<CallPanelFailed text={LISTENING_GAME_UI.roundNotLoaded} />}>
             <Suspense fallback={<div className="space-y-2 p-4"><Skeleton className="h-5 w-40" /><Skeleton className="h-16 w-full" /></div>}>
-              <RoundView conversationId={conversationId} rootId={round.threadRootId ?? ''} viewerId={userId} authors={authors} onFold={game.round.fold} />
+              <RoundView conversationId={conversationId} rootId={round.threadRootId ?? ''} viewerId={userId} authors={authors} {...wayOut} />
             </Suspense>
           </CallPartBoundary>
         </NarrowColumn>

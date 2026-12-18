@@ -200,7 +200,7 @@ test('D5, D6: asking without having opted in opens the principle, and Opt in the
   // Round 2, D22, round 3, D39, and round 5, D72: on the desktop a request to you is the small notice at the top right, no
   // panel opens for it, and your own Request to listen stays where it was (it brings the notice's Accept into focus).
   await expect(pageB.getByTestId('listening-request-notice').getByTestId('listening-accept')).toBeVisible();
-  await expect(pageB.getByTestId('call-chat-panel')).toHaveCount(0);
+  await expect(pageB.getByTestId('call-chat-panel')).toBeHidden();
   await expect(ask(pageB)).toBeVisible();
   // Round 2, D23: someone not opted in reads the order before they tap.
   await expect(pageB.getByTestId('listening-accept-order')).toBeVisible();
@@ -276,6 +276,10 @@ test('a running round survives folding, the chat, minimising and a reload', asyn
 
 test('D8: the Listener ends the round from its header and is asked once', async () => {
   await endFromHeader(pageB);
+  // Round 5, D65 and D74: the phone keeps the round Ben ended in its sheet, says so once, and × closes it.
+  await expect(pageA.getByTestId('listening-ended-notice')).toBeVisible({ timeout: STEP });
+  await expect(pageA.getByText(/ended the round/)).toHaveCount(1);
+  await pageA.getByRole('region', { name: 'Listening round' }).getByRole('button', { name: 'Close', exact: true }).click();
   for (const p of [pageA, pageB]) await expect(ask(p)).toBeVisible({ timeout: STEP });
   expect((await latestRound(dm))?.status).toBe('ended');
 });

@@ -202,7 +202,7 @@ test('D36: the Record panel\'s plan line sits under the explanation', async () =
   await shot(pageA, 'desktop-record-panel');
   expect((await filledButtons(pageA)).length, 'at most one filled button (D19)').toBeLessThanOrEqual(1);
   await pageA.getByTestId('record-panel-close').click();
-  await expect(panel).toHaveCount(0);
+  await expect(panel).toBeHidden();
 });
 
 test('D29, D31: the chat offers the ask in sight; Your Mirror says nobody transcribes and offers AI transcription', async () => {
@@ -219,7 +219,7 @@ test('D29, D31: the chat offers the ask in sight; Your Mirror says nobody transc
   await shot(pageA, 'desktop-mirror-cold');
   await panel.getByTestId('call-tab-chat').click();
   await pageA.getByTestId('call-chat-close').click();
-  await expect(panel).toHaveCount(0);
+  await expect(panel).toBeHidden();
 });
 
 test('D22, D26, D27: a desktop round: the request above the tray; the panel\'s Chat and the bar back; × closes, and the line above the tray returns', async () => {
@@ -235,7 +235,7 @@ test('D22, D26, D27: a desktop round: the request above the tray; the panel\'s C
   await expect(pageA.getByTestId('listening-accept')).toBeVisible({ timeout: STEP });
   // D72: a request to you is the small notice at the top right (was the round card above the tray).
   await expect(pageA.getByTestId('listening-request-notice')).toBeVisible();
-  await expect(pageA.getByTestId('call-chat-panel')).toHaveCount(0);
+  await expect(pageA.getByTestId('call-chat-panel')).toBeHidden();
   await shot(pageA, 'desktop-request-above-tray');
   // With the chat open, the request stands over the panel (D56) and its Accept is blue-bordered (D19).
   await pageA.getByTestId('call-chat').click();
@@ -269,7 +269,7 @@ test('D22, D26, D27: a desktop round: the request above the tray; the panel\'s C
 
   // D65, D69: Hide closes the panel; the Chat button then shows the chat with the bar.
   await panel.getByTestId('round-hide').click();
-  await expect(panel).toHaveCount(0);
+  await expect(panel).toBeHidden();
   await pageA.getByTestId('call-chat').click();
   const bar = panel.getByTestId('call-return-to-round');
   await expect(bar).toHaveText(/Listening round · your rating is needed/, { timeout: STEP }); // D73
@@ -280,7 +280,7 @@ test('D22, D26, D27: a desktop round: the request above the tray; the panel\'s C
   await expect(panel.getByTestId('listening-round-thread')).toBeVisible({ timeout: STEP });
 
   await panel.getByTestId('round-hide').click(); // D65: a running round is hidden, not closed
-  await expect(pageA.getByTestId('call-chat-panel')).toHaveCount(0);
+  await expect(pageA.getByTestId('call-chat-panel')).toBeHidden();
   const back = pageA.getByTestId('call-round-return');
   await expect(back).toContainText('Back to round'); // D69
   await expect(back).toBeVisible({ timeout: STEP });

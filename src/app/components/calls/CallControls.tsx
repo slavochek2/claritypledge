@@ -17,7 +17,6 @@ import type { DeviceActions } from './device-menu-model';
 import type { CallContextValue } from '@/app/contexts/call-context';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
-import { CallChatNotice } from './CallChatNotice';
 import { callDeviceActions } from './call-device-actions';
 import { MuteIcon } from './MuteIcon';
 import { RoundButton } from './RoundButton';
@@ -177,7 +176,6 @@ function InCallControls({ model, ctx, chatOpen, chatDot, onChat, onEnd, isDeskto
   usePrimaryActionWatch('call-in-call', 'call-overlay', IN_CALL_ACTIONS);
   return (
     <div className={isDesktop ? TRAY : PHONE_ROW} data-testid="call-controls-bar">
-      <CallChatNotice chat={model.chat} chatOpen={chatOpen} onOpen={onChat} />
       {/* P1777: with the microphone lost the mute button hides, and the list stays reachable from the arrow. */}
       <WithArrow section="mic" actions={actions}>
         {!call.micLost && (

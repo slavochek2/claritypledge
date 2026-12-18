@@ -16,7 +16,7 @@ const h = vi.hoisted(() => ({
 }));
 vi.mock('@/app/contexts/call-context', async (importActual) => ({ ...(await importActual<typeof import('@/app/contexts/call-context')>()), useRoomCall: () => ({ conversationId: 'conv-1', lastConversationId: null }) }));
 vi.mock('@/app/pages/chat/use-conversation', async (importActual) => ({ ...(await importActual<typeof import('@/app/pages/chat/use-conversation')>()), useConversationMessages: () => h.conv.value }));
-vi.mock('@/app/data/chat-service', async (importActual) => ({ ...(await importActual<typeof import('@/app/data/chat-service')>()), countClarifiesBefore: () => Promise.resolve(1) }));
+vi.mock('@/app/data/clarify-thread-read', async (importActual) => ({ ...(await importActual<typeof import('@/app/data/clarify-thread-read')>()), countClarifiesBefore: () => Promise.resolve(1) }));
 vi.mock('@/app/pages/chat/use-conversation-read', () => ({ useConversationRead: (_s: unknown, _c: unknown, visible: boolean) => h.read(visible) }));
 vi.mock('@/app/pages/chat/mirror-state', async (importActual) => ({ ...(await importActual<typeof import('@/app/pages/chat/mirror-state')>()), useRestoreMirrorStatuses: () => undefined }));
 vi.mock('@/app/pages/chat/ClarifyCountsScope', () => ({ ClarifyCountsScope: ({ children }: { children: ReactNode }) => <>{children}</> }));

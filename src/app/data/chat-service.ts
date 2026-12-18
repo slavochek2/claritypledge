@@ -160,20 +160,6 @@ export async function listMessages(
   return ((data ?? []) as unknown as ChatMessageRow[]).map(mapMessageRow).reverse();
 }
 
-/** P1857 D70: how many Clarifies a conversation (the Mirror) holds from before a moment. */
-export async function countClarifiesBefore(conversationId: string, before: string): Promise<number> {
-  const { count, error } = await supabase
-    .from('chat_messages')
-    .select('id', { count: 'exact', head: true })
-    .eq('conversation_id', conversationId)
-    .eq('kind', 'clarify')
-    .is('thread_root_id', null)
-    .is('deleted_at', null)
-    .lt('created_at', before);
-  if (error) fail('countClarifiesBefore', error);
-  return count ?? 0;
-}
-
 /**
  * The thread under a root message: the root first, then its replies, oldest first.
  *

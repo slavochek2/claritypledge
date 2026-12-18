@@ -28,6 +28,8 @@ interface Props {
   onAsk: (partnerId: string, topic: AskTopic) => void;
   /** D46: closes the call's side panel, keeping the choice. */
   onClosePanel?: () => void;
+  /** False while the chat or Your Mirror hides it: coming back reads the list again (something may have been shared). */
+  shown?: boolean;
 }
 
 function PartnerChips({ partners, selectedId, onSelect }: {
@@ -71,8 +73,8 @@ function ListenerSection({ partners, game }: { partners: { id: string; name: str
   );
 }
 
-export function ListeningDraftPanel({ conversationId, userId, game, tiles, authorNames, onAsk, onClosePanel }: Props) {
-  const { topics, loading, failed, retry } = useRoundTopics(conversationId, userId);
+export function ListeningDraftPanel({ conversationId, userId, game, tiles, authorNames, onAsk, onClosePanel, shown = true }: Props) {
+  const { topics, loading, failed, retry } = useRoundTopics(conversationId, userId, shown);
   const partners = useMemo(() => {
     const map = new Map<string, string>();
     for (const t of tiles) {

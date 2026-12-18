@@ -31,7 +31,10 @@ export function RoomSide({ ctx, model, userId, authors, game, transcribe, panels
 }) {
   const { sheets, people, record, covering, closeWho } = panels;
   const { whoTopic, askPerson } = game.ask;
-  const roundKept = isDesktop && game.round.rootId !== null;
+  // A request to you has nothing to keep yet, and no panel opens for it (D72).
+  const open = game.listening.openRound;
+  const askedOfYou = open?.status === 'pending' && open.speakerId !== userId;
+  const roundKept = isDesktop && game.round.rootId !== null && !askedOfYou;
   return (
     <>
       {/* P1777: hidden, never unmounted, under what covers it, so a round and unfinished text keep their state. P1857 D46:

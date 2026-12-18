@@ -27,8 +27,12 @@ function readTopics(conversationId: string, userId: string): Promise<TopicsRead>
         const old = kept.get(key);
         return old ? { topics: old, failed: false } : res;
       }
-      // D64: only a complete list is kept. A failed read says so either way; an older complete list stays usable meanwhile.
-      if (res.failed) return { topics: kept.get(key) ?? res.topics, failed: true };
+      // D64: only a complete list is kept. A failed read says so either way; what it did find stands before an older complete
+      // list, which stays usable meanwhile.
+      if (res.failed) {
+        const found = new Set(res.topics.map((t) => `${t.kind}:${t.id}`));
+        return { topics: [...res.topics, ...(kept.get(key) ?? []).filter((t) => !found.has(`${t.kind}:${t.id}`))], failed: true };
+      }
       kept.delete(key);
       kept.set(key, res.topics);
       for (const old of [...kept.keys()].slice(0, Math.max(0, kept.size - MAX_KEPT))) kept.delete(old);
@@ -47,17 +51,18 @@ export function usePreloadRoundTopics(conversationId: string | null, userId: str
   }, [conversationId, userId, on]);
 }
 
-export function useRoundTopics(conversationId: string, userId: string) {
+export function useRoundTopics(conversationId: string, userId: string, shown = true) {
   const key = keyOf(conversationId, userId);
   const [state, setState] = useState<{ key: string; topics: EligibleRoundTopic[] | null; failed: boolean; busy: boolean }>(() => ({ key, topics: kept.get(key) ?? null, failed: false, busy: false }));
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
+    if (!shown) return;
     let alive = true;
     const settle = (topics: EligibleRoundTopic[], failed: boolean) => { if (alive) setState({ key, topics, failed, busy: false }); };
     // A read that throws is a failed one (D64): what is kept, else nothing.
     readTopics(conversationId, userId).then((r) => settle(r.topics, r.failed), () => settle(kept.get(key) ?? [], true));
     return () => { alive = false; };
-  }, [key, conversationId, userId, attempt]);
+  }, [key, conversationId, userId, attempt, shown]);
   const here = state.key === key ? state : null;
   const topics = here ? here.topics : kept.get(key) ?? null;
   // D64: Try again reads the list again; what was found stays on screen meanwhile.
@@ -80,7 +85,8 @@ export function forgetRoundTopics(): void {
   running.clear();
 }
 
-/** P1843: on a box around the topic: while it is opened from its line, the box stops shrinking and scrolling on its own.
+/** P1843: on a box around the topic: while it is opened from its line, the box stops shrinking and scrolling on its own;
+ *  it still takes spare room, so what to do stays at the bottom (P1857 D67).
  *  Only where the line shows (a phone or a short window): on a window grown since, the card scrolls in its own area again. */
 export const TOPIC_OPEN_FULL =
-  'max-sm:has-[[data-topic-open]]:flex-none max-sm:has-[[data-topic-open]]:overflow-visible [@media(max-height:700px)]:has-[[data-topic-open]]:flex-none [@media(max-height:700px)]:has-[[data-topic-open]]:overflow-visible';
+  'max-sm:has-[[data-topic-open]]:flex-[1_0_auto] max-sm:has-[[data-topic-open]]:overflow-visible [@media(max-height:700px)]:has-[[data-topic-open]]:flex-[1_0_auto] [@media(max-height:700px)]:has-[[data-topic-open]]:overflow-visible';
