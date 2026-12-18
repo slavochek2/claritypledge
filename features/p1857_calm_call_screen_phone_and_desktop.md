@@ -483,7 +483,7 @@ Desktop boxes at 1280 px, phone boxes at 320 px and 375 px, with two real people
 - **In a short window with the point opened, Submit stood in the middle of the panel,** not at the bottom (D67). Found by `e2e/p1843-round-point-readable`, which now checks it. Fixed.
 - **Tests that expected what round 5 changed,** each naming it: `p1857-calm-call-screen` and `p1857-round-topics` (a phone's ended sheet, D65), `p1857-round3` (the Chat button shows the chat, D65), `p1857-call-layout` (the request's notice, D72), `p1843` (the topic's part has a new name).
 - **`p1711-use-call-commit-gap` failed on main too:** the join also waits for the call engine, which loads on first use, so the test's 20 ms passed before the join got anywhere, and its first case could pass without testing anything. The engine is loaded before the test now.
-- **Code review (Gemini every round, Codex in the first; GLM skipped, unknown disclosure; Codex's weekly budget after that):** four serious findings in the first round, all fixed; none since.
+- **Code review (Gemini every round, Codex in the first; GLM skipped, unknown disclosure; Codex's weekly budget after that):** four serious findings in the first round, all fixed; none since that held up. Six rounds; the tool's verdict is FINISH.
 - **The remembered microphone and camera are asked for exactly** (D59), on every join, not only on the meeting link. `e2e/p1777-lobby-mic` expected the older wish (`ideal`) and now checks the exact one.
 - **The first download went over its limit** (481.1 of 480 KB, P1587) once this branch sat on today's main. One function kept the round's whole wording in it; it has its own file now (`call-listening-preview.ts`), and the opening is 1.7 KB smaller than main's.
 - **All call suites ran on the rebased branch,** the three with a live flag included. One test fails, on main too: `p1847-hidden-window-call`, "A's window minimised while it rings" (filed). Two failed once and passed on the next run: the late upload in `p1711-chat-calls` (INBOX-449) and the Stop question in `p1799-studio-recording` (INBOX-593, not diagnosed).
@@ -491,6 +491,7 @@ Desktop boxes at 1280 px, phone boxes at 320 px and 375 px, with two real people
 ### Known and left as it is
 
 - On a phone where the picked camera and then the first one both fail to open, the preview goes dark with no words saying so (round 5's review, not reproduced).
+- With a remembered microphone or camera, a permission prompt closed without an answer comes up once more (`openWithWish`; the same on main, a Block is not asked again).
 - Pressing "About a point" on a request whose point this person may not read (a canvas they cannot open) opens nothing.
 
 - A round ended before both numbers are in leaves no line in the chat (it is stored as cancelled), as before.
