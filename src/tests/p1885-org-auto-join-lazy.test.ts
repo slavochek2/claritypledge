@@ -37,5 +37,21 @@ describe('P1885 prepareOrgAutoJoin with an on-demand prep-parts load', () => {
     move.mockRejectedValue(new Error('network'));
     const { prepareOrgAutoJoin } = await load(false);
     await expect(prepareOrgAutoJoin('user-id-1234', 'from=not-a-uuid')).resolves.toBeUndefined();
+    expect(move).toHaveBeenCalledWith('user-id-1234');
+  });
+
+  it('a module that never arrives joins after the deadline', async () => {
+    vi.resetModules();
+    vi.doMock(MODULE, () => new Promise(() => {}));
+    const { prepareOrgAutoJoin } = await import('@/auth/org-auto-join');
+    vi.useFakeTimers();
+    try {
+      const joined = prepareOrgAutoJoin('user-id-1234', `from=${INVITER}`);
+      await vi.advanceTimersByTimeAsync(5000);
+      await expect(joined).resolves.toBe(INVITER);
+      expect(move).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

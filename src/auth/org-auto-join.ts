@@ -15,8 +15,11 @@ const LOAD_DEADLINE_MS = 5000;
 
 async function moveLocalPrepParts(profileId: string): Promise<void> {
   try {
+    const loading = import('@/app/prototypes/events/prep/prep-local-parts');
+    // After the deadline nothing awaits `loading`; a rejection that arrives later must not surface unhandled.
+    loading.catch(() => {});
     const { moveLocalPrepPartsToAccount } = await withDeadline(
-      import('@/app/prototypes/events/prep/prep-local-parts'),
+      loading,
       LOAD_DEADLINE_MS,
       'loading prep parts',
     );

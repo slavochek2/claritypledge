@@ -920,10 +920,14 @@ echo ""
 # The MISSING-file branch blocks the commit deliberately: the library failing open means
 # an empty wait-list, and an empty wait-list promotes with no CI verification at all.
 # See scripts/test-p1290-required-checks-poll.sh header.
-REQ_CHECKS_STAGED=$(echo "$STAGED_FILES" | grep -E '^scripts/(git-ops\.sh|lib-required-checks\.sh|test-p1290-required-checks-poll\.sh)$' || true)
+REQ_CHECKS_STAGED=$(echo "$STAGED_FILES" | grep -E '^scripts/(git-ops\.sh|lib-required-checks\.sh|test-p1290-required-checks-poll\.sh|test-p1885-vercel-status-gate\.sh)$' || true)
 if [ -n "$REQ_CHECKS_STAGED" ]; then
     if [ -f "scripts/test-p1290-required-checks-poll.sh" ] && [ -f "scripts/lib-required-checks.sh" ]; then
         if ! run_quiet "Required-status-check canary (P1290)" bash scripts/test-p1290-required-checks-poll.sh; then
+            ERRORS=$((ERRORS + 1))
+        fi
+        # P1885: the commit-status half (Vercel). The P1290 stub never reaches it.
+        if ! run_quiet "Commit-status gate canary (P1885)" bash scripts/test-p1885-vercel-status-gate.sh; then
             ERRORS=$((ERRORS + 1))
         fi
     else

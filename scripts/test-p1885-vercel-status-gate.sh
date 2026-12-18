@@ -8,7 +8,8 @@
 #
 # Cases (every red paired with a green, epistemic gate 7c):
 #   - success / pending / failure / error / absent, status only
-#   - an OLD success (before the push epoch) still counts: no staleness rule for statuses
+#   - an OLD success (before the push epoch) still counts; an OLD red/pending reads stale
+#   - a status never satisfies a context outside the allowlist (RC_STATUS_CONTEXTS, default Vercel)
 #   - a check-run and a status with the same name: the check-run decides
 #   - the poll loop: red refuses, pending then success promotes, absent then success promotes
 #   - CONTROL: RC_LIB=<path to the pre-P1885 lib> makes the success case time out
@@ -58,7 +59,7 @@ m.sort(key=lambda r: r.get("started_at") or "")
 print(json.dumps(m[-1]) if m else "null")
 '
     ;;
-  */status*)
+  *"/status"\ *|*"/status")
     if [[ -n "${STATUS_SEQ_FILE:-}" ]]; then
       st="$(head -1 "$STATUS_SEQ_FILE")"
       [[ "$(wc -l < "$STATUS_SEQ_FILE")" -gt 1 ]] && sed -i.bak 1d "$STATUS_SEQ_FILE"
@@ -92,8 +93,14 @@ check "status error → error"     "error"   "$(evaluate_check_context "$SHA" Ve
 status_json success "$FRESH" Netlify
 check "no status of that context → absent" "absent" "$(evaluate_check_context "$SHA" Vercel "$NOW")"
 status_json success "$OLD"
-check "old success before the push still counts (no staleness for statuses)" "success" \
+check "old success before the push still counts" "success" \
   "$(evaluate_check_context "$SHA" Vercel "$NOW")"
+status_json failure "$OLD"
+check "old failure before the push reads stale (a retry is not refused)" "stale" \
+  "$(evaluate_check_context "$SHA" Vercel "$NOW")"
+status_json success "$FRESH" audit-privacy
+check "a status never satisfies a non-allowlisted context" "absent" \
+  "$(evaluate_check_context "$SHA" audit-privacy "$NOW")"
 
 echo
 echo "── Part 2: a check-run of the same name decides ──"
@@ -125,6 +132,11 @@ check "pending then success waits, then promotes" "0" "$rc"
 printf 'none\nnone\nsuccess\n' > "$SEQ"
 wait_for_required_checks "$SHA" "$NOW" 100 10 Vercel >/dev/null 2>&1; rc=$?
 check "absent then success waits, then promotes" "0" "$rc"
+
+export STATUS_AT="$OLD"; printf 'failure\nfailure\n' > "$SEQ"
+wait_for_required_checks "$SHA" "$NOW" 20 10 Vercel >/dev/null 2>&1; rc=$?
+check "old red only: holds, never refuses at once" "1" "$rc"
+export STATUS_AT="$FRESH"
 
 printf 'none\n' > "$SEQ"
 wait_for_required_checks "$SHA" "$NOW" 30 10 Vercel >/dev/null 2>&1; rc=$?

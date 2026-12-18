@@ -142,6 +142,18 @@ evaluate_check_context() {
     2>/dev/null || true)"
   [[ "$check_run" == "null" ]] && check_run=""
 
+  # P1885: only the contexts named here may be satisfied by a COMMIT STATUS. Every other
+  # context is a GitHub Actions check-run, and a status of the same name (any token with
+  # statuses:write can post one) must never stand in for it — nor answer for a check-run
+  # read that failed.
+  local status_ctx=0 _s
+  while IFS= read -r _s; do [[ -n "$_s" && "$_s" == "$context" ]] && status_ctx=1; done <<< "${RC_STATUS_CONTEXTS:-Vercel}"
+
+  if [[ -z "$check_run" && "$status_ctx" -eq 0 ]]; then
+    echo "absent"
+    return 0
+  fi
+
   if [[ -z "$check_run" ]]; then
     # P1885: no check-run of that name, so read the COMMIT STATUS of that context. Vercel
     # reports its build of the commit as a status (context `Vercel`), never a check-run;
@@ -153,16 +165,18 @@ evaluate_check_context() {
     # status per context, which is exactly what GitHub's ruleset enforces, while the list
     # holds every event (4 on one SHA for one context) paginated at 30.
     #
-    # NO push-epoch staleness rule here, deliberately: a build verdict is a function of
-    # the commit, so an older status on the same SHA is still valid evidence. push-docs
-    # re-creates the staging branch at the SAME sha on a retry; if Vercel does not rebuild
-    # it, a staleness rule would read the valid old verdict as stale and wait out the
-    # whole budget holding main.lock.
+    # Staleness applies to NON-success states only. A green build verdict is a function of
+    # the commit, so an older `success` on the same SHA is still valid: push-docs re-creates
+    # the staging branch at the SAME sha on a retry, and if Vercel does not rebuild it, a
+    # staleness rule on success would wait out the whole budget holding main.lock. An older
+    # `failure`/`error`/`pending` is different: after a transient Vercel error the first poll
+    # runs before Vercel posts the new build's `pending`, so a final old red would refuse
+    # every retry of the same commit. It reads `stale` (holds) until a newer status arrives.
     #
     # A gh failure reads as `absent` (holds), same as the check-run path above.
     local st
     st="$(gh api -X GET "repos/:owner/:repo/commits/${sha}/status" -f per_page=100 2>/dev/null \
-      | RC_CTX="$context" python3 -c '
+      | RC_CTX="$context" RC_EPOCH="$push_epoch" RC_SKEW="$skew" python3 -c '
 import sys, json, os
 want = os.environ.get("RC_CTX", "")
 try:
@@ -173,11 +187,25 @@ rows = d.get("statuses") if isinstance(d, dict) else None
 rows = [r for r in (rows or []) if isinstance(r, dict) and r.get("context") == want]
 if rows:
     rows.sort(key=lambda r: r.get("updated_at") or r.get("created_at") or "")
-    print(rows[-1].get("state") or "")
+    r = rows[-1]
+    state = r.get("state") or ""
+    if state != "success":
+        from datetime import datetime
+        try:
+            at = datetime.strptime(r.get("updated_at") or r.get("created_at") or "", "%Y-%m-%dT%H:%M:%SZ")
+            at = (at - datetime(1970, 1, 1)).total_seconds()
+        except Exception:
+            at = None
+        epoch = int(os.environ.get("RC_EPOCH") or 0)
+        skew = int(os.environ.get("RC_SKEW") or 180)
+        if epoch > 0 and (at is None or at < epoch - skew):
+            state = "stale"
+    print(state)
 ' 2>/dev/null || true)"
     case "$st" in
       success)        echo "success" ;;
       pending)        echo "pending" ;;
+      stale)          echo "stale" ;;
       failure|error)  echo "$st" ;;
       *)              echo "absent" ;;
     esac
@@ -352,7 +380,7 @@ wait_for_required_checks() {
   return 1
 }
 
-# ── P1635: the unit-test job is OPTIONAL on main today, so promotion must still report it ──
+# ── P1635: the unit-test job was optional on main when this was written (the live ruleset now requires `test`); promotion still reports it ──
 #
 # WHY: wait_for_required_checks judges only the contexts NAMED in main's ruleset. The unit job
 # (.github/workflows/test.yml, job id `test`) now runs on every staging/** push, but it is not a
