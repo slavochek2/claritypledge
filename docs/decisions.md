@@ -64,14 +64,23 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Consequences:** The Inbox has a browser suite (`tools/kanban/playwright.inbox.config.ts`) with a drag test. It is run by hand, not by the commit hook. Firefox is untested.
 **References:** [replies.css](../tools/kanban/src/components/replies/replies.css)
 
-## 2026-12-18 [product]: Inbox round three: the same buttons for everyone, cards that keep their place, a truer name than Closed (Status: proposed)
+## 2026-12-18 [product]: Inbox round three: the same buttons for everyone, cards that keep their place, "Dropped" instead of "Closed" (P1883)
 
-**Context:** The founder looked at the P1880 demo. The buttons under the draft change from person to person (Send for one, Copy for another), which reads as if they depended on the status. They depend on two other things: whether an earlier answer is unconfirmed, and whether the command can send at all. Cards cannot be put in an order, as they can on the feature board. "Closed" does not say what the column means.
-**Decision:** Open. To settle in the next spec: one set of actions in the same place for every person, with the reason shown when Send is held; drag to a position within a column, kept after a reload; the column's name. [FOUNDER DECISION: the name; "Rejected" and "Dropped" are the candidates so far]
-**Alternatives rejected:** folding it into P1880, which is built and reviewed against its own criteria.
-**Consequences:** Card order needs a place to be stored, so it touches the contract with the private command. Renaming the label does not: the stored value `closed` can stay.
-**Falsifier:** the founder still asks why the buttons differ after round three.
-**References:** [p1880 spec](../features/p1880_kanban_inbox_round_two_send_ticks_linkedin_icon.md)
+**Context:** The founder looked at the P1880 demo. The buttons under the draft changed from person to person, which read as if they depended on the status. Cards could not be put in an order. "Closed" did not say what the column means. On first real use a refused Send showed a raw code, which was read as an error.
+**Decision:** Everyone has Send, Copy and Open chat in the same place; Open chat is missing only without a chat link. A held Send stays visible, with one reason beside it in words. The column is called "Dropped" (founder); the stored value stays `closed`. Cards keep the place they are dropped in. A reply that is only emoji, after an answer, changes neither status nor place (founder). People invited by hand stand in the Inbox and not on the Campaigns page.
+**Alternatives rejected:** folding it into P1880, which was built and reviewed against its own criteria; hiding Send when it is held (the buttons would differ again); renaming the stored value (a contract change for a label).
+**Consequences:** Cards move by mouse only; on a phone the status menu does it. No real send and no real unconfirmed answer has gone through the new controls yet. UNTESTED in daily use.
+**Falsifier:** the founder still asks why the buttons differ, or someone who wrote is missing from the Inbox.
+**References:** [p1883 spec](../features/done/2026-06-10/p1883_kanban_inbox_round_three.md)
+
+## 2026-12-18 [technical]: An Inbox action carries what the page showed, and "not confirmed" is the first reason shown (P1883)
+
+**Context:** Review found that a page left open could act on an old picture: a drag inside a column could reopen an answered person for sending. The order of the reasons for a held Send was also wrong twice. A first answer that never arrived had no way to be settled, and people already answered were told to copy the text and send it by hand. Opening the board on a copy of the real data showed the second one; tests and reviewers had missed it.
+**Decision:** `send` passes the reply version on screen and `move` passes the column the card was shown in; the command compares them with its store. Reasons apply in this order: not confirmed, already answered, the command cannot send, first answer waits for its check, anything else. An unknown or malformed hold keeps Send off.
+**Alternatives rejected:** trusting the page's own status (it can be hours old); showing every reason at once (the advice contradicts itself).
+**Consequences:** A new reason needs a place in that order, judged by whether its advice could lead to a second answer.
+**Falsifier:** one person answered twice from the board.
+**References:** [util.ts](../tools/kanban/src/components/replies/util.ts), [p1883-inbox.spec.ts](../tools/kanban/e2e-inbox/p1883-inbox.spec.ts)
 
 ## 2026-12-18 [technical]: An edited chat message carries its tags as markers; the server never guesses them from the words
 
