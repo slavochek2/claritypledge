@@ -28,6 +28,8 @@ spec_review_vendors: [codex, gemini, openrouter]
 
 > "rest approved, i love the new 'request to listen' and transcribe/clarify butottons ux/ui" (2026-12-16)
 
+**Seen on prod (2026-12-17, P1871 test):** in a real call on a phone, opening Clarify took the founder out of the meeting. Done-When's "all open without leaving the call" is the fix; no separate spec.
+
 ## Appetite
 
 Blast radius: **high**. Every call uses this screen: one-on-one, group, meeting link and event. Reversibility: medium. The screen goes back with a git revert; the database change must be one that the old and the new screen both work with. Decision density: low. The design is settled; see "Decisions already made".
