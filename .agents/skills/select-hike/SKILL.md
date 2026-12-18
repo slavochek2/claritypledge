@@ -2,7 +2,7 @@
 name: select-hike
 description: "Pick the next hike and its meeting cafe by opening candidates in Chrome for the founder to choose from — never by listing them in chat"
 when_to_use: "At the start of a hike run, before /publish-run. Triggered by 'select the hike', 'find a hike for Sunday', '/slava:events:select-hike'. Hands its output to /publish-run."
-version: 1.0.0
+version: 2.0.0
 ---
 
 # Select Hike + Meeting Cafe
@@ -65,6 +65,12 @@ If a preference looks wrong for this particular week — a public holiday, he is
 for something unusual — say so in one line and proceed on the exception. Do not silently override
 the file, and do not stop for permission to follow it.
 
+**Record how the last hike went.** If the step 3 script prints `ASK ONCE`, put that question in the
+same message as any other, and write his answer and words to
+`~/Projects/private/<repo>/data/hike_verdicts.json` (add an entry, same fields, for any hike since the last one).
+For a bad stretch, also save its points from the route file as `bad_line`; `hike_route_check.py` then
+refuses any new route over it.
+
 ### 1. Load the exclusions — before searching, not after
 
 Read `.private/event-exclusions.json` (gitignored; create from the schema below if absent).
@@ -82,14 +88,8 @@ Read `.private/event-exclusions.json` (gitignored; create from the schema below 
 - Report the drops in one line so the list staying short is never mysterious: `Excluded: Wat Pha Lat (too close to Chiang Mai, 2026-08-31)`.
 - `hard: true` means never again under any phrasing. `hard: false` (the default) means don't volunteer it — if the founder explicitly names it himself, it is allowed.
 
-**Already walked = derived from prod, not from this file.** Read every past hike from prod once
-(`events?title=ilike.*Hike*&datetime=lt.<today>&select=datetime,title,location`, anon key, as in
-`publish-run` step 7). Before any candidate is offered, drop it when a distinctive word of its name
-(a village, peak or waterfall, e.g. "Mae Khi", "Mon Jing", lowercase substring) appears in a past
-title. The
-exclusions file only holds what was *shown*; on 2026-12-07 Ban Mae Khi (walked 25 Oct) was
-re-offered because only this file was checked. A walked trail may come back only if the founder
-names it.
+**Already walked** is read from prod by the step 3 script, and a walked trail comes back only if the
+founder names it.
 
 **Capturing a new exclusion is part of this skill, not a favour.** The moment the founder
 rejects a candidate with a reason — *"what pha lat dont offer next time unless i ask for
@@ -118,12 +118,19 @@ safe right now?" and **always** expires — that is why every entry carries `che
   caveat"; a caveat in chat is not a permit. **Only the founder lifts a `conditional`, in the same
   turn, and the lift is written back as a new `findings` line carrying the date and the source.**
   You cannot satisfy the condition by deciding a forum post counts.
-- `verdict: clear` **and** today is before `recheck_after` → no re-verification needed. This is the
+- `verdict: clear` **and** today is before `recheck_after` → only the news search below, every time;
+  the rest needs no re-verification. This is the
   whole point of the file: a trail checked in September should not cost five searches in October.
   **Exception: an entry whose `findings` contain an UNVERIFIED or ungraded item is re-checked
   regardless of the date** — otherwise "clear" quietly carries an open question for 90 days.
 - `clear` but **past** `recheck_after`, or **absent from the file entirely** → run the check below,
   then write the result back before the candidate is offered.
+
+**Do this before you name a trail to the founder, and never hand it to him** ("call the cafe", "ask a
+local"). Search Thai news first: district or park name plus `ปิดการท่องเที่ยว` and `เสือโคร่ง`, last 30
+days. A closure or warning covering an area goes into `areas` with a `box` `[south, west, north, east]`,
+because trail names rarely say which forest they are in. 2026-12-14: a trail was proposed inside a park
+closure four days old, and he was asked to phone a cafe about it.
 
 **The check, for any trail not already cleared.** Read the AllTrails description in full — not the
 title, not the stats row. Then search in **Thai**, because a Thai park closure is announced in Thai
@@ -173,70 +180,72 @@ announcement, its access required registration starting at park headquarters 100
 weeks earlier the department had published a statement about hikers being threatened on that exact
 route. The cafe gate built the same day worked perfectly. Nothing checked the trail.
 
-### 3. Search AllTrails via Chrome
+### 3. Run the shortlist — the database, not a web search
 
-Use `claude-in-chrome`. Search AllTrails filtered to the city and the constraint band from
-step 2. Gather candidates with: name, URL, distance, elevation gain, route type, difficulty,
-rating, review count, and drive time from the city centre.
+```bash
+cd ~/Projects/private/<repo> && python3 scripts/hike_shortlist.py --cafes
+```
 
-**Drive time is Google Maps driving time from Tha Phae Gate, read in the founder's Chrome, never straight-line km. Over 1 h 30 min is dropped before any tab opens, and every index line shows it (`55 min drive`).** Founder, 2026-11-10: *"it shoudl be not more than 1.30 horus"*, after the index showed straight-line "28 km out" and he had to check the drive himself.
+`<repo>` here and below is the founder's personal repo, the one the shorthand `pp` names.
 
-**Every gate runs before a candidate is shown, in chat or in a tab.** Drive cap, distance band,
-walked/excluded, trail status: a candidate that fails any of them is reported in the one-line
-rejection list, never offered "to check". On 2026-12-07 links over 1 h 30 and over 15 km were
-offered first and filtered only after the founder repeated the cap twice.
+It holds 300 Chiang Mai routes and applies the rules of steps 0, 1 and 1b as code: distance, drive
+time, too close to the city, already walked (read from prod), ruled out (any spelling), access,
+closures, and recent reviews that report an overgrown or missing path. **If it errors, fix or report
+the error, then stop: no selection by hand.** On 2026-12-07 this skill never opened the database, told the
+founder there was none, and offered leftovers from web search.
 
-**Only direct trail links.** Each candidate is one trail page (`alltrails.com/trail/...`,
-a Wikiloc trail, or our own drawn route). Never an area or search page for the founder to browse
-himself (2026-12-07: *"give me only links to trails not general ones"*).
+1. **Pick one favourite and two alternatives**, from `CANDIDATES` **and** `GOOD BUT SHORT` together.
+   A 4.8★ 7 km trail with a 1-3 km walk-in beats a 4.2★ 13 km one. `ACCESS NEEDS A FRESH CHECK`
+   trails count only after step 1b's check passes. Prefer a regroup point (viewpoint, waterfall,
+   lake, or cafe) and name it in the index line with its entry fee status (step 5), or `regroup: none found` (P1571).
+2. **Read every quoted complaint before offering.** One walker's "no path for 20% of it" outweighs a
+   good star average.
+3. **Check what the script cannot**, for those three only: drive time in Google Maps from Tha Phae
+   Gate (the script's estimate runs fast on mountain roads; over 1 h 30 is out); step 1b unless the
+   `access:` line says `clear until` (its news search runs for all three even then: a closure can be days old); the real access point (1b question 3) if none is recorded; and
+   step 5's cafe gate from that point. A `GOOD BUT SHORT` trail also needs its walk-in measured and
+   on a nice path, not a road. Drop a failure and take the next one. `--cafes`
+   gives leads only; `not checked` is not `none`.
+4. **`OVER A YEAR OLD` means nobody has reported on it lately.** Prefer a fresher trail. If it is still
+   one of the three, open its printed Strava link with the tabs and ask in the index line whether the
+   trail shows a line. One message for all three, never a separate question.
+5. Fewer than three survive? Offer fewer and say which single rule removed the most (the script
+   prints it). Never relax a rule silently; `--max-drive N` is for a limit the founder lifted himself.
 
-**Numbers come from the trail page or from a measured track, never from a search snippet.** A
-distance, climb or rating read from a search result is a lead: label it `unchecked` or leave it
-out. On 2026-12-07 a snippet's "11 km" was a 6 km trail, and the founder asked whether people
-could rely on our data at all.
+`--why "<name>"` answers "why not X?". A trail the founder names that is not in the database: read its
+numbers from the trail page, never from a search snippet. AllTrails blocks the automated browser
+after a few pages, and the block can hit his normal Chrome too: do not retry or work around it. Tell
+him the block is ours and temporary, and that the link may still open for him in another window.
+Candidates are direct trail links only, never area or search pages (founder, 2026-12-07).
 
-#### 3b. When AllTrails blocks the browser — build the route on OpenStreetMap
+**Changed a rule or a weight in the script?** Run `--self-test` and `--backtest` (hikes he walked
+against trails he rejected) and report both. Never tune weights to raise the backtest score.
 
-AllTrails bot-blocks the automated browser after a few page loads ("Access is temporarily
-restricted"). Do not retry, switch IP or open a fresh browser; that is getting around a bot check.
-Switch to this path, which is what produced the 2026-12-13 Mae Kampong route:
+### 3b. Our own route, or an extension: every stretch must be walked
 
-1. Find candidate areas from web search, Wikiloc and OSM (waterfalls, viewpoints, peaks within
-   the drive cap). AllTrails links the founder opens himself are fine.
-2. Draw the loop over OSM paths with BRouter, several waypoints, `profile=hiking-mountain`
-   (the step 5 curl with more `lonlats` separated by `|`, `format=geojson`; call again with
-   `format=gpx` for the file), and open it for the founder in the BRouter web map
-   (`https://brouter.de/brouter-web/#map=14/<lat>/<lon>/standard&lonlats=<lon>,<lat>;<lon>,<lat>&profile=hiking-mountain`,
-   `;` between points here), one tab per option, not on
-   openstreetmap.org, whose router takes two points and picks the road for a multi-point loop.
-3. Read distance, climb and road share from the GeoJSON result: `track-length`, `filtered ascend`,
-   and the share of `highway=` road segments in `messages`. One index line per option tab
-   (loop only / with spur): km, climb, km of road, km walked twice.
-4. Check the elevation profile before quoting a climb: start altitude, high point, and whether the
-   high point is reachable on a mapped path. Climb comes from BRouter's SRTM data, so say so if
-   asked; it is accurate to about ±100 m.
-5. Save the GPX to `~/Downloads/` and hand the GeoJSON to `publish-run` step 8d as the route.
-   Label the route "our own" in the handoff; the description just says it is new for us.
+Draw it only when nothing above fits. A path on the map is not a path on the ground: the 2026-12-13
+route went over mapped paths nobody had checked, and part of it was overgrown.
 
-If BRouter does not answer either, say so and stop: no estimated routes.
+1. Start from a good short trail and extend it over OpenStreetMap paths with BRouter
+   (`profile=hiking-mountain`, the step 5 curl with more `lonlats` separated by `|`; `format=geojson`
+   for numbers, `format=gpx` for the file). Distance is `track-length`, climb is `filtered ascend`
+   (satellite data, about ±100 m). Check the start altitude, the road share, and that the high
+   point is on a mapped path.
+2. Check it: `python3 ~/Projects/private/<repo>/scripts/hike_route_check.py <route.gpx>`. It marks
+   each stretch road, BAD (from an earlier hike), OLD TRACK or **NO PROOF**, and writes a map. An old
+   track is not proof: the 2026-12-13 overgrown return was mostly covered by such tracks.
+3. For the OLD TRACK and NO PROOF stretches, open the map and the printed Strava links in the founder's Chrome and
+   ask in one message which stretches show a line. Free login; the map covers the past year. **He looks,
+   you never read or screenshot Strava** (its robots.txt disallows Claude). If a
+   stretch has no line, or he does not log in, keep the published trail as the plan and offer the
+   extension only after someone has walked it.
+4. Re-run with what he confirmed, e.g. `--ok 1.0-2.9:strava` (also `walked`, or `review` for a review
+   naming that stretch, both only from the last 12 months). **Only exit 0 is offerable.** Otherwise re-route, or someone walks it first.
+   Never pass `--ok` for something nobody looked at.
+5. Show it in the BRouter web map (`https://brouter.de/brouter-web/#map=14/<lat>/<lon>/standard&lonlats=<lon>,<lat>;<lon>,<lat>&profile=hiking-mountain`).
+   Keep the GPX in `~/Downloads/`, hand the GeoJSON to `publish-run` step 8d, and label it "our own".
 
-#### 3c. Rank and cut
-
-Apply step 1's exclusions **and step 1b's trail status** — a `blocked` or unmet-`conditional` trail never reaches the ranking. Then **rank by fit to the stated constraints, and cut to 3–5** —
-enough to choose from, few enough to actually look at. Ranking factors, in order: matches the
-stated shape (distance/difficulty/route type), rating and review count high enough to trust,
-drive time reasonable, and — when the founder asked for a cafe at the end — a plausible cafe
-near the finish (confirmed in step 4, not assumed here).
-
-**Prefer a regroup point (P1571).** Between otherwise comparable trails, rank higher the one with a
-named mid-route stop: a viewpoint, waterfall, lake, or a cafe open at that hour. Above 15 people the
-brisk and relaxed groups wait and merge there, so it is a real plus, never a hard filter. Name the
-stop in the step 4 index line (`regroup: <name> ~<km>`), or `regroup: none found`.
-
-**A trail with no qualifying cafe is not a candidate.** Step 5's cafe gate is a precondition of
-the offer, not a follow-up to it: run it against each shortlisted trail BEFORE any tab opens,
-and drop the trails that fail. The founder should never be shown a hike whose meeting point
-does not exist yet.
+If BRouter does not answer, say so and stop: no estimated routes.
 
 ### 4. Open every trail candidate in its own tab
 
@@ -363,7 +372,7 @@ Founder, 2026-11-01: *"of course we will not walk the trailhead"*.
 
 The founder closes the hike with a dinner invitation. Prefer a restaurant **on the drive back to the
 city, or near the trailhead**, open at the expected finish time plus about 30 minutes (from the
-step 2 duration). Search Google Maps along that corridor, open 2–4 candidates as tabs (one tab
+walking time `publish-run` computes). Search Google Maps along that corridor, open 2–4 candidates as tabs (one tab
 each, never a chat list), and post a numbered index: name, rating, review count, hours that day,
 and minutes off the route. The founder picks or skips. If nothing fits, say so; `publish-run`
 then proposes its city default.
