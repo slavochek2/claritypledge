@@ -2941,6 +2941,28 @@ if [ -n "$STAGED_EDGE_FNS_DENO" ]; then
   fi
 fi
 
+# P1886: every staged edge function must carry its own deno.json wired to the shared map + lock.
+# The Deno check above falls back to supabase/functions/deno.json when a function has none, but the
+# Supabase deploy bundler does not, so a function without one passed here and failed only at the prod
+# deploy ("Relative import path ... not prefixed"). Same standard as scripts/test-p1563-edge-lock.sh
+# check 1. Runs without deno installed; a tree with no shared map (pre-P1563) is left alone.
+if [ -n "$STAGED_EDGE_FNS_DENO" ] && [ -f "supabase/functions/deno.json" ]; then
+  FN_MAP_MISSING=""
+  for FN_DIR in $(printf '%s\n' "$STAGED_EDGE_FNS_DENO" | grep -v '^$' | cut -d/ -f1-3 | sort -u); do
+    [ -f "$FN_DIR/index.ts" ] || continue
+    if ! node -e 'const j=require(process.argv[1]); process.exit(j.importMap==="../deno.json" && j.lock==="../deno.lock" ? 0 : 1)' "$PWD/$FN_DIR/deno.json" 2>/dev/null; then
+      FN_MAP_MISSING="$FN_MAP_MISSING $FN_DIR"
+    fi
+  done
+  if [ -n "$FN_MAP_MISSING" ]; then
+    echo -e "${RED}✗ edge function(s) without the standard deno.json:${FN_MAP_MISSING}${NC}"
+    echo "    The deploy bundler cannot resolve bare imports without it. Copy a sibling's: cp supabase/functions/call-push/deno.json <fn>/"
+    ERRORS=$((ERRORS + 1))
+  else
+    echo -e "${GREEN}✓ Edge function deno.json present${NC}"
+  fi
+fi
+
 # Strategy-doc integrity (docs-strategy-update gates D + F)
 # Surfaces the two MECHANICAL anti-drift gates from /slava:maintain:docs-strategy-update
 # so discipline alone can't skip them (the 2026-05-22 line-ref rule failed as a pure
