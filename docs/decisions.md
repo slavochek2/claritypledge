@@ -6,6 +6,22 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-18 [product]: Help sits in the account menu, and the signed-in menu has three parts: app, About ClarityPledge, Your account (P1555). Founder decision, UNTESTED
+
+**Context:** Support needed one place to be opened from. It was first a row of its own in the desktop sidebar. Separately, signed-in members had no way to reach Blog, Manifesto and About from the menu.
+**Decision:** Help is opened from the account menu (behind the avatar on the desktop, the Menu sheet on a phone), not from the sidebar. The signed-in menu is grouped: the app rows first, then "About ClarityPledge" (Use cases, Blog, Manifesto, About), then "Your account" (Pricing, Settings, Install, Log Out). Public menus are unchanged. One rule, `useHelpVisible`, decides for every menu whether Help shows: never to someone who cannot see Support, never in a letter, an event room or a running live session.
+**Alternatives rejected:** A Help row in the desktop sidebar (built first, then moved by the founder).
+**Consequences:** A new way to open Support must ask `useHelpVisible`, not repeat its rule. Help is one press further away on the desktop. **Falsifier:** the P1555 bar (fewer than 5 members ask Support anything in the six weeks after launch) is missed; check first whether people found Help at all.
+**References:** [P1555](../features/done/2026-06-10/p1555_clarity_agent_speaks_for_claritypledge.md) · 2026-12-16 [product] (P1555) · `src/app/components/layout/app-shell/help-entry.ts`
+
+## 2026-12-18 [process]: A feature that ships switched off closes on its build; switching it on is its own spec (P1555, P1879)
+
+**Context:** P1555 was built and reviewed, but its spec also held five launch steps (mailbox and key on production, the question set, the founder's own try, the announcement, the switch) and two criteria that can only be checked around launch. Ship gates need every box ticked, so the code could not reach production, while the founder could not try Support on production until it did. The founder asked: "I want to test it so we can ship it. Or we cannot ship it before I test it or can we?"
+**Decision:** P1555 closes with its code, database and policy text, with Support off. [P1879](../features/p1879_switch_support_on.md) holds the launch steps and the criteria that need production or real members. Turning Support on, for testers and then for everyone, stays the founder's action.
+**Alternatives rejected:** Ticking the launch boxes early (false evidence). Keeping the branch open until launch (it falls further behind main, and the founder's test needs the code on production anyway).
+**Consequences:** "Shipped" does not mean members have it: say "live, switched off". Only boxes that truly need production or real members may move to the launch spec; a box a test can settle stays and gets its test.
+**References:** [P1555](../features/done/2026-06-10/p1555_clarity_agent_speaks_for_claritypledge.md) · [P1879](../features/p1879_switch_support_on.md)
+
 ## 2026-12-18 [process]: Built work that is not live is named every day, and no session says "you can close" while it waits
 
 **Context:** A finished feature (P1632) sat unseen for a week. The founder had asked to ship it twice; a ship gate lacked one drafted text, nobody drafted it, and the session answered that it could be closed. Main's copy of the spec still read "not started", because a spec's progress is written on its branch.

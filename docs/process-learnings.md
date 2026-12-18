@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 592
+**Next ID:** 593
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6681,5 +6681,16 @@ Not tried: Google Meet holding the same camera at once (it did in the founder's 
 **due:** month
 
 Opt-in live suites (P1809_LIVE=1, P1825_LIVE=1, P1846_LIVE=1) print "skipped" and exit 0 without their switch, so a suite that never ran reads as green. On P1857 a guest step broken by the redesign was found only when the switch was set by hand. Proposed, not confirmed by the founder: e2e/reporters/infra-cascade.ts (already loaded in playwright.config.ts) prints "NOT RUN: <file>" for each fully skipped file and fails the run when at least one test was skipped and none executed; never on --list; unit cases in src/tests/p1234-infra-cascade.test.ts. That a reporter may override the exit code is from Playwright's types, untested. Droppable if the founder prefers reading the skipped count.
+
+---
+
+## Support (Help) box: let members dictate their question
+
+**ID:** INBOX-592
+**Date:** 2026-12-18
+**Status:** proposed
+**due:** month
+
+The founder asked on 2026-12-18, trying P1555, why Help does not take voice like the chat does. Agreed: add the chat's dictation (DictationControls, use-composer-dictation) to the support box after ship, as text only. Forwarded messages, photos and Clarify stay out. The privacy page must name the transcription step first. Done when a member can dictate a question on /support and the privacy row says so. Drop if Support is withdrawn (P1879).
 
 ---
