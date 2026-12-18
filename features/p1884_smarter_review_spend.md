@@ -12,7 +12,7 @@ drafted_by: opus
 exec_model: opus
 exec_effort: high
 driver: heuristic
-spec_review_hash: f87d868c08df6793e97b682528ea4fa7448f4bcc3f4a1388dbf71fc6dfbc367e
+spec_review_hash: 8cfd836d1da414006b9580c44807a73452176247e8ad71d8af7c9f1fd69366a9
 spec_review_vendors: [gemini, openrouter]
 ---
 
@@ -52,7 +52,7 @@ Period: 3 to 18 December 2026, 1,354 Gemini review rounds. "At risk" counts bugs
 | F. No Gemini from code round 6 | 73 | 16 | 0.6 |
 | G. No Gemini from code round 4 | 54 | 40 | 0.9 |
 | H. No Gemini in repeat rounds of Tier 1 and 2 work | 75 | 42 | 1.7 |
-| K. Half-price "Flex" tier, same Carbon | 50 at best | 0 | Not usable yet: no test call was served |
+| K. Half-price "Flex" tier, same Carbon | 50 at best | 0 | Not usable yet: 1 of 10 sampled calls was served |
 
 E to H also leave many rounds with no outside reviewer: 61, 161, 328 and at least 283.
 
@@ -131,7 +131,7 @@ None, on this evidence. Every skip rule puts more serious bugs at risk per point
 - **Neon is not cheaper for reviews.** On the same 45 texts it cost 4% more than Carbon, because it wrote 2.6 times as much. It also re-found fewer bugs and reported nothing wrong in 4 of 45 reviews that held a serious bug (Carbon: 0). The gap in bugs found (13 only Carbon, 7 only Neon) is too small to be certain. This agrees with the 2026-11-19 benchmark.
 - **Neon at high effort** was not rerun. Its thinking alone, about 14,400 tokens a review in the November benchmark, makes it dearer than Carbon.
 - **Flash 3.8 at high effort** was slow, and the run was stopped early. On the texts that came back it re-found fewer bugs than Carbon, and none that Carbon missed.
-- **Flex** is the same model at half price, for calls that can wait. Google may refuse them when busy. Every Flex call sent during the test failed or timed out, while normal calls worked. Worth sampling again (Open Questions).
+- **Flex** is the same model at half price, for calls that can wait. Google may refuse them when busy. Of 10 tiny calls sampled over 45 minutes on 18 December, 1 was served, after 55 seconds; the rest were refused or timed out. Normal calls worked. Worth sampling again (Open Questions).
 
 The replay favours Carbon, since 30 of the 45 texts were chosen because Carbon had found something. In the other 15, chosen because only other reviewers had, Carbon re-found 0 of 25 and Neon 1.
 
