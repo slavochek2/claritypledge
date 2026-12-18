@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 434
 workstream: infrastructure
 created_date: '2026-12-18'
 tags: [kanban, outreach, privacy]
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: heuristic
 spec_review_hash: 232352fac26b61c131e32fd24765df54c755de8e48205045051b928c0df49fad
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-18
 ---
 
 # P1880: Kanban Inbox round two: Send with delivery ticks, LinkedIn icon, real chat link, suggested first answer, the person's local time
