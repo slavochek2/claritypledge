@@ -272,7 +272,7 @@ test('2. on the list: a pass for a fresh call room, valid until the sooner of 5 
   expect(call?.conversation_id === conv).toBe(true);
   expect(call?.ended_at).toBeNull();
   const minutes = (Date.parse(call!.ends_at as string) - Date.parse(call!.started_at as string)) / 60_000;
-  expect(minutes).toBe(180); // P1787: every call runs up to 180 minutes
+  expect(minutes).toBe(90); // P1822: the starter's plan caps the call, and these two are on Free (P1787's 180 is the most any call gets)
 });
 
 test('3. the other member joins the same call; each member reads it, an outsider cannot', async () => {
@@ -610,7 +610,7 @@ test('8b. round-4 database rules, called directly: the account line counts calls
       p_calls: [{ call_id: 'not-a-call', room_exists: true, participants: [] }, { call_id: callId, room_exists: true, participants: me }],
     })) as Record<string, { remove?: string[]; error?: string }>;
     expect(batch['not-a-call'].error, 'a bad call answers an error').toBeTruthy();
-    expect(batch[callId], 'the good call is still decided').toEqual({ remove: [], end: null });
+    expect(batch[callId], 'the good call is still decided').toEqual({ remove: [], end: null, unshare: [] }); // P1780: who must stop sharing
     await must('use share', supabaseAdmin.from('chat_call_seen').insert({
       call_id: callId, sid: 'PA_spent_0', user_id: A.user.id, minutes_credited: 450,
       joined_at: new Date().toISOString(), last_seen: new Date().toISOString(), gone_at: new Date().toISOString(),

@@ -240,6 +240,9 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
   const expectedLines = new Map<Page, (m: ConsoleMessage) => boolean>();
 
   const joinedAt = new Map<Page, number>();
+  /** When each person's pages asked for a call pass: the server gives one person 12 in any 5 minutes (P1805). */
+  const passesAsked = new Map<string, number[]>();
+  const personOf = new Map<Page, string>();
 
   /** Counted from the run itself, printed once at the end (spec cost budget). */
   const stats = { passRequests: 0, tokenRequests: 0, usersCreated: 0, usersDeleted: 0, orgsCreated: 0, membershipsCreated: 0, transcriptsStarted: 0, joins: 0, participantSeconds: 0, hardStops: 0 };
@@ -493,7 +496,22 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
    * `limits` (cases 11 and on): every action, read and page load on this page has a time limit that names the step.
    * `baseURL`: for a browser this file launches itself (the speaking stand-in), whose contexts get no config defaults.
    */
+  /**
+   * On a quick machine the cases reach P1805's 12 passes in 5 minutes, and the 13th is refused: wait, as a person must.
+   * `room` passes stay free: a page waits before it opens, so no transcript records meanwhile; no case joins one person more than 4 times.
+   */
+  async function underPassLimit(userId: string, room: number) {
+    const asked = passesAsked.get(userId) ?? [];
+    const nth = asked[asked.length - (13 - room)];
+    const wait = nth === undefined ? 0 : nth + 305_000 - Date.now();
+    if (wait <= 0) return;
+    console.log(`P1688 waiting ${Math.ceil(wait / 1000)} s: one person gets 12 call passes in 5 minutes (P1805)`);
+    test.setTimeout(test.info().timeout + wait);
+    await new Promise((r) => setTimeout(r, wait));
+  }
+
   async function person(browser: Browser, user: TestUser, size = { width: 1280, height: 800 }, opts: { limits?: boolean; baseURL?: string } = {}): Promise<Page> {
+    await underPassLimit(user.user.id, 4);
     const context = await browser.newContext({ permissions: ['microphone', 'camera'], viewport: size, ...(opts.baseURL ? { baseURL: opts.baseURL } : {}) });
     contexts.push(context);
     await capArchiveTraffic(context, archive);
@@ -504,6 +522,10 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
       page.setDefaultNavigationTimeout(60_000);
     }
     watch(page);
+    personOf.set(page, user.user.id);
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && r.url().includes('/functions/v1/call-pass')) passesAsked.set(user.user.id, [...(passesAsked.get(user.user.id) ?? []), Date.now()]);
+    });
     if (opts.limits) await within(60_000, `signing in ${user.name}`, setTestSession(page, user.email));
     else await setTestSession(page, user.email);
     await page.goto('/tree/calls');
@@ -517,6 +539,7 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
   }
 
   async function join(page: Page, opts: { relay?: boolean } = {}) {
+    await underPassLimit(personOf.get(page)!, 1);
     const input = page.getByTestId('call-chat-id');
     if (await input.isEnabled({ timeout: 5_000 })) await input.fill(conv); // locked (already filled) once a transcript runs from this page
     if (opts.relay) await page.getByTestId('call-relay').click();

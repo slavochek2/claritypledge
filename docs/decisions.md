@@ -125,6 +125,15 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Consequences:** Two rare multi-press timing cases are accepted and written in the spec. The typed-reply path (`clarify_message`) has the same gap and is P1874. Any new Clarify entry point that drafts a point after a press must take the press's plan the same way, or it silently loses the offer.
 **References:** [p1871](../features/done/2026-06-10/p1871_tapped_suggestion_point_gets_no_story_offer.md), `supabase/migrations/20261217094709_p1871_suggestion_point_story_offer.sql`
 
+## 2026-12-18 [technical]: TEST calls run on our own LiveKit server; LiveKit Cloud keeps prod and one release check (P1882)
+
+**Context:** The free LiveKit projects of one account share one monthly minute allowance, so call tests spent minutes real users need. The founder ruled out cutting tests.
+**Decision:** TEST uses a LiveKit server on the self-hosted TEST machine, pinned by version and digest, with its own keys and CPU and memory limits. The pass names the engine, so no app code changed. If our server is down, test calls fail; they never move to LiveKit Cloud by themselves. Switching goes through `scripts/selfhosted/livekit-switch.mjs`, which holds every TEST slot, proves a real call, and goes back when the switch, the proof or the person stops it. One short check on LiveKit Cloud stays required before a change to calls is released.
+**Alternatives rejected:** fewer tests; a second free account; the paid plan for now; LiveKit on the Mac; host networking for the container.
+**Consequences:** Passing on our server does not prove LiveKit Cloud behaves the same, which is why the release check stays. Running every real-call spec found checks that had gone out of date unnoticed (P1725, P1750, P1780, P1799, P1813, P1822), because these specs do not run with the normal suite. A spec that failed on an overloaded Mac was judged only after a rerun on a calm one, next to the server's own log. A quick machine also reaches real limits: one person gets 12 call passes in 5 minutes (P1805), so `p1688-calls` waits instead of the limit being raised.
+**Falsifier:** a call defect that appears on LiveKit Cloud and that the same spec passes on our server.
+**References:** P1882 spec · [e2e-testing-guide.md](technical/e2e-testing-guide.md) · [metered-services.md](technical/metered-services.md)
+
 ## 2026-12-18 [product]: No consent tick box at registration for recorded online events: the event description and an announcement at the call are the consent (P1872, rejected)
 
 **Context:** P1872 built a required box on the roundtable registration form: "I'm OK with being recorded and transcribed, and with parts being published on YouTube. I can ask to be cut out after the call." The server refused a registration without it. It was built, reviewed and verified on TEST.

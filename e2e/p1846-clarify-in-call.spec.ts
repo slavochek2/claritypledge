@@ -38,7 +38,7 @@ const contexts: BrowserContext[] = [];
 const screen = (p: Page) => p.getByTestId('call-screen');
 /** On a wide window the page behind the call has the same thread open, so only the one in the call's own panel counts. */
 const mirror = (p: Page, width: number) => (width >= DESKTOP ? p.getByTestId('call-mirror-frame') : p.getByTestId('chat-home')).getByTestId('thread-panel');
-const clarify = (p: Page) => p.getByTestId('call-transcribe-clarify');
+const clarify = (p: Page) => p.getByTestId('call-clarify');
 const clarifyRoot = (p: Page) => new URL(p.url()).searchParams.get('clarify');
 
 async function person(name: string): Promise<TestUser> {

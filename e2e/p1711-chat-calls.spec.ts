@@ -631,6 +631,7 @@ test('desktop: Chat opens the chat panel with the composer beside the call, and 
     return !!hit && el.contains(hit);
   };
   await panelA.getByRole('button', { name: 'Attach' }).click();
+  await panelA.getByRole('menuitem', { name: 'Point, story or canvas' }).click(); // P1813: Attach opens a short menu first
   const attach = pageA.getByRole('dialog', { name: 'Attach' });
   await expect(attach).toBeVisible({ timeout: 15_000 });
   await expect.poll(() => attach.evaluate(onTopAtCentre), { message: 'the chat panel\'s dialog is on top of the call screen' }).toBe(true);
