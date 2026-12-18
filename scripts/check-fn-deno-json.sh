@@ -10,7 +10,7 @@
 # prod deploy ("Relative import path ... not prefixed"), while the local deno check falls back and
 # passes. The deploy builds from a clone of the commit, so the default reads the index, not the disk.
 #
-# The rule: the shared deno.json (valid JSON with an "imports" object) and deno.lock exist, and every
+# The rule: the shared deno.json (valid JSON with a non-empty "imports" object) and deno.lock exist, and every
 # folder directly under supabase/functions/ whose name starts with neither `_` nor `.` has a deno.json
 # that is exactly {"importMap": "../deno.json", "lock": "../deno.lock"}. Extra keys are refused:
 # with "imports" or "scopes" present, Deno ignores "importMap".
@@ -69,13 +69,16 @@ def problems(dirs, got):
         bad.add(f"{FN}/deno.json(missing)")
     else:
         try:
-            ok = isinstance(json.loads(shared).get("imports"), dict)
+            imports = json.loads(shared).get("imports")
+            ok = isinstance(imports, dict) and len(imports) > 0
         except (ValueError, AttributeError):
             ok = False
         if not ok: bad.add(f"{FN}/deno.json(invalid: no imports map)")
     if got.get(f"{FN}/deno.lock") is None:
         bad.add(f"{FN}/deno.lock(missing)")
     for d in dirs:
+        if any(ch in d for ch in "\n\r"):  # cat-file requests are newline-framed; such a name cannot be read safely
+            bad.add(f"{FN}/{d!r}(unsupported folder name)"); continue
         c = got.get(f"{FN}/{d}/deno.json")
         if c is None:
             bad.add(f"{FN}/{d}(missing deno.json)"); continue
@@ -87,7 +90,7 @@ def problems(dirs, got):
     return bad
 
 def wanted_for(dirs):
-    return [f"{FN}/deno.json", f"{FN}/deno.lock"] + [f"{FN}/{d}/deno.json" for d in dirs]
+    return [f"{FN}/deno.json", f"{FN}/deno.lock"] + [f"{FN}/{d}/deno.json" for d in dirs if not any(ch in d for ch in "\n\r")]
 
 def main(mode):
     if mode == "tree":

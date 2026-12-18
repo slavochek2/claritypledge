@@ -13,12 +13,18 @@
 set -uo pipefail
 ROOT="$(git rev-parse --show-toplevel)"
 CHECK="$ROOT/scripts/check-fn-deno-json.sh"
+TREE="$(git write-tree)"   # the caller's index as a tree object: during a commit, the commit's index
+# Run from the hook, git exports GIT_INDEX_FILE (and may export more). Every fixture command below
+# must touch only its own throwaway repo, never the commit in progress (P1273; same list as
+# scripts/test-push-snapshot-pinning.sh).
+unset GIT_INDEX_FILE GIT_PREFIX GIT_CONFIG_PARAMETERS \
+      GIT_AUTHOR_DATE GIT_COMMITTER_DATE GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR \
+      GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 export GIT_AUTHOR_NAME=canary GIT_AUTHOR_EMAIL=canary@example.invalid GIT_COMMITTER_NAME=canary GIT_COMMITTER_EMAIL=canary@example.invalid
 FAILS=0; PASSES=0
 ok()  { echo "  PASS  $1"; PASSES=$((PASSES+1)); }
 bad() { echo "  FAIL  $1"; FAILS=$((FAILS+1)); }
-TREE="$(git -C "$ROOT" write-tree)"   # this checkout's index, as a tree object
 mk() {  # mk <name> [--no-commit]: real functions tree, committed as the base (HEAD) unless --no-commit
   local r="$TMP/$1"; mkdir -p "$r"
   git -C "$ROOT" archive "$TREE" supabase/functions | tar -x -C "$r"
@@ -64,6 +70,12 @@ R=$(mk sharedbad); printf '{ broken' > $R/$FN/deno.json; ( cd "$R" && git add $F
                    expect "malformed shared map: refused" 1 "$R"
 R=$(mk lockgone);  ( cd "$R" && git rm -q --cached $FN/deno.lock )
                    expect "shared lock removed from the index: refused" 1 "$R"
+R=$(mk emptyimp); printf '{"imports":{}}\n' > $R/$FN/deno.json; ( cd "$R" && git add $FN/deno.json )
+                   expect "shared map with an empty imports object: refused" 1 "$R"
+R=$(mk nlname);    mkdir -p "$R/$FN/zzz
+"; touch "$R/$FN/zzz
+/index.ts"; cp $R/$FN/call-push/deno.json "$R/$FN/zzz"; ( cd "$R" && git add $FN )
+                   expect "folder name with a newline: refused, never matched to another blob" 1 "$R"
 R=$(mk dotdir);    mkdir -p $R/$FN/.vscode; echo '{}' > $R/$FN/.vscode/settings.json; ( cd "$R" && git add $FN/.vscode/settings.json )
                    expect "dot-folder is not a function: passes" 0 "$R"
 # Inherited: the base commit (HEAD) already lacks support-agent's map, as on a branch cut before the fix.
