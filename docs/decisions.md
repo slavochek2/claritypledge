@@ -432,6 +432,15 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Consequences:** The canary `src/tests/p1875-reproduce.test.ts` (9 cases) fails without the guard and with each part of it removed. Same failure class as P1710 (all tests pass, the run exits 1 on an unhandled error): when CI's `test` is red with zero failed tests, read the "Unhandled Errors" block first, and reproduce by forcing the timer's delay to 0 rather than by retrying.
 **References:** [p1875 spec](../features/done/2026-06-10/p1875_unit_suite_red_on_live_positions_timer_without_realtime_mock.md), "Vitest workers keep the real console" 2026-11-18 (P1710)
 
+## 2026-12-18 [product]: The listening round gets one home on a desktop, the side panel; both role cards read the same for everyone (P1857 round 4)
+
+**Context:** The founder looked at round 3 on 2026-12-18 and left twelve notes. The pattern behind most of them: a round was in two or three places at once (a request over the pictures, a waiting card above the buttons, role cards before anyone had accepted, the result at the panel's bottom with End round moving), and the role cards and the opt-in button had to be worked out rather than read.
+**Decision:** (founder, D47 to D58 in the spec) On a desktop the side panel is where your round lives from the first press. "Request to listen" opens it at who and what about, with "Nothing specific" first and already chosen; the waiting line, the number question and the result follow in the same panel. A request to you stands over that panel, never over a picture. Information is at the top, the question under it, and End round alone at the bottom edge in every state. No role card and no new layout shows before the yes. Each role card names its wearer's role and that role's own job, in the same words, form and corner for the pair and for everyone watching. "Your Mirror" in a call is the Mirror chat itself, one thread for each Clarify. The ask button of someone who has not opted in says what the press does: "Review principle". A camera that is off shows the person, not a sound wave. The bar back to a call and the whole page a meeting link opens wear the call's dark look.
+**Changes earlier decisions:** 2026-12-17 (P1857 rounds 2 and 3): the card for a request moves from over the pictures to over the panel; your own request leaves the row above the buttons; "I am" and "Your job" are gone and your job is on your own card; "Opt in" on the ask button becomes "Review principle". 2026-12-16 (P1857): on a desktop the ask is no longer one tap, because it now offers the point or story; the phone keeps one tap. 2026-12-16 (P1863): the bar that leads back to a call is near-black instead of blue; green stays rejected. 2026-12-04 (P1767): the call's role cards no longer tell the reader what to do; each speaks of its wearer's job, "Share what's missing" replaces "Explain what's missing", and at 10/10 End round is at the bottom edge with the other states, not under the good news.
+**Alternatives rejected:** A green bar (green means success, and the red Leave separates from it less well). "Explain what's missing" as the speaker's job (it competes with the listener's "explain back"; the founder chose "Share what's missing"). A waiting card that keeps its own place above the buttons (it pushes the screen). Splitting "Opt in and listen" into two presses (one more press and nothing to read).
+**Consequences:** One named exception to "nothing moves because of someone else's press": the asker's pictures are laid out anew when the other person accepts, because that yes is what they asked for. A desktop request costs one press more than before. Falsifier: desktop requests drop, or almost nobody picks a point or story although the list now stands open; then the desktop goes back to one tap with the topic as an option.
+**References:** [P1857](../features/p1857_calm_call_screen_phone_and_desktop.md) · 2026-12-17 (P1857 rounds 2 and 3) · 2026-12-16 (P1857) · 2026-12-16 (P1863) · 2026-12-04 (P1767) · `docs/technical/call-screen-functions.md`
+
 ## 2026-12-17 [process]: A commit that already failed a quick check skips the build and tests (Status: proposed)
 
 **Context:** Twice on P1857 a commit ran the full unit suite for about an hour and was then refused by the quality ratchet, which had already failed in the first seconds. `scripts/pre-commit-checks.sh` counts a ratchet, TypeScript or lint failure in `ERRORS` and reads it only at the summary, so Build and Tests still run on a commit that cannot land.
@@ -441,6 +450,8 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **References:** `scripts/pre-commit-checks.sh` (sections 2b to 4, summary) · [P1857](../features/p1857_calm_call_screen_phone_and_desktop.md)
 
 ## 2026-12-17 [product]: On a desktop call nothing moves because of someone else's press; your job is read off the other person's card (P1857 rounds 2 and 3)
+
+**Reversed in part 2026-12-18, see "The listening round gets one home on a desktop, the side panel; both role cards read the same for everyone (P1857 round 4)". Still in force: the desktop rule itself (with one named exception), the words on each picture, End round in one fixed place, landing on Chats, the large and small pictures, the transcription label.**
 
 **Context:** The founder looked at the built call screen twice on 2026-12-17. Round 2 (D20 to D38) was answered with "yes to all" and built. Using it at desktop size, the founder found that a request from the other person replaced their own buttons and made the screen jump, that the role cards showed two jobs in tiny text with no way to tell whose was whose, and that End round sat at the top of the round panel.
 **Decision:** (founder, D39 to D46 in the spec) On a desktop, nothing on your screen moves, resizes or closes because of someone else's press; your own presses may change it. A request to you is a card floating at the top right of the call, outside the layout, and whatever the side panel shows is untouched; Accept opens the round because you pressed it. Each picture carries a word: Undecided, Opted in or Opted out. On the call screen your job is read off the other person's card ("Your job"), as the printed lanyard card is written for the person facing it; your own card says "I am" and your role. On a desktop End round sits in one fixed place at the bottom of the round panel, "Back" leads to the chat, and your own × or End round closes the panel. Round 2 also lands signed-in people on Chats from every way in, shows the other person large and you small in a desktop call of two (a More row switches to side by side), and labels transcription "Transcribing everyone · started by …".
@@ -496,6 +507,8 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Consequences:** Someone else's name is one press away, not on the bar. **UNTESTED. Falsifier:** someone in a minimised call asks who is transcribing, or does not notice that the call is transcribed.
 
 ## 2026-12-16 [product]: The bar that leads back to a call is blue and says "Return to call" (P1863)
+
+**Reversed in part 2026-12-18, see "The listening round gets one home on a desktop, the side panel; both role cards read the same for everyone (P1857 round 4)". Still in force: the full-width bar, the arrow, the words, the white Mute, and no green.**
 
 **Context:** In a video call a tester did not see the green bar as the way back; they looked for an X or an arrow. "Tap to return" was small print. The founder compared three versions in a clickable prototype.
 **Decision:** (founder) A thin, full-width bar with an arrow on the left, in blue. The whole bar except Mute and Leave returns to the call. The words "Return to call" stand next to the arrow. Mute stays white while muted, an exception to the no-white-buttons rule (2026-11-13) for this bar only.
@@ -608,6 +621,8 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **References:** [P1860](../features/done/2026-06-10/p1860_day_page_shows_only_what_needs_you.md) · `tools/kanban/scripts/day-same.ts` · `tools/kanban/scripts/day-loops.ts` · `tools/kanban/src/components/day/DayPage.tsx`
 
 ## 2026-12-16 [product]: The call screen shows one next step; asking to listen is one tap and neither number shows first (P1857, changes P1776 and P1783)
+
+**Reversed in part 2026-12-18, see "The listening round gets one home on a desktop, the side panel; both role cards read the same for everyone (P1857 round 4)". Still in force: one next step at a time, the one-tap ask on a phone, numbers after the accept, either person ends the round.**
 
 **Reversed in part 2026-12-17, see "On a desktop call nothing moves because of someone else's press; your job is read off the other person's card (P1857 rounds 2 and 3)". Still in force: one next step at a time, the one-tap ask, numbers after the accept, either person ends the round.**
 
@@ -1543,6 +1558,8 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **References:** `.claude/rules/tests.md`, `src/tests/p1781-terms-line.test.tsx`, `src/app/components/legal/signup-terms-line.tsx` · commit 824935c90
 
 ## 2026-12-04 [product]: In a call the Listener's card gives the Speaker the next step, not the 0 to 10 question (P1767)
+
+**Reversed in part 2026-12-18, see "The listening round gets one home on a desktop, the side panel; both role cards read the same for everyone (P1857 round 4)". Still in force: the question stays off the cards in a call, no "I" or "you" on them, and the printed card is unchanged.**
 
 **Context:** Third live test of the listening round in a video call. The Listener's card told the Speaker "Ask me, 'How well do you think you understand me, from 0 to 10?'", but in a call the screen already asks that and the Listener has already answered.
 **Decision:** In a video call only, the Listener's card says "Explain what's missing." and "Ask questions to test understanding." The rule behind it: a card tells you only what nothing else on screen tells you. No "I" or "you" on that card, because the reader cannot tell whose card is speaking (founder: "explain what I missed" raises the question who "I" is). The printed card, the game page and the Speaker's card are unchanged: at a table nothing else asks for the number.
