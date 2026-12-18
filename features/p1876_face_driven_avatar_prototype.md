@@ -26,6 +26,31 @@ driver: heuristic
 
 Decided in conversation (2026-12-17): **mirror the face, never name the emotion.** The avatar copies smile, frown, brows, eyes, mouth; it never shows a label like "angry" or "anxious". Reason: labels are unreliable (a frown can be concentration), a wrong label is the worst failure for a product about understanding each other, and inferring emotions is a regulated category under the EU AI Act (unverified this session, see Risks).
 
+### Round 2 (2026-12-18): from five expressions to the whole face
+
+**Complication:** after round 1 the founder found the avatar too simple. Founder framing, verbatim: "when it moves, I want it to be much more granular, you know, like a proper face with all the muscles"; "sometimes the way I move my face is different from other people"; "my eye moves a bit and some people have this thing right their eye squeezes a bit more and then other eyes ... is it like only left eye"; "tongue, movement, I can do so many things, especially with my teeth and tongue, you know., lips, eyes, stirn [forehead]". Where to start: "maybe the beginning just recognizing on my face all the points".
+
+**Steelman (the agent's reading, for the founder to correct):** the avatar is worth having only if it carries the small, personal signals people read in each other: a one-eye squint, a half smile, a brow flick, a tongue poke. An avatar that turns every face into the same few cartoon moves tells the other person less than a voice does. So round 2 must answer three questions. How much of one particular person's face can a phone browser capture? Where is the loss today? How close can an avatar get?
+
+**Where the loss is today** (measured 2026-12-18 by running the real reader on the test portrait and reading the code):
+- The reader gives **478 face points** (lips, eyes, brows, face outline; 10 of them on the irises) and **52 named scores** (51 movements plus a "neutral" score), with left and right separate. For example, left-eye squint and right-eye squint are two scores.
+- Round 1 reads **20 of the 51** movements. It folds some together: eye squint into eye openness, inner and outer brow into one, both pressed-lip sides into one. It uses **none of the 478 points**.
+- The 31 unused movements:
+  - cheek raise and nose wrinkle
+  - dimples, lip stretch, upper-lip raise and lower-lip down
+  - lip roll, lip shrug, lip funnel and lips closed
+  - mouth sideways, jaw sideways and jaw forward
+  - eye direction (8 scores)
+- **Not measured by this reader at all:**
+  - **The tongue:** no tongue score, no tongue points.
+  - **The teeth:** only shown indirectly, by how far the lips open.
+  - **Forehead wrinkles:** only the brow movements that cause them.
+- Calibration records the resting face only, not how far each person moves. A person whose biggest squint scores 0.3 draws a third of a squint.
+- Amplify drops anything under 0.06 to hide jitter, which also drops the smallest real movements.
+- Light mode takes about 12 readings a second, so a flick shorter than about 1/12 s can fall between readings.
+
+**Hypothesis (UNTESTED):** for brows, eyes, lips and jaw, most of the loss is in what we draw and how we map each person, not in what the camera sees. The reader may still respond weakly to some movements; only a measurement on the phone answers that. Tongue and teeth are a different case: this reader has no signal for them, so copying them would need a second detector (see D6).
+
 ## Appetite
 
 Blast radius: low. A dev-only route under `/tree/`, invisible in production, no database, no calls code touched. Reversibility: git revert. Decision density: low. Avatar styles are placeholders the founder judges on the phone.
@@ -33,7 +58,8 @@ Blast radius: low. A dev-only route under `/tree/`, invisible in production, no 
 ## Invariants
 
 - Camera frames never leave the device. Nothing is uploaded, stored or logged. Only on-device face numbers drive the avatar.
-- No emotion labels anywhere on the page, including debug text visible to the person.
+- No emotion labels anywhere on the page, including debug text visible to the person. Movement names (for example "left eye squint") are anatomical, not emotions, and are allowed.
+- (Round 2) The face-points view is shown only to the person themselves. Anything meant for another person carries the face's **movement**, never the **shape** of the person's face. The founder's goal is that "the other person doesn't see them directly", and 478 points of a face are close to the face. Movement test results are shown for copying, never stored or sent.
 
 ## Solution
 
@@ -47,6 +73,50 @@ A dev-gated prototype page at `/tree/face-avatar`:
 6. **Light mode for weak phones.** Lower the reading rate (e.g. every other frame) with smoothing between readings, switchable by hand, to see whether a cheap phone becomes usable.
 7. **Optional small camera preview**, off by default, only for the person themselves to check tracking. The avatar is the main view.
 
+**Round 2 additions** (same page, same branch):
+
+8. **See what the reader sees (the person only).** A toggle on the camera preview draws the 478 points over the face. Beside it, live bars for all 51 movement scores, grouped by face area (brows, eyes, eye direction, cheeks and nose, lips, jaw). Left and right sit side by side, and each bar marks the person's resting value.
+9. **Movement test.** A guided list of single movements; for each: rest for 1 s, then hold the movement for 2 s.
+   - The proposed list:
+     - Each eye: squint, closed.
+     - Brows: each raised alone, inner brows up, brows down.
+     - Nose wrinkle, and each cheek raised.
+     - Lips: each side smiling, pressed, puckered, funnelled, upper lip up, lower lip down.
+     - Jaw: to each side, forward.
+     - Eyes: look left, right, up, down.
+     - Tongue out (expected "not seen"; it is in the list to confirm that).
+   - For each movement it records the resting noise and the peak of the target score, and how far the same score on the other side moved.
+   - It shows a table of works / weak / not seen (Decision Criteria below), with a "Copy results" button so the founder can paste it under Results.
+10. **Personal range.** After the resting face, an optional "show me your biggest …" sequence records each person's own maximum for each movement. The avatar then maps that person's rest-to-maximum onto the full drawing range. Left and right are kept separate, so a left eye that squeezes harder than the right still squeezes harder on the avatar.
+11. **Per-movement noise floor.** One 0.06 dead zone for everything is replaced by each movement's own resting noise, measured during calibration. A quiet channel then lets through small real movements, and a jittery one stays still.
+12. **Left and right stay separate** from reading to drawing; no pair is averaged or merged.
+13. **A detailed avatar:** [FOUNDER DECISION D2].
+
+### Round 2 decisions
+
+- **D1 Order.** [FOUNDER DECISION] Recommended: measure before redesigning. Build items 8 to 12 first and run the movement test on the S22; then build the avatar with the table in hand. Otherwise a new avatar gets designed around movements the reader may not see.
+- **D2 Avatar direction.** [FOUNDER DECISION] Options:
+  - **A. A detailed 2D drawing** driven by all 51 scores: the current avatars, with more moving parts. Limited to the 51 named movements.
+  - **B. A movement-transfer mask.** A generic face mesh (not the person's own shape) is moved by how the person's 478 points move away from their resting face, with head turning removed. It can carry movements that have no name in the 51, such as a twitch or an unusual lip shape. It looks technical rather than cute.
+  - **C. A 3D character** rigged with the standard 52-movement set (the same names the reader gives). It looks most like an "avatar". It needs a 3D library and a model file with a licence that allows use; adding a library is an install, which needs the founder's ok.
+
+  Recommended: B for round 2, because it is the upper bound of what the reader can give. A and C can never show more than the 51 names. Choose the character style (A or C) once the table shows what is worth carrying.
+- **D3 Personal range length.** [FOUNDER DECISION] Recommended: a short version (about 6 movements, about 30 s) in the normal flow; the full list lives in the movement test.
+- **D4 Faithful vs. private.** [FOUNDER DECISION, later] The more the avatar copies, the more it gives away: a tic, an asymmetry, a habit. For this single-phone prototype nothing is sent, so maximum detail is fine. Before two-phone sync, decide whether people get a detail control.
+- **D5 Same spec or new.** Recommended: keep it in P1876 as round 2, on the same branch and in slot w10. The prototype is unshipped and it is the same page. The four S22 checks below still matter: the readings per second decide whether fast flicks can be caught at all.
+- **D6 Tongue and teeth.** [FOUNDER DECISION] This reader has no signal for them, measured above. Options:
+  - **Leave them out** of round 2.
+  - **A separate experiment:** a second detector that looks inside the mouth area of the camera picture (for example, "is tongue colour visible past the lips, and where"). Its own spec, UNTESTED feasibility.
+  - **A depth-camera reference:** an iPhone with Face ID gives one "tongue out" score through Apple's face tracking. That needs a native app, not a browser.
+
+  Recommended: leave them out of round 2, put "tongue out" in the movement test to confirm "not seen", and file the separate experiment only if the founder wants tongue expression after seeing round 2.
+
+### Decision Criteria (pre-registered; thresholds proposed, the founder may change them)
+
+- **A movement works** when doing it alone lifts its score by at least 0.15 over rest, and by at least 3 times the resting noise, while the same score on the other side rises less than half as much. **Weak:** it lifts, but less than that. **Not seen:** no lift.
+- **If the founder's own distinctive movements come out "not seen"** on the S22 even with personal range (the one-eye squeeze above all), the browser reader is the ceiling. The next step is a depth-camera reference or a native app under a new spec, not more avatar work.
+- **If most come out "works" or "weak"**, the loss was in mapping and drawing, and items 10 to 13 are the fix.
+
 Phone access: the founder's S22 reaches the dev server as `localhost` via `adb reverse` (docs/technical/browser-tools.md), which also satisfies the browser's secure-context requirement for the camera.
 
 ## Risks / Non-Goals
@@ -59,7 +129,13 @@ Phone access: the founder's S22 reaches the dev server as `localhost` via `adb r
 | EU AI Act treats emotion inference as regulated (prohibited at work and in education) | MITIGATE | Mirror only, no labels (Invariant). Legal reading is from memory, UNVERIFIED; re-check before any production spec |
 | Front camera mirroring flips left/right expressions | MITIGATE | Avatar must mirror like a mirror; verify with a one-sided smile |
 
+| (Round 2) The reader responds weakly to some movements in a phone browser | ACCEPT | Measuring that is the point of round 2; the Decision Criteria say what follows |
+| (Round 2) Head turns leak into point movements (option B) and look like expressions | MITIGATE | Remove head pose before measuring movement; a still portrait turned or tilted must draw a neutral face |
+| (Round 2) More detail means more visible jitter | MITIGATE | Per-movement noise floor from calibration (item 11) |
+| (Round 2) Option C needs a 3D library install and a licensed model file | DEFER | Only if D2 picks C; the install needs the founder's ok |
+
 **Non-Goals**
+- (Round 2) Do NOT build a tongue or teeth detector (D6), a native app, or two-phone sync in this round.
 - Do NOT touch live calls, call code, or send anything to another device (two-phone sync is the next step, separate spec).
 - Do NOT add a package to `package.json` or run any install.
 - Do NOT add analytics, storage or backend calls.
@@ -98,6 +174,19 @@ On real phones (only the founder can do these):
 - [ ] Browser check owed: `/tree/face-avatar` on the S22: a one-sided smile shows on the same side of the avatar, as in a mirror
 - [ ] Browser check owed: `/tree/face-avatar` on the S22 with light mode on: drawing stays at 30 frames a second or more (meter)
 - [ ] Browser check owed: `/tree/face-avatar` on a weaker phone: readings per second with light mode off and on, recorded under Results (or the founder records that no weaker phone was available)
+
+Round 2 (open until the D1–D6 answers are folded in; the avatar boxes follow D2):
+
+- [ ] With the points toggle on, the camera preview shows the face points following the face. Off by default, and never part of what the avatar view shows.
+- [ ] All 51 movement scores are shown live, grouped by face area, with left and right side by side. A unit test with made-up scores checks that each of the 51 names appears exactly once.
+- [ ] The movement test classifies made-up score series as works / weak / not seen exactly as the Decision Criteria say, including the other-side rule (unit test). In the browser it runs through the whole list, and "Copy results" puts the table on the clipboard as plain text.
+- [ ] Personal range: a personal maximum of 0.3 draws as a full movement, and left and right keep separate maxima (unit tests).
+- [ ] Per-movement noise floor: a movement resting at 0.02 ± 0.01 lets a 0.06 movement through, while a jittery one resting at 0.05 ± 0.04 holds it back (unit test).
+- [ ] Every movement scored "works" moves some part of the round 2 avatar. A mapping table lists each of the 51 as drawn, or as deliberately unused with the reason (test on the table).
+- [ ] A still portrait turned 15° or tilted 15° draws the neutral face on the round 2 avatar after calibrating straight on: head pose is removed, not read as an expression.
+- [ ] Network log is unchanged from round 1: only the reader's GET requests.
+- [ ] Browser check owed: `/tree/face-avatar` on the S22, movement test run by the founder; the results table pasted under Results.
+- [ ] Browser check owed: `/tree/face-avatar` on the S22: the founder's own one-eye squeeze shows on the same side of the avatar and not on the other.
 
 ## Results
 
