@@ -1,15 +1,22 @@
 /**
  * @file AvatarView.tsx
- * @description Renders only the active avatar and re-renders per frame from the expression store, so the page does not.
+ * @description Renders only the active avatar. Flat drawings re-render per frame from the expression store, so the page
+ * does not; 3D characters draw themselves from the same store.
  */
 import { useSyncExternalStore } from 'react';
+import { Avatar3D } from './Avatar3D';
 import { FaceAvatar } from './avatars';
-import { AVATARS, type AvatarId } from './avatar-list';
-import { NEUTRAL } from './expression';
-import type { ExpressionStore } from './expression-store';
+import { DRAWINGS, isCharacter, type AvatarId, type DrawingId } from './avatar-list';
+import { NEUTRAL_FRAME, toExpression } from './expression';
+import type { FrameStore } from './expression-store';
 
-export function AvatarView({ store, avatar, live }: { store: ExpressionStore; avatar: AvatarId; live: boolean }) {
-  const expr = useSyncExternalStore(store.subscribe, store.get);
-  const Active = AVATARS.find((a) => a.id === avatar)?.Component ?? FaceAvatar;
-  return <Active e={live ? expr : NEUTRAL} />;
+function Drawing({ store, drawing, live }: { store: FrameStore; drawing: DrawingId; live: boolean }) {
+  const frame = useSyncExternalStore(store.subscribe, store.get);
+  const Active = DRAWINGS.find((a) => a.id === drawing)?.Component ?? FaceAvatar;
+  return <Active e={toExpression(live ? frame : NEUTRAL_FRAME)} />;
+}
+
+export function AvatarView({ store, avatar, live, light }: { store: FrameStore; avatar: AvatarId; live: boolean; light: boolean }) {
+  if (isCharacter(avatar)) return <Avatar3D store={store} character={avatar} live={live} light={light} />;
+  return <Drawing store={store} drawing={avatar} live={live} />;
 }

@@ -2,30 +2,45 @@
  * @file face-loop.ts
  * @description The per-frame steps of the face-avatar loop as plain functions over one mutable context. No React.
  */
-import {
-  LIGHT_MIN_INTERVAL_MS, NEUTRAL, RateMeter, TAU_LIGHT_MS, TAU_NORMAL_MS, ZERO_POSE, rawPose, smooth, toExpression,
-  type AmplifyLevel, type Blend, type Expression, type Pose,
-} from './expression';
+import { NEUTRAL_FRAME, RateMeter, type AvatarFrame } from './expression';
 import { detect, type Detection, type Landmarker } from './face-reader';
+import type { Blend } from './movements';
+import { pointTrust, type FacePoint } from './point-signals';
+import { NO_TURN, mirroredTurn, quatFromMatrix, turnToward, type Quat } from './pose';
+import { EMPTY_PROFILE, glide, steady, toDrawn, type AmplifyLevel, type Profile } from './signal';
 
 export type Calib = 'none' | 'count' | 'collecting' | 'done' | 'failed';
 export interface Stats { readings: number; frames: number; ms: number; slow: boolean }
 
 export const MAX_FAILED_FRAMES = 30;
-export const NO_FACE_MS = 700;
+/** No fresh reading for this long, for any reason: the avatar goes back to neutral. */
+export const STALE_MS = 700;
+export const LIGHT_MIN_INTERVAL_MS = 80;
+/** Glide from reading to reading on the drawn frames: short enough for a one-reading flick, long enough to hide steps. */
+export const TAU_NORMAL_MS = 20;
+export const TAU_LIGHT_MS = 45;
+export const TAU_TURN_MS = 45;
+export const TAU_STALE_MS = 150;
 const SLOW_BELOW = 10;
 const SLOW_FOR_MS = 2000;
 
+/** The person's latest reading, for their own inspector and the guided tests. Null when no face is in view. */
+export interface Reading { scores: Blend; points: FacePoint[] }
+
 export interface LoopCtx {
   landmarker: Landmarker | null;
-  target: Expression;
-  current: Expression;
-  base: Blend;
-  /** The resting head pose (raw degrees) recorded by calibration, subtracted before mirroring. */
-  poseBase: Pose;
+  target: AvatarFrame;
+  current: AvatarFrame;
+  profile: Profile;
+  restTurn: Quat;
+  /** Scores after noise-aware smoothing; null starts the smoother clean. */
+  steadied: Blend | null;
+  reading: Reading | null;
   samples: Blend[];
-  poseSamples: Pose[];
+  turnSamples: Quat[];
   calibMode: Calib;
+  /** Receives the raw scores of every reading (null: no face) while a guided test records. */
+  recorder: ((scores: Blend | null) => void) | null;
   amplify: AmplifyLevel;
   light: boolean;
   readings: RateMeter;
@@ -34,6 +49,8 @@ export interface LoopCtx {
   /** The video's currentTime at the last detection: an unchanged value means the camera has not delivered a new frame. */
   lastVideoTime: number;
   lastDurationMs: number;
+  /** When the last reading with a face arrived; null until the loop has run once. */
+  lastFaceMs: number | null;
   noFaceSince: number | null;
   lowSince: number | null;
   failedFrames: number;
@@ -41,8 +58,10 @@ export interface LoopCtx {
 
 export function createCtx(): LoopCtx {
   return {
-    landmarker: null, target: NEUTRAL, current: NEUTRAL, base: {}, poseBase: ZERO_POSE, samples: [], poseSamples: [], calibMode: 'none', amplify: 'off', light: false,
-    readings: new RateMeter(), frames: new RateMeter(), lastDetectMs: 0, lastVideoTime: -1, lastDurationMs: 0, noFaceSince: null, lowSince: null, failedFrames: 0,
+    landmarker: null, target: NEUTRAL_FRAME, current: NEUTRAL_FRAME, profile: EMPTY_PROFILE, restTurn: NO_TURN,
+    steadied: null, reading: null, samples: [], turnSamples: [], calibMode: 'none', recorder: null, amplify: 'off', light: false,
+    readings: new RateMeter(), frames: new RateMeter(), lastDetectMs: 0, lastVideoTime: -1, lastDurationMs: 0,
+    lastFaceMs: null, noFaceSince: null, lowSince: null, failedFrames: 0,
   };
 }
 
@@ -50,23 +69,28 @@ function shouldDetect(ctx: LoopCtx, video: HTMLVideoElement, now: number): boole
   return video.readyState >= 2 && video.currentTime !== ctx.lastVideoTime && (!ctx.light || now - ctx.lastDetectMs >= LIGHT_MIN_INTERVAL_MS);
 }
 
-/** A calibration sample: the blendshapes, plus the raw head pose when the frame has a matrix. */
-function collectSample(ctx: LoopCtx, d: Detection): void {
-  if (d.blend) ctx.samples.push(d.blend);
-  if (d.matrix && d.matrix.length >= 16) ctx.poseSamples.push(rawPose(d.matrix));
-}
-
 function applyDetection(ctx: LoopCtx, d: Detection, now: number): void {
   ctx.readings.tick(now);
   ctx.lastDurationMs = d.durationMs;
-  if (d.blend) {
-    ctx.noFaceSince = null;
-    if (ctx.calibMode === 'collecting') collectSample(ctx, d);
-    ctx.target = toExpression(d.blend, ctx.base, ctx.amplify, d.matrix, ctx.poseBase);
+  ctx.recorder?.(d.blend);
+  if (!d.blend) {
+    ctx.noFaceSince ??= now;
+    ctx.reading = null;
     return;
   }
-  ctx.noFaceSince ??= now;
-  if (now - ctx.noFaceSince > NO_FACE_MS) ctx.target = NEUTRAL;
+  ctx.noFaceSince = null;
+  ctx.lastFaceMs = now;
+  ctx.reading = { scores: d.blend, points: d.points ?? [] };
+  const turn = quatFromMatrix(d.matrix);
+  if (ctx.calibMode === 'collecting') {
+    ctx.samples.push(d.blend);
+    if (turn) ctx.turnSamples.push(turn);
+  }
+  ctx.steadied = steady(ctx.steadied, d.blend, ctx.profile);
+  ctx.target = {
+    amounts: toDrawn(ctx.steadied, ctx.profile, ctx.amplify, pointTrust(turn, ctx.restTurn)),
+    turn: turn ? mirroredTurn(turn, ctx.restTurn) : ctx.target.turn,
+  };
 }
 
 /** Run one detection. Returns the error only once MAX_FAILED_FRAMES frames failed in a row; a success resets the count. */
@@ -91,9 +115,21 @@ export function detectIfDue(ctx: LoopCtx, video: HTMLVideoElement | null, now: n
   return runDetection(ctx, ctx.landmarker, video, now);
 }
 
-/** Smooth toward the latest target and count the drawn frame. */
+/** Glide toward the latest target, or back to neutral when the last reading is too old, and count the drawn frame. */
 export function advanceFrame(ctx: LoopCtx, dtMs: number, now: number): void {
-  ctx.current = smooth(ctx.current, ctx.target, dtMs, ctx.light ? TAU_LIGHT_MS : TAU_NORMAL_MS);
+  ctx.lastFaceMs ??= now;
+  const stale = now - ctx.lastFaceMs > STALE_MS;
+  if (stale) {
+    ctx.target = NEUTRAL_FRAME;
+    ctx.steadied = null;
+    ctx.reading = null;
+  }
+  const reading = ctx.light ? TAU_LIGHT_MS : TAU_NORMAL_MS;
+  const turnStep = 1 - Math.exp(-Math.max(dtMs, 0) / (stale ? TAU_STALE_MS : TAU_TURN_MS));
+  ctx.current = {
+    amounts: glide(ctx.current.amounts, ctx.target.amounts, dtMs, stale ? TAU_STALE_MS : reading),
+    turn: turnToward(ctx.current.turn, ctx.target.turn, turnStep),
+  };
   ctx.frames.tick(now);
 }
 
@@ -101,6 +137,6 @@ export function computeStats(ctx: LoopCtx, now: number): { stats: Stats; noFace:
   const readings = ctx.readings.perSecond(now);
   if (readings < SLOW_BELOW) ctx.lowSince ??= now; else ctx.lowSince = null;
   const slow = ctx.lowSince !== null && now - ctx.lowSince >= SLOW_FOR_MS;
-  const noFace = ctx.noFaceSince !== null && now - ctx.noFaceSince > NO_FACE_MS;
+  const noFace = ctx.noFaceSince !== null && now - ctx.noFaceSince > STALE_MS;
   return { stats: { readings, frames: ctx.frames.perSecond(now), ms: ctx.lastDurationMs, slow }, noFace };
 }

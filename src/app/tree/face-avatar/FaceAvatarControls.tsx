@@ -4,8 +4,8 @@
  */
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { AVATARS, type AvatarId } from './avatar-list';
-import type { AmplifyLevel } from './expression';
+import { CHARACTER_LIST, DRAWINGS, type AvatarId } from './avatar-list';
+import type { AmplifyLevel } from './signal';
 import type { FaceAvatarState } from './use-face-avatar';
 
 const AMPLIFY: { id: AmplifyLevel; label: string }[] = [
@@ -44,20 +44,26 @@ function CalibrationRow({ fa }: { fa: FaceAvatarState }) {
 interface ControlsProps {
   fa: FaceAvatarState;
   avatar: AvatarId;
+  /** False when this browser cannot draw 3D: only the flat drawings are offered. */
+  can3D: boolean;
   onAvatar: (id: AvatarId) => void;
   preview: boolean;
   onPreview: (v: boolean) => void;
+  inspect: boolean;
+  onInspect: (v: boolean) => void;
+  onPanel: (panel: 'movement' | 'range') => void;
 }
 
-export function FaceAvatarControls({ fa, avatar, onAvatar, preview, onPreview }: ControlsProps) {
+export function FaceAvatarControls({ fa, avatar, can3D, onAvatar, preview, onPreview, inspect, onInspect, onPanel }: ControlsProps) {
   const { stats } = fa;
   return (
     <div className="flex w-full flex-col gap-3">
       {fa.noFace && <p className="text-center text-sm" role="status">Can&apos;t see your face. Move into the light.</p>}
 
-      <div className="flex gap-2" role="group" aria-label="Avatar">
-        {AVATARS.map((a) => (
-          <Button key={a.id} variant={avatar === a.id ? 'default' : 'outline'} className="h-10 min-w-0 flex-1 px-2" aria-pressed={avatar === a.id} onClick={() => onAvatar(a.id)}>
+      {!can3D && <p className="text-sm">This browser can&apos;t draw 3D, so only the flat drawings are shown.</p>}
+      <div className="grid grid-cols-3 gap-2" role="group" aria-label="Avatar">
+        {[...(can3D ? CHARACTER_LIST : []), ...DRAWINGS].map((a) => (
+          <Button key={a.id} variant={avatar === a.id ? 'default' : 'outline'} className="h-10 min-w-0 px-2" aria-pressed={avatar === a.id} onClick={() => onAvatar(a.id)}>
             {a.label}
           </Button>
         ))}
@@ -78,6 +84,12 @@ export function FaceAvatarControls({ fa, avatar, onAvatar, preview, onPreview }:
 
       <Toggle label="Light mode (for slower phones)" checked={fa.light} onChange={fa.setLightMode} />
       <Toggle label="Show my camera" checked={preview} onChange={onPreview} />
+      <Toggle label="Show what the reader sees" checked={inspect} onChange={onInspect} />
+
+      <div className="flex flex-col gap-2">
+        <Button variant="outline" className="h-10" onClick={() => onPanel('movement')}>Movement test</Button>
+        <Button variant="outline" className="h-10" onClick={() => onPanel('range')}>My biggest movements</Button>
+      </div>
 
       <p className="font-mono text-xs">
         Face readings: {stats.readings}/s · Frames: {stats.frames}/s · Reading time: {Math.round(stats.ms)} ms

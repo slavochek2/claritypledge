@@ -1,5 +1,43 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CameraError, openCamera } from './face-reader';
+import { CameraError, detect, openCamera, type Landmarker } from './face-reader';
+
+const fakeLandmarker = (result: unknown): Landmarker => ({ detectForVideo: () => result, close: () => undefined }) as unknown as Landmarker;
+const video = (width: number, height: number) => ({ videoWidth: width, videoHeight: height }) as unknown as HTMLVideoElement;
+const MATRIX = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+
+describe('detect', () => {
+  it('returns the scores by name without the neutral entry', () => {
+    const d = detect(fakeLandmarker({
+      faceBlendshapes: [{ categories: [{ categoryName: '_neutral', score: 0.9 }, { categoryName: 'jawOpen', score: 0.4 }] }],
+      facialTransformationMatrixes: [{ data: MATRIX }],
+    }), video(640, 480));
+    expect(d.blend?.jawOpen).toBe(0.4);
+    expect(d.blend && '_neutral' in d.blend).toBe(false);
+    expect(d.matrix).toEqual(MATRIX);
+  });
+
+  it('no face gives a null blend and no points', () => {
+    const d = detect(fakeLandmarker({ faceBlendshapes: [], faceLandmarks: [] }), video(640, 480));
+    expect(d.blend).toBeNull();
+    expect(d.points).toBeNull();
+  });
+
+  it('adds the six points signals under their prefix when 478 points come back', () => {
+    const points = Array.from({ length: 478 }, (_, i) => ({ x: 0.3 + (i % 7) * 0.05, y: 0.3 + (i % 5) * 0.05, z: 0 }));
+    const d = detect(fakeLandmarker({
+      faceBlendshapes: [{ categories: [{ categoryName: 'jawOpen', score: 0.1 }] }],
+      faceLandmarks: [points],
+    }), video(640, 480));
+    const names = Object.keys(d.blend ?? {}).filter((n) => n.startsWith('pt:')).sort();
+    expect(names).toEqual(['pt:cheekSquintLeft', 'pt:cheekSquintRight', 'pt:eyeSquintLeft', 'pt:eyeSquintRight', 'pt:noseSneerLeft', 'pt:noseSneerRight']);
+    expect(d.points).toBe(points);
+  });
+
+  it('scores only, with no points signals, when no points come back', () => {
+    const d = detect(fakeLandmarker({ faceBlendshapes: [{ categories: [{ categoryName: 'jawOpen', score: 0.1 }] }] }), video(640, 480));
+    expect(Object.keys(d.blend ?? {})).toEqual(['jawOpen']);
+  });
+});
 
 function stubGetUserMedia(errName: string) {
   const getUserMedia = vi.fn().mockRejectedValue(new DOMException('boom', errName));

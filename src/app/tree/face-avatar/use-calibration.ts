@@ -1,10 +1,12 @@
 /**
  * @file use-calibration.ts
- * @description Resting-face calibration: a 3-2-1 countdown, then 2.5 s of samples whose per-name median becomes the baseline.
+ * @description Resting-face calibration: a 3-2-1 countdown, then 2.5 s of samples that give every movement
+ * its resting value and resting noise, and the head its resting turn.
  */
 import { useCallback, useRef, useState, type MutableRefObject } from 'react';
-import { ZERO_POSE, calibrate, medianPose } from './expression';
 import type { Calib, LoopCtx } from './face-loop';
+import { NO_TURN, meanQuat } from './pose';
+import { EMPTY_PROFILE, measureRest } from './signal';
 
 const COLLECT_MS = 2500;
 /** A resting face from fewer frames than this is not a baseline worth trusting. */
@@ -24,8 +26,9 @@ export function useCalibration(ctxRef: MutableRefObject<LoopCtx>) {
   const finish = () => {
     const ctx = ctxRef.current;
     if (ctx.samples.length < MIN_CALIBRATION_SAMPLES) { setMode('failed'); return; }
-    ctx.base = calibrate(ctx.samples);
-    ctx.poseBase = medianPose(ctx.poseSamples);
+    // A new resting face makes the recorded biggest movements meaningless: they were measured from the old one.
+    ctx.profile = { ...measureRest(ctx.samples), biggest: {} };
+    ctx.restTurn = meanQuat(ctx.turnSamples);
     baselineRef.current = true;
     setHasBaseline(true);
     setMode('done');
@@ -37,14 +40,14 @@ export function useCalibration(ctxRef: MutableRefObject<LoopCtx>) {
     setCount(3);
     later(() => setCount(2), 1000);
     later(() => setCount(1), 2000);
-    later(() => { ctxRef.current.samples = []; ctxRef.current.poseSamples = []; setMode('collecting'); }, 3000);
+    later(() => { ctxRef.current.samples = []; ctxRef.current.turnSamples = []; setMode('collecting'); }, 3000);
     later(finish, 3000 + COLLECT_MS);
   };
 
   const reset = () => {
     clear();
-    ctxRef.current.base = {};
-    ctxRef.current.poseBase = ZERO_POSE;
+    ctxRef.current.profile = EMPTY_PROFILE;
+    ctxRef.current.restTurn = NO_TURN;
     baselineRef.current = false;
     setHasBaseline(false);
     setMode('none');

@@ -56,7 +56,7 @@ const ALLOWLIST: Record<string, string> = {
   'src/lib/banner-small.ts':
     "P1417 derives an event banner's small copy from its stored URL, same host and bucket; <img> only, img-src allows *.supabase.co",
   'src/app/tree/face-avatar/face-reader.ts':
-    "P1876 dev-only /tree prototype: fetches Google's MediaPipe face model (not our media) from Google's own bucket; the route is DEV-gated and the file is absent from the production build",
+    "P1876 dev-only /tree prototype: fetches Google's MediaPipe face model (not our media) from Google's own bucket; the route is DEV-gated and its lazy() const is marked pure, so a production build has no chunk of it",
 };
 
 function sourceFiles(dir: string): string[] {

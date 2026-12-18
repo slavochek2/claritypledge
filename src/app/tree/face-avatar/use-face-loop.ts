@@ -4,8 +4,8 @@
  * publish the expression every frame and the stats four times a second.
  */
 import { useCallback, type Dispatch, type MutableRefObject, type RefObject, type SetStateAction } from 'react';
-import { NEUTRAL, RateMeter } from './expression';
-import type { ExpressionStore } from './expression-store';
+import { NEUTRAL_FRAME, RateMeter } from './expression';
+import type { FrameStore } from './expression-store';
 import { advanceFrame, computeStats, detectIfDue, type LoopCtx, type Stats } from './face-loop';
 
 const STATS_EVERY_MS = 250;
@@ -15,7 +15,7 @@ interface LoopDeps {
   ctxRef: MutableRefObject<LoopCtx>;
   videoRef: RefObject<HTMLVideoElement | null>;
   rafRef: MutableRefObject<number>;
-  store: ExpressionStore;
+  store: FrameStore;
   /** Called once when detection failed too many frames in a row; the loop has already stopped. */
   onFatal: (error: unknown) => void;
   setStats: Dispatch<SetStateAction<Stats>>;
@@ -28,8 +28,11 @@ function resetLoopState(ctx: LoopCtx): void {
   ctx.lastVideoTime = -1;
   ctx.lastDetectMs = 0;
   ctx.lastDurationMs = 0;
-  ctx.target = NEUTRAL;
-  ctx.current = NEUTRAL;
+  ctx.target = NEUTRAL_FRAME;
+  ctx.current = NEUTRAL_FRAME;
+  ctx.steadied = null;
+  ctx.reading = null;
+  ctx.lastFaceMs = null;
   ctx.lowSince = null;
   ctx.noFaceSince = null;
   ctx.readings = new RateMeter();
@@ -41,7 +44,7 @@ export function useFaceLoop({ ctxRef, videoRef, rafRef, store, onFatal, setStats
     cancelAnimationFrame(rafRef.current);
     const ctx = ctxRef.current;
     resetLoopState(ctx);
-    store.set(NEUTRAL);
+    store.set(NEUTRAL_FRAME);
     setStats(EMPTY_STATS);
     setNoFace(false);
     let prev = performance.now();

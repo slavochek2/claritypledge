@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NEUTRAL_FRAME } from './expression';
 import * as reader from './face-reader';
 import { useFaceAvatar } from './use-face-avatar';
 
@@ -256,11 +257,12 @@ describe('expression reset on restart', () => {
   it('the old expression never shows on the first frames back', async () => {
     const { result } = setup();
     await startAndWait(result);
-    act(() => { result.current.store.set({ ...result.current.store.get(), jawOpen: 1, smileL: 1 }); });
+    act(() => { result.current.store.set({ amounts: { jawOpen: 1, mouthSmileLeft: 1 }, turn: [0, 0.3, 0, 0.95] }); });
     act(() => { result.current.stop(); });
     await startAndWait(result);
-    expect(result.current.store.get().jawOpen).toBe(0);
-    expect(result.current.store.get().smileL).toBe(0);
+    expect(result.current.store.get()).toBe(NEUTRAL_FRAME);
+    expect(result.current.store.get().amounts.jawOpen ?? 0).toBe(0);
+    expect(result.current.store.get().amounts.mouthSmileLeft ?? 0).toBe(0);
   });
 });
 
@@ -283,6 +285,15 @@ describe('calibration', () => {
     await calibrateWithFrames(ctx, 5);
     expect(ctx.result.current.calibration.calib).toBe('done');
     expect(ctx.result.current.calibration.hasBaseline).toBe(true);
+  });
+
+  it('a new resting face clears the range that was measured from the old one', async () => {
+    const ctx = setup();
+    await startAndWait(ctx.result);
+    const loop = ctx.result.current.ctxRef.current;
+    loop.profile = { ...loop.profile, biggest: { jawOpen: 0.4 } };
+    await calibrateWithFrames(ctx, 5);
+    expect(loop.profile.biggest).toEqual({});
   });
 
   it('an error path (the camera taken away) leaves no calibration timers running', async () => {

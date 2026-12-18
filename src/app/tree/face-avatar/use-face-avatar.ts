@@ -3,8 +3,9 @@
  * @description Camera, face reader and page state for the face-avatar prototype page.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { NEUTRAL, type AmplifyLevel } from './expression';
-import { createExpressionStore } from './expression-store';
+import { NEUTRAL_FRAME } from './expression';
+import { createStore } from './expression-store';
+import type { AmplifyLevel } from './signal';
 import { CameraError, loadLandmarker, openCamera, stopStream } from './face-reader';
 import { createCtx, type Stats } from './face-loop';
 import { EMPTY_STATS, useFaceLoop } from './use-face-loop';
@@ -27,7 +28,7 @@ export function useFaceAvatar() {
   const wantedRef = useRef(false);
   const openingRef = useRef(false);
   const startingRef = useRef(false);
-  const [store] = useState(() => createExpressionStore(NEUTRAL));
+  const [store] = useState(() => createStore(NEUTRAL_FRAME));
   const [phase, setPhase] = useState<Phase>('idle');
   const [error, setError] = useState<FaceError>({ kind: 'library', detail: '' });
   const [amplify, setAmplify] = useState<AmplifyLevel>('off');
@@ -176,7 +177,7 @@ export function useFaceAvatar() {
   const setAmplifyLevel = (a: AmplifyLevel) => { ctxRef.current.amplify = a; setAmplify(a); };
   const setLightMode = (v: boolean) => { ctxRef.current.light = v; setLight(v); };
 
-  return { videoRef, store, phase, error, stats, noFace, amplify, light, calibration, start, stop, setAmplifyLevel, setLightMode };
+  return { videoRef, ctxRef, store, phase, error, stats, noFace, amplify, light, calibration, start, stop, setAmplifyLevel, setLightMode };
 }
 
 export type FaceAvatarState = ReturnType<typeof useFaceAvatar>;

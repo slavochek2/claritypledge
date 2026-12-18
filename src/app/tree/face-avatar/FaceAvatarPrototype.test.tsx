@@ -1,8 +1,9 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FaceAvatarPrototype } from './FaceAvatarPrototype';
-import { NEUTRAL } from './expression';
-import { createExpressionStore } from './expression-store';
+import { NEUTRAL_FRAME } from './expression';
+import { createStore } from './expression-store';
+import { createCtx } from './face-loop';
 import type { ErrorKind, FaceAvatarState, Phase } from './use-face-avatar';
 
 const mockHook = vi.hoisted(() => ({ current: null as unknown }));
@@ -13,7 +14,8 @@ afterEach(cleanup);
 function show(phase: Phase, error: { kind: ErrorKind; detail: string } = { kind: 'library', detail: '' }) {
   mockHook.current = {
     videoRef: { current: null },
-    store: createExpressionStore(NEUTRAL),
+    store: createStore(NEUTRAL_FRAME),
+    ctxRef: { current: createCtx() },
     phase,
     error,
     stats: { readings: 0, frames: 0, ms: 0, slow: false },
@@ -49,9 +51,28 @@ describe('FaceAvatarPrototype phases', () => {
     expect(screen.queryByRole('button', { name: 'Turn on camera' })).toBeNull();
   });
 
+  it.each(['Movement test', 'My biggest movements'])('opening %s ends a running calibration first', (name) => {
+    show('running');
+    const { calibration } = mockHook.current as { calibration: { cancel: () => void } };
+    expect(calibration.cancel).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name }));
+    expect(calibration.cancel).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('heading', { name })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Turn off camera' })).toBeNull();
+  });
+
   it('always states that the face stays on the phone', () => {
     show('idle');
     expect(screen.getByText('Your face stays on this phone. Only the avatar is shown.')).toBeTruthy();
+  });
+});
+
+describe('FaceAvatarPrototype without 3D', () => {
+  it('starts on Face, because jsdom cannot draw 3D, and offers only the drawings', () => {
+    show('running');
+    expect(screen.getByRole('button', { name: 'Face' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByRole('button', { name: 'Bear' })).toBeNull();
+    expect(screen.getByText(/can't draw 3D/)).toBeTruthy();
   });
 });
 

@@ -3,7 +3,8 @@
  * @description Loads MediaPipe Face Landmarker from a pinned CDN, owns the camera stream and runs the detect loop.
  * Everything stays on the device: camera frames are only passed to the in-browser model.
  */
-import type { Blend } from './expression';
+import type { Blend } from './movements';
+import { pointSignals, type FacePoint } from './point-signals';
 
 const VERSION = '1.4.0';
 const BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VERSION}`;
@@ -12,6 +13,7 @@ const MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/f
 interface Category { categoryName: string; score: number }
 interface LandmarkerResult {
   faceBlendshapes?: { categories: Category[] }[];
+  faceLandmarks?: FacePoint[][];
   facialTransformationMatrixes?: { data: number[] }[];
 }
 interface Landmarker {
@@ -24,8 +26,10 @@ interface VisionModule {
 }
 
 export interface Detection {
-  /** Blendshape scores by name, or null when no face is in view. */
+  /** Movement scores by name plus the points signals under their prefixed names, or null when no face is in view. */
   blend: Blend | null;
+  /** The face points, for the person's own preview only. Never part of what drives an avatar. */
+  points: FacePoint[] | null;
   matrix: number[] | undefined;
   durationMs: number;
 }
@@ -86,9 +90,10 @@ export function detect(landmarker: Landmarker, video: HTMLVideoElement): Detecti
   let blend: Blend | null = null;
   if (cats && cats.length) {
     blend = {};
-    for (const c of cats) blend[c.categoryName] = c.score;
+    for (const c of cats) if (c.categoryName !== '_neutral') blend[c.categoryName] = c.score;
+    Object.assign(blend, pointSignals(r.faceLandmarks?.[0], video.videoWidth, video.videoHeight, blend));
   }
-  return { blend, matrix: r.facialTransformationMatrixes?.[0]?.data, durationMs: performance.now() - t0 };
+  return { blend, points: r.faceLandmarks?.[0] ?? null, matrix: r.facialTransformationMatrixes?.[0]?.data, durationMs: performance.now() - t0 };
 }
 
 export type { Landmarker };

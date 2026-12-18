@@ -1,8 +1,8 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FaceAvatarControls } from './FaceAvatarControls';
-import { NEUTRAL } from './expression';
-import { createExpressionStore } from './expression-store';
+import { NEUTRAL_FRAME } from './expression';
+import { createStore } from './expression-store';
 import type { Calib } from './face-loop';
 import type { FaceAvatarState } from './use-face-avatar';
 
@@ -21,7 +21,7 @@ interface Overrides {
 function makeFa(o: Overrides = {}): FaceAvatarState {
   return {
     videoRef: { current: null },
-    store: createExpressionStore(NEUTRAL),
+    store: createStore(NEUTRAL_FRAME),
     phase: 'running',
     error: { kind: 'library', detail: '' },
     stats: { readings: 27, frames: 60, ms: 18, slow: o.slow ?? false },
@@ -36,12 +36,19 @@ function makeFa(o: Overrides = {}): FaceAvatarState {
   } as unknown as FaceAvatarState;
 }
 
-function renderControls(o: Overrides = {}, avatar: 'face' | 'fox' | 'blob' = 'face') {
+function renderControls(o: Overrides = {}, avatar: 'face' | 'fox' | 'blob' = 'face', can3D = true) {
   const fa = makeFa(o);
   const onAvatar = vi.fn();
   const onPreview = vi.fn();
-  render(<FaceAvatarControls fa={fa} avatar={avatar} onAvatar={onAvatar} preview={false} onPreview={onPreview} />);
-  return { fa, onAvatar, onPreview };
+  const onInspect = vi.fn();
+  const onPanel = vi.fn();
+  render(
+    <FaceAvatarControls
+      fa={fa} avatar={avatar} can3D={can3D} onAvatar={onAvatar} preview={false} onPreview={onPreview}
+      inspect={false} onInspect={onInspect} onPanel={onPanel}
+    />,
+  );
+  return { fa, onAvatar, onPreview, onInspect, onPanel };
 }
 
 describe('no-face message', () => {
@@ -52,6 +59,30 @@ describe('no-face message', () => {
   it('is hidden otherwise', () => {
     renderControls();
     expect(screen.queryByText("Can't see your face. Move into the light.")).toBeNull();
+  });
+});
+
+describe('avatar list', () => {
+  const group = () => within(screen.getByRole('group', { name: 'Avatar' }));
+
+  it('lists the 6 characters and the 3 drawings when 3D works', () => {
+    renderControls({}, 'face', true);
+    const names = group().getAllByRole('button').map((b) => b.textContent);
+    expect(names).toHaveLength(9);
+    for (const n of ['Bear', 'Cat', 'Dragon', 'Raccoon', 'Puppet', 'Human', 'Face', 'Fox', 'Blob']) expect(names).toContain(n);
+    expect(screen.queryByText(/can't draw 3D/)).toBeNull();
+  });
+
+  it('lists only Face, Fox and Blob without 3D, and says why', () => {
+    renderControls({}, 'face', false);
+    expect(group().getAllByRole('button').map((b) => b.textContent)).toEqual(['Face', 'Fox', 'Blob']);
+    expect(screen.getByText("This browser can't draw 3D, so only the flat drawings are shown.")).toBeTruthy();
+  });
+
+  it('picking a character reports its id', () => {
+    const { onAvatar } = renderControls();
+    fireEvent.click(screen.getByRole('button', { name: 'Dragon' }));
+    expect(onAvatar).toHaveBeenCalledWith('dragon');
   });
 });
 
@@ -130,6 +161,15 @@ describe('toggles and meter', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Light mode (for slower phones)' }));
     expect(onPreview).toHaveBeenCalledWith(true);
     expect(fa.setLightMode).toHaveBeenCalledWith(true);
+  });
+  it('the inspector checkbox and the two panel buttons report to the page', () => {
+    const { onInspect, onPanel } = renderControls();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Show what the reader sees' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Movement test' }));
+    fireEvent.click(screen.getByRole('button', { name: 'My biggest movements' }));
+    expect(onInspect).toHaveBeenCalledWith(true);
+    expect(onPanel).toHaveBeenNthCalledWith(1, 'movement');
+    expect(onPanel).toHaveBeenNthCalledWith(2, 'range');
   });
   it('shows the meter line', () => {
     renderControls();

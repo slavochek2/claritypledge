@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
-import { NEUTRAL } from './expression';
+import { NEUTRAL_FRAME } from './expression';
 import type { Landmarker } from './face-reader';
-import { MAX_FAILED_FRAMES, NO_FACE_MS, computeStats, createCtx, detectIfDue, type LoopCtx } from './face-loop';
+import {
+  MAX_FAILED_FRAMES, STALE_MS, advanceFrame, computeStats, createCtx, detectIfDue, type LoopCtx,
+} from './face-loop';
+import { MOVEMENTS } from './movements';
+import { angleOf, quatFromMatrix } from './pose';
+import type { Profile } from './signal';
+import { rotY } from './test-rotations';
 
 type FakeVideo = { readyState: number; currentTime: number };
 
@@ -9,7 +15,11 @@ type FakeVideo = { readyState: number; currentTime: number };
 function fakeLandmarker(detectForVideo: () => unknown): Landmarker {
   return { detectForVideo, close: vi.fn() } as unknown as Landmarker;
 }
-const withFace = () => ({ faceBlendshapes: [{ categories: [{ categoryName: 'jawOpen', score: 0.5 }] }], facialTransformationMatrixes: [] });
+const faceWith = (score: number) => ({
+  faceBlendshapes: [{ categories: [{ categoryName: 'jawOpen', score }] }],
+  facialTransformationMatrixes: [],
+});
+const withFace = () => faceWith(0.5);
 const noFace = () => ({ faceBlendshapes: [], facialTransformationMatrixes: [] });
 
 function setup(detect: () => unknown) {
@@ -52,14 +62,28 @@ describe('no-face grace', () => {
     let result: unknown = withFace();
     const { ctx, step } = setup(() => result);
     step(1000);
-    expect(ctx.target.jawOpen).toBeGreaterThan(0);
+    advanceFrame(ctx, 16, 1000);
+    expect(ctx.target.amounts.jawOpen).toBeGreaterThan(0);
     const held = ctx.target;
     result = noFace();
     step(1100);
-    step(1100 + NO_FACE_MS);
+    advanceFrame(ctx, 16, 1100);
+    step(1000 + STALE_MS);
+    advanceFrame(ctx, 16, 1000 + STALE_MS);
     expect(ctx.target).toBe(held);
-    step(1100 + NO_FACE_MS + 1);
-    expect(ctx.target).toBe(NEUTRAL);
+    step(1000 + STALE_MS + 1);
+    advanceFrame(ctx, 16, 1000 + STALE_MS + 1);
+    expect(ctx.target).toBe(NEUTRAL_FRAME);
+  });
+
+  it('a lost face clears the reading the inspector shows', () => {
+    let result: unknown = withFace();
+    const { ctx, step } = setup(() => result);
+    step(1000);
+    expect(ctx.reading?.scores.jawOpen).toBe(0.5);
+    result = noFace();
+    step(1100);
+    expect(ctx.reading).toBeNull();
   });
 });
 
@@ -91,16 +115,15 @@ describe('light mode interval', () => {
   });
 });
 
-describe('calibration pose samples', () => {
-  // Raw 20 degrees about Y, column-major.
-  const t = (20 * Math.PI) / 180;
-  const matrix = [Math.cos(t), 0, -Math.sin(t), 0, 0, 1, 0, 0, Math.sin(t), 0, Math.cos(t), 0, 0, 0, 0, 1];
+describe('head turn samples', () => {
+  // Raw 20 degrees about Y.
+  const matrix = rotY(20);
   const face = (data?: number[]) => () => ({
     faceBlendshapes: [{ categories: [{ categoryName: 'jawOpen', score: 0.1 }] }],
     facialTransformationMatrixes: data ? [{ data }] : [],
   });
 
-  it('collects the raw pose while collecting, and none for a frame without a matrix', () => {
+  it('collects the raw turn while collecting, and none for a frame without a matrix', () => {
     let data: number[] | undefined = matrix;
     const { ctx, step } = setup(() => face(data)());
     ctx.calibMode = 'collecting';
@@ -108,21 +131,32 @@ describe('calibration pose samples', () => {
     data = undefined;
     step(1100);
     expect(ctx.samples).toHaveLength(2);
-    expect(ctx.poseSamples).toHaveLength(1);
-    expect(ctx.poseSamples[0]?.yaw).toBeCloseTo(20, 4);
+    expect(ctx.turnSamples).toHaveLength(1);
+    expect(angleOf(ctx.turnSamples[0] ?? [0, 0, 0, 1])).toBeCloseTo(20, 4);
   });
 
   it('does not collect outside calibration', () => {
     const { ctx, step } = setup(face(matrix));
     step(1000);
-    expect(ctx.poseSamples).toHaveLength(0);
+    expect(ctx.samples).toHaveLength(0);
+    expect(ctx.turnSamples).toHaveLength(0);
   });
 
-  it('uses the pose baseline when mapping the live frame', () => {
+  it('uses the resting turn when mapping the live frame', () => {
     const { ctx, step } = setup(face(matrix));
-    ctx.poseBase = { yaw: 20, pitch: 0, roll: 0 };
+    ctx.restTurn = quatFromMatrix(matrix) ?? ctx.restTurn;
     step(1000);
-    expect(ctx.target.yaw).toBeCloseTo(0, 4);
+    expect(angleOf(ctx.target.turn)).toBeCloseTo(0, 4);
+  });
+
+  it('keeps the last turn for a frame without a matrix', () => {
+    let data: number[] | undefined = matrix;
+    const { ctx, step } = setup(() => face(data)());
+    step(1000);
+    const turn = ctx.target.turn;
+    data = undefined;
+    step(1100);
+    expect(ctx.target.turn).toBe(turn);
   });
 });
 
@@ -137,5 +171,131 @@ describe('same camera frame', () => {
     video.currentTime += 1 / 30;
     detectIfDue(ctx, el, 1048);
     expect(detectFn).toHaveBeenCalledTimes(2);
+  });
+});
+
+/**
+ * The real loop steps over simulated time: a new camera frame every 40 ms (25 a second), a drawn frame every 16.67 ms
+ * (60 a second), a fake reader whose score for `jawOpen` is a function of how many readings have been delivered.
+ */
+function rig(profile: Profile) {
+  const ctx = createCtx();
+  const state = { mode: 'face' as 'face' | 'noface' | 'throw' | 'stall', score: (_n: number): number => 0, delivered: 0 };
+  ctx.landmarker = fakeLandmarker(() => {
+    if (state.mode === 'throw') throw new Error('reader failed');
+    if (state.mode === 'noface') return noFace();
+    return faceWith(state.score(state.delivered++));
+  });
+  ctx.profile = profile;
+  const video: FakeVideo = { readyState: 4, currentTime: 0 };
+  const frameMs = 1000 / 60;
+  let now = 1000;
+  let nextCamera = 1040;
+  const log: { now: number; value: number; delivered: number }[] = [];
+  const tick = () => {
+    now += frameMs;
+    if (state.mode !== 'stall' && now >= nextCamera) { video.currentTime += 0.04; nextCamera += 40; }
+    detectIfDue(ctx, video as unknown as HTMLVideoElement, now);
+    advanceFrame(ctx, frameMs, now);
+    log.push({ now, value: ctx.current.amounts.jawOpen ?? 0, delivered: state.delivered });
+  };
+  const run = (ms: number) => { const end = now + ms; while (now < end) tick(); };
+  return { ctx, state, log, tick, run, clock: () => now };
+}
+
+const restingAt = (rest: number, noise: number): Profile => ({
+  rest: Object.fromEntries(MOVEMENTS.map((n) => [n, rest])),
+  noise: Object.fromEntries(MOVEMENTS.map((n) => [n, noise])),
+  biggest: {},
+});
+
+describe('fast movements through the loop steps', () => {
+  it.each([5, 6, 7, 8])('a lift of 0.15 lasting one reading (reading %i) reaches 75% and is under 25% within 120 ms of ending', (at) => {
+    const r = rig(restingAt(0, 0.01));
+    r.state.score = (n) => (n === at ? 0.15 : 0);
+    r.run(1500);
+    // Ticks after the lifted reading was delivered and before the next one.
+    const during = r.log.filter((e) => e.delivered === at + 1);
+    expect(during.length).toBeGreaterThan(0);
+    expect(Math.max(...during.map((e) => e.value))).toBeGreaterThanOrEqual(0.75 * 0.15);
+    // The reading that ended it is the first with the next count.
+    const endedAt = r.log.find((e) => e.delivered === at + 2)?.now ?? Number.NaN;
+    const within = r.log.filter((e) => e.now >= endedAt && e.now <= endedAt + 120);
+    const last = within[within.length - 1];
+    expect(last?.value).toBeLessThan(0.25 * 0.15);
+  });
+
+  it('alternating jitter of 0.01 around a rest of 0.1 is drawn at less than half its size', () => {
+    const r = rig(restingAt(0.1, 0.01));
+    r.state.score = (n) => (n % 2 === 0 ? 0.11 : 0.09);
+    r.run(3000);
+    const settled = r.log.filter((e) => e.now > 2000).map((e) => e.value);
+    // The jitter's size in drawn units: 0.01 over the range from rest to a full movement.
+    const size = 0.01 / (1 - 0.1);
+    expect(Math.max(...settled)).toBeLessThan(0.5 * size);
+  });
+
+  it('in light mode the drawn value changes on every frame between two different readings', () => {
+    const r = rig(restingAt(0, 0.01));
+    r.ctx.light = true;
+    r.state.score = (n) => (n % 2 === 0 ? 0 : 0.5);
+    r.run(2000);
+    const settled = r.log.filter((e) => e.delivered >= 4);
+    expect(settled.length).toBeGreaterThan(60);
+    for (let i = 1; i < settled.length; i++) {
+      expect(Math.abs((settled[i]?.value ?? 0) - (settled[i - 1]?.value ?? 0))).toBeGreaterThan(1e-5);
+    }
+  });
+
+  it('light mode takes fewer readings than frames', () => {
+    const r = rig(restingAt(0, 0.01));
+    r.ctx.light = true;
+    r.run(2000);
+    expect(r.state.delivered).toBeLessThanOrEqual(2000 / 80 + 1);
+    expect(r.log.length).toBeGreaterThan(r.state.delivered * 3);
+  });
+});
+
+describe('nothing stale on the face', () => {
+  it('waits 0.7 s, as the page promises', () => { expect(STALE_MS).toBe(700); });
+
+  const causes: [string, 'noface' | 'stall' | 'throw'][] = [
+    ['no face is returned', 'noface'],
+    ['the camera picture never changes', 'stall'],
+    ['the reader throws', 'throw'],
+  ];
+
+  it.each(causes)('after 0.7 s because %s the target is neutral and the drawing eases to nearly nothing', (_name, mode) => {
+    const r = rig(restingAt(0, 0.01));
+    r.state.score = () => 0.5;
+    r.run(1000);
+    expect(r.ctx.current.amounts.jawOpen).toBeGreaterThan(0.45);
+    r.state.mode = mode;
+    r.run(STALE_MS + 60);
+    expect(r.ctx.target).toBe(NEUTRAL_FRAME);
+    r.run(600);
+    expect(r.ctx.current.amounts.jawOpen ?? 1).toBeLessThan(0.05);
+  });
+
+  it.each(causes)('recovers when readings return after %s', (_name, mode) => {
+    const r = rig(restingAt(0, 0.01));
+    r.state.score = () => 0.5;
+    r.run(1000);
+    r.state.mode = mode;
+    r.run(STALE_MS + 700);
+    expect(r.ctx.target).toBe(NEUTRAL_FRAME);
+    r.state.mode = 'face';
+    r.run(300);
+    expect(r.ctx.target).not.toBe(NEUTRAL_FRAME);
+    expect(r.ctx.current.amounts.jawOpen).toBeGreaterThan(0.3);
+  });
+
+  it('a face still present is not neutral just under the limit', () => {
+    const r = rig(restingAt(0, 0.01));
+    r.state.score = () => 0.5;
+    r.run(1000);
+    r.state.mode = 'noface';
+    r.run(STALE_MS - 60);
+    expect(r.ctx.target).not.toBe(NEUTRAL_FRAME);
   });
 });

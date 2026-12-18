@@ -5,9 +5,15 @@
  */
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import type { AvatarId } from './avatar-list';
+import { FIRST_CHARACTER, FIRST_DRAWING, type AvatarId } from './avatar-list';
 import { AvatarView } from './AvatarView';
 import { FaceAvatarControls } from './FaceAvatarControls';
+import { has3D } from './head3d/three-loader';
+import { MovementTest } from './MovementTest';
+import { PersonalRange } from './PersonalRange';
+import { PointsOverlay } from './PointsOverlay';
+import { ScoreBars } from './ScoreBars';
+import type { Results } from './use-movement-test';
 import { useFaceAvatar, type ErrorKind, type FaceAvatarState } from './use-face-avatar';
 
 const ERROR_TEXT: Record<ErrorKind, string> = {
@@ -17,6 +23,8 @@ const ERROR_TEXT: Record<ErrorKind, string> = {
   insecure: 'The camera only works on a secure page. Open it at localhost (adb reverse) or over https.',
   library: "The face reader didn't load. Check the connection and try again.",
 };
+
+type Panel = 'none' | 'movement' | 'range';
 
 function PhaseMessage({ fa }: { fa: FaceAvatarState }) {
   const { phase, error, start } = fa;
@@ -43,27 +51,55 @@ function PhaseMessage({ fa }: { fa: FaceAvatarState }) {
   );
 }
 
+// One <video> element for every view: only its classes change, so the camera never restarts.
+const VIDEO_LARGE = 'absolute bottom-0 left-0 aspect-[4/3] w-full scale-x-[-1] rounded-xl border border-blue-600 object-cover';
+const VIDEO_SMALL = 'absolute right-2 top-[calc(min(90vw,420px)-80px)] h-[72px] w-[96px] scale-x-[-1] rounded border border-blue-600 object-cover';
+const VIDEO_HIDDEN = 'pointer-events-none absolute bottom-0 right-0 h-[72px] w-[96px] opacity-0';
+
 export function FaceAvatarPrototype() {
   const fa = useFaceAvatar();
-  const [avatar, setAvatar] = useState<AvatarId>('face');
+  const [can3D] = useState(has3D);
+  const [avatar, setAvatar] = useState<AvatarId>(can3D ? FIRST_CHARACTER : FIRST_DRAWING);
   const [preview, setPreview] = useState(false);
+  const [inspect, setInspect] = useState(false);
+  const [panel, setPanel] = useState<Panel>('none');
+  const results = useState<Results>({});
   const running = fa.phase === 'running';
-  const videoClass = preview && running
-    ? 'absolute bottom-2 right-2 h-[72px] w-[96px] scale-x-[-1] rounded border border-blue-600 object-cover'
-    : 'pointer-events-none absolute bottom-0 right-0 h-[72px] w-[96px] opacity-0';
+  const large = inspect && running;
+  const videoClass = large ? VIDEO_LARGE : preview && running ? VIDEO_SMALL : VIDEO_HIDDEN;
+  const close = () => setPanel('none');
+  const open = (next: Panel) => {
+    // A countdown left running behind a panel would record a test movement as the resting face.
+    fa.calibration.cancel();
+    setPanel(next);
+  };
+  // The camera went off while a panel was open: come back to the controls, not to a half-run test.
+  if (!running && panel !== 'none') setPanel('none');
 
   return (
     <main className="mx-auto flex max-w-md flex-col items-center gap-3 px-4 py-4">
       <h1 className="text-base font-semibold">Face avatar (prototype)</h1>
-      <p className="text-sm text-muted-foreground">Your face stays on this phone. Only the avatar is shown.</p>
+      <p className="text-center text-sm text-muted-foreground">Your face stays on this phone. Only the avatar is shown.</p>
 
-      <div className="relative aspect-square w-[min(90vw,420px)] overflow-hidden rounded-xl border border-blue-600 bg-white">
-        <AvatarView store={fa.store} avatar={avatar} live={running} />
+      <div className="relative w-[min(90vw,420px)]">
+        <div className="relative aspect-square w-full overflow-hidden rounded-xl border border-blue-600 bg-white">
+          <AvatarView store={fa.store} avatar={avatar} live={running} light={fa.light} />
+        </div>
+        {large && <div className="mt-3 aspect-[4/3] w-full rounded-xl border border-blue-600 bg-white" aria-hidden />}
         <video ref={fa.videoRef} playsInline muted autoPlay className={videoClass} />
+        {large && <PointsOverlay ctxRef={fa.ctxRef} videoRef={fa.videoRef} className="absolute bottom-0 left-0 aspect-[4/3] w-full" />}
       </div>
 
       <PhaseMessage fa={fa} />
-      {running && <FaceAvatarControls fa={fa} avatar={avatar} onAvatar={setAvatar} preview={preview} onPreview={setPreview} />}
+      {large && panel === 'none' && <ScoreBars ctxRef={fa.ctxRef} />}
+      {running && panel === 'movement' && <MovementTest fa={fa} kept={results} onClose={close} />}
+      {running && panel === 'range' && <PersonalRange fa={fa} onClose={close} />}
+      {running && panel === 'none' && (
+        <FaceAvatarControls
+          fa={fa} avatar={avatar} can3D={can3D} onAvatar={setAvatar} preview={preview} onPreview={setPreview}
+          inspect={inspect} onInspect={setInspect} onPanel={open}
+        />
+      )}
     </main>
   );
 }

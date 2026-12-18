@@ -3,7 +3,8 @@
  * @description Three SVG avatars (Face, Fox, Blob) drawn from an Expression. viewBox 0 0 200 200. No labels, no emotion words.
  */
 import type { ReactNode } from 'react';
-import { clamp, type Expression } from './expression';
+import type { Expression } from './expression';
+import { clamp } from './signal';
 
 export type AvatarProps = { e: Expression };
 
@@ -32,15 +33,16 @@ function Brow({ outerX, innerX, y, up, down, width = 3.5 }: { outerX: number; in
 }
 
 interface MouthProps { e: Expression; cx?: number; y: number; halfW: number; maxOpen?: number }
-/** Quadratic-curve mouth: corners lift with smile, drop with frown; jaw opens it; pucker narrows; press thins. */
+/** Quadratic-curve mouth: corners lift with smile, drop with frown; jaw opens it; pucker narrows;
+ * press pulls in its own corner and thins the line. */
 function Mouth({ e, cx = 100, y, halfW, maxOpen = 26 }: MouthProps) {
   const w = halfW * (1 - 0.4 * clamp(e.pucker, 0, 1));
-  const lx = cx - w, rx = cx + w;
+  const lx = cx - w * (1 - 0.2 * e.pressL), rx = cx + w * (1 - 0.2 * e.pressR);
   const ly = y - 14 * e.smileL + 10 * e.frownL;
   const ry = y - 14 * e.smileR + 10 * e.frownR;
   const mid = (ly + ry) / 2 + 1;
   const open = maxOpen * clamp(e.jawOpen, 0, 1);
-  const stroke = 4 - 2.5 * clamp(e.press, 0, 1);
+  const stroke = 4 - 1.25 * (e.pressL + e.pressR);
   const upper = `M ${lx} ${ly} Q ${cx} ${mid} ${rx} ${ry}`;
   if (open < 1.5) return <path d={upper} fill="none" stroke={INK} strokeWidth={stroke} strokeLinecap="round" />;
   return (
