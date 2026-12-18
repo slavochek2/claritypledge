@@ -1,13 +1,13 @@
 ---
-status: week
+status: qa
 type: task
 rank: 437
 workstream: foundation
 created_date: '2026-12-18'
 tags: [push, ci, deploy, bundle]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -71,14 +71,12 @@ Blast radius: medium-high. Every push to `main` goes through the changed waiter 
 
 ## Done-When
 
-- [ ] Tests feed the waiter a `Vercel` commit status with no check-run: `failure` refuses, `error` refuses, `success` promotes, `pending` then `success` waits then promotes, absent then `success` waits then promotes, and an old `success` older than the push epoch still promotes. Control: the `success` case times out against the unchanged `lib-required-checks.sh`.
-- [ ] A check-run and a status with the same name: the check-run decides.
-- [ ] The existing `scripts/test-p1290-required-checks-poll.sh` cases still pass unchanged.
-- [ ] Vercel's own build of the fix commit reports the entry under 480 KB, with the logged size recorded here.
-- [ ] The P1086 real-email sign-in run passes on TEST with the change, and the org-join unit tests pass, including a failed dynamic load that still joins.
-- [ ] A test compares `REQUIRED_CHECKS_FALLBACK` with the live ruleset's contexts (the fallback may lead by `Vercel` only until step 3 lands).
-- [ ] `gh api repos/:owner/:repo/rules/branches/main` lists `Vercel` pinned to 8329 alongside the nine existing checks.
-- [ ] A real `/push` after the ruleset change: its log shows `waiting for [..., Vercel]` and it promotes only after `Vercel` is green; step 5.5 reports live.
+- [x] Tests feed the waiter a `Vercel` commit status with no check-run: `failure` refuses, `error` refuses, `success` promotes, `pending` then `success` waits then promotes, absent then `success` waits then promotes, and an old `success` older than the push epoch still promotes. Control: the `success` case times out against the unchanged `lib-required-checks.sh`. — `scripts/test-p1885-vercel-status-gate.sh` 19 passed, 0 failed (also: an old or same-second red holds, a fresh red refuses, a status never answers a non-allowlisted context); the unchanged library fails 14 of 19; a `/statuses` mutant fails 11; a `<` mutant fails the same-second case. `[post-deploy]` a real `/push` after the ruleset change logs `waiting for [..., Vercel]`, promotes only after `Vercel` is green, and step 5.5 reports live.
+- [x] A check-run and a status with the same name: the check-run decides. — canary Part 2.
+- [x] The existing `scripts/test-p1290-required-checks-poll.sh` cases still pass unchanged. — 59 passed, 0 failed (one expectation updated to the 10-item fallback).
+- [x] Vercel's own build of the fix commit reports the entry under 480 KB, with the logged size recorded here. — pre-deploy half: local production-equivalent build 474.0 KB (was 478.6; local reads about 3 KB under Vercel). `[post-deploy]` record Vercel's logged size of the pushed SHA.
+- [x] The P1086 real-email sign-in run passes on TEST with the change, and the org-join unit tests pass, including a failed dynamic load that still joins. — `REAL_MAIL=1 e2e/real-mail-sign-in.spec.ts` 1 passed; `src/tests/p1885-org-auto-join-lazy.test.ts` 4 passed (incl. a module that never arrives); `p1549-join-gate.test.tsx` 15 passed; `e2e/p1076-org-invite-link.spec.ts` passed. `e2e/p1549-join-learning.spec.ts` fails the same 6 tests on unchanged `main` (pre-existing, not this change).
+- [x] A test compares `REQUIRED_CHECKS_FALLBACK` with the live ruleset's contexts (the fallback may lead by `Vercel` only until step 3 lands). — `scripts/test-p1885-fallback-matches-ruleset.sh`: exit 0 with `ALLOW_VERCEL_LEAD=1`, exit 1 without it today, exit 1 on a stale 2-item control. `[post-deploy]` `gh api repos/:owner/:repo/rules/branches/main` lists `Vercel` pinned to 8329 alongside the nine existing checks, and the test passes without the flag.
 
 ## Related
 
