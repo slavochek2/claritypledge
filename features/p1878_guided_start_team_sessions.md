@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: change-request
 drafted_by: opus
 exec_model: opus
@@ -109,12 +109,12 @@ Price, payment link, checkout, thank-you line, Free/Premium/Custom cards, layout
 
 ## Acceptance Criteria
 
-- [ ] The Guided start card shows one row "Sessions with the founder 6 x 60 min, for you or your team (up to 6 people), within 3 months", and no "Group training" or "every two weeks".
-- [ ] The badge reads the approved refund wording.
-- [ ] The Terms page says a full refund is available any time before the second session, and no longer mentions "two weeks" or "personal sessions" for Guided start.
-- [ ] Surfaces not in scope are visually unchanged (desktop, 375, 320 px).
-- [ ] All existing P1866 tests still pass, updated only where this spec supersedes them.
-- [ ] Regression: no "Group training" string anywhere in `src/`.
+- [x] The Guided start card shows one row "Sessions with the founder 6 x 60 min, for you or your team (up to 6 people), within 3 months", and no "Group training" or "every two weeks".
+- [x] The badge reads the approved refund wording ("Full refund before your second session", seen at 320 px and desktop on localhost:5700).
+- [x] The Terms page says a full refund is available any time before the second session, and no longer mentions "two weeks" or "personal sessions" for Guided start.
+- [x] Surfaces not in scope are visually unchanged (desktop, 375, 320 px).
+- [x] All existing P1866 tests still pass, updated only where this spec supersedes them.
+- [x] Regression: no "Group training" string anywhere in `src/`.
 
 ## Next Steps
 
