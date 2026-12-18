@@ -162,14 +162,18 @@ describe('P1866 signed-in Free card', () => {
 });
 
 describe('P1866 Terms', () => {
-  it('give a full refund until the second session (P1878), and mention no free session', () => {
+  it('give a full refund before the second session and within three months (P1878), and mention no free session', () => {
     const text = tos.replace(/\s+/g, ' ');
     expect(text).toContain(
       'For Guided start, the six sessions can be used within three months of purchase. If it is not for you, you can ask for a full refund any time before your second session and within three months of purchase. A refund also ends the Premium included with Guided start.',
     );
     expect(text).not.toMatch(/free session before you pay/);
     // P1878: the Guided start paragraph names neither the old two-week window nor personal sessions.
-    const guided = text.slice(text.indexOf('For Guided start'), text.indexOf('Nothing here limits'));
+    const start = text.indexOf('For Guided start');
+    const end = text.indexOf('Nothing here limits');
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const guided = text.slice(start, end);
     expect(guided).not.toMatch(/two weeks|personal sessions/);
   });
 });
@@ -182,8 +186,9 @@ describe('P1878 regression', () => {
     const walk = (dir: string) => {
       for (const name of readdirSync(dir)) {
         const path = join(dir, name);
-        if (statSync(path).isDirectory()) walk(path);
-        else if (/\.(tsx?|md)$/.test(name) && !path.includes('/tests/') && /Group training/.test(readFileSync(path, 'utf8'))) hits.push(path);
+        if (statSync(path).isDirectory()) {
+          if (name !== 'tests') walk(path);
+        } else if (/\.(tsx?|md|json|html)$/.test(name) && /group training/i.test(readFileSync(path, 'utf8'))) hits.push(path);
       }
     };
     walk(join(process.cwd(), 'src'));
