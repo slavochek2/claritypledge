@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 593
+**Next ID:** 594
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6692,5 +6692,16 @@ Opt-in live suites (P1809_LIVE=1, P1825_LIVE=1, P1846_LIVE=1) print "skipped" an
 **due:** month
 
 The founder asked on 2026-12-18, trying P1555, why Help does not take voice like the chat does. Agreed: add the chat's dictation (DictationControls, use-composer-dictation) to the support box after ship, as text only. Forwarded messages, photos and Clarify stay out. The privacy page must name the transcription step first. Done when a member can dictate a question on /support and the privacy row says so. Drop if Support is withdrawn (P1879).
+
+---
+
+## p1799-studio-recording e2e: the Stop question sometimes does not open
+
+**ID:** INBOX-593
+**Date:** 2026-12-18
+**Status:** proposed
+**due:** month
+
+e2e/p1799-studio-recording.spec.ts, "A records a call with B", on the P1857 branch on 2026-12-18: the Stop press on B's recording label landed, but the question "This stops the recording for everyone. Stop?" never showed within 5 s and the label was folded again in the picture. The next run of the same test passed, and the recording code is unchanged by round 5. Not diagnosed. One thing to check: whether the label can fold away between the press and the question, which a person could also hit. Done when the cause is named, or drop if ten runs in a row pass.
 
 ---
