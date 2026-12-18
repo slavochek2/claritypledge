@@ -16,7 +16,7 @@ spec_review_hash: 0ddc8b55ac161d9884f985892af5e72859e7f5bc5ca05f1fc096edf1813ff1
 spec_review_vendors: [gemini, openrouter]
 ---
 
-# P1883: Kanban Inbox round three: the same buttons for everyone, cards that keep their place, a truer name than Closed
+# P1883: Kanban Inbox round three: the same buttons for everyone, cards that keep their place, Dropped instead of Closed
 
 ## Problem
 
@@ -34,6 +34,9 @@ behind it can now send, and for each person it says why Send is held.
   when it is built. Probably it is built while still hidden; not confirmed.
 - Going back from a person opened on the board lands in the list: opening a card switches the page to the list.
 
+- A refused Send shows the command's code as it is. The founder met "Not sent: check-the-first-answer-first" on two
+  people, read it as an error and answered in LinkedIn instead (2026-12-18, first real use).
+
 > Founder, verbatim: "for some people it's copy or open chat, why so ... don't you think it's weird" · "I think it's
 > not closed, it's rejected or something"
 
@@ -49,7 +52,7 @@ needs a terminal to go on answering.
 - **Blast radius:** normal. Founder-local Kanban pages. The sensitive surface is Send: a wrong "you can send" could
   answer a person twice.
 - **Reversibility:** git revert. New contract fields are optional; the new commands are only called from new controls.
-- **Decision density:** low. Two naming and wording choices, marked below.
+- **Decision density:** zero open. The founder settled the name, the texts and the side menu on 2026-12-18.
 
 ## Solution
 
@@ -89,7 +92,8 @@ line beside it. Open chat is left out only when there is no chat link, as in P18
 | the chat cannot be used (`chat-not-in-beeper`, `two-chats-in-beeper`, `chat-is-read-only`, `reply-not-in-beeper`) | This chat can only be answered in LinkedIn. |
 | anything else, or the command cannot send | Sending is not possible right now. Copy the answer and send it in LinkedIn. |
 
-[FOUNDER DECISION: approve or change the reason texts above. They are drafts.]
+The founder approved these texts on 2026-12-18. A refusal that arrives after the click uses the same table: a code is never
+shown as it is.
 
 **2. Send names the message it answers.** The board passes the `version` it shows. If they wrote again in the meantime,
 nothing goes out, the page reads the view again, and the draft stays.
@@ -107,8 +111,8 @@ can settle get their controls:
 - **No second answer by mistake.** Before any send the command reads the chat again, and an answer that was called
   "not in the chat" but is there counts as an answer, so the send is refused as `already-answered`.
 
-Each click runs one command and then reads the view again. [FOUNDER DECISION: the button words. Drafts: "It arrived",
-"It is in the chat", "It is not in the chat".]
+Each click runs one command and then reads the view again. The buttons say "It arrived", "It is in the chat" and "It is not in the chat"
+(approved by the founder, 2026-12-18).
 
 **4. Cards keep their place.** A card can be dropped between two others, within its column or in another one, and is
 there after a reload. The list view uses the same order as the board.
@@ -121,14 +125,19 @@ there after a reload. The list view uses the same order as the board.
 - A new message from a person already moves them back to To answer. It now also drops their stored place, so they stand
   at the top.
 
-**5. A truer name than Closed.** Only the label changes, in every place it is shown; the stored value stays `closed`.
+**5. "Dropped" instead of "Closed"** (founder, 2026-12-18). Only the label changes, in every place it is shown; the stored
+value stays `closed`.
 It covers two cases: they said no, or the founder stops pursuing them.
-[FOUNDER DECISION: the name. Candidates so far: "Rejected", "Dropped".]
+"Not now" stays what it is: the kind of reply they gave, not the column they are in.
 
 **6. The chat opens at its newest message,** on a phone as on a desktop, also when it is opened from a board card. Going
 back from a person opened on the board returns to the board.
 
-**7. The mismatch counts on the Campaigns page,** one quiet line per campaign, only when a count is above zero.
+**7. On a phone the side menu starts folded** (founder, 2026-12-18), on every Kanban page, because all pages share the menu.
+Today it takes about half the width at 375 and 320 px and hides the names in the list. It can still be opened by hand. On
+wider screens nothing changes.
+
+**8. The mismatch counts on the Campaigns page,** one quiet line per campaign, only when a count is above zero.
 
 ## Invariants
 
@@ -153,7 +162,7 @@ back from a person opened on the board returns to the board.
 
 - Do NOT change the stored status values or add a fifth status.
 - Do NOT let the board decide by itself that sending is possible.
-- Do NOT change the Pipeline, Day, Content or feature board pages.
+- Do NOT change the Pipeline, Day, Content or feature board pages, apart from the folded side menu on a phone.
 - Do NOT add a bulk send.
 
 ## Acceptance Criteria
@@ -174,19 +183,14 @@ back from a person opened on the board returns to the board.
 - [ ] A card dropped between two others, also of two different campaigns or in another column, is there after a reload, in
       the board and in the list. After a new message from a person with a stored place, that person is at the top of To
       answer. The person's job title still shows.
-- [ ] The word "Closed" is shown nowhere in the Inbox; people stored as `closed` appear under the new name.
+- [ ] The word "Closed" is shown nowhere in the Inbox; people stored as `closed` appear under "Dropped".
+- [ ] No refusal code is ever shown as it is: each one, also an unknown one, shows a sentence from the table.
 - [ ] At 375 px, opening a person with 30 messages shows the newest one, from the list and from a board card. Going back
       from a person opened on the board shows the board.
 - [ ] The Campaigns page shows the mismatch line for counts above zero and nothing for zero or absent.
-- [ ] At 1440, 768, 375 and 320 px, with the side menu folded at 375 and 320, nothing is cut off and nothing scrolls
-      sideways.
+- [ ] At 1440, 768, 375 and 320 px, nothing is cut off and nothing scrolls sideways. At 375 and 320 the side menu starts folded
+      and can be opened.
 - [ ] Before ship, the private names check runs over the diff, commit messages and branch name.
-
-## Open Questions
-
-1. At 375 and 320 px the Kanban's side menu takes about half the width, which squeezes the Inbox into a narrow column and
-   hides the names in the list (seen 2026-12-18). It can be folded by hand. The menu belongs to every Kanban page, so
-   folding it by default on a phone is not included here. Include it?
 
 ## Related
 
