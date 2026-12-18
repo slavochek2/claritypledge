@@ -6,10 +6,10 @@
 // Remount this component per lead (key) so one lead's draft never reaches another.
 
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import type { AssistantEntry, Lead, LeadStatus, LeadType } from '../../lib/replies'
+import type { AssistantEntry, Lead, LeadStatus, LeadType, Outcome } from '../../lib/replies'
 import { ChatPane } from './ChatPane'
 import { Assistant, PersonCard } from './Side'
-import { copyText, sendHeld, type SendPhase } from './util'
+import { copyText, holdOf, sendReason, unconfirmedText, type SendPhase } from './util'
 
 export interface LeadActions {
   saveDraft: (lead: Lead, text: string) => Promise<boolean>
@@ -17,6 +17,12 @@ export interface LeadActions {
   ask: (lead: Lead, text: string) => Promise<AssistantEntry[] | null>
   setStatus: (lead: Lead, s: LeadStatus) => void
   setType: (lead: Lead, t: LeadType) => void
+  /** a dropped card: status and place in one write */
+  move: (lead: Lead, s: LeadStatus, order: number) => void
+  /** the founder looked: the unconfirmed answer is in the chat, or not. True when the command settled it. */
+  settle: (lead: Lead, outcome: Outcome) => Promise<boolean>
+  /** the founder saw the very first answer in LinkedIn */
+  firstChecked: () => Promise<void>
   /** re-read the view */
   reload: () => Promise<void>
 }
@@ -28,6 +34,10 @@ export interface LeadPanelProps {
   unconfirmed: boolean
   /** where this page's own send to this lead is; it outlives this panel */
   phase?: SendPhase
+  /** the very first answer waits for its check: who got it, or null when they cannot be found; undefined: nothing waits */
+  firstSend?: Lead | null
+  /** on a phone: this person is on screen, not hidden behind the list */
+  open?: boolean
   actions: LeadActions
   onBack: () => void
   /** set by a board card that opened this person: the chat takes focus to its status menu */
@@ -36,7 +46,7 @@ export interface LeadPanelProps {
 
 const SAVE_DELAY_MS = 1000
 
-export function LeadPanel({ lead, canSend, unconfirmed, phase, actions, onBack, focusStatus }: LeadPanelProps) {
+export function LeadPanel({ lead, canSend, unconfirmed, phase, firstSend, open, actions, onBack, focusStatus }: LeadPanelProps) {
   const [draft, setDraft] = useState(lead.draft ?? '')
   const [sending, setSending] = useState(false)
   const [copyNote, setCopyNote] = useState<string | null>(null)
@@ -135,13 +145,41 @@ export function LeadPanel({ lead, canSend, unconfirmed, phase, actions, onBack, 
     setRefusal(null)
     await chain.current
     const out = await actions.send(lead, text)
-    if (out.state === 'refused') setRefusal(out.reason ?? 'refused')
+    if (out.state === 'refused') {
+      setRefusal(sendReason(out.reason))
+      // the save that Send cancelled: nothing went out, so the text must survive a reload
+      if (alive.current) void persist(latest.current)
+    }
     // Any hold is kept by the page, so it outlives this panel. Send stays off until the view is read
     // again: before that, the page cannot show the answer it has just sent.
     await actions.reload()
     inFlight.current = false
     setSending(false)
   }
+
+  const [settling, setSettling] = useState(false)
+  const settlingNow = useRef(false)
+  /** One click, one command; the buttons rest until the view has been read again. */
+  const settle = async (run: () => Promise<unknown>) => {
+    if (settlingNow.current) return
+    settlingNow.current = true
+    setSettling(true)
+    try {
+      await run()
+    } finally {
+      settlingNow.current = false
+      setSettling(false)
+    }
+  }
+  const onSettle = (outcome: Outcome) =>
+    void settle(async () => {
+      const text = unconfirmedText(lead)
+      const settled = await actions.settle(lead, outcome)
+      // it went out, so the box must not offer it again
+      if (settled && outcome === 'sent' && text && alive.current && latest.current === text) putInDraft('')
+      // typed text is never overwritten
+      if (settled && outcome === 'not-sent' && text && alive.current && !latest.current.trim()) putInDraft(text)
+    })
 
   const onAsk = async (text: string): Promise<boolean> => {
     setAsking(true)
@@ -160,14 +198,19 @@ export function LeadPanel({ lead, canSend, unconfirmed, phase, actions, onBack, 
       <ChatPane
         lead={lead}
         draft={draft}
-        canSend={canSend}
         sending={sending || phase === 'running'}
-        notConfirmed={unconfirmed || phase === 'unseen' || sendHeld(lead)}
+        hold={holdOf(lead, { canSend, firstSend: firstSend !== undefined, unconfirmed, unseen: phase === 'unseen' })}
+        firstSend={firstSend ?? null}
+        settling={settling}
+        onSettle={onSettle}
+        onFirstChecked={() => void settle(actions.firstChecked)}
+        open={open}
         copyNote={copyNote}
         draftFailed={draftFailed}
         refusal={refusal}
         onDraft={(t) => {
           setCopyNote(null)
+          setRefusal(null) // the founder has read it and goes on
           onDraft(t)
         }}
         onSend={() => void onSend()}

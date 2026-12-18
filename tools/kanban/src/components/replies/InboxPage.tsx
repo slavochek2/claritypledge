@@ -7,7 +7,7 @@ import { readPref, STORAGE_KEYS, writePref } from '../../lib/kanbanStorage'
 import * as api from './api'
 import { InboxView, type InboxMode } from './InboxView'
 import type { LeadActions } from './LeadPanel'
-import { afterRead, afterSend, ALREADY_CHECKING, COULD_NOT_READ, leadKey, SAVE_FAILED, withDraft, withSend, type Sends } from './util'
+import { afterRead, afterSend, ALREADY_CHECKING, COULD_NOT_READ, leadKey, SAVE_FAILED, withDraft, without, withSend, type Sends } from './util'
 
 const MODE_PREF = STORAGE_KEYS.repliesView
 
@@ -17,6 +17,8 @@ export function InboxPage({ campaign, onCampaign }: { campaign: string; onCampai
   const [mode, setMode] = useState<InboxMode>(() => (readPref(MODE_PREF) === 'board' ? 'board' : 'list'))
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
   const [detailOpen, setDetailOpen] = useState(false)
+  // a board card opened this person: going back returns to the board
+  const [fromBoard, setFromBoard] = useState(false)
   const [checking, setChecking] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const [unconfirmed, setUnconfirmed] = useState<ReadonlySet<string>>(new Set())
@@ -84,7 +86,7 @@ export function InboxPage({ campaign, onCampaign }: { campaign: string; onCampai
         const key = leadKey(l)
         setSends((s) => withSend(s, key, 'running'))
         await saves.current.get(key)
-        const out = await api.send(l.campaign, l.id, text)
+        const out = await api.send(l.campaign, l.id, text, l.reply_version)
         if (out.state === 'sent') sentCount.current++
         if (!alive.current) return out
         setUnconfirmed((u) => afterSend(u, key, out.state))
@@ -100,6 +102,17 @@ export function InboxPage({ campaign, onCampaign }: { campaign: string; onCampai
       setType: (l, t) => {
         void api.setType(l.campaign, l.id, t).then(saved)
       },
+      move: (l, s, order) => {
+        void api.move(l.campaign, l.id, l.status, s, order).then(saved)
+      },
+      settle: async (l, outcome) => {
+        const settled = await api.resolveSend(l.campaign, l.id, outcome)
+        // the page's own hold goes only when the command settled something: otherwise that send may still be running
+        if (settled && alive.current) setUnconfirmed((u) => without(u, leadKey(l)))
+        await saved(settled)
+        return settled
+      },
+      firstChecked: async () => saved(await api.firstSendChecked()),
       reload,
     }),
     [reload, saved],
@@ -140,15 +153,21 @@ export function InboxPage({ campaign, onCampaign }: { campaign: string; onCampai
       mode={mode}
       onMode={(m, remember = true) => {
         setMode(m)
+        setFromBoard(m === 'list' && !remember)
         if (remember) writePref(MODE_PREF, m)
       }}
       selectedKey={selectedKey}
       onSelect={(k) => {
         setSelectedKey(k)
+        setFromBoard(false)
         setDetailOpen(true)
       }}
       detailOpen={detailOpen}
-      onBack={() => setDetailOpen(false)}
+      onBack={() => {
+        setDetailOpen(false)
+        if (fromBoard) setMode('board')
+        setFromBoard(false)
+      }}
       checking={checking}
       note={note}
       onCheck={() => void onCheck()}

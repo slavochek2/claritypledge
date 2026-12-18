@@ -5,7 +5,7 @@
 import { useId, useRef, useState } from 'react'
 import { STATUSES, STATUS_LABEL, TYPE_LABEL, type Lead, type LeadStatus, type LeadType, type RepliesView } from '../../lib/replies'
 import { LeadPanel, type LeadActions } from './LeadPanel'
-import { checkedAt, formatTime, initials, leadKey, notChecked, shownCampaigns, shownLeads, PAGE_BOUND_STYLE, type Sends } from './util'
+import { checkedAt, formatTime, initials, leadKey, notChecked, shownCampaigns, shownLeads, placeBetween, PAGE_BOUND_STYLE, type Sends } from './util'
 import './replies.css'
 
 export type InboxMode = 'list' | 'board'
@@ -77,8 +77,20 @@ function LeadList({ leads, shorts, selectedKey, onSelect }: { leads: Lead[]; sho
   )
 }
 
+/** The first card of this column whose middle is below the pointer, leaving out the dragged one; null: the end. */
+function cardBelow(column: HTMLElement, y: number, dragged: string | null): string | null {
+  for (const card of column.querySelectorAll<HTMLElement>('[data-card]')) {
+    if (card.dataset.card === dragged) continue
+    const box = card.getBoundingClientRect()
+    if (y < box.top + box.height / 2) return card.dataset.card ?? null
+  }
+  return null
+}
+
 function Board({ leads, shorts, onSelect, actions }: { leads: Lead[]; shorts: Map<string, string>; onSelect: (k: string) => void; actions: LeadActions }) {
-  const [over, setOver] = useState<LeadStatus | null>(null)
+  const [over, setOver] = useState<{ status: LeadStatus; before: string | null } | null>(null)
+  // dataTransfer cannot be read while a card is still in the air
+  const dragged = useRef<string | null>(null)
   const byKey = new Map(leads.map((l) => [leadKey(l), l]))
   // dragging is the only way to change status here; this tells a keyboard user where else to do it
   const hint = useId()
@@ -90,21 +102,29 @@ function Board({ leads, shorts, onSelect, actions }: { leads: Lead[]; shorts: Ma
           key={s}
           className="rp-col"
           aria-label={STATUS_LABEL[s]}
-          data-over={over === s}
+          data-over={over?.status === s}
+          data-end={over?.status === s && over.before === null}
           onDragOver={(e) => {
             e.preventDefault()
-            setOver(s)
+            const before = cardBelow(e.currentTarget, e.clientY, dragged.current)
+            setOver((o) => (o?.status === s && o.before === before ? o : { status: s, before }))
           }}
           onDragLeave={(e) => {
             // moving onto a card inside this column is not leaving it
             if (e.currentTarget.contains(e.relatedTarget as Node | null)) return
-            setOver((o) => (o === s ? null : o))
+            setOver((o) => (o?.status === s ? null : o))
           }}
           onDrop={(e) => {
             e.preventDefault()
             setOver(null)
             const l = byKey.get(e.dataTransfer.getData('text/plain'))
-            if (l && l.status !== s) actions.setStatus(l, s)
+            if (!l) return
+            const column = leads.filter((x) => x.status === s)
+            const others = column.filter((x) => x !== l)
+            const below = cardBelow(e.currentTarget, e.clientY, leadKey(l))
+            const at = below === null ? others.length : others.findIndex((x) => leadKey(x) === below)
+            if (l.status === s && column.indexOf(l) === at) return // dropped where it was
+            actions.move(l, s, placeBetween(others[at - 1], others[at], l))
           }}
         >
           <h3 className="rp-col-h">
@@ -113,12 +133,19 @@ function Board({ leads, shorts, onSelect, actions }: { leads: Lead[]; shorts: Ma
           {leads
             .filter((l) => l.status === s)
             .map((l) => (
-              <div key={leadKey(l)} className="rp-card">
+              <div key={leadKey(l)} className="rp-card" data-card={leadKey(l)} data-drop={over?.status === s && over.before === leadKey(l)}>
                 {/* the card's own button is the drag handle: a native control, reachable by keyboard */}
                 <button
                   type="button"
                   draggable
-                  onDragStart={(e) => e.dataTransfer.setData('text/plain', leadKey(l))}
+                  onDragStart={(e) => {
+                    dragged.current = leadKey(l)
+                    e.dataTransfer.setData('text/plain', leadKey(l))
+                  }}
+                  onDragEnd={() => {
+                    dragged.current = null
+                    setOver(null)
+                  }}
                   onClick={() => onSelect(leadKey(l))}
                   className="rp-card-open"
                   aria-describedby={hint}
@@ -150,6 +177,9 @@ export function InboxView(p: InboxViewProps) {
   const selected = leads.find((l) => leadKey(l) === p.selectedKey) ?? leads[0] ?? null
   // on a phone, "a person is open" only where the chat (and its back button) is actually shown
   const detail = p.detailOpen && p.mode === 'list' && selected !== null
+  // who got the very first answer: looked up in every campaign, whatever the filter; undefined when nothing waits
+  const first = p.view.first_send
+  const firstSend = first ? (p.view.campaigns.flatMap((c) => c.leads).find((l) => l.campaign === first.campaign && l.id === first.lead) ?? null) : undefined
   // set when a board card opens a person, and used up by the chat when it mounts
   const focusStatus = useRef(false)
   return (
@@ -194,7 +224,7 @@ export function InboxView(p: InboxViewProps) {
       ) : (
         <div className="rp-body">
           <LeadList leads={leads} shorts={shorts} selectedKey={selected ? leadKey(selected) : null} onSelect={p.onSelect} />
-          {selected && <LeadPanel key={leadKey(selected)} lead={selected} canSend={p.view.capabilities.send} unconfirmed={p.unconfirmed.has(leadKey(selected))} phase={p.sends?.get(leadKey(selected))} actions={p.actions} onBack={p.onBack} focusStatus={focusStatus} />}
+          {selected && <LeadPanel key={leadKey(selected)} lead={selected} canSend={p.view.capabilities.send} unconfirmed={p.unconfirmed.has(leadKey(selected))} phase={p.sends?.get(leadKey(selected))} firstSend={firstSend} open={detail} actions={p.actions} onBack={p.onBack} focusStatus={focusStatus} />}
         </div>
       )}
     </div>

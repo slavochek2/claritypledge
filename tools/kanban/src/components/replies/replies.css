@@ -84,7 +84,10 @@
 .rp-chat-foot textarea { width: 100%; min-height: 96px; max-height: 28vh; resize: vertical; padding: 10px 12px; border: 1px solid var(--cp-line2); border-radius: var(--cp-r); background: var(--cp-card); font-size: 15px; line-height: 1.5; }
 .rp-assistant textarea { min-height: 40px; max-height: 120px; resize: vertical; padding: 9px 10px; border: 1px solid var(--cp-line2); border-radius: var(--cp-r); background: var(--cp-card); }
 .rp-chat-foot textarea:hover, .rp-assistant textarea:hover { border-color: var(--cp-fg3); }
-.rp-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.rp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* P1883: why Send is off, beside the buttons; on a narrow screen it wraps under them */
+.rp-hold { flex: 1 1 240px; min-width: 0; align-self: center; font-size: 13px; line-height: 1.4; color: var(--cp-fg2); overflow-wrap: anywhere; }
+.rp-hold a { color: var(--cp-blue-800); text-decoration: underline; text-underline-offset: 3px; }
 .rp-msg { max-width: min(560px, 92%); padding: 10px 14px; border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--rp-them); font-size: 15px; align-self: flex-start; }
 .rp-msg.me { align-self: flex-end; background: var(--rp-me); font-size: 14px; }
 .rp-msg small { display: block; font-size: 12px; font-weight: 600; color: var(--cp-fg3); margin-bottom: 2px; white-space: normal; }
@@ -117,6 +120,9 @@
 .rp-col-h { font-size: 14px; font-weight: 700; padding: 2px 4px; margin: 0; position: sticky; top: -10px; z-index: 1; background: var(--cp-soft); margin: -10px -10px 0; padding: 12px 14px 6px; border-radius: var(--cp-r-lg) var(--cp-r-lg) 0 0; }
 .rp-col-h span { color: var(--cp-fg3); font-weight: 500; }
 .rp-card { flex: none; background: var(--cp-card); border-radius: var(--cp-r-lg); box-shadow: var(--shadow-card); padding: 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+/* P1883: where a dragged card would land */
+.rp-card[data-drop="true"] { box-shadow: 0 -4px 0 -1px var(--cp-blue), var(--shadow-card); }
+.rp-col[data-end="true"] .rp-card:last-child { box-shadow: 0 4px 0 -1px var(--cp-blue), var(--shadow-card); }
 /* the card's open button is also its drag handle. `all: unset` also wipes what draggable="true" sets, so
    both lines are put back here: without user-drag the card cannot be dragged at all (P1880) */
 .rp-card-open { all: unset; -webkit-user-drag: element; user-select: none; box-sizing: border-box; cursor: grab; display: grid; gap: 8px; min-width: 0; border-radius: 4px; }
@@ -167,6 +173,9 @@
   /* one column under another: nothing scrolls sideways on a phone */
   .rp-board { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; overflow-x: visible; overflow-y: auto; }
   .rp-col { overflow-y: visible; min-height: auto; }
+  /* a small screen: the two menus stay side by side under a long name, and the chat keeps more room */
+  .rp-chat-head .rp-spacer { display: none; }
+  .rp-chat-foot textarea { min-height: 72px; }
   /* P1880: Put in draft and Copy, big enough for a thumb */
   .rp-prop-actions .rp-btn { min-height: 40px; }
   /* a person open on a phone: the chat gets the height; "← All replies" leads back to the header */

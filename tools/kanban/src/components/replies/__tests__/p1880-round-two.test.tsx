@@ -8,7 +8,7 @@ import { fakeView } from '../../../../server/__tests__/fixtures/p1873/fake-view.
 import { ChatPane, type ChatProps } from '../ChatPane'
 import { InboxView } from '../InboxView'
 import { Assistant, PersonCard } from '../Side'
-import { localTime, NOT_CONFIRMED, sendHeld } from '../util'
+import { holdOf, localTime, sendHeld, sendReason } from '../util'
 
 const noop = () => {}
 const CHAT = 'https://www.linkedin.com/messaging/thread/x/'
@@ -28,9 +28,9 @@ function leadOf(over: Record<string, unknown> = {}): Lead {
   return twice.campaigns[0].leads[0]
 }
 
-const chat = (lead: Lead, over: Partial<ChatProps> = {}) =>
+const chat = (lead: Lead, over: Partial<ChatProps> = {}, canSend = true) =>
   renderToStaticMarkup(
-    <ChatPane lead={lead} draft="hi" canSend sending={false} notConfirmed={sendHeld(lead)} refusal={null} copyNote={null} draftFailed={false}
+    <ChatPane lead={lead} draft="hi" sending={false} hold={holdOf(lead, { canSend, firstSend: false, unconfirmed: false, unseen: false })} refusal={null} copyNote={null} draftFailed={false}
       onDraft={noop} onSend={noop} onCopy={noop} onStatus={noop} onType={noop} onBack={noop} {...over} />,
   )
 const person = (over: Record<string, unknown>) => renderToStaticMarkup(<PersonCard lead={leadOf(over)} />)
@@ -102,16 +102,16 @@ describe('P1880 the Send hold', () => {
   it.each(['sending', 'not-confirmed'])('%s in the thread holds Send with send_state null', (delivery) => {
     const lead = leadOf({ send_state: null, chat_url: CHAT, thread: [me(delivery), me('read')] })
     const html = chat(lead)
-    expect(html).not.toContain('>Send<')
+    expect(html).toMatch(/disabled=""[^>]*>Send</)
     expect(html).toContain('>Copy<')
     expect(html).toContain('Open chat')
-    expect(html).toContain(`role="alert">${NOT_CONFIRMED}`)
+    expect(html).toContain(sendReason('earlier-answer-not-confirmed'))
   })
 
   it.each(['sent', 'confirmed', 'read', 'bogus', undefined])('%s does not hold Send', (delivery) => {
     const html = chat(leadOf({ thread: [me(delivery)] }))
     expect(html).toContain('>Send<')
-    expect(html).not.toContain('>Copy<')
+    expect(html).not.toMatch(/disabled=""[^>]*>Send</)
   })
 
   it('send_state alone still holds', () => {
@@ -122,16 +122,16 @@ describe('P1880 the Send hold', () => {
   it('while this page is sending, the button stays "Sending" and off, whatever the thread says', () => {
     const html = chat(leadOf({ thread: [me('sending')] }), { sending: true })
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Sending</)
-    expect(html).not.toContain('role="alert"')
+    expect(html).not.toContain('rp-hold')
   })
 })
 
 describe('P1880 links', () => {
   it('Open chat needs a LinkedIn /messaging/ link, beside Send and beside Copy', () => {
     for (const canSend of [true, false]) {
-      expect(chat(leadOf({ chat_url: CHAT }), { canSend })).toContain(`href="${CHAT}"`)
+      expect(chat(leadOf({ chat_url: CHAT }), {}, canSend)).toContain(`href="${CHAT}"`)
       for (const bad of [null, PROFILE, DOC, 'http://www.linkedin.com/messaging/thread/x/', 'https://www.linkedin.com.evil.example/messaging/x']) {
-        expect(chat(leadOf({ chat_url: bad }), { canSend })).not.toContain('Open chat')
+        expect(chat(leadOf({ chat_url: bad }), {}, canSend)).not.toContain('Open chat')
       }
     }
   })
@@ -218,7 +218,7 @@ describe('P1880 today’s command output, with none of the new fields', () => {
     renderToStaticMarkup(
       <InboxView view={view} filter="all" onFilter={noop} mode={mode} onMode={noop} selectedKey={null} onSelect={noop} detailOpen={false} onBack={noop}
         checking={false} note={null} onCheck={noop} unconfirmed={new Set()}
-        actions={{ saveDraft: async () => true, send: async () => ({ state: 'sent' }), ask: async () => [], setStatus: noop, setType: noop, reload: async () => {} }} />,
+        actions={{ saveDraft: async () => true, send: async () => ({ state: 'sent' }), ask: async () => [], setStatus: noop, setType: noop, move: noop, settle: async () => true, firstChecked: async () => {}, reload: async () => {} }} />,
     )
 
   it('list: the icon, no "View profile", no Open chat, no marks, no new lines', () => {

@@ -14,6 +14,12 @@ function StatePill({ status }: { status: string | null }) {
   return <span className={`rp-pill ${status.toLowerCase() === 'running' ? 'rp-pill-run' : 'rp-pill-fin'}`}>{status}</span>
 }
 
+/** P1883: messages one of the two sources still lacks after a day. Nothing when both have everything. */
+function Mismatches({ beeper_lacks, app_lacks }: Campaign['numbers']['mismatches']) {
+  const parts = [beeper_lacks > 0 && `${beeper_lacks} in Beeper`, app_lacks > 0 && `${app_lacks} in the campaign app`].filter(Boolean)
+  return parts.length ? <div className="rp-muted">Messages missing after 24 hours: {parts.join(', ')}</div> : null
+}
+
 export function CampaignDetail({ campaign: c, onBack, onOpenInbox }: { campaign: Campaign; onBack: () => void; onOpenInbox: (id: string) => void }) {
   const n = c.numbers
   const tiles: [string, number][] = [
@@ -82,7 +88,8 @@ export function CampaignDetail({ campaign: c, onBack, onOpenInbox }: { campaign:
 }
 
 export function CampaignsView({ view, openId, onOpen, onOpenInbox }: { view: RepliesView; openId: string | null; onOpen: (id: string | null) => void; onOpenInbox: (id: string) => void }) {
-  const open = view.campaigns.find((c) => c.campaign === openId)
+  const campaigns = view.campaigns.filter((c) => !c.direct) // P1883: people invited by hand have no campaign numbers
+  const open = campaigns.find((c) => c.campaign === openId)
   if (open) return <div className="rp" style={{ overflow: 'hidden' }}><CampaignDetail campaign={open} onBack={() => onOpen(null)} onOpenInbox={onOpenInbox} /></div>
   return (
     <div className="rp" style={{ overflow: 'hidden' }}>
@@ -90,9 +97,9 @@ export function CampaignsView({ view, openId, onOpen, onOpenInbox }: { view: Rep
         <h2>Campaigns</h2>
       </div>
       <div className="rp-page">
-        {view.campaigns.length === 0 && <div className="rp-empty">No campaigns yet</div>}
+        {campaigns.length === 0 && <div className="rp-empty">No campaigns yet</div>}
         <div className="rp-cards">
-          {view.campaigns.map((c) => (
+          {campaigns.map((c) => (
             <button type="button" key={c.campaign} className="rp-ccard" onClick={() => onOpen(c.campaign)}>
               <span className="rp-cc-h">
                 <b>{c.meta.title}</b>
@@ -101,6 +108,7 @@ export function CampaignsView({ view, openId, onOpen, onOpenInbox }: { view: Rep
               <div className="rp-muted">
                 Written to {c.numbers.written_to} · Replied {c.numbers.replied}
               </div>
+              <Mismatches {...c.numbers.mismatches} />
             </button>
           ))}
         </div>

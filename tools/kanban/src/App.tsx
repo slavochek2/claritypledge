@@ -99,6 +99,9 @@ const ALL_DONE_COLUMN: ColumnConfig = {
 
 const VALID_COLUMN_IDS = new Set<Status>(['backlog', 'week', 'today', 'in-progress', 'blocked', 'qa', 'done', 'all-done', 'rejected'])
 
+/** The width at which the pages switch to their phone layout (replies.css). */
+const isPhone = () => typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 739px)').matches
+
 const ALL_PAGES: { id: PageId; icon: string; label: string }[] = [
   { id: 'day', icon: '☀️', label: 'Day' },
   { id: 'board', icon: '\u{1F4CB}', label: 'Board' },
@@ -179,7 +182,8 @@ export default function App() {
   const [currentPage, setCurrentPage] = useState<PageId>('board')
   // P1873: which campaign the Inbox shows ('all' or one id); "See replies in the inbox" sets it.
   const [repliesCampaign, setRepliesCampaign] = useState('all')
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  // P1883: on a phone the side menu always starts folded, and opening it there is not remembered
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(isPhone)
   const [searchQuery, setSearchQuery] = useState('')
 
   // Visible page set — derived from config. Used for hydration validation
@@ -450,7 +454,7 @@ export default function App() {
   const toggleSidebar = () => {
     setSidebarCollapsed((prev) => {
       const next = !prev
-      writePref(STORAGE_KEYS.sidebarCollapsed, String(next))
+      if (!isPhone()) writePref(STORAGE_KEYS.sidebarCollapsed, String(next))
       return next
     })
   }

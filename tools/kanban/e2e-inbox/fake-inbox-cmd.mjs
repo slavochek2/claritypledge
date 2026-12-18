@@ -21,6 +21,34 @@ process.stdin.on('end', () => {
   if (verb === 'ask') {
     return print({ ok: true, entries: [{ who: 'me', text: stdin, at: '2026-12-01T10:00:00Z' }, { who: 'ai', text: 'Shorter.', draft: 'Asked proposal', at: '2026-12-01T10:00:01Z' }] })
   }
+  // the private command's answers to the P1883 controls
+  if (verb === 'first-send-checked') {
+    delete view.first_send
+    for (const l of view.campaigns.flatMap((c) => c.leads)) if (l.send_hold === 'check-the-first-answer-first') l.send_hold = null
+  }
+  if (verb === 'resolve-send') {
+    const stuck = lead.thread.filter((m) => m.delivery === 'not-confirmed')
+    if (!stuck.length) {
+      print({ ok: false, error: 'no unconfirmed answer' })
+      process.exitCode = 1
+      return
+    }
+    if (args[2] === 'sent') for (const m of stuck) m.delivery = 'confirmed'
+    else lead.thread = lead.thread.filter((m) => m.delivery !== 'not-confirmed')
+    Object.assign(lead, { send_state: null, send_hold: args[2] === 'sent' ? 'already-answered' : null })
+    save()
+    return print({ ok: true, changed: stuck.length })
+  }
+  if (verb === 'move') Object.assign(lead, { status: args[2] === args[5] ? lead.status : args[2], card_order: Number(args[3]) })
+  const version = args.indexOf('--version')
+  if (verb === 'send' && version >= 0 && lead.next_reply) {
+    // they wrote again after the page was drawn
+    lead.thread.push(lead.next_reply)
+    Object.assign(lead, { text: lead.next_reply.text, at: lead.next_reply.at, reply_version: 'v2', next_reply: undefined })
+    save()
+    return print({ ok: true, state: 'refused', reason: 'they-wrote-again' })
+  }
+  if (verb === 'send' && lead.refuse) return print({ ok: true, state: 'refused', reason: lead.refuse })
   if (verb === 'send') {
     // long enough for a second click and for a look at the page while it runs
     return setTimeout(() => {

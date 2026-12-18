@@ -9,7 +9,7 @@ import { InboxView, type InboxViewProps } from '../InboxView'
 import { PAGE_BOUND_STYLE } from '../util'
 import { CampaignDetail, CampaignsView } from '../CampaignsPage'
 import { Assistant } from '../Side'
-import { afterSend, checkedAt, DRAFT_NOT_SAVED, NOT_CONFIRMED, initials, withDraft } from '../util'
+import { afterSend, checkedAt, DRAFT_NOT_SAVED, initials, SEND_GENERAL, sendReason, withDraft } from '../util'
 import { ChatPane } from '../ChatPane'
 import type { LeadActions } from '../LeadPanel'
 
@@ -20,6 +20,9 @@ const actions: LeadActions = {
   ask: async () => [],
   setStatus: noop,
   setType: noop,
+  move: noop,
+  settle: async () => true,
+  firstChecked: async () => {},
   reload: async () => {},
 }
 
@@ -82,13 +85,15 @@ describe('P1873 Inbox page', () => {
     expect(html).toMatch(/<a href="https:\/\/www\.linkedin\.com\/in\/[^"]+" target="_blank" rel="noopener noreferrer"/)
   })
 
-  it('shows Send only when capabilities.send is true', () => {
-    const on = inbox(viewOf(() => {}, true))
-    expect(on).toContain('>Send<')
-    expect(on).not.toContain('>Copy<')
-    const off = inbox(viewOf(() => {}, false))
-    expect(off).not.toContain('>Send<')
-    expect(off).toContain('>Copy<')
+  // P1883: Send keeps its place and is off with a reason, where it used to give way to Copy
+  it('Send is on only when capabilities.send is true', () => {
+    const send = /<button[^>]*class="rp-btn rp-btn-primary"([^>]*)>Send</
+    const on = inbox(viewOf((raw) => (raw.campaigns[0].leads[0].draft = 'Hi'), true))
+    expect(on.match(send)?.[1]).not.toContain('disabled')
+    const off = inbox(viewOf((raw) => (raw.campaigns[0].leads[0].draft = 'Hi'), false))
+    expect(off.match(send)?.[1]).toContain('disabled')
+    expect(off).toContain(SEND_GENERAL)
+    for (const html of [on, off]) expect(html).toContain('>Copy<')
   })
 
   it('shows Copy and Open chat when send is off and the lead has a chat link', () => {
@@ -97,10 +102,10 @@ describe('P1873 Inbox page', () => {
     expect(html).toContain('>Copy<')
   })
 
-  it('removes Send and shows the exact not-confirmed message', () => {
+  it('holds Send and says why for a not-confirmed answer', () => {
     const html = inbox(viewOf((raw) => (raw.campaigns[0].leads[0].send_state = 'not-confirmed'), true))
-    expect(html).not.toContain('>Send<')
-    expect(html).toContain('Not confirmed. Check the chat in LinkedIn before sending again')
+    expect(html).toMatch(/disabled=""[^>]*>Send</)
+    expect(html).toContain(sendReason('earlier-answer-not-confirmed'))
   })
 
   it('shows the banner and not the empty state for a stale campaign', () => {
@@ -157,7 +162,7 @@ describe('P1873 Inbox page', () => {
 
   it('board view has the four columns', () => {
     const html = inbox(viewOf(), { mode: 'board' })
-    for (const label of ['To answer', 'Answered', 'Meeting', 'Closed']) expect(html).toContain(`aria-label="${label}"`)
+    for (const label of ['To answer', 'Answered', 'Meeting', 'Dropped']) expect(html).toContain(`aria-label="${label}"`)
   })
 
   it('offers "← All replies" for the narrow single-lead view', () => {
@@ -191,7 +196,7 @@ describe('P1873 Campaigns detail', () => {
 
 describe('review fixes (round 1)', () => {
   it('a send the page could not confirm keeps Send off for that lead, whatever the next view says', () => {
-    const view = viewOf(() => {}, true)
+    const view = viewOf((raw) => (raw.campaigns[0].leads[0].draft = 'Hi'), true)
     const first = view.campaigns[0].leads[0]
     const key = `${first.campaign}/${first.id}`
     const held = afterSend(new Set(), key, 'not-confirmed')
@@ -199,10 +204,10 @@ describe('review fixes (round 1)', () => {
     // the re-read view has no send_state (the killed command recorded nothing)
     expect(first.send_state).toBeNull()
     const out = inbox(view, { selectedKey: key, unconfirmed: held })
-    expect(out).toContain(NOT_CONFIRMED)
-    expect(out).not.toMatch(/>Send</)
+    expect(out).toContain(sendReason('earlier-answer-not-confirmed'))
+    expect(out).toMatch(/disabled=""[^>]*>Send</)
     // control: without the page's record, the same view offers Send
-    expect(inbox(view, { selectedKey: key })).toMatch(/>Send</)
+    expect(inbox(view, { selectedKey: key })).not.toMatch(/disabled=""[^>]*>Send</)
   })
 
   it('afterSend only adds on not-confirmed', () => {
@@ -255,7 +260,7 @@ describe('review fixes (round 1)', () => {
 describe('review fixes (round 2)', () => {
   const chat = (over: Record<string, unknown> = {}) =>
     renderToStaticMarkup(
-      <ChatPane lead={viewOf().campaigns[0].leads[0]} draft="hi" canSend={false} sending={false} notConfirmed={false} refusal={null}
+      <ChatPane lead={viewOf().campaigns[0].leads[0]} draft="hi" sending={false} hold={null} refusal={null}
         copyNote={null} draftFailed={false} onDraft={noop} onSend={noop} onCopy={noop} onStatus={noop} onType={noop} onBack={noop} {...over} />,
     )
 

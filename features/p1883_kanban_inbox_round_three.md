@@ -1,18 +1,18 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 436
 workstream: infrastructure
 created_date: '2026-12-18'
 tags: [kanban, outreach, privacy]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
 driver: heuristic
-spec_review_hash: 0ddc8b55ac161d9884f985892af5e72859e7f5bc5ca05f1fc096edf1813ff15f
+spec_review_hash: d74ee2fc699e3ba8a62aa97ca85702fe66dd0d513971057e7cda8b0a1e682c34
 spec_review_vendors: [gemini, openrouter]
 ---
 
@@ -62,17 +62,18 @@ needs a terminal to go on answering.
 | Where | Field or command | Meaning |
 |---|---|---|
 | `Lead` | `send_hold`: a code | Why Send is held for this person. Absent or null: no reason from the command. Any other value, known or not, text or not, holds Send. |
-| `Lead` | `reply_version`: string | Which of their messages the page shows. |
+| `Lead` | `reply_version`: string | Which of their messages the page shows. Absent or null: Send goes without it. Any other type holds Send, like an unknown `send_hold`. |
 | `Lead` | `card_order`: number | The card's place, smallest first. Not `position`: that field is the person's job title. |
+| `Campaign` | `direct`: true | Not a campaign: people the founder invited by hand. Shown in the Inbox, left out of the Campaigns page. It carries every field of a campaign, with counts of zero. Any other value reads as absent. |
 | `Campaign` | `numbers.mismatches`: `{ beeper_lacks, app_lacks }` | Messages one source still lacks after 24 hours. Counts only. |
 | top level | `first_send`: `{ campaign, lead }` | The first answer waits for the founder to check it. Absent: nothing to check. |
 | command | `send ... --version <version>` | The command refuses if they wrote again since. |
-| command | `move <campaign> <lead> <status> <number>` | Stores status and place in one write. |
+| command | `move <campaign> <lead> <status> <number> --from <status>` | Stores status and place in one write. `--from` is the column the page showed the card in: when it is the same, the status is left as stored, also when the page is out of date. |
 | command | `first-send-checked` | The founder saw the first answer in LinkedIn. |
 | command | `resolve-send <campaign> <lead> sent or not-sent` | Settles an unconfirmed answer. |
 
 The command already has `send_hold`, the mismatch counts, `send --version`, `first-send-checked` and `resolve-send`.
-It still needs to emit `reply_version` and `first_send`, and to gain `card_order` with `move`. That part is private work.
+It still needs to emit `reply_version`, `first_send` and `direct`, and to gain `card_order` with `move`. That part is private work.
 The board's work includes its own routes for `move`, `first-send-checked` and `resolve-send`, the reply version passed
 through its send route, and the fake command its tests use.
 
@@ -90,10 +91,19 @@ line beside it. Open chat is left out only when there is no chat link, as in P18
 | `earlier-answer-not-confirmed` | Your last answer is not confirmed. Check the chat in LinkedIn. |
 | `your-own-message-just-arrived` | A message from you just arrived in this chat. Check again in a minute. |
 | the chat cannot be used (`chat-not-in-beeper`, `two-chats-in-beeper`, `chat-is-read-only`, `reply-not-in-beeper`) | This chat can only be answered in LinkedIn. |
+| `they-wrote-again` (only after a click) | They wrote again. Read the new message first. |
 | anything else, or the command cannot send | Sending is not possible right now. Copy the answer and send it in LinkedIn. |
 
-The founder approved these texts on 2026-12-18. A refusal that arrives after the click uses the same table: a code is never
+The founder approved these texts on 2026-12-18, except the `they-wrote-again` row, added in the review of the same day: the
+general text would send the founder to LinkedIn for nothing. [FOUNDER DECISION: wording of that row.] A refusal that arrives after the click uses the same table: a code is never
 shown as it is.
+
+One reason at a time, the first that applies: an answer is not confirmed (`send_hold`, `send_state`, a `delivery`, or the
+page's own timed-out send); `already-answered`; the command cannot send; the first answer waits for its check; any other
+`send_hold`. Someone already answered must not be answered a second time by hand, so that comes before "cannot send". The
+unconfirmed answer comes first, because "copy it and send it in LinkedIn" over an answer that may have arrived would
+double it, and because a first answer that never arrived needs the "not in the chat" button. An answer still on its way
+(`sending`) shows the not-confirmed reason without the two buttons of Solution 3.
 
 **2. Send names the message it answers.** The board passes the `version` it shows. If they wrote again in the meantime,
 nothing goes out, the page reads the view again, and the draft stays.
@@ -103,9 +113,11 @@ can settle get their controls:
 
 - **First answer.** Until it is checked, Send is held for everyone, the first person included. The line names who got the
   first answer, links to that chat when it has a link, and has one button that says it arrived. One click releases
-  everyone, because the check is about the sending route, not about one person.
+  everyone, because the check is about the sending route, not about one person. The person is looked up in all campaigns,
+  whatever the filter; when they cannot be found, the line has no name and the button still works.
 - **Unconfirmed answer.** Two buttons: it is in the chat, or it is not. Choosing "not" puts the unconfirmed text back into
-  the draft box if the box is empty; text typed since is never overwritten.
+  the draft box if the box is empty; text typed since is never overwritten. The text is the held message in the thread, and
+  it is saved like any other draft. After "in the chat" the person counts as answered, so Send stays held.
 - **The page's own hold.** A timed-out send is also held by the page itself (`unconfirmed` in `InboxPage`). Settling clears
   that mark only when the command reports that it settled an answer. If it had nothing to settle, the hold stays.
 - **No second answer by mistake.** Before any send the command reads the chat again, and an answer that was called
@@ -119,11 +131,15 @@ there after a reload. The list view uses the same order as the board.
 
 - The command stores the place beside the status, because the board keeps no state of its own and the command's store
   already has one writer at a time. A drop into another column changes status and place in one write.
-- A person without a stored place is ordered by their newest message, newest first, as today. Written as a number this is
+- A person without a stored place is ordered by their newest message (`at`), newest first. Today this holds within one
+  campaign only; across campaigns it is new. Written as a number this is
   minus the time of that message, so stored places and times share one scale, also across campaigns. A dropped card takes
-  the number halfway between its two new neighbours; at either end, one minute beyond the last one.
+  the number halfway between its two new neighbours; at the top, one minute less than the first card; at the bottom, one
+  minute more than the last. Neighbours are the cards on screen, so with a filter on they are that campaign's.
 - A new message from a person already moves them back to To answer. It now also drops their stored place, so they stand
-  at the top.
+  at the top. One exception, kept by the command: a reply that is only emoji, after the founder has answered or sorted
+  that person, is shown in the chat and changes neither status nor place (founder, 2026-12-18).
+- A drop inside the same column is not a status change: it must never reopen an answered person for sending.
 
 **5. "Dropped" instead of "Closed"** (founder, 2026-12-18). Only the label changes, in every place it is shown; the stored
 value stays `closed`.
@@ -131,13 +147,19 @@ It covers two cases: they said no, or the founder stops pursuing them.
 "Not now" stays what it is: the kind of reply they gave, not the column they are in.
 
 **6. The chat opens at its newest message,** on a phone as on a desktop, also when it is opened from a board card. Going
-back from a person opened on the board returns to the board.
+back from a person opened on the board returns to the board. The back button exists on a phone only; choosing List or
+another person in the list ends this.
 
 **7. On a phone the side menu starts folded** (founder, 2026-12-18), on every Kanban page, because all pages share the menu.
 Today it takes about half the width at 375 and 320 px and hides the names in the list. It can still be opened by hand. On
 wider screens nothing changes.
 
-**8. The mismatch counts on the Campaigns page,** one quiet line per campaign, only when a count is above zero.
+**8. The mismatch counts on the Campaigns page,** one quiet line on the campaign's card, only when a count is above zero.
+Each count is read by itself, so one malformed count does not hide the other.
+
+**9. People invited by hand** (founder, 2026-12-18) come as one more entry in `campaigns` with `direct: true`. The Inbox
+treats them like everyone else: filter, list, board, chat, Send. The Campaigns page leaves the entry out, because it has no
+campaign numbers. Who belongs there is the command's decision.
 
 ## Invariants
 
@@ -187,6 +209,8 @@ wider screens nothing changes.
 - [ ] No refusal code is ever shown as it is: each one, also an unknown one, shows a sentence from the table.
 - [ ] At 375 px, opening a person with 30 messages shows the newest one, from the list and from a board card. Going back
       from a person opened on the board shows the board.
+- [ ] People of a `direct` entry are in the Inbox, in the list and on the board, and can be filtered. The Campaigns page does
+      not show the entry. `direct: "yes"` loads the view and counts as a normal campaign.
 - [ ] The Campaigns page shows the mismatch line for counts above zero and nothing for zero or absent.
 - [ ] At 1440, 768, 375 and 320 px, nothing is cut off and nothing scrolls sideways. At 375 and 320 the side menu starts folded
       and can be opened.

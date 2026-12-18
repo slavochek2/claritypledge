@@ -8,9 +8,25 @@ export function shownCampaigns(view: RepliesView, filter: string): Campaign[] {
   return filter === 'all' ? view.campaigns : view.campaigns.filter((c) => c.campaign === filter)
 }
 
-export function shownLeads(view: RepliesView, filter: string): Lead[] {
-  return shownCampaigns(view, filter).flatMap((c) => c.leads)
+const MINUTE_MS = 60_000
+const newest = (l: Lead): number => -(Date.parse(l.at) || 0)
+/** P1883: where a card stands, smallest first: where it was dropped, or else by its newest message. One scale. */
+export const placeOf = (l: Lead): number => l.card_order ?? newest(l)
+
+/** The place between two cards of a column: halfway, or a minute beyond the first or the last one. */
+export function placeBetween(above: Lead | undefined, below: Lead | undefined, own: Lead): number {
+  if (above && below) return (placeOf(above) + placeOf(below)) / 2
+  if (below) return placeOf(below) - MINUTE_MS
+  if (above) return placeOf(above) + MINUTE_MS
+  return placeOf(own)
 }
+
+export function shownLeads(view: RepliesView, filter: string): Lead[] {
+  return shownCampaigns(view, filter)
+    .flatMap((c) => c.leads)
+    .sort((a, b) => placeOf(a) - placeOf(b) || newest(a) - newest(b) || leadKey(a).localeCompare(leadKey(b)))
+}
+
 
 /** Some shown campaign was not checked in time, or its check failed: never shown as "no replies". */
 export function notChecked(campaigns: Campaign[]): boolean {
@@ -55,6 +71,9 @@ export function afterSend(unconfirmed: ReadonlySet<string>, key: string, state: 
   return new Set([...unconfirmed, key])
 }
 
+/** P1883: the founder settled that answer, and the command agreed. */
+export const without = (unconfirmed: ReadonlySet<string>, key: string): ReadonlySet<string> => new Set([...unconfirmed].filter((k) => k !== key))
+
 /**
  * P1880: what this page knows about its own sends, kept here because a lead's panel is rebuilt when the
  * person is reopened. `running`: the request has not returned. `unseen`: the command took the answer, and no
@@ -97,6 +116,51 @@ export const DELIVERY_TEXT: Record<Delivery, string> = {
 export function sendHeld(lead: Lead): boolean {
   return lead.send_state === 'not-confirmed' || lead.thread.some((m) => m.delivery === 'sending' || m.delivery === 'not-confirmed')
 }
+
+// P1883: why Send is held, in words. The founder approved these on 2026-12-18 (they-wrote-again came with the review).
+export const SEND_GENERAL = 'Sending is not possible right now. Copy the answer and send it in LinkedIn.'
+const ONLY_IN_LINKEDIN = 'This chat can only be answered in LinkedIn.'
+export const SEND_REASON: ReadonlyMap<string, string> = new Map([
+  ['already-answered', 'You have answered. Move the person back to To answer to write again.'],
+  ['check-the-first-answer-first', 'Check your first answer in LinkedIn first.'],
+  ['earlier-answer-not-confirmed', 'Your last answer is not confirmed. Check the chat in LinkedIn.'],
+  ['your-own-message-just-arrived', 'A message from you just arrived in this chat. Check again in a minute.'],
+  ['chat-not-in-beeper', ONLY_IN_LINKEDIN],
+  ['two-chats-in-beeper', ONLY_IN_LINKEDIN],
+  ['chat-is-read-only', ONLY_IN_LINKEDIN],
+  ['reply-not-in-beeper', ONLY_IN_LINKEDIN],
+  ['they-wrote-again', 'They wrote again. Read the new message first.'],
+])
+/** A code from the command is never shown as it is, known or not. */
+export const sendReason = (code: string | null | undefined): string => SEND_REASON.get(code ?? '') ?? SEND_GENERAL
+
+/** `first`: the founder confirms the very first answer. `settle`: the founder says whether an answer arrived. */
+export interface Hold {
+  reason: string
+  control: 'first' | 'settle' | null
+}
+
+/**
+ * Why Send is off for this person, or null. One reason, the first that applies. An answer still on its way is
+ * held without the settling buttons: calling it "not in the chat" while it travels would send it twice.
+ * The unconfirmed answer comes first: "copy it and send it in LinkedIn" over an answer that may have arrived would
+ * double it, and a first answer that never arrived must have a "not in the chat" to press.
+ */
+export function holdOf(lead: Lead, o: { canSend: boolean; firstSend: boolean; unconfirmed: boolean; unseen: boolean }): Hold | null {
+  if (o.unconfirmed || o.unseen || sendHeld(lead) || lead.send_hold === 'earlier-answer-not-confirmed') {
+    const onItsWay = lead.thread.some((m) => m.delivery === 'sending')
+    const stuck = o.unconfirmed || lead.send_state === 'not-confirmed' || lead.thread.some((m) => m.delivery === 'not-confirmed')
+    return { reason: sendReason('earlier-answer-not-confirmed'), control: stuck && !onItsWay ? 'settle' : null }
+  }
+  // told to "copy the answer and send it in LinkedIn", someone already answered would get a second one
+  if (lead.send_hold === 'already-answered') return { reason: sendReason(lead.send_hold), control: null }
+  if (!o.canSend) return { reason: SEND_GENERAL, control: null }
+  if (o.firstSend || lead.send_hold === 'check-the-first-answer-first') return { reason: sendReason('check-the-first-answer-first'), control: 'first' }
+  return lead.send_hold ? { reason: sendReason(lead.send_hold), control: null } : null
+}
+
+/** The text of the answer the founder is asked about. */
+export const unconfirmedText = (lead: Lead): string => lead.thread.filter((m) => m.delivery === 'not-confirmed').pop()?.text ?? ''
 
 /** Copies the text and returns the note to show. */
 export async function copyText(text: string): Promise<string> {

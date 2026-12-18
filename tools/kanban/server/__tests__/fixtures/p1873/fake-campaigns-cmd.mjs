@@ -35,5 +35,6 @@ function out() {
   if (verb === 'view' || verb === 'fetch') return process.stdout.write(JSON.stringify(fakeView(process.env.FAKE_CMD_SEND === '1', Number(process.env.FAKE_CMD_LEADS) || 4, process.env.FAKE_CMD_LONG === '1')))
   if (verb === 'ask') return process.stdout.write(JSON.stringify({ ok: true, entries: [{ who: 'me', text: stdin, at: '2026-12-01T10:00:00Z' }, { who: 'ai', text: 'Try this.', draft: 'Hi Ada, <b>yes</b>', at: '2026-12-01T10:00:01Z' }] }))
   if (verb === 'send') return process.stdout.write(JSON.stringify({ ok: true, state: 'sent' }))
+  if (verb === 'resolve-send') return process.stdout.write(JSON.stringify({ ok: true, changed: Number(process.env.FAKE_CMD_CHANGED ?? 1) }))
   process.stdout.write(JSON.stringify({ ok: true, lead: {} }))
 }

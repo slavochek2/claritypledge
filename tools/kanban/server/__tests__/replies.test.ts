@@ -64,7 +64,7 @@ beforeEach(async () => {
 afterEach(async () => {
   spies.splice(0).forEach((s) => s.mockRestore())
   repliesTiming.timeoutMs = realTimeout
-  for (const k of ['KANBAN_CAMPAIGNS_CMD', 'FAKE_CMD_LOG', 'FAKE_CMD_MODE', 'FAKE_CMD_SEND', 'FAKE_CMD_PIDFILE', 'FAKE_CMD_LEADS', 'FAKE_CMD_LONG']) Reflect.deleteProperty(process.env, k)
+  for (const k of ['KANBAN_CAMPAIGNS_CMD', 'FAKE_CMD_LOG', 'FAKE_CMD_MODE', 'FAKE_CMD_SEND', 'FAKE_CMD_PIDFILE', 'FAKE_CMD_LEADS', 'FAKE_CMD_LONG', 'FAKE_CMD_CHANGED']) Reflect.deleteProperty(process.env, k)
   await rm(dir, { recursive: true, force: true })
 })
 
@@ -168,6 +168,46 @@ describe('arguments and stdin', () => {
     const body = await r.json()
     expect(body.entries[1]).toMatchObject({ who: 'ai', draft: 'Hi Ada, <b>yes</b>' })
     expect((await runs())[0]).toMatchObject({ verb: 'ask', stdin: 'Make it shorter' })
+  })
+})
+
+describe('P1883 routes', () => {
+  const lead = '/api/replies/test-campaign/1000'
+
+  it('move passes status and place as arguments, in a fixed order', async () => {
+    expect((await post(`${lead}/move`, { from: 'answer', status: 'meeting', order: -1796000000000.25 })).status).toBe(200)
+    expect((await runs())[0]).toEqual({ verb: 'move', args: ['test-campaign', '1000', 'meeting', '-1796000000000.25', '--from', 'answer'], stdin: '' })
+  })
+
+  it('a bad status, place, outcome or version gets 400 and the command does not run', async () => {
+    for (const body of [{ status: 'archived', order: 1 }, {}, { order: '1' }, { order: null }, { order: 1, from: undefined }, { order: 1, from: '--help' }].map((b) => ({ from: 'answer', status: 'meeting', ...b }))) {
+      expect((await post(`${lead}/move`, body)).status).toBe(400)
+    }
+    for (const outcome of ['maybe', undefined, ['sent'], '--help']) expect((await post(`${lead}/resolve-send`, { outcome })).status).toBe(400)
+    for (const version of ['--version', '', 7, {}, 'a b', 'x'.repeat(65)]) expect((await post(`${lead}/send`, { text: 'Hi', version })).status).toBe(400)
+    expect(await runs()).toEqual([])
+  })
+
+  it('send passes the version on screen, and goes without one when there is none', async () => {
+    await post(`${lead}/send`, { text: 'Hi', version: '2026-12-01T09:00:00.000Z' })
+    await post(`${lead}/send`, { text: 'Hi', version: null })
+    expect((await runs()).map((r) => r.args)).toEqual([['test-campaign', '1000', '--version', '2026-12-01T09:00:00.000Z'], ['test-campaign', '1000']])
+  })
+
+  it('resolve-send reports how many answers were settled, and 0 for anything else', async () => {
+    expect(await (await post(`${lead}/resolve-send`, { outcome: 'not-sent' })).json()).toEqual({ ok: true, changed: 1 })
+    process.env.FAKE_CMD_CHANGED = 'x'
+    expect(await (await post(`${lead}/resolve-send`, { outcome: 'sent' })).json()).toEqual({ ok: true, changed: 0 })
+    expect((await runs()).map((r) => r.args[2])).toEqual(['not-sent', 'sent'])
+    process.env.FAKE_CMD_MODE = 'fail'
+    expect((await post(`${lead}/resolve-send`, { outcome: 'sent' })).status).toBe(502)
+  })
+
+  it('first-send-checked runs with no arguments, only for this page', async () => {
+    expect((await post('/api/replies/first-send-checked', {}, { 'Content-Type': 'application/json', Origin: 'http://evil.example' })).status).toBe(403)
+    expect(await runs()).toEqual([])
+    expect((await post('/api/replies/first-send-checked', {})).status).toBe(200)
+    expect(await runs()).toEqual([{ verb: 'first-send-checked', args: [], stdin: '' }])
   })
 })
 

@@ -20,7 +20,7 @@ import { spawn } from 'child_process'
 import { accessSync, constants, statSync } from 'fs'
 import { isAbsolute } from 'path'
 import { KANBAN_CONFIG } from '../config'
-import { CAMPAIGN_ID, LEAD_ID, MAX_TEXT, STATUSES, TYPES, parseEntries, parseView } from '../src/lib/replies'
+import { CAMPAIGN_ID, LEAD_ID, MAX_TEXT, OUTCOMES, REPLY_VERSION, STATUSES, TYPES, parseEntries, parseView } from '../src/lib/replies'
 
 const MAX_OUTPUT = 16 * 1024 * 1024
 const TIMEOUT_MS: Record<string, number> = { fetch: 240_000, send: 120_000 }
@@ -213,6 +213,46 @@ export function registerRepliesRoutes(app: Express) {
   setter('status', 'set-status', STATUSES)
   setter('type', 'set-type', TYPES)
 
+  // P1883: a dropped card — status and place in one write
+  app.post('/api/replies/:campaign/:lead/move', async (req, res) => {
+    const cmd = guard(req, res)
+    if (!cmd) return
+    const ids = leadArgs(req, res)
+    if (!ids) return
+    const { status, order, from } = (req.body ?? {}) as { status?: unknown; order?: unknown; from?: unknown }
+    if (typeof status !== 'string' || !(STATUSES as readonly string[]).includes(status)) return res.status(400).json({ error: 'Invalid status' })
+    // the column the page showed the card in: the page can be older than the store, and a drop inside a column is
+    // no decision about the status
+    if (typeof from !== 'string' || !(STATUSES as readonly string[]).includes(from)) return res.status(400).json({ error: 'Invalid status' })
+    if (typeof order !== 'number' || !Number.isFinite(order)) return res.status(400).json({ error: 'Invalid order' })
+    const r = await run(cmd, 'move', [...ids, status, String(order), '--from', from], null)
+    if (r.kind !== 'ok') return sendFailure(res, r)
+    res.json({ ok: true })
+  })
+
+  // P1883: the two things only the founder can say after looking in LinkedIn. `changed` is how many answers
+  // the command settled; 0 means there was nothing to settle, and the page then keeps its hold.
+  app.post('/api/replies/:campaign/:lead/resolve-send', async (req, res) => {
+    const cmd = guard(req, res)
+    if (!cmd) return
+    const ids = leadArgs(req, res)
+    if (!ids) return
+    const outcome = (req.body as { outcome?: unknown } | undefined)?.outcome
+    if (typeof outcome !== 'string' || !(OUTCOMES as readonly string[]).includes(outcome)) return res.status(400).json({ error: 'Invalid outcome' })
+    const r = await run(cmd, 'resolve-send', [...ids, outcome], null)
+    if (r.kind !== 'ok') return sendFailure(res, r)
+    const changed = (r.json as { changed?: unknown } | null)?.changed
+    res.json({ ok: true, changed: typeof changed === 'number' && changed > 0 ? changed : 0 })
+  })
+
+  app.post('/api/replies/first-send-checked', async (req, res) => {
+    const cmd = guard(req, res)
+    if (!cmd) return
+    const r = await run(cmd, 'first-send-checked', [], null)
+    if (r.kind !== 'ok') return sendFailure(res, r)
+    res.json({ ok: true })
+  })
+
   app.post('/api/replies/:campaign/:lead/draft', async (req, res) => {
     const cmd = guard(req, res)
     if (!cmd) return
@@ -248,11 +288,14 @@ export function registerRepliesRoutes(app: Express) {
     if (!ids) return
     const text = bodyText(req, res, false)
     if (text === null) return
+    // P1883: which of their messages was on screen; the command refuses when they have written again
+    const version = (req.body as { version?: unknown }).version ?? null
+    if (version !== null && (typeof version !== 'string' || !REPLY_VERSION.test(version))) return res.status(400).json({ error: 'Invalid version' })
     const key = ids.join('/')
     if (sending.has(key)) return res.status(409).json({ state: 'not-confirmed', error: 'A send for this person is still running' })
     sending.add(key)
     try {
-      const r = await run(cmd, 'send', ids, text)
+      const r = await run(cmd, 'send', version === null ? ids : [...ids, '--version', version], text)
       const out = r.kind === 'ok' ? (r.json as { state?: unknown; reason?: unknown } | null) : null
       const state = out?.state
       // a refusal reason is a fixed-vocabulary code from the command, never its free text

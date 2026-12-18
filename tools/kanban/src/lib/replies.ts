@@ -12,7 +12,7 @@ export const STATUS_LABEL: Record<LeadStatus, string> = {
   answer: 'To answer',
   answered: 'Answered',
   meeting: 'Meeting',
-  closed: 'Closed',
+  closed: 'Dropped', // P1883: they said no, or the founder stops pursuing them; the stored value stays
 }
 
 export const TYPES = ['positive', 'neutral', 'negative', 'notnow'] as const
@@ -27,6 +27,13 @@ export const TYPE_LABEL: Record<LeadType, string> = {
 export const CAMPAIGN_ID = /^[a-z0-9][a-z0-9-]{0,63}$/
 export const LEAD_ID = /^[0-9]{1,12}$/
 export const MAX_TEXT = 5000
+/** P1883: a reply version travels as a command argument, so it has a fixed shape and never starts with "-". */
+export const REPLY_VERSION = /^[A-Za-z0-9][A-Za-z0-9:.+_-]{0,63}$/
+/** P1883: settling an unconfirmed answer. */
+export const OUTCOMES = ['sent', 'not-sent'] as const
+export type Outcome = (typeof OUTCOMES)[number]
+/** Stands in for a hold whose code could not be read: it holds Send like any other. */
+const UNREADABLE_HOLD = 'unreadable'
 
 /** P1880: how far an answer sent from the board got. Set only by the command, never by the page. */
 export const DELIVERIES = ['sending', 'sent', 'confirmed', 'read', 'not-confirmed'] as const
@@ -79,6 +86,12 @@ export interface Lead {
   location: string | null
   /** P1880, optional: an IANA zone name; whether it is a real zone is checked where it is shown */
   timezone: string | null
+  /** P1883, optional: the command's code for why Send is held. Never shown as it is; any value holds. */
+  send_hold: string | null
+  /** P1883, optional: which of their messages this is; Send passes it back */
+  reply_version: string | null
+  /** P1883, optional: the card's place, smallest first */
+  card_order: number | null
 }
 
 export interface MessageNumbers {
@@ -110,12 +123,18 @@ export interface Campaign {
     positive: number
     meetings: number
     messages: MessageNumbers[]
+    /** P1883, optional: messages one source still lacks after 24 hours; 0 when not reported */
+    mismatches: { beeper_lacks: number; app_lacks: number }
   }
+  /** P1883, optional: people invited by hand, not a campaign. In the Inbox, not on the Campaigns page. */
+  direct: boolean
 }
 
 export interface RepliesView {
   version: 1
   capabilities: { send: boolean }
+  /** P1883, optional: the very first answer waits for the founder to see it in LinkedIn */
+  first_send: { campaign: string; lead: string } | null
   campaigns: Campaign[]
 }
 
@@ -146,6 +165,19 @@ function oneOf<T extends string>(list: readonly T[], v: unknown, w: string): T {
 // "Could not read replies". A wrong type or an unknown value reads as absent.
 const softText = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null)
 const softOneOf = <T extends string>(list: readonly T[], v: unknown): T | null => list.find((x) => x === v) ?? null
+
+const softCount = (v: unknown): number => (typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : 0)
+const softObj = (v: unknown): Record<string, unknown> => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
+
+const replyVersion = (v: unknown): string | null => (typeof v === 'string' && REPLY_VERSION.test(v) ? v : null)
+
+/** P1883: the one optional field that fails closed. Only absent or null means "no reason to hold". */
+function holdCode(l: Record<string, unknown>): string | null {
+  const given = (v: unknown) => v !== null && v !== undefined
+  if (given(l.send_hold)) return softText(l.send_hold) ?? UNREADABLE_HOLD
+  // a version that cannot be passed on would switch the "they wrote again" check off without a word
+  return given(l.reply_version) && !replyVersion(l.reply_version) ? UNREADABLE_HOLD : null
+}
 
 /** An assistant entry that proposes a message: the only kind with a label, "Put in draft" or "Copy". */
 export const isProposal = (e: Pick<AssistantEntry, 'who' | 'draft'>): boolean => e.who === 'ai' && !!e.draft?.trim()
@@ -189,6 +221,9 @@ function parseLead(v: unknown, campaign: string): Lead {
     send_state: l.send_state === 'not-confirmed' ? 'not-confirmed' : null,
     location: softText(l.location),
     timezone: softText(l.timezone),
+    send_hold: holdCode(l),
+    reply_version: replyVersion(l.reply_version),
+    card_order: typeof l.card_order === 'number' && Number.isFinite(l.card_order) ? l.card_order : null,
   }
 }
 
@@ -211,6 +246,7 @@ function parseCampaign(v: unknown): Campaign {
   if (!CAMPAIGN_ID.test(id)) fail('campaign.campaign')
   const m = obj(c.meta, 'campaign.meta')
   const n = obj(c.numbers, 'campaign.numbers')
+  const gaps = softObj(n.mismatches)
   return {
     campaign: id,
     meta: {
@@ -235,7 +271,9 @@ function parseCampaign(v: unknown): Campaign {
         const o = obj(x, 'numbers.message')
         return { step: num(o.step, 'm.step'), sent: num(o.sent, 'm.sent'), replied: num(o.replied, 'm.replied'), positive: num(o.positive, 'm.positive') }
       }),
+      mismatches: { beeper_lacks: softCount(gaps.beeper_lacks), app_lacks: softCount(gaps.app_lacks) },
     },
+    direct: c.direct === true,
   }
 }
 
@@ -245,7 +283,13 @@ export function parseView(v: unknown): RepliesView | null {
     const o = obj(v, 'view')
     if (o.version !== VIEW_VERSION || o.ok !== true) return null
     const caps = obj(o.capabilities, 'capabilities')
-    return { version: 1, capabilities: { send: caps.send === true }, campaigns: arr(o.campaigns, 'campaigns').map(parseCampaign) }
+    const first = softObj(o.first_send)
+    return {
+      version: 1,
+      capabilities: { send: caps.send === true },
+      first_send: typeof first.campaign === 'string' && typeof first.lead === 'string' ? { campaign: first.campaign, lead: first.lead } : null,
+      campaigns: arr(o.campaigns, 'campaigns').map(parseCampaign),
+    }
   } catch (e) {
     if (e instanceof Shape) return null
     throw e

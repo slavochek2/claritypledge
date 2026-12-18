@@ -32,8 +32,6 @@ async function openInbox(page: Page, first: Record<string, unknown> = {}, o: { s
   writeFileSync(VIEW, JSON.stringify(raw))
   await page.addInitScript((mode) => {
     localStorage.setItem('kanban-page', 'replies')
-    // on a small phone the board's own side menu must be folded, or it takes most of the width
-    if (window.innerWidth < 375) localStorage.setItem('kanban-sidebar-collapsed', 'true')
     if (!sessionStorage.getItem('seeded')) localStorage.setItem('kanban-replies-view', mode)
     sessionStorage.setItem('seeded', '1')
   }, o.mode ?? 'list')
@@ -60,7 +58,8 @@ test('board: dragging a card changes its status, and the change survives a reloa
   await expect(column(page, 'Meeting')).toHaveAttribute('data-over', 'true')
   await page.mouse.up()
   await expect(column(page, 'Meeting').getByRole('button', { name: /Ada Example/ })).toBeVisible()
-  expect(verbs('set-status').map((r) => r.args)).toEqual([['test-campaign', '1000', 'meeting']])
+  // P1883: status and place in one command
+  expect(verbs('move').map((r) => r.args.slice(0, 3))).toEqual([['test-campaign', '1000', 'meeting']])
   await page.reload()
   await expect(column(page, 'Meeting').getByRole('button', { name: /Ada Example/ })).toBeVisible()
 })
@@ -119,7 +118,7 @@ test('two fast clicks on Send make one send, and the answer shows only what the 
     await expect(answer.locator('.rp-tick')).toHaveCount(1)
     await expect(answer.locator('.rp-tick')).toHaveAttribute('data-delivery', 'sending')
   }
-  await expect(chat(page).getByRole('button', { name: 'Send', exact: true })).toHaveCount(0)
+  await expect(chat(page).getByRole('button', { name: 'Send', exact: true })).toBeDisabled()
   await expect(chat(page).getByRole('link', { name: 'Open chat' })).toHaveAttribute('href', CHAT)
   expect(verbs('send')).toHaveLength(1)
   expect(requests).toBe(1)
@@ -135,11 +134,11 @@ test('a send whose re-read fails cannot be sent again, and Send comes back with 
   // the page now holds the saved draft; from here on it cannot read the view
   await page.route('**/api/replies', (route) => route.fulfill({ status: 500, json: {} }))
   await send.click()
-  await expect(chat(page).getByRole('alert')).toContainText('Not confirmed')
+  await expect(chat(page)).toContainText('Your last answer is not confirmed')
   await row(/Bo Example/).click()
   await row(/Ada Example/).click()
   await expect(draft).toHaveValue('')
-  await expect(send).toHaveCount(0)
+  await expect(send).toBeDisabled()
   expect(verbs('send')).toHaveLength(1)
 
   // the answer is seen in the chat, and the page can read again
@@ -149,7 +148,9 @@ test('a send whose re-read fails cannot be sent again, and Send comes back with 
   await page.unroute('**/api/replies')
   await page.getByRole('button', { name: 'Check now' }).click()
   await expect(chat(page).getByRole('img', { name: 'Seen in the LinkedIn chat' })).toBeVisible()
-  await expect(send).toBeVisible()
+  // P1883: the button never leaves its place, so what comes back is that it can be pressed
+  await draft.fill('And one more thing')
+  await expect(send).toBeEnabled()
 })
 
 test('leaving and reopening the person while a send runs never offers the same text again', async ({ page }) => {
@@ -182,7 +183,7 @@ test('text typed after an unseen send is kept when the person is reopened', asyn
   await page.route('**/api/replies', (route) => route.fulfill({ status: 500, json: {} }))
   await draft.fill('See you then')
   await chat(page).getByRole('button', { name: 'Send' }).click()
-  await expect(chat(page).getByRole('alert')).toContainText('Not confirmed')
+  await expect(chat(page)).toContainText('Your last answer is not confirmed')
   await expect(draft).toHaveValue('')
   await draft.fill('One more thing')
   await expect.poll(() => verbs('draft').at(-1)?.stdin).toBe('One more thing')
@@ -214,7 +215,7 @@ test('a Check now that began before a send cannot hide the answer or bring Send 
   // give a wrong redraw the time to happen
   await page.waitForTimeout(500)
   await expect(answer).toBeVisible()
-  await expect(chat(page).getByRole('button', { name: 'Send', exact: true })).toHaveCount(0)
+  await expect(chat(page).getByRole('button', { name: 'Send', exact: true })).toBeDisabled()
 })
 
 test('a send waits for the draft an earlier panel of the same person is still saving', async ({ page }) => {

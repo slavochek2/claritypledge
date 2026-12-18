@@ -1,10 +1,10 @@
-// P1873: the chat — thread, status and type menus, the draft, and Send (or Copy), with Open chat beside it.
+// P1873: the chat — thread, status and type menus, the draft, and Send, Copy and Open chat, always in that order (P1883).
 // Presentational: the draft's timing lives in LeadPanel.
 
-import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, type RefObject } from 'react'
 import { Check, CheckCheck, Clock, TriangleAlert, type LucideIcon } from 'lucide-react'
-import { chatLink, MAX_TEXT, STATUSES, STATUS_LABEL, TYPES, TYPE_LABEL, type Delivery, type Lead, type LeadStatus, type LeadType } from '../../lib/replies'
-import { DELIVERY_TEXT, DRAFT_NOT_SAVED, formatTime, NOT_CONFIRMED } from './util'
+import { chatLink, MAX_TEXT, STATUSES, STATUS_LABEL, TYPES, TYPE_LABEL, type Delivery, type Lead, type LeadStatus, type LeadType, type Outcome } from '../../lib/replies'
+import { DELIVERY_TEXT, DRAFT_NOT_SAVED, formatTime, type Hold } from './util'
 
 const DELIVERY_ICON: Record<Delivery, LucideIcon> = {
   sending: Clock,
@@ -27,9 +27,17 @@ function DeliveryMark({ delivery }: { delivery: Delivery }) {
 export interface ChatProps {
   lead: Lead
   draft: string
-  canSend: boolean
   sending: boolean
-  notConfirmed: boolean
+  /** why Send is off, with the control that settles it; null: Send is on */
+  hold: Hold | null
+  /** who got the very first answer, when the hold is about that */
+  firstSend?: Lead | null
+  settling?: boolean
+  onSettle?: (outcome: Outcome) => void
+  onFirstChecked?: () => void
+  /** on a phone: the chat is on screen, not hidden behind the list */
+  open?: boolean
+  /** what the last press on Send was refused for, in words */
   refusal: string | null
   /** after Copy: done, or how to copy by hand */
   copyNote: string | null
@@ -49,20 +57,23 @@ export function ChatPane(p: ChatProps) {
   const { lead, focusStatus } = p
   const chat = chatLink(lead.chat_url)
   // while this page's own send runs the button stays, off, as "Sending"; the hold shows once it returns
-  const held = p.notConfirmed && !p.sending
-  const showSend = p.canSend && !held
+  const hold = p.sending ? null : p.hold
+  const reason = hold?.reason ?? (p.sending ? null : p.refusal)
+  const firstChat = chatLink(p.firstSend?.chat_url)
+  const reasonId = useId()
   const statusRef = useRef<HTMLSelectElement>(null)
   useEffect(() => {
     if (!focusStatus?.current) return
     focusStatus.current = false
     statusRef.current?.focus()
   }, [focusStatus])
-  // Open at the newest message, and follow new ones.
+  // Open at the newest message, and follow new ones. On a phone the first person's chat is built while the list
+  // covers it, and a hidden box cannot scroll: so again when it comes on screen (P1883).
   const threadRef = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const el = threadRef.current
     if (el) el.scrollTop = el.scrollHeight
-  }, [lead.id, lead.thread.length])
+  }, [lead.id, lead.thread.length, p.open])
   return (
     <section className="rp-chat" aria-label="Chat">
       <div className="rp-chat-head">
@@ -105,26 +116,49 @@ export function ChatPane(p: ChatProps) {
       </div>
       <div className="rp-chat-foot">
         <textarea aria-label="Draft" placeholder="Your reply" maxLength={MAX_TEXT} value={p.draft} disabled={p.sending} onChange={(e) => p.onDraft(e.target.value)} />
-        {held && <div className="rp-banner" role="alert">{NOT_CONFIRMED}</div>}
-        {p.refusal && <div className="rp-note">Not sent: {p.refusal}</div>}
         {p.draftFailed && <div className="rp-note" role="alert">{DRAFT_NOT_SAVED}</div>}
         {p.copyNote && <div className="rp-muted" role="status">{p.copyNote}</div>}
         <div className="rp-actions">
-          {showSend ? (
-            <button type="button" className="rp-btn rp-btn-primary" disabled={p.sending || !p.draft.trim()} onClick={p.onSend}>
-              {p.sending ? 'Sending' : 'Send'}
-            </button>
-          ) : (
-            <button type="button" className="rp-btn rp-btn-primary" onClick={p.onCopy}>
-              Copy
-            </button>
-          )}
+          <button type="button" className="rp-btn rp-btn-primary" disabled={p.sending || hold !== null || !p.draft.trim()} aria-describedby={reason ? reasonId : undefined} onClick={p.onSend}>
+            {p.sending ? 'Sending' : 'Send'}
+          </button>
+          <button type="button" className="rp-btn" onClick={p.onCopy}>
+            Copy
+          </button>
           {chat && (
             <a className="rp-btn" href={chat} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }}>
               Open chat
             </a>
           )}
+          {reason && (
+            <span id={reasonId} className="rp-hold" role="status">
+              {reason}
+              {hold?.control === 'first' && p.firstSend && (
+                <>
+                  {' '}
+                  {firstChat ? <a href={firstChat} target="_blank" rel="noopener noreferrer">{p.firstSend.name}</a> : p.firstSend.name}
+                </>
+              )}
+            </span>
+          )}
         </div>
+        {hold?.control === 'first' && (
+          <div className="rp-actions">
+            <button type="button" className="rp-btn" disabled={p.settling} onClick={p.onFirstChecked}>
+              It arrived
+            </button>
+          </div>
+        )}
+        {hold?.control === 'settle' && (
+          <div className="rp-actions">
+            <button type="button" className="rp-btn" disabled={p.settling} onClick={() => p.onSettle?.('sent')}>
+              It is in the chat
+            </button>
+            <button type="button" className="rp-btn" disabled={p.settling} onClick={() => p.onSettle?.('not-sent')}>
+              It is not in the chat
+            </button>
+          </div>
+        )}
       </div>
     </section>
   )
