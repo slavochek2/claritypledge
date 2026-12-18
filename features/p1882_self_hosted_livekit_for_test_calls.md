@@ -1,0 +1,197 @@
+---
+status: week
+type: task
+rank: 435
+workstream: infrastructure
+created_date: '2026-12-18'
+tags: [calls, livekit, testing, infrastructure]
+disclosure: public
+delivery_stage: create-spec
+pipeline_ran: [create-spec]
+drafted_by: opus
+exec_model: opus
+exec_effort: high
+driver: anomaly
+spec_review_hash: e60a0e94fac91898334517e9b5a618a29752516911c96d7a8c9247dc2499bb9f
+spec_review_vendors: [codex, gemini, openrouter]
+---
+
+# P1882: Test calls run on our own LiveKit server
+
+## Problem
+
+**Situation:** Calls run on LiveKit Cloud's free plan: 5,000 participant-minutes a month, a hard cap, shared by every free project of one LiveKit user. Our test project and our prod project both belong to one user, so they share one allowance. (P1688 recorded a separate live account; the dashboard on 2026-12-18 shows both projects under one user.)
+
+**Complication:** Most of the allowance goes to our own testing, not to real calls (figures kept private: `.private/docs/usage/livekit-2026-12-18.md`). When it runs out, new calls fail for real users. The app's own monthly stop cannot prevent that: each database counts only its own minutes, so test and prod together can pass the cap while both stops read "fine". The daily LiveKit check gives no all-clear either: with two free projects its instructions record `not-run`.
+
+**Question:** How do we keep every call test and stop spending real users' minutes on them?
+
+> Founder, 2026-12-18: "cutting test is a problem of quality because that means something might break again"
+
+> Founder, 2026-12-18: "I think LiveKit is open source, right? So we can spin up our own server locally or in cloud like we do with Superbase and all. What makes most sense? What is KISS?"
+
+> Founder, 2026-12-18: "we also need in slash day something to check the health of LiveKit and if needed to apply updates and so on. I guess we do the same for Superbase."
+
+## Appetite
+
+Blast radius: normal. It changes the shared TEST server that every session uses; prod's code, keys and database are not touched. Reversibility: high. Three settings point TEST back at LiveKit Cloud. Decision density: low. The founder chose the direction on 2026-12-18.
+
+## Decisions already made (founder, 2026-12-18)
+
+- **D1.** No tests are cut. They move to our own server.
+- **D2.** Prod stays on LiveKit Cloud's free plan. The paid plan is postponed.
+- **D3.** Our own server is the default for all test calls. LiveKit Cloud is the exception, for one short check before a change to calls is released (the rule hosted TEST Supabase already follows).
+- **D4.** LiveKit's health and updates are checked the way self-hosted Supabase's are, and surface in `/day`.
+
+## Invariants
+
+- **Prod is never touched.** No prod key, setting, function or row changes in this spec.
+- **No LiveKit Cloud key is used by the self-hosted server, and no self-hosted key by LiveKit Cloud.** The self-hosted server gets its own new key pair.
+- **The database keeps priority on the machine.** LiveKit's container has a CPU and a memory limit, so a busy call cannot starve TEST's database.
+- **No silent fallback.** If the self-hosted server is down, test calls fail. They never move to LiveKit Cloud by themselves.
+
+## Solution
+
+### 1. The server: one more container on the existing TEST machine
+
+Run LiveKit's open-source server on the machine that already runs self-hosted TEST Supabase (P1557). No new machine: measured on 2026-12-18 it has ample free CPU and memory (readings in the private note).
+
+- **Container:** in the same compose override as the other additions, pinned to an exact version and digest (v1.14.1 was the latest stable on 2026-12-18; v1.14.0 was a security release), with CPU and memory limits. One node needs no Redis. It runs on Docker's bridge network with published ports, **not** on the host network: the machine blocks bridged containers from Google's metadata server (which holds the machine's own credentials), and host-network containers bypass that block.
+- **Lanes:** the parallel TEST lanes compare themselves with the main setup and fail on anything unclassified (`lanectl.py`). The new container is listed there as "main only", so lanes neither start it nor fail on it.
+- **Address:** its own hostname under the machine's existing wildcard-style address, with the certificate handled by the existing Caddy, which forwards the **whole** hostname: the browser's websocket and the server's room calls (`/twirp/...`) use the same address. LiveKit's docs do not describe a setup behind an existing Caddy (UNVERIFIED until step 2's trial).
+- **Media ports:** one UDP port for all media (7882), one TCP fallback port (7881) and the built-in relay on UDP 3478. One new firewall rule opens exactly these three for this machine's tag. The signalling port (7880) is published to the machine itself only. The machine sits behind Google's address translation, so the server must be told its public address, or browsers are sent a private one.
+- **Relay over TLS (port 443) is not offered**, because Caddy holds 443.
+
+### 2. Trial before the switch
+
+A small test helper gives two real browsers a pass for a chosen engine: it answers the page's `call-pass` request itself, with a pass signed by that engine's test key. The app's own call code then runs unchanged against that engine, and nothing on shared TEST changes.
+
+The helper's room name does not start with the prefix our sweep owns, because the sweep deletes rooms it does not know. The helper blocks service workers, fails if the real `call-pass` was reached, and checks which engine address the browser really connected to.
+
+Use it first against the new server. Two gates, both before step 3:
+
+1. **Media:** two people join, each hears the other (inbound audio energy grows, the P1688 measure), both cameras arrive, a forced-relay call works, both leave.
+2. **Room calls:** all seven calls in `call-pass`'s `engine.ts` (create, list and delete a room; list, mute, restrict and remove a person) succeed against the new server, sent from TEST's own functions container.
+
+The helper proves the engine, not our `call-pass` path. Step 3 proves that.
+
+### 3. The switch
+
+Hold every TEST slot so no other session starts a call, and let the sweep close the remaining rooms on LiveKit Cloud: after the switch it can no longer see them. Then change TEST's three LiveKit settings (address, key, secret) together and recreate the functions container, because a plain restart keeps the old values. Before releasing the slots, one real call must work and one sweep run must succeed and close its room. If either fails, go back.
+
+The app needs no code change: it receives the engine's address inside the pass. Keep the LiveKit Cloud test values in the private credential store for step 4 and for undoing the switch.
+
+Pages served with the production security headers only allow call connections to `*.livekit.cloud`. Local dev servers do not send those headers. The installed-app test site does, and its build script adds exactly one extra host today, so it must add the LiveKit address too. The production header list does not change.
+
+Then run every real-call spec once against the new server, and compare with its last result on LiveKit Cloud. A failure that does not also occur on LiveKit Cloud is fixed, or listed here with its reason.
+
+### 4. The one check that still uses LiveKit Cloud
+
+The step 2 helper, pointed at LiveKit Cloud's **test** project: two people, join, hear each other, forced relay, leave, plus the same seven room calls. It runs only behind an explicit switch, without retries, refuses any engine address other than the LiveKit Cloud test project's, and deletes its room at the end even when it fails. Target: 3 minutes, so about 6 participant-minutes.
+
+It is required before shipping a change to the call client code, `call-pass`'s engine code, or the `livekit-client` version. It does not cover our sweep's own rules; TEST covers those. That rule goes in the e2e testing guide beside the hosted TEST rule.
+
+### 5. The monthly stop protects real users again
+
+- **Prod's stop needs no code change.** After step 3 the only users of the shared allowance are prod and step 4's check. Prod's stop, at 4,500 of 5,000, then leaves 500 minutes for the check and for counting differences. Prod's counter is an estimate taken once a minute; the billed figure in the daily check is the authority.
+- **The daily check reads every free project.** Step `cp.w2l` and `livekit-usage-parse.py` change: they read the Billing page of each free project in the switcher and add the figures up before comparing with the limit (the page shows each project's own figures, verified 2026-12-18: the two pages differ). It reports `ok` only if every project was read; a partial sum already over the line is still a `problem`. It already warns at 80%, which leaves 1,000 minutes: the reserve the founder asked for, enough for 12 people for an hour (720).
+- **TEST has its own copy of the stop**, which would now block test calls at 4,500 minutes, or its data limit, for no reason. That would cut tests (D1). So the hourly check warns when either of TEST's counters passes 80%, `/day` shows it, and the warning names the command that resets TEST's counter. The limit itself stays the same in both databases, so tests still exercise the prod rule.
+
+### 6. Health and updates, for LiveKit and Supabase alike
+
+| | Supabase (exists) | LiveKit (this spec) |
+|---|---|---|
+| Is it healthy? | Hourly check; `/day` reads it (`cp.selfhosted`) and shows a problem | The same hourly check also covers LiveKit: container running (already counted, same compose project), its address answering, its certificate's days left, and the age of the last successful call sweep |
+| Is TEST using it? | n/a | The machine's own reporter publishes which host the running functions container uses (host name only, no key); the check warns if it is LiveKit Cloud, and says `unknown` if the reading is missing |
+| Are updates waiting? | Weekly report `upkeep.sh`, run by `/weekly`, which `/day` starts when it is overdue | One more line in the same report: pinned version against LiveKit's latest stable release, with a note to read the release text for security fixes |
+| Who applies them? | An agent proposes, the founder approves, then it is rehearsed on a disk clone (P1790) | An agent proposes, the founder approves. LiveKit keeps no data, so no clone: pin the new version, restart, run step 2's trial, and go back to the previous version if it fails |
+
+Supabase's checks need no change. Nothing updates itself automatically.
+
+## Risks / Non-Goals
+
+| Risk | Label | Note |
+|---|---|---|
+| A fault appears only on LiveKit Cloud and our server hides it | MITIGATE | Step 4's check before every call release |
+| The two servers run different versions | ACCEPT | LiveKit Cloud does not publish its version; step 4 covers the difference |
+| TEST's counters reach the stop and block tests | MITIGATE | Hourly warning at 80% with the reset command |
+| Calls slow the shared TEST database | MITIGATE | Container limits; Done-When measures the machine during the heaviest call specs |
+| Restarting Caddy or the stack interrupts other sessions' tests | MITIGATE | Reload Caddy instead of restarting it; add the container without recreating the others; hold every e2e slot during the switch |
+| Media ports are open to the internet | ACCEPT | A pass signed with the server's own key is needed to join; test data only; no database port opens |
+| A network that blocks UDP and port 7881 cannot join test calls | ACCEPT | Test only. Real users stay on LiveKit Cloud, which offers relay over TLS |
+| Our tests run from far away, so timings differ from LiveKit Cloud's nearest entry point | MITIGATE | Step 3 compares every spec; a timing limit is changed only with a reason written down |
+| A 12-person call is cut when prod's counter reaches 4,500 mid-call | ACCEPT | The 80% warning comes first; after the switch prod alone is far below it |
+| Parallel TEST lanes have no calls | ACCEPT | Already so today: lanes drop the LiveKit settings (P1790) |
+
+**Non-Goals**
+- Do NOT move prod calls to our own server, and do NOT buy the paid plan.
+- Do NOT delete, skip or shorten any call test.
+- Do NOT change any call limit, in either database.
+- Do NOT add a counter shared between the two databases.
+- Do NOT create a second LiveKit Cloud account.
+- Do NOT enlarge or add a machine. If the measurement fails, stop and ask.
+
+## Alternatives Considered
+
+- **LiveKit on the Mac.** Rejected: TEST's `call-pass` function and its one-minute sweep run in the cloud and must reach the engine to admit and remove people.
+- **A separate small machine.** Not needed at today's load. It is the next step if Done-When's load measurement fails.
+- **A second free LiveKit Cloud account.** Rejected: LiveKit's terms forbid circumventing plan limits and do not say whether a second account counts.
+- **The paid plan.** Postponed by the founder (D2).
+- **Fewer test runs.** Rejected by the founder (D1). Of the 166 runs that could be traced in December, 5 repeated a passed run with nothing changed.
+
+## Rollback Strategy
+
+Put TEST's three LiveKit settings back to the LiveKit Cloud test project, with step 3's procedure in reverse (hold the slots, let the sweep close rooms, recreate the functions container, prove one call). To remove the server: stop the container, remove its Caddy block and delete the firewall rule. No data is stored, so nothing is lost.
+
+## Cost Budget
+
+Per `docs/technical/metered-services.md`.
+
+| Measure | Per user | Per hour | Per test run |
+|---|---|---|---|
+| LiveKit Cloud participant-minutes, test calls | 0 | 0 | 0 after the switch |
+| LiveKit Cloud participant-minutes, release check | n/a | n/a | at most 2 people x 3 min = 6 |
+| TEST machine egress (list price: Compute Engine registry row) | up to 5.6 MB per received stream-minute (P1750) | 2 people, cameras on: 2 x 60 x 5.6 = 672 MB | 2 people x 5 min x 5.6 = 56 MB |
+| New machine, disk or address | 0 | 0 | 0 |
+| Hourly health check | 1 more HTTPS request per run | at most 1 | 0 |
+
+**Monthly:** 5,000 test participant-minutes x 5.6 MB = 28 GB, if every one had a camera on. At the registry's list price this is a small amount with no new fixed cost (figure in `.private/docs/usage/livekit-2026-12-18.md`).
+**Verdict today:** covered by the existing machine. **At 10x:** 280 GB of traffic, and the machine's load is measured again first.
+
+## Pre-deploy Checklist
+
+TEST only. Nothing is set on prod.
+
+- [ ] New LiveKit key pair created on the TEST machine and recorded in the private credential registry (agent)
+- [ ] LiveKit Cloud test project's three values saved for the release check and for rollback (agent)
+- [ ] Firewall rule for UDP 7882, UDP 3478 and TCP 7881, limited to the TEST machine's tag (agent)
+- [ ] The installed-app test site's build allows the LiveKit address (agent)
+- [ ] TEST's three LiveKit settings changed together and the functions container recreated (agent)
+
+## Done-When
+
+- [ ] Trial: two browsers on the new server join, hear each other, see each other, work with forced relay, and leave; all seven room calls succeed from TEST's functions container; output pasted
+- [ ] From inside the LiveKit container, Google's metadata server does not answer
+- [ ] A parallel TEST lane still provisions and passes its own check with the new container present
+- [ ] TEST hands out the new server's address, shown by one real pass request, and a scheduled sweep closes that call's room
+- [ ] Every real-call spec has been run against the new server, with its result beside its last LiveKit Cloud result; each difference is fixed or explained here
+- [ ] LiveKit Cloud's test project shows no new rooms (its Sessions page keeps closed rooms) and no added minutes (its Billing page) after the full set of real-call specs has run, other than the release check's
+- [ ] A person joins a TEST call from a real Android phone and is heard
+- [ ] During the heaviest call specs run at once, as many as the three TEST slots allow, the machine stays under 70% CPU and the median time of one fixed read-only database query stays within 20% of its median under the same load against LiveKit Cloud, recorded before the switch
+- [ ] The release check passes against LiveKit Cloud, fails when given a wrong key, and refuses the prod project's address
+- [ ] The hourly check reports a problem when the LiveKit container is stopped, when TEST's address points to LiveKit Cloud, and when a TEST counter is over 80%; `/day` shows it
+- [ ] The weekly report names an available update when the pinned version is set one release back, and reports `unknown` when the release list cannot be read
+- [ ] `cp.livekit` reports the sum of both projects, and does not report `ok` when one project's page cannot be read
+- [ ] Rollback rehearsed once: TEST pointed back to LiveKit Cloud, one call made, and returned
+- [ ] The registry row in `metered-services.md`, the e2e testing guide and the private server recipe describe the new setup
+
+## Open Questions
+
+1. Does forced relay work with the built-in relay on UDP 3478 alone? The trial answers it. If not, the switch waits until relay works: the relay test is not dropped (D1).
+2. Which of the three CPU-heavy recording specs sets the peak load? Measured in Done-When.
+
+## Related
+
+[P1557](done/2026-06-10/p1557_self_hosted_supabase_test_database.md) (the TEST server) · P1584 (its health checks) · P1790 (its upgrades) · P1688, P1711, P1750 (calls) · P1747 (the daily LiveKit check) · P1862 (call quality record)
+
+**Prior rulings applied:** 2026-11-17 [product] P1688: LiveKit as a rented service, our own server kept as a costed option. 2026-12-01 [technical] P1747: usage is read from the Billing page. 2026-12-03 P1750: prod stays on the free plan. 2026-12-04 [technical] P1790: TEST upgrades are rehearsed on a clone.
