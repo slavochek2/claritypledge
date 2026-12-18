@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: change-request
 drafted_by: opus
 exec_model: opus
@@ -12,8 +12,8 @@ tags:
   - p1878
   - pricing
 created_date: 2026-12-18
-delivery_stage: dev
-pipeline_ran: [change-request, dev]
+delivery_stage: ship
+pipeline_ran: [change-request, dev, ship]
 disclosure: public
 ---
 
@@ -111,12 +111,12 @@ Price, payment link, checkout, thank-you line, Terms text, Free/Premium/Custom c
 
 ## Acceptance Criteria
 
-- [ ] The badge reads "100% money-back guarantee†" and the note under the plans reads "† Full refund if you ask before your second session, within 3 months of purchase."
-- [ ] The card shows the three rows of the Redesign, word for word.
-- [ ] The † note sits with the existing notes under the plans; the "*" transcription note is unchanged.
-- [ ] The Stripe product description matches the card and the note.
-- [ ] Surfaces not in scope are visually unchanged (desktop, 375, 320 px).
-- [ ] All existing P1866/P1878 tests still pass, updated only where this spec supersedes them.
+- [x] The badge reads "100% money-back guarantee†" and the note under the plans reads "† Full refund if you ask before your second session, within 3 months of purchase."
+- [x] The card shows the three rows of the Redesign, word for word.
+- [x] The † note sits with the existing notes under the plans; the "*" transcription note is unchanged.
+- [x] The Stripe product description matches the card and the note (updated live and read back, 2026-12-18).
+- [x] Surfaces not in scope are visually unchanged (desktop, 375, 320 px; seen on localhost:5700, 2026-12-18).
+- [x] All existing P1866/P1878 tests still pass, updated only where this spec supersedes them.
 
 ## Next Steps
 
