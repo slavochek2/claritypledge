@@ -83,7 +83,7 @@ export const CUSTOM_PLAN = {
 // Live link created 2026-12-17; the env var is the test-mode override (P954).
 export const GUIDED_START_URL: string = import.meta.env.VITE_STRIPE_GUIDED_START_URL ?? "https://buy.stripe.com/14A3cv3Lb88D0p55m41Jm0d";
 
-// Founder-approved copy (P1866).
+// Founder-approved copy (P1866; sessions and refund rule changed by P1878).
 export const GUIDED_START = {
   name: "Guided start",
   audience: "For leaders of high-stakes meetings",
@@ -92,11 +92,10 @@ export const GUIDED_START = {
   /** Not a feature row: the plan it contains, said once above the rows. */
   includes: "Everything in Premium included",
   rows: [
-    { label: "Personal coaching", value: "6 x 45 min", note: "with the founder, every two weeks" },
-    { label: "Group training", value: "6 x 60 min", note: "with the founder, every two weeks" },
+    { label: "Sessions with the founder", value: "6 x 60 min", note: "for you or your team (up to 6 people), within 3 months" },
   ],
   cta: "Work with the founder",
-  guarantee: "Two-week money-back guarantee",
+  guarantee: "Full refund until your second session",
 };
 
 export const YEARLY_BADGE = "2 months free";

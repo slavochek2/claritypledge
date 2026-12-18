@@ -64,15 +64,16 @@ describe('P1866 Guided start on /pricing', () => {
     const guided = within(card('Guided start'));
     expect(guided.getByText('For leaders of high-stakes meetings')).toBeInTheDocument();
     expect(guided.getByTestId('guided-start-price')).toHaveTextContent('$1,200 for 3 months');
-    expect(guided.getByText('Two-week money-back guarantee')).toBeInTheDocument();
+    expect(guided.getByText('Full refund until your second session')).toBeInTheDocument();
     // Premium is said once above the rows, not listed as a feature.
     const includes = guided.getByText('Everything in Premium included');
     const rows = card('Guided start').querySelector('ul')!;
     expect(includes.compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect([...rows.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
-      'Personal coachingwith the founder, every two weeks6 x 45 min',
-      'Group trainingwith the founder, every two weeks6 x 60 min',
+      'Sessions with the founderfor you or your team (up to 6 people), within 3 months6 x 60 min',
     ]);
+    // P1878: no group training, no fixed rhythm.
+    expect(card('Guided start').textContent).not.toMatch(/Group training|every two weeks/);
     expect(within(card('Premium')).getByText('Keep going after Guided start')).toBeInTheDocument();
     expect(within(card('Premium')).getByText('Cancel any time. Your guests join free, up to 30.')).toBeInTheDocument();
   });
@@ -161,11 +162,12 @@ describe('P1866 signed-in Free card', () => {
 });
 
 describe('P1866 Terms', () => {
-  it('say when the two refund weeks start, and mention no free session', () => {
+  it('give a full refund until the second session (P1878), and mention no free session', () => {
     const text = tos.replace(/\s+/g, ' ');
     expect(text).toContain(
-      'For Guided start, if it is not for you, you can ask for a full refund until two weeks after the first of your six personal sessions. A refund also ends the Premium included with Guided start.',
+      'For Guided start, if it is not for you, you can ask for a full refund any time before your second session. A refund also ends the Premium included with Guided start.',
     );
     expect(text).not.toMatch(/free session before you pay/);
+    expect(text).not.toMatch(/six personal sessions/);
   });
 });

@@ -1,5 +1,5 @@
 ---
-status: week
+status: in-progress
 type: change-request
 drafted_by: opus
 exec_model: opus
@@ -11,8 +11,8 @@ tags:
   - p1866
   - pricing
 created_date: 2026-12-18
-delivery_stage: change-request
-pipeline_ran: [change-request]
+delivery_stage: dev
+pipeline_ran: [change-request, dev]
 disclosure: public
 ---
 
@@ -69,7 +69,7 @@ Sessions with the founder   6 x 60 min   for you or your team (up to 6 people), 
 Terms: "For Guided start, if it is not for you, you can ask for a full refund any time before your second session. A refund also ends the Premium included with Guided start."
 
 - **Founder decisions, 2026-12-18:** group training cut; six 60-minute sessions; up to 6 people; used within 3 months, no fixed rhythm; refund until the second session; price stays $1,200; first-customer code changed to a new amount (private notes, never on the page).
-- [FOUNDER DECISION: badge wording. Draft: "Full refund until your second session". The founder reads it before release.]
+- Badge wording "Full refund until your second session": founder approved 2026-12-18 ("then go").
 
 ## Predecessor Sections Superseded
 

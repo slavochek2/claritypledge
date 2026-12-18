@@ -320,8 +320,8 @@ For the Clarity Champions Program, the terms we publish with the offer apply: th
 is month-to-month with no minimum term, cancelling before the next billing date stops any
 further charge, and if the first two sessions are not for you we refund month one.
 
-For Guided start, if it is not for you, you can ask for a full refund until two weeks after the
-first of your six personal sessions. A refund also ends the Premium included with Guided start.
+For Guided start, if it is not for you, you can ask for a full refund any time before your second
+session. A refund also ends the Premium included with Guided start.
 
 Nothing here limits your statutory rights as a consumer.
 
