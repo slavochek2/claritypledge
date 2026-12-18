@@ -63,3 +63,5 @@ slava@inguro.com
 # --- vendored third-party library author credits (public, inside minified libs / plugin JSON) ---
 jack@greensock.com
 jeremy@jezweb.net
+# P1521 tests: a made-up address (reserved .example ending) placed right after a tagged name
+bob.example
