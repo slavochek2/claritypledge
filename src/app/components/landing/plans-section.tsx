@@ -20,6 +20,7 @@ import {
   PLAN_ROWS,
   SUBSCRIBE_NOTE,
   TRANSCRIPTION_FOOTNOTE,
+  GUARANTEE_FOOTNOTE,
   VAT_NOTE,
   YEARLY_BADGE,
   checkoutHref,
@@ -462,6 +463,7 @@ export function PlansSection() {
         <CustomStrip />
         <div className="mx-auto mt-8 max-w-3xl space-y-2 text-center text-xs text-muted-foreground">
           <p>* {TRANSCRIPTION_FOOTNOTE}</p>
+          <p>{GUARANTEE_FOOTNOTE}</p>
           <p>{VAT_NOTE}</p>
         </div>
       </div>

@@ -1,5 +1,5 @@
 ---
-status: week
+status: in-progress
 type: change-request
 drafted_by: opus
 exec_model: opus
@@ -12,8 +12,8 @@ tags:
   - p1878
   - pricing
 created_date: 2026-12-18
-delivery_stage: change-request
-pipeline_ran: [change-request]
+delivery_stage: dev
+pipeline_ran: [change-request, dev]
 disclosure: public
 ---
 

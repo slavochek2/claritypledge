@@ -64,14 +64,19 @@ describe('P1866 Guided start on /pricing', () => {
     const guided = within(card('Guided start'));
     expect(guided.getByText('For leaders of high-stakes meetings')).toBeInTheDocument();
     expect(guided.getByTestId('guided-start-price')).toHaveTextContent('$1,200 for 3 months');
-    expect(guided.getByText('Full refund before your second session')).toBeInTheDocument();
+    expect(guided.getByText('100% money-back guarantee†')).toBeInTheDocument();
     // Premium is said once above the rows, not listed as a feature.
     const includes = guided.getByText('Everything in Premium included');
     const rows = card('Guided start').querySelector('ul')!;
     expect(includes.compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect([...rows.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
-      'Sessions with the founderfor you or your team (up to 6 people), within 3 months6 x 60 min',
+      "Sessions with the founderFor you and your team (up to 6 people), to use within 3 months. Make checking understanding your team's habit: get past the awkward start, and see why it pays off for each of you and for the team.6 x 60 min",
+      'All course materialto read before and after',
+      'Questions by text between sessions',
     ]);
+    // P1881: the guarantee's conditions sit in a † note under the plans; the * transcription note stays.
+    expect(screen.getByText('† Full refund if you ask before your second session, within 3 months of purchase.')).toBeInTheDocument();
+    expect(screen.getByText(/^\* Transcription is counted per microphone/)).toBeInTheDocument();
     // P1878: no group training, no fixed rhythm.
     expect(card('Guided start').textContent).not.toMatch(/Group training|every two weeks/);
     expect(within(card('Premium')).getByText('Keep going after Guided start')).toBeInTheDocument();

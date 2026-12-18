@@ -83,7 +83,7 @@ export const CUSTOM_PLAN = {
 // Live link created 2026-12-17; the env var is the test-mode override (P954).
 export const GUIDED_START_URL: string = import.meta.env.VITE_STRIPE_GUIDED_START_URL ?? "https://buy.stripe.com/14A3cv3Lb88D0p55m41Jm0d";
 
-// Founder-approved copy (P1866; sessions and refund rule changed by P1878).
+// Founder-approved copy (P1866; sessions and refund rule changed by P1878; what you get, P1881).
 export const GUIDED_START = {
   name: "Guided start",
   audience: "For leaders of high-stakes meetings",
@@ -92,11 +92,20 @@ export const GUIDED_START = {
   /** Not a feature row: the plan it contains, said once above the rows. */
   includes: "Everything in Premium included",
   rows: [
-    { label: "Sessions with the founder", value: "6 x 60 min", note: "for you or your team (up to 6 people), within 3 months" },
+    {
+      label: "Sessions with the founder",
+      value: "6 x 60 min",
+      note: "For you and your team (up to 6 people), to use within 3 months. Make checking understanding your team's habit: get past the awkward start, and see why it pays off for each of you and for the team.",
+    },
+    { label: "All course material", value: true, note: "to read before and after" },
+    { label: "Questions by text between sessions", value: true },
   ],
   cta: "Work with the founder",
-  guarantee: "Full refund before your second session",
+  guarantee: "100% money-back guarantee†",
 };
+
+/** The guarantee's conditions, under the plans; † because * already marks the transcription note (P1881). */
+export const GUARANTEE_FOOTNOTE = "† Full refund if you ask before your second session, within 3 months of purchase.";
 
 export const YEARLY_BADGE = "2 months free";
 export const TRANSCRIPTION_FOOTNOTE =
