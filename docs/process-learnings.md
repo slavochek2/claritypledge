@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 585
+**Next ID:** 592
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -1451,6 +1451,8 @@ Reviewed 2026-10-21 (monthly): keep — cleanup skill has no registry-to-disk st
 
 Split out of P1323 by founder decision. Two lists in src/app/data/event-links.ts are source constants, so adding an entry needs a code change and a deploy: STANDARD_STAKE_TAGS (six point collections after P1323 adds aisafety1) and the nine public letters st1-st9. The letters list is the larger and the growing one — st10 returns null today, so the next letter hits this first. A spec here must own the **write path**, not just the storage: "editable without a deploy" is not delivered by a migration, because a migration is a deploy, and hand-written SQL against prod puts nothing between the founder's keyboard and P1179's open-redirect invariant (I-4: an entry supplies a tag, never a path or URL — enforced today by isSafeTag plus stakePath being the only tag-to-path constructor). Do NOT auto-derive the list from "tags the founder created": there is no tags table and no author on a tag, so that resolves to every incidental #hashtag ever written (20260327084215_auto_extract_story_hashtags.sql). Precedent for operator-written destination data: the events.links jsonb column, 20260828120000_p1179_event_links.sql.
 
+Reviewed 2026-12-18 (monthly): keep — STANDARD_STAKE_TAGS and st1-st9 are still source constants in event-links.ts
+
 ---
 
 ## Confirm P1324 records a full complete pass on the next real /day
@@ -1526,6 +1528,8 @@ The next time /push carries a real migration, watch it and record the result in 
 Also run one docs-only /push with SUPABASE_READONLY_TOKEN invalid, and confirm it passes with the skip warning.
 Not faked on 2026-09-21, because doing so means fabricating a prod migration.
 
+Reviewed 2026-12-18 (monthly): keep — the P1335 done spec still carries post-deploy clauses and records no observed push result
+
 ---
 
 ## e2e/p1149-consent-gate.spec.ts "declining leaves the room" times out on a click
@@ -1536,6 +1540,8 @@ Not faked on 2026-09-21, because doing so means fabricating a prod migration.
 **due:** month
 
 `e2e/p1149-consent-gate.spec.ts:52` fails with `locator.click: Test timeout of 30000ms exceeded`. Reproduced identically with and without P1345's helper change on 2026-09-22, so it is pre-existing. Done when the test passes or is rewritten against the current consent UI.
+
+Reviewed 2026-12-18 (monthly): keep — not checked (test not run); spec file last changed by P1722
 
 ---
 
@@ -1645,6 +1651,8 @@ Reviewed 2026-10-27 (weekly): keep (unverified) — named specs still use networ
 
 Seen on the test DB during P1366 verification, identical on main: a point card in the logged-out /feed opens /point/:id, which renders Point not found. The feed's visibility filter and the point page's disagree for some rows. Find which rows and align the two, or drop if it only affects e2e fixture points.
 
+Reviewed 2026-12-18 (monthly): keep — not checked (needs the test database feed and point page compared)
+
 ---
 
 ## Stop a host from creating an RSVP row on their own event
@@ -1655,6 +1663,8 @@ Seen on the test DB during P1366 verification, identical on main: a point card i
 **due:** month
 
 Found in the P1366 review: rsvpToEvent has no host check and the post-signup auto-RSVP (AuthCallbackPage) can RSVP a host who was logged out on their own event page; RLS only checks the caller's own profile. The event card display now tolerates such a row (hostHasRsvp), and prod had 0 host RSVP rows on 2026-09-29. Add the guard in the service and the auto-RSVP path; drop if P844's hidden button is judged enough.
+
+Reviewed 2026-12-18 (monthly): keep — no host check found in rsvpToEvent or the auto-RSVP files
 
 ---
 
@@ -1669,6 +1679,8 @@ Found in the P1366 review: rsvpToEvent has no host check and the post-signup aut
 
 A story card that is already fully visible still offers "Show less". Hide the toggle when there is nothing collapsed. Product-wide, surfaced in the P1336 review.
 
+Reviewed 2026-12-18 (monthly): keep — not checked in the browser; Show less toggles are still gated per component
+
 ---
 
 ## 0–10 rating buttons too small on phones (letter drawer) (due: month)
@@ -1679,6 +1691,8 @@ A story card that is already fully visible still offers "Show less". Hide the to
 **due:** month
 
 The 0–10 rating buttons in the letter drawer are below a comfortable touch target at phone width. Surfaced in the P1336 review.
+
+Reviewed 2026-12-18 (monthly): keep — not checked (needs a phone-width render of the letter drawer)
 
 ---
 
@@ -1691,6 +1705,8 @@ The 0–10 rating buttons in the letter drawer are below a comfortable touch tar
 
 The feed's VideoThumbnailCard loads 480px thumbnails, which look soft on high-density screens. Surfaced in the P1336 review.
 
+Reviewed 2026-12-18 (monthly): keep — not checked (thumbnail size not traced through getThumbnailUrl)
+
 ---
 
 ## Pulsating play button on all videos (idea) (due: month)
@@ -1701,6 +1717,8 @@ The feed's VideoThumbnailCard loads 480px thumbnails, which look soft on high-de
 **due:** month
 
 Idea: a subtle pulsating play button on every video facade to signal it is playable. Surfaced in the P1336 review; validate before building.
+
+Reviewed 2026-12-18 (monthly): keep — idea; a ping ring exists as an opt-in on some players, not decided for all videos
 
 ---
 
@@ -1713,6 +1731,8 @@ Idea: a subtle pulsating play button on every video facade to signal it is playa
 
 The research-programme link points at the GitHub doc. A readable product page with a "Copy for AI" action is a later separate task (out of P1336).
 
+Reviewed 2026-12-18 (monthly): keep — no Copy for AI page in src/app; links still point at the GitHub doc
+
 ---
 
 ## Mechanical guard: 'tsc --noEmit -p .' typechecks nothing (tsconfig.json has files: [])
@@ -1724,6 +1744,8 @@ The research-programme link points at the GitHub doc. A readable product page wi
 
 `npx tsc --noEmit -p .` exits 0 with zero errors in this repo because the root tsconfig.json is a references-only file (`files: []`). The real check is `-p tsconfig.app.json` (baseline ~1100 errors). Agents have reported "tsc clean" from the wrong command 5 times (decisions.md 2026-10-01 [process], item 4); during P1369 it hid 8 real type errors.
 Candidate guards: a PreToolUse hook that rejects `tsc ... -p .` / bare `tsc --noEmit` in cp, or an npm script `typecheck` that is the only documented path plus a baseline-count comparison. Fail-first: run the hook against `npx tsc --noEmit -p .` (must block) and `-p tsconfig.app.json` (must pass).
+
+Reviewed 2026-12-18 (monthly): keep — typecheck-gate.sh guards commits, but nothing blocks the empty tsc -p . command
 
 ---
 
@@ -1758,6 +1780,8 @@ Reviewed 2026-10-27 (weekly): keep (unverified) — Offline strip implemented; p
 
 Found by the room-sweep cost-leak review 2026-10-01 (Codex Sol executed it; Gemini concurred). Both predate the hourly change. (1) /process starts an unbounded background task per request and returns 202, so Cloud Tasks max 5 / Cloud Run concurrency 5 do not bound work: 20 requests ran 20 jobs at once on one instance. (2) STALE_PROCESSING_MINUTES=30 with no heartbeat, but a 180-min member recording is ~36 sequential 5-min Gemini calls, so /sweep can reset a job that is still running and a second worker re-processes it (double Gemini spend, racing transcript writes, can burn all 3 attempts). Low live risk today (8 jobs ever). Fix needs a service redeploy: semaphore around background work + heartbeat claimed_at (or stale threshold above the service 3600 s timeout).
 
+Reviewed 2026-12-18 (monthly): keep — no heartbeat found; room stale threshold is still 30 minutes
+
 ---
 
 <!-- Resolved 2026-10-02: P1379 applied to prod via migrate.sh --env prod --only (founder-approved); prod smoke 8/8. -->
@@ -1772,6 +1796,8 @@ Found by the room-sweep cost-leak review 2026-10-01 (Codex Sol executed it; Gemi
 Founder idea (2026-10-02, during P1392): bring the st1 story forward for first-time visitors (pinned at the top of the Stories tab for signed-out visitors only), connect it to the st1 letter, and from there invite them to verify it live in /live with the founder.
 Deferred until P1392 (feed-first homepage) has run long enough to show whether the new "/" alone produces discovery-call bookings, so the two changes can be measured separately.
 Before building: write the success signal up front (e.g. N visitors reach the letter, M book or start a /live). Rejected for now: product walkthroughs, letter demo with dummy data, Clarity Organization explainer (explain-before-they-care pattern).
+
+Reviewed 2026-12-18 (monthly): keep — the pinned st1 story for signed-out visitors exists in feed-page; the letter and live invite are not evidenced
 
 ---
 
@@ -1926,6 +1952,8 @@ Reviewed 2026-11-04 (weekly): the spec is now in features/archive/2026-10, no lo
 **due:** month
 
 Worktrees lack tools/kanban/node_modules, so kanban tests, scripts/inbox.sh and the gen-thumbnail / video-question-beats / video-brand-pass assets fail in any worktree (test-p1324-day-ledger.sh already works around it). A plain symlink in setup-worktree.sh is NO-GO (Codex review 2026-10-07, verified in code): (1) scripts/lib/worktree-changes.sh exempts only top-level node_modules/test-results, so a nested link, or nested tools/kanban/test-results (hit on the P1432 ship), makes /ship retain the worktree; (2) `ln -sf` over an existing directory symlink creates a link INSIDE the shared install on re-run; (3) a branch that changes tools/kanban/package.json must not share main's install. Separately safe: .gitignore `node_modules/` → `node_modules` (Codex ran 12 matcher assertions), which clears the `?? node_modules` noise in w1/w3/w6. Done when: a small spec ships an idempotent link helper, nested exemptions, a dependency-change opt-out, and a sentinel teardown test.
+
+Reviewed 2026-12-18 (monthly): keep — .gitignore still has node_modules/ and no link helper exists
 
 ---
 
@@ -6574,5 +6602,84 @@ src/tests/p1632-client-buttons.test.tsx leaves a LivePointPositions timer runnin
 **due:** week
 
 Under load (1 worker, 2026-12-17 P1871 commit) the pre-commit unit run failed once with an uncaught "supabase.channel is not a function" from LivePointPositions.syncChannel (src/app/data/live-point-positions.ts:266/295), a timer that outlives the test's supabase mock; src/tests/p887-reproduce.test.ts passed 17/17 twice alone. Fix: clear the resync timer on teardown or fake timers in that test. Done when the leak is closed; droppable if it never recurs in a month.
+
+---
+
+## P1868 follow-up: score one German call, then decide the live-text switch (by 2027-01-17)
+
+**ID:** INBOX-585
+**Date:** 2026-12-17
+**Status:** proposed
+**due:** week
+
+P1868 shipped the joint fix (English held-out: live 11.6% errors vs cleanup 13.3%, 7.2 doubled words per 20 min). Founder postponed the rest: score the next own German call (keep audio locally, delete after scoring), check P1861 Decision Criterion 2 (2% limit) on new recordings, then the founder decides the switch; the four P1861 acceptance criteria move here too. If not decided by 2027-01-17, delete the shortcut (founder rule). Droppable only by that decision.
+
+---
+
+## Pin the clock in P1757's same-day tests: two fail in the ten minutes after local midnight
+
+**ID:** INBOX-586
+**Date:** 2026-12-17
+**Status:** proposed
+**due:** week
+
+In src/tests/p1757-same-day-and-duplicate.test.tsx, "rejects a start 10 minutes ago with the message" and "moving the start into the past is rejected" expect "Event must be now or in the future", but between local 00:00 and 00:10 a start 10 minutes ago falls on yesterday's date, which the same-day rule treats differently. Seen 2026-12-18 at 00:05 local (UTC+7): 2 failed, 9 passed; the same code under TZ=UTC passed 11 of 11. Done when the tests pin the clock (vi.setSystemTime) or the form's same-day rule is corrected, whichever is wrong; droppable if P1757's same-day rule is removed.
+
+---
+
+## P1711 useCall commit-gap test fails on main: the control case never reaches the microphone
+
+**ID:** INBOX-587
+**Date:** 2026-12-17
+**Status:** proposed
+**due:** week
+
+src/tests/p1711-use-call-commit-gap.test.tsx, "control: no unmount, the same pass, and the join goes on to the microphone", fails on main and on the P1857 branch alike (2026-12-18, 3 of 3 runs alone): acquireMic expected once, called 0 times. The test file is unchanged since P1711's release, so a later change to useCall or its join path broke the control (or the test's 'tick' wait is now too short). Done when the control passes again with the cause named; droppable if useCall's join no longer asks for the microphone at that point by design.
+
+---
+
+## P1632: hourly Clarify sweep stops for everyone when a file thread was hidden by an admin
+
+**ID:** INBOX-588
+**Date:** 2026-12-17
+**Status:** proposed
+**due:** week
+
+Found in the P1521 review, already on main: the hourly Clarify source sweep (_clarify_source_expire) rewrites a file thread root's forward_snapshot before deleting the source. If an administrator has hidden that root (P1763), the moderation guard refuses the update (42501), the error is not caught inside the per-owner block, and the whole run rolls back, so nothing expires for anybody until the root is restored. Done when the sweep skips or handles a hidden root (test: a file source whose root is admin-removed, then run the sweep); droppable if P1632 stops rewriting the root snapshot.
+
+---
+
+## A hidden window reads the recording state when it joins a call: p1847's own test fails since P1799
+
+**ID:** INBOX-589
+**Date:** 2026-12-18
+**Status:** proposed
+**due:** week
+
+e2e/p1847-hidden-window-call.spec.ts, "A calls B, A's window minimised while it rings", expects a hidden window to ask only for its call pass (docs/technical/metered-services.md, rule 3). Run on TEST on 2026-12-18 it also saw two get_call_recording_live and one get_chat_live_transcription: one-time reads at the join, not a repeating one. They come from use-recording-join-notice.ts and use-call-recording.ts (P1799, landed on main a day after P1847); found on the P1857 branch, whose copies of those files equal main's, and not yet run on main itself. The call connects and the other 11 tests pass. Done when the reads are either allowed by name in rule 3 and the test, or skipped while hidden; droppable if rule 3 is dropped.
+
+---
+
+## P1857 R1: own camera picture turned black in a call while the camera was on (computer, local)
+
+**ID:** INBOX-590
+**Date:** 2026-12-18
+**Status:** proposed
+**due:** month
+
+Seen by the founder twice on the local build: 2026-12-17 (both pictures, Record panel open) and 2026-12-18 14:26 (own picture, window at phone size, less than two minutes after a recording started). Not known whether it came back by itself.
+Not reproduced: 4 two-person calls on this branch and main with a stand-in and a virtual camera (2026-12-17); 3 desktop/phone-size switches with a stand-in camera, and 2 recordings with size switches and camera off/on with the built-in camera in both windows, 0 dark of 104 pictures (2026-12-18).
+Not tried: Google Meet holding the same camera at once (it did in the founder's test), developer tools open, two separate devices. If seen again: note whether recording is on, whether another app has the camera, and whether it returns within 10 s. Runs are listed in features/p1857 (Round 5, "The black camera").
+
+---
+
+## e2e runs that skipped everything end as a success
+
+**ID:** INBOX-591
+**Date:** 2026-12-18
+**Status:** proposed
+**due:** month
+
+Opt-in live suites (P1809_LIVE=1, P1825_LIVE=1, P1846_LIVE=1) print "skipped" and exit 0 without their switch, so a suite that never ran reads as green. On P1857 a guest step broken by the redesign was found only when the switch was set by hand. Proposed, not confirmed by the founder: e2e/reporters/infra-cascade.ts (already loaded in playwright.config.ts) prints "NOT RUN: <file>" for each fully skipped file and fails the run when at least one test was skipped and none executed; never on --list; unit cases in src/tests/p1234-infra-cascade.test.ts. That a reporter may override the exit code is from Playwright's types, untested. Droppable if the founder prefers reading the skipped count.
 
 ---
