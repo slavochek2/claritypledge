@@ -117,8 +117,10 @@ test.describe('P1776 one-on-one call layout on the gate fixture', () => {
           await expectNoOverflow(page, w);
           await expect(page.getByTestId('call-stage-viewport')).toBeVisible();
           await expect(page.getByTestId('call-remote')).toHaveCount(0);
-          // Without a round a phone shows the other person large and you small (P1857, D2); the event room does the same.
-          await expect(page.getByTestId('call-self-view')).toHaveCount(w < 1024 && phase.startsWith('before-yes') ? 1 : 0);
+          // With no round running, and while a request waits for an answer (P1857, D47), the other person is large and you
+          // are small, on a phone (D2) and on a desktop (D35); the event room does the same.
+          const noRound = phase.startsWith('before-yes') || phase === 'incoming-request';
+          await expect(page.getByTestId('call-self-view')).toHaveCount(noRound ? 1 : 0);
           await expectTilesInside(page, w, h);
           // The incoming request covers your tile in the event meeting too; whatever the event shows, the dm shows.
           const hasPrinciple = phase !== 'incoming-request';

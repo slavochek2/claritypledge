@@ -185,14 +185,15 @@ describe('P1725 AC gaps 2: the panel (AC 251, 247, 236)', () => {
   // AC 251: the pinned return bar (chat view, round open) shows the text and click opens the round thread.
   // Changed by P1857 round 2, D26 (approved 2026-12-17): the bar reads "Listening round · <state>" on both tabs; your
   // own request has no bar, since it stands above the tray (D22). Was: "Waiting…" / "Active round" words.
+  // P1857 D55: your own waiting request now lives in the panel, so its bar says "Listening round · waiting"; D56: a request TO you has no bar.
   it('the pinned return bar shows over the plain chat and clicking it opens the round thread', async () => {
     const { CallChatPanel } = await import('@/app/components/calls/CallChatPanel');
     const round = makeRound({ status: 'pending', threadRootId: 'root-xyz', acceptedAt: null });
     const onOpenRoundThread = vi.fn();
     const bar = LISTENING_GAME_UI.roundBar;
     const cases = [
-      ['pending', 'u1', null], ['active', 'u1', bar(LISTENING_GAME_UI.numberNeededInLine)],
-      ['pending', 'u9', bar(LISTENING_GAME_UI.roundBarWaiting)], ['active', 'u9', bar('Ada and Ben')],
+      ['pending', 'u1', bar(LISTENING_GAME_UI.roundBarWaiting)], ['active', 'u1', bar(LISTENING_GAME_UI.numberNeededInLine)],
+      ['pending', 'u2', null], ['pending', 'u9', bar(LISTENING_GAME_UI.roundBarWaiting)], ['active', 'u9', bar('Ada and Ben')],
     ] as const;
     for (const [status, viewer, says] of cases) {
       for (const tab of ['chat', 'mirror'] as const) {
@@ -256,7 +257,8 @@ describe('P1725 AC gaps 2: the panel (AC 251, 247, 236)', () => {
     ]);
     const game = makeGame({ drafting: true, draftPartnerId: 'u2' });
     render(<ListeningDraftPanel conversationId="conv1" userId="u1" game={game} tiles={threeTiles} authorNames={{ u2: 'Tessa' }} onAsk={vi.fn()} />);
-    fireEvent.click(await screen.findByTestId('listening-topic-open'));
+    // P1857 D55: the topic list is always open; there is no button to open it.
+    expect(screen.queryByTestId('listening-topic-open')).not.toBeInTheDocument();
     expect(await screen.findByTestId('listening-topic-point-p1')).toBeInTheDocument();
     expect(screen.getByTestId('listening-topic-story-s1')).toBeInTheDocument();
     fireEvent.change(screen.getByTestId('listening-topic-search'), { target: { value: 'lisbon' } });

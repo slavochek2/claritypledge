@@ -203,8 +203,10 @@ describe('D40: a chat call keeps the no answers live', () => {
 });
 
 describe('D40: the ask says "Opt in", and the principle screen it opens says "Opt in and ask"', () => {
+  // P1857 D47: the ask of someone not opted in says "Review principle"; "Opt in and ask" stays on the principle page.
   it('the ask button\'s word', () => {
-    expect(askWord(false)).toBe('Opt in');
+    expect(askWord(false)).toBe(LISTENING_GAME_UI.reviewPrinciple);
+    expect(askWord(false)).toBe('Review principle');
   });
   const overlay = (ask: { openedForAccept: boolean; openedForAsk: boolean }) => {
     const g = { principleOpen: true, listening: { selfOptedIn: false, optedInIds: new Set(), rosterLoaded: true, openRound: null }, ask, authorNames: {}, setPrincipleOpen: vi.fn() };

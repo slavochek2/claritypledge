@@ -87,12 +87,15 @@ describe('D43: when the round ends, only your own press closes your desktop pane
     expect(r.setActiveThreadId).toHaveBeenCalledWith(null);
     expect(run(true, 'u1', 'cancelled').setChatOpen).toHaveBeenCalledWith(false);
   });
-  it('D39: your Not now or your withdrawal of a request leaves the panel as it was', () => {
-    for (const status of ['declined', 'cancelled'] as const) {
-      const r = run(true, 'u1', status, 'pending');
-      expect(r.setChatOpen).not.toHaveBeenCalled();
-      expect(r.setActiveThreadId).not.toHaveBeenCalled();
-    }
+  // P1857 D55: your own request waits in the panel, so your own Cancel of it puts the panel back as it was before; a decline still changes nothing.
+  it('D39, D55: your own Cancel of a waiting request puts the panel back; a decline leaves it as it was', () => {
+    const declined = run(true, 'u1', 'declined', 'pending');
+    expect(declined.setChatOpen).not.toHaveBeenCalled();
+    expect(declined.setActiveThreadId).not.toHaveBeenCalled();
+    const cancelled = run(true, 'u1', 'cancelled', 'pending');
+    expect(cancelled.setActiveThreadId).toHaveBeenCalledWith(null);
+    expect(cancelled.setChatOpen).toHaveBeenCalledWith(true);
+    expect(cancelled.beforeRound.current).toBeNull();
   });
   it('the other person\'s End round leaves the panel showing the ended round, and nothing is put back', () => {
     const r = run(true, 'u2');

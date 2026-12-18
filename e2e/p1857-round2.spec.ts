@@ -225,15 +225,16 @@ test('D22, D26, D27: a desktop round: the request above the tray; the panel\'s C
   await ask(pageB).click();
   await expect(pageB.getByTestId('in-call-principle-overlay')).toBeVisible({ timeout: STEP });
   await pageB.getByTestId('principle-opt-in-yes').click();
-  await expect(pageB.getByTestId('listening-pending-waiting')).toBeVisible({ timeout: STEP });
-  await expect(pageB.getByTestId('call-chat-panel')).toHaveCount(0);
+  // D55 (round 4): the choice, then the waiting line, stand in the asker's side panel.
+  await pageB.getByTestId('listening-draft-ask').click({ timeout: STEP });
+  await expect(pageB.getByTestId('call-chat-panel').getByTestId('listening-pending-waiting')).toBeVisible({ timeout: STEP });
   await shot(pageB, 'desktop-asker-waiting');
 
   await expect(pageA.getByTestId('listening-accept')).toBeVisible({ timeout: STEP });
   await expect(pageA.getByTestId('next-step')).toHaveAttribute('data-step', 'round');
   await expect(pageA.getByTestId('call-chat-panel')).toHaveCount(0);
   await shot(pageA, 'desktop-request-above-tray');
-  // With the chat open, the request keeps its place and its Accept is blue-bordered (D19).
+  // With the chat open, the request stands over the panel (D56) and its Accept is blue-bordered (D19).
   await pageA.getByTestId('call-chat').click();
   await expect(pageA.getByTestId('call-chat-panel')).toBeVisible();
   await expect(pageA.getByTestId('listening-accept')).toBeVisible();
@@ -244,8 +245,9 @@ test('D22, D26, D27: a desktop round: the request above the tray; the panel\'s C
   await expect(pageA.getByTestId('listening-accept')).toHaveCSS('opacity', '1');
   await shot(pageA, 'desktop-request-chat-open');
   // Review round 1 (Opus): the request's own row in the chat does not close the panel on a desktop; the request keeps its
-  // one place above the tray, and the panel goes on showing the chat.
-  await pageA.getByTestId('call-chat-panel').getByTestId('listening-round-line-open').last().click();
+  // one place, and the panel goes on showing the chat. D56: the card covers that row here, so the press goes to the row itself,
+  // as from the keyboard.
+  await pageA.getByTestId('call-chat-panel').getByTestId('listening-round-line-open').last().dispatchEvent('click');
   await pageA.waitForTimeout(500);
   await expect(pageA.getByTestId('call-chat-panel')).toBeVisible();
   await expect(pageA.getByTestId('call-chat-panel').getByTestId('composer')).toBeVisible();

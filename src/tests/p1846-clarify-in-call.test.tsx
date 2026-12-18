@@ -118,7 +118,11 @@ const press = async (id = 'press') => {
 const showMeetingChat = () => act(async () => { fireEvent.click(screen.getByTestId('call-tab-chat')); });
 const callOpen = () => screen.getByTestId('open').textContent === 'true';
 const where = () => screen.getByTestId('where').textContent;
-const mirrorRoot = () => screen.queryByTestId('mirror-thread')?.dataset.root ?? null;
+// P1857 D57: behind the other tab the Mirror stays mounted but hidden, so "shown" means mounted and not under a .hidden ancestor.
+const mirrorRoot = () => {
+  const el = screen.queryByTestId('mirror-thread');
+  return el && !el.closest('.hidden') ? el.dataset.root ?? null : null;
+};
 /** New meeting: the call screen opens over the page the person is on, then the meeting's own chat arrives under it (P1820). */
 const newMeeting = async () => {
   setup('/chats', { openAtFirst: false });

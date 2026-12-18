@@ -234,7 +234,8 @@ describe('P1725 review fixes — "Say why out loud" follows a decline that lande
 });
 
 describe('P1725 review fixes — topic picker', () => {
-  it('says it is loading, closes on Escape without the key going further, and returns focus to its button', () => {
+  // P1857 D55: the list is always open (no button), and on the first list Escape is not swallowed; Change's list is the one Escape closes.
+  it('says it is loading in the open list, and Escape on the first list is not swallowed', () => {
     const outer = vi.fn();
     render(
       // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- a test listener standing in for the call panel
@@ -242,13 +243,30 @@ describe('P1725 review fixes — topic picker', () => {
         <ListeningTopicPicker topics={[]} loading selected={null} viewerId="u1" partnerId="u2" onSelect={vi.fn()} />
       </div>,
     );
-    fireEvent.click(screen.getByTestId('listening-topic-open'));
+    expect(screen.queryByTestId('listening-topic-open')).not.toBeInTheDocument();
     expect(screen.getByTestId('listening-topic-sheet')).toBeInTheDocument();
     expect(screen.getByTestId('listening-topic-loading')).toHaveTextContent(LISTENING_GAME_UI.loadingTopics);
     fireEvent.keyDown(screen.getByTestId('listening-topic-search'), { key: 'Escape' });
+    expect(outer).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('listening-topic-sheet')).toBeInTheDocument();
+  });
+
+  it('Change reopens the list; Escape closes only that list, without the key going further, and returns focus to Change', () => {
+    const outer = vi.fn();
+    render(
+      // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- a test listener standing in for the call panel
+      <div onKeyDown={outer}>
+        <ListeningTopicPicker topics={[]} loading selected={{ kind: 'story', id: 's1', label: 'A story' }} viewerId="u1" partnerId="u2" onSelect={vi.fn()} />
+      </div>,
+    );
+    expect(screen.queryByTestId('listening-topic-sheet')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('listening-topic-change'));
+    expect(screen.getByTestId('listening-topic-sheet')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: LISTENING_GAME_UI.closeSearch })).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByTestId('listening-topic-search'), { key: 'Escape' });
     expect(screen.queryByTestId('listening-topic-sheet')).not.toBeInTheDocument();
     expect(outer).not.toHaveBeenCalled();
-    expect(screen.getByTestId('listening-topic-open')).toHaveFocus();
+    expect(screen.getByTestId('listening-topic-change')).toHaveFocus();
   });
 });
 
@@ -556,16 +574,34 @@ describe('P1725 review fixes — the draft panel', () => {
     expect(screen.queryByTestId('listening-draft-partners')).not.toBeInTheDocument();
   });
 
-  it('the search opens in place: the header stays usable, and the ask steps aside only on a phone', async () => {
+  // P1857 D55: the list is always open; Send steps aside (max-md:hidden) only while the search field has focus.
+  it('the list is open in place: the header stays usable, and the ask steps aside only while the search has focus, on a phone', async () => {
     const game = makeGame({ drafting: true, draftPartnerId: 'u2' });
     render(<ListeningDraftPanel conversationId="conv1" userId="u1" game={game} tiles={tiles.slice(0, 2)} authorNames={{ u2: 'Tessa' }} onAsk={vi.fn()} />);
     const actions = await screen.findByTestId('listening-draft-actions');
-    fireEvent.click(screen.getByTestId('listening-topic-open'));
+    expect(screen.queryByTestId('listening-topic-open')).not.toBeInTheDocument();
     expect(screen.getByTestId('listening-topic-sheet').className).not.toContain('absolute');
     expect(screen.getByTestId('listening-panel-header').closest('[inert]')).toBeNull();
-    expect(actions.className).toContain('max-md:hidden');
-    fireEvent.keyDown(screen.getByTestId('listening-topic-search'), { key: 'Escape' });
     expect(actions.className).not.toContain('max-md:hidden');
+    fireEvent.focus(screen.getByTestId('listening-topic-search'));
+    expect(actions.className).toContain('max-md:hidden');
+    fireEvent.blur(screen.getByTestId('listening-topic-search'));
+    expect(actions.className).not.toContain('max-md:hidden');
+  });
+
+  it("puts Send back when the phone's keyboard closes while the search still has the focus (Android's Back)", async () => {
+    const viewport = Object.assign(new EventTarget(), { height: window.innerHeight, scale: 1, offsetTop: 0 });
+    vi.stubGlobal('visualViewport', viewport);
+    const keyboard = (px: number) => act(() => { viewport.height = window.innerHeight - px; viewport.dispatchEvent(new Event('resize')); });
+    const game = makeGame({ drafting: true, draftPartnerId: 'u2' });
+    render(<ListeningDraftPanel conversationId="conv1" userId="u1" game={game} tiles={tiles.slice(0, 2)} authorNames={{ u2: 'Tessa' }} onAsk={vi.fn()} />);
+    const actions = await screen.findByTestId('listening-draft-actions');
+    act(() => screen.getByTestId('listening-topic-search').focus());
+    keyboard(300);
+    expect(actions.className).toContain('max-md:hidden');
+    keyboard(0);
+    expect(actions.className).not.toContain('max-md:hidden');
+    vi.unstubAllGlobals();
   });
 
   // P1857 D7: asking carries no number, so there is nothing to pick first: Request to listen sends the ask at once.

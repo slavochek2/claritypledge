@@ -52,7 +52,7 @@ export function useCallListeningWiring(input: WiringInput) {
   const round = useOwnRound(listening, userId, panel.fold);
   panel.ownRoot.current = round.rootId;
   useOwnRoundPlace(round, input, panel);
-  const ask = useRoomAsk({ listening, userId, participantIds, authorNames, principleOpen, setPrincipleOpen, onActed: isDesktop ? input.onAsked : panel.closeSheet });
+  const ask = useRoomAsk({ listening, userId, participantIds, authorNames, principleOpen, setPrincipleOpen, isDesktop, onActed: isDesktop ? input.onAsked : panel.closeSheet });
   const chatAsk = useChatAsk(listening, ask.requestToListen, userId, participantIds, authorNames);
 
   const onPublishedInCall = usePublishedInCall(input, panel);
@@ -217,15 +217,16 @@ function useOwnRound(listening: ReturnType<typeof useListeningGame>, userId: str
   };
 }
 
-/** Rounds whose panel this page has already opened by itself, once while asked and once while running. */
+/** Rounds whose panel this page has already opened by itself, or left closed because the person closed it. */
 const shownByItself = new Set<string>();
 
 /**
  * On a desktop your running round opens in the chat's place by itself, also after a reload. An open chat is left alone
  * then: it carries the way back to the round. A window that turns from one layout into the other takes the round along:
- * the same round is never in two places, or in none. P1857 D22: a request (asked, not yet accepted) never opens there on
- * a desktop; it stands above the tray as on a phone, so a panel still showing it gives it back: on a phone the sheet
- * closes onto the round's card, on a desktop the panel shows the chat again and stays open (review round 1, Opus).
+ * the same round is never in two places, or in none. P1857 D55: your own request waits there too, so a reload opens the
+ * panel on it and Cancel is in reach; the yes to it then opens nothing again, so a chat being read stays and a closed
+ * panel stays closed. A request to you never opens there (D56: its card stands over the panel), so a panel showing it
+ * gives it back: on a phone the sheet closes onto the round's card, on a desktop the panel shows the chat again.
  */
 function useOwnRoundPlace(
   { rootId, stepKey }: ReturnType<typeof useOwnRound>,
@@ -233,22 +234,21 @@ function useOwnRoundPlace(
   { activeThreadId, setActiveThreadId, openRoundPanel, closeSheet }: RoundPanelState,
 ) {
   const showsIt = activeThreadId !== null && activeThreadId === rootId;
-  const part = stepKey?.endsWith(':incoming') || stepKey?.endsWith(':waiting') ? 'asked' : 'running';
+  const askedOfMe = stepKey?.endsWith(':incoming') === true;
   const wasDesktop = useRef(isDesktop);
   useEffect(() => {
     const turned = wasDesktop.current !== isDesktop;
     wasDesktop.current = isDesktop;
     if (!rootId) return;
-    if (!isDesktop || part === 'asked') {
+    if (!isDesktop || askedOfMe) {
       if (showsIt && isDesktop) setActiveThreadId(null);
       else if (showsIt) closeSheet();
       return;
     }
-    const key = `${rootId}:${part}`;
-    const seen = shownByItself.has(key);
-    shownByItself.add(key);
+    const seen = shownByItself.has(rootId);
+    shownByItself.add(rootId);
     if (!chatOpen && (turned || !seen)) openRoundPanel(rootId);
-  }, [rootId, part, isDesktop, chatOpen, showsIt, openRoundPanel, closeSheet, setActiveThreadId]);
+  }, [rootId, askedOfMe, isDesktop, chatOpen, showsIt, openRoundPanel, closeSheet, setActiveThreadId]);
 }
 
 /** P1857 (D5): a round about a point or story starts in the chat: on the card itself, or from the picker. */

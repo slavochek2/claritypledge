@@ -53,7 +53,7 @@ export function RoomAskPair({ onAsk, busy, quiet, transcribe, optedIn }: {
   /** Absent while there is nobody to ask. */
   onAsk?: () => void;
   busy: boolean;
-  /** D20: not opted in, the ask says "Opt in to ask"; the tap opens the principle first (D6). */
+  /** D47: not opted in, the ask says "Review principle", and that is what the tap opens first (D6). */
   optedIn: boolean;
   quiet: boolean;
   transcribe: TranscribeAction | null;

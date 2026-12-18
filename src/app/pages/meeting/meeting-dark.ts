@@ -10,8 +10,9 @@ export const STAGE = 'min-h-dvh bg-neutral-900 text-white';
 /** The same ground (neutral-900) for what lies behind the page. */
 export const GROUND = '#171717';
 
-/** A secondary button (Sign in, Cancel): blue-bordered on dark, like the call's own. Sits on `Button variant="outline"`. */
-export const DARK_SECONDARY = `${DARK_OUTLINE} shadow-none focus-visible:ring-2 focus-visible:ring-white`;
+/** A secondary button (Sign in, Cancel): blue-bordered on dark, like the call's own. Sits on `Button variant="outline"`,
+ *  whose own light hover is written with this media query and so has to be replaced with it. */
+export const DARK_SECONDARY = `${DARK_OUTLINE} [@media(hover:hover)]:hover:bg-neutral-800 shadow-none focus-visible:ring-2 focus-visible:ring-white`;
 
 /** The one primary stays the default blue; only its focus ring needs to be seen on dark. */
 export const DARK_PRIMARY = 'focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-900';

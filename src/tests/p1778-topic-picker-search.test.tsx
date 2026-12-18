@@ -50,7 +50,8 @@ describe('P1778 UAT: the call topic picker finds every story of yours, by text o
       { kind: 'story', id: 's-st10', label: 'Another story', tags: ['st10'] },
     ];
     render(<ListeningTopicPicker topics={topics} loading={false} selected={null} viewerId="u1" partnerId="u2" onSelect={() => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: /Add a point or story/ }));
+    // P1857 D55: the list is always open, with no button to open it.
+    expect(screen.queryByRole('button', { name: /Add a point or story/ })).toBeNull();
     const search = screen.getByTestId('listening-topic-search');
     for (const q of ['st1', '#ST1']) {
       fireEvent.change(search, { target: { value: q } });

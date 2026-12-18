@@ -21,7 +21,7 @@ export function useFixtureWiring(listening: ListeningGameState, userId: string, 
   const [principleOpen, setPrincipleOpen] = useState(false);
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
   const participantIds = useMemo(() => tiles.map((t) => t.identity), [tiles]);
-  const ask = useRoomAsk({ listening, userId, participantIds, authorNames: AUTHOR_NAMES, principleOpen, setPrincipleOpen });
+  const ask = useRoomAsk({ listening, userId, participantIds, authorNames: AUTHOR_NAMES, principleOpen, setPrincipleOpen, isDesktop });
   const open = listening.openRound;
   const own = open && isInRoundPair(open, userId) ? open : null;
   const stepKey = own ? `${own.id}:${roundState(listening, own, userId)}` : null;

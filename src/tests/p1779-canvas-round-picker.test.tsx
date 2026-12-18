@@ -82,7 +82,7 @@ describe('canvas topic search and grouping', () => {
     render(
       <ListeningTopicPicker topics={[]} loading={false} selected={null} viewerId={ME} partnerId={THEM} onSelect={vi.fn()} canvas={picker([a1, b1])} />,
     );
-    fireEvent.click(screen.getByTestId('listening-topic-open'));
+    // P1857 D55: the topic list is always open; there is no button to open it.
     expect(screen.getByTestId('listening-canvas-group-c-a').textContent).toContain('Zebra plan');
     expect(screen.getByTestId('listening-canvas-group-c-a').textContent).not.toContain('Me Person');
     expect(screen.getByTestId('listening-canvas-group-c-b').textContent).toContain('Their plan · Them Person');
@@ -267,7 +267,7 @@ describe('review fixes', () => {
 
   it('review 2: the picker says when canvas points could not be read', () => {
     render(<ListeningTopicPicker topics={[]} loading={false} selected={null} viewerId={ME} partnerId={THEM} onSelect={vi.fn()} canvas={picker([], { failed: true })} />);
-    fireEvent.click(screen.getByTestId('listening-topic-open'));
+    // P1857 D55: the topic list is always open; there is no button to open it.
     expect(screen.getByTestId('listening-canvas-failed').textContent).toMatch(/Could not load canvas points/);
   });
 
@@ -286,7 +286,7 @@ describe('review fixes', () => {
   it('review 2: Show more appears only without a search, and asks for the next page', () => {
     const onLoadMore = vi.fn();
     render(<ListeningTopicPicker topics={[]} loading={false} selected={null} viewerId={ME} partnerId={THEM} onSelect={vi.fn()} canvas={picker([t1], { hasMore: true, onLoadMore })} />);
-    fireEvent.click(screen.getByTestId('listening-topic-open'));
+    // P1857 D55: the topic list is always open; there is no button to open it.
     fireEvent.click(screen.getByTestId('listening-canvas-more'));
     expect(onLoadMore).toHaveBeenCalledTimes(1);
     fireEvent.change(screen.getByTestId('listening-topic-search'), { target: { value: 'point' } });
@@ -337,7 +337,7 @@ describe('review fixes', () => {
   it('review 6: a failed canvas read shows a retry and no Nothing matches', () => {
     const onRetry = vi.fn();
     render(<ListeningTopicPicker topics={[]} loading={false} selected={null} viewerId={ME} partnerId={THEM} onSelect={vi.fn()} canvas={picker([], { failed: true, onRetry })} />);
-    fireEvent.click(screen.getByTestId('listening-topic-open'));
+    // P1857 D55: the topic list is always open; there is no button to open it.
     expect(screen.queryByText(/Nothing matches/i)).toBeNull();
     fireEvent.click(screen.getByTestId('listening-canvas-retry'));
     expect(onRetry).toHaveBeenCalledTimes(1);

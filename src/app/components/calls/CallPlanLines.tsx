@@ -2,12 +2,15 @@
  * @file CallPlanLines.tsx
  * @description P1845: the in-call plan notice as drawn. One panel: what ends and when in bold, the reason under it, and
  * for the host one Upgrade button (beside the text on desktop, under it on a phone). No button in the Android app.
+ * Blue-bordered (P1857, D19): the filled button is the call's own next step.
  */
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { isStoreApp } from '@/lib/store-app';
 import { UPGRADE_LABEL, upgradeHref } from '@/app/components/plans/upgrade-prompt-model';
 import type { PlanBannerLine } from './call-plan-banner-model';
+import { DARK_OUTLINE } from './room/room-style';
 
 export function CallPlanLines({ lines }: { lines: PlanBannerLine[] }) {
   const offer = lines.some((l) => l.showUpgrade) && !isStoreApp();
@@ -27,7 +30,7 @@ export function CallPlanLines({ lines }: { lines: PlanBannerLine[] }) {
           ))}
         </div>
         {offer && (
-          <Button asChild className="min-h-10 w-full shrink-0 sm:w-auto">
+          <Button asChild className={cn('min-h-10 w-full shrink-0 sm:w-auto', DARK_OUTLINE)}>
             <Link to={upgradeHref()} data-testid="call-plan-upgrade">{UPGRADE_LABEL}</Link>
           </Button>
         )}

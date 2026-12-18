@@ -1,8 +1,8 @@
 /**
  * @file ListeningDraftPanel.tsx
- * @description A round about a point or story (P1725, P1857 D5), opened from the chat: who should listen when there is a
- * choice, then the point or story, then Request to listen at the bottom. Both numbers come after the yes. P1857 round 3,
- * D46: in a call's side panel × closes the panel and the choice waits there (RoomSide.tsx keeps it mounted); "Back"
+ * @description P1857 D55: the "Request to listen" view, opened by the ask on a desktop and from the chat on any screen:
+ * who should listen when there is a choice, then what about ("Nothing specific" first and chosen already), then Send at
+ * the bottom, the panel's one filled button. Both numbers come after the yes. Round 3, D46: in a call's side panel × closes the panel and the choice waits there (RoomSide.tsx keeps it mounted); "Back"
  * cancels the choice and shows the chat. Without a panel to close, × cancels the choice.
  */
 import { useEffect, useMemo, useState } from 'react';
@@ -71,8 +71,6 @@ function ListenerSection({ partners, game }: { partners: { id: string; name: str
   );
 }
 
-const SHORT_PHONE_ROW = '[@media(max-height:700px)]:flex-row [@media(max-height:700px)]:flex-wrap [@media(max-height:700px)]:content-start [@media(max-height:700px)]:items-center [@media(max-height:700px)]:justify-between [@media(max-height:700px)]:gap-1 [@media(max-height:700px)]:py-1.5';
-
 export function ListeningDraftPanel({ conversationId, userId, game, tiles, authorNames, onAsk, onClosePanel }: Props) {
   const { topics, loading } = useRoundTopics(conversationId, userId);
   const partners = useMemo(() => {
@@ -85,11 +83,9 @@ export function ListeningDraftPanel({ conversationId, userId, game, tiles, autho
   const selectedPartner = partners.find((p) => p.id === game.draftPartnerId) ?? null;
   const canvas = useCanvasDraftTopics(conversationId, game);
   const selectedTopic = canvas.selected ?? topics.find((t) => (t.kind === 'point' ? t.id === game.draftPointId : t.id === game.draftStoryId)) ?? null;
-  // The search opens in place (founder, P1767); on a phone the button steps aside meanwhile.
-  const [pickerOpen, setPickerOpen] = useState(false);
-  // The search goes with its listener (left the call).
+  // While the search has the keyboard, Send steps aside on a phone, so some of the list shows above the keyboard.
+  const [searching, setSearching] = useState(false);
   const hasPartner = selectedPartner !== null;
-  useEffect(() => { if (!hasPartner) setPickerOpen(false); }, [hasPartner]);
   // Everyone but one person left while this was open: that person is the choice.
   const soleId = partners.length === 1 ? partners[0]?.id ?? null : null;
   const { selectDraftPartner } = game;
@@ -98,16 +94,14 @@ export function ListeningDraftPanel({ conversationId, userId, game, tiles, autho
   return (
     <div data-testid="listening-draft-panel" className="relative flex min-h-0 flex-1 flex-col bg-slate-50/80 text-foreground">
       <ListeningPanelHeader
+        title={LISTENING_GAME_UI.pullUpToSpeak}
         onClose={onClosePanel ?? game.cancelDraft}
         onChat={onClosePanel ? game.cancelDraft : undefined}
         closeLabel={onClosePanel ? CALL_SCREEN_COPY.closeChat : LISTENING_GAME_UI.cancel}
       />
       {/* A phone's drawer can be shorter than the draft: it scrolls rather than run under the call controls. */}
-      {/* P1767: on a short phone the listener and the point or story share a line, so both show above the number. */}
-      <div className={`flex min-h-0 flex-1 flex-col gap-3 px-3 py-3 ${pickerOpen ? 'overflow-hidden' : `overflow-y-auto ${SHORT_PHONE_ROW}`}`}>
-        <div className={pickerOpen ? 'hidden' : 'empty:hidden'}>
-          <ListenerSection partners={partners} game={game} />
-        </div>
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3">
+        <ListenerSection partners={partners} game={game} />
         {/* UAT 3: the point or story is offered only once a listener is picked. */}
         {selectedPartner && (
           <ListeningTopicPicker
@@ -117,7 +111,7 @@ export function ListeningDraftPanel({ conversationId, userId, game, tiles, autho
             viewerId={userId}
             partnerId={selectedPartner.id}
             onSelect={canvas.pick}
-            onOpenChange={setPickerOpen}
+            onSearching={setSearching}
             canvas={canvas.picker}
             onPositionSet={canvas.notePositionSet}
           />
@@ -125,7 +119,7 @@ export function ListeningDraftPanel({ conversationId, userId, game, tiles, autho
       </div>
       {/* P1779 founder UAT: while a picked canvas point still needs your position, the hint stands where the button will be. */}
       {selectedPartner && (
-        <div data-testid="listening-draft-actions" className={cn('shrink-0 border-t bg-slate-50/80 px-3 py-3 [@media(max-height:700px)]:py-1.5', pickerOpen && 'max-md:hidden [@media(max-height:700px)]:hidden')}>
+        <div data-testid="listening-draft-actions" className={cn('shrink-0 border-t bg-slate-50/80 px-3 py-3 [@media(max-height:700px)]:py-1.5', searching && 'max-md:hidden')}>
           {canvas.needsPosition ? (
             <p data-testid="listening-draft-number-waits" className="rounded-lg border bg-white p-3 text-sm font-medium text-foreground">
               {LISTENING_GAME_UI.canvasNumberWaits}
@@ -138,7 +132,7 @@ export function ListeningDraftPanel({ conversationId, userId, game, tiles, autho
               disabled={game.busyAction === 'start'}
               onClick={() => onAsk(selectedPartner.id, { pointId: game.draftPointId, storyId: game.draftStoryId, canvasId: game.draftCanvasId })}
             >
-              {LISTENING_GAME_UI.pullUpToSpeak}
+              {LISTENING_GAME_UI.sendRequest}
             </Button>
           )}
         </div>

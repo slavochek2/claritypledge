@@ -113,8 +113,9 @@ interface ThreadPanelProps {
   canvasTitle?: string;
   /** The canvas workspace names its panel itself (3c X8: the mirror agent's face and name): it replaces the thread's own header title. */
   panelTitle?: ReactNode;
-  /** P1857 round 2 (D27, D30): the thread is inside a call's side panel; see ThreadHeader. */
-  inCallPanel?: { closePanel?: () => void };
+  /** P1857 round 2 (D27, D30): the thread is inside a call's side panel; see ThreadHeader. `headless` (D57): the tab it
+   *  stands in names it and has the way back. */
+  inCallPanel?: { closePanel?: () => void; headless?: boolean };
   /** The canvas workspace's own props for the thread it hosts (its presence: a canvas draft's thread from the first render, before the root has loaded; and the cap's words). */
   workspace?: CanvasWorkspaceProps;
 }
@@ -229,7 +230,7 @@ function ThreadPanelShell({
   asClarify: boolean;
   close: () => void;
   onBackToChat?: () => void;
-  inCallPanel?: { closePanel?: () => void };
+  inCallPanel?: { closePanel?: () => void; headless?: boolean };
   headerActions?: React.ReactNode;
   fill: boolean;
   headerTitle?: React.ReactNode;
@@ -252,7 +253,7 @@ function ThreadPanelShell({
   const label = isListeningRound ? LISTENING_GAME_UI.roundThreadTitle : 'Thread';
   return (
     <section aria-label={label} data-testid="thread-panel" className={panelClass}>
-      {!isListeningRound && (
+      {!isListeningRound && !inCallPanel?.headless && (
         <ThreadHeader onClose={close} onBackToChat={onBackToChat} inCallPanel={inCallPanel} clarifyPanel={asClarify} menu={<><EventRoomLink chat={summary} />{headerActions}</>} workspace={fill ? 'draft' : undefined}>
           {headerTitle ?? (
             <>

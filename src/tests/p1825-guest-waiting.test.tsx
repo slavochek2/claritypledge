@@ -332,6 +332,7 @@ describe('P1825 guest waiting screen', () => {
     expect(screen.getByRole('status').querySelector('[data-testid="guest-waiting-spinner"]')).toBeTruthy();
     expect(screen.getByTestId('meeting-link-stage').className).toContain('bg-neutral-900');
     expect(screen.getByRole('button', { name: 'Cancel' }).className).toContain('border-blue-500'); // blue-bordered on dark, never white
+    expect(screen.getByRole('button', { name: 'Cancel' }).className).not.toContain('hover:bg-blue-100'); // nor light blue under the mouse
   });
 
   it('P1857 D49: the toggles are the tray\'s round buttons: neutral while on, filled light while off', async () => {

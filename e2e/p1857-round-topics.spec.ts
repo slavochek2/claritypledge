@@ -74,12 +74,11 @@ async function latestRound(conversation: string) {
   return data as { id: string; status: string; point_id: string | null; story_id: string | null } | null;
 }
 
-/** Chat, its menu, the point or story, Request to listen; then the Listener accepts. */
+/** Chat, its menu, the point or story from the list (P1857 D55: it stands open), Request to listen; then the Listener accepts. */
 async function askAbout(topicTestId: string, search: string, pointCardWhole = false) {
   await pageA.getByTestId('call-chat').click();
   await pageA.getByTestId('call-panel-more').click();
   await pageA.getByTestId('call-panel-ask-topic-item').click();
-  await pageA.getByTestId('listening-topic-open').click();
   await pageA.getByTestId('listening-topic-search').fill(search);
   await pageA.getByTestId(topicTestId).click();
   await pageA.getByTestId('listening-draft-ask').click();

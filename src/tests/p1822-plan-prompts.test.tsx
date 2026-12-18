@@ -77,7 +77,8 @@ describe('CallPlanBanner (polling and countdown)', () => {
     expect(screen.getByText(/The call will end for Ben in 4:57/)).toBeTruthy();
     await act(async () => { await vi.advanceTimersByTimeAsync(12_000); });
     expect(fetchCallPlanState).toHaveBeenCalledTimes(2);
-    expect(screen.getByRole('link', { name: 'Upgrade to Premium' })).toBeTruthy();
+    // Blue-bordered in a call: the one filled button is the round's own step (P1857 D19).
+    expect(screen.getByRole('link', { name: 'Upgrade to Premium' })).toHaveClass('border-blue-500', 'bg-neutral-900');
   });
 
   it('reads nothing when not in a call', async () => {

@@ -25,7 +25,7 @@ function DotBar({ start, now }: { start: number; now: number }) {
 /** One person on one line: who, how far they came, and their number now (P1857, D9). */
 export function JourneyRow({ label, start, now }: { label: string; start: number; now: number }) {
   return (
-    <div role="img" aria-label={LISTENING_GAME_UI.journeyRowName(label, start, now)} className="flex items-center gap-2 text-sm" data-testid="journey-row">
+    <div role="img" aria-label={LISTENING_GAME_UI.journeyRowName(label, start, now)} className="flex items-center gap-2 text-sm [@media(max-height:500px)]:!leading-4" data-testid="journey-row">
       <span aria-hidden="true" className="w-[4.5rem] shrink-0 truncate">{label}</span>
       <DotBar start={start} now={now} />
       <span aria-hidden="true" data-testid="journey-now" className="w-5 shrink-0 text-right font-semibold tabular-nums">{now}</span>
@@ -46,13 +46,13 @@ export function RoundJourneyCard({ viewer, speakerName, listenerName, check1, li
   const listener = { key: 'listener', label: viewer === 'listener' ? LISTENING_GAME_UI.you : getFirstName(listenerName), start: check1.listenerRating ?? 0, now: liveConfidence };
   const rows = viewer === 'speaker' ? [listener, speaker] : [speaker, listener];
   return (
-    <div data-testid="listening-journey-section" className="space-y-2 text-left [@media(max-height:700px)]:space-y-1">
+    <div data-testid="listening-journey-section" className="space-y-2 text-left [@media(max-height:700px)]:space-y-1 [@media(max-height:500px)]:!space-y-0">
       <div data-testid="listening-shared-understanding" className="flex items-end justify-between gap-2">
         <span className="inline-flex items-center gap-0.5 text-sm font-medium text-muted-foreground">
           {LISTENING_GAME_UI.sharedUnderstanding}
           <SharedUnderstandingInfo />
         </span>
-        <span className="text-4xl font-semibold leading-none tabular-nums [@media(max-height:700px)]:text-3xl">{Math.min(liveBelief, liveConfidence)}/10</span>
+        <span className="text-4xl font-semibold leading-none tabular-nums [@media(max-height:700px)]:text-3xl [@media(max-height:500px)]:!text-2xl">{Math.min(liveBelief, liveConfidence)}/10</span>
       </div>
       {rows.map(({ key, ...row }) => <JourneyRow key={key} {...row} />)}
     </div>

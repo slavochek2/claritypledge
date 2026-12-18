@@ -16,12 +16,14 @@ export interface RoundPanelInput {
   isDesktop: boolean;
   chatOpen: boolean;
   setChatOpen: (open: boolean) => void;
+  /** P1857 D57: the panel reopens on the tab it was left on; what a round brings is on the chat's tab. */
+  showChatTab?: () => void;
 }
 
 export type RoundPanelState = ReturnType<typeof useRoundPanel>;
 
 /** What opens, changes and closes the panel beside the call, and remembers what was there before a round. */
-export function useRoundPanel({ panelKey, isDesktop, chatOpen, setChatOpen }: RoundPanelInput) {
+export function useRoundPanel({ panelKey, isDesktop, chatOpen, setChatOpen, showChatTab }: RoundPanelInput) {
   const [activeThreadId, setActiveThreadId] = useState<string | null>(() => recallCallPanel(panelKey)?.activeThreadId ?? null);
   // UAT 3: the panel the person had before the round opened it; the round closing puts it back.
   const beforeRound = useRef<boolean | null>(recallCallPanel(panelKey)?.beforeRound ?? null);
@@ -37,22 +39,24 @@ export function useRoundPanel({ panelKey, isDesktop, chatOpen, setChatOpen }: Ro
       setChatOpen(false);
       return;
     }
+    showChatTab?.();
     setActiveThreadId(rootId);
     setChatOpen(true);
-  }, [setChatOpen, isDesktop]);
+  }, [setChatOpen, isDesktop, showChatTab]);
 
   const openDraftPanel = useCallback(() => {
     if (beforeRound.current === null) beforeRound.current = chatOpenRef.current;
+    showChatTab?.();
     setActiveThreadId(null);
     setChatOpen(true);
-  }, [setChatOpen]);
+  }, [setChatOpen, showChatTab]);
 
-  /** The round itself opening its panel (accepted, started): remember what was there first. P1857 D22: a request still
-   *  waiting for an answer opens no panel on a desktop either; it stands above the tray (RoomStepCard.tsx). */
+  /** The round itself opening its panel: remember what was there first. P1857 D55: on a desktop your own request opens it
+   *  too, at the line that waits for the answer; on a phone the round has its own card. */
   const openRoundPanel = useCallback((rootId: string, status?: ListeningRound['status']) => {
     markRoundRoot(rootId);
-    if (status === 'pending') return;
     if (!isDesktop) {
+      if (status === 'pending') return;
       setFoldedOn(null);
       return;
     }
@@ -151,9 +155,9 @@ function useReturnToChatWhenRoundCloses(
 /**
  * P1857 round 3, D43 (founder: "When I close the round, the chat has to close"), on a desktop only: a round ended by your
  * own End round closes the side panel; a round ended by someone else (or by the server) leaves the panel as it is,
- * showing the ended round, until you close it. A request answered Not now or withdrawn (D39) leaves the panel as it was,
- * whoever pressed. Either way the panel is not put back to what it held before the round (UAT 3 stays for the phone):
- * the record of it is dropped here.
+ * showing the ended round, until you close it. A request answered Not now (D39) leaves the panel as it was. Round 4, D55:
+ * your own request waits in the panel, so your own Cancel puts back what the panel held before it. Otherwise the record
+ * of that is dropped here (UAT 3's way back stays for the phone).
  */
 export function useDesktopRoundEnd(
   isDesktop: boolean,
@@ -172,8 +176,17 @@ export function useDesktopRoundEnd(
     prev.current = { id: openRoundThreadId, running: open?.status === 'active' || (running && openRoundThreadId === closed) };
     if (!isDesktop || !closed || openRoundThreadId === closed) return;
     const round = rounds.find((r) => r.threadRootId === closed);
+    const before = beforeRound.current;
     beforeRound.current = null;
-    if (!round || !userId || !running || round.endedBy !== userId) return;
+    if (!round || !userId || round.endedBy !== userId) return;
+    if (!running) {
+      // Only a request of yours stood in the panel; a Not now or a host's cancel changes nothing here.
+      if (round.status !== 'cancelled' || round.speakerId !== userId) return;
+      setActiveThreadId(null);
+      // No record: the person has chosen what the panel shows since, so it stays open or closed as it is.
+      if (before !== null) setChatOpen(before);
+      return;
+    }
     setActiveThreadId(null);
     setChatOpen(false);
   }, [isDesktop, openRoundThreadId, rounds, userId, beforeRound, setChatOpen, setActiveThreadId]);

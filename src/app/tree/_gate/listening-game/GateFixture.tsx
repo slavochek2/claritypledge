@@ -92,10 +92,10 @@ const nothing = () => undefined;
 /** What stands in the chat's place. */
 function panelOf(game: ReturnType<typeof useFixtureWiring>, { viewerId, isDesktop, tiles }: { viewerId: string; isDesktop: boolean; tiles: ReturnType<typeof makeTiles> }) {
   // Where the round stands in a call: the chat's place on a desktop, a phone's own card (RoomColumn) or, for a watcher, a sheet.
-  // P1857 D22: a desktop's request (asked, not yet accepted) stands above the tray instead, never in the panel as well.
+  // P1857 D55, D56: your own request waits in the panel too; a request to you stands over it instead (RoomSide).
   const ownRound = game.round.rootId !== null;
   const watched = game.activeThreadId;
-  const desktopPanelRound = ownRound && game.listening.openRound?.status !== 'pending';
+  const desktopPanelRound = ownRound && !(game.listening.openRound?.status === 'pending' && game.listening.openRound.partnerId === viewerId);
   const showsRound = game.listening.openRound !== null && (isDesktop ? desktopPanelRound || watched !== null : !ownRound && watched !== null);
   if (game.listening.drafting) return <ListeningDraftPanel conversationId="conv-id-1" userId={viewerId} game={game.listening} tiles={tiles} authorNames={AUTHOR_NAMES} onAsk={nothing} />;
   if (!showsRound) return null;
@@ -146,7 +146,7 @@ export function GateFixture() {
         )}
         {/* The fixture has no chat panel (chatProps is empty) and draws the point-or-story choice itself (panelOf), so its
             RoomSide is told no choice is open: P1857 D46 keeps the chat panel mounted while one is, which needs real props. */}
-        <RoomSide ctx={ctx} model={model} userId={viewerId} authors={FAKE_AUTHORS} game={sideGame} transcribe={TRANSCRIBE} panels={panels} isDesktop={isDesktop} chatOpen={false} chatProps={{} as never} />
+        <RoomSide ctx={ctx} model={model} userId={viewerId} authors={FAKE_AUTHORS} game={sideGame} transcribe={TRANSCRIBE} panels={panels} isDesktop={isDesktop} chatOpen={false} panelOpen={panel !== null || panels.covering} chatProps={{} as never} />
         <EventRoomPrincipleOverlay
           open={game.principleOpen} eventId={null} chatConversationId="conv-id-1" selfOptedIn={game.listening.selfOptedIn} optedInIds={game.listening.optedInIds}
           rosterLoaded callName={model.name} onClose={() => game.setPrincipleOpen(false)} onSelectChoice={game.ask.choosePrinciple}

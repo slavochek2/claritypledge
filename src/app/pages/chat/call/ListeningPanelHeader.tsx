@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 import { LISTENING_GAME_UI } from './call-listening-copy';
 import { FOCUS_RING, HOVER } from '../chat-kit';
 
-export function ListeningPanelHeader({ onClose, onChat, closeLabel, onFold, foldHidden }: {
+export function ListeningPanelHeader({ onClose, onChat, closeLabel, onFold, foldHidden, title = LISTENING_GAME_UI.roundThreadTitle }: {
   onClose?: () => void;
   /** P1857 D27, D42: in a call's side panel the way to the chat is a back arrow with "Back"; × then closes the panel. */
   onChat?: () => void;
@@ -18,6 +18,8 @@ export function ListeningPanelHeader({ onClose, onChat, closeLabel, onFold, fold
   onFold?: () => void;
   /** Out of reach while the end question is open (folding would hide it), but its place is kept. */
   foldHidden?: boolean;
+  /** P1857 D55: the choice before a request is named for what it does. */
+  title?: string;
 }) {
   return (
     <header data-testid="listening-panel-header" className={cn('flex h-12 shrink-0 items-center gap-1 border-b bg-white/90 [@media(max-height:500px)]:h-10', onChat ? 'pl-1 pr-3' : 'px-3')}>
@@ -26,7 +28,7 @@ export function ListeningPanelHeader({ onClose, onChat, closeLabel, onFold, fold
           <ArrowLeft className="h-5 w-5" aria-hidden="true" />{LISTENING_GAME_UI.roundBack}
         </button>
       )}
-      <span className="min-w-0 flex-1 truncate text-sm font-semibold">{LISTENING_GAME_UI.roundThreadTitle}</span>
+      <span className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</span>
       {onFold && (
         <button
           type="button"

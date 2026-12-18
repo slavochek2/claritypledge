@@ -58,21 +58,24 @@ for (const [w, h] of WIDTHS) {
     expect(await cardParts(page)).toEqual(untouched);
   });
 
-  test(`${w}x${h}: a round about a point or story: its search opens inside the panel, and closing it gives the focus back`, async ({ page }) => {
+  test(`${w}x${h}: a round about a point or story: the list stands in the panel under "Nothing specific" (P1857 D55), all reachable above Send`, async ({ page }) => {
+    await page.route('**/rest/v1/chat_messages*', (r) => r.fulfill({ json: [] }));
+    await page.route('**/rest/v1/stories*', (r) => r.fulfill({ json: [2, 3, 4].map((n) => ({ id: `00000000-0000-4000-8000-00000000000${n}`, content: `How we chose date ${n}`, tags: [], system_tags: [] })) }));
     await open(page, w, h, 'phase=drafting&tiles=4');
-    const add = page.getByTestId('listening-topic-open');
-    await expect(add).toBeInViewport({ ratio: 1 });
-    await add.click();
-    await expect(page.getByTestId('listening-panel-header')).toBeInViewport();
-    const box = await page.getByTestId('listening-topic-sheet').evaluate((el) => {
-      const b = el.getBoundingClientRect();
-      const head = document.querySelector('[data-testid="listening-panel-header"]')!.getBoundingClientRect();
-      return { below: b.top >= head.bottom, above: b.bottom <= window.innerHeight, tall: b.height };
-    });
-    expect(box.below && box.above).toBe(true);
-    expect(box.tall).toBeGreaterThanOrEqual(160);
-    await page.getByRole('button', { name: 'Close search' }).click();
-    await expect(add).toBeFocused();
+    await expect(page.getByTestId('listening-topic-none')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('listening-topic-none')).toBeInViewport({ ratio: 1 });
+    const stories = page.locator('[data-testid^="listening-topic-story-"]');
+    await expect(stories).toHaveCount(3);
+    await expect(stories.first()).toBeInViewport({ ratio: 1 });
+    const below = await page.getByTestId('listening-topic-sheet').evaluate((el) =>
+      el.getBoundingClientRect().top >= document.querySelector('[data-testid="listening-panel-header"]')!.getBoundingClientRect().bottom);
+    expect(below, 'the list starts under the header').toBe(true);
+    // A longer list scrolls in the panel: its last one is reachable, with the header and Send still on screen.
+    await stories.last().scrollIntoViewIfNeeded();
+    const [last, send] = [(await stories.last().boundingBox())!, (await page.getByTestId('listening-draft-ask').boundingBox())!];
+    expect(last.y + last.height, 'the last one stands above Send').toBeLessThanOrEqual(send.y);
+    await expect(page.getByTestId('listening-panel-header')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('listening-draft-ask')).toBeInViewport({ ratio: 1 });
   });
 
   test(`${w}x${h}: at 10/10 the main End round is on screen and ends with no question`, async ({ page }) => {

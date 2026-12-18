@@ -36,16 +36,19 @@ const round = (over: Partial<ListeningRound> = {}): ListeningRound => ({
 }) as ListeningRound;
 const listening = (r: ListeningRound | null, checks: unknown[] = []) =>
   ({ openRound: r, rounds: r ? [r] : [], checksByRound: new Map(r ? [[r.id, checks]] : []) }) as unknown as ListeningGameState;
+// P1857 D57: MirrorTab takes the Mirror's own state; no thread open.
+const mirror = () => ({ summary: null, rootId: null, open: vi.fn(), back: vi.fn() }) as never;
 const transcribe = (over: Partial<TranscribeAction> = {}): TranscribeAction =>
   ({ on: false, starting: false, start: vi.fn(), stop: vi.fn(), ...over }) as TranscribeAction;
 
-// Round 3, D40 replaces D20's "Opt in to ask" (read as "opt in to be asked") with "Opt in".
-describe('D20, D40: the ask says what it needs first', () => {
-  it('not opted in it says "Opt in"; opted in, the old word', () => {
-    expect(askWord(false)).toBe('Opt in');
+// Round 3, D40 replaced D20's "Opt in to ask" with "Opt in"; D47 now says "Review principle" (the tap opens the principle first).
+describe('D20, D47: the ask says what it needs first', () => {
+  it('not opted in it says "Review principle"; opted in, the old word', () => {
+    // P1857 D47: "Review principle" replaces "Opt in" on the ask of someone not opted in.
+    expect(askWord(false)).toBe(LISTENING_GAME_UI.reviewPrinciple);
     expect(askWord(true)).toBe(LISTENING_GAME_UI.pullUpToSpeak);
     render(<RoomAskPair onAsk={vi.fn()} busy={false} quiet={false} transcribe={null} optedIn={false} />);
-    expect(screen.getByRole('button', { name: 'Opt in' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: LISTENING_GAME_UI.reviewPrinciple })).toBeInTheDocument();
   });
 });
 
@@ -69,9 +72,10 @@ describe('D24: the folded line gives way in its name, never in what it says', ()
 
 describe('D26: the bar above the panel says "Listening round" and where it stands', () => {
   const bar = LISTENING_GAME_UI.roundBar;
-  it('your own request has no bar: it stands above the tray', () => {
+  it('a request to you has no bar (its card stands over the panel); your own waiting request has one: "waiting"', () => {
+    // P1857 D55, D56: your own waiting request lives in the panel (bar "Listening round · waiting"); a request to you is a card over the panel.
     expect(roundBarWord(listening(round({ status: 'pending', acceptedAt: null })), 'u2', nameOf)).toBeNull();
-    expect(roundBarWord(listening(round({ status: 'pending', acceptedAt: null })), 'u1', nameOf)).toBeNull();
+    expect(roundBarWord(listening(round({ status: 'pending', acceptedAt: null })), 'u1', nameOf)).toBe(bar('waiting'));
   });
   it('your own running round: your number, then answered, then the shown number', () => {
     expect(roundBarWord(listening(round()), 'u1', nameOf)).toBe(bar('your number is needed'));
@@ -120,13 +124,13 @@ describe('D27, D42: the round panel has Back and a × that closes the panel', ()
 describe('D31 and D32: Your Mirror, and the AI words', () => {
   it('nobody transcribing: says so, and offers "Start AI transcription for everyone"', () => {
     const t = transcribe();
-    render(<MirrorTab transcribe={t} />);
+    render(<MirrorTab mirror={mirror()} transcribe={t} visible trayHasClarify={false} />);
     expect(screen.getByTestId('call-mirror-cold')).toHaveTextContent(LISTENING_GAME_UI.clarifyNeedsTranscript);
     fireEvent.click(screen.getByRole('button', { name: 'Start AI transcription for everyone' }));
     expect(t.start).toHaveBeenCalledTimes(1);
   });
   it('transcribing: what Clarify does, in the middle, and Clarify under it', () => {
-    render(<MirrorTab transcribe={transcribe({ on: true })} />);
+    render(<MirrorTab mirror={mirror()} transcribe={transcribe({ on: true })} visible trayHasClarify={false} />);
     const ready = screen.getByTestId('call-mirror-ready');
     expect(ready.className).toContain('justify-center');
     const intro = screen.getByTestId('mirror-intro');

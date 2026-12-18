@@ -18,8 +18,15 @@ export function roomStep(listening: ListeningGameState, userId: string, particip
   return { kind: othersInCall(userId, participantIds).length > 0 ? 'idle' : 'alone' };
 }
 
-/** D20: the ask's word, by whether you have opted in. The tap's flow is the same either way (D6). */
-export const askWord = (optedIn: boolean) => (optedIn ? LISTENING_GAME_UI.pullUpToSpeak : LISTENING_GAME_UI.optInToAsk);
+/** A desktop's row above the tray has the ask and Transcribe or Clarify, except while a round of yours runs or your request
+ *  waits: the panel has those. A request to you leaves the row as it is (D39). */
+export function trayHasAsk(listening: ListeningGameState, userId: string): boolean {
+  const round = listening.openRound;
+  return !round || !isInRoundPair(round, userId) || (round.status === 'pending' && round.partnerId === userId);
+}
+
+/** D20, D47: the ask's word. Not opted in, the press opens the principle to read first, and the word says so. */
+export const askWord = (optedIn: boolean) => (optedIn ? LISTENING_GAME_UI.pullUpToSpeak : LISTENING_GAME_UI.reviewPrinciple);
 
 /** Where your own round stands, for the folded card and the top bar. Never says a number before both have answered. */
 export function roundState(listening: ListeningGameState, round: ListeningRound, userId: string) {
@@ -41,8 +48,8 @@ export function roundWord(listening: ListeningGameState, round: ListeningRound, 
 }
 
 /**
- * D26: the chat panel's bar back to the round (a desktop), the round named first. Null for your own request still waiting
- * for an answer: on a desktop it stands above the tray (D22), so a bar would put it in two places.
+ * D26: the chat panel's bar back to the round (a desktop), the round named first; your own request that still waits is in
+ * the panel too (D55). Null for a request to you: its card stands over the panel (D56), so a bar would put it in two places.
  */
 export function roundBarWord(listening: ListeningGameState, userId: string, nameOf: (id: string) => string): string | null {
   const round = listening.openRound;
@@ -53,16 +60,17 @@ export function roundBarWord(listening: ListeningGameState, userId: string, name
     return roundBar(round.status === 'pending' ? LISTENING_GAME_UI.roundBarWaiting : LISTENING_GAME_UI.roundBarPair(getFirstName(nameOf(round.speakerId)), getFirstName(nameOf(second))));
   }
   const state = roundState(listening, round, userId);
-  if (state === 'incoming' || state === 'waiting') return null;
+  if (state === 'incoming') return null;
+  if (state === 'waiting') return roundBar(LISTENING_GAME_UI.roundBarWaiting);
   if (state === 'number-needed') return roundBar(LISTENING_GAME_UI.numberNeededInLine);
   return roundBar(state === 'answered' ? LISTENING_GAME_UI.roundBarAnswered : `${state}/10`);
 }
 
-/** The word of the way back to your own round, or null when none is needed: nothing covers the round, or (D22) it is a
- *  request on a desktop, which stands above the tray itself. */
+/** The word of the way back to your own round, or null when none is needed: nothing covers the round, or it is a request
+ *  to you on a desktop, whose card stands over everything (D56). */
 export function ownRoundReturnWord(listening: ListeningGameState, step: RoomStep, userId: string, nameOf: (id: string) => string, at: { away: boolean; isDesktop: boolean }): string | null {
   if (!at.away || step.kind !== 'round') return null;
-  if (at.isDesktop && step.round.status === 'pending') return null;
+  if (at.isDesktop && step.round.status === 'pending' && step.round.partnerId === userId) return null;
   return roundWord(listening, step.round, userId, nameOf);
 }
 

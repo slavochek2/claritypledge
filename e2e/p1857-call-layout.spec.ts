@@ -57,7 +57,7 @@ const problems = (page: Page) => page.evaluate(() => {
   const shown = (e: Element) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
   // Founder rule (D19): one filled blue button at a time. The call's own round buttons are not actions of the step.
   const bar = document.querySelector('[data-testid="call-controls-bar"]');
-  const filled = [...document.querySelectorAll('button')].filter((b) => shown(b) && !bar?.contains(b) && getComputedStyle(b).backgroundColor === 'rgb(37, 99, 235)');
+  const filled = [...document.querySelectorAll('button, a')].filter((b) => shown(b) && !bar?.contains(b) && getComputedStyle(b).backgroundColor === 'rgb(37, 99, 235)');
   if (filled.length > 1) out.push(`filled buttons: ${filled.map((b) => b.textContent).join(' + ')}`);
   for (const card of document.querySelectorAll('[data-testid="tile-role-card"]')) {
     if (shown(card) && (card.scrollHeight > card.clientHeight + 1 || card.scrollWidth > card.clientWidth + 1)) out.push(`card words cut: ${card.textContent?.slice(0, 20)}`);
@@ -165,6 +165,43 @@ for (const [w, h] of [...SIZES, [667, 375], [640, 500], [600, 400]] as const) {
       const t = (await tile.boundingBox())!;
       const over = bell.x < t.x + t.width && bell.x + bell.width > t.x && bell.y < t.y + t.height && bell.y + bell.height > t.y;
       expect(over, 'the bell covers a person').toBe(false);
+    }
+  });
+}
+
+// The separate visual check, round 4: what stood behind something else in the pictures. 650 px high is a 720 px window
+// with the call's plan notice showing, which takes room from the pictures.
+for (const [w, h, tiles] of [[1024, 768, 4], [1280, 650, 3], [1280, 720, 6], [1440, 900, 6]] as const) {
+  test(`${w}x${h}, ${tiles} people: a watcher sees both role cards whole beside the card about two others' round`, async ({ page }) => {
+    await open(page, w, h, `phase=others&tiles=${tiles}`);
+    const card = (await page.locator('[data-testid="next-step"][data-floating]').boundingBox())!;
+    const roles = page.getByTestId('tile-role-card');
+    await expect(roles).toHaveCount(2);
+    for (const role of await roles.all()) {
+      const b = (await role.boundingBox())!;
+      const over = card.x < b.x + b.width && card.x + card.width > b.x && card.y < b.y + b.height && card.y + card.height > b.y;
+      expect(over, 'the card covers a role card').toBe(false);
+    }
+  });
+}
+
+for (const [w, h] of [[667, 375], [780, 360], [844, 390]] as const) {
+  test(`${w}x${h}: held sideways, both people's numbers show without scrolling`, async ({ page }) => {
+    await open(page, w, h, 'phase=active-round&kind=dm');
+    await expect(page.getByTestId('journey-row')).toHaveCount(2);
+    for (const row of await page.getByTestId('journey-row').all()) await expect(row).toBeInViewport({ ratio: 1 });
+  });
+}
+
+for (const [w, h] of [[375, 667], [390, 844]] as const) {
+  test(`${w}x${h}: in the small pictures of the others, the name stands under the person`, async ({ page }) => {
+    await open(page, w, h, 'phase=active-round&tiles=5');
+    const tiles = page.getByTestId('call-strip').getByTestId('call-tile');
+    await expect(tiles).toHaveCount(3);
+    for (const tile of await tiles.all()) {
+      const person = (await tile.locator('.rounded-full').first().boundingBox())!;
+      const name = (await tile.getByTestId('call-tile-name').locator('xpath=..').boundingBox())!;
+      expect(person.y + person.height).toBeLessThanOrEqual(name.y + 1);
     }
   });
 }
@@ -390,13 +427,13 @@ test('1280x600: a request about a long story keeps the pictures and Accept in si
   expect(await problems(page)).toEqual([]);
 });
 
-// D20 (review round 2, Gemini): not opted in, the ask sits beside Clarify on a 320 px phone without being cut. Round 3, D40
-// (founder): its word is "Opt in", since "Opt in to ask" read like opting in to be asked.
-test('320x568 dm, not opted in: "Opt in" and Clarify side by side, neither cut', async ({ page }) => {
+// D20 (review round 2, Gemini): not opted in, the ask sits beside Clarify on a 320 px phone without being cut. Round 4,
+// D47 (founder): its words are "Review principle".
+test('320x568 dm, not opted in: "Review principle" and Clarify side by side, neither cut', async ({ page }) => {
   await open(page, 320, 568, 'phase=before-yes&kind=dm&video=1&clarify=1');
   const ask = page.getByTestId('call-request-to-listen');
   const clarify = page.getByTestId('call-clarify');
-  await expect(ask).toHaveText('Opt in');
+  await expect(ask).toHaveText('Review principle');
   await expect(clarify).toBeVisible();
   for (const b of [ask, clarify]) expect(await b.evaluate((e) => e.scrollWidth <= e.clientWidth + 1), 'whole').toBe(true);
   const [a, c] = [(await ask.boundingBox())!, (await clarify.boundingBox())!];

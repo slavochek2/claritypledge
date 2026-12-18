@@ -741,6 +741,8 @@ async function openActivity(p: Page) {
   await toggle.click();                                                    // …and a press keeps it open
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
 }
+/** P1857 D33: what the label says to someone who joined on their own. */
+const startedLine = (name: string) => `Transcribing everyone · started by ${name}`;
 const pressStop = async (p: Page) => { await openActivity(p); await p.getByTestId('call-transcribe-stop').click(); };
 
 // Added (founder, 2026-11-27): one person starts transcribing for everyone, as in Google Meet. B joins with no tap, B's bar
@@ -753,7 +755,11 @@ test('A starts transcribing in the call: B joins on its own, B\'s bar names A, a
   // Changed (P1783, founder 2026-12-04): a one-on-one call carries the meeting pill, not the blue bar; the pill names the
   // starter as the bar did, and sits inside a status region, so a screen reader hears it.
   const statusB = pageB.getByTestId('call-transcribe-pill-status');
-  await expect(statusB).toHaveText(`${A.name} is transcribing`, { timeout: 45_000 });
+  // Changed (P1857 D33): the label says it transcribes everyone and who started it, in full for a few seconds (P1853);
+  // then it says "Transcribing" and the name stays in its tooltip.
+  await expect(statusB).toHaveText(startedLine(A.name), { timeout: 45_000 });
+  await expect(statusB).toHaveText('Transcribing');
+  await expect(statusB).toHaveAttribute('title', startedLine(A.name));
   await expect(pageA.getByTestId('call-transcribe-pill-status')).toHaveText('Transcribing');
   await expect(pageB.getByTestId('call-transcribe-pill')).toHaveAttribute('role', 'status');
   await expect(screen(pageB).getByTestId('room-capture-bar')).toHaveCount(0);
@@ -774,24 +780,13 @@ test('A starts transcribing in the call: B joins on its own, B\'s bar names A, a
       expect(Math.round(box!.width), `${id} width at ${width} px`).toBeGreaterThanOrEqual(40);
       expect(Math.round(box!.height), `${id} height at ${width} px`).toBeGreaterThanOrEqual(40);
     }
-    // Changed (P1783): from 360 px up the starter's name shows, at least its first letters, inside the pill, with
-    // " is transcribing" kept whole on one line.
-    if (width < 360) {
-      // Below 360 px the line is the pill's dot, as on the blue bar it replaces; screen readers still get the words.
-      await expect(pageB.getByTestId('call-transcribe-pill-dot')).toBeVisible();
-      await expect(statusB).toHaveText(`${A.name} is transcribing`);
-      await pageB.screenshot({ path: `${SHOTS}/auto-joined-b-${width}.png` });
-      continue;
-    }
-    const pill = await pageB.getByTestId('call-transcribe-pill').boundingBox();
-    const parts = statusB.getByTestId('live-session-text').locator('span');
-    const [nameBox, lineBox] = [await parts.nth(0).boundingBox(), await parts.nth(1).boundingBox()];
-    expect(nameBox!.width, `the starter's name shows at ${width} px`).toBeGreaterThan(40);
-    for (const box of [nameBox!, lineBox!]) {
-      expect(box.x, 'inside the pill on the left').toBeGreaterThanOrEqual(pill!.x);
-      expect(box.x + box.width, 'inside the pill').toBeLessThanOrEqual(pill!.x + pill!.width);
-    }
-    expect(await parts.nth(1).evaluate((el) => el.scrollWidth > el.clientWidth + 1), `"is transcribing" not cut off at ${width} px`).toBe(false);
+    // Changed (P1853, P1857 D33): in the open list the row says "Transcribing" whole, and who started it is in its tooltip.
+    await expect(statusB).toHaveText('Transcribing');
+    await expect(statusB).toHaveAttribute('title', startedLine(A.name));
+    const [pill, words] = [(await pageB.getByTestId('call-transcribe-pill').boundingBox())!, (await statusB.boundingBox())!];
+    expect(words.x, 'inside the pill on the left').toBeGreaterThanOrEqual(pill.x);
+    expect(words.x + words.width, 'inside the pill').toBeLessThanOrEqual(pill.x + pill.width);
+    expect(await statusB.evaluate((el) => el.scrollWidth > el.clientWidth + 1), `"Transcribing" not cut off at ${width} px`).toBe(false);
     await pageB.screenshot({ path: `${SHOTS}/auto-joined-b-${width}.png` });
   }
   await pageB.setViewportSize({ width: 1280, height: 720 });
@@ -856,7 +851,7 @@ test('A starts transcribing in the call: B joins on its own, B\'s bar names A, a
   // stops B. One more room per run (Cost Budget).
   await openScreen(pageB);
   await pageB.getByTestId('call-transcribe').click();
-  await expect(pageA.getByTestId('call-transcribe-pill-status')).toHaveText(`${B.name} is transcribing`, { timeout: 45_000 });
+  await expect(pageA.getByTestId('call-transcribe-pill-status')).toHaveText(startedLine(B.name), { timeout: 45_000 });
   await expect(pageB.getByTestId('call-transcribe-pill-status')).toHaveText('Transcribing');
   // P1783: Cancel leaves it running for both; then Stop in the question ends it for both.
   await pressStop(pageA);

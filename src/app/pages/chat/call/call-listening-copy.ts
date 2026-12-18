@@ -12,7 +12,7 @@ const who = (name: string | null | undefined) => name?.trim() || 'Someone';
 export type RoundTopicKind = 'point' | 'story' | null;
 
 const QUESTION = 'text-left text-lg font-semibold leading-snug text-foreground';
-const QUESTION_SHORT_PHONE = '[@media(max-height:700px)]:text-base max-[340px]:[@media(max-height:700px)]:text-sm';
+const QUESTION_SHORT_PHONE = '[@media(max-height:700px)]:text-base max-[340px]:[@media(max-height:700px)]:text-sm [@media(max-height:500px)]:!text-sm';
 /** About a point or story the question is twice as long: at the normal size it pushed the point off a short phone. */
 const LONG_QUESTION_SHORT_PHONE = '[@media(max-height:700px)]:text-sm';
 
@@ -74,13 +74,13 @@ export const LISTENING_GAME_UI = {
   submitRating: 'Submit', // [copy]
   respond: 'Respond', // [copy]
   pullUpToSpeak: 'Request to listen', // founder UAT 3
-  /** P1857 D40 (founder, round 3: "Opt in to ask" read as "opt in to be asked"): the same button for someone who has not
-   *  opted in. The principle screen it opens says the rest ("Opt in and ask"). */
-  optInToAsk: 'Opt in',
   pullUpToListen: 'Accept to listen', // founder, P1767
   // P1857: asking in one tap. Sentences from the approved prototype unless marked.
   whoShouldListen: 'Who should listen?',
   sendRequest: 'Send request',
+  /** P1857 D55 (founder, round 4): a request about no point or story, first in the list and chosen already. */
+  nothingSpecific: 'Nothing specific',
+  whatAbout: 'What about?', // [copy]
   understoodYou: (name: string) => `${name} understood you perfectly!`,
   youUnderstood: (name: string) => `You understood ${name} perfectly!`,
   optedInMark: 'Opted in',
@@ -89,7 +89,7 @@ export const LISTENING_GAME_UI = {
   optedOutMark: 'Opted out',
   /** P1857 D23 (founder, 2026-12-17): Opt in on the principle page opened by accepting a request. */
   optInAndListen: 'Opt in and listen',
-  /** [FOUNDER DECISION: wording] P1857 D40: Opt in on the principle page opened by the ask button; the press sends the request. Drafted. */
+  /** [FOUNDER DECISION: wording] P1857 D40, D47: Opt in on the principle page where that press also sends the request. Drafted. */
   optInAndAsk: 'Opt in and ask',
   /** P1857 D26 (founder, 2026-12-17: "Listening round · 6/10", "Listening round · waiting", the same pattern for the rest). */
   roundBar: (state: string) => `Listening round · ${state}`,

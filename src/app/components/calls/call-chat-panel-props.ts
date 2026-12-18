@@ -15,6 +15,7 @@ import type { ScreenModel } from './call-screen-model';
 import type { useCallMirror } from './use-call-mirror';
 import type { useCallListeningWiring } from './use-call-listening-wiring';
 import type { RoomPanels } from './room/use-room-sheets';
+import { trayHasAsk } from './room/room-step';
 
 type Game = ReturnType<typeof useCallListeningWiring>;
 
@@ -31,8 +32,10 @@ function inChatsPlace(game: Game, chatTabOpen: boolean, ownRoot: string | null) 
   return { roundShown, standsIn: roundShown || watching || endedShown };
 }
 
-export function useCallChat({ game, chatOpen, isDesktop, panels, mirror, root }: {
+export function useCallChat({ game, chatOpen, isDesktop, panels, mirror, root, unread = false }: {
   game: Game; chatOpen: boolean; isDesktop: boolean; panels: RoomPanels; mirror: Pick<ReturnType<typeof useCallMirror>, 'tab' | 'setTab'>; root: RefObject<HTMLDivElement | null>;
+  /** The Chat button has its dot. */
+  unread?: boolean;
 }) {
   const ownRoot = isDesktop ? game.round.rootId : null;
   const { tab, setTab } = mirror;
@@ -55,9 +58,12 @@ export function useCallChat({ game, chatOpen, isDesktop, panels, mirror, root }:
   const press = useCallback(() => {
     if (covering) uncover();
     const chatShown = chatOpen && !standsIn;
+    // P1857 D57: the panel opens again on the tab it was left on, except that the dot on the button means the chat; so it
+    // is when People or Record stood over it.
+    if ((!chatOpen || covering) && unread) setTab('chat');
     if (!chatShown) showChat();
     else if (!covering) close();
-  }, [covering, uncover, chatOpen, standsIn, showChat, close]);
+  }, [covering, uncover, chatOpen, standsIn, unread, setTab, showChat, close]);
 
   // The chat panel carries a way back to the round (D26: its bar, on Meeting chat and Your Mirror alike); anything else
   // that stands in the round's place does not. Your Mirror shows no thread, so it carries the bar whatever thread is
@@ -77,10 +83,12 @@ export function chatPanelProps(o: {
   tiles: CallContextValue['call']['tiles'];
   transcribe: TranscribeAction | null;
   onClose: () => void;
+  isDesktop: boolean;
 }): Parameters<typeof CallChatPanel>[0] {
-  const { model, callCount, mirror, isGameCall, userId, game, tiles, transcribe, onClose } = o;
+  const { model, callCount, mirror, isGameCall, userId, game, tiles, transcribe, onClose, isDesktop } = o;
   return {
     model, callCount, mirror: mirror.mirror, tab: mirror.tab, onTab: mirror.setTab, transcribe,
+    trayHasClarify: isDesktop && trayHasAsk(game.listening, userId),
     isEventCall: isGameCall, userId, listening: game.listening, tiles,
     authorNames: game.authorNames, activeThreadId: game.activeThreadId, onAsk: game.ask.askPerson,
     onOpenRoundThread: game.openThreadInCall, onCloseThread: game.showChat, onClose,

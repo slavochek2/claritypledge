@@ -36,7 +36,7 @@ export function useRoomParts({ ctx, model, userId, authors, root, isDesktop, inC
   const openClear = useCallback(() => { clearWay.current(); openPanel(); }, [openPanel]);
   const mirror = useCallMirror({ chatOpen, openPanel: openClear });
   const onAsked = () => { clearWay.current(); mirror.setTab('chat'); };
-  const wiring = useCallListeningWiring({ ctx, model, isEventCall, isGameCall, userId, authors, chatOpen, setChatOpen, panelKey, isDesktop, closeMirror: mirror.mirror?.close, onAsked });
+  const wiring = useCallListeningWiring({ ctx, model, isEventCall, isGameCall, userId, authors, chatOpen, setChatOpen, panelKey, isDesktop, closeMirror: () => { mirror.mirror.back(); mirror.showChat(); }, showChatTab: mirror.showChat, onAsked });
   const { openThreadInCall: openThread } = wiring;
   const { setTab } = mirror;
   // Watch the round, a finished round from More: what the person chose is shown, whatever stood in its place.
@@ -50,15 +50,15 @@ export function useRoomParts({ ctx, model, userId, authors, root, isDesktop, inC
   const pinnedIds = useEndedPairStays(wiring.pinnedNow, wiring.listening.openRound, wiring.listening.rounds, userId, view);
   const game = { ...wiring, openThreadInCall, pinnedIds };
   clearWay.current = panels.uncover;
-  const chat = useCallChat({ game, chatOpen, isDesktop, panels, mirror, root });
+  const chat = useCallChat({ game, chatOpen, isDesktop, panels, mirror, root, unread: (model.chat?.unreadCount ?? 0) > 0 });
   const chatUp = inCall && chatOpen;
 
-  /** What Escape closes first: what stands over the chat, then the Mirror, then a phone's chat. */
+  /** What Escape closes first: what stands over the chat, then the Mirror's open thread, then a phone's chat. */
   const closeTop = (): (() => void) | null => {
     if (people.open) return people.close;
     if (record.open) return record.close;
     if (!chatUp) return null;
-    if (mirror.mirror && mirror.tab === 'mirror') return mirror.mirror.close;
+    if (mirror.mirror.rootId && mirror.tab === 'mirror') return mirror.mirror.back;
     return isDesktop ? null : chat.close;
   };
   return {

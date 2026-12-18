@@ -2,9 +2,10 @@
  * @file use-room-ask.ts
  * @description P1857 (D5, D6): asking someone to listen, and answering such a request, from wherever the person is.
  *
- * One tap asks. With two people in the call there is nobody to choose; with more, "Who should listen?" opens first.
- * Asking and accepting both need the person's own yes to the principle: without it the principle screen opens, and what
- * they were about to do waits for their answer there (`intent`).
+ * On a phone one tap asks: with two people in the call there is nobody to choose; with more, "Who should listen?" opens
+ * first. On a desktop (D55) the tap opens the side panel: who, about what, then Send. Asking and accepting both need the
+ * person's own yes to the principle: without it the principle screen opens, and what they were about to do waits for their
+ * answer there (`intent`).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -12,9 +13,12 @@ import type { AskTopic } from '@/app/hooks/use-listening-actions';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
 import { othersInCall, soleOtherInCall } from '@/app/hooks/listening-partners';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
+import { focusAccept } from './room/focus-accept';
 
 /** What the person was about to do when the principle screen opened. */
-type PrincipleIntent = { kind: 'ask'; partnerId: string; topic: AskTopic } | { kind: 'accept'; roundId: string };
+type PrincipleIntent = { kind: 'ask'; partnerId: string; topic: AskTopic } | { kind: 'request' } | { kind: 'accept'; roundId: string };
+
+const isNamed = (t: AskTopic) => Boolean(t.pointId || t.storyId || t.canvasId);
 
 /** The request this person still has to answer, or null. */
 export function incomingRound(listening: ListeningGameState, userId: string) {
@@ -22,13 +26,15 @@ export function incomingRound(listening: ListeningGameState, userId: string) {
   return open?.status === 'pending' && open.partnerId === userId ? open : null;
 }
 
-export function useRoomAsk({ listening, userId, participantIds, authorNames, principleOpen, setPrincipleOpen, onActed }: {
+export function useRoomAsk({ listening, userId, participantIds, authorNames, principleOpen, setPrincipleOpen, isDesktop = false, onActed }: {
   listening: ListeningGameState;
   userId: string;
   participantIds: readonly string[];
   authorNames: Record<string, string>;
   principleOpen: boolean;
   setPrincipleOpen: (open: boolean) => void;
+  /** D55: the ask opens the side panel's choice instead of sending. */
+  isDesktop?: boolean;
   /** The person asked or accepted: on a phone, what covers the round steps aside. */
   onActed?: () => void;
 }) {
@@ -73,27 +79,6 @@ export function useRoomAsk({ listening, userId, participantIds, authorNames, pri
     return now.current.listening.askToListen(partnerId, topic);
   }, [userId, authorNames]);
 
-  const askPerson = useCallback((partnerId: string, topic: AskTopic = {}) => {
-    setWhoTopic(null);
-    acted.current?.();
-    if (now.current.listening.selfOptedIn) void send(partnerId, topic);
-    else openPrinciple({ kind: 'ask', partnerId, topic });
-  }, [send, openPrinciple]);
-
-  const requestToListen = useCallback((topic: AskTopic = {}) => {
-    const { listening: game, participantIds: here } = now.current;
-    if (game.openRound || game.busyAction || othersInCall(userId, here).length === 0) return;
-    // P1857 D46: a point or story kept after × opens again, so the request carries it (Request on its own would ask
-    // about nothing and then clear it). A press that names its own topic (a point's or a story's Start) is that topic.
-    if (game.drafting && !topic.pointId && !topic.storyId && !topic.canvasId) {
-      game.openDraft();
-      return;
-    }
-    const sole = soleOtherInCall(userId, here);
-    if (sole) askPerson(sole, topic);
-    else setWhoTopic(topic);
-  }, [userId, askPerson]);
-
   const acceptRequest = useCallback(() => {
     const round = incomingRound(now.current.listening, userId);
     if (!round) return;
@@ -101,6 +86,46 @@ export function useRoomAsk({ listening, userId, participantIds, authorNames, pri
     if (now.current.listening.selfOptedIn) void now.current.listening.accept(round.id);
     else openPrinciple({ kind: 'accept', roundId: round.id });
   }, [userId, openPrinciple]);
+
+  /** D39, D55: one open round per call, so while a request to you waits every ask leads to its Accept. D40: not opted in,
+   *  that is the principle of the Accept ("Opt in and listen", D23). */
+  const leadToAccept = useCallback(() => {
+    if (!now.current.listening.selfOptedIn) { acceptRequest(); return; }
+    acted.current?.();
+    focusAccept();
+  }, [acceptRequest]);
+
+  const askPerson = useCallback((partnerId: string, topic: AskTopic = {}) => {
+    setWhoTopic(null);
+    const { listening: game } = now.current;
+    // A round began while this person was choosing: the choice is kept for after it.
+    if (incomingRound(game, userId)) { leadToAccept(); return; }
+    if (game.openRound) { toast(LISTENING_GAME_UI.roundAlreadyOpenNotice()); return; }
+    acted.current?.();
+    if (now.current.listening.selfOptedIn) void send(partnerId, topic);
+    else openPrinciple({ kind: 'ask', partnerId, topic });
+  }, [send, openPrinciple, userId, leadToAccept]);
+
+  /** Opens the choice. P1857 D46: one kept after × opens again as it was, so the request carries it (Request on its own
+   *  would ask about nothing and then clear it). */
+  const openChoice = useCallback(() => {
+    const { listening: game, participantIds: here } = now.current;
+    if (isDesktop) acted.current?.();
+    game.openDraft(game.drafting ? undefined : { partnerId: soleOtherInCall(userId, here) });
+  }, [userId, isDesktop]);
+
+  const requestToListen = useCallback((topic: AskTopic = {}) => {
+    const { listening: game, participantIds: here } = now.current;
+    if (game.openRound || game.busyAction || othersInCall(userId, here).length === 0) return;
+    // A press that names its own topic (a point's or a story's Start) is that topic.
+    const choose = !isNamed(topic) && (isDesktop || game.drafting);
+    const sole = soleOtherInCall(userId, here);
+    if (sole && !choose) askPerson(sole, topic);
+    // D47: "Review principle" opens the principle at once, also in a group; what it led to comes after the yes.
+    else if (!isNamed(topic) && !game.selfOptedIn) openPrinciple({ kind: 'request' });
+    else if (choose) openChoice();
+    else setWhoTopic(topic);
+  }, [userId, isDesktop, askPerson, openPrinciple, openChoice]);
 
   const declineRequest = useCallback(() => {
     const round = incomingRound(now.current.listening, userId);
@@ -112,9 +137,18 @@ export function useRoomAsk({ listening, userId, participantIds, authorNames, pri
       void send(waiting.partnerId, waiting.topic);
       return;
     }
+    if (waiting.kind === 'request') {
+      const { listening: game, participantIds: here } = now.current;
+      // Saving the yes took a moment: a round may have begun, or everyone else left.
+      if (game.openRound || othersInCall(userId, here).length === 0) return;
+      // Never sent from here, also when the others left but one: the button said "Opt in", not "Opt in and ask" (D47).
+      if (isDesktop || game.drafting) openChoice();
+      else setWhoTopic({});
+      return;
+    }
     if (incomingRound(now.current.listening, userId)?.id === waiting.roundId) void now.current.listening.accept(waiting.roundId);
     else toast(LISTENING_GAME_UI.requestGone);
-  }, [send, userId]);
+  }, [send, userId, isDesktop, openChoice]);
 
   /** The answer on the principle screen. A no is first said to whoever is waiting for an answer, then saved. */
   const choosePrinciple = useCallback(async (optedIn: boolean) => {
@@ -137,9 +171,10 @@ export function useRoomAsk({ listening, userId, participantIds, authorNames, pri
     requestToListen,
     askPerson,
     acceptRequest,
+    leadToAccept,
     /** D23: the principle screen is open because the person pressed Accept on a request. */
     openedForAccept: openedFor === 'accept',
-    /** D40: the principle screen is open because the person pressed the ask button ("Opt in") before opting in. */
+    /** D40: the principle screen is open because of a press that sends once the person opts in ("Opt in and ask"). */
     openedForAsk: openedFor === 'ask',
     declineRequest,
     choosePrinciple,

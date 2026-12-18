@@ -199,12 +199,14 @@ describe('P1767: founder notes on the draft and the tiles', () => {
     expect(screen.getByTestId('listening-draft-ask')).toBeInTheDocument();
   });
 
-  it('"Add a point or story" is blue-bordered (it is optional) and centred', async () => {
+  // P1857 D55: there is no "Add a point or story" button; the topic list is open and "Nothing specific" stands first, chosen.
+  it('the topic list is open with "Nothing specific" chosen first, and there is no button to add a topic', async () => {
     render(draft(makeGame({ drafting: true, draftPartnerId: 'u2' }), ['u1', 'u2']));
-    const add = await screen.findByTestId('listening-topic-open');
-    expect(add.className).not.toContain('bg-blue-600');
-    expect(add.className).toContain('border-blue');
-    expect(add.className).toContain('mx-auto');
+    const none = await screen.findByTestId('listening-topic-none');
+    expect(none).toHaveTextContent(LISTENING_GAME_UI.nothingSpecific);
+    expect(none.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByTestId('listening-topic-open')).toBeNull();
+    expect(screen.getByTestId('listening-topic-search')).toBeInTheDocument();
   });
 
   // P1857 D5, D10: tiles are not tapped to pick; the chips stand out blue when picked and step back otherwise.
@@ -213,7 +215,7 @@ describe('P1767: founder notes on the draft and the tiles', () => {
     const none = render(draft(makeGame({ drafting: true, draftPartnerId: null })));
     expect(pressed()).toEqual(['false', 'false']);
     expect(screen.getByTestId('listening-partner-chip-u2').className).toContain('border-blue-300');
-    expect(screen.queryByTestId('listening-topic-open')).toBeNull();
+    expect(screen.queryByTestId('listening-topic-choice')).toBeNull(); // P1857 D55: the list stands only once a listener is picked
     none.unmount();
     const picked = render(draft(makeGame({ drafting: true, draftPartnerId: 'u2' })));
     expect(pressed()).toEqual(['true', 'false']);
@@ -222,7 +224,7 @@ describe('P1767: founder notes on the draft and the tiles', () => {
     picked.unmount();
     render(draft(makeGame({ drafting: true, draftPartnerId: 'u9' })));
     expect(pressed()).toEqual(['false', 'false']);
-    await waitFor(() => expect(screen.queryByTestId('listening-topic-open')).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId('listening-topic-choice')).toBeNull());
   });
 
   // P1857 D5: a chip always picks its person; there is nothing to take back, because a draft needs a listener to go on.
@@ -532,15 +534,16 @@ describe('P1767 review: the two problems found', () => {
   const Draft = ({ ids, partner = 'u2' }: { ids: string[]; partner?: string }) => draft(makeGame({ drafting: true, draftPartnerId: partner }), ids);
   const searching = () => screen.queryByTestId('listening-topic-sheet') !== null;
 
-  // P1857 D5: who can be picked is who is in the call; the listener leaving the call frees the panel.
-  it('the listener leaving while the point list is open frees the panel, and the next listener gets a working form', async () => {
+  // P1857 D5, D55: who can be picked is who is in the call; the listener leaving frees the panel even while the search has the focus.
+  it('the listener leaving while the search has the focus frees the panel, and the next listener gets a working form', async () => {
     const view = render(<Draft ids={['u1', 'u2', 'u3']} />);
-    await act(async () => { fireEvent.click(screen.getByTestId('listening-topic-open')); });
     expect(searching()).toBe(true);
+    await act(async () => { fireEvent.focus(screen.getByTestId('listening-topic-search')); });
+    expect(screen.getByTestId('listening-draft-actions').className).toContain('max-md:hidden');
     await act(async () => { view.rerender(<Draft ids={['u1', 'u3']} />); });
     expect(searching()).toBe(false);
     await act(async () => { view.rerender(<Draft ids={['u1', 'u3']} partner="u3" />); });
-    expect(searching()).toBe(false);
+    expect(searching()).toBe(true);
     expect(screen.getByTestId('listening-draft-actions').className).not.toContain('max-md:hidden');
   });
 });

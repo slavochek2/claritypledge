@@ -212,7 +212,8 @@ describe('P1711 in-call Clarify and New point: the Mirror opens with the call up
   });
 
   // New (review round 108, Gemini 4): left in the address, Chat would reopen on the Mirror and the same Clarify would do nothing.
-  it('desktop: the call\'s Chat closing the panel over the Mirror removes ?clarify=; Chat then reopens on the call\'s chat', async () => {
+  // P1857 D57: the Mirror's open thread is kept when the panel closes, and the panel reopens on the tab it was left on.
+  it('desktop: the call\'s Chat closing the panel over the Mirror removes ?clarify=; Chat then reopens on the Mirror, thread kept', async () => {
     setup();
     await go(`${CHAT}?clarify=root1`);
     await screen.findByTestId('mirror-thread');
@@ -220,8 +221,12 @@ describe('P1711 in-call Clarify and New point: the Mirror opens with the call up
     expect(screen.getByTestId('where').textContent).toBe(CHAT);
     expect(screen.queryByTestId('call-chat-panel')).toBeNull();
     fireEvent.click(screen.getByTestId('call-chat'));
-    expect(await screen.findByTestId('call-chat-pane')).toBeTruthy();
-    expect(screen.queryByTestId('mirror-thread')).toBeNull();
+    const thread = await screen.findByTestId('mirror-thread');
+    expect(thread.closest('.hidden')).toBeNull();
+    expect(screen.getByTestId('where').textContent).toBe(CHAT);
+    // The call's chat is behind the Mirror tab: mounted at most, never shown.
+    const pane = screen.queryByTestId('call-chat-pane');
+    expect(pane === null || pane.closest('.hidden') !== null).toBe(true);
   });
 
   it('desktop: after that, the same Clarify pressed again opens the Mirror again', async () => {

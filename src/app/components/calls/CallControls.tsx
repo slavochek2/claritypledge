@@ -131,7 +131,8 @@ function RingingControls({ direct }: { direct: CallContextValue['direct'] }) {
   );
 }
 
-/** Opens and closes the chat; closed, it says how many messages are unread. */
+/** Opens and closes the chat; closed, it says how many messages are unread. One word under it either way, so the tray
+ *  keeps its width (P1857 D55). */
 function ChatControl({ model, chatOpen, chatDot, onChat }: Pick<Props, 'model' | 'chatOpen' | 'chatDot' | 'onChat'>) {
   const unread = model.chat?.unreadCount ?? 0;
   return (
@@ -139,6 +140,7 @@ function ChatControl({ model, chatOpen, chatDot, onChat }: Pick<Props, 'model' |
       testId="call-chat"
       narrow
       label={chatOpen ? CALL_SCREEN_COPY.closeChat : CALL_SCREEN_COPY.chat}
+      caption={CALL_SCREEN_COPY.chat}
       tone={chatOpen ? 'active' : 'neutral'}
       dot={chatDot && !chatOpen}
       count={chatOpen ? 0 : unread}

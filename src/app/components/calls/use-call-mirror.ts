@@ -1,11 +1,12 @@
 /**
  * P1711 (founder): Clarify and New point during a call open the Mirror without leaving the call. They keep the page the
- * screen is over and add ?clarify=; the call's chat shows the Mirror's thread in its "Your Mirror" tab, and closing it
- * (which removes ?clarify=) brings the call's chat back.
+ * screen is over and add ?clarify=; the call's chat shows the Mirror's thread in its "Your Mirror" tab. P1857 D57: the tab
+ * holds the Mirror chat itself, so the open thread is kept here, not only in the address: switching tabs, opening People
+ * and closing the panel keep it (closing the panel removes ?clarify= all the same), and its one way back leads to the list.
  * Only a Clarify asked for while the screen is up acts: a screen opened over an address that already names one shows the
  * Mirror only once Chat opens it, or once a press is counted (askCallMirror).
  */
-import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useRoomCall } from '@/app/contexts/call-context';
 import { chatPath } from '@/app/pages/chat/chat-view-model';
@@ -38,9 +39,13 @@ export function useClarifyKeepsCall(): { current: boolean } {
 }
 
 export interface CallMirror {
-  summary: ChatSummary;
-  rootId: string;
-  close: () => void;
+  /** The Mirror chat; null until the person has one. */
+  summary: ChatSummary | null;
+  /** The thread open in the tab; null: the list. */
+  rootId: string | null;
+  open: (rootId: string) => void;
+  /** Back to the list. */
+  back: () => void;
 }
 
 export type ChatTab = 'chat' | 'mirror';
@@ -50,7 +55,7 @@ export function useCallMirror({ chatOpen, openPanel }: { chatOpen: boolean; open
   const chat = useContext(ChatContext);
   const { clarifyRoot, closeClarify } = useClarifyPanel();
   const [tab, setTab] = useState<ChatTab>(clarifyRoot ? 'mirror' : 'chat');
-  const summary = chat?.chats.find((c) => c.kind === 'mirror');
+  const summary = chat?.chats.find((c) => c.kind === 'mirror') ?? null;
   const { pathname } = useLocation();
   const openedOn = useRef(pathname);
   // P1846: the call's own chat counts too: a new meeting opens the screen first and then moves to that chat under it (P1820).
@@ -59,16 +64,22 @@ export function useCallMirror({ chatOpen, openPanel }: { chatOpen: boolean; open
   const overCall = pathname === openedOn.current || (!!ownId && pathname === chatPath(ownId));
   const asked = overCall ? clarifyRoot : null;
   const ask = useSyncExternalStore(subscribeAsks, () => asks);
+  const [openRoot, setOpenRoot] = useState<string | null>(asked);
   const last = useRef({ asked, ask });
   const waiting = useRef(false);
+  // The panel closing takes the Clarify out of the address; the thread stays for when it opens again.
+  const keep = useRef(false);
   useEffect(() => {
     const before = last.current;
     const changed = before.asked !== asked || before.ask !== ask;
     last.current = { asked, ask };
     if (changed) waiting.current = !!asked;
-    if (changed && !asked && before.asked) setTab('chat');
+    // The address left by the browser's Back closes the thread it named.
+    if (changed && !asked && before.asked && !keep.current) setOpenRoot((open) => (open === before.asked ? null : open));
+    if (changed) keep.current = false;
     if (!asked || !summary || !waiting.current) return;
     waiting.current = false;
+    setOpenRoot(asked);
     setTab('mirror');
     openPanel();
   }, [asked, ask, summary, openPanel]);
@@ -76,12 +87,16 @@ export function useCallMirror({ chatOpen, openPanel }: { chatOpen: boolean; open
   useEffect(() => {
     const closed = wasOpen.current && !chatOpen;
     wasOpen.current = chatOpen;
-    if (!closed) return;
-    setTab('chat');
-    if (!asked || !(summary || waiting.current)) return;
+    if (!closed || !asked || !(summary || waiting.current)) return;
     waiting.current = false;
+    keep.current = true;
     closeClarify();
   }, [chatOpen, asked, summary, closeClarify]);
-  const mirror: CallMirror | null = summary && asked ? { summary, rootId: asked, close: closeClarify } : null;
-  return { mirror, tab, setTab };
+  const back = useCallback(() => {
+    setOpenRoot(null);
+    if (asked) closeClarify();
+  }, [asked, closeClarify]);
+  const showChat = useCallback(() => setTab('chat'), []);
+  const mirror: CallMirror = { summary, rootId: summary ? openRoot : null, open: setOpenRoot, back };
+  return { mirror, tab, setTab, showChat };
 }

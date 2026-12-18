@@ -14,10 +14,11 @@ describe('opt-in words wait for the roster', () => {
     expect(askWord(!askedToOptIn(loading))).toBe(LISTENING_GAME_UI.pullUpToSpeak);
   });
 
-  it('roster loaded and not opted in: "Opt in to ask"', () => {
+  // P1857 D47: not opted in, the ask reads "Review principle" (it opens the principle first).
+  it('roster loaded and not opted in: "Review principle"', () => {
     const notYet = { selfOptedIn: false, rosterLoaded: true };
     expect(askedToOptIn(notYet)).toBe(true);
-    expect(askWord(!askedToOptIn(notYet))).toBe(LISTENING_GAME_UI.optInToAsk);
+    expect(askWord(!askedToOptIn(notYet))).toBe(LISTENING_GAME_UI.reviewPrinciple);
   });
 
   it('opted in: never asked', () => {

@@ -158,8 +158,8 @@ function Screen({ ctx, model, userId, authors, goToChat }: {
         {inCall && ctx.call.status !== 'leaving' && <CallTranscription key={`${model.conversationId}:${callCount}`} chat={model.chat} onAction={tr.onAction} />}
         {inCall && (
           <RoomSide
-            ctx={ctx} model={model} userId={userId} authors={known} game={game} transcribe={tr.transcribe ?? null} panels={panels} isDesktop={isDesktop} chatOpen={chatOpen}
-            chatProps={chatPanelProps({ model, callCount, mirror, isGameCall, userId, game, tiles: ctx.call.tiles, transcribe: tr.transcribe ?? null, onClose: chat.close })}
+            ctx={ctx} model={model} userId={userId} authors={known} game={game} transcribe={tr.transcribe ?? null} panels={panels} isDesktop={isDesktop} chatOpen={chatOpen} panelOpen={chatUp || panels.covering}
+            chatProps={chatPanelProps({ model, callCount, mirror, isGameCall, userId, game, tiles: ctx.call.tiles, transcribe: tr.transcribe ?? null, onClose: chat.close, isDesktop })}
           />
         )}
         {isGameCall && <CallPrincipleOverlay isEventCall={isEventCall} model={model} game={game} userId={userId} />}

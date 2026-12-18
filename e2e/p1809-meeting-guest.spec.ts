@@ -244,7 +244,8 @@ test('the guest has no way out of the call but Leave, and the chat and Clarify a
     await expect(pageG).toHaveURL(new RegExp(`/m/${code}`));
     await shot(pageG, `6b-chat-${width}`, [[width, height]]);
     await pageG.setViewportSize({ width, height });
-    await pageG.getByTestId('call-chat').click();
+    // Changed (P1857, D12): on a phone the open chat covers the Chat button, so its own × closes it.
+    await pageG.getByTestId(width < 1024 ? 'call-chat-close' : 'call-chat').click();
     await expect(panel).toHaveCount(0);
   }
   await pageG.setViewportSize({ width: 1280, height: 800 });
@@ -257,6 +258,8 @@ test('the guest has no way out of the call but Leave, and the chat and Clarify a
   await ok(supabaseAdmin.from('transcribe_messages').insert({ room_id: room.id, member_id: seat.id, text: 'I think we should hire before we cut the budget', spoken_at: new Date().toISOString() }).select('id'), 'line');
   for (const [width, height] of [[1280, 800], [375, 812]] as const) {
     await pageG.setViewportSize({ width, height });
+    // Changed (P1857, D12): on a phone the Mirror opened just before covers Clarify, so it is closed first.
+    if (width < 1024) await pageG.getByTestId('call-chat-close').click();
     await pageG.getByTestId('call-clarify').click();
     await expect(pageG.getByTestId('thread-panel').first(), `${width}: Clarify opens the Mirror`).toBeVisible({ timeout: 30_000 });
     await expect(pageG.getByTestId('call-screen'), `${width}: the call stays`).toBeVisible();
@@ -284,10 +287,11 @@ test('the host leaves and the guest\'s call goes on', async () => {
 
 // Changed (founder, 2026-12-15): for a guest the call is the meeting. Leaving it leaves the meeting chat too.
 test('leaving the call ends the meeting for the guest: sign-up offered, no chat behind it', async () => {
-  // From a phone, with the Mirror open in the call: that press used to take the sign-up away with the panel.
-  await pageG.setViewportSize({ width: 375, height: 812 });
+  // With the Mirror open in the call: that press used to take the sign-up away with the panel. Changed (P1857, D12): on a
+  // phone the open Mirror covers Leave, so the press is a desktop's and the rest is on a phone.
   await expect(pageG.getByTestId('thread-panel').first()).toBeVisible();
   await pageG.getByTestId('chat-call-leave').click();
+  await pageG.setViewportSize({ width: 375, height: 812 });
   await expect(pageG.getByText('You left the meeting')).toBeVisible({ timeout: 15_000 });
   await expect(pageG.getByText('Host your own meetings')).toBeVisible();
   await expect(pageG.getByRole('button', { name: 'Rejoin' })).toBeVisible();

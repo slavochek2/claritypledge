@@ -195,10 +195,11 @@ describe('round side effects', () => {
     return onOpenThread;
   };
 
-  it('UAT 3: an incoming request to listen opens no thread; the round becoming active opens it for a pair member only', () => {
+  // P1857 D55: only the LISTENER's panel is opened by the round becoming active; the starter's panel already shows the thread.
+  it('UAT 3, D55: an incoming request to listen opens no thread; the round becoming active opens it for the listener only', () => {
     expect(effects(makeRound({ status: 'pending', acceptedAt: null }), undefined, 'u2')).not.toHaveBeenCalled();
     expect(effects(makeRound({ status: 'active' }), 'pending', 'u2')).toHaveBeenCalledWith('root1', 'active'); // round 2, D22: the status goes with it
-    expect(effects(makeRound({ status: 'active' }), 'pending', 'u1')).toHaveBeenCalledWith('root1', 'active');
+    expect(effects(makeRound({ status: 'active' }), 'pending', 'u1')).not.toHaveBeenCalled(); // the starter's panel already shows it
     expect(effects(makeRound({ status: 'active' }), 'pending', 'u4')).not.toHaveBeenCalled();
   });
 });
@@ -211,20 +212,23 @@ describe('draft panel', () => {
   it('UAT 3: with no listener picked there are the chips, and no topic picker and no ask', async () => {
     panel(makeGame({ drafting: true, draftPartnerId: null }));
     expect(await screen.findByTestId('listening-draft-partners')).toBeTruthy();
-    expect(screen.queryByTestId('listening-topic-open')).toBeNull();
+    expect(screen.queryByTestId('listening-topic-choice')).toBeNull(); // P1857 D55: the list stands only once a listener is picked
     expect(screen.queryByText(LISTENING_GAME_UI.addTopic)).toBeNull();
     expect(screen.queryByTestId('listening-draft-ask')).toBeNull();
     expect(screen.queryByTestId('listening-draft-rating')).toBeNull();
   });
 
   // P1857 D7: the number is not part of asking, so the bottom holds the Request to listen button, not a slider.
-  it('UAT 3: with a listener picked the topic picker shows and Request to listen sits at the bottom, with no rating', async () => {
+  // P1857 D55: the topic list is always open ("Nothing specific" chosen, no opener button), and the button says "Send request".
+  it('UAT 3, D55: with a listener picked the open topic list shows and Send request sits at the bottom, with no rating', async () => {
     panel(makeGame({ drafting: true, draftPartnerId: 'u2' }));
-    expect((await screen.findByTestId('listening-topic-open')).textContent).toContain(LISTENING_GAME_UI.addTopic);
+    expect(await screen.findByTestId('listening-topic-none')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByTestId('listening-topic-open')).toBeNull();
+    expect(screen.getByTestId('listening-topic-search')).toBeInTheDocument();
     const footer = screen.getByTestId('listening-draft-actions');
     expect(footer.querySelector('[role="slider"]')).toBeNull();
     expect(screen.queryByTestId('listening-draft-rating')).toBeNull();
-    expect(footer.querySelector('[data-testid="listening-draft-ask"]')).toHaveTextContent(LISTENING_GAME_UI.pullUpToSpeak);
+    expect(footer.querySelector('[data-testid="listening-draft-ask"]')).toHaveTextContent(LISTENING_GAME_UI.sendRequest);
     const body = footer.parentElement!;
     expect(body.lastElementChild).toBe(footer);
   });

@@ -132,8 +132,8 @@ const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 60
 const press = async (id: string) => { fireEvent.click(shown(id)[0]!); await settle(); };
 const RECORDING = { canRecord: true, onPhone: false, snapshot: { live: null, mine: { kind: 'idle' } }, stop: vi.fn() };
 
-async function open(people = tiles) {
-  h.desktop.value = true;
+async function open(people = tiles, desktop = true) {
+  h.desktop.value = desktop;
   const view = openScreen(undefined, people);
   h.ctx.value = { ...(h.ctx.value as object), recording: RECORDING };
   await settle();
@@ -287,8 +287,9 @@ describe('P1857: focus goes with the person', () => {
     expect(focused()).toBe('call-chat-panel');
   });
 
-  it('closing "Who should listen?" gives focus back to the ask', async () => {
-    await open([...tiles, tile('u3', 'Noor')]);
+  // P1857 D55: on a desktop the ask opens the panel's choice; "Who should listen?" is the phone's sheet.
+  it('phone: closing "Who should listen?" gives focus back to the ask', async () => {
+    await open([...tiles, tile('u3', 'Noor')], false);
     await pressFocused('call-request-to-listen');
     expect(shown('call-who-listens')).toHaveLength(1);
     await pressFocused('call-sheet-close');

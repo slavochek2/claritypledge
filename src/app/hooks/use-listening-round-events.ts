@@ -51,7 +51,9 @@ function maybeAutoOpenThread(
 ): void {
   if (!incoming.threadRootId || !onOpenThread) return;
   // UAT 3: a request to listen opens no panel (the pulsing card and Not now say it); the round opens it once accepted.
-  const becameActive = incoming.status === 'active' && prevStatus !== 'active' && isInRoundPair(incoming, userId);
+  // P1857 D55: only for the person who accepted. The asker's panel has the request since they sent it: still showing it,
+  // it becomes the round there; on the chat or closed, it stays as they left it.
+  const becameActive = incoming.status === 'active' && prevStatus !== 'active' && isInRoundPair(incoming, userId) && incoming.starterId !== userId;
   if (becameActive) onOpenThread(incoming.threadRootId, incoming.status);
 }
 
@@ -103,7 +105,7 @@ export function applyRoundSideEffects(opts: {
   const { incoming, prevStatus, userId, authorNames, onOpenThread, clearDraft, closeDeclineForm, clearPendingSlider } = opts;
   // P1767: your own new request replaces the draft with its round at once, so nothing else shows until Submit answers.
   const ownRequest = incoming.status === 'pending' && prevStatus !== 'pending' && incoming.starterId === userId;
-  // P1857 D22: the status tells the call screen a request is still waiting (a desktop keeps it above the tray).
+  // P1857 D55: the status tells the call screen a request is still waiting (a phone opens nothing for it).
   if (ownRequest && incoming.threadRootId) onOpenThread?.(incoming.threadRootId, incoming.status);
   // P1857 D39: a point or story you are still choosing goes only when a round of yours takes its place (your request, or
   // a round you are in starting). Someone else's request to you, its withdrawal, your Not now, or a round between two other

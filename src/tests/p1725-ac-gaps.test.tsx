@@ -625,14 +625,15 @@ describe('P1725 AC gaps: Chat in the call bar (AC 251)', () => {
     expect(screen.queryByTestId('conversation-stand-in')).not.toBeInTheDocument();
   });
 
-  // P1857 round 2, D22: on a desktop a request (asked, not yet accepted) stands above the tray as on a phone, and the
-  // panel stays shut. Was: it stood in the chat's place.
-  it('on a desktop a pending round is the card above the tray and opens no panel', async () => {
-    const round = makeRound({ status: 'pending', threadRootId: 'root-xyz' });
+  // P1857 D55 (was round 2, D22): on a desktop your own waiting request lives in the side panel, which opens on it by
+  // itself; it is not a card above the tray.
+  it('on a desktop your own pending round opens the side panel on it, with no card above the tray', async () => {
+    // A round id and root of its own: what a page has already opened by itself is remembered per round.
+    const round = makeRound({ id: 'r-own-pending', status: 'pending', threadRootId: 'root-own-pending' });
     open(makeGame({ openRound: round, activeRound: null, rounds: [round] }));
-    expect(await screen.findByTestId('next-step')).toHaveAttribute('data-step', 'round');
-    expect(screen.queryByTestId('call-chat-panel')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('thread-stand-in')).not.toBeInTheDocument();
+    expect((await screen.findByTestId('thread-stand-in')).getAttribute('data-root')).toBe('root-own-pending');
+    expect(screen.getByTestId('call-chat-panel')).toBeInTheDocument();
+    expect(screen.queryByTestId('next-step')).not.toBeInTheDocument();
   });
 
   // AC 251, P1857 D4, D12: on a phone your round is the step card and Chat opens the chat over the call, not the round.

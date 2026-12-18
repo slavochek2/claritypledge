@@ -114,9 +114,10 @@ async function atMostOneFilled(page: Page) {
   expect(filled.length, `at most one filled button (D19): ${filled.join(', ')}`).toBeLessThanOrEqual(1);
 }
 
-/** B asks A; the floating card waits on A's screen. B has already opted in. */
+/** B asks A; the floating card waits on A's screen. B has already opted in. P1857 D55: B chooses and sends in the side panel. */
 async function bAsks() {
   await ask(pageB).click();
+  await visible(pageB, 'listening-draft-ask').click({ timeout: STEP });
   await expect(visible(pageB, 'listening-waiting-cancel')).toBeVisible({ timeout: STEP });
   await expect(pageA.getByTestId('listening-accept')).toBeVisible({ timeout: STEP });
   await expect(pageA.locator('[data-testid="next-step"][data-floating]')).toBeVisible();
@@ -189,11 +190,11 @@ test('smoke: two people at desktops in one call', async () => {
   expect(crashes).toEqual([]);
 });
 
-test('D40: "Undecided", then "Opted out" after an Opt out, then "Opted in"; the ask reads "Opt in" and opens "Opt in and ask"', async () => {
+test('D40: "Undecided", then "Opted out" after an Opt out, then "Opted in"; the ask reads "Review principle" (D47) and opens it', async () => {
   const otherOnA = pageA.getByTestId('call-tile').filter({ hasText: 'Ben' }).getByTestId('tile-opt-in-word');
   await expect(otherOnA).toHaveText('Undecided', { timeout: STEP });
   await expect(pageA.getByTestId('call-tile').filter({ hasText: 'Ada' }).getByTestId('tile-review-principle')).toHaveText('Undecided');
-  await expect(ask(pageA)).toHaveText(/^Opt in$/);
+  await expect(ask(pageA)).toHaveText('Review principle');
   await shot(pageA, 'desktop-d40-undecided');
 
   // Ben opts out from his own word.
@@ -204,23 +205,25 @@ test('D40: "Undecided", then "Opted out" after an Opt out, then "Opted in"; the 
   await expect(otherOnA).toHaveText('Opted out', { timeout: STEP });
   await shot(pageA, 'desktop-d40-opted-out');
 
-  // Ada's ask opens the principle with "Opt in and ask"; Escape leaves it undecided.
+  // Ada's press opens the principle. On a desktop the yes leads to the choice (D55), so it reads "Opt in"; Escape leaves it
+  // undecided.
   await ask(pageA).click();
-  await expect(pageA.getByTestId('principle-opt-in-yes')).toHaveText('Opt in and ask', { timeout: STEP });
-  await shot(pageA, 'desktop-d40-opt-in-and-ask');
+  await expect(pageA.getByTestId('principle-opt-in-yes')).toHaveText('Opt in', { timeout: STEP });
+  await shot(pageA, 'desktop-d47-review-principle');
   await pageA.keyboard.press('Escape');
   await expect(pageA.getByTestId('in-call-principle-overlay')).toHaveCount(0);
 
   // Ben opts in through his own ask, and withdraws: Ada now sees "Opted in".
   await ask(pageB).click();
-  await expect(pageB.getByTestId('principle-opt-in-yes')).toHaveText('Opt in and ask', { timeout: STEP });
+  await expect(pageB.getByTestId('principle-opt-in-yes')).toHaveText('Opt in', { timeout: STEP });
   await pageB.getByTestId('principle-opt-in-yes').click();
+  await visible(pageB, 'listening-draft-ask').click({ timeout: STEP });
   await expect(visible(pageB, 'listening-waiting-cancel')).toBeVisible({ timeout: STEP });
   await expect(pageA.getByTestId('call-tile').filter({ hasText: 'Ben' }).getByTestId('tile-opted-in')).toHaveText(/Opted in/, { timeout: STEP });
   await bWithdraws();
 });
 
-test('D39, D40: the request floats at the top right with the panel closed; no box moves; not opted in, "Opt in" opens the principle of the Accept', async () => {
+test('D39, D40: the request floats at the top right with the panel closed; no box moves; not opted in, "Review principle" opens the principle of the Accept', async () => {
   await expect(panelOf(pageA)).toHaveCount(0);
   const before = await boxes(pageA);
   await bAsks();
@@ -247,10 +250,10 @@ test('D39, D40: the request floats at the top right with the panel closed; no bo
     return { counts, notes };
   });
   expect(seen.counts.filter((n) => n !== 1), `the floating card blinked: ${seen.counts.join('')} ${seen.notes.join(' | ')}`).toEqual([]);
-  // Round 3 review (GLM, Opus): Ada has not opted in, so her button says "Opt in"; it opens the principle of the Accept
+  // Round 3 review (GLM, Opus): Ada has not opted in, so her button says "Review principle"; it opens the principle of the Accept
   // ("Opt in and listen", D23) rather than only moving the focus. Escape leaves her undecided. Opted in, it focuses
   // Accept (the D43 test below).
-  await expect(ask(pageA)).toHaveText(/^Opt in$/);
+  await expect(ask(pageA)).toHaveText('Review principle');
   await ask(pageA).click();
   await expect(pageA.getByTestId('principle-opt-in-yes')).toHaveText('Opt in and listen', { timeout: STEP });
   await pageA.keyboard.press('Escape');
@@ -268,10 +271,11 @@ test('D39: over the chat with typed text, the request floats; Not now leaves the
   const before = await boxes(pageA);
   await bAsks();
   expectSame(before, await boxes(pageA), 'chat open, request waiting');
-  // D39 (round 3 review, GLM): the card floats over the pictures, left of the open panel, never over it.
+  // D56 (round 4, reverses D39's place): the card stands over the open panel and over no picture.
   const card = (await pageA.locator('[data-testid="next-step"][data-floating]').boundingBox())!;
   const side = (await panel.boundingBox())!;
-  expect(card.x + card.width, 'the floating card ends left of the side panel').toBeLessThanOrEqual(side.x + 1);
+  expect(card.x, 'the request card starts inside the side panel').toBeGreaterThanOrEqual(side.x);
+  expect(card.x + card.width, 'the request card ends inside the side panel').toBeLessThanOrEqual(side.x + side.width);
   await expect(box).toHaveValue('half a thought');
   await shot(pageA, 'desktop-d39-float-chat');
   await atMostOneFilled(pageA);
@@ -374,7 +378,7 @@ test('D39: over a round\'s thread, the request floats and no box moves', async (
 test('D39, D43: Request to listen focuses Accept; your own End round closes your panel; the other person\'s panel stays', async () => {
   await bAsks();
   // D39: one open round per call, so Ada's (opted in) ask brings the floating card's Accept into focus.
-  await expect(ask(pageA)).not.toHaveText(/^Opt in$/);
+  await expect(ask(pageA)).toHaveText('Request to listen');
   await ask(pageA).click();
   await expect(pageA.getByTestId('listening-accept')).toBeFocused();
   await pageA.getByTestId('listening-accept').click();

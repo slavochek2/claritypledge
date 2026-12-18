@@ -45,13 +45,13 @@ describe('the number waits in its own place', () => {
     expect(screen.queryByTestId('listening-draft-ask')).toBeNull();
   });
 
-  // P1857 D5, D7: asking carries no number; Request to listen stands where the score used to, and sends the ask.
-  it('a position held: Request to listen stands there, the hint is gone, and the ask carries no number', () => {
+  // P1857 D5, D7: asking carries no number; Send request stands where the score used to, and sends the ask.
+  it('a position held: Send request stands there, the hint is gone, and the ask carries no number', () => {
     h.needsPosition = false;
     onAsk.mockClear();
     panel();
     const ask = screen.getByTestId('listening-draft-ask');
-    expect(ask.textContent).toBe(LISTENING_GAME_UI.pullUpToSpeak);
+    expect(ask.textContent).toBe(LISTENING_GAME_UI.sendRequest); // P1857 D55: the panel's one filled button
     expect(screen.queryByTestId('listening-draft-rating')).toBeNull();
     expect(screen.queryByTestId('listening-draft-number-waits')).toBeNull();
     fireEvent.click(ask);

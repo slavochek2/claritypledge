@@ -1,9 +1,9 @@
 /**
  * @file RoomStepCard.tsx
  * @description P1857 (D4): the one next step, in one place. On a phone it is the white card above the controls: ask and
- * Clarify while nothing runs, then the whole round, which can be folded to one line. On a desktop: your own request waits
- * above the tray (D22); a request to you, and two others' round, float at the top right outside the layout (round 3, D39);
- * asking stays above the tray (RoomAskPair) and a round stands in the chat's place.
+ * Clarify while nothing runs, then the whole round, which can be folded to one line. On a desktop: two others'
+ * round floats over the pictures (round 3, D39); a request to you stands over the side panel (round 4, D56); asking stays
+ * above the tray (RoomAskPair), and your own request and round stand in the chat's place (D55).
  */
 import { lazy, Suspense, type ReactNode } from 'react';
 import { Bell, ChevronUp } from 'lucide-react';
@@ -15,6 +15,7 @@ import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { getFirstName } from '@/app/components/partners/utils';
 import type { useCallListeningWiring } from '../use-call-listening-wiring';
+import { incomingRound } from '../use-room-ask';
 import { CallPartBoundary, CallPanelFailed } from '../call-part-boundary';
 import { askWord, foldedRoundParts, roundState, type RoomStep } from './room-step';
 import { ASK_YIELDS_LIGHT } from './room-style';
@@ -48,11 +49,14 @@ function IdleCard({ onAsk, busy, onClarify, optedIn }: { onAsk?: () => void; bus
   );
 }
 
-/** P1857 round 3, D39: on a desktop, what someone else's press brings (a request to you, two others' round) floats at the
+/** P1857 round 3, D39: on a desktop two others' round floats at the
  *  top right of the call, over the pictures and left of the side panel, outside the layout: no picture, tray or panel
- *  moves or resizes. Below the top bar's people button; capped so it never reaches the ask pair and the tray. As wide as
- *  the side panel's content (24rem), so a point or story reads as it does in the panel. */
+ *  moves or resizes. Below the top bar's people button; capped so it never reaches the ask pair and the tray. */
 const DESKTOP_FLOAT = 'absolute right-3 top-16 z-30 flex max-h-[calc(100%-13rem)] w-[24rem] max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-2xl bg-white text-foreground shadow-xl';
+/** Round 4, D56: a request to you stands over the side panel, below its top row, so the panel's tabs and × stay usable and
+ *  nothing in the panel changes; with the panel closed it is in the same place, where the panel opens. Drawn at the call
+ *  screen's root (RoomSide.tsx), a little narrower than the panel. It ends above the tray. */
+const OVER_PANEL = 'absolute right-4 top-[3.75rem] z-30 flex max-h-[calc(100%-13rem)] w-[364px] max-w-[calc(100%-2rem)] flex-col overflow-hidden rounded-2xl bg-white text-foreground shadow-xl ring-1 ring-black/10';
 /** A floating request about a point or story keeps one height (its height with a point, measured), so the point or story,
  *  loading late, grows inside its own scrolling area and cannot push Accept from under a press. Sized by its content, a
  *  card anchored at the top grows downward, where above the tray (D22) it grew upward and Accept stayed. */
@@ -68,16 +72,19 @@ function OthersRoundCard({ round, nameOf, isDesktop, quiet, onWatch, bell }: { r
         <p className="text-base font-semibold leading-snug">{LISTENING_GAME_UI.othersRound(getFirstName(nameOf(round.speakerId)), getFirstName(nameOf(second)))}</p>
         <p className="text-sm leading-snug text-muted-foreground">{LISTENING_GAME_UI.othersRoundBody}</p>
       </div>
-      {onWatch && (
-        <Button type="button" variant={quiet ? 'outline' : 'default'} data-testid="call-watch-round" onClick={onWatch} className={cn('h-11 w-full text-base', !quiet && ASK_YIELDS_LIGHT)}>{LISTENING_GAME_UI.watchRound}</Button>
-      )}
-      {/* D39: a desktop watcher's bell (D3) is here, since their pictures no longer change for the round; also while you
-          watch it in the panel, whose own bell (WatcherBell) is phone-only. */}
-      {isDesktop && bell && (
-        <Button type="button" variant="outline" data-testid="tile-ring" disabled={bell.busy} onClick={bell.onRing} className="h-11 w-full text-base">
-          <Bell className="h-4 w-4" aria-hidden="true" />{LISTENING_GAME_UI.ringBellAction}
-        </Button>
-      )}
+      {/* Side by side, so on a desktop the card ends above the role card of the picture under it (D51). */}
+      <div className="flex gap-2 empty:hidden">
+        {onWatch && (
+          <Button type="button" variant={quiet ? 'outline' : 'default'} data-testid="call-watch-round" onClick={onWatch} className={cn('h-11 min-w-0 flex-1 px-2 text-base', !quiet && ASK_YIELDS_LIGHT)}>{LISTENING_GAME_UI.watchRound}</Button>
+        )}
+        {/* D39: a desktop watcher's bell (D3) is here, since their pictures no longer change for the round; also while you
+            watch it in the panel, whose own bell (WatcherBell) is phone-only. */}
+        {isDesktop && bell && (
+          <Button type="button" variant="outline" data-testid="tile-ring" disabled={bell.busy} onClick={bell.onRing} className="h-11 min-w-0 flex-1 px-2 text-base">
+            <Bell className="h-4 w-4" aria-hidden="true" />{LISTENING_GAME_UI.ringBellAction}
+          </Button>
+        )}
+      </div>
     </section>
   );
 }
@@ -92,24 +99,19 @@ function FoldedLine({ who, says }: { who: string; says: string }) {
   );
 }
 
-/** P1857 D22: a desktop's request card above the tray, where "two others are in a round" stands. `quiet` (D19): an open
- *  panel has the filled button, so Accept is blue-bordered. */
-// Capped as the phone's card is (review round 1, Opus): a story opened in full scrolls inside the card, so the pictures and
-// Accept stay in sight in a short window.
-const DESKTOP_CARD = 'relative mx-auto my-2 flex max-h-[68%] w-full max-w-md shrink-0 flex-col overflow-hidden rounded-2xl bg-white text-foreground shadow-xl';
+// D19: an open panel has the filled button, so Accept is blue-bordered (`quiet`).
 // Blue-bordered as the Button's outline variant draws it (P1529 G1; review round 1, Opus).
 const ACCEPT_QUIET = '[&_[data-testid=listening-accept]]:border [&_[data-testid=listening-accept]]:border-blue-600 [&_[data-testid=listening-accept]]:bg-blue-50 [&_[data-testid=listening-accept]]:text-blue-700 [&_[data-testid=listening-accept]:hover]:bg-blue-100';
 
-/** Your own round on a phone, and a request (asked, not yet accepted) on a desktop. Folded, it stays mounted, so an opened
+/** Your own round on a phone, and a request to you on a desktop (`overPanel`, D56). Folded, it stays mounted, so an opened
  *  point and the slider keep their place. */
-function RoundCard({ round, game, userId, authors, conversationId, nameOf, desktop, quiet }: {
+function RoundCard({ round, game, userId, authors, conversationId, nameOf, overPanel, quiet }: {
   round: ListeningRound; game: Game; userId: string; authors: Record<string, ChatAuthor>; conversationId: string; nameOf: (id: string) => string;
-  /** On a desktop: `float` for a request to you (D39), `row` for your own request waiting above the tray (D22). */
-  desktop: 'float' | 'row' | null; quiet: boolean;
+  overPanel: boolean; quiet: boolean;
 }) {
   const canFold = round.status === 'active';
   const folded = canFold && game.round.folded;
-  const float = desktop === 'float' ? cn(DESKTOP_FLOAT, (round.pointId || round.storyId) && FLOAT_TOPIC_HEIGHT) : DESKTOP_CARD;
+  const place = overPanel ? cn(OVER_PANEL, (round.pointId || round.storyId) && FLOAT_TOPIC_HEIGHT, quiet && ACCEPT_QUIET, 'call-accept-yields') : cn(PHONE_CARD, 'max-h-[68%] [@media(max-height:500px)]:max-h-none');
   return (
     <>
       {folded && (
@@ -118,7 +120,7 @@ function RoundCard({ round, game, userId, authors, conversationId, nameOf, deskt
           <span className="flex shrink-0 items-center gap-1 text-blue-700">{LISTENING_GAME_UI.openFolded}<ChevronUp size={16} aria-hidden="true" /></span>
         </button>
       )}
-      <section data-testid="next-step" data-step="round" data-round-state={String(roundState(game.listening, round, userId))} data-floating={desktop === 'float' ? '' : undefined} data-primary-action="next-step" aria-label={LISTENING_GAME_UI.roundThreadTitle} className={cn(desktop ? cn(float, quiet && ACCEPT_QUIET, 'call-accept-yields') : cn(PHONE_CARD, 'max-h-[68%] [@media(max-height:500px)]:max-h-none'), folded && 'hidden')}>
+      <section data-testid="next-step" data-step="round" data-round-state={String(roundState(game.listening, round, userId))} data-floating={overPanel ? '' : undefined} data-primary-action="next-step" aria-label={LISTENING_GAME_UI.roundThreadTitle} className={cn(place, folded && 'hidden')}>
         {/* A narrow column on any window, as the chat panel is (P1711): a point card here keeps its phone layout, so its
             position buttons fit the card rather than the window (round 3: cut in the floating request when the point
             had an owner row). */}
@@ -132,6 +134,13 @@ function RoundCard({ round, game, userId, authors, conversationId, nameOf, deskt
       </section>
     </>
   );
+}
+
+/** D56: the request to you on a desktop, over the side panel or where it opens. */
+export function RequestOverPanel({ game, userId, authors, conversationId, quiet }: { game: Game; userId: string; authors: Record<string, ChatAuthor>; conversationId: string; quiet: boolean }) {
+  const round = incomingRound(game.listening, userId);
+  if (!round) return null;
+  return <RoundCard round={round} game={game} userId={userId} authors={authors} conversationId={conversationId} nameOf={(id) => game.authorNames[id] ?? LISTENING_GAME_UI.someone} overPanel quiet={quiet} />;
 }
 
 export function RoomStepCard({ step, game, userId, authors, conversationId, isDesktop, hidden, quiet, onAsk, onClarify, bell = null }: {
@@ -158,11 +167,8 @@ export function RoomStepCard({ step, game, userId, authors, conversationId, isDe
     const rootId = step.round.threadRootId;
     card = <OthersRoundCard round={step.round} nameOf={nameOf} isDesktop={isDesktop} quiet={quiet} onWatch={rootId && game.activeThreadId !== rootId ? () => game.openThreadInCall(rootId) : undefined} bell={bell} />;
   }
-  else if (step.kind === 'round' && (!isDesktop || step.round.status === 'pending')) {
-    const place = !isDesktop ? null : step.round.partnerId === userId ? 'float' : 'row';
-    card = <RoundCard round={step.round} game={game} userId={userId} authors={authors} conversationId={conversationId} nameOf={nameOf} desktop={place} quiet={quiet} />;
-  }
   else if (isDesktop) return null;
+  else if (step.kind === 'round') card = <RoundCard round={step.round} game={game} userId={userId} authors={authors} conversationId={conversationId} nameOf={nameOf} overPanel={false} quiet={quiet} />;
   else card = <IdleCard onAsk={onAsk} busy={game.listening.busyAction !== null} onClarify={onClarify} optedIn={!askedToOptIn(game.listening)} />;
   return <div data-testid="call-step" className={hidden ? 'hidden' : 'contents'}>{card}</div>;
 }

@@ -132,8 +132,7 @@ describe('P1777: people list over an open round', () => {
     if (!shownDraft()) fireEvent.click(await screen.findByTestId('call-chat'));
     expect(await screen.findByTestId('listening-draft-panel')).toBeInTheDocument();
 
-    // Local round UI state: the topic search opened in place.
-    fireEvent.click(await screen.findByTestId('listening-topic-open'));
+    // Local round UI state: the topic search is open in place (P1857 D55: the list is always open).
     expect(await screen.findByTestId('listening-topic-search')).toBeInTheDocument();
 
     // Open the people list: it shows.
@@ -157,7 +156,7 @@ describe('P1777: people list over an open round', () => {
     openScreen();
     // P1857 D46: a closed panel keeps the choice mounted, hidden; Chat opens it.
     if (!shownDraft()) fireEvent.click(await screen.findByTestId('call-chat'));
-    fireEvent.click(await screen.findByTestId('listening-topic-open'));
+    // P1857 D55: the topic list is always open, so there is nothing to open first.
     expect(await screen.findByTestId('listening-topic-search')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('call-people'));
