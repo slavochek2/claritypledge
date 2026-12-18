@@ -27,10 +27,10 @@ import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import type { CallTile } from '@/lib/calls/use-call';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
 import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
+import { listeningRoundPreviewText } from '@/app/data/call-listening-preview';
 import {
   getParticipantCardSide,
   isRoundCheckRevealed,
-  listeningRoundPreviewText,
   mergeListeningCheck,
   mergeListeningRound,
   parseListeningRoundLine,

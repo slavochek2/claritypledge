@@ -63,7 +63,7 @@ export async function acquireMic(): Promise<MediaStream> {
       // The other caller's opening failed; it reports that itself. Fall through and try our own.
     }
   }
-  // P1777: the remembered microphone as a WISH ({ ideal }), and once more with plain { audio: true }
+  // P1777, P1857 D59: exactly the remembered microphone, and once more with plain { audio: true }
   // if that request fails: a stale id after an unplug must never fail the opening (room-capture-context,
   // the USB-C microphone entry). With nothing remembered this is the plain request it always was.
   const mine = openWithWish('mic');

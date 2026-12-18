@@ -4,7 +4,6 @@
  * coherent round+check snapshot helpers, and chat-line parsers for the Listening Game.
  */
 import type { PositionType } from '@/app/types';
-import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 
 export type CardSide = 'speaker' | 'listener';
 export type ListeningRoundStatus = 'pending' | 'active' | 'declined' | 'cancelled' | 'ended';
@@ -320,18 +319,6 @@ export function parseListeningRoundLine(body: string | null | undefined): Listen
   } catch {
     return null;
   }
-}
-
-export function listeningRoundPreviewText(
-  body: string | null | undefined,
-  starterName?: string | null,
-  partnerName?: string | null,
-): string {
-  const parsed = parseListeningRoundLine(body);
-  if (!parsed) return LISTENING_GAME_UI.roundThreadTitle;
-  const s = starterName?.trim() || 'Someone';
-  if (partnerName?.trim()) return LISTENING_GAME_UI.mainChatLine(s, partnerName.trim());
-  return `${s} started a listening round`;
 }
 
 /**

@@ -758,7 +758,7 @@ test('A starts transcribing in the call: B joins on its own, B\'s bar names A, a
   // Changed (P1857 D33): the label says it transcribes everyone and who started it, in full for a few seconds (P1853);
   // then it says "Transcribing" and the name stays in its tooltip.
   await expect(statusB).toHaveText(startedLine(A.name), { timeout: 45_000 });
-  await expect(statusB).toHaveText('Transcribing');
+  await expect(statusB).toHaveText('Transcribing', { timeout: 15_000 }); // the whole line stands about 5 s, the default wait
   await expect(statusB).toHaveAttribute('title', startedLine(A.name));
   await expect(pageA.getByTestId('call-transcribe-pill-status')).toHaveText('Transcribing');
   await expect(pageB.getByTestId('call-transcribe-pill')).toHaveAttribute('role', 'status');

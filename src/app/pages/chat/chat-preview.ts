@@ -8,7 +8,8 @@ import type { ChatSearchHit, ChatSummary } from '@/app/data/chat-service';
 import { previewLine } from './chat-view-model';
 import { callPreviewText, isCallSystemKind } from './call/call-line';
 import { isRemovedRoundLine } from '@/app/data/call-listening-types';
-import { isListeningRoundSystemKind, listeningRoundPreviewText } from '@/app/data/call-listening-game';
+import { isListeningRoundSystemKind } from '@/app/data/call-listening-game';
+import { listeningRoundPreviewText } from '@/app/data/call-listening-preview';
 
 export function listPreview(chat: ChatSummary, viewerId: string | null): { prefix: string; text: string } {
   const last = chat.lastMessage;

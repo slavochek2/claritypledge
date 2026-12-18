@@ -6168,16 +6168,7 @@ e2e/p1711-chat-calls.spec.ts, "A starts transcribing in the call", expects more 
 
 ---
 
-## p1711-use-call-commit-gap: the control test sometimes fails on a busy machine
-
-**ID:** INBOX-543
-**Date:** 2026-12-14
-**Status:** proposed
-**due:** month
-
-`src/tests/p1711-use-call-commit-gap.test.tsx`, "control: no unmount, the same pass", waits a fixed 20 ms for the microphone request. It usually comes within 1 ms, but on a busy machine one of 30 runs took 23 ms on the code from before P1847, so the fixed wait is the cause and not that change. It failed 3 times in about 55 runs on 2026-12-14. Fix: wait until the request happens, with a longer limit, and prove the test still fails when the join stops before the microphone. Droppable once 100 runs under load pass.
-
----
+<!-- cleared by P1857 2026-12-18: "p1711-use-call-commit-gap: the control test sometimes fails on a busy machine" (INBOX-543), resolved: the join also waits for the call engine, loaded on first use; src/tests/p1711-use-call-commit-gap.test.tsx loads it before the test -->
 
 ## Act on Google's answer about the Android app
 
@@ -6634,16 +6625,7 @@ In src/tests/p1757-same-day-and-duplicate.test.tsx, "rejects a start 10 minutes 
 
 ---
 
-## P1711 useCall commit-gap test fails on main: the control case never reaches the microphone
-
-**ID:** INBOX-587
-**Date:** 2026-12-17
-**Status:** proposed
-**due:** week
-
-src/tests/p1711-use-call-commit-gap.test.tsx, "control: no unmount, the same pass, and the join goes on to the microphone", fails on main and on the P1857 branch alike (2026-12-18, 3 of 3 runs alone): acquireMic expected once, called 0 times. The test file is unchanged since P1711's release, so a later change to useCall or its join path broke the control (or the test's 'tick' wait is now too short). Done when the control passes again with the cause named; droppable if useCall's join no longer asks for the microphone at that point by design.
-
----
+<!-- cleared by P1857 2026-12-18: "P1711 useCall commit-gap test fails on main: the control case never reaches the microphone" (INBOX-587), resolved: the join also waits for the call engine, loaded on first use; src/tests/p1711-use-call-commit-gap.test.tsx loads it before the test -->
 
 ## P1632: hourly Clarify sweep stops for everyone when a file thread was hidden by an admin
 

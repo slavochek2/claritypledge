@@ -170,15 +170,13 @@ test('lobby: A chooses the other microphone before joining; after Join, B hears 
   const audio = await liveTracks(pageA);
   const live = audio.filter((t) => t.kind === 'audio');
   expect(live.length, 'A holds a live microphone').toBeGreaterThan(0);
-  // Chromium's fake devices report "default" for a stream opened with the remembered id as a WISH ({ ideal }), so the track's
-  // own deviceId cannot tell the two fake microphones apart here (measured: ideal -> "default", exact -> the real id). What
-  // the test can prove is what the app asked the browser for after Join: the chosen id, as the wish, and never another id.
-  expect(live.filter((t) => t.device !== target && t.device !== 'default'), 'no live microphone track on another device').toEqual([]);
+  // P1857 D59: Join asks for exactly the chosen microphone (a wish, { ideal }, may be answered with another one and no
+  // error), and once more with none named if that fails. So the live track is the chosen one, and no other id is ever asked for.
+  expect(live.filter((t) => t.device !== target), 'no live microphone track on another device').toEqual([]);
   const asked = await pageA.evaluate(() => (window as unknown as { __gum: string[] }).__gum.map((c) => JSON.parse(c) as { audio?: { deviceId?: { ideal?: string; exact?: string } } }));
-  // The app's invariant (call-devices.ts): Join asks for the remembered mic as a wish ({ ideal }), so a missing one falls back.
-  const ideals = asked.map((c) => c.audio?.deviceId?.ideal).filter(Boolean);
+  const exact = asked.map((c) => c.audio?.deviceId?.exact).filter(Boolean);
   const named = asked.flatMap((c) => [c.audio?.deviceId?.ideal, c.audio?.deviceId?.exact]).filter(Boolean);
-  expect(ideals.filter((id) => id === target).length, 'Join requested the chosen microphone as { ideal }').toBeGreaterThan(0);
+  expect(exact.filter((id) => id === target).length, 'Join requested exactly the chosen microphone').toBeGreaterThan(0);
   expect(named.filter((id) => id !== target), 'no request for any other microphone').toEqual([]);
   expect(await heardLevel(pageB, 3_000), 'B hears A on the chosen microphone').toBeGreaterThan(2);
   expect(consoleErrors.filter((e) => !/fetch failed|favicon/i.test(e)), 'no console errors on either page').toEqual([]);

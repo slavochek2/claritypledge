@@ -281,6 +281,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Consequences:** Upright phones stay cut on a desktop until P1857 ships. Gemini reviewed the claim and agreed with changes; its two main gaps were confirmed in the code. **Falsifier:** P1857 ships and an upright phone still loses more than a tenth of its picture on a desktop.
 **References:** [P1806](../features/archive/p1806_portrait_call_video_cropped.md) · [P1857](../features/p1857_calm_call_screen_phone_and_desktop.md)
 
+## 2026-12-18 [technical]: A call opens exactly the remembered device, then any device; `ideal` is not used for a chosen one (P1857 D59, changes P1777)
+
+**Context:** P1777 asked for the remembered microphone or camera as a wish (`deviceId: { ideal }`), so that an unplugged one would not fail the join. Building the device menu for the meeting link showed that Chromium may answer a wish with another camera and no error: the person picked one camera and the preview showed the other.
+**Decision:** Opening for a join asks for `{ exact: id }`, and once more with no device named if that fails (`wishConstraints` and `openWithWish` in `src/lib/calls/call-devices.ts`, used by every call and by the shared microphone). A switch made by hand stays `exact` with no second try.
+**Alternatives rejected:** Keep `ideal` and compare the opened track's id afterwards: Chromium's test devices report "default" for a wish, so the wrong device cannot be told from the right one.
+**Consequences:** A missing device costs one failed request before the fallback. Not checked on a real phone or in Safari. Falsifier: a person with a remembered device that is gone cannot join, or joins without sound.
+**References:** [P1857](../features/p1857_calm_call_screen_phone_and_desktop.md) (D59) · `src/tests/p1857-d59-guest-devices.test.tsx` · `e2e/p1777-lobby-mic.spec.ts`
+
 ## 2026-12-18 [product]: Help sits in the account menu, and the signed-in menu has three parts: app, About ClarityPledge, Your account (P1555). Founder decision, UNTESTED
 
 **Context:** Support needed one place to be opened from. It was first a row of its own in the desktop sidebar. Separately, signed-in members had no way to reach Blog, Manifesto and About from the menu.
@@ -432,7 +440,7 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Consequences:** The canary `src/tests/p1875-reproduce.test.ts` (9 cases) fails without the guard and with each part of it removed. Same failure class as P1710 (all tests pass, the run exits 1 on an unhandled error): when CI's `test` is red with zero failed tests, read the "Unhandled Errors" block first, and reproduce by forcing the timer's delay to 0 rather than by retrying.
 **References:** [p1875 spec](../features/done/2026-06-10/p1875_unit_suite_red_on_live_positions_timer_without_realtime_mock.md), "Vitest workers keep the real console" 2026-11-18 (P1710)
 
-## 2026-12-18 [product]: In a call, read at the top and press at the bottom; Clarify keeps one place; a request is a small notice (P1857 round 5, approved, not built)
+## 2026-12-18 [product]: In a call, read at the top and press at the bottom; Clarify keeps one place; a request is a small notice (P1857 round 5, approved, built on its branch)
 
 **Context:** The founder used round 4 in two browser windows on 2026-12-18 (24 screenshots). Most of the notes were arrows from a button to the bottom of the panel: Cancel stood at the top, Submit in the middle, End round at the bottom, and a request covered the story. Others: a search that found nothing because that account had no story, a picture cut by about 29% of its height, and "your number is needed" in place of the time.
 **Decision:** (founder, D59 to D75 in the spec, "yes build all of this") The result and the story stand at the top of the round's panel; the question, slider and Submit are one block at its bottom; End round is small text under them, and the filled button only at 10/10. Hide and End round are different things and both stay: Hide puts the panel away, End round ends it for both. On a desktop Clarify stands above the tray in every state and never in the panel; beside it is the ask or the way back to the round, never both. A request to listen is one small notice at the top at every size, with Accept and Not now; only Accept opens anything. Your Mirror shows this call's Clarifies, older ones folded under "Earlier". "Nothing specific" goes; picking a point or story is optional. The meeting-link page gets the call's device menu. No desktop picture loses more than 10% of its height or width.

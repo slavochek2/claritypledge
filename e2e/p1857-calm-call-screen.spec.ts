@@ -290,6 +290,7 @@ test('D8: before the yes, Not now and Cancel each take one tap', async () => {
   await shot(pageA, 'phone-incoming');
   await pageA.getByTestId('listening-not-now').click();
   for (const p of [pageA, pageB]) await expect(ask(p)).toBeVisible({ timeout: STEP });
+  await expect(pageA.getByTestId('listening-request-notice')).toHaveCount(0, { timeout: STEP });
   expect((await latestRound(dm))?.status).toBe('declined');
 
   await askFromDesktop(pageB);
@@ -297,6 +298,8 @@ test('D8: before the yes, Not now and Cancel each take one tap', async () => {
   await expect(pageA.getByTestId('listening-accept')).toBeVisible({ timeout: STEP });
   await pageB.getByTestId('listening-waiting-cancel').click();
   for (const p of [pageA, pageB]) await expect(ask(p)).toBeVisible({ timeout: STEP });
+  // D72: the ask stays under the notice, so the request is over on the phone only once the notice is gone.
+  await expect(pageA.getByTestId('listening-request-notice')).toHaveCount(0, { timeout: STEP });
   expect((await latestRound(dm))?.status).toBe('cancelled');
 });
 
