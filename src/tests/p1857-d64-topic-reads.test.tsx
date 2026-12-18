@@ -14,7 +14,9 @@ vi.mock('@/lib/supabase', () => {
   const chain = (table: string) => {
     let read: string = table;
     const q: Record<string, unknown> = {};
-    for (const m of ['in', 'is', 'order', 'limit', 'select']) q[m] = () => q;
+    let currentOnly = false;
+    for (const m of ['in', 'order', 'limit', 'select']) q[m] = () => q;
+    q.is = (col: string, v: unknown) => { currentOnly ||= col === 'points.superseded_by' && v === null; return q; };
     q.eq = (col: string) => {
       if (table === 'stories' && col === 'author_id') read = 'own_stories';
       if (table === 'point_positions' && col === 'points.visibility') read = 'own_points';
@@ -32,7 +34,8 @@ vi.mock('@/lib/supabase', () => {
             chat_messages: [{ attachment_kind: 'point', attachment_id: 'p-chat' }, { attachment_kind: 'story', attachment_id: 's-chat' }],
             point_positions: [{ point_id: 'p-chat' }],
             // D76: your own public points; the one that is in the chat too is listed once.
-            own_points: ['p-own', 'p-chat'].map((id) => ({ point_id: id, points: { id, statement: `Own ${id}`, visibility: 'public', tags: [], system_tags: id === 'p-own' ? ['st1'] : [] } })),
+            // A point that was reworded since (p-old) comes back only when the read does not ask for current ones.
+            own_points: ['p-own', 'p-chat', ...(currentOnly ? [] : ['p-old'])].map((id) => ({ point_id: id, points: { id, statement: `Own ${id}`, visibility: 'public', tags: [], system_tags: id === 'p-own' ? ['st1'] : [] } })),
             points: [{ id: 'p-chat', statement: 'A point from the chat', visibility: 'public', tags: [], system_tags: [] }],
           };
       return Promise.resolve({ data: rows[read] ?? [], error: null }).then(res);

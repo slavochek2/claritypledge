@@ -39,7 +39,7 @@ function Toggle({ on, label, hint, onClick, disabled, children }: {
       >
         {children}
       </button>
-      <span className={cn('min-h-4 w-max max-w-28 text-center text-xs', DARK_MUTED)} data-testid={hint ? 'guest-hint' : undefined}>{hint}</span>
+      <span className={cn('min-h-4 max-w-28 text-center text-xs sm:w-max', DARK_MUTED)} data-testid={hint ? 'guest-hint' : undefined}>{hint}</span>
     </div>
   );
 }
