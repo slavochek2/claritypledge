@@ -189,32 +189,39 @@ campaign numbers. Who belongs there is the command's decision.
 
 ## Acceptance Criteria
 
-- [ ] With people in all four statuses, held and not held, Send and Copy stand in the same place for each one, followed by
+- [x] With people in all four statuses, held and not held, Send and Copy stand in the same place for each one, followed by
       Open chat for everyone who has a chat link. A held Send is disabled and its reason is shown as text, not only as a
       tooltip.
-- [ ] Each code in the table shows its reason. `send_hold: "something-new"`, `42` and `{}` each load the view, show the
+- [x] Each code in the table shows its reason. `send_hold: "something-new"`, `42` and `{}` each load the view, show the
       general reason and keep Send off. `send_hold: null` with a P1880 hold still holds.
-- [ ] Pressing Send passes the reply version on screen. With a newer message in the command's store nothing is sent, the new
+- [x] Pressing Send passes the reply version on screen. With a newer message in the command's store nothing is sent, the new
       message appears and the draft is still there.
-- [ ] After the first answer, nobody can be sent to, and the line names who got it, with a link when that chat has one. One
+- [x] After the first answer, nobody can be sent to, and the line names who got it, with a link when that chat has one. One
       click on the confirmation releases everyone who has no other reason. Without the click Send stays off after a
       reload and after Check now.
-- [ ] An unconfirmed answer can be settled both ways from the page, also when the same page saw the send time out. "Not in
+- [x] An unconfirmed answer can be settled both ways from the page, also when the same page saw the send time out. "Not in
       the chat" fills an empty draft box with the text, leaves a typed one alone, and releases Send; the other choice marks
       the answer confirmed. If the command had nothing to settle, Send stays held.
-- [ ] A card dropped between two others, also of two different campaigns or in another column, is there after a reload, in
+- [x] A card dropped between two others, also of two different campaigns or in another column, is there after a reload, in
       the board and in the list. After a new message from a person with a stored place, that person is at the top of To
       answer. The person's job title still shows.
-- [ ] The word "Closed" is shown nowhere in the Inbox; people stored as `closed` appear under "Dropped".
-- [ ] No refusal code is ever shown as it is: each one, also an unknown one, shows a sentence from the table.
-- [ ] At 375 px, opening a person with 30 messages shows the newest one, from the list and from a board card. Going back
+- [x] The word "Closed" is shown nowhere in the Inbox; people stored as `closed` appear under "Dropped".
+- [x] No refusal code is ever shown as it is: each one, also an unknown one, shows a sentence from the table.
+- [x] At 375 px, opening a person with 30 messages shows the newest one, from the list and from a board card. Going back
       from a person opened on the board shows the board.
-- [ ] People of a `direct` entry are in the Inbox, in the list and on the board, and can be filtered. The Campaigns page does
+- [x] People of a `direct` entry are in the Inbox, in the list and on the board, and can be filtered. The Campaigns page does
       not show the entry. `direct: "yes"` loads the view and counts as a normal campaign.
-- [ ] The Campaigns page shows the mismatch line for counts above zero and nothing for zero or absent.
-- [ ] At 1440, 768, 375 and 320 px, nothing is cut off and nothing scrolls sideways. At 375 and 320 the side menu starts folded
+- [x] The Campaigns page shows the mismatch line for counts above zero and nothing for zero or absent.
+- [x] At 1440, 768, 375 and 320 px, nothing is cut off and nothing scrolls sideways. At 375 and 320 the side menu starts folded
       and can be opened.
-- [ ] Before ship, the private names check runs over the diff, commit messages and branch name.
+- [x] Before ship, the private names check runs over the diff, commit messages and branch name.
+
+Evidence, 2026-12-18: `p1883-round-three.test.tsx`, `server/__tests__/replies.test.ts`, `e2e-inbox/p1883-inbox.spec.ts` (16 tests, with
+P1880's 15) and the command's own tests. Also opened with the real view at 1440, 768, 375 and 320 px, on a copy of the
+store with sending switched off. Not seen live: a send, and the settling of a real unconfirmed answer.
+
+Known limits: cards are dragged with a mouse, not by touch or keyboard (the status menu in the chat works everywhere). Cards with
+the same time to the millisecond cannot be separated by a drop.
 
 ## Related
 
