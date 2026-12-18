@@ -14,6 +14,32 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Consequences:** Parking built work needs a written hold with a reason in plain words and an end date, or it comes back the next day. **Falsifier:** a built feature goes unmentioned on the Day page for more than a day.
 **References:** commit 51f138f36 · `scripts/test-built-not-live.sh` · `/close`
 
+## 2026-12-18 [technical]: In the Kanban Inbox the page, not the open chat, owns a running send (P1880)
+
+**Context:** The chat panel is rebuilt each time a person is reopened, so anything it knew about a running send was lost. Review found three ways this went wrong, each reproduced in a browser: the sent text came back with Send on after a failed re-read; a Check now that began before the send arrived late, hid the answer and turned Send back on; text typed after the send was wiped.
+**Decision:** `InboxPage` keeps per person whether a send is `running` or `unseen` (taken by the command, not yet in any view). Send stays off in both. A read that began before a send finished is dropped and the view is read again. A send waits for that person's last draft save, whichever panel began it.
+**Alternatives rejected:** a guard inside the panel (it dies with the panel); relying on the server's refusal of a second send (it only covers two sends at the same moment); adding the answer to the thread at once (the board never shows a state the command did not report).
+**Consequences:** The private command must write an answer as `sending` before it sends, so a page opened during a send also holds Send. The private half has to keep that order.
+**Falsifier:** one answer reaching a person twice from the board.
+**References:** [InboxPage.tsx](../tools/kanban/src/components/replies/InboxPage.tsx), [p1880-inbox.spec.ts](../tools/kanban/e2e-inbox/p1880-inbox.spec.ts)
+
+## 2026-12-18 [technical]: `all: unset` on a draggable element switches dragging off in Chromium (P1880)
+
+**Context:** The Inbox board's cards are buttons with `draggable`. P1873's restyle gave them `all: unset`, and cards could no longer be dragged. Nobody saw it, because the card's status menu still worked, and it surfaced only when P1880 removed that menu. `draggable="true"` works through the browser's own `-webkit-user-drag: element`, which `all: unset` resets; a control page confirmed it both ways.
+**Decision:** An element that keeps `all: unset` and must drag sets `-webkit-user-drag: element` again, and a drag feature has a test that drags in a real browser.
+**Alternatives rejected:** a unit test on the rendered markup (the attribute is present while dragging is dead); removing `all: unset` (the button's own look returns).
+**Consequences:** The Inbox has a browser suite (`tools/kanban/playwright.inbox.config.ts`) with a drag test. It is run by hand, not by the commit hook. Firefox is untested.
+**References:** [replies.css](../tools/kanban/src/components/replies/replies.css)
+
+## 2026-12-18 [product]: Inbox round three: the same buttons for everyone, cards that keep their place, a truer name than Closed (Status: proposed)
+
+**Context:** The founder looked at the P1880 demo. The buttons under the draft change from person to person (Send for one, Copy for another), which reads as if they depended on the status. They depend on two other things: whether an earlier answer is unconfirmed, and whether the command can send at all. Cards cannot be put in an order, as they can on the feature board. "Closed" does not say what the column means.
+**Decision:** Open. To settle in the next spec: one set of actions in the same place for every person, with the reason shown when Send is held; drag to a position within a column, kept after a reload; the column's name. [FOUNDER DECISION: the name; "Rejected" and "Dropped" are the candidates so far]
+**Alternatives rejected:** folding it into P1880, which is built and reviewed against its own criteria.
+**Consequences:** Card order needs a place to be stored, so it touches the contract with the private command. Renaming the label does not: the stored value `closed` can stay.
+**Falsifier:** the founder still asks why the buttons differ after round three.
+**References:** [p1880 spec](../features/p1880_kanban_inbox_round_two_send_ticks_linkedin_icon.md)
+
 ## 2026-12-18 [technical]: An edited chat message carries its tags as markers; the server never guesses them from the words
 
 **Context:** P1521 stores a tag as positions in `chat_messages.mentions`. Letting the server work out which tags an edit kept, by diffing the old and new words, failed review after review: a name retyped as plain text, a tag pasted over with the same words, two people sharing a name.
