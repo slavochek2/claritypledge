@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 436
 severity: high
@@ -11,13 +11,13 @@ exec_model: opus
 exec_effort: high
 tags: [edge-functions, deploy, deno, support-agent]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-bug, fix, ship]
 date_resolved: 2026-12-19
 root_cause: support-agent (P1555) shipped without the per-function deno.json every sibling carries; the hosted bundler does not fall back to the shared map, and the pre-commit deno check did, so the gap passed locally
 resolution: added supabase/functions/support-agent/deno.json (byte-identical to siblings); scripts/check-fn-deno-json.sh, run by pre-commit, refuses any function folder whose standard deno.json is not in the index (scripts/test-p1886-fn-deno-json.sh)
 spec_review_hash: 0da0addb195642fe941dce3b0f4072216b83c2cb473210cf7cdb0868937a4645
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-18
 ---
 
 # P1886: support-agent cannot deploy: its function folder has no deno.json
