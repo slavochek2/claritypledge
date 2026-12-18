@@ -169,6 +169,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Consequences:** Supersedes the session rows, badge and refund rule of 2026-12-17 and 2026-12-16 below. The Stripe product text is now a second copy of the offer and must change with it. **Falsifier:** buyers ask to bring more than six people, or nobody brings a team, in the first ten sales.
 **References:** [p1878 spec](../features/done/2026-06-10/p1878_guided_start_team_sessions.md) · [p1866 spec](../features/done/2026-06-10/p1866_pricing_page_leads_with_guided_start.md)
 
+## 2026-12-18 [technical]: Face-copying work is judged on recordings of real faces, never on the 3D head that draws the avatar (P1876)
+
+**Context:** Round 2 of the face avatar was tuned and checked by drawing known movements on a 3D head and feeding that picture back to the face reader. Tests and seven review rounds passed. The founder's first try with a real face then showed no frown, no nose and a weak eye squeeze. Re-measured per movement, the reader's frown score lifts only 0.07 to 0.11 even on that head, although the brow points move 17 to 25%, and a small-range cutoff then drew such a frown at about 8%.
+**Decision:** (1) A drawn head may prove sides, directions and code correctness, never how well a person is copied. (2) Quality is scored on recordings of real faces: fitted on one take, scored on another, measured on the drawn result. (3) The reader's scores are computed from its own face points, so score and points are not two independent witnesses, and "take the stronger" can add a false movement but never remove one. (4) Where the points do not move (cheek raise, puffed cheeks), only the picture itself can help.
+**Alternatives rejected:** More constants tuned on the 3D head: no skin, glasses, motion blur or personal habits. A different coding model as the fix: it would get the same weak signal. A ready-made open-source reader: none found that is better in a phone browser for nose, cheeks and tongue.
+**Consequences:** Round 3 builds the recorder and the scorer before any tuning, and every later change must beat the round 2 numbers or is dropped. Falsifier: if the ranking of changes on the drawn head matches their ranking on real recordings, the recordings were not needed.
+**References:** [P1876 spec](../features/p1876_face_driven_avatar_prototype.md), Round 3
+
 ## 2026-12-17 [process]: Support requests land in a real support@ mailbox that /day reads each morning, and no reply leaves without the founder's approval (P1555). Founder decision, UNTESTED
 
 **Context:** The 2026-12-16 P1555 entry sent "Ask the team" requests to `support@claritypledge.com`, which did not exist yet. It now exists. The founder does not want another inbox to check.
