@@ -162,11 +162,11 @@ Per `docs/technical/metered-services.md`.
 
 TEST only. Nothing is set on prod.
 
-- [ ] New LiveKit key pair created on the TEST machine and recorded in the private credential registry (agent)
-- [ ] LiveKit Cloud test project's three values saved for the release check and for rollback (agent)
-- [ ] Firewall rule for UDP 7882, UDP 3478 and TCP 7881, limited to the TEST machine's tag (agent)
-- [ ] The installed-app test site's build allows the LiveKit address (agent)
-- [ ] TEST's three LiveKit settings changed together and the functions container recreated (agent)
+- [x] New LiveKit key pair created on the TEST machine and recorded in the private credential registry (agent)
+- [x] LiveKit Cloud test project's three values saved for the release check and for rollback (agent)
+- [x] Firewall rule for UDP 7882, UDP 3478 and TCP 7881, limited to the TEST machine's tag (agent)
+- [x] The installed-app test site's build allows the LiveKit address (agent)
+- [x] TEST's three LiveKit settings changed together and the functions container recreated (agent)
 
 ## Done-When
 
@@ -182,13 +182,16 @@ TEST only. Nothing is set on prod.
 - [ ] LiveKit Cloud's test project shows no new rooms (its Sessions page keeps closed rooms) and no added minutes (its Billing page) after the full set of real-call specs has run, other than the release check's
 - [ ] A person joins a TEST call from a real Android phone and is heard
 - [ ] During the heaviest call specs run at once, as many as the three TEST slots allow, the machine stays under 70% CPU and the median time of one fixed read-only database query stays within 20% of its median under the same load against LiveKit Cloud, recorded before the switch
-- [ ] The release check passes against LiveKit Cloud, fails when given a wrong key, and refuses the prod project's address
-- [ ] The hourly check reports a problem when the LiveKit container is stopped, when TEST's address points to LiveKit Cloud, and when a TEST counter is over 80%; `/day` shows it
+- [x] The release check passes against LiveKit Cloud, fails when given a wrong key, and refuses the prod project's address
+      Evidence: 2026-12-18. Right key: 2 passed, a direct call and a forced-relay call with sound and picture both ways, all seven room calls ok, no room left, functions trusted. Wrong key: 1 failed, call status "failed". Another project's address: refused before anything started, exit 1 (a stand-in host; every host but the TEST project's is refused, also in `src/tests/p1882-engine.test.ts`). The first right-key run failed: LiveKit Cloud lists a new room about 3.5 s late (4 of 4 measured; our server under 0.05 s). The check now waits up to 15 s for the list.
+- [x] The hourly check reports a problem when the LiveKit container is stopped, when TEST's address points to LiveKit Cloud, and when a TEST counter is over 80%; `/day` shows it
+      Evidence: seen on the real machine, 2026-12-18, with TEST on LiveKit Cloud and the container stopped: `calls-server: warn: ... answered HTTP 502`, `services: warn: not running or unhealthy: livekit`, `calls-engine: warn: TEST calls use LiveKit Cloud`. After the start the first two returned to ok; after the switch back TEST is on our server. The counter line reads the real counters (63% and 11%, ok); its warning at 80% with the reset command, and `/day` reading the hourly check, are covered by `scripts/test-p1584-selfhosted.sh` (85 passed), not by filling the real counter.
 - [x] The weekly report names an available update when the pinned version is set one release back, and reports `unknown` when the release list cannot be read
       Evidence: a real run of `upkeep.sh` on 2026-12-18 reads the pinned version and LiveKit's latest release (`livekit: ok: pinned 1.14.1 is the latest stable release`). `scripts/test-p1584-selfhosted.sh` (85 passed) runs the same script with the pin at 1.14.0 (warns and names 1.14.1) and with an unreadable release list (`unknown`).
 - [x] `cp.livekit` reports the sum of both projects, and does not report `ok` when one project's page cannot be read
       Evidence: on main since 871ff1d85: both projects' Billing pages were read and summed on 2026-12-18 (figures private); the parser's tests, 155 passed, include a missing project page, which is never `ok`.
-- [ ] Rollback rehearsed once: TEST pointed back to LiveKit Cloud, one call made, and returned
+- [x] Rollback rehearsed once: TEST pointed back to LiveKit Cloud, one call made, and returned
+      Evidence: 2026-12-18, `livekit-switch.mjs cloud`, then `self`, each with `test:e2e:switch-proof` inside the hold: a real pass, both people hearing each other, and the sweep closing both rooms, on LiveKit Cloud and again on our server. Both exit 0.
 - [x] The registry row in `metered-services.md`, the e2e testing guide and the private server recipe describe the new setup
       Evidence: `metered-services.md` (two rows), `e2e-testing-guide.md`, and step 13 of the private server recipe (committed in the private repo).
 

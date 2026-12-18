@@ -15,11 +15,13 @@ import { mintAdminToken } from './token.ts';
 const cfg = { url: Deno.env.get('P1882_URL') ?? '', apiKey: Deno.env.get('P1882_KEY') ?? '', apiSecret: Deno.env.get('P1882_SECRET') ?? '' };
 const now = () => Math.floor(Date.now() / 1000);
 const engine = makeEngine(cfg, now);
+/** LiveKit Cloud's room list shows a new room about 3.5 s late, every time (measured 2026-12-18); our own server's at once. */
+const LIST_LIMIT = 15_000;
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Reads until `done(value)` or 5 s: the engine applies a removal or a mute a moment after it answers. */
-async function settle(read, done) {
-  const until = Date.now() + 5_000;
+/** Reads until `done(value)` or the limit, 5 s: the engine applies a removal or a mute a moment after it answers. */
+async function settle(read, done, limit = 5_000) {
+  const until = Date.now() + limit;
   for (;;) {
     const v = await read();
     if (done(v) || Date.now() > until) return v;
@@ -51,7 +53,7 @@ async function run(phase, room, a, b) {
   const people = async () => (await engine.listParticipants(room)) ?? [];
   if (phase === 'create') {
     await step('CreateRoom', async () => { await engine.createRoom(room, 4, 120); return { ok: true, saw: 'answered' }; });
-    await step('ListRooms', async () => { const n = (await engine.listRooms(room)).length; return { ok: n === 1, saw: `${n} room(s) with this name` }; });
+    await step('ListRooms', async () => { const n = await settle(async () => (await engine.listRooms(room)).length, (x) => x === 1, LIST_LIMIT); return { ok: n === 1, saw: `${n} room(s) with this name` }; });
     return steps;
   }
   let first = [];
@@ -77,7 +79,7 @@ async function run(phase, room, a, b) {
   await pause(3_000);
   await step('DeleteRoom', async () => {
     await engine.deleteRoom(room);
-    const n = await settle(async () => (await engine.listRooms(room)).length, (x) => x === 0);
+    const n = await settle(async () => (await engine.listRooms(room)).length, (x) => x === 0, LIST_LIMIT);
     return { ok: n === 0, saw: `${n} room(s) with this name` };
   });
   return steps;
