@@ -176,7 +176,7 @@ evaluate_check_context() {
     # A gh failure reads as `absent` (holds), same as the check-run path above.
     local st
     st="$(gh api -X GET "repos/:owner/:repo/commits/${sha}/status" -f per_page=100 2>/dev/null \
-      | RC_CTX="$context" RC_EPOCH="$push_epoch" RC_SKEW="$skew" python3 -c '
+      | RC_CTX="$context" RC_EPOCH="$push_epoch" python3 -c '
 import sys, json, os
 want = os.environ.get("RC_CTX", "")
 try:
@@ -196,9 +196,15 @@ if rows:
             at = (at - datetime(1970, 1, 1)).total_seconds()
         except Exception:
             at = None
-        epoch = int(os.environ.get("RC_EPOCH") or 0)
-        skew = int(os.environ.get("RC_SKEW") or 180)
-        if epoch > 0 and (at is None or at < epoch - skew):
+        # No skew allowance here, unlike check-runs: a quick retry must not be refused by the
+        # red of the previous attempt, posted seconds before this push. A fresh red arrives a
+        # whole build after the push, so clock drift cannot misread it as old.
+        # (No apostrophes in this block: it sits inside a single-quoted shell string.)
+        try:
+            epoch = int(os.environ.get("RC_EPOCH") or 0)
+        except ValueError:
+            epoch = 0
+        if epoch > 0 and (at is None or at < epoch):
             state = "stale"
     print(state)
 ' 2>/dev/null || true)"
@@ -384,8 +390,7 @@ wait_for_required_checks() {
 #
 # WHY: wait_for_required_checks judges only the contexts NAMED in main's ruleset. The unit job
 # (.github/workflows/test.yml, job id `test`) now runs on every staging/** push, but it is not a
-# required check (the founder flips that later, once the suite has shown it is reliable on the
-# staging hop). Without this, a red or unfinished unit run is invisible at promotion: the required
+# required check at the time (it has since been made required; the report below still runs). Without this, a red or unfinished unit run is invisible at promotion: the required
 # checks go green, the promote proceeds, and the first anyone hears of a broken suite is a red CI
 # on main after Vercel has deployed it.
 #

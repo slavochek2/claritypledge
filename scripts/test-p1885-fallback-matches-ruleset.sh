@@ -25,6 +25,6 @@ if [[ "${ALLOW_VERCEL_LEAD:-}" == 1 && -z "$only_live" && "$only_fb" == "Vercel"
   echo "fallback check: matches, leading by Vercel (ruleset step of P1885 not applied yet)"; exit 0
 fi
 echo "fallback check: DIFFERS from the live ruleset"
-[[ -n "$only_live" ]] && printf '  in the ruleset only: %s\n' "$(printf '%s ' $only_live)"
-[[ -n "$only_fb" ]] && printf '  in the fallback only: %s\n' "$(printf '%s ' $only_fb)"
+[[ -n "$only_live" ]] && printf '%s\n' "$only_live" | sed 's/^/  in the ruleset only: /'
+[[ -n "$only_fb" ]] && printf '%s\n' "$only_fb" | sed 's/^/  in the fallback only: /'
 exit 1

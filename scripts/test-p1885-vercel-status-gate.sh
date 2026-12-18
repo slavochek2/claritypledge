@@ -98,6 +98,12 @@ check "old success before the push still counts" "success" \
 status_json failure "$OLD"
 check "old failure before the push reads stale (a retry is not refused)" "stale" \
   "$(evaluate_check_context "$SHA" Vercel "$NOW")"
+status_json failure "$(iso "$((NOW-30))")"
+check "a red from 30 s before this push reads stale (quick retry)" "stale" \
+  "$(evaluate_check_context "$SHA" Vercel "$NOW")"
+status_json failure "$(iso "$((NOW+60))")"
+check "a red posted after this push refuses" "failure" \
+  "$(evaluate_check_context "$SHA" Vercel "$NOW")"
 status_json success "$FRESH" audit-privacy
 check "a status never satisfies a non-allowlisted context" "absent" \
   "$(evaluate_check_context "$SHA" audit-privacy "$NOW")"

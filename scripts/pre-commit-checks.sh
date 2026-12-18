@@ -922,7 +922,7 @@ echo ""
 # See scripts/test-p1290-required-checks-poll.sh header.
 REQ_CHECKS_STAGED=$(echo "$STAGED_FILES" | grep -E '^scripts/(git-ops\.sh|lib-required-checks\.sh|test-p1290-required-checks-poll\.sh|test-p1885-vercel-status-gate\.sh)$' || true)
 if [ -n "$REQ_CHECKS_STAGED" ]; then
-    if [ -f "scripts/test-p1290-required-checks-poll.sh" ] && [ -f "scripts/lib-required-checks.sh" ]; then
+    if [ -f "scripts/test-p1290-required-checks-poll.sh" ] && [ -f "scripts/lib-required-checks.sh" ] && [ -f "scripts/test-p1885-vercel-status-gate.sh" ]; then
         if ! run_quiet "Required-status-check canary (P1290)" bash scripts/test-p1290-required-checks-poll.sh; then
             ERRORS=$((ERRORS + 1))
         fi
