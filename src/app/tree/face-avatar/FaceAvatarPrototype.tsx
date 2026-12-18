@@ -10,8 +10,8 @@ import { AvatarView } from './AvatarView';
 import { FaceAvatarControls } from './FaceAvatarControls';
 import { has3D } from './head3d/three-loader';
 import { MovementTest } from './MovementTest';
-import { PersonalRange } from './PersonalRange';
 import { PointsOverlay } from './PointsOverlay';
+import { PullFaces } from './PullFaces';
 import { ScoreBars } from './ScoreBars';
 import type { Results } from './use-movement-test';
 import { TakePanel, TakePrompts } from './takes/TakePanel';
@@ -26,7 +26,7 @@ const ERROR_TEXT: Record<ErrorKind, string> = {
   library: "The face reader didn't load. Check the connection and try again.",
 };
 
-type Panel = 'none' | 'movement' | 'range' | 'takes';
+type Panel = 'none' | 'pull' | 'movement' | 'takes';
 
 function PhaseMessage({ fa }: { fa: FaceAvatarState }) {
   const { phase, error, start } = fa;
@@ -77,10 +77,15 @@ function OpenPanel({ panel, fa, take, onClose }: OpenPanelProps) {
   const results = useState<Results>({});
   switch (panel) {
     case 'movement': return <MovementTest fa={fa} kept={results} onClose={onClose} />;
-    case 'range': return <PersonalRange fa={fa} onClose={onClose} />;
+    case 'pull': return <PullFaces fa={fa} onClose={onClose} />;
     case 'takes': return <TakePanel take={take} onClose={onClose} />;
     default: return null;
   }
+}
+
+function NoFace({ fa }: { fa: FaceAvatarState }) {
+  if (fa.phase !== 'running' || !fa.noFace) return null;
+  return <p className="absolute inset-x-0 bottom-3 px-3 text-center text-sm" role="status">Can&apos;t see your face. Move into the light.</p>;
 }
 
 export function FaceAvatarPrototype() {
@@ -115,6 +120,7 @@ export function FaceAvatarPrototype() {
         {!takes && (
           <div className="relative aspect-square w-full overflow-hidden rounded-xl border border-blue-600 bg-white">
             <AvatarView store={fa.store} avatar={avatar} live={running} light={fa.light} />
+            <NoFace fa={fa} />
           </div>
         )}
         {large && <div className="mt-3 aspect-[4/3] w-full rounded-xl border border-blue-600 bg-white" aria-hidden />}

@@ -6,7 +6,7 @@ import type { Character } from './character-kit';
 import { CHARACTERS } from './characters';
 
 const identity = Object.fromEntries(MOVEMENTS.map((n) => [n, n]));
-const plain = (c: Partial<Character> = {}): Character => ({ ...CHARACTERS.human, resting: {}, gain: {}, ...c });
+const plain = (c: Partial<Character> = {}): Character => ({ ...CHARACTERS.human, resting: {}, gain: {}, past: {}, ...c });
 const side = (name: string, s: 'Left' | 'Right') => `${name}${s}`;
 
 describe('shapeAmounts blinking', () => {
@@ -43,6 +43,13 @@ describe('shapeAmounts resting and gain', () => {
     expect(shapeAmounts({}, identity, c).browInnerUp).toBeCloseTo(0.35);
     expect(shapeAmounts({ browInnerUp: 1 }, identity, c).browInnerUp).toBe(1);
     expect(shapeAmounts({ browInnerUp: 0.5 }, identity, c).browInnerUp).toBeCloseTo(0.675);
+  });
+
+  it('going past the sculpted shape belongs to the movement: every character rests as it was sculpted', () => {
+    for (const c of Object.values(CHARACTERS)) {
+      const out = shapeAmounts({}, identity, c);
+      for (const name of MOVEMENTS) expect(out[name], `${c.label} ${name}`).toBeCloseTo(c.resting[name] ?? 0);
+    }
   });
 
   it('resting applies only to the names it lists', () => {
@@ -91,7 +98,7 @@ describe('shapeAmounts sides', () => {
   });
 });
 
-describe('no shape goes past full strength', () => {
+describe('no shape goes past the limit its character sets', () => {
   it('for every character, movement, size of movement and Amplify level', () => {
     const levels = Object.keys(GAMMA) as AmplifyLevel[];
     const profile = { rest: Object.fromEntries(MOVEMENTS.flatMap((n) => [[n, 0], [pointName(n), 0]])), noise: {}, biggest: { browInnerUp: 0.3 } };
@@ -100,10 +107,26 @@ describe('no shape goes past full strength', () => {
         for (const size of [0.1, 0.37, 0.7, 1]) {
           const scores = Object.fromEntries(MOVEMENTS.map((n) => [n, size]));
           const out = shapeAmounts(toDrawn(scores, profile, level, 1), identity, c);
-          for (const v of Object.values(out)) { expect(v).toBeLessThanOrEqual(1); expect(v).toBeGreaterThanOrEqual(0); }
+          for (const [name, v] of Object.entries(out)) {
+            expect(v, `${c.label} ${name}`).toBeLessThanOrEqual((c.past?.[name.replace(/(Left|Right)$/, '')] ?? 1) + 1e-9);
+            expect(v).toBeGreaterThanOrEqual(0);
+          }
         }
       }
     }
+  });
+
+  it('only brows, nose and cheeks may go past the sculpted shape, at most three times, and a realistic head hardly', () => {
+    const may = ['browDown', 'browInnerUp', 'browOuterUp', 'noseSneer', 'cheekSquint'];
+    for (const c of Object.values(CHARACTERS)) for (const [stem, times] of Object.entries(c.past ?? {})) {
+      expect(may).toContain(stem);
+      expect(times).toBeGreaterThan(1);
+      expect(times).toBeLessThanOrEqual(c.label === 'Human' ? 1.3 : 3);
+    }
+  });
+
+  it('no character draws a movement weaker than it was read', () => {
+    for (const c of Object.values(CHARACTERS)) for (const [name, g] of Object.entries(c.gain)) expect(g, `${c.label} ${name}`).toBeGreaterThanOrEqual(1);
   });
 
   it('a strong gain keeps different sizes apart up to the top, and starts about gain times stronger', () => {

@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { pinnedFile } from './pinned-files';
 import type { TakeReadings } from '../../src/app/tree/face-avatar/takes/replay';
 import { unpackHead, type TakeMeta } from '../../src/app/tree/face-avatar/takes/take-file';
+import { PATCH_NAMES } from '../../src/app/tree/face-avatar/patches';
 
 export interface ReadOptions {
   fresh?: boolean;
@@ -39,12 +40,15 @@ export let lastRunInfo: RunInfo | null = null;
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const READER_DIR = path.join(ROOT, 'src/app/tree/face-avatar');
 const ALLOWED_HOSTS = new Set(['cdn.jsdelivr.net', 'storage.googleapis.com']);
+/** ffmpeg may read this one file, as a phone's video and nothing else: a playlist inside it could name other files or addresses. */
+const ONLY_VIDEO = ['-protocol_whitelist', 'subfile,file', '-format_whitelist', 'matroska,webm,mov,mp4'];
 /** Frames held between ffmpeg and the page. Small: a 640-wide RGBA frame is over a megabyte. */
 const QUEUE_MAX = 4;
 
 // The page: pulls frames one by one, runs the page's own loadLandmarker, posts every result back.
 const PAGE_SOURCE = `
 import { loadLandmarker } from './face-reader';
+import { patchNumbers } from './patches';
 const w = window;
 function renderer() {
   const gl = document.createElement('canvas').getContext('webgl2') ?? document.createElement('canvas').getContext('webgl');
@@ -88,13 +92,15 @@ w.__run = async () => {
       r = detect(source);
     }
     const cats = r.faceBlendshapes?.[0]?.categories;
-    const body = { names: null, scores: null, points: null, matrix: null };
+    const body = { names: null, scores: null, points: null, matrix: null, patches: null };
     if (cats && cats.length) {
       const kept = cats.filter((c) => c.categoryName !== '_neutral');
       if (!named) { body.names = kept.map((c) => c.categoryName); named = true; }
       body.scores = kept.map((c) => c.score);
       const pts = r.faceLandmarks?.[0];
       body.points = pts ? pts.flatMap((p) => [p.x, p.y, p.z]) : null;
+      // The same bytes the reader got; only the numbers leave.
+      body.patches = pts ? patchNumbers({ data: bytes, width: size.width, height: size.height }, pts) : null;
       const m = r.facialTransformationMatrixes?.[0]?.data;
       body.matrix = m ? round(m) : null;
     }
@@ -107,6 +113,8 @@ w.__run = async () => {
 `;
 
 const PAGE_HTML = '<!doctype html><meta charset="utf-8"><title>reader</title><script type="module" src="/bundle.js"></script>';
+
+const PAGE_HEADERS = { 'content-type': 'text/html', 'content-security-policy': `connect-src 'self' blob: data: ${[...ALLOWED_HOSTS].map((h) => `https://${h}`).join(' ')}` };
 
 const sha256 = (data: string | Uint8Array) => createHash('sha256').update(data).digest('hex');
 /** Six decimals; `+ 0` turns -0 into 0 so a cached result equals a fresh one. */
@@ -178,13 +186,13 @@ interface Probe { width: number; height: number; times: number[] }
 
 /** Frame size and every frame's time, read through ffmpeg's slice protocol so the video is never copied out. */
 async function probeVideo(url: string): Promise<Probe> {
-  const stream = await run('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_streams', '-of', 'json', '-i', url]);
+  const stream = await run('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_streams', '-of', 'json', ...ONLY_VIDEO, '-i', url]);
   if (stream.code !== 0) throw new Error(`ffprobe failed: ${stream.stderr.trim()}`);
   const s = (JSON.parse(stream.stdout.toString()) as { streams?: { width?: number; height?: number; side_data_list?: { rotation?: number }[]; tags?: { rotate?: string } }[] }).streams?.[0];
   if (!s?.width || !s.height) throw new Error('ffprobe found no video stream in the take.');
   const rotation = Math.abs(s.side_data_list?.find((d) => d.rotation !== undefined)?.rotation ?? Number(s.tags?.rotate ?? 0));
   const turned = rotation % 180 === 90; // ffmpeg decodes upright; the stream size is the sensor's
-  const frames = await run('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'frame=best_effort_timestamp_time', '-of', 'json', '-i', url]);
+  const frames = await run('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'frame=best_effort_timestamp_time', '-of', 'json', ...ONLY_VIDEO, '-i', url]);
   if (frames.code !== 0) throw new Error(`ffprobe failed: ${frames.stderr.trim()}`);
   const list = (JSON.parse(frames.stdout.toString()) as { frames?: { best_effort_timestamp_time?: string }[] }).frames ?? [];
   const times = list.map((f) => Number(f.best_effort_timestamp_time));
@@ -204,7 +212,7 @@ export function fitSize(width: number, height: number, longSide: number): { w: n
 
 const takeSliceUrl = (file: string, videoStart: number) => `subfile,,start,${videoStart},end,0,,:file:${file}`;
 
-interface Posted { names: string[] | null; scores: number[] | null; points: number[] | null; matrix: number[] | null }
+interface Posted { names: string[] | null; scores: number[] | null; points: number[] | null; matrix: number[] | null; patches: number[] | null }
 
 async function readFrames(file: string, videoStart: number, key: string, bundle: string, o: Required<Pick<ReadOptions, 'longSide' | 'stallMs'>>): Promise<TakeReadings> {
   const t0 = Date.now();
@@ -230,7 +238,7 @@ async function readFrames(file: string, videoStart: number, key: string, bundle:
   try {
     // ffmpeg: frames to a pipe; paused whenever the page is behind.
     const ffmpeg: ChildProcessWithoutNullStreams = spawn('ffmpeg', [
-      '-v', 'error', '-i', url, '-fps_mode', 'passthrough', '-vf', `scale=${w}:${h}`, '-f', 'rawvideo', '-pix_fmt', 'rgba', 'pipe:1',
+      '-v', 'error', ...ONLY_VIDEO, '-i', url, '-fps_mode', 'passthrough', '-vf', `scale=${w}:${h}`, '-f', 'rawvideo', '-pix_fmt', 'rgba', 'pipe:1',
     ]);
     cleanups.push(() => { if (ffmpeg.exitCode === null) ffmpeg.kill('SIGKILL'); });
     let ffErr = '';
@@ -285,7 +293,7 @@ async function readFrames(file: string, videoStart: number, key: string, bundle:
     const server = http.createServer((req, res) => {
       progress();
       const u = new URL(req.url ?? '/', 'http://127.0.0.1');
-      if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }).end(PAGE_HTML); return; }
+      if (u.pathname === '/') { res.writeHead(200, PAGE_HEADERS).end(PAGE_HTML); return; }
       if (u.pathname === '/bundle.js') { res.writeHead(200, { 'content-type': 'text/javascript' }).end(bundle); return; }
       if (u.pathname === '/size') { res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ width: w, height: h })); return; }
       // Frames go only to the page opened below, and results come only from it, not from whatever else on this Mac finds the port.
@@ -339,6 +347,11 @@ async function readFrames(file: string, videoStart: number, key: string, bundle:
       failNow(new Error(`Blocked a request the reader must not make: ${req.method()} ${req.url()}`));
       void route.abort();
     });
+    // Sockets do not pass through the rule above.
+    await context.routeWebSocket(/.*/, (ws) => {
+      failNow(new Error(`Blocked a socket the reader must not open: ${ws.url()}`));
+      void ws.close();
+    });
     const page = await context.newPage();
     // The reader falls back to CPU silently; its own log lines are the only trace of which delegate ran.
     const delegateLog = new Set<string>();
@@ -361,10 +374,10 @@ async function readFrames(file: string, videoStart: number, key: string, bundle:
       if (!p) throw new Error(`No result came back for frame ${i}.`);
       if (p.names && !names.length) names = p.names;
       if (p.scores && p.scores.length !== names.length) throw new Error(`Frame ${i} has ${p.scores.length} scores, expected ${names.length}.`);
-      return { t: r6(t), scores: p.scores?.map(r6) ?? null, points: p.points?.map(r6) ?? null, matrix: p.matrix?.map(r6) ?? null };
+      return { t: r6(t), scores: p.scores?.map(r6) ?? null, points: p.points?.map(r6) ?? null, matrix: p.matrix?.map(r6) ?? null, patches: p.patches?.map(r6) ?? null };
     });
     lastRunInfo = { renderer: info.renderer, delegateLog: [...delegateLog], source: info.source, frames: info.frames, seconds: (Date.now() - t0) / 1000 };
-    return { key, width: w, height: h, names, frames };
+    return { key, width: w, height: h, names, patchNames: PATCH_NAMES, frames };
   } finally {
     for (const c of cleanups.reverse()) {
       try { await c(); } catch { /* cleanup must not hide the real error */ }

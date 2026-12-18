@@ -5,16 +5,18 @@
  * earlier version. No React, no browser.
  */
 import type { Landmarker } from '../face-reader';
+import type { HeadEffect } from '../head-effect';
 import type { Blend } from '../movements';
+import type { Personal, Shown } from '../personal';
 import type { Angles, Quat } from '../pose';
 import type { Profile } from '../signal';
 import type { Mark } from './take-file';
 import type { TakePrompt } from './take-plan';
 
 /** `t`: ms from the first frame. `points`: x, y, z of every face point in one row. */
-export interface TakeFrame { t: number; scores: number[] | null; points: number[] | null; matrix: number[] | null }
+export interface TakeFrame { t: number; scores: number[] | null; points: number[] | null; matrix: number[] | null; patches?: number[] | null }
 /** What the reader saw in a recording. `key` names the recording and the reader: when it changes, read again. */
-export interface TakeReadings { key: string; width: number; height: number; names: string[]; frames: TakeFrame[] }
+export interface TakeReadings { key: string; width: number; height: number; names: string[]; patchNames?: string[]; frames: TakeFrame[] }
 
 /** The page's modules, of whichever version is being scored. Only what round 2 already had may be used here. */
 export interface FaceCode {
@@ -22,9 +24,12 @@ export interface FaceCode {
   signal: Pick<typeof import('../signal'), 'EMPTY_PROFILE' | 'measureRest' | 'learnBiggest' | 'toDrawn'>;
   pose: Pick<typeof import('../pose'), 'NO_TURN' | 'quatFromMatrix' | 'meanQuat' | 'multiply' | 'inverse' | 'anglesOf'>;
   points: Pick<typeof import('../point-signals'), 'pointTrust'>;
+  /** Round 3 on. */
+  personal?: Pick<typeof import('../personal'), 'learnPersonal' | 'newStranger'>;
+  effect?: Pick<typeof import('../head-effect'), 'learnHeadEffect'>;
 }
 
-export interface Setup { profile: Profile; restTurn: Quat }
+export interface Setup { profile: Profile; restTurn: Quat; personal?: Personal | null; headEffect?: HeadEffect | null }
 export type SetupName = 'none' | 'rest' | 'biggest';
 
 /** One reading: what the reader saw (`raw`), and what would be drawn of it at once, without smoothing and glide. */
@@ -49,6 +54,14 @@ function asResult(r: TakeReadings, f: TakeFrame) {
   };
 }
 
+/** Newer page code reads the patch numbers of the shown picture and more; older code has no such fields and is left alone. */
+function giveNewerParts(ctx: ReturnType<FaceCode['loop']['createCtx']>, code: FaceCode, setup: Setup, patches: () => number[] | null) {
+  if ('readPatches' in ctx) ctx.readPatches = patches;
+  if ('followScores' in ctx) ctx.followScores = true;
+  if ('personal' in ctx) ctx.personal = setup.personal ?? code.personal?.newStranger() ?? ctx.personal;
+  if ('headEffect' in ctx) ctx.headEffect = setup.headEffect ?? null;
+}
+
 /** Run the whole recording. `maxReadings` limits the readings a second, as a slower phone would. */
 export function play(r: TakeReadings, code: FaceCode, setup: Setup, maxReadings = Infinity): Played {
   const limited = Number.isFinite(maxReadings);
@@ -61,6 +74,7 @@ export function play(r: TakeReadings, code: FaceCode, setup: Setup, maxReadings 
   let shown: TakeFrame | null = null;
   const video = { readyState: 4, currentTime: 0, videoWidth: r.width, videoHeight: r.height };
   ctx.landmarker = { detectForVideo: () => (shown ? asResult(r, shown) : {}), close: () => undefined } as Landmarker;
+  giveNewerParts(ctx, code, setup, () => shown?.patches ?? null);
   let raw: Blend | null = null;
   ctx.recorder = (scores) => { raw = scores; };
 
@@ -103,6 +117,8 @@ function readingOf(code: FaceCode, setup: Setup, t: number, raw: Blend | null, f
 /** As on the page: the first moments of a rest and of a movement belong to the reaction time. */
 const REST_SKIP_MS = 500;
 const BIGGEST_SKIP_MS = 500;
+/** The picture must show the movement itself, not the way there. */
+const SHOWN_SKIP_MS = 900;
 
 /** What the page would know about this person after its own calibration, done on this recording. */
 export function learnSetup(r: TakeReadings, marks: Mark[], prompts: TakePrompt[], code: FaceCode, name: SetupName): Setup {
@@ -125,5 +141,21 @@ export function learnSetup(r: TakeReadings, marks: Mark[], prompts: TakePrompt[]
       if (teaches.length) profile = code.signal.learnBiggest(profile, within(m.from + BIGGEST_SKIP_MS, m.to), teaches);
     }
   }
-  return { profile, restTurn: code.pose.meanQuat(turns) };
+  const restTurn = code.pose.meanQuat(turns);
+  const shown: Shown = {};
+  // Heads that move teach the pose, not the movement.
+  const moving = new Set(prompts.filter((p) => p.kind === 'head' || p.id === 'nod').map((p) => p.id));
+  for (const m of marks) {
+    if (moving.has(m.id)) continue;
+    shown[m.id] = r.frames.flatMap((f) => (f.patches && f.t >= m.from + SHOWN_SKIP_MS && f.t <= m.to ? [f.patches] : []));
+  }
+  const personal = name === 'biggest' && code.personal ? code.personal.learnPersonal(shown, restTurn) : null;
+  const nod = marks.find((m) => m.id === 'nod');
+  const nodding = !nod ? [] : r.frames.flatMap((f) => {
+    const turn = f.t >= nod.from + BIGGEST_SKIP_MS && f.t <= nod.to ? code.pose.quatFromMatrix(f.matrix ?? undefined) : null;
+    const s = f.scores;
+    return turn && s ? [{ turn, scores: Object.fromEntries(r.names.map((n, i) => [n, s[i] ?? 0])) }] : [];
+  });
+  const headEffect = name === 'biggest' && code.effect ? code.effect.learnHeadEffect(nodding, profile.rest, restTurn) : null;
+  return { profile, restTurn, personal, headEffect };
 }

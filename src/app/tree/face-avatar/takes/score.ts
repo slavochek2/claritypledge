@@ -3,7 +3,7 @@
  * @description Judges a played recording prompt by prompt on the drawn amounts: shown, missed, false, wrong side, delay.
  * It compares the prompt with the drawing. Whether the person really did the movement is not in the numbers.
  */
-import { MOVEMENTS, otherSide, type Blend } from '../movements';
+import { DRAWN, MOVEMENTS, otherSide, type Blend } from '../movements';
 import { clamp, median, quantile } from '../signal';
 import type { Played, PlayedFrame } from './replay';
 import type { Mark } from './take-file';
@@ -19,6 +19,8 @@ const STAYS_MS = 100;
 
 export interface AskScore {
   name: string; before: number; held: number; peak: number; missed: boolean; delayMs: number | null;
+  /** Missed even against the resting face at the start: people often begin early, and then "before" already shows it. */
+  missedFromRest: boolean;
   /** The other side's rise, only for prompts about one side. */
   other: number | null;
   wrongSide: boolean;
@@ -70,6 +72,8 @@ function scoreHold(prompt: TakePrompt, mark: Mark, marks: Mark[], played: Played
   const acting = between(played.frames, mark.from + prompt.ignoreMs, mark.to);
   const whole = between(played.frames, mark.from, mark.to);
   const level = (name: string) => median(values(drawnOf(quiet, name)));
+  const rest = marks.find((m) => m.id === 'rest');
+  const still = rest ? between(played.frames, rest.from + 500, rest.to) : quiet;
   const peakOf = (name: string) => quantile(values(drawnOf(acting, name)), 0.9);
   const riseOf = (name: string) => peakOf(name) - level(name);
 
@@ -82,13 +86,13 @@ function scoreHold(prompt: TakePrompt, mark: Mark, marks: Mark[], played: Played
     const started = halfWay(direct, before, quantile(values(between(direct, mark.from + prompt.ignoreMs, mark.to)), 0.9));
     const arrived = halfWay(drawnOf(whole, name), before, peak);
     return {
-      name, before, held: median(values(drawnOf(acting, name))), peak, missed, other,
+      name, before, missedFromRest: peak - median(values(drawnOf(still, name))) < MISSED_UNDER, held: median(values(drawnOf(acting, name))), peak, missed, other,
       wrongSide: other !== null && other > WRONG_SIDE_OVER && other >= WRONG_SIDE_SHARE * rise,
       delayMs: missed || started === null || arrived === null ? null : arrived - started,
     };
   });
   const twins = prompt.asks.map(otherSide);
-  const counted = MOVEMENTS.filter((n) => !alwaysFree(n) && !prompt.asks.includes(n) && !prompt.along.includes(n) && !twins.includes(n));
+  const counted = DRAWN.filter((n) => !alwaysFree(n) && !prompt.asks.includes(n) && !prompt.along.includes(n) && !twins.includes(n));
   return { id: mark.id, unseen: 0, kind: 'hold', asks, falseMost: largest(counted.map((name) => ({ name, rise: riseOf(name) }))) };
 }
 
@@ -108,7 +112,7 @@ function scoreHead(prompt: TakePrompt, mark: Mark, marks: Mark[], played: Played
       pitch: reach('pitch'), yaw: reach('yaw'), roll: reach('roll'),
       depth: depths.length ? quantile(depths, 0.95) / quantile(depths, 0.05) : 1,
     },
-    brow: most(MOVEMENTS.filter(brow)), rest: most(MOVEMENTS.filter((n) => !brow(n) && !alwaysFree(n))),
+    brow: most(MOVEMENTS.filter(brow)), rest: most(DRAWN.filter((n) => !brow(n) && !alwaysFree(n))),
   };
 }
 

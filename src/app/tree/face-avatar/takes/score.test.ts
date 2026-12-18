@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as loop from '../face-loop';
-import { MOVEMENTS, type Blend } from '../movements';
+import { DRAWN, MOVEMENTS, TONGUE, type Blend } from '../movements';
+import { PATCH_NAMES } from '../patches';
+import * as personal from '../personal';
 import * as points from '../point-signals';
 import * as pose from '../pose';
 import * as signal from '../signal';
@@ -10,7 +12,7 @@ import { AT_REST, cameraRate, halfWay, scoreTake, type PromptScore } from './sco
 import type { Mark } from './take-file';
 import { TAKES, lengthMs, type TakePrompt } from './take-plan';
 
-const code: FaceCode = { loop, signal, pose, points };
+const code: FaceCode = { loop, signal, pose, points, personal };
 const FULL = TAKES.find((t) => t.id === 'take-1')?.prompts ?? [];
 /** The resting face and the named prompts only: long takes are slow to play. */
 const only = (...ids: string[]) => FULL.filter((p) => p.id === 'rest' || ids.includes(p.id));
@@ -39,6 +41,13 @@ const obedient: Acting = (p, ms) => {
   return { scores: ms < LATE_MS ? {} : Object.fromEntries(p.asks.map((n) => [n, PEAK])) };
 };
 
+/** The picture around the mouth changes with the tongue; the reader has no score for it. */
+const pictureOf = (scores: Blend | undefined, i: number) => PATCH_NAMES.map((n, j) => {
+  if (n === 'size') return 100;
+  const out = scores?.[TONGUE] && /^(lips|mouth)\.[hv]/.test(n) ? 1 : 0;
+  return 0.5 + out + 0.004 * Math.sin(i * 1.3 + j);
+});
+
 function act(prompts: TakePrompt[], acting: Acting, fps = 30): TakeReadings {
   const marks = marksFor(prompts);
   const end = marks[marks.length - 1]?.to ?? 0;
@@ -52,6 +61,7 @@ function act(prompts: TakePrompt[], acting: Acting, fps = 30): TakeReadings {
       t, points: null,
       // A little noise that repeats, so the resting face has some.
       scores: now && MOVEMENTS.map((n, j) => Math.max(0, (now.scores?.[n] ?? 0) + 0.02 + 0.004 * Math.sin(i * 1.7 + j))),
+      patches: now && pictureOf(now.scores, i),
       matrix: now && Array.from(rotX(now.nod ?? 0)),
     });
   }
@@ -135,7 +145,15 @@ describe('a person who does what is asked', () => {
   it('a resting brow that does not move is not blamed on the nod', () => {
     const prompts = only('nod'), take = act(prompts, obedient), brow = MOVEMENTS.indexOf('browInnerUp');
     for (const f of take.frames) if (f.scores) f.scores[brow] = 0.3;
-    const played = play(take, code, { profile: signal.EMPTY_PROFILE, restTurn: pose.NO_TURN });
+    const empty = { profile: signal.EMPTY_PROFILE, restTurn: pose.NO_TURN };
+    // The page now takes such a brow for the resting face; an earlier version, without that, still draws it.
+    const earlier: FaceCode = { ...code, loop: { ...loop, createCtx: () => {
+      const ctx: Partial<loop.LoopCtx> = loop.createCtx();
+      delete ctx.followScores;
+      return ctx as loop.LoopCtx;
+    } } };
+    expect(play(take, code, empty).frames.slice(-100)[0]?.drawn.browInnerUp).toBeLessThan(0.01);
+    const played = play(take, earlier, empty);
     expect(played.frames[played.frames.length - 100]?.drawn.browInnerUp).toBeGreaterThan(0.2);
     expect(find(scoreTake(prompts, marksFor(prompts), played), 'nod', 'head').brow?.rise ?? 1).toBeLessThan(0.05);
   });
@@ -294,7 +312,7 @@ describe('the plan', () => {
 
   it('names only real movements, and never lists the other side of a one-sided prompt as natural', () => {
     for (const p of TAKES.flatMap((t) => t.prompts)) {
-      for (const n of [...p.asks, ...p.along, ...p.teaches]) expect(MOVEMENTS).toContain(n);
+      for (const n of [...p.asks, ...p.along, ...p.teaches]) expect(DRAWN).toContain(n);
       const wrong = p.side === 'left' ? 'Right' : 'Left';
       if (p.side) expect([...p.asks, ...p.along, ...p.teaches].filter((n) => n.endsWith(wrong))).toEqual([]);
       expect(p.along.filter((n) => p.asks.includes(n))).toEqual([]);

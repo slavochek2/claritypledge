@@ -4,10 +4,14 @@
  */
 import { NEUTRAL_FRAME, RateMeter, type AvatarFrame } from './expression';
 import { detect, type Detection, type Landmarker } from './face-reader';
+import { readerTrust, withoutHeadEffect, type HeadEffect } from './head-effect';
+import { MIDDLE, followHome, glidePlace, placeOf, spotOf, type Spot } from './head-place';
 import type { Blend } from './movements';
+import { newStranger, personalAmounts, type Personal } from './personal';
+import { followProfile, followRanges, followRest, followTurn, noticeUsual, newQuietRest, type QuietRest } from './quiet-rest';
 import { pointTrust, type FacePoint } from './point-signals';
 import { NO_TURN, mirroredTurn, quatFromMatrix, turnToward, type Quat } from './pose';
-import { EMPTY_PROFILE, glide, steady, toDrawn, type AmplifyLevel, type Profile } from './signal';
+import { EMPTY_PROFILE, GAMMA, glide, steady, toDrawn, type AmplifyLevel, type Profile } from './signal';
 
 export type Calib = 'none' | 'count' | 'collecting' | 'done' | 'failed';
 /** `camera` is what the camera really delivers a second, whatever the reader manages to read of it. */
@@ -22,8 +26,13 @@ export const TAU_NORMAL_MS = 20;
 export const TAU_LIGHT_MS = 45;
 export const TAU_TURN_MS = 45;
 export const TAU_STALE_MS = 150;
+/** The avatar fades away when nobody is in view, and comes back faster than it left. */
+export const TAU_LEAVE_MS = 200;
+export const TAU_RETURN_MS = 80;
 const SLOW_BELOW = 10;
 const SLOW_FOR_MS = 2000;
+/** Fewer drawn frames a second than this, with the simpler picture already on, and light mode holds back readings. */
+const JERKY_BELOW = 30;
 
 /** The person's latest reading, for their own inspector and the guided tests. Null when no face is in view. */
 export interface Reading { scores: Blend; points: FacePoint[] }
@@ -34,6 +43,19 @@ export interface LoopCtx {
   current: AvatarFrame;
   profile: Profile;
   restTurn: Quat;
+  /** What the person's setup taught about the movements the reader misses; null without a setup. */
+  personal: Personal;
+  quietRest: QuietRest;
+  /** What this person's nodding alone does to the scores; null without a setup. */
+  headEffect: HeadEffect | null;
+  /** The picture numbers (patches.ts) of the picture just read; null when nobody reads them. Only numbers come out. */
+  readPatches: ((video: HTMLVideoElement, points: FacePoint[]) => number[] | null) | null;
+  /** Keep the resting face up to date even while something records (the scorer on the Mac does). */
+  followScores: boolean;
+  /** Where the person usually sits. */
+  home: Spot | null;
+  /** Nobody was in view at the last reading that could tell; true until a face is read again. */
+  absent: boolean;
   /** Scores after noise-aware smoothing; null starts the smoother clean. */
   steadied: Blend | null;
   reading: Reading | null;
@@ -41,9 +63,13 @@ export interface LoopCtx {
   turnSamples: Quat[];
   calibMode: Calib;
   /** Receives the raw scores of every reading (null: no face) while a guided test records. */
-  recorder: ((scores: Blend | null) => void) | null;
+  recorder: ((scores: Blend | null, patches?: number[] | null, turn?: Quat | null) => void) | null;
   amplify: AmplifyLevel;
   light: boolean;
+  /** Light mode's second step: the simpler picture was not enough to draw smoothly, so readings are held back too. */
+  fewerReadings: boolean;
+  /** Since when light mode has drawn too few frames. */
+  jerkySince: number | null;
   /** No face readings while a test recording runs: all of the phone's work goes to the camera picture. */
   paused: boolean;
   /** Has a picture arrived that was not read yet? Null: nobody counts pictures here, the video's clock has to do. */
@@ -67,7 +93,8 @@ export interface LoopCtx {
 export function createCtx(): LoopCtx {
   return {
     landmarker: null, target: NEUTRAL_FRAME, current: NEUTRAL_FRAME, profile: EMPTY_PROFILE, restTurn: NO_TURN,
-    steadied: null, reading: null, samples: [], turnSamples: [], calibMode: 'none', recorder: null, amplify: 'off', light: false, paused: false, newPicture: null,
+    personal: newStranger(), headEffect: null, quietRest: newQuietRest(), readPatches: null, followScores: false, home: null, absent: false,
+    steadied: null, reading: null, samples: [], turnSamples: [], calibMode: 'none', recorder: null, amplify: 'off', light: false, fewerReadings: false, jerkySince: null, paused: false, newPicture: null,
     camera: new RateMeter(), readings: new RateMeter(), frames: new RateMeter(), lastDetectMs: 0, lastVideoTime: -1, lastDurationMs: 0,
     lastFaceMs: null, noFaceSince: null, lastEmptyMs: null, lowSince: null, failedFrames: 0,
   };
@@ -86,13 +113,30 @@ function isNewPicture(ctx: LoopCtx, video: HTMLVideoElement, now: number): boole
 }
 
 function shouldDetect(ctx: LoopCtx, video: HTMLVideoElement, now: number): boolean {
-  return video.readyState >= 2 && isNewPicture(ctx, video, now) && (!ctx.light || now - ctx.lastDetectMs >= LIGHT_MIN_INTERVAL_MS);
+  return video.readyState >= 2 && isNewPicture(ctx, video, now) && (!ctx.fewerReadings || now - ctx.lastDetectMs >= LIGHT_MIN_INTERVAL_MS);
 }
 
-function applyDetection(ctx: LoopCtx, d: Detection, now: number): void {
+/** The learned movements of this reading, strengthened like the others. */
+function learnedAmounts(ctx: LoopCtx, patches: number[] | null, scores: Blend, turn: Quat | null, now: number): Blend {
+  if (!patches) return {};
+  ctx.personal = followRest(ctx.quietRest, ctx.personal, patches, scores, turn, now);
+  const learned = personalAmounts(ctx.personal, patches, turn);
+  return Object.fromEntries(Object.entries(learned).map(([name, v]) => [name, v ** GAMMA[ctx.amplify]]));
+}
+
+function followPlace(ctx: LoopCtx, points: FacePoint[], video: HTMLVideoElement, sinceMs: number) {
+  const spot = spotOf(points, video.videoWidth, video.videoHeight);
+  if (!spot) return ctx.target.place;
+  ctx.home = followHome(ctx.home, spot, sinceMs);
+  return placeOf(ctx.home, spot);
+}
+
+function applyDetection(ctx: LoopCtx, d: Detection, video: HTMLVideoElement, now: number): void {
   ctx.readings.tick(now);
   ctx.lastDurationMs = d.durationMs;
-  ctx.recorder?.(d.blend);
+  const patches = d.blend && d.points && ctx.readPatches ? ctx.readPatches(video, d.points) : null;
+  const turn = quatFromMatrix(d.matrix);
+  ctx.recorder?.(d.blend, patches, turn);
   if (!d.blend) {
     // After a gap (a stalled camera) nobody knows what happened in between: start counting again.
     if (ctx.noFaceSince === null || now - (ctx.lastEmptyMs ?? now) > STALE_MS) ctx.noFaceSince = now;
@@ -102,17 +146,32 @@ function applyDetection(ctx: LoopCtx, d: Detection, now: number): void {
   }
   ctx.noFaceSince = null;
   ctx.lastEmptyMs = null;
+  const sinceMs = now - (ctx.lastFaceMs ?? now);
   ctx.lastFaceMs = now;
+  ctx.absent = false;
   ctx.reading = { scores: d.blend, points: d.points ?? [] };
-  const turn = quatFromMatrix(d.matrix);
   if (ctx.calibMode === 'collecting') {
     ctx.samples.push(d.blend);
     if (turn) ctx.turnSamples.push(turn);
   }
+  // A guided test measures against a profile that must stand still under it.
+  if (!ctx.recorder || ctx.followScores) {
+    noticeUsual(ctx.quietRest, d.blend, sinceMs);
+    ctx.profile = followRanges(followProfile(ctx.quietRest, ctx.profile, d.blend, now), d.blend, sinceMs);
+    ctx.restTurn = followTurn(ctx.quietRest, ctx.restTurn, d.blend, turn, now);
+    ctx.personal = { ...ctx.personal, restTurn: ctx.restTurn };
+  }
   ctx.steadied = steady(ctx.steadied, d.blend, ctx.profile);
+  const drawn = toDrawn(withoutHeadEffect(ctx.steadied, ctx.headEffect, ctx.restTurn, turn), ctx.profile, ctx.amplify, pointTrust(turn, ctx.restTurn));
+  const learned = learnedAmounts(ctx, patches, d.blend, turn, now);
+  // On some faces the reader does see these movements, on others it never does: the stronger one counts. While the head
+  // is tipped the reader takes the nod itself for a lowered brow, so there the learned signal decides.
+  const trust = readerTrust(ctx.restTurn, turn);
+  for (const [name, v] of Object.entries(learned)) drawn[name] = Math.max(v, (drawn[name] ?? 0) * trust);
   ctx.target = {
-    amounts: toDrawn(ctx.steadied, ctx.profile, ctx.amplify, pointTrust(turn, ctx.restTurn)),
+    amounts: drawn,
     turn: turn ? mirroredTurn(turn, ctx.restTurn) : ctx.target.turn,
+    place: followPlace(ctx, d.points ?? [], video, sinceMs),
   };
 }
 
@@ -129,7 +188,7 @@ function runDetection(ctx: LoopCtx, lm: Landmarker, video: HTMLVideoElement, now
     ctx.failedFrames += 1;
     return ctx.failedFrames >= MAX_FAILED_FRAMES ? { error } : null;
   }
-  applyDetection(ctx, d, now);
+  applyDetection(ctx, d, video, now);
   return null;
 }
 
@@ -137,6 +196,13 @@ function runDetection(ctx: LoopCtx, lm: Landmarker, video: HTMLVideoElement, now
 export function detectIfDue(ctx: LoopCtx, video: HTMLVideoElement | null, now: number): { error: unknown } | null {
   if (ctx.paused || !ctx.landmarker || !video || !shouldDetect(ctx, video, now)) return null;
   return runDetection(ctx, ctx.landmarker, video, now);
+}
+
+/** Toward gone or there; the last bit is cut off, so that a gone avatar really stops being drawn. */
+function fade(from: number, absent: boolean, dtMs: number): number {
+  const to = absent ? 0 : 1;
+  const next = from + (to - from) * (1 - Math.exp(-Math.max(dtMs, 0) / (absent ? TAU_LEAVE_MS : TAU_RETURN_MS)));
+  return Math.abs(to - next) < 0.01 ? to : next;
 }
 
 /** Glide toward the latest target, or back to neutral when the last reading is too old, and count the drawn frame. */
@@ -148,11 +214,14 @@ export function advanceFrame(ctx: LoopCtx, dtMs: number, now: number): void {
     ctx.steadied = null;
     ctx.reading = null;
   }
-  const reading = ctx.light ? TAU_LIGHT_MS : TAU_NORMAL_MS;
+  if (nobodyInView(ctx, now)) ctx.absent = true;
+  const reading = ctx.fewerReadings ? TAU_LIGHT_MS : TAU_NORMAL_MS;
   const turnStep = 1 - Math.exp(-Math.max(dtMs, 0) / (stale ? TAU_STALE_MS : TAU_TURN_MS));
   ctx.current = {
     amounts: glide(ctx.current.amounts, ctx.target.amounts, dtMs, stale ? TAU_STALE_MS : reading),
     turn: turnToward(ctx.current.turn, ctx.target.turn, turnStep),
+    presence: fade(ctx.current.presence ?? 1, ctx.absent, dtMs),
+    place: glidePlace(ctx.current.place ?? MIDDLE, ctx.target.place ?? MIDDLE, turnStep),
   };
   ctx.frames.tick(now);
 }
@@ -163,9 +232,19 @@ export function nobodyInView(ctx: LoopCtx, now: number): boolean {
   return ctx.lastEmptyMs - ctx.noFaceSince >= STALE_MS && now - ctx.lastEmptyMs <= STALE_MS;
 }
 
+/** Light mode simplifies the picture first. It stays with fewer readings once it needed them, or it would go back and forth. */
+function stepLightMode(ctx: LoopCtx, frames: number, now: number): void {
+  if (!ctx.light) ctx.fewerReadings = false;
+  if (!ctx.light || ctx.paused || frames >= JERKY_BELOW) { ctx.jerkySince = null; return; }
+  ctx.jerkySince ??= now;
+  if (now - ctx.jerkySince >= SLOW_FOR_MS) ctx.fewerReadings = true;
+}
+
 export function computeStats(ctx: LoopCtx, now: number): { stats: Stats; noFace: boolean } {
   const readings = ctx.readings.perSecond(now);
+  const frames = ctx.frames.perSecond(now);
+  stepLightMode(ctx, frames, now);
   if (readings < SLOW_BELOW && !ctx.paused) ctx.lowSince ??= now; else ctx.lowSince = null;
   const slow = ctx.lowSince !== null && now - ctx.lowSince >= SLOW_FOR_MS;
-  return { stats: { readings, frames: ctx.frames.perSecond(now), ms: ctx.lastDurationMs, slow, camera: ctx.camera.perSecond(now) }, noFace: nobodyInView(ctx, now) };
+  return { stats: { readings, frames, ms: ctx.lastDurationMs, slow, camera: ctx.camera.perSecond(now) }, noFace: nobodyInView(ctx, now) };
 }

@@ -6,17 +6,22 @@
 /* eslint-disable @typescript-eslint/no-non-null-assertion -- plain array maths: every index is below the length of the array it reads, and a 0 in place of a missing number would hide a bug */
 import type { AvatarFrame } from '../expression';
 import { clamp } from '../signal';
-import { shapeAmounts } from './amounts';
+import type { Blend } from '../movements';
+import { shapeAmounts, strengthen } from './amounts';
 import { all, type Bend } from './bends';
-import { Brows } from './brows';
+import { Brows, type BrowAct } from './brows';
 import type { Character } from './character-kit';
 import { CHARACTERS, type CharacterId } from './characters';
+import { Folds } from './folds';
 import { eyeTexture, furMaterial, skinMaterial } from './materials';
+import { TONGUE } from '../movements';
 import { gazeOf, mirrorMap, type MirrorMap } from './mirror-map';
+import { OwnTongue } from './own-tongue';
 import { buildProp, ridePoint, riderAt, type PropMesh, type Rider } from './props';
 import type { Head } from './read-head';
 import { addShapes, surfaceNormals, type Vec3 } from './sculpt';
 import { TEETH, paintSkin } from './skin-paint';
+import { withJawFloor } from './tongue';
 import type { Three } from './three-loader';
 
 const FUR_LAYERS = 18;
@@ -46,6 +51,9 @@ export class CharacterModel {
   private readonly brows: Brows | null = null;
   private readonly props: Riding[] = [];
   private geometry: Three;
+  private colour: Float32Array = new Float32Array(0);
+  private readonly tongue: OwnTongue | null = null;
+  private readonly folds: Folds;
   private fur: Three = null;
   private readonly owned: Three[] = [];
 
@@ -69,7 +77,12 @@ export class CharacterModel {
       this.brows = this.own(new Brows(THREE, head.sculpt.rest, c.brows));
       this.group.add(this.brows.group);
     }
+    this.folds = new Folds(head.sculpt, c, this.colour, this.geometry.attributes.color);
     this.buildTeeth();
+    if (!this.map[TONGUE]) {
+      this.tongue = this.own(new OwnTongue(THREE, head.sculpt, this.map.jawOpen!));
+      this.group.add(this.tongue.mesh);
+    }
     this.buildExtras();
     this.setLight(light);
     this.update({ amounts: {}, turn: [0, 0, 0, 1] });
@@ -100,6 +113,7 @@ export class CharacterModel {
       this.props.push({ mesh, rider, home: null, from });
       from += mesh.points.length / 3;
     }
+    this.colour = colour;
     put('color', colour, 3); put('aFur', fur, 1); put('aPlain', plain, 1); put('aRest', rest, 3);
     g.setIndex(new THREE.BufferAttribute(Uint32Array.from(index), 1));
     let material: Three;
@@ -199,6 +213,11 @@ export class CharacterModel {
     geometry.computeVertexNormals();
   }
 
+  private browAct(amounts: Blend, side: 'Left' | 'Right'): BrowAct {
+    const of = (name: string) => strengthen(amounts[name] ?? 0, this.c.gain[name] ?? 1);
+    return { down: of(`browDown${side}`), inner: of('browInnerUp'), outer: of(`browOuterUp${side}`) };
+  }
+
   private buildExtras(): void {
     const { THREE } = this;
     for (const e of this.head.extras) {
@@ -213,7 +232,10 @@ export class CharacterModel {
 
   update(frame: AvatarFrame): void {
     const s = this.head.sculpt;
-    addShapes(s, shapeAmounts(frame.amounts, this.map, this.c), this.moved);
+    // A tongue that is out needs the mouth a little open, whichever head draws it.
+    const amounts = withJawFloor(frame.amounts);
+    addShapes(s, shapeAmounts(amounts, this.map, this.c), this.moved);
+    this.folds.press(frame.amounts, this.moved);
     const q: Vec3 = [0, 0, 0];
     for (let i = 0; i < s.count * 3; i += 3) {
       q[0] = this.moved[i]!; q[1] = this.moved[i + 1]!; q[2] = this.moved[i + 2]!;
@@ -231,9 +253,10 @@ export class CharacterModel {
     }
     this.geometry.attributes.position.needsUpdate = true;
     this.geometry.attributes.normal.needsUpdate = true;
-    this.brows?.place(this.points);
+    this.tongue?.place(frame.amounts[TONGUE] ?? 0, this.moved, this.points, this.bend);
+    this.brows?.place(this.points, this.eyes, { left: this.browAct(amounts, 'Left'), right: this.browAct(amounts, 'Right') });
     for (const e of this.eyes) {
-      const g = gazeOf(frame.amounts, e.side);
+      const g = gazeOf(amounts, e.side);
       e.mesh.rotation.set(clamp(g.nod, -1, 1) * MAX_NOD, clamp(g.turn, -1, 1) * MAX_TURN, 0, 'YXZ');
     }
     // The head turns on its neck, below and behind the middle of the face.

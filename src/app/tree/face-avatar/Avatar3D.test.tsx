@@ -187,3 +187,32 @@ describe('Avatar3D unmounting', () => {
     expect(stages[0]!.show).not.toHaveBeenCalled();
   });
 });
+
+describe('Avatar3D presence', () => {
+  const box = (view: { container: HTMLElement }) => view.container.querySelector<HTMLElement>('[role="img"]')!;
+
+  it('fades the picture with the frame presence and is fully clear at 0', async () => {
+    const { store, view } = mount();
+    await ready();
+    act(() => store.set({ ...FRAME, presence: 0.4 }));
+    expect(box(view).style.opacity).toBe('0.4');
+    act(() => store.set({ ...FRAME, presence: 0 }));
+    expect(box(view).style.opacity).toBe('0');
+  });
+
+  it('a frame without presence is fully shown, as before', async () => {
+    const { store, view } = mount();
+    await ready();
+    act(() => store.set({ ...FRAME, presence: 0 }));
+    act(() => store.set(FRAME));
+    expect(box(view).style.opacity).toBe('1');
+  });
+
+  it('hands place and presence on to the stage untouched', async () => {
+    const { store } = mount();
+    await ready();
+    const frame = { ...FRAME, presence: 0.5, place: { x: 0.1, y: 0, scale: 1.2 } };
+    act(() => store.set(frame));
+    expect(stages[0]!.draw).toHaveBeenLastCalledWith(frame);
+  });
+});

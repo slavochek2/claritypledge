@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import type { LoopCtx } from './face-loop';
 import type { Sample } from './movement-test';
+import type { Quat } from './pose';
 
 export interface GuidedStep { id: string; readMs: number; holdMs: number; ignoreMs: number }
 export type GuidedPhase = 'read' | 'hold';
@@ -27,9 +28,11 @@ interface Options<S extends GuidedStep> {
   onStepDone: (step: S, read: Sample[], hold: Sample[], index: number) => void;
   /** Called when a step's read phase begins, when its hold phase begins, and at 'end' of its hold. */
   onPhase?: (step: S, phase: GuidedPhase | 'end', index: number) => void;
+  /** Every reading of a hold phase with the picture numbers and the head's turn, and ms since the hold began. */
+  onHoldReading?: (step: S, scores: Sample, patches: number[] | null, turn: Quat | null, sinceHoldMs: number) => void;
 }
 
-export function useGuidedSteps<S extends GuidedStep>({ steps, ctxRef, onStepDone, onPhase }: Options<S>) {
+export function useGuidedSteps<S extends GuidedStep>({ steps, ctxRef, onStepDone, onPhase, onHoldReading }: Options<S>) {
   const [view, setView] = useState<GuidedView>(IDLE_VIEW);
   const timer = useRef<number | null>(null);
   const run = useRef({ index: 0, phase: 'read' as GuidedPhase, phaseStart: 0, single: false });
@@ -38,9 +41,11 @@ export function useGuidedSteps<S extends GuidedStep>({ steps, ctxRef, onStepDone
   const stepsRef = useRef(steps);
   const doneRef = useRef(onStepDone);
   const phaseRef = useRef(onPhase);
+  const readingRef = useRef(onHoldReading);
   stepsRef.current = steps;
   doneRef.current = onStepDone;
   phaseRef.current = onPhase;
+  readingRef.current = onHoldReading;
 
   const release = useCallback(() => {
     if (timer.current !== null) window.clearInterval(timer.current);
@@ -53,11 +58,14 @@ export function useGuidedSteps<S extends GuidedStep>({ steps, ctxRef, onStepDone
     setView((v) => ({ ...v, status: 'done', remainingMs: 0 }));
   }, [release]);
 
-  const recorder = useCallback((scores: Sample) => {
+  const recorder = useCallback((scores: Sample, patches?: number[] | null, turn?: Quat | null) => {
     const r = run.current;
     if (r.phase === 'read') { read.current.push(scores); return; }
     const step = stepsRef.current[r.index];
-    if (step && Date.now() - r.phaseStart >= step.ignoreMs) hold.current.push(scores);
+    if (!step) return;
+    const since = Date.now() - r.phaseStart;
+    readingRef.current?.(step, scores, patches ?? null, turn ?? null, since);
+    if (since >= step.ignoreMs) hold.current.push(scores);
   }, []);
 
   const enterHold = useCallback((step: S, index: number, now: number) => {

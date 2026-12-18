@@ -5,6 +5,8 @@ import {
   MAX_FAILED_FRAMES, STALE_MS, advanceFrame, computeStats, createCtx, detectIfDue, type LoopCtx,
 } from './face-loop';
 import { MOVEMENTS } from './movements';
+import { PATCH_NAMES } from './patches';
+import { COLUMNS as LEARNED } from './personal';
 import { angleOf, quatFromMatrix } from './pose';
 import type { Profile } from './signal';
 import { rotY } from './test-rotations';
@@ -103,10 +105,40 @@ describe('slow hysteresis', () => {
   });
 });
 
+describe('light mode takes fewer readings only when the simpler picture was not enough', () => {
+  /** `perSecond` drawn frames for `seconds`, with the stats four times a second as on the page. */
+  function drawnAt(ctx: LoopCtx, perSecond: number, from: number, seconds: number) {
+    let stats = from;
+    for (let t = from; t < from + seconds * 1000; t += 1000 / perSecond) {
+      ctx.frames.tick(t);
+      if (t >= stats) { computeStats(ctx, t); stats += 250; }
+    }
+  }
+  it('60 drawn frames a second: every picture is read', () => {
+    const ctx = createCtx();
+    ctx.light = true;
+    drawnAt(ctx, 60, 0, 10);
+    expect(ctx.fewerReadings).toBe(false);
+  });
+  it('15 drawn frames a second: readings are held back, until light mode is turned off', () => {
+    const ctx = createCtx();
+    drawnAt(ctx, 15, 0, 5);
+    expect(ctx.fewerReadings).toBe(false);
+    ctx.light = true;
+    drawnAt(ctx, 15, 5000, 5);
+    expect(ctx.fewerReadings).toBe(true);
+    drawnAt(ctx, 60, 10000, 5);
+    expect(ctx.fewerReadings).toBe(true);
+    ctx.light = false;
+    computeStats(ctx, 15001);
+    expect(ctx.fewerReadings).toBe(false);
+  });
+});
+
 describe('light mode interval', () => {
   it('skips a detection that comes sooner than the interval, then detects again', () => {
     const { ctx, detectFn, step } = setup(withFace);
-    ctx.light = true;
+    ctx.fewerReadings = true;
     step(1000);
     step(1050);
     expect(detectFn).toHaveBeenCalledTimes(1);
@@ -237,7 +269,7 @@ describe('fast movements through the loop steps', () => {
 
   it('in light mode the drawn value changes on every frame between two different readings', () => {
     const r = rig(restingAt(0, 0.01));
-    r.ctx.light = true;
+    r.ctx.fewerReadings = true;
     r.state.score = (n) => (n % 2 === 0 ? 0 : 0.5);
     r.run(2000);
     const settled = r.log.filter((e) => e.delivered >= 4);
@@ -249,7 +281,7 @@ describe('fast movements through the loop steps', () => {
 
   it('light mode takes fewer readings than frames', () => {
     const r = rig(restingAt(0, 0.01));
-    r.ctx.light = true;
+    r.ctx.fewerReadings = true;
     r.run(2000);
     expect(r.state.delivered).toBeLessThanOrEqual(2000 / 80 + 1);
     expect(r.log.length).toBeGreaterThan(r.state.delivered * 3);
@@ -370,5 +402,72 @@ describe('nobody in view', () => {
     result = withFace();
     step(2035);
     expect(computeStats(ctx, 2036).noFace).toBe(false);
+  });
+});
+
+describe('signals the loop joins', () => {
+  const RESTING: number[] = PATCH_NAMES.map((n) => (n === 'size' ? 100 : 0.5));
+  const OUT: Record<string, number> = { 'lips.v1': 1, 'below.h0': 0.25, 'below.r': 0.47 };
+  const TONGUE = RESTING.map((v, i) => OUT[PATCH_NAMES[i] ?? ''] ?? v);
+  /** 30 calm readings, then the rest of the test says what is seen. */
+  function watched(scores: Record<string, number>, matrix: number[]) {
+    const seen = { scores, matrix, patches: RESTING };
+    const { ctx, step } = setup(() => ({
+      faceBlendshapes: [{ categories: Object.entries(seen.scores).map(([categoryName, score]) => ({ categoryName, score })) }],
+      facialTransformationMatrixes: [{ data: seen.matrix }],
+      faceLandmarks: [[{ x: 0.5, y: 0.5, z: 0 }]],
+    }));
+    ctx.readPatches = () => seen.patches;
+    for (let i = 0; i < 30; i++) step(1000 + i * 33);
+    return { ctx, step, seen };
+  }
+
+  it('somebody who did no setup gets a tongue, and only while it is out', () => {
+    const { ctx, step, seen } = watched({ jawOpen: 0.05 }, rotY(0));
+    expect(ctx.target.amounts.tongueOut ?? 0).toBeLessThan(0.05);
+    seen.patches = TONGUE;
+    step(3000);
+    expect(ctx.target.amounts.tongueOut).toBeGreaterThan(0.8);
+    seen.patches = RESTING;
+    step(3033);
+    expect(ctx.target.amounts.tongueOut).toBeLessThan(0.05);
+  });
+
+  it('a learned movement counts as the stronger of the reader and the picture', () => {
+    const { ctx, step, seen } = watched({ noseSneerLeft: 0, noseSneerRight: 0 }, rotY(0));
+    const at = PATCH_NAMES.indexOf('root.h0');
+    const nose = LEARNED.nose.map((name) => (name === at ? 5 : 0));
+    ctx.personal = { ...ctx.personal, weights: { ...ctx.personal.weights, nose } };
+    seen.patches = RESTING.map((v, i) => (i === at ? 1.5 : v));
+    step(3000);
+    const [left, right] = [ctx.target.amounts.noseSneerLeft, ctx.target.amounts.noseSneerRight];
+    expect(left).toBeGreaterThan(0.8);
+    seen.patches = RESTING;
+    seen.scores = { noseSneerLeft: 0.9, noseSneerRight: 0 };
+    for (let i = 1; i < 12; i++) step(3000 + i * 33);
+    expect(ctx.target.amounts.noseSneerLeft).toBeGreaterThan(0.5);
+    expect(ctx.target.amounts.noseSneerRight).toBeLessThan(0.1);
+    expect(right).toBeGreaterThan(0.8);
+  });
+
+  it('a face that reads as raised brows or a smile when relaxed still gets its resting face, and the tongue', () => {
+    const { ctx, step, seen } = watched({ browInnerUp: 0.55, mouthSmileLeft: 0.4, mouthSmileRight: 0.4 }, rotY(0));
+    expect(ctx.target.amounts.browInnerUp).toBeGreaterThan(0.4);
+    for (let i = 0; i < 900; i++) step(3000 + i * 33);
+    expect(ctx.target.amounts.browInnerUp).toBeLessThan(0.1);
+    expect(ctx.target.amounts.mouthSmileLeft).toBeLessThan(0.1);
+    seen.patches = TONGUE;
+    step(40000);
+    expect(ctx.target.amounts.tongueOut).toBeGreaterThan(0.8);
+  });
+
+  it('a minute of talking is not taken for a resting face', () => {
+    const { ctx, step, seen } = watched({ jawOpen: 0.05 }, rotY(0));
+    const before = ctx.profile.rest.jawOpen ?? 0;
+    for (let i = 0; i < 1800; i++) {
+      seen.scores = { jawOpen: 0.25 + 0.25 * Math.sin(i / 3) };
+      step(3000 + i * 33);
+    }
+    expect((ctx.profile.rest.jawOpen ?? 0) - before).toBeLessThan(0.08);
   });
 });

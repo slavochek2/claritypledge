@@ -11,7 +11,7 @@ vi.mock('./use-face-avatar', () => ({ useFaceAvatar: () => mockHook.current }));
 
 afterEach(cleanup);
 
-function show(phase: Phase, error: { kind: ErrorKind; detail: string } = { kind: 'library', detail: '' }) {
+function show(phase: Phase, error: { kind: ErrorKind; detail: string } = { kind: 'library', detail: '' }, noFace = false) {
   mockHook.current = {
     videoRef: { current: null },
     store: createStore(NEUTRAL_FRAME),
@@ -19,14 +19,14 @@ function show(phase: Phase, error: { kind: ErrorKind; detail: string } = { kind:
     phase,
     error,
     stats: { readings: 0, frames: 0, ms: 0, slow: false, camera: 0 },
-    noFace: false,
+    noFace,
     amplify: 'off',
     light: false,
     calibration: {
       calib: 'none', count: 3, hasBaseline: false,
       start: vi.fn(), reset: vi.fn(), clear: vi.fn(), cancel: vi.fn(), cancelAndClearStatus: vi.fn(),
     },
-    start: vi.fn(), stop: vi.fn(), setAmplifyLevel: vi.fn(), setLightMode: vi.fn(),
+    start: vi.fn(), stop: vi.fn(), setAmplifyLevel: vi.fn(), setLightMode: vi.fn(), setSetupKept: vi.fn(),
   } satisfies Partial<FaceAvatarState> as unknown;
   render(<FaceAvatarPrototype />);
 }
@@ -47,11 +47,12 @@ describe('FaceAvatarPrototype phases', () => {
   it('running shows the controls and Turn off camera', () => {
     show('running');
     expect(screen.getByRole('button', { name: 'Turn off camera' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Calibrate resting face' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Pull faces for 20 seconds' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Calibrate resting face' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Turn on camera' })).toBeNull();
   });
 
-  it.each([['Movement test', 'Movement test'], ['My biggest movements', 'My biggest movements'], ['Record test takes', 'Test takes']])('opening %s ends a running calibration first', (name, heading) => {
+  it.each([['Movement test', 'Movement test'], ['Pull faces for 20 seconds', 'Pull faces for 20 seconds'], ['Record test takes', 'Test takes']])('opening %s ends a running calibration first', (name, heading) => {
     show('running');
     const { calibration } = mockHook.current as { calibration: { cancel: () => void } };
     expect(calibration.cancel).not.toHaveBeenCalled();
@@ -59,6 +60,19 @@ describe('FaceAvatarPrototype phases', () => {
     expect(calibration.cancel).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('heading', { name: heading })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Turn off camera' })).toBeNull();
+  });
+
+  it('says in the avatar\'s own box that nobody is in view, only while the camera runs', () => {
+    show('running', undefined, true);
+    const text = screen.getByText("Can't see your face. Move into the light.");
+    // Inside the fixed box: a message below it would push every control down and back up.
+    expect(text.closest('.aspect-square')).not.toBeNull();
+    cleanup();
+    show('running');
+    expect(screen.queryByText("Can't see your face. Move into the light.")).toBeNull();
+    cleanup();
+    show('idle', undefined, true);
+    expect(screen.queryByText("Can't see your face. Move into the light.")).toBeNull();
   });
 
   it('always states that the face stays on the phone', () => {

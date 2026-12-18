@@ -11,7 +11,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -38,7 +38,9 @@ interface Way { name: string; setupFor: (code: FaceCode) => Setup }
 async function loadCode(dir: string): Promise<FaceCode> {
   const from = (file: string) => import(pathToFileURL(path.join(dir, `${file}.ts`)).href);
   const [loop, signal, pose, points] = await Promise.all(['face-loop', 'signal', 'pose', 'point-signals'].map(from));
-  return { loop, signal, pose, points } as FaceCode;
+  const personal = existsSync(path.join(dir, 'personal.ts')) ? await from('personal') : undefined;
+  const effect = existsSync(path.join(dir, 'head-effect.ts')) ? await from('head-effect') : undefined;
+  return { loop, signal, pose, points, personal, effect } as FaceCode;
 }
 
 /** An earlier version's own code, bugs included, unpacked next to nothing else. */
@@ -91,7 +93,7 @@ function total(scores: PromptScore[]): string {
   const asks = holds.flatMap((s) => s.asks);
   const heads = scores.flatMap((s) => (s.kind === 'head' ? [s.brow?.rise ?? 0, s.rest?.rise ?? 0] : []));
   const delays = asks.flatMap((a) => (a.delayMs === null ? [] : [a.delayMs])).sort((a, b) => a - b);
-  return `missed ${asks.filter((a) => a.missed).length} of ${asks.length}, wrong side ${asks.filter((a) => a.wrongSide).length}, `
+  return `missed ${asks.filter((a) => a.missed).length} of ${asks.length} (from the resting face ${asks.filter((a) => a.missedFromRest).length}), wrong side ${asks.filter((a) => a.wrongSide).length}, `
     + `false ${holds.filter((s) => (s.falseMost?.rise ?? 0) > FALSE_OVER).length} of ${holds.length} prompts, `
     + `middle delay ${ms(delays[Math.floor(delays.length / 2)] ?? null)} ms, largest false on head movement ${n2(heads.length ? Math.max(...heads) : null)}`;
 }

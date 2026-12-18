@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MOVEMENTS, otherSide } from '../movements';
+import { MOVEMENTS, TONGUE, otherSide } from '../movements';
 import { gazeOf, keepSidesApart, mirrorMap } from './mirror-map';
 import type { Shape, Sculpt } from './sculpt';
 
@@ -169,5 +169,19 @@ describe('gazeOf', () => {
   it('with nothing looked at the eyes are straight', () => {
     expect(gazeOf({}, 'left').turn).toBeCloseTo(0);
     expect(gazeOf({}, 'right').nod).toBeCloseTo(0);
+  });
+});
+
+describe('mirrorMap tongue', () => {
+  it('maps the tongue when the head has a tongue shape that moves points', () => {
+    const head = headOf('full', false);
+    head.shapes[TONGUE] = shape([[0, [0, 0, 0.1]]]);
+    expect(mirrorMap(head)[TONGUE]).toBe(TONGUE);
+  });
+  it('leaves it out when the shape exists but moves nothing, or is missing', () => {
+    const empty = headOf('full', false);
+    empty.shapes[TONGUE] = { at: new Uint32Array(), by: new Float32Array() };
+    expect(mirrorMap(empty)[TONGUE]).toBeUndefined();
+    expect(mirrorMap(headOf('full', false))[TONGUE]).toBeUndefined();
   });
 });

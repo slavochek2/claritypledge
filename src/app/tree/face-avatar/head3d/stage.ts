@@ -6,8 +6,12 @@
 import type { AvatarFrame } from '../expression';
 import { CharacterModel } from './character-model';
 import { CHARACTERS, type CharacterId } from './characters';
+import { clampPlace, presenceOf } from './place';
 import { readHead, type Head } from './read-head';
 import { fetchHead, loadLibrary, type HeadId, type Library, type Three } from './three-loader';
+
+/** What the camera sees across the frame at the head's depth, so a share of the frame's width is this many world units. */
+const FRAME_WIDTH = 2 * 7.2 * Math.tan((24 / 2) * (Math.PI / 180));
 
 export class Stage {
   private readonly renderer: Three;
@@ -16,6 +20,9 @@ export class Stage {
   private readonly heads = new Map<HeadId, Promise<Head>>();
   private model: CharacterModel | null = null;
   private wanted: CharacterId | null = null;
+  private holder: Three = null;
+  /** The frame size and height of the character on show. */
+  private base = { scale: 1, y: 0 };
   private light = false;
   private closed = false;
 
@@ -71,6 +78,8 @@ export class Stage {
     holder.scale.setScalar(c.frame.scale);
     holder.position.y = -c.frame.y * c.frame.scale;
     holder.add(model.group);
+    this.holder = holder;
+    this.base = c.frame;
     this.scene.add(holder);
   }
 
@@ -79,6 +88,7 @@ export class Stage {
     if (holder) this.scene.remove(holder);
     this.model?.dispose();
     this.model = null;
+    this.holder = null;
   }
 
   setLight(light: boolean): void {
@@ -94,8 +104,19 @@ export class Stage {
   /** The character on show, for checks on the drawn geometry. */
   get shown(): CharacterModel | null { return this.model; }
 
+  /** Move and size the character inside its frame; the face's middle stays where the scale is measured from. */
+  private place(frame: AvatarFrame): void {
+    if (!this.holder) return;
+    const base = this.base;
+    const p = clampPlace(frame.place);
+    this.holder.scale.setScalar(base.scale * p.scale);
+    this.holder.position.set(p.x * FRAME_WIDTH, -base.y * base.scale * p.scale + p.y * FRAME_WIDTH, 0);
+  }
+
   draw(frame: AvatarFrame): void {
-    if (!this.model || this.closed) return;
+    // Nobody in view: the picture is invisible, so nothing is worked out or drawn.
+    if (!this.model || this.closed || presenceOf(frame) <= 0) return;
+    this.place(frame);
     this.model.update(frame);
     this.renderer.render(this.scene, this.camera);
   }

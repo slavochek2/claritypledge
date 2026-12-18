@@ -6,7 +6,7 @@
 import type { LoopCtx } from '../face-loop';
 import type { GuidedPhase } from '../use-guided-steps';
 import { deviceName, type Beeps } from './take-browser';
-import { heightOf, holdCamera, nextPicture, startRecording, trackOf, tryLarger, widthOf } from './take-camera';
+import { heightOf, holdCamera, startRecording, trackOf, tryLarger, widthOf } from './take-camera';
 import { packTake, takeFileName, type Mark } from './take-file';
 import type { TakeId } from './take-plan';
 import type { Session } from './take-session';
@@ -48,11 +48,10 @@ export async function runTake({ id, ctx, video, session, beeps, onRunning, showP
   holdCamera(session, track);
   const larger = await tryLarger(session, track, video);
   const device = await session.until(deviceName());
-  const recording = await startRecording(session, track);
-  const t0 = await nextPicture(session, video);
+  const recording = await startRecording(session, track, video);
 
   const marks: Mark[] = [];
-  onRunning(markInto(marks, t0, beeps));
+  onRunning(markInto(marks, recording.t0, beeps));
   await session.until(showPrompts());
 
   const camera = { width: widthOf(track, video), height: heightOf(track, video), larger };

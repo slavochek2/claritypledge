@@ -211,6 +211,7 @@ Reviewed 2026-12-18 by Fable and GPT-6.3 Astra, each writing its own plan before
 - **D8 Recording, an exception to "never stored"** (it covers the take and the numbers the reader makes from it)**:** the prototype may save a recording when the founder presses Record, as a file on the phone, which the founder moves to their Mac by cable. It is never uploaded, never in the repo, and agents read the scorer's numbers, not the pictures. Confirmed by the founder 2026-12-18: it stays on their phone and their Mac.
 - **D9 The tongue is in scope,** which reverses D6. Teeth stay out. Confirmed by the founder 2026-12-18.
 
+- **D11 Users are not testers** (founder, 2026-12-18, verbatim: "I'm just a test user but we cannot practically ask all users to do this kind of video recording and so on"). The recording and the movement test are for testing only. Results are judged with **no setup** first; the 20 seconds are an optional extra.
 - **D10 Setup for any user:** optional, 30 seconds at most, and the avatar must be usable without it. The founder's direction, verbatim: "any user should be able to go through some setup"; "I don't know if we can expect that the person spends more than 30 seconds"; "maybe with time, just by observing the person, we can improve the model". Confirmed by the founder 2026-12-18: the avatar works with no setup, an optional playful setup takes 20 to 30 seconds, and it keeps learning quietly in use.
 
 **Open source checked 2026-12-18** (licences as GitHub reports them). Nothing found replaces this work; none is a better browser reader for nose, cheeks and tongue.
@@ -346,24 +347,24 @@ Round 2. "Made-up" scores are fed in at the point where the reader hands over it
 Round 3:
 
 - [x] A personal range has no jump: the drawn amount of a full movement changes smoothly as its biggest lift goes from 0.04 to 0.12 at low noise, and a lift within the noise still draws nothing (unit test) — signal.test.ts ("no cliff at 0.08")
-- [x] No movement drives a shape past full strength on any character at any Amplify level (unit test over all characters) — head3d/amounts.test.ts, all characters and Amplify levels
+- [x] No movement drives a shape past full strength on any character at any Amplify level (unit test over all characters) — head3d/amounts.test.ts, all characters and Amplify levels. (Changed in stage 3: the limit is now set per character. Brows, nose and cheeks of the stylised heads may go up to 3 times past the sculpted shape, because at the sculpted size a full frown could not be seen on them. Everything else still stops at the shape.)
 - [x] One empty reading followed by a stalled camera is not reported as "nobody in view"; 0.7 s of fresh empty readings is (unit test) — face-loop.test.ts
 - [x] The page asks for 30 frames a second and shows the rate the camera delivers: with a made-up camera that sends 15 frames a second it shows about 15, not 30, with light mode on and off — made-up 15-a-second camera in Chrome: "Camera: 15/s" with light mode on and off
 - [x] Recording: the file and its prompt times save on the device only after Record is pressed; the network log shows no request carrying it — recorded in Chrome with a made-up camera: file saved, no request other than GET
 - [x] Recording: while a take runs no face reading happens and the screen is kept on; a take cut short saves nothing; afterwards the avatar works again at the usual camera size — use-take-recorder.test.tsx; in Chrome the camera goes to 1280x960 for the take and back to 640x480, readings 30/s afterwards
-- [x] Recording: the prompt times in the file match the video to within 0.15 s (checked with a made-up camera that changes its picture at each prompt) — in Chrome on the Mac the picture changes 46 to 105 ms after the prompt time, the reaction time of the made-up camera included
-- [ ] Recording works on a real Android phone's Chrome and in Chrome on the Mac: the saved file holds at least 27 frames a second from a made-up 30-a-second camera at 1280 x 960
-- [ ] On the phone, the saved take is not listed as a video or picture in Android's media index
+- [x] Recording: the prompt times in the file match the video to within 0.15 s (checked with a made-up camera that changes its picture at each prompt) — in Chrome on the Mac the picture changes 46 to 105 ms after the prompt time, the reaction time of the made-up camera included; on the S22 60 to 89 ms, after a fix (351 to 376 ms before it, see Results)
+- [x] Recording works on a real Android phone's Chrome and in Chrome on the Mac: the saved file holds at least 27 frames a second from a made-up 30-a-second camera at 1280 x 960 — Galaxy S22 Ultra, Chrome 159: 30.05 a second, worst second 29, longest gap 66 ms; Mac: 30
+- [x] On the phone, the saved take is not listed as a video or picture in Android's media index — S22: listed as a plain file (media_type 0), absent from the video and the image lists, which do hold other files
 - [x] The scorer prints the same numbers twice for the same recording (both steps run again from the video), and reports a planted wrong-side movement and a planted missed movement — two complete reads of one recording gave byte-identical readings and output; the planted missed brow raise and wrong eye were both named, and so were 13 faults planted in the scorer itself
 - [x] The scorer finds nothing wrong when the made-up face does what the prompts ask and the reader can see it: it does not report those as missed or wrong-sided — raised brows, both eye squeezes and the smile of the made-up face: none missed, none on the wrong side. Frown and nose stay "missed" there because the reader hardly sees them on a 3D head (0.10 to 0.13 and 0.00)
 - [x] The scorer runs round 2's own code: a frown whose biggest lift is under 0.08, at a resting noise of 0.008 or less, draws small there and full in the fixed code — a frown of 0.07 at a noise of 0.004 and 0.007: held at 0.07 in round 2, at 0.95 and 0.91 now
 - [ ] Browser check owed: `/tree/face-avatar` on the Mac with its real camera: the founder records "Pull faces", and the scorer reads the file
-- [ ] Baseline numbers for round 2 on the founder's takes are recorded under Results, with the camera's real frame rate
-- [ ] Stages 2 to 4: for each item kept or dropped, the take 2 numbers before and after are recorded under Results
+- [x] Baseline numbers for round 2 on the founder's takes are recorded under Results, with the camera's real frame rate
+- [x] Stages 2 to 4: for each item kept or dropped, the take 2 numbers before and after are recorded under Results
 - [ ] False brow movement on a still-face nod of 15 degrees is at most 0.10 drawn, and a frown during the nod still shows
-- [ ] The avatar follows the face with no setup at all; the 20-second setup can be skipped or stopped and keeps what it has; scores for the three setup layers are recorded under Results
-- [ ] Quiet learning: one odd reading changes no range by more than 5%, and an hour of made-up ordinary readings does not make small movements draw as full ones (unit test)
-- [ ] Nobody in view: the avatar fades out and the page says so; it returns with the face. Leaning in makes it larger
+- [x] The avatar follows the face with no setup at all; the 20-second setup can be skipped or stopped and keeps what it has; scores for the three setup layers are recorded under Results
+- [x] Quiet learning: one odd reading changes no range by more than 5%, and an hour of made-up ordinary readings does not make small movements draw as full ones (unit test)
+- [x] Nobody in view: the avatar fades out and the page says so; it returns with the face. Leaning in makes it larger
 - [ ] Browser check owed: `/tree/face-avatar` on the S22: the founder frowns, wrinkles the nose, squeezes one eye and talks fast, and each shows on the avatar
 - [ ] Browser check owed: avatar replay at call size, watched by someone who knows the founder: they name the movements they see
 
@@ -389,7 +390,77 @@ The test face is the 3D human head, drawn with known movements and fed in as the
 - **Usage log.** The reader library posts a usage report to Google (`odml.pa.googleapis.com`) once a minute and when it closes: system, library version, counts and reading times, no pictures and no face numbers. It has no switch for it. Rounds 1 and 2 did not notice, most likely because their network checks ran under a minute. Sessions longer than a minute before this fix will have sent it. The page now refuses that address. Watched in Chrome for 66 s and through "Turn off camera": 1 report before the fix, none after. The scorer stops on any request that is not on its list, which is how it was found.
 - **Each picture was read twice.** The clock of a live video also moves between two pictures, so rounds 1 and 2 read a 30-a-second camera 60 times a second. The readings a second given above for round 2 are therefore twice the real number of pictures.
 - **Small points known and left** (code review, eight rounds, no serious bug open): a blink that wavers around half closed can count twice; a camera that stalls just as the person leaves can hide the expression they left with; an absence is printed one reading (about 33 ms) short; the prompt times can start one picture late; a locked phone is reported as "no takes"; a camera that is already at 1280 x 960 is labelled "not larger"; the page moves when a recording ends, because the prompt area goes away.
-- **Not checked yet, for lack of a connected phone:** frame rate at 1280 x 960, prompt times against the video, and whether the file stays out of the phone's gallery.
+
+### Round 3, stage 1, checked on the Galaxy S22 Ultra (made-up camera, Chrome 159)
+
+- **Prompt times were 0.35 s early, fixed.** The page took the video's time 0 from the recorder's "start" message. Pictures with a counter drawn into them showed that the phone records from the moment it is asked (within 5 ms) but sends that message 195 to 242 ms later. The page now watches for the first picture from the moment it asks. Prompt times against the video: 351 to 376 ms before, 60 to 89 ms after.
+- **Nothing from a take is sent.** A whole take with every request listed: only GET requests. One earlier run also showed POST requests to the app's own test backend. The face-avatar code holds no call that sends; the likely source is the app shell's offline pack, which loads the app's own content at most once in 6 hours.
+
+### Round 3, the founder's recordings and the round 2 baseline (2026-12-18, S22 Ultra)
+
+Camera: 30 pictures a second at 960 x 1280 in the four takes in normal light (worst second 27 to 29). Dim light gave 25 a second at 480 x 640, still above the 24 that count as enough. Just before each take the phone read 15 to 17 faces a second and drew 15 to 19 pictures a second, so the scores below (made from every picture) are better than what the phone showed live.
+
+Missed is a rise of less than 0.20 against the pause before the prompt. In brackets: against the resting face, because the movement was often begun during "relax". "False" counts prompts in which another movement rose by more than 0.20. The tongue is counted from round 3 on, so round 2's earlier totals (17 of 27 on take 2, no setup) read as 18 of 28 here.
+
+| Round 2 | Missed | False prompts | Largest false while the head moves |
+|---|---|---|---|
+| Take 2, no setup | 18 of 28 (14) | 6 of 17 | 0.75 |
+| Take 2, 20 s of pulling faces | 17 of 28 (10) | 11 of 17 | 1.00 |
+| Take 1, no setup | 16 of 28 (11) | 8 of 17 | 0.66 |
+| Take 1, 20 s of pulling faces | 14 of 28 (10) | 9 of 17 | 1.00 |
+| No glasses, no setup / 20 s | 6 / 8 of 11 | 3 / 4 of 7 | - |
+| Dim light, no setup / 20 s | 4 / 5 of 11 | 2 / 2 of 7 | - |
+
+- **The reader's scores for nose wrinkle, cheek raise and puffed cheeks are exactly 0 on the founder's face in every recording.** No tuning of those scores can show these movements.
+- **Both long takes never left the picture**, so "nobody in view" is tested with a made-up camera only.
+- Talking was kept well at every picture (jaw 0.86 fast, 0.96 normal). At 15 readings a second the fast jaw keeps 0.83, so the phone's reading rate is not what loses it. The cause is open.
+
+### Round 3, stages 2 and 4: what each change did on take 2 (2026-12-18)
+
+All rows are the same recording. "20 s" is the "Pull faces" take used as the setup. False prompts are out of 17. Head is the largest false movement while the head moves.
+
+| | Missed of 28 (against the resting face) | False prompts | Head |
+|---|---|---|---|
+| Round 2, no setup | 18 (14) | 6 | 0.75 |
+| **Now, no setup** | **16 (9)** | **6** | 0.72 |
+| Round 2, 20 s | 17 (10) | 11 | 1.00 |
+| Now, 20 s, quiet learning off | 9 (3) | 9 | 0.81 |
+| **Now, 20 s and quiet learning** | **8 (2)** | **7** | 0.73 |
+
+Five of the last 8 are counted as missed only because the movement had begun before its prompt. The other three are puffed cheeks and the pucker, which do not show at all, and the left eye squeeze, which shows (0.59) but does not stand clear of this take's resting level.
+
+| Change | Take 2 before | Take 2 after | Verdict |
+|---|---|---|---|
+| Nose, cheeks, tongue and frown read from the picture, learned in the setup | 17 (10) missed, 11 false | 12 (3) missed, 11 false | kept |
+| Resting face picked up by itself | 12 (3) missed, 11 false, no setup 18 | 10 (5) missed, 9 false, no setup 17 | kept |
+| Resting head direction picked up by itself | 10 missed, 9 false | 8 (3) missed, 9 false | kept |
+| A nod's effect on the brows learned and taken out (item 21) | false brow on the nod 0.55 | 0.42 | kept; brows only. Applied to all scores it lost the nose wrinkle on take 1 |
+| Reader's brow and nose values fade while the head is tipped, if the setup taught them | false brow at 8 to 15 degrees: 0.35 typical, 0.45 at most | 0.04 typical, 0.21 at most; a frown during the nod reaches 0.99 | kept |
+| A movement's range widens when more is shown in use | 9 false, sum of false movement 5.65 | 7 false, 4.26 | kept; on take 1 one more false prompt |
+| Ranges learned in use without a setup | 16 missed, 6 false | 16 missed, 7 false | dropped |
+| A tongue rule that needs no teaching (for everybody) | no setup: 16 (11) missed, 6 false; tongue 0 | 16 (10) missed, 6 false; tongue 1.00 | kept |
+| A movement held for long is not learned as the resting face (a frown faded within 20 s before) | 8 (3) missed, 6 false; no setup 16 (10), 6 false | 8 (2) missed, 7 false; no setup 16 (9), 6 false | kept: a long frown has to stay a frown |
+| The same protection for the picture numbers right after the setup | 8 (2) missed | 10 (8) missed | dropped |
+| Turn and tilt added to the setup | gap between real and false signals 0.06 | 0.00 | dropped; the setup stays under 30 s |
+
+- **What a user gets with no setup (D11):** the tongue, the resting face and head direction picked up by themselves, the stronger drawing of stage 3, and an avatar that moves and fades. Against round 2 without setup, missed counts are 11 against 16 (take 1), 16 against 18 (take 2), 5 against 6 (no glasses), 3 against 4 (dim light). **The nose wrinkle and the cheek raise still need the setup:** no rule tried held across the five recordings.
+- **The tongue rule on a second face:** the real page, fed with a computer-made human head through a made-up camera, showed the tongue with no setup. Real other people are still needed.
+- **Faces that do not look calm to the reader:** some people's relaxed face reads as raised brows or a smile. They got no resting face and no tongue at all; now 20 seconds of watching finds their usual values (unit test through the real loop; found in review, not on the recordings).
+- **The setup earns its place:** 8 missed with it against 16 without, with one more false prompt.
+- **The other takes**, 20 s and quiet learning against round 2 with 20 s: take 1 misses 9 against 14 (false prompts 10 against 9); no glasses 3 against 8 of 11 (false 3 against 4); dim light 2 against 5 of 11 (false 3 against 2). In dim light only the tongue is read dependably from the picture.
+- **Not possible with this camera reader on this face:** puffed cheeks (0 on every take). Left out, not faked. The inner brows raised alone are hardly better: 0.24 on take 2, nothing on take 1. The pucker shows on take 1 (0.34) and not on take 2.
+- **Still weak:** a raised left cheek shows at about half strength on take 2; leaning in close (3.5 times closer) still invents movement (0.73); chin up draws the outer brow at about 0.3.
+- **Limit of this evidence:** one person, one evening, one phone. The choices were made on take 1 and takes 2 to 5 were looked at repeatedly while building, so take 2 is no longer an untouched test.
+
+### Round 3, stage 3: readable on the characters (2026-12-18)
+
+- **Full frowns were nearly invisible** on the bear, dragon and puppet: the sculpted shapes are small, and the brows rest on the edge of large eyes. The brows are now moved by the movement itself (inner ends down in a frown, up in worry) and pass in front of the eye. Nose, brow and cheek shapes of the stylised heads go up to 3 times past the sculpted size; the human head at most 1.3 times.
+- **Creases** grow between the brows, over the nose bridge, from nose to mouth corner and under the lower lid. None at rest. On the bear, cat and dragon they are readable only close up; there the brows and the nose shape carry the movement.
+- **Response curves** were measured per character at 5, 10, 20, 40 and 100% on 180-pixel pictures. No movement is drawn weaker than it was read (unit test).
+- **Nobody in view, checked on the real page with a made-up camera** (375 and 320 wide): the avatar is at 0.4 strength 0.9 s after the face leaves and gone after 2 s, the page says it cannot see a face, and it is back at 0.9 within 0.2 s. Leaning in makes it larger, moving sideways moves it as in a mirror. No request other than GET was made.
+- **Light mode** (item 23) now simplifies the picture first. Readings are held at about 12 a second only if fewer than 30 frames a second are still drawn after 2 seconds (unit tests). The round 1 criterion for light mode above describes the old behaviour.
+- **Still weak at the size of a call tile:** the raccoon's nose wrinkle and one-eye squeeze change about 3% of its head, the human's squeeze about 2%; the other characters change 5 to 34%.
+- **Not built:** gaze from the iris points (item 24). None of the takes asks for a look to the side, so it could not be judged on take 2.
 
 ## Open Questions
 

@@ -4,7 +4,7 @@
  * noise-aware smoothing, minus the resting value, noise floor, shared personal range, the stronger of score and points
  * signal, Amplify. Pure functions; left and right are never mixed.
  */
-import { POINT_PREFIX, MOVEMENTS, otherSide, pointName, type Blend } from './movements';
+import { DRAWN, POINT_PREFIX, MOVEMENTS, otherSide, pointName, type Blend } from './movements';
 
 /** What the page knows about one person's face. Keys are movement names and prefixed points-signal names. */
 export interface Profile {
@@ -152,7 +152,7 @@ export function learnBiggest(p: Profile, holds: Blend[], targets: string[], keep
 export function glide(prev: Blend, target: Blend, dtMs: number, tauMs: number): Blend {
   const alpha = 1 - Math.exp(-Math.max(dtMs, 0) / tauMs);
   const out: Blend = {};
-  for (const name of MOVEMENTS) {
+  for (const name of DRAWN) {
     const from = prev[name] ?? 0;
     out[name] = from + ((target[name] ?? 0) - from) * alpha;
   }

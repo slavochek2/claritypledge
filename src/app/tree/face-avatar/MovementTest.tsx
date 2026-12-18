@@ -95,7 +95,7 @@ export function MovementTest({ fa, kept, onClose }: Props) {
       {!any && (
         <p className="text-sm">
           {test.rows.length} movements. Relax for one second, then hold each movement for two. Keep your head still. The phone buzzes when to start and when to stop.
-          {!fa.calibration.hasBaseline && ' Calibrate your resting face first if you want the results to feed your range.'}
+          {!fa.calibration.hasBaseline && ' Pull faces first if you want the results to feed your range.'}
         </p>
       )}
       {any && <Table rows={test.rows} results={test.results} onRedo={redo} />}

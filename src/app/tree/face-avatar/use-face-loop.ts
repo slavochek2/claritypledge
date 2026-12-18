@@ -8,6 +8,8 @@ import { watchCameraRate } from './camera-rate';
 import { NEUTRAL_FRAME, RateMeter } from './expression';
 import type { FrameStore } from './expression-store';
 import { advanceFrame, computeStats, detectIfDue, type LoopCtx, type Stats } from './face-loop';
+import { isStranger, newStranger } from './personal';
+import { newQuietRest } from './quiet-rest';
 
 const STATS_EVERY_MS = 250;
 export const EMPTY_STATS: Stats = { readings: 0, frames: 0, ms: 0, slow: false, camera: 0 };
@@ -38,8 +40,15 @@ function resetLoopState(ctx: LoopCtx): void {
   ctx.reading = null;
   ctx.lastFaceMs = null;
   ctx.lowSince = null;
+  ctx.fewerReadings = false;
+  ctx.jerkySince = null;
   ctx.noFaceSince = null;
   ctx.lastEmptyMs = null;
+  ctx.absent = false;
+  ctx.home = null;
+  ctx.quietRest = newQuietRest();
+  // What a setup taught stays; a resting picture nobody asked for belongs to the light and the place it was seen in.
+  if (isStranger(ctx.personal)) ctx.personal = newStranger();
   ctx.readings = new RateMeter();
   ctx.frames = new RateMeter();
   ctx.camera = new RateMeter();

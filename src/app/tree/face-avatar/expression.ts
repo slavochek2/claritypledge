@@ -7,7 +7,17 @@ import { NO_TURN, anglesOf, type Quat } from './pose';
 import { clamp } from './signal';
 
 /** One drawn frame: an amount 0..1 for each movement (by the person's own side) and the mirrored head turn. */
-export interface AvatarFrame { amounts: Blend; turn: Quat }
+export interface AvatarFrame {
+  /** By name, see DRAWN. A missing name is 0. */
+  amounts: Blend;
+  turn: Quat;
+  /** 1: somebody is in view. 0: nobody, nothing is drawn. Missing: 1. */
+  presence?: number;
+  /** Where the head is in the avatar's frame. Missing: the middle, at its usual size. */
+  place?: Place;
+}
+/** x to the screen-right and y up, in shares of the frame's width; scale 1 is the usual size. Already mirrored. */
+export interface Place { x: number; y: number; scale: number }
 export const NEUTRAL_FRAME: AvatarFrame = { amounts: {}, turn: NO_TURN };
 
 /** All 0..1 unless noted. L/R = SCREEN side (mirror view: the person's own left shows on the screen-left). */

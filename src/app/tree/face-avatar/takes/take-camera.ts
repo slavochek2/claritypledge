@@ -48,8 +48,8 @@ async function measureRate(s: Session, video: HTMLVideoElement, ms: number): Pro
   return (frames * 1000) / ms;
 }
 
-/** When the next picture arrives. The video's time 0 is its first picture, not the moment the recorder was started. */
-export async function nextPicture(s: Session, video: HTMLVideoElement): Promise<number> {
+/** When the next picture arrives. */
+async function nextPicture(s: Session, video: HTMLVideoElement): Promise<number> {
   const arrived = new Promise<number>((resolve) => {
     const stop = watchCameraRate(video, (_n, now) => { stop(); resolve(now); });
     s.onEnd(stop);
@@ -79,10 +79,15 @@ export async function tryLarger(s: Session, track: MediaStreamTrack, video: HTML
   return ok;
 }
 
-export interface Recording { mime: string; stop: () => Promise<Blob[]> }
+export interface Recording {
+  mime: string;
+  /** The video's time 0: its first picture, on the page's clock. */
+  t0: number;
+  stop: () => Promise<Blob[]>;
+}
 
 /** Records the track without sound. Comes back when the recorder runs; `stop` gives the pieces of the video. */
-export async function startRecording(session: Session, track: MediaStreamTrack): Promise<Recording> {
+export async function startRecording(session: Session, track: MediaStreamTrack, video: HTMLVideoElement): Promise<Recording> {
   const mime = typeof MediaRecorder === 'undefined' ? undefined : MIME_TYPES.find((t) => MediaRecorder.isTypeSupported(t));
   if (!mime) throw new Error('This browser cannot record the camera picture.');
   const recorder = new MediaRecorder(new MediaStream([track]), { mimeType: mime, videoBitsPerSecond: BITS_PER_SECOND });
@@ -97,9 +102,11 @@ export async function startRecording(session: Session, track: MediaStreamTrack):
     chunks.length = 0;
   });
   recorder.start(1000);
-  await session.until(started);
+  // Watched from here, not from the "start" message: an S22 records at once but says so 0.2 s or more later.
+  const [t0] = await session.until(Promise.all([nextPicture(session, video), started]));
   return {
     mime,
+    t0,
     stop: async () => {
       const stoppedInTime = Promise.race([stopped, session.sleep(STOP_WAIT_MS).then(() => { throw new Error('The recording did not finish.'); })]);
       recorder.stop();

@@ -39,6 +39,11 @@ const namesOf = (r: MovementRow) => [r.left, r.right, r.single].filter((n): n is
 /** All 51 names, each exactly once. */
 export const MOVEMENTS: string[] = MOVEMENT_GROUPS.flatMap((g) => g.rows.flatMap(namesOf));
 
+/** Not one of the reader's scores: read from the picture around the mouth (round 3, item 26). */
+export const TONGUE = 'tongueOut';
+/** Everything an avatar can be asked to draw. */
+export const DRAWN: string[] = [...MOVEMENTS, TONGUE];
+
 /** The same movement on the other side of the face, or the opposite direction for jaw and mouth sideways. */
 export function otherSide(name: string): string | null {
   if (name.endsWith('Left')) return `${name.slice(0, -4)}Right`;

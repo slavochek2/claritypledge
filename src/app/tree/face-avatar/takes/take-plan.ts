@@ -3,6 +3,7 @@
  * @description The five test recordings: which prompts, in which order, for how long, and for each prompt what it asks
  * for and what naturally comes along. The page shows them; the scorer on the Mac judges a recording by them, by id.
  */
+import { TONGUE as TONGUE_OUT } from '../movements';
 import type { GuidedStep } from '../use-guided-steps';
 
 /** `hold`: hold one movement. `tip`: the same without a pause before it. `head`: a still face while the head moves. */
@@ -59,9 +60,9 @@ const head = (id: string, instruction: string) => prompt(id, 'head', instruction
 
 const browsDown = prompt('browsDown', 'hold', 'Pull both brows down', both('browDown'), BROWS_DOWN);
 const nose = prompt('nose', 'hold', 'Wrinkle your nose', both('noseSneer'), NOSE);
-/** The tongue itself has no name in the reader's list; opening the mouth for it is no mistake. */
+/** Opening the mouth for it is no mistake. */
 const TONGUE = { along: ['jawOpen', 'mouthFunnel', 'mouthPucker', 'mouthRollLower', 'mouthShrugLower', 'mouthClose', ...both('mouthLowerDown', 'mouthUpperUp')] };
-const tongue = prompt('tongue', 'hold', 'Stick your tongue out', [], TONGUE);
+const tongue = prompt('tongue', 'hold', 'Stick your tongue out', [TONGUE_OUT], TONGUE);
 const browsDownNodding = prompt('browsDownNodding', 'hold', 'Brows down, and keep nodding slowly', both('browDown'), { ...BROWS_DOWN, holdMs: 5000 });
 const fastWords = prompt('fastWords', 'talk', 'Say "baby, maybe, pepper" fast, again and again', [], { holdMs: 6000 });
 
@@ -118,7 +119,7 @@ const PULL_FACES: TakePrompt[] = [
   prompt('nose', 'tip', 'Scrunch your nose!', both('noseSneer'), { ...NOSE, teaches: both('noseSneer', 'mouthUpperUp') }),
   squeeze('left', 'tip'), squeeze('right', 'tip'),
   prompt('widestSmile', 'tip', 'Big grin!', both('mouthSmile'), { along: SQUEEZED_SMILE, teaches: SMILE_TARGETS }),
-  prompt('tongue', 'tip', 'Tongue out!', [], TONGUE),
+  prompt('tongue', 'tip', 'Tongue out!', [TONGUE_OUT], TONGUE),
   prompt('nod', 'tip', 'Nod!', []),
 ];
 

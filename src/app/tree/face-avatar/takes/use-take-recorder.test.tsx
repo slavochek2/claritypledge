@@ -30,6 +30,8 @@ let hidden = false;
 class FakeRecorder extends EventTarget {
   static supported = ['video/webm;codecs=vp8', 'video/webm'];
   static isTypeSupported = (t: string) => FakeRecorder.supported.includes(t);
+  /** How long after `start()` the browser says the recording runs. On a Galaxy S22: about 200 to 350 ms. */
+  static saysSoAfterMs = 0;
   state: 'inactive' | 'recording' = 'inactive';
   ondataavailable: ((e: { data: Blob }) => void) | null = null;
   constructor(public stream: unknown, public options: { mimeType: string; videoBitsPerSecond: number }) {
@@ -38,7 +40,7 @@ class FakeRecorder extends EventTarget {
   }
   start() {
     this.state = 'recording';
-    setTimeout(() => this.dispatchEvent(new Event('start')), 0);
+    setTimeout(() => this.dispatchEvent(new Event('start')), FakeRecorder.saysSoAfterMs);
   }
   stop() {
     this.state = 'inactive';
@@ -104,7 +106,7 @@ beforeEach(() => {
     rig.clicks.push({ name: this.download, href: this.href });
   });
 });
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => { FakeRecorder.saysSoAfterMs = 0; vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 function setup() {
   const ctxRef = { current: createCtx() };
@@ -332,6 +334,18 @@ describe('useTakeRecorder: the clock of the prompts', () => {
     expect(rig.audio.beeps).toEqual([]);
     await advance(120);
     expect(rig.audio.beeps).toEqual([880]);
+  });
+
+  it('counts from the first picture recorded, not from the late message that the recording runs', async () => {
+    FakeRecorder.saysSoAfterMs = 300;
+    const h = setup();
+    await recordWholeTake(h);
+    expect(h.result.current.state.status).toBe('saved');
+    const bytes = await bytesOf(rig.blobs.get(rig.clicks[0]?.href ?? '') as Blob);
+    // The video already held about 0.3 s of pictures when the first prompt was shown.
+    const shown = unpackHead(bytes).meta.marks[0]?.read ?? 0;
+    expect(shown).toBeGreaterThan(220);
+    expect(shown).toBeLessThan(320);
   });
 
   it('a camera that sends no picture fails the take instead of waiting for ever', async () => {

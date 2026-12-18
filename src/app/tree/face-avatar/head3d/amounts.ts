@@ -14,13 +14,14 @@ import type { MirrorMap } from './mirror-map';
  */
 export const strengthen = (amount: number, gain: number): number => 1 - (1 - clamp(amount, 0, 1)) ** gain;
 
-/** Amounts by the person's side in, amounts by the head's own shape names out. None goes past the sculpted shape. */
+/** Amounts by the person's side in, amounts by the head's own shape names out. Past the sculpted shape only where `past` says so. */
 export function shapeAmounts(amounts: Blend, map: MirrorMap, c: Character): Blend {
   const out: Blend = {};
   for (const [name, shape] of Object.entries(map)) {
     let v = strengthen(amounts[name] ?? 0, c.gain[name] ?? 1);
-    const still = c.resting[name];
-    if (still) v = still * (1 - v) + v;
+    const still = c.resting[name] ?? 0;
+    // `past` belongs to the movement: the resting face stays as it was sculpted.
+    v = still * (1 - v) + v * (c.past?.[name.replace(/(Left|Right)$/, '')] ?? 1);
     out[shape] = v;
   }
   for (const side of ['Left', 'Right']) {

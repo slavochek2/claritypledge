@@ -6,9 +6,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { NEUTRAL_FRAME } from './expression';
+import { NEUTRAL_FRAME, type AvatarFrame } from './expression';
 import type { FrameStore } from './expression-store';
 import type { CharacterId } from './head3d/characters';
+import { presenceOf } from './head3d/place';
 import { Stage } from './head3d/stage';
 
 interface Props { store: FrameStore; character: CharacterId; live: boolean; light: boolean }
@@ -27,6 +28,13 @@ export function Avatar3D({ store, character, live, light }: Props) {
   const deadRef = useRef(false);
   const liveRef = useRef(live);
   liveRef.current = live;
+  /** Draw one frame and fade the box with it; the caller already smooths presence, so it is set as it comes. */
+  const paint = (s: Stage, frame: AvatarFrame) => {
+    if (boxRef.current) boxRef.current.style.opacity = String(presenceOf(frame));
+    s.draw(frame);
+  };
+  const paintRef = useRef(paint);
+  paintRef.current = paint;
 
   useEffect(() => {
     const box = boxRef.current;
@@ -70,7 +78,7 @@ export function Avatar3D({ store, character, live, light }: Props) {
     setStatus({ kind: 'loading' });
     stage.show(character).then(() => {
       if (!wanted || deadRef.current) return;
-      stage.draw(liveRef.current ? store.get() : NEUTRAL_FRAME);
+      paintRef.current(stage, liveRef.current ? store.get() : NEUTRAL_FRAME);
       setStatus({ kind: 'ready' });
     }).catch((err: unknown) => { if (wanted && !deadRef.current) setStatus({ kind: 'failed', text: NOT_LOADED, detail: said(err) }); });
     return () => { wanted = false; };
@@ -80,7 +88,7 @@ export function Avatar3D({ store, character, live, light }: Props) {
     const box = boxRef.current;
     if (!stage || !box) return;
     stage.setLight(light);
-    const draw = () => stage.draw(liveRef.current ? store.get() : NEUTRAL_FRAME);
+    const draw = () => paintRef.current(stage, liveRef.current ? store.get() : NEUTRAL_FRAME);
     const fit = () => { stage.resize(box.clientWidth, window.devicePixelRatio || 1); draw(); };
     fit();
     const watch = new ResizeObserver(fit);
@@ -94,7 +102,7 @@ export function Avatar3D({ store, character, live, light }: Props) {
     const draw = () => {
       if (broken) return;
       // The listener runs inside the camera loop: a drawing fault must not stop the face reading.
-      try { stage.draw(live ? store.get() : NEUTRAL_FRAME); } catch (err) {
+      try { paintRef.current(stage, live ? store.get() : NEUTRAL_FRAME); } catch (err) {
         broken = true;
         deadRef.current = true;
         setStatus({ kind: 'failed', text: LOST, detail: said(err) });

@@ -10,6 +10,8 @@ import { CameraError, loadLandmarker, openCamera, stopStream } from './face-read
 import { createCtx, type Stats } from './face-loop';
 import { EMPTY_STATS, useFaceLoop } from './use-face-loop';
 import { useCalibration } from './use-calibration';
+import { patchNumbers } from './patches';
+import { createPictureGrabber, type PictureGrabber } from './picture-grabber';
 
 export type Phase = 'idle' | 'loading' | 'running' | 'error';
 export type ErrorKind = 'denied' | 'none' | 'busy' | 'insecure' | 'library';
@@ -26,6 +28,7 @@ export function useFaceAvatar() {
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef(0);
   const rateStopRef = useRef<(() => void) | null>(null);
+  const grabberRef = useRef<PictureGrabber | null>(null);
   const wantedRef = useRef(false);
   const openingRef = useRef(false);
   const startingRef = useRef(false);
@@ -36,8 +39,11 @@ export function useFaceAvatar() {
   const [light, setLight] = useState(false);
   const [noFace, setNoFace] = useState(false);
   const [stats, setStats] = useState<Stats>(EMPTY_STATS);
-  const calibration = useCalibration(ctxRef);
-  const { cancelAndClearStatus, clear: clearCalibrationTimers } = calibration;
+  const baseCalibration = useCalibration(ctxRef);
+  const { cancelAndClearStatus, clear: clearCalibrationTimers } = baseCalibration;
+  /** Nothing else sets a resting-face baseline any more: a finished setup counts as one. */
+  const [setupKept, setSetupKept] = useState(false);
+  const calibration = { ...baseCalibration, hasBaseline: baseCalibration.hasBaseline || setupKept };
 
   const fail = useCallback((err: unknown) => {
     wantedRef.current = false;
@@ -54,6 +60,21 @@ export function useFaceAvatar() {
     stopStream(streamRef.current);
     streamRef.current = null;
     if (videoRef.current) videoRef.current.srcObject = null;
+    grabberRef.current?.close();
+    grabberRef.current = null;
+    ctxRef.current.readPatches = null;
+  }, []);
+
+  /** One picture grabber while the camera runs. Reading the picture shows what the face reader misses (the tongue, and what a setup taught). */
+  const openGrabber = useCallback(() => {
+    grabberRef.current?.close();
+    const grabber = createPictureGrabber();
+    grabberRef.current = grabber;
+    const ctx = ctxRef.current;
+    ctx.readPatches = (video, points) => {
+      const picture = grabber.grab(video, points);
+      return picture && patchNumbers(picture, points);
+    };
   }, []);
 
   const onFatal = useCallback((err: unknown) => {
@@ -82,9 +103,10 @@ export function useFaceAvatar() {
       const why = playError instanceof Error ? `${playError.name}: ${playError.message}` : String(playError);
       throw new CameraError('busy', `The camera picture did not start. ${why}`);
     }
+    openGrabber();
     startLoop();
     return true;
-  }, [startLoop, stopCamera]);
+  }, [startLoop, stopCamera, openGrabber]);
 
   /** The camera was taken away (another app, unplugged) while we hold it: say so instead of freezing the avatar. */
   const watchForEnd = useCallback((stream: MediaStream) => {
@@ -180,7 +202,7 @@ export function useFaceAvatar() {
   const setAmplifyLevel = (a: AmplifyLevel) => { ctxRef.current.amplify = a; setAmplify(a); };
   const setLightMode = (v: boolean) => { ctxRef.current.light = v; setLight(v); };
 
-  return { videoRef, ctxRef, store, phase, error, stats, noFace, amplify, light, calibration, start, stop, setAmplifyLevel, setLightMode };
+  return { videoRef, ctxRef, store, phase, error, stats, noFace, amplify, light, calibration, setupKept, setSetupKept, start, stop, setAmplifyLevel, setLightMode };
 }
 
 export type FaceAvatarState = ReturnType<typeof useFaceAvatar>;

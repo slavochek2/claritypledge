@@ -9,7 +9,6 @@ import type { FaceAvatarState } from './use-face-avatar';
 afterEach(cleanup);
 
 interface Overrides {
-  noFace?: boolean;
   amplify?: FaceAvatarState['amplify'];
   light?: boolean;
   slow?: boolean;
@@ -25,7 +24,7 @@ function makeFa(o: Overrides = {}): FaceAvatarState {
     phase: 'running',
     error: { kind: 'library', detail: '' },
     stats: { readings: 27, frames: 60, ms: 18, slow: o.slow ?? false, camera: 30 },
-    noFace: o.noFace ?? false,
+    noFace: false,
     amplify: o.amplify ?? 'off',
     light: o.light ?? false,
     calibration: {
@@ -50,17 +49,6 @@ function renderControls(o: Overrides = {}, avatar: 'face' | 'fox' | 'blob' = 'fa
   );
   return { fa, onAvatar, onPreview, onInspect, onPanel };
 }
-
-describe('no-face message', () => {
-  it('is shown when no face is seen', () => {
-    renderControls({ noFace: true });
-    expect(screen.getByText("Can't see your face. Move into the light.")).toBeTruthy();
-  });
-  it('is hidden otherwise', () => {
-    renderControls();
-    expect(screen.queryByText("Can't see your face. Move into the light.")).toBeNull();
-  });
-});
 
 describe('avatar list', () => {
   const group = () => within(screen.getByRole('group', { name: 'Avatar' }));
@@ -108,32 +96,21 @@ describe('selected state', () => {
   });
 });
 
-describe('calibration status', () => {
-  it('shows the countdown', () => {
-    renderControls({ calib: 'count', count: 2 });
-    expect(screen.getByText('Relax your face… 2')).toBeTruthy();
-  });
-  it('shows the collecting text and disables Calibrate', () => {
-    renderControls({ calib: 'collecting' });
-    expect(screen.getByText('Relax your face…')).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'Calibrate resting face' }) as HTMLButtonElement).disabled).toBe(true);
-  });
-  it('shows Calibrated', () => {
+describe('setup', () => {
+  it('has no resting-face calibration row and no biggest-movements button any more', () => {
     renderControls({ calib: 'done', hasBaseline: true });
-    expect(screen.getByText('Calibrated')).toBeTruthy();
-  });
-  it('shows the failed text and keeps Calibrate usable', () => {
-    renderControls({ calib: 'failed' });
-    expect(screen.getByText("Couldn't see your face. Try again.")).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'Calibrate resting face' }) as HTMLButtonElement).disabled).toBe(false);
-  });
-  it('shows Reset whenever a baseline is active, even after a failed recalibration', () => {
-    renderControls({ calib: 'failed', hasBaseline: true });
-    expect(screen.getByRole('button', { name: 'Reset' })).toBeTruthy();
-  });
-  it('hides Reset without a baseline', () => {
-    renderControls({ calib: 'none' });
+    expect(screen.queryByRole('button', { name: 'Calibrate resting face' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Reset' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'My biggest movements' })).toBeNull();
+    expect(screen.queryByText('Calibrated')).toBeNull();
+  });
+  it('offers Pull faces for 20 seconds as the first panel button', () => {
+    const { onPanel } = renderControls();
+    const names = screen.getAllByRole('button').map((b) => b.textContent);
+    const panels = names.filter((n) => ['Pull faces for 20 seconds', 'Movement test', 'Record test takes'].includes(n ?? ''));
+    expect(panels).toEqual(['Pull faces for 20 seconds', 'Movement test', 'Record test takes']);
+    fireEvent.click(screen.getByRole('button', { name: 'Pull faces for 20 seconds' }));
+    expect(onPanel).toHaveBeenCalledWith('pull');
   });
 });
 
@@ -155,23 +132,32 @@ describe('slow warning', () => {
 
 describe('toggles and meter', () => {
   it('uses real checkboxes, not switches, and reports changes', () => {
-    const { fa, onPreview } = renderControls();
+    const { onPreview } = renderControls();
     expect(screen.queryByRole('switch')).toBeNull();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Show my camera' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Light mode (for slower phones)' }));
     expect(onPreview).toHaveBeenCalledWith(true);
-    expect(fa.setLightMode).toHaveBeenCalledWith(true);
   });
-  it('the inspector checkbox and the three panel buttons report to the page', () => {
+  it('shows light mode only on a slow phone or when it is already on', () => {
+    const label = 'Light mode (simpler picture, then fewer readings)';
+    cleanup();
+    renderControls({ slow: false, light: false });
+    expect(screen.queryByRole('checkbox', { name: label })).toBeNull();
+    cleanup();
+    const slow = renderControls({ slow: true });
+    fireEvent.click(screen.getByRole('checkbox', { name: label }));
+    expect(slow.fa.setLightMode).toHaveBeenCalledWith(true);
+    cleanup();
+    renderControls({ light: true });
+    expect(screen.getByRole('checkbox', { name: label })).toBeTruthy();
+  });
+  it('the inspector checkbox and the panel buttons report to the page', () => {
     const { onInspect, onPanel } = renderControls();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Show what the reader sees' }));
     fireEvent.click(screen.getByRole('button', { name: 'Movement test' }));
-    fireEvent.click(screen.getByRole('button', { name: 'My biggest movements' }));
     expect(onInspect).toHaveBeenCalledWith(true);
     expect(onPanel).toHaveBeenNthCalledWith(1, 'movement');
-    expect(onPanel).toHaveBeenNthCalledWith(2, 'range');
     fireEvent.click(screen.getByRole('button', { name: 'Record test takes' }));
-    expect(onPanel).toHaveBeenNthCalledWith(3, 'takes');
+    expect(onPanel).toHaveBeenNthCalledWith(2, 'takes');
   });
   it('shows the meter line', () => {
     renderControls();

@@ -27,7 +27,7 @@ const state = (phase: Phase) => ({
   error: { kind: 'library', detail: '' }, stats: { readings: 0, frames: 0, ms: 0, slow: false, camera: 0 },
   noFace: false, amplify: 'off', light: false,
   calibration: { calib: 'none', count: 3, hasBaseline: false, start: vi.fn(), reset: vi.fn(), clear: vi.fn(), cancel: vi.fn(), cancelAndClearStatus: vi.fn() },
-  start: vi.fn(), stop: vi.fn(), setAmplifyLevel: vi.fn(), setLightMode: vi.fn(),
+  start: vi.fn(), stop: vi.fn(), setAmplifyLevel: vi.fn(), setLightMode: vi.fn(), setSetupKept: vi.fn(),
 });
 
 it("the movement test's results survive Close and a camera that went off", () => {

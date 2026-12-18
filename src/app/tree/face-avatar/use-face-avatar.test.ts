@@ -9,6 +9,9 @@ vi.mock('./face-reader', async () => {
   return { ...actual, loadLandmarker: vi.fn(), openCamera: vi.fn() };
 });
 
+const grabber = vi.hoisted(() => ({ grab: vi.fn(() => null), close: vi.fn() }));
+vi.mock('./picture-grabber', () => ({ createPictureGrabber: () => grabber }));
+
 const loadLandmarker = vi.mocked(reader.loadLandmarker);
 const openCamera = vi.mocked(reader.openCamera);
 
@@ -266,6 +269,34 @@ describe('expression reset on restart', () => {
     expect(result.current.store.get().amounts.jawOpen ?? 0).toBe(0);
     expect(result.current.store.get().amounts.mouthSmileLeft ?? 0).toBe(0);
   });
+
+  it('a resting picture learned without a setup does not outlive the camera; a taught one does', async () => {
+    const { result } = setup();
+    await startAndWait(result);
+    const ctx = result.current.ctxRef.current;
+    ctx.personal = { ...ctx.personal, rest: [1, 2, 3] };
+    act(() => { result.current.stop(); });
+    await startAndWait(result);
+    expect(ctx.personal.rest).toEqual([]);
+    ctx.personal = { ...ctx.personal, rest: [1, 2, 3], weights: { ...ctx.personal.weights, nose: [1] } };
+    act(() => { result.current.stop(); });
+    await startAndWait(result);
+    expect(ctx.personal.rest).toEqual([1, 2, 3]);
+  });
+
+  it('light mode starts with the simpler picture again, not with fewer readings', async () => {
+    const { result } = setup();
+    await startAndWait(result);
+    act(() => { result.current.setLightMode(true); });
+    const ctx = result.current.ctxRef.current;
+    ctx.fewerReadings = true;
+    ctx.jerkySince = 1;
+    act(() => { result.current.stop(); });
+    await startAndWait(result);
+    expect(ctx.light).toBe(true);
+    expect(ctx.fewerReadings).toBe(false);
+    expect(ctx.jerkySince).toBeNull();
+  });
 });
 
 describe('calibration', () => {
@@ -381,6 +412,48 @@ describe('calibration', () => {
 
     act(() => { ctx.result.current.calibration.reset(); });
     expect(ctx.result.current.calibration.hasBaseline).toBe(false);
+  });
+});
+
+describe('picture numbers (patches)', () => {
+  const POINTS = [{ x: 0.5, y: 0.5, z: 0 }];
+  // The previous test's page is left (and its grabber closed) after the shared clean-up has run.
+  beforeEach(() => { grabber.grab.mockClear(); grabber.close.mockClear(); });
+  const readNow = (result: { current: ReturnType<typeof useFaceAvatar> }, video: unknown) =>
+    result.current.ctxRef.current.readPatches?.(video as HTMLVideoElement, POINTS);
+
+  it('are read for everybody, with or without a setup: the tongue shows only there', async () => {
+    const { result, video } = setup();
+    await startAndWait(result);
+    readNow(result, video);
+    expect(grabber.grab).toHaveBeenCalledTimes(1);
+  });
+
+  it('the grabber is closed and readPatches is null when the camera stops', async () => {
+    const { result } = setup();
+    await startAndWait(result);
+    expect(grabber.close).not.toHaveBeenCalled();
+    act(() => result.current.stop());
+    expect(grabber.close).toHaveBeenCalledTimes(1);
+    expect(result.current.ctxRef.current.readPatches).toBeNull();
+  });
+
+  it('the grabber is closed when the page is left', async () => {
+    const { result, unmount } = setup();
+    await startAndWait(result);
+    const ctx = result.current.ctxRef.current;
+    unmount();
+    expect(grabber.close).toHaveBeenCalledTimes(1);
+    expect(ctx.readPatches).toBeNull();
+  });
+
+  it('a finished setup counts as the resting-face baseline, and forgetting it does not', async () => {
+    const { result } = setup();
+    expect(result.current.calibration.hasBaseline).toBe(false);
+    act(() => result.current.setSetupKept(true));
+    expect(result.current.calibration.hasBaseline).toBe(true);
+    act(() => result.current.setSetupKept(false));
+    expect(result.current.calibration.hasBaseline).toBe(false);
   });
 });
 

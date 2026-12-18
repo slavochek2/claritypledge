@@ -170,3 +170,21 @@ describe('a step without a pause before it', () => {
     expect(buzz).toHaveBeenCalledTimes(3);
   });
 });
+
+describe('onHoldReading', () => {
+  it('hands over the second recorder argument and the time into the hold, for hold readings only', () => {
+    const seen: [string, number | null, number][] = [];
+    const ctxRef = { current: createCtx() };
+    const hook = renderHook(() => useGuidedSteps({
+      steps, ctxRef, onStepDone: vi.fn(),
+      onHoldReading: (s, _scores, patches, _turn, since) => seen.push([s.id, patches?.[0] ?? null, since]),
+    }));
+    act(() => hook.result.current.start());
+    ctxRef.current.recorder?.({ x: 1 }, [7]); // read phase: not reported
+    run(1000);
+    run(300);
+    ctxRef.current.recorder?.({ x: 2 }, [8]);
+    ctxRef.current.recorder?.({ x: 3 });
+    expect(seen).toEqual([['a', 8, 300], ['a', null, 300]]);
+  });
+});

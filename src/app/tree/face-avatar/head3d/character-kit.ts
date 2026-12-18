@@ -44,7 +44,10 @@ export interface Character {
   coat: number;
   eye?: { light: string; dark: string; slit: boolean; pupil: number; white: string; /** Iris size, 1 = human. */ iris?: number };
   /** `drop` lowers them from the high storybook place to a person's. */
-  brows?: { colour: string; thick: number; lift: number; drop?: number };
+  /** `reach`: how far the brows go by themselves, 1 = a cartoon's, less for a realistic head. */
+  brows?: { colour: string; thick: number; lift: number; drop?: number; reach?: number };
+  /** How many times past the sculpted shape a full movement goes, by movement without its side. Missing: exactly the shape. */
+  past?: Record<string, number>;
   /** Colour of the lid edge. */
   lashes?: string;
   props: Prop[];
@@ -53,6 +56,8 @@ export interface Character {
   resting: Blend;
   /** Shapes this head barely moves are drawn stronger. */
   gain: Blend;
+  /** How deep and how dark this character's skin folds are, as multiples of its head's table (default 1 and 1). */
+  creases?: { depth: number; shade: number };
   /** Size on screen and height of the middle, so every character fills the picture alike. */
   frame: { scale: number; y: number };
 }

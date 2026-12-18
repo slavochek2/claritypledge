@@ -4,7 +4,7 @@
  * on the loaded head, never taken from names. Axes: X right on screen, Y up, Z toward the viewer.
  */
 /* eslint-disable @typescript-eslint/no-non-null-assertion -- plain array maths: every index is below the length of the array it reads, and a 0 in place of a missing number would hide a bug */
-import { MOVEMENTS, otherSide } from '../movements';
+import { MOVEMENTS, TONGUE, otherSide } from '../movements';
 import { smoothstep } from '../signal';
 import type { Sculpt } from './sculpt';
 
@@ -80,6 +80,9 @@ export function mirrorMap(s: Sculpt): MirrorMap {
     if (fits.length !== 1) throw new Error(`The head's shapes for "${name}" and "${twin}" move the same side.`);
     map[name] = fits[0]!;
   }
+  // The tongue has no twin, and a head whose file has the shape but moves no point by it gets a drawn tongue instead.
+  const tongue = spelled(s, TONGUE);
+  if (tongue && s.shapes[tongue]!.at.length > 0) map[TONGUE] = tongue;
   return map;
 }
 

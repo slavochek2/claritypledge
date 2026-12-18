@@ -23,24 +23,6 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
   );
 }
 
-function CalibrationRow({ fa }: { fa: FaceAvatarState }) {
-  const { calib, count, hasBaseline, start, reset } = fa.calibration;
-  return (
-    <div className="flex flex-col gap-1">
-      <div className="flex gap-2">
-        <Button variant="outline" className="h-10 min-w-0 flex-1 px-2" disabled={calib === 'count' || calib === 'collecting'} onClick={start}>Calibrate resting face</Button>
-        {hasBaseline && <Button variant="outline" className="h-10 px-3" onClick={reset}>Reset</Button>}
-      </div>
-      <span className="min-h-5 text-sm" role="status">
-        {calib === 'count' && `Relax your face… ${count}`}
-        {calib === 'collecting' && 'Relax your face…'}
-        {calib === 'done' && 'Calibrated'}
-        {calib === 'failed' && "Couldn't see your face. Try again."}
-      </span>
-    </div>
-  );
-}
-
 interface ControlsProps {
   fa: FaceAvatarState;
   avatar: AvatarId;
@@ -51,15 +33,13 @@ interface ControlsProps {
   onPreview: (v: boolean) => void;
   inspect: boolean;
   onInspect: (v: boolean) => void;
-  onPanel: (panel: 'movement' | 'range' | 'takes') => void;
+  onPanel: (panel: 'pull' | 'movement' | 'takes') => void;
 }
 
 export function FaceAvatarControls({ fa, avatar, can3D, onAvatar, preview, onPreview, inspect, onInspect, onPanel }: ControlsProps) {
   const { stats } = fa;
   return (
     <div className="flex w-full flex-col gap-3">
-      {fa.noFace && <p className="text-center text-sm" role="status">Can&apos;t see your face. Move into the light.</p>}
-
       {!can3D && <p className="text-sm">This browser can&apos;t draw 3D, so only the flat drawings are shown.</p>}
       <div className="grid grid-cols-3 gap-2" role="group" aria-label="Avatar">
         {[...(can3D ? CHARACTER_LIST : []), ...DRAWINGS].map((a) => (
@@ -68,8 +48,6 @@ export function FaceAvatarControls({ fa, avatar, can3D, onAvatar, preview, onPre
           </Button>
         ))}
       </div>
-
-      <CalibrationRow fa={fa} />
 
       <div className="flex flex-col gap-1" role="group" aria-label="Amplify">
         <span className="text-sm">Amplify</span>
@@ -82,13 +60,15 @@ export function FaceAvatarControls({ fa, avatar, can3D, onAvatar, preview, onPre
         </div>
       </div>
 
-      <Toggle label="Light mode (for slower phones)" checked={fa.light} onChange={fa.setLightMode} />
+      {(stats.slow || fa.light) && <Toggle label="Light mode (simpler picture, then fewer readings)" checked={fa.light} onChange={fa.setLightMode} />}
       <Toggle label="Show my camera" checked={preview} onChange={onPreview} />
       <Toggle label="Show what the reader sees" checked={inspect} onChange={onInspect} />
 
       <div className="flex flex-col gap-2">
+        <Button variant="outline" className="h-10" onClick={() => onPanel('pull')}>Pull faces for 20 seconds</Button>
+        <p className="text-xs text-muted-foreground">Optional. The avatar works without it.</p>
+        <p className="pt-2 text-sm">For testing</p>
         <Button variant="outline" className="h-10" onClick={() => onPanel('movement')}>Movement test</Button>
-        <Button variant="outline" className="h-10" onClick={() => onPanel('range')}>My biggest movements</Button>
         <Button variant="outline" className="h-10" onClick={() => onPanel('takes')}>Record test takes</Button>
       </div>
 
