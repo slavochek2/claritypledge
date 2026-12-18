@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-18 [product]: P1806 closes unshipped; P1857 is the one fix for pictures that are cut in a call
+
+**Context:** P1806 (an upright phone's picture is cut by about two thirds on a desktop) was built on 2026-12-09 and never shipped. P1857 D60 then covered the same case and rewrote the component P1806 patches. The founder asked whether it was superseded.
+**Decision (founder):** Ship only P1857. P1806 is closed and its branch kept. P1857 is handed what P1806 covered and it does not: the small pictures beside a shared screen on a desktop, the pictures on a phone, and a real-phone check that reads the received frame size.
+**Alternatives rejected:** Shipping P1806 first as a stopgap: both change `call-tile.tsx`, so the work would be merged and then replaced.
+**Consequences:** Upright phones stay cut on a desktop until P1857 ships. Gemini reviewed the claim and agreed with changes; its two main gaps were confirmed in the code. **Falsifier:** P1857 ships and an upright phone still loses more than a tenth of its picture on a desktop.
+**References:** [P1806](../features/archive/p1806_portrait_call_video_cropped.md) · [P1857](../features/p1857_calm_call_screen_phone_and_desktop.md)
+
 ## 2026-12-18 [product]: Help sits in the account menu, and the signed-in menu has three parts: app, About ClarityPledge, Your account (P1555). Founder decision, UNTESTED
 
 **Context:** Support needed one place to be opened from. It was first a row of its own in the desktop sidebar. Separately, signed-in members had no way to reach Blog, Manifesto and About from the menu.
