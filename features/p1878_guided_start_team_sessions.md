@@ -11,8 +11,8 @@ tags:
   - p1866
   - pricing
 created_date: 2026-12-18
-delivery_stage: dev
-pipeline_ran: [change-request, dev]
+delivery_stage: ship
+pipeline_ran: [change-request, dev, ship]
 disclosure: public
 ---
 
