@@ -13,6 +13,7 @@ tags:
 created_date: 2026-12-18
 pipeline_ran: [change-request, dev, ship]
 disclosure: public
+superseded_by: p1881
 completed_at: 2026-12-18
 ---
 
