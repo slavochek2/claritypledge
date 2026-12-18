@@ -316,10 +316,10 @@ BEGIN
   IF COALESCE(jsonb_array_length(r.mentions), 0) <> 2 OR r.mentions -> 0 ->> 'name' IS DISTINCT FROM 'Anna A' OR (r.mentions -> 1 ->> 'at')::int IS DISTINCT FROM 12 THEN
     RAISE EXCEPTION 'FAIL 4g: a swap lost a tag: %', r.mentions; END IF;
   -- an edit keeps a tag on the tag, not on the same letters inside an address
-  INSERT INTO public.chat_messages (conversation_id, author_id, body) VALUES (cir, a, 'Mail u@Bob.example or ask ' || pg_temp.tok(b, 'Bob')) RETURNING id INTO msw;
-  UPDATE public.chat_messages SET body = 'Mail u@Bob.example or ask @Bob today' WHERE id = msw;
+  INSERT INTO public.chat_messages (conversation_id, author_id, body) VALUES (cir, a, 'Mail u@Bob.example.com or ask ' || pg_temp.tok(b, 'Bob')) RETURNING id INTO msw;
+  UPDATE public.chat_messages SET body = 'Mail u@Bob.example.com or ask @Bob today' WHERE id = msw;
   SELECT * INTO r FROM public.chat_messages WHERE id = msw;
-  IF (r.mentions -> 0 ->> 'at')::int IS DISTINCT FROM 26 THEN RAISE EXCEPTION 'FAIL 4h: the tag moved into an address: %', r.mentions; END IF;
+  IF (r.mentions -> 0 ->> 'at')::int IS DISTINCT FROM 30 THEN RAISE EXCEPTION 'FAIL 4h: the tag moved into an address: %', r.mentions; END IF;
   -- the tag stays on the tagged occurrence when an edit adds words before it, and after a hyphen
   INSERT INTO public.chat_messages (conversation_id, author_id, body) VALUES (cir, a, 'Plain @Bob, then tagged ' || pg_temp.tok(b, 'Bob')) RETURNING id INTO msw;
   UPDATE public.chat_messages SET body = 'Updated: Plain @Bob, then tagged @Bob' WHERE id = msw;
@@ -357,19 +357,19 @@ BEGIN
   UPDATE public.chat_messages SET body = 'Ask...@Bob' WHERE id = msw;
   IF (SELECT mentions FROM public.chat_messages WHERE id = msw) IS NULL THEN RAISE EXCEPTION 'FAIL 4q: "..." dropped the tag'; END IF;
   INSERT INTO public.chat_messages (conversation_id, author_id, body) VALUES (cir, a, 'Ask ' || pg_temp.tok(b, 'Bob')) RETURNING id INTO msw;
-  UPDATE public.chat_messages SET body = 'Mail team-@Bob.example' WHERE id = msw;
+  UPDATE public.chat_messages SET body = 'Mail team-@Bob.example.com' WHERE id = msw;
   IF (SELECT mentions FROM public.chat_messages WHERE id = msw) IS NOT NULL THEN RAISE EXCEPTION 'FAIL 4r: an address took the tag'; END IF;
   -- an edit from the edit box marks its kept tags: no guessing, and a mark cannot add anyone
   INSERT INTO public.chat_messages (conversation_id, author_id, body) VALUES (cir, a, 'Ask ' || pg_temp.tok(b, 'Bob') || '. Literal @Bob.') RETURNING id INTO msw;
-  UPDATE public.chat_messages SET body = 'Mail u@Bob.example, Literal @Bob, ask ' || pg_temp.tok(b, 'Bob') || ' and ' || pg_temp.tok(l, 'Bob Lee') WHERE id = msw;
+  UPDATE public.chat_messages SET body = 'Mail u@Bob.example.com, Literal @Bob, ask ' || pg_temp.tok(b, 'Bob') || ' and ' || pg_temp.tok(l, 'Bob Lee') WHERE id = msw;
   SELECT * INTO r FROM public.chat_messages WHERE id = msw;
-  IF r.body <> 'Mail u@Bob.example, Literal @Bob, ask @Bob and @Bob Lee'
-     OR r.mentions IS DISTINCT FROM jsonb_build_array(jsonb_build_object('id', b, 'name', 'Bob', 'at', 38)) THEN
+  IF r.body <> 'Mail u@Bob.example.com, Literal @Bob, ask @Bob and @Bob Lee'
+     OR r.mentions IS DISTINCT FROM jsonb_build_array(jsonb_build_object('id', b, 'name', 'Bob', 'at', 42)) THEN
     RAISE EXCEPTION 'FAIL 4s: % %', r.body, r.mentions; END IF;
   -- an edit that keeps no tags says so, and is not guessed; a stale draft's token for an erased account writes no name
-  UPDATE public.chat_messages SET body = '<@00000000-0000-0000-0000-000000000000|->Mail u@Bob.example, Literal @Bob, ask @Bob' WHERE id = msw;
+  UPDATE public.chat_messages SET body = '<@00000000-0000-0000-0000-000000000000|->Mail u@Bob.example.com, Literal @Bob, ask @Bob' WHERE id = msw;
   SELECT * INTO r FROM public.chat_messages WHERE id = msw;
-  IF r.mentions IS NOT NULL OR r.body <> 'Mail u@Bob.example, Literal @Bob, ask @Bob' THEN RAISE EXCEPTION 'FAIL 4t: % %', r.body, r.mentions; END IF;
+  IF r.mentions IS NOT NULL OR r.body <> 'Mail u@Bob.example.com, Literal @Bob, ask @Bob' THEN RAISE EXCEPTION 'FAIL 4t: % %', r.body, r.mentions; END IF;
   UPDATE public.chat_messages SET body = 'hi ' || pg_temp.tok(gen_random_uuid(), 'Gone Person') WHERE id = msw;
   IF (SELECT body FROM public.chat_messages WHERE id = msw) <> 'hi @Deleted user' THEN RAISE EXCEPTION 'FAIL 4u: a stale token wrote a name'; END IF;
   INSERT INTO public.chat_messages (conversation_id, author_id, body) VALUES (cir, a, 'new <@00000000-0000-0000-0000-000000000000|x>') RETURNING id INTO msw;

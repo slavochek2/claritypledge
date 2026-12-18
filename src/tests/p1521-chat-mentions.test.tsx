@@ -393,7 +393,7 @@ describe('P1521 an edit says exactly which tags it keeps', () => {
     expect(onChange).toHaveBeenLastCalledWith(`${mentionToken(BOB, 'Bob')} and more!`);
   });
   it('a tag glued to the word in front of it by an edit is gone; one sent that way stays', () => {
-    expect(editMentions(`Email x ${mentionToken(BOB, 'Bob')}.example`, 'Email x@Bob.example', 7)).toBe('Email x@Bob.example');
+    expect(editMentions(`Email x ${mentionToken(BOB, 'Bob')}.example.com`, 'Email x@Bob.example.com', 7)).toBe('Email x@Bob.example.com');
     expect(editMentions(`x${mentionToken(BOB, 'Bob')} hi`, 'x@Bob hi!', 9)).toBe(`x${mentionToken(BOB, 'Bob')} hi!`);
     expect(editMentions(`Ask ${mentionToken(BOB, 'Bob')}`, 'Ask-@Bob', 4)).toBe(`Ask-${mentionToken(BOB, 'Bob')}`);       // a hyphen is no word
     expect(editMentions(`Ask ${mentionToken(BOB, 'Bob')}`, 'Ask...@Bob', 6)).toBe(`Ask...${mentionToken(BOB, 'Bob')}`);
