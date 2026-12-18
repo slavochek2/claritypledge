@@ -1,13 +1,13 @@
 /**
  * P1857 D63, D64: the topic list says what happened. Both sources loaded and empty: one sentence and no search. A read
  * that failed says so with Try again, and what the other reads found stays usable. The search reads a whole story.
- * Each of the five reads of listEligibleRoundTopics, and the canvas one, is made to fail in turn.
+ * Each of the six reads of listEligibleRoundTopics, and the canvas one, is made to fail in turn.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
-type Read = 'own_stories' | 'chat_messages' | 'point_positions' | 'points' | 'chat_stories';
+type Read = 'own_stories' | 'own_points' | 'chat_messages' | 'point_positions' | 'points' | 'chat_stories';
 const db = vi.hoisted(() => ({ fail: new Set<string>(), empty: false }));
 
 vi.mock('@/lib/supabase', () => {
@@ -15,7 +15,11 @@ vi.mock('@/lib/supabase', () => {
     let read: string = table;
     const q: Record<string, unknown> = {};
     for (const m of ['in', 'is', 'order', 'limit', 'select']) q[m] = () => q;
-    q.eq = (col: string) => { if (table === 'stories' && col === 'author_id') read = 'own_stories'; return q; };
+    q.eq = (col: string) => {
+      if (table === 'stories' && col === 'author_id') read = 'own_stories';
+      if (table === 'point_positions' && col === 'points.visibility') read = 'own_points';
+      return q;
+    };
     q.then = (res: (v: unknown) => unknown) => {
       if (table === 'stories' && read === 'stories') read = 'chat_stories';
       if (db.fail.has(read)) return Promise.resolve({ data: null, error: { message: 'boom' } }).then(res);
@@ -27,6 +31,8 @@ vi.mock('@/lib/supabase', () => {
             chat_stories: [{ id: 's-chat', content: 'A story from the chat', tags: [], system_tags: [] }],
             chat_messages: [{ attachment_kind: 'point', attachment_id: 'p-chat' }, { attachment_kind: 'story', attachment_id: 's-chat' }],
             point_positions: [{ point_id: 'p-chat' }],
+            // D76: your own public points; the one that is in the chat too is listed once.
+            own_points: ['p-own', 'p-chat'].map((id) => ({ point_id: id, points: { id, statement: `Own ${id}`, visibility: 'public', tags: [], system_tags: id === 'p-own' ? ['st1'] : [] } })),
             points: [{ id: 'p-chat', statement: 'A point from the chat', visibility: 'public', tags: [], system_tags: [] }],
           };
       return Promise.resolve({ data: rows[read] ?? [], error: null }).then(res);
@@ -88,7 +94,7 @@ describe('D64: the topic list when nothing is there', () => {
 });
 
 describe('D64: a read that failed says so, and a press loads the list', () => {
-  const reads: Read[] = ['own_stories', 'chat_messages', 'point_positions', 'points', 'chat_stories'];
+  const reads: Read[] = ['own_stories', 'own_points', 'chat_messages', 'point_positions', 'points', 'chat_stories'];
   it.each(reads)('%s fails: Try again, what the others found stays usable, and a press loads everything', async (read) => {
     db.fail.add(read);
     render(<Host canvas={canvasPicker()} />);
@@ -97,12 +103,14 @@ describe('D64: a read that failed says so, and a press loads the list', () => {
     expect(screen.queryByText(LISTENING_GAME_UI.noTopicsYet)).toBeNull();
     // What the other reads found is listed (the own story needs nothing from the chat; the chat's story only the chat).
     if (read !== 'own_stories') expect(screen.getByTestId('listening-topic-story-s-own')).toBeInTheDocument();
+    if (read !== 'own_points') expect(screen.getByTestId('listening-topic-point-p-own')).toBeInTheDocument();
     if (read === 'chat_messages') expect(screen.queryByTestId('listening-topic-story-s-chat')).toBeNull();
     db.fail.clear();
     fireEvent.click(screen.getByTestId('listening-topics-retry'));
     expect(await screen.findByTestId('listening-topic-point-p-chat')).toBeInTheDocument();
     expect(screen.getByTestId('listening-topic-story-s-chat')).toBeInTheDocument();
     expect(screen.getByTestId('listening-topic-story-s-own')).toBeInTheDocument();
+    expect(screen.getByTestId('listening-topic-point-p-own')).toBeInTheDocument();
     expect(screen.queryByTestId('listening-topics-failed')).toBeNull();
   });
 
@@ -131,5 +139,25 @@ describe('D64: a read that failed says so, and a press loads the list', () => {
     expect(await screen.findByTestId('listening-topics-failed')).toBeInTheDocument();
     expect(screen.queryByText(LISTENING_GAME_UI.noTopicsFound)).toBeNull();
     expect(screen.queryByText(LISTENING_GAME_UI.noTopicsYet)).toBeNull();
+  });
+});
+
+describe('D76: the public points you took a position on', () => {
+  it('are listed after what the chat holds and before your own stories, each once, with no word about the position', async () => {
+    render(<Host />);
+    await screen.findByTestId('listening-topic-point-p-own');
+    const rows = screen.getAllByTestId(/^listening-topic-(point|story)-/);
+    expect(rows.map((r) => r.getAttribute('data-testid')!.replace('listening-topic-', ''))).toEqual(['point-p-chat', 'story-s-chat', 'point-p-own', 'story-s-own']);
+    expect(rows[2]!.textContent).toBe('pointOwn p-own');
+  });
+
+  it('are found by their station, and a press picks the point', async () => {
+    const onSelect = vi.fn();
+    render(<Host onSelect={onSelect} />);
+    await screen.findByTestId('listening-topic-point-p-own');
+    fireEvent.change(screen.getByTestId('listening-topic-search'), { target: { value: 'st1' } });
+    expect(screen.getAllByTestId(/^listening-topic-(point|story)-/)).toHaveLength(1);
+    fireEvent.click(screen.getByTestId('listening-topic-point-p-own'));
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ kind: 'point', id: 'p-own', visibility: 'public' }));
   });
 });

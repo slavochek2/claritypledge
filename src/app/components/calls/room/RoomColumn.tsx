@@ -72,6 +72,9 @@ function askOf(step: RoomStep, game: RoomGame): (() => void) | undefined {
   return step.kind === 'idle' ? () => game.ask.requestToListen() : undefined;
 }
 
+/** D78: alone in the call, or no listening in it: one button, in the middle. */
+const nobodyToAsk = (step: RoomStep) => step.kind === 'alone' || step.kind === 'off';
+
 /** What stands beside Clarify above a desktop's tray (D69). */
 function slotOf(step: RoomStep, p: Pick<Props, 'game' | 'userId' | 'chat' | 'onReturnToRound'>): AskSlot {
   const { listening } = p.game;
@@ -139,7 +142,7 @@ export function RoomColumn(p: Props) {
             round started or ended. D19: the notice's Accept is the filled button while a request to you waits. */}
         {isDesktop && inCall && (
           <div data-testid="call-above-tray" className="min-h-[3.25rem]">
-            <RoomAskPair slot={slotOf(step, p)} quiet={panelOpen || asked} transcribe={tr.transcribe ?? null} />
+            <RoomAskPair slot={slotOf(step, p)} quiet={panelOpen || asked} transcribe={tr.transcribe ?? null} solo={nobodyToAsk(step)} />
           </div>
         )}
         <CallControls

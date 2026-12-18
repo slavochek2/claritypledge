@@ -152,6 +152,8 @@ test.beforeAll(async ({ browser }) => {
   canvasId = (await ok<{ id: string }>(admin.from('canvases').insert({ owner_id: A.user.id, name, title: `P1857 canvas ${RUN}` }).select('id').single(), 'canvas')).id;
   await ok(admin.from('canvas_versions').upsert({ canvas_id: canvasId, owner_id: A.user.id, name }, { onConflict: 'canvas_id,name', ignoreDuplicates: true }), 'canvas version');
   await mkPoint(`P1857 canvas point ${RUN}`, 'private', ['canvas:problem', `canvas_${name}`]);
+  // D76: a public point the Speaker took a position on, in no chat and on no canvas.
+  await mkPoint(`P1857 st1 own point ${RUN}`, 'public', ['st1']);
   await ok(admin.from('canvas_audience').insert({ canvas_id: canvasId, kind: 'person', profile_id: B.user.id }), 'canvas share');
 });
 
@@ -225,6 +227,7 @@ for (const [what, search, id] of [
   ['a story from the chat', 'chat story', () => ({ test: `listening-topic-story-${stories[0]}`, story: stories[0], point: null })],
   ['your own public story that is not in the chat', 'own story', () => ({ test: `listening-topic-story-${stories[1]}`, story: stories[1], point: null })],
   ['a canvas point', 'canvas point', () => ({ test: `listening-topic-point-${points[1]}`, story: null, point: points[1] })],
+  ['a public point you took a position on, shared nowhere (D76), found by its station', 'st1', () => ({ test: `listening-topic-point-${points[2]}`, story: null, point: points[2] })],
 ] as const) {
   test(`${what}: the round starts about it and plays to the end`, async () => {
     const want = id();

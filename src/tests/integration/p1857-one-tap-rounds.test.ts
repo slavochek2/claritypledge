@@ -52,6 +52,7 @@ describe('P1857 one-tap listening rounds (TEST DB)', () => {
   let dmAD = '';
   const callIds: string[] = [];
   const convIds: string[] = [];
+  const pointIds: string[] = [];
 
   async function dmOf(a: TestUser, b: TestUser): Promise<string> {
     const [lo, hi] = [a.user.id, b.user.id].sort();
@@ -149,6 +150,7 @@ describe('P1857 one-tap listening rounds (TEST DB)', () => {
     if (callIds.length) await supabaseAdmin.from('chat_calls').delete().in('id', callIds);
     if (eventId) await supabaseAdmin.from('events').delete().eq('id', eventId);
     if (convIds.length) await supabaseAdmin.from('chat_conversations').delete().in('id', convIds);
+    if (pointIds.length) await supabaseAdmin.from('points').delete().in('id', pointIds);
     await deleteTestUsers([A, B, HOST, W, D].flatMap((u) => (u?.user?.id ? [u.user.id] : []))).catch(() => {});
   }, 60_000);
 
@@ -367,6 +369,34 @@ describe('P1857 one-tap listening rounds (TEST DB)', () => {
       expect(await sealedCount(id)).toBe(0);
     }
   }, 120_000);
+
+  it('D76: a public point you took a position on needs no sharing, and the other person can read it; a private, replaced or unpositioned one is refused', async () => {
+    await optIn(cA, dmAB); await optIn(cB, dmAB);
+    const point = async (name: string, visibility: 'public' | 'private', position: 'agree' | 'disagree' | null) => {
+      const { data, error } = await supabaseAdmin.from('points').insert({ statement: `P1857 D76 ${name}`, first_validator_id: A.user.id, visibility }).select('id').single();
+      if (error || !data) throw error ?? new Error('point insert failed');
+      pointIds.push(data.id);
+      if (position) expect((await supabaseAdmin.from('point_positions').insert({ point_id: data.id, user_id: A.user.id, position })).error).toBeNull();
+      return data.id as string;
+    };
+    const about = (id: string) => pressed(() => cA.rpc('lg_start_round', { p_conversation_id: dmAB, p_partner_id: B.user.id, p_speaker_rating: null, p_point_id: id }));
+    for (const position of ['agree', 'disagree'] as const) {
+      const id = await point(position, 'public', position);
+      const { round } = reply(await about(id));
+      const seen = await cB.rpc('lg_get_round_topic_preview', { p_round_id: round.id });
+      expect(seen.data).toMatchObject({ kind: 'point', id, text: `P1857 D76 ${position}` });
+      reply(await accept(cB, round.id));
+      expect((await end(cA, round.id)).error).toBeNull();
+    }
+    const replaced = await point('replaced', 'public', 'agree');
+    const newer = await point('newer', 'public', null);
+    expect((await supabaseAdmin.from('points').update({ superseded_by: newer }).eq('id', replaced)).error).toBeNull();
+    for (const [id, says] of [[await point('private', 'private', 'agree'), /not shared/], [replaced, /not shared/], [newer, /set your position/]] as const) {
+      const r = await about(id);
+      expect(r.error?.code).toBe('42501');
+      expect(r.error?.message).toMatch(says);
+    }
+  }, 60_000);
 
   it('there is exactly one lg_start_round: three, five and six named arguments all resolve', async () => {
     await optIn(cA, dmAB); await optIn(cB, dmAB);

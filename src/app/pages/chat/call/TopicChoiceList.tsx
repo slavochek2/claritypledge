@@ -1,7 +1,7 @@
 /**
  * @file TopicChoiceList.tsx
  * @description P1857 D55: what a request to listen is about, "What about? (optional)": a search over the chat's points and
- * stories, your own public stories and the canvas points (P1779). There is no row for "nothing" (D63): Send works with
+ * stories, the public points you took a position on (D76), your own public stories and the canvas points (P1779). There is no row for "nothing" (D63): Send works with
  * nothing picked. D64: both sources loaded and empty says "You have no stories or points yet" with no search field; a
  * read that failed says so with Try again, and what the other source found stays usable. The search reads a story's
  * whole text. The panel scrolls, and the search stays at its top.

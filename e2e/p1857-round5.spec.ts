@@ -238,6 +238,14 @@ test('smoke, D59: the devices are chosen on the ask and the waiting pages, and t
   pageB = await openAs(B, `/m/${code}`);
   const tile = pageB.getByTestId('guest-tile');
   await expect(tile).toBeVisible({ timeout: STEP });
+  // D77: the arrow and its button are one pill, as in the call, on the page before it too.
+  for (const [section, button] of [['mic', 'Turn off microphone'], ['cam', 'Turn on camera']] as const) {
+    const [pill, arrow, circle] = await Promise.all([pageB.getByTestId(`device-pill-${section}`), pageB.getByTestId(`device-menu-${section}`), pageB.getByRole('button', { name: button })].map(async (l) => (await l.boundingBox())!));
+    expect(arrow.x, `${section}: the arrow inside the pill`).toBeGreaterThanOrEqual(pill.x);
+    expect(Math.abs(circle.x - (arrow.x + arrow.width)), `${section}: no gap between them`).toBeLessThanOrEqual(1);
+    expect(Math.abs(circle.x + circle.width - (pill.x + pill.width)), `${section}: the pill ends with the circle`).toBeLessThanOrEqual(1);
+  }
+  await shot(pageB, '00-ask-page');
   await pageB.getByRole('button', { name: 'Turn on camera' }).click();
   const deviceOf = () => pageB.getByTestId('guest-preview').evaluate((v) => ((v as HTMLVideoElement).srcObject as MediaStream).getVideoTracks()[0].getSettings().deviceId);
   await expect(pageB.getByTestId('guest-preview')).toBeVisible({ timeout: STEP });
@@ -277,6 +285,11 @@ test('D60, D61: no picture loses more than a tenth, at any size, with the panel 
   for (const p of [pageA, pageB]) await expect(p.getByTestId('call-screen-status')).toHaveText(/\d+:\d\d/, { timeout: STEP }); // the person let in has the time too
   await shot(pageA, '03-call-both-cameras');
   await row(pageA, 'ask', 'nothing open');
+  // D78: the two buttons together stand in the tray's middle, whichever words they hold.
+  for (const p of [pageA, pageB]) {
+    const [left, right, tray] = await Promise.all([ask(p), clarify(p), p.getByTestId('call-controls-bar')].map(async (l) => (await l.boundingBox())!));
+    expect(Math.abs((left.x + right.x + right.width) / 2 - (tray.x + tray.width / 2)), 'the pair is centred over the tray').toBeLessThanOrEqual(1.5);
+  }
   for (const s of [{ width: 1280, height: 720 }, { width: 1440, height: 900 }, { width: 1900, height: 800 }]) {
     await size(pageA, s);
     for (const open of [false, true]) {

@@ -42,6 +42,7 @@ function pointTopic(id: string, statement: string, visibility: string | undefine
 
 /** Upper bounds that a real chat or author does not reach; they only keep one read bounded. */
 const OWN_STORY_LIMIT = 1000;
+const OWN_POINT_LIMIT = 1000;
 const CHAT_ATTACHMENT_LIMIT = 500;
 
 type TaggedRow = { tags?: string[] | null; system_tags?: string[] | null };
@@ -54,8 +55,27 @@ type ReadResult = { data: unknown; error: { message: string } | null };
 const settled = (read: PromiseLike<ReadResult>): Promise<ReadResult> =>
   Promise.resolve(read).then((r) => r, (e: unknown) => ({ data: null, error: { message: String(e) } }));
 
+type PointRow = { id: string; statement: string; visibility?: string } & TaggedRow;
+
+/** P1857 D76: every public point you took a position on, current wording only. A private one has to be shared first. */
+const readOwnPoints = (userId: string): Promise<ReadResult> =>
+  settled(untypedSupabase
+    .from('point_positions')
+    .select('point_id, points!inner(id, statement, visibility, tags, system_tags)')
+    .eq('user_id', userId)
+    .eq('points.visibility', 'public')
+    .is('points.superseded_by', null)
+    .order('created_at', { ascending: false })
+    .limit(OWN_POINT_LIMIT));
+
+/** The points in `data` that `listed` does not hold yet, as topics. */
+function ownPointTopics(data: unknown, listed: ReadonlySet<string>): EligibleRoundTopic[] {
+  return ((data ?? []) as { points: PointRow | null }[])
+    .flatMap(({ points: p }) => (p?.statement && !listed.has(p.id) ? [{ ...pointTopic(p.id, p.statement, p.visibility), tags: rowTags(p) }] : []));
+}
+
 /**
- * D64: what was found, and whether any of the five reads failed. One failed read never drops what the others found
+ * D64: what was found, and whether any of the six reads failed. One failed read never drops what the others found
  * (if the chat's attachments fail, your own stories still list).
  */
 export async function listEligibleRoundTopics(
@@ -67,7 +87,8 @@ export async function listEligibleRoundTopics(
   const ok = (r: ReadResult) => { if (r.error) failed = true; return r.data; };
   // P1767: your own stories need nothing from the chat, so they are read at the same time.
   // Every public story of yours can be a topic (lg_start_round accepts any), so all of them are listed,
-  // not only the newest: the picker's search has to find an old station too.
+  // not only the newest: the picker's search has to find an old station too. D76: the same for your public points.
+  const ownPoints = readOwnPoints(userId);
   const ownStories = settled(untypedSupabase
       .from('stories')
       .select('id, content, tags, system_tags')
@@ -101,7 +122,7 @@ export async function listEligibleRoundTopics(
     const posData = ok(posRes);
     const ptData = ok(ptRes);
     const myPointIds = new Set(((posData ?? []) as { point_id: string }[]).map((r) => r.point_id));
-    const byId = new Map(((ptData ?? []) as ({ id: string; statement: string; visibility?: string } & TaggedRow)[]).map((p) => [p.id, p]));
+    const byId = new Map(((ptData ?? []) as PointRow[]).map((p) => [p.id, p]));
     for (const id of chatPointIds) {
       if (!myPointIds.has(id)) continue;
       const row = byId.get(id);
@@ -117,18 +138,20 @@ export async function listEligibleRoundTopics(
   ]);
   const chatStories = ok(chatStoriesRes);
   const myPublicStories = ok(myStoriesRes);
+  // What the chat holds comes first, then your own points, then your own stories.
+  const myPoints = ownPointTopics(ok(await ownPoints), new Set(topics.map((t) => t.id)));
 
   const seenStories = new Set<string>();
-  for (const s of [
-    ...((chatStories ?? []) as ({ id: string; content: string } & TaggedRow)[]),
-    ...((myPublicStories ?? []) as ({ id: string; content: string } & TaggedRow)[]),
-  ]) {
-    if (!s.id || seenStories.has(s.id)) continue;
+  const addStories = (rows: unknown) => ((rows ?? []) as ({ id: string; content: string } & TaggedRow)[]).forEach((s) => {
+    if (!s.id || seenStories.has(s.id)) return;
     seenStories.add(s.id);
     const trimmed = (s.content ?? '').replace(/\s+/g, ' ').trim();
     // D64: the row shows 120 characters; the search reads all of them.
     if (trimmed) topics.push({ kind: 'story', id: s.id, label: trimmed.slice(0, 120), text: trimmed, tags: rowTags(s) });
-  }
+  });
+  addStories(chatStories);
+  topics.push(...myPoints);
+  addStories(myPublicStories);
   return { topics, failed };
 }
 

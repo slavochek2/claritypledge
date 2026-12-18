@@ -71,10 +71,10 @@ describe('P1725 listening game server gaps (TEST DB)', () => {
     return data?.status as string;
   }
 
-  async function newSharedPoint(tag: string) {
+  async function newSharedPoint(tag: string, visibility: 'public' | 'private' = 'public') {
     const { data: pt, error } = await supabaseAdmin
       .from('points')
-      .insert({ statement: `P1725 gaps point ${tag}`, first_validator_id: speaker.user.id })
+      .insert({ statement: `P1725 gaps point ${tag}`, first_validator_id: speaker.user.id, visibility })
       .select('id')
       .single();
     if (error || !pt) throw error ?? new Error('point insert failed');
@@ -203,8 +203,9 @@ describe('P1725 listening game server gaps (TEST DB)', () => {
     expect(await openRounds()).toHaveLength(0);
   }, 60_000);
 
-  it('claim 2: a point that is not shared in this event chat is refused with 42501', async () => {
-    const unsharedId = await newSharedPoint('unshared');
+  // P1857 D76: a public point needs no sharing, so claims 2 and 3 use a private one.
+  it('claim 2: a private point that is not shared in this event chat is refused with 42501', async () => {
+    const unsharedId = await newSharedPoint('unshared', 'private');
     const res = await startRound(speakerClient, listener, 7, { p_point_id: unsharedId });
     expect(res.error?.code).toBe('42501');
     expect(res.error?.message).toMatch(/point is not shared/i);
@@ -215,7 +216,7 @@ describe('P1725 listening game server gaps (TEST DB)', () => {
   }, 60_000);
 
   it('claim 3: an attachment whose chat message was deleted is refused', async () => {
-    const ptId = await newSharedPoint('deleted');
+    const ptId = await newSharedPoint('deleted', 'private');
     const msgId = await shareInChat(ptId);
     const ok = await startRound(speakerClient, listener, 7, { p_point_id: ptId });
     expect(ok.error).toBeNull();

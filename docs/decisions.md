@@ -281,6 +281,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Consequences:** Upright phones stay cut on a desktop until P1857 ships. Gemini reviewed the claim and agreed with changes; its two main gaps were confirmed in the code. **Falsifier:** P1857 ships and an upright phone still loses more than a tenth of its picture on a desktop.
 **References:** [P1806](../features/archive/p1806_portrait_call_video_cropped.md) · [P1857](../features/p1857_calm_call_screen_phone_and_desktop.md)
 
+## 2026-12-18 [product]: A listening round can be about any public point you took a position on; a private one has to be shared first (P1857 D76, changes P1725)
+
+**Context:** Since P1725 a point could be picked for a round only when it was posted in that chat (later also from a shared canvas, P1779), while every public story of yours could. The founder searched "st1" in a call and saw only stories.
+**Decision:** The list offers every public point you took a position on, in its current wording, and the server accepts it. Nothing marks which side the position is on: that word is internal. A private point is offered only once it is shared, in the chat or through a canvas both can open.
+**Alternatives rejected:** Offering your own unshared private points too. The founder was unsure about these; asking about one shows it to the other person, which nothing on the way says. Offering public points you have no position on: a round needs the Speaker's position.
+**Consequences:** A position given on an older wording does not offer the newer one until you take a position on it. **Falsifier:** people in calls look for a private point of their own and do not find it, or the list is too long to find a point without knowing its words.
+**References:** [P1857](../features/p1857_calm_call_screen_phone_and_desktop.md) (D76) · `src/app/data/call-listening-topics.ts` · `supabase/migrations/20261218161000_p1857_public_points_in_rounds.sql`
+
 ## 2026-12-18 [technical]: A call opens exactly the remembered device, then any device; `ideal` is not used for a chosen one (P1857 D59, changes P1777)
 
 **Context:** P1777 asked for the remembered microphone or camera as a wish (`deviceId: { ideal }`), so that an unplugged one would not fail the join. Building the device menu for the meeting link showed that Chromium may answer a wish with another camera and no error: the person picked one camera and the preview showed the other.
@@ -1408,6 +1416,8 @@ Append-only log of architectural and product decisions. Newest entries at top.
 ---
 
 ## 2026-12-08 [product]: A canvas point can start a listening round only if both players can open the canvas, and a link never counts
+
+**Reversed in part 2026-12-18, see "A listening round can be about any public point you took a position on". Still in force: a private canvas point needs a canvas both can open, and a link never counts.**
 
 **Context:** P1779 lets a Speaker pick a Clarity Canvas point as a round topic. The founder's browser test showed a public-link canvas (Canvas 9) and canvases shared only with the Speaker were missing from the picker, and asked whether that was a bug.
 **Decision:** A point is offered only when both players can open its canvas: one of them owns it, or an audience entry admits the other (in person, through a group, or through an event they host or attend). A canvas shared only by its public link does not count. A point with no position from the Speaker is still offered, and picking it asks for a position first (D3). A point also shared in the chat starts as a chat round, so closing the canvas later never takes back what the chat already showed.

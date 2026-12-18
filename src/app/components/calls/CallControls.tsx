@@ -7,12 +7,12 @@
  *   Transcribe and Clarify stand above them (calls/room/); the rest is in More.
  * - outcomes: Call again and Close; refusal: Close.
  */
-import type { ReactNode } from 'react';
 import { MessageSquare, Mic, MicOff, MonitorUp, MonitorX, MoreHorizontal, PhoneOff, Video, VideoOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { switchMic } from '@/lib/audio/mic-owner';
 import { rememberDevice, type DeviceKind } from '@/lib/calls/call-devices';
 import { DeviceMenu } from './DeviceMenu';
+import { DevicePill } from './DevicePill';
 import type { DeviceActions } from './device-menu-model';
 import type { CallContextValue } from '@/app/contexts/call-context';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
@@ -54,25 +54,6 @@ interface Props {
   isDesktop: boolean;
   moreOpen: boolean;
   onMore: () => void;
-}
-
-/**
- * P1777 D1 (UAT: as Google Meet): from sm up, the arrow and its button are one grey pill, the arrow on the left. The pill
- * is drawn behind the arrow and the 56 px circle only; the caption stays under the button. On a phone the one sheet control carries
- * all lists.
- */
-function WithArrow({ children, section, actions }: { children: ReactNode; section: 'mic' | 'cam'; actions: DeviceActions | null }) {
-  if (!actions) return <>{children}</>;
-  return (
-    <div data-testid={`device-pill-${section}`} className="relative flex items-start sm:pl-1">
-      <span aria-hidden="true" className="absolute inset-x-0 top-0 hidden h-14 rounded-full bg-white/10 sm:block" />
-      <div className="relative hidden h-14 items-center sm:flex">
-        <DeviceMenu variant="arrow" tone="pill" sections={[section]} actions={actions} />
-      </div>
-      {/* The circle's own width: a long caption overflows under it, so the pill hugs the arrow and the circle. */}
-      <div className="relative flex justify-center sm:w-14">{children}</div>
-    </div>
-  );
 }
 
 function PhoneDevices({ actions }: { actions: DeviceActions | null }) {
@@ -117,12 +98,12 @@ function RingingControls({ direct }: { direct: CallContextValue['direct'] }) {
   const actions = ringingActions(direct);
   return (
     <div className={ROW}>
-      <WithArrow section="mic" actions={actions}>
+      <DevicePill section="mic" actions={actions}>
         <RoundButton testId="call-mute" showLabel="sm" label={direct.preMuted ? ROOM_CALL_COPY.unmute : ROOM_CALL_COPY.mute} tone={direct.preMuted ? 'active' : 'neutral'} icon={direct.preMuted ? <MicOff className={ICON} /> : <Mic className={ICON} />} onClick={direct.togglePreMute} />
-      </WithArrow>
-      <WithArrow section="cam" actions={actions}>
+      </DevicePill>
+      <DevicePill section="cam" actions={actions}>
         <RoundButton testId="call-camera" showLabel="sm" label={direct.preCameraOn ? ROOM_CALL_COPY.turnCameraOff : ROOM_CALL_COPY.turnCameraOn} tone={direct.preCameraOn ? 'neutral' : 'active'} icon={direct.preCameraOn ? <Video className={ICON} /> : <VideoOff className={ICON} />} onClick={direct.togglePreCamera} />
-      </WithArrow>
+      </DevicePill>
       <PhoneDevices actions={actions} />
       <Gap />
       <RoundButton testId="call-cancel" showLabel="sm" label={CALL_SCREEN_COPY.cancel} tone="end" icon={<PhoneOff className={ICON} />} onClick={direct.closeOutgoing} />
@@ -177,12 +158,12 @@ function InCallControls({ model, ctx, chatOpen, chatDot, onChat, onEnd, isDeskto
   return (
     <div className={isDesktop ? TRAY : PHONE_ROW} data-testid="call-controls-bar">
       {/* P1777: with the microphone lost the mute button hides, and the list stays reachable from the arrow. */}
-      <WithArrow section="mic" actions={actions}>
+      <DevicePill section="mic" actions={actions}>
         {!call.micLost && (
           <RoundButton testId="chat-call-mute" narrow label={call.muted ? ROOM_CALL_COPY.unmute : ROOM_CALL_COPY.mute} tone={call.muted ? 'active' : 'neutral'} icon={<MuteIcon muted={call.muted} speaking={!call.muted && call.tiles.some((t) => t.isLocal && t.isSpeaking)} className={ICON} />} onClick={() => void call.toggleMute()} />
         )}
-      </WithArrow>
-      <WithArrow section="cam" actions={actions}>
+      </DevicePill>
+      <DevicePill section="cam" actions={actions}>
         <RoundButton
           testId="chat-call-camera"
           narrow
@@ -193,7 +174,7 @@ function InCallControls({ model, ctx, chatOpen, chatDot, onChat, onEnd, isDeskto
           icon={call.cameraOn ? <Video className={ICON} /> : <VideoOff className={ICON} />}
           onClick={() => void call.toggleCamera()}
         />
-      </WithArrow>
+      </DevicePill>
       {isDesktop && <ShareControl call={call} />}
       <ChatControl model={model} chatOpen={chatOpen} chatDot={chatDot} onChat={onChat} />
       <RoundButton testId="call-more" narrow label={CALL_SCREEN_COPY.more} tone={moreOpen ? 'active' : 'neutral'} menuOpen={moreOpen} icon={<MoreHorizontal className={ICON} />} onClick={onMore} />

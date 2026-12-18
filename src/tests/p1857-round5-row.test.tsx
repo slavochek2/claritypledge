@@ -76,6 +76,13 @@ describe('D69: Clarify has one fixed place; the ask or the way back stands besid
     view.rerender(<RoomAskPair slot={slots.none} quiet={false} transcribe={transcribe()} />);
     expect(columnOf()).toBe(first);
   });
+  it('D78: nobody to ask (alone, or no listening here): the one button stands in the middle, with no empty place beside it', () => {
+    const view = render(<RoomAskPair slot={null} solo quiet={false} transcribe={transcribe()} />);
+    expect(screen.getByTestId('call-ask-pair').children).toHaveLength(1);
+    expect(screen.getByTestId('call-ask-pair').className).toContain('justify-center');
+    view.rerender(<RoomAskPair slot={slots.ask} quiet={false} transcribe={transcribe()} />);
+    expect(screen.getByTestId('call-ask-pair').children).toHaveLength(2);
+  });
   it('quiet (something else has the filled button) makes the way back blue-bordered, not filled (D19)', () => {
     const view = render(<RoomAskPair slot={slots.back} quiet={false} transcribe={null} />);
     const filled = screen.getByTestId('call-round-return').className;
