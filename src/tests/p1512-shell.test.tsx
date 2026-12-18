@@ -10,6 +10,10 @@ import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const mockUseAuth = vi.fn();
+const mockSupportVisible = vi.fn(() => false);
+vi.mock('@/app/hooks/use-support-access', () => ({
+  useSupportAccess: () => ({ visible: mockSupportVisible(), aiEnabled: true, loaded: true }),
+}));
 vi.mock('@/auth', () => ({ useAuth: () => mockUseAuth() }));
 vi.mock('@/lib/mixpanel', () => ({ analytics: { track: vi.fn() } }));
 vi.mock('@/app/data/events-service', () => ({
@@ -86,6 +90,7 @@ beforeEach(() => {
   mockUnread.mockReturnValue({ count: 0, loading: false });
   mockPartnerCount.mockReturnValue({ count: 0, loading: false });
   mockTonight.mockReturnValue(null);
+  mockSupportVisible.mockReturnValue(false);
 });
 
 describe('P1512 shell — signed-in desktop sidebar', () => {
@@ -422,13 +427,18 @@ describe('P1512 shell — menus do not repeat the nav beside them', () => {
     expect(sheet.getByRole('link', { name: /^groups$/i })).toHaveAttribute('href', '/groups');
   });
 
-  it('the Me sheet has no Learn group and no Pledgers; one "Use cases" row expands to every audience landing', () => {
+  // Founder 2026-12-18: members reach Manifesto, Blog and About again, under "About ClarityPledge" with Use cases.
+  it('the Me sheet lists Manifesto, Blog and About under "About ClarityPledge", no Pledgers; one "Use cases" row expands to every audience landing', () => {
     renderLayout('/feed');
     fireEvent.click(screen.getByTestId('bottom-nav-me'));
     const sheet = within(screen.getByTestId('me-sheet'));
     expect(sheet.queryByText('Learn')).toBeNull();
+    expect(sheet.getByText('About ClarityPledge')).toBeInTheDocument();
     for (const link of AUDIENCE_LINKS) expect(sheet.queryByRole('link', { name: link.label })).toBeNull();
-    for (const name of [/^manifesto$/i, /^about$/i, /^pledgers$/i, /^blog$/i]) expect(sheet.queryByRole('link', { name })).toBeNull();
+    expect(sheet.queryByRole('link', { name: /^pledgers$/i })).toBeNull();
+    expect(sheet.getByRole('link', { name: /^manifesto$/i })).toHaveAttribute('href', '/manifesto');
+    expect(sheet.getByRole('link', { name: /^about$/i })).toHaveAttribute('href', '/about');
+    expect(sheet.getByRole('link', { name: /^blog$/i })).toHaveAttribute('href', 'https://blog.claritypledge.com');
     expect(sheet.queryByRole('link', { name: 'ClarityPledge website' })).toBeNull();
     const useCases = sheet.getAllByRole('button', { name: 'Use cases' });
     expect(useCases).toHaveLength(1);
@@ -437,14 +447,15 @@ describe('P1512 shell — menus do not repeat the nav beside them', () => {
     for (const link of AUDIENCE_LINKS) expect(sheet.getByRole('link', { name: link.label })).toHaveAttribute('href', link.to);
   });
 
-  it('the Me sheet draws no public group headings: Groups is a plain row after Tools, the website row sits directly above the account block', async () => {
+  it('the Me sheet: app rows, then "About ClarityPledge", then "Your account" with Pricing first (founder 2026-12-18)', async () => {
     renderLayout('/feed');
     fireEvent.click(screen.getByTestId('bottom-nav-me'));
     const sheet = screen.getByTestId('me-sheet');
-    for (const heading of ['Product', 'Learn', 'Your account']) expect(within(sheet).queryByText(heading)).toBeNull();
+    for (const heading of ['Product', 'Learn']) expect(within(sheet).queryByText(heading)).toBeNull();
+    for (const heading of ['About ClarityPledge', 'Your account']) expect(within(sheet).getByText(heading)).toBeInTheDocument();
     const rows = Array.from(sheet.querySelectorAll('nav[aria-label="Account"] a, nav[aria-label="Account"] button')).filter(el => !el.hasAttribute('data-badge'));
     const names = rows.map(el => (el.getAttribute('aria-label') ?? el.textContent ?? '').trim());
-    expect(names).toEqual(['My Profile', 'Partners', 'Tools', 'Groups', 'Pricing', 'Use cases', 'Session History', 'Settings', 'Log Out']);
+    expect(names).toEqual(['My Profile', 'Partners', 'Tools', 'Groups', 'Session History', 'Use cases', 'Blog', 'Manifesto', 'About', 'Pricing', 'Settings', 'Log Out']);
   });
 
   it('the Me sheet derives what it omits from the bottom bar: no destination appears in both', () => {
@@ -513,26 +524,29 @@ describe('P1512 shell — menus do not repeat the nav beside them', () => {
     expect(menu.getByRole('menuitem', { name: 'Use cases' })).toHaveAttribute('aria-haspopup', 'menu');
   });
 
-  it('the desktop avatar menu lists the website row first, directly above the "Your account" group', async () => {
+  it('the desktop avatar menu: app rows, then "About ClarityPledge", then "Your account" with Pricing first (founder 2026-12-18)', async () => {
     const user = userEvent.setup();
     const { container } = renderLayout('/feed');
     await user.click(within(sidebar(container) as HTMLElement).getByRole('button', { name: 'Menu' }));
     const menu = await screen.findByRole('menu');
     const items = Array.from(menu.querySelectorAll('[role="menuitem"]')).map(el => el.textContent?.trim());
-    expect(items).toEqual(['Partners', 'Groups', 'Pricing', 'Use cases', 'Session History', 'Settings', 'Log Out']);
-    const website = within(menu).getByRole('menuitem', { name: 'Use cases' });
+    expect(items).toEqual(['Partners', 'Groups', 'Session History', 'Use cases', 'Blog', 'Manifesto', 'About', 'Pricing', 'Settings', 'Log Out']);
+    const about = within(menu).getByText('About ClarityPledge');
+    const useCases = within(menu).getByRole('menuitem', { name: 'Use cases' });
     const account = within(menu).getByText('Your account');
-    expect(website.compareDocumentPosition(account) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(about.compareDocumentPosition(useCases) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(useCases.compareDocumentPosition(account) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('the desktop avatar menu has no Learn group and no Pledgers; one "Use cases" submenu lists every audience landing', async () => {
+  it('the desktop avatar menu lists Manifesto, Blog and About, no Pledgers; one "Use cases" submenu lists every audience landing', async () => {
     const user = userEvent.setup();
     const { container } = renderLayout('/feed');
     await user.click(within(sidebar(container) as HTMLElement).getByRole('button', { name: 'Menu' }));
     const menu = within(await screen.findByRole('menu'));
     expect(menu.queryByText('Learn')).toBeNull();
     for (const link of AUDIENCE_LINKS) expect(menu.queryByRole('menuitem', { name: link.label })).toBeNull();
-    for (const name of [/^manifesto$/i, /^about$/i, /^pledgers$/i, /^blog$/i]) expect(menu.queryByRole('menuitem', { name })).toBeNull();
+    expect(menu.queryByRole('menuitem', { name: /^pledgers$/i })).toBeNull();
+    for (const name of [/^manifesto$/i, /^about$/i, /^blog$/i]) expect(menu.getByRole('menuitem', { name })).toBeInTheDocument();
     expect(menu.queryByRole('menuitem', { name: 'ClarityPledge website' })).toBeNull();
     const trigger = menu.getAllByRole('menuitem', { name: 'Use cases' });
     expect(trigger).toHaveLength(1);
@@ -583,6 +597,57 @@ describe('P1512 shell — menus do not repeat the nav beside them', () => {
       expect(menu.getByText(group.label)).toBeInTheDocument();
       for (const item of group.items) expect(menu.getByRole('menuitem', { name: item.label }), `${item.label}`).toBeInTheDocument();
     }
+  });
+});
+
+describe('P1555 — Help sits in the avatar menu and the Me sheet, never in the sidebar (founder 2026-12-18)', () => {
+  beforeEach(() => mockSupportVisible.mockReturnValue(true));
+
+  it('desktop: no Help in the sidebar; the avatar menu has it after Session History', async () => {
+    const user = userEvent.setup();
+    const { container } = renderLayout('/feed');
+    const side = sidebar(container) as HTMLElement;
+    expect(within(side).queryByRole('link', { name: 'Help' })).toBeNull();
+    await user.click(within(side).getByRole('button', { name: 'Menu' }));
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).getByRole('menuitem', { name: 'Help' })).toHaveAttribute('href', '/support');
+    const items = Array.from(menu.querySelectorAll('[role="menuitem"]')).map(el => el.textContent?.trim());
+    expect(items.indexOf('Help')).toBe(items.indexOf('Session History') + 1);
+  });
+
+  it('desktop: the avatar is the active entry on /support', () => {
+    const avatarOn = (route: string) => within(sidebar(renderLayout(route).container) as HTMLElement).getByRole('button', { name: 'Menu' });
+    expect(avatarOn('/support')).toHaveAttribute('aria-current', 'page');
+    expect(avatarOn('/feed')).not.toHaveAttribute('aria-current');
+    mockSupportVisible.mockReturnValue(false); // they get Not found there, and no Help
+    expect(avatarOn('/support')).not.toHaveAttribute('aria-current');
+  });
+
+  it('desktop: nobody who cannot see Support gets Help in the avatar menu', async () => {
+    mockSupportVisible.mockReturnValue(false);
+    const user = userEvent.setup();
+    const { container } = renderLayout('/feed');
+    await user.click(within(sidebar(container) as HTMLElement).getByRole('button', { name: 'Menu' }));
+    expect(within(await screen.findByRole('menu')).queryByRole('menuitem', { name: 'Help' })).toBeNull();
+  });
+
+  it('on /pricing the Pricing row under "Your account" is marked as the current page', async () => {
+    const user = userEvent.setup();
+    const { container } = renderLayout('/pricing');
+    await user.click(within(sidebar(container) as HTMLElement).getByRole('button', { name: 'Menu' }));
+    expect(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Pricing' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('phone: the Me sheet has Help after Session History, and nobody who cannot see Support gets it', async () => {
+    renderLayout('/feed');
+    fireEvent.click(screen.getByTestId('bottom-nav-me'));
+    const sheet = within(screen.getByTestId('me-sheet'));
+    expect(sheet.getByRole('link', { name: 'Help' })).toHaveAttribute('href', '/support');
+    fireEvent.click(sheet.getByRole('button', { name: 'Close menu' }));
+    mockSupportVisible.mockReturnValue(false);
+    renderLayout('/feed');
+    fireEvent.click(screen.getAllByTestId('bottom-nav-me').at(-1)!);
+    expect(within(screen.getByTestId('me-sheet')).queryByRole('link', { name: 'Help' })).toBeNull();
   });
 });
 
@@ -931,8 +996,8 @@ describe('P1512 review round 2 — the phone Me sheet and the Tools sheet', () =
       const icon = row.querySelector('svg');
       if (icon) expect(icon.getAttribute('class'), `${row.textContent} icon`).toContain('h-5');
     }
-    // No public group headings are left in the sheet.
-    expect(Array.from(nav.querySelectorAll('[id^="nav-group-"], [role="group"]'))).toHaveLength(0);
+    // No public group headings in the sheet: only the shell's own two sections (founder 2026-12-18).
+    expect(Array.from(nav.querySelectorAll('[id^="nav-group-"]')).map(el => el.textContent)).toEqual(['About ClarityPledge', 'Your account']);
   });
 
   it('no two entries in the public nav groups share an icon (for hiring and for coaches differ)', () => {

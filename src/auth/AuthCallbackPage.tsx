@@ -26,7 +26,6 @@ import { supabase } from "@/lib/supabase";
 import { resolveAvatarFields } from "./resolve-avatar-fields";
 import { useAuth } from "./useAuth";
 import { slugifyName, getProfile, markSelfVerified, setMyPledge, replayLetterPositions } from "@/app/data/api";
-import { AlertCircleIcon } from "lucide-react";
 import { ClarityPageLoader } from "@/components/ui/clarity-loader";
 import { consumeTermsNonce, readSavedTerms } from "./signup-terms";
 import { isSafeRedirectPath } from "./redirect-allowlist";
@@ -39,6 +38,7 @@ import { finishEventRsvp } from "./finish-event-rsvp";
 import { getAllAnonPositions, clearAllAnonPositions } from "@/app/hooks/useAnonPosition";
 import { organizationsService } from "@/app/data/organizations-service";
 import { reportCallbackFailure } from "./callback-failure";
+import { CallbackErrorText } from "./contact-support-text";
 import { SignInDidNotFinish } from "./SignInDidNotFinish";
 import { useSignInAgain } from "@/app/hooks/useSignInAgain";
 import { loadPointsService } from "@/app/data/load-on-demand";
@@ -669,12 +669,7 @@ export function AuthCallbackPage() {
   // Error states (non-auth_error) — show the error text
   if (status.startsWith("Error")) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-4">
-        <div className="text-center space-y-4 max-w-md">
-          <AlertCircleIcon className="w-8 h-8 text-amber-600 dark:text-amber-400 mx-auto" />
-          <p className="text-muted-foreground">{status}</p>
-        </div>
-      </div>
+      <CallbackErrorText status={status} />
     );
   }
 

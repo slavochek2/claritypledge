@@ -26,6 +26,7 @@ import { MessageHeader, PrivateLine, SendFailedNote } from './MessageRowLines';
 import { VoiceBubble } from './VoiceBubble';
 import { EditableContent } from './MessageContent';
 import { FOCUS_RING, PersonMark, PopMenu, MirrorMark } from './chat-kit';
+import { OpenSupport } from '@/app/components/support/open-support';
 import { DESKTOP_HOVER_QUERY, useDismiss, useMediaQuery } from './chat-hooks';
 import { useChat } from './chat-state';
 import { isLocal, type LocalMessage, type Row } from './use-conversation';
@@ -333,7 +334,7 @@ export function MessageRow({ msg, mine, viewerId, author, authors, compact, prev
               <MessageReactions rx={rx} authors={authors} />
             </>
           )}
-          {server && mine && !server.isDeleted && <MirrorReplyState messageId={server.id} name={mirrorDisplay} />}
+          <OpenSupport agent={agent} server={server} body={msg.body} />{server && mine && !server.isDeleted && <MirrorReplyState messageId={server.id} name={mirrorDisplay} />}
 
           {local?.failed && <SendFailedNote local={local} actions={actions} />}
 

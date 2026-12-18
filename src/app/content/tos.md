@@ -122,6 +122,14 @@ person in that chat, when they ask it about the chat or copy your message into i
 [Privacy Policy](https://claritypledge.com/privacy-policy) explains what is sent to Google's
 Gemini API and how to object.
 
+### ClarityPledge Support
+
+Where it is available to you, ClarityPledge Support is an AI that answers questions about using
+ClarityPledge. It uses Google's Gemini API, can be wrong, and cannot make promises, change your
+account or agree to anything for us. The ClarityPledge team can read this chat, unlike your other
+chats, to help you and to improve the product. "Ask the team" sends the text you approve to us by
+email. See the Privacy Policy for details.
+
 ### Voice in chats
 
 Dictation and voice notes in chats use Google's Gemini API to turn speech into text, and the text

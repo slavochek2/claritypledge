@@ -1,6 +1,6 @@
 /**
  * @file account-routes.tsx
- * @description The person's own settings, and the public page that stops emails (P1815). Their own module because
+ * @description The person's own settings, Support (P1555), and the public page that stops emails (P1815). Their own module because
  * App.tsx is over its size limit and may not grow; App.tsx renders `{accountRoutes(LazyRoute)}` inside its <Routes>
  * (the code-routes.tsx pattern). /settings is a redirect root, so p1223-redirect-allowlist.test.ts reads this file.
  */
@@ -10,6 +10,8 @@ import { ClarityLandingLayout } from '@/app/layouts/clarity-landing-layout';
 
 const SettingsPage = lazy(() => import('@/app/pages/settings-page').then((m) => ({ default: m.SettingsPage })));
 const EmailStopPage = lazy(() => import('@/app/pages/email-stop-page').then((m) => ({ default: m.EmailStopPage })));
+const SupportPage = lazy(() => import('@/app/pages/support-page').then((m) => ({ default: m.SupportPage })));
+const AdminSupportPage = lazy(() => import('@/app/pages/admin-support-page').then((m) => ({ default: m.AdminSupportPage })));
 
 type LazyRouteComponent = ComponentType<{ children: ReactNode }>;
 
@@ -38,6 +40,10 @@ export function accountRoutes(LazyRoute: LazyRouteComponent) {
           </ClarityLandingLayout>
         }
       />
+
+      {/* P1555: ClarityPledge Support, and the team's view of it. Both are gated in Postgres; everyone else gets NotFound. */}
+      <Route path="/support" element={<ClarityLandingLayout surface="product"><LazyRoute><SupportPage /></LazyRoute></ClarityLandingLayout>} />
+      <Route path="/admin/support" element={<ClarityLandingLayout surface="product"><LazyRoute><AdminSupportPage /></LazyRoute></ClarityLandingLayout>} />
     </>
   );
 }

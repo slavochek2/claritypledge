@@ -66,6 +66,7 @@ describe('P1283 — expected jobs derived from migrations', () => {
       'push_registrations_sweep',
       'reports_daily',
       'send_message_alerts',
+      'support_daily',
       'transcribe_room_sweep',
       'transcribe_round_clean',
     ]);
@@ -423,6 +424,7 @@ describe('P1283 — defects found by adversarial review (codex, 2026-09-09)', ()
       'push_registrations_sweep',
       'reports_daily',
       'send_message_alerts',
+      'support_daily',
       'transcribe_room_sweep',
       'transcribe_round_clean',
     ]);
@@ -533,6 +535,7 @@ describe('P1283 — non-executable SQL must never create an expectation', () => 
       push_registrations_sweep: '41 3 * * *',
       reports_daily: '23 3 * * *',
       send_message_alerts: '*/5 * * * *',
+      support_daily: '47 3 * * *', // P1555: the 12-month limit on the record of who opened a support chat
       p1762_demo_daily_wipe: '17 3 * * *',
       p1762_demo_off_sweep: '* * * * *',
       plan_reconcile: '17 3 * * *',

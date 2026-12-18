@@ -55,7 +55,7 @@ describe('P1801 order and names', () => {
     expect(PHONE_TAB_IDS).toEqual(['chats', 'feed', 'events', 'artifacts']);
   });
 
-  it('the desktop sidebar is Chats · Feed · Events · Artifacts · My Profile', () => {
+  it('the desktop sidebar is Chats · Feed · Events · Artifacts · My Profile; Help is in the avatar menu (founder 2026-12-18)', () => {
     expect(SIDEBAR_ENTRY_IDS).toEqual(['chats', 'feed', 'events', 'artifacts', 'profile']);
   });
 

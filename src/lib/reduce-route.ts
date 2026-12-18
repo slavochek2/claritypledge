@@ -9,7 +9,7 @@ export const KNOWN_TOP_LEVEL_SEGMENTS: readonly string[] = [
   'clarity-champions', 'clarity-chat', 'clarity-demo', 'cm', 'co-create', 'coach', 'compare', 'create', 'd', 'demo', 'demo-login',
   'docs', 'donate', 'emails', 'events', 'explain-back', 'feed', 'founder', 'groups', 'hiring', 'home', 'intro', 'letter',
   'letters', 'live', 'login', 'm', 'machines', 'manifesto', 'me', 'meet', 'org', 'p', 'pledgers', 'point', 'prepare',
-  'pricing', 'privacy-policy', 'ready', 's', 'sessions', 'settings', 'sign-pledge', 'signup', 'stake', 'story',
+  'pricing', 'privacy-policy', 'ready', 's', 'sessions', 'settings', 'sign-pledge', 'signup', 'stake', 'story', 'support',
   'terms-of-service', 'topics', 'transcribe', 'understanding-champions', 'video',
   // Declared outside App.tsx: src/app/routes/code-routes.tsx, template-routes.tsx, use-case-landings.ts.
   'connect', 'game', 'partner-template', 'hospitals', 'communities', 'change-managers',

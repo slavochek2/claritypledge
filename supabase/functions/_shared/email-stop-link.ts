@@ -47,6 +47,8 @@ export interface SendBase {
   html: string;
   text: string;
   deliverAt?: Date;
+  /** Where an answer goes, when not to the sender (P1555). One address, no line breaks. */
+  replyTo?: string;
   /** Display name in From (default 'Clarity Pledge Events'). */
   fromName?: string;
   /** Local part of the From address (default 'events'); the domain comes from the kind's class. */
@@ -76,9 +78,10 @@ export function buildMessageForm(
   body.append('from', from);
   body.append('to', opts.to);
   body.append('subject', opts.subject);
-  body.append('html', content.html);
+  if (content.html) body.append('html', content.html); // '' = a plain text email (P1555)
   body.append('text', content.text);
   body.append('o:tag', opts.kind);
+  if (opts.replyTo) body.append('h:Reply-To', opts.replyTo.replace(/[\r\n]+/g, ' '));
   if (content.unsubscribeUrl) body.append('h:List-Unsubscribe', `<${content.unsubscribeUrl}>`);
   if (opts.deliverAt) {
     body.append('o:deliverytime', opts.deliverAt.toUTCString());

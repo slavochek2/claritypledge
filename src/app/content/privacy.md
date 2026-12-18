@@ -329,6 +329,10 @@ replay is still attached, with all text masked, so the words of a chat are not i
 encrypted, the people who run the service could technically open them in the database. We do so
 only when the law requires it, for example a valid request from a court or an authority.
 We also read a message when someone reports it (below).
+There is one exception: what you write to **ClarityPledge Support**, our AI support agent, where it
+is available to you. The ClarityPledge team can read that chat, to help you and to improve the
+product. It is separate from your other chats, and the team never uses it to read them (see
+ClarityPledge Support under AI features).
 
 **Reporting.** Signed-in people can report a message, a person, a story, a point, a letter or an
 agent's post. A report stores who reported it, what was reported, a reason, an optional note (up to
@@ -474,6 +478,22 @@ When you use one of the AI features below, or one of the same kind that writes, 
     on them. Leaving a chat only stops you posting there from then on; it does not remove what
     you already posted, which other members' mirror agents can still read. Email privacy AT
     claritypledge DOT com and you will get the same answer.
+- **ClarityPledge Support.** An AI that answers questions about using ClarityPledge, where it is
+  available to you. It is not a person, and it is not your mirror agent.
+  - **What is sent.** Your question, the recent messages of that one chat and your name are sent to
+    Google's Gemini API, together with our guide to the product. It sees none of your other chats,
+    your mirror agent, letters, recordings or other account data.
+  - **Who can read it.** You and the ClarityPledge team. The team reads these chats to help you and
+    to find out what is unclear in the product. The line at the top of the chat says so before you
+    write. Each time a team member opens a chat, we record who opened whose chat and when, and keep
+    that record for 12 months.
+  - **Ask the team.** If you tap "Ask the team" and then Send, the text you send goes to our support
+    mailbox by email, with your name, your account's email address and an identifier of your
+    account. Nothing is emailed without that tap.
+  - **How long.** The chat is kept until you delete your account, which deletes it. The emails you
+    sent with "Ask the team" are in our mailbox, which deleting your account does not reach: we
+    delete them 12 months after we answered, or earlier if you ask. To have a support chat or such
+    an email deleted, or to object, email privacy AT claritypledge DOT com.
 
 Google processes this content under its own terms. Do not enter health, religious or other
 special-category information into these features or into chats, and avoid putting people's names in
@@ -550,6 +570,8 @@ requested. These records are deleted automatically within about 75 minutes.
 | Purpose | Basis |
 |---|---|
 | What you send to your own mirror agent | Contract — Art. 6(1)(b) |
+| What you write to ClarityPledge Support, the AI's answers, and "Ask the team" emails | Contract — Art. 6(1)(b): answering you |
+| The team reading support chats to improve the product, and the record of who opened them | Legitimate interest — Art. 6(1)(f): finding out what is unclear, in a chat whose first line says the team can read it. You can object (see Your Rights) |
 | Other members' messages sent to your mirror agent when you ask it about a chat | Legitimate interest — Art. 6(1)(f): understanding a conversation you are part of. It is limited to what you can already read, the other members are told when they accept the terms, and they can object (see Your Rights) |
 | Account, profile, pledge, stories, letters, agreements, events, groups, Clarity Chat and its calls, live sessions, transcribe rooms, donations acknowledgement | Contract — Art. 6(1)(b) |
 | Voice recording in live sessions and transcribe rooms; explain-back recordings | Consent — Art. 6(1)(a), given by the host's recording switch, tapping Join on a transcribe room after its disclosure line, pressing Transcribe in a chat or on a call screen, switching "Transcribe for AI insights" on at an event's ready screen, or pressing record. A joiner of a recorded live session is not asked separately — see Live sessions |
@@ -599,8 +621,8 @@ by the person's name, never the bare name on its own.
 | Brevo | Delivers sign-in emails | Email address, sign-in link | European Union |
 | Google (Sign-In) | Optional sign-in | Google account email, name, picture | Google's global infrastructure |
 | Google Cloud (Storage, Cloud Run, Cloud Functions) | Audio, call videos, images, transcription and video-joining services we run | Recordings, including call videos, transcripts, voice profiles, images | United States |
-| Google Gemini API | AI story guide (`/create`) replies; generated banners; live and saved transcription in transcribe rooms; mirror agent answers and portraits; canvas drafts | AI story-guide text; event/story titles and descriptions; recorded voice segments; chat messages and copies, with authors' names, sent to a mirror agent; files, web page text and messages given to draft a canvas; files, pasted conversations and messages given to draft a point or story | Google's global infrastructure |
-| Mailgun | Letters, agreement, event, newsletter, sign-in and message alert emails | Email address, sender name, links; for message alerts, who wrote and the first ~140 characters of each message | European Union |
+| Google Gemini API | AI story guide (`/create`) replies; generated banners; live and saved transcription in transcribe rooms; mirror agent answers and portraits; canvas drafts; ClarityPledge Support answers | AI story-guide text; event/story titles and descriptions; recorded voice segments; chat messages and copies, with authors' names, sent to a mirror agent; files, web page text and messages given to draft a canvas; files, pasted conversations and messages given to draft a point or story; your question, recent support messages and name | Google's global infrastructure |
+| Mailgun | Letters, agreement, event, newsletter, sign-in and message alert emails; messages you send with "Ask the team" | Email address, sender name, links; the text you send to the team; for message alerts, who wrote and the first ~140 characters of each message | European Union |
 | Ghost (self-hosted) | Blog and newsletter | Subscriber name and email | United States (Google Cloud) |
 | Mixpanel | Analytics and session recording | User ID, email, name, events, session replays | European Union |
 | Sentry | Error tracking, masked error replays, CSP reports | Error data, user ID, browser metadata | European Union (Sentry's EU region) |
@@ -677,14 +699,15 @@ Under the GDPR you can:
   recordings (see Calls in Clarity Chat), the
   transcripts of every session you took part in, any session nobody else joined, your voice
   profile, your partner agreements, your event registrations, your terms-acceptance and
-  session-consent records, your mirror agent chat, the words and attachments of your Clarity Chat messages (including copies others
+  session-consent records, your mirror agent chat, your ClarityPledge Support chat, the words and attachments of your Clarity Chat messages (including copies others
   forwarded or clarified), your read markers and blocks (see Clarity Chat for what remains), and
   your AI rate-limit records. What other people have built on stays, with your name removed
   from it: points that someone else has taken a position on (a private point only you took a position on is deleted; a public point stays, without your name), events you hosted, group memberships, letters delivered to you, and a
   session you shared with someone else — that session remains theirs, without your name and
   without its transcript. We keep one audit row holding the deleted account's identifier and
-  nothing else, so that we can show an erasure was carried out. Two things this deletion does
-  not reach and that we delete on request instead: other audio files, such as those of live sessions
+  nothing else, so that we can show an erasure was carried out. Records of what support answers
+  cost, of messages sent to the team and of who opened a support chat stay without your name. Three things this deletion does
+  not reach and that we delete on request instead: emails you sent with "Ask the team", other audio files, such as those of live sessions
   and transcripts, which live in file storage rather than in the database, and the profiles our analytics and error-tracking
   providers hold about you. Call records stop naming you as the person who started a call, call
   connection records that hold your account identifier are deleted on their own schedule, by the
@@ -719,8 +742,8 @@ Can't sign in? Email privacy AT claritypledge DOT com from your account's addres
 30 days.
 
 - **Deleted:** your profile and sign-in, stories, letters you sent, explain-back recordings, call recordings, transcripts,
-  voice profile, consent records, and the words of your messages. Other stored audio files, and what our
-  analytics and error-tracking providers hold about you, are deleted when you ask by email.
+  voice profile, consent records, your support chat, and the words of your messages. Other stored audio files, and what our
+  analytics and error-tracking providers hold about you, and emails you sent with "Ask the team", are deleted when you ask by email.
 - **Kept without your name:** points and events other people use, sessions and direct messages you
   shared with someone, and one record that the deletion happened.
 
@@ -743,6 +766,8 @@ any of it whenever you want, and all of it by deleting your account.
   started it deletes it (see Calls in Clarity Chat).
 - **Files and pasted conversations given to Clarify** — the text we took from them, and unpublished
   drafts made from it, are deleted after about 30 days (see Clarify).
+- **ClarityPledge Support** — the chat is kept while your account exists; emails sent with "Ask the
+  team" are deleted 12 months after we answered; the record of who opened a chat is kept 12 months.
 - **Explain-back recordings** — kept while the letter exists.
 - **Clarity Chat messages** — kept until the author deletes them or their account, or the group
   or event they belong to is deleted. Leaving a group or cancelling an RSVP ends your access but

@@ -28,6 +28,7 @@ import { EVENTS_LIST_TO, EVENTS_NAV_TO, PRICING_PATHS, PUBLIC_NAV_GROUPS } from 
 import { useChatUnreadCount } from '@/app/pages/chat/chat-state';
 import { isCanvasPathname } from '@/lib/canvas-boxes';
 import { profilePath } from '@/lib/profile-path';
+import { useSupportAccess } from '@/app/hooks/use-support-access';
 
 /** The feed (P1545). P1801: its entry is Feed, second; a signed-in "/" now lands on Chats, not here. */
 export const FEED_PATH = '/feed';
@@ -102,6 +103,7 @@ export function useShellEntries(): ShellEntry[] {
   // P1512: unread chats ride on the Chats entry (0 outside the chat provider).
   const unreadChats = useChatUnreadCount();
   // P1542: on today's event's own pages the sidebar lights "Today's event", so Events stands down (one active row).
+  useSupportAccess(); // P1555: asked with the shell, so the menu's Help row is there when the menu opens
   const todaysSlug = useTonightsEvent()?.slug ?? null;
   const onTodays = isOnEventPages(pathname, todaysSlug);
 
@@ -153,6 +155,7 @@ export const PHONE_TAB_IDS: readonly ShellEntryId[] = ['chats', 'feed', 'events'
  * The desktop sidebar's own entries, in order (3c X1): the phone bar's destinations plus My Profile. Partners and Groups are not here: they live
  * under the avatar, which is the active control on their pages. The shared entry list above stays complete; each surface picks its ids.
  */
+// Help is not here: it is a row of the avatar menu (founder 2026-12-18).
 export const SIDEBAR_ENTRY_IDS: readonly ShellEntryId[] = ['chats', 'feed', 'events', 'artifacts', 'profile'];
 
 /**

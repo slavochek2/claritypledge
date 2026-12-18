@@ -25,3 +25,10 @@ export const MIRROR_CONSENT_VERSIONS: readonly string[] = ['v1.5', 'v1.6', 'v1.7
 export function hasMirrorConsentVersion(v: unknown): boolean {
   return typeof v === 'string' && MIRROR_CONSENT_VERSIONS.includes(v);
 }
+
+/**
+ * P1555: the versions with which ClarityPledge Support may call the AI. Its own list, not the mirror's: a later
+ * blocking version for the mirror must not decide this. The version that tells members the team reads support
+ * chats is a notice (nobody gets a record of accepting it), so every version the mirror accepts today counts.
+ */
+export const SUPPORT_TERMS_VERSIONS: readonly string[] = ['v1.5', 'v1.6', 'v1.7', 'v1.8', 'v1.9', 'v2.0', 'v2.1', SERVER_CURRENT_TERMS_VERSION];

@@ -12,20 +12,29 @@
  * It fails closed: a missing row, a read error or any other value refuses.
  */
 
-import { hasMirrorConsentVersion } from './terms-version.ts';
+import { hasMirrorConsentVersion, SUPPORT_TERMS_VERSIONS } from './terms-version.ts';
 
 /** A service-role supabase-js client; only `from('profiles').select().eq().maybeSingle()` is used. */
 // deno-lint-ignore no-explicit-any
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type ProfileReader = { from(table: string): any };
 
-export async function callerHasCurrentTerms(service: ProfileReader, userId: string): Promise<boolean> {
+async function acceptedVersion(service: ProfileReader, userId: string): Promise<unknown> {
   const { data, error } = (await service.from('profiles').select('accepted_terms_version').eq('id', userId).maybeSingle()) as {
     data: { accepted_terms_version?: unknown } | null;
     error: unknown;
   };
-  if (error || !data) return false;
-  return hasMirrorConsentVersion(data.accepted_terms_version);
+  return error || !data ? null : data.accepted_terms_version;
+}
+
+export async function callerHasCurrentTerms(service: ProfileReader, userId: string): Promise<boolean> {
+  return hasMirrorConsentVersion(await acceptedVersion(service, userId));
+}
+
+/** P1555: the same read against Support's own list. Fails closed the same way. */
+export async function callerHasSupportTerms(service: ProfileReader, userId: string): Promise<boolean> {
+  const v = await acceptedVersion(service, userId);
+  return typeof v === 'string' && SUPPORT_TERMS_VERSIONS.includes(v);
 }
 
 /** The typed refusal the client turns into "Accept the updated terms". Nothing else is in the body. */

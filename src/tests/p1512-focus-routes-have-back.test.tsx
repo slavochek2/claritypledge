@@ -84,6 +84,7 @@ const SHELL_ROUTES: Row[] = [
 /** Hidden routes that are NOT in the shell. Each is either checked against App.tsx or named as special. */
 type Out = { pattern: string; appPath?: string; check: 'layout-flag' | 'special'; why: string };
 const OUT_OF_SHELL: Out[] = [
+  { pattern: '/support', check: 'special', why: 'P1555: in the shell, but declared in src/app/routes/account-routes.tsx, which this file does not read; p1555-support-ui.test.tsx checks its Back' },
   { pattern: '/meet', check: 'layout-flag', why: 'compact: one tap on one button' },
   { pattern: '/ready', check: 'layout-flag', why: 'compact single-question page' },
   { pattern: '/events/:slug/meet', check: 'layout-flag', why: 'the room: compact, its own header' },

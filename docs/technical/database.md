@@ -1421,6 +1421,14 @@ The slug conflict resolution runs in the browser, not in a database function. Th
 - `plan_usage` (transcription seconds per person per UTC month) and `plan_call_grace` (a third person's 5 minutes in a Free host's call). Mirror replies are counted from `mirror_jobs`.
 - Limits live in `_plan_limits()`; every check asks `_plan_limited(uid)`. Client reads: `my_plan()`, `chat_call_plan_state(conversation)`.
 
+## ClarityPledge Support (P1555)
+
+- `support_chats` (one per member, CASCADE with the profile) and `support_messages` (`role` member, agent or sent; an answer's `reply_to_id` is a plain uuid, not a foreign key, so the e2e purge has no cycle; one answer per question). The owner reads their own rows; nobody writes from a client. Both carry P1809's `p1809_no_held_accounts`.
+- `support_settings` (one row: `visibility` off, testers or everyone; `ai_enabled`; both start off) and `support_testers`: service role only, changed by hand. `_support_visible(uid)` decides; a shared demo account never sees Support. Clients ask `support_my_access()`.
+- `support_spend` (reservation per answer) and `support_sends` (one row per "Ask the team" send, idempotent on the client id): limits in `_support_limits()`; owner set to NULL when the account goes.
+- `support_reads`: who on the team opened whose chat (`admin_support_chat` writes it before returning anything); kept 12 months by the daily `support_daily` cron job. `admin_support_chats()` lists chats without message text.
+- The edge function `support-agent` is the only writer, through `_support_begin`, `_support_finish`, `_support_fail`, `_support_send_begin` and `_support_send_finish` (service role).
+
 ## No Database Trigger
 
 **Important:** There is NO database trigger for profile creation.

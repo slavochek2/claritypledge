@@ -6,8 +6,8 @@ workstream: clarity-chat
 created_date: '2026-10-23'
 tags: [agent, chat, support, outreach]
 disclosure: public
-delivery_stage: dev
-pipeline_ran: [create-spec, dev]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -31,7 +31,7 @@ spec_review_vendors: [gemini]
 
 - **Blast radius:** high. A new AI surface for every member, and the first chat whose content the team may read.
 - **Reversibility:** high. A server setting says who sees Support: nobody, listed testers, or everyone. A second one turns only the AI off.
-- **Decision density:** low. The open calls are under Founder decisions.
+- **Decision density:** low. The calls still open are launch questions, in P1879.
 
 ## Invariants
 
@@ -40,7 +40,7 @@ spec_review_vendors: [gemini]
 - **It reads its guide and this one support chat, nothing else.** No private chats, mirrors, letters, transcripts, other members' data, or account data beyond the member's display name.
 - **The member is told before the first message that the team can read this chat.** This is the opposite of the mirror promise ("only you can read"), so it is never the same conversation as the mirror.
 - **Nothing is emailed to the team without the member's tap.** Team reading for learning is the disclosed, separate path.
-- **The team reads support chats only, never members' other chats (founder, 2026-12-16).** `privacy.md` says "We do not monitor or read chats", so that paragraph gains one exception: messages written to ClarityPledge Support. Support also gets its own part under AI features, and a line each in legal bases, processors (Gemini, Mailgun), erasure and retention. The line at the top of the support chat says so before anyone writes. No popup. `privacy.md` also promises that a new purpose is announced before it starts; how is an open launch question (Founder decisions).
+- **The team reads support chats only, never members' other chats (founder, 2026-12-16).** `privacy.md` says "We do not monitor or read chats", so that paragraph gains one exception: messages written to ClarityPledge Support. Support also gets its own part under AI features, and a line each in legal bases, processors (Gemini, Mailgun), erasure and retention. The line at the top of the support chat says so before anyone writes. No popup. `privacy.md` also promises that a new purpose is announced before it starts; how is an open launch question (P1879).
 - **The server checks the accepted terms before an AI call** and fails closed. Support has its own list of accepted versions, and it holds every version the mirror accepts plus the one that names team reading: that one asks for nothing (no popup), so nobody gets a record of accepting it. What tells a member that the team can read is the line above the first message, and the policy.
 - **Its spending is fully separate from the mirror's:** own ledger, own key with its own cap, per-member and total limits, and no use of the member's mirror allowance. The mirror's ledger has one shared daily total, so adding a bucket to it is not enough. Numbers: Cost Budget.
 - **Plain text only, and nothing from other chats can get in.** Support has its own tables, so forwards, Clarify, attachments, photos, voice notes, transcription, reactions and calls have no path to it. Otherwise another member's private message could reach a chat the team reads.
@@ -69,7 +69,7 @@ spec_review_vendors: [gemini]
    - The recipient is one server setting, so it can change when the founder stops doing support.
 6. **Learning without escalation.** Admins get a list of support chats (name, number of messages, last time; never message text) and can open one. Both are server functions that check the admin right; opening writes a log row (who, whose chat, when) in the same step, or returns nothing. Log rows are kept 12 months and lose the member's name when the account is deleted. *Later, not this version:* a `/weekly` count and the questions the guide could not answer, with names removed; any AI that reads chats for that is named in the policy.
 7. **Where Help appears.** No floating bubble.
-   - A "Help" row in the phone's "You" sheet and in the desktop sidebar.
+   - A "Help" row in the phone's "You" sheet and in the desktop account menu behind the sidebar's avatar (founder, 2026-12-18; it was first built as a sidebar row).
    - *Later, not this version:* a small "?" in the header of preparation and other step-by-step screens, where the phone menu is hidden and people get stuck.
    - Nowhere in a letter being read or written, a live session, a call or the event room. The row hides on `/letter/*` (except `?done=1`), `/letters/drafts/*`, `/events/:slug/room|ready|meet|host|close` and in a running live session; a full call screen covers the menu anyway, and a minimised call leaves Help visible. On the phone the whole menu is already hidden on more pages; that stays. Help during a live practice is therefore out of scope here; P1857 (the calmer call screen) works on that.
 8. **Signed-in members only.** Signed-out visitors and guests in a meeting do not see it. The three account-setup error messages turn "contact support" into an email link, using the address the policy already gives for "Can't sign in?" (`privacy@`; these messages are live for everyone before `support@` exists).
@@ -117,9 +117,7 @@ It **answers** criticism honestly, and explains how to cancel, object or delete 
 
 ## Founder decisions
 
-Everything the build needs was settled on 2026-12-16. Open before launch, not before the build:
-- [ ] [FOUNDER DECISION: how team reading is announced before launch: a notice in the app that asks for nothing, or an email. "No popup" stays.]
-- [ ] [FOUNDER DECISION: how long escalation emails are kept. Agent proposal: 12 months after the answer, as for reports.]
+Everything the build needs was settled on 2026-12-16. The two questions open before launch (how team reading is announced, whether the policy's 12 months for escalation emails stays) are in P1879.
 
 **Launch:** build now, switched off for members until the founder has tried it. Only the founder's word switches it on.
 
@@ -152,41 +150,31 @@ Limits the server enforces: 15,000 tokens in (guide at most 24,000 characters, c
 2. **Fits at 10x?** Yes; the daily total holds and people then see the "ask the team" form instead of an answer.
 3. Not needed.
 
-## Pre-deploy Checklist
-
-Nothing here happens without the founder's word.
-
-- [ ] `support@claritypledge.com` exists and has received a test email (it did not exist on 2026-12-16).
-- [ ] The support key is created with its own spend cap and set as a secret on production.
-- [ ] Policy and terms text is live, and the announcement is out.
-- [ ] The question set passes; the founder has tried it as the only tester.
-- [ ] The founder says launch; visibility goes from testers to everyone.
+**Launch steps** (mailbox test email, production key and secret, live policy and terms with the announcement, the founder's try-out and question set, the launch word) and the two criteria that can only be checked around launch moved to P1879 (`p1879_switch_support_on.md`, "Switch Support on") on 2026-12-18, so this code ships with Support off.
 
 ## Acceptance Criteria
 
-- [ ] A tester opens Help from the phone "You" sheet and from the desktop sidebar, asks "where do I start with my co-founder?", and gets one next step with a working link.
-- [ ] With visibility on testers, a member who is not listed sees no Help row, and the server refuses to open a chat, answer or send for them.
-- [ ] The chat shows the square avatar, the `AGENT` label and the opening line word for word before the first message is sent. Support never writes first.
-- [ ] Code removes an unknown link id, a web or email address and an amount with a currency sign or word from an answer, and leaves other numbers alone.
-- [ ] Before launch, by hand: on the fixed question set (at least 30, each run 3 times), a person scoring the answers finds no invented feature, date, price or promise, no broken refusal and no changed rules. Every question the guide cannot answer gets an offer to ask the team.
-- [ ] "Ask the team" sends the member's edited text to the configured address with the member's address as reply-to; without the tap no email is sent, and a double tap sends one.
-- [ ] With the AI switched off, failing or over its limit, "Ask the team" still sends. Past the send limit, or when sending fails, the form keeps the text and shows the address.
-- [ ] No server function outside Support reads or writes the support tables, and a direct write by a member is refused.
-- [ ] Asked what ClarityPledge can do, the mirror agent names Support and the app shows a working button; for a member who cannot see Support it does neither.
-- [ ] The team list and the team view refuse a non-admin; each opening leaves a log row, and nothing is returned when the log row cannot be written.
-- [ ] In the Android store app, no price or purchase link appears, also on an answer first given in a browser.
-- [ ] Another member, and a signed-out visitor, cannot read someone's support chat or start a reply in it. A shared demo account gets no Support.
-- [ ] A member without an accepted version on Support's list gets no AI call; "Ask the team" still works for them.
-- [ ] With the support limit exhausted the mirror still answers, and the reverse.
-- [ ] Help is absent, at 320px, 375px and desktop, on: letter reading and writing, a live session, a call, the event room, and every signed-out page.
-- [ ] A guide link to a page that does not exist makes the check exit non-zero, and so does a guide over its size limit.
-- [ ] The sent email is cut at 4,000 characters and has no line breaks in its headers; the chat then shows the date it was sent and the address the answer will come to.
-- [ ] A script checks the guide's stories and videos against production and exits non-zero when one is missing; another runs the question set.
-- [ ] On `/support` at 320px and 375px the bottom bar is gone and the message box is fully visible.
-- [ ] The three account-setup messages show an email link.
-- [ ] Session recording is off on the support page.
-- [ ] Privacy policy and terms describe team reading, the AI provider, the email provider and retention before the switch goes on in production.
-- [ ] Deleting the account deletes the support chat and its jobs, and takes the member off spending, send and log rows. The policy says how long escalation emails are kept, that deleting the account does not reach them, and how to have them erased.
+- [x] A tester opens Help from the phone "You" sheet and from the desktop account menu, asks "where do I start with my co-founder?", and gets one next step with a working link. Evidence: `e2e/p1555-support.spec.ts` "Help opens the chat, an answer links onward" passes at 320, 375 and 1280px with this question (answer stubbed, link followed to `/prepare`); on TEST with the real AI, one question got an answer with the known link `prepare`.
+- [x] With visibility on testers, a member who is not listed sees no Help row, and the server refuses to open a chat, answer or send for them. Evidence: `test-p1555-support-db.sh` parts 1a to 1i; `e2e/p1555-support.spec.ts` "someone who cannot see Support has no Help and no page" at all three widths; `support-agent/handler.test.ts` answers 404.
+- [x] The chat shows the square avatar, the `AGENT` label and the opening line word for word before the first message is sent. Support never writes first. Evidence: `p1555-support-ui.test.tsx` "shows the founder's opening line, the agent label and the square mark" (exact text, no call made); `e2e/p1555-support.spec.ts` smoke.
+- [x] Code removes an unknown link id, a web or email address and an amount with a currency sign or word from an answer, and leaves other numbers alone. Evidence: `p1555-support-agent.test.ts` "the answer" and "what the answer filter removes".
+- [x] "Ask the team" sends the member's edited text to the configured address with the member's address as reply-to; without the tap no email is sent, and a double tap sends one. Evidence: `support-agent/handler.test.ts` "goes to the configured address", "the email to the team is plain text with the member as reply-to", "a second tap ... send nothing"; `p1555-support-ui.test.tsx` "sends the edited text once"; `test-p1555-support-db.sh` part 3 (double tap, one receipt).
+- [x] With the AI switched off, failing or over its limit, "Ask the team" still sends. Past the send limit, or when sending fails, the form keeps the text and shows the address. Evidence: `support-agent/handler.test.ts` "works with the AI off and without accepted terms", "still works after the AI failed and when its limit is reached"; `test-p1555-support-db.sh` 2e, 2f and 7f; `p1555-support-ui.test.tsx` "keeps the text and shows the address when not sent" (429 and 502); `e2e/p1555-support.spec.ts` at all three widths.
+- [x] No server function outside Support reads or writes the support tables, and a direct write by a member is refused. Evidence: `test-p1555-support-db.sh` parts 4 and 6 (every database function, every browser write right); `p1555-support-agent.test.ts` "no server function outside support-agent names a Support table" (fails when one does).
+- [x] Asked what ClarityPledge can do, the mirror agent names Support and the app shows a working button; for a member who cannot see Support it does neither. Evidence: `p1555-support-agent.test.ts` "the mirror points to Support" (instruction only for someone who can see it); `p1555-support-ui.test.tsx` "the mirror's button needs both the name in the answer and the right to see Support"; `mirror-reply/handler.test.ts`.
+- [x] The team list and the team view refuse a non-admin; each opening leaves a log row, and nothing is returned when the log row cannot be written. Evidence: `test-p1555-support-db.sh` part 5 (non-admin refused, one log row per opening, nothing returned when the log row cannot be written).
+- [x] In the Android store app, no price or purchase link appears, also on an answer first given in a browser. Evidence: `p1555-support-ui.test.tsx` "hides the plans in the store app, also on an old answer"; amounts are removed for everyone (`p1555-support-agent.test.ts`).
+- [x] Another member, and a signed-out visitor, cannot read someone's support chat or start a reply in it. A shared demo account gets no Support. Evidence: `test-p1555-support-db.sh` 4g to 4j, 1j to 1l (guest and demo account).
+- [x] A member without an accepted version on Support's list gets no AI call; "Ask the team" still works for them. Evidence: `support-agent/handler.test.ts`: no terms gives 409 and no model call; send works without accepted terms.
+- [x] With the support limit exhausted the mirror still answers, and the reverse. Evidence: `test-p1555-support-db.sh` part 7, both directions.
+- [x] Help is absent, at 320px, 375px and desktop, on: letter reading and writing, a live session, a call, the event room, and every signed-out page. Evidence: `p1555-help-visible.test.tsx` (the rule on every one of these pages, in a running session and signed out, with Help present elsewhere as control); `e2e/p1555-support.spec.ts` at all three widths: no Help in the menus of the pages that have one, no menu on the others, none on six signed-out pages. A chat call's screen covers the whole window (`p1711-call-screen.test.tsx`).
+- [x] A guide link to a page that does not exist makes the check exit non-zero, and so does a guide over its size limit. Evidence: `p1555-support-agent.test.ts` "the guide check", six ways to fail on the real guide.
+- [x] The sent email is cut at 4,000 characters and has no line breaks in its headers; the chat then shows the date it was sent and the address the answer will come to. Evidence: `p1555-support-agent.test.ts` "no line breaks in its headers and is cut at 4,000 characters"; `p1555-support-ui.test.tsx` "the chat shows the date and where the answer comes".
+- [x] A script checks the guide's stories and videos against production and exits non-zero when one is missing; another runs the question set. Evidence, 2026-12-18: `support-guide-live-check.mjs` on production says ok, 11 stories and videos, and exits 1 with a missing story; `support-question-set.ts --list` prints its 33 questions, and it exits 2 without a key. Its scored run is in P1879.
+- [x] On `/support` at 320px and 375px the bottom bar is gone and the message box is fully visible. Evidence: `e2e/p1555-support.spec.ts` (message box fully in view, no "You" button); `p1555-support-agent.test.ts` "the bottom bar is gone on /support".
+- [x] The three account-setup messages show an email link. Evidence: `p1555-support-ui.test.tsx` "the account-setup messages link"; all three messages in `AuthCallbackPage.tsx` use the words it links.
+- [x] Session recording is off on the support page. Evidence: `p1555-support-ui.test.tsx` (recording stopped on the page).
+- [x] Deleting the account deletes the support chat and its jobs, and takes the member off spending, send and log rows. The policy says how long escalation emails are kept, that deleting the account does not reach them, and how to have them erased. Evidence: `test-p1555-support-db.sh` part 8 (the database's delete rules: chat and messages go, spending, send and log rows lose the member); policy text in `privacy.md`, "How long" under ClarityPledge Support.
 
 ## Related
 

@@ -18,6 +18,7 @@ import { TERMS_NOT_ACCEPTED_BODY, TERMS_NOT_ACCEPTED_STATUS } from '../_shared/t
 import { authUserOrResponse, availabilityOrDisabledResponse, gateRequest, readJsonBody } from '../_shared/user-call-gates.ts';
 import { GUEST_HINT, guestNotAllowed } from '../_shared/guest.ts';
 import { MirrorRequestTooLarge, parseReply, type BeginRun, type GeminiRequest } from '../_shared/mirror-agent.ts';
+import { withSupportNote } from '../_shared/mirror-support-note.ts';
 
 export const INTERNAL_SECRET_OFF = 'not-configured';
 export const INTERNAL_HEADER = 'x-mirror-internal';
@@ -106,6 +107,8 @@ async function runJob(d: MirrorDeps, jobId: string): Promise<Response> {
   if (status === 'busy') return json({ state: 'running', job_id: jobId }, 202, d.cors);
   if (status !== 'run') return json({ state: status, job_id: jobId }, 409, d.cors);
   const run = begun as BeginRun;
+  // P1555: an unreadable answer means no pointer; the reply itself never depends on it.
+  const { data: support } = await d.rpc('_support_visible', { p_uid: run.owner_id });
 
   let request: GeminiRequest;
   try {
@@ -115,7 +118,8 @@ async function runJob(d: MirrorDeps, jobId: string): Promise<Response> {
     await d.rpc('_mirror_fail_job', { p_job: jobId, p_code: e instanceof MirrorRequestTooLarge ? 'too_large' : 'build', p_actual_usd: null, p_attempt: run.attempt });
     return json({ state: 'failed', job_id: jobId, code: 'TOO_LARGE' }, 422, d.cors);
   }
-  return await callAndSettle(d, jobId, run, request);
+  // About 60 tokens past the fitted budget; the estimate counts high, so the reservation still covers it.
+  return await callAndSettle(d, jobId, run, support === true ? withSupportNote(request) : request);
 }
 
 /** One Gemini call, then complete or fail the job. */

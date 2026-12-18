@@ -44,7 +44,7 @@ Deno.test('internal: the right secret runs a queued reply job end to end, with n
   const res = await handleMirrorReply(internal(SECRET), deps({}, log));
   assertEquals(res.status, 200);
   assertEquals((await res.json()).state, 'done');
-  assertEquals(log, ['_mirror_begin_job', '_mirror_complete_job']);
+  assertEquals(log, ['_mirror_begin_job', '_support_visible', '_mirror_complete_job']);
 });
 
 Deno.test('internal: wrong, empty and missing-value secrets are 401 and run nothing', async () => {
@@ -105,14 +105,14 @@ Deno.test('internal: a failing model records the failure on the same path as the
   const log: string[] = [];
   const res = await handleMirrorReply(internal(SECRET), deps({ callModel: async () => ({ status: 429, body: null }) }, log));
   assertEquals(res.status, 429);
-  assertEquals(log, ['_mirror_begin_job', '_mirror_fail_job']);
+  assertEquals(log, ['_mirror_begin_job', '_support_visible', '_mirror_fail_job']);
 });
 
 Deno.test('user: the JWT path still runs the job, and the transcript gate still serves Try again', async () => {
   const log: string[] = [];
   const ok = await handleMirrorReply(post({ Authorization: 'Bearer good' }, { message_id: MSG }), deps({}, log));
   assertEquals(ok.status, 200);
-  assertEquals(log, ['_mirror_begin_job', '_mirror_complete_job']);
+  assertEquals(log, ['_mirror_begin_job', '_support_visible', '_mirror_complete_job']);
 
   const pending = await handleMirrorReply(post({ Authorization: 'Bearer good' }, { message_id: MSG }), deps({ requestReply: async () => ({ job_id: null, state: 'transcribing' }) }));
   assertEquals(pending.status, 202);
@@ -175,5 +175,19 @@ Deno.test('guest control: any other database error is still 503 and closes nothi
     const res = await handleMirrorReply(asUser(), refusing(step, { data: null, error: { code: '57014', hint: '' } }, log));
     assertEquals(res.status, 503, step);
     assertEquals(log.includes('_mirror_fail_job') || log.includes(`cancel:${JOB}`), false);
+  }
+});
+
+Deno.test('P1555: the mirror is told about Support only when the owner can see it', async () => {
+  for (const visible of [true, false]) {
+    let sent = '';
+    const base = deps();
+    const d = deps({
+      fit: async () => ({ systemInstruction: { parts: [{ text: 'rules' }] }, contents: [], generationConfig: {} }),
+      rpc: async (name, args) => (name === '_support_visible' ? { data: visible, error: null } : base.rpc(name, args)),
+      callModel: async (r) => { sent = JSON.stringify(r); return { status: 200, body: GOOD_MODEL }; },
+    });
+    assertEquals((await handleMirrorReply(internal(SECRET), d)).status, 200);
+    assertEquals(sent.includes('ClarityPledge Support'), visible);
   }
 });

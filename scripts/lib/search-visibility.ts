@@ -56,6 +56,8 @@ export const ROUTE_VISIBILITY: Readonly<Record<string, Visibility>> = {
   '/admin/users': 'private',
   '/admin/topics': 'private',
   '/admin/reports': 'private',
+  '/admin/support': 'private',
+  '/support': 'private',
   '/topics': 'unchanged',
   '/pledgers': 'public',
   '/s/:code': 'unchanged',
@@ -153,7 +155,7 @@ export const ROUTE_VISIBILITY: Readonly<Record<string, Visibility>> = {
 export const PRIVATE_AND_BELOW = [
   'letter', 'letters', 'd', 'docs', 'artifacts', 'explain-back', 'transcribe', 'chat', 'clarity-chat', 'chats', 'home',
   'connect', 'agreements', 'admin', 'auth', 'login', 'demo-login', 'signup', 'settings', 'me', 'sessions', 'create', 'co-create',
-  'compare', 'blog-subscribed', 'emails',
+  'compare', 'blog-subscribed', 'emails', 'support',
 ] as const;
 
 /** Exact shape: this path and an optional trailing slash, nothing below it. `:name` is one segment. */

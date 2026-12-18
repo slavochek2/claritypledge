@@ -16,7 +16,7 @@
  * in shell-nav.ts, which the phone bottom bar reads too.
  */
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { preloadRouteChunk } from '@/app/routes/route-preload';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { CalendarCheckIcon, ChevronsUpDownIcon, LayoutGridIcon, PanelLeftCloseIcon, PanelLeftOpenIcon } from 'lucide-react';
@@ -42,6 +42,7 @@ import {
   useShellTodaysEvent,
   type ShellEntry,
 } from './shell-nav';
+import { useHelpVisible } from './help-entry';
 
 const ROW_BASE =
   'relative flex min-h-10 w-full items-center gap-3 rounded-lg px-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
@@ -264,8 +265,10 @@ export function AppSidebar({ collapsed, onToggle, belowStrip = false }: AppSideb
   const handleSignOut = useShellSignOut();
   const scroll = useScrollEdges();
   const partners = entries.find(e => e.id === 'partners');
-  // Pages no sidebar entry owns (Groups, Partners) light the avatar, which is where they now live.
-  const avatarActive = entries.some(e => !SIDEBAR_ENTRY_IDS.includes(e.id) && e.active);
+  // Pages no sidebar entry owns (Groups, Partners, Support) light the avatar, which is where they now live.
+  const helpVisible = useHelpVisible();
+  const onSupport = useLocation().pathname === '/support' && helpVisible;
+  const avatarActive = onSupport || entries.some(e => !SIDEBAR_ENTRY_IDS.includes(e.id) && e.active);
   const partnerCount = partners?.badge ?? 0;
   const avatarName = partnerCount > 0 && partners ? `Menu, ${partnerCount} ${partners.badgeNoun}` : 'Menu';
 
@@ -333,7 +336,7 @@ export function AppSidebar({ collapsed, onToggle, belowStrip = false }: AppSideb
         >
           {/* Partners and Groups live here (3c X1). The sidebar already lists Home, Chats, Events ...: the menu does not repeat them, nor the public-site sections (one website row stands for them). */}
           {partners && <PartnersMenuItem entry={partners} />}
-          <NavigationMenuItems onSignOut={handleSignOut} omitDestinations={shellMenuOmissions(entries, SIDEBAR_ENTRY_IDS)} websiteLink flat />
+          <NavigationMenuItems onSignOut={handleSignOut} omitDestinations={shellMenuOmissions(entries, SIDEBAR_ENTRY_IDS)} shellMenu flat />
         </DropdownMenuContent>
       </DropdownMenu>
     );

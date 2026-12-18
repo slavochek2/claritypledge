@@ -20,7 +20,8 @@
  * - 'dropdown' (default): desktop dropdown menus (uses DropdownMenuItem)
  * - 'mobile': mobile menu (plain Links with mobile styling)
  */
-import { Link, useLocation } from 'react-router-dom';
+import { forwardRef } from 'react';
+import { Link, useLocation, type LinkProps } from 'react-router-dom';
 import { analytics } from '@/lib/mixpanel';
 import {
   DropdownMenuItem,
@@ -36,12 +37,36 @@ import {
   UserPlusIcon,
   HistoryIcon,
   DownloadIcon,
+  CircleHelpIcon,
 } from 'lucide-react';
 import { useNavAuthState } from '@/hooks/use-nav-auth-state';
 import { useInstallMenuAction } from '@/hooks/use-pwa-install';
 import { UseCasesDropdownEntry, UseCasesMobileEntry } from './use-cases-entry';
 import { isStoreApp } from '@/lib/store-app';
 import { EVENTS_NAV_TO, PRICING_PATHS, PUBLIC_NAV_GROUPS, isEventsNavActive } from './nav-links';
+import { useHelpVisible } from './app-shell/help-entry';
+
+/** The signed-in shell's middle section (founder 2026-12-18): Use cases, then the Learn rows. */
+const ABOUT_GROUP_LABEL = 'About ClarityPledge';
+const LEARN_ITEMS = PUBLIC_NAV_GROUPS.find((g) => g.label === 'Learn')?.items ?? [];
+/** Pricing's label, path and icon come from the one nav list; in the shell it sits under "Your account". */
+const PRICING_ITEM = PUBLIC_NAV_GROUPS.flatMap((g) => [...g.items]).find((i) => i.to === '/pricing');
+
+/** P1555: Help lives in the shell menu, not the sidebar; hidden where help-entry.ts hides it. Shell only:
+ *  the hook needs the shell's providers, so it renders only when the caller is the signed-in shell. */
+function HelpRow({ variant, className, iconClass, onItemClick }: { variant: 'dropdown' | 'rows'; className: string; iconClass: string; onItemClick: () => void }) {
+  const visible = useHelpVisible();
+  const { pathname } = useLocation();
+  if (!visible) return null;
+  const current = isEntryActive('/support', pathname) ? 'page' : undefined;
+  const link = (
+    <Link to="/support" aria-current={current} className={`${className}${current ? ' font-semibold text-foreground' : ''}`} onClick={onItemClick}>
+      <CircleHelpIcon className={iconClass} />
+      Help
+    </Link>
+  );
+  return variant === 'dropdown' ? <DropdownMenuItem asChild>{link}</DropdownMenuItem> : link;
+}
 
 /** The signed-in account block. Not part of PUBLIC_NAV_GROUPS: these three carry test
  *  ids, a sign-out handler and no icon-from-data, so they stay hand-written — the same
@@ -61,6 +86,14 @@ const ACCOUNT_GROUP_LABEL = 'Your account';
 function isEntryActive(to: string, pathname: string): boolean {
   return to === EVENTS_NAV_TO ? isEventsNavActive(pathname) : to === pathname;
 }
+
+/** A router link that marks itself as the current page, the way the menu's other rows do. Forwards its ref and
+ *  props, because DropdownMenuItem asChild hands the menu-item role and handlers to its child. */
+const ActiveLink = forwardRef<HTMLAnchorElement, LinkProps & { to: string; className: string }>(function ActiveLink({ to, className, ...rest }, ref) {
+  const { pathname } = useLocation();
+  const active = isEntryActive(to, pathname);
+  return <Link ref={ref} to={to} aria-current={active ? 'page' : undefined} className={`${className}${active ? ' font-semibold text-foreground' : ''}`} {...rest} />;
+});
 
 /** P1593: "Install as app", first row of the account block. Renders nothing when there is nothing to offer. */
 function InstallMobileRow({ className, iconClass, onDone }: { className: string; iconClass: string; onDone: () => void }) {
@@ -86,8 +119,8 @@ function InstallDropdownItem() {
 }
 
 /** The signed-in account block, sheet/mobile rows. */
-function AccountGroupMobile({ className, iconClass, labelClass, testIds, onItemClick, onSignOut }: {
-  className: string; iconClass: string; labelClass: string; testIds: boolean; onItemClick: () => void; onSignOut: () => void;
+function AccountGroupMobile({ className, iconClass, labelClass, testIds, onItemClick, onSignOut, shell = false }: {
+  className: string; iconClass: string; labelClass: string; testIds: boolean; onItemClick: () => void; onSignOut: () => void; shell?: boolean;
 }) {
   return (
   <div
@@ -98,15 +131,23 @@ function AccountGroupMobile({ className, iconClass, labelClass, testIds, onItemC
     <div id={groupHeadingId(ACCOUNT_GROUP_LABEL)} className={labelClass}>
       {ACCOUNT_GROUP_LABEL}
     </div>
-    <InstallMobileRow className={className} iconClass={iconClass} onDone={onItemClick} />
-    <Link
-      to="/sessions"
-      className={className}
-      onClick={onItemClick}
-    >
-      <HistoryIcon className={iconClass} />
-      Session History
-    </Link>
+    {shell && PRICING_ITEM && !isStoreApp() && (
+      <ActiveLink to={PRICING_ITEM.to} className={className} onClick={onItemClick}>
+        <PRICING_ITEM.Icon className={iconClass} />
+        {PRICING_ITEM.label}
+      </ActiveLink>
+    )}
+    {!shell && <InstallMobileRow className={className} iconClass={iconClass} onDone={onItemClick} />}
+    {!shell && (
+      <Link
+        to="/sessions"
+        className={className}
+        onClick={onItemClick}
+      >
+        <HistoryIcon className={iconClass} />
+        Session History
+      </Link>
+    )}
     <Link
       to="/settings"
       className={className}
@@ -116,6 +157,7 @@ function AccountGroupMobile({ className, iconClass, labelClass, testIds, onItemC
       <SettingsIcon className={iconClass} />
       Settings
     </Link>
+    {shell && <InstallMobileRow className={className} iconClass={iconClass} onDone={onItemClick} />}
     <button
       onClick={onSignOut}
       className={className}
@@ -129,26 +171,37 @@ function AccountGroupMobile({ className, iconClass, labelClass, testIds, onItemC
 }
 
 /** The signed-in account block, dropdown items. */
-function AccountGroupDropdown({ testIds, onSignOut }: { testIds: boolean; onSignOut: () => void }) {
+function AccountGroupDropdown({ testIds, onSignOut, shell = false }: { testIds: boolean; onSignOut: () => void; shell?: boolean }) {
   return (
   <DropdownMenuGroup>
     <DropdownMenuSeparator />
     <DropdownMenuLabel className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
       {ACCOUNT_GROUP_LABEL}
     </DropdownMenuLabel>
-    <InstallDropdownItem />
-    <DropdownMenuItem asChild>
-      <Link to="/sessions" className="cursor-pointer">
-        <HistoryIcon className="w-4 h-4 mr-2" />
-        Session History
-      </Link>
-    </DropdownMenuItem>
+    {shell && PRICING_ITEM && !isStoreApp() && (
+      <DropdownMenuItem asChild>
+        <ActiveLink to={PRICING_ITEM.to} className="cursor-pointer">
+          <PRICING_ITEM.Icon className="w-4 h-4 mr-2" />
+          {PRICING_ITEM.label}
+        </ActiveLink>
+      </DropdownMenuItem>
+    )}
+    {!shell && <InstallDropdownItem />}
+    {!shell && (
+      <DropdownMenuItem asChild>
+        <Link to="/sessions" className="cursor-pointer">
+          <HistoryIcon className="w-4 h-4 mr-2" />
+          Session History
+        </Link>
+      </DropdownMenuItem>
+    )}
     <DropdownMenuItem asChild data-testid={testIds ? 'settings' : undefined}>
       <Link to="/settings" className="cursor-pointer">
         <SettingsIcon className="w-4 h-4 mr-2" />
         Settings
       </Link>
     </DropdownMenuItem>
+    {shell && <InstallDropdownItem />}
     <DropdownMenuItem
       onClick={onSignOut}
       className="cursor-pointer"
@@ -179,9 +232,82 @@ function visibleGroups(omit: readonly string[], flat: boolean) {
   return flat ? (items.length > 0 ? [{ label: '', items }] : []) : kept;
 }
 
+/** In the signed-in shell Pricing moves from the app rows to "Your account" (founder 2026-12-18). */
+function shellOmissions(omit: readonly string[], shell: boolean): readonly string[] {
+  return shell ? [...omit, ...PRICING_PATHS] : omit;
+}
+
 /** P1840: the Android store app's menu links to no payment page (P1738 D7, D20). */
 function withStoreAppOmissions(omit: readonly string[]): readonly string[] {
   return isStoreApp() ? [...omit, ...PRICING_PATHS] : omit;
+}
+
+/** The signed-in shell's own rows after the app rows (founder 2026-12-18): Session History, Help, then
+ *  "About ClarityPledge" (Use cases, Blog, Manifesto, About). Sheet/mobile rows. */
+function ShellSectionsRows({ linkClass, iconClass, labelClass, onItemClick }: { linkClass: string; iconClass: string; labelClass: string; onItemClick: () => void }) {
+  return (
+    <>
+            <Link to="/sessions" className={linkClass} onClick={onItemClick}>
+              <HistoryIcon className={iconClass} />
+              Session History
+            </Link>
+            <HelpRow variant="rows" className={linkClass} iconClass={iconClass} onItemClick={onItemClick} />
+            <div role="group" aria-labelledby={groupHeadingId(ABOUT_GROUP_LABEL)} className="mt-3 border-t border-border pt-3 flex flex-col">
+              <div id={groupHeadingId(ABOUT_GROUP_LABEL)} className={labelClass}>{ABOUT_GROUP_LABEL}</div>
+              <UseCasesMobileEntry linkClass={linkClass} iconClass={iconClass} onItemClick={onItemClick} />
+              {LEARN_ITEMS.map((item) =>
+                'external' in item && item.external ? (
+                  <a key={item.to} href={item.to} className={linkClass} onClick={onItemClick} target="_blank" rel="noopener noreferrer">
+                    <item.Icon className={iconClass} />
+                    {item.label}
+                  </a>
+                ) : (
+                  <ActiveLink key={item.to} to={item.to} className={linkClass} onClick={onItemClick}>
+                    <item.Icon className={iconClass} />
+                    {item.label}
+                  </ActiveLink>
+                ),
+              )}
+            </div>
+          </>
+  );
+}
+
+/** The same, as dropdown items. */
+function ShellSectionsDropdown({ onItemClick }: { onItemClick: () => void }) {
+  return (
+    <>
+          <DropdownMenuItem asChild>
+            <Link to="/sessions" className="cursor-pointer">
+              <HistoryIcon className="w-4 h-4 mr-2" />
+              Session History
+            </Link>
+          </DropdownMenuItem>
+          <HelpRow variant="dropdown" className="cursor-pointer" iconClass="w-4 h-4 mr-2" onItemClick={onItemClick} />
+          <DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              {ABOUT_GROUP_LABEL}
+            </DropdownMenuLabel>
+            <UseCasesDropdownEntry onItemClick={onItemClick} />
+            {LEARN_ITEMS.map((item) => (
+              <DropdownMenuItem key={item.to} asChild>
+                {'external' in item && item.external ? (
+                  <a href={item.to} className="cursor-pointer flex items-center" target="_blank" rel="noopener noreferrer">
+                    <item.Icon className="w-4 h-4 mr-2" />
+                    {item.label}
+                  </a>
+                ) : (
+                  <ActiveLink to={item.to} className="cursor-pointer" onClick={onItemClick}>
+                    <item.Icon className="w-4 h-4 mr-2" />
+                    {item.label}
+                  </ActiveLink>
+                )}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuGroup>
+        </>
+  );
 }
 
 interface NavigationMenuItemsProps {
@@ -201,18 +327,17 @@ interface NavigationMenuItemsProps {
       ignored — which is a worse contract than hiding the item, and the sentence
       above had documented the old behaviour as if it were a guarantee. */
   hideLoginItem?: boolean;
-  /** P1512: the phone "Me" sheet lists the signed-in account block (Session History, Settings,
-      Log Out) itself, right under the person's own entries, so it is not repeated at the end of
-      a long list. Public sections and the signed-out actions are unaffected. */
+  /** Leave out the signed-in account block: the public site's own menus pass it where the account is shown
+      elsewhere (simple-navigation.tsx). The shell's menus no longer do (founder 2026-12-18). */
   omitAccountGroup?: boolean;
   /** P1512: destinations the signed-in shell's own nav already lists (Feed, Groups, Events ...). The menu
       leaves them out rather than repeat the nav beside it. Callers derive the list from the shell entries
       (shellNavDestinations); the public top nav passes nothing and keeps every item. */
   omitDestinations?: readonly string[];
-  /** P1512: the public-site entry after the sections, in place of the public groups the signed-in shell's menus
-      leave out. Since 2026-11-12 it is a "Use cases" submenu (use-cases-entry.tsx), not a "ClarityPledge website"
-      row that silently opened /builders. */
-  websiteLink?: boolean;
+  /** The signed-in shell's menus (desktop avatar menu, phone Me sheet), founder 2026-12-18: after the app rows,
+      Session History and Help, an "About ClarityPledge" section (the Use cases submenu, Blog, Manifesto, About),
+      and "Your account" with Pricing first. Pricing leaves the app rows. Public menus never pass it. */
+  shellMenu?: boolean;
   /** P1512: the signed-in shell's menus draw no public group headings: what survives the omissions is plain rows. */
   flat?: boolean;
 }
@@ -225,7 +350,7 @@ export function NavigationMenuItems({
   hideLoginItem = false,
   omitAccountGroup = false,
   omitDestinations = [],
-  websiteLink = false,
+  shellMenu = false,
   flat = false,
 }: NavigationMenuItemsProps) {
   // Exactly one of these is true at any time (`showPublicCTAs = !showUserMenu`,
@@ -233,7 +358,8 @@ export function NavigationMenuItems({
   // and only the account block branches.
   const { showUserMenu, showPublicCTAs } = useNavAuthState();
   const { pathname } = useLocation();
-  const groups = visibleGroups(withStoreAppOmissions(omitDestinations), flat);
+  const shell = shellMenu;
+  const groups = visibleGroups(withStoreAppOmissions(shellOmissions(omitDestinations, shell)), flat);
 
   const handleItemClick = () => {
     onItemClick?.();
@@ -311,7 +437,7 @@ export function NavigationMenuItems({
           </div>
         ))}
 
-        {websiteLink && <UseCasesMobileEntry linkClass={mobileLinkClass} iconClass={iconClass} onItemClick={handleItemClick} />}
+        {shell && <ShellSectionsRows linkClass={mobileLinkClass} iconClass={iconClass} labelClass={groupLabelClass} onItemClick={handleItemClick} />}
 
         {/* Signed-out account actions */}
         {showPublicCTAs && (
@@ -352,7 +478,7 @@ export function NavigationMenuItems({
         {showUserMenu && !omitAccountGroup && (
           <AccountGroupMobile
             className={mobileLinkClass} iconClass={iconClass} labelClass={groupLabelClass} testIds={includeTestIds}
-            onItemClick={handleItemClick} onSignOut={handleSignOut}
+            onItemClick={handleItemClick} onSignOut={handleSignOut} shell={shell}
           />
         )}
       </>
@@ -404,7 +530,7 @@ export function NavigationMenuItems({
         </DropdownMenuGroup>
       ))}
 
-      {websiteLink && <UseCasesDropdownEntry onItemClick={handleItemClick} />}
+      {shell && <ShellSectionsDropdown onItemClick={handleItemClick} />}
 
       {/* Signed-out account actions */}
       {showPublicCTAs && (
@@ -435,7 +561,7 @@ export function NavigationMenuItems({
 
       {/* Signed-in account actions — the fourth group (P1310) */}
       {showUserMenu && !omitAccountGroup && (
-        <AccountGroupDropdown testIds={includeTestIds} onSignOut={onSignOut} />
+        <AccountGroupDropdown testIds={includeTestIds} onSignOut={onSignOut} shell={shell} />
       )}
     </>
   );

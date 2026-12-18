@@ -106,6 +106,11 @@ export function ClarityLandingLayout({ children, surface, chromeFree, compact, l
  * Inner layout component — must be inside LiveSessionProvider
  * so useActiveSession can access the session context.
  */
+/** Pages that fill the screen exactly: the chat list, a conversation, a thread, and Support (P1555). */
+function isChatHomePath(path: string): boolean {
+  return path === "/chats" || path === "/support" || path.startsWith("/chats/");
+}
+
 function ClarityLandingLayoutInner({ children, surface, compact, logoOnly, roomShell }: { children: ReactNode; surface: ClarityLayoutSurface; compact?: boolean; logoOnly?: boolean; roomShell?: boolean }) {
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -157,7 +162,7 @@ function ClarityLandingLayoutInner({ children, surface, compact, logoOnly, roomS
   // P1512: Home (the chat list, a conversation, a thread) fills the screen exactly: the page inside
   // is a flex column, so the offline strip, the session banner and the room bar take their height
   // from it instead of pushing the composer below the fold.
-  const isChatHome = location.pathname === "/chats" || location.pathname.startsWith("/chats/");
+  const isChatHome = isChatHomePath(location.pathname);
   const { live: isLiveRoute, transcribe: isTranscribeRoute, fixedHeight: isLivePage } = liveRouteKinds(location.pathname);
   // P852/P888: only the IMMERSIVE letter routes suppress chrome — reading
   // (/letter/:id, UUID or shortcode per P772) and compose (/letter/:docId/compose).

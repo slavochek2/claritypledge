@@ -59,6 +59,7 @@ export const EMAIL_KINDS = {
   meeting_invite: { tier: 'service', sendingClass: 'service', owner: 'P1748', sentBy: 'our-code' },
   // ── Operator mail ─────────────────────────────────────────────────────────────
   demo_login: { tier: 'service', sendingClass: 'service', owner: 'P1762', sentBy: 'our-code' },
+  support_request: { tier: 'service', sendingClass: 'service', owner: 'P1555', sentBy: 'our-code' },
   // ── Not sent by our functions: registered so the list is complete ─────────────
   sign_in_link: { tier: 'service', sendingClass: 'service', owner: 'P1258', sentBy: 'auth-service' },
   newsletter: { tier: 'product', sendingClass: 'newsletter', owner: 'P942', sentBy: 'ghost' },
