@@ -1,18 +1,18 @@
 ---
-status: in-progress
+status: all-done
 type: story
 rank: 321
 workstream: clarity-chat
 created_date: '2026-10-23'
 tags: [agent, chat, support, outreach]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
 spec_review_hash: 5107962e5d075d4de659024d3d777d29172aa7c27df85814cb2352d0852311f2
 spec_review_vendors: [gemini]
+completed_at: 2026-12-18
 ---
 
 # P1555: ClarityPledge Support, an agent that answers questions and escalates the hard ones
@@ -178,4 +178,4 @@ Limits the server enforces: 15,000 tokens in (guide at most 24,000 characters, c
 
 ## Related
 
-[P1520](done/2026-06-10/p1520_mirror_v2_mira_answers_and_has_a_face.md) (mirror agent) · [P1544](done/2026-06-10/p1544_mirror_launch_on_prod.md) (disclosure pattern) · [P1866](p1866_pricing_page_leads_with_guided_start.md) (guided start) · [P1124](p1124_agent_operator_is_a_real_profile.md)
+[P1520](p1520_mirror_v2_mira_answers_and_has_a_face.md) (mirror agent) · [P1544](p1544_mirror_launch_on_prod.md) (disclosure pattern) · [P1866](p1866_pricing_page_leads_with_guided_start.md) (guided start) · [P1124](../../p1124_agent_operator_is_a_real_profile.md)
