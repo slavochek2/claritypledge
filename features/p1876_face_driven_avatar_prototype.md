@@ -143,19 +143,25 @@ Reviewed 2026-12-18 by Fable and GPT-6.3 Astra, each writing its own plan before
 
 17. **Fix the three bugs above.** A small personal range is kept when it stands clear of that movement's own noise, with no jump at any size. No shape is driven past its full strength. Only fresh empty readings count as "gone".
 18. **Camera rate.** Ask the camera for 30 frames a second and show the rate it really delivers beside the readings a second.
-19. **A recording made on the phone, through the page** (founder only, D8). The page shows timed prompts and records the camera picture together with the prompt times:
+19. **A recording made on the phone, through the page** (the founder as tester, once; not what a user would do; D8). The page shows timed prompts and records the camera picture together with the prompt times:
     - two takes of: rest; frown; inner brows up; nose wrinkle; each cheek raised; cheeks puffed; each eye squeezed; each eye closed; normal blinks; smile without squeezing the eyes; tongue out
     - a still face while nodding, turning, tilting and leaning in and out, then a frown while nodding
     - "baby, maybe, pepper" said fast, then 30 s of normal talking, and leaving the picture
     - take 1 with glasses, take 2 with glasses, and one short take without
     - a short repeat in dim light
+    - 20 seconds of free face-pulling with tips, exactly as item 23 would ask a user: this is what the setup is judged on
 20. **A scorer on the Mac.** It plays a recording through the real reader and the whole signal path and prints, per movement, measured on the **drawn** amount: how much was shown, what moved falsely, what was missed, delay, and wrong-side movement. Anything fitted on take 1 is scored on take 2. Round 2's result is the baseline.
 
 **Stage 2: the person's own face.** Each item stays only if it beats the baseline on take 2.
 
 21. **Head movement no longer invents expressions.** Setup includes a nod, a turn and a tilt with a still face. The false response each one causes is learned and subtracted, before Amplify.
 22. **A personal solver replaces "the stronger of the two".** A small regression, fitted in memory during setup, goes from the face points, scores and head angles to this person's movements. Brows per side (measured against the middle of the face, not only against each other), both lid outlines and lip contact are inputs. It replaces the constants measured on the test head. If both signals are unreliable, the movement eases to rest. Tilt alone does not reduce trust; nod and turn do.
-23. **One setup.** Resting face, head movements and biggest movements become one guided flow. "Light mode" says what it does and is offered only when readings are slow. It lowers fur and picture sharpness before it lowers readings.
+23. **Setup any user would do: none needed, 20 to 30 seconds if they like, better with use** (D10). Three layers, each adding to the one before:
+    - *Nothing asked:* the avatar works at once. The resting face is picked up from the first calm seconds.
+    - *"Pull faces for 20 seconds":* playful, with one tip at a time (brows up, frown, scrunch your nose, squeeze one eye, big grin, tongue out, nod). It can be skipped or stopped at any point and keeps what it has. The tip on screen tells the solver which movement it is seeing.
+    - *Quiet learning while in use:* resting face, head-movement effects and each movement's range keep adjusting. Slowly, and never from a single odd reading. It cannot teach the nose, cheek or tongue reader, because nobody says when one of those happened.
+    - Learned numbers live in memory only, as today. Keeping them on the person's device between calls is a question for the product spec.
+    - It replaces "Calibrate resting face" and "My biggest movements". The movement test stays as a tester's tool. "Light mode" says what it does, is offered only when readings are slow, and lowers fur and picture sharpness before it lowers readings.
 
 **Stage 3: make it readable.**
 
@@ -178,9 +184,20 @@ Reviewed 2026-12-18 by Fable and GPT-6.3 Astra, each writing its own plan before
 - **D8 Recording, an exception to "never stored":** the prototype may save a recording when the founder presses Record, as a file on the phone, which the founder moves to their Mac by cable. It is never uploaded, never in the repo, and agents read the scorer's numbers, not the pictures. [FOUNDER DECISION: confirm]
 - **D9 The tongue is in scope,** which reverses D6. Teeth stay out. [FOUNDER DECISION: confirm]
 
+- **D10 Setup for any user:** optional, 30 seconds at most, and the avatar must be usable without it. The founder's direction, verbatim: "any user should be able to go through some setup"; "I don't know if we can expect that the person spends more than 30 seconds"; "maybe with time, just by observing the person, we can improve the model". [FOUNDER DECISION: confirm the three layers in item 23]
+
+**Open source checked 2026-12-18** (licences as GitHub reports them). Nothing found replaces this work; none is a better browser reader for nose, cheeks and tongue.
+- OpenSeeFace (BSD-2-Clause): learns each user's own expressions from examples they act out. The same idea as item 22; desktop and Unity, so the method is borrowed, not the code.
+- Kalidokit (MIT) and three-vrm (MIT): turn this same reader's output into character movement. No new signal. three-vrm matters if a product uses VRM characters.
+- Project Babble (own licence, terms not read): mouth and tongue tracking with a headset camera, not a phone.
+- LibreFace (own licence, terms not read) and OpenGraphAU (Apache-2.0 code; terms of its training data not checked): facial muscle readers in Python, candidates for item 26's runner-up.
+- Research: SpecTracle (a headset, not a phone) reports a personal setup of about 11 seconds improving tracking by 42%. "Online Modeling for Realtime Facial Animation" (2013, depth camera) improves while in use with no setup; related patents exist (US9734617), to be checked before a product.
+
 ### Round 3 criteria
 
 - **A stage 2 or 4 change stays** when, on take 2, it shows more of the movement it is for and adds no more false movement elsewhere than the baseline.
+- **The setup earns its place:** take 2 is scored with no setup, with the 20 seconds, and with the 20 seconds plus quiet learning. If the 20 seconds do not clearly beat no setup, the setup goes.
+- **One face is not every face.** Before anything learned here is called good for users, at least two other people try it without a tester's recording (they only use the page and say what they see).
 - **False brow movement** on a still-face nod of 15 degrees: at most 0.10 drawn, Amplify off (0.39 today), while a frown during the nod still shows.
 - **The round succeeds** when someone who knows the founder, watching the avatar replay at call size, can tell which movement was made. Fable and Astra both name this as the real test; numbers cannot score "I feel this person".
 - **If nose, cheeks or tongue stay under 3 times their noise** on take 2, they are reported as "not possible with this camera reader" and left out, not faked.
@@ -310,6 +327,8 @@ Round 3:
 - [ ] Baseline numbers for round 2 on the founder's takes are recorded under Results, with the camera's real frame rate
 - [ ] Stages 2 to 4: for each item kept or dropped, the take 2 numbers before and after are recorded under Results
 - [ ] False brow movement on a still-face nod of 15 degrees is at most 0.10 drawn, and a frown during the nod still shows
+- [ ] The avatar follows the face with no setup at all; the 20-second setup can be skipped or stopped and keeps what it has; scores for the three setup layers are recorded under Results
+- [ ] Quiet learning: one odd reading changes no range by more than 5%, and an hour of made-up ordinary readings does not make small movements draw as full ones (unit test)
 - [ ] Nobody in view: the avatar fades out and the page says so; it returns with the face. Leaning in makes it larger
 - [ ] Browser check owed: `/tree/face-avatar` on the S22: the founder frowns, wrinkles the nose, squeezes one eye and talks fast, and each shows on the avatar
 - [ ] Browser check owed: avatar replay at call size, watched by someone who knows the founder: they name the movements they see
