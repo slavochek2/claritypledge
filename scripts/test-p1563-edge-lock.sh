@@ -53,12 +53,8 @@ expect_ok "import map holds only exact npm:/jsr: versions" node -e '
   if (!Object.keys(j.imports || {}).length) bad.push("no imports");
   if (j.lock === false) bad.push("lock disabled");
   if (bad.length) { console.error(bad.join("\n")); process.exit(1); }' "$FN/deno.json"
-MISSING=""
-for d in "$FN"/*/; do
-  n="$(basename "$d")"; case "$n" in _*) continue ;; esac
-  if ! node -e 'const j=require(process.argv[1]); process.exit(j.importMap==="../deno.json" && j.lock==="../deno.lock" ? 0 : 1)' "$d/deno.json" 2>/dev/null; then MISSING="$MISSING $n"; fi
-done
-if [ -z "$MISSING" ]; then pass "every function dir has deno.json {importMap ../deno.json, lock ../deno.lock}"; else fail "function dirs without the standard deno.json:$MISSING"; fi
+# One implementation of this rule (P1886): the check pre-commit runs, here over the working tree.
+if FN_MAP_OUT="$(bash "$ROOT/scripts/check-fn-deno-json.sh" --tree 2>&1)"; then pass "every function dir has deno.json {importMap ../deno.json, lock ../deno.lock}"; else fail "function dirs without the standard deno.json: $FN_MAP_OUT"; fi
 
 echo "== 2. remote https imports in sources are exact"
 find "$FN" -name '*.ts' -not -path '*/node_modules/*' | sort > "$TMP/ts.list"

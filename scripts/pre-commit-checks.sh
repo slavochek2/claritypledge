@@ -367,6 +367,14 @@ if grep -qE '^scripts/(lib/canary-stacked|test-p1711-canary-stacked|pre-commit-c
     fi
 fi
 
+# P1886: the deno.json check's canary runs whenever the check, its canary or this hook changes.
+if grep -qE '^scripts/(check-fn-deno-json|test-p1886-fn-deno-json|pre-commit-checks)\.sh$' <<< "$STAGED_FILES" \
+    && [ -f "scripts/test-p1886-fn-deno-json.sh" ]; then
+    if ! run_quiet "Edge function deno.json check canary (P1886)" bash scripts/test-p1886-fn-deno-json.sh; then
+        ERRORS=$((ERRORS + 1))
+    fi
+fi
+
 # 4.5. Kanban tool tests (catches type/enum regressions like P449 qa-column drop)
 KANBAN_STAGED=$(git diff --cached --name-only 2>/dev/null | grep '^tools/kanban/' || true)
 if [ -n "$KANBAN_STAGED" ]; then
@@ -2946,8 +2954,9 @@ fi
 # falls back to supabase/functions/deno.json; the server-side deploy bundler does not, and it builds
 # from the commit, so a missing or unstaged map passed here and failed only at the prod deploy. Runs on
 # every commit (0.1 s, whole tree), so a commit that only deletes a map is caught too; STAGED_FILES
-# leaves deletions out. Uses the copy next to this hook, like run-quiet.sh above. Exit 2 (could not
-# run) warns, as a missing deno does. Canary: scripts/test-p1886-fn-deno-json.sh.
+# leaves deletions out. Only a problem this commit INTRODUCES (absent at HEAD) refuses; one the branch
+# already had warns (exit 3), so a branch cut before a fix can still commit. Uses the copy next to this
+# hook, like run-quiet.sh above. Canary: scripts/test-p1886-fn-deno-json.sh.
 FN_MAP_CHECK="$(cd "$(dirname "$_pcc_self")" && pwd -P)/check-fn-deno-json.sh"
 if [ -f "$FN_MAP_CHECK" ]; then
   FN_MAP_RC=0
@@ -2961,6 +2970,9 @@ if [ -f "$FN_MAP_CHECK" ]; then
     echo -e "${YELLOW}⚠ ${FN_MAP_OUT}${NC}"
     WARNINGS=$((WARNINGS + 1))
   fi
+else
+  echo -e "${YELLOW}⚠ $FN_MAP_CHECK not found — edge function deno.json check skipped (P1886)${NC}"
+  WARNINGS=$((WARNINGS + 1))
 fi
 
 # Strategy-doc integrity (docs-strategy-update gates D + F)
