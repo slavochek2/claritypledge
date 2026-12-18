@@ -12,6 +12,8 @@ drafted_by: opus
 exec_model: sonnet
 exec_effort: high
 driver: heuristic
+spec_review_hash: 18d823d08373288f8dfa75c1540c8d143270a57add46b1a8bd5162c9143ad973
+spec_review_vendors: [codex, gemini, openrouter]
 ---
 
 # P1876: Prototype a face-driven avatar that mirrors your expressions, so the other person sees your feeling without seeing your face
@@ -77,26 +79,34 @@ A dev-gated prototype page at `/tree/face-avatar`:
 
 8. **See what the reader sees (the person only).** A toggle on the camera preview draws the 478 points over the face. Beside it, live bars for all 51 movement scores, grouped by face area (brows, eyes, eye direction, cheeks and nose, lips, jaw). Left and right sit side by side, and each bar marks the person's resting value.
 9. **Movement test.** A guided list of single movements; for each: rest for 1 s, then hold the movement for 2 s.
-   - The proposed list:
-     - Each eye: squint, closed.
-     - Brows: each raised alone, inner brows up, brows down.
-     - Nose wrinkle, and each cheek raised.
-     - Lips: each side smiling, pressed, puckered, funnelled, upper lip up, lower lip down.
-     - Jaw: to each side, forward.
-     - Eyes: look left, right, up, down.
-     - Tongue out (expected "not seen"; it is in the list to confirm that).
-   - For each movement it records the resting noise and the peak of the target score, and how far the same score on the other side moved.
+   - The list, with the scores each row is judged on (L/R rows run once per side, and only those have an "other side"):
+     - Eyes, L/R: squint (`eyeSquint`), closed (`eyeBlink`).
+     - Brows: outer brow raised L/R (`browOuterUp`), inner brows up (`browInnerUp`), brows down (both `browDown`).
+     - Nose wrinkle L/R (`noseSneer`), cheek raised L/R (`cheekSquint`), cheeks puffed (`cheekPuff`).
+     - Lips: smile L/R (`mouthSmile`), lips pressed (both `mouthPress`), puckered (`mouthPucker`), funnelled (`mouthFunnel`), upper lip up (both `mouthUpperUp`), lower lip down (both `mouthLowerDown`).
+     - Jaw: to the left (`jawLeft`), to the right (`jawRight`), forward (`jawForward`).
+     - Gaze: left (`eyeLookOutLeft` and `eyeLookInRight`), right (the mirror pair), up (both `eyeLookUp`), down (both `eyeLookDown`).
+     - Tongue out: the reader has no score for it, so the row always says "not seen" and shows which mouth or jaw score reacted most.
+   - For each movement it records the resting noise, the peak (the 90th percentile of the hold, so one stray frame cannot pass or fail a row) and how far the other side's score moved in the same window. Rows judged on two scores use the weaker one. Too few readings, or the face lost, gives "try again" for that row, not a verdict.
    - It shows a table of works / weak / not seen (Decision Criteria below), with a "Copy results" button so the founder can paste it under Results.
-10. **Personal range.** After the resting face, an optional "show me your biggest …" sequence records each person's own maximum for each movement. The avatar then maps that person's rest-to-maximum onto the full drawing range. Left and right are kept separate, so a left eye that squeezes harder than the right still squeezes harder on the avatar.
-11. **Per-movement noise floor.** One 0.06 dead zone for everything is replaced by each movement's own resting noise, measured during calibration. A quiet channel then lets through small real movements, and a jittery one stays still.
-12. **Left and right stay separate** from reading to drawing; no pair is averaged or merged.
+10. **Personal range.** After the resting face, an optional "show me your biggest …" sequence of six movements: squeeze the left eye; squeeze the right eye; brows up with the mouth wide open; nose wrinkled with the brows down; the widest smile; lips puckered. Each prompt updates only its own target scores, never ones that happen to move along. All other scores keep the full 0 to 1 range.
+    - Both sides' maxima are recorded separately, but **a pair is drawn on one shared scale, the larger of the two**. Scaling each side by its own maximum would draw both eyes as "full" and erase exactly the asymmetry the founder wants to see. So a left eye that squeezes harder than the right still squeezes harder on the avatar.
+    - A movement the person barely made keeps the full range, so it cannot blow up noise.
+11. **Per-movement noise floor.** Each movement's resting value and resting noise are measured during calibration and replace the single 0.06 dead zone. It applies with Amplify off as well. Before calibration a small default noise is assumed and the resting value is 0.
+12. **Left and right stay separate** from reading to drawing; no pair is averaged or merged. This includes the flat drawings, whose pressed-lips value merges both sides today. A score the reader gives only once (inner brows, jaw opening, pucker) moves both sides equally.
 13. **3D characters driven by the whole face** (D2 = C, plus the founder's ask of 2026-12-18 for more characters). Every character is driven by the same 51 scores plus head rotation; none has its own expression logic.
    - **Human** (the three.js face example's head) and **Raccoon** (the MediaPipe demo head), as checked under D2.
-   - **Bear, Dragon, Grinning cat and Wooden boy**, made in the browser from the human head. Its resting shape is bent into the character (snout, wide cheeks, brow ridge, long nose), and every sculpted movement is carried through the same bend, so a squint on the bear is the same squint with a bear's face around it. Ears, horns and colours are drawn by our code. No new model file is needed.
+   - **Bear, Dragon, Grinning cat and Wooden boy**, made in the browser from the human head. On every drawn frame the sculpted movements are first added up on the human face, and the moved face is then bent into the character (snout, wide cheeks, brow ridge, long nose). Bending the finished face, not each movement on its own, keeps mixed expressions exact. Eyeballs stay round and move with their sockets, and the teeth are bent with the mouth. Ears, horns and colours are drawn by our code. No new model file is needed.
    - **Famous characters.** The bear is a honey-coloured storybook teddy bear, not a copy of a known drawing: Disney's version is protected, and E. H. Shepard's book drawings stay in copyright in the UK and EU until 2047. It is therefore called "Bear". The grinning cat and the wooden boy come from *Alice* (1865) and *Pinocchio* (1883), whose text and first illustrations are long out of copyright; they are our own drawings and do not copy a film version.
    - Round 1's three flat drawings stay in the picker. They need no 3D, so they are also what a phone without 3D support uses.
-14. **Fast movements stay visible.** Round 1 smooths everything over about 60 ms, which halves a flick that lasts one reading. Round 2 smooths a still channel strongly and a fast-moving one hardly at all (a speed-dependent filter), for each movement separately.
-15. **The points help where a score is weak.** For each eye's squeeze, each side's nose wrinkle and each cheek raise, the change in a distance between face points (scaled by face size, relative to the resting face) is a second signal; the stronger of the two drives the avatar. Only these movement amounts leave the reader, never the points themselves. The movement test lists the score and the points signal separately, so the founder can see which one carried it. Before calibration there is no resting distance, so only the score is used.
+14. **Fast movements stay visible.** Round 1 smooths everything over about 60 ms, so a movement that lasts one reading (40 ms) reaches about half its height. Round 2 compares each change with that movement's own resting noise: changes the size of the noise are smoothed strongly, and anything clearly above it passes almost untouched. A short glide between readings keeps the drawing smooth at 12 readings a second.
+15. **The points help where a score is weak.** For each eye's squeeze, each side's nose wrinkle and each cheek raise, the change in a distance between nearby face points is a second signal. The stronger of the two drives the avatar.
+    - The reader's points are not real-world units, so they are first corrected for the picture's shape, measured in the face's own axes and scaled by face size. Each distance counts only in the direction the movement makes it change (an eye opening wider is not a squeeze).
+    - The signal fades out as the head turns away from its resting direction, because point depth is an estimate.
+    - Only these movement amounts leave the reader, never the points themselves. The movement test lists the score and the points signal separately, so the founder can see which one carried it. Before calibration there is no resting distance, so only the score is used.
+16. **Nothing stale on the face.** If no fresh reading arrives for 0.7 s, for any reason (face lost, camera stalled, reader failing), the avatar eases back to neutral. It starts clean when readings return.
+
+**Signal path, in this order, for each of the 51:** raw score → noise-aware smoothing (14) → minus the resting value → the stronger of score and points signal (15) → noise floor (11) → shared personal range (10) → Amplify → side and direction of the chosen head (Mirroring contract) → short glide to the drawn frame.
 
 ### Round 2 decisions
 
@@ -117,14 +127,16 @@ The founder's handover message of 2026-12-18 left the D1 to D6 line as an unfill
 ### Mirroring contract (Round 2)
 
 - The avatar behaves like a mirror: a movement on the person's own left shows on the **screen-left** of the avatar, as in round 1.
-- A 3D head facing the viewer has its own left on the screen-right, so names cannot be trusted: for each loaded head, the code measures which side of the head each left or right shape actually moves and picks the shape on the screen side that matches. A head whose sides cannot be told apart is an error, not a guess.
-- Eye direction: "in" and "out" stay with their eye, so the person looking to their own left makes the avatar look to the screen-left. Jaw and mouth sideways follow the same rule.
-- Head rotation is taken relative to the resting head pose, as a rotation and not as three separate angles, then mirrored left to right: nodding is unchanged; turning and tilting flip.
+- A 3D head facing the viewer has its own left on the screen-right, so names cannot be trusted. Measured 2026-12-18: on both heads the `_L`/`Left` movements act on the screen-right half, while in the human head file the parts named `eyeLeft` and `eyeRight` sit on the opposite side from the movements of the same name.
+- So the code measures each loaded head. Left/right pairs (brows, lids, cheeks, nose, lip corners) are told apart by which half of the head moves. Jaw and mouth sideways are told apart by the direction they move in. Eyeballs are told apart by where they sit. A head whose sides cannot be told apart is an error, not a guess.
+- Gaze: the person looking to their own left gives `eyeLookOutLeft` and `eyeLookInRight`. On the avatar the screen-left eye turns outward and the screen-right eye turns inward, so both look to the screen-left.
+- Head rotation is the resting rotation undone and then the current one (rest⁻¹ · now), so a turn from any resting angle is a clean turn. It is then mirrored as a rotation: nodding is unchanged, turning and tilting flip **in the 3D scene's own axes**. Round 1's `MIRROR_ROLL = 1` is correct only for flat drawings, whose rotation already runs the other way; it must not be copied into 3D. The test is what appears on screen, as in a mirror.
 
 ### Decision Criteria (pre-registered; thresholds proposed, the founder may change them)
 
-- **A movement works** when doing it alone lifts its score by at least 0.15 over rest, and by at least 3 times the resting noise, while the same score on the other side rises less than half as much. **Weak:** it lifts, but less than that. **Not seen:** no lift.
-- The target and the other side are judged on the stronger of score and points signal (item 15). Movements with no left/right pair skip the other-side rule.
+- **A movement works** when doing it alone lifts its score by at least 0.15 over rest, and by at least 3 times the resting noise, while the same score on the other side rises less than half as much.
+- **Not seen:** the lift is under 0.03, or under 3 times the resting noise. **Weak:** everything in between, and any movement where the other side rose half as much or more (the table shows both numbers, so "both sides moved" is not mistaken for "barely seen").
+- The verdict is on the score and, for item 15's six movements, also on the points signal; the better of the two counts and the table shows both. Rows with no left/right pair skip the other-side rule.
 - **If the founder's own distinctive movements come out "not seen"** on the S22 even with personal range (the one-eye squeeze above all), the browser reader is the ceiling. The next step is a depth-camera reference or a native app under a new spec, not more avatar work.
 - **If most come out "works" or "weak"**, the loss was in mapping and drawing, and items 10 to 15 are the fix.
 
@@ -140,8 +152,9 @@ Phone access: the founder's S22 reaches the dev server as `localhost` via `adb r
 | EU AI Act treats emotion inference as regulated (prohibited at work and in education) | MITIGATE | Mirror only, no labels (Invariant). Legal reading is from memory, UNVERIFIED; re-check before any production spec |
 | Front camera mirroring flips left/right expressions | MITIGATE | Avatar must mirror like a mirror; verify with a one-sided smile |
 | (Round 2) The reader responds weakly to some movements in a phone browser | ACCEPT | Measuring that is the point of round 2; the Decision Criteria say what follows |
-| (Round 2) Head turns leak into the point distances (item 15) and look like expressions | MITIGATE | Distances are measured in 3D and scaled by face size; a still portrait turned or tilted must draw a near-neutral face |
+| (Round 2) Head turns leak into the points signal (item 15) and look like expressions | MITIGATE | Measured in the face's own axes, one direction only, and faded out as the head turns; the closed-loop test bounds it at 0.10 |
 | (Round 2) More detail means more visible jitter | MITIGATE | Per-movement noise floor from calibration (item 11) |
+| (Round 2) Too many 3D canvases on a phone (the reader may hold one too) | MITIGATE | One 3D canvas, reused for every character; the 51 bars refresh about 10 times a second and only while shown |
 | (Round 2) The free 3D heads state no licence | ACCEPT for the prototype | Loaded at runtime from their public sources, never committed here; a product needs a licensed character (D2) |
 | (Round 2) A character looks like a protected design | MITIGATE | Our own drawings, generic names, no film or book art copied (item 13) |
 | (Round 2) 3D drawing on top of face reading is too heavy for a cheap phone | ACCEPT | Measured by the phone checks; light mode applies |
@@ -188,20 +201,23 @@ On real phones (only the founder can do these):
 - [ ] Browser check owed: `/tree/face-avatar` on the S22 with light mode on: drawing stays at 30 frames a second or more (meter)
 - [ ] Browser check owed: `/tree/face-avatar` on a weaker phone: readings per second with light mode off and on, recorded under Results (or the founder records that no weaker phone was available)
 
-Round 2:
+Round 2. "Made-up" scores are fed in at the point where the reader hands over its scores, so the whole signal path and the real loaded heads are under test. "Head widths" are the width of that character's head.
 
-- [ ] With the points toggle on, the camera preview shows the face points following the face. Off by default, and the points are drawn only on the camera preview, never on the avatar.
-- [ ] All 51 movement scores are shown live, grouped by face area, with left and right side by side and a mark at the resting value. A unit test checks that each of the 51 names appears exactly once and matches the names the real reader returned.
-- [ ] The movement test classifies made-up score series as works / weak / not seen exactly as the Decision Criteria say, including the other-side rule (unit test). In the browser it runs through the whole list, and "Copy results" puts the table on the clipboard as plain text.
-- [ ] Personal range: a personal maximum of 0.3 draws as a full movement, left and right keep separate maxima, and a movement the person barely made does not become a tiny range that blows up noise (unit tests).
-- [ ] Per-movement noise floor: a movement resting at 0.02 ± 0.01 lets a 0.06 movement through, while a jittery one resting at 0.05 ± 0.04 holds a 0.06 reading back (unit test; ± is the standard deviation).
-- [ ] A flick that lasts one reading (40 ms) reaches at least 75% of its height on the avatar, while resting jitter of ± 0.01 is drawn at less than half its size (unit test). Round 1's smoothing reaches about 49%.
-- [ ] Every one of the 51 is drawn by all six 3D characters, or is listed as deliberately unused with the reason (test on the mapping table against both heads' shape names).
-- [ ] Left stays left: on each of the six characters, a made-up left-only eye squeeze, smile and brow raise each move the screen-left half at least 5 times as much as the screen-right half, and the same for right (measured on the loaded heads in a real browser).
-- [ ] A still portrait turned 15° or tilted 15° after calibrating straight on keeps the expression near neutral on the 3D characters: no movement is drawn above 0.25.
-- [ ] Turning, nodding and tilting the portrait rotates the 3D head the way a mirror would (signs checked in the browser; mirroring maths in a unit test).
-- [ ] All six 3D characters and three drawings switch without reloading. If the 3D library or a head fails to load, the page says so with "Try again", and the flat drawings keep working.
-- [ ] Network log: only GET requests, all to the pinned reader, 3D library and head addresses. No model file is in the git diff.
+- [ ] With the points toggle on, the camera preview shows the face points sitting on the face: on the portrait, the points for both eyes and the mouth land within 5% of the preview width of where they are in the mirrored, cropped picture (unit test of the mapping, and a screenshot). Off by default, drawn only on the camera preview, and cleared when the face is lost.
+- [ ] All 51 movement scores are shown live behind the same toggle, grouped by face area, with left and right side by side and a mark at the resting value. A unit test checks that each of the 51 names appears exactly once and matches the names the real reader returned.
+- [ ] The movement test classifies made-up score series as works / weak / not seen / try again exactly as the Decision Criteria and item 9 say, including the other-side rule, a one-frame spike, and too few readings (unit test). In the browser it runs through the whole list, and "Copy results" puts the table on the clipboard as plain text.
+- [ ] Personal range (unit tests): a personal maximum of 0.3 draws as a full movement; with maxima of 0.45 left and 0.25 right, both squeezed fully draw as 1 and about 0.55; a prompt never changes scores it does not target; a barely made movement keeps the full range.
+- [ ] Noise floor (unit test, raw scores, Amplify off): a movement resting at 0.02 ± 0.01 (standard deviation) draws a 0.06 reading at 0.035 or more; one resting at 0.05 ± 0.04 draws a 0.06 reading as 0.
+- [ ] Fast movements (unit test at 25 readings/s and 60 frames/s, through the real loop steps): a lift of 0.15 that lasts one reading reaches at least 75% of its height on the drawn frames and is back under 25% within 120 ms of ending, while jitter of ± 0.01 is drawn at less than half its size. In light mode the drawn value keeps moving between readings (no steps).
+- [ ] No reading for 0.7 s brings the avatar back to neutral, for a lost face, a stalled camera picture and a failing reader (unit tests).
+- [ ] Every one of the 51, set alone to 1, visibly moves every one of the six 3D characters (largest move at least 0.5% of the head width, on the drawn geometry or the eyeballs), or is listed in the mapping as weak on that head with the reason. No movement may be listed for both heads.
+- [ ] Left stays left on all six 3D characters: for each left/right pair, the left score alone moves the screen-left half at least 3 times as much as the screen-right half, and the same for right. Left gaze turns both eyeballs to the screen-left, and jaw and mouth to the left move to the screen-left; the same for right.
+- [ ] Closed loop in a real browser: the 3D human head, drawn with a known one-sided eye closing, one-sided smile, gaze, turn, nod and tilt, is fed in as the camera. The avatar shows each one on the mirrored side and in the mirrored direction.
+- [ ] Head turned, nodded or tilted by 15° in that closed loop with a still face, after calibrating straight on: the points signals stay at or below 0.10. The largest false score from the reader itself is recorded under Results.
+- [ ] Head rotation (unit tests): with a resting pose that is already turned and nodded, a further turn, nod and tilt each come out as that one movement, mirrored.
+- [ ] Mixed expressions on all six 3D characters: squeeze with gaze, smile with open jaw, and blink with cheek raise show no eyeball through a closed lid and no teeth through the lips (screenshots).
+- [ ] All six 3D characters and three drawings switch without reloading, and switching 20 times leaves one 3D canvas. If the 3D library or a head fails to load, or the 3D picture is lost later, the page says so with "Try again" and the flat drawings keep working. Without 3D support the page starts on a flat drawing and says why.
+- [ ] Network log: only GET requests, all to the pinned reader, 3D library (with its two decoders) and head addresses. No model file is in the git diff.
 - [ ] At 320 px wide every new control is fully visible and at least 40 px tall, and no page text names an emotion.
 - [ ] Browser check owed: `/tree/face-avatar` on the S22, movement test run by the founder; the results table pasted under Results.
 - [ ] Browser check owed: `/tree/face-avatar` on the S22: the founder's own one-eye squeeze shows on the same side of the avatar and not on the other.
