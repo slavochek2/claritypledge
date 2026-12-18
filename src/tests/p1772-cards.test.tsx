@@ -99,14 +99,14 @@ describe('the picked topic in a draft (item 1)', () => {
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 'p9' }));
   });
   // P1857 D55: the list is always open, so Remove goes back to it with focus on "Nothing specific".
-  it('Remove takes it off and puts focus on "Nothing specific"', () => {
+  it('D66: Remove takes it off and puts focus on the search', () => {
     let selected: Parameters<typeof ListeningTopicPicker>[0]['selected'] = { kind: 'point', id: 'p1', label: 'x', visibility: 'public' };
     const onSelect = vi.fn((t) => { selected = t; });
     const v = render(pick(selected, onSelect));
     fireEvent.click(screen.getByTestId('listening-topic-remove'));
     expect(onSelect).toHaveBeenCalledWith(null);
     v.rerender(pick(selected, onSelect));
-    expect(document.activeElement).toBe(screen.getByTestId('listening-topic-none'));
+    expect(document.activeElement).toBe(screen.getByTestId('listening-topic-search'));
   });
 });
 

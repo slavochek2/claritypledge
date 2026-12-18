@@ -1,8 +1,9 @@
 /**
  * @file MeetingCallExtras.tsx
- * @description P1748 §3/§8, P1820 §4/§5, P1825 §3: what a meeting's call screen adds. Above the controls: the host's
- * "wants to join" popup and the "Your meeting's ready" card. In the People panel: Add people, for the host. Each renders
- * nothing for any other call, and nothing for a member who is not the host.
+ * @description P1748 §3/§8, P1820 §4/§5, P1825 §3: what a meeting's call screen adds. Above the controls: the
+ * "Your meeting's ready" card. In the People panel: Add people, for the host. The host's "wants to join" card stands with the
+ * call's notices at the top (P1857 D72; use-waiting-popup.ts). Each renders nothing for any other call, and nothing for
+ * a member who is not the host.
  */
 import { useEffect, useRef, useState } from 'react';
 import { Info, UserPlus } from 'lucide-react';
@@ -10,9 +11,7 @@ import { callBusy, useRoomCall } from '@/app/contexts/call-context';
 import { Button } from '@/components/ui/button';
 import { AddPeopleDialog } from './AddPeopleDialog';
 import { MeetingReadyCard } from './MeetingReadyCard';
-import { MeetingWaitingPopup } from './MeetingWaitingPopup';
 import { MEETING_COPY } from './meeting-copy';
-import { useWaitingPopup } from './use-waiting-popup';
 import { resetMeetingReady, showMeetingReady, useMeetingReady } from './meeting-ready-store';
 import { useMeetingInfo } from './use-meeting-info';
 
@@ -33,18 +32,15 @@ function useForgetClosedCardWhenCallEnds(conversationId: string | null) {
   }, [conversationId]);
 }
 
-/** `peopleOpen`: the People panel is open (P1825: then no popup and no chime; the host sees the list there). */
-export function MeetingCallExtras({ conversationId, chat, active = true, peopleOpen = false }: { conversationId: string | null; chat: ChatKind; active?: boolean; peopleOpen?: boolean }) {
-  const meeting = chat?.kind === 'circle' ? conversationId : null;
-  useForgetClosedCardWhenCallEnds(meeting);
-  const popup = useWaitingPopup(active ? meeting : null, peopleOpen);
+/** `knocking`: someone's "wants to join" is up, so on a phone the ready card gives way. */
+export function MeetingCallExtras({ conversationId, chat, active = true, knocking = false }: { conversationId: string | null; chat: ChatKind; active?: boolean; knocking?: boolean }) {
+  useForgetClosedCardWhenCallEnds(chat?.kind === 'circle' ? conversationId : null);
   if (!active || !conversationId || chat?.kind !== 'circle') return null;
   // P1825 §3: the waiting list is the chip, the popup and the People panel now; the bar stays in the meeting's chat.
-  // P1845: on a short phone these cards give way and scroll, so the plan notice and the call buttons below stay whole.
+  // P1845: on a short phone this card gives way and scrolls, so the plan notice and the call buttons below stay whole.
   return (
     <div className="flex min-h-0 flex-col gap-1 overflow-y-auto">
-      <MeetingWaitingPopup state={popup} />
-      <MeetingReadyCard conversationId={conversationId} hideOnPhone={popup.shown} />
+      <MeetingReadyCard conversationId={conversationId} hideOnPhone={knocking} />
     </div>
   );
 }

@@ -1,55 +1,35 @@
 /**
  * @file ListeningPanelHeader.tsx
- * @description P1725 (UAT round 2) and P1767: the one header of the listening-round panel: its name, and X, which goes
- * back to chat while the round carries on (End round is at the panel's bottom edge, P1857 D53). In a call's side panel
- * (D27) × closes the panel, and D42's back arrow with "Back" shows the chat (founder: "chat has to be a back button").
+ * @description P1725 (UAT round 2) and P1767: the one header of the listening-round panel: its name, and one way out.
+ * P1857 D65 (founder: "X is hide and end is end"): while your request waits or your round runs that is the arrow "Hide",
+ * which never ends or withdraws anything; in every other state × closes it. No Back: the Chat button leads to the chat.
  */
-import { ArrowLeft, ChevronDown, X } from 'lucide-react';
+import { ChevronDown, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { LISTENING_GAME_UI } from './call-listening-copy';
 import { FOCUS_RING, HOVER } from '../chat-kit';
 
-export function ListeningPanelHeader({ onClose, onChat, closeLabel, onFold, foldHidden, title = LISTENING_GAME_UI.roundThreadTitle }: {
+const WAY_OUT = cn('-mr-1.5 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground', HOVER, FOCUS_RING);
+
+export function ListeningPanelHeader({ onClose, closeLabel, onHide, hideAway, title = LISTENING_GAME_UI.roundThreadTitle }: {
   onClose?: () => void;
-  /** P1857 D27, D42: in a call's side panel the way to the chat is a back arrow with "Back"; × then closes the panel. */
-  onChat?: () => void;
   closeLabel: string;
-  /** On a phone the round stands in a card that folds to one line (P1857). */
-  onFold?: () => void;
-  /** Out of reach while the end question is open (folding would hide it), but its place is kept. */
-  foldHidden?: boolean;
+  /** Instead of ×: on a desktop it closes the panel, on a phone it folds the card to one line. */
+  onHide?: () => void;
+  /** Out of reach while the end question is open (hiding would hide it), but its place is kept. */
+  hideAway?: boolean;
   /** P1857 D55: the choice before a request is named for what it does. */
   title?: string;
 }) {
   return (
-    <header data-testid="listening-panel-header" className={cn('flex h-12 shrink-0 items-center gap-1 border-b bg-white/90 [@media(max-height:500px)]:h-10', onChat ? 'pl-1 pr-3' : 'px-3')}>
-      {onChat && (
-        <button type="button" data-testid="listening-panel-chat" aria-label={LISTENING_GAME_UI.roundBackLabel} onClick={onChat} className={cn('inline-flex h-10 shrink-0 items-center gap-1 rounded-lg px-2 text-sm font-medium text-foreground', HOVER, FOCUS_RING)}>
-          <ArrowLeft className="h-5 w-5" aria-hidden="true" />{LISTENING_GAME_UI.roundBack}
-        </button>
-      )}
+    <header data-testid="listening-panel-header" className="flex h-12 shrink-0 items-center gap-1 border-b bg-white/90 px-3 [@media(max-height:500px)]:h-10">
       <span className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</span>
-      {onFold && (
-        <button
-          type="button"
-          data-testid="round-fold"
-          aria-label={LISTENING_GAME_UI.foldRound}
-          title={LISTENING_GAME_UI.foldRound}
-          onClick={onFold}
-          className={cn('-mr-1.5 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', foldHidden && 'invisible')}
-        >
+      {onHide ? (
+        <button type="button" data-testid="round-hide" aria-label={LISTENING_GAME_UI.hideRound} title={LISTENING_GAME_UI.hideRound} onClick={onHide} className={cn(WAY_OUT, hideAway && 'invisible')}>
           <ChevronDown className="h-5 w-5" aria-hidden="true" />
         </button>
-      )}
-      {onClose && (
-        <button
-          type="button"
-          data-testid="listening-panel-close"
-          aria-label={closeLabel}
-          title={closeLabel}
-          onClick={onClose}
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
+      ) : onClose && (
+        <button type="button" data-testid="listening-panel-close" aria-label={closeLabel} title={closeLabel} onClick={onClose} className={WAY_OUT}>
           <X className="h-5 w-5" aria-hidden="true" />
         </button>
       )}

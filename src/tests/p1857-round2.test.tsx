@@ -47,7 +47,8 @@ describe('D20, D47: the ask says what it needs first', () => {
     // P1857 D47: "Review principle" replaces "Opt in" on the ask of someone not opted in.
     expect(askWord(false)).toBe(LISTENING_GAME_UI.reviewPrinciple);
     expect(askWord(true)).toBe(LISTENING_GAME_UI.pullUpToSpeak);
-    render(<RoomAskPair onAsk={vi.fn()} busy={false} quiet={false} transcribe={null} optedIn={false} />);
+    // D69: the ask stands in the pair's slot.
+    render(<RoomAskPair slot={{ kind: 'ask', onAsk: vi.fn(), optedIn: false, busy: false }} quiet={false} transcribe={null} />);
     expect(screen.getByRole('button', { name: LISTENING_GAME_UI.reviewPrinciple })).toBeInTheDocument();
   });
 });
@@ -64,8 +65,8 @@ describe('D21, D40: the mark on your own picture', () => {
 });
 
 describe('D24: the folded line gives way in its name, never in what it says', () => {
-  it('splits into who and what the round needs', () => {
-    expect(foldedRoundParts(listening(round()), round(), 'u1', nameOf)).toEqual({ who: LISTENING_GAME_UI.roundWith('Ben'), says: LISTENING_GAME_UI.numberNeededInLine });
+  it('D73: splits into who and what the round needs ("your rating is needed")', () => {
+    expect(foldedRoundParts(listening(round()), round(), 'u1', nameOf)).toEqual({ who: LISTENING_GAME_UI.roundWith('Ben'), says: 'your rating is needed' });
     expect(foldedRoundParts(listening(round()), round(), 'u2', nameOf).who).toBe(LISTENING_GAME_UI.roundWith('Ada'));
   });
 });
@@ -77,8 +78,8 @@ describe('D26: the bar above the panel says "Listening round" and where it stand
     expect(roundBarWord(listening(round({ status: 'pending', acceptedAt: null })), 'u2', nameOf)).toBeNull();
     expect(roundBarWord(listening(round({ status: 'pending', acceptedAt: null })), 'u1', nameOf)).toBe(bar('waiting'));
   });
-  it('your own running round: your number, then answered, then the shown number', () => {
-    expect(roundBarWord(listening(round()), 'u1', nameOf)).toBe(bar('your number is needed'));
+  it('D73: your own running round: your rating, then answered, then the shown number', () => {
+    expect(roundBarWord(listening(round()), 'u1', nameOf)).toBe(bar('your rating is needed'));
     expect(roundBarWord(listening(round(), [{ checkIndex: 1, speakerAnswered: true, listenerAnswered: false }]), 'u1', nameOf)).toBe(bar('answered'));
     const shown = round({ speakerSlider: 7, listenerSlider: 9 });
     expect(roundBarWord(listening(shown, [{ checkIndex: 1, revealedAt: '2020-01-01T00:00:00Z' }]), 'u1', nameOf)).toBe(bar('7/10'));
@@ -92,20 +93,27 @@ describe('D26: the bar above the panel says "Listening round" and where it stand
   });
 });
 
-// Round 3, D42 (founder: "chat has to be a back button") replaces D27's blue-bordered "Chat" with a back arrow and "Back".
-describe('D27, D42: the round panel has Back and a × that closes the panel', () => {
-  it('with onChat: a back arrow with "Back" first in the header, and the × is named "Close chat"', () => {
-    const onChat = vi.fn();
+// Round 5, D65 replaces D42's Back: the header has no Back; × closes, and while a request waits or a round runs the arrow "Hide" stands in its place.
+describe('D65: the round panel header has no Back, × closes the panel, Hide stands in its place while a round is on', () => {
+  it('× is named "Close chat", closes the panel, and there is no Back', () => {
     const onClose = vi.fn();
-    render(<ListeningPanelHeader onClose={onClose} onChat={onChat} closeLabel={CALL_SCREEN_COPY.closeChat} />);
-    const chat = screen.getByTestId('listening-panel-chat');
-    expect(chat).toHaveTextContent(LISTENING_GAME_UI.roundBack);
-    expect(chat.querySelector('.lucide-arrow-left')).not.toBeNull();
-    expect(screen.getByTestId('listening-panel-header').firstElementChild).toBe(chat);
-    fireEvent.click(chat);
-    expect(onChat).toHaveBeenCalledTimes(1);
+    render(<ListeningPanelHeader onClose={onClose} closeLabel={CALL_SCREEN_COPY.closeChat} />);
+    expect(screen.queryByTestId('listening-panel-chat')).toBeNull();
+    expect(screen.queryByText(LISTENING_GAME_UI.roundBack)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: CALL_SCREEN_COPY.closeChat }));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+  it('with onHide: an arrow named "Hide" in the × place, and no ×; it only calls onHide', () => {
+    const onClose = vi.fn();
+    const onHide = vi.fn();
+    render(<ListeningPanelHeader onClose={onClose} onHide={onHide} closeLabel={CALL_SCREEN_COPY.closeChat} />);
+    expect(screen.queryByTestId('listening-panel-close')).toBeNull();
+    const hide = screen.getByTestId('round-hide');
+    expect(hide).toHaveAccessibleName('Hide');
+    expect(hide.querySelector('.lucide-chevron-down')).not.toBeNull();
+    fireEvent.click(hide);
+    expect(onHide).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
   });
   it('a thread in the call panel: a back arrow always, and × only where the panel can be closed from it (D30: not the Mirror)', () => {
     const closePanel = vi.fn();
@@ -141,7 +149,7 @@ describe('D31 and D32: Your Mirror, and the AI words', () => {
     expect(CALL_SCREEN_COPY.aiTranscribe).toBe('AI transcribe');
     expect(CALL_SCREEN_COPY.transcription).toBe('AI transcription');
     expect(RECORDING_COPY.alsoTranscribe).toBe('Also AI transcribe');
-    render(<RoomAskPair busy={false} quiet={false} transcribe={transcribe()} optedIn />);
+    render(<RoomAskPair slot={null} quiet={false} transcribe={transcribe()} />);
     expect(screen.getByTestId('call-transcribe')).toHaveTextContent('AI transcribe');
   });
 });

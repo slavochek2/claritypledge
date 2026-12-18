@@ -2,29 +2,37 @@
  * @file round-topics.ts
  * @description P1767: the Speaker's points and stories, read once the call is joined (and opted in) and kept, so the
  * draft's list is there when it opens. Opening a draft reads them again without taking the list away meanwhile.
+ * D64: only a complete list is kept; a failed read shows what it found, says so (`failed`) and can be read again (`retry`).
  */
 import { useEffect, useState } from 'react';
 import { listEligibleRoundTopics, type EligibleRoundTopic } from '@/app/data/call-listening-game';
 
 const MAX_KEPT = 10;
 const kept = new Map<string, EligibleRoundTopic[]>();
-const running = new Map<string, Promise<EligibleRoundTopic[]>>();
+/** D64: what a read found, and whether any of its reads failed. */
+export interface TopicsRead { topics: EligibleRoundTopic[]; failed: boolean }
+const running = new Map<string, Promise<TopicsRead>>();
 const keyOf = (conversationId: string, userId: string) => `${conversationId}|${userId}`;
 const tabHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
 
-function readTopics(conversationId: string, userId: string): Promise<EligibleRoundTopic[]> {
+function readTopics(conversationId: string, userId: string): Promise<TopicsRead> {
   const key = keyOf(conversationId, userId);
   const already = running.get(key);
   if (already) return already;
   const hidden = tabHidden();
   const read = listEligibleRoundTopics(conversationId, userId)
-    .then((list) => {
+    .then((res): TopicsRead => {
       // A hidden tab reads nothing and answers with an empty list: not an answer to keep.
-      if (hidden || (list.length === 0 && tabHidden())) return kept.get(key) ?? list;
+      if (hidden || (res.topics.length === 0 && !res.failed && tabHidden())) {
+        const old = kept.get(key);
+        return old ? { topics: old, failed: false } : res;
+      }
+      // D64: only a complete list is kept. A failed read says so either way; an older complete list stays usable meanwhile.
+      if (res.failed) return { topics: kept.get(key) ?? res.topics, failed: true };
       kept.delete(key);
-      kept.set(key, list);
+      kept.set(key, res.topics);
       for (const old of [...kept.keys()].slice(0, Math.max(0, kept.size - MAX_KEPT))) kept.delete(old);
-      return list;
+      return res;
     })
     .finally(() => running.delete(key));
   running.set(key, read);
@@ -41,15 +49,20 @@ export function usePreloadRoundTopics(conversationId: string | null, userId: str
 
 export function useRoundTopics(conversationId: string, userId: string) {
   const key = keyOf(conversationId, userId);
-  const [state, setState] = useState<{ key: string; topics: EligibleRoundTopic[] | null }>(() => ({ key, topics: kept.get(key) ?? null }));
+  const [state, setState] = useState<{ key: string; topics: EligibleRoundTopic[] | null; failed: boolean; busy: boolean }>(() => ({ key, topics: kept.get(key) ?? null, failed: false, busy: false }));
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let alive = true;
-    const settle = (topics: EligibleRoundTopic[]) => { if (alive) setState({ key, topics }); };
-    readTopics(conversationId, userId).then(settle, () => settle(kept.get(key) ?? []));
+    const settle = (topics: EligibleRoundTopic[], failed: boolean) => { if (alive) setState({ key, topics, failed, busy: false }); };
+    // A read that throws is a failed one (D64): what is kept, else nothing.
+    readTopics(conversationId, userId).then((r) => settle(r.topics, r.failed), () => settle(kept.get(key) ?? [], true));
     return () => { alive = false; };
-  }, [key, conversationId, userId]);
-  const topics = state.key === key ? state.topics : kept.get(key) ?? null;
-  return { topics: topics ?? [], loading: topics === null };
+  }, [key, conversationId, userId, attempt]);
+  const here = state.key === key ? state : null;
+  const topics = here ? here.topics : kept.get(key) ?? null;
+  // D64: Try again reads the list again; what was found stays on screen meanwhile.
+  const retry = () => { setState((s) => ({ ...s, failed: false, busy: true })); setAttempt((n) => n + 1); };
+  return { topics: topics ?? [], loading: topics === null || Boolean(here?.busy), failed: Boolean(here?.failed), retry };
 }
 
 /** The words of a point or story already in a kept list, for a round that is about it. */

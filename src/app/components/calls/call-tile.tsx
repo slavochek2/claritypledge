@@ -2,9 +2,10 @@
  * @file call-tile.tsx
  * @description One person in a call: their picture, or their voice while the camera is off, with their name, a muted mark
  * and whether they opted in. During a round the role card stands beside the picture on a phone (RoundRow in
- * CallStage.tsx) and in its bottom-right corner on a desktop (`card="corner"`).
+ * CallStage.tsx) and in its bottom-right corner on a desktop (`card="corner"`). P1857 round 5: the opt-in word stands in
+ * the picture's top left (D61), and on a desktop the box takes the video's shape where filling it would cut much (D60).
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Bell, MicOff } from 'lucide-react';
 import { getFirstName } from '@/app/components/partners/utils';
 import { PersonAvatar } from '@/components/ui/person-avatar';
@@ -13,10 +14,12 @@ import type { CallTile } from '@/lib/calls/use-call';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { callRoleCardSide, type CallTileListeningProps } from './call-stage-listening';
 import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
-import type { RoleCardSide } from '@/app/prototypes/events/prep/RoleCards';
 import { OptInMark } from './call-tile-principle';
 import { CallRoleCard } from './call-role-card';
 import { ConnectionBars } from './ConnectionBars';
+import { useVideoRatio } from './picture-fit';
+import { PictureRoom } from './PictureRoom';
+import { CORNER_UNDER_BAR } from './room/room-style';
 
 interface CallTileViewProps {
   tile: CallTile;
@@ -27,8 +30,11 @@ interface CallTileViewProps {
   small?: boolean;
   /** Where this tile draws the role card itself. `none`: the stage draws it beside the picture. */
   card?: 'corner' | 'none';
-  /** The strip's tiles are too narrow for a name and the check side by side. */
-  markInCorner?: boolean;
+  /** The picture runs on under the top bar (a phone's large picture): its top left corner starts below the bar. */
+  underBar?: boolean;
+  /** D60, a desktop: the box gives way to the video's own shape rather than cut more than a tenth of it. `corner`: your own
+   *  small picture, which keeps to its corner. */
+  fit?: 'centre' | 'corner';
   /** Something stands in the bottom right corner (your own small picture): the name stops before it. */
   clearCorner?: boolean;
   /** D50: the person's photo, colour and pledge state when known; without it, the initials of the tile's name. */
@@ -40,7 +46,7 @@ function TileRingBadge() {
   return (
     <span
       data-testid="tile-ringing-badge"
-      className="absolute left-2 top-2 z-20 inline-flex items-center gap-1 rounded-full bg-blue-600 px-2.5 py-1 text-xs font-semibold text-white shadow-lg ring-2 ring-white"
+      className="absolute right-2 top-2 z-20 inline-flex items-center gap-1 rounded-full bg-blue-600 px-2.5 py-1 text-xs font-semibold text-white shadow-lg ring-2 ring-white"
     >
       <Bell className="h-3.5 w-3.5" aria-hidden="true" />
       {LISTENING_GAME_UI.ringingNotice}
@@ -53,7 +59,7 @@ function TileNotice({ text }: { text: string }) {
     <span
       role="status"
       data-testid="tile-notice"
-      className="pointer-events-none absolute inset-x-2 top-2 z-30 mx-auto w-fit max-w-[calc(100%-1rem)] rounded-full bg-black/80 px-3 py-1 text-center text-xs font-medium text-white shadow-lg animate-in fade-in slide-in-from-top-1 duration-300"
+      className="pointer-events-none absolute inset-x-2 top-9 z-30 mx-auto w-fit max-w-[calc(100%-1rem)] rounded-full bg-black/80 px-3 py-1 text-center text-xs font-medium text-white shadow-lg animate-in fade-in slide-in-from-top-1 duration-300"
     >
       {text}
     </span>
@@ -71,8 +77,10 @@ function personOf(tile: CallTile, author?: ChatAuthor) {
   return { name: author?.name ?? tile.name, avatarUrl: author?.avatarUrl ?? null, avatarColor: author?.avatarColor ?? undefined, hasPledged: author?.hasPledged ?? false };
 }
 
-function Picture({ tile, small, author }: { tile: CallTile; small: boolean; author?: ChatAuthor }) {
+function Picture({ tile, small, author, onRatio }: { tile: CallTile; small: boolean; author?: ChatAuthor; onRatio: (ratio: number | null) => void }) {
   const ref = useRef<HTMLVideoElement>(null);
+  const ratio = useVideoRatio(ref, tile.video ?? null);
+  useEffect(() => onRatio(ratio), [ratio, onRatio]);
   useEffect(() => {
     const el = ref.current;
     const track = tile.video;
@@ -95,8 +103,8 @@ function Picture({ tile, small, author }: { tile: CallTile; small: boolean; auth
 }
 
 /** The name row stops short of what stands in the corner: the role card, or your own small picture. */
-function NameRow({ tile, small, mutedLabel, speakingLabel, listening, besideCard, cardBeside, markInCorner }: {
-  tile: CallTile; small: boolean; mutedLabel: string; speakingLabel: string; listening?: CallTileListeningProps; besideCard: boolean; cardBeside: boolean; markInCorner: boolean;
+function NameRow({ tile, small, mutedLabel, speakingLabel, besideCard, cardBeside }: {
+  tile: CallTile; small: boolean; mutedLabel: string; speakingLabel: string; besideCard: boolean; cardBeside: boolean;
 }) {
   return (
     // The one card is 56% of the picture (300 px at most), whoever reads it, so the name stops short of it; your own small
@@ -111,7 +119,6 @@ function NameRow({ tile, small, mutedLabel, speakingLabel, listening, besideCard
         <span data-testid="call-tile-muted" role="img" aria-label={mutedLabel} title={mutedLabel} className="shrink-0 rounded-md bg-black/55 p-1 text-white"><MicOff size={12} aria-hidden="true" /></span>
       )}
       {tile.isSpeaking && <span data-testid="call-tile-speaking" className="sr-only">{speakingLabel}</span>}
-      {listening && !markInCorner && <OptInMark optedIn={listening.optedIn} state={listening.optIn} small={small} onClick={listening.onReviewPrinciple} />}
     </span>
   );
 }
@@ -132,45 +139,39 @@ function tileData(tile: CallTile, listening?: CallTileListeningProps) {
   };
 }
 
-export function CallTileView({ tile, speakingLabel, mutedLabel, listening, small = false, card = 'corner', markInCorner = false, clearCorner = false, author, className }: CallTileViewProps) {
+export function CallTileView({ tile, speakingLabel, mutedLabel, listening, small = false, card = 'corner', underBar = false, fit, clearCorner = false, author, className }: CallTileViewProps) {
+  const [ratio, setRatio] = useState<number | null>(null);
   const side = listening?.cardSide ? callRoleCardSide(listening.cardSide) : null;
   const corner = Boolean(side) && card === 'corner' && !small;
-  return (
+  // A camera that is off keeps the box its place gives it (`className`); one that is on fills its room or takes its own shape.
+  const ownShape = fit !== undefined && tile.video;
+  const draw = (box?: { width: number; height: number }) => (
     <div
       data-testid="call-tile"
       {...tileData(tile, listening)}
-      className={cn('relative h-full w-full overflow-hidden rounded-xl bg-neutral-800 lg:rounded-2xl', tile.isSpeaking && 'ring-2 ring-white/70', className)}
+      style={box}
+      className={cn('relative h-full w-full overflow-hidden rounded-xl bg-neutral-800 lg:rounded-2xl', tile.isSpeaking && 'ring-2 ring-white/70', className, ownShape && 'aspect-auto h-full max-h-none')}
     >
-      <Picture tile={tile} small={small} author={author} />
-      <NameRow tile={tile} small={small} mutedLabel={mutedLabel} speakingLabel={speakingLabel} listening={listening} besideCard={corner || clearCorner} cardBeside={corner} markInCorner={markInCorner} />
-      {listening && <TileListeningMarks listening={listening} small={small} markInCorner={markInCorner} />}
-      {corner && side && <TileCornerCard side={side} />}
+      <Picture tile={tile} small={small} author={author} onRatio={setRatio} />
+      <NameRow tile={tile} small={small} mutedLabel={mutedLabel} speakingLabel={speakingLabel} besideCard={corner || clearCorner} cardBeside={corner} />
+      {listening && <TileListeningMarks listening={listening} small={small} underBar={underBar} />}
+      {corner && side && <CallRoleCard side={side} place="corner" />}
     </div>
   );
+  if (!fit) return draw();
+  return <PictureRoom ratio={tile.video ? ratio : null} corner={fit === 'corner'}>{draw}</PictureRoom>;
 }
 
-/** What a round puts on a picture besides the card: the opt-in mark in the corner of a strip's narrow tile, the bell's
- *  ring, and a short notice. */
-function TileListeningMarks({ listening, small, markInCorner }: { listening: CallTileListeningProps; small: boolean; markInCorner: boolean }) {
+/** What a round puts on a picture besides the card: the opt-in mark in the top left corner (D61), the bell's ring opposite
+ *  it, and a short notice under both. */
+function TileListeningMarks({ listening, small, underBar }: { listening: CallTileListeningProps; small: boolean; underBar: boolean }) {
   return (
     <>
-      {markInCorner && <span className="absolute right-1 top-1 z-10 flex"><OptInMark optedIn={listening.optedIn} state={listening.optIn} small={small} onClick={listening.onReviewPrinciple} /></span>}
+      <span data-testid="tile-opt-in-corner" className={cn('absolute z-10 flex', small ? 'left-1 top-1' : underBar ? CORNER_UNDER_BAR : 'left-2 top-2')}>
+        <OptInMark optedIn={listening.optedIn} state={listening.optIn} small={small} onClick={listening.onReviewPrinciple} />
+      </span>
       {listening.isRinging && <TileRingBadge />}
       {listening.notice && <TileNotice text={listening.notice} />}
     </>
-  );
-}
-
-/** The role card in a desktop picture's corner: the same card for everyone, never over the picture's centre, at most a
- *  third of the picture's height. It shows once the request is accepted, so it never meets your own small picture. */
-function TileCornerCard({ side }: { side: RoleCardSide }) {
-  // A layer the size of the picture, so the card can ask how big the picture is (the job or the role alone) without the
-  // picture itself becoming a size container (which would stop it growing with its content).
-  return (
-    <div className="pointer-events-none absolute inset-0 [container-type:size]">
-      <div data-testid="tile-role-card" className="absolute bottom-2 right-2 flex max-h-[33%] w-[56%] max-w-[300px]">
-        <CallRoleCard side={side} corner />
-      </div>
-    </div>
   );
 }

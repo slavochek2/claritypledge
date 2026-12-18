@@ -13,7 +13,7 @@ import type { CallTile } from '@/lib/calls/use-call';
 const h = vi.hoisted(() => ({ needsPosition: true }));
 vi.mock('@/app/data/call-listening-game', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/app/data/call-listening-game')>()),
-  listEligibleRoundTopics: vi.fn().mockResolvedValue([]),
+  listEligibleRoundTopics: vi.fn().mockResolvedValue({ topics: [], failed: false }),
 }));
 vi.mock('@/app/pages/chat/call/use-canvas-draft-topics', () => ({
   useCanvasDraftTopics: () => ({ picker: undefined, pick: vi.fn(), selected: null, notePositionSet: vi.fn(), needsPosition: h.needsPosition }),

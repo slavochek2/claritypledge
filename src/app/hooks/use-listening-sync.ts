@@ -146,6 +146,8 @@ export function useListeningRealtimeSync(opts: {
   setChecksByRound: React.Dispatch<React.SetStateAction<Map<string, ListeningCheck[]>>>;
   setDeclineFormOpen: (open: boolean) => void;
   seenRingSeq: React.MutableRefObject<Map<string, number>>;
+  /** D74: the round's own view is on screen. Stable. */
+  isRoundShown?: (rootId: string) => boolean;
 } & Pick<ListeningRefs,
   'roundsRef' | 'pendingSliderRef' | 'lastFlushedSliderRef' | 'prevRoundStatus' | 'staleWhileHiddenRef'
   | 'authorNamesRef' | 'onOpenThreadRef'>) {
@@ -153,7 +155,7 @@ export function useListeningRealtimeSync(opts: {
     enabled, conversationId, userId, loadState, flushPendingSlider, triggerRingFeedback, clearDraft,
     setRounds, setChecksByRound, setDeclineFormOpen,
     roundsRef, pendingSliderRef, lastFlushedSliderRef, seenRingSeq, prevRoundStatus, staleWhileHiddenRef,
-    authorNamesRef, onOpenThreadRef,
+    authorNamesRef, onOpenThreadRef, isRoundShown,
   } = opts;
   // Review round 30 (Codex): a different call on the same mounted screen starts from nothing, as a disabled game does,
   // so the earlier call's rounds (an open one blocks a new draft) never carry over.
@@ -193,6 +195,7 @@ export function useListeningRealtimeSync(opts: {
         onOpenThread: onOpenThreadRef.current,
         clearDraft,
         closeDeclineForm: () => setDeclineFormOpen(false),
+        isRoundShown,
         clearPendingSlider: (endedRoundId) => {
           if (pendingSliderRef.current?.roundId === endedRoundId) pendingSliderRef.current = null;
         },
@@ -217,6 +220,6 @@ export function useListeningRealtimeSync(opts: {
     enabled, conversationId, userId, loadState, flushPendingSlider, triggerRingFeedback, clearDraft,
     setRounds, setChecksByRound, setDeclineFormOpen,
     roundsRef, pendingSliderRef, lastFlushedSliderRef, seenRingSeq, prevRoundStatus, staleWhileHiddenRef,
-    authorNamesRef, onOpenThreadRef,
+    authorNamesRef, onOpenThreadRef, isRoundShown,
   ]);
 }

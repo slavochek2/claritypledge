@@ -192,7 +192,7 @@ describe('P1725 AC gaps 2: the panel (AC 251, 247, 236)', () => {
     const onOpenRoundThread = vi.fn();
     const bar = LISTENING_GAME_UI.roundBar;
     const cases = [
-      ['pending', 'u1', bar(LISTENING_GAME_UI.roundBarWaiting)], ['active', 'u1', bar(LISTENING_GAME_UI.numberNeededInLine)],
+      ['pending', 'u1', bar(LISTENING_GAME_UI.roundBarWaiting)], ['active', 'u1', bar(LISTENING_GAME_UI.ratingNeeded) /* D73 */],
       ['pending', 'u2', null], ['pending', 'u9', bar(LISTENING_GAME_UI.roundBarWaiting)], ['active', 'u9', bar('Ada and Ben')],
     ] as const;
     for (const [status, viewer, says] of cases) {
@@ -251,10 +251,10 @@ describe('P1725 AC gaps 2: the panel (AC 251, 247, 236)', () => {
 
   // AC 236: the point/story picker has a search input that filters the list.
   it('the topic picker search input filters the points and stories', async () => {
-    h.listTopics.mockResolvedValue([
+    h.listTopics.mockResolvedValue({ topics: [
       { kind: 'point', id: 'p1', label: 'Remote work is better' },
       { kind: 'story', id: 's1', label: 'My trip to Lisbon' },
-    ]);
+    ], failed: false });
     const game = makeGame({ drafting: true, draftPartnerId: 'u2' });
     render(<ListeningDraftPanel conversationId="conv1" userId="u1" game={game} tiles={threeTiles} authorNames={{ u2: 'Tessa' }} onAsk={vi.fn()} />);
     // P1857 D55: the topic list is always open; there is no button to open it.

@@ -28,3 +28,7 @@ export const SHEET_FRAME = {
  *  (`--shared-line`). RoomColumn sets both, on a phone only. */
 export const BELOW_TOP_BAR = 'pt-[calc(max(0.5rem,env(safe-area-inset-top))+3rem+var(--join-line,0px)+var(--share-line,0px))] lg:pt-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem+var(--share-line,0px))]';
 export const UNDER_TOP_BAR = 'top-[calc(max(0.5rem,env(safe-area-inset-top))+3rem+var(--join-line,0px))] lg:top-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem)]';
+/** The top left corner of a phone's large picture, which runs on under the top bar (D61). */
+export const CORNER_UNDER_BAR = 'left-3 top-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem+var(--join-line,0px)+var(--share-line,0px))]';
+/** A phone held sideways has no height for a card under the people, so it stands beside them (CallScreen.tsx). */
+export const PHONE_CARD = 'relative flex shrink-0 flex-col overflow-hidden rounded-t-2xl bg-white text-foreground [@media(max-height:500px)]:w-[46%] [@media(max-height:500px)]:self-stretch [@media(max-height:500px)]:rounded-l-2xl [@media(max-height:500px)]:rounded-tr-none';

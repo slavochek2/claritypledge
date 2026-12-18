@@ -2,6 +2,7 @@
  * P1857 round 3: the round panel on a desktop. D42 (End round at the bottom, "Back" in the header), D43 (only your own
  * press closes the side panel when a round ends) and D46 (× in the point-or-story choice closes the panel, Back cancels).
  */
+import { useEffect } from 'react';
 import { cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ListeningRound } from '@/app/data/call-listening-types';
@@ -12,7 +13,7 @@ vi.mock('@/app/hooks/use-media-query', async (importActual) => ({
   ...(await importActual<typeof import('@/app/hooks/use-media-query')>()),
   useMediaQuery: (q: string) => (q.includes('max-height: 500px') ? false : h.desktop.value),
 }));
-vi.mock('@/app/pages/chat/call/round-topics', () => ({ useRoundTopics: () => ({ topics: [], loading: false }) }));
+vi.mock('@/app/pages/chat/call/round-topics', () => ({ useRoundTopics: () => ({ topics: [], loading: false, failed: false, retry: () => undefined }) }));
 vi.mock('@/app/pages/chat/call/use-canvas-draft-topics', () => ({
   useCanvasDraftTopics: () => ({ selected: null, pick: vi.fn(), picker: undefined, notePositionSet: vi.fn(), needsPosition: false }),
 }));
@@ -31,39 +32,52 @@ beforeEach(() => { h.desktop.value = true; });
 const round = (over: Partial<ListeningRound> = {}) =>
   ({ id: 'r1', threadRootId: 'root1', speakerId: 'u1', partnerId: 'u2', listenerId: 'u2', status: 'active', endedBy: null, ...over }) as ListeningRound;
 
-// Changed by D53 (round 4): the bottom edge on a phone and outside a call too, and the content fills from the top.
-describe('D42, D53: End round at the bottom of the round panel', () => {
-  const panel = (onChat?: () => void) => render(
+// D53 (round 4): the bottom edge on a phone and outside a call too. D68 (round 5): End round is small grey text, filled only at 10/10. D65: no Back.
+describe('D42, D53, D65, D68: End round at the bottom of the round panel', () => {
+  const Celebrating = ({ on }: { on: (shown: boolean) => void }) => { useEffect(() => on(true), [on]); return <div data-testid="body" />; };
+  const panel = (inCall: boolean, celebrate = false) => render(
     <ListeningRoundPanel
       round={round()}
       viewerId="u1"
       liveGame={null}
       handlers={{ busy: null, onEndOrCancel: vi.fn() }}
       close={vi.fn()}
-      onChat={onChat}
-      body={() => <div data-testid="body" />}
+      closeLabel={inCall ? CALL_SCREEN_COPY.closeChat : LISTENING_GAME_UI.backToChat}
+      onHide={inCall ? vi.fn() : undefined}
+      body={(on) => (celebrate ? <Celebrating on={on} /> : <div data-testid="body" />)}
     />,
   );
   it.each([
     ['a desktop call', true, true],
     ['a phone call', false, true],
     ['outside a call', true, false],
-  ])('%s: End round sits in the footer, full width, and not in the header', (_where, desktop, inCall) => {
+  ])('D68, %s: End round is small grey text in the footer, not full width, and not in the header', (_where, desktop, inCall) => {
     h.desktop.value = desktop;
-    panel(inCall ? vi.fn() : undefined);
+    panel(inCall);
     const footer = screen.getByTestId('listening-round-footer');
     const end = within(footer).getByTestId('listening-end-round-button');
-    expect(end.className).toContain('w-full');
+    expect(end).toHaveTextContent(LISTENING_GAME_UI.endRound);
+    expect(end.className).not.toContain('w-full');
+    expect(end.className).toContain('text-muted-foreground');
+    expect(within(footer).queryByTestId('listening-end-round-main')).toBeNull();
     expect(within(screen.getByTestId('listening-panel-header')).queryByTestId('listening-end-round-button')).toBeNull();
     // The footer is the panel's last part: its bottom edge.
     expect(screen.getByTestId('listening-round-thread').lastElementChild).toBe(footer);
   });
-  it('in the call the header has Back', () => {
-    panel(vi.fn());
-    expect(screen.getByTestId('listening-panel-chat')).toHaveTextContent(LISTENING_GAME_UI.roundBack);
+  it('D68: at 10/10 End round is the filled full-width button', async () => {
+    panel(true, true);
+    const main = await screen.findByTestId('listening-end-round-main');
+    expect(main.className).toContain('w-full');
+    expect(screen.queryByTestId('listening-end-round-button')).toBeNull();
+  });
+  it('D65: in the call the header has no Back, and a running round has Hide in the × place', () => {
+    panel(true);
+    expect(screen.queryByTestId('listening-panel-chat')).toBeNull();
+    expect(screen.getByTestId('round-hide')).toHaveAccessibleName(LISTENING_GAME_UI.hideRound);
+    expect(screen.queryByTestId('listening-panel-close')).toBeNull();
   });
   it('the end question opens right above it', () => {
-    panel(vi.fn());
+    panel(true);
     fireEvent.click(screen.getByTestId('listening-end-round-button'));
     expect(screen.getByTestId('listening-end-confirm').className).toContain('mt-auto');
     expect(screen.getByTestId('listening-round-footer')).toBeInTheDocument();
@@ -208,14 +222,13 @@ describe('D43: a round someone else ended, still in the panel, keeps the Chat bu
 describe('D46: the point-or-story choice in a call\'s side panel', () => {
   const game = { draftPartnerId: 'u2', draftPointId: null, draftStoryId: null, draftCanvasId: null, busyAction: null, cancelDraft: vi.fn(), selectDraftPartner: vi.fn() } as unknown as ListeningGameState;
   const tiles = [{ identity: 'u1', name: 'Ada' }, { identity: 'u2', name: 'Ben' }] as never;
-  it('× closes the panel and keeps the choice; Back cancels the choice', () => {
+  it('D65: × closes the panel and keeps the choice; there is no Back in the draft header', () => {
     const onClosePanel = vi.fn();
     render(<ListeningDraftPanel conversationId="c1" userId="u1" game={game} tiles={tiles} authorNames={{}} onAsk={vi.fn()} onClosePanel={onClosePanel} />);
+    expect(screen.queryByTestId('listening-panel-chat')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: CALL_SCREEN_COPY.closeChat }));
     expect(onClosePanel).toHaveBeenCalledTimes(1);
     expect(game.cancelDraft).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByTestId('listening-panel-chat'));
-    expect(game.cancelDraft).toHaveBeenCalledTimes(1);
   });
   it('without a panel to close, × cancels the choice as before', () => {
     const cancel = vi.fn();

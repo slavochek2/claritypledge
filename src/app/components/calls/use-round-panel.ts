@@ -32,6 +32,8 @@ export function useRoundPanel({ panelKey, isDesktop, chatOpen, setChatOpen, show
   chatOpenRef.current = chatOpen;
   const [foldedOn, setFoldedOn] = useState<string | null>(null);
   const ownRoot = useRef<string | null>(null);
+  /** D65: Chat leads to the chat, over a kept point-or-story choice (D46); asking again shows the choice as it was. */
+  const [choiceAway, setChoiceAway] = useState(false);
   const openThreadInCall = useCallback((rootId: string) => {
     if (!isDesktop && rootId === ownRoot.current) {
       setFoldedOn(null);
@@ -47,6 +49,7 @@ export function useRoundPanel({ panelKey, isDesktop, chatOpen, setChatOpen, show
   const openDraftPanel = useCallback(() => {
     if (beforeRound.current === null) beforeRound.current = chatOpenRef.current;
     showChatTab?.();
+    setChoiceAway(false);
     setActiveThreadId(null);
     setChatOpen(true);
   }, [setChatOpen, showChatTab]);
@@ -72,10 +75,11 @@ export function useRoundPanel({ panelKey, isDesktop, chatOpen, setChatOpen, show
   /** The chat in the panel, also in a round's place. It is the person's own choice: the round ending leaves it open. */
   const showChat = useCallback(() => {
     beforeRound.current = null;
+    setChoiceAway(true);
     setActiveThreadId(null);
     setChatOpen(true);
   }, [setChatOpen]);
-  return { activeThreadId, setActiveThreadId, beforeRound, fold: { foldedOn, setFoldedOn }, ownRoot, openThreadInCall, openDraftPanel, openRoundPanel, closeSheet, showChat };
+  return { activeThreadId, setActiveThreadId, choiceAway, beforeRound, fold: { foldedOn, setFoldedOn }, ownRoot, openThreadInCall, openDraftPanel, openRoundPanel, closeSheet, showChat };
 }
 
 /** The panel before, during and after a round: what the round opened closes with it, and a remount finds it as it was.

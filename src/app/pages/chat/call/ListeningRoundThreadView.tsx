@@ -1,22 +1,20 @@
 /**
  * @file ListeningRoundThreadView.tsx
  * @description P1725: the listening-round panel inside the call side panel (and a round thread
- * opened from chat). The header holds "Listening round" and X (back to chat); End round is at the bottom edge (P1857,
- * D53). A request still waiting has the Speaker's Cancel under the waiting line, at the top (D55).
+ * opened from chat). P1857 round 5: what is known is at the top, what to do at the bottom edge (D67); in a call the header
+ * has Hide while your request waits or your round runs, and × in every other state (D65).
  */
 import type { RoundTopicPreview } from '@/app/data/call-listening-topics';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
 import {
   cancelListeningRound,
   declineListeningRound,
   endListeningRound,
   getListeningDeclineReason,
   getListeningRoundByRoot,
-  getRoundTopicPreview,
   isHiddenTabDeferredError,
   isInRoundPair,
   isRoundCheckRevealed,
@@ -33,12 +31,13 @@ import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
 import { LISTENING_GAME_UI } from './call-listening-copy';
 import { CALL_SCREEN_COPY } from './call-screen-copy';
 import { useListeningGameContext } from './ListeningGameContext';
-import { ActivePreRevealSection, PendingSection, PostRevealLiveSliders } from './ListeningRoundSections';
+import { ActivePreRevealSection, PendingView, PostRevealLiveSliders } from './ListeningRoundSections';
 import { ListeningPanelHeader } from './ListeningPanelHeader';
 import { ListeningRoundPanel } from './ListeningRoundPanel';
 import { RoundTopic } from './RoundTopic';
-import { TOPIC_OPEN_FULL } from './round-topics';
+import { RoundInfo } from './RoundParts';
 import { useRoundNames } from './use-round-names';
+import { useTopicPreview } from './use-topic-preview';
 
 interface Props {
   conversationId: string;
@@ -49,7 +48,7 @@ interface Props {
   onClose?: () => void;
   /** The round stands in the call's own card on a phone: no way back to a chat, a fold instead (P1857). */
   onFold?: () => void;
-  /** P1857 D27: in a call's side panel, × closes the panel and "Chat" (`onBackToChat`) shows the chat. */
+  /** P1857 D65: in a call's side panel, closes the panel (the round's Hide, or ×). */
   closePanel?: () => void;
 }
 
@@ -124,21 +123,6 @@ function useStandaloneListeningRound(conversationId: string, rootId: string, has
   }, [hasLiveRound, conversationId, rootId]);
 
   return { fetchedRound, setFetchedRound, fetchedChecks, setFetchedChecks, loading, failed, retry: load };
-}
-
-function useTopicPreview(
-  roundId: string | null | undefined,
-  pointId: string | null | undefined,
-  storyId: string | null | undefined,
-) {
-  const [preview, setPreview] = useState<RoundTopicPreview | null>(null);
-  useEffect(() => {
-    if (!pointId && !storyId) { setPreview(null); return; }
-    let alive = true;
-    void getRoundTopicPreview(roundId, pointId ?? null, storyId ?? null).then((p) => { if (alive) setPreview(p); });
-    return () => { alive = false; };
-  }, [roundId, pointId, storyId]);
-  return preview;
 }
 
 function useDeclineReason(round: ListeningRound | null, viewerId: string) {
@@ -219,33 +203,16 @@ function useThreadHandlers(
   };
 }
 
-function RoundTerminalBanner({
-  round,
-  nameOf,
-  declineReason,
-}: {
-  round: ListeningRound;
-  nameOf: (id: string) => string;
-  declineReason: string | null;
-}) {
-  if (round.status === 'declined') {
-    return (
-      <p data-testid="listening-declined-notice" className="rounded-lg border bg-white px-3 py-2 text-xs text-muted-foreground">
-        {LISTENING_GAME_UI.declinedNotice(nameOf(round.partnerId), declineReason)}
-      </p>
-    );
-  }
-  if (round.status === 'cancelled') {
-    return <p data-testid="listening-cancelled-notice" className="rounded-lg border bg-white px-3 py-2 text-xs text-muted-foreground">{LISTENING_GAME_UI.cancelledNotice}</p>;
-  }
-  if (round.status === 'ended') {
-    return <p data-testid="listening-ended-notice" className="rounded-lg border bg-white px-3 py-2 text-xs text-muted-foreground">{LISTENING_GAME_UI.endedNotice(round.endedBy ? nameOf(round.endedBy) : null)}</p>;
-  }
-  return null;
+/** How a request or a round that is over came to its end, in one line. `ran`: it was running here; the server stores an End
+ *  round before both numbers as 'cancelled', the same word as a withdrawn request (D74). */
+function terminalLine(round: ListeningRound, ran: boolean, nameOf: (id: string) => string, declineReason: string | null): { testId: string; text: string } | null {
+  if (round.status === 'declined') return { testId: 'listening-declined-notice', text: LISTENING_GAME_UI.declinedNotice(nameOf(round.partnerId), declineReason) };
+  if (round.status === 'ended' || (round.status === 'cancelled' && ran)) return { testId: 'listening-ended-notice', text: LISTENING_GAME_UI.endedNotice(round.endedBy ? nameOf(round.endedBy) : null) };
+  return round.status === 'cancelled' ? { testId: 'listening-cancelled-notice', text: LISTENING_GAME_UI.cancelledNotice } : null;
 }
 
 function RoundBodyContent({
-  round, check1, checks, revealed, viewerId, nameOf, handlers, declineReason, onQueueSlider, topicPreview, onCelebrating, onAccept,
+  round, check1, checks, revealed, viewerId, nameOf, handlers, declineReason, onQueueSlider, topicPreview, onCelebrating, ran,
 }: {
   round: ListeningRound;
   check1: ListeningCheck | null;
@@ -258,39 +225,25 @@ function RoundBodyContent({
   onQueueSlider: (v: number) => void;
   topicPreview: RoundTopicPreview | null;
   onCelebrating: (shown: boolean) => void;
-  /** Inside the call only: accepting goes through the principle when the person has not opted in. */
-  onAccept?: () => void;
+  /** It was running while this view showed it. */
+  ran: boolean;
 }) {
-  const showPostReveal = (round.status === 'active' || round.status === 'ended') && revealed && check1;
-  const topic = <RoundTopic round={round} viewerId={viewerId} topicPreview={topicPreview} />;
-  const asksYou = round.status === 'pending' && round.partnerId === viewerId;
-  const waits = round.status === 'pending' && !asksYou;
-  const pending = <PendingSection round={round} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onCancel={handlers.onCancel} onNotNow={handlers.onNotNow} onAccept={onAccept} />;
-  return (
-    <div data-testid="listening-round-panel-scroll" className="flex min-h-0 flex-1 flex-col gap-3 [@media(max-height:700px)]:gap-1.5 overflow-y-auto px-3 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] [@media(max-height:700px)]:pt-1.5 [@media(max-height:500px)]:pt-1 [@media(max-height:700px)]:pb-[max(0.375rem,env(safe-area-inset-bottom))]">
-      {/* D53, D55: information first. What became of your request, or the wait with its Cancel, stands above the point or
-          story, where a card that loads late cannot move it. */}
-      {(round.status === 'declined' || round.status === 'cancelled') && <RoundTerminalBanner round={round} nameOf={nameOf} declineReason={declineReason} />}
-      {waits && <div className="flex shrink-0 flex-col" data-testid="listening-round-actions">{pending}</div>}
-      {/* P1778: a story card is tall; it scrolls in its own area so the actions below stay on screen (P1767).
-          P1843: never less than the closed line; opened from its line it shows in full and the panel scrolls instead. */}
-      {!showPostReveal && <div className={cn('flex min-h-0 flex-col [&:not(:empty)]:min-h-10 overflow-y-auto', TOPIC_OPEN_FULL)} data-testid="listening-round-topic-area">{topic}</div>}
-      {/* A request to you keeps Accept at the bottom of its card, whose height is fixed while it has a point or story
-          (RoomStepCard.tsx), so a card that loads late cannot push Accept from under a press. */}
-      {asksYou && <div className="mt-auto flex shrink-0 flex-col" data-testid="listening-round-actions">{pending}</div>}
-      {/* D53: the question right under the point or story. A card that grows while it loads can still move the slider and
-          Submit; a slip there sends nothing, since Submit needs a number picked first. */}
-      {round.status === 'active' && !revealed && (
-        <div className="flex shrink-0 flex-col" data-testid="listening-round-actions">
-          <ActivePreRevealSection round={round} check1={check1} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onSubmitRating={handlers.onSubmitRating} />
-        </div>
-      )}
-      {showPostReveal && (
-        <PostRevealLiveSliders round={round} check1={check1} checks={checks} viewerId={viewerId} nameOf={nameOf} onQueueSlider={onQueueSlider} onCommitSlider={handlers.onCommitSlider} onCelebrating={onCelebrating} topic={topic} />
-      )}
-      {round.status === 'ended' && <RoundTerminalBanner round={round} nameOf={nameOf} declineReason={declineReason} />}
-    </div>
-  );
+  const over = round.status !== 'active' && round.status !== 'pending';
+  const line = terminalLine(round, ran, nameOf, declineReason);
+  const notice = line && <p data-testid={line.testId} className="shrink-0 text-sm font-medium text-muted-foreground">{line.text}</p>;
+  // A round that ended in front of you leaves its line and the last result (the state table); opened later, from More or
+  // the chat, it also says what it was about.
+  const topic = over && ran ? null : <RoundTopic round={round} viewerId={viewerId} topicPreview={topicPreview} />;
+  const body = () => {
+    if (round.status === 'pending') return <PendingView round={round} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onCancel={handlers.onCancel} onNotNow={handlers.onNotNow} topic={topic} />;
+    if ((round.status === 'active' || round.status === 'ended') && revealed && check1) {
+      return <PostRevealLiveSliders round={round} check1={check1} checks={checks} viewerId={viewerId} nameOf={nameOf} onQueueSlider={onQueueSlider} onCommitSlider={handlers.onCommitSlider} onCelebrating={onCelebrating} topic={topic} notice={notice} />;
+    }
+    if (round.status === 'active') return <ActivePreRevealSection round={round} check1={check1} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onSubmitRating={handlers.onSubmitRating} topic={topic} />;
+    return <RoundInfo>{notice}{topic}</RoundInfo>;
+  };
+  // A window too low for both parts, or one with the point or story opened from its line, scrolls as a whole (P1843).
+  return <div data-testid="listening-round-panel-scroll" className="flex min-h-0 flex-1 flex-col overflow-y-auto">{body()}</div>;
 }
 
 function resolveRoundAndChecks(
@@ -304,32 +257,26 @@ function resolveRoundAndChecks(
   return { round, checks, check1: checks.find((c) => c.checkIndex === 1) ?? null };
 }
 
-/** P1857 D27 (review round 1, Opus): while the round loads, fails or is gone, × and Chat mean what they mean on the
- *  round itself: × closes the panel beside the call, Chat goes back to the chat. */
-function ThreadShell({
-  onBackToChat,
-  onClose,
-  closePanel,
-  children,
-}: {
-  onBackToChat?: () => void;
-  onClose?: () => void;
-  closePanel?: () => void;
-  children: React.ReactNode;
-}) {
-  const close = closePanel ?? onBackToChat ?? onClose;
+/** While the round loads, fails or is gone there is nothing to hide, so × closes the panel (in a call) or goes back. */
+function ThreadShell({ close, closeLabel, children }: { close?: () => void; closeLabel: string; children: React.ReactNode }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-slate-50/80 text-foreground">
-      {close && (
-        <ListeningPanelHeader
-          onClose={close}
-          onChat={closePanel ? onBackToChat : undefined}
-          closeLabel={closePanel ? CALL_SCREEN_COPY.closeChat : LISTENING_GAME_UI.backToChat}
-        />
-      )}
+      {close && <ListeningPanelHeader onClose={close} closeLabel={closeLabel} />}
       {children}
     </div>
   );
+}
+
+/** D65: your request while it waits and your round while it runs are hidden, never closed. */
+function isYoursAndOpen(round: ListeningRound, viewerId: string): boolean {
+  return (round.status === 'pending' || round.status === 'active') && isInRoundPair(round, viewerId);
+}
+
+/** Whether this view has shown the round running. */
+function useRanHere(round: ListeningRound | null): boolean {
+  const ran = useRef<string | null>(null);
+  if (round?.status === 'active') ran.current = round.id;
+  return round !== null && ran.current === round.id;
 }
 
 export function ListeningRoundThreadView({ conversationId, rootId, viewerId, authors, onBackToChat, onClose, onFold, closePanel }: Props) {
@@ -344,17 +291,20 @@ export function ListeningRoundThreadView({ conversationId, rootId, viewerId, aut
   const topicPreview = useTopicPreview(round?.id, round?.pointId, round?.storyId);
   const declineReason = useDeclineReason(round, viewerId);
   const handlers = useThreadHandlers(round, liveGame, standalone);
+  const ran = useRanHere(round);
+  const close = closePanel ?? onBackToChat ?? onClose;
+  const closeLabel = closePanel ? CALL_SCREEN_COPY.closeChat : LISTENING_GAME_UI.backToChat;
 
   if (standalone.loading) {
     return (
-      <ThreadShell onBackToChat={onBackToChat} onClose={onClose} closePanel={closePanel}>
+      <ThreadShell close={close} closeLabel={closeLabel}>
         <div className="space-y-2 p-4" data-testid="listening-round-loading"><Skeleton className="h-5 w-40" /><Skeleton className="h-24 w-full" /></div>
       </ThreadShell>
     );
   }
   if (standalone.failed) {
     return (
-      <ThreadShell onBackToChat={onBackToChat} onClose={onClose} closePanel={closePanel}>
+      <ThreadShell close={close} closeLabel={closeLabel}>
         <div className="space-y-2 p-4 text-sm text-muted-foreground" data-testid="listening-round-error">
           <p>Could not load this listening round.</p>
           <Button type="button" variant="outline" size="sm" onClick={() => void standalone.retry()}>Try again</Button>
@@ -364,7 +314,7 @@ export function ListeningRoundThreadView({ conversationId, rootId, viewerId, aut
   }
   if (!round) {
     return (
-      <ThreadShell onBackToChat={onBackToChat} onClose={onClose} closePanel={closePanel}>
+      <ThreadShell close={close} closeLabel={closeLabel}>
         <div className="p-4 text-sm text-muted-foreground" data-testid="listening-round-empty">This listening round is no longer open.</div>
       </ThreadShell>
     );
@@ -377,9 +327,9 @@ export function ListeningRoundThreadView({ conversationId, rootId, viewerId, aut
       viewerId={viewerId}
       liveGame={liveGame}
       handlers={handlers}
-      close={closePanel ?? onBackToChat ?? onClose}
-      onChat={closePanel ? onBackToChat : undefined}
-      onFold={onFold}
+      close={close}
+      closeLabel={closeLabel}
+      onHide={onFold ?? (isYoursAndOpen(round, viewerId) ? closePanel : undefined)}
       body={(onCelebrating) => (
         <RoundBodyContent
           round={round}
@@ -392,7 +342,7 @@ export function ListeningRoundThreadView({ conversationId, rootId, viewerId, aut
           declineReason={declineReason}
           onCelebrating={onCelebrating}
           onQueueSlider={(v) => liveGame?.queueSliderValue(round.id, v)}
-          onAccept={callCtx?.acceptRequest}
+          ran={ran}
           topicPreview={topicPreview}
         />
       )}

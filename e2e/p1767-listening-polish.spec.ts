@@ -58,12 +58,12 @@ for (const [w, h] of WIDTHS) {
     expect(await cardParts(page)).toEqual(untouched);
   });
 
-  test(`${w}x${h}: a round about a point or story: the list stands in the panel under "Nothing specific" (P1857 D55), all reachable above Send`, async ({ page }) => {
+  test(`${w}x${h}: a round about a point or story: the list stands in the panel under "What about? (optional)" (P1857 D55, D63: no "Nothing specific" row), all reachable above Send`, async ({ page }) => {
     await page.route('**/rest/v1/chat_messages*', (r) => r.fulfill({ json: [] }));
     await page.route('**/rest/v1/stories*', (r) => r.fulfill({ json: [2, 3, 4].map((n) => ({ id: `00000000-0000-4000-8000-00000000000${n}`, content: `How we chose date ${n}`, tags: [], system_tags: [] })) }));
     await open(page, w, h, 'phase=drafting&tiles=4');
-    await expect(page.getByTestId('listening-topic-none')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('listening-topic-none')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('listening-topic-none')).toHaveCount(0); // D63
+    await expect(page.getByText('What about? (optional)')).toBeInViewport({ ratio: 1 });
     const stories = page.locator('[data-testid^="listening-topic-story-"]');
     await expect(stories).toHaveCount(3);
     await expect(stories.first()).toBeInViewport({ ratio: 1 });

@@ -8,21 +8,16 @@ import { isInRoundPair, isRoundCheckRevealed, type ListeningRound } from '@/app/
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { getFirstName } from '@/app/components/partners/utils';
 
-/** `round`: your own (asked, accepted or running). `others`: two other people are in one. `alone`: nobody to ask. */
-export type RoomStep = { kind: 'off' | 'alone' | 'idle' } | { kind: 'round' | 'others'; round: ListeningRound };
+/** `round`: your own (you asked, or it runs). `asked`: someone asks you; the notice at the top has it (D72), so everything
+ *  else stays as it was. `others`: two other people are in one. `alone`: nobody to ask. */
+export type RoomStep = { kind: 'off' | 'alone' | 'idle' } | { kind: 'round' | 'asked' | 'others'; round: ListeningRound };
 
 export function roomStep(listening: ListeningGameState, userId: string, participantIds: readonly string[]): RoomStep {
   if (!listening.enabled) return { kind: 'off' };
   const round = listening.openRound;
-  if (round) return { kind: isInRoundPair(round, userId) ? 'round' : 'others', round };
+  if (round && !isInRoundPair(round, userId)) return { kind: 'others', round };
+  if (round) return { kind: round.status === 'pending' && round.partnerId === userId ? 'asked' : 'round', round };
   return { kind: othersInCall(userId, participantIds).length > 0 ? 'idle' : 'alone' };
-}
-
-/** A desktop's row above the tray has the ask and Transcribe or Clarify, except while a round of yours runs or your request
- *  waits: the panel has those. A request to you leaves the row as it is (D39). */
-export function trayHasAsk(listening: ListeningGameState, userId: string): boolean {
-  const round = listening.openRound;
-  return !round || !isInRoundPair(round, userId) || (round.status === 'pending' && round.partnerId === userId);
 }
 
 /** D20, D47: the ask's word. Not opted in, the press opens the principle to read first, and the word says so. */
@@ -38,18 +33,18 @@ export function roundState(listening: ListeningGameState, round: ListeningRound,
   return answered ? 'answered' as const : 'number-needed' as const;
 }
 
-/** The round in a few words, in the top bar while a sheet covers it. */
-export function roundWord(listening: ListeningGameState, round: ListeningRound, userId: string, nameOf: (id: string) => string): string {
+/** Where your own round stands, in a few words, the same in every place that leads back to it: the button above a desktop's
+ *  tray, the bar in the chat and a phone's folded line (D69, D73). */
+export function roundStateWord(listening: ListeningGameState, round: ListeningRound, userId: string): string {
   const state = roundState(listening, round, userId);
-  if (state === 'incoming') return LISTENING_GAME_UI.incomingAsk(getFirstName(nameOf(round.speakerId)));
-  if (state === 'waiting') return LISTENING_GAME_UI.pendingRoundReturn;
-  if (state === 'number-needed') return LISTENING_GAME_UI.numberNeeded;
-  return state === 'answered' ? LISTENING_GAME_UI.activeRoundReturn : LISTENING_GAME_UI.roundAtReturn(state);
+  if (state === 'waiting' || state === 'incoming') return LISTENING_GAME_UI.roundBarWaiting;
+  if (state === 'number-needed') return LISTENING_GAME_UI.ratingNeeded;
+  return state === 'answered' ? LISTENING_GAME_UI.roundBarAnswered : `${state}/10`;
 }
 
 /**
  * D26: the chat panel's bar back to the round (a desktop), the round named first; your own request that still waits is in
- * the panel too (D55). Null for a request to you: its card stands over the panel (D56), so a bar would put it in two places.
+ * the panel too (D55). Null for a request to you: its notice stands at the top of the call (D72).
  */
 export function roundBarWord(listening: ListeningGameState, userId: string, nameOf: (id: string) => string): string | null {
   const round = listening.openRound;
@@ -59,27 +54,13 @@ export function roundBarWord(listening: ListeningGameState, userId: string, name
     const second = round.status === 'pending' ? round.partnerId : round.listenerId;
     return roundBar(round.status === 'pending' ? LISTENING_GAME_UI.roundBarWaiting : LISTENING_GAME_UI.roundBarPair(getFirstName(nameOf(round.speakerId)), getFirstName(nameOf(second))));
   }
-  const state = roundState(listening, round, userId);
-  if (state === 'incoming') return null;
-  if (state === 'waiting') return roundBar(LISTENING_GAME_UI.roundBarWaiting);
-  if (state === 'number-needed') return roundBar(LISTENING_GAME_UI.numberNeededInLine);
-  return roundBar(state === 'answered' ? LISTENING_GAME_UI.roundBarAnswered : `${state}/10`);
-}
-
-/** The word of the way back to your own round, or null when none is needed: nothing covers the round, or it is a request
- *  to you on a desktop, whose card stands over everything (D56). */
-export function ownRoundReturnWord(listening: ListeningGameState, step: RoomStep, userId: string, nameOf: (id: string) => string, at: { away: boolean; isDesktop: boolean }): string | null {
-  if (!at.away || step.kind !== 'round') return null;
-  if (at.isDesktop && step.round.status === 'pending' && step.round.partnerId === userId) return null;
-  return roundWord(listening, step.round, userId, nameOf);
+  return roundState(listening, round, userId) === 'incoming' ? null : roundBar(roundStateWord(listening, round, userId));
 }
 
 /** The folded card's line in two parts. Round 2, D24: on a narrow phone the name part is cut, never what it says. */
 export function foldedRoundParts(listening: ListeningGameState, round: ListeningRound, userId: string, nameOf: (id: string) => string) {
-  const state = roundState(listening, round, userId);
-  const other = getFirstName(nameOf(round.speakerId === userId ? round.listenerId : round.speakerId));
-  const says = typeof state === 'number' ? `${state}/10` : state === 'answered' ? LISTENING_GAME_UI.answeredHidden : LISTENING_GAME_UI.numberNeededInLine;
-  return { who: LISTENING_GAME_UI.roundWith(other), says };
+  const other = getFirstName(nameOf(round.speakerId === userId ? round.partnerId : round.speakerId));
+  return { who: LISTENING_GAME_UI.roundWith(other), says: roundState(listening, round, userId) === 'answered' ? LISTENING_GAME_UI.answeredHidden : roundStateWord(listening, round, userId) };
 }
 
 /** The folded card's line. */

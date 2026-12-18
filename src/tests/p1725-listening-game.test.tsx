@@ -18,7 +18,8 @@ import { ROLE_CARDS } from '@/app/prototypes/events/prep/listening-game';
 import { CallTileView } from '@/app/components/calls/call-tile';
 import { EventRoomPrincipleOverlay } from '@/app/components/calls/EventRoomPrincipleOverlay';
 import { ListeningRoundThreadView } from '@/app/pages/chat/call/ListeningRoundThreadView';
-import { PendingSection } from '@/app/pages/chat/call/ListeningRoundSections';
+import { PendingView } from '@/app/pages/chat/call/ListeningRoundSections';
+import { RequestNotice } from '@/app/components/calls/room/RequestNotice';
 import { WhoListensSheet } from '@/app/components/calls/room/WhoListensSheet';
 import { PointListeningResult } from '@/app/pages/chat/call/PointListeningResult';
 import { ListeningGameContext } from '@/app/pages/chat/call/ListeningGameContext';
@@ -213,6 +214,15 @@ function makeGame(overrides: Partial<ListeningGameState> = {}): ListeningGameSta
   };
 }
 
+/** P1857 D72: the request to you is a notice of its own; its game is the few things it reads. */
+function noticeGame(over: { selfOptedIn?: boolean; accept?: () => void; decline?: () => void } = {}) {
+  return {
+    listening: { busyAction: null, selfOptedIn: over.selfOptedIn ?? true, rosterLoaded: true },
+    authorNames: { u1: 'Elif', u2: 'Tessa' },
+    ask: { acceptRequest: over.accept ?? vi.fn(), declineRequest: over.decline ?? vi.fn() },
+  } as never;
+}
+
 describe('P1725 RoleCard 2-state physical strap & wording', () => {
   it('renders printed ROLE_CARDS wording verbatim and supports matte-black II strap trigger', () => {
     const onStrapDown = vi.fn();
@@ -242,7 +252,7 @@ describe('P1725 CallTileView card states, opt-out invisibility & partner highlig
         tile={makeTile('u4', 'Noor')}
         speakingLabel="Speaking"
         mutedLabel="Muted"
-        listening={{ optedIn: false, isSelf: false, cardSide: null, isRinging: true, onReviewPrinciple: null, notice: null }}
+        listening={{ optedIn: false, optIn: 'undecided', isSelf: false, cardSide: null, isRinging: true, onReviewPrinciple: null, notice: null }}
       />,
     );
     // P1857 D10, D11: no card on the picture, and another person who has not opted in has no mark after the name.
@@ -262,13 +272,13 @@ describe('P1725 CallTileView card states, opt-out invisibility & partner highlig
           tile={makeTile('u1', 'Elif', { isLocal: true })}
           speakingLabel="Speaking"
           mutedLabel="Muted"
-          listening={{ optedIn: true, isSelf: true, cardSide: null, isRinging: false, onReviewPrinciple, notice: null }}
+          listening={{ optedIn: true, optIn: 'in', isSelf: true, cardSide: null, isRinging: false, onReviewPrinciple, notice: null }}
         />
         <CallTileView
           tile={makeTile('u2', 'Tessa')}
           speakingLabel="Speaking"
           mutedLabel="Muted"
-          listening={{ optedIn: true, isSelf: false, cardSide: null, isRinging: false, onReviewPrinciple: null, notice: null }}
+          listening={{ optedIn: true, optIn: 'in', isSelf: false, cardSide: null, isRinging: false, onReviewPrinciple: null, notice: null }}
         />
       </>,
     );
@@ -281,16 +291,26 @@ describe('P1725 CallTileView card states, opt-out invisibility & partner highlig
     expect(other).toHaveAttribute('aria-label', LISTENING_GAME_UI.optedInMark);
   });
 
-  // P1857 D8: the person asked answers on the step card or panel: Accept to listen, or Not now. No decline form.
-  it('incoming request: accept to listen, or Not now, in one tap each, and no text field', () => {
-    const onAccept = vi.fn();
-    const onNotNow = vi.fn();
-    render(<PendingSection round={makeRound({ status: 'pending', acceptedAt: null })} viewerId="u2" busy={null} nameOf={(id) => AUTHORS[id]?.name ?? id} onCancel={vi.fn()} onNotNow={onNotNow} onAccept={onAccept} />);
-    expect(screen.getByTestId('listening-pending-partner')).toHaveTextContent(LISTENING_GAME_UI.incomingAsk('Elif'));
+  // P1857 D8, D72: the person asked answers in a small notice of its own: Accept to listen, or Not now, one tap each, no text field.
+  it('incoming request: the notice has Accept to listen and Not now in one tap each, and no text field (D72)', () => {
+    const accept = vi.fn();
+    const decline = vi.fn();
+    render(<RequestNotice round={makeRound({ status: 'pending', acceptedAt: null })} game={noticeGame({ accept, decline })} userId="u2" quiet={false} />);
+    expect(screen.getByTestId('listening-request-notice')).toHaveTextContent(LISTENING_GAME_UI.incomingAsk('Elif'));
     expect(screen.queryByRole('button', { name: /^decline$/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('listening-accept'));
-    expect(onAccept).toHaveBeenCalledTimes(1);
+    expect(accept).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId('listening-not-now'));
+    expect(decline).toHaveBeenCalledTimes(1);
+  });
+
+  // P1857 D65, D72: in the panel the person asked has no Accept (only the notice opens the round); Not now stays.
+  it('incoming request in the panel: waiting line and Not now, no Accept (D65, D72)', () => {
+    const onNotNow = vi.fn();
+    render(<PendingView round={makeRound({ status: 'pending', acceptedAt: null })} viewerId="u2" busy={null} nameOf={(id) => AUTHORS[id]?.name ?? id} onCancel={vi.fn()} onNotNow={onNotNow} topic={null} />);
+    expect(screen.queryByTestId('listening-accept')).not.toBeInTheDocument();
+    expect(screen.getByTestId('listening-pending-partner')).toHaveTextContent(LISTENING_GAME_UI.waitingAsListenerOutsideCall('Elif'));
     fireEvent.click(screen.getByTestId('listening-not-now'));
     expect(onNotNow).toHaveBeenCalledTimes(1);
   });
@@ -303,7 +323,7 @@ describe('P1725 CallTileView card states, opt-out invisibility & partner highlig
         tile={makeTile('u1', 'Elif', { isLocal: true })}
         speakingLabel="Speaking"
         mutedLabel="Muted"
-        listening={{ optedIn: true, isSelf: true, cardSide: 'speaker', isRinging: false, onReviewPrinciple: vi.fn(), notice: null }}
+        listening={{ optedIn: true, optIn: 'in', isSelf: true, cardSide: 'speaker', isRinging: false, onReviewPrinciple: vi.fn(), notice: null }}
       />,
     );
     expect(screen.getByTestId('tile-role-card')).toBeInTheDocument();
@@ -339,13 +359,13 @@ describe('P1725 CallTileView card states, opt-out invisibility & partner highlig
           tile={makeTile('u4', 'Noor', { isLocal: true })}
           speakingLabel="Speaking"
           mutedLabel="Muted"
-          listening={{ optedIn: false, isSelf: true, cardSide: null, isRinging: false, onReviewPrinciple, notice: null }}
+          listening={{ optedIn: false, optIn: 'undecided', isSelf: true, cardSide: null, isRinging: false, onReviewPrinciple, notice: null }}
         />
         <CallTileView
           tile={makeTile('u3', 'Oskar')}
           speakingLabel="Speaking"
           mutedLabel="Muted"
-          listening={{ optedIn: true, isSelf: false, cardSide: null, isRinging: false, onReviewPrinciple: null, notice: LISTENING_GAME_UI.sayWhyOutLoud }}
+          listening={{ optedIn: true, optIn: 'in', isSelf: false, cardSide: null, isRinging: false, onReviewPrinciple: null, notice: LISTENING_GAME_UI.sayWhyOutLoud }}
         />
       </>,
     );

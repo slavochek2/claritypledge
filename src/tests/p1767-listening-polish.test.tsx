@@ -20,6 +20,7 @@ import { soleOtherInCall } from '@/app/hooks/listening-partners';
 import { useListeningGame, type ListeningGameState } from '@/app/hooks/use-listening-game';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { ListeningGameContext } from '@/app/pages/chat/call/ListeningGameContext';
+import { forgetRoundTopics } from '@/app/pages/chat/call/round-topics';
 import { ListeningDraftPanel } from '@/app/pages/chat/call/ListeningDraftPanel';
 import { PointListeningResult } from '@/app/pages/chat/call/PointListeningResult';
 import { ListeningRoundThreadView } from '@/app/pages/chat/call/ListeningRoundThreadView';
@@ -29,9 +30,16 @@ import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
 import type { ListeningCheck, ListeningRound } from '@/app/data/call-listening-types';
 
 const h = vi.hoisted(() => ({ optedIn: new Set<string>(), ask: vi.fn() }));
+const topicsHere = vi.hoisted(() => ({ list: [] as { kind: string; id: string; label: string }[] }));
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));
 vi.mock('@/lib/supabase', () => ({ supabase: { rpc: vi.fn(), functions: { invoke: vi.fn() } } }));
 vi.mock('@/lib/calls/listening-bell', () => ({ primeListeningBell: vi.fn() }));
+// D64: both reads answer, empty (the bare supabase mock above has no `from`, which now reads as a failed list).
+vi.mock('@/app/data/call-listening-game', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/app/data/call-listening-game')>()),
+  listEligibleRoundTopics: vi.fn(async () => ({ topics: topicsHere.list, failed: false })),
+  listCanvasRoundPoints: vi.fn().mockResolvedValue({ topics: [], hasMore: false }),
+}));
 vi.mock('@/app/hooks/use-listening-roster', () => ({
   useListeningRoster: () => ({ selfOptedIn: true, isHost: false, hostId: null, optedInIds: h.optedIn, rosterLoaded: true, selfRoomMemberId: null, optInFromCall: vi.fn(), setOptInChoice: vi.fn() }),
 }));
@@ -43,7 +51,7 @@ vi.mock('@/app/hooks/use-listening-sync', () => ({
   useListeningRealtimeSync: () => undefined,
 }));
 
-afterEach(() => { cleanup(); vi.clearAllMocks(); h.ask.mockResolvedValue(true); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); topicsHere.list = []; forgetRoundTopics(); h.ask.mockResolvedValue(true); });
 
 const AUTHORS: Record<string, ChatAuthor> = {
   u1: { id: 'u1', name: 'Elif', slug: 'elif', avatarUrl: null, avatarColor: null, hasPledged: true },
@@ -113,6 +121,9 @@ const FOOTER_END = () => {
   const footer = screen.queryByTestId('listening-round-footer');
   return footer && (within(footer).queryByTestId('listening-end-round-button') ?? within(footer).queryByTestId('listening-end-round-main'));
 };
+
+// P1857 D69: the ask stands in the slot beside Clarify.
+const ASK_SLOT = { kind: 'ask', onAsk: vi.fn(), optedIn: true, busy: false } as const;
 
 describe('P1767 item 1: the number moves nothing', () => {
   const Card = ({ scale }: { scale?: 'slider' }) => (
@@ -199,14 +210,13 @@ describe('P1767: founder notes on the draft and the tiles', () => {
     expect(screen.getByTestId('listening-draft-ask')).toBeInTheDocument();
   });
 
-  // P1857 D55: there is no "Add a point or story" button; the topic list is open and "Nothing specific" stands first, chosen.
-  it('the topic list is open with "Nothing specific" chosen first, and there is no button to add a topic', async () => {
+  // P1857 D55, D63: there is no "Add a point or story" button; the topic list is open and has no "Nothing specific" row.
+  it('D63, D64: no "Nothing specific" row and no button to add a topic; with nothing to list, the empty sentence', async () => {
     render(draft(makeGame({ drafting: true, draftPartnerId: 'u2' }), ['u1', 'u2']));
-    const none = await screen.findByTestId('listening-topic-none');
-    expect(none).toHaveTextContent(LISTENING_GAME_UI.nothingSpecific);
-    expect(none.getAttribute('aria-pressed')).toBe('true');
+    expect(await screen.findByText(LISTENING_GAME_UI.noTopicsYet)).toBeInTheDocument();
+    expect(screen.queryByTestId('listening-topic-none')).toBeNull();
     expect(screen.queryByTestId('listening-topic-open')).toBeNull();
-    expect(screen.getByTestId('listening-topic-search')).toBeInTheDocument();
+    expect(screen.queryByTestId('listening-topic-search')).toBeNull();
   });
 
   // P1857 D5, D10: tiles are not tapped to pick; the chips stand out blue when picked and step back otherwise.
@@ -239,10 +249,10 @@ describe('P1767: founder notes on the draft and the tiles', () => {
 
   // P1857 D4, D11, D19: Request to listen is blue (outlined while an open panel has the filled button); the mark is blue once opted in.
   it('"Request to listen" and the opt-in mark are blue', () => {
-    const ask = render(<RoomAskPair onAsk={vi.fn()} busy={false} quiet={false} transcribe={null} />);
+    const ask = render(<RoomAskPair slot={ASK_SLOT} quiet={false} transcribe={null} />);
     expect(screen.getByTestId('call-request-to-listen').className).toContain('bg-blue-600');
     ask.unmount();
-    const quiet = render(<RoomAskPair onAsk={vi.fn()} busy={false} quiet transcribe={null} />);
+    const quiet = render(<RoomAskPair slot={ASK_SLOT} quiet transcribe={null} />);
     expect(screen.getByTestId('call-request-to-listen').className).not.toContain('bg-blue-600');
     expect(screen.getByTestId('call-request-to-listen').className).toContain('border-blue-500');
     quiet.unmount();
@@ -452,15 +462,17 @@ describe('P1767 item 4: End round has one place', () => {
   });
 });
 
-describe('P1767: the point gives way to the good news', () => {
-  it('the point shows during the round and not at 10/10', () => {
+describe('P1767: the point stays under the good news', () => {
+  // P1857 state table, 10/10: "the good news and result, the point or story" (the point no longer gives way).
+  it('the point shows during the round and at 10/10, under the good news', () => {
     const base = { check1: makeCheck(), viewerId: 'u1', nameOf: (id: string) => id, onQueueSlider: vi.fn(), onCommitSlider: vi.fn(), topic: <p>the point</p> };
     const view = render(<PostRevealLiveSliders {...base} round={makeRound({ speakerSlider: 7, listenerSlider: 8 })} />);
     expect(screen.getByText('the point')).toBeInTheDocument();
     view.unmount();
     render(<PostRevealLiveSliders {...base} round={makeRound({ speakerSlider: 10, listenerSlider: 10 })} />);
     expect(screen.getByTestId('listening-verified-10')).toBeInTheDocument();
-    expect(screen.queryByText('the point')).toBeNull();
+    const point = screen.getByText('the point');
+    expect(screen.getByTestId('listening-verified-10').compareDocumentPosition(point) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // P1776 (founder): a call counts no explain-back rounds, so no "Achieved in N rounds".
     expect(screen.getByTestId('listening-verified-10').textContent).not.toMatch(/Achieved in/);
   });
@@ -536,9 +548,11 @@ describe('P1767 review: the two problems found', () => {
 
   // P1857 D5, D55: who can be picked is who is in the call; the listener leaving frees the panel even while the search has the focus.
   it('the listener leaving while the search has the focus frees the panel, and the next listener gets a working form', async () => {
+    // D64: with nothing to list there is no search field, so there is a point to search.
+    topicsHere.list = [{ kind: 'point', id: 'p1', label: 'Remote work is better' }];
     const view = render(<Draft ids={['u1', 'u2', 'u3']} />);
     expect(searching()).toBe(true);
-    await act(async () => { fireEvent.focus(screen.getByTestId('listening-topic-search')); });
+    await act(async () => { fireEvent.focus(await screen.findByTestId('listening-topic-search')); });
     expect(screen.getByTestId('listening-draft-actions').className).toContain('max-md:hidden');
     await act(async () => { view.rerender(<Draft ids={['u1', 'u3']} />); });
     expect(searching()).toBe(false);

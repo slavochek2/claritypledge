@@ -1,7 +1,7 @@
 /**
  * @file RoomColumn.tsx
- * @description P1857 (D1 to D4, D14, D17): the call itself, the same for every kind of call. The people, the top bar over
- * them, what has to be said, the one next step, and the call's buttons. On a phone held sideways the step stands beside the
+ * @description P1857 (D1 to D4, D14, D17): the call itself, the same for every kind of call. The people, the top bar and the
+ * call's notices over them (D72), what has to be said, the one next step, and the call's buttons. On a phone held sideways the step stands beside the
  * people instead of under them.
  */
 import type { ReactNode } from 'react';
@@ -10,6 +10,7 @@ import type { CallContextValue } from '@/app/contexts/call-context';
 import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { MeetingCallExtras } from '@/app/pages/chat/meeting/MeetingCallExtras';
+import { useMeetingKnock } from '@/app/pages/chat/meeting/use-waiting-popup';
 import { useRoomCapture } from '@/app/contexts/room-capture-context';
 import { useClarifyDraftAvailability } from '@/app/pages/chat/use-clarify-availability';
 import { CallStage } from '../CallStage';
@@ -22,10 +23,11 @@ import { AfterEndOffer, AfterLeaveActions } from '../AfterLeaveActions';
 import type { ScreenModel } from '../call-screen-model';
 import type { RoomGame } from '../use-call-listening-wiring';
 import type { useCallTranscribe } from '../use-call-transcribe';
-import { RoomAskPair, RoundReturnPill } from './RoomAskPair';
+import { RoomAskPair, type AskSlot } from './RoomAskPair';
+import { RoomNotices } from './RoomNotices';
 import { RoomStepCard } from './RoomStepCard';
 import { RoomTopBar } from './RoomTopBar';
-import { ownRoundReturnWord, roomStep, trayHasAsk, type RoomStep } from './room-step';
+import { roomStep, roundStateWord, type RoomStep } from './room-step';
 import type { RoomPanels } from './use-room-sheets';
 import { askedToOptIn } from '@/app/hooks/listening-partners';
 
@@ -54,26 +56,28 @@ interface Props {
   goToChat: (to: string, intent?: 'follow') => unknown;
 }
 
-/** The phone's Clarify (D16): it runs when the call is transcribed, and otherwise opens the place that offers to start. */
-function PhoneStep({ step, hidden, quiet, onMirror, bell, ...p }: Pick<Props, 'game' | 'userId' | 'authors' | 'model' | 'tr' | 'onMirror' | 'isDesktop'> & { step: RoomStep; hidden: boolean; quiet: boolean; bell: ReturnType<typeof watcherBell> }) {
+/** The phone's Clarify (D16): it runs when the call is transcribed, and otherwise opens the place that offers to start. A
+ *  request to you leaves the card as it was; its ask leads to the notice's Accept (D39, D72). */
+function PhoneStep({ step, hidden, quiet, onMirror, ...p }: Pick<Props, 'game' | 'userId' | 'authors' | 'model' | 'tr' | 'onMirror'> & { step: RoomStep; hidden: boolean; quiet: boolean }) {
   const { transcribe } = p.tr;
   const clarifyOn = useClarifyDraftAvailability(Boolean(transcribe)) === true;
   const card = (onClarify?: () => void) => (
-    <RoomStepCard step={step} game={p.game} userId={p.userId} authors={p.authors} conversationId={p.model.conversationId} isDesktop={p.isDesktop} hidden={hidden} quiet={quiet} onAsk={step.kind === 'idle' ? () => p.game.ask.requestToListen() : undefined} onClarify={onClarify} bell={bell} />
+    <RoomStepCard step={step} game={p.game} userId={p.userId} authors={p.authors} conversationId={p.model.conversationId} hidden={hidden} quiet={quiet || step.kind === 'asked'} onAsk={askOf(step, p.game)} onClarify={onClarify} />
   );
   return <ClarifyOrElse on={transcribe?.on === true} fallback={card(clarifyOn ? onMirror : undefined)}>{({ press, pending }) => card(pending ? () => undefined : press)}</ClarifyOrElse>;
 }
 
-/** Over a desktop's tray: the ask with Transcribe or Clarify, or the way back to your round while it is out of sight. A
- *  request to you stands over the panel (D56), so the pair stays where it is, its ask leading to Accept (D39). */
-function AboveTray({ step, ownRound, game, tr, quiet, userId }: Pick<Props, 'game' | 'tr' | 'userId'> & { step: RoomStep; ownRound: { word: string; onReturn: () => void } | null; quiet: boolean }) {
-  if (ownRound) return <RoundReturnPill {...ownRound} quiet={quiet} />;
-  const askedOfMe = step.kind === 'round' && step.round.status === 'pending' && step.round.partnerId === userId;
-  if (!trayHasAsk(game.listening, userId)) return null;
-  const optedIn = !askedToOptIn(game.listening);
-  const onAsk = askedOfMe ? game.ask.leadToAccept : step.kind === 'idle' ? () => game.ask.requestToListen() : undefined;
-  // D19: the request card's Accept is the one filled button while a request to you waits.
-  return <RoomAskPair onAsk={onAsk} busy={game.listening.busyAction !== null} quiet={quiet || askedOfMe} transcribe={tr.transcribe ?? null} optedIn={optedIn} />;
+function askOf(step: RoomStep, game: RoomGame): (() => void) | undefined {
+  if (step.kind === 'asked') return game.ask.leadToAccept;
+  return step.kind === 'idle' ? () => game.ask.requestToListen() : undefined;
+}
+
+/** What stands beside Clarify above a desktop's tray (D69). */
+function slotOf(step: RoomStep, p: Pick<Props, 'game' | 'userId' | 'chat' | 'onReturnToRound'>): AskSlot {
+  const { listening } = p.game;
+  if (step.kind === 'round') return p.chat.roundAway ? { kind: 'back', state: roundStateWord(listening, step.round, p.userId), onReturn: p.onReturnToRound } : null;
+  const onAsk = askOf(step, p.game);
+  return onAsk ? { kind: 'ask', onAsk, optedIn: !askedToOptIn(listening), busy: listening.busyAction !== null } : null;
 }
 
 /** A phone's lines under the top bar, one under the other: Join, the shared screen, the activity labels (room-style.ts).
@@ -92,13 +96,12 @@ export function RoomColumn(p: Props) {
   const topLines = useTopLines(tr, ctx, listening.activeRound !== null, isDesktop);
   const participantIds = ctx.call.tiles.map((t) => t.identity);
   const step = roomStep(listening, userId, participantIds);
-  const nameOf = (id: string) => game.authorNames[id] ?? CALL_SCREEN_COPY.someone;
   const covered = !isDesktop && panelOpen;
-  const returnWord = ownRoundReturnWord(listening, step, userId, nameOf, { away: covered || p.chat.roundAway, isDesktop });
-  const ownRound = returnWord ? { word: returnWord, onReturn: p.onReturnToRound } : null;
+  const asked = step.kind === 'asked';
+  const knock = useMeetingKnock(ctx.conversationId, model.chat, inCall, panels.people.open);
   const said: ReactNode = (
     <div className="relative flex min-h-0 flex-col gap-1">
-      <MeetingCallExtras active={inCall} conversationId={ctx.conversationId} chat={model.chat} peopleOpen={panels.people.open} />
+      <MeetingCallExtras active={inCall} conversationId={ctx.conversationId} chat={model.chat} knocking={knock.shown} />
       {(inCall || model.mode === 'ringing') && <CallNotices call={ctx.call} extra={ctx.direct.cameraRefused ? CALL_SCREEN_COPY.cameraRefused : null} planConversationId={ctx.conversationId} planUserId={userId} />}
     </div>
   );
@@ -106,7 +109,7 @@ export function RoomColumn(p: Props) {
     <div data-testid="call-column" className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden', topLines)}>
       <div className="flex min-h-0 flex-1 flex-col [@media(max-height:500px)]:flex-row">
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-          <RoomTopBar model={model} header={p.topHeader} tr={tr} barVisible={barVisible && !p.pillGone} minimise={p.minimise} people={panels.people} tiles={ctx.call.tiles} recording={ctx.recording} isDesktop={isDesktop} inCall={inCall} round={isDesktop ? null : ownRound} inRound={step.kind === 'round'} />
+          <RoomTopBar model={model} header={p.topHeader} tr={tr} barVisible={barVisible && !p.pillGone} minimise={p.minimise} people={panels.people} tiles={ctx.call.tiles} recording={ctx.recording} isDesktop={isDesktop} inCall={inCall} inRound={asked || step.kind === 'round'} />
           <main className="relative min-h-0 flex-1 overflow-hidden">
             <CallStage
               model={model}
@@ -124,14 +127,14 @@ export function RoomColumn(p: Props) {
           </main>
           {said}
         </div>
-        {inCall && <PhoneStep step={step} hidden={covered} quiet={panelOpen} game={game} userId={userId} authors={p.authors} model={model} tr={tr} onMirror={p.onMirror} isDesktop={isDesktop} bell={isDesktop ? watcherBell(listening, userId, participantIds.length) : null} />}
+        {inCall && !isDesktop && <PhoneStep step={step} hidden={covered} quiet={panelOpen} game={game} userId={userId} authors={p.authors} model={model} tr={tr} onMirror={p.onMirror} />}
       </div>
       <div className={cn('shrink-0', isDesktop && 'pt-2')}>
-        {/* D39, D43: the row keeps its height when it is empty (a round running in the panel), so the stage never resizes
-            because a round started or ended. */}
+        {/* D39, D43: the row keeps its height when it is empty (a call without Clarify), so the stage never resizes because a
+            round started or ended. D19: the notice's Accept is the filled button while a request to you waits. */}
         {isDesktop && inCall && (
           <div data-testid="call-above-tray" className="min-h-[3.25rem]">
-            <AboveTray step={step} ownRound={ownRound} game={game} tr={tr} quiet={panelOpen} userId={userId} />
+            <RoomAskPair slot={slotOf(step, p)} quiet={panelOpen || asked} transcribe={tr.transcribe ?? null} />
           </div>
         )}
         <CallControls
@@ -146,6 +149,7 @@ export function RoomColumn(p: Props) {
           onMore={() => (panels.sheets.open ? panels.sheets.close() : panels.sheets.show('more'))}
         />
       </div>
+      {inCall && <RoomNotices step={step} game={game} userId={userId} knock={knock} isDesktop={isDesktop} panelOpen={panelOpen} bell={isDesktop ? watcherBell(listening, userId, participantIds.length) : null} />}
     </div>
   );
 }

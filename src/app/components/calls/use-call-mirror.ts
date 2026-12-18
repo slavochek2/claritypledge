@@ -46,6 +46,22 @@ export interface CallMirror {
   open: (rootId: string) => void;
   /** Back to the list. */
   back: () => void;
+  /** D70: when this call started, by the server's clock (an ISO time): the list shows the Clarifies made since. */
+  since: string;
+  /** "Earlier" is open: closed again for each call. */
+  earlierOpen: boolean;
+  setEarlierOpen: (open: boolean) => void;
+}
+
+/** Until the server's start time is known, the moment this screen opened; after the call its last known start stays. */
+function useCallStart(startedAt: string | undefined) {
+  const [opened] = useState(() => new Date().toISOString());
+  const known = useRef<string | null>(null);
+  if (startedAt) known.current = startedAt;
+  const since = known.current ?? opened;
+  const [openFor, setOpenFor] = useState<string | null>(null);
+  const setEarlierOpen = useCallback((open: boolean) => setOpenFor(open ? since : null), [since]);
+  return { since, earlierOpen: openFor === since, setEarlierOpen };
 }
 
 export type ChatTab = 'chat' | 'mirror';
@@ -97,6 +113,7 @@ export function useCallMirror({ chatOpen, openPanel }: { chatOpen: boolean; open
     if (asked) closeClarify();
   }, [asked, closeClarify]);
   const showChat = useCallback(() => setTab('chat'), []);
-  const mirror: CallMirror = { summary, rootId: summary ? openRoot : null, open: setOpenRoot, back };
+  const start = useCallStart(ownId ? call?.running?.get(ownId)?.startedAt : undefined);
+  const mirror: CallMirror = { summary, rootId: summary ? openRoot : null, open: setOpenRoot, back, ...start };
   return { mirror, tab, setTab, showChat };
 }

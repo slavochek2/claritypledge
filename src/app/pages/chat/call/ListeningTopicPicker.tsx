@@ -1,9 +1,9 @@
 /**
  * @file ListeningTopicPicker.tsx
- * @description What a request to listen is about (P1725, P1857 D55): the list, "Nothing specific" first and chosen
- * already (TopicChoiceList.tsx). Once a point or story is picked it shows as its full card in the list's place (P1772;
- * a story from P1778 UAT 1), with Change and Remove side by side under it. Change, then closing the list, keeps the
- * choice; Remove goes back to "Nothing specific", focused.
+ * @description What a request to listen is about (P1725, P1857 D55): the optional list (TopicChoiceList.tsx, D63: no
+ * "nothing" row). Once a point or story is picked it shows as its full card in the list's place (P1772;
+ * a story from P1778 UAT 1), with Change and Remove side by side directly under it (D66). Change, then closing the list,
+ * keeps the choice; Remove goes back to the list with the focus in its search (D66).
  */
 import type { PositionType } from '@/app/types';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -24,13 +24,15 @@ import { TopicChoiceList } from './TopicChoiceList';
  * P1772: a picked card scrolls inside its own area, so the buttons under it, the number and Submit stay on screen.
  * It takes the panel's free height rather than a fixed share (founder UAT 2026-12-08).
  */
-const CARD_AREA = 'min-h-0 flex-1 overflow-y-auto';
+const CARD_AREA = 'min-h-0 shrink overflow-y-auto'; // D66: it may shrink and scroll but never grows, so Change and Remove stay directly under the card
 /** On a phone or a short window the picked topic is one line that opens on a tap, as in the round (P1767). */
 const COMPACT = 'max-sm:flex [@media(max-height:700px)]:flex';
 
 export function ListeningTopicPicker({
   topics,
   loading,
+  failed,
+  onRetry,
   selected,
   viewerId,
   partnerId,
@@ -41,6 +43,9 @@ export function ListeningTopicPicker({
 }: {
   topics: readonly EligibleRoundTopic[];
   loading: boolean;
+  /** D64: the chat's or your own read failed. */
+  failed?: boolean;
+  onRetry?: () => void;
   selected: EligibleRoundTopic | null;
   viewerId: string;
   /** The picked listener, whose position the point card shows, as in the round. */
@@ -60,14 +65,16 @@ export function ListeningTopicPicker({
   // A newly picked topic starts as its one line again on a phone.
   const selectedKey = selected ? `${selected.kind}:${selected.id}` : null;
   useEffect(() => setCardOpen(false), [selectedKey]);
-  // Where the focus goes when what was pressed is gone: Change after a pick or a closed list, "Nothing specific" after Remove.
+  // Where the focus goes when what was pressed is gone: Change after a pick or a closed list; after Remove (D66) the list
+  // takes it itself (its search, or its heading's group when there is none).
   const change = useRef<HTMLButtonElement>(null);
-  const none = useRef<HTMLButtonElement>(null);
   const refocus = useRef(false);
+  const [afterRemove, setAfterRemove] = useState(false);
   useEffect(() => {
+    if (selected) setAfterRemove(false);
     if (!refocus.current || changing) return;
     refocus.current = false;
-    (change.current ?? none.current)?.focus();
+    change.current?.focus();
   }, [changing, selected]);
   // The picked one can go while its list is open (a canvas point the new listener cannot open).
   useEffect(() => { if (!selected) setChanging(false); }, [selected]);
@@ -76,10 +83,12 @@ export function ListeningTopicPicker({
       <TopicChoiceList
         topics={topics}
         loading={loading}
+        failed={failed}
+        onRetry={onRetry}
         canvas={canvas}
         viewerId={viewerId}
         changing={changing && selected !== null}
-        noneRef={none}
+        focusOnMount={afterRemove}
         onSearching={onSearching}
         onClose={() => { refocus.current = true; setChanging(false); }}
         onPick={(t) => {
@@ -133,7 +142,7 @@ export function ListeningTopicPicker({
           variant="outline"
           data-testid="listening-topic-remove"
           onClick={() => {
-            refocus.current = true;
+            setAfterRemove(true);
             onSelect(null);
           }}
           className="min-h-10"

@@ -1,11 +1,15 @@
 /**
  * @file use-guest-preview.ts
  * @description P1825: the guest's own preview before the call. Held by the page (P1809: shown from the first screen on), `shown` while a
- * screen with the tile is up; the microphone choice outlives a screen without it. The mic is a choice only (the page never opens the
- * microphone); the camera opens a video track only when turned on. Every track this page opened is stopped when the
- * tile goes away (effect cleanup) and, synchronously, by `stopAll` before the call starts.
+ * screen with the tile is up; the microphone choice outlives a screen without it. The mic is a choice only: the page never opens the
+ * microphone itself (P1857 D59: only the open device menu does, through its own level meter); the camera opens a video track only
+ * when turned on. Every track this page opened is stopped when the tile goes away (effect cleanup) and, synchronously, by `stopAll`
+ * before the call starts. P1857 D59: `devices` is what the device menu uses; a pick is remembered where the call reads it
+ * (call-devices.ts) and never turns a camera on.
  */
-import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { exactConstraints, openWithWish, rememberDevice, trackDeviceId, type DeviceKind } from '@/lib/calls/call-devices';
+import type { DeviceActions } from '@/app/components/calls/device-menu-model';
 import { HINT_BLOCKED, HINT_NO_CAMERA, HINT_NO_MICROPHONE } from './guest-waiting-copy';
 
 /** What the page needs when the host lets the guest in. */
@@ -22,6 +26,10 @@ const REFUSED = new Set(['NotAllowedError', 'SecurityError']);
 function stopTracks(stream: MediaStream | null): void {
   stream?.getTracks().forEach((t) => t.stop());
 }
+
+/** Two cameras cannot be open together on some phones: these errors on a switch mean "the old one is in the way". */
+const BUSY = new Set(['NotReadableError', 'AbortError']);
+const errName = (e: unknown) => (e as { name?: string })?.name ?? '';
 
 /** Reads the two non-prompting hints. Each API may be missing or throw: then no hint. */
 async function micHintNow(): Promise<string | null> {
@@ -104,6 +112,68 @@ export function useGuestPreview(handle: MutableRefObject<GuestHandle | null>, sh
     });
   }, [micHint]);
 
+  /** Makes `s` the live preview. Unplugged, or taken by another app: the tile shows it as off (a stop of our own fires no 'ended'). */
+  const adopt = useCallback((s: MediaStream) => {
+    streamRef.current = s;
+    s.getTracks().forEach((t) => t.addEventListener?.('ended', () => streamRef.current === s && stopAll()));
+    choicesRef.current.camOn = true;
+    setStream(s);
+  }, [stopAll]);
+
+  const pickCamera = useCallback(async (deviceId: string): Promise<boolean> => {
+    const old = streamRef.current;
+    if (!old) { // preview off: only the choice; choosing never turns a camera on
+      rememberDevice('cam', deviceId);
+      return true;
+    }
+    const oldId = trackDeviceId(old.getVideoTracks?.()[0]);
+    const mine = ++seq.current;
+    const gone = () => !alive.current || mine !== seq.current || streamRef.current !== old;
+    const open = (id: string) => navigator.mediaDevices.getUserMedia({ video: exactConstraints(id) });
+    let next: MediaStream | null = null;
+    try {
+      next = await open(deviceId);
+    } catch (e) {
+      if (gone()) return false;
+      if (BUSY.has(errName(e))) { // this phone cannot hold two cameras: let the old go, then try again
+        stopTracks(old);
+        try {
+          next = await open(deviceId);
+        } catch {
+          next = null;
+        }
+        if (gone()) return stopTracks(next), false;
+        if (!next) { // put the old one back, or show the camera as off
+          try {
+            const back = await (oldId ? open(oldId) : openWithWish('cam'));
+            if (gone()) return stopTracks(back), false;
+            adopt(back);
+          } catch {
+            stopAll();
+          }
+          return false;
+        }
+      } else return false; // the old camera stays on
+    }
+    if (gone()) { // camera turned off, page gone or call started while this opened
+      stopTracks(next);
+      return false;
+    }
+    adopt(next);
+    stopTracks(old);
+    rememberDevice('cam', deviceId);
+    return true;
+  }, [adopt, stopAll]);
+
+  const devices = useMemo<DeviceActions>(() => ({
+    pick: async (kind: DeviceKind, id: string) => {
+      if (kind === 'cam') return pickCamera(id);
+      rememberDevice(kind, id);
+      return true;
+    },
+    inUse: (kind) => (kind === 'cam' ? trackDeviceId(streamRef.current?.getVideoTracks?.()[0]) : null),
+  }), [pickCamera]);
+
   const toggleCamera = useCallback(async () => {
     if (streamRef.current) return stopAll();
     if (pending.current) { // a second press while the first is opening cancels it
@@ -116,21 +186,17 @@ export function useGuestPreview(handle: MutableRefObject<GuestHandle | null>, sh
     setCamHint(null);
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new DOMException('no devices', 'NotFoundError');
-      const s = await navigator.mediaDevices.getUserMedia({ video: true });
+      const s = await openWithWish('cam'); // P1857 D59: the remembered camera, as a wish
       if (mine === seq.current) pending.current = false;
       if (!alive.current || mine !== seq.current) return stopTracks(s); // turned off, or the page is gone, meanwhile
-      streamRef.current = s;
-      // Unplugged, or taken by another app: the tile shows it as off (a stop of our own fires no 'ended').
-      s.getTracks().forEach((t) => t.addEventListener?.('ended', () => streamRef.current === s && stopAll()));
-      choicesRef.current.camOn = true;
-      setStream(s);
+      adopt(s);
       setCamOn(true);
     } catch (e) {
       if (mine === seq.current) pending.current = false;
       if (!alive.current || mine !== seq.current) return;
       setCamHint(REFUSED.has((e as { name?: string })?.name ?? '') ? HINT_BLOCKED : HINT_NO_CAMERA);
     }
-  }, [stopAll]);
+  }, [stopAll, adopt]);
 
-  return { micOn, camOn, stream, micHint, camHint, toggleMic, toggleCamera, stopAll };
+  return { micOn, camOn, stream, micHint, camHint, toggleMic, toggleCamera, stopAll, devices };
 }

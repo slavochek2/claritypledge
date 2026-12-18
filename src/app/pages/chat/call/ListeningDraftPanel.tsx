@@ -1,9 +1,9 @@
 /**
  * @file ListeningDraftPanel.tsx
  * @description P1857 D55: the "Request to listen" view, opened by the ask on a desktop and from the chat on any screen:
- * who should listen when there is a choice, then what about ("Nothing specific" first and chosen already), then Send at
- * the bottom, the panel's one filled button. Both numbers come after the yes. Round 3, D46: in a call's side panel × closes the panel and the choice waits there (RoomSide.tsx keeps it mounted); "Back"
- * cancels the choice and shows the chat. Without a panel to close, × cancels the choice.
+ * who should listen when there is a choice, then what about (optional, D63), then Send at the bottom, the panel's one
+ * filled button. Both numbers come after the yes. D46, D65: in a call's side panel × closes the panel and the choice
+ * waits there (RoomSide.tsx keeps it mounted); the header has × only, no Back. Without a panel to close, × cancels the choice.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { Check } from 'lucide-react';
@@ -72,7 +72,7 @@ function ListenerSection({ partners, game }: { partners: { id: string; name: str
 }
 
 export function ListeningDraftPanel({ conversationId, userId, game, tiles, authorNames, onAsk, onClosePanel }: Props) {
-  const { topics, loading } = useRoundTopics(conversationId, userId);
+  const { topics, loading, failed, retry } = useRoundTopics(conversationId, userId);
   const partners = useMemo(() => {
     const map = new Map<string, string>();
     for (const t of tiles) {
@@ -96,7 +96,6 @@ export function ListeningDraftPanel({ conversationId, userId, game, tiles, autho
       <ListeningPanelHeader
         title={LISTENING_GAME_UI.pullUpToSpeak}
         onClose={onClosePanel ?? game.cancelDraft}
-        onChat={onClosePanel ? game.cancelDraft : undefined}
         closeLabel={onClosePanel ? CALL_SCREEN_COPY.closeChat : LISTENING_GAME_UI.cancel}
       />
       {/* A phone's drawer can be shorter than the draft: it scrolls rather than run under the call controls. */}
@@ -107,6 +106,8 @@ export function ListeningDraftPanel({ conversationId, userId, game, tiles, autho
           <ListeningTopicPicker
             topics={topics}
             loading={loading}
+            failed={failed}
+            onRetry={retry}
             selected={selectedTopic}
             viewerId={userId}
             partnerId={selectedPartner.id}

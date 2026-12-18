@@ -109,7 +109,7 @@ function openScreen(game: ListeningGameState = makeDraftGame(), people = tiles) 
 }
 
 beforeEach(() => {
-  h.listTopics.mockResolvedValue([{ kind: 'point', id: 'p1', label: 'Remote work is better' }]);
+  h.listTopics.mockResolvedValue({ topics: [{ kind: 'point', id: 'p1', label: 'Remote work is better' }], failed: false });
   h.capture.value = { ...h.capture.value, phase: 'idle', barVisible: false };
 });
 afterEach(() => {
@@ -147,65 +147,65 @@ async function open(people = tiles, desktop = true) {
 }
 
 describe('P1857: your own round on a desktop', () => {
-  // Changed by round 2, D22 (approved 2026-12-17): a request stands above the tray, as on a phone, and never opens the
-  // panel; the running round opens it by itself. Was: the request opened in the chat's place. The card's words come from
-  // the lazily loaded round view, which this file stubs, so the card is read by its state.
-  const requestCard = () => shown('next-step').filter((e) => e.getAttribute('data-step') === 'round');
+  // Round 5, D72 replaces D22: a request to you is one small notice at the top of the call (RequestNotice), whatever is open;
+  // it never opens the panel, and only Accept opens the round. The running round opens the panel by itself.
+  const requestNotice = () => shown('listening-request-notice');
 
-  it('a request stands above the tray and opens no panel; the running round opens it by itself, with no second way to it (control)', async () => {
+  it('D72: a request stands at the top as a notice and opens no panel; the running round opens it by itself, with no second way to it (control)', async () => {
     const show = await open();
     const r = round();
     await show(r);
-    expect(requestCard()).toHaveLength(1);
-    expect(requestCard()[0]).toHaveAttribute('data-round-state', 'incoming');
+    expect(requestNotice()).toHaveLength(1);
+    expect(shown('listening-accept')).toHaveLength(1);
+    expect(shown('listening-not-now')).toHaveLength(1);
     expect(shown('thread-stand-in')).toHaveLength(0);
     expect(shown('call-round-return')).toHaveLength(0);
     await show({ ...r, status: 'active' });
-    expect(requestCard()).toHaveLength(0);
+    expect(requestNotice()).toHaveLength(0);
     expect(shown('thread-stand-in')).toHaveLength(1);
     expect(shown('call-round-return')).toHaveLength(0);
   });
 
-  it.each([['People', 'call-people'], ['More', 'call-more']])('%s open: the request stands above the tray; once it runs, the way back is above the call buttons and one press shows it', async (_name, opener) => {
+  it.each([['People', 'call-people'], ['More', 'call-more']])('D72, D69: %s open: the request is a notice at the top; once it runs, the way back is above the call buttons and one press shows it', async (_name, opener) => {
     const show = await open();
     await press(opener);
     const r = round();
     await show(r);
-    expect(requestCard()[0]).toHaveAttribute('data-round-state', 'incoming');
+    expect(requestNotice()).toHaveLength(1);
     expect(shown('call-round-return')).toHaveLength(0); // the request is on screen itself
     await show({ ...r, status: 'active' });
-    expect(shown('call-round-return')[0]).toHaveTextContent('Your number is needed');
+    expect(shown('call-round-return')[0]).toHaveTextContent('Back to round · your rating is needed'); // D69, D73
     await press('call-round-return');
     expect(shown('thread-stand-in')).toHaveLength(1);
     expect(shown('call-round-return')).toHaveLength(0);
   });
 
   // Round 2, D26 and D27: the bar back to the round stands above the tabs on Your Mirror too, and × closes the panel.
-  it('Your Mirror open: the request stands above the tray; a running round has the bar above the tabs; × closes the panel and the way back moves above the call buttons', async () => {
+  it('D72, D69, D73: Your Mirror open: the request is a notice at the top; a running round has the bar above the tabs; × closes the panel and the way back moves above the call buttons', async () => {
     const show = await open();
     await press('call-chat');
     await press('call-tab-mirror');
     const r = round();
     await show(r);
-    expect(requestCard()[0]).toHaveAttribute('data-round-state', 'incoming');
+    expect(requestNotice()).toHaveLength(1);
     expect(shown('call-return-to-round')).toHaveLength(0);
     expect(shown('call-round-return')).toHaveLength(0);
     await show({ ...r, status: 'active' });
-    expect(shown('call-return-to-round')[0]).toHaveTextContent('Listening round · your number is needed');
+    expect(shown('call-return-to-round')[0]).toHaveTextContent('Listening round · your rating is needed');
     expect(shown('call-round-return')).toHaveLength(0); // one way back is enough
     await press('call-return-to-round');
     expect(shown('thread-stand-in')).toHaveLength(1);
     await press('call-chat'); // the chat, with its own way back
     await press('call-chat-close');
     expect(shown('call-chat-panel')).toHaveLength(0);
-    expect(shown('call-round-return')[0]).toHaveTextContent('Your number is needed');
+    expect(shown('call-round-return')[0]).toHaveTextContent('Back to round · your rating is needed');
   });
 
-  it('a request arriving in the open chat stands above the tray only: no bar in the chat, no second way to it', async () => {
+  it('D72: a request arriving in the open chat is the notice only: no bar in the chat, no second way to it', async () => {
     const show = await open();
     await press('call-chat');
     await show(round());
-    expect(requestCard()[0]).toHaveAttribute('data-round-state', 'incoming');
+    expect(requestNotice()).toHaveLength(1);
     expect(shown('call-return-to-round')).toHaveLength(0);
     expect(shown('call-round-return')).toHaveLength(0);
     expect(shown('conversation-stand-in')).toHaveLength(1);
@@ -271,7 +271,13 @@ describe('P1857: focus goes with the person', () => {
   it('the round and the chat swapping places keeps focus in the panel, both ways', async () => {
     const show = await open();
     await show(round({ status: 'active' }));
-    await pressFocused('thread-back');
+    // D69: your own round stays mounted (hidden) while the chat shows, so its Back button no longer unmounts with its side.
+    // A browser drops the focus of an element that becomes display:none; jsdom does not, so that is done by hand here.
+    const back = shown('thread-back')[0]!;
+    back.focus();
+    back.blur();
+    fireEvent.click(back);
+    await settle();
     expect(shown('conversation-stand-in')).toHaveLength(1);
     expect(focused()).toBe('call-chat-panel');
     await pressFocused('call-return-to-round');

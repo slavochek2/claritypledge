@@ -65,7 +65,7 @@ function ReturnButton({ testId, about = '', onClick, children }: { testId: strin
       data-testid={testId}
       aria-label={about ? `${CALL_HEADER_COPY.returnToCall}: ${about}` : CALL_HEADER_COPY.returnToCall}
       onClick={onClick}
-      className="flex min-h-12 min-w-0 flex-1 items-center gap-3 self-stretch py-1 pl-4 text-left hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
+      className="flex min-h-12 min-w-0 flex-1 items-center gap-3 self-stretch py-1 pl-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
     >
       <ArrowLeft className="h-6 w-6 shrink-0" aria-hidden="true" />
       <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-4">

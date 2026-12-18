@@ -143,6 +143,27 @@ describe('P1711 call provider: start and leave', () => {
     view.rerender(<CallProvider><Probe /></CallProvider>);
     expect(ctx?.conversationId).toBeNull();
   });
+  // P1857 D70, D73: someone let in from a meeting link opened no chat that read the call, so its start was unknown.
+  it('in a call the tab does not know, the call is read once; one it knows is not read', async () => {
+    const view = mount();
+    await act(async () => { await ctx?.start('c1'); });
+    h.getRunning.mockClear().mockResolvedValue(mapChatCallRow(rowInChat()));
+    h.call.status = 'in-call';
+    view.rerender(<CallProvider><Probe /></CallProvider>);
+    await flush();
+    expect(ctx?.running.get('c1')?.startedAt).toBe('2026-01-01T00:00:00Z');
+    view.rerender(<CallProvider><Probe /></CallProvider>);
+    await flush();
+    expect(h.getRunning).toHaveBeenCalledTimes(1);
+  });
+  it('a chat that has no call row is not asked again and again', async () => {
+    const view = mount();
+    await act(async () => { await ctx?.start('c1'); });
+    h.getRunning.mockClear().mockResolvedValue(null);
+    h.call.status = 'in-call';
+    for (let i = 0; i < 3; i += 1) { view.rerender(<CallProvider><Probe /></CallProvider>); await flush(); }
+    expect(h.getRunning).toHaveBeenCalledTimes(1);
+  });
   // Review round 6, Gemini 1: the last call's chat outlives the call, in the provider, so every surface that mounts later
   // can place the end message; signing out forgets it.
   it('lastConversationId keeps the chat after the call ended and is forgotten on sign-out', async () => {

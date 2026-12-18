@@ -27,8 +27,10 @@ interface WiringInput extends RoundPanelInput {
   userId: string;
   authors?: Record<string, ChatAuthor>;
   closeMirror?: () => void;
-  /** On a desktop: the person asked or accepted, so what stands over the round steps aside. */
+  /** The person asked or accepted, so what stands over the round steps aside. */
   onAsked?: () => void;
+  /** D74: your own round's view is on screen in the side panel, which then says how it ended. */
+  isRoundShown?: (rootId: string) => boolean;
 }
 
 /** The room's game: the wiring, and the stage's pair as useRoomParts holds it (useEndedPairStays). */
@@ -52,12 +54,12 @@ export function useCallListeningWiring(input: WiringInput) {
   const round = useOwnRound(listening, userId, panel.fold);
   panel.ownRoot.current = round.rootId;
   useOwnRoundPlace(round, input, panel);
-  const ask = useRoomAsk({ listening, userId, participantIds, authorNames, principleOpen, setPrincipleOpen, isDesktop, onActed: isDesktop ? input.onAsked : panel.closeSheet });
+  const ask = useRoomAsk({ listening, userId, participantIds, authorNames, principleOpen, setPrincipleOpen, isDesktop, onActed: () => { input.onAsked?.(); if (!isDesktop) panel.closeSheet(); } });
   const chatAsk = useChatAsk(listening, ask.requestToListen, userId, participantIds, authorNames);
 
   const onPublishedInCall = usePublishedInCall(input, panel);
 
-  const listeningCtxValue = useGameForChat(listening, authorNames, panel.openThreadInCall, chatAsk, ask.acceptRequest, onPublishedInCall);
+  const listeningCtxValue = useGameForChat(listening, authorNames, panel.openThreadInCall, chatAsk, onPublishedInCall);
   // The stage's pair as the round has it now; useRoomParts holds it after someone else's end (useEndedPairStays), since
   // only it knows every panel the person may switch to.
   const pinnedNow = useMemo(() => pinnedPairIds(listening.openRound, userId, isDesktop), [listening.openRound, userId, isDesktop]);
@@ -70,7 +72,9 @@ export function useCallListeningWiring(input: WiringInput) {
   useSayWhyAfterOwnDecline(listening.rounds, userId, showTileNotice);
 
   const { activeThreadId, setActiveThreadId, openThreadInCall, showChat, closeSheet } = panel;
+  const choosing = listening.drafting && !panel.choiceAway;
   return {
+    choosing,
     listening, ask, round, authorNames, activeThreadId, setActiveThreadId, openRoundThreadId, principleOpen, setPrincipleOpen, tileNotices,
     showTileNotice, openThreadInCall, showChat, closeSheet, listeningCtxValue, pinnedNow,
   };
@@ -135,7 +139,7 @@ function holdAfterEnd(kept: KeptPair, rounds: readonly ListeningRound[], userId:
 
 /** The game of this call: the event's own, or the one of a one-on-one or group chat. */
 function useGameOfCall(
-  { ctx, model, isEventCall, userId }: WiringInput,
+  { ctx, model, isEventCall, userId, isRoundShown }: WiringInput,
   isGameCall: boolean,
   authorNames: Record<string, string>,
   panel: RoundPanelState,
@@ -150,6 +154,7 @@ function useGameOfCall(
     authorNames,
     onOpenThread: panel.openRoundPanel,
     onOpenDraftPanel: panel.openDraftPanel,
+    isRoundShown,
   });
 }
 
@@ -159,12 +164,11 @@ function useGameForChat(
   authorNames: Record<string, string>,
   openThreadInCall: (rootId: string) => void,
   chatAsk: ReturnType<typeof useChatAsk>,
-  acceptRequest: () => void,
   onPublishedInCall: ReturnType<typeof usePublishedInCall>,
 ) {
   return useMemo(
-    () => ({ game, authorNames, openThreadInCall, ...chatAsk, acceptRequest, onPublishedInCall }),
-    [game, authorNames, openThreadInCall, chatAsk, acceptRequest, onPublishedInCall],
+    () => ({ game, authorNames, openThreadInCall, ...chatAsk, onPublishedInCall }),
+    [game, authorNames, openThreadInCall, chatAsk, onPublishedInCall],
   );
 }
 
@@ -225,8 +229,8 @@ const shownByItself = new Set<string>();
  * then: it carries the way back to the round. A window that turns from one layout into the other takes the round along:
  * the same round is never in two places, or in none. P1857 D55: your own request waits there too, so a reload opens the
  * panel on it and Cancel is in reach; the yes to it then opens nothing again, so a chat being read stays and a closed
- * panel stays closed. A request to you never opens there (D56: its card stands over the panel), so a panel showing it
- * gives it back: on a phone the sheet closes onto the round's card, on a desktop the panel shows the chat again.
+ * panel stays closed. A request to you never opens there (D72: its notice stands at the top of the call), so a panel
+ * showing it gives it back: on a phone the sheet closes, on a desktop the panel shows the chat again.
  */
 function useOwnRoundPlace(
   { rootId, stepKey }: ReturnType<typeof useOwnRound>,

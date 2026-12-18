@@ -10,7 +10,8 @@ import { CallMoreSheet } from '@/app/components/calls/room/CallMoreSheet';
 import { fakeCall, fakeCtx } from '@/tests/helpers/p1711-call-fakes';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { duoOnStage, setDuoLayout } from '@/app/components/calls/duo-layout';
-import { ownRoundReturnWord, type RoomStep } from '@/app/components/calls/room/room-step';
+import { roundStateWord } from '@/app/components/calls/room/room-step';
+import { RoomAskPair } from '@/app/components/calls/room/RoomAskPair';
 import type { ScreenModel } from '@/app/components/calls/call-screen-model';
 import type { CallTile, UseCall } from '@/lib/calls/use-call';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
@@ -110,18 +111,27 @@ describe('D38: the caller\'s screen while it rings', () => {
 
 describe('the way back to your own round', () => {
   const round = (status: ListeningRound['status']) => ({ id: 'r1', status, speakerId: 'ana', listenerId: 'me', partnerId: 'me', starterId: 'ana', speakerSlider: null, listenerSlider: null }) as unknown as ListeningRound;
-  const step = (status: ListeningRound['status']): RoomStep => ({ kind: 'round', round: round(status) });
-  const nameOf = () => 'Ana';
   const listening = { checksByRound: new Map() } as unknown as ListeningGameState;
-  it('a covered running round has one, on a phone and on a desktop', () => {
-    expect(ownRoundReturnWord(listening, step('active'), 'me', nameOf, { away: true, isDesktop: true })).toBe(LISTENING_GAME_UI.numberNeeded);
-    expect(ownRoundReturnWord(listening, step('active'), 'me', nameOf, { away: true, isDesktop: false })).toBe(LISTENING_GAME_UI.numberNeeded);
+  // D69, D73: ownRoundReturnWord is gone; the way back is the ask pair's "back" slot, worded by roundStateWord.
+  it('D73: the state word of a running round that needs your rating is "your rating is needed", not "your number"', () => {
+    expect(roundStateWord(listening, round('active'), 'me')).toBe(LISTENING_GAME_UI.ratingNeeded);
+    expect(roundStateWord(listening, round('active'), 'me')).toBe('your rating is needed');
   });
-  it('D22: a desktop request stands above the tray itself and needs none; a phone\'s covered request still has one', () => {
-    expect(ownRoundReturnWord(listening, step('pending'), 'me', nameOf, { away: true, isDesktop: true })).toBeNull();
-    expect(ownRoundReturnWord(listening, step('pending'), 'me', nameOf, { away: true, isDesktop: false })).toBe(LISTENING_GAME_UI.incomingAsk('Ana'));
+  it('D73: a waiting request says "waiting"', () => {
+    expect(roundStateWord(listening, round('pending'), 'ana')).toBe(LISTENING_GAME_UI.roundBarWaiting);
   });
-  it('nothing covers it (control): none', () => {
-    expect(ownRoundReturnWord(listening, step('active'), 'me', nameOf, { away: false, isDesktop: true })).toBeNull();
+  it('D69: a hidden round is a way back in the ask\'s place, "Back to round · state", and presses to return', () => {
+    const onReturn = vi.fn();
+    render(<RoomAskPair slot={{ kind: 'back', state: 'your rating is needed', onReturn }} quiet={false} transcribe={null} />);
+    const back = screen.getByTestId('call-round-return');
+    expect(back).toHaveTextContent(`${LISTENING_GAME_UI.backToRound} · your rating is needed`);
+    expect(screen.queryByTestId('call-request-to-listen')).toBeNull(); // never both slots
+    fireEvent.click(back);
+    expect(onReturn).toHaveBeenCalledTimes(1);
+  });
+  it('control: nothing hidden, no slot: neither button', () => {
+    render(<RoomAskPair slot={null} quiet={false} transcribe={null} />);
+    expect(screen.queryByTestId('call-round-return')).toBeNull();
+    expect(screen.queryByTestId('call-request-to-listen')).toBeNull();
   });
 });

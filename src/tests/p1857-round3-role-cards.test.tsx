@@ -5,14 +5,23 @@
  * unchanged (p1706-role-cards stays untouched).
  */
 import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ListeningRound } from '@/app/data/call-listening-types';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
 import { CallRoleCard } from '@/app/components/calls/call-role-card';
 import { buildTileListeningProps, callRoleCardSide, pinnedPairIds, roundPairIds, tileCardSide } from '@/app/components/calls/call-stage-listening';
 import { CallTileView } from '@/app/components/calls/call-tile';
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+const ROLE_IDS = ['speaker', 'listener'] as const;
+// D62: the text is measured. jsdom has no layout, so the measuring reads these stand-ins: the room, and the height the
+// off-screen words take (`words`). The words fit where `words` is no taller than the room allows.
+const layout = (room: { width: number; height: number }, words: number) => {
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(room.width);
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(room.height);
+  vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(room.width);
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(words);
+};
 
 const round = (over: Partial<ListeningRound> = {}) =>
   ({ id: 'r1', speakerId: 'u1', partnerId: 'u2', listenerId: 'u2', status: 'active', ...over }) as ListeningRound;
@@ -30,7 +39,7 @@ describe('P1857 D51: the words', () => {
     expect(speaker.job).toEqual(["Share what's missing.", 'Ask questions to test understanding.']);
   });
   it('the card names the role, then its job, in white on the role colour: no "I am", no "Your job", no white panel', () => {
-    render(<CallRoleCard side={listener} />);
+    render(<CallRoleCard side={listener} place="beside" />);
     const card = screen.getByTestId('role-card-listener');
     expect(card).toHaveTextContent('LISTENER');
     for (const line of listener.job) expect(screen.getByTestId('role-card-job')).toHaveTextContent(line);
@@ -38,12 +47,26 @@ describe('P1857 D51: the words', () => {
     expect(card.className).toContain('text-white');
     expect(card.innerHTML).not.toMatch(/i am|your job|bg-white/i);
   });
-  it('a phone row or picture too small for the job shows the role alone on both cards', () => {
+  it('D62: a phone row or picture too small for the job shows the role alone on both cards', () => {
+    layout({ width: 120, height: 40 }, 80);
     for (const side of [speaker, listener]) {
-      const { unmount } = render(<CallRoleCard side={side} fit />);
+      const { unmount } = render(<CallRoleCard side={side} place="beside" />);
       expect(screen.getByTestId('tile-role-only').textContent).toBe(side.role);
+      expect(screen.queryByTestId('role-card-job')).toBeNull();
       unmount();
     }
+  });
+  it('D62: a room the job fits in shows the job, at the largest size (20 px), the same on both cards', () => {
+    layout({ width: 400, height: 300 }, 40);
+    const sizes = ROLE_IDS.map((side) => {
+      const { unmount } = render(<CallRoleCard side={callRoleCardSide(side)} place="beside" />);
+      const full = screen.getByTestId('role-card-full');
+      const size = full.style.fontSize;
+      expect(screen.getByTestId('role-card-job')).toBeInTheDocument();
+      unmount();
+      return size;
+    });
+    expect(sizes).toEqual(['20px', '20px']);
   });
 });
 
@@ -60,11 +83,21 @@ describe('P1857 D51: identical for everyone', () => {
     expect(html('u3')).toBe(mine);
     expect(mine).toContain('LISTENER');
   });
-  it('both cards of a pair use the same size rule; the corner card stays a third of the picture at most', () => {
-    render(<>{view('u1', 'u1', round())}{view('u2', 'u1', round())}</>);
+  it('D62: both cards of a pair use the same size rule; the corner card is at most 56% wide, and never taller than a third of the picture', () => {
+    // Picture 400 x 300: a third is 99 px. Words 60 px tall fit, so both cards show the job, at one size.
+    layout({ width: 400, height: 300 }, 60);
+    const { unmount } = render(<>{view('u1', 'u1', round())}{view('u2', 'u1', round())}</>);
     const [a, b] = screen.getAllByTestId('tile-role-card');
     expect(a!.className).toBe(b!.className);
-    expect(a!.className).toContain('max-h-[33%]');
+    expect(a!.className).toContain('max-w-[56%]');
+    const [fa, fb] = screen.getAllByTestId('role-card-full');
+    expect(fa!.style.fontSize).toBe(fb!.style.fontSize);
+    unmount();
+    // Words 120 px tall are over a third of the picture: both cards show the role alone (never over the picture's centre).
+    vi.restoreAllMocks();
+    layout({ width: 400, height: 300 }, 120);
+    render(<>{view('u1', 'u1', round())}{view('u2', 'u1', round())}</>);
+    expect(screen.getAllByTestId('tile-role-only').map((e) => e.textContent)).toEqual(['SPEAKER', 'LISTENER']);
   });
 });
 

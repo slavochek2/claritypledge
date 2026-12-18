@@ -35,8 +35,10 @@ export function useRoomParts({ ctx, model, userId, authors, root, isDesktop, inC
   const clearWay = useRef<() => void>(() => undefined);
   const openClear = useCallback(() => { clearWay.current(); openPanel(); }, [openPanel]);
   const mirror = useCallMirror({ chatOpen, openPanel: openClear });
+  const shownRound = useRef<string | null>(null);
+  const isRoundShown = useCallback((rootId: string) => shownRound.current === rootId, []);
   const onAsked = () => { clearWay.current(); mirror.setTab('chat'); };
-  const wiring = useCallListeningWiring({ ctx, model, isEventCall, isGameCall, userId, authors, chatOpen, setChatOpen, panelKey, isDesktop, closeMirror: () => { mirror.mirror.back(); mirror.showChat(); }, showChatTab: mirror.showChat, onAsked });
+  const wiring = useCallListeningWiring({ ctx, model, isEventCall, isGameCall, userId, authors, chatOpen, setChatOpen, panelKey, isDesktop, closeMirror: () => { mirror.mirror.back(); mirror.showChat(); }, showChatTab: mirror.showChat, onAsked, isRoundShown });
   const { openThreadInCall: openThread } = wiring;
   const { setTab } = mirror;
   // Watch the round, a finished round from More: what the person chose is shown, whatever stood in its place.
@@ -46,11 +48,12 @@ export function useRoomParts({ ctx, model, userId, authors, root, isDesktop, inC
   // P1857 D39, D43: after someone else's End round the pair stays until your own panel changes: ×, a thread, the chat,
   // Your Mirror, the point-or-story choice, People, Record, More or who listens (round 3 review, rounds 2 and 3).
   const cover = people.open ? 'people' : record.open ? 'record' : panels.sheets.open ?? (wiring.ask.whoTopic ? 'who' : null);
-  const view = panelViewOf(isDesktop, { chatOpen, activeThreadId: wiring.activeThreadId, tab: mirror.tab, drafting: wiring.listening.drafting, cover });
+  const view = panelViewOf(isDesktop, { chatOpen, activeThreadId: wiring.activeThreadId, tab: mirror.tab, drafting: wiring.choosing, cover });
   const pinnedIds = useEndedPairStays(wiring.pinnedNow, wiring.listening.openRound, wiring.listening.rounds, userId, view);
   const game = { ...wiring, openThreadInCall, pinnedIds };
   clearWay.current = panels.uncover;
   const chat = useCallChat({ game, chatOpen, isDesktop, panels, mirror, root, unread: (model.chat?.unreadCount ?? 0) > 0 });
+  shownRound.current = chat.roundShown ? wiring.round.rootId : null;
   const chatUp = inCall && chatOpen;
 
   /** What Escape closes first: what stands over the chat, then the Mirror's open thread, then a phone's chat. */

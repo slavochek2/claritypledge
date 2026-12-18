@@ -79,6 +79,8 @@ interface UseListeningGameInput {
   /** The status says whether the round still waits for an answer (P1857 D22). */
   onOpenThread?: (rootId: string, status?: ListeningRound['status']) => void;
   onOpenDraftPanel?: () => void;
+  /** P1857 D74: the round's own view is on screen and says how it ended, so no notice does. Stable. */
+  isRoundShown?: (rootId: string) => boolean;
 }
 
 /** P1857 (D5): the draft is the choice of a point or story, opened from the chat. A plain ask has none. */
@@ -176,7 +178,7 @@ export function useListeningGame(input: UseListeningGameInput): ListeningGameSta
     enabled, conversationId, seenRingSeq, ...refs, setRounds, setChecksByRound, onLoaded: markLoaded,
   });
   useListeningRealtimeSync({
-    enabled, conversationId, userId, loadState, flushPendingSlider, triggerRingFeedback,
+    enabled, conversationId, userId, isRoundShown: input.isRoundShown, loadState, flushPendingSlider, triggerRingFeedback,
     clearDraft: draft.clearDraft, setRounds, setChecksByRound, setDeclineFormOpen, seenRingSeq, ...refs,
   });
   const actions = useListeningActions({

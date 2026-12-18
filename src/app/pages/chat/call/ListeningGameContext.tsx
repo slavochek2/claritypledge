@@ -14,8 +14,6 @@ export interface ListeningGameContextValue {
   authorNames?: Record<string, string>;
   /** Open a thread inside the call's chat panel/drawer without leaving the call. */
   openThreadInCall?: (rootId: string) => void;
-  /** Accept the request waiting for this person, through the principle when they have not opted in. */
-  acceptRequest?: () => void;
   /** P1857: someone else is in the call and no round is open, so a request can be sent from the chat. */
   canAsk?: boolean;
   /** The one other person in the call, or null when there is a choice. */

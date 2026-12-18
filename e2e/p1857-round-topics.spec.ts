@@ -87,7 +87,9 @@ async function askAbout(topicTestId: string, search: string, pointCardWhole = fa
     // Round 3: the desktop's request floats at the top right (D39), outside the chat panel; its point card must still be
     // whole. A point with an owner row (D44) had its position buttons cut at the right: they took the window's desktop
     // sizes until the card became a narrow column, as the panel is (P1711).
-    const card = pageB.locator('[data-floating]').getByTestId('listening-round-point-card');
+    // D72 (round 5): the request is the notice; the point opens inside it from "request-topic".
+    await pageB.getByTestId('listening-request-notice').getByTestId('request-topic').click({ timeout: STEP });
+    const card = pageB.getByTestId('request-topic-body').getByTestId('listening-round-point-card');
     await expect(card).toBeVisible({ timeout: STEP });
     // Polled: the card is visible before its owner row and positions finish loading, and a part can read cut for a moment.
     const cutParts = () => card.evaluate((pc) => [...pc.querySelectorAll('*')]

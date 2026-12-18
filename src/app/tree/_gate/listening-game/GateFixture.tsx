@@ -92,7 +92,7 @@ const nothing = () => undefined;
 /** What stands in the chat's place. */
 function panelOf(game: ReturnType<typeof useFixtureWiring>, { viewerId, isDesktop, tiles }: { viewerId: string; isDesktop: boolean; tiles: ReturnType<typeof makeTiles> }) {
   // Where the round stands in a call: the chat's place on a desktop, a phone's own card (RoomColumn) or, for a watcher, a sheet.
-  // P1857 D55, D56: your own request waits in the panel too; a request to you stands over it instead (RoomSide).
+  // P1857 D55, D72: your own request waits in the panel too; a request to you is a notice at the top (RoomNotices).
   const ownRound = game.round.rootId !== null;
   const watched = game.activeThreadId;
   const desktopPanelRound = ownRound && !(game.listening.openRound?.status === 'pending' && game.listening.openRound.partnerId === viewerId);
@@ -129,7 +129,7 @@ export function GateFixture() {
   const model: ScreenModel = { mode: isDm ? 'direct' : 'group', conversationId: 'conv-id-1', name: isDm ? 'Test Listener' : 'Event Meeting', status: '04:12', direct: isDm, message: null, chat } as unknown as ScreenModel;
 
   const panel = panelOf(game, { viewerId, isDesktop, tiles });
-  const sideGame = useMemo(() => (game.listening.drafting ? { ...game, listening: { ...game.listening, drafting: false } } : game), [game]);
+  const sideGame = useMemo(() => ({ ...game, round: { ...game.round, rootId: null }, listening: { ...game.listening, drafting: false } }), [game]);
 
   return (
     <ListeningGameContext.Provider value={game.listeningCtxValue}>
@@ -145,8 +145,9 @@ export function GateFixture() {
           <aside data-testid={isDesktop ? 'call-chat-panel' : 'call-mobile-drawer'} className={isDesktop ? SHEET_FRAME.desktop : SHEET_FRAME.phone}>{panel}</aside>
         )}
         {/* The fixture has no chat panel (chatProps is empty) and draws the point-or-story choice itself (panelOf), so its
-            RoomSide is told no choice is open: P1857 D46 keeps the chat panel mounted while one is, which needs real props. */}
-        <RoomSide ctx={ctx} model={model} userId={viewerId} authors={FAKE_AUTHORS} game={sideGame} transcribe={TRANSCRIBE} panels={panels} isDesktop={isDesktop} chatOpen={false} panelOpen={panel !== null || panels.covering} chatProps={{} as never} />
+            RoomSide is told no choice is open and no round is yours: P1857 D46, D69 keep the chat panel mounted then, which needs
+            real props. */}
+        <RoomSide ctx={ctx} model={model} userId={viewerId} authors={FAKE_AUTHORS} game={sideGame} transcribe={TRANSCRIBE} panels={panels} isDesktop={isDesktop} chatOpen={false} chatProps={{} as never} />
         <EventRoomPrincipleOverlay
           open={game.principleOpen} eventId={null} chatConversationId="conv-id-1" selfOptedIn={game.listening.selfOptedIn} optedInIds={game.listening.optedInIds}
           rosterLoaded callName={model.name} onClose={() => game.setPrincipleOpen(false)} onSelectChoice={game.ask.choosePrinciple}

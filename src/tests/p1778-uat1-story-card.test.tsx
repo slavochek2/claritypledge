@@ -132,8 +132,9 @@ describe('the picked story in the picker (UAT 1)', () => {
     expect(screen.getByRole('button', { name: 'Remove' })).toBeTruthy();
     const area = screen.getByTestId('listening-topic-card-area');
     expect(area.className).toContain('overflow-y-auto');
-    // It takes the panel's free height, not a fixed share (founder UAT 2026-12-08).
-    expect(area.className).toContain('flex-1');
+    // D66: it may shrink and scroll but never grows, so Change and Remove stand directly under the card.
+    expect(area.className).toContain('shrink');
+    expect(area.className).not.toContain('flex-1');
     expect(area.className).not.toMatch(/(^| )max-h-/);
   });
 

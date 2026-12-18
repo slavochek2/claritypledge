@@ -78,7 +78,7 @@ describe('P1809 door', () => {
     renderPage();
     expect(await screen.findByText('Join the meeting')).toBeTruthy();
     expect(screen.getByText('Or sign in to join')).toBeTruthy();
-    expect(screen.getAllByRole('button').map((b) => b.textContent || b.getAttribute('aria-label'))).toEqual(['Turn off microphone', 'Turn on camera', 'Continue as guest', 'Sign in']);
+    expect(screen.getAllByRole('button').map((b) => b.textContent || b.getAttribute('aria-label'))).toEqual(['Microphone and speaker', 'Turn off microphone', 'Microphone, camera and speaker', 'Camera', 'Turn on camera', 'Continue as guest', 'Sign in']); // D59: the device buttons (desktop arrows beside each toggle; the phone's one button), both drawn, one hidden by size
     expect(svc.peekMeeting).not.toHaveBeenCalled();
   });
 

@@ -206,14 +206,25 @@ describe('confirmation buttons', () => {
     expect(yes.compareDocumentPosition(no) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('Review 28: Keep going is the ghost variant (no border), the idle End round button keeps its outline border', () => {
+  it('Review 28, D68: Keep going is the ghost variant (no border); the idle End round is small grey text, filled only at 10/10', () => {
     const { unmount } = asking();
     const no = screen.getByTestId('listening-end-confirm-no');
     expect(no.className).toContain('hover:bg-accent');
     expect(no.classList.contains('border')).toBe(false);
     unmount();
-    render(<EndRoundButton asking={false} busy={false} onClick={vi.fn()} />);
-    expect(screen.getByTestId('listening-end-round-button').classList.contains('border')).toBe(true);
+    // D68: small grey text, at least 40 px to tap, no border and no fill.
+    const view = render(<EndRoundButton asking={false} busy={false} onClick={vi.fn()} />);
+    const idle = screen.getByTestId('listening-end-round-button');
+    expect(idle.classList.contains('border')).toBe(false);
+    expect(idle.className).toContain('text-muted-foreground');
+    expect(idle.className).toContain('h-10');
+    expect(idle.className).not.toContain('bg-blue-600');
+    view.unmount();
+    // At 10/10 it is the filled button.
+    render(<EndRoundButton asking={false} busy={false} main onClick={vi.fn()} />);
+    const main = screen.getByTestId('listening-end-round-main');
+    expect(main.className).toContain('bg-blue-600');
+    expect(main.className).not.toContain('text-muted-foreground');
   });
 });
 

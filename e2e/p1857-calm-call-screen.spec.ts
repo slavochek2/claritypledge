@@ -98,7 +98,7 @@ async function endFromHeader(page: Page) {
   await page.getByTestId('listening-end-confirm-yes').click();
 }
 
-/** P1857 D55: on a desktop the ask opens the choice in the side panel, "Nothing specific" chosen already; Send asks. */
+/** P1857 D55: on a desktop the ask opens the choice in the side panel; D63: the point or story is optional, so Send asks with none picked. */
 async function askFromDesktop(p: Page) {
   await ask(p).click();
   await expect(p.getByTestId('listening-draft-panel')).toBeVisible({ timeout: STEP });
@@ -197,9 +197,9 @@ test('D5, D6: asking without having opted in opens the principle, and Opt in the
   await expect(pageA.getByTestId('listening-pending-waiting')).toBeVisible({ timeout: STEP });
   await expect(pageA.getByTestId('in-call-principle-overlay')).toHaveCount(0);
   await expect(pageB.getByTestId('listening-accept')).toBeVisible({ timeout: STEP });
-  // Round 2, D22, then round 3, D39, and D56: on the desktop a request to you floats at the right, no panel opens for it, and
-  // your own Request to listen stays where it was (it brings the request's Accept into focus).
-  await expect(pageB.getByTestId('next-step').filter({ has: pageB.getByTestId('listening-accept') })).toHaveAttribute('data-floating', '');
+  // Round 2, D22, round 3, D39, and round 5, D72: on the desktop a request to you is the small notice at the top right, no
+  // panel opens for it, and your own Request to listen stays where it was (it brings the notice's Accept into focus).
+  await expect(pageB.getByTestId('listening-request-notice').getByTestId('listening-accept')).toBeVisible();
   await expect(pageB.getByTestId('call-chat-panel')).toHaveCount(0);
   await expect(ask(pageB)).toBeVisible();
   // Round 2, D23: someone not opted in reads the order before they tap.
@@ -244,7 +244,7 @@ test('D7: the Listener answers first and stays hidden; the second answer shows b
 });
 
 test('a running round survives folding, the chat, minimising and a reload', async () => {
-  await pageA.getByTestId('round-fold').click();
+  await pageA.getByTestId('round-hide').click(); // D65: the arrow is "Hide" (was round-fold)
   await expect(pageA.getByTestId('round-unfold')).toContainText('4/10');
   await shot(pageA, 'phone-folded');
   await pageA.getByTestId('round-unfold').click();
@@ -252,9 +252,12 @@ test('a running round survives folding, the chat, minimising and a reload', asyn
 
   await pageA.getByTestId('call-chat').click();
   await expect(pageA.getByTestId('call-mobile-drawer')).toBeVisible({ timeout: STEP });
-  await expect(pageA.getByTestId('top-round')).toContainText('4/10');
+  // D73: the top bar keeps the call's time in every state; nothing about the round replaces it (top-round is gone).
+  await expect(pageA.getByTestId('top-round')).toHaveCount(0);
+  await expect(pageA.getByTestId('call-screen-status')).toHaveText(/\d+:\d\d/);
   await shot(pageA, 'phone-chat-in-round');
-  await pageA.getByTestId('top-round').click();
+  // Closing what covers the round leads back to it (D73).
+  await pageA.getByTestId('call-chat-close').click();
   await expect(pageA.getByTestId('listening-live-sliders')).toBeVisible({ timeout: STEP });
 
   await pageA.getByTestId('call-minimise').click();

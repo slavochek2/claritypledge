@@ -120,7 +120,7 @@ async function bAsks() {
   await visible(pageB, 'listening-draft-ask').click({ timeout: STEP });
   await expect(visible(pageB, 'listening-waiting-cancel')).toBeVisible({ timeout: STEP });
   await expect(pageA.getByTestId('listening-accept')).toBeVisible({ timeout: STEP });
-  await expect(pageA.locator('[data-testid="next-step"][data-floating]')).toBeVisible();
+  await expect(pageA.getByTestId('listening-request-notice')).toBeVisible(); // D72: the notice replaced the floating round card
 }
 
 /** Only once the request has reached A: a withdrawal still on its way would otherwise land in the next step. */
@@ -227,7 +227,7 @@ test('D39, D40: the request floats at the top right with the panel closed; no bo
   await expect(panelOf(pageA)).toHaveCount(0);
   const before = await boxes(pageA);
   await bAsks();
-  const card = (await pageA.locator('[data-testid="next-step"][data-floating]').boundingBox())!;
+  const card = (await pageA.getByTestId('listening-request-notice').boundingBox())!; // D72
   expect(card.x + card.width).toBeGreaterThan(DESKTOP.width - 40);
   expect(card.y).toBeLessThan(DESKTOP.height / 3);
   expectSame(before, await boxes(pageA), 'panel closed, request waiting');
@@ -238,7 +238,7 @@ test('D39, D40: the request floats at the top right with the panel closed; no bo
     const counts: number[] = [];
     const notes: string[] = [];
     for (let i = 0; i < 60; i += 1) {
-      const n = document.querySelectorAll('[data-floating] [data-testid="listening-accept"]').length;
+      const n = document.querySelectorAll('[data-testid="listening-request-notice"] [data-testid="listening-accept"]').length;
       counts.push(n);
       if (n !== 1) {
         const steps = [...document.querySelectorAll<HTMLElement>('[data-testid="next-step"]')].map((e) => `${e.dataset.step}/${e.dataset.roundState}/${'floating' in e.dataset}/${e.className.includes('hidden')}`);
@@ -271,11 +271,10 @@ test('D39: over the chat with typed text, the request floats; Not now leaves the
   const before = await boxes(pageA);
   await bAsks();
   expectSame(before, await boxes(pageA), 'chat open, request waiting');
-  // D56 (round 4, reverses D39's place): the card stands over the open panel and over no picture.
-  const card = (await pageA.locator('[data-testid="next-step"][data-floating]').boundingBox())!;
+  // D72 (round 5, reverses D56): the notice stands left of the open panel, never over it.
+  const card = (await pageA.getByTestId('listening-request-notice').boundingBox())!;
   const side = (await panel.boundingBox())!;
-  expect(card.x, 'the request card starts inside the side panel').toBeGreaterThanOrEqual(side.x);
-  expect(card.x + card.width, 'the request card ends inside the side panel').toBeLessThanOrEqual(side.x + side.width);
+  expect(card.x + card.width, 'the request notice ends left of the side panel').toBeLessThanOrEqual(side.x + 1);
   await expect(box).toHaveValue('half a thought');
   await shot(pageA, 'desktop-d39-float-chat');
   await atMostOneFilled(pageA);
@@ -318,13 +317,14 @@ test('D39, D42, D43: Accept opens the round in the panel, End round at its botto
   const panel = panelOf(pageA);
   await expect(panel.getByTestId('listening-round-thread')).toBeVisible({ timeout: STEP });
 
-  // D42: End round in the footer, the panel's last part, full width; the header has Back.
+  // D42: End round in the footer, the panel's last part, full width; the header has Hide, not Back (D65).
   const footer = panel.getByTestId('listening-round-footer');
   await expect(footer.getByTestId('listening-end-round-button')).toBeVisible();
   const p = (await panel.boundingBox())!;
   const f = (await footer.boundingBox())!;
   expect(Math.abs(p.y + p.height - (f.y + f.height))).toBeLessThanOrEqual(2);
-  await expect(panel.getByTestId('listening-panel-chat')).toHaveText('Back');
+  await expect(panel.getByTestId('listening-panel-chat')).toHaveCount(0); // D65: no Back
+  await expect(panel.getByTestId('round-hide')).toHaveAccessibleName('Hide');
   await shot(pageA, 'desktop-d42-round-panel');
   await atMostOneFilled(pageA);
 
@@ -400,7 +400,7 @@ test('D39: with your round panel closed, the other person\'s End round moves not
   await pageA.getByTestId('listening-accept').click();
   await expect(panelOf(pageA).getByTestId('listening-round-thread')).toBeVisible({ timeout: STEP });
   await expect(panelOf(pageB).getByTestId('listening-round-thread')).toBeVisible({ timeout: STEP });
-  await panelOf(pageA).getByTestId('listening-panel-close').click();
+  await panelOf(pageA).getByTestId('round-hide').click(); // D65: while a round runs the way out is Hide
   await expect(panelOf(pageA)).toHaveCount(0);
   const before = await boxes(pageA);
   await panelOf(pageB).getByTestId('listening-end-round-button').click();
@@ -424,8 +424,10 @@ test('D46: × in the point-or-story choice closes the panel and keeps the choice
   await expect(pageA.locator('[data-testid="call-chat-panel"]:visible')).toHaveCount(0);
   await pageA.getByTestId('call-chat').click();
   await expect(panelOf(pageA).getByTestId('listening-draft-panel')).toBeVisible({ timeout: STEP });
-  await panelOf(pageA).getByTestId('listening-panel-chat').click();
-  await expect(panelOf(pageA).getByTestId('listening-draft-panel')).toHaveCount(0);
+  // D65: no Back in the choice; × closes the panel and the Chat button shows the chat.
+  await expect(panelOf(pageA).getByTestId('listening-panel-chat')).toHaveCount(0);
+  await panelOf(pageA).getByTestId('listening-panel-close').click();
+  await pageA.getByTestId('call-chat').click();
   await expect(panelOf(pageA).getByTestId('composer')).toBeVisible();
   expect(crashes).toEqual([]);
 });
@@ -451,7 +453,8 @@ test('D39, D46: a request to you leaves your choice as it is; Request to listen 
   await expect(panelOf(pageA).getByTestId('listening-draft-panel')).toBeVisible({ timeout: STEP });
   await pageB.waitForTimeout(1500);
   await expect(pageB.getByTestId('listening-accept')).toHaveCount(0);
-  await panelOf(pageA).getByTestId('listening-panel-chat').click();
-  await expect(panelOf(pageA).getByTestId('listening-draft-panel')).toHaveCount(0);
+  await expect(panelOf(pageA).getByTestId('listening-panel-chat')).toHaveCount(0); // D65: no Back
+  await panelOf(pageA).getByTestId('listening-panel-close').click();
+  await expect(pageA.locator('[data-testid="call-chat-panel"]:visible')).toHaveCount(0);
   expect(crashes).toEqual([]);
 });

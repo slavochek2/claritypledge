@@ -35,7 +35,7 @@ export function useRoomAsk({ listening, userId, participantIds, authorNames, pri
   setPrincipleOpen: (open: boolean) => void;
   /** D55: the ask opens the side panel's choice instead of sending. */
   isDesktop?: boolean;
-  /** The person asked or accepted: on a phone, what covers the round steps aside. */
+  /** The person asked or accepted: what covers the round steps aside. */
   onActed?: () => void;
 }) {
   const acted = useRef(onActed);
@@ -90,9 +90,8 @@ export function useRoomAsk({ listening, userId, participantIds, authorNames, pri
   /** D39, D55: one open round per call, so while a request to you waits every ask leads to its Accept. D40: not opted in,
    *  that is the principle of the Accept ("Opt in and listen", D23). */
   const leadToAccept = useCallback(() => {
-    if (!now.current.listening.selfOptedIn) { acceptRequest(); return; }
-    acted.current?.();
-    focusAccept();
+    if (!now.current.listening.selfOptedIn) acceptRequest();
+    else focusAccept();
   }, [acceptRequest]);
 
   const askPerson = useCallback((partnerId: string, topic: AskTopic = {}) => {

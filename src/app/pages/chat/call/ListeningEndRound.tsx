@@ -1,18 +1,19 @@
 /**
  * @file ListeningEndRound.tsx
- * @description Ending a round (P1725 UAT 3, P1767): one button at the panel's bottom edge (P1857, D53), and the question
- * it asks, laid over the panel's content right above the button so nothing moves. The Speaker may end at any time, and so
+ * @description Ending a round (P1725 UAT 3, P1767): one small line of grey text at the panel's bottom edge (P1857 D68:
+ * "not big button", "a small way exit"), and the question it asks, laid over the panel's content right above it so nothing
+ * moves. The Speaker may end at any time, and so
  * may the Listener (P1857, D8), a host always. From the 10/10 view it does not ask.
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import { Button } from '@/components/ui/button';
 import { LISTENING_GAME_UI } from './call-listening-copy';
 
-/** `main`: filled, at 10/10, where ending is the next step and asks nothing (P1857, D8, D53). One button in one place, so
- *  nothing moves when it turns; its test id says which of the two it is. */
+/** `main`: the filled button, at 10/10, where nothing is left to submit and ending asks nothing (P1857, D8, D68). Its test
+ *  id says which of the two it is. */
 export function EndRoundButton({ asking, busy, main = false, onClick }: { asking: boolean; busy: boolean; main?: boolean; onClick: () => void }) {
   return (
-    <Button type="button" variant={main ? 'default' : 'outline'} size="sm" className="h-11 w-full text-base [@media(max-height:700px)]:h-10" disabled={busy} aria-expanded={asking} onClick={onClick} data-testid={main ? 'listening-end-round-main' : 'listening-end-round-button'}>
+    <Button type="button" variant={main ? 'default' : 'ghost'} size="sm" className={main ? 'h-11 w-full text-base [@media(max-height:700px)]:h-10' : 'mx-auto flex h-10 px-4 text-sm font-normal text-muted-foreground'} disabled={busy} aria-expanded={asking} onClick={onClick} data-testid={main ? 'listening-end-round-main' : 'listening-end-round-button'}>
       {LISTENING_GAME_UI.endRound}
     </Button>
   );
@@ -21,10 +22,11 @@ export function EndRoundButton({ asking, busy, main = false, onClick }: { asking
 /** Lies over the panel's content, right above End round, and scrolls by itself, so both answers stay reachable in a short
  *  drawer. */
 export function EndRoundQuestion({ busy, onDismiss, onConfirm }: { busy: boolean; onDismiss: () => void; onConfirm: () => void }) {
-  useEscapeKeepsGoing(onDismiss);
+  const box = useRef<HTMLDivElement>(null);
+  useEscapeKeepsGoing(onDismiss, box);
   return (
     // mt-auto, not justify-end: a question taller than a short panel still scrolls to its top.
-    <div className="absolute inset-0 z-20 flex flex-col overflow-y-auto bg-slate-900/20 p-2">
+    <div ref={box} className="absolute inset-0 z-20 flex flex-col overflow-y-auto bg-slate-900/20 p-2">
       <div role="group" aria-label={LISTENING_GAME_UI.endRoundConfirm} data-testid="listening-end-confirm" className="mt-auto rounded-lg border bg-white p-3 shadow-lg">
         <p className="text-sm font-medium text-foreground">{LISTENING_GAME_UI.endRoundConfirm}</p>
         {/* Design system rule 7 (review rounds 28, 29): the main action filled, backing out ghost, stacked with the main
@@ -43,17 +45,18 @@ export function EndRoundQuestion({ busy, onDismiss, onConfirm }: { busy: boolean
 }
 
 /** Escape answers the question, wherever the focus is. Handled on the document, before the call's own Escape on the window,
- *  which minimises the call unless the key was already handled. */
-function useEscapeKeepsGoing(onDismiss: () => void) {
+ *  which minimises the call unless the key was already handled. A question in a hidden round (the chat is in its place) is
+ *  not the one Escape answers. */
+function useEscapeKeepsGoing(onDismiss: () => void, box: RefObject<HTMLElement | null>) {
   const dismiss = useRef(onDismiss);
   dismiss.current = onDismiss;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || box.current?.closest('.hidden')) return;
       e.preventDefault();
       dismiss.current();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, []);
+  }, [box]);
 }

@@ -107,3 +107,9 @@ export function useWaitingPopup(meeting: string | null, peopleOpen: boolean) {
   const busy = !!first && (waiting.allBusy || waiting.busy.has(first.profileId));
   return { popup, shown: popup !== null, close, view, admitFirst, stillWaiting, busy };
 }
+
+/** Who waits to join, for the host: one per call screen, because it chimes. `peopleOpen`: the People panel is open (P1825:
+ *  then no popup and no chime; the host sees the list there). */
+export function useMeetingKnock(conversationId: string | null, chat: { kind: string } | null | undefined, active: boolean, peopleOpen: boolean) {
+  return useWaitingPopup(active && chat?.kind === 'circle' ? conversationId : null, peopleOpen);
+}

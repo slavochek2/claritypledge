@@ -1,0 +1,268 @@
+/**
+ * P1857 round 5: D69 (the ask pair above a desktop's tray), D70 (Your Mirror's list), D72 (the request notice and the
+ * host's knock), D74 (the "ended the round" words once).
+ */
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ChatSummary } from '@/app/data/chat-service';
+import type { ListeningRound } from '@/app/data/call-listening-types';
+
+const h = vi.hoisted(() => ({
+  toast: vi.fn(),
+  conv: { value: { status: 'ready', server: [] as unknown[], messages: [] as unknown[], hasMore: false, loadingEarlier: false, loadEarlier: () => Promise.resolve() } },
+  count: { value: 2 },
+}));
+vi.mock('sonner', () => ({ toast: Object.assign(h.toast, { error: vi.fn() }) }));
+vi.mock('@/app/contexts/room-capture-context', () => ({ useRoomCapture: () => ({ roomId: 'r1', phase: 'capturing', conversationId: 'c1' }) }));
+vi.mock('@/app/pages/chat/use-clarify-availability', () => ({ useClarifyDraftAvailability: () => true, useClarifyAvailable: () => true }));
+vi.mock('@/app/pages/chat/use-clarify-recording', () => ({ useClarifyRecording: () => ({ press: vi.fn(), pending: false }) }));
+vi.mock('@/app/pages/chat/call/RoundTopic', () => ({ RoundTopicCard: () => <div data-testid="topic-card">the point</div> }));
+vi.mock('@/app/pages/chat/call/use-topic-preview', () => ({ useTopicPreview: () => ({ text: 'the point' }) }));
+vi.mock('@/app/pages/chat/use-conversation', async (importActual) => ({ ...(await importActual<typeof import('@/app/pages/chat/use-conversation')>()), useConversationMessages: () => h.conv.value }));
+vi.mock('@/app/data/chat-service', async (importActual) => ({ ...(await importActual<typeof import('@/app/data/chat-service')>()), countClarifiesBefore: () => Promise.resolve(h.count.value) }));
+vi.mock('@/app/pages/chat/use-conversation-read', () => ({ useConversationRead: () => undefined }));
+vi.mock('@/app/pages/chat/mirror-state', async (importActual) => ({ ...(await importActual<typeof import('@/app/pages/chat/mirror-state')>()), useRestoreMirrorStatuses: () => undefined }));
+vi.mock('@/app/pages/chat/ClarifyCountsScope', () => ({ ClarifyCountsScope: ({ children }: { children: ReactNode }) => <>{children}</> }));
+vi.mock('@/app/pages/chat/use-message-actions', () => ({ useMessageActions: () => ({ actions: {}, dialogs: null }) }));
+vi.mock('@/app/pages/chat/MessageList', () => ({
+  MessageList: ({ conv }: { conv: { messages: { id: string }[] } }) => <ul>{conv.messages.map((m) => <li key={m.id} data-msg={m.id}><p>{m.id}</p><button type="button" aria-label={`menu ${m.id}`} /></li>)}</ul>,
+}));
+
+import { RoomAskPair } from '@/app/components/calls/room/RoomAskPair';
+import { RequestNotice } from '@/app/components/calls/room/RequestNotice';
+import { MirrorThreads } from '@/app/components/calls/room/MirrorThreads';
+import { MeetingWaitingPopup } from '@/app/pages/chat/meeting/MeetingWaitingPopup';
+import { wantsToJoinText } from '@/app/pages/chat/meeting/meeting-copy';
+import { ChatContext, type ChatContextValue } from '@/app/pages/chat/chat-state';
+import { applyRoundSideEffects } from '@/app/hooks/use-listening-round-events';
+import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
+import type { TranscribeAction } from '@/app/components/calls/CallControls';
+import type { CallMirror } from '@/app/components/calls/use-call-mirror';
+
+afterEach(cleanup);
+beforeEach(() => { h.toast.mockClear(); });
+
+const transcribe = (over: Partial<TranscribeAction> = {}): TranscribeAction => ({ on: true, starting: false, start: vi.fn(), stop: vi.fn(), ...over }) as TranscribeAction;
+
+describe('D69: Clarify has one fixed place; the ask or the way back stands beside it, never both', () => {
+  const slots = {
+    ask: { kind: 'ask', onAsk: vi.fn(), optedIn: true, busy: false },
+    back: { kind: 'back', state: 'waiting', onReturn: vi.fn() },
+    none: null,
+  } as const;
+  it.each([['ask', slots.ask], ['back', slots.back], ['none', slots.none]])('slot %s: Clarify is there', (_name, slot) => {
+    render(<RoomAskPair slot={slot as never} quiet={false} transcribe={transcribe()} />);
+    expect(screen.getByTestId('call-clarify')).toHaveTextContent(LISTENING_GAME_UI.clarify);
+  });
+  it('the ask slot has only the ask, the back slot only "Back to round · state", the empty slot neither', () => {
+    const has = () => [screen.queryByTestId('call-request-to-listen'), screen.queryByTestId('call-round-return')].map(Boolean);
+    const view = render(<RoomAskPair slot={slots.ask} quiet={false} transcribe={transcribe()} />);
+    expect(has()).toEqual([true, false]);
+    view.rerender(<RoomAskPair slot={slots.back} quiet={false} transcribe={transcribe()} />);
+    expect(has()).toEqual([false, true]);
+    expect(screen.getByTestId('call-round-return')).toHaveTextContent(`${LISTENING_GAME_UI.backToRound} · waiting`);
+    view.rerender(<RoomAskPair slot={slots.none} quiet={false} transcribe={transcribe()} />);
+    expect(has()).toEqual([false, false]);
+  });
+  it('Clarify stays in the same place in the pair whatever the slot holds (D39: nothing moves when the slot changes)', () => {
+    const view = render(<RoomAskPair slot={slots.ask} quiet={false} transcribe={transcribe()} />);
+    const columnOf = () => Array.from(screen.getByTestId('call-ask-pair').children).findIndex((c) => c.contains(screen.getByTestId('call-clarify')));
+    const first = columnOf();
+    view.rerender(<RoomAskPair slot={slots.back} quiet={false} transcribe={transcribe()} />);
+    expect(columnOf()).toBe(first);
+    view.rerender(<RoomAskPair slot={slots.none} quiet={false} transcribe={transcribe()} />);
+    expect(columnOf()).toBe(first);
+  });
+  it('quiet (something else has the filled button) makes the way back blue-bordered, not filled (D19)', () => {
+    const view = render(<RoomAskPair slot={slots.back} quiet={false} transcribe={null} />);
+    const filled = screen.getByTestId('call-round-return').className;
+    view.rerender(<RoomAskPair slot={slots.back} quiet transcribe={null} />);
+    expect(screen.getByTestId('call-round-return').className).not.toBe(filled);
+    expect(filled).toContain('bg-blue-600');
+    expect(screen.getByTestId('call-round-return').className).not.toContain('bg-blue-600');
+  });
+  it('without listening or Clarify (no slot, no transcribe) there is nothing to press', () => {
+    render(<RoomAskPair slot={null} quiet={false} transcribe={null} />);
+    expect(screen.queryByTestId('call-clarify')).toBeNull();
+    expect(screen.queryByTestId('call-transcribe')).toBeNull();
+  });
+});
+
+describe('D72: the request notice', () => {
+  const round = (over: Partial<ListeningRound> = {}) => ({ id: 'r1', speakerId: 'u2', partnerId: 'u1', pointId: null, storyId: null, status: 'pending', ...over }) as ListeningRound;
+  const game = (over: { selfOptedIn?: boolean } = {}) => ({
+    listening: { busyAction: null, selfOptedIn: true, rosterLoaded: true, ...over },
+    authorNames: { u2: 'Ben Okri' },
+    ask: { acceptRequest: vi.fn(), declineRequest: vi.fn() },
+  });
+  const show = (r: ListeningRound, g = game(), quiet = false) => render(<RequestNotice round={r} game={g as never} userId="u1" quiet={quiet} />);
+
+  it('reads "{name} asks you to listen" with Accept and Not now side by side', () => {
+    const g = game();
+    show(round(), g);
+    const notice = screen.getByTestId('listening-request-notice');
+    expect(notice).toHaveAccessibleName('Ben asks you to listen');
+    expect(notice).toHaveTextContent('Ben asks you to listen');
+    fireEvent.click(screen.getByTestId('listening-accept'));
+    expect(g.ask.acceptRequest).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId('listening-not-now'));
+    expect(g.ask.declineRequest).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('listening-accept').parentElement).toBe(screen.getByTestId('listening-not-now').parentElement);
+  });
+  it('with no point or story there is no topic line; with a story or a point there is "About a story" / "About a point"', () => {
+    const view = show(round());
+    expect(screen.queryByTestId('request-topic')).toBeNull();
+    view.unmount();
+    const story = show(round({ storyId: 's1' }));
+    expect(screen.getByTestId('request-topic')).toHaveTextContent(LISTENING_GAME_UI.aboutStory);
+    story.unmount();
+    show(round({ pointId: 'p1' }));
+    expect(screen.getByTestId('request-topic')).toHaveTextContent(LISTENING_GAME_UI.aboutPoint);
+  });
+  it('the topic line opens the point inside the notice, with its own scroll, and closes again', () => {
+    show(round({ pointId: 'p1' }));
+    const toggle = screen.getByTestId('request-topic');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByTestId('request-topic-body')).toBeNull();
+    fireEvent.click(toggle);
+    const body = screen.getByTestId('request-topic-body');
+    expect(screen.getByTestId('listening-request-notice')).toContainElement(body);
+    expect(body.className).toContain('overflow-y-auto');
+    expect(screen.getByTestId('listening-request-notice').className).toContain('max-h-[50dvh]');
+    expect(screen.getByTestId('topic-card')).toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(screen.queryByTestId('request-topic-body')).toBeNull();
+  });
+  it('the principle line shows only to someone who has not opted in', () => {
+    const view = show(round(), game({ selfOptedIn: false }));
+    expect(screen.getByTestId('listening-accept-order')).toHaveTextContent(LISTENING_GAME_UI.acceptOpensPrinciple);
+    view.unmount();
+    show(round(), game({ selfOptedIn: true }));
+    expect(screen.queryByTestId('listening-accept-order')).toBeNull();
+  });
+  it('quiet (a panel is open and has the filled button) makes Accept blue-bordered; otherwise it is filled', () => {
+    const view = show(round(), game(), false);
+    expect(screen.getByTestId('listening-accept').className).toContain('bg-blue-600');
+    view.unmount();
+    show(round(), game(), true);
+    expect(screen.getByTestId('listening-accept').className).not.toContain('bg-blue-600');
+    expect(screen.getByTestId('listening-not-now').className).not.toContain('bg-blue-600');
+  });
+});
+
+describe('D72: the host\'s "wants to join" card stands in the same place and yields the filled button', () => {
+  const state = (over: object = {}) => ({ popup: { people: [{ name: 'Cleo Park' }], line: null }, close: vi.fn(), view: vi.fn(), admitFirst: vi.fn(), stillWaiting: true, busy: false, ...over }) as never;
+  it('says who wants to join, with Admit filled when nothing else has the filled button', () => {
+    render(<MeetingWaitingPopup state={state()} />);
+    expect(screen.getByRole('group')).toHaveAccessibleName(wantsToJoinText([{ name: 'Cleo Park' }]));
+    expect(screen.getByRole('button', { name: 'Admit' }).className).toContain('bg-blue-600');
+  });
+  it('quiet: Admit is blue-bordered, not filled, and the card is not marked as the call\'s question', () => {
+    render(<MeetingWaitingPopup state={state()} quiet />);
+    expect(screen.getByRole('button', { name: 'Admit' }).className).not.toContain('bg-blue-600');
+    expect(screen.getByTestId('meeting-waiting-popup')).not.toHaveAttribute('data-call-question');
+  });
+});
+
+describe('D74: "ended the round" once: the notice only when the round\'s view is not on screen', () => {
+  const round = (over: Partial<ListeningRound> = {}) => ({ id: 'r1', threadRootId: 'root1', speakerId: 'u1', partnerId: 'u2', listenerId: 'u2', starterId: 'u1', endedBy: 'u2', status: 'cancelled', ...over }) as ListeningRound;
+  const apply = (incoming: ListeningRound, prevStatus: ListeningRound['status'], isRoundShown?: (root: string) => boolean) =>
+    applyRoundSideEffects({ incoming, prevStatus, userId: 'u1', authorNames: { u2: 'Ben Okri' }, clearDraft: vi.fn(), closeDeclineForm: vi.fn(), clearPendingSlider: vi.fn(), isRoundShown });
+  it('an active round the other person ends (stored as cancelled): "ended the round" in a notice when its view is not on screen', () => {
+    apply(round(), 'active', () => false);
+    expect(h.toast).toHaveBeenCalledTimes(1);
+    expect(h.toast).toHaveBeenCalledWith(LISTENING_GAME_UI.endedNotice('Ben Okri'));
+  });
+  it('the same while the round is on screen: no notice (its own panel says it)', () => {
+    apply(round(), 'active', (root) => root === 'root1');
+    expect(h.toast).not.toHaveBeenCalled();
+  });
+  it('a request the other person withdrew before it began: the "cancelled" notice, not "ended"', () => {
+    apply(round(), 'pending', () => false);
+    expect(h.toast).toHaveBeenCalledTimes(1);
+    expect(h.toast).toHaveBeenCalledWith(LISTENING_GAME_UI.cancelledNotice);
+  });
+  it('your own press ends it without a notice (control)', () => {
+    apply(round({ endedBy: 'u1' }), 'active', () => false);
+    expect(h.toast).not.toHaveBeenCalled();
+  });
+  it('an ended round the other person ended: the notice off screen, none on screen', () => {
+    apply(round({ status: 'ended' }), 'active', () => false);
+    expect(h.toast).toHaveBeenCalledTimes(1);
+    h.toast.mockClear();
+    apply(round({ status: 'ended' }), 'active', () => true);
+    expect(h.toast).not.toHaveBeenCalled();
+  });
+});
+
+describe('D70: Your Mirror lists this call\'s Clarifies', () => {
+  const SINCE = '2026-12-18T09:00:00Z';
+  const summary = { conversationId: 'mirror-1', kind: 'mirror', unreadCount: 0 } as unknown as ChatSummary;
+  const clarify = (id: string, createdAt: string) => ({ id, threadRootId: null, kind: 'clarify', createdAt, isDeleted: false });
+  const mirror = (over: Partial<CallMirror> = {}): CallMirror => ({ summary, rootId: null, open: vi.fn(), back: vi.fn(), since: SINCE, earlierOpen: false, setEarlierOpen: vi.fn(), ...over });
+  const show = async (m: CallMirror, withButton = false) => {
+    render(
+      <ChatContext.Provider value={{ chats: [summary], userId: 'user-id-1', authors: {} } as unknown as ChatContextValue}>
+        <MemoryRouter>
+          <MirrorThreads summary={summary} mirror={m} visible intro={(centred) => <div data-testid="intro" data-centred={String(centred)}>what Clarify does{withButton && <button type="button" data-testid="mirror-clarify">Clarify</button>}</div>} above={null} />
+        </MemoryRouter>
+      </ChatContext.Provider>,
+    );
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+  };
+  beforeEach(() => {
+    h.count.value = 2;
+    h.conv.value = { ...h.conv.value, messages: [clarify('earlier-a', '2026-12-01T10:00:00Z'), clarify('earlier-b', '2026-12-02T10:00:00Z'), clarify('now-a', '2026-12-18T10:00:00Z'), clarify('now-b', '2026-12-18T11:00:00Z')] };
+  });
+
+  it('only those made since the call started, in order, newest at the bottom; the older ones are folded under "Earlier (n)", closed', async () => {
+    await show(mirror());
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['now-a', 'now-b']);
+    await waitFor(() => expect(screen.getByTestId('mirror-earlier')).toHaveTextContent('Earlier (2)'));
+    expect(screen.getByTestId('mirror-earlier')).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByTestId('intro')).toBeNull();
+  });
+  it('pressing "Earlier (n)" asks to open it; open, the older ones come first and this call\'s last', async () => {
+    const m = mirror();
+    await show(m);
+    fireEvent.click(screen.getByTestId('mirror-earlier'));
+    expect(m.setEarlierOpen).toHaveBeenCalledWith(true);
+    cleanup();
+    await show(mirror({ earlierOpen: true }));
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['earlier-a', 'earlier-b', 'now-a', 'now-b']);
+    expect(screen.getByTestId('mirror-earlier')).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(screen.getByTestId('mirror-earlier'));
+  });
+  it('a press on a Clarify goes inside; its own buttons keep their own press', async () => {
+    const m = mirror();
+    await show(m);
+    fireEvent.click(screen.getByRole('button', { name: 'menu now-a' }));
+    expect(m.open).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('now-a'));
+    expect(m.open).toHaveBeenCalledWith('now-a');
+  });
+  it('none in this call: the sentence stands in the middle and there is no list; only older ones leave the line', async () => {
+    h.conv.value = { ...h.conv.value, messages: [clarify('earlier-a', '2026-12-01T10:00:00Z')] };
+    await show(mirror());
+    expect(screen.getByTestId('intro')).toHaveAttribute('data-centred', 'true');
+    expect(screen.queryByTestId('call-mirror-threads')).toBeNull();
+    expect(screen.getByTestId('mirror-earlier')).toBeInTheDocument();
+  });
+  it('a desktop has no Clarify button in the Mirror (it is above the tray); a phone has one under the sentence', async () => {
+    h.conv.value = { ...h.conv.value, messages: [] };
+    await show(mirror(), false);
+    expect(screen.queryByTestId('mirror-clarify')).toBeNull();
+    cleanup();
+    await show(mirror(), true);
+    expect(screen.getAllByTestId('mirror-clarify')).toHaveLength(1);
+  });
+  it('a reload keeps the same list: the split is by the server\'s start time, not by when this page opened', async () => {
+    await show(mirror({ since: '2026-12-18T10:30:00Z' }));
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['now-b']);
+    cleanup();
+    await show(mirror({ since: '2026-12-18T09:00:00Z' }));
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['now-a', 'now-b']);
+  });
+});

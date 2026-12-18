@@ -22,7 +22,7 @@ vi.mock('@/app/pages/chat/call/ListeningRoundPointCard', () => ({ ListeningRound
 import { useRoomAsk } from '@/app/components/calls/use-room-ask';
 import { useDesktopRoundEnd } from '@/app/components/calls/use-round-panel';
 import { RequestAnnounced } from '@/app/components/calls/room/RequestAnnounced';
-import { trayHasAsk } from '@/app/components/calls/room/room-step';
+import { roomStep } from '@/app/components/calls/room/room-step';
 import { ListeningDraftPanel } from '@/app/pages/chat/call/ListeningDraftPanel';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 
@@ -138,25 +138,22 @@ describe('D55: the panel\'s view', () => {
     return onAsk;
   };
 
-  it('"Nothing specific" is first and chosen already: one press on Send asks about nothing', () => {
+  it('D63: there is no "Nothing specific" row, the heading says optional, and one press on Send asks about nothing', () => {
     h.topics.value = { topics: TOPICS, loading: false };
     const onAsk = panel(game());
-    const none = screen.getByTestId('listening-topic-none');
-    expect(none).toHaveTextContent('Nothing specific');
-    expect(none).toHaveAttribute('aria-pressed', 'true');
-    const choices = within(screen.getByTestId('listening-topic-choice')).getAllByRole('button');
-    expect(choices[0]).toBe(none);
+    expect(screen.queryByTestId('listening-topic-none')).toBeNull();
+    expect(screen.queryByText('Nothing specific')).toBeNull();
+    expect(within(screen.getByTestId('listening-topic-choice')).getByText('What about? (optional)')).toBeInTheDocument();
     expect(document.activeElement).not.toBe(screen.getByTestId('listening-topic-search')); // no keyboard jumps up on a phone
     const send = screen.getByTestId('listening-draft-ask');
     expect(send).toHaveTextContent(LISTENING_GAME_UI.sendRequest);
     fireEvent.click(send);
     expect(onAsk).toHaveBeenCalledWith(THEM, { pointId: null, storyId: null, canvasId: null });
   });
-  it('while the list loads, "Nothing specific" and Send are there already', () => {
+  it('D63: while the list loads, Send is there already', () => {
     h.topics.value = { topics: [], loading: true };
     panel(game());
     expect(screen.getByTestId('listening-topic-loading')).toBeInTheDocument();
-    expect(screen.getByTestId('listening-topic-none')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('listening-draft-ask')).toBeEnabled();
   });
   it('a group: what about and Send come once somebody is picked', () => {
@@ -165,29 +162,31 @@ describe('D55: the panel\'s view', () => {
     expect(screen.queryByTestId('listening-topic-choice')).toBeNull();
     expect(screen.queryByTestId('listening-draft-ask')).toBeNull();
   });
-  it('Change, then closing the list, keeps what was picked; "Nothing specific" there takes it off', () => {
+  it('D63, D66: Change, then closing the list, keeps what was picked; Remove takes it off', () => {
     h.topics.value = { topics: TOPICS, loading: false };
     const g = game({ draftPointId: 'point-id-1' });
     panel(g);
     expect(screen.getByTestId('point-card')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('listening-topic-change'));
-    expect(screen.getByTestId('listening-topic-none')).toHaveAttribute('aria-pressed', 'false');
     fireEvent.click(screen.getByRole('button', { name: LISTENING_GAME_UI.closeSearch }));
     expect(g.selectDraftTopic).not.toHaveBeenCalled();
     expect(screen.getByTestId('point-card')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('listening-topic-change'));
-    fireEvent.click(screen.getByTestId('listening-topic-none'));
+    fireEvent.click(screen.getByTestId('listening-topic-remove'));
     expect(g.selectDraftTopic).toHaveBeenCalledWith(null);
   });
 });
 
 describe('D55: your own request, and the row above the tray', () => {
-  it('the row keeps its buttons for a request to you and for two others\' round, and steps aside for your own', () => {
-    expect(trayHasAsk(game(), ME)).toBe(true);
-    expect(trayHasAsk(game({ openRound: round({ speakerId: THEM, starterId: THEM, partnerId: ME, listenerId: ME }) }), ME)).toBe(true);
-    expect(trayHasAsk(game({ openRound: round({ speakerId: THEM, starterId: THEM, partnerId: THIRD, listenerId: THIRD, status: 'active' }) }), ME)).toBe(true);
-    expect(trayHasAsk(game({ openRound: round() }), ME)).toBe(false);
-    expect(trayHasAsk(game({ openRound: round({ status: 'active' }) }), ME)).toBe(false);
+  // D69 replaces trayHasAsk (gone): the pair above the tray is always there; what changes is the step, which says what stands in the ask's slot.
+  it('D69, D72: the step says "asked" for a request to you (its notice is at the top), "others" for two others\' round, "round" for your own, "idle" with nothing open', () => {
+    const all = [ME, THEM, THIRD];
+    expect(roomStep(game() as never, ME, all).kind).toBe('idle');
+    expect(roomStep(game({ openRound: round({ speakerId: THEM, starterId: THEM, partnerId: ME, listenerId: ME }) }) as never, ME, all).kind).toBe('asked');
+    expect(roomStep(game({ openRound: round({ speakerId: THEM, starterId: THEM, partnerId: THIRD, listenerId: THIRD, status: 'active' }) }) as never, ME, all).kind).toBe('others');
+    expect(roomStep(game({ openRound: round() }) as never, ME, all).kind).toBe('round');
+    expect(roomStep(game({ openRound: round({ status: 'active' }) }) as never, ME, all).kind).toBe('round');
+    expect(roomStep(game({ enabled: false }) as never, ME, all).kind).toBe('off');
+    expect(roomStep(game() as never, ME, [ME]).kind).toBe('alone');
   });
 
   const end = (ended: object, before: boolean | null) => {

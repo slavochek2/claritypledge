@@ -57,6 +57,20 @@ function maybeAutoOpenThread(
   if (becameActive) onOpenThread(incoming.threadRootId, incoming.status);
 }
 
+/** The other person of your round ended or withdrew it: your own press needs no notice. */
+function byTheOther(round: ListeningRound, userId: string): boolean {
+  return isInRoundPair(round, userId) && round.endedBy !== userId;
+}
+
+/** Your request was answered Not now. */
+function sayDeclined(incoming: ListeningRound, authorNames: Record<string, string>): void {
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+  void getListeningDeclineReason(incoming.id).then((reason) => {
+    toast(LISTENING_GAME_UI.declinedNotice(authorNames[incoming.partnerId] ?? 'Your partner', reason));
+  });
+}
+
+/** The short notice at the top of the call. D74: none while the round's own view says it (`onScreen`). */
 function notifyTerminalTransition(
   incoming: ListeningRound,
   prevStatus: ListeningRound['status'] | undefined,
@@ -64,26 +78,25 @@ function notifyTerminalTransition(
   authorNames: Record<string, string>,
   clearDraft: () => void,
   clearPendingSlider: (roundId: string) => void,
+  onScreen: boolean,
 ): void {
   if (incoming.status === 'declined' && prevStatus !== 'declined' && incoming.speakerId === userId) {
-    if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
-      void getListeningDeclineReason(incoming.id).then((reason) => {
-        toast(LISTENING_GAME_UI.declinedNotice(authorNames[incoming.partnerId] ?? 'Your partner', reason));
-      });
-    }
+    if (!onScreen) sayDeclined(incoming, authorNames);
     clearDraft();
     return;
   }
   if (incoming.status === 'cancelled' && prevStatus && prevStatus !== 'cancelled') {
-    if (isInRoundPair(incoming, userId) && incoming.endedBy !== userId) {
-      toast(LISTENING_GAME_UI.cancelledNotice);
+    if (!onScreen && byTheOther(incoming, userId)) {
+      // An End round before both numbers is stored as 'cancelled' too: what was running has ended.
+      const ran = prevStatus === 'active';
+      toast(ran ? LISTENING_GAME_UI.endedNotice(incoming.endedBy ? authorNames[incoming.endedBy] : null) : LISTENING_GAME_UI.cancelledNotice);
     }
     clearDraft();
     return;
   }
   if (incoming.status === 'ended' && prevStatus && prevStatus !== 'ended') {
     clearPendingSlider(incoming.id);
-    if (isInRoundPair(incoming, userId) && incoming.endedBy && incoming.endedBy !== userId) {
+    if (!onScreen && incoming.endedBy && byTheOther(incoming, userId)) {
       toast(LISTENING_GAME_UI.endedNotice(authorNames[incoming.endedBy]));
     }
     clearDraft();
@@ -101,8 +114,9 @@ export function applyRoundSideEffects(opts: {
   clearDraft: () => void;
   closeDeclineForm: () => void;
   clearPendingSlider: (roundId: string) => void;
+  isRoundShown?: (rootId: string) => boolean;
 }): void {
-  const { incoming, prevStatus, userId, authorNames, onOpenThread, clearDraft, closeDeclineForm, clearPendingSlider } = opts;
+  const { incoming, prevStatus, userId, authorNames, onOpenThread, clearDraft, closeDeclineForm, clearPendingSlider, isRoundShown } = opts;
   // P1767: your own new request replaces the draft with its round at once, so nothing else shows until Submit answers.
   const ownRequest = incoming.status === 'pending' && prevStatus !== 'pending' && incoming.starterId === userId;
   // P1857 D55: the status tells the call screen a request is still waiting (a phone opens nothing for it).
@@ -115,5 +129,5 @@ export function applyRoundSideEffects(opts: {
   if (open && yours) clearDraft();
   if (incoming.status !== 'pending') closeDeclineForm();
   maybeAutoOpenThread(incoming, prevStatus, userId, onOpenThread);
-  notifyTerminalTransition(incoming, prevStatus, userId, authorNames, incoming.starterId === userId ? clearDraft : keepDraft, clearPendingSlider);
+  notifyTerminalTransition(incoming, prevStatus, userId, authorNames, incoming.starterId === userId ? clearDraft : keepDraft, clearPendingSlider, Boolean(incoming.threadRootId && isRoundShown?.(incoming.threadRootId)));
 }

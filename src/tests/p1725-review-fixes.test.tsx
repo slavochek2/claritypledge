@@ -19,7 +19,8 @@ import { buildTileListeningProps } from '@/app/components/calls/call-stage-liste
 import { useSayWhyAfterOwnDecline } from '@/app/components/calls/use-call-listening-wiring';
 import { ListeningRoundLineRow } from '@/app/pages/chat/call/ListeningRoundLineRow';
 import { PointListeningSummariesContext } from '@/app/pages/chat/call/ListeningGameContext';
-import { PendingSection } from '@/app/pages/chat/call/ListeningRoundSections';
+import { PendingView } from '@/app/pages/chat/call/ListeningRoundSections';
+import { RequestNotice } from '@/app/components/calls/room/RequestNotice';
 import { ListeningTopicPicker } from '@/app/pages/chat/call/ListeningTopicPicker';
 import { ListeningRoundPointCard } from '@/app/pages/chat/call/ListeningRoundPointCard';
 import { forgetAllPointReads } from '@/app/pages/chat/call/listening-round-point-kept';
@@ -59,7 +60,7 @@ vi.mock('@/app/data/call-listening-game', async (importOriginal) => ({
 
 beforeEach(() => {
   forgetAllPointReads();
-  topicsMock.listEligibleRoundTopics.mockResolvedValue([]);
+  topicsMock.listEligibleRoundTopics.mockResolvedValue({ topics: [], failed: false });
   pointsMock.getPoint.mockReturnValue(new Promise(() => undefined));
   pointsMock.getPositionCounts.mockResolvedValue({ agree: 1, disagree: 0 });
   pointsMock.getMyPosition.mockResolvedValue(null);
@@ -162,10 +163,12 @@ describe('P1725 review fixes — principle stays reachable when opted in', () =>
     expect(screen.getAllByTestId('tile-review-principle')).toHaveLength(1);
     expect(screen.getByTestId('tile-role-card')).toBeInTheDocument();
     withCard.unmount();
-    // In the strip the mark has its own corner, so the name keeps its width.
-    const strip = render(<CallTileView tile={self} speakingLabel="Speaking" mutedLabel="Muted" listening={props} small markInCorner />);
+    // D61: in the strip too the mark stands in the picture's top-left corner (the bell's badge took the right), so the name keeps its width.
+    const strip = render(<CallTileView tile={self} speakingLabel="Speaking" mutedLabel="Muted" listening={props} small />);
     expect(screen.getAllByTestId('tile-review-principle')).toHaveLength(1);
-    expect(screen.getByTestId('tile-review-principle').parentElement!.className).toContain('right-1');
+    expect(screen.getByTestId('tile-opt-in-corner')).toContainElement(screen.getByTestId('tile-review-principle'));
+    expect(screen.getByTestId('tile-opt-in-corner').className).toContain('left-1');
+    expect(screen.getByTestId('tile-opt-in-corner').className).not.toContain('right-1');
     strip.unmount();
     // A Speaker waiting on their own request still has it.
     const pendingMine = makeRound({ status: 'pending', speakerId: 'u2', listenerId: 'u1', partnerId: 'u1', starterId: 'u2' });
@@ -195,17 +198,18 @@ describe('P1725 review fixes — a point round shows once in chat, and never van
   });
 });
 
-// P1857 D8: accepting happens in the call; outside it (no accept action) the Listener is told to open the call.
+// P1857 D8, D72: accepting happens in the call's request notice; the panel's view of the request (the chat, outside the call) has no Accept.
 describe('P1725 review fixes — a Listener outside the expanded call', () => {
-  it('is told to open the call, with nothing to accept there; in the call the same request has Accept to listen', () => {
-    const props = { round: makeRound(), viewerId: 'u2', busy: null, nameOf: (id: string) => AUTHORS[id]?.name ?? id, onCancel: vi.fn(), onNotNow: vi.fn() };
-    const view = render(<PendingSection {...props} />);
+  it('is told to open the call, with nothing to accept there; in the call the notice has Accept to listen', () => {
+    const props = { round: makeRound(), viewerId: 'u2', busy: null, nameOf: (id: string) => AUTHORS[id]?.name ?? id, onCancel: vi.fn(), onNotNow: vi.fn(), topic: null };
+    const view = render(<PendingView {...props} />);
     expect(screen.getByTestId('listening-pending-partner')).toHaveTextContent(LISTENING_GAME_UI.waitingAsListenerOutsideCall('Elif'));
     expect(screen.queryByTestId('listening-accept')).not.toBeInTheDocument();
     expect(screen.getByTestId('listening-not-now')).toBeInTheDocument();
     view.unmount();
-    render(<PendingSection {...props} onAccept={vi.fn()} />);
-    expect(screen.getByTestId('listening-pending-partner')).toHaveTextContent(LISTENING_GAME_UI.incomingAsk('Elif'));
+    const game = { listening: { busyAction: null, selfOptedIn: true, rosterLoaded: true }, authorNames: { u1: 'Elif' }, ask: { acceptRequest: vi.fn(), declineRequest: vi.fn() } } as never;
+    render(<RequestNotice round={makeRound()} game={game} userId="u2" quiet={false} />);
+    expect(screen.getByTestId('listening-request-notice')).toHaveTextContent(LISTENING_GAME_UI.incomingAsk('Elif'));
     expect(screen.getByTestId('listening-accept')).toBeInTheDocument();
   });
 });
@@ -544,8 +548,10 @@ describe('P1725 review fixes — the Speaker waiting for the Listener\'s answer'
     // P1857 D7: both give a number after the yes; the one who answered first waits, told only that they answered.
     const check1 = { speakerAnswered: true, listenerAnswered: false, speakerRating: null, listenerRating: null } as ListeningCheck;
     render(
-      <ActivePreRevealSection round={makeRound({ status: 'active' })} check1={check1} viewerId="u1" busy={null} nameOf={(id) => id} onSubmitRating={vi.fn()} />,
+      <ActivePreRevealSection round={makeRound({ status: 'active' })} check1={check1} viewerId="u1" busy={null} nameOf={(id) => id} onSubmitRating={vi.fn()} topic={<p>the point</p>} />,
     );
+    // D67: the point or story is part of the top (RoundInfo), the waiting line with it.
+    expect(screen.getByText('the point')).toBeInTheDocument();
     expect(screen.getByTestId('listening-waiting-reveal')).toBeInTheDocument();
     expect(screen.getByTestId('listening-answered-hidden')).toHaveTextContent(LISTENING_GAME_UI.answeredHidden);
     expect(screen.queryByTestId('listening-waiting-cancel')).not.toBeInTheDocument();

@@ -27,7 +27,7 @@ vi.mock('@/app/data/call-listening-game', async (orig) => ({
 import { ClarifyOrElse } from '@/app/components/calls/CallClarifyControl';
 import { CallChatNotice } from '@/app/components/calls/CallChatNotice';
 import { RoomAskPair } from '@/app/components/calls/room/RoomAskPair';
-import { finishedRounds, foldedRoundLine, roomStep, roundState, roundWord } from '@/app/components/calls/room/room-step';
+import { finishedRounds, foldedRoundLine, roomStep, roundState, roundStateWord } from '@/app/components/calls/room/room-step';
 import { useRoomAsk } from '@/app/components/calls/use-room-ask';
 import { useMissingCheck } from '@/app/hooks/use-missing-check';
 import { useListeningActions } from '@/app/hooks/use-listening-actions';
@@ -74,8 +74,10 @@ describe('the one next step (D4)', () => {
     expect(roundState(answered, r, 'u2')).toBe('number-needed');
     for (const who of [ME, 'u2']) {
       expect(foldedRoundLine(answered, r, who, nameOf)).not.toMatch(/\d/);
-      expect(roundWord(answered, r, who, nameOf)).not.toMatch(/\d/);
+      expect(roundStateWord(answered, r, who)).not.toMatch(/\d/);
     }
+    // D73: where the words remain they read "your rating is needed", never "Rate your understanding".
+    expect(roundStateWord(answered, r, 'u2')).toBe('your rating is needed');
   });
 
   it('says the lower of the two numbers once both are shown', () => {
@@ -378,7 +380,7 @@ describe('what the call screen shows on top of the call', () => {
   it('Request to listen and Transcribe take the focus on a press, for what opens next to give it back (Safari)', async () => {
     const onAsk = vi.fn();
     const start = vi.fn();
-    render(<RoomAskPair onAsk={onAsk} busy={false} optedIn quiet={false} transcribe={{ on: false, starting: false, start, stop: vi.fn() } as never} />);
+    render(<RoomAskPair slot={{ kind: 'ask', onAsk, optedIn: true, busy: false }} quiet={false} transcribe={{ on: false, starting: false, start, stop: vi.fn() } as never} />);
     for (const id of ['call-request-to-listen', 'call-transcribe']) {
       fireEvent.click(screen.getByTestId(id));
       await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId(id)));
@@ -388,9 +390,9 @@ describe('what the call screen shows on top of the call', () => {
   });
 
   it('one filled button: the ask gives way to an open panel\'s own (D19)', () => {
-    const { rerender } = render(<RoomAskPair onAsk={vi.fn()} busy={false} optedIn quiet={false} transcribe={null} />);
+    const { rerender } = render(<RoomAskPair slot={{ kind: 'ask', onAsk: vi.fn(), optedIn: true, busy: false }} quiet={false} transcribe={null} />);
     expect(screen.getByTestId('call-request-to-listen').className).toContain('bg-blue-600');
-    rerender(<RoomAskPair onAsk={vi.fn()} busy={false} optedIn quiet transcribe={null} />);
+    rerender(<RoomAskPair slot={{ kind: 'ask', onAsk: vi.fn(), optedIn: true, busy: false }} quiet transcribe={null} />);
     expect(screen.getByTestId('call-request-to-listen').className).not.toContain('bg-blue-600');
   });
 });

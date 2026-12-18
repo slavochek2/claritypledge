@@ -36,7 +36,7 @@ beforeEach(() => { db.calls.length = 0; });
 
 describe('P1778 UAT: the call topic picker finds every story of yours, by text or tag', () => {
   it('lists all your public stories, not only the 10 newest, with their tags', async () => {
-    const topics = await listEligibleRoundTopics('conv-1', 'user-1');
+    const { topics } = await listEligibleRoundTopics('conv-1', 'user-1');
     const own = db.calls.find((c) => c.table === 'stories');
     expect(own?.limit).toBeGreaterThan(10);
     expect(own?.select).toContain('system_tags');

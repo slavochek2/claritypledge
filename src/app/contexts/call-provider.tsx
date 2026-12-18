@@ -97,6 +97,14 @@ function useRunningCalls(account: string | null) {
   return { running, put, readChat };
 }
 
+/** P1857 (D70, D73): the call you are in is always known, with its start. Someone let in from a meeting link may have opened
+ *  no chat that read it: one read per call, and none when the chat already had it. */
+function useKnowOwnCall(own: string | null, known: boolean, readChat: (conversationId: string) => void) {
+  useEffect(() => {
+    if (own && !known) readChat(own);
+  }, [own, known, readChat]);
+}
+
 /** D10: the call bar's own transcribing line, for the call's chat, while the call is up. `undefined` until this call's first
  *  read has answered, so the first answer can be told apart from a change seen later in the call (review, Codex 4). */
 function useCallLive(conversationId: string | null, up: boolean, bump: number): ChatLiveTranscription | null | undefined {
@@ -271,6 +279,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const { running, put, readChat } = useRunningCalls(account);
   const busy = useReportCallPresent(callBusy(call.status));   // also keeps the chat list on over full-screen pages
   const conversationId = busy ? target : null;
+  useKnowOwnCall(call.status === 'in-call' ? conversationId : null, !!conversationId && running.has(conversationId), readChat);
   const uploads = useRecordingUploads(account);
   const recording = useCallRecording({ account, held, conversationId, call, uploads, setTap: setRecordingTap });
 

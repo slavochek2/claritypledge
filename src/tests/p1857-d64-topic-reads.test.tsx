@@ -1,0 +1,126 @@
+/**
+ * P1857 D63, D64: the topic list says what happened. Both sources loaded and empty: one sentence and no search. A read
+ * that failed says so with Try again, and what the other reads found stays usable. The search reads a whole story.
+ * Each of the five reads of listEligibleRoundTopics, and the canvas one, is made to fail in turn.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+
+type Read = 'own_stories' | 'chat_messages' | 'point_positions' | 'points' | 'chat_stories';
+const db = vi.hoisted(() => ({ fail: new Set<string>(), empty: false }));
+
+vi.mock('@/lib/supabase', () => {
+  const chain = (table: string) => {
+    let read: string = table;
+    const q: Record<string, unknown> = {};
+    for (const m of ['in', 'is', 'order', 'limit', 'select']) q[m] = () => q;
+    q.eq = (col: string) => { if (table === 'stories' && col === 'author_id') read = 'own_stories'; return q; };
+    q.then = (res: (v: unknown) => unknown) => {
+      if (table === 'stories' && read === 'stories') read = 'chat_stories';
+      if (db.fail.has(read)) return Promise.resolve({ data: null, error: { message: 'boom' } }).then(res);
+      const long = `${'word '.repeat(30)}zebra at the end`;
+      const rows: Record<string, unknown[]> = db.empty
+        ? {}
+        : {
+            own_stories: [{ id: 's-own', content: long, tags: [], system_tags: [] }],
+            chat_stories: [{ id: 's-chat', content: 'A story from the chat', tags: [], system_tags: [] }],
+            chat_messages: [{ attachment_kind: 'point', attachment_id: 'p-chat' }, { attachment_kind: 'story', attachment_id: 's-chat' }],
+            point_positions: [{ point_id: 'p-chat' }],
+            points: [{ id: 'p-chat', statement: 'A point from the chat', visibility: 'public', tags: [], system_tags: [] }],
+          };
+      return Promise.resolve({ data: rows[read] ?? [], error: null }).then(res);
+    };
+    return q;
+  };
+  return { supabase: { from: chain, rpc: vi.fn() } };
+});
+
+import { forgetRoundTopics, useRoundTopics } from '@/app/pages/chat/call/round-topics';
+import { ListeningTopicPicker } from '@/app/pages/chat/call/ListeningTopicPicker';
+import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
+import type { CanvasPicker } from '@/app/pages/chat/call/canvas-topic-filter';
+
+function Host({ canvas, onSelect = () => undefined }: { canvas?: CanvasPicker; onSelect?: (t: unknown) => void }) {
+  const t = useRoundTopics('conv', 'u1');
+  return (
+    <MemoryRouter>
+      <ListeningTopicPicker topics={t.topics} loading={t.loading} failed={t.failed} onRetry={t.retry} selected={null} viewerId="u1" partnerId="u2" onSelect={onSelect} canvas={canvas} />
+    </MemoryRouter>
+  );
+}
+const canvasPicker = (over: Partial<CanvasPicker> = {}): CanvasPicker => ({ topics: [], searchHits: null, hasMore: false, loading: false, onLoadMore: () => undefined, onQueryChange: () => undefined, ...over });
+
+beforeEach(() => { forgetRoundTopics(); db.fail.clear(); db.empty = false; });
+
+describe('D64: the topic list when nothing is there', () => {
+  it('both sources loaded and empty: the sentence, and no search field', async () => {
+    db.empty = true;
+    render(<Host canvas={canvasPicker()} />);
+    expect(await screen.findByText(LISTENING_GAME_UI.noTopicsYet)).toBeInTheDocument();
+    expect(screen.queryByTestId('listening-topic-search')).toBeNull();
+    expect(screen.queryByText(LISTENING_GAME_UI.noTopicsFound)).toBeNull();
+    expect(screen.queryByTestId('listening-topic-none')).toBeNull(); // D63
+    expect(screen.getByText('What about? (optional)')).toBeInTheDocument();
+  });
+
+  it('while the canvas points still load, the sentence waits', async () => {
+    db.empty = true;
+    render(<Host canvas={canvasPicker({ loading: true })} />);
+    await waitFor(() => expect(screen.getByTestId('listening-topic-loading')).toBeInTheDocument());
+    expect(screen.queryByText(LISTENING_GAME_UI.noTopicsYet)).toBeNull();
+  });
+
+  it('with a list and no hit: "Nothing matches"', async () => {
+    render(<Host />);
+    fireEvent.change(await screen.findByTestId('listening-topic-search'), { target: { value: 'qqq' } });
+    expect(screen.getByText('Nothing matches')).toBeInTheDocument();
+  });
+
+  it('a word after a story\'s 120th character finds it, and the row shows only 120', async () => {
+    render(<Host />);
+    const row = await screen.findByTestId('listening-topic-story-s-own');
+    expect(row.textContent).not.toContain('zebra');
+    fireEvent.change(screen.getByTestId('listening-topic-search'), { target: { value: 'zebra' } });
+    expect(screen.getByTestId('listening-topic-story-s-own')).toBeInTheDocument();
+    expect(screen.queryByTestId('listening-topic-story-s-chat')).toBeNull();
+  });
+});
+
+describe('D64: a read that failed says so, and a press loads the list', () => {
+  const reads: Read[] = ['own_stories', 'chat_messages', 'point_positions', 'points', 'chat_stories'];
+  it.each(reads)('%s fails: Try again, what the others found stays usable, and a press loads everything', async (read) => {
+    db.fail.add(read);
+    render(<Host canvas={canvasPicker()} />);
+    const failed = await screen.findByTestId('listening-topics-failed');
+    expect(failed).toHaveTextContent(LISTENING_GAME_UI.topicsFailed);
+    expect(screen.queryByText(LISTENING_GAME_UI.noTopicsYet)).toBeNull();
+    // What the other reads found is listed (the own story needs nothing from the chat; the chat's story only the chat).
+    if (read !== 'own_stories') expect(screen.getByTestId('listening-topic-story-s-own')).toBeInTheDocument();
+    if (read === 'chat_messages') expect(screen.queryByTestId('listening-topic-story-s-chat')).toBeNull();
+    db.fail.clear();
+    fireEvent.click(screen.getByTestId('listening-topics-retry'));
+    expect(await screen.findByTestId('listening-topic-point-p-chat')).toBeInTheDocument();
+    expect(screen.getByTestId('listening-topic-story-s-chat')).toBeInTheDocument();
+    expect(screen.getByTestId('listening-topic-story-s-own')).toBeInTheDocument();
+    expect(screen.queryByTestId('listening-topics-failed')).toBeNull();
+  });
+
+  it('the canvas read fails: its line and Try again, and a press calls its retry; the chat list stays', async () => {
+    const onRetry = vi.fn();
+    render(<Host canvas={canvasPicker({ failed: true, onRetry })} />);
+    expect(await screen.findByTestId('listening-canvas-failed')).toBeInTheDocument();
+    expect(await screen.findByTestId('listening-topic-point-p-chat')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('listening-canvas-retry'));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed read with nothing found does not say "Nothing matches" and not the empty sentence', async () => {
+    db.empty = true;
+    db.fail.add('own_stories');
+    render(<Host canvas={canvasPicker()} />);
+    expect(await screen.findByTestId('listening-topics-failed')).toBeInTheDocument();
+    expect(screen.queryByText(LISTENING_GAME_UI.noTopicsFound)).toBeNull();
+    expect(screen.queryByText(LISTENING_GAME_UI.noTopicsYet)).toBeNull();
+  });
+});

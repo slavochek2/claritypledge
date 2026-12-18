@@ -34,7 +34,7 @@ describe('the round panel beside a call while the round is not on screen (D27)',
   ] as const;
 
   for (const [name, testid, answer] of states) {
-    it(`${name}: × closes the panel and Chat goes back to the chat`, async () => {
+    it(`D65, ${name}: × closes the panel, and the header has no Back`, async () => {
       fetchRound.mockImplementation(answer);
       const closePanel = vi.fn();
       const { onBackToChat } = renderShell(closePanel);
@@ -42,8 +42,8 @@ describe('the round panel beside a call while the round is not on screen (D27)',
       fireEvent.click(screen.getByRole('button', { name: 'Close chat' }));
       expect(closePanel).toHaveBeenCalledTimes(1);
       expect(onBackToChat).not.toHaveBeenCalled();
-      fireEvent.click(screen.getByTestId('listening-panel-chat'));
-      expect(onBackToChat).toHaveBeenCalledTimes(1);
+      // D65: there is no Back in the header any more; the Chat button in the tray leads to the chat.
+      expect(screen.queryByTestId('listening-panel-chat')).toBeNull();
     });
   }
 

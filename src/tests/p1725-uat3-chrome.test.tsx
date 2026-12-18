@@ -54,7 +54,8 @@ describe('transcribe pill', () => {
 // the one filled button is the ask.
 describe('desktop Transcribe beside the ask', () => {
   const pair = (on: boolean, quiet = false) => {
-    render(<RoomAskPair onAsk={vi.fn()} busy={false} quiet={quiet} transcribe={{ on, starting: false, start: vi.fn(), stop: vi.fn() }} />);
+    // P1857 D69: the ask stands in the slot beside Clarify / Transcribe.
+    render(<RoomAskPair slot={{ kind: 'ask', onAsk: vi.fn(), optedIn: true, busy: false }} quiet={quiet} transcribe={{ on, starting: false, start: vi.fn(), stop: vi.fn() }} />);
   };
   it('is blue-bordered, not filled, while nobody transcribes; the ask is the filled one', () => {
     pair(false);
@@ -110,6 +111,9 @@ describe('principle overlay strip', () => {
       </ChatContext.Provider>,
     );
     expect(screen.getByTestId('call-bar-label').textContent).toContain('Alex');
+    // P1857 D75: the Return to call bar keeps its colour under a pointer; its keyboard focus ring stays.
+    expect(screen.getByTestId('call-bar-return').className).not.toContain('hover:bg');
+    expect(screen.getByTestId('call-bar-return').className).toContain('focus-visible:ring-2');
     expect(screen.getByTestId('call-bar-mute')).toBeTruthy();
     expect(screen.getByTestId('call-bar-end')).toBeTruthy();
     fireEvent.click(screen.getByTestId('call-bar-return'));

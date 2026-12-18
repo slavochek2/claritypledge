@@ -140,6 +140,8 @@ export interface EligibleRoundTopic {
   kind: 'point' | 'story';
   id: string;
   label: string;
+  /** D64: a story's whole text (label is its first 120 characters), read only by the picker's search, never shown. */
+  text?: string;
   /** P1772: a point's visibility; a public point shows as its full card once picked, a private one as one line. */
   visibility?: 'public' | 'private';
   /** Its hashtags and system tags (st1..st9, understanding), so the picker's search finds a station by "st1". */

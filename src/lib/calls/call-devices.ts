@@ -3,9 +3,9 @@
  * @description P1777 D1: the microphone, camera and speaker a person chose, remembered in this browser only (never sent to
  * the server), and the device lists the menus show.
  *
- * Invariant: a chosen device is a wish, never a requirement. Opening for a join asks for it as `ideal` and tries once more
- * with no device at all if that fails (a stale id after an unplug fails the request, see mic-owner.ts). Only a switch made
- * by hand asks for `exact`, with no fallback.
+ * Invariant: a chosen device is a wish, never a requirement. Opening for a join asks for exactly it and tries once more with
+ * no device at all if that fails (a stale id after an unplug fails the request, see mic-owner.ts). P1857 D59: not as `ideal`,
+ * which a browser may answer with another camera and no error (seen in Chromium). Only a switch made by hand has no fallback.
  *
  * Needs no engine value: the app shell may import it (P1749).
  */
@@ -57,11 +57,11 @@ export function onDevicePrefsChange(listener: () => void): () => void {
   return () => prefListeners.delete(listener);
 }
 
-/** Constraints for a join: the remembered device as a wish. `base` keeps the camera's size limits. */
+/** Constraints for a join: the remembered device, which `openWithWish` drops if it fails. `base` keeps the camera's size limits. */
 export function wishConstraints(kind: 'mic' | 'cam', base?: MediaTrackConstraints): MediaTrackConstraints | true {
   const id = preferredDevice(kind);
   if (!id) return base ?? true;
-  return { ...(base ?? {}), deviceId: { ideal: id } };
+  return { ...(base ?? {}), deviceId: { exact: id } };
 }
 
 /** Constraints for a switch made by hand: exactly that device. */

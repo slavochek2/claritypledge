@@ -87,7 +87,10 @@ function selfFirst(tiles: CallTile[]): CallTile[] {
   return [...tiles.filter((t) => t.isLocal), ...tiles.filter((t) => !t.isLocal)];
 }
 
-type TileOf = (tile: CallTile, options?: { small?: boolean; card?: 'corner' | 'none'; markInCorner?: boolean; clearCorner?: boolean; className?: string }) => ReactNode;
+type TileOf = (tile: CallTile, options?: { small?: boolean; card?: 'corner' | 'none'; underBar?: boolean; fit?: 'centre' | 'corner'; clearCorner?: boolean; className?: string }) => ReactNode;
+
+/** D60: on a desktop a picture is never cut by more than a tenth; on a phone it fills its place as before. */
+const fitOn = (isDesktop: boolean) => (isDesktop ? 'centre' as const : undefined);
 
 const ARROW = 'flex h-11 w-11 items-center justify-center rounded-full bg-black/55 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-30';
 
@@ -115,7 +118,7 @@ function GroupPages({ tiles, isDesktop, tileOf }: { tiles: CallTile[]; isDesktop
   return (
     <div onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} className="flex h-full min-h-0 flex-col gap-1.5">
       <div data-testid="call-group-grid" data-cols={cols} className="grid min-h-0 flex-1 gap-1.5" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}>
-        {shown.map((t) => <div key={t.identity} className="min-h-0 min-w-0">{tileOf(t)}</div>)}
+        {shown.map((t) => <div key={t.identity} className="min-h-0 min-w-0">{tileOf(t, { fit: fitOn(isDesktop) })}</div>)}
       </div>
       {pages > 1 && <Pager page={safe} pages={pages} setPage={setPage} />}
     </div>
@@ -123,14 +126,15 @@ function GroupPages({ tiles, isDesktop, tileOf }: { tiles: CallTile[]; isDesktop
 }
 
 /** A phone's round: the card beside the picture, never on it (D2). Round 2, D24: the card fills the row's height; a row
- *  too low for the role and its job shows the role alone. Round 4, D51: the same card for everyone. */
+ *  too low for the role and its job shows the role alone. Round 4, D51: the same card for everyone; round 5, D62: its words
+ *  grow with it. */
 function RoundRow({ tile, side, tileOf }: { tile: CallTile; side: RoleCardSide | null; tileOf: TileOf }) {
   return (
     <div data-testid="meeting-pinned-tile" className="flex min-h-0 min-w-0 items-stretch gap-1.5">
       <div className="min-w-0 flex-1">{tileOf(tile, { card: 'none' })}</div>
       {side && (
-        <div data-testid="tile-role-card" className="flex w-[44%] max-w-[190px] shrink-0 items-stretch [container-type:size]">
-          <CallRoleCard side={side} fit />
+        <div data-testid="tile-role-card" className="relative w-[44%] max-w-[190px] shrink-0">
+          <CallRoleCard side={side} place="beside" />
         </div>
       )}
     </div>
@@ -142,7 +146,7 @@ function RoundPair({ pair, isDesktop, listening, tileOf }: { pair: CallTile[]; i
   if (isDesktop) {
     return (
       <section data-testid="meeting-pinned-pair" aria-label="Pinned participants" className={cn('grid min-h-0 flex-1 gap-2', pair.length > 1 ? 'grid-cols-2' : 'grid-cols-1')}>
-        {pair.map((t) => <div key={t.identity} data-testid="meeting-pinned-tile" className="flex min-h-0 min-w-0 items-center">{tileOf(t, { className: 'aspect-video h-auto max-h-full' })}</div>)}
+        {pair.map((t) => <div key={t.identity} data-testid="meeting-pinned-tile" className="flex min-h-0 min-w-0 items-center">{tileOf(t, { fit: 'centre', className: 'aspect-video h-auto max-h-full' })}</div>)}
       </section>
     );
   }
@@ -181,7 +185,7 @@ function PairAndStrip({ tiles, pairIds, isDesktop, listening, tileOf, bell }: {
       {rest.length > 0 && (
         // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- it scrolls sideways: the arrow keys need a stop
         <div data-testid="call-strip" role="group" aria-label={LISTENING_GAME_UI.othersHere} tabIndex={0} className={cn('flex shrink-0 gap-1.5 overflow-x-auto p-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white [@media(max-height:599px)]:hidden')}>
-          {rest.map((t) => <div key={t.identity} className={cn('shrink-0', isDesktop ? 'h-24 w-32' : 'h-16 w-14')}>{tileOf(t, { small: true, markInCorner: true })}</div>)}
+          {rest.map((t) => <div key={t.identity} className={cn('shrink-0', isDesktop ? 'h-24 w-32' : 'h-16 w-14')}>{tileOf(t, { small: true, fit: fitOn(isDesktop) })}</div>)}
         </div>
       )}
       <BellPill bell={bell} />
@@ -201,14 +205,14 @@ function Duo({ tiles, isDesktop, tileOf }: { tiles: CallTile[]; isDesktop: boole
   if (isDesktop && layout === 'side-by-side') {
     return (
       <div data-testid="call-duo" data-layout="side-by-side" className="grid h-full min-h-0 grid-cols-2 gap-2">
-        {[theirs, mine].map((t) => <div key={t.identity} className="flex min-h-0 min-w-0 items-center">{tileOf(t, { className: 'aspect-video h-auto max-h-full' })}</div>)}
+        {[theirs, mine].map((t) => <div key={t.identity} className="flex min-h-0 min-w-0 items-center">{tileOf(t, { fit: 'centre', className: 'aspect-video h-auto max-h-full' })}</div>)}
       </div>
     );
   }
   return (
     <div data-testid="call-duo" data-layout={isDesktop ? 'spotlight' : undefined} className="relative h-full">
-      {tileOf(theirs, { clearCorner: true })}
-      <div data-testid="call-self-view" className={isDesktop ? SELF_VIEW.desktop : SELF_VIEW.phone}>{tileOf(mine, { small: true, markInCorner: true, className: 'border border-white/30 shadow-lg' })}</div>
+      {tileOf(theirs, { clearCorner: true, underBar: !isDesktop, fit: fitOn(isDesktop) })}
+      <div data-testid="call-self-view" className={isDesktop ? SELF_VIEW.desktop : SELF_VIEW.phone}>{tileOf(mine, { small: true, fit: isDesktop ? 'corner' : undefined, className: 'border border-white/30 shadow-lg' })}</div>
     </div>
   );
 }

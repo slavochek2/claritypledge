@@ -82,7 +82,7 @@ vi.mock('@/app/data/call-listening-game', async (importOriginal) => ({
   startListeningRound: h.startListeningRound,
   getListeningDeclineReason: h.getListeningDeclineReason,
   getEventOptedInUserIds: h.getEventOptedInUserIds,
-  listEligibleRoundTopics: vi.fn().mockResolvedValue([]),
+  listEligibleRoundTopics: vi.fn().mockResolvedValue({ topics: [], failed: false }),
 }));
 vi.mock('@/app/data/points-service', () => ({ pointsService: pointsMock }));
 vi.mock('@/app/components/feed/feed-point-card', () => ({
@@ -619,8 +619,11 @@ describe('P1725 AC gaps: Chat in the call bar (AC 251)', () => {
     expect(thread.getAttribute('data-root')).toBe('root-xyz');
     fireEvent.click(await screen.findByTestId('call-chat'));
     expect(await screen.findByTestId('conversation-stand-in')).toBeInTheDocument();
-    expect(screen.queryByTestId('thread-stand-in')).not.toBeInTheDocument();
+    // P1857 D69: the round stays mounted, hidden, while the chat is shown (a slider not sent yet is still there on return).
+    expect(screen.getByTestId('call-panel-round').className.split(/\s+/)).toContain('hidden');
+    expect(screen.getByTestId('call-panel-round')).toContainElement(screen.getByTestId('thread-stand-in'));
     fireEvent.click(await screen.findByTestId('call-return-to-round'));
+    await waitFor(() => expect(screen.getByTestId('call-panel-round').className.split(/\s+/)).not.toContain('hidden'));
     expect((await screen.findByTestId('thread-stand-in')).getAttribute('data-root')).toBe('root-xyz');
     expect(screen.queryByTestId('conversation-stand-in')).not.toBeInTheDocument();
   });

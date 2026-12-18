@@ -22,7 +22,7 @@ function KindLabel({ kind }: { kind: 'point' | 'story' }) {
 }
 
 /** The round's point or story as its card: a canvas point through its canvas (P1779), a point, a story, or the words alone. */
-function RoundTopicCard({ round, viewerId, topicPreview, kind, text }: { round: ListeningRound; viewerId: string; topicPreview: TopicPreview; kind: 'point' | 'story'; text: string | null }) {
+export function RoundTopicCard({ round, viewerId, topicPreview, kind, text }: { round: ListeningRound; viewerId: string; topicPreview: TopicPreview; kind: 'point' | 'story'; text: string | null }) {
   if (round.pointId && topicPreview?.canvas) {
     // P1779 founder UAT: a canvas point is the standard card with working position buttons for either player,
     // under one line naming its canvas, version and box (a tap opens the canvas).

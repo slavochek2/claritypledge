@@ -74,6 +74,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
+// P1857 D59: asked for as `exact`, then without it: an `ideal` can be answered with another device and no error.
 describe('P1777 openWithWish: a remembered device is a wish', () => {
   it('nothing remembered: one plain request', async () => {
     await openWithWish('mic');
@@ -87,24 +88,24 @@ describe('P1777 openWithWish: a remembered device is a wish', () => {
     getUserMedia.mockRejectedValueOnce(new DOMException('gone', 'OverconstrainedError')).mockResolvedValueOnce(fallback);
     const stream = await openWithWish('mic');
     expect(getUserMedia).toHaveBeenCalledTimes(2);
-    expect(getUserMedia.mock.calls[0]![0]).toEqual({ audio: { deviceId: { ideal: 'unplugged' } } });
+    expect(getUserMedia.mock.calls[0]![0]).toEqual({ audio: { deviceId: { exact: 'unplugged' } } });
     expect(getUserMedia.mock.calls[1]![0]).toEqual({ audio: true });
     expect(JSON.stringify(getUserMedia.mock.calls[1]![0])).not.toContain('deviceId');
     expect(stream).toBe(fallback);
   });
 
-  it('remembered and present: a single request, never exact', async () => {
+  it('remembered and present: a single request, for exactly that device (P1857 D59)', async () => {
     rememberDevice('mic', 'here');
     await openWithWish('mic');
     expect(getUserMedia).toHaveBeenCalledTimes(1);
-    expect(JSON.stringify(getUserMedia.mock.calls[0]![0])).not.toContain('exact');
+    expect(getUserMedia.mock.calls[0]![0]).toEqual({ audio: { deviceId: { exact: 'here' } } });
   });
 
   it('the camera keeps its size limits in both attempts', async () => {
     rememberDevice('cam', 'cam-old');
     getUserMedia.mockRejectedValueOnce(new Error('gone')).mockResolvedValueOnce(streamOf(new FakeTrack('video')));
     await openWithWish('cam', CALL_CAMERA_CONSTRAINTS);
-    expect(getUserMedia.mock.calls[0]![0]).toEqual({ video: { ...CALL_CAMERA_CONSTRAINTS, deviceId: { ideal: 'cam-old' } } });
+    expect(getUserMedia.mock.calls[0]![0]).toEqual({ video: { ...CALL_CAMERA_CONSTRAINTS, deviceId: { exact: 'cam-old' } } });
     expect(getUserMedia.mock.calls[1]![0]).toEqual({ video: CALL_CAMERA_CONSTRAINTS });
   });
 
@@ -124,7 +125,7 @@ describe('P1777 openWithWish: a remembered device is a wish', () => {
     getUserMedia.mockRejectedValueOnce(new Error('gone'));
     const s = await acquireMic();
     expect(tracksOf(s)).toHaveLength(1);
-    expect(getUserMedia.mock.calls[0]![0]).toEqual({ audio: { deviceId: { ideal: 'stale' } } });
+    expect(getUserMedia.mock.calls[0]![0]).toEqual({ audio: { deviceId: { exact: 'stale' } } });
     expect(getUserMedia.mock.calls[1]![0]).toEqual({ audio: true });
   });
 });

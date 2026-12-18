@@ -78,9 +78,8 @@ export const LISTENING_GAME_UI = {
   // P1857: asking in one tap. Sentences from the approved prototype unless marked.
   whoShouldListen: 'Who should listen?',
   sendRequest: 'Send request',
-  /** P1857 D55 (founder, round 4): a request about no point or story, first in the list and chosen already. */
-  nothingSpecific: 'Nothing specific',
-  whatAbout: 'What about?', // [copy]
+  /** D63: a request may be about nothing; there is no row for it, Send works with nothing picked. */
+  whatAbout: 'What about? (optional)', // [copy]
   understoodYou: (name: string) => `${name} understood you perfectly!`,
   youUnderstood: (name: string) => `You understood ${name} perfectly!`,
   optedInMark: 'Opted in',
@@ -96,8 +95,6 @@ export const LISTENING_GAME_UI = {
   roundBarWaiting: 'waiting',
   roundBarAnswered: 'answered',
   roundBarPair: (speaker: string, listener: string) => `${speaker} and ${listener}`,
-  /** [FOUNDER DECISION: wording] P1857 D23: on the request card of someone not opted in, the order before they tap. Drafted. */
-  acceptOrder: 'Accept opens the principle first. Opt in there and the round starts.',
   /** Each starts with the visible word (D40), so the button's name contains what it shows. */
   optedInMarkMine: 'Opted in: you opted in. Tap to read the principle, or to opt out.',
   notOptedInMarkMine: 'Undecided: you have not opted in yet. Tap to read the principle.',
@@ -120,12 +117,13 @@ export const LISTENING_GAME_UI = {
   youSuffix: '(you)',
   othersHere: 'Everyone else in the call',
   roundWith: (name: string) => `Round with ${name}`,
-  numberNeeded: 'Your number is needed',
-  numberNeededInLine: 'your number is needed',
-  roundAtReturn: (shared: number) => `Round ${shared}/10 · Return`,
+  /** D73: the founder was shown "Rate your understanding", but the Speaker rates the other person's. */
+  ratingNeeded: 'your rating is needed',
   openFolded: 'Open',
-  foldRound: 'Hide the round',
-  backToRound: 'Listening round · back to it',
+  /** D65: hides the round or the waiting request; it never ends or withdraws it. */
+  hideRound: 'Hide',
+  /** D69: above a desktop's tray, followed by where the round stands. */
+  backToRound: 'Back to round',
   othersRound: (a: string, b: string) => `${a} and ${b} are in a listening round`,
   othersRoundBody: 'You can ask someone to listen when it ends.',
   watchRound: 'Watch the round',
@@ -135,7 +133,16 @@ export const LISTENING_GAME_UI = {
   startTranscribing: 'Start AI transcription for everyone',
   /** [FOUNDER DECISION: wording] P1857 D31: Your Mirror once transcription runs, before any Clarify. Drafted. */
   mirrorIntro: 'Clarify reads what was just said in the transcript and tells you what it understood. Use it whenever you want to check you heard it right.',
+  /** D72: what opens the point or story inside the notice. */
+  aboutStory: 'About a story',
+  aboutPoint: 'About a point',
+  /** D72: someone not opted in reads this above Accept. */
+  acceptOpensPrinciple: 'Accept opens the principle first.',
+  /** D70: the Mirror's Clarifies from before this call, under one line. */
+  earlierClarifies: (n: number | null) => (n === null ? 'Earlier' : `Earlier (${n})`),
   incomingAsk: (speakerName: string) => `${who(speakerName)} asks you to listen`, // [copy]
+  /** The same sentence after the name, which is cut first where it is long. */
+  asksYouToListen: ' asks you to listen',
   notNow: 'Not now', // [copy]
   /** Sent as the pair-only decline reason, which the server requires to be non-empty. */
   notNowReason: 'Not now',
@@ -155,6 +162,9 @@ export const LISTENING_GAME_UI = {
   moreCanvasPoints: 'Show more canvas points', // [copy]
   canvasPointsFailed: 'Could not load canvas points.', // [copy]
   canvasPointsRetry: 'Try again', // [copy]
+  /** D64: both sources loaded and empty / the chat's or your own read failed (its Try again is canvasPointsRetry). */
+  noTopicsYet: 'You have no stories or points yet', // [copy]
+  topicsFailed: 'Your points and stories could not be loaded.', // [copy]
   waitingForPullUp: (listenerName: string) => `Waiting for ${who(listenerName)} to accept…`, // [copy]
   waitingAsListenerOutsideCall: (speakerName: string) => `${who(speakerName)} asks you to listen. Open the call to accept.`, // [FOUNDER DECISION: wording] P1857: there is no card on your video any more
   you: 'You',
@@ -162,12 +172,8 @@ export const LISTENING_GAME_UI = {
   // Mini-/live panel
   roundThreadTitle: 'Listening round', // [copy]
   backToChat: 'Chat', // [copy]
-  /** P1857 D42 (founder: "chat has to be a back button"): the round panel's own way back, its own wording, not the
-   *  shared "Chat" that Points and the other panels use. The label names where it goes. */
+  /** From a thread of Your Mirror to its list. */
   roundBack: 'Back',
-  roundBackLabel: 'Back to the chat',
-  activeRoundReturn: 'Active round · Return', // [copy]
-  pendingRoundReturn: 'Pending round · Return', // [copy]
   choosePartnerHeading: 'Choose listener', // [copy]
   topicPickerHeading: 'Topic (optional)', // [copy]
   freeRoundOption: 'Free conversation', // [copy]

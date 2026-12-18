@@ -1,8 +1,8 @@
 /**
  * @file RoomTopBar.tsx
  * @description P1857 (D1, D14): one top bar for every kind of call, over the stage.
- * - Phone: minimise, then one wide button with the people count and the time that opens People. While a sheet covers the
- *   round, that button says where the round stands and brings it back.
+ * - Phone: minimise, then one wide button with the people count and the time that opens People; the time
+ *   stays there in every state (D73).
  * - Desktop: minimise, time, name and the host's (i) on the left; faces and the count on the right.
  * The call's labels (Transcribing, Recording) sit at the right; on a phone their full size takes a line of its own below.
  */
@@ -59,19 +59,16 @@ function MinimiseRound({ onClick }: { onClick: (() => void) | null }) {
   return <button type="button" data-testid="call-minimise" aria-label={CALL_SCREEN_COPY.minimise} title={CALL_SCREEN_COPY.minimise} onClick={onClick} className={ROUND}><ChevronDown size={20} aria-hidden="true" /></button>;
 }
 
-interface Round { word: string; onReturn: () => void }
-
-/** The way back to your covered round, or on a phone the people and the time. */
-function Middle({ model, people, tiles, isDesktop, inCall, round }: {
-  model: ScreenModel; people: PeopleWiring; tiles: CallContextValue['call']['tiles']; isDesktop: boolean; inCall: boolean; round: Round | null;
+/** On a phone, the people and the time. */
+function Middle({ model, people, tiles, isDesktop, inCall }: {
+  model: ScreenModel; people: PeopleWiring; tiles: CallContextValue['call']['tiles']; isDesktop: boolean; inCall: boolean;
 }) {
-  if (round) return <button type="button" data-testid="top-round" onClick={round.onReturn} className={cn(PILL, 'flex-1 justify-center bg-white px-3 font-semibold text-blue-700')}><span className="truncate">{round.word}</span></button>;
   if (isDesktop) return null;
   if (inCall) return <PeoplePill model={model} people={people} isDesktop={false} faces={tiles} />;
   return <span data-testid="call-screen-status" className={cn(PILL, 'flex-1 justify-center bg-black/45 px-3 text-white')}><span className="truncate">{[model.name, model.status].filter(Boolean).join(' · ')}</span></span>;
 }
 
-export function RoomTopBar({ model, header, tr, barVisible, minimise, people, tiles, recording, isDesktop, inCall, round, inRound }: {
+export function RoomTopBar({ model, header, tr, barVisible, minimise, people, tiles, recording, isDesktop, inCall, inRound }: {
   model: ScreenModel;
   /** Safe-area padding at the top, from the screen. */
   header: string;
@@ -84,8 +81,6 @@ export function RoomTopBar({ model, header, tr, barVisible, minimise, people, ti
   recording: CallContextValue['recording'];
   isDesktop: boolean;
   inCall: boolean;
-  /** Your round, while a phone's sheet covers it. */
-  round: Round | null;
   /** You are asked, or in a round. */
   inRound: boolean;
 }) {
@@ -102,7 +97,7 @@ export function RoomTopBar({ model, header, tr, barVisible, minimise, people, ti
         <MinimiseRound onClick={minimise} />
         {isDesktop && <Title model={model} />}
         {!isDesktop && <h2 className="sr-only" data-testid="call-screen-name">{model.name}</h2>}
-        <Middle model={model} people={people} tiles={tiles} isDesktop={isDesktop} inCall={inCall} round={round} />
+        <Middle model={model} people={people} tiles={tiles} isDesktop={isDesktop} inCall={inCall} />
         <span className="pointer-events-auto empty:hidden">{details}</span>
         {isDesktop && tr.otherName && <div className="pointer-events-auto ml-auto min-w-0 shrink rounded-full bg-black/45 px-3"><LiveLine name={tr.otherName} onJoin={tr.transcribe?.start} starting={tr.transcribe?.starting} quiet={inRound} /></div>}
         <div className={cn('flex shrink-0 items-center gap-2', !tr.otherName && 'ml-auto')}>

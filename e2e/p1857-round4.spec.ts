@@ -48,7 +48,8 @@ const crashes: string[] = [];
 const screen = (p: Page) => p.getByTestId('call-screen');
 const ask = (p: Page) => p.getByTestId('call-request-to-listen');
 const panelOf = (p: Page) => p.getByTestId('call-chat-panel');
-const requestCard = (p: Page) => p.locator('[data-testid="next-step"][data-round-state="incoming"]');
+// Round 5, D72: a request to you is one small notice at the top right of the stage (was the round card).
+const requestCard = (p: Page) => p.getByTestId('listening-request-notice');
 
 async function openAs(user: TestUser, path: string): Promise<Page> {
   const context = await browserRef.newContext({ viewport: DESKTOP });
@@ -125,13 +126,13 @@ async function optIn(p: Page) {
   await p.getByTestId('principle-opt-in-yes').click();
 }
 
-/** Picks the listener, leaves "Nothing specific", and sends. */
+/** Picks the listener, leaves the optional topic empty (D63), and sends. */
 async function send(p: Page, to: TestUser) {
   await ask(p).click();
   const panel = panelOf(p);
   await expect(panel.getByTestId('listening-draft-panel')).toBeVisible({ timeout: STEP });
   await panel.getByTestId(`listening-partner-chip-${to.user.id}`).click();
-  await expect(panel.getByTestId('listening-topic-none')).toHaveAttribute('aria-pressed', 'true');
+  await expect(panel.getByText('What about? (optional)')).toBeVisible(); // D63: no "Nothing specific" row; Send works with nothing picked
   await panel.getByTestId('listening-draft-ask').click();
   await expect(panel.getByTestId('listening-waiting-cancel')).toBeVisible({ timeout: STEP });
 }
@@ -224,7 +225,8 @@ test('D47, D55: "Review principle" opens the principle; the yes opens the choice
   await expect(panel.getByTestId('listening-draft-panel')).toBeVisible({ timeout: STEP });
   await expect(panel.getByTestId('listening-topic-choice')).toHaveCount(0); // a group: first who
   await panel.getByTestId(`listening-partner-chip-${A.user.id}`).click();
-  await expect(panel.getByTestId('listening-topic-none')).toHaveAttribute('aria-pressed', 'true');
+  await expect(panel.getByText('What about? (optional)')).toBeVisible(); // D63
+  await expect(panel.getByTestId('listening-topic-none')).toHaveCount(0);
   await atMostOneAction(pageB);
   await shot(pageB, 'request-panel');
   const before = await boxes(pageB);
@@ -234,8 +236,13 @@ test('D47, D55: "Review principle" opens the principle; the yes opens the choice
   await expect(pageB.getByTestId('tile-role-card')).toHaveCount(0);
   await shot(pageB, 'request-waiting');
 
-  // Back shows the chat with the bar; × leaves the way back above the tray; both lead to Cancel.
-  await panel.getByTestId('listening-panel-chat').click();
+  // D65, D69: no Back. Hide closes the panel and leaves "Back to round · waiting" above the tray; the Chat button shows
+  // the chat with the bar; both lead back to Cancel.
+  await expect(panel.getByTestId('listening-panel-chat')).toHaveCount(0);
+  await panel.getByTestId('round-hide').click();
+  await expect(panel).toHaveCount(0);
+  await expect(pageB.getByTestId('call-round-return')).toHaveText('Back to round · waiting');
+  await pageB.getByTestId('call-chat').click();
   await expect(panel.getByTestId('call-return-to-round')).toHaveText(/Listening round · waiting/, { timeout: STEP });
   await panel.getByTestId('call-chat-close').click();
   await expect(panel).toHaveCount(0);
@@ -248,7 +255,7 @@ test('D47, D55: "Review principle" opens the principle; the yes opens the choice
   await expect(panel.getByTestId('listening-waiting-cancel')).toHaveCount(0);
 });
 
-test('D56: the request stands over the open panel and over no picture; nothing under it moves, and its tabs stay usable', async () => {
+test('D56, D72: the request is a notice left of the open panel and over no picture; nothing under it moves, and its tabs stay usable', async () => {
   await pageA.getByTestId('call-chat').click();
   const panel = panelOf(pageA);
   await panel.getByTestId('composer').getByRole('textbox').fill('half a thought');
@@ -261,9 +268,9 @@ test('D56: the request stands over the open panel and over no picture; nothing u
   for (const p of [pageA, pageB, pageC]) await expect(p.getByTestId('tile-role-card')).toHaveCount(0);
   const card = (await requestCard(pageA).boundingBox())!;
   const p = (await panel.boundingBox())!;
-  expect(card.x).toBeGreaterThanOrEqual(p.x);
-  expect(card.x + card.width).toBeLessThanOrEqual(p.x + p.width);
-  expect(card.y).toBeGreaterThanOrEqual(p.y + 48);
+  // D72 (was: over the panel): left of the open panel, never over it, at the top.
+  expect(card.x + card.width, 'left of the panel').toBeLessThanOrEqual(p.x + 1);
+  expect(card.width).toBeLessThanOrEqual(321);
   await expect(panel.getByTestId('composer').getByRole('textbox')).toHaveText(/half a thought/);
   await atMostOneAction(pageA);
   await shot(pageA, 'request-over-chat');
@@ -271,7 +278,11 @@ test('D56: the request stands over the open panel and over no picture; nothing u
   await pageA.getByTestId('call-chat-close').click();
   await expect(panel).toHaveCount(0);
   await expect(requestCard(pageA)).toBeVisible();
-  expect(Math.abs((await requestCard(pageA).boundingBox())!.x - card.x)).toBeLessThanOrEqual(1);
+  // D72: it stands at the top right of the stage, which is wider now that the panel is closed; same height, same width.
+  const wider = (await requestCard(pageA).boundingBox())!;
+  expect(wider.x + wider.width).toBeGreaterThanOrEqual(card.x + card.width - 1);
+  expect(Math.abs(wider.y - card.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(wider.width - card.width)).toBeLessThanOrEqual(1);
   await shot(pageA, 'request-panel-closed');
 
   // Not now: gone, and nothing else on either screen.
@@ -291,13 +302,15 @@ test('D55: a reload while you wait opens the panel on it; the yes leaves a chat 
   await pageB.getByTestId('chat-call-control').click({ timeout: 60_000 });
   await expect(screen(pageB)).toHaveAttribute('data-mode', 'group', { timeout: 60_000 });
   await expect(panelOf(pageB).getByTestId('listening-waiting-cancel')).toBeVisible({ timeout: STEP });
-  await panelOf(pageB).getByTestId('listening-panel-chat').click();
+  // D65: no Back; Hide, then the Chat button, shows the chat.
+  await panelOf(pageB).getByTestId('round-hide').click();
+  await pageB.getByTestId('call-chat').click();
   await panelOf(pageB).getByTestId('composer').getByRole('textbox').fill('still typing');
   await requestCard(pageA).getByTestId('listening-accept').click({ timeout: STEP });
   await expect(pageA.getByTestId('principle-opt-in-yes')).toHaveText('Opt in and listen', { timeout: STEP });
   await optIn(pageA);
   await expect(panelOf(pageA).getByTestId('listening-round-thread')).toBeVisible({ timeout: STEP });
-  await expect(panelOf(pageB).getByTestId('call-return-to-round')).toHaveText(/your number is needed/, { timeout: STEP });
+  await expect(panelOf(pageB).getByTestId('call-return-to-round')).toHaveText(/your rating is needed/, { timeout: STEP }); // D73
   await expect(panelOf(pageB).getByTestId('composer').getByRole('textbox')).toHaveText(/still typing/);
   await panelOf(pageB).getByTestId('call-return-to-round').click();
 });
@@ -316,6 +329,8 @@ test('D51, D53: the same two cards on all three screens; End round alone at the 
   await expect(pageC.getByTestId('meeting-pinned-tile')).toHaveCount(0);
   for (const [n, p] of [['listener', pageA], ['speaker', pageB], ['watcher', pageC]] as const) await shot(p, `cards-${n}`);
 
+  // D68: End round is small grey text at the bottom edge, in the same place in every state before 10/10; at 10/10 it is the
+  // filled button in the same bottom edge (it is a different size, so only its bottom edge is compared).
   const end = await boxOf(pageB, 'listening-end-round-button');
   const same = async (p: Page, id: string, when: string) => {
     const now = await boxOf(p, id);
@@ -333,7 +348,9 @@ test('D51, D53: the same two cards on all three screens; End round alone at the 
     for (let i = 0; i < 10; i += 1) await p.keyboard.press('ArrowRight');
   }
   await expect(pageB.getByTestId('listening-good-news')).toBeVisible({ timeout: STEP });
-  await same(pageB, 'listening-end-round-main', '10/10');
+  const main = await boxOf(pageB, 'listening-end-round-main');
+  expect(Math.abs(main.y + main.height - (end.y + end.height)), 'End round at 10/10: the same bottom edge, within the footer padding (D68)').toBeLessThanOrEqual(16);
+  expect(main.width, 'D68: filled and full width at 10/10').toBeGreaterThan(end.width);
   await atMostOneAction(pageB);
   await shot(pageB, 'round-ten');
   await pageB.getByTestId('listening-end-round-main').click();
@@ -411,7 +428,9 @@ test('D57: two Clarifies are two threads in Your Mirror; the open one and its ty
   const list = panel.getByTestId('call-mirror-threads');
   await expect(list.locator('[data-testid="message"]')).toHaveCount(2, { timeout: STEP });
   await expect(panel.getByTestId('call-mirror-tab').getByRole('textbox')).toHaveCount(0);
-  await expect(panel.getByTestId('mirror-intro')).toBeVisible();
+  // D70: this call has two Clarifies, so the list shows them and the explaining sentence is gone; nothing older exists for this person.
+  await expect(panel.getByTestId('mirror-intro')).toHaveCount(0);
+  await expect(panel.getByTestId('mirror-earlier')).toHaveCount(0);
   await atMostOneAction(pageC);
   await shot(pageC, 'mirror-list');
   expect(crashes).toEqual([]);

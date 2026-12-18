@@ -8,19 +8,24 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { Mic, MicOff, Video, VideoOff } from 'lucide-react';
 import { PersonAvatar } from '@/components/ui/person-avatar';
 import { cn } from '@/lib/utils';
+import { DeviceMenu } from '@/app/components/calls/DeviceMenu';
 import type { GuestPreview } from './use-guest-preview';
 import { DARK_MUTED, DARK_TILE } from './meeting-dark';
 
-function Toggle({ on, label, hint, onClick, disabled, children }: {
+function Toggle({ on, label, hint, onClick, disabled, menu, children }: {
   on: boolean;
   label: string;
   hint: string | null;
   onClick: () => void;
   disabled?: boolean;
+  /** P1857 D59: the arrow menu beside the button (sm and wider; the phone has one button for both). */
+  menu?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <div className="flex w-20 flex-col items-center gap-1">
+    <div className="flex min-w-20 flex-col items-center gap-1">
+      <div className="flex items-center gap-1">
+      {menu && <div className="hidden sm:block">{menu}</div>}
       <button
         type="button"
         aria-label={label}
@@ -36,13 +41,14 @@ function Toggle({ on, label, hint, onClick, disabled, children }: {
       >
         {children}
       </button>
-      <span className={cn('min-h-4 text-xs', DARK_MUTED)} data-testid={hint ? 'guest-hint' : undefined}>{hint}</span>
+      </div>
+      <span className={cn('min-h-4 max-w-28 text-center text-xs', DARK_MUTED)} data-testid={hint ? 'guest-hint' : undefined}>{hint}</span>
     </div>
   );
 }
 
 export function GuestTile({ preview, name }: { preview: GuestPreview; name: string }) {
-  const { micOn, camOn, stream, micHint, camHint, toggleMic, toggleCamera } = preview;
+  const { micOn, camOn, stream, micHint, camHint, toggleMic, toggleCamera, devices } = preview;
   const videoRef = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     if (videoRef.current) videoRef.current.srcObject = stream;
@@ -57,11 +63,15 @@ export function GuestTile({ preview, name }: { preview: GuestPreview; name: stri
           <PersonAvatar person={{ name: name.trim() || 'You', hasPledged: false }} size="lg" />
         )}
       </div>
-      <div className="flex justify-center gap-4">
-        <Toggle on={micOn} label={micOn ? 'Turn off microphone' : 'Turn on microphone'} hint={micHint} onClick={toggleMic} disabled={!!micHint}>
+      <div className="flex items-start justify-center gap-4">
+        <Toggle on={micOn} label={micOn ? 'Turn off microphone' : 'Turn on microphone'} hint={micHint} onClick={toggleMic} disabled={!!micHint}
+          menu={<DeviceMenu variant="arrow" sections={['mic']} actions={devices} />}>
           {micOn ? <Mic className="h-5 w-5" aria-hidden="true" /> : <MicOff className="h-5 w-5" aria-hidden="true" />}
         </Toggle>
-        <Toggle on={camOn} label={camOn ? 'Turn off camera' : 'Turn on camera'} hint={camHint} onClick={() => void toggleCamera()}>
+        {/* Below sm one button opens all the lists, as in the call tray (CallControls). */}
+        <div className="flex h-12 items-center sm:hidden"><DeviceMenu variant="sheet" sections={['mic', 'cam']} actions={devices} /></div>
+        <Toggle on={camOn} label={camOn ? 'Turn off camera' : 'Turn on camera'} hint={camHint} onClick={() => void toggleCamera()}
+          menu={<DeviceMenu variant="arrow" sections={['cam']} actions={devices} />}>
           {camOn ? <Video className="h-5 w-5" aria-hidden="true" /> : <VideoOff className="h-5 w-5" aria-hidden="true" />}
         </Toggle>
       </div>

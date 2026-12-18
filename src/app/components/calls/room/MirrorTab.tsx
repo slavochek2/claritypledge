@@ -1,9 +1,9 @@
 /**
  * @file MirrorTab.tsx
- * @description P1857 (D12, D16, D57): the chat panel's "Your Mirror" tab: one line saying who sees it, then the open
- * thread, or what Clarify does with the Mirror's threads under it. Clarify reads the call's transcript, so with nobody
- * transcribing it says so and offers to start. One Clarify button at a time (D28): the one above the tray; while that is
- * not on screen, the tab has it.
+ * @description P1857 (D12, D16, D70): the chat panel's "Your Mirror" tab: one line saying who sees it, then the open
+ * thread, or this call's Clarifies (MirrorThreads.tsx), or what Clarify does while there is none. Clarify reads the call's
+ * transcript, so with nobody transcribing it says so. On a desktop the buttons are above the tray (D69); on a phone, where
+ * the chat covers them, the tab has them.
  */
 import { Suspense, lazy, type ReactNode } from 'react';
 import { ArrowLeft } from 'lucide-react';
@@ -60,7 +60,7 @@ function MirrorIntro({ transcribe, withButton, centred }: { transcribe: Transcri
   return (
     <div className={frame} data-testid="call-mirror-cold">
       <p className={text}>{LISTENING_GAME_UI.clarifyNeedsTranscript}</p>
-      {transcribe && (
+      {transcribe && withButton && (
         <Button type="button" data-testid="mirror-start-transcribing" disabled={transcribe.starting} onClick={transcribe.start} className={cn('h-11 w-full max-w-xs text-base', ASK_YIELDS_LIGHT)}>
           {transcribe.starting ? TRANSCRIBE_STARTING : LISTENING_GAME_UI.startTranscribing}
         </Button>
@@ -82,12 +82,14 @@ export function MirrorTab({ mirror, transcribe, visible, trayHasClarify }: {
   transcribe: TranscribeAction | null;
   /** The tab is on screen: hidden it stays mounted (P1777) but marks nothing as read. */
   visible: boolean;
-  /** The one above the tray is on screen. */
+  /** A desktop: Clarify and Transcribe are above the tray. */
   trayHasClarify: boolean;
 }) {
   const { summary, rootId } = mirror;
   const intro = (centred: boolean) => <MirrorIntro transcribe={transcribe} withButton={!trayHasClarify} centred={centred} />;
   const open = summary && rootId ? { summary, rootId } : null;
+  // A phone, over the list: the next Clarify, or with nobody transcribing what to start.
+  const above = trayHasClarify ? null : transcribe?.on ? <div className="flex shrink-0 justify-end border-b px-2 py-1 empty:hidden"><ThreadClarify transcribe={transcribe} /></div> : intro(false);
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="call-mirror-tab">
       <MirrorLine onBack={open ? mirror.back : undefined} clarify={open && !trayHasClarify ? <ThreadClarify transcribe={transcribe} /> : null} />
@@ -97,7 +99,7 @@ export function MirrorTab({ mirror, transcribe, visible, trayHasClarify }: {
             <ThreadPanel key={`clarify:${open.rootId}`} summary={open.summary} rootId={open.rootId} highlightId={null} onClose={mirror.back} clarifyPanel fill focusable={visible} inCallPanel={NO_HEADER} />
           </div>
         )}
-        {!open && (summary ? <MirrorThreads summary={summary} visible={visible} intro={intro} onOpen={mirror.open} /> : intro(true))}
+        {!open && (summary ? <MirrorThreads summary={summary} mirror={mirror} visible={visible} intro={intro} above={above} /> : intro(true))}
       </Suspense>
     </div>
   );

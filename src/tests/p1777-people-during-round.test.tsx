@@ -72,6 +72,7 @@ vi.mock('@/app/data/call-listening-game', async (importOriginal) => ({
 import { CallScreen } from '@/app/components/calls/CallScreen';
 import { ChatContext, type ChatContextValue } from '@/app/pages/chat/chat-state';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
+import { callPanelKey, clearCallPanelMemory, rememberCallPanel } from '@/app/components/calls/call-panel-memory';
 import { fakeCall, fakeCtx } from './helpers/p1711-call-fakes';
 
 const AUTHORS: Record<string, ChatAuthor> = {
@@ -109,27 +110,29 @@ function openScreen(game: ListeningGameState = makeDraftGame()) {
 }
 
 beforeEach(() => {
-  h.listTopics.mockResolvedValue([{ kind: 'point', id: 'p1', label: 'Remote work is better' }]);
+  h.listTopics.mockResolvedValue({ topics: [{ kind: 'point', id: 'p1', label: 'Remote work is better' }], failed: false });
   h.capture.value = { ...h.capture.value, phase: 'idle', barVisible: false };
 });
 afterEach(() => {
   cleanup();
+  clearCallPanelMemory();
   vi.clearAllMocks();
   h.ctx.value = null;
   h.game.value = null;
 });
 
 describe('P1777: people list over an open round', () => {
+  // P1857 D65: Chat leads to the chat, so the choice is open from before, as after a minimise.
+  const onTheChoice = () => rememberCallPanel(callPanelKey('conv-ev', null), { chatOpen: true, activeThreadId: null, beforeRound: null });
   const shownDraft = () => {
     const panel = screen.queryByTestId('listening-draft-panel');
     return panel !== null && panel.closest('.hidden') === null;
   };
   it.each([['desktop', true], ['phone', false]] as const)('%s: opening and closing the people list leaves the round draft as it was', async (_name, desktop) => {
     h.desktop.value = desktop;
+    onTheChoice();
     openScreen();
-    // The draft is open (on desktop the chat panel may need opening; the draft panel is what hosts the round).
-    // P1857 D46: a closed panel keeps the choice mounted, hidden; Chat opens it.
-    if (!shownDraft()) fireEvent.click(await screen.findByTestId('call-chat'));
+    expect(shownDraft()).toBe(true);
     expect(await screen.findByTestId('listening-draft-panel')).toBeInTheDocument();
 
     // Local round UI state: the topic search is open in place (P1857 D55: the list is always open).
@@ -153,9 +156,9 @@ describe('P1777: people list over an open round', () => {
 
   it.each([['desktop', true], ['phone', false]] as const)('%s: Chat while the list is open returns to the round, keeps its search, and is not shown as "close chat"', async (_name, desktop) => {
     h.desktop.value = desktop;
+    onTheChoice();
     openScreen();
-    // P1857 D46: a closed panel keeps the choice mounted, hidden; Chat opens it.
-    if (!shownDraft()) fireEvent.click(await screen.findByTestId('call-chat'));
+    expect(shownDraft()).toBe(true);
     // P1857 D55: the topic list is always open, so there is nothing to open first.
     expect(await screen.findByTestId('listening-topic-search')).toBeInTheDocument();
 
@@ -170,6 +173,11 @@ describe('P1777: people list over an open round', () => {
     expect(screen.getByTestId('listening-draft-panel')).toBeInTheDocument();
     expect(screen.getByTestId('listening-draft-panel').closest('.hidden')).toBeNull();
     expect(screen.getByTestId('listening-topic-search')).toBeInTheDocument();
+    // D65: pressed once more it leads from the kept choice to the chat, and only then offers to close it.
+    expect(screen.getByTestId('call-chat')).toHaveAttribute('aria-label', CALL_SCREEN_COPY.chat);
+    fireEvent.click(screen.getByTestId('call-chat'));
+    expect(await screen.findByTestId('conversation-stand-in')).toBeInTheDocument();
+    expect(screen.queryByTestId('listening-draft-panel')).not.toBeInTheDocument();
     expect(screen.getByTestId('call-chat')).toHaveAttribute('aria-label', CALL_SCREEN_COPY.closeChat);
   });
 

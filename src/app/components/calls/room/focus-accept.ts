@@ -4,14 +4,13 @@
  */
 const PULSE: Keyframe[] = [{ boxShadow: '0 0 0 0 rgb(37 99 235 / 0.7)' }, { boxShadow: '0 0 0 10px rgb(37 99 235 / 0)' }];
 
-/** A mouse press shows no focus ring (Chrome draws it for the keyboard only), so Accept, or the card while it is still
- *  loading, also pulses twice. After a tick: on a phone the chat's sheet over the card closes first. */
+/** A mouse press shows no focus ring (Chrome draws it for the keyboard only), so Accept also pulses twice. After a tick:
+ *  what was pressed may close first ("Who should listen?"). */
 export function focusAccept(): void {
   setTimeout(() => {
-    const card = document.querySelector<HTMLElement>('[data-testid="next-step"][data-round-state="incoming"]');
-    const accept = card?.querySelector<HTMLElement>('[data-testid="listening-accept"]') ?? null;
+    const accept = document.querySelector<HTMLElement>('[data-testid="listening-request-notice"] [data-testid="listening-accept"]');
     accept?.focus();
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-    (accept ?? card)?.animate?.(PULSE, { duration: 700, iterations: 2 });
+    accept?.animate?.(PULSE, { duration: 700, iterations: 2 });
   }, 0);
 }

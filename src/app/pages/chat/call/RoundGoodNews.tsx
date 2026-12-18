@@ -25,7 +25,7 @@ export function RoundGoodNews({ round, viewerId, speakerName, listenerName, chil
   // Nothing to read before the server says 10/10 (`verified10At`); read again when the Listener's agreement earned it.
   const { badge, refresh } = useRoundBadge(round.id, round.verified10At, round.badgeAgreedAt);
   return (
-    <div className="flex min-h-0 shrink flex-col gap-3 overflow-y-auto [@media(max-height:700px)]:gap-2" data-testid="listening-verified-10">
+    <div className="flex shrink-0 flex-col gap-3 [@media(max-height:700px)]:gap-2" data-testid="listening-verified-10">
       <p role="status" data-testid="listening-good-news" className="rounded-lg border border-green-200 bg-green-50 px-3 py-2.5 text-base font-semibold text-green-800">
         {isSpeaker ? LISTENING_GAME_UI.understoodYou(listener) : LISTENING_GAME_UI.youUnderstood(getFirstName(speakerName))}
       </p>

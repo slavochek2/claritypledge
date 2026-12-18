@@ -2,20 +2,21 @@
  * P1857 round 4, D57: "Your Mirror" in a call is the Mirror chat itself: every Clarify, the open one kept when the tab
  * or the panel changes, one way back, one Clarify button at a time, and nothing marked as read while it is not on screen.
  */
-import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatSummary } from '@/app/data/chat-service';
 
 const h = vi.hoisted(() => ({
-  conv: { value: { status: 'ready', server: [], messages: [] as unknown[] } },
+  conv: { value: { status: 'ready', server: [], messages: [] as unknown[], hasMore: false, loadingEarlier: false, loadEarlier: () => Promise.resolve() } },
   read: vi.fn(),
   press: vi.fn(),
   thread: vi.fn(),
 }));
 vi.mock('@/app/contexts/call-context', async (importActual) => ({ ...(await importActual<typeof import('@/app/contexts/call-context')>()), useRoomCall: () => ({ conversationId: 'conv-1', lastConversationId: null }) }));
-vi.mock('@/app/pages/chat/use-conversation', () => ({ useConversationMessages: () => h.conv.value }));
+vi.mock('@/app/pages/chat/use-conversation', async (importActual) => ({ ...(await importActual<typeof import('@/app/pages/chat/use-conversation')>()), useConversationMessages: () => h.conv.value }));
+vi.mock('@/app/data/chat-service', async (importActual) => ({ ...(await importActual<typeof import('@/app/data/chat-service')>()), countClarifiesBefore: () => Promise.resolve(1) }));
 vi.mock('@/app/pages/chat/use-conversation-read', () => ({ useConversationRead: (_s: unknown, _c: unknown, visible: boolean) => h.read(visible) }));
 vi.mock('@/app/pages/chat/mirror-state', async (importActual) => ({ ...(await importActual<typeof import('@/app/pages/chat/mirror-state')>()), useRestoreMirrorStatuses: () => undefined }));
 vi.mock('@/app/pages/chat/ClarifyCountsScope', () => ({ ClarifyCountsScope: ({ children }: { children: ReactNode }) => <>{children}</> }));
@@ -35,6 +36,7 @@ import { useCallMirror, type CallMirror } from '@/app/components/calls/use-call-
 import { useCallChat } from '@/app/components/calls/call-chat-panel-props';
 import { ChatContext, type ChatContextValue } from '@/app/pages/chat/chat-state';
 import { chatPath } from '@/app/pages/chat/chat-view-model';
+import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 
 const mirrorChat = { conversationId: 'mirror-1', kind: 'mirror', unreadCount: 0 } as unknown as ChatSummary;
 const CHAT = chatPath('conv-1');
@@ -43,24 +45,72 @@ const wrap = (children: ReactNode) => (
 );
 const ON = { on: true, starting: false, start: vi.fn() } as never;
 const OFF = { on: false, starting: false, start: vi.fn() } as never;
-const mirror = (over: Partial<CallMirror> = {}): CallMirror => ({ summary: mirrorChat, rootId: null, open: vi.fn(), back: vi.fn(), ...over });
+const SINCE = '2026-12-18T09:00:00Z';
+const mirror = (over: Partial<CallMirror> = {}): CallMirror => ({ summary: mirrorChat, rootId: null, open: vi.fn(), back: vi.fn(), since: SINCE, earlierOpen: false, setEarlierOpen: vi.fn(), ...over });
 const show = async (m: CallMirror, over: { transcribe?: never; visible?: boolean; trayHasClarify?: boolean } = {}) => {
   render(wrap(<MirrorTab mirror={m} transcribe={over.transcribe ?? ON} visible={over.visible ?? true} trayHasClarify={over.trayHasClarify ?? false} />));
+  // The tab's parts load lazily: wait for the one that answers what is shown (the list, the sentence or the thread).
+  await waitFor(() => expect(document.querySelector('[data-testid="call-mirror-threads"],[data-testid="call-mirror-ready"],[data-testid="call-mirror-cold"],[data-testid="mirror-thread"]')).not.toBeNull());
   await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
 };
 
-afterEach(cleanup);
-beforeEach(() => { vi.clearAllMocks(); h.conv.value = { status: 'ready', server: [], messages: [{ id: 'old-1', threadRootId: null }, { id: 'reply-1', threadRootId: 'old-2' }] }; });
+// D70: one Clarify from before this call started, one and a reply made since.
+const clarify = (id: string, createdAt: string, threadRootId: string | null = null) => ({ id, threadRootId, kind: 'clarify', createdAt, isDeleted: false });
+const CLARIFY_OLD = clarify('old-2', '2026-12-01T10:00:00Z');
+const CLARIFY_NOW = clarify('old-1', '2026-12-18T10:00:00Z');
+const REPLY_NOW = clarify('reply-1', '2026-12-18T10:01:00Z', 'old-1');
+const setMessages = (messages: unknown[]) => { h.conv.value = { ...h.conv.value, messages }; };
 
-describe('D57: the tab', () => {
-  it('no thread open: what Clarify does, above the list of every earlier one, with nothing to write in', async () => {
+afterEach(cleanup);
+beforeEach(() => { vi.clearAllMocks(); h.conv.value = { ...h.conv.value, status: 'ready', server: [], messages: [CLARIFY_OLD, CLARIFY_NOW, REPLY_NOW] }; });
+
+describe('D57, D70: the tab', () => {
+  it('D70: this call\'s Clarifies only, with nothing to write in; the older one is folded under "Earlier (n)", closed', async () => {
     await show(mirror());
-    const intro = screen.getByTestId('mirror-intro');
-    const list = screen.getByTestId('call-mirror-threads');
-    expect(intro.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByTestId('call-mirror-threads')).toBeInTheDocument();
+    expect(screen.getByTestId('open-old-1')).toBeInTheDocument();
+    expect(screen.queryByTestId('open-old-2')).toBeNull();
+    const earlier = screen.getByTestId('mirror-earlier');
+    expect(earlier).toHaveTextContent('Earlier (1)');
+    expect(earlier).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByTestId('mirror-intro')).toBeNull();
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByTestId('mirror-thread')).toBeNull();
     expect(screen.queryByTestId('thread-back')).toBeNull();
+  });
+  it('D70: pressing "Earlier (n)" asks to open it, and open it lists the older ones too, the newest still last', async () => {
+    const m = mirror();
+    await show(m);
+    fireEvent.click(screen.getByTestId('mirror-earlier'));
+    expect(m.setEarlierOpen).toHaveBeenCalledWith(true);
+    cleanup();
+    await show(mirror({ earlierOpen: true }));
+    expect(screen.getByTestId('mirror-earlier')).toHaveAttribute('aria-expanded', 'true');
+    const ids = screen.getAllByRole('listitem').map((li) => li.textContent);
+    expect(ids).toEqual(['old-2', 'old-1', 'reply-1']);
+  });
+  it('D70: none in this call: one sentence in the middle says what Clarify does, no list; no Clarify button on a desktop, one under it on a phone', async () => {
+    setMessages([CLARIFY_OLD]);
+    await show(mirror(), { trayHasClarify: true });
+    expect(screen.getByTestId('mirror-intro')).toHaveTextContent(LISTENING_GAME_UI.mirrorIntro);
+    expect(screen.getByTestId('call-mirror-ready').className).toContain('justify-center');
+    expect(screen.queryByTestId('call-mirror-threads')).toBeNull();
+    expect(screen.queryByTestId('mirror-clarify')).toBeNull();
+    expect(screen.getByTestId('mirror-earlier')).toBeInTheDocument();
+    cleanup();
+    await show(mirror());
+    expect(screen.getAllByTestId('mirror-clarify')).toHaveLength(1);
+    const intro = screen.getByTestId('mirror-intro');
+    expect(intro.compareDocumentPosition(screen.getByTestId('mirror-clarify')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+  it('D70: nobody transcribing and none in this call: the sentence says Clarify needs transcription; the start button is on a phone only', async () => {
+    setMessages([]);
+    await show(mirror(), { transcribe: OFF, trayHasClarify: true });
+    expect(screen.getByTestId('call-mirror-cold')).toHaveTextContent(LISTENING_GAME_UI.clarifyNeedsTranscript);
+    expect(screen.queryByTestId('mirror-start-transcribing')).toBeNull();
+    cleanup();
+    await show(mirror(), { transcribe: OFF });
+    expect(screen.getByTestId('mirror-start-transcribing')).toBeInTheDocument();
   });
   it('a press opens that thread in this tab, also from a reply inside it', async () => {
     const m = mirror();
@@ -68,7 +118,7 @@ describe('D57: the tab', () => {
     fireEvent.click(screen.getByTestId('open-old-1'));
     fireEvent.click(screen.getByTestId('open-reply-1'));
     expect(m.open).toHaveBeenNthCalledWith(1, 'old-1');
-    expect(m.open).toHaveBeenNthCalledWith(2, 'old-2');
+    expect(m.open).toHaveBeenNthCalledWith(2, 'old-1');
   });
   it('nobody transcribing: the list is there all the same, with the button that starts it', async () => {
     await show(mirror(), { transcribe: OFF });

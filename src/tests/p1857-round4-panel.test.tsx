@@ -31,7 +31,7 @@ describe('D53: information at the top, End round alone at the bottom', () => {
 
   it('the same button in the same place before 10/10 and at it, filled only at 10/10', () => {
     const panel = (ten: boolean) => (
-      <ListeningRoundPanel round={round()} viewerId="u1" liveGame={null} handlers={{ busy: null, onEndOrCancel: vi.fn() }} close={vi.fn()}
+      <ListeningRoundPanel round={round()} viewerId="u1" liveGame={null} handlers={{ busy: null, onEndOrCancel: vi.fn() }} close={vi.fn()} closeLabel="Close chat"
         body={(onCelebrating) => sliders(ten ? { speakerSlider: 10, listenerSlider: 10 } : { speakerSlider: 6, listenerSlider: 5 }, onCelebrating as never)} />
     );
     const view = render(panel(false));
@@ -48,7 +48,7 @@ describe('D53: information at the top, End round alone at the bottom', () => {
 describe('D54: the number question is compact', () => {
   it('the shared card\'s padding, shadow and background are gone', () => {
     const { container } = render(
-      <ActivePreRevealSection round={round()} check1={check({ speakerAnswered: false, listenerAnswered: false, revealedAt: null })} viewerId="u1" busy={null} nameOf={nameOf} onSubmitRating={vi.fn()} />,
+      <ActivePreRevealSection round={round()} check1={check({ speakerAnswered: false, listenerAnswered: false, revealedAt: null })} viewerId="u1" busy={null} nameOf={nameOf} onSubmitRating={vi.fn()} topic={null} />,
     );
     const card = container.querySelector('.bg-white.rounded-lg')!;
     for (const c of ['!p-0', '!bg-transparent', '!shadow-none']) expect(card.className).toContain(c);

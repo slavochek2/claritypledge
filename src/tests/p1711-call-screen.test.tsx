@@ -321,7 +321,8 @@ describe('P1711 CallScreen', () => {
     close.focus();
     fireEvent.click(close);
     expect(screen.queryByTestId('call-chat-panel')).toBeNull();
-    expect(document.activeElement).toBe(screen.getByTestId('call-chat'));
+    // P1857 D69: focus moves after the panel is gone (focusSoon), to the way back to a hidden round if there is one, else to Chat.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('call-chat')));
   });
   // New (review round 21, Codex 3): the chat parts load on their own; one that fails leaves the call and End call on screen.
   it('a chat part that fails to load leaves the call on screen; the panel says so and can still close', async () => {

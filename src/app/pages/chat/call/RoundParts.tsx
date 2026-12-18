@@ -1,0 +1,28 @@
+/**
+ * @file RoundParts.tsx
+ * @description P1857 D67 (founder: "Information at the top, action buttons at the bottom"): the two parts of a round's
+ * view, on a desktop's panel and a phone's card alike. What is known fills the top and scrolls; what to do is one block at
+ * the bottom edge and stays in view.
+ */
+import type { ReactNode } from 'react';
+import { cn } from '@/lib/utils';
+import { TOPIC_OPEN_FULL } from './round-topics';
+
+const GAP = 'gap-3 [@media(max-height:700px)]:gap-1.5';
+
+/** The result, then the point or story. Never less than one line of it: a window shorter than that scrolls as a whole. */
+export function RoundInfo({ children }: { children: ReactNode }) {
+  return (
+    <div data-testid="listening-round-info" className={cn('flex min-h-16 flex-1 flex-col overflow-y-auto px-3 pb-3 pt-3 [@media(max-height:700px)]:pb-1.5 [@media(max-height:700px)]:pt-1.5 [@media(max-height:500px)]:pt-1', GAP, TOPIC_OPEN_FULL)}>
+      {children}
+    </div>
+  );
+}
+
+export function RoundActions({ children }: { children: ReactNode }) {
+  return (
+    <div data-testid="listening-round-actions" className="flex shrink-0 flex-col border-t bg-white/90 px-3 pb-2 pt-3 [@media(max-height:700px)]:pb-1 [@media(max-height:700px)]:pt-1.5">
+      {children}
+    </div>
+  );
+}

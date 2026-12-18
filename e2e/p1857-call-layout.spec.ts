@@ -346,7 +346,7 @@ for (const [w, h] of [[1024, 768], [1280, 720]] as const) {
     test(`${w}x${h}: with ${opener} open, your round is one press away above the call buttons`, async ({ page }) => {
       await open(page, w, h, 'phase=active-round&kind=dm&video=1');
       await page.getByTestId(opener).click();
-      await expect(page.getByTestId('call-round-return')).toContainText('Round');
+      await expect(page.getByTestId('call-round-return')).toContainText('Back to round'); // D69
       await expectPressable(page, 'call-round-return');
       expect(await problems(page)).toEqual([]);
       await page.getByTestId('call-round-return').click();
@@ -383,12 +383,12 @@ for (const phase of ['number-needed', 'active-round'] as const) {
   });
 }
 
-// D24: folded at 320 px, "your number is needed" stays whole and the name gives way, here a 12-letter first name.
-test('320x568 dm: the folded line keeps "your number is needed" whole beside a 12-letter name', async ({ page }) => {
+// D24, D73 (the words), D65 (the arrow is Hide): folded at 320 px, "your rating is needed" stays whole and the name gives way, here a 12-letter first name.
+test('320x568 dm: the folded line keeps "your rating is needed" whole beside a 12-letter name', async ({ page }) => {
   await open(page, 320, 568, 'phase=number-needed&kind=dm&video=1');
-  await page.getByTestId('round-fold').first().click();
+  await page.getByTestId('round-hide').first().click();
   const line = page.getByTestId('round-folded-line');
-  await expect(line).toContainText('your number is needed');
+  await expect(line).toContainText('your rating is needed');
   const fit = await line.evaluate((el) => {
     (el.children[0] as HTMLElement).textContent = 'Round with Christabella';
     const says = el.children[1] as HTMLElement;

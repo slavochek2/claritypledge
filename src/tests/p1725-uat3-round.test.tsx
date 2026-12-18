@@ -19,7 +19,7 @@ import { CallTileView } from '@/app/components/calls/call-tile';
 import { applyRoundSideEffects } from '@/app/hooks/use-listening-round-events';
 import { useListeningGame } from '@/app/hooks/use-listening-game';
 import { ListeningDraftPanel } from '@/app/pages/chat/call/ListeningDraftPanel';
-import { PendingSection } from '@/app/pages/chat/call/ListeningRoundSections';
+import { RequestNotice } from '@/app/components/calls/room/RequestNotice';
 import { ListeningRoundThreadView } from '@/app/pages/chat/call/ListeningRoundThreadView';
 import { ListeningGameContext } from '@/app/pages/chat/call/ListeningGameContext';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
@@ -32,6 +32,7 @@ const h = vi.hoisted(() => ({ topics: vi.fn() }));
 vi.mock('@/app/data/call-listening-game', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/app/data/call-listening-game')>()),
   listEligibleRoundTopics: h.topics,
+  listCanvasRoundPoints: vi.fn().mockResolvedValue({ topics: [], hasMore: false }), // D64: the canvas read answers, empty
 }));
 // useListeningGame: only the draft logic is under test, so the network-backed sub-hooks are stable stand-ins.
 vi.mock('@/lib/calls/listening-bell', () => ({ primeListeningBell: vi.fn() }));
@@ -52,7 +53,7 @@ vi.mock('@/app/hooks/use-listening-sync', () => {
   };
 });
 
-beforeEach(() => { h.topics.mockResolvedValue([]); clearCallPanelMemory(); });
+beforeEach(() => { h.topics.mockResolvedValue({ topics: [], failed: false }); clearCallPanelMemory(); });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const AUTHORS: Record<string, ChatAuthor> = {
@@ -101,7 +102,7 @@ function makeGame(overrides: Partial<ListeningGameState> = {}): ListeningGameSta
 }
 
 const baseListening = (o: Partial<CallTileListeningProps> = {}): CallTileListeningProps => ({
-  optedIn: true, isSelf: false, cardSide: null, isRinging: false, onReviewPrinciple: null, notice: null, ...o,
+  optedIn: true, optIn: o.optedIn === false ? 'undecided' : 'in', isSelf: false, cardSide: null, isRinging: false, onReviewPrinciple: null, notice: null, ...o,
 });
 const renderTile = (tile: CallTile, listening: CallTileListeningProps) =>
   render(<CallTileView tile={tile} speakingLabel="Speaking" mutedLabel="Muted" listening={listening} />);
@@ -219,12 +220,14 @@ describe('draft panel', () => {
   });
 
   // P1857 D7: the number is not part of asking, so the bottom holds the Request to listen button, not a slider.
-  // P1857 D55: the topic list is always open ("Nothing specific" chosen, no opener button), and the button says "Send request".
+  // P1857 D55, D63: the topic list is always open (nothing is picked, no opener button), and the button says "Send request".
   it('UAT 3, D55: with a listener picked the open topic list shows and Send request sits at the bottom, with no rating', async () => {
     panel(makeGame({ drafting: true, draftPartnerId: 'u2' }));
-    expect(await screen.findByTestId('listening-topic-none')).toHaveAttribute('aria-pressed', 'true');
+    // D63, D64: no "Nothing specific" row; with no points or stories the empty sentence stands and there is no search.
+    expect(await screen.findByText(LISTENING_GAME_UI.noTopicsYet)).toBeInTheDocument();
+    expect(screen.queryByTestId('listening-topic-none')).toBeNull();
     expect(screen.queryByTestId('listening-topic-open')).toBeNull();
-    expect(screen.getByTestId('listening-topic-search')).toBeInTheDocument();
+    expect(screen.queryByTestId('listening-topic-search')).toBeNull();
     const footer = screen.getByTestId('listening-draft-actions');
     expect(footer.querySelector('[role="slider"]')).toBeNull();
     expect(screen.queryByTestId('listening-draft-rating')).toBeNull();
@@ -262,13 +265,13 @@ describe('call tile', () => {
     expect(screen.getByTestId('listening-partner-chip-u4').getAttribute('aria-pressed')).toBe('false');
   });
 
-  // P1857 D8: the request has Accept to listen and, after it, Not now. It names who asked.
-  it('UAT 3: on an incoming request Not now sits after Accept to listen, and the request names the asker', () => {
-    render(<PendingSection round={makeRound({ status: 'pending', acceptedAt: null })} viewerId="u2" busy={null} nameOf={(id) => AUTHORS[id]?.name ?? id} onCancel={vi.fn()} onNotNow={vi.fn()} onAccept={vi.fn()} />);
+  // P1857 D8, D72: the request notice has Accept to listen and, after it, Not now. It names who asked.
+  it('UAT 3: on an incoming request Not now sits after Accept to listen, and the notice names the asker (D72)', () => {
+    render(<RequestNotice round={makeRound({ status: 'pending', acceptedAt: null })} game={{ listening: { busyAction: null, selfOptedIn: true, rosterLoaded: true }, authorNames: { u1: 'Elif' }, ask: { acceptRequest: vi.fn(), declineRequest: vi.fn() } } as never} userId="u2" quiet={false} />);
     const accept = screen.getByTestId('listening-accept');
     const notNow = screen.getByTestId('listening-not-now');
     expect(accept.compareDocumentPosition(notNow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByTestId('listening-pending-partner').textContent).toContain('Elif');
+    expect(screen.getByTestId('listening-request-notice').textContent).toContain('Elif');
   });
 
   // P1857 D11: the principle button became the mark after the name, named for where you stand.

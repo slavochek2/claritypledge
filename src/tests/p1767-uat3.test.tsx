@@ -41,7 +41,7 @@ beforeEach(() => {
   forgetRoundTopics();
   forgetAllPointReads();
   h.roomy = true;
-  h.topics.mockReset().mockResolvedValue([{ kind: 'point', id: 'p1', label: 'Meetings need a goal' }]);
+  h.topics.mockReset().mockResolvedValue({ topics: [{ kind: 'point', id: 'p1', label: 'Meetings need a goal' }], failed: false });
   points.getPoint.mockReset().mockResolvedValue({ id: 'p1', statement: 'Meetings need a goal' });
   points.getPositionCounts.mockReset().mockResolvedValue({});
   points.getMyPosition.mockReset().mockResolvedValue(null);
@@ -55,7 +55,7 @@ describe('the list of points and stories', () => {
     await waitFor(() => expect(keptTopicText('u1', 'point', 'p1')).toBe('Meetings need a goal'));
     h.topics.mockReturnValue(new Promise(() => undefined));
     const { result } = renderHook(() => useRoundTopics('c', 'u1'));
-    expect(result.current).toEqual({ topics: [{ kind: 'point', id: 'p1', label: 'Meetings need a goal' }], loading: false });
+    expect(result.current).toMatchObject({ topics: [{ kind: 'point', id: 'p1', label: 'Meetings need a goal' }], loading: false, failed: false });
     expect(h.topics).toHaveBeenCalledTimes(2);
   });
   it('is not read ahead before the person has opted in, and never for somebody else', async () => {
@@ -64,7 +64,7 @@ describe('the list of points and stories', () => {
     renderHook(() => usePreloadRoundTopics('c', 'u1', true));
     await waitFor(() => expect(keptTopicText('u1', 'point', 'p1')).not.toBeNull());
     h.topics.mockReturnValue(new Promise(() => undefined));
-    expect(renderHook(() => useRoundTopics('c', 'u2')).result.current).toEqual({ topics: [], loading: true });
+    expect(renderHook(() => useRoundTopics('c', 'u2')).result.current).toMatchObject({ topics: [], loading: true, failed: false });
     expect(renderHook(() => useRoundTopics('c2', 'u1')).result.current.loading).toBe(true);
   });
   it('a failed second read keeps the list; a failed first one ends the wait', async () => {
@@ -75,7 +75,8 @@ describe('the list of points and stories', () => {
     await act(async () => { await Promise.resolve(); });
     expect(again.result.current.topics).toHaveLength(1);
     const first = renderHook(() => useRoundTopics('c9', 'u1'));
-    await waitFor(() => expect(first.result.current).toEqual({ topics: [], loading: false }));
+    // D64: a failed first read ends the wait and says so, with something to press.
+    await waitFor(() => expect(first.result.current).toMatchObject({ topics: [], loading: false, failed: true }));
   });
 });
 

@@ -80,8 +80,9 @@ async function waitingScreen() {
   await screen.findByText(WAIT);
   await act(async () => {}); // passive effects flushed, as before any real press
 }
-const camera = () => screen.getByRole('button', { name: /camera/i });
-const mic = () => screen.getByRole('button', { name: /microphone/i });
+// P1857 D59: the tile also carries the device menus ("Camera", "Microphone and speaker"), so the toggles are matched by their full names.
+const camera = () => screen.getByRole('button', { name: /^turn (on|off) camera$/i });
+const mic = () => screen.getByRole('button', { name: /^turn (on|off) microphone$/i });
 async function cameraOn() {
   fireEvent.click(camera());
   await screen.findByTestId('guest-preview');

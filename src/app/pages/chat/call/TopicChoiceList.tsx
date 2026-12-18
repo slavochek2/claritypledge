@@ -1,14 +1,15 @@
 /**
  * @file TopicChoiceList.tsx
- * @description P1857 D55: what a request to listen is about. "Nothing specific" stands first and is chosen already, so
- * Send is one press; under it a search over the chat's points and stories, your own public stories and the canvas points
- * (P1779). It stands while the list loads or fails. The panel scrolls, and the search stays at its top.
+ * @description P1857 D55: what a request to listen is about, "What about? (optional)": a search over the chat's points and
+ * stories, your own public stories and the canvas points (P1779). There is no row for "nothing" (D63): Send works with
+ * nothing picked. D64: both sources loaded and empty says "You have no stories or points yet" with no search field; a
+ * read that failed says so with Try again, and what the other source found stays usable. The search reads a story's
+ * whole text. The panel scrolls, and the search stays at its top.
  */
-import { useEffect, useMemo, useRef, useState, type Ref, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useSoftKeyboardInset } from '@/hooks/use-soft-keyboard-inset';
-import { cn } from '@/lib/utils';
 import type { EligibleRoundTopic } from '@/app/data/call-listening-game';
 import { LISTENING_GAME_UI } from './call-listening-copy';
 import { CanvasTopicGroups } from './CanvasTopicGroups';
@@ -46,33 +47,39 @@ function matching(topics: readonly EligibleRoundTopic[], query: string) {
   const q = query.trim().toLowerCase();
   if (!q) return topics;
   const tag = q.replace(/^#/, '');
-  return topics.filter((t) => t.label.toLowerCase().includes(q) || (t.tags ?? []).some((x) => x.toLowerCase() === tag));
+  return topics.filter((t) => (t.text ?? t.label).toLowerCase().includes(q) || (t.tags ?? []).some((x) => x.toLowerCase() === tag));
 }
 
-function NothingSpecific({ chosen, onPick, buttonRef }: { chosen: boolean; onPick: () => void; buttonRef: Ref<HTMLButtonElement> }) {
+/** D64: a source that could not be read says so and offers Try again. */
+function ReadFailed({ testId, text, onRetry }: { testId: string; text: string; onRetry?: () => void }) {
   return (
-    <button
-      ref={buttonRef}
-      type="button"
-      data-testid="listening-topic-none"
-      aria-pressed={chosen}
-      onClick={onPick}
-      className={cn('flex min-h-11 w-full shrink-0 items-center gap-2 rounded-xl border px-3 text-left text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', chosen ? 'border-blue-600 bg-blue-50' : 'bg-white hover:bg-blue-50')}
-    >
-      <span className="min-w-0 flex-1">{LISTENING_GAME_UI.nothingSpecific}</span>
-      <span aria-hidden="true" className={cn('h-5 w-5 shrink-0 rounded-full', chosen ? 'border-[6px] border-blue-600' : 'border-2 border-gray-300')} />
-    </button>
+    <li role="status" data-testid={`listening-${testId}-failed`} className="flex items-center justify-between gap-2 p-3 text-sm text-muted-foreground">
+      {text}
+      {onRetry && (
+        <Button type="button" variant="outline" size="sm" data-testid={`listening-${testId}-retry`} onClick={onRetry}>{LISTENING_GAME_UI.canvasPointsRetry}</Button>
+      )}
+    </li>
   );
 }
 
-export function TopicChoiceList({ topics, loading, canvas, viewerId, changing, noneRef, onPick, onClose, onSearching }: {
+/** Nothing listed yet: still loading, or no hit for what was typed. */
+function NothingListed({ loading, hasQuery }: { loading: boolean; hasQuery: boolean }) {
+  if (loading) return <li className="p-3 text-sm text-muted-foreground" data-testid="listening-topic-loading">{LISTENING_GAME_UI.loadingTopics}</li>;
+  return hasQuery ? <li className="p-3 text-sm text-muted-foreground">{LISTENING_GAME_UI.noTopicsFound}</li> : null;
+}
+
+export function TopicChoiceList({ topics, loading, failed, onRetry, canvas, viewerId, changing, focusOnMount, onPick, onClose, onSearching }: {
   topics: readonly EligibleRoundTopic[];
   loading: boolean;
+  /** D64: the chat's or your own read failed; what the other found is listed. */
+  failed?: boolean;
+  onRetry?: () => void;
   canvas?: CanvasPicker;
   viewerId: string;
   /** Opened by Change over a picked point or story: that one is still the choice, and the list can be closed. */
   changing: boolean;
-  noneRef: Ref<HTMLButtonElement>;
+  /** D66: after Remove the focus goes to the search (or to this group when there is none). */
+  focusOnMount?: boolean;
   onPick: (topic: EligibleRoundTopic | null) => void;
   onClose: () => void;
   /** The search has the keyboard: on a phone the panel gives the list the room. */
@@ -88,6 +95,8 @@ export function TopicChoiceList({ topics, loading, canvas, viewerId, changing, n
   const field = useRef<HTMLInputElement>(null);
   useBlurWithKeyboard(field);
   useListEscape(list, changing ? onClose : undefined);
+  const focusAtMount = useRef(focusOnMount);
+  useEffect(() => { if (focusAtMount.current) (field.current ?? list.current)?.focus(); }, []);
   // The search starts empty each time the list shows, so the server search does too; and it no longer has the keyboard.
   const searching = useRef(onSearching);
   searching.current = onSearching;
@@ -100,10 +109,15 @@ export function TopicChoiceList({ topics, loading, canvas, viewerId, changing, n
   );
   const nothing = shown.length === 0 && canvasShown.length === 0;
   const stillLoading = loading || Boolean(canvas?.loading);
+  const hasQuery = query.trim() !== '';
+  // D64: both sources loaded, none failed, nothing listed and no search typed: nothing to search.
+  const empty = !stillLoading && !failed && !canvas?.failed && nothing && !hasQuery;
   return (
-    <div ref={list} role="group" aria-label={LISTENING_GAME_UI.whatAbout} data-testid="listening-topic-choice" className="flex flex-none flex-col gap-2">
+    <div ref={list} role="group" aria-label={LISTENING_GAME_UI.whatAbout} data-testid="listening-topic-choice" tabIndex={-1} className="flex flex-none flex-col gap-2 outline-none">
       <p className="text-sm font-medium text-foreground">{LISTENING_GAME_UI.whatAbout}</p>
-      <NothingSpecific chosen={!changing} onPick={() => onPick(null)} buttonRef={noneRef} />
+      {empty ? (
+        <p data-testid="listening-topic-empty" className="text-sm text-muted-foreground">{LISTENING_GAME_UI.noTopicsYet}</p>
+      ) : (
       <div data-testid="listening-topic-sheet" className="flex flex-col rounded-xl border bg-white">
         <div className="sticky -top-3 z-10 flex h-12 shrink-0 items-center gap-1.5 rounded-t-xl border-b bg-white px-1">
           <label className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-lg px-2">
@@ -128,12 +142,7 @@ export function TopicChoiceList({ topics, loading, canvas, viewerId, changing, n
           )}
         </div>
         <ul className="p-2">
-          {stillLoading && nothing && (
-            <li className="p-3 text-sm text-muted-foreground" data-testid="listening-topic-loading">{LISTENING_GAME_UI.loadingTopics}</li>
-          )}
-          {!stillLoading && nothing && !canvas?.failed && (
-            <li className="p-3 text-sm text-muted-foreground">{LISTENING_GAME_UI.noTopicsFound}</li>
-          )}
+          {nothing && <NothingListed loading={stillLoading} hasQuery={hasQuery} />}
           {shown.map((t) => (
             <li key={`${t.kind}:${t.id}`}>
               <button type="button" data-testid={`listening-topic-${t.kind}-${t.id}`} onClick={() => onPick(t)} className="flex min-h-11 w-full items-start rounded-lg px-2.5 py-2 text-left text-sm hover:bg-blue-50">
@@ -142,19 +151,14 @@ export function TopicChoiceList({ topics, loading, canvas, viewerId, changing, n
               </button>
             </li>
           ))}
-          {canvas?.failed && (
-            <li role="status" data-testid="listening-canvas-failed" className="flex items-center justify-between gap-2 p-3 text-sm text-muted-foreground">
-              {LISTENING_GAME_UI.canvasPointsFailed}
-              {canvas.onRetry && (
-                <Button type="button" variant="outline" size="sm" data-testid="listening-canvas-retry" onClick={canvas.onRetry}>{LISTENING_GAME_UI.canvasPointsRetry}</Button>
-              )}
-            </li>
-          )}
+          {failed && <ReadFailed testId="topics" text={LISTENING_GAME_UI.topicsFailed} onRetry={onRetry} />}
+          {canvas?.failed && <ReadFailed testId="canvas" text={LISTENING_GAME_UI.canvasPointsFailed} onRetry={canvas.onRetry} />}
           {canvas && (
-            <CanvasTopicGroups topics={canvasShown} viewerId={viewerId} onPick={onPick} onLoadMore={!query.trim() && canvas.hasMore ? canvas.onLoadMore : undefined} />
+            <CanvasTopicGroups topics={canvasShown} viewerId={viewerId} onPick={onPick} onLoadMore={!hasQuery && canvas.hasMore ? canvas.onLoadMore : undefined} />
           )}
         </ul>
       </div>
+      )}
     </div>
   );
 }
