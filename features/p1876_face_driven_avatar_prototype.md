@@ -66,7 +66,7 @@ Blast radius: low. A dev-only route under `/tree/`, invisible in production, no 
 A dev-gated prototype page at `/tree/face-avatar`:
 
 1. **Camera + face reading, in the browser.** Google MediaPipe Face Landmarker (web, on-device, 52 expression scores per frame). Loaded at runtime from a pinned CDN version inside the prototype only, so no new package is installed into the shared `node_modules` (an install is ALWAYS-ASK). The production version would add it as a real dependency under its own spec.
-2. **Three avatars to pick from**, each drawn from the expression scores (brows, eye openness/squint, smile, frown, mouth open, pressed lips, cheek puff, head tilt and turn). Placeholder set: a round human-ish face, an animal, an abstract shape. [FOUNDER DECISION: final avatar set and look. Placeholders are fine for this round.]
+2. **Three avatars to pick from**, each drawn from the expression scores (brows, eye openness/squint, smile, frown, mouth open, pressed lips, cheek puff, head tilt and turn). Placeholder set: a round human-ish face, an animal, an abstract shape. (Round 2 adds the 3D characters of item 13; the final set for a product is decided after the founder has used them.)
 3. **Calibrate my resting face.** A few seconds of holding a relaxed face records the person's baseline, so that a naturally stern or sad resting face is not shown as a feeling. Expressions are drawn relative to that baseline.
 4. **Amplify subtle expressions.** A control (off / medium / strong) that boosts small movements so a slight frown becomes visible.
 5. **Smoothness meter.** Shows face readings per second and drawn frames per second, so the founder can compare phones. Under ~10 readings/sec the meter says so plainly.
@@ -90,41 +90,43 @@ A dev-gated prototype page at `/tree/face-avatar`:
 10. **Personal range.** After the resting face, an optional "show me your biggest …" sequence records each person's own maximum for each movement. The avatar then maps that person's rest-to-maximum onto the full drawing range. Left and right are kept separate, so a left eye that squeezes harder than the right still squeezes harder on the avatar.
 11. **Per-movement noise floor.** One 0.06 dead zone for everything is replaced by each movement's own resting noise, measured during calibration. A quiet channel then lets through small real movements, and a jittery one stays still.
 12. **Left and right stay separate** from reading to drawing; no pair is averaged or merged.
-13. **A detailed avatar:** [FOUNDER DECISION D2]. Recommended: a 3D head driven by all 51 scores.
+13. **3D characters driven by the whole face** (D2 = C, plus the founder's ask of 2026-12-18 for more characters). Every character is driven by the same 51 scores plus head rotation; none has its own expression logic.
+   - **Human** (the three.js face example's head) and **Raccoon** (the MediaPipe demo head), as checked under D2.
+   - **Bear, Dragon, Grinning cat and Wooden boy**, made in the browser from the human head. Its resting shape is bent into the character (snout, wide cheeks, brow ridge, long nose), and every sculpted movement is carried through the same bend, so a squint on the bear is the same squint with a bear's face around it. Ears, horns and colours are drawn by our code. No new model file is needed.
+   - **Famous characters.** The bear is a honey-coloured storybook teddy bear, not a copy of a known drawing: Disney's version is protected, and E. H. Shepard's book drawings stay in copyright in the UK and EU until 2047. It is therefore called "Bear". The grinning cat and the wooden boy come from *Alice* (1865) and *Pinocchio* (1883), whose text and first illustrations are long out of copyright; they are our own drawings and do not copy a film version.
+   - Round 1's three flat drawings stay in the picker. They need no 3D, so they are also what a phone without 3D support uses.
+14. **Fast movements stay visible.** Round 1 smooths everything over about 60 ms, which halves a flick that lasts one reading. Round 2 smooths a still channel strongly and a fast-moving one hardly at all (a speed-dependent filter), for each movement separately.
+15. **The points help where a score is weak.** For each eye's squeeze, each side's nose wrinkle and each cheek raise, the change in a distance between face points (scaled by face size, relative to the resting face) is a second signal; the stronger of the two drives the avatar. Only these movement amounts leave the reader, never the points themselves. The movement test lists the score and the points signal separately, so the founder can see which one carried it. Before calibration there is no resting distance, so only the score is used.
 
 ### Round 2 decisions
 
-- **D1 Order.** [FOUNDER DECISION] Recommended: measure before redesigning. Build items 8 to 12 first and run the movement test on the S22; then build the avatar with the table in hand. Otherwise a new avatar gets designed around movements the reader may not see.
-- **D2 Avatar direction.** [FOUNDER DECISION] Options:
-  - **A. A detailed 2D drawing** driven by all 51 scores: the current avatars, with more moving parts. Limited to the 51 named movements.
-  - **B. A movement-transfer mask.** A generic face mesh (not the person's own shape) is moved by how the person's 478 points move away from their resting face, with head turning removed. It can carry movements that have no name in the 51, such as a twitch or an unusual lip shape. It looks technical rather than cute.
-  - **C. A 3D character** rigged with the standard 52-movement set (the same names the reader gives). It looks most like an "avatar".
+The founder's handover message of 2026-12-18 left the D1 to D6 line as an unfilled template, while its instructions described the recommended option for D1, D2, D5 and D6 exactly. All six are therefore recorded as recommended; the founder can reverse any of them.
 
-  Recommended (revised 2026-12-18, after research): **C**. Everything the founder named except tongue and teeth (one-eye squeeze, lips, brows, eyes) is inside the 51 names. Tongue and teeth are in neither B nor C. Measuring the ceiling is already done by items 8 and 9, not by B. B stays a later experiment for movements that have no name.
+- **D1 Order: measure, then draw.** Build order: face points and all 51 bars; the movement test with Copy results; personal range and per-movement noise floor; then the 3D characters. All of it is built in one round, and the movement test on the S22 judges it.
+- **D2 Avatar: C, a 3D character** rigged with the standard 52-movement set (the same names the reader gives). Not chosen: A, a more detailed 2D drawing; B, a generic mask moved by the 478 points, which stays a possible later experiment for movements that have no name.
+  - Checked 2026-12-18 (files downloaded, shape names read). Each head has all 52 shapes, including a "tongue out" shape that nothing drives:
+    - **Human head**: `facecap.glb` from the three.js examples, 325 KB, shape names in the `_L`/`_R` form, credited to Face Cap. Eyeballs and teeth are separate parts, so eye direction turns the eyeballs.
+    - **Raccoon head**: from Google's MediaPipe avatar demo, 492 KB in PlayCanvas's compressed copy, with exactly the reader's names.
+  - **Neither file states a licence.** The MediaPipe demo code is Apache 2.0, but no licence is stated for the model. For this dev-only, single-phone prototype they load at runtime from their public sources at a pinned revision, the way the face reader does. They are never committed into this public repo. The 3D library also loads at runtime from a pinned CDN version, so there is no install.
+  - The four characters made from the human head inherit the same limit. **A product needs a base head with a clear licence** (commissioned, bought, or built in VRoid). That choice belongs to the production spec, and the bending code would then work on the new head.
+- **D3 Personal range: the short version** (six movements, about 30 s) in the normal flow. The full list lives in the movement test, whose peaks also fill the personal range for the movements it covered.
+- **D4 Faithful vs. private: maximum detail in this prototype**, because nothing is sent. Whether people get a detail control is decided in the two-phone spec.
+- **D5 Same spec:** round 2 stays in P1876, same branch, slot w10.
+- **D6 Tongue and teeth: left out.** "Tongue out" is in the movement test to confirm "not seen". The teeth of a 3D head show when the lips open; that is the model's own teeth, not a reading of the person's. A tongue detector would be a separate spec, filed only if the founder still wants it after seeing round 2.
 
-  Checked 2026-12-18 (files downloaded, shape names read):
-  - **Two free heads drive directly from the reader's scores.** Each has all 52 shapes, including a "tongue out" shape that nothing drives yet:
-    - The **three.js face example's human head**: `facecap.glb`, 325 KB, shape names in the `_L`/`_R` form, credited to Face Cap.
-    - **Google's own MediaPipe avatar-demo raccoon head**: 492 KB in PlayCanvas's compressed copy, with exactly the reader's names.
-  - **Neither file states a licence.** The MediaPipe demo code is Apache 2.0, but no licence is stated for the model.
-    - For this dev-only, single-phone prototype, load them at runtime from their public sources, the way the face reader is loaded. Do not commit them into this public repo.
-    - The 3D library also loads at runtime from a pinned CDN version, like the reader, so there is no install.
-  - **A product needs a character with a clear licence.** [FOUNDER DECISION, later] Options: commission a 52-shape rig, buy a licensed model, or build one in VRoid. Ready Player Me, the usual free source, shut down on 2026-01-31 (reported by its replacements, not checked against a primary source).
-- **D3 Personal range length.** [FOUNDER DECISION] Recommended: a short version (about 6 movements, about 30 s) in the normal flow; the full list lives in the movement test.
-- **D4 Faithful vs. private.** [FOUNDER DECISION, later] The more the avatar copies, the more it gives away: a tic, an asymmetry, a habit. For this single-phone prototype nothing is sent, so maximum detail is fine. Before two-phone sync, decide whether people get a detail control.
-- **D5 Same spec or new.** Recommended: keep it in P1876 as round 2, on the same branch and in slot w10. The prototype is unshipped and it is the same page. The four S22 checks below still matter: the readings per second decide whether fast flicks can be caught at all.
-- **D6 Tongue and teeth.** [FOUNDER DECISION] This reader has no signal for them, measured above. Options:
-  - **Leave them out** of round 2.
-  - **A separate experiment:** a second detector that looks inside the mouth area of the camera picture (for example, "is tongue colour visible past the lips, and where"). Its own spec, UNTESTED feasibility.
-  - **A depth-camera reference:** an iPhone with Face ID gives one "tongue out" score through Apple's face tracking. That needs a native app, not a browser.
+### Mirroring contract (Round 2)
 
-  Recommended: leave them out of round 2, put "tongue out" in the movement test to confirm "not seen", and file the separate experiment only if the founder wants tongue expression after seeing round 2.
+- The avatar behaves like a mirror: a movement on the person's own left shows on the **screen-left** of the avatar, as in round 1.
+- A 3D head facing the viewer has its own left on the screen-right, so names cannot be trusted: for each loaded head, the code measures which side of the head each left or right shape actually moves and picks the shape on the screen side that matches. A head whose sides cannot be told apart is an error, not a guess.
+- Eye direction: "in" and "out" stay with their eye, so the person looking to their own left makes the avatar look to the screen-left. Jaw and mouth sideways follow the same rule.
+- Head rotation is taken relative to the resting head pose, as a rotation and not as three separate angles, then mirrored left to right: nodding is unchanged; turning and tilting flip.
 
 ### Decision Criteria (pre-registered; thresholds proposed, the founder may change them)
 
 - **A movement works** when doing it alone lifts its score by at least 0.15 over rest, and by at least 3 times the resting noise, while the same score on the other side rises less than half as much. **Weak:** it lifts, but less than that. **Not seen:** no lift.
+- The target and the other side are judged on the stronger of score and points signal (item 15). Movements with no left/right pair skip the other-side rule.
 - **If the founder's own distinctive movements come out "not seen"** on the S22 even with personal range (the one-eye squeeze above all), the browser reader is the ceiling. The next step is a depth-camera reference or a native app under a new spec, not more avatar work.
-- **If most come out "works" or "weak"**, the loss was in mapping and drawing, and items 10 to 13 are the fix.
+- **If most come out "works" or "weak"**, the loss was in mapping and drawing, and items 10 to 15 are the fix.
 
 Phone access: the founder's S22 reaches the dev server as `localhost` via `adb reverse` (docs/technical/browser-tools.md), which also satisfies the browser's secure-context requirement for the camera.
 
@@ -137,14 +139,15 @@ Phone access: the founder's S22 reaches the dev server as `localhost` via `adb r
 | Camera permission denied | MITIGATE | Explain and offer retry; no blank screen |
 | EU AI Act treats emotion inference as regulated (prohibited at work and in education) | MITIGATE | Mirror only, no labels (Invariant). Legal reading is from memory, UNVERIFIED; re-check before any production spec |
 | Front camera mirroring flips left/right expressions | MITIGATE | Avatar must mirror like a mirror; verify with a one-sided smile |
-
 | (Round 2) The reader responds weakly to some movements in a phone browser | ACCEPT | Measuring that is the point of round 2; the Decision Criteria say what follows |
-| (Round 2) Head turns leak into point movements (option B) and look like expressions | MITIGATE | Remove head pose before measuring movement; a still portrait turned or tilted must draw a neutral face |
+| (Round 2) Head turns leak into the point distances (item 15) and look like expressions | MITIGATE | Distances are measured in 3D and scaled by face size; a still portrait turned or tilted must draw a near-neutral face |
 | (Round 2) More detail means more visible jitter | MITIGATE | Per-movement noise floor from calibration (item 11) |
 | (Round 2) The free 3D heads state no licence | ACCEPT for the prototype | Loaded at runtime from their public sources, never committed here; a product needs a licensed character (D2) |
+| (Round 2) A character looks like a protected design | MITIGATE | Our own drawings, generic names, no film or book art copied (item 13) |
 | (Round 2) 3D drawing on top of face reading is too heavy for a cheap phone | ACCEPT | Measured by the phone checks; light mode applies |
 
 **Non-Goals**
+- (Round 2) Do NOT commit a model file or copy a protected character's look or name.
 - (Round 2) Do NOT build a tongue or teeth detector (D6), a native app, or two-phone sync in this round.
 - Do NOT touch live calls, call code, or send anything to another device (two-phone sync is the next step, separate spec).
 - Do NOT add a package to `package.json` or run any install.
@@ -185,16 +188,21 @@ On real phones (only the founder can do these):
 - [ ] Browser check owed: `/tree/face-avatar` on the S22 with light mode on: drawing stays at 30 frames a second or more (meter)
 - [ ] Browser check owed: `/tree/face-avatar` on a weaker phone: readings per second with light mode off and on, recorded under Results (or the founder records that no weaker phone was available)
 
-Round 2 (open until the D1–D6 answers are folded in; the avatar boxes follow D2):
+Round 2:
 
-- [ ] With the points toggle on, the camera preview shows the face points following the face. Off by default, and never part of what the avatar view shows.
-- [ ] All 51 movement scores are shown live, grouped by face area, with left and right side by side. A unit test with made-up scores checks that each of the 51 names appears exactly once.
+- [ ] With the points toggle on, the camera preview shows the face points following the face. Off by default, and the points are drawn only on the camera preview, never on the avatar.
+- [ ] All 51 movement scores are shown live, grouped by face area, with left and right side by side and a mark at the resting value. A unit test checks that each of the 51 names appears exactly once and matches the names the real reader returned.
 - [ ] The movement test classifies made-up score series as works / weak / not seen exactly as the Decision Criteria say, including the other-side rule (unit test). In the browser it runs through the whole list, and "Copy results" puts the table on the clipboard as plain text.
-- [ ] Personal range: a personal maximum of 0.3 draws as a full movement, and left and right keep separate maxima (unit tests).
-- [ ] Per-movement noise floor: a movement resting at 0.02 ± 0.01 lets a 0.06 movement through, while a jittery one resting at 0.05 ± 0.04 holds it back (unit test).
-- [ ] Every movement scored "works" moves some part of the round 2 avatar. A mapping table lists each of the 51 as drawn, or as deliberately unused with the reason (test on the table).
-- [ ] A still portrait turned 15° or tilted 15° draws the neutral face on the round 2 avatar after calibrating straight on: head pose is removed, not read as an expression.
-- [ ] Network log is unchanged from round 1: only the reader's GET requests.
+- [ ] Personal range: a personal maximum of 0.3 draws as a full movement, left and right keep separate maxima, and a movement the person barely made does not become a tiny range that blows up noise (unit tests).
+- [ ] Per-movement noise floor: a movement resting at 0.02 ± 0.01 lets a 0.06 movement through, while a jittery one resting at 0.05 ± 0.04 holds a 0.06 reading back (unit test; ± is the standard deviation).
+- [ ] A flick that lasts one reading (40 ms) reaches at least 75% of its height on the avatar, while resting jitter of ± 0.01 is drawn at less than half its size (unit test). Round 1's smoothing reaches about 49%.
+- [ ] Every one of the 51 is drawn by all six 3D characters, or is listed as deliberately unused with the reason (test on the mapping table against both heads' shape names).
+- [ ] Left stays left: on each of the six characters, a made-up left-only eye squeeze, smile and brow raise each move the screen-left half at least 5 times as much as the screen-right half, and the same for right (measured on the loaded heads in a real browser).
+- [ ] A still portrait turned 15° or tilted 15° after calibrating straight on keeps the expression near neutral on the 3D characters: no movement is drawn above 0.25.
+- [ ] Turning, nodding and tilting the portrait rotates the 3D head the way a mirror would (signs checked in the browser; mirroring maths in a unit test).
+- [ ] All six 3D characters and three drawings switch without reloading. If the 3D library or a head fails to load, the page says so with "Try again", and the flat drawings keep working.
+- [ ] Network log: only GET requests, all to the pinned reader, 3D library and head addresses. No model file is in the git diff.
+- [ ] At 320 px wide every new control is fully visible and at least 40 px tall, and no page text names an emotion.
 - [ ] Browser check owed: `/tree/face-avatar` on the S22, movement test run by the founder; the results table pasted under Results.
 - [ ] Browser check owed: `/tree/face-avatar` on the S22: the founder's own one-eye squeeze shows on the same side of the avatar and not on the other.
 
