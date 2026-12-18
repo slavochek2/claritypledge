@@ -57,6 +57,7 @@ refuseKeychainLaunch();
 
 export default defineConfig({
   testDir: './e2e/live',
+  testMatch: '**/p1608-*.spec.ts', // the folder also holds P1882's engine trial, which has its own config
   globalSetup: './e2e/global-setup.ts',
   globalTeardown: './e2e/global-teardown.ts',
   fullyParallel: false,

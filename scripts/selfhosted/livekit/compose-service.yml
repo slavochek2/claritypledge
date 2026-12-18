@@ -1,0 +1,19 @@
+  # P1882 livekit: begin (written by scripts/selfhosted/livekit.sh; do not edit here)
+  livekit:
+    # Bridge network with published ports, NOT host networking: the metadata block covers bridged containers only.
+    container_name: cp-test-livekit
+    image: livekit/livekit-server:v1.14.1@sha256:d5156d09b1053fd51a11d4cb568031185813044ea6a93a19363705fa270b1b3c
+    restart: unless-stopped
+    command: ["--config", "/etc/livekit/livekit.yaml"]
+    # The database keeps priority: at most 2 of the 4 CPUs, and half the default share when they compete.
+    cpus: 2.0
+    cpu_shares: 512
+    mem_limit: 2g
+    ports:
+      - "127.0.0.1:7880:7880/tcp"
+      - "7881:7881/tcp"
+      - "7882:7882/udp"
+      - "3478:3478/udp"
+    volumes:
+      - ./livekit:/etc/livekit:ro
+  # P1882 livekit: end

@@ -104,6 +104,26 @@ Every run takes a lock in the git common dir (shared by all worktrees). `--ui`, 
 
 **Older checkouts (the switch period).** A new run only reads the old single directory `e2e-test-db-selfhosted.lock`, never writes it. A live holder of it counts as one occupied slot for a one-slot run and as the whole server for an exclusive run, so new runs wait for it; a stale one is ignored and left alone. A worktree still on the old script does not read the new slots, so it can start while new runs hold slots. That overlap is accepted for the switch (the load test carried 5 runs without a failure) and ends when every worktree runs this script. The one exposure that matters: an old-script run starting during an exclusive run, which then overlaps server-wide specs.
 
+## Which call engine do tests use? (P1882)
+
+TEST calls run on **our own LiveKit server**, a container on the self-hosted TEST machine. Prod stays on LiveKit Cloud. The app gets the engine's address inside each pass, so no test names an engine, and a real-call spec costs none of the minutes real users share.
+
+| I want to | Run |
+|---|---|
+| See which engine TEST uses | `./scripts/selfhosted/livekit.sh status` |
+| Check our server after an update | `npm run test:e2e:engine` (two people, sound, video, relay, the seven room calls) |
+| Check LiveKit Cloud before a release | `npm run test:e2e:engine-cloud` (spends about 6 participant-minutes) |
+| Move TEST to the other engine | `node scripts/selfhosted/livekit-switch.mjs self` (or `cloud`) `-- npm run test:e2e:switch-proof` |
+| Put TEST's own call counter back to 0 | `./scripts/selfhosted/livekit.sh reset-counter`, when the hourly check names it |
+
+**Before releasing a change to calls, run the LiveKit Cloud check.** It is required when the change touches `src/lib/calls/`, the engine code in `supabase/functions/call-pass/` (`engine.ts`, `token.ts`), or the `livekit-client` version: our server and LiveKit Cloud are different servers, and a fault can appear on one only. It proves the engine, not our sweep or call rules; the ordinary call specs do that on TEST. It never retries, and refuses every address but LiveKit Cloud's TEST project.
+
+**If our server is down, call tests fail.** That is deliberate: they never move to LiveKit Cloud by themselves. The hourly health check names the fault (`calls-server`, `calls-engine`, `calls-sweep`).
+
+The switch holds every TEST slot, so say so to other sessions first. It goes back by itself when the proof fails.
+
+---
+
 ## Is TEST serving this branch's functions? (P1312)
 
 TEST has one copy of each edge function, and any session's deploy can replace it. A deploy of one function also replaces all of `_shared`, `deno.*`, the router and the JWT list. So every local run, on any branch, checks the server at start and end with `scripts/selfhosted/branch-functions-check.sh` and prints a `FUNCTIONS:` line. Each checked run also adds a line to `cp-function-checks.jsonl` in the git common dir.

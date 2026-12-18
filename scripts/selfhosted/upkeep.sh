@@ -7,6 +7,7 @@
 # and proposes the action; a human approves it (P1584 Non-Goals). One line per check:
 #   images     running image tags against the pinned stack (docker-compose.yml + override on the VM)
 #   upstream   the pinned stack release against upstream supabase/docker versions.md
+#   livekit    the pinned LiveKit server (test calls, P1882) against LiveKit's latest stable release
 #   os         pending OS updates, security ones counted separately; unattended-upgrades enabled;
 #              package lists fresh (stale lists make "0 pending" meaningless)
 #   reboot     /var/run/reboot-required (unattended upgrades install security fixes but never reboot)
@@ -22,6 +23,7 @@ set -uo pipefail
 GCP_PROJECT="gen-lang-client-0869694595"; VM="cp-test-supabase"; ZONE="asia-southeast1-a"
 HOST="136-85-1-126.sslip.io"; PROD_REF="besjtuodziykmjidubzw"
 UPSTREAM_VERSIONS="${UPSTREAM_VERSIONS_URL:-https://raw.githubusercontent.com/supabase/supabase/master/docker/versions.md}"
+LIVEKIT_LATEST="https://api.github.com/repos/livekit/livekit/releases/latest"   # GitHub leaves prereleases and drafts out
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"; ENV_FILE="${UPKEEP_ENV_FILE:-$ROOT/.env.local}"
 NO_PROD=0; [ "${1:-}" = "--no-prod" ] && NO_PROD=1
 
@@ -85,6 +87,19 @@ if curl -sf -m 15 "$UPSTREAM_VERSIONS" -o "$TMP/upstream.md"; then
     report upstream warn "pinned $release, upstream $latest: $n image changes since; upgrade on a disposable clone first (recipe)"
   else report upstream ok "pinned $release is upstream's latest"; fi
 else report upstream unknown "could not fetch upstream versions.md"; fi
+
+# --- livekit ---------------------------------------------------------------------------------------
+lk_pin="$(tag PIN | sed -n -E 's#^livekit livekit/livekit-server:v([0-9]+\.[0-9]+\.[0-9]+)(@.*)?$#\1#p')"
+lk_new=""
+if curl -sf -m 15 "$LIVEKIT_LATEST" -o "$TMP/livekit.json"; then
+  lk_new="$(python3 -I -c 'import json,re,sys; m=re.fullmatch(r"v(\d+\.\d+\.\d+)", json.load(open(sys.argv[1])).get("tag_name","")); print(m.group(1) if m else "")' "$TMP/livekit.json" 2>/dev/null)"
+fi
+if [ -z "$OUT" ] || [ -z "$(tag PIN)" ]; then report livekit unknown "no VM reading"
+elif [ -z "$lk_pin" ]; then report livekit warn "the stack pins no exact LiveKit version"
+elif [ -z "$lk_new" ]; then report livekit unknown "could not read LiveKit's latest release (pinned $lk_pin)"
+elif [ "$lk_pin" = "$lk_new" ]; then report livekit ok "pinned $lk_pin is the latest stable release"
+elif [ "$(printf '%s\n' "$lk_pin" "$lk_new" | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)" = "$lk_pin" ]; then report livekit ok "pinned $lk_pin is newer than the latest listed, $lk_new"
+else report livekit warn "pinned $lk_pin, latest stable $lk_new: read its release notes for security fixes; steps are in the private server recipe"; fi
 
 # --- os, reboot -----------------------------------------------------------------------------------
 apt="$(tag APT)"; uu="$(tag UU)"; reboot="$(tag REBOOT)"; apt_age="$(tag APTAGE)"

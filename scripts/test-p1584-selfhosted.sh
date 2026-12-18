@@ -34,6 +34,9 @@ esac
 out=""; url=""; while [ \$# -gt 0 ]; do case "\$1" in -o) out="\$2"; shift 2 ;; -w|-m|-H|-X|--data) shift 2 ;; -*) shift ;; *) url="\$1"; shift ;; esac; done
 case "\$url" in
   */auth/v1/health) printf 401; exit 0 ;;
+  # P1882: our LiveKit server's root, its code from \$T/lk-code (default 200), and LiveKit's release list.
+  https://livekit.*) cat "$T/lk-code" 2>/dev/null || printf 200; exit 0 ;;
+  *repos/livekit/livekit/releases/latest) f="$T/curl-livekit" ;;
   *versions.md) f="$T/curl-upstream" ;;
   */database/query) f="$T/curl-hosted" ;;
   *) exit 22 ;;
@@ -74,7 +77,10 @@ export PATH="$T/bin:$PATH"
 now=$(date +%s)
 
 # --- health.sh --source guest-attributes ------------------------------------------------------------
-ga() { printf 'disk,%s\nwal,%s\ndown,%s\nts,%s\n' "$1" "$2" "$3" "$4" > "$T/ga"; }
+LK="$(printf 'lk-host,livekit.136-85-1-126.sslip.io\nlk-minutes,58\nlk-mb,10\nlk-sweep,290')"
+ga() { printf 'disk,%s\nwal,%s\ndown,%s\n%s\nts,%s\n' "$1" "$2" "$3" "$LK" "$4" > "$T/ga"; }
+# lk <key> <value>: the healthy report with one call reading changed (P1882).
+lk() { ga 18 64 none "$now"; sed -i.bak "s/^$1,.*/$1,$2/" "$T/ga"; }
 GA=(-- "$SH/health.sh" --source guest-attributes)
 ga 18 64 none "$now"
 expect "health: fresh VM report is ok" 0 '^services: ok: every stack container' "${GA[@]}"
@@ -93,6 +99,38 @@ printf 'disk,18\nwal,64\nts,%s\n' "$now" > "$T/ga"
 expect "health: report without a service reading is unknown" 2 '^services: unknown: no service reading' "${GA[@]}"
 ga 18 64 'x;rm' "$now"
 expect "health: a malformed service list is unknown, never echoed" 2 '^services: unknown' "${GA[@]}"
+
+# P1882: TEST's calls. Each reading fails on its own line, and a missing one is unknown, never ok.
+ga 18 64 none "$now"
+expect "calls: our own server in use is ok" 0 '^calls-engine: ok: ' "${GA[@]}"
+expect "calls: counters and sweep in range are ok" 0 '^calls-counters: ok: minutes 58%, data 10%' "${GA[@]}"
+lk lk-host proj-abc123.livekit.cloud
+expect "calls: TEST pointed at LiveKit Cloud warns" 1 '^calls-engine: warn: TEST calls use LiveKit Cloud' "${GA[@]}"
+lk lk-host livekit.136-85-1-126.sslip.io.example.com
+expect "calls: a look-alike host warns" 1 '^calls-engine: warn: TEST calls use neither our server nor LiveKit Cloud' "${GA[@]}"
+lk lk-host none
+expect "calls: no engine reading is unknown" 2 '^calls-engine: unknown: no reading' "${GA[@]}"
+lk lk-minutes 79
+expect "calls: 79% of the minutes is still ok" 0 '^calls-counters: ok: minutes 79%' "${GA[@]}"
+lk lk-minutes 80
+expect "calls: 80% of the minutes warns with the reset command" 1 '^calls-counters: warn: .*minutes 80%.*livekit.sh reset-counter' "${GA[@]}"
+lk lk-mb 93
+expect "calls: 93% of the data limit warns too" 1 '^calls-counters: warn: .*data 93%' "${GA[@]}"
+lk lk-mb none
+expect "calls: half a counter reading is unknown, never ok" 2 '^calls-counters: unknown' "${GA[@]}"
+lk lk-sweep 1500
+expect "calls: a sweep 25 min old warns" 1 '^calls-sweep: warn: the last good call sweep was 25 min ago' "${GA[@]}"
+lk lk-sweep none
+expect "calls: no sweep reading is unknown" 2 '^calls-sweep: unknown' "${GA[@]}"
+ga 18 64 livekit "$now"
+expect "calls: the stopped LiveKit container is named" 1 '^services: warn: not running or unhealthy: livekit' "${GA[@]}"
+printf 502 > "$T/lk-code"
+expect "calls: Caddy answering for a dead LiveKit (502) warns" 1 '^calls-server: warn: .*HTTP 502' "${GA[@]}"
+printf 000 > "$T/lk-code"
+expect "calls: no answer from the address warns" 1 '^calls-server: warn: no answer' "${GA[@]}"
+rm -f "$T/lk-code"
+ga 18 64 none "$((now - 7200))"
+expect "calls: a stale VM report makes the call readings unknown" 2 '^calls-engine: unknown: the VM last reported' "${GA[@]}"
 rm -f "$T/ga"
 expect "health: unreadable guest attributes are unknown" 2 '^wal: unknown: could not read guest attributes' "${GA[@]}"
 expect "health: --source none skips disk and WAL" 0 '^cert: ok: ' -- "$SH/health.sh" --source none
@@ -191,15 +229,18 @@ if grep -q '^gh issue create' "$T/gh.log"; then bad "alert control: mutant witho
 printf 'VITE_SUPABASE_URL=https://hostedref.supabase.co\nSUPABASE_TEST_WRITE_TOKEN=sbp_fake\n' > "$T/env"
 export UPKEEP_ENV_FILE="$T/env"
 printf '200\n## 2026-08-03\n- a:1.0\n' > "$T/curl-upstream"
+printf '200\n{"tag_name":"v1.14.1"}' > "$T/curl-livekit"
 printf '400\n{"message":"Database is possibly not accessible at the moment"}' > "$T/curl-hosted"  # P1606: paused is the default
 good_ssh() {
   cat <<'EOF'
 PIN:auth supabase/gotrue:v2.189.0
 PIN:db supabase/postgres:17.6.1.136
 PIN:caddy caddy:2
+PIN:livekit livekit/livekit-server:v1.14.1@sha256:d5156d09b1053fd51a11d4cb568031185813044ea6a93a19363705fa270b1b3c
 RUN:auth supabase/gotrue:v2.189.0
 RUN:db supabase/postgres:17.6.1.136
 RUN:caddy caddy:2
+RUN:livekit livekit/livekit-server:v1.14.1@sha256:d5156d09b1053fd51a11d4cb568031185813044ea6a93a19363705fa270b1b3c
 RELEASE:2026-08-03
 APT:1;0
 UU:enabled
@@ -210,8 +251,20 @@ END:ok
 EOF
 }
 good_ssh > "$T/ssh"
-expect "upkeep: all good except the skipped template check" 2 '^images: ok: 3 services on the pinned images \(release 2026-08-03\); floating tag: caddy:2' -- "$SH/upkeep.sh" --no-prod
+expect "upkeep: all good except the skipped template check" 2 '^images: ok: 4 services on the pinned images \(release 2026-08-03\); floating tag: caddy:2' -- "$SH/upkeep.sh" --no-prod
 expect "upkeep: paused hosted TEST is ok" 2 '^hosted: ok: hosted TEST is paused' -- "$SH/upkeep.sh" --no-prod
+expect "upkeep: LiveKit on its latest release is ok" 2 '^livekit: ok: pinned 1.14.1 is the latest' -- "$SH/upkeep.sh" --no-prod
+good_ssh | sed 's/:v1.14.1@/:v1.14.0@/' > "$T/ssh"
+expect "upkeep: LiveKit pinned one release back warns and names the update" 1 '^livekit: warn: pinned 1.14.0, latest stable 1.14.1' -- "$SH/upkeep.sh" --no-prod
+good_ssh | sed 's/:v1.14.1@/:v1.9.12@/' > "$T/ssh"
+expect "upkeep: 1.9.12 is older than 1.14.1 (numbers, not text)" 1 '^livekit: warn: pinned 1.9.12' -- "$SH/upkeep.sh" --no-prod
+good_ssh | sed 's#livekit-server:v1.14.1@.*#livekit-server:latest#' > "$T/ssh"
+expect "upkeep: LiveKit on a floating tag warns" 1 '^livekit: warn: the stack pins no exact' -- "$SH/upkeep.sh" --no-prod
+good_ssh > "$T/ssh"; rm -f "$T/curl-livekit"
+expect "upkeep: an unreadable LiveKit release list is unknown, never ok" 2 '^livekit: unknown: could not read' -- "$SH/upkeep.sh" --no-prod
+printf '200\n{"message":"API rate limit exceeded"}' > "$T/curl-livekit"
+expect "upkeep: a release list without a version is unknown" 2 '^livekit: unknown: could not read' -- "$SH/upkeep.sh" --no-prod
+printf '200\n{"tag_name":"v1.14.1"}' > "$T/curl-livekit"
 good_ssh | sed 's#^RUN:auth .*#RUN:auth supabase/gotrue:v2.180.0#' > "$T/ssh"
 expect "upkeep: a hand-changed image warns" 1 'running a different image than pinned: auth=supabase/gotrue:v2.180.0' -- "$SH/upkeep.sh" --no-prod
 good_ssh | sed 's#^RUN:auth .*#RUN:auth supabase/postgres:17.6.1.136#' > "$T/ssh"

@@ -40,6 +40,8 @@ fail() { echo "FAIL: $1" >&2; exit 1; }
 grep -qE '^disk,[0-9]+$' <<< "$out" || fail "no numeric disk"
 grep -qE '^wal,[0-9]+$' <<< "$out" || fail "no numeric wal"
 grep -qE '^down,[a-z0-9_,-]+$' <<< "$out" || fail "no service reading"
+grep -qE '^lk-host,[a-z0-9-]+\.[a-z0-9.-]+$' <<< "$out" || fail "no call engine host (P1882)"
+for k in lk-minutes lk-mb lk-sweep; do grep -qE "^$k,[0-9]+$" <<< "$out" || fail "no numeric $k (P1882)"; done
 gcloud compute ssh "$VM" "${G[@]}" --tunnel-through-iap --quiet \
   --command 'sudo iptables -C DOCKER-USER -d 169.254.169.254 -p tcp ! --dport 53 -j DROP' || fail "metadata block rule missing"
 echo "OK: the VM reports and containers are kept off the metadata server"

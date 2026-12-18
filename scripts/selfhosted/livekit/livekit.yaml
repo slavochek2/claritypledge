@@ -1,0 +1,22 @@
+# LiveKit server for TEST calls (P1882). Installed on the TEST machine by ../livekit.sh install; never edited
+# there by hand. No secrets here: the key pair is /etc/livekit/keys.yaml, made on the machine.
+port: 7880                # signalling and room API; published to the machine itself only, Caddy fronts it
+key_file: /etc/livekit/keys.yaml
+rtc:
+  udp_port: 7882          # one UDP port for all media
+  tcp_port: 7881          # fallback when UDP is blocked
+  use_external_ip: false  # the machine has a fixed public address behind Google's translation; state it
+  node_ip: 136.85.1.126
+turn:                     # the built-in relay, over UDP only: Caddy holds 443, so no relay over TLS
+  enabled: true
+  udp_port: 3478
+  # Relay sockets talk to the media port of this same server, never to the internet, so no firewall rule opens them.
+  relay_range_start: 30000
+  relay_range_end: 30200
+# LiveKit Cloud refuses the old pass of a person who was removed, or whose rights changed. The open-source default
+# does not; without this a test could rejoin here with a pass LiveKit Cloud (prod) would refuse.
+token_revocation:
+  enabled: true
+logging:
+  level: info
+  json: true

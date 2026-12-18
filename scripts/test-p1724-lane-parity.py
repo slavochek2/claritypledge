@@ -305,6 +305,9 @@ check('brandnew.image' in unclassified, 'a new service is flattened and unclassi
 check('x-top.a' in unclassified, 'a new top-level key is unclassified')
 check('functions.environment.LIVEKIT_URL' not in unclassified, 'control: a deny-by-default function env name is classified')
 check(L.classify('functions.environment.SOMETHING_NEW') is None, 'a new function env name is unclassified')
+check(L.classify('livekit.image') and L.classify('livekit.ports[7882]'), 'P1882: the call server is classified as main only')
+check(L.classify('livekit.ports[9999]') is None and L.classify('livekit.environment.X') is None and L.classify('livekit.network_mode') is None,
+      'P1882: a port, env name or host network added to the call server later is unclassified')
 check(L.classify('api-gw.ports[8443]') and L.classify('api-gw.ports[9999]') is None, 'ports are classified per target, not per field')
 paths = L.override_contributions({'services': {}}, {'services': {'mail': {'networks': {'default': None, 'relaynet': None}}}})
 check('mail.networks[relaynet]' in paths and not L.classify('mail.networks[relaynet]') and L.classify('mail.networks[default]'),
@@ -691,6 +694,24 @@ check(all(n.startswith(L.VAULT_DENY_PREFIXES) for n in ('call_recording_url', 'c
       'P1799: the recording vault entries are deleted in a lane (their function env is not in lanes)')
 check({'CALL_RECORDING_CRON_SECRET', 'GCS_RECORDING_BUCKET', 'GCS_RECORDING_SERVICE_ACCOUNT_KEY', 'RECORDING_COMBINE_JOB'} <= L.FN_ENV_NOT_IN_LANES,
       'P1799: the recording function env never reaches a lane (the recordings bucket is shared with main)')
+
+# P1882: the settings main got since, all shared-resource credentials, and the runtime's start command.
+check({'CALL_PUSH_SECRET', 'CHAT_MEDIA_CRON_SECRET', 'STRIPE_SECRET_KEY', 'FIREBASE_SERVICE_ACCOUNT_JSON', 'VAPID_PRIVATE_KEY',
+       'GCS_CHAT_MEDIA_SERVICE_ACCOUNT_KEY', 'DEMO_LOGIN_KEY'} <= L.FN_ENV_NOT_IN_LANES
+      and not L.FN_ENV_NOT_IN_LANES & (L.FN_ENV_ALLOW | L.FN_ENV_REGENERATE | L.FN_ENV_LANE_OWN),
+      'P1882: push, photo, payment and demo settings never reach a lane, and no name is on two lists')
+check('command: ' + json.dumps(L.FUNCTIONS_COMMAND) in _y and '--event-worker' not in _y,
+      'P1882: the lane starts the functions runtime without the events worker we do not ship')
+for _lane_cmd, _want in ((L.FUNCTIONS_COMMAND, False), (['start', '--event-worker', 'x'], True)):
+    _mk = lambda cmd: {'services': {'functions': {'command': cmd}}}
+    with patched(render_main=lambda files=None: _mk(L.FUNCTIONS_COMMAND), render_lane=lambda lane: _mk(_lane_cmd),
+                 lane_origin=lambda l: '', origin=lambda l: '', lane_ts_ip=lambda l: '', lane_env=lambda l: {}, main_env=lambda: {},
+                 load=lambda l: {}):
+        _f, _ = L._parity_report('lane1', False, False, False)
+    check(any(x.startswith('functions:') for x in _f) is _want, f'P1882: a lane start command that {"differs fails" if _want else "matches passes"} the comparison')
+
+check('GOTRUE_MAILER_TEMPLATES_EMAIL_CHANGE: https://lanehost.example.ts.net:' in _y and 'GOTRUE_SECURITY_MANUAL_LINKING_ENABLED: "true"' in _y,
+      "P1882: the lane's auth has main's email-change template and account linking")
 
 _co = L.cron_names_outside
 check(not _co("select net.http_post(url:='http://api-gw:8000/functions/v1/x')") and not _co("select 1")

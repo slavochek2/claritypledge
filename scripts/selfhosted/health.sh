@@ -12,14 +12,17 @@
 #   guest-attributes  the VM's own report (scripts/selfhosted/vm/cp-health-report.sh, every 10 min),
 #                     read with compute.instances.getGuestAttributes only. Used by the scheduled
 #                     workflow (.github/workflows/selfhosted-health.yml), whose account cannot SSH.
-#                     Adds a services check: compose services stopped, restarting or unhealthy.
+#                     Adds a services check: compose services stopped, restarting or unhealthy, and the call readings
+#                     (P1882): calls-engine, calls-counters, calls-sweep.
 #   none              skip disk and WAL.
-# SELFHOSTED_HOST overrides the public host, for the workflow's failure drill only.
+# Our LiveKit server (test calls, P1882) is checked like the front door: it answers, and its certificate's days left.
+# SELFHOSTED_HOST overrides the public host, and with it the LiveKit host, for the workflow's failure drill only.
 set -uo pipefail
 
 GCP_PROJECT="gen-lang-client-0869694595"; VM="cp-test-supabase"; ZONE="asia-southeast1-a"
 HOST="${SELFHOSTED_HOST:-136-85-1-126.sslip.io}"
 DISK_WARN_PCT=80; WAL_WARN_MB=2048; CERT_WARN_DAYS=14
+COUNTER_WARN_PCT=80; SWEEP_WARN_S=1200   # the database refuses calls once the last good sweep is 20 min old (idle_stale)
 REPORT_MAX_AGE_S=1800   # the reporter runs every 10 min; three missed runs is a broken reporter
 
 SOURCE=ssh
@@ -32,6 +35,8 @@ done
 case "$SOURCE" in ssh|guest-attributes|none) ;; *) echo "unknown --source: $SOURCE" >&2; exit 2 ;; esac
 # A host override reaches curl and openssl; refuse anything that is not a plain hostname.
 case "$HOST" in ""|*[!a-z0-9.-]*|-*) echo "refusing SELFHOSTED_HOST: not a plain hostname" >&2; exit 2 ;; esac
+
+LK_HOST="livekit.$HOST"
 
 WARN=0; UNKNOWN=0
 report() { echo "$1: $2: $3"; [ "$2" = warn ] && WARN=1; [ "$2" = unknown ] && UNKNOWN=1; return 0; }
@@ -48,15 +53,26 @@ fi
 # 2. Certificate days left. BSD date on the Mac, GNU date on the workflow runner.
 # perl's alarm is the deadline on both the Mac and the runner (macOS has no timeout(1)): a host that
 # accepts TCP and stalls TLS must not hold the run past the point where it can still alert.
-end="$(echo | perl -e 'alarm shift; exec @ARGV' 15 openssl s_client -servername "$HOST" -connect "$HOST:443" 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)"
-if [ -z "$end" ]; then report cert unknown "could not read the certificate"
-else
+cert_check() { # check-name host
+  local end end_ts days
+  end="$(echo | perl -e 'alarm shift; exec @ARGV' 15 openssl s_client -servername "$2" -connect "$2:443" 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)"
+  [ -n "$end" ] || { report "$1" unknown "could not read the certificate"; return; }
   end_ts="$(date -j -f '%b %e %T %Y %Z' "$end" +%s 2>/dev/null || date -d "$end" +%s 2>/dev/null || true)"
-  if [ -z "$end_ts" ]; then report cert unknown "could not parse the expiry date"
-  else days=$(( (end_ts - $(date +%s)) / 86400 ))
-  if [ "$days" -lt "$CERT_WARN_DAYS" ]; then report cert warn "$days days left"; else report cert ok "$days days left"; fi
-  fi
-fi
+  [ -n "$end_ts" ] || { report "$1" unknown "could not parse the expiry date"; return; }
+  days=$(( (end_ts - $(date +%s)) / 86400 ))
+  if [ "$days" -lt "$CERT_WARN_DAYS" ]; then report "$1" warn "$days days left"; else report "$1" ok "$days days left"; fi
+}
+cert_check cert "$HOST"
+
+# 2a. Our LiveKit server, through the same Caddy. Its root answers 200 itself; a 502 is Caddy with no server behind it.
+code="$(curl -s -o /dev/null -m 10 -w '%{http_code}' "https://$LK_HOST/")"; rc=$?
+case "$code" in
+  200) report calls-server ok "LiveKit answers" ;;
+  000) report calls-server warn "no answer from https://$LK_HOST" ;;
+  [1-9][0-9][0-9]) report calls-server warn "https://$LK_HOST answered HTTP $code, not LiveKit's 200" ;;
+  *) report calls-server unknown "curl could not run (exit $rc)" ;;
+esac
+cert_check calls-cert "$LK_HOST"
 
 # 2b. Sign-in links go back to the worktree port they came from (P1705). Public HTTPS like 1 and 2, so
 # it runs from every source. auth-redirects.sh prints one line in this script's own format; its
@@ -72,7 +88,7 @@ esac
 # 3-4. Disk and WAL.
 [ "$SOURCE" = none ] && { [ "$WARN" = 1 ] && exit 1; [ "$UNKNOWN" = 1 ] && exit 2; exit 0; }
 command -v gcloud >/dev/null 2>&1 || PATH="/opt/homebrew/share/google-cloud-sdk/bin:$PATH"
-pct=""; wal=""; down=""; why=""
+pct=""; wal=""; down=""; why=""; lk_host=""; lk_min=""; lk_mb=""; lk_sweep=""
 if ! command -v gcloud >/dev/null 2>&1 || ! gcloud auth print-access-token >/dev/null 2>&1; then
   why="gcloud not logged in"
 elif [ "$SOURCE" = ssh ]; then
@@ -102,7 +118,9 @@ else
     if [ "$age" -lt -300 ]; then why="the VM report is dated in the future"
     elif [ "$age" -gt "$REPORT_MAX_AGE_S" ]; then why="the VM last reported $(( age / 60 )) min ago"
     else pct="$(attr disk)"; wal="$(attr wal)"
-      down="$(sed -n '/^down,[a-z0-9_,-]*$/{s/^down,//p;q;}' <<< "$out")"; fi
+      down="$(sed -n '/^down,[a-z0-9_,-]*$/{s/^down,//p;q;}' <<< "$out")"
+      lk_host="$(sed -n '/^lk-host,[a-z0-9-][a-z0-9-]*\.[a-z0-9.-]*$/{s/^lk-host,//p;q;}' <<< "$out")"
+      lk_min="$(attr lk-minutes)"; lk_mb="$(attr lk-mb)"; lk_sweep="$(attr lk-sweep)"; fi
   fi
 fi
 if [ -z "$pct" ]; then report disk unknown "${why:-no disk reading}"
@@ -125,6 +143,20 @@ if [ "$SOURCE" = guest-attributes ]; then
   if [ -z "$down" ]; then report services unknown "${why:-no service reading}"
   elif [ "$down" = none ]; then report services ok "every stack container running and healthy"
   else report services warn "not running or unhealthy: ${down//,/, }"; fi
+  # P1882: TEST's calls. A reading the VM could not take is unknown, never ok.
+  case "$lk_host" in
+    "") report calls-engine unknown "${why:-no reading of the engine TEST uses}" ;;
+    "$LK_HOST") report calls-engine ok "TEST calls use our own server" ;;
+    *.livekit.cloud) report calls-engine warn "TEST calls use LiveKit Cloud and spend real users' minutes; go back with scripts/selfhosted/livekit-switch.mjs self" ;;
+    *) report calls-engine warn "TEST calls use neither our server nor LiveKit Cloud; scripts/selfhosted/livekit.sh status reads it again" ;;
+  esac
+  if [ -z "$lk_min" ] || [ -z "$lk_mb" ]; then report calls-counters unknown "${why:-no reading of the call counters}"
+  elif [ "$lk_min" -ge "$COUNTER_WARN_PCT" ] || [ "$lk_mb" -ge "$COUNTER_WARN_PCT" ]; then
+    report calls-counters warn "TEST's own monthly stop is near (minutes ${lk_min}%, data ${lk_mb}%) and would block test calls; reset it with scripts/selfhosted/livekit.sh reset-counter"
+  else report calls-counters ok "minutes ${lk_min}%, data ${lk_mb}% of TEST's monthly stop"; fi
+  if [ -z "$lk_sweep" ]; then report calls-sweep unknown "${why:-no reading of the call sweep}"
+  elif [ "$lk_sweep" -gt "$SWEEP_WARN_S" ]; then report calls-sweep warn "the last good call sweep was $(( lk_sweep / 60 )) min ago, so TEST refuses calls"
+  else report calls-sweep ok "last good sweep $(( lk_sweep / 60 )) min before the report"; fi
 fi
 
 [ "$WARN" = 1 ] && exit 1

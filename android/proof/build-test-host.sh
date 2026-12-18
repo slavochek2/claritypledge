@@ -140,6 +140,7 @@ import json, os, re, sys
 from urllib.parse import urlsplit
 out, sha, test_url, marker, anon_file = sys.argv[1:6]
 host = urlsplit(test_url).netloc  # validated before the build
+livekit_host = 'livekit.136-85-1-126.sslip.io'  # P1882: the same address as scripts/selfhosted/livekit.sh
 os.makedirs(os.path.join(out, '.well-known'), exist_ok=True)
 links = [{
     "relation": ["delegate_permission/common.handle_all_urls"],
@@ -211,6 +212,9 @@ for rule in site.get('headers', []):
             v = h['value']
             for directive in ('connect-src', 'img-src', 'media-src'):
                 extra = f' https://{host}' + (f' wss://{host}' if directive == 'connect-src' else '')
+                # P1882: TEST's calls go to our own LiveKit server. Production's policy does not change.
+                if directive == 'connect-src':
+                    extra += f' https://{livekit_host} wss://{livekit_host}'
                 assert f'{directive} ' in v, directive
                 v = v.replace(f'{directive} ', f'{directive}{extra} ', 1)
             # The live site's violation reports go to the production endpoint (Reporting-Endpoints

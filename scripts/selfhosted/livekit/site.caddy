@@ -1,0 +1,7 @@
+# P1882 livekit: begin (written by scripts/selfhosted/livekit.sh; do not edit here)
+livekit.136-85-1-126.sslip.io {
+	# The whole host: the browser's websocket and the server's room API share one address.
+	reverse_proxy 127.0.0.1:7880
+	header -Server
+}
+# P1882 livekit: end

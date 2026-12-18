@@ -666,6 +666,12 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
     return w.energy / ms;
   }
 
+  /** The tile is there and not marked muted. The app leaves the mark off a person who is not muted (since P1725), so there is no 'false' to wait for. */
+  async function expectNotMuted(tile: Locator, timeout = 15_000) {
+    await expect(tile).toBeVisible({ timeout });
+    await expect(tile).not.toHaveAttribute('data-muted', 'true', { timeout });
+  }
+
   /**
    * A still muted on B, A's button still offering Unmute, and both still in the call, read ONCE right after a muted
    * window's last stats read: one DOM snapshot per page, with no waiting for an element (Playwright's locator reads
@@ -1104,7 +1110,7 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
       `case 4: A still muted and both in the call at the end (read once, right after the last stats read), and B's inbound audio energy rate while A is muted under 5% of the unmuted rate, both by the stats clock (${(quiet / loud * 100).toFixed(2)}%)`)
       .toEqual({ endState: MUTED_NOW, leakUnderCutoff: true });
     await a.getByTestId('call-mute').click();
-    await expect(remoteTiles(b).first()).toHaveAttribute('data-muted', 'false', { timeout: 15_000 });
+    await expectNotMuted(remoteTiles(b).first());
     await expect(remoteSpeaking(b).first()).toBeVisible({ timeout: 15_000 });
     await expectStillHearing(b, 'after unmute');
   });
@@ -1315,7 +1321,7 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
       expect(quietFrom, 'the paused capture tap had delivered audio before the pause').toBeGreaterThan(0);
       // The call: not muted on either side, A's speaking mark still reaches B, and sound keeps arriving, sampled three times.
       await expect(a.getByTestId('call-mute')).toContainText('Mute microphone');
-      await expect(tileOfAOn(b)).toHaveAttribute('data-muted', 'false');
+      await expectNotMuted(tileOfAOn(b), 5_000);
       await expect(remoteSpeaking(b).first()).toBeVisible({ timeout: 15_000 });
       for (const n of [1, 2, 3]) await hearingNow(b, 'B', `capture paused, sample ${n}`);
       // Pause stops the slice recorder and Resume starts one (room-capture-context.tsx pauseMedia, resumeMedia): the

@@ -359,6 +359,8 @@ services:
       GOTRUE_EXTERNAL_GOOGLE_REDIRECT_URI: https://{host}:{c['https_port']}/auth/v1/callback
       GOTRUE_MAILER_TEMPLATES_MAGIC_LINK: https://{host}:{c['https_port']}/_cp-email-templates/magic_link.html
       GOTRUE_MAILER_TEMPLATES_CONFIRMATION: https://{host}:{c['https_port']}/_cp-email-templates/confirmation.html
+      GOTRUE_MAILER_TEMPLATES_EMAIL_CHANGE: https://{host}:{c['https_port']}/_cp-email-templates/email_change.html
+      GOTRUE_SECURITY_MANUAL_LINKING_ENABLED: "true"
     extra_hosts:
       - "{host}:{ts_ip}"
     networks:
@@ -389,7 +391,8 @@ services:
       default: {{}}
       edge: {{}}
 ''')}
-{svc('functions', f'''    volumes:
+{svc('functions', f'''    command: {json.dumps(FUNCTIONS_COMMAND)}
+    volumes:
       - ./volumes/deno-cache:/root/.cache/deno
     env_file:
       - ./functions.env
@@ -503,6 +506,10 @@ def write_functions_env(lane):
 # It only reads: it renders, inspects, and makes one GET per stack.
 
 PARITY_SERVICES = ('auth', 'mail')
+# main's start command for the functions runtime, without upstream's --event-worker main/events: we ship our own main
+# router without that worker, so upstream's command does not boot. Lanes start from upstream's file and need the same
+# (P1882); _parity_report fails when the two differ.
+FUNCTIONS_COMMAND = ['start', '--user-worker-request-idle-timeout', '150000', '--main-service', '/home/deno/functions/main']
 # Lane structure, not settings. networks and extra_hosts are checked by the derived rules in _structure.
 PARITY_SKIP_FIELDS = {'container_name', 'ports', 'logging', 'restart', 'depends_on', 'networks', 'extra_hosts'}
 # The intended overrides: (service, env name) -> the value the lane MUST hold. Every other name must equal
@@ -542,6 +549,7 @@ SECRET_NAME = re.compile(r'SECRET|PASSW|PASS$|TOKEN|_KEY|KEY_|CREDENTIAL|PRIVATE
 # contributed path must be listed here, so a new main-lane setting forces a decision about lanes.
 OVERRIDE_CLASSIFIED = {
     'functions.env_file': "main's function env file; lanes get their own (write_functions_env, deny by default)",
+    'functions.command': 'the lane sets the same one (lane_yml, FUNCTIONS_COMMAND); _parity_report compares the two',
     'functions.environment.SUPABASE_URL': 'lane own: the lane origin (lane_yml; outbound check)',
     'api-gw.ports[8000]': 'lane own: the lane gateway port (lane_yml)',
     'api-gw.ports[8443]': 'lane own: lanes publish only the plain gateway port to loopback',
@@ -566,6 +574,12 @@ OVERRIDE_CLASSIFIED = {
     'mail.networks[default]': "derived rule: main's mail reaches the internet, so the lane's must sit on its edge network (_structure)",
     'mail.ports[8025]': "lane own: the lane's mail UI on the tailnet address and its own port (lane_yml)",
     'mail.restart': 'lane own: lanes are started by lanectl boot once their firewall verifies, not by a docker restart policy',
+    # P1882: the call server for TEST calls. One per machine (its public media ports exist once) and lanes get no
+    # LIVEKIT_* settings (FN_ENV_NOT_IN_LANES), so a lane neither starts it nor needs it. Field by field: a field
+    # or port added to it later is a new path and forces the decision again.
+    **{f'livekit.{f}': 'main only: the call server; lanes have no calls (P1882)' for f in (
+        'command', 'container_name', 'cpu_shares', 'cpus', 'entrypoint', 'image', 'mem_limit', 'networks[default]',
+        'ports[3478]', 'ports[7880]', 'ports[7881]', 'ports[7882]', 'restart', 'volumes[/etc/livekit]')},
     'volumes.caddy_config': "main's Caddy state",
     'volumes.caddy_data': "main's Caddy state (certificates)",
 }
@@ -578,6 +592,12 @@ FN_ENV_NOT_IN_LANES = {
     'GCS_CHAT_VOICE_SERVICE_ACCOUNT_KEY', 'GCS_UPLOAD_SECRET', 'GEMINI_CHAT_VOICE_API_KEY', 'LIVEKIT_API_KEY',
     'LIVEKIT_API_SECRET', 'LIVEKIT_URL', 'MAILGUN_API_KEY', 'MAILGUN_DOMAIN', 'MAILGUN_REGION',
     'TRANSCRIBE_ROOM_BATCH_URL', 'TRANSCRIBE_ROOM_INVOKER_SA', 'TRANSCRIBE_ROOM_QUEUE',
+    # P1882: main got these after the list was last updated, so no lane could provision. Each is a credential or
+    # address of something a lane would share with main (push, photos, payments, support mail, the demo login).
+    'CALL_PUSH_SECRET', 'CHAT_MEDIA_CRON_SECRET', 'DEMO_ALERT_EMAIL', 'DEMO_LOGIN_KEY', 'FIREBASE_SERVICE_ACCOUNT_JSON',
+    'GCS_CHAT_MEDIA_BUCKET', 'GCS_CHAT_MEDIA_SERVICE_ACCOUNT_KEY', 'MAIL_COUNTS_SECRET', 'PLAN_RECONCILE_SECRET',
+    'STRIPE_PRICE_MONTHLY', 'STRIPE_PRICE_YEARLY', 'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'SUPPORT_EMAIL_TO',
+    'SUPPORT_GEMINI_API_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_PUBLIC_KEY', 'VAPID_SUBJECT',
 }
 # A clean environment for rendering, so the caller's shell can never interpolate into either stack.
 RENDER_ENV = {'PATH': '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', 'HOME': '/root'}
@@ -864,6 +884,9 @@ def _parity_report(lane, running, settings, boot):
             fails.append(f'{s}: service missing on {"main" if ms is None else "the lane"}')
             continue
         fails += compare_service(s, ms, ls, main_r, lane_r, ctx)
+    mc, lc = (((r.get('services') or {}).get('functions') or {}).get('command') for r in (main_r, lane_r))
+    if mc != lc:
+        fails.append(f'functions: the lane starts the functions runtime with another command than main ({lc} against {mc})')
     for p in override_contributions(main_base, main_r):
         if not classify(p):
             fails.append(f'tripwire: the main lane sets {p}, which lanectl has not classified. Decide whether lanes '

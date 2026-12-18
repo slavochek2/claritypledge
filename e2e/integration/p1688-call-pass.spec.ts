@@ -16,6 +16,7 @@ import { createTestUser, deleteTestUser, type TestUser } from '../helpers/test-u
 import { isTestProjectUrl } from '../helpers/e2e-namespace';
 import { createTestOrganization, createTestMembership, type TestOrganization } from '../helpers/test-organization';
 import { signIn, RUN, type SignedIn } from '../helpers/test-chat';
+import { hostRefusal } from '../../scripts/lib/p1882-engine.mjs';
 
 test.describe.configure({ mode: 'serial', timeout: 120_000 });
 
@@ -98,7 +99,18 @@ test.beforeAll(async () => {
   const row = data as string | { id?: string; conversation_id?: string };
   conv = (typeof row === 'string' ? row : row.id ?? row.conversation_id) as string;
   if (!conv) throw new Error('could not resolve conversation id');
+  // Since P1750 a new chat starts with calls on; tests 1 to 3 are about a chat where they are off.
+  await setSwitch(false);
 });
+
+/** Since P1711 a one-to-one call gives nobody a pass until it is answered: A rings, B accepts. */
+async function answeredCall() {
+  const rang = await sa.client.rpc('chat_call_ring', { p_conversation: conv, p_video: false });
+  if (rang.error) throw new Error(`chat_call_ring: ${rang.error.message}`);
+  const id = (rang.data as { call_id?: string }).call_id;
+  const answered = await sb.client.rpc('chat_call_respond', { p_call: id, p_action: 'accept' });
+  if (answered.error || (answered.data as { status?: string }).status !== 'answered') throw new Error(`chat_call_respond: ${answered.error?.message ?? JSON.stringify(answered.data)}`);
+}
 
 test.afterAll(async () => {
   test.setTimeout(240_000);
@@ -181,6 +193,7 @@ test('3. a member cannot turn the switch on through the REST API', async () => {
 
 test('4. switch ON by the service role: member gets a correctly scoped pass', async () => {
   await setSwitch(true);
+  await answeredCall();
   const r = await callPass(await jwtOf(sa), { conversationId: conv });
   expect(r.status).toBe(200);
   expect(typeof r.json.token).toBe('string');
@@ -199,7 +212,7 @@ test('4. switch ON by the service role: member gets a correctly scoped pass', as
   expect(c.video.roomJoin).toBe(true);
   expect(c.video.canPublish).toBe(true);
   expect(c.video.canSubscribe).toBe(true);
-  expect(c.video.canPublishSources).toEqual(['microphone', 'camera']);
+  expect(c.video.canPublishSources).toEqual(['microphone', 'camera', 'screen_share']); // P1780: screen sharing, without its sound
   expect(c.video.canPublishData).toBe(true); // P1799 §1: the recording nudge
   expect(c.video.canUpdateOwnMetadata).toBe(false);
   expect(c.video.roomAdmin).toBeUndefined();
@@ -229,7 +242,8 @@ test('6. the LiveKit engine accepts a fresh pass, and rejects a tampered one', a
   const r = await callPass(await jwtOf(sa), { conversationId: conv });
   expect(r.status).toBe(200);
   const token = r.json.token as string;
-  // Only ever call a LiveKit Cloud host over wss; refuse anything else before any fetch.
+  // Only ever send a pass to TEST's own engines (P1882): our server, or LiveKit Cloud's TEST project after a rollback.
+  // Anything else, the prod project included, is refused before any fetch.
   // The thrown TypeError carries the raw input, so the message here carries nothing from the value.
   let parsed: URL;
   try {
@@ -238,7 +252,7 @@ test('6. the LiveKit engine accepts a fresh pass, and rejects a tampered one', a
     throw new Error('the pass carries no valid address');
   }
   expect(parsed.protocol).toBe('wss:');
-  expect(parsed.hostname.endsWith('.livekit.cloud')).toBe(true);
+  expect([hostRefusal('self', parsed.href), hostRefusal('cloud', parsed.href)], 'the pass names one of TEST\'s own engines').toContain(null);
   const origin = `https://${parsed.host}`;
   // The pass rides in the address (the engine's own check works that way), and a failed fetch
   // can quote the address in its error. Catch it and throw a message that names no address.
