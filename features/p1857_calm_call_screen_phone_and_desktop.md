@@ -12,8 +12,8 @@ drafted_by: opus
 exec_model: opus
 exec_effort: high
 driver: heuristic
-spec_review_hash: 0b0dbe64d47b30535c27614f9a6a32c5945ebceec79ec930f0bfec7e89ef7244
-spec_review_vendors: [gemini, openrouter]
+spec_review_hash: b9153cb35a9ad83c072c209bc32f68e841b3b78e71bb57ae182d1283d15a5a82
+spec_review_vendors: [gemini]
 ---
 
 # P1857: Build the approved meeting room design into the real call screen, on phones and desktop
@@ -33,6 +33,73 @@ spec_review_vendors: [gemini, openrouter]
 ## Appetite
 
 Blast radius: **high**. Every call uses this screen: one-on-one, group, meeting link and event. Reversibility: medium. The screen goes back with a git revert; the database change must be one that the old and the new screen both work with. Decision density: low. The design is settled; see "Decisions already made".
+
+## Round 5 (2026-12-18): build this
+
+**How to read this spec now.** Rounds 1 to 4 are built, and their sections below are history. Build round 5 from this section, the Invariants and the "Round 5" boxes in Done-When. Where an older row disagrees with this section, this section wins; the "Replaces" column names the rows it overrides. D19 (one filled button) and D39 (on a desktop nothing moves because of someone else's press) still hold.
+
+**Same spec, same branch.** Nothing here has shipped, so this is not a change request. The founder asked whether piling rounds onto one spec is why each round needs another. What the record shows: rounds 2 to 4 were lists of changes, several reversed an earlier row, and no section said what the whole screen looks like in each state. The state table below is that section. Whether it fixes the quality is untested; the sign it did not is a round 6 that again reverses rows.
+
+**Founder's answers, 2026-12-18** (24 screenshots, 14:10 to 14:26, then two replies): "rest ok"; "yes build all of this". The rule behind most of their arrows: "information in desktop at the top, action buttons at the bottom". The founder's points are quoted in the rows; the rest of each row is the agent's reading.
+
+### The rows
+
+| # | What the founder saw | Build | Replaces |
+|---|---|---|---|
+| D59 | "Should user be able to configure here which input and output, similar like in the Meet?" (meeting-link page) | The call's own device menu (`DeviceMenu.tsx`) on every step of the meeting-link page that shows your own picture: arrows beside Microphone and Camera on a desktop, one device button on a phone. Microphone, speaker where the browser allows choosing it, camera. The page has no device choice today: `use-guest-preview.ts` opens the default camera. A choice is kept where the call keeps it (`call-devices.ts`), switches a preview that is on at once, and is used in the call. Choosing never turns a camera on. Before permission the menu shows its Allow button and asks only when that is pressed. The microphone is open only while its menu is open. | The note in `use-guest-preview.ts` that this page never opens the microphone, for the open menu only |
+| D60 | "The other person is zoomed in on the screen." Measured: the camera's view is as wide as Meet's, and our wide box cut about 29% of its height. | On a desktop no person's picture loses more than 10% of its height or width. A box that would cut more takes the picture's own shape, centred on the dark stage: the box follows the video's own size, so name, words, role card and ring sit on the picture, not on the dark space. A camera that is off keeps its box as today. A shared screen and its strip of people stay as they are. Holds for one large picture, side by side, a group's grid, and a camera held upright. On a phone the pictures stay as they are until R3 is measured. | The fill rule of the desktop stage |
+| D61 | Arrow from "Opted in" to the top left of the picture. | "Opted in", "Undecided" and "Opted out" stand in the picture's top-left corner at every size, the check alone where a picture is too small for the word. The bell's "ringing" badge moves to the top right. | D40's place, not its words |
+| D62 | "Wide cards?! Why so much empty space? Maybe bigger font?" | The role card's text grows with the card, up to 20 px. On a desktop the card is as wide as its text needs. On a phone the role stands at the top and the job fills the rest; with the card 160 px high or more, its text takes at least half of the card's height. The limits stand: never over the picture's centre, at most a third of a desktop picture's height, the role alone where the job does not fit. | D52's text size |
+| D63 | "Nothing specific doesn't make sense." | That row goes. The heading reads "What about? (optional)", then the search and the list. Send works with nothing picked. | D55's first row |
+| D64 | "Nothing matches" for every search. Cause: that window was signed in as a person with no public story, in a chat where none was shared; the other account had 68. | When both sources (the chat's and your own, and canvas points) have loaded and are empty: "You have no stories or points yet", and no search field. With a list and no hit: "Nothing matches". A read that failed says so and offers Try again, and what the other source found stays usable. Today it looks like an empty list: `call-listening-topics.ts` ignores the error of four of its five reads (canvas points are a sixth, read apart, and already say when they failed), and `round-topics.ts` turns the fifth into an empty list. The search reads the whole text of a story, not its first 120 characters. | None |
+| D65 | "'Back' not needed?" "X is hide and end is end." | No Back in the header of Request to listen and Listening round. Request to listen has ×, which closes the panel and keeps the choice (D46). Listening round, while a request waits or a round runs, has a hide arrow in the × place, named "Hide", which never ends the round or withdraws the request. Once it is declined, cancelled or ended, and for someone watching two others' round, it is × again and closes the panel. The Chat button in the tray leads to the chat. Your Mirror keeps Back from a thread to the list. | D42's and D55's Back |
+| D66 | Arrow from Change and Remove up to the story. | They stand directly under the picked point or story. Only Send is at the bottom. | None |
+| D67 | Arrows from the question, Submit and Cancel to the bottom. "Information at the top, action buttons at the bottom." | The result, then the point or story, are at the top and scroll. The question, its slider and Submit are one block at the bottom edge, because the question is read while it is answered. The asker's Cancel stands at the bottom edge too. On a phone the same order in the sheet. | D53's order: the question is no longer right under the result |
+| D68 | End round: "not big button", "it's not even secondary, so it's a small way exit". | Small grey text under the block, at the bottom edge, at least 40 px to tap. It still asks once. At 10/10 nothing is left to submit, so there it is the filled button and does not ask. | D53's and D42's bordered End round |
+| D69 | Clarify: "always in the desktop at the bottom". "If I minimize the current listening round … would it compete or not?" | On a desktop Clarify (AI transcribe while nobody transcribes) is above the tray in every state of a call, when the call offers it at all, and never in the panel. Beside it is one button at most: the ask, or the way back to the round while it is hidden. The way back takes the ask's place, so the two never show together. Clarify has one fixed place: the button beside it stands in its own slot to the left, right-aligned against Clarify, and Clarify's position is the same whatever that slot holds, nothing included. So the slot may change at once when the other person answers or ends, and nothing moves (D39). On a phone it stays on the card above the controls, and in Your Mirror while the chat covers that card. | D28, D57's one-at-a-time rule and `trayHasAsk`, on a desktop |
+| D70 | "Will the Mirror agent always have something or only have something from the current meeting?" | Your Mirror lists this call's Clarifies, newest at the bottom: those made since the call started, by the server's start time, so a reload keeps the same list. Pressing Clarify still opens the new one by itself (D57); Back shows it in the list. Older ones are folded under one line, "Earlier (n)", closed each time a call starts; press it to show them. Press a Clarify to go inside, Back to return. None in this call: one sentence in the middle says what Clarify does. The button is not repeated there on a desktop; on a phone it stands under the sentence. Nobody transcribing: the sentence says Clarify needs transcription; on a phone with its start button. | D57's full history in the list |
+| D71 | "Why in Mirror Agent we don't have input field with all kinds of paperclip and plus?" | No change. An open Clarify has its field for typing and voice, with no paperclip and no plus: it only tells the Mirror what to change. The list has none, because a message belongs to one Clarify. | None |
+| D72 | The request to listen: "right now it's a huge thing appears … in a spot where I don't expect that", should be "kind of a notification and a small thing on the top". "On mobile do we know where this appears?" | One small notice, the same at every size and whatever is open: at the top, under the top bar. A notice of its own, not the round view in a smaller box. On a desktop it is 320 px wide in the top-right corner of the stage (the pictures or the shared screen), left of the panel, never over the panel. On a phone it spans the width and stands over an open sheet; held sideways it is 320 px wide at the top right. It reads "{name} asks you to listen", with Accept and Not now side by side; at most 130 px high. With a point or story, a line "About a story" or "About a point" opens it inside the notice, with its own scroll, the notice never taller than half the screen or over the call's buttons. Not opted in, one short line says the principle opens first. It stays until it is answered or withdrawn. Only Accept opens the panel (a desktop) or the round's sheet (a phone). The host's "wants to join" card stands in the same place, under the request, or under the card about two others' round (D39), when both are up; its Admit is blue-bordered while anything else on screen has the filled button. | D56, D22's phone card for a request to you, P1825's place of the knock on a phone and over the panel |
+| D73 | "Your number is needed? What's this?", "was out of context". | Nothing about the round replaces the time in a phone's top bar, in any state. Closing what covers the round leads back to it. Where the words remain (the line above a phone's controls, the bar in the chat) they read "your rating is needed". Not "Rate your understanding", which the founder was shown: the Speaker rates the other person's. | D4's top-bar word, the words of D24 and D26 |
+| D74 | "… ended the round" twice: "why here!?" | Once: at the top of the round's panel or sheet when it is on screen, otherwise as the short notice at the top of the call. | None |
+| D75 | "It changes color on hover? Why?" | The "Return to call" bar keeps its colour under a pointer. Its keyboard focus ring stays. | None |
+
+### Every state of a desktop call
+
+Clarify below means "Clarify, or AI transcribe while nobody transcribes, when the call offers it". Every open panel also has its header: Hide while your request waits or your round runs, × in every other state (D65).
+
+| State | Above the tray | Panel, top | Panel, bottom |
+|---|---|---|---|
+| Nothing open | Ask, Clarify | closed | closed |
+| Meeting chat | Ask, Clarify | tabs, "Ask about a point or story", messages | the message field |
+| Your Mirror, list | Ask, Clarify | tabs, this call's Clarifies, "Earlier (n)" | nothing |
+| Your Mirror, a thread | Ask, Clarify | tabs, Back, the thread | its typing field |
+| Request to listen | Ask, Clarify | who (in a group), "What about? (optional)", search, or the picked one with Change and Remove | Send request, filled |
+| You asked, waiting | Clarify | "Waiting for {name} to accept", the point or story | Cancel, blue-bordered |
+| Someone asks you (D72's notice at the top right of the stage) | as before the request; the ask leads to Accept | as before the request | as before the request |
+| Round, your rating needed | Clarify | the point or story | question, slider, Submit filled, End round small |
+| Round, you answered first | Clarify | "waiting" line, the point or story | End round small |
+| Round, both answered | Clarify | the result, the point or story | question, slider, End round small |
+| 10/10 | Clarify | the good news and result, the point or story | End round, filled |
+| Waiting or round, panel hidden | "Back to round · {state}", Clarify | closed | closed |
+| Waiting or round, chat or Mirror open | Clarify | the bar "Listening round · {state}", then the chat | the chat's own |
+| They said Not now, panel open | Ask, Clarify | one line saying so, the point or story | nothing |
+| The other person ended it, panel open | Ask, Clarify | one "ended the round" line, the last result | nothing |
+| Not now, or ended, panel hidden or on chat | Ask, Clarify | as it was; the short notice at the top of the call says it | as it was |
+| Two others in a round | Clarify | as it was; the card about their round at the top right of the stage (D39) | as it was |
+| You watch their round | Clarify | what a watcher sees today, × | nothing |
+
+The pictures keep D43's hold: someone else's End round re-lays out nothing until your own press. In a call without listening rounds the ask is absent; without Clarify or transcription, Clarify is.
+
+On a phone: the same top and bottom order inside the round's sheet; the sheet's own arrow folds it to the line above the controls; the request notice is at the top.
+
+### Words
+
+New or changed, all read from the founder's "yes build all of this" unless marked: "What about? (optional)", "You have no stories or points yet", "Hide", "Earlier (n)", "About a story", "About a point", "Back to round · …", "your rating is needed" (the agent's change from the approved "Rate your understanding"; named in the handoff).
+
+### The black camera (R1), runs on 2026-12-18
+
+The founder's screenshot of 14:26:38 shows a black own picture on a computer, in a window set to phone size, with the camera on. Two replays on TEST, no dark picture in either: (1) Chrome's stand-in camera, a call of two, the camera side switched between desktop and 370 x 674 px three times with the More sheet opened; (2) the computer's built-in camera in both windows, two recordings started and stopped by different people, both windows switched to 370 x 674 px before, during and after, and the camera turned off and on: 0 dark of 104 pictures measured. Not tried: Google Meet holding the same camera at the same time, as it did in the founder's test, and the browser's developer tools open. Filed as INBOX-590 with this list.
 
 ## The design reference
 
@@ -318,7 +385,7 @@ Each is checked on a phone size and a desktop size unless it names one, with two
 The founder answered and approved round 2 on 2026-12-17. Each box is checked at 320 px, 375 px and 1280 px with two real people unless it says otherwise.
 
 - [x] The founder approves, or changes, before this ships: the words the build drafts (D23's card line, D31's sentences, D35's switch row), D33's label and D32's "AI transcribe", both read from "yes to all" rather than said, and the plain answer for R4. *Evidence: founder, 2026-12-17, "rest approved" after the agent listed the drafted lines and recommended yes; the R4 answer is held by the R4 box.*
-- [ ] R1: the black camera has a cause named from a run that shows it, on main or this branch, and is fixed here or filed; or the runs tried are listed and it is filed as a bug with that list.
+- [x] R1: the black camera has a cause named from a run that shows it, on main or this branch, and is fixed here or filed; or the runs tried are listed and it is filed as a bug with that list. *Evidence: not reproduced; the runs are listed under Round 2 measurements and Round 5 "The black camera"; filed as INBOX-590.*
 - [x] R2: the founder's path is reproduced and named. Signed in, "/" on a cold load, the page after signing in, the demo sign-in, both logos and "Open app" each land on Chats, each with a test; signed out still lands on Feed. *Evidence: the path was the page after signing in, whose default was Feed (fresh private window). e2e/p1857-signed-in-lands-on-chats 5/5 (email link, "/" cold, sidebar logo, top-bar logo and Open app, signed out unchanged; no account error painted on the way); demo sign-in in p1762-demo-login-page.*
 - [x] D20: someone not opted in sees the new wording, whole beside Clarify at 320 px; in a one-on-one call one tap opens the principle and Opt in sends the request; in a call of three, the pick comes first. *Evidence: calm-call-screen e2e (Opt in to ask, principle opens, Opt in sends) 13/13; layout e2e at 320x568 with Clarify, neither cut; the pick first in a call of three in p1857-calm-call-screen unit tests.* *Superseded in a group by D47 (round 4): the principle opens first.*
 - [x] D21: your own mark reads the word while you have not opted in, is blue-bordered not red, and opens the principle; at 320 px your name is cut before the word. Other people's marks are unchanged. *Evidence: p1857-round2 unit tests (OptInMark) and the 320 px screenshots, name cut first.*
@@ -364,6 +431,22 @@ Desktop boxes at 1280 px with two real people unless they name more; phone boxes
 - [x] D58: the call bar is near-black with a red Leave on every page where it shows, the principle page included. *Evidence: unit `p1711-call-bar-strip` D58 (the one bar every page uses); seen over the principle page (`05-desktop-principle-from-accept`) and the chats page (`p1711-chat-calls`, `one-bar-minimised-b`).*
 - [x] D49: every step of the meeting-link page has the call's dark look and round tray buttons; no logo beside the waiting sentence; the inviter's name on the waiting step; asking, waiting, cancelling and being let in work as before. The loading, name, ask, wait and answer steps are each seen at 320, 375 and 1280 px, camera on and off where there is a picture. *Evidence: live on TEST with real guests, `p1809-meeting-guest` 9/9 and `p1825-meeting-admission` 7/7 (ask, wait, cancel and ask again, admit, admit all, leave and rejoin); unit `p1825-guest-waiting`; eleven states pictured at 320, 375 and 1280 px, camera on and off (loading, door, name, ask, wait, declined, ended, not found), no overflow, and seen by the separate visual check.*
 - [x] At most one filled button (D19), seen by a separate visual check, in each new state above. *Evidence: one screenshots-only reviewer, 1 of 1 report, counted every picture: at most 1 in all but one, the host's "Upgrade to Premium" in the call's plan notice beside Submit. Fixed: it is blue-bordered in a call (unit `p1822-plan-prompts`). Its other fixes: the watcher's card off the role cards, the sideways result, the strip's names.*
+
+### Round 5 (founder's look, 2026-12-18)
+
+Desktop boxes at 1280 px, phone boxes at 320 px and 375 px, with two real people in a call on TEST unless a box names more. A test changed for a round-5 row names it (D59 to D75).
+
+- [ ] D59: on the meeting-link page's ask and waiting steps a person picks another microphone, camera and (where offered) speaker; the preview shows the new camera; the call starts with those devices; nothing asks for permission before Allow or the camera button is pressed; the microphone closes with its menu.
+- [ ] D60: at 1280 x 720, 1440 x 900 and a window wider than 2:1, with the panel open and closed, one large picture, side by side and a group's grid each cut at most 10% of a 16:9 and of an upright picture, measured from the drawn box and the video's own size.
+- [ ] D61, D62: the opt-in word is at the top left on every picture, and in a call of two at 1280 px, large and side by side, clear of D72's notice; the role card's text meets D62's sizes at 320, 375, 1024 and 1280 px, with no word cut, the role alone where the job does not fit.
+- [ ] D63, D64, D66: a person with no stories or points reads the empty sentence; each of those five reads, and the canvas one, made to fail in turn shows Try again, and a press loads the list; a word after a story's 120th character finds it; Send works with nothing picked; Change and Remove are directly under the card.
+- [ ] D65, D67, D68, D74: every row of "Every state of a desktop call" is on screen as written, checked row by row in a real call with its picture saved; the phone's round sheet has the same order while waiting, running and ended; Hide keeps the round and the request; End round asks once, and not at 10/10; "ended the round" is there once.
+- [ ] D69: where the call offers it, Clarify is above the tray in every row of the table, at the same place before and after the other person's Accept, Not now and End round; no Clarify in a desktop panel; the ask and "Back to round" never show together; hiding the round and pressing "Back to round" returns to the same state, a moved slider included.
+- [ ] D70: someone with older Clarifies and none in this call sees the sentence and "Earlier (n)" closed; pressing Clarify opens the new one, Back shows it listed with "Earlier (n)" still closed, and opening it again works; after a reload during the call this call's Clarifies are still the ones listed.
+- [ ] D72: a request reaches someone with the panel closed, with the chat open, during a shared screen, and on a phone with the People sheet open and held sideways: same notice, same place, no picture, panel or tray moves on a desktop, at most 130 px high before its story is opened. Someone waiting to join at the same time shows under it, and both can be answered.
+- [ ] D73, D75: on a phone the time stays in the top bar in every round state with each sheet open; "number is needed" is nowhere in the app's words; the Return to call bar is the same colour with a pointer on it.
+- [ ] At most one filled button (D19) in every row of the table and on the phone.
+- [ ] **The founder's walk.** The build saves a picture of each step, in one real call of two. Desktop: (1) ask page with the device menu open, (2) waiting page, (3) call with both cameras on, (4) Request to listen with a list and (5) with nothing to list, (6) a story picked, (7) waiting, (8) the notice with its story closed and open, with the panel closed and with the chat open, (9) rating needed, (10) answered first, (11) both answered, (12) 10/10, (13) panel hidden, (14) chat during the round, (15) Your Mirror's list and a thread, (16) ended by the other person, (17) the Return to call bar. At 370 x 674 px: (18) call, (19) the notice over the People sheet, (20) the round's sheet rating needed, (21) both answered, (22) folded, (23) Your Mirror. A separate reviewer who has not seen the code compares every picture with the table and D59 to D75 and reports each difference; none is left open when the founder is asked to look.
 
 ### Round 2 measurements
 
