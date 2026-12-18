@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: comment
 rank: 437
 workstream: infrastructure
 created_date: '2026-12-18'
 tags: [reviews, gemini, cost, process]
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: heuristic
 spec_review_hash: 8cfd836d1da414006b9580c44807a73452176247e8ad71d8af7c9f1fd69366a9
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-18
 ---
 
 # P1884: Decide what gets an AI review, by which model, and with how much text
@@ -202,7 +202,7 @@ Blast radius: high, since every later code review uses these tools. Reversibilit
 
 ## Cost Budget
 
-Prices: Carbon $4.00 input and $20.00 output per 1M tokens (registry row in [metered-services.md](../docs/technical/metered-services.md)). Text converts at about 3.2 bytes per token (logged text sent divided by tokens billed).
+Prices: Carbon $4.00 input and $20.00 output per 1M tokens (registry row in [metered-services.md](../../../docs/technical/metered-services.md)). Text converts at about 3.2 bytes per token (logged text sent divided by tokens billed).
 
 | Measure | Per user | Per hour | Per test run (criterion 1) |
 |---|---|---|---|
