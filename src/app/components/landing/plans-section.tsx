@@ -92,7 +92,11 @@ function PlanCard({
         {badge && (
           <p className="mt-3 inline-flex w-fit items-center gap-1.5 rounded-full bg-blue-100 px-3 py-1 text-sm font-semibold text-blue-700">
             <CheckIcon className="h-4 w-4" aria-hidden="true" />
-            {badge}
+            <span>
+              {badge}
+              <span aria-hidden="true">†</span>
+              <span className="sr-only"> (conditions below the plans)</span>
+            </span>
           </p>
         )}
       </div>
@@ -140,7 +144,7 @@ function PlanLine({
         </span>
         {typeof value === "string" && <span className="shrink-0 text-right font-medium text-foreground">{value}</span>}
       </div>
-      {note && wideNote && <p className="mt-1 pl-6 text-xs text-muted-foreground">{note}</p>}
+      {note && wideNote && <p className="pl-6 text-xs text-muted-foreground">{note}</p>}
     </li>
   );
 }

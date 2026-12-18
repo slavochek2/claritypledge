@@ -64,7 +64,10 @@ describe('P1866 Guided start on /pricing', () => {
     const guided = within(card('Guided start'));
     expect(guided.getByText('For leaders of high-stakes meetings')).toBeInTheDocument();
     expect(guided.getByTestId('guided-start-price')).toHaveTextContent('$1,200 for 3 months');
-    expect(guided.getByText('100% money-back guarantee†')).toBeInTheDocument();
+    // The † has its own spoken hint, so screen readers do not read out "dagger".
+    expect(guided.getByText(/^100% money-back guarantee/)).toHaveTextContent('100% money-back guarantee† (conditions below the plans)');
+    // The long note runs full width under the row, not inside the label column.
+    expect(guided.getByText(/^For you and your team/).tagName).toBe('P');
     // Premium is said once above the rows, not listed as a feature.
     const includes = guided.getByText('Everything in Premium included');
     const rows = card('Guided start').querySelector('ul')!;

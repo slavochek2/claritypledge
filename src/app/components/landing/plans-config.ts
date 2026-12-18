@@ -102,7 +102,7 @@ export const GUIDED_START = {
     { label: "Questions by text between sessions", value: true },
   ],
   cta: "Work with the founder",
-  guarantee: "100% money-back guarantee†",
+  guarantee: "100% money-back guarantee",
 };
 
 /** The guarantee's conditions, under the plans. The page marks them † because * already marks the transcription note (P1881). */
