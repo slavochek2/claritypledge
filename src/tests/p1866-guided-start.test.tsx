@@ -70,7 +70,7 @@ describe('P1866 Guided start on /pricing', () => {
     const rows = card('Guided start').querySelector('ul')!;
     expect(includes.compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect([...rows.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
-      "Sessions with the founderFor you and your team (up to 6 people), to use within 3 months. Make checking understanding your team's habit: get past the awkward start, and see why it pays off for each of you and for the team.6 x 60 min",
+      "Sessions with the founder6 x 60 minFor you and your team (up to 6 people), to use within 3 months. Make checking understanding your team's habit: get past the awkward start, and see why it pays off for each of you and for the team.",
       'All course materialto read before and after',
       'Questions by text between sessions',
     ]);

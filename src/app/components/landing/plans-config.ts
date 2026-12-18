@@ -96,6 +96,7 @@ export const GUIDED_START = {
       label: "Sessions with the founder",
       value: "6 x 60 min",
       note: "For you and your team (up to 6 people), to use within 3 months. Make checking understanding your team's habit: get past the awkward start, and see why it pays off for each of you and for the team.",
+      wideNote: true,
     },
     { label: "All course material", value: true, note: "to read before and after" },
     { label: "Questions by text between sessions", value: true },
@@ -104,8 +105,8 @@ export const GUIDED_START = {
   guarantee: "100% money-back guarantee†",
 };
 
-/** The guarantee's conditions, under the plans; † because * already marks the transcription note (P1881). */
-export const GUARANTEE_FOOTNOTE = "† Full refund if you ask before your second session, within 3 months of purchase.";
+/** The guarantee's conditions, under the plans. The page marks them † because * already marks the transcription note (P1881). */
+export const GUARANTEE_FOOTNOTE = "Full refund if you ask before your second session, within 3 months of purchase.";
 
 export const YEARLY_BADGE = "2 months free";
 export const TRANSCRIPTION_FOOTNOTE =

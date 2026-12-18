@@ -106,25 +106,41 @@ function PlanCard({
 }
 
 /** One line of a plan: the label on the left, the allowance on the right. */
-function PlanLine({ label, value, note, footnote }: { label: string; value: string | boolean; note?: string; footnote?: boolean }) {
+function PlanLine({
+  label,
+  value,
+  note,
+  footnote,
+  wideNote = false,
+}: {
+  label: string;
+  value: string | boolean;
+  note?: string;
+  footnote?: boolean;
+  /** A long note runs the full width under the row, not squeezed beside the value (P1881). */
+  wideNote?: boolean;
+}) {
   const included = value !== false;
   return (
-    <li className="flex items-start justify-between gap-3 text-sm">
-      <span className={`flex gap-2 ${included ? "text-foreground" : "text-muted-foreground"}`}>
-        {included ? (
-          <CheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" aria-hidden="true" />
-        ) : (
-          <MinusIcon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        )}
-        <span>
-          {label}
-          {footnote && <sup aria-hidden="true">*</sup>}
-          {footnote && <span className="sr-only"> (see note below the plans)</span>}
-          {!included && <span className="sr-only"> (not included)</span>}
-          {note && <span className="block text-xs text-muted-foreground">{note}</span>}
+    <li className="text-sm">
+      <div className="flex items-start justify-between gap-3">
+        <span className={`flex gap-2 ${included ? "text-foreground" : "text-muted-foreground"}`}>
+          {included ? (
+            <CheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" aria-hidden="true" />
+          ) : (
+            <MinusIcon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          )}
+          <span>
+            {label}
+            {footnote && <sup aria-hidden="true">*</sup>}
+            {footnote && <span className="sr-only"> (see note below the plans)</span>}
+            {!included && <span className="sr-only"> (not included)</span>}
+            {note && !wideNote && <span className="block text-xs text-muted-foreground">{note}</span>}
+          </span>
         </span>
-      </span>
-      {typeof value === "string" && <span className="shrink-0 text-right font-medium text-foreground">{value}</span>}
+        {typeof value === "string" && <span className="shrink-0 text-right font-medium text-foreground">{value}</span>}
+      </div>
+      {note && wideNote && <p className="mt-1 pl-6 text-xs text-muted-foreground">{note}</p>}
     </li>
   );
 }
@@ -463,7 +479,7 @@ export function PlansSection() {
         <CustomStrip />
         <div className="mx-auto mt-8 max-w-3xl space-y-2 text-center text-xs text-muted-foreground">
           <p>* {TRANSCRIPTION_FOOTNOTE}</p>
-          <p>{GUARANTEE_FOOTNOTE}</p>
+          <p>† {GUARANTEE_FOOTNOTE}</p>
           <p>{VAT_NOTE}</p>
         </div>
       </div>
