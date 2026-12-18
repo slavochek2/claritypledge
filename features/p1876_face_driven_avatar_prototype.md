@@ -53,13 +53,39 @@ Decided in conversation (2026-12-17): **mirror the face, never name the emotion.
 
 **Hypothesis (UNTESTED):** for brows, eyes, lips and jaw, most of the loss is in what we draw and how we map each person, not in what the camera sees. The reader may still respond weakly to some movements; only a measurement on the phone answers that. Tongue and teeth are a different case: this reader has no signal for them, so copying them would need a second detector (see D6).
 
+### Round 3 (2026-12-18): what the founder's own face showed
+
+The founder tried round 2 on the Mac with their own face, wearing glasses. Verbatim: "if I'm moving away and I'm not in the thing, the avatar should not be there"; "more dots on the eyes and the eyebrows"; "I cannot frown"; "Nose, I would say, is not moving at all"; "the eyes, you know, I can squeeze them in a very different way, but I cannot see it so good"; "when I'm moving my mouth very fast, it's almost not working"; "I also have a tongue"; lips are "kind of okay"; "My biggest movements, I don't know what's my biggest movements".
+
+**Measured the same day** (the real reader on the 3D human head, each movement drawn at full strength; not a person):
+
+| Movement | Reader's score, lift from rest | What the face points did |
+|---|---|---|
+| Frown (both brows down) | 0.07 left, 0.11 right | brow to eye distance shrinks 17 to 25% |
+| Inner brows up | 0.70 | brow to eye distance grows 38 to 45% |
+| Eye squint (both) | 0.29 left, 0.13 right | points signal 0.34 to 0.37 of a full movement |
+| Nose wrinkle | 0 | points signal 0.16 to 0.20; brow to eye distance shrinks 7 to 9% |
+| Cheek raise | 0 | points signal 0.03 |
+| Cheeks puffed | 0 | nose points 0.08 to 0.12, cheek points 0.02 or less |
+
+- **Fast mouth:** the reader keeps 94 to 98% of the jaw's travel at 5 openings a second with 30 readings a second, and 75 to 81% with 15. Turning off the reader's built-in smoothing (`numFaces: 2`) changes this by 6 points at most, so that smoothing is not the cause. The drawn frames had no motion blur, which a real camera has. The cause on the founder's face is **unknown**; light mode (about 12 readings a second) may have been on.
+- **Distance is available and unused.** The reader's matrix gave a depth of -43.7, -27.1 and -20.1 for the same face drawn at 0.6, 1 and 1.4 times the size. The code reads only the rotation.
+- **Leaving the picture** makes the avatar neutral after 0.7 s; it stays on the screen.
+- **Glasses:** not measured.
+- **Bugs found while reviewing the plan** (each reproduced by running the code):
+  - A movement whose biggest lift is under 0.08 loses its personal range. A frown of 0.079 draws at 8%, one of 0.081 at 100%. The test head's left frown lifts 0.07.
+  - The raccoon's brow gain of 3 is not limited: an inner-brow score of 0.37 draws at 1.11 of the full shape, and at 2.02 on Strong.
+  - After one empty reading followed by a stalled camera, the page reports "no face", as if the person had left.
+- **The false brow movement on a nod is amplified:** the 0.39 the reader reports draws at 39%, 57% (Medium) and 69% (Strong). "The stronger of score and points" can add movement but never remove it, and the points are faded out just when the score is wrong.
+- **The camera's frame rate is neither requested nor shown.**
+
 ## Appetite
 
 Blast radius: low. A dev-only route under `/tree/`, invisible in production, no database, no calls code touched. Reversibility: git revert. Decision density: low. Avatar styles are placeholders the founder judges on the phone.
 
 ## Invariants
 
-- Camera frames never leave the device. Nothing is uploaded, stored or logged. Only on-device face numbers drive the avatar.
+- Camera frames never leave the device. Nothing is uploaded, stored or logged. Only on-device face numbers drive the avatar. (Round 3: the one exception is the founder's own recording, D8.)
 - No emotion labels anywhere on the page, including debug text visible to the person. Movement names (for example "left eye squint") are anatomical, not emotions, and are allowed.
 - (Round 2) The face-points view is shown only to the person themselves. Anything meant for another person carries the face's **movement**, never the **shape** of the person's face. The founder's goal is that "the other person doesn't see them directly", and 478 points of a face are close to the face. Movement test results are shown for copying, never stored or sent.
 
@@ -108,6 +134,56 @@ A dev-gated prototype page at `/tree/face-avatar`:
 16. **Nothing stale on the face.** If no fresh reading arrives for 0.7 s, for any reason (face lost, camera stalled, reader failing), the avatar eases back to neutral. It starts clean when readings return.
 
 **Signal path, in this order, for each of the 51:** raw score → noise-aware smoothing (14) → minus the resting value → noise floor (11) → shared personal range (10) → the stronger of score and points signal, each taken through the steps before this one on its own (15) → Amplify → side and direction of the chosen head (Mirroring contract) → short glide to the drawn frame.
+
+### Round 3 plan
+
+Reviewed 2026-12-18 by Fable and GPT-6.3 Astra, each writing its own plan before reading this one (2 of 2 received). Both said: record a real face first, stop taking the stronger signal, learn the person, draw small movements more readably. The order below follows that. The goal of the round: **someone who knows the person recognises their mannerisms through the character.**
+
+**Stage 1: repair and record.** Nothing is tuned here.
+
+17. **Fix the three bugs above.** A small personal range is kept when it stands clear of that movement's own noise, with no jump at any size. No shape is driven past its full strength. Only fresh empty readings count as "gone".
+18. **Camera rate.** Ask the camera for 30 frames a second and show the rate it really delivers beside the readings a second.
+19. **A recording made on the phone, through the page** (founder only, D8). The page shows timed prompts and records the camera picture together with the prompt times:
+    - two takes of: rest; frown; inner brows up; nose wrinkle; each cheek raised; cheeks puffed; each eye squeezed; each eye closed; normal blinks; smile without squeezing the eyes; tongue out
+    - a still face while nodding, turning, tilting and leaning in and out, then a frown while nodding
+    - "baby, maybe, pepper" said fast, then 30 s of normal talking, and leaving the picture
+    - take 1 with glasses, take 2 with glasses, and one short take without
+    - a short repeat in dim light
+20. **A scorer on the Mac.** It plays a recording through the real reader and the whole signal path and prints, per movement, measured on the **drawn** amount: how much was shown, what moved falsely, what was missed, delay, and wrong-side movement. Anything fitted on take 1 is scored on take 2. Round 2's result is the baseline.
+
+**Stage 2: the person's own face.** Each item stays only if it beats the baseline on take 2.
+
+21. **Head movement no longer invents expressions.** Setup includes a nod, a turn and a tilt with a still face. The false response each one causes is learned and subtracted, before Amplify.
+22. **A personal solver replaces "the stronger of the two".** A small regression, fitted in memory during setup, goes from the face points, scores and head angles to this person's movements. Brows per side (measured against the middle of the face, not only against each other), both lid outlines and lip contact are inputs. It replaces the constants measured on the test head. If both signals are unreliable, the movement eases to rest. Tilt alone does not reduce trust; nod and turn do.
+23. **One setup.** Resting face, head movements and biggest movements become one guided flow. "Light mode" says what it does and is offered only when readings are slow. It lowers fur and picture sharpness before it lowers readings.
+
+**Stage 3: make it readable.**
+
+24. **Small movements show on a stylised head:** creases at the brow, nose bridge, smile line and lower lid that grow with the movement; bolder brows; gaze from the iris points. Each character gets its own response curve, measured at 5, 10, 20 and 40% of a movement at the size of a call tile.
+25. **The avatar moves with the person:** closer is larger, sideways moves it, within its frame. After 0.7 s of fresh empty readings it fades out and the page says nobody is in view; it fades back in on return. A stalled camera or a failing reader goes to neutral, as in item 16.
+
+**Stage 4: what the points cannot see.**
+
+26. **Nose wrinkle, cheeks and tongue from the picture.** The points do not move for a cheek raise or a puff, so no point arithmetic can find them. Small patches at the nose, cheeks and mouth are lined up using the points, and a small regression is fitted on this person's own setup. No download, no licence, nothing leaves the device. Runner-up: a small neural network loaded at runtime. Before any tongue detection, check that a "tongue out" shape is visible on both heads: nothing drives it today.
+
+**Considered, not in this round**
+- *Driving lips, lids and brows straight from the points' movement*, past the 51 scores (Fable). Strong idea, but it carries more of the person's face than scores do, so it needs an answer on the "movement, never shape" invariant. Try it if stage 2 leaves visible loss.
+- *An extra sculpted shape for the founder's own one-eye squeeze* (Astra). Same condition.
+- *Exaggerating the start of each movement* (Fable). It shows more than the person did; Amplify already exists.
+- *Breathing:* a face camera cannot see it, and an invented one would show something the person is not doing. The same goes for invented blinks, smiles or eye movement.
+
+### Round 3 decisions
+
+- **D7 Order: record first.** Stage 1, then the founder's recording, then stages 2 to 4, each judged on that recording.
+- **D8 Recording, an exception to "never stored":** the prototype may save a recording when the founder presses Record, as a file on the phone, which the founder moves to their Mac by cable. It is never uploaded, never in the repo, and agents read the scorer's numbers, not the pictures. [FOUNDER DECISION: confirm]
+- **D9 The tongue is in scope,** which reverses D6. Teeth stay out. [FOUNDER DECISION: confirm]
+
+### Round 3 criteria
+
+- **A stage 2 or 4 change stays** when, on take 2, it shows more of the movement it is for and adds no more false movement elsewhere than the baseline.
+- **False brow movement** on a still-face nod of 15 degrees: at most 0.10 drawn, Amplify off (0.39 today), while a frown during the nod still shows.
+- **The round succeeds** when someone who knows the founder, watching the avatar replay at call size, can tell which movement was made. Fable and Astra both name this as the real test; numbers cannot score "I feel this person".
+- **If nose, cheeks or tongue stay under 3 times their noise** on take 2, they are reported as "not possible with this camera reader" and left out, not faked.
 
 ### Round 2 decisions
 
@@ -162,7 +238,7 @@ Phone access: the founder's S22 reaches the dev server as `localhost` via `adb r
 
 **Non-Goals**
 - (Round 2) Do NOT commit a model file or copy a protected character's look or name.
-- (Round 2) Do NOT build a tongue or teeth detector (D6), a native app, or two-phone sync in this round.
+- (Round 2) Do NOT build a tongue or teeth detector (D6), a native app, or two-phone sync in this round. (Round 3: the tongue moves into scope, D9.)
 - Do NOT touch live calls, call code, or send anything to another device (two-phone sync is the next step, separate spec).
 - Do NOT add a package to `package.json` or run any install.
 - Do NOT add analytics, storage or backend calls.
@@ -222,6 +298,21 @@ Round 2. "Made-up" scores are fed in at the point where the reader hands over it
 - [x] At 320 px wide every new control is fully visible and at least 40 px tall, and no page text names an emotion. — measured at 320, 375 and 1280 px; page text scanned for emotion words: none
 - [ ] Browser check owed: `/tree/face-avatar` on the S22, movement test run by the founder; the results table pasted under Results.
 - [ ] Browser check owed: `/tree/face-avatar` on the S22: the founder's own one-eye squeeze shows on the same side of the avatar and not on the other.
+
+Round 3:
+
+- [ ] A personal range has no jump: the drawn amount of a full movement changes smoothly as its biggest lift goes from 0.04 to 0.12 at low noise, and a lift within the noise still draws nothing (unit test)
+- [ ] No movement drives a shape past full strength on any character at any Amplify level (unit test over all characters)
+- [ ] One empty reading followed by a stalled camera is not reported as "nobody in view"; 0.7 s of fresh empty readings is (unit test)
+- [ ] The page asks for 30 frames a second and shows the rate the camera delivers
+- [ ] Recording: the file and its prompt times save on the device only after Record is pressed; the network log shows no request carrying it
+- [ ] The scorer gives the same numbers twice for the same recording, and reports a planted wrong-side movement and a planted missed movement
+- [ ] Baseline numbers for round 2 on the founder's takes are recorded under Results, with the camera's real frame rate
+- [ ] Stages 2 to 4: for each item kept or dropped, the take 2 numbers before and after are recorded under Results
+- [ ] False brow movement on a still-face nod of 15 degrees is at most 0.10 drawn, and a frown during the nod still shows
+- [ ] Nobody in view: the avatar fades out and the page says so; it returns with the face. Leaning in makes it larger
+- [ ] Browser check owed: `/tree/face-avatar` on the S22: the founder frowns, wrinkles the nose, squeezes one eye and talks fast, and each shows on the avatar
+- [ ] Browser check owed: avatar replay at call size, watched by someone who knows the founder: they name the movements they see
 
 ## Results
 
