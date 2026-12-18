@@ -7,7 +7,7 @@ created_date: '2026-12-16'
 tags: [calls, listening-round, phone, desktop]
 disclosure: public
 delivery_stage: dev
-pipeline_ran: [create-spec, dev, dev.2, dev.3]
+pipeline_ran: [create-spec, dev, dev.2, dev.3, dev.4]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -140,7 +140,7 @@ Founder, verbatim: "When you call yourself on WhatsApp, did we consider this? If
 
 ### Outside this spec
 
-- **The waiting page** ("Please wait until a meeting host brings you into the call"). The founder asked "were we not supposed to improve this design?". It is P1825's page, which copies Google Meet's; the prototype never redesigned it, and this spec's Non-Goals exclude the lobby. A better waiting page needs its own spec.
+- **The waiting page: now in this spec, D49 (round 4).** ("Please wait until a meeting host brings you into the call"). The founder asked "were we not supposed to improve this design?". It is P1825's page, which copies Google Meet's; the prototype never redesigned it, and this spec's Non-Goals exclude the lobby. A better waiting page needs its own spec.
 - **Typing to the Mirror without a draft** (D31): waits for the privacy-policy decision.
 
 ## Founder's look, round 3 (2026-12-17)
@@ -166,17 +166,30 @@ Also from this look: Devices (microphone, speaker, camera) works at desktop size
 
 ## Founder's look, round 4 (2026-12-18)
 
-The founder used round 3 on :5800 at desktop and phone size (twelve screenshots, 08:52 to 09:04), spoke their notes aloud and asked for each one to be steelmanned, with options and a recommendation. **Every row below is a recommendation awaiting the founder's answer; none is approved.** The words marked as drafts are the agent's and go to the founder before they ship. The rule from round 3 still holds: on a desktop, nothing on your screen moves, resizes or closes because of someone else's press.
+The founder used round 3 on :5800 at desktop and phone size (twelve screenshots, 08:52 to 09:04), spoke their notes aloud and asked for each one to be steelmanned, with options and a recommendation. **Founder's answers, 2026-12-18: all twelve approved as recommended** ("rest approved"), with three additions:
 
-A rule the founder stated across several notes, proposed for every panel and sheet: **information at the top, the actions at the bottom.**
+- **D49:** built here, in this spec and on this branch, not in a spec of its own (founder: "doing it all on the same worktree… so I don't have to spend my cognitive effort starting other sessions and shipping other worktrees"). This lifts the Non-Goal on the lobby for that page only.
+- **D51, the same for everyone:** "They will always look the same for everybody, right? … if there are three people, four people and so on, they will see the same cards even if they are not part of a listening round, correct?" Yes: one card per role, the same words, form, size and place on every screen, for the two in the round and for everyone watching.
+- **D51, the Speaker's words:** the founder changed "Explain what's missing" to "Share what's missing", because it "doesn't compete with explain back". Approved words: Listener, "Explain back what they mean. Ask open questions."; Speaker, "Share what's missing. Ask questions to test understanding."
 
-| # | What the founder saw | Recommendation (awaiting the founder) |
+How the build reads the places where two rows meet (the agent's reading, named in the handoff):
+
+- **The stage waits for the yes (D55, D56).** Since no card shows while a request waits, the pair is laid out large, with both cards, when the request is accepted, on a desktop and on a phone. This reverses D7's "when the request is sent" and D3's and D39's pinning from the ask on. Two others' round still moves nothing on a watcher's desktop; the cards show on the two pictures where they are.
+- **"Review principle" does what it says (D47, D55).** For someone not opted in the press opens the principle at once, also in a group (D20 had the pick first). After the yes, a desktop opens the Request to listen panel; a phone sends in a one-on-one and asks "Who should listen?" in a group.
+- **A waiting request in the panel (D55).** Going Back to the chat shows the bar "Listening round · waiting"; closing the panel shows the way back above the tray. Cancel puts the panel back to what it was before the request. If the other person says Not now, the panel stays and says so (D39).
+- **The whole meeting-link page changes (D49),** not only its two waiting steps: the door, the name, the ask, the wait and the answers share one frame, and white to dark to white between two presses would be worse than either.
+
+The words marked as drafts below are settled by these answers. The rule from round 3 still holds: on a desktop, nothing on your screen moves, resizes or closes because of someone else's press.
+
+A rule the founder stated across several notes, for every panel and sheet: **information at the top, the actions at the bottom.**
+
+| # | What the founder saw | Decision (founder, 2026-12-18) |
 |---|---|---|
 | D47 | "Not call the button Opt in, but Review principle." Pressing "Opt in" opens a page to read, so the label promises something the press does not do. | **Rename to "Review principle"** on the ask button, which reads "Opt in" for someone not opted in and opens the principle screen (D40). Reverses D40's "Opt in" on the ask button. Other options: keep "Opt in"; or keep "Request to listen" and show the principle first (D20's original, which the founder rejected because nothing said opting in came first). |
 | D48 | The principle screen's button reads "Opt in and listen". "Does it make sense to combine it? Maybe." | **Keep it combined.** The person came to the page to listen (or to ask), so one press does what they came for; splitting it adds a press and nothing to read. Other option: "Opt in", then Accept again. |
-| D49 | The two screens before the call, "Ask to join" and "Please wait until a meeting host brings you into the call", look unlike the new call screen, with a stray Clarity Pledge logo beside the sentence. The founder raised the waiting page in round 2 too. | **A spec of its own, filed now** (this spec's Non-Goals exclude the lobby; it is P1825's page). Scope to propose: the call's dark stage and tray buttons, no stray logo, the inviter's name. Other options: fold it into this spec (grows a long build further); leave it. |
+| D49 | The two screens before the call, "Ask to join" and "Please wait until a meeting host brings you into the call", look unlike the new call screen, with a stray Clarity Pledge logo beside the sentence. The founder raised the waiting page in round 2 too. | **Built here** (founder): the call's dark stage and tray buttons, no stray logo (the loading mark beside the sentence), the inviter's name on the waiting step too. No sentence changes. |
 | D50 | A camera-off picture shows a sound wave. "Before, in the middle, the letters, maybe Google Meet's style, was better." Speaking already shows on the Mute button, in the transcription pill, and as a white ring around the picture. | **Back to the person's photo or initials in the middle** (as before this spec; `call-tile.tsx` showed `PersonAvatar` there), with the white ring as the only speaking signal on the picture. Reverses the prototype's wave. Other options: keep the wave; initials with the wave under them. |
-| D51 | Role cards: "I am Listener" on yours, "Your job" on theirs, in different forms. "Maybe just Speaker and Listener", "the same positioning", "their job". In a group, both cards would need the same form. Both jobs matter: "I can insist on mine, and sometimes I want to insist on the other person's." On a phone the cards are small. | **Symmetric cards: each card names its wearer's role and that role's own job, in the same size and place for everyone** (you, the other person, people watching a group round). No "I am" and no "Your job": the name tag's "(you)" says which card is yours. Drafted jobs, rewritten for the wearer (the printed lanyard card addresses the partner, which is what made D41 confusing): Listener: "Explain back what they mean. Ask open questions." Speaker: "Explain what's missing. Ask questions to test understanding." Reverses D41. Other options: D41 minus "I am" (still two forms, watchers see no job); only your own job (hides the job you may want to hold them to). |
+| D51 | Role cards: "I am Listener" on yours, "Your job" on theirs, in different forms. "Maybe just Speaker and Listener", "the same positioning", "their job". In a group, both cards would need the same form. Both jobs matter: "I can insist on mine, and sometimes I want to insist on the other person's." On a phone the cards are small. | **Symmetric cards: each card names its wearer's role and that role's own job, in the same size and place for everyone** (you, the other person, people watching a group round). No "I am" and no "Your job": the name tag's "(you)" says which card is yours. Drafted jobs, rewritten for the wearer (the printed lanyard card addresses the partner, which is what made D41 confusing): Listener: "Explain back what they mean. Ask open questions." Speaker: "Share what's missing. Ask questions to test understanding." Reverses D41. Other options: D41 minus "I am" (still two forms, watchers see no job); only your own job (hides the job you may want to hold them to). |
 | D52 | "Why a white background on orange? Is it good?" | **The job on the card's own colour, in white, as on the printed card** (orange and blue are approved for the role cards; a white card was rejected by the founder once already). Other option: keep the white panel. |
 | D53 | Desktop round panel: the shared-understanding result sits at the bottom with empty space above it; at 10/10, End round sits right under the result with empty space below. On the phone too: "the shared understanding, should it be at the top? Controls at the bottom." | **The result at the top of the panel or sheet, the question under it, End round alone at the bottom edge in every state, 10/10 included.** Reverses D42's "fills from the bottom up" and the 10/10 card's own End round (P1767). Other option: as now. |
 | D54 | The number question on a phone has an empty band above it and a narrow column of text (09:04 screenshot). "Is this intended?" | **Not intended: a defect against D24** ("the number question is compact"). Fix, no decision needed. |
@@ -261,7 +274,7 @@ A round without a topic earns no badge, as today.
 - Do NOT change `/live`.
 - Do NOT change what recording or transcription captures, uploads or stores.
 - Do NOT change calibration or badge rules.
-- Do NOT redesign ringing, the lobby, or the screens after a call. Round 2's D38 is the one exception: the caller's screen while it rings.
+- Do NOT redesign ringing, the lobby, or the screens after a call. Two exceptions: round 2's D38, the caller's screen while it rings, and round 4's D49, the look of the meeting-link page (not who is let in, or how).
 - Do NOT import anything from `src/app/tree/` into production code.
 - Do NOT build the rejected versions or a switch between designs. The layout switch in D35 is a viewing choice for people, not a switch between designs.
 - Round 2 reaches outside the call screen in two places only, on the founder's word: where signed-in people land (R2) and the Add people dialog's tab bar (D37).
@@ -330,6 +343,22 @@ Desktop boxes at 1280 px with two real people; phone boxes at 320 px and 375 px.
 - [x] D44, D45: what was found is written here with the run that showed it, and fixed if our code caused it. *Evidence: Round 3 findings below; D44's chat-point owner row asserted in `p1857-round-topics`; D45 by P1796's design, `p1796-floating-window` 36/36.*
 - [x] D46: × in the point-or-story choice closes the panel and the choice is still there when the panel opens; "Back" cancels it and shows the chat. *Evidence: real-call e2e `p1857-round3` D46; unit `p1857-round3-panel` D46.*
 - [x] At most one filled button (D19), seen by a separate visual check, in: the floating request card over each panel view, the group round line, the three opt-in words and your own "Undecided", the two D41 cards, the round panel in each state with End round at the bottom, and the point-or-story choice. *Evidence: the third screenshots-only pass (one reviewer, 1 of 1 report) counted the filled buttons on each of 13 real-call desktop screens (`e2e/p1857-round3`: the floating request with the panel closed and over chat, Your Mirror, People and a thread; the round panel, the result, the ended round, the end question, the choice; the opt-in words and "Opt in and ask"): at most 1 on every screen. The group round line, the D41 cards and your own "Undecided" in the gate fixture: second pass, no defect. Its other notes are listed for the founder in Round 3 findings.*
+
+### Round 4 (founder's look, 2026-12-18)
+
+Desktop boxes at 1280 px with two real people unless they name more; phone boxes at 320 px and 375 px. A test changed for a round-4 decision names it (D47 to D58).
+
+- [ ] D53: on a desktop and a phone, the result stands at the top of the panel or sheet, the question under it, and End round alone at the bottom edge, in the same place in every state from the yes on (number question, answered and waiting, sliders, 10/10). At 10/10 it is the filled button and asks nothing; before that it asks once.
+- [ ] D54: on a phone the number question has no empty band above it and its text uses the sheet's width, at 320, 375 and 390 px.
+- [ ] D51, D52: both cards name the role and that role's own job, in white on the card's colour, the same words, size and place for the speaker, the listener and a watcher (checked on three people's screens in one call); no "I am", no "Your job", no white panel; role alone only where the picture is too small for the job, the same on both cards; /game's card unchanged.
+- [ ] D55: on a desktop Request to listen opens the panel: who (in a group), "Nothing specific" first, then the chat's points and stories, the send button at the bottom. After sending, the waiting line and Cancel are at the top of the same panel and no box of the stage, pictures or tray moves. The phone keeps one tap.
+- [ ] D56: with the panel open the request stands over it and over no picture, the panel's content unchanged under it; with it closed, at the right edge. Accept opens the round in the panel. No role card, and no re-laid-out picture, on any screen until the yes.
+- [ ] D57: Your Mirror shows the Mirror chat: two Clarifies are two threads, the newest open; switching to Meeting chat and back keeps the open thread and typed text; one header, "Only you see this" once, one Clarify button on the desktop screen.
+- [ ] D47, D48: the ask button of someone not opted in reads "Review principle" and opens the principle, also in a group; "Opt in and listen" stays one press.
+- [ ] D50: camera off shows the photo or initials, with the white ring while that person speaks and no sound wave.
+- [ ] D58: the call bar is near-black with a red Leave on every page where it shows, the principle page included.
+- [ ] D49: every step of the meeting-link page has the call's dark look and round tray buttons; no logo beside the waiting sentence; the inviter's name on the waiting step; asking, waiting, cancelling and being let in work as before.
+- [ ] At most one filled button (D19), seen by a separate visual check, in each new state above.
 
 ### Round 2 measurements
 
