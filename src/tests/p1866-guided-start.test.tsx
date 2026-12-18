@@ -64,7 +64,7 @@ describe('P1866 Guided start on /pricing', () => {
     const guided = within(card('Guided start'));
     expect(guided.getByText('For leaders of high-stakes meetings')).toBeInTheDocument();
     expect(guided.getByTestId('guided-start-price')).toHaveTextContent('$1,200 for 3 months');
-    expect(guided.getByText('Full refund until your second session')).toBeInTheDocument();
+    expect(guided.getByText('Full refund before your second session')).toBeInTheDocument();
     // Premium is said once above the rows, not listed as a feature.
     const includes = guided.getByText('Everything in Premium included');
     const rows = card('Guided start').querySelector('ul')!;
@@ -165,7 +165,7 @@ describe('P1866 Terms', () => {
   it('give a full refund until the second session (P1878), and mention no free session', () => {
     const text = tos.replace(/\s+/g, ' ');
     expect(text).toContain(
-      'For Guided start, if it is not for you, you can ask for a full refund any time before your second session. A refund also ends the Premium included with Guided start.',
+      'For Guided start, the six sessions can be used within three months of purchase. If it is not for you, you can ask for a full refund any time before your second session and within three months of purchase. A refund also ends the Premium included with Guided start.',
     );
     expect(text).not.toMatch(/free session before you pay/);
     // P1878: the Guided start paragraph names neither the old two-week window nor personal sessions.

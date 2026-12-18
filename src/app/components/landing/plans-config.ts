@@ -95,7 +95,7 @@ export const GUIDED_START = {
     { label: "Sessions with the founder", value: "6 x 60 min", note: "for you or your team (up to 6 people), within 3 months" },
   ],
   cta: "Work with the founder",
-  guarantee: "Full refund until your second session",
+  guarantee: "Full refund before your second session",
 };
 
 export const YEARLY_BADGE = "2 months free";

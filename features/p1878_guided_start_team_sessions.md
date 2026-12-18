@@ -61,15 +61,16 @@ The P1866 offer was designed around a group programme that would need recruiting
 **After (redesign):**
 ```
 Guided start            $1,200 for 3 months
-[Full refund until your second session]
+[Full refund before your second session]
 Everything in Premium included
 Sessions with the founder   6 x 60 min   for you or your team (up to 6 people), within 3 months
 [ Work with the founder ]
 ```
-Terms: "For Guided start, if it is not for you, you can ask for a full refund any time before your second session. A refund also ends the Premium included with Guided start."
+Terms: "For Guided start, the six sessions can be used within three months of purchase. If it is not for you, you can ask for a full refund any time before your second session and within three months of purchase. A refund also ends the Premium included with Guided start."
 
 - **Founder decisions, 2026-12-18:** group training cut; six 60-minute sessions; up to 6 people; used within 3 months, no fixed rhythm; refund until the second session; price stays $1,200; first-customer code changed to a new amount (private notes, never on the page).
-- Badge wording "Full refund until your second session": founder approved 2026-12-18 ("then go").
+- Badge wording "Full refund before your second session", the three-month outer limit on the refund, and the session expiry in the Terms: founder approved 2026-12-18 ("ok so update then"), after review found the refund had no end date.
+- The Stripe product description matches the card and Terms (founder approved, same day).
 
 ## Predecessor Sections Superseded
 
