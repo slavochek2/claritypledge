@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: story
 rank: 434
 workstream: infrastructure
@@ -233,7 +233,7 @@ when `timezone` is valid, each independently. The time line is written as "14:05
       `chat_url`).
 - [x] At 1440×900 with every person field filled and a long about text, the page does not scroll and the
       assistant log is at least 120 px tall. At 768 and 375 px nothing is cut off and nothing scrolls sideways.
-- [ ] Before ship, the private names check runs over the branch diff, commit messages and branch name, and the
+- [x] Before ship, the private names check runs over the branch diff, commit messages and branch name, and the
       result is recorded in the private spec.
 
 ## Known limitations
