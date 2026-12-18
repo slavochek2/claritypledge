@@ -170,20 +170,27 @@ TEST only. Nothing is set on prod.
 
 ## Done-When
 
-- [ ] Trial: two browsers on the new server join, hear each other, see each other, work with forced relay, and leave; all seven room calls succeed from TEST's functions container; output pasted
-- [ ] From inside the LiveKit container, Google's metadata server does not answer
-- [ ] A parallel TEST lane still provisions and passes its own check with the new container present
-- [ ] TEST hands out the new server's address, shown by one real pass request, and a scheduled sweep closes that call's room
+- [x] Trial: two browsers on the new server join, hear each other, see each other, work with forced relay, and leave; all seven room calls succeed from TEST's functions container; output pasted
+      Evidence: `npm run test:e2e:engine`, 2026-12-18, 2 passed, functions trusted. Direct call: each side received about 150 sound packets and 60 video frames in the window; forced relay the same (path `relay`). Room calls from the functions container: CreateRoom, ListRooms, ListParticipants, UpdateParticipant, MutePublishedTrack, RemoveParticipant, DeleteRoom, all ok in 6 to 30 ms; 0 rooms left. 0.5 participant-minutes.
+- [x] From inside the LiveKit container, Google's metadata server does not answer
+      Evidence: 2026-12-18: the request from `cp-test-livekit` timed out. Controls: the same request from the host answered, and the container reached its own server.
+- [x] A parallel TEST lane still provisions and passes its own check with the new container present
+      Evidence: 2026-12-18: lane1 provisioned with `cp-test-livekit` running; `lane1: parity with the main lane: pass`; released. `scripts/test-p1724-lane-parity.py`: 135 passed.
+- [x] TEST hands out the new server's address, shown by one real pass request, and a scheduled sweep closes that call's room
+      Evidence: `switch-self` run, 2026-12-18: the pass named our host, both people heard each other, the scheduled sweep deleted an unowned room after 47 s and ended the call as empty with its room gone. The same proof failed, as it must, while TEST was still on LiveKit Cloud.
 - [ ] Every real-call spec has been run against the new server, with its result beside its last LiveKit Cloud result; each difference is fixed or explained here
 - [ ] LiveKit Cloud's test project shows no new rooms (its Sessions page keeps closed rooms) and no added minutes (its Billing page) after the full set of real-call specs has run, other than the release check's
 - [ ] A person joins a TEST call from a real Android phone and is heard
 - [ ] During the heaviest call specs run at once, as many as the three TEST slots allow, the machine stays under 70% CPU and the median time of one fixed read-only database query stays within 20% of its median under the same load against LiveKit Cloud, recorded before the switch
 - [ ] The release check passes against LiveKit Cloud, fails when given a wrong key, and refuses the prod project's address
 - [ ] The hourly check reports a problem when the LiveKit container is stopped, when TEST's address points to LiveKit Cloud, and when a TEST counter is over 80%; `/day` shows it
-- [ ] The weekly report names an available update when the pinned version is set one release back, and reports `unknown` when the release list cannot be read
-- [ ] `cp.livekit` reports the sum of both projects, and does not report `ok` when one project's page cannot be read
+- [x] The weekly report names an available update when the pinned version is set one release back, and reports `unknown` when the release list cannot be read
+      Evidence: a real run of `upkeep.sh` on 2026-12-18 reads the pinned version and LiveKit's latest release (`livekit: ok: pinned 1.14.1 is the latest stable release`). `scripts/test-p1584-selfhosted.sh` (85 passed) runs the same script with the pin at 1.14.0 (warns and names 1.14.1) and with an unreadable release list (`unknown`).
+- [x] `cp.livekit` reports the sum of both projects, and does not report `ok` when one project's page cannot be read
+      Evidence: on main since 871ff1d85: both projects' Billing pages were read and summed on 2026-12-18 (figures private); the parser's tests, 155 passed, include a missing project page, which is never `ok`.
 - [ ] Rollback rehearsed once: TEST pointed back to LiveKit Cloud, one call made, and returned
-- [ ] The registry row in `metered-services.md`, the e2e testing guide and the private server recipe describe the new setup
+- [x] The registry row in `metered-services.md`, the e2e testing guide and the private server recipe describe the new setup
+      Evidence: `metered-services.md` (two rows), `e2e-testing-guide.md`, and step 13 of the private server recipe (committed in the private repo).
 
 ## Open Questions
 

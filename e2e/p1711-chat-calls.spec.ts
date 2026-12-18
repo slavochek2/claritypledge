@@ -919,6 +919,12 @@ async function expectBothInCall(label: string) {
     await expect(screen(p), `${label}: in the call`).toHaveAttribute('data-mode', 'direct', { timeout: 60_000 });
     await expect(tiles(p), `${label}: one tile per person`).toHaveCount(2, { timeout: 60_000 });
     await expect(statusOf(p)).toHaveText(TIMER, { timeout: 30_000 });
+    // P1882: and the other person's sound arrives (the call attaches it to an element of its own; a track nobody sends to any
+    // more is ended or muted, so a leftover does not count). Leaving 0.26 s after joining handed the stayer sound from someone
+    // already gone, which the call library reports as an error.
+    await expect.poll(() => p.evaluate(() => [...document.querySelectorAll<HTMLAudioElement>('body > audio')]
+      .flatMap((el) => (el.srcObject instanceof MediaStream ? el.srcObject.getAudioTracks() : [])).filter((t) => t.readyState === 'live' && !t.muted).length),
+    { message: `${label}: the other person's sound arrives`, timeout: 30_000 }).toBe(1);
   }
 }
 
@@ -1038,6 +1044,11 @@ test('P1793: A goes offline while minimised: the bar offers Rejoin, B stays; bac
   await pageA.setViewportSize({ width: 1280, height: 800 });
   await expect(screen(pageB), 'B is still in the call').toHaveAttribute('data-mode', 'direct');
 
+  // The recording read that was due while offline fails too (P1882): the call ignores it and reads again, and prod does not
+  // report it (isNetworkBlip). Taken out here, before the network is back, so the same line after that still fails.
+  const offlineRead = /^\[db-error\] get_call_recording_live: \{message: TypeError: Failed to fetch,/;
+  const whileOffline = consoleErrors.splice(before);
+  consoleErrors.push(...whileOffline.filter((e) => !offlineRead.test(e)));
   await pageA.context().setOffline(false);
   await pageA.getByTestId('call-bar-rejoin').click({ timeout: 15_000 });
   await expectBothInCall('after Rejoin from the bar');

@@ -523,7 +523,7 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
     }
     watch(page);
     personOf.set(page, user.user.id);
-    page.on('request', (r) => {
+    context.on('request', (r) => { // every tab of this person, case 13's second one included
       if (r.method() === 'POST' && r.url().includes('/functions/v1/call-pass')) passesAsked.set(user.user.id, [...(passesAsked.get(user.user.id) ?? []), Date.now()]);
     });
     if (opts.limits) await within(60_000, `signing in ${user.name}`, setTestSession(page, user.email));
