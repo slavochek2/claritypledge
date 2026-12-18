@@ -121,6 +121,7 @@ image-codec modules stay exact-version URLs whose module content the lock hashes
 refuses a lock whose npm integrity or remote-module hash does not match
 (`scripts/test-p1563-edge-lock.sh` proves both, against the same bundler the CLI deploys with).
 `pre-commit-checks.sh` type-checks every staged `.ts` file in a function directory (not only `index.ts`) together with that function's `index.ts`, each with the function's own `deno.json`; a staged `_shared` file, `deno.json(c)`, `import_map.json` or `deno.lock` re-checks every function.
+A function directory without its own `deno.json` still type-checks there (the check falls back to the shared map), but the server-side deploy bundler has no such fallback and refuses the bare imports, so `scripts/check-fn-deno-json.sh` (run by `pre-commit-checks.sh` whenever anything under `supabase/functions/` is staged) refuses any function folder whose `deno.json` is missing from the index or not the standard one (P1886).
 
 To bump a version: edit the shared `deno.json`, update the lock with
 `deno cache --config supabase/functions/deno.json supabase/functions/*/index.ts` (without `--frozen`,

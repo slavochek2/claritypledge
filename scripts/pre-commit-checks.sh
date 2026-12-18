@@ -2915,8 +2915,9 @@ if [ -n "$STAGED_EDGE_FNS_DENO" ]; then
       [ -z "$f" ] && continue
       # P1563: each function resolves its imports through its own deno.json (import map + lock). A bare
       # `deno check "$f"` ignores them, so the remote-import graph it checks is not the one deployed.
-      # A function directory without one falls back to the shared supabase/functions/deno.json; a
-      # tree with neither keeps the plain check. The hook runs the MAIN checkout's copy of this file
+      # A function directory without one falls back to the shared supabase/functions/deno.json so the
+      # type check still runs, but the deploy bundler has no such fallback: the P1886 check below
+      # refuses that folder. A tree with neither keeps the plain check. The hook runs the MAIN checkout's copy of this file
       # against every worktree, so this must work on both sides of the change that adds deno.json.
       DENO_CFG="$(echo "$f" | cut -d/ -f1-3)/deno.json"   # the function's directory, however deep the file sits
       [ -f "$DENO_CFG" ] || DENO_CFG="supabase/functions/deno.json"
@@ -2941,25 +2942,24 @@ if [ -n "$STAGED_EDGE_FNS_DENO" ]; then
   fi
 fi
 
-# P1886: every staged edge function must carry its own deno.json wired to the shared map + lock.
-# The Deno check above falls back to supabase/functions/deno.json when a function has none, but the
-# Supabase deploy bundler does not, so a function without one passed here and failed only at the prod
-# deploy ("Relative import path ... not prefixed"). Same standard as scripts/test-p1563-edge-lock.sh
-# check 1. Runs without deno installed; a tree with no shared map (pre-P1563) is left alone.
-if [ -n "$STAGED_EDGE_FNS_DENO" ] && [ -f "supabase/functions/deno.json" ]; then
-  FN_MAP_MISSING=""
-  for FN_DIR in $(printf '%s\n' "$STAGED_EDGE_FNS_DENO" | grep -v '^$' | cut -d/ -f1-3 | sort -u); do
-    [ -f "$FN_DIR/index.ts" ] || continue
-    if ! node -e 'const j=require(process.argv[1]); process.exit(j.importMap==="../deno.json" && j.lock==="../deno.lock" ? 0 : 1)' "$PWD/$FN_DIR/deno.json" 2>/dev/null; then
-      FN_MAP_MISSING="$FN_MAP_MISSING $FN_DIR"
-    fi
-  done
-  if [ -n "$FN_MAP_MISSING" ]; then
-    echo -e "${RED}✗ edge function(s) without the standard deno.json:${FN_MAP_MISSING}${NC}"
-    echo "    The deploy bundler cannot resolve bare imports without it. Copy a sibling's: cp supabase/functions/call-push/deno.json <fn>/"
+# P1886: every edge function folder carries the standard deno.json IN THE INDEX. The Deno check above
+# falls back to supabase/functions/deno.json; the server-side deploy bundler does not, and it builds
+# from the commit, so a missing or unstaged map passed here and failed only at the prod deploy. Runs on
+# every commit (0.1 s, whole tree), so a commit that only deletes a map is caught too; STAGED_FILES
+# leaves deletions out. Uses the copy next to this hook, like run-quiet.sh above. Exit 2 (could not
+# run) warns, as a missing deno does. Canary: scripts/test-p1886-fn-deno-json.sh.
+FN_MAP_CHECK="$(cd "$(dirname "$_pcc_self")" && pwd -P)/check-fn-deno-json.sh"
+if [ -f "$FN_MAP_CHECK" ]; then
+  FN_MAP_RC=0
+  FN_MAP_OUT="$(bash "$FN_MAP_CHECK" 2>&1)" || FN_MAP_RC=$?
+  if [ "$FN_MAP_RC" -eq 0 ]; then
+    :
+  elif [ "$FN_MAP_RC" -eq 1 ]; then
+    echo -e "${RED}✗ ${FN_MAP_OUT}${NC}"
     ERRORS=$((ERRORS + 1))
   else
-    echo -e "${GREEN}✓ Edge function deno.json present${NC}"
+    echo -e "${YELLOW}⚠ ${FN_MAP_OUT}${NC}"
+    WARNINGS=$((WARNINGS + 1))
   fi
 fi
 
