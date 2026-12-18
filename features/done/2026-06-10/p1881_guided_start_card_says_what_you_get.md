@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: change-request
 drafted_by: opus
 exec_model: opus
@@ -12,14 +12,14 @@ tags:
   - p1878
   - pricing
 created_date: 2026-12-18
-delivery_stage: ship
 pipeline_ran: [change-request, dev, ship]
 disclosure: public
+completed_at: 2026-12-18
 ---
 
 # P1881: The Guided start card says what you get
 
-> **Redesign of:** [P1878: Guided start sells team sessions, not group training](done/2026-06-10/p1878_guided_start_team_sessions.md)
+> **Redesign of:** [P1878: Guided start sells team sessions, not group training](p1878_guided_start_team_sessions.md)
 > **What was wrong:** The card names a format ("Sessions with the founder, 6 x 60 min") and not what the buyer gets. The badge "Full refund before your second session" reads as unclear, and "within 3 months" does not say what happens within three months.
 
 ## Operating Mode
