@@ -227,13 +227,13 @@ Options A to K above. Skipping rounds (E to H) was rejected because it loses 11 
 - [ ] `[post-deploy]` The first bill after 12 January shows no cache-write charge (filed as a dated note)
 - [ ] If yes to 2: the result of Decision Criterion 1 is recorded here, and option B is on or dropped accordingly
 - [ ] If option B is on: in a repeat round over 300 KB, Gemini's prompt holds only changed files and names the rest, and the full prompt is built and given to every other reviewer that runs. A first round, a round of 300 KB or less, a round with no changed file, a file Gemini has not reviewed, and a file it reviewed only in an earlier, finished job are each sent whole
-- [ ] If yes to 3: every coding agent config on the Mac shows a key fingerprint different from the review key and the test key, and `ai-keys --confirm-cap` reports the new key's limit as active
+- [x] If yes to 3: every coding agent config on the Mac shows a key fingerprint different from the review key and the test key, and `ai-keys --confirm-cap` reports the new key's limit as active. *Evidence 2026-12-18: `omp`, `dsh` and the four Gemini CLI functions all show the new fingerprint, checked from inside this repo with the review key already in the terminal; `omp` and the Gemini CLI answered live; `CAP_CONFIRMED`, state `CONFIGURED`, which proves the limit exists, not that it has ever fired*
 - [x] Every Gemini call records input, output and cached tokens. *Evidence 2026-12-18: one line per call through the shared wrapper, failed, killed and fallback calls included; live lines checked for Carbon*
 - [ ] If option B is on: the one-in-ten full copies are running. `[post-deploy]` a dated note checks Decision Criterion 2 after 30 days
 
 ## Pre-deploy Checklist
 
-- [ ] If yes to 3: the founder sets the new key's limit in Google's console (it cannot be set by script), and the key is stored in the coding agent's own config on the Mac
+- [x] If yes to 3: the founder sets the new key's limit in Google's console (it cannot be set by script), and the key is stored in the coding agent's own config on the Mac
 
 ## Open Questions
 
