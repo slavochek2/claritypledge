@@ -1,13 +1,13 @@
 ---
-status: week
+status: in-progress
 type: task
 rank: 435
 workstream: infrastructure
 created_date: '2026-12-18'
 tags: [calls, livekit, testing, infrastructure]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -178,10 +178,13 @@ TEST only. Nothing is set on prod.
       Evidence: 2026-12-18: lane1 provisioned with `cp-test-livekit` running; `lane1: parity with the main lane: pass`; released. `scripts/test-p1724-lane-parity.py`: 135 passed.
 - [x] TEST hands out the new server's address, shown by one real pass request, and a scheduled sweep closes that call's room
       Evidence: `switch-self` run, 2026-12-18: the pass named our host, both people heard each other, the scheduled sweep deleted an unowned room after 47 s and ended the call as empty with its room gone. The same proof failed, as it must, while TEST was still on LiveKit Cloud.
-- [ ] Every real-call spec has been run against the new server, with its result beside its last LiveKit Cloud result; each difference is fixed or explained here
-- [ ] LiveKit Cloud's test project shows no new rooms (its Sessions page keeps closed rooms) and no added minutes (its Billing page) after the full set of real-call specs has run, other than the release check's
+- [x] Every real-call spec has been run against the new server, with its result beside its last LiveKit Cloud result; each difference is fixed or explained here
+      Evidence: the table "Real-call specs: our server beside LiveKit Cloud" below. 27 of 28 pass; p1847 fails one case the same way on both engines (note 2). The phone spec is the separate Android box. The edited tests were shown to fail when the app is broken: without the playback of the other person's sound, "the other person's sound arrives" fails; with an extra error line while offline, the error check fails.
+- [x] LiveKit Cloud's test project shows no new rooms (its Sessions page keeps closed rooms) and no added minutes (its Billing page) after the full set of real-call specs has run, other than the release check's
+      Evidence: 2026-12-18, read in the dashboard at 23:52. After the switch at 17:06 the Sessions page shows only the rollback rehearsal (3 rooms), the release checks (4) and four empty rooms made to measure the room list's delay. None of the call specs run on our server made a room there. Billing: the added minutes match the runs before the switch, the rehearsal and the release checks (figures private).
 - [ ] A person joins a TEST call from a real Android phone and is heard
-- [ ] During the heaviest call specs run at once, as many as the three TEST slots allow, the machine stays under 70% CPU and the median time of one fixed read-only database query stays within 20% of its median under the same load against LiveKit Cloud, recorded before the switch
+- [x] During the heaviest call specs run at once, as many as the three TEST slots allow, the machine stays under 70% CPU and the median time of one fixed read-only database query stays within 20% of its median under the same load against LiveKit Cloud, recorded before the switch
+      Evidence: 2026-12-18, three `p1688-calls` runs at once (six cases each), the fixed query read every few seconds. On LiveKit Cloud before the switch: CPU median 33%, max 66%, query median 38.8 ms (44 samples). On our server: CPU median 28%, max 65%, query median 32.3 ms (46 samples), so 17% faster, not slower. LiveKit itself used at most 34% of one core. On both engines the same sixth case failed, a test that had fallen behind the app (fixed on this branch). The CPU-heavy recording checks (`p1799-machine-checks`) are marked to run alone, so they cannot add to this peak; alone they reach a median of 14% and a max of 51% (197 samples).
 - [x] The release check passes against LiveKit Cloud, fails when given a wrong key, and refuses the prod project's address
       Evidence: 2026-12-18. Right key: 2 passed, a direct call and a forced-relay call with sound and picture both ways, all seven room calls ok, no room left, functions trusted. Wrong key: 1 failed, call status "failed". Another project's address: refused before anything started, exit 1 (a stand-in host; every host but the TEST project's is refused, also in `src/tests/p1882-engine.test.ts`). The first right-key run failed: LiveKit Cloud lists a new room about 3.5 s late (4 of 4 measured; our server under 0.05 s). The check now waits up to 15 s for the list.
 - [x] The hourly check reports a problem when the LiveKit container is stopped, when TEST's address points to LiveKit Cloud, and when a TEST counter is over 80%; `/day` shows it
@@ -195,10 +198,51 @@ TEST only. Nothing is set on prod.
 - [x] The registry row in `metered-services.md`, the e2e testing guide and the private server recipe describe the new setup
       Evidence: `metered-services.md` (two rows), `e2e-testing-guide.md`, and step 13 of the private server recipe (committed in the private repo).
 
+## Real-call specs: our server beside LiveKit Cloud
+
+Whole spec files, no retries, 2026-12-18. "Last on LiveKit Cloud" is the last run found in the work logs before the switch.
+
+| Spec | On our server | Last on LiveKit Cloud |
+|---|---|---|
+| p1688-calls | 19 passed | same day: the load run's cases, 5 passed, 1 failed (note 1) |
+| p1688-call-pass | 11 passed | 25 Nov: 6 passed, 1 failed (note 1) |
+| p1711-chat-calls | 18 passed | 18 Dec: 18 passed |
+| p1711-room-calls | 18 passed | 10 Dec: 12 passed, 1 failed (note 1) |
+| p1725-listening-game | 5 passed | 16 Dec: ran in a mixed batch that had failures |
+| p1750-calls-go-live | 5 passed | 3 Dec: 5 passed |
+| p1767-listening-polish | 100 passed | 18 Dec: ran in a mixed batch that had failures |
+| p1776-listening-chat-calls | 32 passed | 18 Dec: 31 passed, 1 passed on retry |
+| p1777-call-devices-people-left | 5 passed | 18 Dec: 5 passed |
+| p1777-lobby-mic | 2 passed | 16 Dec: ran in a mixed batch that had failures |
+| p1778-uat1-round | 3 passed | 8 Dec: 3 passed |
+| p1796-floating-call-window | 9 passed | 18 Dec: passed |
+| p1798-calibration-visual | 4 passed | not found |
+| p1799-machine-checks | 10 passed | 16 Dec: run in parts |
+| p1799-studio-recording | 3 passed | 18 Dec: 1 passed (one case) |
+| p1805-call-rate-limits | 6 passed | not found |
+| p1805-call-too-many | 1 passed | 14 Dec: 1 passed |
+| p1809-meeting-guest | 9 passed | 18 Dec: passed |
+| p1822-call-prompts | 6 passed | 18 Dec: 6 passed |
+| p1825-meeting-admission | 7 passed | 18 Dec: 7 passed |
+| p1825-meeting-alone | 3 passed | 11 Dec: 3 passed |
+| p1843-round-point-readable | 16 passed | 18 Dec: passed |
+| p1846-clarify-in-call | 6 passed | 18 Dec: passed |
+| p1847-hidden-window-call | 11 passed, 1 failed | 18 Dec: 11 passed, 1 failed, the same case (note 2) |
+| p1849-app-turns-calls-on | 2 passed | 14 Dec: 2 passed |
+| p1852-meeting-first | 3 passed | 16 Dec: passed |
+| p1853-processing-row | 1 passed | 15 Dec: 1 passed |
+| p1862-connection-bars | 2 passed | 18 Dec: 2 passed |
+| p1688-android | open: needs a person with the phone (own Done-When box) | 23 Nov: ran in a mixed batch |
+
+1. The tests had fallen behind the app; this branch updates them. The load run's case 12 failed the same way on both engines.
+2. Not the engine: the same case failed the same way on LiveKit Cloud during the rollback rehearsal, with the same three reads. The test forbids all database reads from a hidden window, while rule 3 of `metered-services.md` has allowed these since 2026-12-14. Filed as INBOX-589; the founder decides.
+
+Earlier runs on our server that did not pass: p1809 and p1825-meeting-admission timed out while the Mac was overloaded and passed on a calm Mac, with no change to either test. p1846 looked for a button name the app had changed; this branch updates it. p1798, p1805-call-too-many and p1825-meeting-alone had not started at all (no TEST slot, or a mistyped command).
+
 ## Open Questions
 
-1. Does forced relay work with the built-in relay on UDP 3478 alone? The trial answers it. If not, the switch waits until relay works: the relay test is not dropped (D1).
-2. Which of the three CPU-heavy recording specs sets the peak load? Measured in Done-When.
+1. Answered: yes. Forced relay works with the built-in relay (Done-When, trial).
+2. Answered: none of them. The peak is three `p1688-calls` runs at once; the recording checks run alone and stay lower (Done-When).
 
 ## Related
 
