@@ -13,15 +13,21 @@ describe('PERSONAL_PROMPTS', () => {
 describe('summarizeRange', () => {
   const all = (v: number): Blend => Object.fromEntries(PERSONAL_PROMPTS.flatMap((p) => p.targets.map((t) => [t, v])));
 
+  const seen = (biggest: Blend) => summarizeRange({ rest: {}, noise: {}, biggest });
+
   it('names nothing as barely seen when every movement was strong', () => {
-    expect(summarizeRange(all(0.8))).toEqual({ recorded: 6, total: 6, barelySeen: [] });
+    expect(seen(all(0.8))).toEqual({ recorded: 6, total: 6, barelySeen: [] });
   });
 
   it('names every prompt that showed little or nothing, not only the first', () => {
     const biggest: Blend = { ...all(0.8), eyeSquintLeft: 0.1, cheekSquintLeft: 0.1 };
     delete biggest.mouthPucker;
     delete biggest.mouthFunnel;
-    expect(summarizeRange(biggest)).toEqual({ recorded: 5, total: 6, barelySeen: ['Left eye squeezed', 'Lips puckered'] });
+    expect(seen(biggest)).toEqual({ recorded: 5, total: 6, barelySeen: ['Left eye squeezed', 'Lips puckered'] });
+  });
+
+  it('a movement kept in the profile but lost in the noise does not count as recorded', () => {
+    expect(seen({ ...all(0.8), mouthPucker: 0.03, mouthFunnel: 0 })).toEqual({ recorded: 5, total: 6, barelySeen: ['Lips puckered'] });
   });
 });
 

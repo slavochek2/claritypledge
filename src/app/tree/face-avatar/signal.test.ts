@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MOVEMENTS, pointName, type Blend } from './movements';
 import {
-  EMPTY_PROFILE, MIN_BIGGEST, fullLift, glide, learnBiggest, liftOf, measureRest, quantile, steady, toDrawn, type Profile,
+  EMPTY_PROFILE, MIN_RANGE, fullLift, glide, learnBiggest, liftOf, measureRest, quantile, rangeTrust, steady, toDrawn, type Profile,
 } from './signal';
 
 /** A profile whose names all rest at `rest` with `noise`, plus overrides. */
@@ -37,17 +37,50 @@ describe('personal range', () => {
 
   it('a pair shares the larger side\'s range whichever side was larger', () => {
     const p = profile({ biggest: { eyeSquintLeft: 0.25, eyeSquintRight: 0.45 } });
-    expect(fullLift('eyeSquintLeft', p)).toBe(0.45);
-    expect(fullLift('eyeSquintRight', p)).toBe(0.45);
+    expect(fullLift('eyeSquintLeft', p)).toBeCloseTo(0.45, 9);
+    expect(fullLift('eyeSquintRight', p)).toBeCloseTo(0.45, 9);
   });
 
-  it('a barely made movement (lift 0.05) keeps the full range', () => {
-    const base = profile();
-    const held = Array.from({ length: 30 }, () => ({ mouthSmileLeft: 0.05 }));
-    const learned = learnBiggest(base, held, ['mouthSmileLeft']);
-    expect(0.05).toBeLessThan(MIN_BIGGEST);
-    expect(learned.biggest.mouthSmileLeft).toBeUndefined();
-    expect(fullLift('mouthSmileLeft', learned)).toBe(1);
+  /** The person makes one movement as big as they can, at this lift, and later makes the same one again. */
+  const drawnAtBiggest = (lift: number, noise: number): number => {
+    const held = Array.from({ length: 30 }, () => ({ browDownLeft: lift }));
+    const learned = learnBiggest(profile({}, 0, noise), held, ['browDownLeft']);
+    return toDrawn({ browDownLeft: lift }, learned, 'off', 1).browDownLeft ?? 0;
+  };
+
+  it('a small but clear biggest movement draws full: no cliff at 0.08, at any low noise', () => {
+    expect(drawnAtBiggest(0.079, 0.005)).toBeCloseTo(1, 6);
+    expect(drawnAtBiggest(0.081, 0.005)).toBeCloseTo(1, 6);
+  });
+
+  it('the drawn size of a biggest movement grows without a jump from 0.04 to 0.12', () => {
+    for (const noise of [0.003, 0.005, 0.01, 0.015, 0.02]) {
+      let before = drawnAtBiggest(0.04, noise);
+      for (let lift = 0.041; lift <= 0.12; lift += 0.001) {
+        const now = drawnAtBiggest(lift, noise);
+        expect(now).toBeGreaterThanOrEqual(before - 1e-9);
+        expect(now - before).toBeLessThan(0.05);
+        before = now;
+      }
+    }
+  });
+
+  it('a biggest movement within the noise is not a range, and still draws nothing', () => {
+    const learned = learnBiggest(profile({}, 0, 0.02), Array.from({ length: 30 }, () => ({ browDownLeft: 0.035 })), ['browDownLeft']);
+    expect(rangeTrust('browDownLeft', learned)).toBe(0);
+    expect(fullLift('browDownLeft', learned)).toBe(1);
+    expect(drawnAtBiggest(0.035, 0.02)).toBe(0);
+  });
+
+  it('nothing is drawn at more than 25 times its size, however small and clean the biggest movement was', () => {
+    expect(MIN_RANGE).toBe(0.04);
+    expect(drawnAtBiggest(0.024, 0.003)).toBeCloseTo(0.024 / 0.04, 6);
+  });
+
+  it('a pair is trusted by its noisier side, so the quiet side cannot stretch the noisy one', () => {
+    const p = profile({ noise: { browDownLeft: 0.005, browDownRight: 0.03 }, biggest: { browDownLeft: 0.1 } });
+    expect(rangeTrust('browDownLeft', p)).toBe(0);
+    expect(rangeTrust('browDownRight', p)).toBe(0);
   });
 
   it('one stray frame of 0.9 in a 30-frame hold of 0.3 does not set the maximum', () => {
@@ -74,10 +107,11 @@ describe('personal range', () => {
     expect(after.rest).toBe(before.rest);
   });
 
-  it('a target that was not moved loses an old maximum instead of keeping it', () => {
+  it('a target that was not moved goes back to the standard range instead of keeping an old maximum', () => {
     const before = profile({ biggest: { jawOpen: 0.5 } });
     const after = learnBiggest(before, [{ jawOpen: 0 }, { jawOpen: 0 }], ['jawOpen']);
-    expect(after.biggest.jawOpen).toBeUndefined();
+    expect(after.biggest.jawOpen).toBe(0);
+    expect(fullLift('jawOpen', after)).toBe(1);
   });
 
   it('keeping the larger one, a smaller or barely made movement leaves the range alone and a larger one raises it', () => {

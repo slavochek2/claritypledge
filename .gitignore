@@ -169,3 +169,7 @@ test-results-loadtest-*/
 
 # P1608 live transcription test output (reports, saved runs)
 test-results-p1608/
+
+# P1876: face recordings and the numbers read from them never enter the repo (D8)
+*.facetake
+*.facetake.*

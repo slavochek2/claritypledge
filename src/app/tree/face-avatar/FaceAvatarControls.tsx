@@ -51,7 +51,7 @@ interface ControlsProps {
   onPreview: (v: boolean) => void;
   inspect: boolean;
   onInspect: (v: boolean) => void;
-  onPanel: (panel: 'movement' | 'range') => void;
+  onPanel: (panel: 'movement' | 'range' | 'takes') => void;
 }
 
 export function FaceAvatarControls({ fa, avatar, can3D, onAvatar, preview, onPreview, inspect, onInspect, onPanel }: ControlsProps) {
@@ -89,10 +89,11 @@ export function FaceAvatarControls({ fa, avatar, can3D, onAvatar, preview, onPre
       <div className="flex flex-col gap-2">
         <Button variant="outline" className="h-10" onClick={() => onPanel('movement')}>Movement test</Button>
         <Button variant="outline" className="h-10" onClick={() => onPanel('range')}>My biggest movements</Button>
+        <Button variant="outline" className="h-10" onClick={() => onPanel('takes')}>Record test takes</Button>
       </div>
 
       <p className="font-mono text-xs">
-        Face readings: {stats.readings}/s · Frames: {stats.frames}/s · Reading time: {Math.round(stats.ms)} ms
+        Camera: {stats.camera}/s · Face readings: {stats.readings}/s · Frames: {stats.frames}/s · Reading time: {Math.round(stats.ms)} ms
       </p>
       {stats.slow && <p className="text-xs text-destructive">{fa.light ? SLOW_LIGHT_TEXT : SLOW_TEXT}</p>}
       <Button variant="outline" className="h-10" onClick={fa.stop}>Turn off camera</Button>

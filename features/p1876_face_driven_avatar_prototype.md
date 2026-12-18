@@ -12,8 +12,8 @@ drafted_by: opus
 exec_model: sonnet
 exec_effort: high
 driver: heuristic
-spec_review_hash: 18d823d08373288f8dfa75c1540c8d143270a57add46b1a8bd5162c9143ad973
-spec_review_vendors: [codex, gemini, openrouter]
+spec_review_hash: 7b822587f7974eeee8289847735593c90aa8569eec0947d89e5ef9968de6d018
+spec_review_vendors: [gemini, openrouter]
 ---
 
 # P1876: Prototype a face-driven avatar that mirrors your expressions, so the other person sees your feeling without seeing your face
@@ -85,7 +85,7 @@ Blast radius: low. A dev-only route under `/tree/`, invisible in production, no 
 
 ## Invariants
 
-- Camera frames never leave the device. Nothing is uploaded, stored or logged. Only on-device face numbers drive the avatar. (Round 3: the one exception is the founder's own recording, D8.)
+- Camera frames never leave the device. Nothing is uploaded, stored or logged, and the reader library's own usage report is refused. Only on-device face numbers drive the avatar. (Round 3: the one exception is the founder's own recording, D8: only after Record is pressed, only as a file on that device.)
 - No emotion labels anywhere on the page, including debug text visible to the person. Movement names (for example "left eye squint") are anatomical, not emotions, and are allowed.
 - (Round 2) The face-points view is shown only to the person themselves. Anything meant for another person carries the face's **movement**, never the **shape** of the person's face. The founder's goal is that "the other person doesn't see them directly", and 478 points of a face are close to the face. Movement test results are shown for copying, never stored or sent.
 
@@ -141,16 +141,43 @@ Reviewed 2026-12-18 by Fable and GPT-6.3 Astra, each writing its own plan before
 
 **Stage 1: repair and record.** Nothing is tuned here.
 
-17. **Fix the three bugs above.** A small personal range is kept when it stands clear of that movement's own noise, with no jump at any size. No shape is driven past its full strength. Only fresh empty readings count as "gone".
-18. **Camera rate.** Ask the camera for 30 frames a second and show the rate it really delivers beside the readings a second.
-19. **A recording made on the phone, through the page** (the founder as tester, once; not what a user would do; D8). The page shows timed prompts and records the camera picture together with the prompt times:
-    - two takes of: rest; frown; inner brows up; nose wrinkle; each cheek raised; cheeks puffed; each eye squeezed; each eye closed; normal blinks; smile without squeezing the eyes; tongue out
-    - a still face while nodding, turning, tilting and leaning in and out, then a frown while nodding
-    - "baby, maybe, pepper" said fast, then 30 s of normal talking, and leaving the picture
-    - take 1 with glasses, take 2 with glasses, and one short take without
-    - a short repeat in dim light
-    - 20 seconds of free face-pulling with tips, exactly as item 23 would ask a user: this is what the setup is judged on
-20. **A scorer on the Mac.** It plays a recording through the real reader and the whole signal path and prints, per movement, measured on the **drawn** amount: how much was shown, what moved falsely, what was missed, delay, and wrong-side movement. Anything fitted on take 1 is scored on take 2. Round 2's result is the baseline.
+17. **Fix the three bugs above.**
+    - *Small personal range.* Every lift is kept. Its trust t rises smoothly from 0 to 1 between 4 and 8 times that movement's own noise (for a pair, the noisier side's). The drawing strength is blended, not the range: strength = (1 - t) / standard range + t / personal range. A personal range is never taken as smaller than 0.04, so nothing is drawn at more than 25 times its size. Whether a real frown stands 8 noise widths clear is one of the things the recording answers.
+    - *Past full strength.* A head's gain g turns an amount a (held between 0 and 1) into 1 - (1 - a)^g. Small movements still draw about g times stronger, a full one draws exactly full, and nothing in between is cut flat.
+    - *"Nobody in view"* needs 0.7 s between the first and the last of a run of empty readings, and the last one less than 0.7 s old. A gap of 0.7 s without any reading starts a new run.
+18. **Camera rate.** Ask the camera for 30 frames a second and show the rate it really delivers beside the readings a second. The rate has its own counter of the frames the browser received. It is neither the camera's reported setting nor the readings meter, which light mode holds down.
+    - **Each picture is read once** (found while building this). The loop took a changed video clock for a new picture, but the clock of a live video also runs between two pictures. On a device that draws 60 frames a second, a 30-a-second camera was therefore read 60 times: double the work, and the readings meter showed 60. The loop now goes by the same counter, and by the clock alone only where the counter is missing or quiet for a quarter second. The scorer feeds each picture once to every version, round 2 included.
+19. **A recording made through the page** (the founder as tester, once; not what a user would do; D8), on a phone or with the Mac's camera. The page shows timed prompts and records the camera picture, without sound, together with the prompt times. Five takes, each started by its own Record button:
+
+    | Take | Prompts | Length |
+    |---|---|---|
+    | 1. Pull faces | rest, then 20 s of one tip at a time without pauses, as item 23 would ask a user: brows up, brows down, scrunch the nose, squeeze the left eye, the right eye, big grin, tongue out, nod | 27 s |
+    | 2. Take 1 and 3. Take 2, both with glasses | rest; brows down; inner brows up; nose wrinkle; each cheek raised; cheeks puffed; each eye squeezed; each eye closed; smile without squeezing the eyes; tongue out; the four prompts of round 2's "My biggest movements" not covered yet (brows up with the mouth wide open, nose wrinkled with the brows down, widest smile, lips puckered); normal blinks; a still face while nodding, turning, tilting, leaning in and out; brows down while nodding; "baby, maybe, pepper" said fast; normal talking; leaving the picture and coming back | 2 min 52 s each |
+    | 4. No glasses and 5. Dim light (with glasses) | rest; brows down; nose wrinkle; each eye squeezed; smile; tongue out; brows down while nodding; "baby, maybe, pepper" | 49 s each |
+
+    - "Pull faces" comes first because it doubles as the trial: the scorer checks its frame rate before the long takes are made.
+    - **Timing.** Rest: 3 s to get ready, 4 s still. A held movement: 2 s relaxing, 2.5 s holding. A tip: 2.5 s. After 2 s of relaxing: blinks, each head movement and brows down while nodding 5 s; the fast words 6 s; talking 30 s; out of the picture 5 s, then 4 s back in it.
+    - A beep and a buzz mark start and stop. Prompts about one side show an arrow to the person's own side in the mirrored picture. The page keeps the phone's screen on during a take; otherwise it locks and the camera stops.
+    - While recording, the face reader and the avatar are paused, so the phone's work does not cost camera frames. The readings a second of the moment **before** the take are stored with it, as a hint about the phone; the take's own frame rate comes from the video.
+    - The camera is asked for 1280 x 960 during a take, so that stage 4 has the detail it needs, and goes back afterwards. The delivered rate is then measured for a second: if the larger picture is refused, or comes at under 24 frames a second, the take is made at the usual size. The scorer shrinks each frame to the size the avatar really reads (640 on the long side).
+    - A take is **one file**, `.facetake`: the prompt times followed by the video. The two cannot be separated, and it is not a video to Android's media index, which is what photo apps read (checked on a phone, see the criteria). It holds the phone model, camera size and prompt times, no name.
+    - The file is saved when the take ends, with "Save again" as a fallback. A take cut short (Stop, camera lost, page hidden) saves nothing and says so: at most one take is lost, never the session.
+    - **On the Mac, takes live in a folder under `~/Library/Caches`**, because the Mac's nightly backup copies the rest of the home folder, Downloads included, off the device. The scorer moves takes there from Downloads or the phone, makes the folder readable by this user only, and refuses a take that lies inside a git repository. A take recorded on the Mac has to be moved the same day, so the scorer is run right after it.
+20. **A scorer on the Mac**, in two steps:
+    - *Read:* every video frame, with its own time stamp, goes through the real reader in a real Chrome. Frames are decoded in memory and never written to disk. The reader's raw output (scores, points, head matrix) is kept beside the take and follows the same rules as the take (D8): the points are close to the face.
+    - *Score:* that output is played through the page's real loop with a made-up clock (readings at the frames' own times, drawing at 60 frames a second). The stored output enters where the reader library does (a stand-in for its `detectForVideo`), so the page's own code runs from there on, points signals included. Because that entry is the same in every version, the scorer can also run the code of an earlier commit: round 2 is scored by round 2's own code, with its bugs. A reading-rate limit imitates a slower phone.
+    - *Setups:* none; resting face only; resting face plus round 2's six "biggest movements". The last two are learned from one take and scored on another from the same device: from take 1 as the baseline, or from "Pull faces" for what 20 seconds can give. Stage 2 adds its own setups here; quiet learning will learn from the scored take itself as it plays, never from what comes later in it.
+    - **Drawn amount** means the amount handed to the avatar, 0 to 1, after the glide and with Amplify off. A character's own gain comes after that and is not scored here.
+    - Per held prompt it prints, left and right apart:
+      - *before*: the middle (median) drawn amount from 1.2 to 0.2 s before the hold
+      - *held* and *peak*: the median and the 90th percentile during the hold, without its first 0.7 s
+      - *missed*: peak minus before is under 0.2
+      - *false*: the largest rise (90th percentile minus before) of any movement that was not asked for and does not naturally come along. The movements that come along are listed per prompt. Blinks and eye direction are not counted, because people blink and look around.
+      - *wrong side*: the other side's rise is over 0.1 and at least half of the asked side's rise
+      - *delay*: from the moment the same signal path **without smoothing and glide** reaches half its height to the moment the drawn amount reaches half of its own. Not given for a missed movement.
+    - For the still-face head movements it prints the angle really reached and the largest false rise of a brow and of any other movement (95th percentile minus before). For blinks: how many the reader saw and how many were drawn closed at least half. For the fast words and normal talking: how much of the up and down survives in the drawing, against the same path without smoothing and glide (only the part that follows the person counts, not movement out of step), for the jaw and for the lip movement that keeps least, and the jaw's delay. For leaving the picture: how long until the avatar is at rest, and whether the loop reports "nobody in view". The prompt asks to leave with a smile; leaving with a face already at rest is reported as not tested.
+    - First it prints the camera's real frame rate, the worst second and the longest gap.
+    - **What it cannot tell:** whether the person really did the movement, and what the reader itself missed or delayed. It compares the prompt with the drawing.
 
 **Stage 2: the person's own face.** Each item stays only if it beats the baseline on take 2.
 
@@ -158,7 +185,7 @@ Reviewed 2026-12-18 by Fable and GPT-6.3 Astra, each writing its own plan before
 22. **A personal solver replaces "the stronger of the two".** A small regression, fitted in memory during setup, goes from the face points, scores and head angles to this person's movements. Brows per side (measured against the middle of the face, not only against each other), both lid outlines and lip contact are inputs. It replaces the constants measured on the test head. If both signals are unreliable, the movement eases to rest. Tilt alone does not reduce trust; nod and turn do.
 23. **Setup any user would do: none needed, 20 to 30 seconds if they like, better with use** (D10). Three layers, each adding to the one before:
     - *Nothing asked:* the avatar works at once. The resting face is picked up from the first calm seconds.
-    - *"Pull faces for 20 seconds":* playful, with one tip at a time (brows up, frown, scrunch your nose, squeeze one eye, big grin, tongue out, nod). It can be skipped or stopped at any point and keeps what it has. The tip on screen tells the solver which movement it is seeing.
+    - *"Pull faces for 20 seconds":* playful, with one tip at a time (brows up, frown, scrunch your nose, squeeze one eye and then the other, big grin, tongue out, nod). It can be skipped or stopped at any point and keeps what it has. The tip on screen tells the solver which movement it is seeing.
     - *Quiet learning while in use:* resting face, head-movement effects and each movement's range keep adjusting. Slowly, and never from a single odd reading. It cannot teach the nose, cheek or tongue reader, because nobody says when one of those happened.
     - Learned numbers live in memory only, as today. Keeping them on the person's device between calls is a question for the product spec.
     - It replaces "Calibrate resting face" and "My biggest movements". The movement test stays as a tester's tool. "Light mode" says what it does, is offered only when readings are slow, and lowers fur and picture sharpness before it lowers readings.
@@ -181,10 +208,10 @@ Reviewed 2026-12-18 by Fable and GPT-6.3 Astra, each writing its own plan before
 ### Round 3 decisions
 
 - **D7 Order: record first.** Stage 1, then the founder's recording, then stages 2 to 4, each judged on that recording.
-- **D8 Recording, an exception to "never stored":** the prototype may save a recording when the founder presses Record, as a file on the phone, which the founder moves to their Mac by cable. It is never uploaded, never in the repo, and agents read the scorer's numbers, not the pictures. [FOUNDER DECISION: confirm]
-- **D9 The tongue is in scope,** which reverses D6. Teeth stay out. [FOUNDER DECISION: confirm]
+- **D8 Recording, an exception to "never stored"** (it covers the take and the numbers the reader makes from it)**:** the prototype may save a recording when the founder presses Record, as a file on the phone, which the founder moves to their Mac by cable. It is never uploaded, never in the repo, and agents read the scorer's numbers, not the pictures. Confirmed by the founder 2026-12-18: it stays on their phone and their Mac.
+- **D9 The tongue is in scope,** which reverses D6. Teeth stay out. Confirmed by the founder 2026-12-18.
 
-- **D10 Setup for any user:** optional, 30 seconds at most, and the avatar must be usable without it. The founder's direction, verbatim: "any user should be able to go through some setup"; "I don't know if we can expect that the person spends more than 30 seconds"; "maybe with time, just by observing the person, we can improve the model". [FOUNDER DECISION: confirm the three layers in item 23]
+- **D10 Setup for any user:** optional, 30 seconds at most, and the avatar must be usable without it. The founder's direction, verbatim: "any user should be able to go through some setup"; "I don't know if we can expect that the person spends more than 30 seconds"; "maybe with time, just by observing the person, we can improve the model". Confirmed by the founder 2026-12-18: the avatar works with no setup, an optional playful setup takes 20 to 30 seconds, and it keeps learning quietly in use.
 
 **Open source checked 2026-12-18** (licences as GitHub reports them). Nothing found replaces this work; none is a better browser reader for nose, cheeks and tongue.
 - OpenSeeFace (BSD-2-Clause): learns each user's own expressions from examples they act out. The same idea as item 22; desktop and Unity, so the method is borrowed, not the code.
@@ -311,19 +338,26 @@ Round 2. "Made-up" scores are fed in at the point where the reader hands over it
 - [x] Head rotation (unit tests): with a resting pose that is already turned and nodded, a further turn, nod and tilt each come out as that one movement, mirrored. — pose.test.ts; undoing the rest in the wrong order, or not mirroring, makes a test fail
 - [x] Mixed expressions on all six 3D characters: squeeze with gaze, smile with open jaw, and blink with cheek raise show no eyeball through a closed lid and no teeth through the lips (screenshots). — screenshots of all six with the three mixes, at rest and turned
 - [x] All six 3D characters and three drawings switch without reloading, and switching 20 times leaves one 3D canvas. If the 3D library or a head fails to load, or the 3D picture is lost later, the page says so with "Try again" and the flat drawings keep working. Without 3D support the page starts on a flat drawing and says why. — 20 switches: 1 canvas; library blocked, head blocked and picture lost each show the message and recover; with 3D switched off the page starts on a drawing (the reason text is checked in FaceAvatarControls.test.tsx)
-- [x] Network log: only GET requests, all to the pinned reader, 3D library (with its two decoders) and head addresses. No model file is in the git diff. — 0 non-GET; hosts are jsdelivr (reader, 3D library, both heads) and the reader's model address. The app's own shell also reads one list from its test backend on every page. No model file in the diff
+- [x] Network log: only GET requests, all to the pinned reader, 3D library (with its two decoders) and head addresses. No model file is in the git diff. — 0 non-GET; hosts are jsdelivr (reader, 3D library, both heads) and the reader's model address. The app's own shell also reads one list from its test backend on every page. Corrected in round 3: these checks ran under a minute, see "Usage log" under Results. No model file in the diff
 - [x] At 320 px wide every new control is fully visible and at least 40 px tall, and no page text names an emotion. — measured at 320, 375 and 1280 px; page text scanned for emotion words: none
 - [ ] Browser check owed: `/tree/face-avatar` on the S22, movement test run by the founder; the results table pasted under Results.
 - [ ] Browser check owed: `/tree/face-avatar` on the S22: the founder's own one-eye squeeze shows on the same side of the avatar and not on the other.
 
 Round 3:
 
-- [ ] A personal range has no jump: the drawn amount of a full movement changes smoothly as its biggest lift goes from 0.04 to 0.12 at low noise, and a lift within the noise still draws nothing (unit test)
-- [ ] No movement drives a shape past full strength on any character at any Amplify level (unit test over all characters)
-- [ ] One empty reading followed by a stalled camera is not reported as "nobody in view"; 0.7 s of fresh empty readings is (unit test)
-- [ ] The page asks for 30 frames a second and shows the rate the camera delivers
-- [ ] Recording: the file and its prompt times save on the device only after Record is pressed; the network log shows no request carrying it
-- [ ] The scorer gives the same numbers twice for the same recording, and reports a planted wrong-side movement and a planted missed movement
+- [x] A personal range has no jump: the drawn amount of a full movement changes smoothly as its biggest lift goes from 0.04 to 0.12 at low noise, and a lift within the noise still draws nothing (unit test) — signal.test.ts ("no cliff at 0.08")
+- [x] No movement drives a shape past full strength on any character at any Amplify level (unit test over all characters) — head3d/amounts.test.ts, all characters and Amplify levels
+- [x] One empty reading followed by a stalled camera is not reported as "nobody in view"; 0.7 s of fresh empty readings is (unit test) — face-loop.test.ts
+- [x] The page asks for 30 frames a second and shows the rate the camera delivers: with a made-up camera that sends 15 frames a second it shows about 15, not 30, with light mode on and off — made-up 15-a-second camera in Chrome: "Camera: 15/s" with light mode on and off
+- [x] Recording: the file and its prompt times save on the device only after Record is pressed; the network log shows no request carrying it — recorded in Chrome with a made-up camera: file saved, no request other than GET
+- [x] Recording: while a take runs no face reading happens and the screen is kept on; a take cut short saves nothing; afterwards the avatar works again at the usual camera size — use-take-recorder.test.tsx; in Chrome the camera goes to 1280x960 for the take and back to 640x480, readings 30/s afterwards
+- [x] Recording: the prompt times in the file match the video to within 0.15 s (checked with a made-up camera that changes its picture at each prompt) — in Chrome on the Mac the picture changes 46 to 105 ms after the prompt time, the reaction time of the made-up camera included
+- [ ] Recording works on a real Android phone's Chrome and in Chrome on the Mac: the saved file holds at least 27 frames a second from a made-up 30-a-second camera at 1280 x 960
+- [ ] On the phone, the saved take is not listed as a video or picture in Android's media index
+- [x] The scorer prints the same numbers twice for the same recording (both steps run again from the video), and reports a planted wrong-side movement and a planted missed movement — two complete reads of one recording gave byte-identical readings and output; the planted missed brow raise and wrong eye were both named, and so were 13 faults planted in the scorer itself
+- [x] The scorer finds nothing wrong when the made-up face does what the prompts ask and the reader can see it: it does not report those as missed or wrong-sided — raised brows, both eye squeezes and the smile of the made-up face: none missed, none on the wrong side. Frown and nose stay "missed" there because the reader hardly sees them on a 3D head (0.10 to 0.13 and 0.00)
+- [x] The scorer runs round 2's own code: a frown whose biggest lift is under 0.08, at a resting noise of 0.008 or less, draws small there and full in the fixed code — a frown of 0.07 at a noise of 0.004 and 0.007: held at 0.07 in round 2, at 0.95 and 0.91 now
+- [ ] Browser check owed: `/tree/face-avatar` on the Mac with its real camera: the founder records "Pull faces", and the scorer reads the file
 - [ ] Baseline numbers for round 2 on the founder's takes are recorded under Results, with the camera's real frame rate
 - [ ] Stages 2 to 4: for each item kept or dropped, the take 2 numbers before and after are recorded under Results
 - [ ] False brow movement on a still-face nod of 15 degrees is at most 0.10 drawn, and a frown during the nod still shows
@@ -349,6 +383,13 @@ The test face is the 3D human head, drawn with known movements and fed in as the
 - **The movement test can only widen the personal range.** It never shrinks or erases what "My biggest movements" recorded; running that again replaces it.
 - **The movement test's results live in memory.** They survive Close, a camera failure and switching apps. Reloading the page drops them.
 - **Movement test on the test head:** 13 of 28 rows "works", 5 "weak", 10 "not seen". Not seen: nose wrinkle and cheek raise (both sides), cheeks puffed, lips funnelled, jaw sideways and forward, tongue. Several of those were never acted out by the test head, so this row count says nothing about the founder's face.
+
+### Round 3, stage 1, measured on a Mac
+
+- **Usage log.** The reader library posts a usage report to Google (`odml.pa.googleapis.com`) once a minute and when it closes: system, library version, counts and reading times, no pictures and no face numbers. It has no switch for it. Rounds 1 and 2 did not notice, most likely because their network checks ran under a minute. Sessions longer than a minute before this fix will have sent it. The page now refuses that address. Watched in Chrome for 66 s and through "Turn off camera": 1 report before the fix, none after. The scorer stops on any request that is not on its list, which is how it was found.
+- **Each picture was read twice.** The clock of a live video also moves between two pictures, so rounds 1 and 2 read a 30-a-second camera 60 times a second. The readings a second given above for round 2 are therefore twice the real number of pictures.
+- **Small points known and left** (code review, eight rounds, no serious bug open): a blink that wavers around half closed can count twice; a camera that stalls just as the person leaves can hide the expression they left with; an absence is printed one reading (about 33 ms) short; the prompt times can start one picture late; a locked phone is reported as "no takes"; a camera that is already at 1280 x 960 is labelled "not larger"; the page moves when a recording ends, because the prompt area goes away.
+- **Not checked yet, for lack of a connected phone:** frame rate at 1280 x 960, prompt times against the video, and whether the file stays out of the phone's gallery.
 
 ## Open Questions
 

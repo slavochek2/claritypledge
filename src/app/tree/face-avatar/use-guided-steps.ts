@@ -25,9 +25,11 @@ interface Options<S extends GuidedStep> {
   ctxRef: MutableRefObject<LoopCtx>;
   /** Called when a step ran to its end (not when it was skipped). */
   onStepDone: (step: S, read: Sample[], hold: Sample[], index: number) => void;
+  /** Called when a step's read phase begins, when its hold phase begins, and at 'end' of its hold. */
+  onPhase?: (step: S, phase: GuidedPhase | 'end', index: number) => void;
 }
 
-export function useGuidedSteps<S extends GuidedStep>({ steps, ctxRef, onStepDone }: Options<S>) {
+export function useGuidedSteps<S extends GuidedStep>({ steps, ctxRef, onStepDone, onPhase }: Options<S>) {
   const [view, setView] = useState<GuidedView>(IDLE_VIEW);
   const timer = useRef<number | null>(null);
   const run = useRef({ index: 0, phase: 'read' as GuidedPhase, phaseStart: 0, single: false });
@@ -35,8 +37,10 @@ export function useGuidedSteps<S extends GuidedStep>({ steps, ctxRef, onStepDone
   const hold = useRef<Sample[]>([]);
   const stepsRef = useRef(steps);
   const doneRef = useRef(onStepDone);
+  const phaseRef = useRef(onPhase);
   stepsRef.current = steps;
   doneRef.current = onStepDone;
+  phaseRef.current = onPhase;
 
   const release = useCallback(() => {
     if (timer.current !== null) window.clearInterval(timer.current);
@@ -56,12 +60,23 @@ export function useGuidedSteps<S extends GuidedStep>({ steps, ctxRef, onStepDone
     if (step && Date.now() - r.phaseStart >= step.ignoreMs) hold.current.push(scores);
   }, []);
 
+  const enterHold = useCallback((step: S, index: number, now: number) => {
+    run.current = { ...run.current, phase: 'hold', phaseStart: now };
+    buzz(BUZZ_START);
+    phaseRef.current?.(step, 'hold', index);
+    setView({ status: 'running', index, phase: 'hold', remainingMs: step.holdMs });
+  }, []);
+
   const begin = useCallback((index: number, now: number) => {
     run.current = { ...run.current, index, phase: 'read', phaseStart: now };
     read.current = [];
     hold.current = [];
-    setView({ status: 'running', index, phase: 'read', remainingMs: stepsRef.current[index]?.readMs ?? 0 });
-  }, []);
+    const step = stepsRef.current[index];
+    if (step) phaseRef.current?.(step, 'read', index);
+    // Without a pause before it, a step starts at once: waiting for the next tick would flash "relax".
+    if (step && step.readMs <= 0) { enterHold(step, index, now); return; }
+    setView({ status: 'running', index, phase: 'read', remainingMs: step?.readMs ?? 0 });
+  }, [enterHold]);
 
   const advance = useCallback((from: number, now: number) => {
     if (run.current.single || from + 1 >= stepsRef.current.length) { finish(); return; }
@@ -76,9 +91,7 @@ export function useGuidedSteps<S extends GuidedStep>({ steps, ctxRef, onStepDone
     const elapsed = now - r.phaseStart;
     if (r.phase === 'read') {
       if (elapsed >= step.readMs) {
-        run.current = { ...r, phase: 'hold', phaseStart: now };
-        buzz(BUZZ_START);
-        setView({ status: 'running', index: r.index, phase: 'hold', remainingMs: step.holdMs });
+        enterHold(step, r.index, now);
       } else {
         setView({ status: 'running', index: r.index, phase: 'read', remainingMs: step.readMs - elapsed });
       }
@@ -86,12 +99,13 @@ export function useGuidedSteps<S extends GuidedStep>({ steps, ctxRef, onStepDone
     }
     if (elapsed >= step.holdMs) {
       buzz(BUZZ_STOP);
+      phaseRef.current?.(step, 'end', r.index);
       doneRef.current(step, read.current, hold.current, r.index);
       advance(r.index, now);
     } else {
       setView({ status: 'running', index: r.index, phase: 'hold', remainingMs: step.holdMs - elapsed });
     }
-  }, [advance, finish]);
+  }, [advance, enterHold, finish]);
 
   const launch = useCallback((index: number, single: boolean) => {
     release();

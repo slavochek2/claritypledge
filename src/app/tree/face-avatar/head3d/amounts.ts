@@ -8,11 +8,17 @@ import { clamp } from '../signal';
 import type { Character } from './character-kit';
 import type { MirrorMap } from './mirror-map';
 
-/** Amounts by the person's side in, amounts by the head's own shape names out. */
+/**
+ * A head's gain: small amounts are drawn about `gain` times stronger, a full one exactly full, with no flat part where
+ * different movements would look the same.
+ */
+export const strengthen = (amount: number, gain: number): number => 1 - (1 - clamp(amount, 0, 1)) ** gain;
+
+/** Amounts by the person's side in, amounts by the head's own shape names out. None goes past the sculpted shape. */
 export function shapeAmounts(amounts: Blend, map: MirrorMap, c: Character): Blend {
   const out: Blend = {};
   for (const [name, shape] of Object.entries(map)) {
-    let v = (amounts[name] ?? 0) * (c.gain[name] ?? 1);
+    let v = strengthen(amounts[name] ?? 0, c.gain[name] ?? 1);
     const still = c.resting[name];
     if (still) v = still * (1 - v) + v;
     out[shape] = v;

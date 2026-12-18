@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { MOVEMENTS } from '../movements';
-import { shapeAmounts } from './amounts';
+import { MOVEMENTS, pointName } from '../movements';
+import { GAMMA, toDrawn, type AmplifyLevel } from '../signal';
+import { shapeAmounts, strengthen } from './amounts';
 import type { Character } from './character-kit';
 import { CHARACTERS } from './characters';
 
@@ -48,16 +49,16 @@ describe('shapeAmounts resting and gain', () => {
     expect(shapeAmounts({}, identity, plain({ resting: { browInnerUp: 0.35 } })).jawOpen).toBe(0);
   });
 
-  it('gains multiply the amount, and names without a gain keep theirs', () => {
+  it('a gain strengthens small amounts, and names without a gain keep theirs', () => {
     const c = plain({ gain: { mouthPressLeft: 3 } });
     const out = shapeAmounts({ mouthPressLeft: 0.2, mouthPressRight: 0.2 }, identity, c);
-    expect(out.mouthPressLeft).toBeCloseTo(0.6);
+    expect(out.mouthPressLeft).toBeCloseTo(1 - 0.8 ** 3);
     expect(out.mouthPressRight).toBeCloseTo(0.2);
   });
 
   it('the gain applies before the resting offset', () => {
     const c = plain({ gain: { browInnerUp: 2 }, resting: { browInnerUp: 0.5 } });
-    expect(shapeAmounts({ browInnerUp: 0.5 }, identity, c).browInnerUp).toBe(1);
+    expect(shapeAmounts({ browInnerUp: 0.5 }, identity, c).browInnerUp).toBeCloseTo(0.5 * 0.25 + 0.75);
   });
 
   it('maps each movement to the head\'s own shape name', () => {
@@ -87,5 +88,30 @@ describe('shapeAmounts sides', () => {
       const out = shapeAmounts({ [name]: 0.8 }, identity, c);
       for (const l of lefts) expect(out[l], `${name} -> ${l}`).toBe(base[l]);
     }
+  });
+});
+
+describe('no shape goes past full strength', () => {
+  it('for every character, movement, size of movement and Amplify level', () => {
+    const levels = Object.keys(GAMMA) as AmplifyLevel[];
+    const profile = { rest: Object.fromEntries(MOVEMENTS.flatMap((n) => [[n, 0], [pointName(n), 0]])), noise: {}, biggest: { browInnerUp: 0.3 } };
+    for (const c of Object.values(CHARACTERS)) {
+      for (const level of levels) {
+        for (const size of [0.1, 0.37, 0.7, 1]) {
+          const scores = Object.fromEntries(MOVEMENTS.map((n) => [n, size]));
+          const out = shapeAmounts(toDrawn(scores, profile, level, 1), identity, c);
+          for (const v of Object.values(out)) { expect(v).toBeLessThanOrEqual(1); expect(v).toBeGreaterThanOrEqual(0); }
+        }
+      }
+    }
+  });
+
+  it('a strong gain keeps different sizes apart up to the top, and starts about gain times stronger', () => {
+    const at = [0.37, 0.6, 0.9, 1].map((a) => strengthen(a, 3));
+    expect(at[0]).toBeLessThan(0.8);
+    at.slice(1).forEach((v, i) => expect(v).toBeGreaterThan(at[i] ?? 1));
+    expect(at[3]).toBe(1);
+    expect(strengthen(0.01, 3) / 0.01).toBeCloseTo(3, 1);
+    expect(strengthen(1.4, 3)).toBe(1);
   });
 });

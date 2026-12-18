@@ -11,7 +11,7 @@ export interface Profile {
   rest: Blend;
   /** Standard deviation of the resting face, per name. */
   noise: Blend;
-  /** The biggest lift above rest the person showed, per name. Missing: not shown, or barely moved. */
+  /** The biggest lift above rest the person showed, per name, however small (rangeTrust weighs it). Missing: not shown. */
   biggest: Blend;
 }
 export const EMPTY_PROFILE: Profile = { rest: {}, noise: {}, biggest: {} };
@@ -19,8 +19,10 @@ export const EMPTY_PROFILE: Profile = { rest: {}, noise: {}, biggest: {} };
 /** Assumed noise before calibration, and the least noise ever believed (a score stuck at 0 shows none). */
 export const DEFAULT_NOISE = 0.015;
 export const MIN_NOISE = 0.003;
-/** A smaller lift than this is not a range: stretching it to full size would draw noise. */
-export const MIN_BIGGEST = 0.08;
+/** The smallest lift a full movement is ever stretched from, so nothing is drawn at more than 25 times its size. */
+export const MIN_RANGE = 0.04;
+/** Below the first number of noise widths a biggest lift counts for nothing, from the second on it is this person's range. */
+export const RANGE_NOISE = [4, 8] as const;
 
 /**
  * A smile also lifts the nose wing and the cheek: on the test head, several times as far as a wrinkle does. Its share,
@@ -81,13 +83,22 @@ export function liftOf(name: string, value: number, p: Profile): number {
   return lift <= 0 ? 0 : lift * smoothstep(2, 4, lift / noiseOf(p, name));
 }
 
-/** The lift that draws as a full movement. A left/right pair shares the larger side's, so the stronger side stays stronger. */
+const pairOf = (name: string) => [name, otherSide(name) ?? name];
+/** A left/right pair shares the larger side's biggest lift, so the stronger side stays stronger. */
+const biggestOf = (name: string, p: Profile) => Math.max(0, ...pairOf(name).map((n) => p.biggest[n] ?? 0));
+
+/** How far (0..1) the biggest lift shown counts as this person's range: it must stand clear of the noisier side's noise. */
+export function rangeTrust(name: string, p: Profile): number {
+  return smoothstep(...RANGE_NOISE, biggestOf(name, p) / Math.max(...pairOf(name).map((n) => noiseOf(p, n))));
+}
+
+/** The lift that draws as a full movement: from the standard range to the person's own as that one becomes trustworthy. */
 export function fullLift(name: string, p: Profile): number {
-  const pair = [name, otherSide(name) ?? name];
-  const biggest = Math.max(...pair.map((n) => p.biggest[n] ?? 0));
-  if (biggest > 0) return biggest;
   // A points signal is already in shares of a strong movement; only a score has a ceiling of 1 to measure from.
-  return name.startsWith(POINT_PREFIX) ? 1 : Math.max(0.05, ...pair.map((n) => 1 - (p.rest[n] ?? p.rest[name] ?? 0)));
+  const standard = name.startsWith(POINT_PREFIX) ? 1 : Math.max(0.05, ...pairOf(name).map((n) => 1 - (p.rest[n] ?? p.rest[name] ?? 0)));
+  const trust = rangeTrust(name, p);
+  // Blended as drawing strength (one over the range), so the drawn size changes evenly with the trust.
+  return 1 / ((1 - trust) / standard + trust / Math.max(biggestOf(name, p), MIN_RANGE));
 }
 
 const share = (name: string, v: Blend, p: Profile) =>
@@ -124,15 +135,15 @@ export function toDrawn(scores: Blend, p: Profile, level: AmplifyLevel, pointTru
   return out;
 }
 
-/** Record the biggest lifts of one prompt, only for the names that prompt is about. Nothing read: nothing changes. */
+/** Record the biggest lifts of one prompt, only for the names that prompt is about. Nothing read: nothing changes. A lift is
+ * kept at any size; a cut-off here would make the drawing jump between two almost equal movements. */
 export function learnBiggest(p: Profile, holds: Blend[], targets: string[], keepLarger = false): Profile {
   const biggest = new Map(Object.entries(p.biggest));
   for (const name of targets.flatMap((t) => [t, pointName(t)])) {
     const values = holds.flatMap((h) => (h[name] === undefined ? [] : [h[name]]));
     if (!values.length) continue;
-    const lift = quantile(values, 0.9) - (p.rest[name] ?? 0);
-    if (lift >= Math.max(MIN_BIGGEST, 4 * noiseOf(p, name))) biggest.set(name, keepLarger ? Math.max(lift, biggest.get(name) ?? 0) : lift);
-    else if (!keepLarger) biggest.delete(name);
+    const lift = Math.max(0, quantile(values, 0.9) - (p.rest[name] ?? 0));
+    biggest.set(name, keepLarger ? Math.max(lift, biggest.get(name) ?? 0) : lift);
   }
   return { ...p, biggest: Object.fromEntries(biggest) };
 }

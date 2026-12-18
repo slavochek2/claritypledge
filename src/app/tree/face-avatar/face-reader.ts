@@ -40,7 +40,24 @@ export class CameraError extends Error {
   }
 }
 
+/** Where the library reports its own usage every minute: system, counts and reading times, no pictures. It has no switch for it. */
+const USAGE_LOG = 'https://odml.pa.googleapis.com/';
+let refusing = false;
+
+/** Nothing may leave the device, so that one address is refused. After a failed send the library stops reporting for good. */
+export function refuseUsageLog(): void {
+  if (refusing) return;
+  refusing = true;
+  const send = globalThis.fetch;
+  globalThis.fetch = (input, init) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (url.startsWith(USAGE_LOG)) return Promise.reject(new TypeError('Not sent: nothing leaves the device.'));
+    return send.call(globalThis, input, init);
+  };
+}
+
 export async function loadLandmarker(): Promise<Landmarker> {
+  refuseUsageLog();
   const vision = (await import(/* @vite-ignore */ `${BASE}/vision_bundle.mjs`)) as VisionModule;
   const fileset = await vision.FilesetResolver.forVisionTasks(`${BASE}/wasm`);
   const make = (delegate: 'GPU' | 'CPU') =>
@@ -65,7 +82,7 @@ export async function openCamera(): Promise<MediaStream> {
   }
   try {
     return await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+      video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } },
       audio: false,
     });
   } catch (err) {

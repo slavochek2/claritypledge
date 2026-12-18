@@ -47,7 +47,9 @@ function setHidden(value: boolean) {
 /** Render the hook with a fake video element attached, as the page's <video ref> would be. */
 function setup(play: () => Promise<undefined> = () => Promise.resolve(undefined)) {
   const hook = renderHook(() => useFaceAvatar());
-  const video = { srcObject: null as unknown, readyState: 4, currentTime: 0, play: vi.fn(play) };
+  const video = { srcObject: null as unknown, readyState: 4, currentTime: 0, play: vi.fn(play),
+    // Present, as in real browsers, so the camera-rate watcher does not use (and count) animation frames.
+    requestVideoFrameCallback: vi.fn(() => 1), cancelVideoFrameCallback: vi.fn() };
   (hook.result.current.videoRef as { current: unknown }).current = video;
   return { ...hook, video };
 }
@@ -248,7 +250,7 @@ describe('hiding the page', () => {
     frame(video);
     expect(result.current.stats.readings).toBeGreaterThan(0);
     setHidden(true);
-    expect(result.current.stats).toEqual({ readings: 0, frames: 0, ms: 0, slow: false });
+    expect(result.current.stats).toEqual({ readings: 0, frames: 0, ms: 0, slow: false, camera: 0 });
     expect(result.current.noFace).toBe(false);
   });
 });
@@ -379,5 +381,25 @@ describe('calibration', () => {
 
     act(() => { ctx.result.current.calibration.reset(); });
     expect(ctx.result.current.calibration.hasBaseline).toBe(false);
+  });
+});
+
+describe('camera rate watcher', () => {
+  it('starts with the loop, and stops when the camera is turned off', async () => {
+    const { result, video } = setup();
+    await startAndWait(result);
+    expect(video.requestVideoFrameCallback).toHaveBeenCalledTimes(1);
+    expect(video.cancelVideoFrameCallback).not.toHaveBeenCalled();
+    act(() => result.current.stop());
+    expect(video.cancelVideoFrameCallback).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not leave a second watcher when the camera comes back', async () => {
+    const { result, video } = setup();
+    await startAndWait(result);
+    setHidden(true);
+    expect(video.cancelVideoFrameCallback).toHaveBeenCalledTimes(1);
+    setHidden(false);
+    await waitFor(() => expect(video.requestVideoFrameCallback).toHaveBeenCalledTimes(2));
   });
 });

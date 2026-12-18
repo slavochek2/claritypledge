@@ -131,3 +131,42 @@ describe('useGuidedSteps', () => {
     expect(ctxRef.current.recorder).toBeNull();
   });
 });
+
+describe('useGuidedSteps onPhase', () => {
+  it('reports read, hold and end of each step in order, with the step and its index', () => {
+    const onPhase = vi.fn();
+    const ctxRef = { current: createCtx() };
+    const hook = renderHook(() => useGuidedSteps({ steps, ctxRef, onStepDone: vi.fn(), onPhase }));
+    act(() => hook.result.current.start());
+    run(3050);
+    run(3050);
+    expect(onPhase.mock.calls.map(([s, p, i]) => `${(s as GuidedStep).id}:${p}:${i}`)).toEqual([
+      'a:read:0', 'a:hold:0', 'a:end:0', 'b:read:1', 'b:hold:1', 'b:end:1',
+    ]);
+  });
+
+  it('works without a listener', () => {
+    const { hook, done } = setup();
+    act(() => hook.result.current.start());
+    run(3100);
+    expect(done).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a step without a pause before it', () => {
+  it('starts at once: no "relax" in between, the buzz and both reports at the same moment', () => {
+    const buzz = vi.fn();
+    Object.defineProperty(navigator, 'vibrate', { configurable: true, value: buzz });
+    const seen: string[] = [];
+    const tips = [{ id: 'a', readMs: 0, holdMs: 500, ignoreMs: 0 }, { id: 'b', readMs: 0, holdMs: 500, ignoreMs: 0 }];
+    const ctxRef = { current: createCtx() };
+    const hook = renderHook(() => useGuidedSteps({ steps: tips, ctxRef, onStepDone: vi.fn(), onPhase: (s, p) => seen.push(`${s.id} ${p}`) }));
+    act(() => hook.result.current.start());
+    expect(hook.result.current.view).toMatchObject({ index: 0, phase: 'hold', remainingMs: 500 });
+    expect(seen).toEqual(['a read', 'a hold']);
+    run(500);
+    expect(hook.result.current.view).toMatchObject({ index: 1, phase: 'hold' });
+    expect(seen).toEqual(['a read', 'a hold', 'a end', 'b read', 'b hold']);
+    expect(buzz).toHaveBeenCalledTimes(3);
+  });
+});

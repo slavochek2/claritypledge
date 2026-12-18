@@ -25,6 +25,7 @@ export function useFaceAvatar() {
   const ctxRef = useRef(createCtx());
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef(0);
+  const rateStopRef = useRef<(() => void) | null>(null);
   const wantedRef = useRef(false);
   const openingRef = useRef(false);
   const startingRef = useRef(false);
@@ -48,6 +49,8 @@ export function useFaceAvatar() {
   const stopCamera = useCallback(() => {
     cancelAnimationFrame(rafRef.current);
     rafRef.current = 0;
+    rateStopRef.current?.();
+    rateStopRef.current = null;
     stopStream(streamRef.current);
     streamRef.current = null;
     if (videoRef.current) videoRef.current.srcObject = null;
@@ -61,7 +64,7 @@ export function useFaceAvatar() {
     fail(err);
   }, [stopCamera, fail]);
 
-  const startLoop = useFaceLoop({ ctxRef, videoRef, rafRef, store, onFatal, setStats, setNoFace });
+  const startLoop = useFaceLoop({ ctxRef, videoRef, rafRef, rateStopRef, store, onFatal, setStats, setNoFace });
 
   /** Attach the stream to the video and start the loop, unless the page moved on while play() was pending. */
   const attach = useCallback(async (stream: MediaStream): Promise<boolean> => {

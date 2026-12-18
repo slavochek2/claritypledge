@@ -24,7 +24,7 @@ function makeFa(o: Overrides = {}): FaceAvatarState {
     store: createStore(NEUTRAL_FRAME),
     phase: 'running',
     error: { kind: 'library', detail: '' },
-    stats: { readings: 27, frames: 60, ms: 18, slow: o.slow ?? false },
+    stats: { readings: 27, frames: 60, ms: 18, slow: o.slow ?? false, camera: 30 },
     noFace: o.noFace ?? false,
     amplify: o.amplify ?? 'off',
     light: o.light ?? false,
@@ -162,7 +162,7 @@ describe('toggles and meter', () => {
     expect(onPreview).toHaveBeenCalledWith(true);
     expect(fa.setLightMode).toHaveBeenCalledWith(true);
   });
-  it('the inspector checkbox and the two panel buttons report to the page', () => {
+  it('the inspector checkbox and the three panel buttons report to the page', () => {
     const { onInspect, onPanel } = renderControls();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Show what the reader sees' }));
     fireEvent.click(screen.getByRole('button', { name: 'Movement test' }));
@@ -170,10 +170,12 @@ describe('toggles and meter', () => {
     expect(onInspect).toHaveBeenCalledWith(true);
     expect(onPanel).toHaveBeenNthCalledWith(1, 'movement');
     expect(onPanel).toHaveBeenNthCalledWith(2, 'range');
+    fireEvent.click(screen.getByRole('button', { name: 'Record test takes' }));
+    expect(onPanel).toHaveBeenNthCalledWith(3, 'takes');
   });
   it('shows the meter line', () => {
     renderControls();
-    expect(screen.getByText(/Face readings: 27\/s · Frames: 60\/s · Reading time: 18 ms/)).toBeTruthy();
+    expect(screen.getByText(/^Camera: 30\/s · Face readings: 27\/s · Frames: 60\/s · Reading time: 18 ms/)).toBeTruthy();
   });
   it('turn off calls stop', () => {
     const { fa } = renderControls();

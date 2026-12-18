@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CameraError, detect, openCamera, type Landmarker } from './face-reader';
+import { CameraError, detect, openCamera, refuseUsageLog, type Landmarker } from './face-reader';
 
 const fakeLandmarker = (result: unknown): Landmarker => ({ detectForVideo: () => result, close: () => undefined }) as unknown as Landmarker;
 const video = (width: number, height: number) => ({ videoWidth: width, videoHeight: height }) as unknown as HTMLVideoElement;
@@ -83,5 +83,26 @@ describe('openCamera error mapping', () => {
     const err = await rejectionFor('NotReadableError');
     expect(err.message).toContain('NotReadableError');
     expect(err.message).toContain('boom');
+  });
+});
+
+describe('refuseUsageLog', () => {
+  it('refuses the library\'s report to Google however it is asked for, and lets everything else through once', async () => {
+    const before = globalThis.fetch;
+    const real = vi.fn((_input: RequestInfo | URL, _init?: RequestInit) => Promise.resolve(new Response('ok')));
+    globalThis.fetch = real;
+    try {
+      refuseUsageLog();
+      refuseUsageLog();
+      const log = 'https://odml.pa.googleapis.com/v1/log';
+      await expect(fetch(log, { method: 'POST', body: 'x' })).rejects.toThrow('Not sent');
+      await expect(fetch(new URL(log))).rejects.toThrow('Not sent');
+      await expect(fetch(new Request(log))).rejects.toThrow('Not sent');
+      expect(real).not.toHaveBeenCalled();
+      const init = { method: 'POST' };
+      await fetch('https://storage.googleapis.com/model.task', init);
+      await fetch('/rest/v1/points');
+      expect(real.mock.calls).toEqual([['https://storage.googleapis.com/model.task', init], ['/rest/v1/points', undefined]]);
+    } finally { globalThis.fetch = before; }
   });
 });

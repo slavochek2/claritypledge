@@ -6,7 +6,7 @@ import { useCallback, useMemo, useState, type MutableRefObject } from 'react';
 import type { LoopCtx } from './face-loop';
 import { WORKS_LIFT, type Sample } from './movement-test';
 import { pointName } from './movements';
-import { learnBiggest } from './signal';
+import { learnBiggest, rangeTrust, type Profile } from './signal';
 import { useGuidedSteps, type GuidedStep } from './use-guided-steps';
 
 export interface RangePrompt { id: string; label: string; instruction: string; targets: string[] }
@@ -37,10 +37,12 @@ type PromptStep = GuidedStep & { prompt: RangePrompt };
 
 export interface RangeSummary { recorded: number; total: number; barelySeen: string[] }
 
-/** How many prompts left something in the profile, and which ones showed little or nothing. */
-export function summarizeRange(biggest: Record<string, number>, prompts: RangePrompt[] = PERSONAL_PROMPTS): RangeSummary {
-  const peak = (p: RangePrompt) => Math.max(0, ...p.targets.flatMap((t) => [biggest[t] ?? 0, biggest[pointName(t)] ?? 0]));
-  const peaks = prompts.map((p) => ({ p, peak: peak(p) }));
+/** How many prompts gave a range that stands clear of the noise, and which ones showed little or nothing. */
+export function summarizeRange(profile: Profile, prompts: RangePrompt[] = PERSONAL_PROMPTS): RangeSummary {
+  const peaks = prompts.map((p) => {
+    const names = p.targets.flatMap((t) => [t, pointName(t)]).filter((n) => (profile.biggest[n] ?? 0) > 0 && rangeTrust(n, profile) >= 0.5);
+    return { p, peak: Math.max(0, ...names.map((n) => profile.biggest[n] ?? 0)) };
+  });
   return {
     recorded: peaks.filter((x) => x.peak > 0).length,
     total: prompts.length,
@@ -67,7 +69,7 @@ export function usePersonalRange(ctxRef: MutableRefObject<LoopCtx>) {
 
   // Read on every render; `tick` re-renders after each change made through the ref.
   void tick;
-  const summary = summarizeRange(ctxRef.current.profile.biggest);
+  const summary = summarizeRange(ctxRef.current.profile);
 
   return { prompts: PERSONAL_PROMPTS, view: guided.view, summary, start: guided.start, stop: guided.stop, reset };
 }

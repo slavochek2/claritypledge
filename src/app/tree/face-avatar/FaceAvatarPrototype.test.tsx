@@ -18,7 +18,7 @@ function show(phase: Phase, error: { kind: ErrorKind; detail: string } = { kind:
     ctxRef: { current: createCtx() },
     phase,
     error,
-    stats: { readings: 0, frames: 0, ms: 0, slow: false },
+    stats: { readings: 0, frames: 0, ms: 0, slow: false, camera: 0 },
     noFace: false,
     amplify: 'off',
     light: false,
@@ -51,13 +51,13 @@ describe('FaceAvatarPrototype phases', () => {
     expect(screen.queryByRole('button', { name: 'Turn on camera' })).toBeNull();
   });
 
-  it.each(['Movement test', 'My biggest movements'])('opening %s ends a running calibration first', (name) => {
+  it.each([['Movement test', 'Movement test'], ['My biggest movements', 'My biggest movements'], ['Record test takes', 'Test takes']])('opening %s ends a running calibration first', (name, heading) => {
     show('running');
     const { calibration } = mockHook.current as { calibration: { cancel: () => void } };
     expect(calibration.cancel).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name }));
     expect(calibration.cancel).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('heading', { name })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: heading })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Turn off camera' })).toBeNull();
   });
 
@@ -94,5 +94,24 @@ describe('FaceAvatarPrototype errors', () => {
   it.each(cases)('$kind shows the technical detail only when expected', ({ kind, detail }) => {
     show('error', { kind, detail: 'technical-detail' });
     expect(screen.queryByText('technical-detail') !== null).toBe(detail);
+  });
+});
+
+describe('FaceAvatarPrototype takes panel', () => {
+  it('swaps the avatar for the big camera picture and keeps the same <video> element', () => {
+    show('running');
+    const hook = mockHook.current as { videoRef: { current: HTMLVideoElement | null } };
+    const before = hook.videoRef.current;
+    expect(before).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Record test takes' }));
+    expect(screen.getByRole('heading', { name: 'Test takes' })).toBeTruthy();
+    expect(hook.videoRef.current).toBe(before);
+    expect(before?.className).toContain('h-[20vh]');
+    expect(before?.className).not.toContain('absolute');
+    expect(document.querySelector('svg, canvas, [data-avatar]')).toBeNull();
+    expect(screen.queryByText('Your face stays on this phone. Only the avatar is shown.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(hook.videoRef.current).toBe(before);
+    expect(screen.getByText('Your face stays on this phone. Only the avatar is shown.')).toBeTruthy();
   });
 });

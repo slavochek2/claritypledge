@@ -10,7 +10,8 @@ import { NO_TURN, mirroredTurn, quatFromMatrix, turnToward, type Quat } from './
 import { EMPTY_PROFILE, glide, steady, toDrawn, type AmplifyLevel, type Profile } from './signal';
 
 export type Calib = 'none' | 'count' | 'collecting' | 'done' | 'failed';
-export interface Stats { readings: number; frames: number; ms: number; slow: boolean }
+/** `camera` is what the camera really delivers a second, whatever the reader manages to read of it. */
+export interface Stats { readings: number; frames: number; ms: number; slow: boolean; camera: number }
 
 export const MAX_FAILED_FRAMES = 30;
 /** No fresh reading for this long, for any reason: the avatar goes back to neutral. */
@@ -43,6 +44,11 @@ export interface LoopCtx {
   recorder: ((scores: Blend | null) => void) | null;
   amplify: AmplifyLevel;
   light: boolean;
+  /** No face readings while a test recording runs: all of the phone's work goes to the camera picture. */
+  paused: boolean;
+  /** Has a picture arrived that was not read yet? Null: nobody counts pictures here, the video's clock has to do. */
+  newPicture: boolean | null;
+  camera: RateMeter;
   readings: RateMeter;
   frames: RateMeter;
   lastDetectMs: number;
@@ -51,7 +57,9 @@ export interface LoopCtx {
   lastDurationMs: number;
   /** When the last reading with a face arrived; null until the loop has run once. */
   lastFaceMs: number | null;
+  /** First and latest of the empty readings that follow each other with no face and no long gap between them. */
   noFaceSince: number | null;
+  lastEmptyMs: number | null;
   lowSince: number | null;
   failedFrames: number;
 }
@@ -59,14 +67,26 @@ export interface LoopCtx {
 export function createCtx(): LoopCtx {
   return {
     landmarker: null, target: NEUTRAL_FRAME, current: NEUTRAL_FRAME, profile: EMPTY_PROFILE, restTurn: NO_TURN,
-    steadied: null, reading: null, samples: [], turnSamples: [], calibMode: 'none', recorder: null, amplify: 'off', light: false,
-    readings: new RateMeter(), frames: new RateMeter(), lastDetectMs: 0, lastVideoTime: -1, lastDurationMs: 0,
-    lastFaceMs: null, noFaceSince: null, lowSince: null, failedFrames: 0,
+    steadied: null, reading: null, samples: [], turnSamples: [], calibMode: 'none', recorder: null, amplify: 'off', light: false, paused: false, newPicture: null,
+    camera: new RateMeter(), readings: new RateMeter(), frames: new RateMeter(), lastDetectMs: 0, lastVideoTime: -1, lastDurationMs: 0,
+    lastFaceMs: null, noFaceSince: null, lastEmptyMs: null, lowSince: null, failedFrames: 0,
   };
 }
 
+/** The counter of pictures has been quiet this long: go by the video's clock again rather than freeze the avatar. */
+const COUNTER_QUIET_MS = 250;
+
+/**
+ * The clock of a live video also runs between two pictures, so on a fast device it alone would have every picture read
+ * twice: double the work, double the readings shown, and half the smoothing.
+ */
+function isNewPicture(ctx: LoopCtx, video: HTMLVideoElement, now: number): boolean {
+  if (video.currentTime === ctx.lastVideoTime) return false;
+  return ctx.newPicture !== false || now - ctx.lastDetectMs > COUNTER_QUIET_MS;
+}
+
 function shouldDetect(ctx: LoopCtx, video: HTMLVideoElement, now: number): boolean {
-  return video.readyState >= 2 && video.currentTime !== ctx.lastVideoTime && (!ctx.light || now - ctx.lastDetectMs >= LIGHT_MIN_INTERVAL_MS);
+  return video.readyState >= 2 && isNewPicture(ctx, video, now) && (!ctx.light || now - ctx.lastDetectMs >= LIGHT_MIN_INTERVAL_MS);
 }
 
 function applyDetection(ctx: LoopCtx, d: Detection, now: number): void {
@@ -74,11 +94,14 @@ function applyDetection(ctx: LoopCtx, d: Detection, now: number): void {
   ctx.lastDurationMs = d.durationMs;
   ctx.recorder?.(d.blend);
   if (!d.blend) {
-    ctx.noFaceSince ??= now;
+    // After a gap (a stalled camera) nobody knows what happened in between: start counting again.
+    if (ctx.noFaceSince === null || now - (ctx.lastEmptyMs ?? now) > STALE_MS) ctx.noFaceSince = now;
+    ctx.lastEmptyMs = now;
     ctx.reading = null;
     return;
   }
   ctx.noFaceSince = null;
+  ctx.lastEmptyMs = null;
   ctx.lastFaceMs = now;
   ctx.reading = { scores: d.blend, points: d.points ?? [] };
   const turn = quatFromMatrix(d.matrix);
@@ -97,6 +120,7 @@ function applyDetection(ctx: LoopCtx, d: Detection, now: number): void {
 function runDetection(ctx: LoopCtx, lm: Landmarker, video: HTMLVideoElement, now: number): { error: unknown } | null {
   ctx.lastDetectMs = now;
   ctx.lastVideoTime = video.currentTime;
+  if (ctx.newPicture) ctx.newPicture = false;
   let d: Detection;
   try {
     d = detect(lm, video);
@@ -111,7 +135,7 @@ function runDetection(ctx: LoopCtx, lm: Landmarker, video: HTMLVideoElement, now
 
 /** Detect if one is due this frame. Returns a failure only when the reader should be given up on. */
 export function detectIfDue(ctx: LoopCtx, video: HTMLVideoElement | null, now: number): { error: unknown } | null {
-  if (!ctx.landmarker || !video || !shouldDetect(ctx, video, now)) return null;
+  if (ctx.paused || !ctx.landmarker || !video || !shouldDetect(ctx, video, now)) return null;
   return runDetection(ctx, ctx.landmarker, video, now);
 }
 
@@ -133,10 +157,15 @@ export function advanceFrame(ctx: LoopCtx, dtMs: number, now: number): void {
   ctx.frames.tick(now);
 }
 
+/** Nobody in view: only a run of fresh empty readings says so. One empty reading and then silence is a stalled camera. */
+export function nobodyInView(ctx: LoopCtx, now: number): boolean {
+  if (ctx.noFaceSince === null || ctx.lastEmptyMs === null) return false;
+  return ctx.lastEmptyMs - ctx.noFaceSince >= STALE_MS && now - ctx.lastEmptyMs <= STALE_MS;
+}
+
 export function computeStats(ctx: LoopCtx, now: number): { stats: Stats; noFace: boolean } {
   const readings = ctx.readings.perSecond(now);
-  if (readings < SLOW_BELOW) ctx.lowSince ??= now; else ctx.lowSince = null;
+  if (readings < SLOW_BELOW && !ctx.paused) ctx.lowSince ??= now; else ctx.lowSince = null;
   const slow = ctx.lowSince !== null && now - ctx.lowSince >= SLOW_FOR_MS;
-  const noFace = ctx.noFaceSince !== null && now - ctx.noFaceSince > STALE_MS;
-  return { stats: { readings, frames: ctx.frames.perSecond(now), ms: ctx.lastDurationMs, slow }, noFace };
+  return { stats: { readings, frames: ctx.frames.perSecond(now), ms: ctx.lastDurationMs, slow, camera: ctx.camera.perSecond(now) }, noFace: nobodyInView(ctx, now) };
 }

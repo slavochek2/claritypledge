@@ -299,3 +299,76 @@ describe('nothing stale on the face', () => {
     expect(r.ctx.target).not.toBe(NEUTRAL_FRAME);
   });
 });
+
+describe('each camera picture is read once', () => {
+  /** Two drawn frames for every picture, and a video clock that runs on in between, as in Chrome. */
+  function drawFor(ms: number, o: { counted: boolean; picturesUntil?: number }): number {
+    const { ctx, video, reads } = counting();
+    if (o.counted) ctx.newPicture = false;
+    for (let k = 0; k < (ms * 60) / 1000; k++) {
+      const t = (k * 1000) / 60;
+      video.currentTime = 1 + t / 1000;
+      if (o.counted && k % 2 === 0 && t < (o.picturesUntil ?? Infinity)) ctx.newPicture = true;
+      detectIfDue(ctx, video, 1000 + t);
+    }
+    return reads.count;
+  }
+  function counting() {
+    const reads = { count: 0 };
+    const ctx = createCtx();
+    ctx.landmarker = fakeLandmarker(() => { reads.count += 1; return withFace(); });
+    return { ctx, reads, video: { readyState: 4, currentTime: 0 } as HTMLVideoElement };
+  }
+
+  it('reads 30 of 30 pictures in a second, not 60', () => {
+    expect(drawFor(1000, { counted: true })).toBe(30);
+  });
+
+  it('goes by the clock alone where nobody counts pictures', () => {
+    expect(drawFor(1000, { counted: false })).toBe(60);
+  });
+
+  it('a counter that went quiet slows the reading down but never stops it', () => {
+    const reads = drawFor(2000, { counted: true, picturesUntil: 1000 });
+    expect(reads).toBeGreaterThan(32);
+    expect(reads).toBeLessThan(36);
+  });
+});
+
+describe('nobody in view', () => {
+  /** Empty readings at these times, then the status at `at`. */
+  const statusAfter = (empties: number[], at: number) => {
+    const { ctx, step } = setup(() => noFace());
+    for (const t of empties) step(t);
+    return computeStats(ctx, at).noFace;
+  };
+  const every = (from: number, to: number, ms: number) => Array.from({ length: Math.floor((to - from) / ms) + 1 }, (_, i) => from + i * ms);
+
+  it('0.7 s of fresh empty readings says so, less does not', () => {
+    expect(statusAfter(every(1000, 1000 + STALE_MS, 35), 1000 + STALE_MS)).toBe(true);
+    expect(statusAfter(every(1000, 1000 + STALE_MS - 70, 35), 1000 + STALE_MS)).toBe(false);
+  });
+
+  it('one empty reading followed by a stalled camera does not', () => {
+    for (const later of [500, 701, 5000]) expect(statusAfter([1000], 1000 + later)).toBe(false);
+  });
+
+  it('two empty readings with a long gap between them do not: the time between was not seen', () => {
+    expect(statusAfter([1000, 3000], 3010)).toBe(false);
+  });
+
+  it('a camera that stalls after the person left stops claiming it', () => {
+    const empties = every(1000, 2000, 35);
+    expect(statusAfter(empties, 2010)).toBe(true);
+    expect(statusAfter(empties, 2010 + 2 * STALE_MS)).toBe(false);
+  });
+
+  it('a face coming back clears it at once', () => {
+    let result: unknown = noFace();
+    const { ctx, step } = setup(() => result);
+    for (const t of every(1000, 2000, 35)) step(t);
+    result = withFace();
+    step(2035);
+    expect(computeStats(ctx, 2036).noFace).toBe(false);
+  });
+});
