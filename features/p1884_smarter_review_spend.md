@@ -152,7 +152,9 @@ Answered 2026-12-18.
 Each part is built only after its yes.
 
 1. **Cache writes off.** The shared Gemini wrapper sends the switch on every call.
-2. **Option B.** For a repeat round whose text would exceed 300 KB, the review planner names the files Gemini must get. A second prompt, for Gemini only, carries those files and lists the others by name. Codex, GLM and Opus get the full prompt. The full text also goes to Gemini when no file changed, in first rounds, and in repeat rounds of 300 KB or less. This amends the rule in `/finish` Step 4b that every file in the snapshot must be in the prompt.
+2. **Option B.** On every repeat round the review planner names the files Gemini has not yet read in their present content; it sees file names only, so it does not judge size. The session always builds the full prompt first. If that exceeds 300 KB, it builds a second prompt, for Gemini only, with the named files in it and the others listed by name. Any other reviewer that runs gets the full prompt. The full text also goes to Gemini when no file changed, in first rounds, and in repeat rounds of 300 KB or less. This amends the rule in `/finish` Step 4b that every file in the snapshot must be in the prompt.
+   - The tally records both sizes and the files left out of Gemini's copy. If the branch's base commit moved since the earlier round, the whole text is sent, because the same file can then show a different change.
+   - Every tenth trimmed round, counted from the tallies, also sends Gemini the full prompt. That extra answer is stored beside the tally and marked as a control. It does not count in the round's verdict, but a serious bug it finds is still fixed.
 3. **Separate key** for coding agents, with its own limit. No coding agent uses the review key or the test key any more.
 4. **Measure as we go.** The wrapper records input, output and cached tokens per call. Today it records none of them, so this analysis had to estimate cost from text size and the bill.
 
@@ -202,7 +204,7 @@ Prices: Carbon $4.00 input and $20.00 output per 1M tokens (registry row in [met
 | Risk | Label | Note |
 |---|---|---|
 | A bug depends on an unchanged file the trimmed round did not show | MITIGATE | The replay counts bugs by the file they were filed under, so it cannot see this. Criterion 1 catches a large loss; the one-in-ten full copies watch for the rest |
-| Jobs finish sooner because trimmed rounds look clean | MITIGATE | Codex keeps the full text, and no-change rounds stay whole. Keeping every round after a clean one whole would be safer but leaves the index at 94 |
+| Jobs finish sooner because trimmed rounds look clean | MITIGATE | No-change rounds stay whole, and the second clean round is often one of those. Codex keeps the full text when it runs, but it is absent from many repeat rounds, and then Gemini's trimmed copy is the only outside look. Keeping every round after a clean one whole would be safer but leaves the index at 94 |
 | Bugs at risk rest on labels the building agent gave | ACCEPT | Blind check done on 30 claims. It lowers severity; its effect on the order of the options is untested |
 | Google changes cache rules again | ACCEPT | The wrapper will record cached tokens, so a change shows |
 | Flex could halve the cost but is unproven | DEFER | Unblocked by an availability sample over a week |
@@ -221,11 +223,12 @@ Options A to K above. Skipping rounds (E to H) was rejected because it loses 11 
 ## Done-When
 
 - [x] The founder's answer to each of the three decisions is recorded here
-- [ ] If yes to 1: a call through the shared wrapper carries the switch, shown by the captured request, and a review still returns a valid result. `[post-deploy]` re-check the first bill after 12 January for a cache-write charge
+- [x] If yes to 1: a call through the shared wrapper carries the switch, shown by the captured request, and a review still returns a valid result. *Evidence 2026-12-18: the wrapper's own suite captures the request body (`cacheControl: {"mode": "off"}`), 32 of 32 checks; a 62 KB code review ran through it and came back valid*
+- [ ] `[post-deploy]` The first bill after 12 January shows no cache-write charge (filed as a dated note)
 - [ ] If yes to 2: the result of Decision Criterion 1 is recorded here, and option B is on or dropped accordingly
-- [ ] If option B is on: in a repeat round over 300 KB, Gemini's prompt holds only changed files and names the rest, and Codex's prompt is complete. A first round, a round of 300 KB or less, a round with no changed file, and a file Gemini has not reviewed are each sent whole
+- [ ] If option B is on: in a repeat round over 300 KB, Gemini's prompt holds only changed files and names the rest, and the full prompt is built and given to every other reviewer that runs. A first round, a round of 300 KB or less, a round with no changed file, a file Gemini has not reviewed, and a file it reviewed only in an earlier, finished job are each sent whole
 - [ ] If yes to 3: every coding agent config on the Mac shows a key fingerprint different from the review key and the test key, and `ai-keys --confirm-cap` reports the new key's limit as active
-- [ ] Every Gemini call records input, output and cached tokens
+- [x] Every Gemini call records input, output and cached tokens. *Evidence 2026-12-18: one line per call through the shared wrapper, failed, killed and fallback calls included; live lines checked for Carbon*
 - [ ] If option B is on: the one-in-ten full copies are running. `[post-deploy]` a dated note checks Decision Criterion 2 after 30 days
 
 ## Pre-deploy Checklist
@@ -234,6 +237,7 @@ Options A to K above. Skipping rounds (E to H) was rejected because it loses 11 
 
 ## Open Questions
 
+0. **[FOUNDER DECISION: run the test of option B with 25 rounds, or wait for 30?]** Criterion 1 asks for 30 past rounds from at least 10 jobs. Only 25 qualify, from 12 jobs, with 46 bugs (10 serious, 36 medium). Nothing has been run. In 20 more rounds Gemini's only bugs were in left-out files, so they cannot answer the question.
 1. How often does Flex accept Carbon calls over a full week? If usually, Flex with a fallback to the normal price could save more than option B with no loss of text.
 2. Are the "serious" labels equally inflated at every size and round?
 
