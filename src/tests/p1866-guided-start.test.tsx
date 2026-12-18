@@ -168,6 +168,25 @@ describe('P1866 Terms', () => {
       'For Guided start, if it is not for you, you can ask for a full refund any time before your second session. A refund also ends the Premium included with Guided start.',
     );
     expect(text).not.toMatch(/free session before you pay/);
-    expect(text).not.toMatch(/six personal sessions/);
+    // P1878: the Guided start paragraph names neither the old two-week window nor personal sessions.
+    const guided = text.slice(text.indexOf('For Guided start'), text.indexOf('Nothing here limits'));
+    expect(guided).not.toMatch(/two weeks|personal sessions/);
+  });
+});
+
+describe('P1878 regression', () => {
+  it('no source file under src/ still sells Group training', async () => {
+    const { readdirSync, readFileSync, statSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const hits: string[] = [];
+    const walk = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        const path = join(dir, name);
+        if (statSync(path).isDirectory()) walk(path);
+        else if (/\.(tsx?|md)$/.test(name) && !path.includes('/tests/') && /Group training/.test(readFileSync(path, 'utf8'))) hits.push(path);
+      }
+    };
+    walk(join(process.cwd(), 'src'));
+    expect(hits).toEqual([]);
   });
 });
