@@ -535,6 +535,7 @@ Last updated: 2026-12-18
 - **P160** (Feb 5) Private Session Mode — new session mode; DB columns + RLS policy isolation
 
 ## Infrastructure / Process
+- **P1884** (Dec 26) What gets an AI review, by which model, with how much text — state how repeated runs are counted before fixing a pass mark
 - **P1885** (Dec 18) The promote to main waits on Vercel's build of the same commit — gate on the signal that decides prod, not a check beside it.
 - **P1883** (Dec 26) Kanban Inbox round three — actions carry what the page showed; real data exposed a wrong reason order that tests missed.
 - **P1873** (Dec 26) Kanban Inbox and Campaigns for campaign replies — side-by-side QA against the approved prototype caught a plain build; a `.rp button` reset outranked component colours, so resets go in `:where()`.

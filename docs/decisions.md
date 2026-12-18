@@ -6,6 +6,15 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-18 [process]: Gemini always gets the full text; sending it only the changed files was tested and dropped (P1884)
+
+**Context:** Option B would have sent Gemini only the changed files in repeat rounds over 300 KB. Its test ran on 25 past rounds from 12 jobs (the founder accepted 25 instead of 30), twice full and twice trimmed, graded blind.
+**Decision (founder):** Drop it. Serious bugs were found equally often (10 finds each). Counting every find, trimmed reached 33 of 39 (0.846); counting each bug once, 21 of 22 (0.95). The pass mark was 85% and its wording allowed both counts, so the test did not decide. The saving was small next to file selection, a second prompt, control runs and a 30-day check in every later review. Also decided: the backup Gemini model for general work is Flash 3.8, because requests for Argon are now answered by Carbon. Reviews name their model, so a failed review stays failed.
+**Alternatives rejected:** Building it on the favourable count. A larger test (it costs about as much as the first one and the gain stays small).
+**Consequences:** Every reviewer keeps getting the full text. A future pass mark states how repeated runs are counted before the run. Coding agents read their own capped key, kept out of the terminal so reviews never use it. Tokens are recorded per Gemini call, so the next cost question needs no estimate. **Falsifier:** Gemini review cost, read from those records, reaches twice the December 2026 level; then reopen option B with its saved test.
+**References:** [P1884](../features/done/2026-06-10/p1884_smarter_review_spend.md)
+**Details private:** .private/docs/usage/p1884-review-spend/README.md
+
 ## 2026-12-18 [process]: A gate waits on the signal that decides the outcome, not on a check placed beside it (P1885)
 
 **Context:** The fourth production build in four days failed the P1587 entry-size budget after its commit was already on `main`, so production kept the old version. Vercel had built the same commit on the staging branch and reported `failure` 25 minutes before the promote. The promote waited only on check-runs; Vercel posts a commit status and was not in the ruleset. The founder asked whether each push fix was adding complexity without adding reliability.
@@ -16,11 +25,13 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ## 2026-12-18 [process]: Gemini reviews keep Carbon and their roster; only Gemini's copy of very large repeat rounds may shrink, after a test (P1884). Founder decision, option B UNTESTED
 
+**Reversed in part 2026-12-18, see "Gemini always gets the full text; sending it only the changed files was tested and dropped (P1884)". Still in force: Carbon and the roster stay, cache writes off, a separate key for coding agents.**
+
 **Context:** The founder asked how we know AI reviews pay off and whether Neon would be cheaper. Measured over 1,354 Gemini review rounds, 3 to 18 December. Texts over 300 KB take 28% of the cost and gave 23 of the 772 serious bugs Gemini raised. On 45 past texts sent again, Neon cost 4% more than Carbon and re-found 15 of 39 known bugs against Carbon's 23.
 **Decision (founder):** (1) Switch off Google's paid cache writes before 12 January 2027 and record tokens per call. (2) Test sending Gemini only the files that changed, in repeat rounds over 300 KB; switch it on only if the test in the spec passes. (3) Coding agents get their own key and limit, off the review key and the TEST key. Carbon and the roster stay.
 **Alternatives rejected:** Neon (dearer per review, finds less). Flash at low effort (4 of 39). Skipping Gemini by size or by round (more serious bugs at risk per unit saved). Ordering files for the cached price (the January prices cancel most of it). Trimming every reviewer's prompt: Codex raised 22 serious bugs in unchanged files where Gemini alone raised 1, so only Gemini's copy may shrink.
 **Consequences:** Nothing is built yet; P1884 tracks it. Until option B passes its test, every reviewer gets the full text. "Serious" labels are inflated: in a blind check of 20 claims raised only by Gemini, 2 were serious, 14 real but smaller, 3 false and 1 could not be judged. Treat cost per serious bug as a comparison, not an absolute. **Falsifier:** within 30 days of switching on, a serious bug is released in a file left out of a trimmed round, or the full copies sent as a check find two or more confirmed serious bugs the trimmed copies missed, or the saving is under 10%.
-**References:** [P1884](../features/p1884_smarter_review_spend.md)
+**References:** [P1884](../features/done/2026-06-10/p1884_smarter_review_spend.md)
 **Details private:** .private/docs/usage/p1884-review-spend/README.md (cost figures and scripts)
 
 ## 2026-12-18 [product]: P1806 closes unshipped; P1857 is the one fix for pictures that are cut in a call
