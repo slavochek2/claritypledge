@@ -14,6 +14,7 @@ driver: heuristic
 spec_review_hash: 940f70a5763e0704a0d976ef240917d79cf7a1914c228ad42dc3b7a9a384f891
 spec_review_vendors: [gemini, openrouter]
 completed_at: 2026-12-17
+superseded_by: p1878
 ---
 
 # P1866: The pricing page leads with a guided start
