@@ -103,6 +103,26 @@ if [[ -f "$REPO_ROOT/scripts/lib/push-preflight.sh" ]]; then
 else
   push_write_preflight() { echo "  scripts/lib/push-preflight.sh missing: cannot verify push credential" >&2; return 1; }
 fi
+# Allowlist co-commit guard, run locally (P1877). The required audit-privacy check re-scans the
+# range with origin/main's allowlists and refuses an allowlist entry pushed together with the text
+# it covers. Without this the refusal surfaced only after the staging push and a full CI run.
+# When it cannot run at all it warns and goes on: the server check is the boundary (P919).
+allowlist_cocommit_guard() {
+  local label="$1" base="$2" tip="$3" rc=0
+  local guard="$REPO_ROOT/scripts/check-allowlist-cocommit.sh"
+  if [[ -z "$base" ]] || [[ ! -f "$guard" ]]; then
+    echo "  ⚠ ${label} [1a]: allowlist co-commit guard SKIPPED (origin/main or the script is missing); only CI will check it." >&2
+    return 0
+  fi
+  echo "${label} [1a]: allowlist co-commit guard (same check CI runs)..." >&2
+  bash "$guard" "$base" "$tip" >&2 || rc=$?
+  case "$rc" in
+    0) ;;
+    1) die "${label}: allowlist co-commit guard failed. Nothing pushed; the server would refuse this range" ;;
+    *) die "${label}: allowlist co-commit guard could not check this range (rc=$rc). Nothing pushed; see the reason above" ;;
+  esac
+}
+
 # Required-status-check derivation (P1290). The `main` ruleset's required contexts are
 # QUERIED, never hardcoded — a hardcoded list is what let push-docs promote while a
 # newly-added second required check was still queued. See lib-required-checks.sh.
@@ -6838,6 +6858,9 @@ cmd_ship_to_prod() {
   fi
   echo "  ✅ Privacy stamp covers all watched-path commits in push range." >&2
 
+  # ── Step 1a: allowlist co-commit guard, locally (P1877): BEFORE main.lock and the staging push ──
+  allowlist_cocommit_guard "ship-to-prod" "$origin_main_sha" "$local_sha"
+
   # ── Step 1b: write preflight (P1526): BEFORE main.lock, runs even under PUSH_DOCS_ASSUME_YES=1 ──
   # A read-only push credential used to surface only at the staging push (403), after the push
   # window was already spent. Dry-run only: no remote ref is created.
@@ -7355,6 +7378,9 @@ cmd_push_docs() {
     fi
   fi
   echo "  ✅ Privacy stamp covers all watched-path commits in push range." >&2
+
+  # ── Step 1a: allowlist co-commit guard, locally (P1877): BEFORE main.lock and the staging push ──
+  allowlist_cocommit_guard "push-docs" "$origin_main_sha" "$local_sha"
 
   # ── Step 1b: write preflight (P1526): BEFORE main.lock, runs even under PUSH_DOCS_ASSUME_YES=1 ──
   # A read-only push credential used to surface only at the staging push (403), after the push
