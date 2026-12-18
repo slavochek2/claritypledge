@@ -90,7 +90,7 @@ A dev-gated prototype page at `/tree/face-avatar`:
 10. **Personal range.** After the resting face, an optional "show me your biggest …" sequence records each person's own maximum for each movement. The avatar then maps that person's rest-to-maximum onto the full drawing range. Left and right are kept separate, so a left eye that squeezes harder than the right still squeezes harder on the avatar.
 11. **Per-movement noise floor.** One 0.06 dead zone for everything is replaced by each movement's own resting noise, measured during calibration. A quiet channel then lets through small real movements, and a jittery one stays still.
 12. **Left and right stay separate** from reading to drawing; no pair is averaged or merged.
-13. **A detailed avatar:** [FOUNDER DECISION D2].
+13. **A detailed avatar:** [FOUNDER DECISION D2]. Recommended: a 3D head driven by all 51 scores.
 
 ### Round 2 decisions
 
@@ -98,9 +98,18 @@ A dev-gated prototype page at `/tree/face-avatar`:
 - **D2 Avatar direction.** [FOUNDER DECISION] Options:
   - **A. A detailed 2D drawing** driven by all 51 scores: the current avatars, with more moving parts. Limited to the 51 named movements.
   - **B. A movement-transfer mask.** A generic face mesh (not the person's own shape) is moved by how the person's 478 points move away from their resting face, with head turning removed. It can carry movements that have no name in the 51, such as a twitch or an unusual lip shape. It looks technical rather than cute.
-  - **C. A 3D character** rigged with the standard 52-movement set (the same names the reader gives). It looks most like an "avatar". It needs a 3D library and a model file with a licence that allows use; adding a library is an install, which needs the founder's ok.
+  - **C. A 3D character** rigged with the standard 52-movement set (the same names the reader gives). It looks most like an "avatar".
 
-  Recommended: B for round 2, because it is the upper bound of what the reader can give. A and C can never show more than the 51 names. Choose the character style (A or C) once the table shows what is worth carrying.
+  Recommended (revised 2026-12-18, after research): **C**. Everything the founder named except tongue and teeth (one-eye squeeze, lips, brows, eyes) is inside the 51 names. Tongue and teeth are in neither B nor C. Measuring the ceiling is already done by items 8 and 9, not by B. B stays a later experiment for movements that have no name.
+
+  Checked 2026-12-18 (files downloaded, shape names read):
+  - **Two free heads drive directly from the reader's scores.** Each has all 52 shapes, including a "tongue out" shape that nothing drives yet:
+    - The **three.js face example's human head**: `facecap.glb`, 325 KB, shape names in the `_L`/`_R` form, credited to Face Cap.
+    - **Google's own MediaPipe avatar-demo raccoon head**: 492 KB in PlayCanvas's compressed copy, with exactly the reader's names.
+  - **Neither file states a licence.** The MediaPipe demo code is Apache 2.0, but no licence is stated for the model.
+    - For this dev-only, single-phone prototype, load them at runtime from their public sources, the way the face reader is loaded. Do not commit them into this public repo.
+    - The 3D library also loads at runtime from a pinned CDN version, like the reader, so there is no install.
+  - **A product needs a character with a clear licence.** [FOUNDER DECISION, later] Options: commission a 52-shape rig, buy a licensed model, or build one in VRoid. Ready Player Me, the usual free source, shut down on 2026-01-31 (reported by its replacements, not checked against a primary source).
 - **D3 Personal range length.** [FOUNDER DECISION] Recommended: a short version (about 6 movements, about 30 s) in the normal flow; the full list lives in the movement test.
 - **D4 Faithful vs. private.** [FOUNDER DECISION, later] The more the avatar copies, the more it gives away: a tic, an asymmetry, a habit. For this single-phone prototype nothing is sent, so maximum detail is fine. Before two-phone sync, decide whether people get a detail control.
 - **D5 Same spec or new.** Recommended: keep it in P1876 as round 2, on the same branch and in slot w10. The prototype is unshipped and it is the same page. The four S22 checks below still matter: the readings per second decide whether fast flicks can be caught at all.
@@ -132,7 +141,8 @@ Phone access: the founder's S22 reaches the dev server as `localhost` via `adb r
 | (Round 2) The reader responds weakly to some movements in a phone browser | ACCEPT | Measuring that is the point of round 2; the Decision Criteria say what follows |
 | (Round 2) Head turns leak into point movements (option B) and look like expressions | MITIGATE | Remove head pose before measuring movement; a still portrait turned or tilted must draw a neutral face |
 | (Round 2) More detail means more visible jitter | MITIGATE | Per-movement noise floor from calibration (item 11) |
-| (Round 2) Option C needs a 3D library install and a licensed model file | DEFER | Only if D2 picks C; the install needs the founder's ok |
+| (Round 2) The free 3D heads state no licence | ACCEPT for the prototype | Loaded at runtime from their public sources, never committed here; a product needs a licensed character (D2) |
+| (Round 2) 3D drawing on top of face reading is too heavy for a cheap phone | ACCEPT | Measured by the phone checks; light mode applies |
 
 **Non-Goals**
 - (Round 2) Do NOT build a tongue or teeth detector (D6), a native app, or two-phone sync in this round.
