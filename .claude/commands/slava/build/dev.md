@@ -585,7 +585,7 @@ Running /finish...
 
 Feature ready for QA — status: qa, delivery_stage: dev set in spec.
 Branch: feature/pN-xxx
-Look at it live, then /ship pN when satisfied → merges to prod and closes the spec.
+Look at it live, then /ship pN when satisfied → merges to local main and closes the spec; /push puts it on prod.
 (Held instead? "Held for a browser look — <owed boxes>. /ship refuses until they are ticked.")
 ```
 
@@ -865,7 +865,8 @@ After successful commit, mark the feature ready for QA — do NOT move to `featu
    `/fix`-flow specs — it rejected every `/dev` spec with *"no qualifying stamp commit found"*
    (found on P1164, 2026-08-27). Do not reword this subject.
 6. Run fix-kanban: Invoke `/slava:maintain:fix-kanban`
-7. Tell user — **branch on what held the gate:**
+7. **Open it and say how to test it.** The handover opens the exact route in Chrome (never a one-time link) and lists numbered test steps, each with the expected result, the port and which test account to use (name the account, never its password). With nothing a user sees to open, say so and give the command that shows the result instead. If Chrome is unavailable, give the URL and say it was not opened.
+   Then tell the user — **branch on what held the gate:**
    - A non-owed item still `[ ]` (step 1, step 4's guard): "Cannot mark as ready — {N} completion items still unchecked: {list}." Never the ready text below.
    - None owed: "Feature ready for QA — on branch `feature/pN-xxx`, or on `main` if step 0 routed this there (say which) — at **http://localhost:{port}/**. Visual QA: {✅ passed / ⚠️ issues found — see above / — no user-visible change}. Look at it live if it changed something a user sees, then `/ship pN` to merge and close the spec."
    - Owed: "Held for a browser look — on {branch or `main`} at **http://localhost:{port}/**. Owed: {each box, verbatim}. `/ship pN` refuses until each is ticked with what you saw; the session that ticks the last one sets `qa` and writes the stamp."
@@ -873,7 +874,7 @@ After successful commit, mark the feature ready for QA — do NOT move to `featu
 **Do NOT:**
 - Move spec to `features/done/` — that happens in `/ship`
 - Set `status: done` or `all-done` — those happen in `/ship`
-- Deploy to prod — that happens in `/ship`
+- Deploy to prod — that happens in `/push`, after `/ship`
 
 If no spec file exists (inline description mode), skip steps 1, 1b and 4 to 6: there is no spec to tick or stamp. Still run step 3 when a user-visible file changed, and name every surface it could not screenshot in the handoff (step 3b, No spec).
 

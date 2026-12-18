@@ -260,6 +260,61 @@ printf 'Usage and limits\nBuild plan\nResets Feb 29\nWebRTC participant minutes\
 expect "Resets Feb 29 on 2028-01-01 resolves to stale 2024-02-29" 2 not-run "$TMPF" --today 2028-01-01
 has   "stale leap day 2024-02-29 reported" "stale LiveKit capture (reset date 2024-02-29"
 
+echo "== several free projects share one allowance: pages are added up, and a gap is never ok"
+page() { printf 'Billing\nCURRENT PLAN\n%s\nDecember 2026 Usage\n%s: %s incl. WebRTC participant minutes  %s min\n%s: 50GB incl. Downstream data transfer  %s GB\n' "$1" "$1" "$2" "$3" "$1" "$4"; }
+LK=$(mktemp -d); trap 'rm -f "$TMPF"; rm -rf "$LK"' EXIT
+A=$LK/p_aaa.txt; B=$LK/p_bbb.txt
+two() { # name exit word [options]
+  local name=$1 wexit=$2 wword=$3 code word; shift 3
+  LAST=$(python3 "$P" --units --today 2026-12-18 --dir "$LK" --expect 2 "$@" 2>&1); code=$?
+  word=$(printf '%s\n' "$LAST" | sed -n 's/^USAGE: \([a-z-]*\).*/\1/p')
+  if [ "$code" = "$wexit" ] && [ "$word" = "$wword" ]; then ok "$name"; else bad "$name (exit $code word '$word', want $wexit '$wword')"; fi
+}
+page Build 5000 2,000 2 > "$A"; page Build 5000 500 1 > "$B"
+two "two projects under the allowance are ok" 0 ok
+has "minutes added up" "ROW WebRTC_Participant_Minutes 2,500 5000 50 under ok"
+has "data added up" "ROW Downstream_Data_Transfer 3 50 6 under ok"
+has "summed reading" "READING WebRTC_Participant_Minutes 2500"
+two "--plan paid is honoured for every page" 2 not-run --plan paid
+two "a wrong project count is not-run" 2 not-run --expect 3
+two "a placeholder count is not-run" 2 not-run --expect "number"
+two "a count of zero is not-run" 2 not-run --expect 0
+cp "$B" "$LK/2.txt"
+two "a file not named by its project id is not-run" 2 not-run
+rm "$LK/2.txt"; cp "$B" "$LK/p_ccc.TXT"
+two "a page saved under another extension is not-run" 2 not-run
+rm "$LK/p_ccc.TXT"
+page Build 5000 2,500 2 > "$A"; page Build 5000 1,600 1 > "$B"
+two "each project under 80% but the sum over it is a problem" 1 problem
+has "sum judged at 82%" "ROW WebRTC_Participant_Minutes 4,100 5000 82 over low"
+page Build 5000 2,000 2 > "$A"; cp "$A" "$B"
+two "the same page under two ids is not-run" 2 not-run
+echo "1 notification " >> "$B"
+two "the same figures under two ids are not-run even when the text differs" 2 not-run
+page Build 5000 0 0 > "$A"; cp "$A" "$B"
+two "two unused projects may look alike" 0 ok
+rm "$B"
+two "a project that was never read is not-run, even when the other is unused" 2 not-run
+page Build 5000 2,000 2 > "$A"; echo "Sign in" > "$B"
+two "a page that did not load is not-run" 2 not-run
+page Ship 150000 2,000 2 > "$B"
+two "a paid project is not-run" 2 not-run
+page Build 6000 500 1 > "$B"
+two "different allowances are not-run" 2 not-run
+page Build 5000 500 1 | sed 's/December/November/' > "$B"
+two "a page from last month is not-run" 2 not-run
+page Build 5000 500 1 | grep -v Downstream > "$B"
+two "a page missing one figure is not-run" 2 not-run
+page Build 5000 5,000 2 > "$A"; echo "Sign in" > "$B"
+two "one project already at the cap is a problem although the other did not load" 1 problem
+has "severity stays high" "ROW WebRTC_Participant_Minutes 5,000 5000 100 over high"
+has "the unread project is named" "p_bbb did not load"
+hasnt "redirect-safe" "USAGE:.*[<>|]"
+rm "$B"
+two "the same when the other was never read" 1 problem
+rm "$A"
+two "no pages at all is not-run" 2 not-run
+
 echo "== gate 7 control: wrong expectation must register as FAIL"
 before=$fail
 expect "CONTROL (expects ok on 80% minutes fixture)" 0 ok "$F/usage-80-minutes.txt" --today 2026-12-01 >/dev/null

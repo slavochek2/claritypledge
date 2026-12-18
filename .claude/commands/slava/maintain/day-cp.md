@@ -1050,34 +1050,31 @@ table; `/settings/quotas` only lists static concurrency caps) through the signed
 
 1. Open `https://cloud.livekit.io/projects/p_/billing` in a new tab (redirects to the
    signed-in project's Billing page showing `<Month YYYY> Usage`), wait about 3 seconds for metered
-   rows to populate, and check the project switcher ("My projects"): free allowances are shared
-   across all free projects on the account. If more than one free project exists and this page shows
-   per-project figures (not an account-wide aggregate), **do not record `ok`** — a second project's
-   usage could push the shared allowance past 80%; record `not-run` naming the uncounted free
-   projects unless the read project is already `>= 80%` (in which case keep `problem` and name the
-   extra free projects in the detail). Then `get_page_text`, write the text to a `600` temp file
-   `$TMP`, and run the parser (exit `0` ok, `1` problem, `2` not-run), keeping its output in a `600`
-   file for Monitoring (Step 9d). If `scripts/livekit-usage-parse.py` is not yet present in this
+   rows to populate, and open the project switcher ("My projects"): all free projects on the account
+   share one allowance, and each Billing page shows one project only. **Read every free project's
+   Billing page**: switch project, check that the project id in the URL changed, wait for the rows,
+   `get_page_text`, and write each page to a `600` file named by that id, `$LK_DIR/p_<id>.txt`, in a
+   new private folder (`mktemp -d`). Put the number of free projects the switcher lists in
+   `LK_PROJECTS`. The parser adds the pages up against the one allowance. A project that was not read,
+   did not load or was read twice means `not-run`, unless what was read is already over the limit, which
+   stays `problem`. Run it (exit `0` ok, `1` problem, `2` not-run), keeping its output in a `600` file for
+   Monitoring (Step 9d). If `scripts/livekit-usage-parse.py` is not yet present in this
    checkout (before P1747 ships), record `cp.livekit` as `not-run`
    (`"livekit-usage-parse.py not yet on main"`) and skip to step 4:
    ```bash
    PARSER="$(git rev-parse --show-toplevel)/scripts/livekit-usage-parse.py"
-   MULTI_FREE_PROJECT_SCOPED=0  # set to 1 if "My projects" shows >1 free project on a project-scoped page
+   LK_PROJECTS="<how many free projects My projects lists>"
+   LK_DIR="<the folder from mktemp -d>"
    rm -f /tmp/day-livekit-usage.txt
    if [ -f "$PARSER" ]; then
-     (umask 077 && python3 "$PARSER" --units "$TMP" > /tmp/day-livekit-usage.txt)
+     (umask 077 && python3 "$PARSER" --units --dir "$LK_DIR" --expect "$LK_PROJECTS" > /tmp/day-livekit-usage.txt)
      LK_EXIT=$?
-     rm -f "$TMP"
    else
-     rm -f "$TMP"
      LK_EXIT=2
      (umask 077 && printf 'USAGE: not-run livekit-usage-parse.py not yet on main\n' > /tmp/day-livekit-usage.txt)
    fi
    case "$LK_EXIT" in 0) LK_STATUS=ok ;; 1) LK_STATUS=problem ;; *) LK_STATUS=not-run ;; esac
-   if [ "$MULTI_FREE_PROJECT_SCOPED" = "1" ] && [ "$LK_STATUS" = "ok" ]; then
-     LK_STATUS=not-run
-     (umask 077 && printf 'USAGE: not-run multiple free projects on project-scoped page — account-wide total unverified\n' > /tmp/day-livekit-usage.txt)
-   fi
+   [ -d "$LK_DIR" ] && find "$LK_DIR" -maxdepth 1 -name 'p_*.txt' -type f -delete
    cat /tmp/day-livekit-usage.txt
    ```
    Output lines: `ROW <label> <used> <limit> <pct> <over|under> <ok|low|high>`,
@@ -1087,8 +1084,7 @@ table; `/settings/quotas` only lists static concurrency caps) through the signed
    `USAGE: <ok|problem|not-run> <detail>`.
 2. Record the check **only after** `/tmp/day-livekit-usage.txt` is written (otherwise `day-render.ts`
    downgrades `cp.livekit` to `not-run` so the check and Monitoring card never contradict). Use
-   `$LK_STATUS` from step 1 (downgrading `ok` → `not-run` if multiple free projects exist on a
-   project-scoped page):
+   `$LK_STATUS` from step 1:
    ```bash
    "$DAY_STEP" check cp.livekit "$LK_STATUS" --detail "<the USAGE: detail>" --step cp.w2l
    ```

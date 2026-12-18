@@ -99,7 +99,7 @@ Bug reported
 └─ Complex (unknown cause) → Investigate (debugging.md) → /fix
 ```
 
-/fix stops at a QA gate on success: sets `status: qa` in frontmatter, stays on the feature branch. Run `/ship pN` to merge to prod and close the spec.
+/fix stops at a QA gate on success: sets `status: qa` in frontmatter, stays on the feature branch. Run `/ship pN` to merge to local main and close the spec; `/push` puts it on prod.
 
 **Prod verification:** After deploying a fix that touches DB/auth/edge functions, verify on prod with Playwright: `source scripts/keyring.sh && KEYRING_REASON="verify-prod <feature>" keyring_require PROD_SUPABASE_SERVICE_ROLE_KEY && VERIFY_PROD=1 PROD_SERVICE_ROLE_KEY="$PROD_SUPABASE_SERVICE_ROLE_KEY" npx playwright test e2e/verify-prod-<feature>.spec.ts` — the key comes from the per-access lock (one dialog, **Allow** never "Always Allow"), never a pasted or plaintext copy (P1316). Uses persistent test account `e2e-agent@claritypledge.com`. See `e2e/verify-prod-agreements.spec.ts` as template.
 
@@ -688,8 +688,9 @@ After both gate checks pass:
    ```
    The manifest is the audit trail for Tier-1 auto-files + Tier-2 decisions (Phase 3) + step 0 spec-body scan. If `Unnamed deferrals` is anything other than 0 → do NOT print the closure line; loop back to step 0 and file them. Owed browser checks are boxes on this spec, never deferrals: they are exempt from that loop and are never filed as specs or inbox notes.
 
-7. Tell user — **branch on owed boxes:**
-   - None owed: "Fix ready for QA on {branch `fix/pN-xxx`, or `main` — say which}. Run `/ship pN` when satisfied to merge to prod and close the spec."
+7. **Open it and say how to test it**, exactly as `/dev`'s Feature UAT Gate step 7 does: the exact route opened in Chrome, numbered test steps with the expected result, the port and the test account.
+   Then tell the user — **branch on owed boxes:**
+   - None owed: "Fix ready for QA on {branch `fix/pN-xxx`, or `main` — say which}. Run `/ship pN` when satisfied to merge to local main and close the spec; `/push` puts it on prod."
    - Owed: "Fix held for a browser look on {branch or `main`}. Owed: {each box, verbatim}. `/ship pN` refuses until each is ticked with what you saw; the session that ticks the last one sets `qa` and writes the stamp."
 
 ---

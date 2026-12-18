@@ -19,7 +19,7 @@ globs: "*"
 | `git reset HEAD` (no args) | Resets entire index; use `git reset HEAD -- file1 file2` |
 | `git checkout HEAD -- <files>` / `git restore <files>` | Destroys working-tree edits **with no reflog recovery** — uncommitted content never entered the object database, so unlike a bad `git reset` there is nothing to recover. Wip-commit first, and derive the file list from `git diff --name-only` — never type it from memory. |
 | `git push --force` to main/master | Destructive; always warn user |
-| `git commit` from inside a subagent | Subagent staging state does not transfer to the main session's git index; commits issued from subagents will be empty or wrong |
+| `git commit` from inside a subagent | In the same checkout it commits whatever the main session has staged too; in its own worktree it lands on a branch the main session is not on |
 | `git cherry-pick --abort` (mid-sequence) | Reverts ALL prior commits in the sequence, not just the conflicting one; use `--skip` to drop only the offending commit, or resolve and `--continue` |
 | `git cherry-pick --quit` (mid-sequence) | Clears `.git/sequencer/` without reverting applied commits — if prior picks in the sequence already committed, a re-attempt re-applies them and silently duplicates changes. Inspect `.git/sequencer/todo` and `git log` first; only run with explicit user instruction. |
 | `git commit --no-verify` | Bypasses `pre-commit-checks.sh` and `audit-privacy.sh` silently |
@@ -31,7 +31,10 @@ Incident 2026-08-28: `git add -u tasks/ docs/decisions.md` swept another session
 
 ## Commits must come from the main session
 
-Never issue `git commit` from inside a subagent. Subagents have an isolated staging area — their `git add` calls do not appear in the main session's index, and vice versa. Commit workflow: subagent stages → main session verifies with `git diff --cached --name-only` → main session commits.
+Never issue `git commit` from inside a subagent. The index belongs to the checkout, not to the agent (tested 2026-12-18):
+
+- **Subagent in the same checkout** (the default): its `git add` lands in the main session's index, mixed with yours. Verify with `git diff --cached --name-only`, then the main session commits.
+- **Subagent with its own worktree** (`isolation: "worktree"`): its staged files stay in that worktree and never appear in yours. Copy or apply the files into your checkout, stage them there, then commit.
 
 ## Verify file has changes before staging
 

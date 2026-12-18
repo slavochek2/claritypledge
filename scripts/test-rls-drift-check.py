@@ -364,6 +364,57 @@ os.unlink(no_public_fixture)
 
 
 # --------------------------------------------------------------------------
+section("Loop-created policies are allowlisted by their exact definition, never by name")
+
+_Q = "(NOT ( SELECT _is_held_caller() AS _is_held_caller))"
+_SHAPE = f"RESTRICTIVE|{{authenticated}}|ALL|{_Q}|{_Q}"
+
+
+def loop_row(table, **changed):
+    row = {"schemaname": "public", "tablename": table, "policyname": "loop_lock", "permissive": "RESTRICTIVE",
+           "roles": "{authenticated}", "cmd": "ALL", "qual": _Q, "with_check": _Q}
+    row.update(changed)
+    return row
+
+
+def run_loop(prod, test, lines):
+    with tempfile.TemporaryDirectory() as d:
+        paths = [os.path.join(d, n) for n in ("prod.json", "test.json", "allow.txt")]
+        for path, rows in zip(paths, (prod, test)):
+            with open(path, "w") as fh:
+                _json.dump(rows, fh)
+        with open(paths[2], "w") as fh:
+            fh.write(lines + "\n")
+        return run(["--prod-json", paths[0], "--test-json", paths[1]], allowlist=paths[2])
+
+
+_STAR = f"not-in-files|*|loop_lock|{_SHAPE}   # fixture"
+_pair = [loop_row("a"), loop_row("b")]
+code, out, err = run_loop(_pair, _pair, _STAR)
+check("an exact copy on every table is allowed", code == 0, f"got exit {code}: {err[:200]}")
+for label, change in (("made permissive", {"permissive": "PERMISSIVE"}), ("opened to everyone", {"roles": "{public}"}),
+                      ("given another predicate", {"qual": "true"}), ("in another schema", {"schemaname": "storage"})):
+    code, out, err = run_loop([loop_row("a"), loop_row("b", **change)], _pair, _STAR)
+    check(f"a copy {label} on prod alarms", code == 1 and "b.loop_lock" in out, f"got exit {code}")
+code, out, err = run_loop(_pair, [loop_row("a"), loop_row("b", qual="true")], _STAR)
+check("a copy changed only on test alarms", code == 1, f"got exit {code}")
+code, out, err = run_loop(_pair, [loop_row("a")], _STAR)
+check("the not-in-files entry does not hide a prod-only copy", code == 1, f"got exit {code}")
+code, out, err = run_loop(_pair, [loop_row("a")], _STAR + f"\nprod-only|b|loop_lock|{_SHAPE}   # fixture")
+check("a prod-only copy is allowed by its own entry", code == 0, f"got exit {code}")
+code, out, err = run_loop(_pair, _pair, "not-in-files|*|loop_lock   # no definition")
+check("a star entry without a definition is refused", code == 2, f"got exit {code}")
+for direction in ("differs", "unconditional-write"):
+    code, out, err = run_loop(_pair, _pair, f"{direction}|a|loop_lock|{_SHAPE}   # fixture")
+    check(f"a definition entry for {direction}, which could never match, is refused", code == 2, f"got exit {code}")
+code, out, err = run_loop(_pair, _pair, _STAR.replace("(NOT", "(a || b) OR (NOT", 1))
+check("a definition containing a pipe is refused, not half-read", code == 2, f"got exit {code}")
+_HASH = f"RESTRICTIVE|{{authenticated}}|ALL|{_Q}|((meta #>> '{{a}}') = '1')"
+code, out, err = run_loop(_pair, _pair, f"not-in-files|*|loop_lock|{_HASH}   # fixture")
+check("a definition containing a hash sign is refused, not half-read", code == 2, f"got exit {code}")
+
+
+# --------------------------------------------------------------------------
 print()
 failed = [name for name, ok, _ in results if not ok]
 print("=" * 70)

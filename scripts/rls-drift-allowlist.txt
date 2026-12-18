@@ -1,6 +1,9 @@
 # RLS drift allowlist (P1048) — read by scripts/rls-drift-check.py
 #
 # Format:  direction|table|policyname      # reason, dated
+#      or: direction|table|policyname|permissive|roles|cmd|qual|with_check      # reason, dated
+#          suppressed only while the live policy is exactly this; here, and only here, table may be *.
+#          Not for differs or unconditional-write, and not for a definition containing | or a hash sign.
 # Directions: prod-only | not-in-files | unconditional-write | test-only | differs
 #
 # prod-only, not-in-files and unconditional-write gate the exit code. test-only
@@ -35,3 +38,14 @@
 # deliberately, enforced app-side via .eq(voter_session_id, ...) in api.ts.
 # Closing it would require sign-in to vote — a product decision, not a bug.
 unconditional-write|clarity_idea_votes|Voters can update their own votes
+
+# --- 2026-12-18, P1809: the guest lock -------------------------------------------
+
+# 20261214163515_p1809_guests_held_accounts.sql creates this policy in a loop over every
+# row-secured public table outside _held_tables(), so no file names the tables. Restrictive:
+# it can only narrow access. Verified on prod 2026-12-18: 170 tables, one identical
+# definition, and no table with policies outside _held_tables() lacks it. The body is bound,
+# so a copy that is changed on any table alarms again.
+not-in-files|*|p1809_no_held_accounts|RESTRICTIVE|{authenticated}|ALL|(NOT ( SELECT _is_held_caller() AS _is_held_caller))|(NOT ( SELECT _is_held_caller() AS _is_held_caller))   # founder 2026-12-18, created by a loop (P1809)
+# Prod is the stricter side: on test the loop ran before 20261216094135 created this table.
+prod-only|transcribe_live_pieces|p1809_no_held_accounts|RESTRICTIVE|{authenticated}|ALL|(NOT ( SELECT _is_held_caller() AS _is_held_caller))|(NOT ( SELECT _is_held_caller() AS _is_held_caller))   # founder 2026-12-18, test made the table after the loop (P1809)

@@ -18,7 +18,8 @@
 #
 # With no paths, classifies every dirty path reported by `git status --porcelain
 # --no-renames` at the repo root. --session-id names the CURRENT session's transcript so
-# its own writes classify as MINE (default: $CLAUDE_SESSION_ID).
+# its own writes classify as MINE (default, also when the given id is empty:
+# $CLAUDE_CODE_SESSION_ID, the name Claude Code sets).
 #
 # Output: one TAB-separated record per path —
 #   <verdict>\t<path>\t<action>\t<evidence>
@@ -44,18 +45,22 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT" || exit 1
 
-SESSION_ID="${CLAUDE_SESSION_ID:-}"
+SESSION_ID=""
 EMIT_JSON=0
 PATHS=()
 
 while (( $# )); do
   case "$1" in
-    --session-id) SESSION_ID="${2:-}"; shift 2 ;;
+    --session-id) shift   # an option or nothing after it means no id was given
+                  if (( $# )) && [[ "$1" != -* ]]; then SESSION_ID="$1"; shift; fi ;;
     --json)       EMIT_JSON=1; shift ;;
     -h|--help)    sed -n '2,40p' "$0"; exit 0 ;;
     *)            PATHS+=("$1"); shift ;;
   esac
 done
+
+# An empty id made every file of this session read as another session's, so it never counts as given.
+SESSION_ID="${SESSION_ID:-${CLAUDE_CODE_SESSION_ID:-}}"
 
 # A session is "live" if its transcript was appended to within this many minutes.
 LIVE_MINUTES="${CLASSIFY_LIVE_MINUTES:-45}"

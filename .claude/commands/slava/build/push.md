@@ -73,7 +73,7 @@ Do **not** treat `[[ -f ~/.push-enabled ]]` or a bare `cat` as ACTIVE — a stal
 **Run the classifier and act on it. Do not ask the user about a dirty file.**
 
 ```bash
-./scripts/classify-dirty-files.sh --session-id "$CLAUDE_SESSION_ID"
+./scripts/classify-dirty-files.sh --session-id "$CLAUDE_CODE_SESSION_ID"
 ```
 
 One TAB-separated record per dirty path: `<verdict>` `<path>` `<action>` `<evidence>`. Every

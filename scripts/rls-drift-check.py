@@ -467,8 +467,20 @@ def policy_keys_in_migrations(migrations_dir):
 # Allowlist
 # --------------------------------------------------------------------------
 
+# Findings that carry the live definition, so an 8-field allowlist entry can be compared with it.
+SHAPE_DIRECTIONS = (DIR_NOT_IN_FILES, DIR_PROD_ONLY, DIR_TEST_ONLY)
+
+
 def load_allowlist(path):
-    """Parse `direction|table|policyname` lines. Returns (set_of_entries, errors)."""
+    """Parse allowlist lines. Returns (entries, errors).
+
+    `direction|table|policyname` suppresses by identity. The eight-field form
+    `direction|table|policyname|permissive|roles|cmd|qual|with_check` suppresses only while the
+    live definition is exactly that one in every environment that has it, and its table may be
+    `*`: for a policy a migration creates in a loop, which no file names table by table. A bare
+    `*` in the three-field form is refused, because nothing would then bind the policy's body.
+    A definition containing `|` or `#` cannot be written here; such a line is refused, never half-read.
+    """
     entries, errors = set(), []
     if not os.path.isfile(path):
         return entries, errors
@@ -478,14 +490,24 @@ def load_allowlist(path):
             if not line:
                 continue
             parts = [p.strip() for p in line.split("|")]
-            if len(parts) != 3:
-                errors.append(f"{path}:{lineno}: expected 'direction|table|policy', got: {line}")
+            if len(parts) not in (3, 8):
+                errors.append(f"{path}:{lineno}: expected 'direction|table|policy' or that plus "
+                              f"'|permissive|roles|cmd|qual|with_check', got: {line}")
                 continue
-            direction, table, policy = parts
+            direction, table, policy = parts[:3]
             if direction not in ALL_DIRECTIONS:
                 errors.append(f"{path}:{lineno}: unknown direction '{direction}' (expected one of {', '.join(ALL_DIRECTIONS)})")
                 continue
-            entries.add((direction, table, policy))
+            if table == "*" and len(parts) == 3:
+                errors.append(f"{path}:{lineno}: table '*' needs the full policy definition (8 fields)")
+                continue
+            if len(parts) == 8 and direction not in SHAPE_DIRECTIONS:
+                errors.append(f"{path}:{lineno}: the 8-field form works only for {', '.join(SHAPE_DIRECTIONS)}")
+                continue
+            if any(p.count("(") != p.count(")") for p in parts[3:]):
+                errors.append(f"{path}:{lineno}: the definition is cut off, probably at a '#' inside it")
+                continue
+            entries.add((direction, table, policy, *(" ".join(p.split()) for p in parts[3:])))
     return entries, errors
 
 
@@ -528,6 +550,7 @@ def compute_findings(prod_rows, test_rows, file_keys):
             findings.append({
                 "direction": DIR_NOT_IN_FILES, "schema": schema, "table": table, "policy": policy,
                 "detail": {"live_in": [e for e, idx in (("prod", prod), ("test", test)) if key in idx]},
+                "definitions": [definition_of(idx[key]) for idx in (prod, test) if key in idx],
             })
 
     # P1138: a write policy with no real predicate and no role scope — fires on
@@ -550,9 +573,27 @@ def compute_findings(prod_rows, test_rows, file_keys):
     return findings
 
 
+SHAPE_FIELDS = ("permissive", "roles", "cmd", "qual", "with_check")
+
+
+def matches_shape(finding, allowlist):
+    """True when an eight-field entry names this finding AND every live copy has that exact body."""
+    definitions = finding.get("definitions")
+    if definitions is None and finding["direction"] in (DIR_PROD_ONLY, DIR_TEST_ONLY):
+        definitions = [finding["detail"]]
+    if not definitions or finding.get("schema") != "public":
+        return False
+    return all(
+        any((finding["direction"], table, finding["policy"], *(d[k] or "" for k in SHAPE_FIELDS)) in allowlist
+            for table in (finding["table"], "*"))
+        for d in definitions
+    )
+
+
 def apply_allowlist(findings, allowlist):
     for f in findings:
-        f["allowlisted"] = (f["direction"], f["table"], f["policy"]) in allowlist
+        f["allowlisted"] = ((f["direction"], f["table"], f["policy"]) in allowlist
+                            or matches_shape(f, allowlist))
     return findings
 
 
@@ -643,9 +684,10 @@ NOT_COVERED = """WHAT THIS CHECK DOES NOT COVER
     read as absent from migrations.
   - `differs` does NOT fail the run. A policy present under the same name in both
     environments but WIDENED on prod is reported, not gated. Read that section.
-  - Allowlist entries suppress by (direction, table, name) only, with no
-    fingerprint of the policy body: once allowlisted, that identity stays
+  - Three-field allowlist entries suppress by (direction, table, name) only, with
+    no fingerprint of the policy body: once allowlisted, that identity stays
     suppressed even if its definition later changes to something dangerous.
+    Eight-field entries do bind the body.
   - Predicate comparison collapses all internal whitespace, so two quals differing
     only inside a string literal's spacing compare equal.
   - Green means these three queries agreed. It is not a statement about prod."""

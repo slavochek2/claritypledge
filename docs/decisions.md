@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-18 [process]: Built work that is not live is named every day, and no session says "you can close" while it waits
+
+**Context:** A finished feature (P1632) sat unseen for a week. The founder had asked to ship it twice; a ship gate lacked one drafted text, nobody drafted it, and the session answered that it could be closed. Main's copy of the spec still read "not started", because a spec's progress is written on its branch.
+**Decision:** `scripts/built-not-live.py` lists every feature or fix branch whose build ran and whose work is not on main, reading the spec on the branch itself. `/day` shows one card for each with the one thing it needs. `/ship` drafts whatever a gate is missing and asks once. Asked "can I close?", a session answers no while its work is not live, and merged to local main without a push counts as not live.
+**Alternatives rejected:** reading status from main's copy of the spec (stale for the whole life of a branch, which is how the week was lost); relying on the founder to remember parked work.
+**Consequences:** Parking built work needs a written hold with a reason in plain words and an end date, or it comes back the next day. **Falsifier:** a built feature goes unmentioned on the Day page for more than a day.
+**References:** commit 51f138f36 · `scripts/test-built-not-live.sh` · `/close`
+
 ## 2026-12-18 [technical]: An edited chat message carries its tags as markers; the server never guesses them from the words
 
 **Context:** P1521 stores a tag as positions in `chat_messages.mentions`. Letting the server work out which tags an edit kept, by diffing the old and new words, failed review after review: a name retyped as plain text, a tag pasted over with the same words, two people sharing a name.

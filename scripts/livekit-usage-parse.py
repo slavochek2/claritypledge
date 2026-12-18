@@ -6,6 +6,12 @@ and downstream data transfer are to the monthly allowance.
 
 Usage: livekit-usage-parse.py [--warn-pct N] [--units] [--plan free|paid] [--today YYYY-MM-DD] [FILE]
   (reads stdin when FILE is omitted)
+       livekit-usage-parse.py --dir DIR --expect N [the same options]
+
+--dir: one saved Billing page per free project, named <project id from the URL>.txt; N is how many
+free projects the account lists. Free projects share one monthly allowance, so their usage is added
+up and judged against it. When any page is missing, unreadable, stale, paid or repeated the total may
+be too low: the answer is then problem if the part that was read is already over the limit, else not-run.
 
 Supported LiveKit Billing page rows (verified against live Billing page 2026-12-01):
   Build: 5000 incl. WebRTC participant minutes                  <N> min
@@ -538,12 +544,74 @@ def parse_page(text, today):
     return metrics, peak, plan, reset_date, reset_source, stale_reset
 
 
+PROJECT_FILE_RE = re.compile(r"^(p_[A-Za-z0-9]+)\.txt$")
+
+
+def read_project_dir(folder, expect, plan_override, today):
+    """Add up one saved Billing page per free project. Returns (result, gap).
+
+    Files are named by the project id in the page's URL, so one project cannot be read twice unnoticed.
+    `gap` says why the total may be too low, or is None. Usage only adds up, so a partial total that is
+    already over the limit is still a certain problem, while a low one proves nothing (main decides).
+    """
+    total, reset, gaps, seen = {}, None, [], []
+    names = sorted(n for n in os.listdir(folder) if not n.startswith("."))
+    ids = [n for n in names if PROJECT_FILE_RE.match(n)]
+    if len(ids) != len(names):
+        gaps.append("a page file is not named by its project id")
+    if len(ids) != expect:
+        gaps.append("read %d of %d free projects" % (len(ids), expect))
+    for name in ids:
+        pid = name[:-4]
+        with open(os.path.join(folder, name), encoding="utf-8") as fh:
+            text = fh.read()
+        metrics, _peak, plan, p_reset, source, stale = parse_page(text, today)
+        if not metrics:
+            gaps.append("the page of %s did not load" % pid)
+            continue
+        if stale:
+            gaps.append("stale capture of %s (reset date %s)" % (pid, p_reset))
+            continue
+        if (plan_override or plan) != "free":
+            gaps.append("%s is a paid project, which has its own allowance" % pid)
+            continue
+        if reset and p_reset != reset[0]:
+            gaps.append("%s shows a different reset date" % pid)
+            continue
+        # A new id in the URL with the old page still on screen shows the same figures. Compared as
+        # figures, not text, which can differ by a badge or a space. Two unused projects do look alike.
+        # Not caught: the old page whose own usage moved between the two reads.
+        used_now = sorted((k, m["used_scaled"]) for k, m in metrics.items())
+        if used_now in seen and any(u > 0 for _k, u in used_now):
+            gaps.append("the page of %s shows the same usage as another project" % pid)
+            continue
+        seen.append(used_now)
+        reset = reset or (p_reset, source)
+        for key, display, family in REQUIRED:
+            m, t = metrics.get(key), total.get(key)
+            if not m:
+                gaps.append("the page of %s is missing %s" % (pid, display))
+            elif not t:
+                total[key] = dict(m)
+            elif abs(t["limit_scaled"] - m["limit_scaled"]) > 1e-6:
+                gaps.append("%s shows a different allowance" % pid)
+            else:
+                used, unit = t["used_scaled"] + m["used_scaled"], t["limit_unit"]
+                info = unit_info(unit, family)
+                total[key] = make_metric(fmt_display(used / (info[0] if info else 1.0)), t["limit_raw"],
+                                         used, t["limit_scaled"], unit, unit, family)
+    reset = reset or (next_month_first(today).isoformat(), "calendar-month")
+    return (total, None, "free", reset[0], reset[1], False), ("; ".join(gaps) or None)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--warn-pct", default=None, help="warning threshold percent in (0, 100] (default LIVEKIT_WARN_PCT or 80)")
     ap.add_argument("--units", action="store_true", help="also print a UNITS line per required row")
     ap.add_argument("--plan", default=None, help="override plan detection (free|paid)")
     ap.add_argument("--today", default=None, help="UTC YYYY-MM-DD reference date for reset calculation")
+    ap.add_argument("--dir", default=None, help="folder with one <project id>.txt page per free project (needs --expect)")
+    ap.add_argument("--expect", default=None, help="with --dir: how many free projects the account lists")
     ap.add_argument("file", nargs="?")
     a = ap.parse_args()
 
@@ -568,13 +636,24 @@ def main():
         print("USAGE: not-run %s" % msg)
         return 2
 
+    if bool(a.dir) != (a.expect is not None) or (a.dir and a.file):
+        print("USAGE: not-run --dir and --expect go together, without a FILE")
+        return 2
+    if a.dir and not re.fullmatch(r"[1-9][0-9]?", a.expect):
+        print("USAGE: not-run --expect must be the number of free projects (got %s)" % clean(a.expect, 40))
+        return 2
+
+    gap = None
     try:
-        text = open(a.file, encoding="utf-8").read() if a.file else sys.stdin.read()
+        if a.dir:
+            result, gap = read_project_dir(a.dir, int(a.expect), a.plan, today)
+        else:
+            result = parse_page(open(a.file, encoding="utf-8").read() if a.file else sys.stdin.read(), today)
     except (OSError, UnicodeDecodeError) as e:
         print("USAGE: not-run could not read LiveKit usage input (%s)" % clean(str(e), 80))
         return 2
 
-    metrics, peak, detected_plan, reset_date, reset_source, stale_reset = parse_page(text, today)
+    metrics, peak, detected_plan, reset_date, reset_source, stale_reset = result
     plan = a.plan or detected_plan
 
     if stale_reset:
@@ -610,6 +689,10 @@ def main():
         print("PLAN %s" % plan)
         print("RESET %s %s" % (reset_date, reset_source))
 
+    if gap and not any(r[3] for r in rows):
+        print("USAGE: not-run the shared total is unknown: %s" % clean(gap, 300))
+        return 2
+
     if not rows:
         print("USAGE: not-run the LiveKit Billing page did not load — sign in at cloud.livekit.io in Chrome")
         return 2
@@ -629,6 +712,8 @@ def main():
         else:
             tail = "of free plan hard cap (new connections fail)" if over_100 else "of free plan hard cap"
         miss_note = "; missing %s" % clean(", ".join(missing)) if missing else ""
+        if gap:
+            miss_note += "; the real total is higher or equal: %s" % clean(gap, 300)
         print("USAGE: problem %s %s%s" % (", ".join(parts), tail, miss_note))
         return 1
 

@@ -111,6 +111,27 @@ for f in adv-prefix.md adv-block.md adv-cp.md adv-pyarg.md; do
   [[ "$got" == "MINE" ]] && bad "adversarial $f" "anything but MINE" "MINE — cross-session misattribution" || ok "adversarial $f → ${got:-none} (not MINE)"
 done
 
+# An empty id, or none, means this session (CLAUDE_CODE_SESSION_ID), never "no session": the callers passed a
+# variable nobody sets, and every file of the running session read as another live session's.
+mine_with() {
+  CLASSIFY_TRANSCRIPT_ROOT="$TMP/transcripts" CLASSIFY_PROJECT_MATCH=claritypledge CLAUDE_CODE_SESSION_ID=mine-0000 \
+    "$SCRIPT" "$@" 2>&1 | awk -F'\t' '$2=="mine.md"{print $1}'
+}
+for label in "no id" "an empty id" "an id with no value"; do
+  case "$label" in
+    "no id") got="$(mine_with)" ;;
+    "an empty id") got="$(mine_with --session-id "")" ;;
+    *) got="$(mine_with --session-id)" ;;
+  esac
+  [[ "$got" == MINE ]] && ok "own file is MINE with $label" || bad "$label" MINE "${got:-<no record>}"
+done
+
+# An option after --session-id stays an option: the output is JSON, and this session's file is still MINE.
+json="$(CLASSIFY_TRANSCRIPT_ROOT="$TMP/transcripts" CLASSIFY_PROJECT_MATCH=claritypledge CLAUDE_CODE_SESSION_ID=mine-0000 \
+        "$SCRIPT" --session-id --json 2>&1)"
+[[ "$json" == *'"MINE"'*'"mine.md"'* ]] && ok "--session-id does not swallow the option after it" \
+  || bad "option after --session-id" 'a JSON record with "MINE" and "mine.md"' "${json:0:200}"
+
 # The safety invariant the whole design rests on: nothing but MINE is ever committable.
 if awk -F'\t' '$1!="MINE" && $3=="stage and commit"' <<<"$out" | grep -q .; then
   bad "safety invariant" "only MINE licenses a commit" "a non-MINE verdict said 'stage and commit'"
