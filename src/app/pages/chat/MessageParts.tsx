@@ -24,6 +24,7 @@ import { CLARIFY_LABEL, FILE_EXPIRED_TEXT, NEW_POINT_LABEL, chatScopeLine } from
 import { recordingRootLine } from '@/app/components/session/capture-copy';
 import { FOCUS_RING, MirrorMark } from './chat-kit';
 import { useChatNavigate } from './chat-hooks';
+import { MESSAGE_WORDS } from './chat-look';
 import { useChat } from './chat-state';
 import { chatPath, messageSummary, mirrorName, sourceLabel } from './chat-view-model';
 import { ATTACHMENT_LABEL } from './chat-text';
@@ -54,7 +55,7 @@ export function MessageNote({ body, editedAt, system, boxRefs, agent = false, sp
   return (
     <p
       data-testid={system ? 'system-title' : undefined}
-      className={cn('whitespace-pre-wrap break-words text-[15px] leading-[22px] text-foreground', system && 'font-semibold')}
+      className={cn(MESSAGE_WORDS, system && 'font-semibold')}
     >
       <CanvasMessageBody body={body} boxRefs={boxRefs} agent={agent} spoken={spoken} mentions={mentions} />
       {editedAt && <span className="ml-1.5 text-xs text-muted-foreground" data-testid="edited-mark">(edited)</span>}

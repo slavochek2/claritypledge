@@ -71,15 +71,15 @@ spec_review_vendors: [gemini, openrouter]
 
 ## Acceptance Criteria
 
-- [ ] On /support a member sees their own picture, name and the time on their messages, and the square mark, `AGENT` label and time on Support's.
-- [ ] In screenshots beside a one-to-one chat at 320, 375 and 1280 px, the picture, name, time and text have the same computed size, line height and colour, and the same gap between picture and text.
-- [ ] An answer that recommends a story, a point and a video shows one card of each, then the rest as buttons. The point card has the line "Your position on a point is public." under it, and no card has a menu or an "Add" button.
-- [ ] A position taken on a point card in Support shows on that point's own page after a reload, and adds no message to the chat. When saving fails, the card says so as it does in the feed.
-- [ ] With a story that cannot be loaded, the answer and a working link still show.
-- [ ] The team's view of the same chat shows the text and links, and no card, position button or "Try again".
-- [ ] Opening /support with a video card makes no request to YouTube or its picture server.
-- [ ] The message box offers no way to attach, forward, record, tag or Clarify.
-- [ ] The existing Support tests pass: the opening line word for word, "Ask the team", the daily limit and "Try again".
+- [x] On /support a member sees their own picture, name and the time on their messages, and the square mark, `AGENT` label and time on Support's. (e2e p1888 + unit, 320/375/1280)
+- [x] In screenshots beside a one-to-one chat at 320, 375 and 1280 px, the picture, name, time and text have the same computed size, line height and colour, and the same gap between picture and text. (e2e p1888 measures both pages)
+- [x] An answer that recommends a story, a point and a video shows one card of each, then the rest as buttons. The point card has the line "Your position on a point is public." under it, and no card has a menu or an "Add" button. (e2e p1888 + unit)
+- [x] A position taken on a point card in Support shows on that point's own page after a reload, and adds no message to the chat. When saving fails, the card says so as it does in the feed. (e2e p1888 (saved, and refused by the server))
+- [x] With a story that cannot be loaded, the answer and a working link still show. (e2e p1888 + unit (missing, failed, offline, 8 s))
+- [x] The team's view of the same chat shows the text and links, and no card, position button or "Try again". (unit, on the real team page)
+- [x] Opening /support with a video card makes no request to YouTube or its picture server. (e2e p1888 records every request)
+- [x] The message box offers no way to attach, forward, record, tag or Clarify. (e2e p1888)
+- [x] The existing Support tests pass: the opening line word for word, "Ask the team", the daily limit and "Try again". (p1555 e2e 16/16 and unit)
 
 ## Related
 

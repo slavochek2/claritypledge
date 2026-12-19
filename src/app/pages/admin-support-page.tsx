@@ -33,7 +33,7 @@ function OpenChat({ ownerId, name }: { ownerId: string; name: string }) {
       {messages === undefined && <Skeleton className="h-24 w-full" />}
       {messages === null && <p role="alert">This chat could not be opened.</p>}
       {messages?.length === 0 && <p>Nothing written here.</p>}
-      <ol className="flex flex-col gap-5">{messages?.map((m) => <SupportMessageRow key={m.id} message={m} author={name} />)}</ol>
+      <ol className="-mx-4">{messages?.map((m) => <SupportMessageRow key={m.id} message={m} author={{ name }} />)}</ol>
     </>
   );
 }

@@ -14,6 +14,7 @@ import { carriesContent, composerPhotoState, photosFor, sendFromComposer } from 
 import type { Shareable } from '@/app/data/chat-ui-helpers';
 import { cn } from '@/lib/utils';
 import { FOCUS_RING, HOVER, ROUND } from './chat-kit';
+import { COMPOSER_BORDER, COMPOSER_FIELD, COMPOSER_FOOTER, COMPOSER_FRAME, COMPOSER_HINT } from './chat-look';
 import { ShareableCard } from './ShareableCard';
 import { hasFinePointer, stashDraft, useDraft, useLatest } from './chat-hooks';
 import type { MentionEntry } from './mention-picker';
@@ -155,12 +156,12 @@ export function Composer({ draftKey, placeholder, onSend, onAttach, photos: stag
   const hint = privateTo ? `Ask ${privateTo.label} privately` : placeholder;
 
   return (
-    <footer className="relative shrink-0 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1 lg:px-3 lg:pb-3" data-testid="composer">
+    <footer className={COMPOSER_FOOTER} data-testid="composer">
       <MentionPicker picker={picker} />
       <form
         className={cn(
-          'relative mx-auto w-full max-w-3xl rounded-3xl border bg-background px-1.5 py-1',
-          privateTo ? 'border-dashed border-blue-300 focus-within:border-blue-400' : 'border-gray-300 focus-within:border-gray-400',
+          COMPOSER_FRAME,
+          privateTo ? 'border-dashed border-blue-300 focus-within:border-blue-400' : COMPOSER_BORDER,
         )}
         data-private={privateTo ? 'true' : undefined}
         onSubmit={(e) => {
@@ -190,7 +191,7 @@ export function Composer({ draftKey, placeholder, onSend, onAttach, photos: stag
               width, this one is a single line that ends in an ellipsis. */}
           <div className="relative min-w-0 flex-1" hidden={!slots.field}>
             {text === '' && (
-              <span aria-hidden="true" data-testid="composer-hint" className="pointer-events-none absolute inset-x-0 top-0 block truncate py-2 pl-2 pr-10 text-base leading-6 text-gray-500 md:text-[15px]">
+              <span aria-hidden="true" data-testid="composer-hint" className={COMPOSER_HINT}>
                 {hint}
               </span>
             )}
@@ -218,7 +219,7 @@ export function Composer({ draftKey, placeholder, onSend, onAttach, photos: stag
                   send();
                 }
               }}
-              className="block max-h-[136px] min-h-10 w-full min-w-0 resize-none bg-transparent py-2 pl-2 pr-10 text-base leading-6 outline-none md:text-[15px]"
+              className={COMPOSER_FIELD}
             />
             <FieldMic slots={slots} dict={dict} blocked={voice.busy} />
           </div>

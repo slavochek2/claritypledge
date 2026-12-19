@@ -30,6 +30,7 @@ import { OpenSupport } from '@/app/components/support/open-support';
 import { DESKTOP_HOVER_QUERY, useDismiss, useMediaQuery } from './chat-hooks';
 import { useChat } from './chat-state';
 import { isLocal, type LocalMessage, type Row } from './use-conversation';
+import { MARK_COLUMN, ROW_FRAME, ROW_SPACE } from './chat-look';
 import { messageTime, mirrorName, mirrorRole } from './chat-view-model';
 import { MirrorReplyState } from './MirrorReplyState';
 import { MessageAttachment } from './MessageAttachment';
@@ -237,8 +238,9 @@ export function MessageRow({ msg, mine, viewerId, author, authors, compact, prev
             : undefined
         }
         className={cn(
-          'group relative mx-2 flex gap-2.5 rounded-xl px-2 [@media(hover:hover)]:hover:bg-muted/60',
-          compact ? 'py-0.5' : 'pb-1.5 pt-2.5',
+          ROW_FRAME,
+          'group [@media(hover:hover)]:hover:bg-muted/60',
+          compact ? 'py-0.5' : ROW_SPACE,
           tagTint(msg, mine, viewerId),
           selected && 'bg-muted/60',
           highlight && 'bg-blue-50 [@media(hover:hover)]:hover:bg-blue-50',
@@ -283,7 +285,7 @@ export function MessageRow({ msg, mine, viewerId, author, authors, compact, prev
           if ((e.pointerType !== 'mouse' || !desktopHover) && items.length && !(e.target as HTMLElement).closest(INTERACTIVE)) setSelected((s) => !s);
         }}
       >
-        {!system && <div className="w-9 shrink-0">
+        {!system && <div className={MARK_COLUMN}>
           {showHeader && agent && <MirrorMark size="md" />}
           {showHeader && !agent &&
             (authorId && author?.slug ? (

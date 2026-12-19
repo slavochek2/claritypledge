@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import type { ChatMessage, ChatSummary } from '@/app/data/chat-service';
 import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
 import { AuthorName, TranscriptionMark } from './MessageParts';
+import { HEADER_LINE, HEADER_NAME, HEADER_TIME } from './chat-look';
 import { chatTitle } from './chat-view-model';
 import type { MessageActions } from './MessageRow';
 import type { LocalMessage } from './use-conversation';
@@ -26,16 +27,16 @@ interface HeaderProps {
 
 export function MessageHeader({ agent, mirrorDisplay, mirrorSubtitle, author, authorId, pending, time, msg, continuesTranscription }: HeaderProps) {
   return (
-    <div className="flex flex-wrap items-baseline gap-x-1.5 leading-6">
+    <div className={HEADER_LINE}>
       {agent ? (
         <span className="flex min-w-0 max-w-full items-baseline text-[15px]" data-testid="mirror-author">
           <span className="min-w-0 truncate font-semibold text-foreground">{mirrorDisplay}</span>
           {mirrorSubtitle && <span className="shrink-0 whitespace-pre text-xs text-muted-foreground"> · {mirrorSubtitle}</span>}
         </span>
       ) : (
-        <AuthorName author={author} authorId={authorId} pending={pending} className="min-w-0 max-w-full truncate text-[15px] text-foreground" />
+        <AuthorName author={author} authorId={authorId} pending={pending} className={HEADER_NAME} />
       )}
-      {time && <span className="text-xs text-muted-foreground">{time}</span>}
+      {time && <span className={HEADER_TIME}>{time}</span>}
       <TranscriptionMark msg={msg} continues={continuesTranscription} />
     </div>
   );

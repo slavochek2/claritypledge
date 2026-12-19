@@ -1,45 +1,54 @@
 /** P1555: the rows of the support chat, the same for the member and for the team's view. */
-import { Link } from 'react-router-dom';
+import { useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { MachineChip } from '@/app/components/shared/machine-chip';
-import { safeLinkHref } from '@/app/prototypes/events/location-utils';
 import { answerLinks, type SupportMessage } from '@/app/data/support';
-import type { SupportLink } from '../../../../supabase/functions/_shared/support-links.generated.ts';
+import { PersonMark, type PersonLike } from '@/app/pages/chat/chat-kit';
+import { HEADER_LINE, HEADER_NAME, HEADER_TIME, MARK_COLUMN, MESSAGE_WORDS, ROW_FRAME, ROW_SPACE } from '@/app/pages/chat/chat-look';
+import { messageTime } from '@/app/pages/chat/chat-view-model';
+import { cn } from '@/lib/utils';
+import { SupportCard } from './support-cards';
+import { LinkButton } from './support-link-button';
+import { splitLinks } from './support-link-kind';
 import { SupportMark } from './support-mark';
 import { shownState } from './use-support-chat';
 
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
 
-function LinkButton({ link }: { link: SupportLink }) {
-  const className = 'h-auto min-h-10 max-w-full whitespace-normal text-left';
-  if (link.to.startsWith('/')) {
-    return <Button asChild variant="outline" className={className}><Link to={link.to}>{link.label}</Link></Button>;
-  }
-  const href = link.to.startsWith('mailto:') ? link.to : safeLinkHref(link.to);
+function Row({ mark, name, chip, at, children }: { mark: ReactNode; name: string; chip?: ReactNode; at?: string; children: ReactNode }) {
   return (
-    <Button asChild variant="outline" className={className}>
-      <a href={href} target={link.to.startsWith('mailto:') ? undefined : '_blank'} rel="noreferrer">{link.label}</a>
-    </Button>
+    <div className={cn(ROW_FRAME, ROW_SPACE)} data-testid="support-row">
+      <div className={MARK_COLUMN}>{mark}</div>
+      <div className="min-w-0 flex-1">
+        <div className={HEADER_LINE}>
+          <span className={cn('font-semibold', HEADER_NAME)}>{name}</span>
+          {chip}
+          {at && <span className={HEADER_TIME}>{messageTime(at)}</span>}
+        </div>
+        {children}
+      </div>
+    </div>
   );
 }
 
-/** One thing Support says. `onAskTeam` draws the offer to write to the team under it. */
-export function SupportSays({ body, links = [], onAskTeam }: { body: string; links?: readonly string[]; onAskTeam?: () => void }) {
+/** One thing Support says. `viewerId` draws what it recommends as cards (the member's own page only); `onAskTeam` the offer to write to the team. */
+export function SupportSays({ body, at, links = [], viewerId, onAskTeam }: { body: string; at?: string; links?: readonly string[]; viewerId?: string; onAskTeam?: () => void }) {
   const shown = answerLinks(links);
+  const [failed, setFailed] = useState<string[]>([]);
+  const { cards, buttons } = viewerId ? splitLinks(shown, failed) : { cards: [], buttons: shown };
   return (
-    <div className="flex items-start gap-3">
-      <SupportMark />
-      <div className="min-w-0 flex-1">
-        <p className="flex flex-wrap items-center gap-x-2 text-sm font-semibold">ClarityPledge Support <MachineChip /></p>
-        <p className="whitespace-pre-wrap break-words text-[15px] leading-[22px]">{body}</p>
-        {(shown.length > 0 || onAskTeam) && (
-          <div className="mt-2 flex flex-wrap gap-2">
-            {shown.map((l) => <LinkButton key={l.to} link={l} />)}
-            {onAskTeam && <Button type="button" variant="outline" className="min-h-10" onClick={onAskTeam}>Ask the team</Button>}
-          </div>
-        )}
-      </div>
-    </div>
+    <Row mark={<SupportMark />} name="ClarityPledge Support" chip={<MachineChip />} at={at}>
+      <p className={MESSAGE_WORDS}>{body}</p>
+      {viewerId && cards.length > 0 && (
+        <div className="mt-2 flex flex-col gap-2">{cards.map((c) => <SupportCard key={c.link.to} card={c} viewerId={viewerId} onFail={() => setFailed((f) => [...f, c.link.to])} />)}</div>
+      )}
+      {(buttons.length > 0 || onAskTeam) && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {buttons.map((l) => <LinkButton key={l.to} link={l} />)}
+          {onAskTeam && <Button type="button" variant="outline" className="min-h-10" onClick={onAskTeam}>Ask the team</Button>}
+        </div>
+      )}
+    </Row>
   );
 }
 
@@ -67,22 +76,24 @@ function QuestionState({ message, onRetry, onAskTeam }: { message: SupportMessag
   );
 }
 
-export function SupportMessageRow({ message, author, ...actions }: { message: SupportMessage; author: string } & RowActions) {
+/** `viewerId`: the member reading their own chat. Without it (the team's view) there are no cards: a card acts for whoever is signed in. */
+export function SupportMessageRow({ message, author, viewerId, ...actions }: { message: SupportMessage; author: PersonLike; viewerId?: string } & RowActions) {
   if (message.role === 'agent') {
-    return <li><SupportSays body={message.body} links={message.links} onAskTeam={message.offerTeam ? actions.onAskTeam : undefined} /></li>;
+    return <li><SupportSays body={message.body} at={message.createdAt} links={message.links} viewerId={viewerId} onAskTeam={message.offerTeam ? actions.onAskTeam : undefined} /></li>;
   }
   if (message.role === 'sent') {
     return (
-      <li className="rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground" data-testid="support-sent">
+      <li className="mx-4 my-2 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground" data-testid="support-sent">
         Sent to the team on {day(message.createdAt)}.{actions.answerTo ? ` The answer will come to ${actions.answerTo}.` : ''}
       </li>
     );
   }
   return (
     <li>
-      <p className="text-sm font-semibold">{author}</p>
-      <p className="whitespace-pre-wrap break-words text-[15px] leading-[22px]">{message.body}</p>
-      <QuestionState message={message} {...actions} />
+      <Row mark={<PersonMark person={author} />} name={author.name} at={message.createdAt}>
+        <p className={MESSAGE_WORDS}>{message.body}</p>
+        <QuestionState message={message} {...actions} />
+      </Row>
     </li>
   );
 }

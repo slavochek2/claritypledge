@@ -4,6 +4,7 @@
  * wait (`waiting`: a canvas draft's run is going), a STATUS in the same spot (D15: the owner keeps typing, Send waits, nothing is ever disabled; a
  * different meaning looks different). Both the status and the buttons carry data-composer-send (the P955 gate skips that slot).
  */
+import { SEND_LOOK } from './chat-look';
 import { ArrowUp } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { FOCUS_RING, ROUND } from './chat-kit';
@@ -24,7 +25,7 @@ export function SendSlot({ slots, voice, dict, waiting, sendDisabled }: { slots:
     <>
       <VoiceSlot slots={slots} voice={voice} dict={dict} />
       {slots.send && (
-        <button type="submit" data-composer-send aria-label="Send" title="Send" disabled={sendDisabled} className={cn(ROUND, 'bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50', FOCUS_RING)}>
+        <button type="submit" data-composer-send aria-label="Send" title="Send" disabled={sendDisabled} className={cn(ROUND, SEND_LOOK, FOCUS_RING)}>
           <ArrowUp className="h-[18px] w-[18px]" aria-hidden="true" />
         </button>
       )}
