@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 596
+**Next ID:** 597
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6716,5 +6716,16 @@ e2e/p1799-studio-recording.spec.ts, "A records a call with B", on the P1857 bran
 **due:** month
 
 The privacy policy says messages sent with "Ask the team" are deleted 12 months after we answered (founder, 2026-12-19, P1879). Nothing deletes them from the support mailbox yet. The first deletion falls due 12 months after the first answer, so not before December 2027. Done when a scheduled step deletes answered requests and our replies at 12 months, and a test message older than that is seen deleted while a newer one stays. Drop if Support is withdrawn, or if the retention text changes.
+
+---
+
+## The host's plan notice counts down for people who already left the call
+
+**ID:** INBOX-596
+**Date:** 2026-12-19
+**Status:** proposed
+**due:** week
+
+On a free host's call, "The call will end for {name} in m:ss" stays on screen after that person has left (seen in P1857's test calls on TEST). The server's plan state still lists them under `grace`, and `call-plan-banner-model.ts` shows every name in that list. Done when a person who left is gone from the notice within one read of the plan state, with a test for someone who leaves and comes back inside the time. Drop if the group-call limit for free hosts is removed.
 
 ---
