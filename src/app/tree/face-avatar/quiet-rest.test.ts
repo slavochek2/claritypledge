@@ -7,7 +7,7 @@ import { EMPTY_PROFILE, toDrawn, type Profile } from './signal';
 
 const face = (v: number) => PATCH_NAMES.map((n) => (n === 'size' ? 100 : v));
 const person = () => {
-  const p = learnPersonal({ rest: Array.from({ length: 10 }, () => face(0.5)), tongue: Array.from({ length: 10 }, () => face(1.5)) }, NO_TURN);
+  const p = learnPersonal({ rest: Array.from({ length: 10 }, () => face(0.5)), nose: Array.from({ length: 10 }, () => face(1.5)) }, NO_TURN);
   if (!p) throw new Error('nothing learned');
   return p;
 };

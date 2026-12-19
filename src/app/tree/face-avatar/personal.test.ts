@@ -16,7 +16,7 @@ function face(change: Record<string, number> = {}, n = 0): number[] {
   return out;
 }
 const held = (change: Record<string, number> = {}) => Array.from({ length: 20 }, (_, n) => face(change, n));
-const TONGUE = { 'lips.r': 0.7, 'lips.v1': 1.5, 'mouth.h0': 1.4 };
+const TONGUE = { 'lips.v1': 1.5, 'below.h0': 0.25, 'below.r': 0.47 };
 const NOSE = { 'root.h0': 1.5, 'sideL.v0': 1.2, 'sideR.v0': 1.2 };
 const LEFT = { 'cheekL.h0': 1.4, 'lidL.h0': 1.5 };
 const RIGHT = { 'cheekR.h0': 1.4, 'lidR.h0': 1.5 };
@@ -60,8 +60,8 @@ describe('personal signals', () => {
     const { nose: _nose, ...without } = SETUP;
     const q = learnPersonal(without, NO_TURN);
     expect(q && 'noseSneerLeft' in personalAmounts(q, face(NOSE), NO_TURN)).toBe(false);
-    // Only the tongue has a rule that needs no teaching; it stands in until this person showed theirs.
-    expect(p?.weights.tongue).toEqual(newStranger().weights.tongue);
+    // The tongue has one rule for everybody, whether its prompt was read or not.
+    for (const x of [p, learned()]) expect(x?.weights.tongue).toEqual(newStranger().weights.tongue);
   });
   it('shows the tongue of somebody who did no setup, once their resting face is known, and nothing else', () => {
     const stranger = newStranger();
@@ -74,6 +74,14 @@ describe('personal signals', () => {
     expect(personalAmounts(known, face({ 'lips.v1': 1.0 }), NO_TURN).tongueOut).toBeLessThan(0.2);
     expect(personalAmounts(known, face(out), turned(40)).tongueOut).toBe(0);
     expect(Object.keys(personalAmounts(known, face(out), NO_TURN))).toEqual(['tongueOut']);
+  });
+  it('shows a tongue that is only partly out, but not a wide smile that looks the same', () => {
+    const known = { ...newStranger(), rest: preparedPatches(face()), restSize: 100 };
+    // Under half of what a tongue fully out gives on the recordings (1.9 and more).
+    const partly = { 'lips.v1': 0.65, 'below.h0': 0.4, 'below.r': 0.48 };
+    const open = personalAmounts(known, face(partly), NO_TURN).tongueOut ?? 0;
+    expect(open).toBeGreaterThan(0.2);
+    expect(personalAmounts(known, face(partly), NO_TURN, 1).tongueOut).toBeLessThan(open / 4);
   });
   it('learns nothing without a resting face', () => {
     expect(learnPersonal({ ...SETUP, rest: [] }, NO_TURN)).toBeNull();

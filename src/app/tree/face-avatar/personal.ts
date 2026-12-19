@@ -77,12 +77,14 @@ export interface Personal {
   less: Partial<Record<Learned, number>>;
 }
 /**
- * The tongue without any setup. Over the lower lip and chin it brings upright edges, hides the line under the lip and
+ * The tongue, for everybody: it stood further apart from other movements than a rule learned in the setup did. Over the lower lip and chin it brings upright edges, hides the line under the lip and
  * takes red out of that patch; together these stood apart from every other movement in all recordings (glasses, no
  * glasses, dim light). Found on one face: whether it holds for others is not known yet. No such rule held for the nose.
  */
 const TONGUE_RULE: Record<string, number> = { 'lips.v1': 1, 'below.h0': -1, 'below.r': -2 };
-const TONGUE_LESS = 0.65;
+const TONGUE_LESS = 0.3;
+/** A wide smile also bares the lower lip and looks a little like a tongue, so it raises the bar by up to this much. */
+const TONGUE_SMILE = 0.3;
 const tongueRule = () => COLUMNS.tongue.map((c) => TONGUE_RULE[PATCH_NAMES[c]!] ?? 0);
 
 /** What is known about somebody who did no setup. The resting face is still empty: the first calm readings fill it. */
@@ -152,13 +154,11 @@ export function learnPersonal(shown: Shown, restTurn: Quat): Personal | null {
   const rest = PATCH_NAMES.map((_, i) => median(rows.map((r) => r[i]!)));
   const weights: Personal['weights'] = {};
   for (const m of ALL) {
-    if (!PLANS[m].shownBy.some((p) => (shown[p]?.length ?? 0) >= MIN_READINGS)) continue;
+    if (m === 'tongue' || !PLANS[m].shownBy.some((p) => (shown[p]?.length ?? 0) >= MIN_READINGS)) continue;
     weights[m] = fit(rowsOf(m, shown, rest), COLUMNS[m].length);
   }
-  // Stopped before the tongue: the general rule stays.
-  const less: Personal['less'] = weights.tongue ? {} : { tongue: TONGUE_LESS };
-  weights.tongue ??= tongueRule();
-  return { rest, restSize: rest[SIZE_AT]!, restTurn, weights, less };
+  weights.tongue = tongueRule();
+  return { rest, restSize: rest[SIZE_AT]!, restTurn, weights, less: { tongue: TONGUE_LESS } };
 }
 
 /** 1 near the pose and distance of the setup, 0 where the setup never was: there the numbers mean something else. */
@@ -169,15 +169,15 @@ function knownView(p: Personal, size: number, turn: Quat | null): number {
   return within(yaw, 12, 28) * within(pitch, 14, 30) * within(Math.log(size / p.restSize), 0.3, 0.7);
 }
 
-/** How much of each learned movement a reading shows: about 0 at rest, about 1 as in the setup. */
-export function strengths(p: Personal, patches: number[], turn: Quat | null): Partial<Record<Learned, number>> {
+/** How much of each learned movement a reading shows: about 0 at rest, about 1 as in the setup. `smile`: 0..1, as read. */
+export function strengths(p: Personal, patches: number[], turn: Quat | null, smile = 0): Partial<Record<Learned, number>> {
   if (!p.rest.length) return {};
   const now = preparedPatches(patches);
   const view = knownView(p, patches[SIZE_AT]!, turn);
   const raw: Partial<Record<Learned, number>> = {};
   for (const m of ALL) {
     const w = p.weights[m];
-    if (w) raw[m] = Math.max(0, view * COLUMNS[m].reduce((sum, c, i) => sum + w[i]! * (now[c]! - p.rest[c]!), 0) - (p.less[m] ?? 0));
+    if (w) raw[m] = Math.max(0, view * COLUMNS[m].reduce((sum, c, i) => sum + w[i]! * (now[c]! - p.rest[c]!), 0) - (p.less[m] ?? 0) - (m === 'tongue' ? TONGUE_SMILE * smile : 0));
   }
   const out: Partial<Record<Learned, number>> = {};
   for (const m of ALL) {
@@ -190,9 +190,9 @@ export function strengths(p: Personal, patches: number[], turn: Quat | null): Pa
 }
 
 /** The same, as amounts 0..1 by movement name, ready to be drawn. */
-export function personalAmounts(p: Personal, patches: number[], turn: Quat | null): Blend {
+export function personalAmounts(p: Personal, patches: number[], turn: Quat | null, smile = 0): Blend {
   const out: Blend = {};
-  for (const [m, v] of Object.entries(strengths(p, patches, turn)) as [Learned, number][]) {
+  for (const [m, v] of Object.entries(strengths(p, patches, turn, smile)) as [Learned, number][]) {
     for (const name of PLANS[m].draws) out[name] = smoothstep(...DRAWN_FROM, v);
   }
   return out;

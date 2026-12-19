@@ -472,6 +472,14 @@ In their own words, shortened. They did not say which parts were with the 20 sec
 - The nose is "a bit better"; a frown at the nose is still not picked up well.
 - Overall: some features of the face are missing, "but it's okay".
 
+### After the founder's look: the tongue, and a page for other people (2026-12-19)
+
+- **The tongue shows sooner.** It used to start at a strength of 0.95 and was fully out at 1.40; a tongue fully out reads 1.5 to 2.1. Now it starts at 0.60 and is fully out at 1.05. A wide smile reads up to 1.0 on the same rule, so a smile raises the start by up to 0.30.
+- **One rule for everybody.** The rule learned in the setup was worse than the general one (dim light: typically 0.38 drawn against 1.00, and up to 0.51 while talking), so the setup no longer teaches the tongue. Its prompt stays: it teaches what is not a nose or cheek movement.
+- **False tongue, all four recordings:** at most 0.21 for 1% of fast talking on take 2, below 0.10 on the others. Missed and false counts are otherwise unchanged, except dim light with the setup: 3 missed instead of 2, 2 false instead of 3.
+- **Not measured:** a tongue only partly out. No recording has one; the unit test uses a made-up one.
+- **A page for guests:** `node scripts/face-avatar-site/build.mjs <folder>` builds the avatar as plain files without the testing buttons, for any https site. It sends nothing; it loads the reader and the heads from their public addresses. Not published yet. The heads still state no licence (D2), which the founder has to accept for a public test.
+
 ## Open Questions
 
 1. Which cheap phone can the founder borrow for the comparison? (The S22 result alone answers "works on good phones", not "works on weak ones".)

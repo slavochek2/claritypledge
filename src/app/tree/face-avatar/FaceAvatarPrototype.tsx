@@ -22,7 +22,7 @@ const ERROR_TEXT: Record<ErrorKind, string> = {
   denied: 'Camera access was blocked. Allow the camera for this site in the browser settings, then try again.',
   none: 'No front camera found.',
   busy: "The camera couldn't start. Close other apps using the camera, then try again.",
-  insecure: 'The camera only works on a secure page. Open it at localhost (adb reverse) or over https.',
+  insecure: "The camera can't be used here. Open the page's https link in Chrome or Safari.",
   library: "The face reader didn't load. Check the connection and try again.",
 };
 
@@ -88,7 +88,8 @@ function NoFace({ fa }: { fa: FaceAvatarState }) {
   return <p className="absolute inset-x-0 bottom-3 px-3 text-center text-sm" role="status">Can&apos;t see your face. Move into the light.</p>;
 }
 
-export function FaceAvatarPrototype() {
+/** `guest`: for people who only try it. The testing buttons stay away. */
+export function FaceAvatarPrototype({ guest = false }: { guest?: boolean }) {
   const fa = useFaceAvatar();
   const [can3D] = useState(has3D);
   const [avatar, setAvatar] = useState<AvatarId>(can3D ? FIRST_CHARACTER : FIRST_DRAWING);
@@ -113,7 +114,7 @@ export function FaceAvatarPrototype() {
   return (
     <main className="mx-auto flex max-w-md flex-col items-center gap-3 px-4 py-4">
       <h1 className="text-base font-semibold">Face avatar (prototype)</h1>
-      {!takes && <p className="text-center text-sm text-muted-foreground">Your face stays on this phone. Only the avatar is shown.</p>}
+      {!takes && <p className="text-center text-sm text-muted-foreground">Your face stays on this device. Only the avatar is shown.</p>}
       {takes && <TakePrompts take={take} />}
 
       <div className="relative w-[min(90vw,420px)]">
@@ -134,7 +135,7 @@ export function FaceAvatarPrototype() {
       {running && panel === 'none' && (
         <FaceAvatarControls
           fa={fa} avatar={avatar} can3D={can3D} onAvatar={setAvatar} preview={preview} onPreview={setPreview}
-          inspect={inspect} onInspect={setInspect} onPanel={open}
+          inspect={inspect} onInspect={setInspect} onPanel={open} guest={guest}
         />
       )}
     </main>

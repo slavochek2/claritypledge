@@ -6,7 +6,7 @@ import { NEUTRAL_FRAME, RateMeter, type AvatarFrame } from './expression';
 import { detect, type Detection, type Landmarker } from './face-reader';
 import { readerTrust, withoutHeadEffect, type HeadEffect } from './head-effect';
 import { MIDDLE, followHome, glidePlace, placeOf, spotOf, type Spot } from './head-place';
-import type { Blend } from './movements';
+import { TONGUE, type Blend } from './movements';
 import { newStranger, personalAmounts, type Personal } from './personal';
 import { followProfile, followRanges, followRest, followTurn, noticeUsual, newQuietRest, type QuietRest } from './quiet-rest';
 import { pointTrust, type FacePoint } from './point-signals';
@@ -120,8 +120,11 @@ function shouldDetect(ctx: LoopCtx, video: HTMLVideoElement, now: number): boole
 function learnedAmounts(ctx: LoopCtx, patches: number[] | null, scores: Blend, turn: Quat | null, now: number): Blend {
   if (!patches) return {};
   ctx.personal = followRest(ctx.quietRest, ctx.personal, patches, scores, turn, now);
-  const learned = personalAmounts(ctx.personal, patches, turn);
-  return Object.fromEntries(Object.entries(learned).map(([name, v]) => [name, v ** GAMMA[ctx.amplify]]));
+  const smile = Math.max(scores.mouthSmileLeft ?? 0, scores.mouthSmileRight ?? 0);
+  const learned = Object.entries(personalAmounts(ctx.personal, patches, turn, smile));
+  // Until the resting face of this light is known, a change of light looks like a tongue.
+  const sure = learned.filter(([name]) => ctx.quietRest.settled || name !== TONGUE);
+  return Object.fromEntries(sure.map(([name, v]) => [name, v ** GAMMA[ctx.amplify]]));
 }
 
 function followPlace(ctx: LoopCtx, points: FacePoint[], video: HTMLVideoElement, sinceMs: number) {

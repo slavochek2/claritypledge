@@ -5,6 +5,7 @@
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { CHARACTER_LIST, DRAWINGS, type AvatarId } from './avatar-list';
+import type { Stats } from './face-loop';
 import type { AmplifyLevel } from './signal';
 import type { FaceAvatarState } from './use-face-avatar';
 
@@ -23,6 +24,24 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
   );
 }
 
+function TestButtons({ onPanel }: Pick<ControlsProps, 'onPanel'>) {
+  return (
+    <>
+      <p className="pt-2 text-sm">For testing</p>
+      <Button variant="outline" className="h-10" onClick={() => onPanel('movement')}>Movement test</Button>
+      <Button variant="outline" className="h-10" onClick={() => onPanel('takes')}>Record test takes</Button>
+    </>
+  );
+}
+
+function Meter({ stats }: { stats: Stats }) {
+  return (
+    <p className="font-mono text-xs">
+      Camera: {stats.camera}/s · Face readings: {stats.readings}/s · Frames: {stats.frames}/s · Reading time: {Math.round(stats.ms)} ms
+    </p>
+  );
+}
+
 interface ControlsProps {
   fa: FaceAvatarState;
   avatar: AvatarId;
@@ -34,9 +53,10 @@ interface ControlsProps {
   inspect: boolean;
   onInspect: (v: boolean) => void;
   onPanel: (panel: 'pull' | 'movement' | 'takes') => void;
+  guest: boolean;
 }
 
-export function FaceAvatarControls({ fa, avatar, can3D, onAvatar, preview, onPreview, inspect, onInspect, onPanel }: ControlsProps) {
+export function FaceAvatarControls({ fa, avatar, can3D, onAvatar, preview, onPreview, inspect, onInspect, onPanel, guest }: ControlsProps) {
   const { stats } = fa;
   return (
     <div className="flex w-full flex-col gap-3">
@@ -62,19 +82,15 @@ export function FaceAvatarControls({ fa, avatar, can3D, onAvatar, preview, onPre
 
       {(stats.slow || fa.light) && <Toggle label="Light mode (simpler picture, then fewer readings)" checked={fa.light} onChange={fa.setLightMode} />}
       <Toggle label="Show my camera" checked={preview} onChange={onPreview} />
-      <Toggle label="Show what the reader sees" checked={inspect} onChange={onInspect} />
+      {!guest && <Toggle label="Show what the reader sees" checked={inspect} onChange={onInspect} />}
 
       <div className="flex flex-col gap-2">
         <Button variant="outline" className="h-10" onClick={() => onPanel('pull')}>Pull faces for 20 seconds</Button>
         <p className="text-xs text-muted-foreground">Optional. The avatar works without it.</p>
-        <p className="pt-2 text-sm">For testing</p>
-        <Button variant="outline" className="h-10" onClick={() => onPanel('movement')}>Movement test</Button>
-        <Button variant="outline" className="h-10" onClick={() => onPanel('takes')}>Record test takes</Button>
+        {!guest && <TestButtons onPanel={onPanel} />}
       </div>
 
-      <p className="font-mono text-xs">
-        Camera: {stats.camera}/s · Face readings: {stats.readings}/s · Frames: {stats.frames}/s · Reading time: {Math.round(stats.ms)} ms
-      </p>
+      {!guest && <Meter stats={stats} />}
       {stats.slow && <p className="text-xs text-destructive">{fa.light ? SLOW_LIGHT_TEXT : SLOW_TEXT}</p>}
       <Button variant="outline" className="h-10" onClick={fa.stop}>Turn off camera</Button>
     </div>

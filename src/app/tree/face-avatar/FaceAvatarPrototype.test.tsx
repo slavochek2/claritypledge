@@ -77,7 +77,7 @@ describe('FaceAvatarPrototype phases', () => {
 
   it('always states that the face stays on the phone', () => {
     show('idle');
-    expect(screen.getByText('Your face stays on this phone. Only the avatar is shown.')).toBeTruthy();
+    expect(screen.getByText('Your face stays on this device. Only the avatar is shown.')).toBeTruthy();
   });
 });
 
@@ -94,7 +94,7 @@ describe('FaceAvatarPrototype errors', () => {
   const cases: { kind: ErrorKind; text: string; detail: boolean }[] = [
     { kind: 'denied', text: 'Camera access was blocked. Allow the camera for this site in the browser settings, then try again.', detail: false },
     { kind: 'none', text: 'No front camera found.', detail: false },
-    { kind: 'insecure', text: 'The camera only works on a secure page. Open it at localhost (adb reverse) or over https.', detail: false },
+    { kind: 'insecure', text: "The camera can't be used here. Open the page's https link in Chrome or Safari.", detail: false },
     { kind: 'busy', text: "The camera couldn't start. Close other apps using the camera, then try again.", detail: true },
     { kind: 'library', text: "The face reader didn't load. Check the connection and try again.", detail: true },
   ];
@@ -123,9 +123,9 @@ describe('FaceAvatarPrototype takes panel', () => {
     expect(before?.className).toContain('h-[20vh]');
     expect(before?.className).not.toContain('absolute');
     expect(document.querySelector('svg, canvas, [data-avatar]')).toBeNull();
-    expect(screen.queryByText('Your face stays on this phone. Only the avatar is shown.')).toBeNull();
+    expect(screen.queryByText('Your face stays on this device. Only the avatar is shown.')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(hook.videoRef.current).toBe(before);
-    expect(screen.getByText('Your face stays on this phone. Only the avatar is shown.')).toBeTruthy();
+    expect(screen.getByText('Your face stays on this device. Only the avatar is shown.')).toBeTruthy();
   });
 });

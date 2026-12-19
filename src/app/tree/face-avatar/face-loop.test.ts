@@ -433,6 +433,14 @@ describe('signals the loop joins', () => {
     expect(ctx.target.amounts.tongueOut).toBeLessThan(0.05);
   });
 
+  it('shows no tongue before the resting face of this light is known', () => {
+    const { ctx, step, seen } = watched({ jawOpen: 0.05 }, rotY(0));
+    ctx.quietRest.settled = false;
+    seen.patches = TONGUE;
+    step(3000);
+    expect(ctx.target.amounts.tongueOut ?? 0).toBe(0);
+  });
+
   it('a learned movement counts as the stronger of the reader and the picture', () => {
     const { ctx, step, seen } = watched({ noseSneerLeft: 0, noseSneerRight: 0 }, rotY(0));
     const at = PATCH_NAMES.indexOf('root.h0');

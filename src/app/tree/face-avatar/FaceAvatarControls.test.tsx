@@ -35,7 +35,7 @@ function makeFa(o: Overrides = {}): FaceAvatarState {
   } as unknown as FaceAvatarState;
 }
 
-function renderControls(o: Overrides = {}, avatar: 'face' | 'fox' | 'blob' = 'face', can3D = true) {
+function renderControls(o: Overrides = {}, avatar: 'face' | 'fox' | 'blob' = 'face', can3D = true, guest = false) {
   const fa = makeFa(o);
   const onAvatar = vi.fn();
   const onPreview = vi.fn();
@@ -44,7 +44,7 @@ function renderControls(o: Overrides = {}, avatar: 'face' | 'fox' | 'blob' = 'fa
   render(
     <FaceAvatarControls
       fa={fa} avatar={avatar} can3D={can3D} onAvatar={onAvatar} preview={false} onPreview={onPreview}
-      inspect={false} onInspect={onInspect} onPanel={onPanel}
+      inspect={false} onInspect={onInspect} onPanel={onPanel} guest={guest}
     />,
   );
   return { fa, onAvatar, onPreview, onInspect, onPanel };
@@ -167,5 +167,17 @@ describe('toggles and meter', () => {
     const { fa } = renderControls();
     fireEvent.click(screen.getByRole('button', { name: 'Turn off camera' }));
     expect(fa.stop).toHaveBeenCalled();
+  });
+});
+
+describe('for guests', () => {
+  it('keeps the avatars, the strength and the optional setup, and leaves out everything for testing', () => {
+    const { onPanel } = renderControls({}, 'face', true, true);
+    expect(within(screen.getByRole('group', { name: 'Avatar' })).getAllByRole('button')).toHaveLength(9);
+    expect(screen.getByRole('group', { name: 'Amplify' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Pull faces for 20 seconds' }));
+    expect(onPanel).toHaveBeenCalledWith('pull');
+    expect(screen.getByRole('button', { name: 'Turn off camera' })).toBeTruthy();
+    for (const gone of ['Movement test', 'Record test takes', 'For testing', 'Show what the reader sees', /Face readings:/]) expect(screen.queryByText(gone)).toBeNull();
   });
 });
