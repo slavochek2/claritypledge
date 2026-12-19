@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 595
+**Next ID:** 596
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6707,3 +6707,14 @@ e2e/p1799-studio-recording.spec.ts, "A records a call with B", on the P1857 bran
 ---
 
 <!-- Resolved 2026-12-19: support-agent got its deno.json and deployed to prod at ae63cd807 — see P1886 -->
+
+## Delete "Ask the team" emails 12 months after they were answered
+
+**ID:** INBOX-595
+**Date:** 2026-12-19
+**Status:** proposed
+**due:** month
+
+The privacy policy says messages sent with "Ask the team" are deleted 12 months after we answered (founder, 2026-12-19, P1879). Nothing deletes them from the support mailbox yet. The first deletion falls due 12 months after the first answer, so not before December 2027. Done when a scheduled step deletes answered requests and our replies at 12 months, and a test message older than that is seen deleted while a newer one stays. Drop if Support is withdrawn, or if the retention text changes.
+
+---
