@@ -18,13 +18,16 @@ export const CARD_TIMEOUT_MS = 8_000;
 
 function VideoCard({ card, onFail }: { card: SupportCardLink; onFail: () => void }) {
   const [shown, setShown] = useState(false);
+  const [box, setBox] = useState<HTMLAnchorElement | null>(null);
+  const onScreen = useOnScreen(box);
   useEffect(() => {
-    if (shown) return;
+    if (shown || !onScreen) return;
     const timer = setTimeout(onFail, navigator.onLine === false ? 0 : CARD_TIMEOUT_MS);
     return () => clearTimeout(timer);
-  }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps -- onFail only sets a flag
+  }, [shown, onScreen]); // eslint-disable-line react-hooks/exhaustive-deps -- onFail only sets a flag
   return (
     <a
+      ref={setBox}
       href={card.link.to}
       target="_blank"
       rel="noopener noreferrer"

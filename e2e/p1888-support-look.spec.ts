@@ -36,11 +36,12 @@ test.afterAll(async () => {
 });
 
 /** Support's own page with one question and one answer. The links are this run's own, so the test does not depend on what the guide recommends today. */
-async function open(page: Page, links: string[], storyId = story.id) {
+async function open(page: Page, links: string[], storyId = story.id, who = member, earlier = 0) {
   const asked: string[] = [];
   const at = (min: number) => new Date(Date.UTC(2026, 0, 1, 9, min)).toISOString();
   const row = (r: Record<string, unknown>) => ({ id: crypto.randomUUID(), links: [], offer_team: false, client_id: null, state: null, started_at: null, ...r });
-  const rows = [row({ role: 'member', body: 'Where do I start?', client_id: 'c1', state: 'done', created_at: at(1) }), row({ role: 'agent', body: ANSWER, links, offer_team: true, created_at: at(2) })];
+  const before = Array.from({ length: earlier }, (_, i) => row({ role: i % 2 ? 'agent' : 'member', body: `Earlier message ${i}. `.repeat(6), client_id: `e${i}`, state: 'done', created_at: new Date(Date.UTC(2025, 11, 31, 9, i)).toISOString() }));
+  const rows = [...before, row({ role: 'member', body: 'Where do I start?', client_id: 'c1', state: 'done', created_at: at(1) }), row({ role: 'agent', body: ANSWER, links, offer_team: true, created_at: at(2) })];
   await page.route('**/support-links.generated.ts*', async (r) => {
     const res = await r.fetch();
     const own = {
@@ -56,7 +57,7 @@ async function open(page: Page, links: string[], storyId = story.id) {
   await page.route('**/rest/v1/rpc/support_my_access*', (r) => r.fulfill({ headers: cors, json: { visible: true, ai_enabled: true } }));
   await page.route('**/rest/v1/support_messages*', (r) => r.fulfill({ headers: cors, json: [...rows].reverse() }));
   await page.route('**/functions/v1/support-agent', (r) => { asked.push(r.request().method()); return r.fulfill({ headers: cors, json: { state: 'done' } }); });
-  await setTestSession(page, member.email);
+  await setTestSession(page, who.email);
   await page.goto('/support');
   await expect(page.getByText(ANSWER)).toBeVisible();
   return asked;
@@ -137,6 +138,27 @@ for (const size of SIZES) {
   });
 }
 
+test('the member sees their own picture in Support, as in a one-to-one chat', async ({ page }) => {
+  const picture = 'https://lh3.googleusercontent.com/a/p1888-test-picture';
+  const set = await supabaseAdmin.from('profiles').update({ avatar_url: picture, avatar_provider: 'google' }).eq('id', friend.user.id);
+  expect(set.error).toBeNull();
+  await page.route(`${picture}*`, (r) => r.fulfill({ path: 'public/support-videos/CljPsQeg0FU.webp', contentType: 'image/webp' }));
+  await setTestSession(page, friend.email);
+  await supabaseAdmin.from('chat_messages').insert({ conversation_id: dm, author_id: friend.user.id, body: 'Hello from me' });
+  const seen = async (row: Locator) => {
+    const img = row.locator(`img[src^="${picture}"]`).first();
+    await expect(img).toBeVisible();
+    await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+    const box = await img.boundingBox();
+    return [Math.round(box!.width), Math.round(box!.height)];
+  };
+  await page.goto(`/chats/c/${dm}`);
+  const chat = await seen(page.getByTestId('message').filter({ hasText: 'Hello from me' }));
+  await open(page, [], story.id, friend);
+  expect(await seen(page.getByTestId('support-row').filter({ hasText: 'Where do I start?' }))).toEqual(chat);
+  await supabaseAdmin.from('profiles').update({ avatar_url: null, avatar_provider: null }).eq('id', friend.user.id);
+});
+
 test('a position taken on the card is on the point’s own page, and sends nothing to Support', async ({ page }) => {
   const asked = await open(page, ['belief-1']);
   const card = page.getByTestId('support-card-point');
@@ -160,6 +182,32 @@ test('a position that cannot be saved says so on the Support page', async ({ pag
   await page.getByTestId('support-card-point').getByRole('button', { name: /^unsure/i }).first().click();
   await expect(page.getByText(/not saved|failed to save/i).first()).toBeVisible();
   expect(refused).toBeGreaterThan(0);
+});
+
+test('in a long chat, the newest answer and a failed question are in view, and the page never pulls back who scrolls up', async ({ page }) => {
+  await page.setViewportSize(SIZES[0]);
+  await open(page, ['story-1', 'belief-1', 'video-demo'], story.id, member, 8);
+  await expect(page.getByText(ANSWER).last()).toBeInViewport();
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => { answer = resolve; });
+  await page.route('**/functions/v1/support-agent', async (r) => {
+    if (r.request().method() === 'OPTIONS') return r.fallback();
+    await held;
+    return r.fulfill({ headers: cors, json: { state: 'failed' } });
+  });
+  await page.getByRole('textbox').fill(`Does this work? ${'It is a long question. '.repeat(50)}`);
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByText(/Does this work/)).toBeInViewport();
+  answer();
+  const again = page.getByRole('button', { name: 'Try again' });
+  await expect(again).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(again).toBeInViewport({ ratio: 1 });
+  // and the page never pulls a person back who scrolls up to read
+  await page.mouse.move(160, 300);
+  await page.mouse.wheel(0, -1500);
+  await page.waitForTimeout(700);
+  await expect(again).not.toBeInViewport();
 });
 
 test('a story that cannot be loaded leaves the answer and a working link', async ({ page }) => {

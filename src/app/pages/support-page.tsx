@@ -75,8 +75,24 @@ function SupportChat({ email, memberId, member, aiEnabled }: { email: string | n
   const [teamOpen, setTeamOpen] = useState(false);
   const log = useRef<HTMLOListElement>(null);
   const count = messages?.length ?? 0;
-  // The newest message from its first line: a card under an answer never pushes the answer's words out of view.
-  useEffect(() => { log.current?.lastElementChild?.scrollIntoView?.({ block: 'start' }); }, [count]);
+  // An answer shows from its first line, the member's own question to its end (where a failure and "Try again" are). It
+  // stays there while cards around it load, until the person touches the chat.
+  const edge = messages?.at(-1)?.role === 'member' ? 'end' : 'start';
+  const ready = !!messages || loadFailed;
+  useEffect(() => {
+    const list = log.current;
+    if (!list) return;
+    const show = () => list.lastElementChild?.scrollIntoView?.({ block: edge });
+    show();
+    const pane = list.parentElement;
+    if (!pane || typeof ResizeObserver === 'undefined') return;
+    const sizes = new ResizeObserver(show);
+    sizes.observe(list);
+    const stop = () => sizes.disconnect();
+    const own = ['wheel', 'touchmove', 'pointerdown', 'keydown'];
+    own.forEach((e) => pane.addEventListener(e, stop, { passive: true }));
+    return () => { stop(); own.forEach((e) => pane.removeEventListener(e, stop)); };
+  }, [count, waiting, ready, edge]);
 
   const askTeam = () => setTeamOpen(true);
   const send = () => {
