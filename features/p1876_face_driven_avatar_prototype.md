@@ -462,6 +462,16 @@ Five of the last 8 are counted as missed only because the movement had begun bef
 - **Still weak at the size of a call tile:** the raccoon's nose wrinkle and one-eye squeeze change about 3% of its head, the human's squeeze about 2%; the other characters change 5 to 34%.
 - **Not built:** gaze from the iris points (item 24). None of the takes asks for a look to the side, so it could not be judged on take 2.
 
+### Round 3: what the founder saw on the S22 (2026-12-19)
+
+In their own words, shortened. They did not say which parts were with the 20 second setup and which without.
+
+- The tongue shows only when it is stuck out a lot.
+- The lips, and closing an eye, are not always picked up.
+- Breathing in or out hard and air in the cheeks are not recognised.
+- The nose is "a bit better"; a frown at the nose is still not picked up well.
+- Overall: some features of the face are missing, "but it's okay".
+
 ## Open Questions
 
 1. Which cheap phone can the founder borrow for the comparison? (The S22 result alone answers "works on good phones", not "works on weak ones".)
