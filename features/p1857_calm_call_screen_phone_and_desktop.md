@@ -34,9 +34,52 @@ spec_review_vendors: [gemini]
 
 Blast radius: **high**. Every call uses this screen: one-on-one, group, meeting link and event. Reversibility: medium. The screen goes back with a git revert; the database change must be one that the old and the new screen both work with. Decision density: low. The design is settled; see "Decisions already made".
 
-## Round 5 (2026-12-18): build this
+## Round 6 (2026-12-19): build this
 
-**How to read this spec now.** Rounds 1 to 4 are built, and their sections below are history. Build round 5 from this section, the Invariants and the "Round 5" boxes in Done-When. Where an older row disagrees with this section, this section wins; the "Replaces" column names the rows it overrides. D19 (one filled button) and D39 (on a desktop nothing moves because of someone else's press) still hold.
+**How to read this spec now.** Rounds 1 to 5 are built. Build round 6 from this section, the Invariants and the "Round 6" boxes in Done-When. Where an older row disagrees, this section wins; "Replaces" names what it overrides. D19 (one filled button) holds everywhere. D39 (on a desktop nothing moves because of someone else's press) holds except in D81.
+
+**Founder's answers, 2026-12-19** (8 screenshots, 07:49 to 08:21, then two replies): eight proposals were put to them one by one; "rest ok" to all but the phone's choice, which they asked for themselves: "on the phone … they cannot select point or stories when they request to listen. But why? … That makes no sense." Round 5 said a round 6 that reverses rows would mean its state table had not worked. Round 6 reverses four (D39 in one case, D47, D55's phone rule, D62's card width). The causes: the table covered a desktop only, and nobody had walked opting in for the first time.
+
+### The rows of round 6
+
+| # | What the founder saw | Build | Replaces |
+|---|---|---|---|
+| D79 | "It says review principle - I review, opt in, and then for some unknown reason I see the Request to listen tab." | Opting in only opts you in. After "Review principle" and Opt in, the person is back in the call as it was, nothing opened, and the button reads "Request to listen". On every screen size, one-on-one and group. A press that named what it leads to still goes on by itself: Accept (D23) and "Opt in and ask" (D40). | D47's "what it led to comes after the yes" |
+| D80 | "Button says Send request - maybe better send listening request?" | "Send listening request" wherever it says "Send request" today. | D63's and D55's button word |
+| D81 | Not now: "weird? stuck?" "Don't you think the thread should close, and a notification at the top right?" | When the other person presses Not now and your waiting request is on screen, it closes by itself and what was there before comes back, as your own Cancel does: the chat if it was open, otherwise nothing. A short notice at the top right (a phone: at the top) says "{name}: not now" for a few seconds. If you had hidden the request or moved to the chat or Your Mirror, nothing moves and only the notice shows. A round that had started still stays until × when the other person ends it (D65, D74). This is the one exception to D39. | D39 for this one case; the table's "They said Not now, panel open" row; the phone's sheet that stays after Not now (D65, D74) |
+| D82 | "On the phone they cannot select point or stories. That makes no sense." | On a phone "Request to listen" opens the same choice as on a desktop, as a sheet from the bottom with the pictures in view above it: in a group, who; then "What about? (optional)", the search and the list, or the picked one with Change and Remove; "Send listening request" at the bottom edge. Sending with nothing picked works. × closes it and keeps the choice. With the keyboard open, some of the list is visible. The separate "Who should listen?" sheet goes, because the choice asks that first. | D55's "the phone keeps one tap", D5's one tap on a phone |
+| D83 | "It's important that I could select the point and maybe expand it and see it again … expand, collapse, we had a version of that before." | On a phone the point or story can be opened to its full text and closed again in every step: picked in the choice, while the request waits, during the round and at its end, and on the other person's phone in the notice ("About a point"). Closed, it is one line with an arrow. That version exists (P1767, P1843; `RoundTopic.tsx`) and is reused; it was never seen because a one-tap request carries no point. Once opened it stays open until closed, also when the step changes. | None |
+| D84 | "When no permission by browser granted, how does the user discover?" | As Google Meet does: before the browser asks, the page asks. On the meeting-link page, pressing "Ask to join" while the browser has not been asked yet about the microphone opens one question with "Allow microphone and camera" (filled) and "Continue without" (blue-bordered). The first brings up the browser's own question, then asks to join. The second asks to join with both off; they can be turned on later. Already allowed: no question. Already blocked: "Blocked" under the button as today, with one line on how to undo it in the browser. Refusing in the browser still lets the person ask to join. D59 holds: nothing asks before a press. | None |
+| D85 | "Why request to join? I thought people were always joining transcription automatically." | Joining is automatic, except while you are muted (P1802: muted means not transcribed), and that is when "Join" showed. While muted there is no Join button; the line "{name} is transcribing" stays. Unmuting joins by itself. Join still shows when an automatic join failed. | The Join button while muted |
+| D86 | Role cards: "different size cards!? why?", "a lot of white space". | On a desktop both cards of a pair have the same width and height, and their lines are broken so that no card has an empty strip beside its text. D62's limits stand: never over the picture's centre, at most a third of its height, 12 to 20 px. | D62's "as wide as its text needs" |
+| D87 | A phone during a round: "a bit cluttered: opted in, long name, how good connected, microphone off". | On a phone's pictures during a round: your own name reads "You"; the opt-in mark is the check without its word; the signal bars show only while the connection is weak; the muted icon stays. Outside a round, as today. | D61 and D40's word on a phone during a round |
+| D88 | "Went black by itself just now." | A bug to reproduce first. See "The black picture" below. Fix it if this branch causes it; otherwise file it with what was found. | None |
+| D89 | Your Mirror's empty list: "what is this for?" | One short sentence: "Clarify tells you what it understood from what was just said." **Agent's draft; the founder approved "shorter", not these words.** | D70's sentence |
+
+Not in this round, agreed with the founder: typing to the Mirror without a Clarify ("can I not just talk to my mirror agent?") gets its own spec. Help missing from the founder's menu on prod is not this branch's; the server decides who sees it (`use-support-access.ts`), and why this account does not is not checked.
+
+### What changes in the state tables
+
+- **Desktop:** "They said Not now, panel open" becomes "the panel as it was before the request; the notice at the top right". Every other row of round 5's table stands.
+- **Phone:**
+
+| State | Card or sheet | At its bottom edge |
+|---|---|---|
+| Nothing open, not opted in | Review principle, Clarify | |
+| Just opted in | Request to listen, Clarify; nothing opened | |
+| Request to listen | the choice sheet: who (in a group), "What about? (optional)", search and list, or the picked one, which opens and closes, with Change and Remove | Send listening request, filled |
+| You asked, waiting | "Waiting for {name} to accept", the point's line, which opens and closes | Cancel, blue-bordered |
+| They said Not now | Request to listen, Clarify; the notice at the top | |
+| Someone asks you | the notice at the top, its point opens and closes (D72) | |
+| Round, every step | as in round 5, the point's line opens and closes | as in round 5 |
+
+### The black picture (D88), what is known
+
+Two windows on one computer, one of them private, in one call, sharing the built-in camera. 07:54: the other person's picture is fine. 07:56: it is black in a window set to phone size. 07:57: still black, while the own camera in that same window is fine. 08:02, window back at desktop size: both pictures black. The camera was on in the app throughout, so a black picture showed instead of the person's photo. No file under `src` was saved between 07:47 and 08:02:43, so it was not a reload. The computer's log shows the browser using the camera at 07:54 and the camera powered off at 08:02:45; the time between was not read. R1 below is the same symptom in round 5, replayed twice without a black picture. Not tried: two windows where one is private, or covered by the other, for ten minutes.
+
+## Round 5 (2026-12-18), built
+
+**Built; round 6 above overrides it where they disagree.** Rounds 1 to 4 were built before it. It was built from this section, the Invariants and the "Round 5" boxes in Done-When. Where an older row disagrees with this section, this section wins; the "Replaces" column names the rows it overrides. D19 (one filled button) and D39 (on a desktop nothing moves because of someone else's press) still hold.
 
 **Same spec, same branch.** Nothing here has shipped, so this is not a change request. The founder asked whether piling rounds onto one spec is why each round needs another. What the record shows: rounds 2 to 4 were lists of changes, several reversed an earlier row, and no section said what the whole screen looks like in each state. The state table below is that section. Whether it fixes the quality is untested; the sign it did not is a round 6 that again reverses rows.
 
@@ -451,8 +494,26 @@ Desktop boxes at 1280 px, phone boxes at 320 px and 375 px, with two real people
 - [x] At most one filled button (D19) in every row of the table and on the phone. *Evidence: `e2e/p1857-round5` counts the filled buttons in each row and on the phone; `e2e/p1857-call-layout` in every state at seven sizes; the separate reviewer counted them on all 40 pictures.*
 - [x] D76: a public point you took a position on, agree or disagree, shared nowhere, is listed, found by its station, and a round about it starts and plays to the end with the point readable for both; a private unshared, a replaced and an unpositioned one are refused by the server. *Evidence: `e2e/p1857-round-topics` finds the point by "st1", starts the round and plays it to the end on a phone and a desktop (7 of 7 passed); `src/tests/integration/p1857-one-tap-rounds` and `p1725-listening-server-gaps` hold the refusals and both positions (48 of 48 with the other server tests).*
 - [x] D77: on the meeting-link page from 640 px up the arrow and its button are one pill with no gap. *Evidence: `e2e/p1857-round5` measures both pills at 1280 px in a real browser (13 of 13 passed).*
-- [ ] D78: with someone to ask, the two buttons together are centred over the tray within 1.5 px; alone, the one button is. Clarify keeps its place in every row of the table. *Evidence: `e2e/p1857-round5` measures the pair against the tray on both people's screens and Clarify's place in each row (13 of 13 passed); alone: `src/tests/p1857-round5-row`.*
+- [x] D78: with someone to ask, the two buttons together are centred over the tray within 1.5 px; alone, the one button is. Clarify keeps its place in every row of the table. *Evidence: `e2e/p1857-round5` measures the pair against the tray on both people's screens and Clarify's place in each row (13 of 13 passed); alone: `src/tests/p1857-round5-row`.*
 - [x] **The founder's walk.** The build saves a picture of each step, in one real call of two. Desktop: (1) ask page with the device menu open, (2) waiting page, (3) call with both cameras on, (4) Request to listen with a list and (5) with nothing to list, (6) a story picked, (7) waiting, (8) the notice with its story closed and open, with the panel closed and with the chat open, (9) rating needed, (10) answered first, (11) both answered, (12) 10/10, (13) panel hidden, (14) chat during the round, (15) Your Mirror's list and a thread, (16) ended by the other person, (17) the Return to call bar. At 370 x 674 px: (18) call, (19) the notice over the People sheet, (20) the round's sheet rating needed, (21) both answered, (22) folded, (23) Your Mirror. A separate reviewer who has not seen the code compares every picture with the table and D59 to D75 and reports each difference; none is left open when the founder is asked to look. *Evidence: 40 pictures from the one run of `e2e/p1857-round5` on the rebased branch (the 23 steps, some with a second view). A separate reviewer who saw no code opened all 40 (1 of 1 reported): every picture matches its row. Its five other points were judged: the microphone's level meter read as a divider; the notice over the People sheet's × and the half-seen story under Accept (its own scroll) follow from D72; "Details" on a story card is the shared card; on a phone Clarify during a round is in Your Mirror, as before.*
+
+### Round 6 (founder's look, 2026-12-19)
+
+Phone boxes at 320 px and 375 px, desktop boxes at 1280 px, with two real people in a call on TEST unless a box says more. A test changed for a round 6 row names it.
+
+- [ ] D79: "Review principle", then Opt in, leaves the call with nothing opened and "Request to listen" on the button, on both sizes and in a group; Accept and "Opt in and ask" still go on by themselves.
+- [ ] D80, D89: no "Send request" is left in the app's words; the Mirror's empty list shows one sentence.
+- [ ] D81: after Not now the asker sees the panel or sheet close, the chat back if it was open, and the notice; with the request hidden, or the chat or Your Mirror in front, nothing moves; a started round the other person ends still stays until ×.
+- [ ] D82: on a phone, one-on-one and in a group, a person picks a point, and a story, and sends; sends with nothing picked; closes the sheet and finds the choice again; searches with the keyboard open and sees part of the list. No call button is covered by the sheet's Send.
+- [ ] D83: on a phone a point longer than three lines opens to its last word and closes again: picked, waiting, number needed, both answered, 10/10, and in the other person's notice. Opened, it stays open when the step changes.
+- [ ] D84: with the browser not asked yet, allowed, blocked, and refused at its question, the page does what the row says, and in all four the person can ask to join. "Continue without" joins with both off, and the microphone can be turned on in the call.
+- [ ] D85: muted, no Join; unmuted, the transcript includes this person without a press; a failed automatic join still offers Join.
+- [ ] D86: both cards have the same width and height (within 1 px) at 1024, 1280 and 1440 px, side by side and with the panel open, no word cut.
+- [ ] D87: during a round on a phone, "You", the check alone, no bars on a good connection, bars on a weak one.
+- [ ] D88: the black picture is reproduced and fixed, or what was tried is written here and the bug is filed.
+- [ ] At most one filled button (D19) in every state of the phone table and in D84's question.
+- [ ] **The walk.** One real call of two, a picture saved of every row of the phone table at 375 px, of D84's question, of D81 before and after on a desktop, and of the role cards. A separate reviewer who has not seen the code compares them with the rows; every difference is fixed before the founder sees anything.
+- [ ] The whole round-5 walk and all call suites pass on the branch rebased onto main.
 
 ### Round 2 measurements
 
@@ -504,6 +565,8 @@ Desktop boxes at 1280 px, phone boxes at 320 px and 375 px, with two real people
 
 - **D76 to D78 (after round 5):** their own review, Gemini twice and Opus once: no serious finding held up, two small ones fixed (hint width on a phone; a test that holds the "current wording only" filter). All 22,798 unit tests and the 48 server tests of the round passed.
 - **D76 to D78, calls and pictures:** 13 call suites on TEST, 185 tests passed, none failed. From the fourth suite on, TEST's support-agent function was another branch's copy; the calls do not use it. A separate reviewer compared 26 pictures (320, 375, 768 and 1280 px) with D76 to D78, and all three hold. Its one failure, a grey bar under a point, is the loading placeholder of the position buttons. The spinner stands left of the two-line waiting text, as D49 asks. Nothing changed in the code.
+
+- **After the camera and small-picture fixes (R3, R4), on the final code, 2026-12-19:** 22,810 unit tests passed; the call suites that touch them passed, 52 tests in six suites (`p1857-round2`, `p1857-round5`, `p1777-call`, `p1777-lobby`, `p1711-chat`, `p1809-meeting`).
 
 ### Known and left as it is
 

@@ -281,6 +281,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Consequences:** Upright phones stay cut on a desktop until P1857 ships. Gemini reviewed the claim and agreed with changes; its two main gaps were confirmed in the code. **Falsifier:** P1857 ships and an upright phone still loses more than a tenth of its picture on a desktop.
 **References:** [P1806](../features/archive/p1806_portrait_call_video_cropped.md) · [P1857](../features/p1857_calm_call_screen_phone_and_desktop.md)
 
+## 2026-12-19 [product]: On a phone a listening request offers the same choice of point or story as on a desktop; opting in opens nothing; a Not now closes the asker's panel (P1857 D79 to D83)
+
+**Context:** The phone sent a listening request with one tap and no topic, because there was no room for a panel beside the pictures (P1857 D55, 2026-12-18). The founder, using it: "That makes no sense." The same look found that opting in opened a request form nobody had asked for, and that a declined request left the asker's panel standing as if stuck.
+**Decision:** (1) The phone gets the choice as a sheet from the bottom; picking stays optional. The point or story opens to its full text and closes again in every step, as P1843 built it for the round. (2) Opting in only opts in. (3) When the other person presses Not now, the asker's waiting panel closes by itself and a short notice says so.
+**Alternatives rejected:** Keep one tap on the phone and leave the choice in the chat: people did not find it there. Keep the panel open after Not now, so that nothing moves for someone else's press (P1857 D39): the panel was open only to wait, and an answered wait reads as stuck. It is the one exception to D39.
+**Consequences:** A request on a phone takes two taps instead of one. Status: approved, not built yet (P1857, round 6). **Falsifier:** requests on phones drop, or people send without ever opening the list.
+**References:** [P1857](../features/p1857_calm_call_screen_phone_and_desktop.md) (Round 6)
+
 ## 2026-12-19 [technical]: A camera switch lets the old camera go first only after the phone refuses two at once (P1857 R4, narrows P1777)
 
 **Context:** P1777 opens the new device first, so a failure leaves the old one working. On a real Galaxy S22 Ultra two of the four listed cameras could never be chosen in a call: the phone holds one camera at a time, and 8 of its 12 camera pairs were refused while the first was on. Browser emulation and a computer's camera never show this.
