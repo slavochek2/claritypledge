@@ -26,7 +26,7 @@ const GUIDE = 'docs/support-guide.md';
 const DECISIONS = 'docs/decisions.md';
 // Everything a member may see, minus what cannot reach one: the generated guide modules are the guide itself.
 const MEMBER_PATHS = [
-  'src', 'public', 'supabase/functions', 'supabase/migrations',
+  'src', 'public', 'supabase/functions', 'supabase/migrations', 'index.html', 'vercel.json', 'api',
   ':!supabase/functions/_shared/support-*.generated.ts', ':!src/app/pages/prototypes', ':!src/tests',
   ':!**/*.test.ts', ':!**/*.test.tsx', ':!**/*_test.ts',
 ];
@@ -43,9 +43,15 @@ const run = (args, input = '') => {
 const git = (...args) => run(args);
 const digest = (text) => createHash('sha256').update(text).digest('hex').slice(0, 12);
 
-/** heading -> a digest of the entry's words, so a ruling changed in place is seen too. */
-const productDecisions = (text) =>
-  new Map(text.split(/^(?=## )/m).filter((e) => /^## \d{4}-\d{2}-\d{2} \[product\]/.test(e)).map((e) => [e.slice(3).split('\n')[0].trim(), digest(e.trim())]));
+/** heading -> a digest of the words under it, so a ruling changed in place is seen too (also one of two with the same heading). */
+const productDecisions = (text) => {
+  const words = new Map();
+  for (const entry of text.split(/^(?=## )/m).filter((e) => /^## \d{4}-\d{2}-\d{2} \[product\]/.test(e))) {
+    const heading = entry.slice(3).split('\n')[0].trim();
+    words.set(heading, `${words.get(heading) ?? ''}${entry.trim()}\n`);
+  }
+  return new Map([...words].map(([heading, text]) => [heading, digest(text)]));
+};
 
 /** The section the founder decides. */
 export const priorities = (guide) => {
@@ -61,12 +67,14 @@ export function itemsSince(base, sha) {
   if (now.size === 0) throw new CannotTell(`no [product] entry found in ${DECISIONS}`);
   const before = productDecisions(git('show', `${base}:${DECISIONS}`));
   for (const [heading, at] of now) if (before.get(heading) !== at) items.set(heading, { at, work: [before.has(heading) ? 'changed in place' : 'new'] });
+  for (const [heading, at] of before) if (!now.has(heading)) items.set(heading, { at: digest(`removed ${at}`), work: ['removed or renamed'] });
 
-  // A patch id is the same before and after a cherry-pick. A merge has none of its own: its commit id stands in.
-  const patches = run(['patch-id', '--stable'], git('log', '-p', '--no-ext-diff', '--format=commit %H', `${base}..${sha}`, '--', ...MEMBER_PATHS));
+  // A patch id is the same before and after a cherry-pick; --full-index gives a picture one too. A merge has none of its
+  // own: its commit id stands in. --full-history keeps a merge that took one side's older files.
+  const patches = run(['patch-id', '--verbatim'], git('log', '-p', '--full-history', '--full-index', '--no-ext-diff', '--format=commit %H', `${base}..${sha}`, '--', ...MEMBER_PATHS));
   const patchOf = new Map(patches.split('\n').filter(Boolean).map((l) => l.split(' ').reverse()));
   const commits = new Map();
-  for (const line of git('log', '--format=%H%x09%s', `${base}..${sha}`, '--', ...MEMBER_PATHS).split('\n').filter(Boolean)) {
+  for (const line of git('log', '--full-history', '--format=%H%x09%s', `${base}..${sha}`, '--', ...MEMBER_PATHS).split('\n').filter(Boolean)) {
     const [commit, subject] = line.split('\t');
     const patch = patchOf.get(commit) ?? commit;
     const ids = [...new Set([...subject.matchAll(/\bp(\d{2,5})\b/gi)].map((m) => `P${m[1]}`))];

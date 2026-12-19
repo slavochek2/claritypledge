@@ -11,7 +11,7 @@ const DECISION = '2026-01-02 [product]: Letters can be signed';
 let dir: string;
 
 const git = (...a: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'core.hooksPath=/dev/null', ...a], { cwd: dir, encoding: 'utf8' }).trim();
-const write = (file: string, text: string) => { mkdirSync(dirname(join(dir, file)), { recursive: true }); writeFileSync(join(dir, file), text); };
+const write = (file: string, text: string | Buffer) => { mkdirSync(dirname(join(dir, file)), { recursive: true }); writeFileSync(join(dir, file), text); };
 const commit = (subject: string) => { git('add', '--all'); git('commit', '-qm', subject); return git('rev-parse', 'HEAD'); };
 const run = () => { const r = spawnSync('node', [SCRIPT], { cwd: dir, encoding: 'utf8' }); return { code: r.status, out: r.stdout + r.stderr }; };
 let base: string;
@@ -47,7 +47,7 @@ describe('work that must pass', () => {
   });
   it('keeps an answer given on a branch when the work is cherry-picked', () => {
     git('checkout', '-qb', 'work');
-    write('src/app/a.tsx', '1'); const work = commit('feat(p12): a button');
+    write('src/app/a.tsx', '1'); write('public/a.webp', Buffer.from([0, 1, 2, 0, 255])); const work = commit('feat(p12): a button and its picture');
     ledger({});
     const reviewed = { P12: { at: at('P12'), guide: 'no change', why } };
     git('checkout', '-q', base);
@@ -119,6 +119,31 @@ describe('what stops a push', () => {
     ledger({});
     const r = run();
     for (const subject of ['merge side', 'fix: who may join', 'fix: a limit']) expect(r.out).toContain(subject);
+  });
+  it('a merge that takes the older files of one side, and so undoes live work', () => {
+    git('checkout', '-qb', 'side'); write('scripts/s.sh', '1'); commit('chore: side');
+    git('checkout', '-q', base); write('src/app/a.tsx', '1'); base = commit('feat(p12): a button');
+    git('update-ref', 'refs/remotes/origin/main', base);
+    git('merge', '-q', '--no-ff', '--no-commit', 'side'); git('rm', '-qf', 'src/app/a.tsx'); commit('merge side');
+    ledger({});
+    expect(run().out).toContain('merge side');
+  });
+  it('a label that changed by a space after its review', () => {
+    write('src/app/a.tsx', 'AB\n'); commit('feat(p12): a label');
+    ledger({});
+    const first = at('P12');
+    git('reset', '-q', '--hard', base); write('src/app/a.tsx', 'A B\n'); commit('feat(p12): a label');
+    ledger({ P12: { at: first, guide: 'no change', why } });
+    expect(run().out).toContain('different from what was reviewed: P12');
+  });
+  it('a removed decision, and a change to one of two with the same heading', () => {
+    const two = (first: string) => `## 2026-01-03 [product]: Pricing\n${first}\n\n## 2026-01-03 [product]: Pricing\nSecond.\n`;
+    write('docs/decisions.md', two('First.')); commit('docs: pricing');
+    ledger({});
+    expect(run().out).toMatch(/not reviewed: 2026-01-01 \[product\]: First[^\n]*\n\s+removed or renamed/);
+    const before = at('2026-01-03 [product]: Pricing');
+    write('docs/decisions.md', two('Changed.')); commit('docs: pricing again');
+    expect(at('2026-01-03 [product]: Pricing')).not.toBe(before);
   });
   it('an answer without a reason, and "changed" when the guide did not change', () => {
     decide(); ledger({});

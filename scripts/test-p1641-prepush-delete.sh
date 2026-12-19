@@ -85,6 +85,6 @@ check "D9 personal identifier pushed to main is refused" "refs/heads/leak $leak 
 check "D10 embargoed spec on a non-delete ref is refused" "refs/heads/embargo $embargo refs/heads/staging/doc-x $base\n" 1 "sensitive spec content"
 check "D11 unreadable range before a delete is refused" "refs/heads/x $BAD refs/heads/staging/doc-y $base\n$DEL\n" 1 "$SCAN"
 check "D12 a change nobody compared with the guide is refused" "refs/heads/unread $unread refs/heads/staging/doc-x $base\n" 1 "until the items above are answered"
-check "D13 a deleted guide ledger is refused" "refs/heads/noledger $noledger refs/heads/staging/doc-x $base\n" 1 "the check could not run"
+check "D13 a deleted guide ledger is refused" "refs/heads/noledger $noledger refs/heads/staging/doc-x $base\n" 1 "support-guide-review.json"
 
 (( FAIL == 0 )) && echo "RESULT: all passed" || { echo "RESULT: $FAIL failure(s)"; exit 1; }

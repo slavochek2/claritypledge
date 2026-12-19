@@ -6,44 +6,49 @@
   },
   "reviewed": {
     "2026-12-18 [product]: P1806 closes unshipped; P1857 is the one fix for pictures that are cut in a call": {
-      "at": "d794c02f6990",
+      "at": "683e4fed7a9d",
       "guide": "no change",
       "why": "Not shipped, and the guide says nothing about how a call picture is cropped."
     },
     "2026-12-18 [product]: Help sits in the account menu, and the signed-in menu has three parts: app, About ClarityPledge, Your account (P1555). Founder decision, UNTESTED": {
-      "at": "bf90c60cc7a4",
+      "at": "44d6a7b42109",
       "guide": "changed",
       "why": "The guide said Help is in the left menu; it is in the menu behind the picture."
     },
     "2026-12-18 [product]: Inbox round three: the same buttons for everyone, cards that keep their place, \"Dropped\" instead of \"Closed\" (P1883)": {
-      "at": "14842acecc26",
+      "at": "631ed991c2c5",
       "guide": "no change",
       "why": "About the team's own task board, which members do not see."
     },
     "2026-12-18 [product]: The Guided start card says what the buyer gets, and the guarantee is a plain promise with its conditions in a note (P1881). UNTESTED": {
-      "at": "9851fe507e60",
+      "at": "93271f21cf0a",
       "guide": "changed",
       "why": "The guide did not mention Guided start; Plans now says what it includes and its refund rule."
     },
     "P1886": {
-      "at": "16c57aa4e49f",
+      "at": "89ae82b64a89",
       "guide": "no change",
       "why": "A build setting of the support function; members see no difference."
     },
     "2026-12-18 [product]: Guided start sells six 60-minute sessions for the buyer or their team; full refund before the second session, within three months (P1878)": {
-      "at": "dca1964c83be",
+      "at": "30e2da6654c8",
       "guide": "changed",
       "why": "Plans now names the six sessions, the refund rule, and that a refund ends the included Premium."
     },
     "P1885": {
-      "at": "fe18ecf0db2b",
+      "at": "76da1d98cf50",
       "guide": "no change",
       "why": "When code for a group invite is downloaded; members see no difference."
     },
     "P1879": {
-      "at": "4ea5d33469a8",
+      "at": "79105ad64f89",
       "guide": "changed",
       "why": "This is the guide itself and the check that keeps it current."
+    },
+    "2026-12-18 [product]: Inbox round three: the same buttons for everyone, cards that keep their place, a truer name than Closed (Status: proposed)": {
+      "at": "2678f5182ce4",
+      "guide": "no change",
+      "why": "This proposal was renamed when it was decided; the final entry (\"Dropped\" instead of \"Closed\") is answered above."
     }
   }
 }
