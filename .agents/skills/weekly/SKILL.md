@@ -970,6 +970,21 @@ else UPKEEP_RC=0; UPKEEP_OUT="$("$UPKEEP" 2>&1)" || UPKEEP_RC=$?; printf '%s\n' 
 
 An `unknown` line is "· Self-hosted upkeep check <name> did not run: <detail>", never omitted.
 
+### 2.17 Does Support still lead with what we put first? (P1879, report only)
+
+Asks ClarityPledge Support the open questions ("Where do I start?") three times each, under $0.10. Exit 1: an
+answer did not lead with item 1 of "What we put first" in `docs/support-guide.md`, or was missing.
+
+```bash
+ROOT="$(git rev-parse --show-toplevel)"; OUT="$(mktemp -d)/support.md"
+KEY_NAME="$(python3 -c "import json,os;d=json.load(open(os.path.expanduser('~/.agents/ai-keys/registry.json')));print(next(k['api_key_name'] for k in d.get('keys',d) if k['name']=='cp-support-agent'))")"
+SUPPORT_GEMINI_API_KEY="$(gcloud services api-keys get-key-string "$KEY_NAME" --format='value(keyString)')" \
+  deno run --config "$ROOT/supabase/functions/deno.json" --allow-env --allow-net --allow-write "$ROOT/scripts/support-question-set.ts" "$OUT" 3 --lead; echo "support_lead_exit=$?"
+node "$ROOT/scripts/support-guide-live-check.mjs" --env "$ROOT/.env.prod"; echo "support_links_exit=$?"
+```
+
+**ACTIONS (step 5):** any non-zero exit is "· Support: <the problem line>". Exit 2 is "did not run", never ok.
+
 ---
 
 ### 3. Evidence Gathering (fire in parallel with steps 1 and 2.6 — all three are independent)

@@ -208,6 +208,23 @@ Respect the git firewall (`.claude/rules/git.md`): **explicit paths only, never 
 3. Stage **only paths you modified in this session**, by explicit path. Never `git add .` / `-A`. This repo runs concurrent worktree sessions and `git.md` calls staging-everything *"the #1 cause of wrong-files-in-wrong-commit"* — `/push` does not get an exemption from that. The `MINE` set from the classifier above **is** that list; everything else is left alone and reported. Do not ask the user to adjudicate it.
 4. `/push` runs on the shared main checkout, so commit through `./scripts/git-ops.sh commit-to-main --message "..." --files <explicit paths>` (`.claude/rules/git.md` — corrected 2026-08-20: a hand-run `git add` + `git commit -- <files>` is NOT safe there even bystander-checked; `commit-to-main` holds a lock across the whole staging+commit sequence, which is the actual guarantee needed). Use the user's message (or a descriptive `chore:`/`docs:`/`fix:` summary of the staged files) plus the commit trailers your session was given (the `Co-Authored-By:` model line + `Claude-Session:` link from your session's git instructions). **Use the running session's model in the trailer — do not hardcode a model name** (a Sonnet `/push` must not stamp Opus authorship).
 
+### 2.1. Support knows what is new (P1879), every time
+
+`node scripts/support-guide-review.mjs`. The push hook runs it too and refuses the push, so do it here first.
+Exit 1 lists every new product decision and member-visible change nobody has compared with
+`docs/support-guide.md`, whichever session made it. For each one, read the decision or the diff and the guide's
+matching part:
+
+- **The guide is wrong or lacks something a member would ask about** → fix the guide, then
+  `node scripts/support-guide.mjs`. Facts need no founder approval. Describe only what is live after this push.
+- **Nothing a member would ask about changed** → no change to the guide.
+- **It changes what we put first, or what ClarityPledge is for** → ask the founder once, yes or no, with the new
+  text ready. Never change "What we put first" yourself; their words go in `order_approved`.
+
+Answer each in `docs/support-guide-review.json` (the script's header has the form). Once everything is answered,
+set `reviewed_through` to the newest reviewed commit and remove the answers it covers. Commit both files with
+`git-ops.sh commit-to-main`. Never answer an item you did not read. Exit 2 means it could not tell: a STOP.
+
 ### 2.2. Code shape before anything reaches prod (P1579) — every time
 
 The `quality-ratchet` required check refuses a push whose range makes a large file grow or a

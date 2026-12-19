@@ -322,6 +322,22 @@ for line in "${PUSH_REFS[@]}"; do
   fi
 done
 
+# ── Layer 2.5: Support guide review (P1879) ──────────────────────────────────
+# A push towards production waits until every new product decision and member-visible change has been compared
+# with what ClarityPledge Support tells members. Staging refs too, so it stops before the CI wait, not after it.
+# push-enable does not waive it. A commit from before the ledger existed has nothing to check.
+for line in "${PUSH_REFS[@]}"; do
+  read -r local_ref local_sha remote_ref remote_sha <<< "$line"
+  case "$remote_ref" in refs/heads/main|refs/heads/staging/*) ;; *) continue ;; esac
+  [[ "$local_sha" == "0000000000000000000000000000000000000000" ]] && continue
+  git cat-file -e "$local_sha:docs/support-guide-review.json" 2>/dev/null || continue
+  if ! node "$(git rev-parse --show-toplevel)/scripts/support-guide-review.mjs" --sha "$local_sha"; then
+    echo ""
+    echo "  ❌ SUPPORT GUIDE: the push is stopped until the items above are answered."
+    exit 1
+  fi
+done
+
 # ── push-on waiver: waives ONLY Layer 3 (the TTY confirm) below ──────────────
 # Layers 1 and 2 already ran and passed above. `push-on` creates this flag with an
 # expiry timestamp inside it; `push-off` removes it.

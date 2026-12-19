@@ -1,0 +1,30 @@
+{
+  "reviewed_through": "5b215f8f7",
+  "order_approved": {
+    "order": "1. Calls and meetings [chats]: have the conversation here and check understanding while you talk.\n2. Partner agreements [agreement]: two people write down how they want to understand each other.\n3. Groups [groups]: people who accept the same way of talking with each other.\n4. Events [events]: see it done and try it with others.\n5. Everything else, when it fits the person: a letter, a Clarity Canvas, the stories, Prepare, the Listening Game, a Clarity Session, the pledge.",
+    "founder": "2026-12-19: \"Cokes [calls] and meetings, then partner agreements, then groups, events, and then, yeah, anything else like letter, clarity, and so on.\""
+  },
+  "reviewed": {
+    "2026-12-18 [product]: P1806 closes unshipped; P1857 is the one fix for pictures that are cut in a call": {
+      "guide": "no change",
+      "why": "Not shipped, and the guide says nothing about how a call picture is cropped."
+    },
+    "2026-12-18 [product]: Help sits in the account menu, and the signed-in menu has three parts: app, About ClarityPledge, Your account (P1555). Founder decision, UNTESTED": {
+      "guide": "changed",
+      "why": "The guide said Help is in the left menu; it is in the menu behind the picture."
+    },
+    "2026-12-18 [product]: Inbox round three: the same buttons for everyone, cards that keep their place, \"Dropped\" instead of \"Closed\" (P1883)": {
+      "guide": "no change",
+      "why": "About the team's own task board, which members do not see."
+    },
+    "2026-12-18 [product]: The Guided start card says what the buyer gets, and the guarantee is a plain promise with its conditions in a note (P1881). UNTESTED": {
+      "guide": "changed",
+      "why": "The guide did not mention Guided start; Plans now says what it includes and its refund rule."
+    },
+    "P1886": {
+      "at": "3dcd1ccb0",
+      "guide": "no change",
+      "why": "A build setting of the support function; members see no difference."
+    }
+  }
+}

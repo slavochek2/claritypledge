@@ -69,6 +69,62 @@ export const SUPPORT_LINKS: Record<string, SupportLink> = {
     "label": "Watch: why co-founders split",
     "to": "https://www.youtube.com/watch?v=goFs8tuw1qc"
   },
+  "video-cost": {
+    "label": "Watch: what assuming costs",
+    "to": "https://www.youtube.com/watch?v=EqPzPCmmayI"
+  },
+  "video-demo": {
+    "label": "Watch: the 3-minute demo",
+    "to": "https://www.youtube.com/watch?v=CljPsQeg0FU"
+  },
+  "video-demo-long": {
+    "label": "Watch: the 6-minute demo",
+    "to": "https://www.youtube.com/watch?v=7ocCXj7FLLg"
+  },
+  "video-game": {
+    "label": "Watch: the Listening Game",
+    "to": "https://www.youtube.com/watch?v=0FD3H7rwiIk"
+  },
+  "video-founders": {
+    "label": "Watch: founders find gaps, live",
+    "to": "https://www.youtube.com/watch?v=B-Mom_DQ8yU"
+  },
+  "belief-1": {
+    "label": "Do you agree: understanding means agreeing?",
+    "to": "/point/e600d5cf-77d8-4e97-a953-f392290a8307"
+  },
+  "belief-2": {
+    "label": "Do you agree: if I feel I understood, I did?",
+    "to": "/point/14377ba0-879a-4034-90f2-cab71834d513"
+  },
+  "belief-3": {
+    "label": "Do you agree: scoring is needless?",
+    "to": "/point/f1a65607-f1ab-4fce-9016-34f4f30415f0"
+  },
+  "belief-4": {
+    "label": "Do you agree: hiding frustration is dishonest?",
+    "to": "/point/f4b1fb42-26d5-4610-b7e3-50e0ffe215b4"
+  },
+  "belief-5": {
+    "label": "Do you agree: good years prove understanding?",
+    "to": "/point/f97c1488-0d0e-4fc3-a27d-82cba1257dd2"
+  },
+  "belief-6": {
+    "label": "Do you agree: disagreement must be won?",
+    "to": "/point/c56ec5d2-62bc-45b9-9870-70de8fc33a16"
+  },
+  "belief-7": {
+    "label": "Do you agree: being asked is an accusation?",
+    "to": "/point/50f767ad-0368-4ab0-baff-993b966a46b2"
+  },
+  "belief-8": {
+    "label": "Do you agree: good partners need no rules?",
+    "to": "/point/7c287f2d-1023-4c1f-a72f-fa692f7e8f8c"
+  },
+  "belief-9": {
+    "label": "Do you agree: a public promise is for show?",
+    "to": "/point/b2296bab-49c6-4f98-a5ca-0b68da9e374e"
+  },
   "story-1": {
     "label": "Read: three kinds of understanding",
     "to": "/story/883d89f5-4449-46b2-a663-f4f2c7204c22"

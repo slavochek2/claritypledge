@@ -65,6 +65,12 @@ A failed step stops the sequence. A wrong answer is fixed in `docs/support-guide
 - **Everybody (founder, 2026-12-19):** yes, once it works for the founder and the banner is live.
 - **The guide is dated (founder, 2026-12-19, after trying it):** it puts the Clarity Session and the pledge ahead of partner agreements, groups, events and, most of all, meetings and calls. It must keep reflecting current thinking without being tweaked by hand.
 
+- **Order of importance (founder, 2026-12-19):** calls and meetings, then partner agreements, then groups, then events, then everything else (letters, canvas, stories, Prepare, the Clarity Session, the pledge).
+- **Support also helps a person find their own case (founder, 2026-12-19).** It asks one question at a time about with whom, what went wrong and what it cost, counts the cost in time with the person's numbers, and offers one next step with one story or video. It uses the nine stories and their #misunderstanding points with people who doubt the idea or do not know how to bring it to others. It may ask about a need and never sells; this replaces P1555's "do NOT qualify leads". It speaks as ClarityPledge Support, never as the founder.
+- **LinkedIn is not used:** only the link is stored, and the approved banner does not name it.
+- **How the guide stays current (founder, 2026-12-19):** (1) the order is one list in the guide; (2) a push is refused until each new product decision and member-visible change was compared with the guide; the agent fixes facts, the founder is asked only when the order or the main message would change; (3) `/weekly` asks Support the open questions. Known limit: an agent can wrongly answer "no change".
+- **The look comes first (founder, 2026-12-19):** the normal chat look with story, point and video cards ships before Support opens to everybody, as P1888. Voice, and members sending their own points and stories, come after launch.
+
 ## Risks / Non-Goals
 
 | Risk | Label | Note |
@@ -74,7 +80,7 @@ A failed step stops the sequence. A wrong answer is fixed in `docs/support-guide
 | A request waits too long in the mailbox | MITIGATE | `/day` reads it every morning |
 
 **Non-Goals**
-- Do NOT change Support's code here, except the guide and the retention text in the policy. A defect gets its own spec.
+- Do NOT change Support's code here, except the guide, its answering rules and checks, and the retention text in the policy. The look is P1888; a defect gets its own spec.
 - Do NOT add dictation to the support box; it is in the task inbox.
 
 ## Cost Budget
