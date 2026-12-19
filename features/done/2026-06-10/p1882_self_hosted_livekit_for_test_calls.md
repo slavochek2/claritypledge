@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: task
 rank: 435
 workstream: infrastructure
 created_date: '2026-12-18'
 tags: [calls, livekit, testing, infrastructure]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: anomaly
 spec_review_hash: e60a0e94fac91898334517e9b5a618a29752516911c96d7a8c9247dc2499bb9f
 spec_review_vendors: [codex, gemini, openrouter]
+completed_at: 2026-12-19
 ---
 
 # P1882: Test calls run on our own LiveKit server
@@ -247,6 +247,6 @@ Earlier runs on our server that did not pass: p1809 and p1825-meeting-admission 
 
 ## Related
 
-[P1557](done/2026-06-10/p1557_self_hosted_supabase_test_database.md) (the TEST server) · P1584 (its health checks) · P1790 (its upgrades) · P1688, P1711, P1750 (calls) · P1747 (the daily LiveKit check) · P1862 (call quality record)
+[P1557](p1557_self_hosted_supabase_test_database.md) (the TEST server) · P1584 (its health checks) · P1790 (its upgrades) · P1688, P1711, P1750 (calls) · P1747 (the daily LiveKit check) · P1862 (call quality record)
 
 **Prior rulings applied:** 2026-11-17 [product] P1688: LiveKit as a rented service, our own server kept as a costed option. 2026-12-01 [technical] P1747: usage is read from the Billing page. 2026-12-03 P1750: prod stays on the free plan. 2026-12-04 [technical] P1790: TEST upgrades are rehearsed on a clone.
