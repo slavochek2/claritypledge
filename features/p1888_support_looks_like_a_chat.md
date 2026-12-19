@@ -1,13 +1,13 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 438
 workstream: clarity-chat
 created_date: '2026-12-19'
 tags: [support, chat, onboarding]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev, finish]
 drafted_by: opus
 exec_model: opus
 exec_effort: medium
