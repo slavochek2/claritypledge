@@ -53,11 +53,11 @@ function renderControls(o: Overrides = {}, avatar: 'face' | 'fox' | 'blob' = 'fa
 describe('avatar list', () => {
   const group = () => within(screen.getByRole('group', { name: 'Avatar' }));
 
-  it('lists the 6 characters and the 3 drawings when 3D works', () => {
+  it('lists the 10 characters and the 3 drawings when 3D works', () => {
     renderControls({}, 'face', true);
     const names = group().getAllByRole('button').map((b) => b.textContent);
-    expect(names).toHaveLength(9);
-    for (const n of ['Bear', 'Cat', 'Dragon', 'Raccoon', 'Puppet', 'Human', 'Face', 'Fox', 'Blob']) expect(names).toContain(n);
+    expect(names).toHaveLength(13);
+    for (const n of ['Bear', 'Cat', 'Dragon', 'Raccoon', 'Puppet', 'Human', 'Snegurochka', 'Ded Moroz', 'Brown bear', 'Snow hare', 'Face', 'Fox', 'Blob']) expect(names).toContain(n);
     expect(screen.queryByText(/can't draw 3D/)).toBeNull();
   });
 
@@ -173,7 +173,7 @@ describe('toggles and meter', () => {
 describe('for guests', () => {
   it('keeps the avatars, the strength and the optional setup, and leaves out everything for testing', () => {
     const { onPanel } = renderControls({}, 'face', true, true);
-    expect(within(screen.getByRole('group', { name: 'Avatar' })).getAllByRole('button')).toHaveLength(9);
+    expect(within(screen.getByRole('group', { name: 'Avatar' })).getAllByRole('button')).toHaveLength(13);
     expect(screen.getByRole('group', { name: 'Amplify' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Pull faces for 20 seconds' }));
     expect(onPanel).toHaveBeenCalledWith('pull');

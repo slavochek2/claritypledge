@@ -13,7 +13,7 @@ export type Rgb = Vec3;
 export interface Spot { part: 'skin' | 'mouth' | 'teeth'; lash: number; lips: number; eye: number }
 
 export interface Prop {
-  kind: 'ball' | 'cone' | 'horn' | 'hat';
+  kind: 'ball' | 'cone' | 'horn' | 'hat' | 'dome' | 'ring' | 'crest' | 'braid';
   /** Where it sits on the resting human head. It rides the skin there, so it moves with the face. */
   at: Vec3;
   /** Placed away from the skin, after the bend. */
@@ -22,6 +22,8 @@ export interface Prop {
   turn?: Vec3;
   colour: string;
   inner?: string;
+  /** Colour of the top end of a ball, such as the tip of an ear. */
+  tip?: string;
   fur?: number;
   gloss?: number;
   both?: boolean;
@@ -39,6 +41,8 @@ export interface Character {
   paint: ((p: Vec3, s: Spot) => Rgb) | null;
   fur: (p: Vec3, s: Spot) => number;
   scales?: boolean;
+  /** Hair that stands far out, such as a beard: how far each resting point is drawn away from the bent skin. It moves with that skin. */
+  grow?: (p: Vec3, s: Spot) => Vec3;
   mouth: string;
   rough: number;
   coat: number;

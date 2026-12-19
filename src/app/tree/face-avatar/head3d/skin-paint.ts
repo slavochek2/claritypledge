@@ -22,6 +22,8 @@ export interface SkinPaint {
   /** 1 where the surface is smooth (teeth, inside of the mouth), so it gets no scales. */
   plain: Float32Array;
   index: number[];
+  /** Per point: how far the character's own hair stands out from the skin; null when it has none. */
+  grown: Float32Array | null;
 }
 
 function spotsOf(head: Head, map: MirrorMap): Spot[] {
@@ -50,19 +52,20 @@ function lashed(c: Character, skin: Vec3, lash: number): Vec3 {
 
 export function paintSkin(head: Head, map: MirrorMap, c: Character): SkinPaint {
   const s = head.sculpt;
-  const out: SkinPaint = { colour: new Float32Array(s.count * 3).fill(1), fur: new Float32Array(s.count), plain: new Float32Array(s.count), index: Array.from(s.index) };
-  if (!c.paint) return out;
+  const out: SkinPaint = { colour: new Float32Array(s.count * 3).fill(1), fur: new Float32Array(s.count), plain: new Float32Array(s.count), index: Array.from(s.index), grown: c.grow ? new Float32Array(s.count * 3) : null };
+  if (!c.paint && !c.grow) return out;
   const spots = spotsOf(head, map);
   spots.forEach((spot, i) => {
     const p: Vec3 = [s.rest[i * 3]!, s.rest[i * 3 + 1]!, s.rest[i * 3 + 2]!];
     if (spot.part === 'skin') {
-      out.colour.set(lashed(c, c.paint!(p, spot), spot.lash), i * 3);
-      out.fur[i] = c.fur(p, spot);
-    } else {
+      if (c.paint) { out.colour.set(lashed(c, c.paint(p, spot), spot.lash), i * 3); out.fur[i] = c.fur(p, spot); }
+      if (c.grow) out.grown!.set(c.grow(p, spot), i * 3);
+    } else if (c.paint) {
       out.colour.set(rgb(spot.part === 'mouth' ? c.mouth : c.teeth?.colour ?? TEETH), i * 3);
       out.plain[i] = 1;
     }
   });
+  if (!c.paint) return out;
   const back = (i: number) => spots[i]!.part === 'teeth' && s.rest[i * 3 + 2]! < LOWER_TEETH_FROM_Z;
   out.index = [];
   for (let t = 0; t < s.index.length; t += 3) if (!back(s.index[t]!)) out.index.push(s.index[t]!, s.index[t + 1]!, s.index[t + 2]!);

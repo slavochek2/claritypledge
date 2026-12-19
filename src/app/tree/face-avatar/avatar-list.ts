@@ -15,7 +15,7 @@ export const DRAWINGS: { id: DrawingId; label: string; Component: (p: AvatarProp
   { id: 'blob', label: 'Blob', Component: BlobAvatar },
 ];
 
-const ORDER: CharacterId[] = ['bear', 'cat', 'dragon', 'raccoon', 'boy', 'human'];
+const ORDER: CharacterId[] = ['bear', 'cat', 'dragon', 'raccoon', 'boy', 'human', 'snegurochka', 'dedMoroz', 'brownBear', 'hare'];
 export const CHARACTER_LIST = ORDER.map((id) => ({ id, label: CHARACTERS[id].label }));
 
 export const isCharacter = (id: AvatarId): id is CharacterId => id in CHARACTERS;

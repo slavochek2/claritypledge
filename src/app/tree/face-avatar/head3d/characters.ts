@@ -7,6 +7,8 @@ import { smoothstep } from '../signal';
 import { bigEyes, bump, flattenEars, push, pushBoth, squashAbove, squashBelow, widen } from './bends';
 import { EYES, NO_FUR, blend, rgb, type Character } from './character-kit';
 import { bear, cat } from './characters-furry';
+import { dedMoroz, snegurochka } from './characters-winter';
+import { brownBear, hare } from './characters-winter-animals';
 import type { Vec3 } from './sculpt';
 
 /** 1 on the scalp, 0 on the face: the hairline runs over the forehead and down in front of the ears. */
@@ -104,5 +106,5 @@ const boy: Character = {
   resting: { eyeWideLeft: 0.3, eyeWideRight: 0.3, browInnerUp: 0.25 }, gain: { browDownLeft: 1.26, browDownRight: 1.26, browInnerUp: 1.28, cheekSquintLeft: 1.64, cheekSquintRight: 1.64, eyeSquintLeft: 1.84, eyeSquintRight: 1.84, mouthSmileLeft: 1.3, mouthSmileRight: 1.3, noseSneerLeft: 1.58, noseSneerRight: 1.58 }, past: { noseSneer: 2.2, cheekSquint: 1.7, browDown: 1.5, browInnerUp: 1.5, browOuterUp: 1.5 }, creases: { depth: 1.3, shade: 1.5 }, frame: { scale: 0.88, y: 0.42 },
 };
 
-export const CHARACTERS = { human, raccoon, bear, cat, dragon, boy };
+export const CHARACTERS = { human, raccoon, bear, cat, dragon, boy, snegurochka, dedMoroz, brownBear, hare };
 export type CharacterId = keyof typeof CHARACTERS;

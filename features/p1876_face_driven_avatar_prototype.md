@@ -486,6 +486,19 @@ In their own words, shortened. They did not say which parts were with the 20 sec
 - **Now:** no tongue without an open mouth, by the reader's own jaw score (nothing below 0.06, all from 0.2), and it starts at 0.80 instead of 0.60 (fully out at 1.25). Same test: 0% to 3% with a smaller change of light, 1% to 12% with a larger one, mostly in wide smiles and fast talking. In the unchanged recordings there is no false tongue, and the tongue prompt still draws typically 1.00.
 - **A tongue that lies in the mouth (founder's idea):** it is now always there, and seen when the mouth opens. It moves with the jaw only; it does not claim to follow the real tongue until that comes out.
 
+### Four winter characters (2026-12-19)
+
+The founder asked for more characters in a winter mood. Four were added, all made from the human head like the others, so every expression, fold and the tongue work on them. Names and looks are proposals until the founder has seen the pictures, and so is putting them on the public page.
+
+- **Snegurochka** and **Ded Moroz** come from folklore. The headdress, its embroidery and the braid are our own shapes.
+- **Brown bear** and **Snow hare** are our own designs, not copies of any film character: the bear wears a green knitted hat with a striped band, the hare has blue ear tips and a red scarf.
+- New prop shapes: ring (fur trim, scarf), dome (hat), crest (headdress) and braid, in `head3d/winter-shapes.ts`; a ball can have a coloured tip.
+- The beard is hair grown from the skin of the jaw (`grow` in `head3d/character-kit.ts`), added after the bends. It moves with the jaw and leaves the lips where they are. Stretching the chin with a bend was tried first and rejected: it stretched the open mouth too.
+- Checked: the six earlier 3D heads draw pixel for pixel the same in nine expressions; the picker holds 13 buttons with no cut label at 320, 375 and 1280 px.
+- Checked on the real page with the drawn Human head as the camera, at 320, 375 and 1280 px: about 30 readings a second, and all four follow a calm face, a smile and an open mouth. With the jaw fully open the beard's tip drops exactly as far as the chin. Not yet tried on a phone or with a real face. On a slow phone the headdress is the part to look at: its points are rewritten on every frame.
+- Parts without fur are no longer drawn again in every fur layer (Snegurochka: 1,229 triangles a layer instead of 39,479).
+- Known and left as they are: the braid's strands cut slightly into each other where they cross; the hairline has a small step in front of the ear, behind the headdress; the `gloss` setting of a prop has no effect on any character; with 13 avatars the last picker row holds one button.
+
 ## Open Questions
 
 1. Which cheap phone can the founder borrow for the comparison? (The S22 result alone answers "works on good phones", not "works on weak ones".)

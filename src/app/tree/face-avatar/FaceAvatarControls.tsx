@@ -63,7 +63,7 @@ export function FaceAvatarControls({ fa, avatar, can3D, onAvatar, preview, onPre
       {!can3D && <p className="text-sm">This browser can&apos;t draw 3D, so only the flat drawings are shown.</p>}
       <div className="grid grid-cols-3 gap-2" role="group" aria-label="Avatar">
         {[...(can3D ? CHARACTER_LIST : []), ...DRAWINGS].map((a) => (
-          <Button key={a.id} variant={avatar === a.id ? 'default' : 'outline'} className="h-10 min-w-0 px-2" aria-pressed={avatar === a.id} onClick={() => onAvatar(a.id)}>
+          <Button key={a.id} variant={avatar === a.id ? 'default' : 'outline'} className="h-10 min-w-0 px-1 max-[359px]:text-[13px]" aria-pressed={avatar === a.id} onClick={() => onAvatar(a.id)}>
             {a.label}
           </Button>
         ))}

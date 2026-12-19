@@ -35,6 +35,16 @@ interface Riding { mesh: PropMesh; rider: Rider; home: Vec3 | null; from: number
 /** Only the teeth in front are kept: both rows curl back along the cheeks and look like fangs from the side. */
 const TEETH_FROM_Z = 0.36;
 
+/** The triangles with fur on at least one corner. */
+export function furred(index: ArrayLike<number>, fur: Float32Array): number[] {
+  const out: number[] = [];
+  for (let t = 0; t < index.length; t += 3) {
+    const a = index[t]!, b = index[t + 1]!, c = index[t + 2]!;
+    if (fur[a]! > 0 || fur[b]! > 0 || fur[c]! > 0) out.push(a, b, c);
+  }
+  return out;
+}
+
 export class CharacterModel {
   readonly group: Three;
   /** Skin first, then the props, as drawn. For tests and for the props that ride on it. */
@@ -55,6 +65,7 @@ export class CharacterModel {
   private readonly tongue: OwnTongue | null = null;
   private readonly folds: Folds;
   private fur: Three = null;
+  private grown: Float32Array | null = null;
   private readonly owned: Three[] = [];
 
   constructor(private readonly THREE: Three, private readonly head: Head, id: CharacterId, light = false) {
@@ -99,6 +110,7 @@ export class CharacterModel {
     put('normal', this.normals, 3);
     const skinPaint = paintSkin(this.head, this.map, c);
     const { index } = skinPaint;
+    this.grown = skinPaint.grown;
     const colour = new Float32Array(total * 3), fur = new Float32Array(total), plain = new Float32Array(total), rest = new Float32Array(total * 3);
     colour.set(skinPaint.colour); fur.set(skinPaint.fur); plain.set(skinPaint.plain); rest.set(s.rest);
     let from = s.count;
@@ -131,7 +143,8 @@ export class CharacterModel {
     if (fur.some((v) => v > 0)) {
       const shells = this.own(new THREE.InstancedBufferGeometry());
       for (const name of ['position', 'normal', 'color', 'aFur', 'aRest']) shells.setAttribute(name, g.attributes[name]);
-      shells.setIndex(g.index);
+      // Only what carries fur is drawn again in every layer.
+      shells.setIndex(furred(index, fur));
       shells.setAttribute('aLayer', new THREE.InstancedBufferAttribute(new Float32Array(FUR_LAYERS), 1));
       this.fur = new THREE.Mesh(shells, this.own(furMaterial(THREE, c.rough)));
       this.fur.frustumCulled = false;
@@ -242,6 +255,8 @@ export class CharacterModel {
       this.bend(q);
       this.points[i] = q[0]; this.points[i + 1] = q[1]; this.points[i + 2] = q[2];
     }
+    const { grown } = this;
+    if (grown) for (let i = 0; i < grown.length; i++) this.points[i]! += grown[i]!;
     if (this.eyes.length) this.liftLids();
     surfaceNormals(s.index, s.weld, this.points, this.normals);
     for (const p of this.props) {
