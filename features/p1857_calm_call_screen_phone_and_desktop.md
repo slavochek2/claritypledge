@@ -7,13 +7,13 @@ created_date: '2026-12-16'
 tags: [calls, listening-round, phone, desktop]
 disclosure: public
 delivery_stage: dev
-pipeline_ran: [create-spec, dev, dev.2, dev.3, dev.4, dev.5]
+pipeline_ran: [create-spec, dev, dev.2, dev.3, dev.4, dev.5, dev.6]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
 driver: heuristic
-spec_review_hash: b9153cb35a9ad83c072c209bc32f68e841b3b78e71bb57ae182d1283d15a5a82
-spec_review_vendors: [gemini]
+spec_review_hash: 52bc25651a0a54c2cb3087eb2fa7e6aed678bbc40d2749e99c38c92d51282626
+spec_review_vendors: [gemini, openrouter]
 ---
 
 # P1857: Build the approved meeting room design into the real call screen, on phones and desktop
@@ -58,6 +58,21 @@ Blast radius: **high**. Every call uses this screen: one-on-one, group, meeting 
 
 Not in this round, agreed with the founder: typing to the Mirror without a Clarify ("can I not just talk to my mirror agent?") gets its own spec. Help missing from the founder's menu on prod is not this branch's; the server decides who sees it (`use-support-access.ts`), and why this account does not is not checked.
 
+### How the rows are built
+
+The spec review (Gemini, GLM and Opus, 28 findings, 24 confirmed in the code) found places where the rows were open or the code would not do what they say. These answers are the agent's, inside the founder's rows.
+
+- **D79.** The button that reads "Review principle" never sends or opens anything. "Opt in and ask" stays only for a press that names its topic (Start on a point or story) and for Send in the choice.
+- **D81.** The panel is put back as it was before the request: the chat, or nothing. Asking always moves the panel to Meeting chat, so Your Mirror and an open thread do not come back, as with your own Cancel today. Under People, Record or More the panel below is put back without anything moving on screen. The way back above the tray and the bar in the chat go at once, as D69 allows. The notice stands in the call's own place (under the top bar, where requests show), also when the request was on screen. With the page hidden or the connection lost at that moment, it shows when the person is back. On a phone the sheet closes to the card.
+- **D82.** In a group, Start on a point or story opens the choice with that topic picked, replacing a kept one, at every size; its line shows before a person is picked. The sheet ends above the call's buttons, so Mute and Leave stay in reach. While the search has the keyboard, the sheet ends at the keyboard and Send steps aside; it is back when the search is left. Held sideways there is no height for that, so there the sheet covers the call as the chat does. The choice also says who sees the principle first, which the old sheet did. If the picked person leaves, the names are asked again and the point stays. The sheet closes once the request is sent; after a failed send, or Back from the principle, the choice is open again as it was. The picked person is marked in light blue, so Send is the one filled button.
+- **D83.** Opening shows every word with one press, with no "show more" inside. What to do (question, slider, Submit, Cancel, End round) stays at the sheet's edge; only the part above it scrolls. Opened or closed is kept per point or story for the whole call, from the choice to the end of the round and from the notice to the round. "At its end" means 10/10 and the sheet that stays after the other person ended the round. This changes a P1843 test ("Submit is a scroll away").
+- **D84.** An engine change comes with it: today every join opens the microphone, and a refusal ends the call. With the microphone off and not allowed yet, the join opens none; a microphone that is refused joins muted. Pressing the microphone in the call asks then, and a refusal leaves the person in the call, muted. The question takes the place of the Ask button, so one button is filled; the name is checked first; it is asked once per visit and holds for both "Ask to join" buttons. Allow asks for both and falls back to the microphone alone; it never turns the camera on by itself. "Continue without" also stops a camera that was on. "Blocked" follows the browser's setting while the page is open. A browser that cannot say counts as not asked.
+- **D85.** Join is hidden while you are muted, and while an automatic join is about to run or running. In every other case it stays as today. The line reads "Transcribing everyone · started by {name}" (D33). While you are muted and someone else transcribes, nothing offers to start a transcription that already runs: Clarify's place above the tray is empty, as in a call that does not offer it, and Your Mirror says that your words are added when you unmute.
+- **D86.** Both cards use the smaller of the two pictures' rooms, so a camera held upright beside a wide one gives equal cards too. Both show the job, or neither does.
+- **D87.** "During a round" is while the round runs and its pair is on the stage, for the two and for anyone watching. "Weak" is the bars' own lowest rating or a lost connection. Someone not opted in keeps their "Opt in" button.
+- **D89.** The empty list while somebody transcribes. The sentence about starting the transcription stays.
+- **Also:** on your own small picture "Undecided" was cut off at the edge (founder's screenshot, 08:52); the mark fits its picture.
+
 ### What changes in the state tables
 
 - **Desktop:** "They said Not now, panel open" becomes "the panel as it was before the request; the notice at the top right". Every other row of round 5's table stands.
@@ -75,7 +90,11 @@ Not in this round, agreed with the founder: typing to the Mirror without a Clari
 
 ### The black picture (D88), what is known
 
-Two windows on one computer, one of them private, in one call, sharing the built-in camera. 07:54: the other person's picture is fine. 07:56: it is black in a window set to phone size. 07:57: still black, while the own camera in that same window is fine. 08:02, window back at desktop size: both pictures black. The camera was on in the app throughout, so a black picture showed instead of the person's photo. No file under `src` was saved between 07:47 and 08:02:43, so it was not a reload. The computer's log shows the browser using the camera at 07:54 and the camera powered off at 08:02:45; the time between was not read. R1 below is the same symptom in round 5, replayed twice without a black picture. Not tried: two windows where one is private, or covered by the other, for ten minutes.
+Two windows on one computer, one of them private, in one call, sharing the built-in camera. 07:54: the other person's picture is fine. 07:56: it is black in a window set to phone size. 07:57: still black, while the own camera in that same window is fine. 08:02, window back at desktop size: both pictures black. The camera was on in the app throughout, so a black picture showed instead of the person's photo. No file under `src` was saved between 07:47 and 08:02:43, so it was not a reload. R1 below is the same symptom in round 5, replayed twice without a black picture.
+
+**Tried in round 6, not reproduced.** Two Chrome windows with separate sign-ins and the built-in camera, in one call, each in turn in front of the other for 30 seconds, every third turn at phone size, with Chrome's own saving for covered windows left on: 8 minutes 52 seconds, 18 turns, 114 readings of a picture on screen, none dark (brightness 140 to 173 of 255), no track stopped or paused. The probe was stopped by the agent before its ten minutes were over. One thing it showed and did not explain: one person's camera went off in both windows after 30 seconds, when the windows first changed places, and stayed off, so from then on one picture each was read. The probe does not switch it off; whether a person did or the app did is not known.
+
+**What the computer's log says about 07:50 to 08:03.** The camera sent pictures to the browser the whole time (one line a second, no gap) until it was switched off at 08:02:45. The browser's parts did not restart. One event fits the time: at 07:55:09 the browser had no free picture buffer for three frames in a row (error -6689, "dropping frame"), just after a window was opened or resized, between the good picture of 07:54 and the black one of 07:56. So the black came in after the camera, inside the browser or our drawing of it; which of the two is not known. Nothing found points at this branch. Filed as INBOX-590 with these findings.
 
 ## Round 5 (2026-12-18), built
 
@@ -506,7 +525,7 @@ Phone boxes at 320 px and 375 px, desktop boxes at 1280 px, with two real people
 - [ ] D81: after Not now the asker sees the panel or sheet close, the chat back if it was open, and the notice; with the request hidden, or the chat or Your Mirror in front, nothing moves; a started round the other person ends still stays until ×.
 - [ ] D82: on a phone, one-on-one and in a group, a person picks a point, and a story, and sends; sends with nothing picked; closes the sheet and finds the choice again; searches with the keyboard open and sees part of the list. No call button is covered by the sheet's Send.
 - [ ] D83: on a phone a point longer than three lines opens to its last word and closes again: picked, waiting, number needed, both answered, 10/10, and in the other person's notice. Opened, it stays open when the step changes.
-- [ ] D84: with the browser not asked yet, allowed, blocked, and refused at its question, the page does what the row says, and in all four the person can ask to join. "Continue without" joins with both off, and the microphone can be turned on in the call.
+- [ ] D84: with the browser not asked yet, allowed, blocked, and refused at its question, the page does what the row says, and in all four the person can ask to join and is in the call once let in, with no browser question without a press. "Continue without" joins with both off, and the microphone can be turned on in the call.
 - [ ] D85: muted, no Join; unmuted, the transcript includes this person without a press; a failed automatic join still offers Join.
 - [ ] D86: both cards have the same width and height (within 1 px) at 1024, 1280 and 1440 px, side by side and with the panel open, no word cut.
 - [ ] D87: during a round on a phone, "You", the check alone, no bars on a good connection, bars on a weak one.
