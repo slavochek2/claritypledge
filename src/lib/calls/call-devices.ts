@@ -69,6 +69,13 @@ export function exactConstraints(deviceId: string, base?: MediaTrackConstraints)
   return { ...(base ?? {}), deviceId: { exact: deviceId } };
 }
 
+/** Many phones hold one camera at a time: a second one is refused with these until the first is let go (P1857 R4, measured
+ *  on a Galaxy S22 Ultra: 8 of its 12 camera pairs). Any other failure says nothing about the camera in use. */
+const CAMERA_BUSY = new Set(['NotReadableError', 'AbortError']);
+export function cameraBusy(e: unknown): boolean {
+  return CAMERA_BUSY.has((e as { name?: string } | null)?.name ?? '');
+}
+
 /**
  * Opens with the remembered device as a wish; if that request fails, once more with no device id (the browser's default).
  * A refusal of the permission itself fails both, and is reported as the second one.

@@ -8,7 +8,7 @@
  * (call-devices.ts) and never turns a camera on.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
-import { exactConstraints, openWithWish, rememberDevice, trackDeviceId, type DeviceKind } from '@/lib/calls/call-devices';
+import { cameraBusy, exactConstraints, openWithWish, rememberDevice, trackDeviceId, type DeviceKind } from '@/lib/calls/call-devices';
 import type { DeviceActions } from '@/app/components/calls/device-menu-model';
 import { HINT_BLOCKED, HINT_NO_CAMERA, HINT_NO_MICROPHONE } from './guest-waiting-copy';
 
@@ -28,8 +28,6 @@ function stopTracks(stream: MediaStream | null): void {
 }
 
 /** Two cameras cannot be open together on some phones: these errors on a switch mean "the old one is in the way". */
-const BUSY = new Set(['NotReadableError', 'AbortError']);
-const errName = (e: unknown) => (e as { name?: string })?.name ?? '';
 
 /** Reads the two non-prompting hints. Each API may be missing or throw: then no hint. */
 async function micHintNow(): Promise<string | null> {
@@ -138,7 +136,7 @@ export function useGuestPreview(handle: MutableRefObject<GuestHandle | null>, sh
       next = await open(deviceId);
     } catch (e) {
       if (gone()) return false;
-      if (BUSY.has(errName(e))) { // this phone cannot hold two cameras: let the old go, then try again
+      if (cameraBusy(e)) { // this phone cannot hold two cameras: let the old go, then try again
         stopTracks(old);
         try {
           next = await open(deviceId);

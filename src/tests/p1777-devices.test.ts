@@ -12,6 +12,7 @@ import { useCall, type CallRoom } from '@/lib/calls/use-call';
 import { CALL_CAMERA_CONSTRAINTS } from '@/lib/calls/call-engine';
 import { acquireMic, onMicSwitch, resetMicOwnerForTests, switchMic } from '@/lib/audio/mic-owner';
 import { useFollowMicSwitch } from '@/app/contexts/room-capture-switch';
+import { useHeldMedia } from '@/app/contexts/use-held-media';
 import {
   exactConstraints, listDevices, openWithWish, preferredDevice, rememberDevice, selectedId, speakerSelectable,
 } from '@/lib/calls/call-devices';
@@ -480,6 +481,8 @@ describe('P1777 use-call: switching the camera', () => {
     let switching: Promise<boolean> = Promise.resolve(true);
     await act(async () => { switching = hook.result.current.switchCamera('cam-2'); await Promise.resolve(); await Promise.resolve(); });
     await act(async () => { await hook.result.current.leave(); });
+    // At once, not when the swap is done: the camera light must not outlive the call.
+    expect([next, ...next.clones].map((t) => t.readyState)).toEqual(['ended', 'ended']);
     await act(async () => { finish(); await switching; });
     expect(next.readyState).toBe('ended');
   });
@@ -522,6 +525,72 @@ describe('P1777 use-call: switching the camera', () => {
     expect(preferredDevice('cam')).toBeNull();
   });
 
+  describe('P1857 R4: a phone that holds one camera at a time', () => {
+    const busy = () => new DOMException('in use', 'NotReadableError');
+    /** Opens only while no other camera is on, as the phone does. */
+    async function phone(refuse: string[] = []) {
+      const rig = makeRig();
+      const hook = await joined(rig);
+      await act(async () => { await hook.result.current.toggleCamera(); });
+      const opened: FakeTrack[] = [];
+      const on = () => [...rig.cameras, ...rig.cameras.flatMap((c) => c.clones), ...opened, ...opened.flatMap((c) => c.clones)].some((t) => t.readyState === 'live');
+      getUserMedia.mockImplementation(async ({ video }: { video: { deviceId: { exact: string } } }) => {
+        const id = video.deviceId.exact;
+        if (on() || refuse.includes(id)) throw busy();
+        const t = new FakeTrack('video', id);
+        opened.push(t);
+        return streamOf(t);
+      });
+      return { rig, hook, opened };
+    }
+
+    it('lets the old camera go, then opens the chosen one', async () => {
+      const { rig, hook, opened } = await phone();
+      let ok = false;
+      await act(async () => { ok = await hook.result.current.switchCamera('cam-2'); });
+      expect(ok).toBe(true);
+      expect(rig.cameras[0]!.readyState).toBe('ended');
+      expect(rig.fake.camPub.track.replaceTrack).toHaveBeenLastCalledWith(opened[0]!.clones[0], true);
+      expect(hook.result.current.deviceInUse('cam')).toBe('cam-2');
+      expect(preferredDevice('cam')).toBe('cam-2');
+      expect(hook.result.current.deviceError).toBeNull();
+      expect(hook.result.current.cameraOn).toBe(true);
+    });
+
+    it('the chosen one still fails: the one before comes back, and it says so', async () => {
+      const { hook, opened } = await phone(['cam-2']);
+      let ok = true;
+      await act(async () => { ok = await hook.result.current.switchCamera('cam-2'); });
+      expect(ok).toBe(false);
+      expect(opened.map((t) => [t.deviceId, t.readyState])).toEqual([['cam-old', 'live']]);
+      expect(hook.result.current.deviceInUse('cam')).toBe('cam-old');
+      expect(hook.result.current.cameraOn).toBe(true);
+      expect(hook.result.current.deviceError).toBe('cam');
+      expect(preferredDevice('cam')).toBeNull();
+    });
+
+    it('neither opens: the camera is off, not a frozen picture', async () => {
+      const { hook } = await phone(['cam-2', 'cam-old']);
+      await act(async () => { await hook.result.current.switchCamera('cam-2'); });
+      expect(hook.result.current.cameraOn).toBe(false);
+      expect(hook.result.current.deviceInUse('cam')).toBeNull();
+      expect(hook.result.current.deviceError).toBe('cam');
+    });
+
+    it('Leave while the chosen camera opens: it is stopped', async () => {
+      const { hook } = await phone();
+      const late = new FakeTrack('video', 'cam-2');
+      let finish: () => void = () => undefined;
+      getUserMedia.mockReset().mockRejectedValueOnce(busy()).mockImplementationOnce(() => new Promise((r) => { finish = () => r(streamOf(late)); }));
+      let switching: Promise<boolean> = Promise.resolve(true);
+      await act(async () => { switching = hook.result.current.switchCamera('cam-2'); await new Promise((r) => setTimeout(r, 0)); });
+      await act(async () => { await hook.result.current.leave(); });
+      await act(async () => { finish(); await switching; });
+      expect(late.readyState).toBe('ended');
+      expect(getUserMedia).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it('a swap that fails stops the new track and keeps the old one', async () => {
     const rig = makeRig();
     const hook = await joined(rig);
@@ -533,6 +602,53 @@ describe('P1777 use-call: switching the camera', () => {
     expect(next.readyState).toBe('ended');
     expect(rig.cameras[0]!.readyState).toBe('live');
     expect(hook.result.current.deviceError).toBe('cam');
+  });
+});
+
+describe('P1857 R4: switching the camera while it rings, on a phone that holds one camera at a time', () => {
+  async function ringing() {
+    const hook = renderHook(() => useHeldMedia({ current: null }, { current: 1 }));
+    const old = new FakeTrack('video', 'cam-old');
+    await act(async () => { hook.result.current.heldCam.current = streamOf(old); hook.result.current.wantVideo.current = true; });
+    return { hook, old };
+  }
+  const busy = () => new DOMException('in use', 'NotReadableError');
+
+  it('lets the old one go, then shows the chosen one', async () => {
+    const { hook, old } = await ringing();
+    const next = streamOf(new FakeTrack('video', 'cam-2'));
+    getUserMedia.mockRejectedValueOnce(busy()).mockImplementationOnce(async () => { expect(old.readyState).toBe('ended'); return next; });
+    let ok = false;
+    await act(async () => { ok = await hook.result.current.switchPreCamera('cam-2'); });
+    expect(ok).toBe(true);
+    expect(hook.result.current.preview).toBe(next);
+    expect(preferredDevice('cam')).toBe('cam-2');
+  });
+
+  it('the chosen one still fails: the one before comes back; neither: off, and it says so', async () => {
+    const { hook } = await ringing();
+    const back = streamOf(new FakeTrack('video', 'cam-old'));
+    getUserMedia.mockRejectedValueOnce(busy()).mockRejectedValueOnce(busy()).mockResolvedValueOnce(back);
+    let ok = true;
+    await act(async () => { ok = await hook.result.current.switchPreCamera('cam-2'); });
+    expect(ok).toBe(false);
+    expect(hook.result.current.preview).toBe(back);
+    expect(getUserMedia.mock.calls[2]![0].video.deviceId).toEqual({ exact: 'cam-old' });
+    getUserMedia.mockRejectedValue(busy());
+    await act(async () => { await hook.result.current.switchPreCamera('cam-2'); });
+    expect(hook.result.current.preview).toBeNull();
+    expect(hook.result.current.wantVideo.current).toBe(false);
+    expect(hook.result.current.cameraRefused).toBe(true);
+    expect(preferredDevice('cam')).toBeNull();
+  });
+
+  it('the ring ended while it opened: the new one is stopped', async () => {
+    const { hook } = await ringing();
+    const late = new FakeTrack('video', 'cam-2');
+    getUserMedia.mockRejectedValueOnce(busy()).mockImplementationOnce(async () => { hook.result.current.releaseHeld(); return streamOf(late); });
+    await act(async () => { await hook.result.current.switchPreCamera('cam-2'); });
+    expect(late.readyState).toBe('ended');
+    expect(hook.result.current.preview).toBeNull();
   });
 });
 

@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { acquireMic, onMicSwitch } from '@/lib/audio/mic-owner';
-import { exactConstraints, openWithWish, rememberDevice } from '@/lib/calls/call-devices';
+import { cameraBusy, exactConstraints, openWithWish, rememberDevice, trackDeviceId } from '@/lib/calls/call-devices';
 import { CALL_CAMERA_CONSTRAINTS } from '@/lib/calls/use-call';
 import { ringLive, stopStream, type Outgoing, type Ref, type Taken } from './direct-call-shared';
 
@@ -31,6 +31,8 @@ export function useHeldMedia(outRef: Ref<Outgoing | null>, outSeq: Ref<number>) 
   const heldCam = useRef<MediaStream | null>(null);
   const wantVideo = useRef(false);
   const camPending = useRef(false);
+  /** A camera switch still opening a camera; a call that connects meanwhile waits for it before it opens its own. */
+  const camSwitch = useRef<Promise<unknown> | null>(null);
 
   /** `keepNote`: the camera note on screen is another call's (a connected one), not the attempt's let go here. */
   const releaseHeld = useCallback((keepNote = false) => {
@@ -148,34 +150,66 @@ export function useHeldMedia(outRef: Ref<Outgoing | null>, outSeq: Ref<number>) 
     return true;
   }), []);
 
-  const switchPreCamera = useCallback(async (deviceId: string) => {
+  const pickPreCamera = useCallback(async (deviceId: string) => {
     const old = heldCam.current;
     if (!old || camPending.current) {
       if (!old) rememberDevice('cam', deviceId);
       return !old;
     }
     camPending.current = true;
-    try {
-      const next = await navigator.mediaDevices.getUserMedia({ video: exactConstraints(deviceId, CALL_CAMERA_CONSTRAINTS) });
-      // Turned off, or let go, while the new camera opened: the new one is never shown.
-      if (heldCam.current !== old) {
-        stopStream(next);
-        return false;
-      }
+    const open = (id: string) => navigator.mediaDevices.getUserMedia({ video: exactConstraints(id, CALL_CAMERA_CONSTRAINTS) });
+    /** Shows `next` in the old one's place. Let go while it opened (the ring ended): never shown. */
+    const show = (next: MediaStream) => {
+      if (heldCam.current !== old) return stopStream(next), false;
       heldCam.current = next;
       setPreview(next);
       stopStream(old);
-      rememberDevice('cam', deviceId);
       return true;
-    } catch {
+    };
+    // It opened, so it is the choice from now on, also for a call that was answered meanwhile.
+    const chosen = (next: MediaStream) => {
+      rememberDevice('cam', deviceId);
+      return show(next);
+    };
+    try {
+      return chosen(await open(deviceId));
+    } catch (e) {
+      if (!cameraBusy(e)) return false; // the old camera stays on
+      if (heldCam.current !== old) {
+        rememberDevice('cam', deviceId); // answered meanwhile: the call opens the choice, or any camera if it cannot
+        return false;
+      }
+      // P1857 R4: this phone holds one camera at a time. The old one goes first, and comes back if the new one fails.
+      const before = trackDeviceId(old.getVideoTracks()[0]);
+      stopStream(old);
+      const next = await open(deviceId).catch(() => null);
+      if (next) return chosen(next);
+      const back = before && heldCam.current === old ? await open(before).catch(() => null) : null;
+      if (back) show(back);
+      else if (heldCam.current === old) {
+        heldCam.current = null;
+        wantVideo.current = false;
+        setPreview(null);
+        setCameraRefused(true);
+      }
       return false;
     } finally {
       camPending.current = false;
     }
   }, []);
 
+  const switchPreCamera = useCallback((deviceId: string): Promise<boolean> => {
+    const run = pickPreCamera(deviceId);
+    if (!camSwitch.current) {
+      camSwitch.current = run;
+      const done = () => { camSwitch.current = null; };
+      run.then(done, done);
+    }
+    return run;
+  }, [pickPreCamera]);
+
   return {
-    switchPreCamera,
+    switchPreCamera, camSwitch,
     preview, setPreview, cameraRefused, setCameraRefused, preMuted, preMutedRef, setPreMuted, clearPreMute,
     heldMic, heldCam, wantVideo, releaseHeld, takeMedia, togglePreMute, togglePreCamera,
   };

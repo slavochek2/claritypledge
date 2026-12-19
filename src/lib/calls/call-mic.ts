@@ -6,6 +6,7 @@
 import { Track, type LocalAudioTrack } from 'livekit-client';
 import { RELEASE_TIMEOUT_MS, tilesOf, type CallRoom, type CallTile, type UseCallDeps } from './call-engine';
 import { attempt, boundedBy, publishCamera, releaseCamera, tellTap, type Session } from './call-session';
+import { trackDeviceId } from './call-devices';
 import { holdAtCallSize, oneCameraChange, resizeCamera } from './call-camera-size';
 
 /** What the steps need from the hook. `depsRef` is read at each use, never captured earlier. */
@@ -196,6 +197,36 @@ export function switchCameraSteps(s: Session, room: CallRoom, track: MediaStream
   return oneCameraChange(s, () => swapCamera(s, room, track, live)); // P1799: never while a recording resizes the old one
 }
 
+/**
+ * P1857 R4: the same switch on a phone that holds one camera at a time. The camera in use (and a recording's copy of it) is
+ * let go first, then the chosen one opens; if it does not, the one before comes back. Everybody sees a still picture for
+ * about a second. True only when the chosen camera is the one shown; with neither opening, the camera is off and says so.
+ */
+export function switchCameraAlone(s: Session, room: CallRoom, chosen: string, open: (id: string) => Promise<MediaStreamTrack>, live: () => boolean): Promise<boolean> {
+  return oneCameraChange(s, async () => {
+    const before = trackDeviceId(s.videoTracks[s.videoTracks.length - 1]);
+    if (!live() || s.videoTracks.length === 0) return false;
+    s.cameraSource = null;
+    tellTap(s, (t) => t.camera(null, null));
+    for (const t of s.videoTracks) t.stop(); // they stay listed: the camera still counts as on until one replaces them
+    const left = () => !live() || s.videoTracks.length === 0;
+    let opened = false;
+    for (const id of before ? [chosen, before] : [chosen]) {
+      const track = await open(id).catch(() => null);
+      if (left()) {
+        track?.stop(); // left while it opened
+        return false;
+      }
+      opened ||= !!track;
+      if (track && (await swapCamera(s, room, track, live))) return id === chosen;
+      if (left()) return false;
+    }
+    await releaseCamera(s, room);
+    s.cameraLost?.(!opened);
+    return false;
+  });
+}
+
 async function swapCamera(s: Session, room: CallRoom, track: MediaStreamTrack, live: () => boolean): Promise<boolean> {
   const published = room.localParticipant.getTrackPublication(Track.Source.Camera)?.track;
   // P1799: the call sends a copy of the camera, so a recording can raise the source without changing the call's data.
@@ -206,12 +237,17 @@ async function swapCamera(s: Session, room: CallRoom, track: MediaStreamTrack, l
     track.stop();
     return false;
   }
-  await holdAtCallSize(sent);
+  // Listed from here, so a Leave during the steps below stops them at once, not when the steps are done.
+  s.videoTracks.push(track, sent);
   const dropNew = () => {
-    sent.stop();
-    track.stop();
+    for (const t of [sent, track]) {
+      t.stop();
+      const at = s.videoTracks.indexOf(t);
+      if (at >= 0) s.videoTracks.splice(at, 1);
+    }
   };
-  if (!published) {
+  await holdAtCallSize(sent);
+  if (!published || !live()) {
     dropNew();
     return false;
   }
@@ -368,10 +404,11 @@ export async function cameraOnSteps(s: Session, room: CallRoom, openCamera: () =
   }
   view.setCameraOn(true);
   view.setTiles(tilesOf(room, s.muted));
-  s.cameraLost = () => {
+  s.cameraLost = (unopened = false) => {
     if (!live()) return;
     view.setCameraOn(false);
-    sendFailed(live, view);
+    if (unopened) view.setCameraError(true);
+    else sendFailed(live, view);
     view.setTiles(tilesOf(room, s.muted));
   };
   if (s.cameraSource === track) tellTap(s, (t) => t.camera(track, (want) => resizeCamera(s, room, track, want)));

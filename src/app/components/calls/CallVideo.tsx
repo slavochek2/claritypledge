@@ -6,9 +6,12 @@
 import { useEffect, useRef } from 'react';
 import type { VideoTrack } from 'livekit-client';
 import { cn } from '@/lib/utils';
+import { useVideoRatio } from './picture-fit';
 
-export function TrackVideo({ track, mirror = false, className }: { track: VideoTrack; mirror?: boolean; className?: string }) {
+export function TrackVideo({ track, mirror = false, className, onRatio }: { track: VideoTrack; mirror?: boolean; className?: string; onRatio?: (ratio: number | null) => void }) {
   const ref = useRef<HTMLVideoElement>(null);
+  const ratio = useVideoRatio(ref, track, null);
+  useEffect(() => onRatio?.(ratio), [ratio, onRatio]);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;

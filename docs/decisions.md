@@ -281,6 +281,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Consequences:** Upright phones stay cut on a desktop until P1857 ships. Gemini reviewed the claim and agreed with changes; its two main gaps were confirmed in the code. **Falsifier:** P1857 ships and an upright phone still loses more than a tenth of its picture on a desktop.
 **References:** [P1806](../features/archive/p1806_portrait_call_video_cropped.md) · [P1857](../features/p1857_calm_call_screen_phone_and_desktop.md)
 
+## 2026-12-19 [technical]: A camera switch lets the old camera go first only after the phone refuses two at once (P1857 R4, narrows P1777)
+
+**Context:** P1777 opens the new device first, so a failure leaves the old one working. On a real Galaxy S22 Ultra two of the four listed cameras could never be chosen in a call: the phone holds one camera at a time, and 8 of its 12 camera pairs were refused while the first was on. Browser emulation and a computer's camera never show this.
+**Decision:** The new camera is still opened first. Only when the refusal means "in use" (`cameraBusy`) is the old one released, the chosen one opened, and the old one opened again if that fails. A recording's copy of the camera is released with it, or the phone still counts the camera as held. A call answered during a switch on the ringing screen waits for the switch before it opens its own camera.
+**Alternatives rejected:** Always releasing first: on every other device a failed choice would cost a working picture. Hiding the cameras that fail: which ones fail depends on which one is on.
+**Consequences:** On such phones the picture is gone for about a second while switching. Any new code that opens a second camera needs the same order, and a check on a real phone.
+**References:** [call-screen-functions.md](technical/call-screen-functions.md), `src/lib/calls/call-mic.ts`
+
 ## 2026-12-18 [product]: A listening round can be about any public point you took a position on; a private one has to be shared first (P1857 D76, changes P1725)
 
 **Context:** Since P1725 a point could be picked for a round only when it was posted in that chat (later also from a shared canvas, P1779), while every public story of yours could. The founder searched "st1" in a call and saw only stories.

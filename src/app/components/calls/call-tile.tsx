@@ -77,9 +77,9 @@ function personOf(tile: CallTile, author?: ChatAuthor) {
   return { name: author?.name ?? tile.name, avatarUrl: author?.avatarUrl ?? null, avatarColor: author?.avatarColor ?? undefined, hasPledged: author?.hasPledged ?? false };
 }
 
-function Picture({ tile, small, author, onRatio }: { tile: CallTile; small: boolean; author?: ChatAuthor; onRatio: (ratio: number | null) => void }) {
+function Picture({ tile, small, inCorner, author, onRatio }: { tile: CallTile; small: boolean; inCorner: boolean; author?: ChatAuthor; onRatio: (ratio: number | null) => void }) {
   const ref = useRef<HTMLVideoElement>(null);
-  const ratio = useVideoRatio(ref, tile.video ?? null);
+  const ratio = useVideoRatio(ref, tile.video ?? null, inCorner ? null : undefined);
   useEffect(() => onRatio(ratio), [ratio, onRatio]);
   useEffect(() => {
     const el = ref.current;
@@ -152,7 +152,7 @@ export function CallTileView({ tile, speakingLabel, mutedLabel, listening, small
       style={box}
       className={cn('relative h-full w-full overflow-hidden rounded-xl bg-neutral-800 lg:rounded-2xl', tile.isSpeaking && 'ring-2 ring-white/70', className, ownShape && 'aspect-auto h-full max-h-none')}
     >
-      <Picture tile={tile} small={small} author={author} onRatio={setRatio} />
+      <Picture tile={tile} small={small} inCorner={fit === 'corner'} author={author} onRatio={setRatio} />
       <NameRow tile={tile} small={small} mutedLabel={mutedLabel} speakingLabel={speakingLabel} besideCard={corner || clearCorner} cardBeside={corner} />
       {listening && <TileListeningMarks listening={listening} small={small} underBar={underBar} />}
       {corner && side && <CallRoleCard side={side} place="corner" />}

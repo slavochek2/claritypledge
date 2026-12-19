@@ -337,8 +337,9 @@ export interface Session {
   cameraSource: MediaStreamTrack | null;
   /** P1799: the last change of the sent camera (a switch or a resize); the next one waits for it. */
   cameraChange: Promise<unknown>;
-  /** P1799: the call could not go on sending the camera after a resize; the screen says the camera is off. */
-  cameraLost: (() => void) | null;
+  /** P1799: the call could not go on sending the camera after a resize; the screen says the camera is off. `unopened`
+   *  (P1857 R4): no camera would open, so the note is about the camera and not about sending. */
+  cameraLost: ((unopened?: boolean) => void) | null;
   /** P1799: the recording this attempt reports its tracks to, or null. */
   tap: RecordingTap | null;
 }

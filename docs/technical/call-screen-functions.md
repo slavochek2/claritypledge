@@ -17,7 +17,7 @@ Every function of the call screen, made from the code on `main` before P1857 mov
 |---|---|---|---|---|---|
 | 1 | Mute and unmute | Bottom bar | All | Dock | e2e/p1711-chat-calls |
 | 2 | Camera on and off | Bottom bar | All | Dock | e2e/p1711-chat-calls |
-| 3 | Choose microphone, speaker, camera | Arrows on Mute and Camera (desktop), one device button (phone) | All | Arrows stay on desktop; More on both. The same menu on the meeting-link page, joined to its button as in the dock (`DevicePill`, D77), before and while you wait to be let in; the choice is kept and used in the call (D59) | e2e/p1857-calm-call-screen, p1725-uat3-chrome, p1857-d59-guest-devices, e2e/p1857-round5 |
+| 3 | Choose microphone, speaker, camera | Arrows on Mute and Camera (desktop), one device button (phone) | All | Arrows stay on desktop; More on both. The same menu on the meeting-link page, joined to its button as in the dock (`DevicePill`, D77), before and while you wait to be let in; the choice is kept and used in the call (D59). A phone that holds one camera at a time lets the old one go first, and gets it back if the new one does not open (R4) | e2e/p1857-calm-call-screen, p1725-uat3-chrome, p1857-d59-guest-devices, e2e/p1857-round5 |
 | 4 | Share your screen | Bottom bar, desktop only | All | Dock, desktop only | p1780-call-share-controls |
 | 5 | Stop your own share | Notice above the controls | All | Same notice | p1780-call-share-controls |
 | 6 | Watch a shared screen, full screen, leave full screen | Stage | All | Stage | p1780-call-share-stage |
@@ -53,7 +53,7 @@ Every function of the call screen, made from the code on `main` before P1857 mov
 | 33 | Pages of people, swipe | Arrows and swipe, 4 a page on a phone, 9 on a desktop | G M E | Same | p1725-ac-gaps2 |
 | 34 | Who is talking, muted, reconnecting | Marks on the picture | All | Same | p1725-uat3-round |
 | 35 | Camera off | Avatar | All | The person's photo, or initials without one, in the middle; the white ring is the only sign of speaking on the picture (D50) | p1725-uat3-chrome, e2e/p1857-call-layout |
-| 74 | How much of a person's picture is cut | Filled the box, about 29% of its height cut on a wide desktop | All | Desktop: at most 10%; a box that would cut more takes the camera's own shape, centred (D60). Phone: fills its place | e2e/p1857-round5 |
+| 74 | How much of a person's picture is cut | Filled the box, about 29% of its height cut on a wide desktop | All | Desktop: at most 10%; a box that would cut more takes the camera's own shape, centred (D60). Phone: fills its place; your own small picture has your camera's shape, so all of it shows (R3) | e2e/p1857-round5 |
 | 72 | Two people: the other person large and you small, or side by side | Two equal tiles | D G M E (two people, no share) | Desktop: large picture with yours in the corner; "Side by side" in More switches, kept after a reload (D35). Phone: large picture | e2e/p1857-round2 |
 | 73 | Your own camera while a video call rings | Dimmed behind the name | All (caller) | Full screen at full brightness, name and status small at the top (D38) | e2e/p1857-round2 |
 

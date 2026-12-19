@@ -6,9 +6,17 @@
  */
 import { useCallback, useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import { onMicSwitch, switchMic as switchMicOwner } from '@/lib/audio/mic-owner';
-import { applySpeaker, exactConstraints, rememberDevice, trackDeviceId } from './call-devices';
+import { applySpeaker, cameraBusy, exactConstraints, rememberDevice, trackDeviceId } from './call-devices';
 import { CALL_CAMERA_CONSTRAINTS, type CallStatus, type CallTile, type Session, type UseCall, type UseCallDeps } from './call-config';
 import { runtime } from './call-loader';
+
+async function openExactly(deviceId: string): Promise<MediaStreamTrack> {
+  const stream = await navigator.mediaDevices.getUserMedia({ video: exactConstraints(deviceId, CALL_CAMERA_CONSTRAINTS) });
+  const [track] = stream.getVideoTracks();
+  stream.getTracks().forEach((t) => { if (t !== track) t.stop(); });
+  if (!track) throw new Error('no camera track');
+  return track;
+}
 
 /** Positional (useCall's own refs and state writers, in this order) so the call in useCall stays one statement. */
 export function useCallDevices(
@@ -45,7 +53,8 @@ export function useCallDevices(
   }), [session, gen, statusRef, depsRef, watchMic, setLost, setMuted, setTiles, setDeviceError]);
 
   /** P1777 D1: a camera chosen by hand. Off: remembered only, and the camera stays off. On: the new camera opens first
-   *  (exactly that one, no fallback, so nobody is shown through a camera they did not choose), then replaces the old. */
+   *  (exactly that one, no fallback, so nobody is shown through a camera they did not choose), then replaces the old. A
+   *  phone that holds one camera at a time refuses that: the old one is let go first, and comes back if the new one fails. */
   const switchCamera = useCallback(async (deviceId: string) => {
     const s = session.current;
     const room = s.room;
@@ -56,29 +65,35 @@ export function useCallDevices(
     if (s.cameraBusy) return false;
     const myGen = gen.current;
     const live = () => gen.current === myGen && session.current === s;
+    /** Leave stops it at once, wherever the switch stands by then. */
+    const open = async (id: string) => {
+      const opened = await openExactly(id);
+      if (s.abort.signal.aborted) opened.stop();
+      else s.abort.signal.addEventListener('abort', () => opened.stop(), { once: true });
+      return opened;
+    };
     s.cameraBusy = true;
     setCameraPending(true);
     try {
       let track: MediaStreamTrack | undefined;
+      let busy = false;
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: exactConstraints(deviceId, CALL_CAMERA_CONSTRAINTS) });
-        track = stream.getVideoTracks()[0];
-        stream.getTracks().forEach((t) => { if (t !== track) t.stop(); });
-      } catch {
-        track = undefined;
+        track = await open(deviceId);
+      } catch (e) {
+        busy = cameraBusy(e);
       }
       // The camera was turned off, or the call moved on, while the new one opened: it is let go, never shown.
       if (track && (!live() || s.videoTracks.length === 0)) {
         track.stop();
         return false;
       }
-      const ok = !!track && (await runtime().switchCameraSteps(s, room, track, live));
+      const ok = track
+        ? await runtime().switchCameraSteps(s, room, track, live)
+        : busy && (await runtime().switchCameraAlone(s, room, deviceId, open, live));
       if (live()) {
         setDeviceError(ok ? null : 'cam');
-        if (ok) {
-          rememberDevice('cam', deviceId);
-          setTiles(runtime().tilesOf(room, s.muted));
-        }
+        if (ok) rememberDevice('cam', deviceId);
+        if (ok || busy) setTiles(runtime().tilesOf(room, s.muted)); // busy: the old camera may have come back as a new picture
       }
       return ok;
     } finally {

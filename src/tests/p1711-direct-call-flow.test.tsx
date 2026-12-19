@@ -3,6 +3,7 @@
  * sounds mocked and fake timers for the deadlines. The server is a map of rows: `emit` changes a row the way the chat
  * channel does, and `getMyCalls` reads the same map, so the hook's own resync never contradicts a test.
  */
+import { preferredDevice, rememberDevice } from '@/lib/calls/call-devices';
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatCall, MineCall } from '@/app/data/chat-calls';
@@ -706,7 +707,7 @@ describe('P1711 review round 3 (Opus): the direct flow', () => {
     chatCallRow({ id: 'call2', conversationId: 'c2', startedBy: 'other', ringUntil: iso(T0 + 30_000), ...over });
   const trackedStream = () => {
     const stop = vi.fn();
-    return { stop, s: { getTracks: () => [{ stop }], getAudioTracks: () => [{ enabled: true }] } as unknown as MediaStream };
+    return { stop, s: { getTracks: () => [{ stop }], getAudioTracks: () => [{ enabled: true }], getVideoTracks: () => [{ stop }] } as unknown as MediaStream };
   };
   const engine = (s: ReturnType<typeof setup>, st: 'joining' | 'in-call' | 'idle') => {
     (s.d as { engineStatus: string }).engineStatus = st;
@@ -848,6 +849,50 @@ describe('P1711 review round 3 (Opus): the direct flow', () => {
     act(() => { s.flow().closeOutgoing(); s.flow().hangUpDirect(); });
     engine(s, 'in-call');
     expect(s.d.turnCameraOn).not.toHaveBeenCalled();
+  });
+
+  it('P1857 R4: answered while a camera is being switched: the call opens its camera once that is over, never beside it', async () => {
+    const s = setup();
+    const cam = trackedStream();
+    gum.mockResolvedValue(cam.s);
+    await ringOut(s, ringingRow({ id: 'callW', video: true }));
+    act(() => s.flow().togglePreCamera());
+    await flush();
+    const late = trackedStream();
+    let opened: () => void = () => undefined;
+    gum.mockRejectedValueOnce(new DOMException('in use', 'NotReadableError')).mockImplementationOnce(() => new Promise((r) => { opened = () => r(late.s); }));
+    act(() => { void s.flow().switchPreCamera('cam-2'); });
+    await flush();
+    await emit(ringingRow({ id: 'callW', video: true, rangAt: iso(T0 + 500), answeredAt: iso(T0 + 1000) }));
+    engine(s, 'joining');
+    engine(s, 'in-call');
+    await flush();
+    expect(s.d.turnCameraOn).not.toHaveBeenCalled();
+    await act(async () => { opened(); });
+    await flush();
+    expect(late.stop).toHaveBeenCalled();
+    expect(s.d.turnCameraOn).toHaveBeenCalledTimes(1);
+    expect(preferredDevice('cam')).toBe('cam-2');
+    rememberDevice('cam', null);
+  });
+
+  it('P1857 R4: answered before the phone refuses the second camera: the choice is kept for the call', async () => {
+    const s = setup();
+    gum.mockResolvedValue(trackedStream().s);
+    await ringOut(s, ringingRow({ id: 'callX', video: true }));
+    act(() => s.flow().togglePreCamera());
+    await flush();
+    let refuse: () => void = () => undefined;
+    gum.mockImplementationOnce(() => new Promise((_, no) => { refuse = () => no(new DOMException('in use', 'NotReadableError')); }));
+    act(() => { void s.flow().switchPreCamera('cam-2'); });
+    await emit(ringingRow({ id: 'callX', video: true, rangAt: iso(T0 + 500), answeredAt: iso(T0 + 1000) }));
+    engine(s, 'joining');
+    engine(s, 'in-call');
+    await act(async () => { refuse(); });
+    await flush();
+    expect(s.d.turnCameraOn).toHaveBeenCalledTimes(1);
+    expect(preferredDevice('cam')).toBe('cam-2');
+    rememberDevice('cam', null);
   });
 
   it('control: the video direct call itself turns the camera on when it connects', async () => {

@@ -25,8 +25,9 @@ export function fittedBox(room: { width: number; height: number }, videoRatio: n
     : { width: room.width, height: room.width / videoRatio };
 }
 
-/** The shape of what a video element plays, following it when the camera turns or another layer comes in. */
-export function useVideoRatio(ref: RefObject<HTMLVideoElement | null>, track: unknown): number | null {
+/** The shape of what a video element plays, following it when the camera turns or another layer comes in. `before`: the
+ *  shape until the first frame; null where the room already has the likely shape, so the picture does not flash sideways. */
+export function useVideoRatio(ref: RefObject<HTMLVideoElement | null>, track: unknown, before: number | null = USUAL_RATIO): number | null {
   const [seen, setSeen] = useState<{ track: unknown; ratio: number } | null>(null);
   useEffect(() => {
     const el = ref.current;
@@ -38,7 +39,7 @@ export function useVideoRatio(ref: RefObject<HTMLVideoElement | null>, track: un
     return () => { el.removeEventListener('loadedmetadata', read); el.removeEventListener('resize', read); };
   }, [ref, track]);
   if (!track) return null;
-  return seen?.track === track ? seen.ratio : USUAL_RATIO;
+  return seen?.track === track ? seen.ratio : before;
 }
 
 /** An element's inner size, kept up to date. Zero until it is laid out (and in a test without layout). */

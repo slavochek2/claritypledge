@@ -73,7 +73,7 @@ export function useDirectCallFlow(d: DirectFlowDeps): DirectFlow {
   const outSeq = useRef(0);
   const inSeq = useRef(0);
   const media = useHeldMedia(outRef, outSeq);
-  const { heldMic, heldCam, wantVideo, preMutedRef, setPreMuted, clearPreMute, setPreview, releaseHeld, takeMedia } = media;
+  const { heldMic, heldCam, camSwitch, wantVideo, preMutedRef, setPreMuted, clearPreMute, setPreview, releaseHeld, takeMedia } = media;
   const dRef = useRef(d);
   dRef.current = d;
   const { awaiting, joinVideo, joinMedia, rejoined, dropJoin } = useJoinState(wantVideo, clearPreMute);
@@ -221,7 +221,14 @@ export function useDirectCallFlow(d: DirectFlowDeps): DirectFlow {
         heldCam.current = null;
         setPreview(null);
       }
-      if (turnOn) void dRef.current.turnCameraOn();
+      if (turnOn) {
+        // P1857 R4: answered while a camera was being switched: on a phone that holds one camera at a time, two openings at
+        // once leave the call without one.
+        const id = directRef.current;
+        const on = () => { if (directRef.current === id) void dRef.current.turnCameraOn(); };
+        if (camSwitch.current) void camSwitch.current.then(on, on);
+        else on();
+      }
     } else if (st === 'failed' || st === 'idle') {
       awaiting.current = 'no';
       joinVideo.current = false;
@@ -236,7 +243,7 @@ export function useDirectCallFlow(d: DirectFlowDeps): DirectFlow {
         if (rejoined.current !== id) void hangUpOwed(owed, id);
       }
     }
-  }, [d.engineStatus, d.cameraOn, releaseHeld, heldMic, heldCam, wantVideo, setPreMuted, setPreview, awaiting, joinMedia, joinVideo, rejoined, owed]);
+  }, [d.engineStatus, d.cameraOn, releaseHeld, heldMic, heldCam, camSwitch, wantVideo, setPreMuted, setPreview, awaiting, joinMedia, joinVideo, rejoined, owed]);
 
   /** Connects to an answered direct call. P1847: a call just placed or accepted connects even in a hidden tab, or the other
    *  person waits alone; a Rejoin there waits until the tab is shown (metered-services rule 3). */

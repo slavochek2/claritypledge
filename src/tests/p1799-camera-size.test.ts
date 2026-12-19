@@ -7,7 +7,7 @@
  * CAMERA's size, whatever size its own copy was asked to keep. The real call steps and the real controller run on it.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cameraOnSteps, switchCameraSteps } from '@/lib/calls/call-mic';
+import { cameraOnSteps, switchCameraAlone, switchCameraSteps } from '@/lib/calls/call-mic';
 import { resizeCamera } from '@/lib/calls/call-camera-size';
 import { releaseCamera } from '@/lib/calls/call-session';
 import { CALL_CAMERA_CONSTRAINTS, emptySession, type CallRoom } from '@/lib/calls/call-config';
@@ -168,6 +168,40 @@ describe('P1799: the recorded picture on a real camera', () => {
     expect(h.liveTracks()).toHaveLength(0);
     expect(h.sent()).toMatchObject({ own: '640x360', readyState: 'live' });
     expect(h.sent()!.cam).toBe(other);
+  });
+
+  it('P1857 R4: on a phone that holds one camera, the recording lets its copy go before the chosen camera opens', async () => {
+    const h = await call();
+    await h.cameraOn();
+    await h.record();
+    const other = new Camera();
+    let liveAtOpen = -1;
+    const open = async () => { liveAtOpen = h.liveTracks().length; return other.open() as unknown as MediaStreamTrack; };
+    expect(await switchCameraAlone(h.s, h.room, 'other', open, () => true)).toBe(true);
+    await flush();
+    expect(liveAtOpen).toBe(0);
+    expect(h.spans).toEqual([{ size: '1920x1080', state: 'stopped' }, { size: '1920x1080', state: 'recording' }]);
+    expect(h.sent()!.cam).toBe(other);
+  });
+
+  it('P1857 R4: no camera opens: off, and the note is about the camera, not about sending', async () => {
+    const h = await call();
+    await h.cameraOn();
+    expect(await switchCameraAlone(h.s, h.room, 'other', async () => { throw new Error('busy'); }, () => true)).toBe(false);
+    expect(h.view.setCameraOn).toHaveBeenLastCalledWith(false);
+    expect(h.view.setCameraError).toHaveBeenLastCalledWith(true);
+    expect(h.view.setCameraSendFailed).not.toHaveBeenCalledWith(true);
+    expect(h.liveTracks()).toHaveLength(0);
+  });
+
+  it('P1857 R4: a camera opens but cannot be sent: the note is about sending', async () => {
+    const h = await call();
+    await h.cameraOn();
+    h.pub.track.replaceTrack.mockRejectedValue(new Error('connection lost'));
+    const other = new Camera();
+    expect(await switchCameraAlone(h.s, h.room, 'other', async () => other.open() as unknown as MediaStreamTrack, () => true)).toBe(false);
+    expect(h.view.setCameraSendFailed).toHaveBeenLastCalledWith(true);
+    expect(h.liveTracks(other)).toHaveLength(0);
   });
 
   it('a laptop that cannot keep up: the picture is really written at 1280x720, as a new span', async () => {

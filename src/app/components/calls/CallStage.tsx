@@ -16,6 +16,7 @@ import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { CallTileView } from './call-tile';
 import { roomStageShows, useDuoLayout } from './duo-layout';
 import { StreamVideo, TrackVideo } from './CallVideo';
+import { PictureRoom } from './PictureRoom';
 import { CornerBars } from './ConnectionBars';
 import type { ScreenModel } from './call-screen-model';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
@@ -51,7 +52,26 @@ function Portrait({ model, tile }: { model: ScreenModel; tile?: CallTile }) {
   );
 }
 
-function DirectStage({ model, call }: { model: ScreenModel; call: UseCall }) {
+/** R3: the room your own small picture has on a phone: a phone camera's shape (9:16, or 16:9 sideways). Another shape gets
+ *  its own box in it, so your whole picture shows. */
+const SELF_ROOM = 'h-36 w-[5.0625rem] landscape:h-20 landscape:w-36';
+const SELF_VIEW = { phone: cn('absolute bottom-2 right-2 max-h-[62%]', SELF_ROOM), phoneOff: 'absolute bottom-2 right-2 h-28 max-h-[62%] w-20', desktop: 'absolute bottom-3 right-3 aspect-video w-[22%] min-w-44 max-w-72' };
+
+function SelfPicture({ self, video }: { self: CallTile; video: NonNullable<CallTile['video']> }) {
+  const [ratio, setRatio] = useState<number | null>(null);
+  return (
+    <PictureRoom ratio={ratio} corner>
+      {(box) => (
+        <div style={box} className={cn('relative overflow-hidden rounded-xl border border-white/20 bg-black shadow-lg', !box && 'h-full w-full')}>
+          <TrackVideo track={video} mirror onRatio={setRatio} />
+          <CornerBars quality={self.quality} name={self.name} />
+        </div>
+      )}
+    </PictureRoom>
+  );
+}
+
+function DirectStage({ model, call, isDesktop }: { model: ScreenModel; call: UseCall; isDesktop: boolean }) {
   const remote = call.tiles.find((t) => !t.isLocal);
   const self = call.tiles.find((t) => t.isLocal);
   return (
@@ -65,10 +85,7 @@ function DirectStage({ model, call }: { model: ScreenModel; call: UseCall }) {
       )}
       {remote && <CornerBars quality={remote.quality} name={remote.name} />}
       {self?.video && (
-        <div data-testid="call-self-view" className="absolute bottom-3 right-3 aspect-[3/4] w-24 overflow-hidden rounded-xl border border-white/20 bg-black shadow-lg sm:w-36">
-          <TrackVideo track={self.video} mirror />
-          <CornerBars quality={self.quality} name={self.name} />
-        </div>
+        <div data-testid="call-self-view" className={isDesktop ? SELF_VIEW.desktop : cn('absolute bottom-3 right-3', SELF_ROOM)}><SelfPicture self={self} video={self.video} /></div>
       )}
     </div>
   );
@@ -196,7 +213,6 @@ function PairAndStrip({ tiles, pairIds, isDesktop, listening, tileOf, bell }: {
 /** Two people and no round: on a phone the other person fills the stage and you stand small in its corner (D2). */
 /** P1857 round 2, D35: on a desktop, as on a phone, the other person large and you in the bottom-right corner (Google
  *  Meet's floating self-view), unless this device chose side by side in More; side by side keeps you on the right. */
-const SELF_VIEW = { phone: 'absolute bottom-2 right-2 h-28 max-h-[62%] w-20', desktop: 'absolute bottom-3 right-3 aspect-video w-[22%] min-w-44 max-w-72' };
 
 function Duo({ tiles, isDesktop, tileOf }: { tiles: CallTile[]; isDesktop: boolean; tileOf: TileOf }) {
   const [theirs, mine] = othersFirst(tiles);
@@ -212,7 +228,7 @@ function Duo({ tiles, isDesktop, tileOf }: { tiles: CallTile[]; isDesktop: boole
   return (
     <div data-testid="call-duo" data-layout={isDesktop ? 'spotlight' : undefined} className="relative h-full">
       {tileOf(theirs, { clearCorner: true, underBar: !isDesktop, fit: fitOn(isDesktop) })}
-      <div data-testid="call-self-view" className={isDesktop ? SELF_VIEW.desktop : SELF_VIEW.phone}>{tileOf(mine, { small: true, fit: isDesktop ? 'corner' : undefined, className: 'border border-white/30 shadow-lg' })}</div>
+      <div data-testid="call-self-view" className={isDesktop ? SELF_VIEW.desktop : mine.video ? SELF_VIEW.phone : SELF_VIEW.phoneOff}>{tileOf(mine, { small: true, fit: 'corner', className: 'border border-white/30 shadow-lg' })}</div>
     </div>
   );
 }
@@ -280,7 +296,7 @@ export function CallStage(props: {
   // P1776 (D4): a one-on-one call with the game on is the meeting room stage from the start; without it, today's layout.
   if (model.mode === 'direct' && !props.listening?.enabled) {
     // Always through SharedStage, so a share starting or stopping keeps the stage mounted (review round 7).
-    return <SharedStage {...props} base={<DirectStage model={model} call={call} />} ring={ring} />;
+    return <SharedStage {...props} base={<DirectStage model={model} call={call} isDesktop={isDesktop} />} ring={ring} />;
   }
   if (roomStageShows(model.mode, Boolean(props.listening?.enabled))) {
     return <SharedStage {...props} base={<RoomStage {...props} isDesktop={isDesktop} notice={model.message} />} ring={ring} />;
