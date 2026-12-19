@@ -253,7 +253,7 @@ export class CharacterModel {
     }
     this.geometry.attributes.position.needsUpdate = true;
     this.geometry.attributes.normal.needsUpdate = true;
-    this.tongue?.place(frame.amounts[TONGUE] ?? 0, this.moved, this.points, this.bend);
+    this.tongue?.place(frame.amounts[TONGUE] ?? 0, amounts.jawOpen ?? 0, this.moved, this.points, this.bend);
     this.brows?.place(this.points, this.eyes, { left: this.browAct(amounts, 'Left'), right: this.browAct(amounts, 'Right') });
     for (const e of this.eyes) {
       const g = gazeOf(amounts, e.side);

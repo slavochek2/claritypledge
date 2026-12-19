@@ -480,6 +480,12 @@ In their own words, shortened. They did not say which parts were with the 20 sec
 - **Not measured:** a tongue only partly out. No recording has one; the unit test uses a made-up one.
 - **A page for guests:** `node scripts/face-avatar-site/build.mjs <folder>` builds the avatar as plain files without the testing buttons, for any https site. It sends nothing; it loads the reader and the heads from their public addresses. Published on 2026-12-19 with the founder's yes at `https://ladischenski.com/face-avatar` (not listed on the site, noindex). The founder was told that the heads state no licence (D2) and said yes to all nine avatars for this test. To update it: build, copy into `public/face-avatar` of that site's repo, and set the two `./assets/` paths in its `index.html` to `/face-avatar/assets/`. Not checked on an iPhone.
 
+### The tongue was out all the time (2026-12-19, founder's report, corrects the section above)
+
+- **What happened:** the rule compares the picture with the resting face. When the light changes after that face was taken in, a closed mouth can look like a tongue. Reproduced by darkening the recorded picture numbers after 4 seconds: the published version then showed a tongue 62% to 100% of the time outside the tongue prompt (three recordings). The recordings alone never showed it, because their light does not change.
+- **Now:** no tongue without an open mouth, by the reader's own jaw score (nothing below 0.06, all from 0.2), and it starts at 0.80 instead of 0.60 (fully out at 1.25). Same test: 0% to 3% with a smaller change of light, 1% to 12% with a larger one, mostly in wide smiles and fast talking. In the unchanged recordings there is no false tongue, and the tongue prompt still draws typically 1.00.
+- **A tongue that lies in the mouth (founder's idea):** it is now always there, and seen when the mouth opens. It moves with the jaw only; it does not claim to follow the real tongue until that comes out.
+
 ## Open Questions
 
 1. Which cheap phone can the founder borrow for the comparison? (The S22 result alone answers "works on good phones", not "works on weak ones".)

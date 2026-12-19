@@ -6,7 +6,7 @@
  */
 /* eslint-disable @typescript-eslint/no-non-null-assertion -- plain array maths: every index is below the length of the array it reads */
 import { POINT_PREFIX, type Blend } from './movements';
-import { SIZE_AT, isStranger, preparedPatches, strengths, type Personal } from './personal';
+import { SIZE_AT, isStranger, mouthOf, preparedPatches, strengths, type Personal } from './personal';
 import { angleOf, inverse, meanQuat, multiply, turnToward, type Quat } from './pose';
 import { median, measureRest, rangeTrust, type Profile } from './signal';
 
@@ -75,7 +75,7 @@ export function followRest(q: QuietRest, p: Personal, patches: number[], scores:
     return withRest(p, rest);
   }
   if (!p.rest.length) return withRest(p, now);
-  const shown = Math.max(0, ...Object.values(strengths(p, patches, turn))) > SHOWN;
+  const shown = Math.max(0, ...Object.values(strengths(p, patches, turn, mouthOf(scores)))) > SHOWN;
   const step = 1 - Math.exp(-dt / (shown ? FOLLOW_SHOWN_MS : FOLLOW_MS));
   return withRest(p, p.rest.map((v, i) => v + (now[i]! - v) * step));
 }

@@ -426,6 +426,7 @@ describe('signals the loop joins', () => {
     const { ctx, step, seen } = watched({ jawOpen: 0.05 }, rotY(0));
     expect(ctx.target.amounts.tongueOut ?? 0).toBeLessThan(0.05);
     seen.patches = TONGUE;
+    seen.scores = { ...seen.scores, jawOpen: 0.6 };
     step(3000);
     expect(ctx.target.amounts.tongueOut).toBeGreaterThan(0.8);
     seen.patches = RESTING;
@@ -437,6 +438,7 @@ describe('signals the loop joins', () => {
     const { ctx, step, seen } = watched({ jawOpen: 0.05 }, rotY(0));
     ctx.quietRest.settled = false;
     seen.patches = TONGUE;
+    seen.scores = { ...seen.scores, jawOpen: 0.6 };
     step(3000);
     expect(ctx.target.amounts.tongueOut ?? 0).toBe(0);
   });
@@ -465,6 +467,7 @@ describe('signals the loop joins', () => {
     expect(ctx.target.amounts.browInnerUp).toBeLessThan(0.1);
     expect(ctx.target.amounts.mouthSmileLeft).toBeLessThan(0.1);
     seen.patches = TONGUE;
+    seen.scores = { ...seen.scores, jawOpen: 0.6 };
     step(40000);
     expect(ctx.target.amounts.tongueOut).toBeGreaterThan(0.8);
   });

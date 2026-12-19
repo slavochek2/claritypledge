@@ -12,8 +12,9 @@ import type { Vec3 } from './sculpt';
 
 /** Open the jaw at least this much at a full tongue, so it comes out between the lips and not through them. */
 export const JAW_FLOOR = 0.6;
-/** Below this the tongue is not drawn at all: it would only be a speck behind the lips. */
+/** Below this the tongue is not out; it then lies in the mouth, and is drawn once the mouth is open this far. */
 export const TONGUE_VISIBLE_FROM = 0.02;
+export const MOUTH_SHOWS_FROM = 0.08;
 
 /** The drawn jaw opens at least a little while the tongue is out. Never lowers it; same object when there is no tongue. */
 export function withJawFloor(amounts: Blend): Blend {
@@ -38,14 +39,17 @@ const CAP = 0.12;
 /** How far out it comes: the tip is this far along the tongue. */
 const REACH_MIN = 0.4;
 const REACH_MORE = 0.38;
+/** Lying in the mouth: the tip stays behind the lower lip. */
+const REACH_REST = 0.31;
 /** Past the lip the tongue curls down; angle in radians per unit of length. */
 const CURL = 1.9;
 
-/** Rings of the tongue in rest space, or null while it is hidden. Ring 0 is at the root, the last is the tip. */
-export function tonguePoints(amount: number): Float32Array | null {
+/** Rings of the tongue in rest space, or null while a closed mouth hides it. Ring 0 is at the root, the last is the tip. */
+export function tonguePoints(amount: number, jawOpen: number): Float32Array | null {
   const a = clamp(Number.isFinite(amount) ? amount : 0, 0, 1);
-  if (a < TONGUE_VISIBLE_FROM) return null;
-  const length = REACH_MIN + REACH_MORE * a;
+  if (a < TONGUE_VISIBLE_FROM && !(jawOpen >= MOUTH_SHOWS_FROM)) return null;
+  // Out of the mouth within the first tenth, so that it slides over the lip instead of jumping.
+  const length = REACH_REST + (REACH_MIN - REACH_REST) * Math.min(1, a * 10) + REACH_MORE * a;
   const body = length - CAP;
   const out = new Float32Array(RINGS * SIDES * 3);
   let y = ROOT[1], z = ROOT[2], s = 0;

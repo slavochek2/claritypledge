@@ -38,7 +38,10 @@ const obedient: Acting = (p, ms) => {
   if (p.kind === 'talk') return { scores: { jawOpen: 0.25 + 0.25 * Math.sin((ms / 1000) * 2 * Math.PI * 5) } };
   if (p.kind === 'blinks') return { scores: ms % 1000 > 400 && ms % 1000 < 570 ? { eyeBlinkLeft: 0.9, eyeBlinkRight: 0.9 } : {} };
   if (p.kind === 'head') return { nod: 15 * Math.sin((ms / 1000) * Math.PI) };
-  return { scores: ms < LATE_MS ? {} : Object.fromEntries(p.asks.map((n) => [n, PEAK])) };
+  if (ms < LATE_MS) return { scores: {} };
+  // Nobody's tongue comes out of a closed mouth.
+  const all = p.asks.some((n) => n === TONGUE) ? [...p.asks, 'jawOpen'] : p.asks;
+  return { scores: Object.fromEntries(all.map((n) => [n, PEAK])) };
 };
 
 /** The picture around the mouth changes with the tongue; the reader has no score for it. */

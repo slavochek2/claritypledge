@@ -20,7 +20,7 @@ function face(change: Record<string, number> = {}, n = 0): number[] {
   for (const [name, v] of Object.entries(change)) out[at(name)] = v;
   return out;
 }
-const MOUTH = { 'lips.r': 0.7, 'lips.v1': 1.5, 'mouth.h0': 1.4 };
+const MOUTH = { 'lips.v1': 1.5, 'below.h0': 0.25, 'below.r': 0.47 };
 
 /** What the reader sees `t` ms after the start: the prompt that is running decides how the face looks. */
 function seen(t: number): { scores: Record<string, number>; patches: number[] } {
@@ -196,8 +196,8 @@ describe('a finished setup', () => {
     expect(fa.setSetupKept).toHaveBeenCalledWith(true);
     expect(ctx.personal.weights.nose).toBeTruthy();
     if (!ctx.personal) return;
-    expect(personalAmounts(ctx.personal, face(MOUTH, 99), NO_TURN).tongueOut ?? 0).toBeGreaterThan(0.5);
-    expect(personalAmounts(ctx.personal, face({}, 99), NO_TURN).tongueOut ?? 0).toBeLessThan(0.1);
+    expect(personalAmounts(ctx.personal, face(MOUTH, 99), NO_TURN, { smile: 0, jaw: 0.6 }).tongueOut ?? 0).toBeGreaterThan(0.5);
+    expect(personalAmounts(ctx.personal, face({}, 99), NO_TURN, { smile: 0, jaw: 0.6 }).tongueOut ?? 0).toBeLessThan(0.1);
     expect(ctx.recorder).toBeNull();
     expect(ctx.calibMode).toBe('none');
   });

@@ -82,9 +82,18 @@ export interface Personal {
  * glasses, dim light). Found on one face: whether it holds for others is not known yet. No such rule held for the nose.
  */
 const TONGUE_RULE: Record<string, number> = { 'lips.v1': 1, 'below.h0': -1, 'below.r': -2 };
-const TONGUE_LESS = 0.3;
+const TONGUE_LESS = 0.5;
 /** A wide smile also bares the lower lip and looks a little like a tongue, so it raises the bar by up to this much. */
 const TONGUE_SMILE = 0.3;
+/**
+ * No tongue comes out of a closed mouth. Another light or distance than the resting face was taken in can look like a
+ * tongue for minutes; the reader's own jaw value does not depend on that. With the tongue fully out it reads 0.6 to 0.7.
+ */
+const JAW_OPENS = [0.06, 0.2] as const;
+/** The reader's scores for the mouth, 0..1: what the picture rule for the tongue is checked against. */
+export interface Mouth { smile: number; jaw: number }
+export const mouthOf = (scores: Blend): Mouth =>
+  ({ smile: Math.max(scores.mouthSmileLeft ?? 0, scores.mouthSmileRight ?? 0), jaw: scores.jawOpen ?? 0 });
 const tongueRule = () => COLUMNS.tongue.map((c) => TONGUE_RULE[PATCH_NAMES[c]!] ?? 0);
 
 /** What is known about somebody who did no setup. The resting face is still empty: the first calm readings fill it. */
@@ -169,16 +178,17 @@ function knownView(p: Personal, size: number, turn: Quat | null): number {
   return within(yaw, 12, 28) * within(pitch, 14, 30) * within(Math.log(size / p.restSize), 0.3, 0.7);
 }
 
-/** How much of each learned movement a reading shows: about 0 at rest, about 1 as in the setup. `smile`: 0..1, as read. */
-export function strengths(p: Personal, patches: number[], turn: Quat | null, smile = 0): Partial<Record<Learned, number>> {
+/** How much of each learned movement a reading shows: about 0 at rest, about 1 as in the setup. */
+export function strengths(p: Personal, patches: number[], turn: Quat | null, mouth: Mouth): Partial<Record<Learned, number>> {
   if (!p.rest.length) return {};
   const now = preparedPatches(patches);
   const view = knownView(p, patches[SIZE_AT]!, turn);
   const raw: Partial<Record<Learned, number>> = {};
   for (const m of ALL) {
     const w = p.weights[m];
-    if (w) raw[m] = Math.max(0, view * COLUMNS[m].reduce((sum, c, i) => sum + w[i]! * (now[c]! - p.rest[c]!), 0) - (p.less[m] ?? 0) - (m === 'tongue' ? TONGUE_SMILE * smile : 0));
+    if (w) raw[m] = Math.max(0, view * COLUMNS[m].reduce((sum, c, i) => sum + w[i]! * (now[c]! - p.rest[c]!), 0) - (p.less[m] ?? 0));
   }
+  if (raw.tongue) raw.tongue = Math.max(0, raw.tongue - TONGUE_SMILE * mouth.smile) * smoothstep(...JAW_OPENS, mouth.jaw);
   const out: Partial<Record<Learned, number>> = {};
   for (const m of ALL) {
     if (raw[m] === undefined) continue;
@@ -190,9 +200,9 @@ export function strengths(p: Personal, patches: number[], turn: Quat | null, smi
 }
 
 /** The same, as amounts 0..1 by movement name, ready to be drawn. */
-export function personalAmounts(p: Personal, patches: number[], turn: Quat | null, smile = 0): Blend {
+export function personalAmounts(p: Personal, patches: number[], turn: Quat | null, mouth: Mouth): Blend {
   const out: Blend = {};
-  for (const [m, v] of Object.entries(strengths(p, patches, turn, smile)) as [Learned, number][]) {
+  for (const [m, v] of Object.entries(strengths(p, patches, turn, mouth)) as [Learned, number][]) {
     for (const name of PLANS[m].draws) out[name] = smoothstep(...DRAWN_FROM, v);
   }
   return out;

@@ -46,8 +46,8 @@ export class OwnTongue {
   }
 
   /** Lay the tongue where the lower lip now is (the jaw carries it), then bend it into the character like the skin. */
-  place(amount: number, moved: Float32Array, points: Float32Array, bend: Bend): void {
-    const rest = tonguePoints(amount);
+  place(amount: number, jawOpen: number, moved: Float32Array, points: Float32Array, bend: Bend): void {
+    const rest = tonguePoints(amount, jawOpen);
     this.mesh.visible = rest !== null;
     if (!rest) return;
     const now = ridePoint(this.rider, moved);
