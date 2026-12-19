@@ -57,8 +57,13 @@ A failed step stops the sequence. A wrong answer is fixed in `docs/support-guide
 
 ## Founder decisions
 
-- [FOUNDER DECISION: how team reading is announced before launch: a notice in the app that asks for nothing, or an email. "No popup" stays.]
-- [FOUNDER DECISION: how long "Ask the team" emails are kept. The policy text in P1555 says 12 months after the answer, as for reports. Another answer changes that text before step 5.]
+- **Announcement (founder, 2026-12-19):** the existing dismissible notice banner, as a new terms version that is a notice. It says why the team reads support chats: to answer requests and improve support. Approved text:
+  - Title: "New: ask ClarityPledge Support"
+  - Headline: "Open Help in the menu to ask an AI how to use ClarityPledge or where to start. Our team can read these support chats, so we can answer your requests and improve support."
+  - Show more: "We read support chats only. This does not give us access to your other chats or your mirror agent." / "Your question, the recent messages in that chat and your name go to Google's Gemini to write the answer." / "If you tap \"Ask the team\" and then Send, your message reaches us by email. We delete it 12 months after we answer."
+- **Retention (founder, 2026-12-19):** 12 months after the answer, as the live policy says. Nothing deletes these emails by itself yet.
+- **Everybody (founder, 2026-12-19):** yes, once it works for the founder and the banner is live.
+- **The guide is dated (founder, 2026-12-19, after trying it):** it puts the Clarity Session and the pledge ahead of partner agreements, groups, events and, most of all, meetings and calls. It must keep reflecting current thinking without being tweaked by hand.
 
 ## Risks / Non-Goals
 
@@ -81,10 +86,14 @@ Running costs and daily limits are P1555's and do not change. New here: one run 
 Moved from P1555. It gates the switch, not P1555's deploy. Nothing here happens without the founder's word.
 
 - [ ] `support@claritypledge.com` exists and has received a test email.
-- [ ] The support key is created with its own spend cap and set on production as `SUPPORT_GEMINI_API_KEY`, and `SUPPORT_EMAIL_TO` is set to the support address.
+- [x] The support key is created with its own spend cap and set on production as `SUPPORT_GEMINI_API_KEY`, and `SUPPORT_EMAIL_TO` is set to the support address. Evidence, 2026-12-19: both stored values match by digest; the cap reads CONFIGURED.
 - [ ] Policy and terms text is live, and the announcement is out.
 - [ ] The question set passes; the founder has tried it as the only tester.
 - [ ] The founder says launch; visibility goes from testers to everyone.
+
+## Progress
+
+2026-12-19: production is on for testers with the AI on; the founder is the only tester, asked one question and got an answer. No "Ask the team" was sent yet, and no second account has checked that Help stays hidden. The daily limits in force on production are the migration's. The question set ran (33 x 3): no missing answer, no missed team offer. It must run again after the guide changes, so its box stays open.
 
 ## Acceptance Criteria
 
