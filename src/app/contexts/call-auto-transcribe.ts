@@ -24,7 +24,7 @@
  * stop that came while it was away (review round 114, Gemini 4). A room ends once nobody records in it, so a new start is
  * a new room.
  */
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import type { ChatLiveTranscription } from '@/app/data/chat-live-transcription';
 
 const joined = new Map<string, string>();      // room id → the starter's name
@@ -57,6 +57,8 @@ const joinBase = new Map<string, string[]>();
 /** Rooms this person moved into straight from another (a roll to Part 2), before their state here is made: the room is new,
  *  so every Stop it lists was pressed in it (round 127, Gemini 3). */
 const rolledInto = new Set<string>();
+/** The room an automatic join is about to start in, or is starting in (P1857 D85: no Join button meanwhile). */
+let joining: string | null = null;
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((l) => l());
 
@@ -65,12 +67,30 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-/** The starter's name when this tab joined `roomId` automatically; null when this person started it or joined by hand. */
+/** This person pressed Join in the call: whose transcription it is, so the label never says they started it (P1857 D33). */
+export function noteJoinedByHand(roomId: string, starterName: string) {
+  joined.set(roomId, starterName);
+  notify();
+}
+
+/** The starter's name when this tab joined `roomId`, by itself or with Join in the call; null when this person started it. */
 export function useAutoJoinedBy(roomId: string | null): string | null {
   return useSyncExternalStore(subscribe, () => (roomId ? joined.get(roomId) ?? null : null), () => null);
 }
 
+/** An automatic join in this room is about to run, or running. */
+export function useJoiningByItself(roomId: string | null): boolean {
+  return useSyncExternalStore(subscribe, () => roomId !== null && joining === roomId, () => false);
+}
+
+function setJoining(roomId: string | null) {
+  if (joining === roomId) return;
+  joining = roomId;
+  notify();
+}
+
 function forgetRooms() {
+  joining = null;
   stint += 1;
   asked.clear();
   reads.forEach((r) => r.cancel?.());
@@ -285,6 +305,10 @@ export function useAutoTranscribe(input: AutoTranscribeInput): void {
   const joinCode = join?.roomCode ?? null;
   const joinCreatedAt = join?.createdAt ?? null;
   const starterName = join?.starter ?? null;
+  // Before this render is painted, so Join never shows for the moment until the join starts.
+  useLayoutEffect(() => {
+    if (joinId && !asked.has(joinId)) setJoining(joinId);
+  }, [joinId]);
   useEffect(() => {
     if (!joinId || !joinCode || asked.has(joinId)) return;
     asked.add(joinId);
@@ -302,7 +326,8 @@ export function useAutoTranscribe(input: AutoTranscribeInput): void {
       .catch((err) => {
         joinBase.delete(joinId);
         console.error('[calls] joining the transcript failed:', err);   // review round 114, Gemini 6
-      });
+      })
+      .finally(() => { if (joining === joinId) setJoining(null); });
   }, [joinId, joinCode, joinCreatedAt, starterName, start]);
 
   // A room this person no longer records in is forgotten here, waiting Stop included: after their own Stop, or a switch of

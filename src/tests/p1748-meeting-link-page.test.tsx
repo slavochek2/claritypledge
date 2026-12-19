@@ -18,6 +18,7 @@ vi.mock('@/app/contexts/call-context', async (orig) => ({ ...(await orig<object>
 vi.mock('@/app/components/layout/focus-header', () => ({ FocusHeader: () => <div data-testid="focus-header" /> }));
 
 import { MeetingLinkPage } from '@/app/pages/meeting/MeetingLinkPage';
+import { allowMicrophone } from '@/tests/helpers/p1857-mic-allowed';
 
 const CODE = 'A'.repeat(22);
 const host = { name: 'Ada Lovelace', avatarUrl: null, avatarColor: null, hasPledged: false };
@@ -40,11 +41,13 @@ const buttons = () => screen.queryAllByRole('button');
 /** The page's own buttons, without the tile's two icon toggles. */
 const named = () => buttons().map((b) => b.textContent).filter(Boolean);
 
+let restoreMic = () => {};
 beforeEach(() => {
   vi.clearAllMocks();
+  restoreMic = allowMicrophone();
   auth.value = { user: { id: 'u1' }, isLoading: false, sessionChecked: true };
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); restoreMic(); });
 
 describe('MeetingLinkPage', () => {
   it('an invalid code is the gone state, with no network', () => {
@@ -80,7 +83,7 @@ describe('MeetingLinkPage', () => {
     svc.peekMeeting.mockResolvedValue(peek('member', { conversationId: 'conv-1' }));
     renderAt();
     expect((await screen.findByTestId('where')).textContent).toBe('/chats/c/conv-1');
-    expect(callMock.start).toHaveBeenCalledWith('conv-1');
+    expect(callMock.start).toHaveBeenCalledWith('conv-1', { micOptional: true, unpressed: true }); // P1857 D84: refused, they are in muted
   });
 
   it('can_ask: host line, one primary "Ask to join"; pressing asks and moves to waiting', async () => {

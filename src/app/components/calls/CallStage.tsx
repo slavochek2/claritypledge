@@ -25,6 +25,7 @@ import { DESKTOP_QUERY, useMediaQuery } from '@/app/hooks/use-media-query';
 import type { RoleCardSide } from '@/app/prototypes/events/prep/RoleCards';
 import { buildTileListeningProps, callRoleCardSide, tileCardSide, watcherBell, type StageListeningExtras } from './call-stage-listening';
 import { CallRoleCard } from './call-role-card';
+import { RoleCardPair } from './RoleCardPair';
 import { DARK_OUTLINE, PILL } from './room/room-style';
 import { SharedStage } from './CallShareStage';
 import { BELOW_TOP_BAR } from './room/room-style';
@@ -162,9 +163,11 @@ function RoundRow({ tile, side, tileOf }: { tile: CallTile; side: RoleCardSide |
 function RoundPair({ pair, isDesktop, listening, tileOf }: { pair: CallTile[]; isDesktop: boolean; listening?: ListeningGameState; tileOf: TileOf }) {
   if (isDesktop) {
     return (
-      <section data-testid="meeting-pinned-pair" aria-label="Pinned participants" className={cn('grid min-h-0 flex-1 gap-2', pair.length > 1 ? 'grid-cols-2' : 'grid-cols-1')}>
-        {pair.map((t) => <div key={t.identity} data-testid="meeting-pinned-tile" className="flex min-h-0 min-w-0 items-center">{tileOf(t, { fit: 'centre', className: 'aspect-video h-auto max-h-full' })}</div>)}
-      </section>
+      <RoleCardPair>
+        <section data-testid="meeting-pinned-pair" aria-label="Pinned participants" className={cn('grid min-h-0 flex-1 gap-2', pair.length > 1 ? 'grid-cols-2' : 'grid-cols-1')}>
+          {pair.map((t) => <div key={t.identity} data-testid="meeting-pinned-tile" className="flex min-h-0 min-w-0 items-center">{tileOf(t, { fit: 'centre', className: 'aspect-video h-auto max-h-full' })}</div>)}
+        </section>
+      </RoleCardPair>
     );
   }
   return (
@@ -253,11 +256,13 @@ function RoomStage({ call, pinnedParticipantIds = [], isDesktop, listening, user
   authors?: Record<string, ChatAuthor>;
 }) {
   const { tiles } = call;
-  const tileOf: TileOf = (tile, options) => (
-    <CallTileView key={tile.identity} tile={tile} speakingLabel={ROOM_CALL_COPY.speaking} mutedLabel={ROOM_CALL_COPY.mutedMark} listening={buildTileListeningProps(tile.identity, listening, userId, listeningExtras)} author={authors?.[tile.identity]} {...options} />
-  );
   // Nobody of the pair is here any more (both left before the round closed): the plain stage.
   const inRound = tiles.some((t) => pinnedParticipantIds.includes(t.identity));
+  // D87: a phone's pictures during a round carry less: "You", the check alone, the bars only when weak.
+  const duringRound = !isDesktop && inRound;
+  const tileOf: TileOf = (tile, options) => (
+    <CallTileView key={tile.identity} tile={tile} speakingLabel={ROOM_CALL_COPY.speaking} mutedLabel={ROOM_CALL_COPY.mutedMark} listening={buildTileListeningProps(tile.identity, listening, userId, listeningExtras)} author={authors?.[tile.identity]} duringRound={duringRound} {...options} />
+  );
   // Only a phone's large picture runs on under the top bar.
   const clearsBar = isDesktop || inRound || tiles.length > 2;
   return (

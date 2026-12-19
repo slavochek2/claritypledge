@@ -3,7 +3,7 @@
  * @description P1809: the door of /m/:code for someone with no account (D7): the two doors, the name and the terms line, one account per
  * press and per retry, a held account with and without a profile, and a registered person unaffected.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 
@@ -28,6 +28,7 @@ import { CURRENT_TERMS_VERSION } from '@/lib/constants';
 import { enterAsGuest } from '@/app/data/guest-account';
 import { forgetGuestCode, heldReturnPath, rememberGuestCode } from '@/app/data/guest-scope';
 import { ChatContext, type ChatContextValue } from '@/app/pages/chat/chat-state';
+import { allowMicrophone } from '@/tests/helpers/p1857-mic-allowed';
 
 const CODE = 'A'.repeat(22);
 const host = { name: 'Ada Lovelace', avatarUrl: null, avatarColor: null, hasPledged: false };
@@ -52,8 +53,11 @@ const fill = (name: string) => {
 };
 const ask = () => fireEvent.click(screen.getByRole('button', { name: 'Ask to join' }));
 
+let restoreMic = () => {};
+afterEach(() => restoreMic());
 beforeEach(() => {
   vi.clearAllMocks();
+  restoreMic = allowMicrophone();
   forgetGuestCode();
   sb.session = null;
   sb.getSession.mockImplementation(async () => ({ data: { session: sb.session } }));
@@ -246,7 +250,7 @@ describe('P1809 D11: the guest stays on the meeting link, the call lies over it'
   it('let in: the call starts, the page stays, and the chat list is read again for the call screen\'s name and chat', async () => {
     asGuest();
     await letIn();
-    expect(room.value.start).toHaveBeenCalledWith('conv-1', { muted: false, camera: false }); // the tile's two choices
+    expect(room.value.start).toHaveBeenCalledWith('conv-1', { muted: false, camera: false, micOptional: true }); // the tile's two choices
     expect(screen.queryByTestId('elsewhere')).toBeNull();
     expect(refresh).toHaveBeenCalledTimes(1);
   });
@@ -256,7 +260,7 @@ describe('P1809 D11: the guest stays on the meeting link, the call lies over it'
     svc.peekMeeting.mockResolvedValue(member);
     render(tree());
     expect(await screen.findByTestId('elsewhere')).toBeTruthy();
-    expect(room.value.start).toHaveBeenCalledWith('conv-1');
+    expect(room.value.start).toHaveBeenCalledWith('conv-1', { micOptional: true, unpressed: true }); // P1857 D84
   });
 
   // Review round (Opus 3): a reload, or the link in a second tab, joined with the microphone on and took the call over.
@@ -267,7 +271,7 @@ describe('P1809 D11: the guest stays on the meeting link, the call lies over it'
     const rejoin = await screen.findByRole('button', { name: 'Rejoin' });
     expect(room.value.start).not.toHaveBeenCalled();
     fireEvent.click(rejoin);
-    expect(room.value.start).toHaveBeenCalledWith('conv-1');
+    expect(room.value.start).toHaveBeenCalledWith('conv-1', { micOptional: true });
   });
 
   it('the call closed after they left: the page reads the meeting again and offers Ask to join', async () => {

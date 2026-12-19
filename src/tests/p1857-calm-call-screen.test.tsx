@@ -52,7 +52,7 @@ const check = (over: Partial<ListeningCheck> = {}): ListeningCheck => ({
 const game = (over: Partial<ListeningGameState> = {}): ListeningGameState => ({
   enabled: true, openRound: null, activeRound: null, rounds: [], checksByRound: new Map(), busyAction: null, selfOptedIn: true,
   askToListen: vi.fn().mockResolvedValue(true), accept: vi.fn().mockResolvedValue(true), decline: vi.fn().mockResolvedValue(true),
-  setOptInChoice: vi.fn().mockResolvedValue(true), ...over,
+  setOptInChoice: vi.fn().mockResolvedValue(true), openDraft: vi.fn(), drafting: false, ...over,
 }) as unknown as ListeningGameState;
 
 beforeEach(() => { vi.clearAllMocks(); });
@@ -110,37 +110,42 @@ describe('asking and accepting (D5, D6)', () => {
     return { ...view, onActed };
   };
 
-  it('everyone else leaves while choosing who listens: the question goes', () => {
-    const ask = renderHook(({ ids }: { ids: string[] }) => useRoomAsk({ listening: game(), userId: ME, participantIds: ids, authorNames: NAMES, principleOpen: false, setPrincipleOpen: vi.fn() }), { initialProps: { ids: [ME, 'u2', 'u3'] } });
-    act(() => ask.result.current.requestToListen());
-    expect(ask.result.current.whoTopic).not.toBeNull();
-    ask.rerender({ ids: [ME] });
-    expect(ask.result.current.whoTopic).toBeNull();
+  // D82: the "Who should listen?" question is gone; the choice asks who first, so there is no separate question to go.
+  it('D82: more than one other person: one tap opens the choice with nobody picked and asks nobody', () => {
+    const g = game();
+    const { result, onActed } = setup(g, [ME, 'u2', 'u3']);
+    act(() => result.current.requestToListen());
+    expect(g.askToListen).not.toHaveBeenCalled();
+    expect(g.openDraft).toHaveBeenCalledWith({ partnerId: null });
+    expect(onActed).toHaveBeenCalled();
   });
 
-  it('one tap asks the only other person', () => {
+  it('D82: one tap opens the choice for the only other person, and sends nothing until Send', () => {
     const g = game();
     const { result, onActed } = setup(g);
     act(() => result.current.requestToListen());
-    expect(g.askToListen).toHaveBeenCalledWith('u2', {});
+    expect(g.openDraft).toHaveBeenCalledWith({ partnerId: 'u2' });
+    expect(g.askToListen).not.toHaveBeenCalled();
     expect(onActed).toHaveBeenCalled();
     expect(result.current.principleOpen).toBe(false);
   });
 
-  it('with more people it asks who first, and that question goes when someone else\'s round begins', () => {
+  it('D82: a press that names a point asks the only other person at once, and in a group opens the choice with it picked', () => {
     const g = game();
-    const { result, rerender } = setup(g, [ME, 'u2', 'u3']);
-    act(() => result.current.requestToListen());
-    expect(g.askToListen).not.toHaveBeenCalled();
-    expect(result.current.whoTopic).toEqual({});
-    rerender({ listening: game({ openRound: round({ speakerId: 'u2', listenerId: 'u3' }) }), participantIds: [ME, 'u2', 'u3'] });
-    expect(result.current.whoTopic).toBeNull();
+    const one = setup(g);
+    act(() => one.result.current.requestToListen({ pointId: 'p1' }));
+    expect(g.askToListen).toHaveBeenCalledWith('u2', { pointId: 'p1' });
+    const g2 = game();
+    const group = setup(g2, [ME, 'u2', 'u3']);
+    act(() => group.result.current.requestToListen({ storyId: 's1' }));
+    expect(g2.askToListen).not.toHaveBeenCalled();
+    expect(g2.openDraft).toHaveBeenCalledWith({ partnerId: null, storyId: 's1' });
   });
 
   // Round 3, D46 (review round 2, Gemini): a kept point-or-story choice opens again on Request to listen, but a press that
   // names its own topic (a point's or a story's Start) asks about that topic.
   it('a kept choice opens again on Request to listen; a point\'s own Start still asks about that point', () => {
-    const g = game({ drafting: true, openDraft: vi.fn() } as Partial<ListeningGameState>);
+    const g = game({ drafting: true } as Partial<ListeningGameState>);
     const { result } = setup(g);
     act(() => result.current.requestToListen());
     expect(g.openDraft).toHaveBeenCalledTimes(1);
@@ -150,14 +155,24 @@ describe('asking and accepting (D5, D6)', () => {
     expect(g.askToListen).toHaveBeenCalledWith('u2', { pointId: 'p1' });
   });
 
-  it('without your own yes the principle opens, and the yes there sends the request', async () => {
+  it('D79: without your own yes "Review principle" opens the principle, and the yes there sends and opens nothing', async () => {
     const g = game({ selfOptedIn: false });
     const { result } = setup(g);
     act(() => result.current.requestToListen());
     expect(result.current.principleOpen).toBe(true);
     expect(g.askToListen).not.toHaveBeenCalled();
     await act(async () => { await result.current.choosePrinciple(true); });
-    expect(g.askToListen).toHaveBeenCalledWith('u2', {});
+    expect(g.askToListen).not.toHaveBeenCalled();
+    expect(g.openDraft).not.toHaveBeenCalled();
+  });
+
+  it('D79 control: a named press without a yes still goes on by itself after the yes', async () => {
+    const g = game({ selfOptedIn: false });
+    const { result } = setup(g);
+    act(() => result.current.requestToListen({ pointId: 'p1' }));
+    expect(result.current.principleOpen).toBe(true);
+    await act(async () => { await result.current.choosePrinciple(true); });
+    expect(g.askToListen).toHaveBeenCalledWith('u2', { pointId: 'p1' });
   });
 
   it('going back from the principle sends nothing, also when the yes is given later from the mark', async () => {
@@ -188,17 +203,17 @@ describe('asking and accepting (D5, D6)', () => {
     let saved: (v: boolean) => void = () => {};
     const g = game({ selfOptedIn: false, setOptInChoice: vi.fn(() => new Promise<boolean>((r) => { saved = r; })) });
     const ask = renderHook(() => useRoomAsk({ listening: g, userId: ME, participantIds: [ME, 'u2'], authorNames: NAMES, principleOpen: true, setPrincipleOpen: vi.fn() }));
-    act(() => ask.result.current.requestToListen());
+    act(() => ask.result.current.requestToListen({ pointId: 'p1' }));
     const choice = ask.result.current.choosePrinciple(true);
     ask.unmount();
     await act(async () => { saved(true); await choice; });
     expect(g.askToListen).not.toHaveBeenCalled();
   });
 
-  it('says so when the person left while you were reading the principle', async () => {
+  it('says so when the person left while you were reading the principle (a named press, D79)', async () => {
     const g = game({ selfOptedIn: false });
     const { result, rerender } = setup(g);
-    act(() => result.current.requestToListen());
+    act(() => result.current.requestToListen({ pointId: 'p1' }));
     rerender({ listening: g, participantIds: [ME] });
     await act(async () => { await result.current.choosePrinciple(true); });
     expect(g.askToListen).not.toHaveBeenCalled();

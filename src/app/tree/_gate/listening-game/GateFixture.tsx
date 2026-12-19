@@ -136,7 +136,7 @@ export function GateFixture() {
       <div ref={root} data-testid="p1725-gate-fixture" data-phase={phase} className="fixed inset-0 flex overflow-hidden bg-neutral-900 text-white">
         <RoomColumn
           ctx={ctx} model={model} userId={viewerId} authors={FAKE_AUTHORS} game={game}
-          tr={{ transcribe: params.get('transcribe') === '0' ? undefined : TRANSCRIBE, otherName: params.get('other') === '1' ? 'Test Listener' : null, onAction: nothing }}
+          tr={{ transcribe: params.get('transcribe') === '0' ? undefined : TRANSCRIBE, otherName: params.get('other') === '1' ? 'Test Listener' : null, onJoin: params.get('other') === '1' ? nothing : undefined, onAction: nothing }}
           panels={panels} isDesktop={isDesktop} inCall panelOpen={panel !== null || panels.covering} topHeader="pt-2"
           chat={{ press: nothing, shown: false, roundAway: panels.covering }} minimise={nothing} pillGone={false} onEnd={nothing} onMirror={nothing}
           onReturnToRound={() => { panels.uncover(); game.round.unfold(); }} goToChat={nothing}

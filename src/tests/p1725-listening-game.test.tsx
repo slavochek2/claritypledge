@@ -20,7 +20,7 @@ import { EventRoomPrincipleOverlay } from '@/app/components/calls/EventRoomPrinc
 import { ListeningRoundThreadView } from '@/app/pages/chat/call/ListeningRoundThreadView';
 import { PendingView } from '@/app/pages/chat/call/ListeningRoundSections';
 import { RequestNotice } from '@/app/components/calls/room/RequestNotice';
-import { WhoListensSheet } from '@/app/components/calls/room/WhoListensSheet';
+import { ListeningDraftPanel } from '@/app/pages/chat/call/ListeningDraftPanel';
 import { PointListeningResult } from '@/app/pages/chat/call/PointListeningResult';
 import { ListeningGameContext } from '@/app/pages/chat/call/ListeningGameContext';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
@@ -161,6 +161,14 @@ function makeCheck(overrides: Partial<ListeningCheck> = {}): ListeningCheck {
     ...overrides,
   };
 }
+
+vi.mock('@/app/pages/chat/call/round-topics', async (importActual) => ({
+  ...(await importActual<typeof import('@/app/pages/chat/call/round-topics')>()),
+  useRoundTopics: () => ({ topics: [], loading: false, failed: false, retry: vi.fn() }),
+}));
+vi.mock('@/app/pages/chat/call/use-canvas-draft-topics', () => ({
+  useCanvasDraftTopics: (_c: string, game: { selectDraftTopic: (t: unknown) => void }) => ({ selected: null, pick: game.selectDraftTopic, picker: undefined, needsPosition: false, notePositionSet: vi.fn() }),
+}));
 
 function makeGame(overrides: Partial<ListeningGameState> = {}): ListeningGameState {
   const noop = vi.fn().mockResolvedValue(undefined);
@@ -331,23 +339,25 @@ describe('P1725 CallTileView card states, opt-out invisibility & partner highlig
     expect(screen.queryByRole('button', { name: /^cancel$/i })).not.toBeInTheDocument();
   });
 
-  // P1857 D5, D6: in a group, "Who should listen?" lists everyone in the call, says who has not opted in, and sends on one tap.
-  it('Who should listen lists everyone else, says who sees the principle on accepting, and sends the pick', () => {
-    const onSend = vi.fn();
-    render(
-      <WhoListensSheet
-        tiles={[makeTile('u1', 'Elif', { isLocal: true }), makeTile('u2', 'Tessa'), makeTile('u4', 'Noor')]}
-        userId="u1" authors={AUTHORS} authorNames={{ u1: 'Elif', u2: 'Tessa', u4: 'Noor' }} optedInIds={new Set(['u1', 'u2'])}
-        isDesktop onClose={vi.fn()} onSend={onSend}
-      />,
-    );
-    expect(screen.queryByTestId('call-who-u1')).not.toBeInTheDocument();
-    expect(screen.getByTestId('call-who-u2')).toHaveTextContent(LISTENING_GAME_UI.optedInMark);
-    expect(screen.getByTestId('call-who-u4')).toHaveTextContent(LISTENING_GAME_UI.seesPrincipleOnAccept);
-    expect(screen.queryByTestId('call-send-request')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('call-who-u4'));
-    fireEvent.click(screen.getByTestId('call-send-request'));
-    expect(onSend).toHaveBeenCalledWith('u4');
+  // P1857 D82 replaces the "Who should listen?" sheet: in a group the choice asks who first, lists everyone else, says who sees
+  // the principle on accepting, and Send asks the pick.
+  it('D82: the choice lists everyone else, says who sees the principle on accepting, and Send asks the pick', () => {
+    const onAsk = vi.fn();
+    const tiles = [makeTile('u1', 'Elif', { isLocal: true }), makeTile('u2', 'Tessa'), makeTile('u4', 'Noor')];
+    const names = { u1: 'Elif', u2: 'Tessa', u4: 'Noor' };
+    const open = (game: ListeningGameState) => <ListeningDraftPanel conversationId="conv1" userId="u1" game={game} tiles={tiles} authorNames={names} onAsk={onAsk} />;
+    const none = makeGame({ drafting: true, draftPartnerId: null, optedInIds: new Set(['u1', 'u2']) });
+    const view = render(open(none));
+    expect(screen.queryByTestId('listening-partner-chip-u1')).not.toBeInTheDocument();
+    expect(screen.getByTestId('listening-partner-chip-u2')).toBeInTheDocument();
+    expect(screen.getByTestId('listening-partner-chip-u4')).toBeInTheDocument();
+    expect(screen.queryByTestId('listening-draft-ask')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('listening-partner-chip-u4'));
+    expect(none.selectDraftPartner).toHaveBeenCalledWith('u4');
+    view.rerender(open(makeGame({ drafting: true, draftPartnerId: 'u4', optedInIds: new Set(['u1', 'u2']) })));
+    expect(screen.getByTestId('listening-partner-sees-principle')).toHaveTextContent(LISTENING_GAME_UI.seesPrincipleOnAccept);
+    fireEvent.click(screen.getByTestId('listening-draft-ask'));
+    expect(onAsk).toHaveBeenCalledWith('u4', expect.anything());
   });
 
   // P1857 D11: your own mark opens the principle also before you opted in; a notice line shows on a tile for a moment.

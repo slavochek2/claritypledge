@@ -22,6 +22,7 @@ vi.mock('@/app/contexts/call-context', async (orig) => ({ ...(await orig<object>
 vi.mock('@/app/components/layout/focus-header', () => ({ FocusHeader: () => <div data-testid="focus-header" /> }));
 
 import { MeetingLinkPage } from '@/app/pages/meeting/MeetingLinkPage';
+import { allowMicrophone } from '@/tests/helpers/p1857-mic-allowed';
 
 const CODE = 'A'.repeat(22);
 const WAIT = 'Please wait until a meeting host brings you into the call';
@@ -60,8 +61,10 @@ function setNav(key: string, value: unknown) {
   Object.defineProperty(navigator, key, { value, configurable: true });
 }
 
+let restoreMic = () => {};
 beforeEach(() => {
   vi.clearAllMocks();
+  restoreMic = allowMicrophone();
   Object.values(svc).forEach((m) => m.mockReset());
   callMock.start.mockReset();
   callMock.start.mockResolvedValue(undefined);
@@ -69,9 +72,8 @@ beforeEach(() => {
   auth.value = { user: { id: 'u1', name: 'Grace Hopper' }, isLoading: false, sessionChecked: true };
   getUserMedia.mockImplementation(async () => fakeStream());
   setNav('mediaDevices', { getUserMedia, enumerateDevices: async () => [{ kind: 'audioinput' }, { kind: 'videoinput' }] });
-  setNav('permissions', { query: async () => ({ state: 'prompt' }) });
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); restoreMic(); });
 
 async function waitingScreen() {
   vi.useFakeTimers({ shouldAdvanceTime: true }); // before render, so the 4 s poll runs on the fake clock
@@ -225,14 +227,14 @@ describe('P1825 guest waiting screen', () => {
     await poll(peek('member', { conversationId: 'conv-9' }));
     await waitFor(() => expect(callMock.start).toHaveBeenCalled());
     expect(stoppedAtStart).toBe(1);
-    expect(callMock.start).toHaveBeenCalledWith('conv-9', { muted: false, camera: true });
+    expect(callMock.start).toHaveBeenCalledWith('conv-9', { muted: false, camera: true, micOptional: true });
   });
 
   it('let in with the mic turned off joins muted, camera off', async () => {
     await waitingScreen();
     fireEvent.click(mic());
     await poll(peek('member', { conversationId: 'conv-9' }));
-    await waitFor(() => expect(callMock.start).toHaveBeenCalledWith('conv-9', { muted: true, camera: false }));
+    await waitFor(() => expect(callMock.start).toHaveBeenCalledWith('conv-9', { muted: true, camera: false, micOptional: true }));
   });
 
   it('Cancel racing the admit: the follow-up look says member, and the guest still joins with the mic off', async () => {
@@ -246,14 +248,14 @@ describe('P1825 guest waiting screen', () => {
     await act(async () => {});
     expect(callMock.start).not.toHaveBeenCalled();
     await act(async () => answer(peek('member', { conversationId: 'conv-9' })));
-    await waitFor(() => expect(callMock.start).toHaveBeenCalledWith('conv-9', { muted: true, camera: false }));
+    await waitFor(() => expect(callMock.start).toHaveBeenCalledWith('conv-9', { muted: true, camera: false, micOptional: true }));
   });
 
   it('a guest who never waited joins with a plain start', async () => {
     svc.peekMeeting.mockResolvedValueOnce(peek('member', { conversationId: 'conv-9' }));
     renderAt();
     await waitFor(() => expect(callMock.start).toHaveBeenCalled());
-    expect(callMock.start).toHaveBeenCalledWith('conv-9');
+    expect(callMock.start).toHaveBeenCalledWith('conv-9', { micOptional: true, unpressed: true }); // P1857 D84: no device choice of theirs, and a refusal keeps nobody out
   });
 
   it('following an in-app link to another meeting starts a fresh screen: the first meeting\'s camera and mic choices never carry over', async () => {
@@ -277,8 +279,8 @@ describe('P1825 guest waiting screen', () => {
     svc.peekMeeting.mockReset();
     svc.peekMeeting.mockResolvedValue(peek('member', { conversationId: 'conv-B' }));
     fireEvent.click(screen.getByText('go to B'));
-    await waitFor(() => expect(callMock.start).toHaveBeenCalledWith('conv-B'));
-    expect(callMock.start).not.toHaveBeenCalledWith('conv-B', expect.anything());
+    await waitFor(() => expect(callMock.start).toHaveBeenCalledWith('conv-B', { micOptional: true, unpressed: true }));
+    expect(callMock.start).not.toHaveBeenCalledWith('conv-B', expect.objectContaining({ muted: expect.anything() }));
   });
 
   it('a look at meeting A answered after the guest followed a link to B is ignored: A is never started and the page stays on B', async () => {

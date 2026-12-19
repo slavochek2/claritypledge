@@ -220,7 +220,7 @@ describe('P1767: founder notes on the draft and the tiles', () => {
   });
 
   // P1857 D5, D10: tiles are not tapped to pick; the chips stand out blue when picked and step back otherwise.
-  it('the chips are outlined until somebody is picked, the pick is filled blue, and a pick who left leaves none pressed', async () => {
+  it('the chips are outlined until somebody is picked, the pick is light blue (D82), and a pick who left leaves none pressed', async () => {
     const pressed = () => ['u2', 'u3'].map((id) => screen.getByTestId(`listening-partner-chip-${id}`).getAttribute('aria-pressed'));
     const none = render(draft(makeGame({ drafting: true, draftPartnerId: null })));
     expect(pressed()).toEqual(['false', 'false']);
@@ -229,8 +229,10 @@ describe('P1767: founder notes on the draft and the tiles', () => {
     none.unmount();
     const picked = render(draft(makeGame({ drafting: true, draftPartnerId: 'u2' })));
     expect(pressed()).toEqual(['true', 'false']);
-    expect(screen.getByTestId('listening-partner-chip-u2').className).toContain('bg-blue-600');
-    expect(screen.getByTestId('listening-partner-chip-u3').className).not.toContain('bg-blue-600');
+    // D82: the picked person is light blue, so Send is the one filled button.
+    expect(screen.getByTestId('listening-partner-chip-u2').className).toContain('bg-blue-100');
+    expect(screen.getByTestId('listening-partner-chip-u2').className).not.toContain('bg-blue-600');
+    expect(screen.getByTestId('listening-partner-chip-u3').className).not.toContain('bg-blue-100');
     picked.unmount();
     render(draft(makeGame({ drafting: true, draftPartnerId: 'u9' })));
     expect(pressed()).toEqual(['false', 'false']);
@@ -270,18 +272,18 @@ describe('P1767 item 2: one possible listener is picked', () => {
     expect(soleOtherInCall('u1', ['u1'])).toBeNull();
   });
 
-  it('Request to listen asks the only other person at once, and with two others asks nobody until one is chosen', async () => {
+  it('D82: Request to listen opens the choice for the only other person, and with two others for nobody; it asks nobody', async () => {
     const askToListen = vi.fn().mockResolvedValue(true);
-    const game = makeGame({ optedInIds: new Set(['u1', 'u2', 'u3']), askToListen } as never);
+    const openDraft = vi.fn();
+    const game = makeGame({ optedInIds: new Set(['u1', 'u2', 'u3']), askToListen, openDraft } as never);
     const run = (ids: string[]) => renderHook(() => useRoomAsk({ listening: game, userId: 'u1', participantIds: ids, authorNames: {}, principleOpen: false, setPrincipleOpen: vi.fn() }));
     const one = run(['u1', 'u2']);
     await act(async () => { one.result.current.requestToListen(); });
-    expect(askToListen).toHaveBeenCalledWith('u2', {});
-    askToListen.mockClear();
+    expect(openDraft).toHaveBeenLastCalledWith({ partnerId: 'u2' });
     const two = run(['u1', 'u2', 'u3']);
     await act(async () => { two.result.current.requestToListen(); });
+    expect(openDraft).toHaveBeenLastCalledWith({ partnerId: null });
     expect(askToListen).not.toHaveBeenCalled();
-    expect(two.result.current.whoTopic).toEqual({});
   });
 
   const hook = (onOpenDraftPanel = vi.fn()) => ({
@@ -296,12 +298,14 @@ describe('P1767 item 2: one possible listener is picked', () => {
     expect(h.ask).toHaveBeenCalledWith('u2', { pointId: 'p1' });
   });
 
-  it('a point card with two possible listeners asks nobody and asks who should listen', async () => {
+  it('D82: a point card with two possible listeners asks nobody and opens the choice with the point picked', async () => {
     h.optedIn = new Set(['u1', 'u2', 'u3']);
     const { result } = wire(['u1', 'u2', 'u3']);
     await act(async () => { result.current.listeningCtxValue.startFromPoint('p1'); });
     expect(h.ask).not.toHaveBeenCalled();
-    expect(result.current.ask.whoTopic).toEqual({ pointId: 'p1' });
+    expect(result.current.listening.drafting).toBe(true);
+    expect(result.current.listening.draftPointId).toBe('p1');
+    expect(result.current.listening.draftPartnerId).toBeNull();
   });
 
   it('choosing a point in an open draft keeps the listener already picked', () => {
@@ -553,12 +557,12 @@ describe('P1767 review: the two problems found', () => {
     const view = render(<Draft ids={['u1', 'u2', 'u3']} />);
     expect(searching()).toBe(true);
     await act(async () => { fireEvent.focus(await screen.findByTestId('listening-topic-search')); });
-    expect(screen.getByTestId('listening-draft-actions').className).toContain('max-md:hidden');
+    expect(screen.getByTestId('listening-draft-actions').className).toContain('max-lg:hidden');
     await act(async () => { view.rerender(<Draft ids={['u1', 'u3']} />); });
     expect(searching()).toBe(false);
     await act(async () => { view.rerender(<Draft ids={['u1', 'u3']} partner="u3" />); });
     expect(searching()).toBe(true);
-    expect(screen.getByTestId('listening-draft-actions').className).not.toContain('max-md:hidden');
+    expect(screen.getByTestId('listening-draft-actions').className).not.toContain('max-lg:hidden');
   });
 });
 
@@ -662,12 +666,13 @@ describe('P1767 review: tests that were missing', () => {
     expect(h.ask).toHaveBeenCalledWith('u2', { pointId: 'pt1' });
   });
 
-  it('control: two others here, nobody is asked until one is chosen, and choosing sends the point', async () => {
+  it('D82 control: two others here, nobody is asked until one is chosen, and the choice then sends the point', async () => {
     h.optedIn = new Set(['u1', 'u2', 'u3']);
     const { result } = wire(['u1', 'u2', 'u3']);
     await act(async () => { result.current.listeningCtxValue.startFromPoint('pt1'); });
     expect(h.ask).not.toHaveBeenCalled();
-    await act(async () => { result.current.ask.askPerson('u3', result.current.ask.whoTopic ?? {}); });
+    expect(result.current.listening.draftPointId).toBe('pt1');
+    await act(async () => { result.current.ask.askPerson('u3', { pointId: result.current.listening.draftPointId }); });
     expect(h.ask).toHaveBeenCalledWith('u3', { pointId: 'pt1' });
   });
 

@@ -28,6 +28,7 @@ import {
   type ListeningRound,
 } from '@/app/data/call-listening-game';
 import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
+import { usePageVisible } from '../chat-hooks';
 import { LISTENING_GAME_UI } from './call-listening-copy';
 import { CALL_SCREEN_COPY } from './call-screen-copy';
 import { useListeningGameContext } from './ListeningGameContext';
@@ -128,16 +129,18 @@ function useStandaloneListeningRound(conversationId: string, rootId: string, has
 }
 
 function useDeclineReason(round: ListeningRound | null, viewerId: string) {
-  const [reason, setReason] = useState<string | null>(null);
+  const [read, setRead] = useState<{ roundId: string; reason: string | null } | null>(null);
+  const visible = usePageVisible(); // a hidden tab reads nothing (metered-services rule 3)
   const isDeclinedPair = Boolean(round && round.status === 'declined' && isInRoundPair(round, viewerId));
   const roundId = isDeclinedPair ? round?.id ?? null : null;
+  const have = read !== null && read.roundId === roundId;
   useEffect(() => {
-    if (!roundId) { setReason(null); return; }
+    if (!roundId || !visible || have) return;
     let alive = true;
-    void getListeningDeclineReason(roundId).then((r) => { if (alive) setReason(r); });
+    void getListeningDeclineReason(roundId).then((reason) => { if (alive) setRead({ roundId, reason }); });
     return () => { alive = false; };
-  }, [roundId]);
-  return reason;
+  }, [roundId, visible, have]);
+  return have ? read.reason : null;
 }
 
 function useThreadHandlers(
@@ -233,9 +236,10 @@ function RoundBodyContent({
   const over = round.status !== 'active' && round.status !== 'pending';
   const line = terminalLine(round, ran, nameOf, declineReason);
   const notice = line && <p data-testid={line.testId} className="shrink-0 text-sm font-medium text-muted-foreground">{line.text}</p>;
-  // A round that ended in front of you leaves its line and the last result (the state table); opened later, from More or
-  // the chat, it also says what it was about.
-  const topic = over && ran ? null : <RoundTopic round={round} viewerId={viewerId} topicPreview={topicPreview} />;
+  // A round that ended in front of you leaves its line and the last result on a desktop (the state table); a phone keeps the
+  // point or story too (D83), as a round opened later from More or the chat does.
+  const about = <RoundTopic round={round} viewerId={viewerId} topicPreview={topicPreview} />;
+  const topic = over && ran ? <div className="lg:hidden [@media(max-height:500px)]:block">{about}</div> : about;
   const body = () => {
     if (round.status === 'pending') return <PendingView round={round} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onCancel={handlers.onCancel} onNotNow={handlers.onNotNow} topic={topic} />;
     if ((round.status === 'active' || round.status === 'ended') && revealed && check1) {
@@ -244,7 +248,7 @@ function RoundBodyContent({
     if (round.status === 'active') return <ActivePreRevealSection round={round} check1={check1} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onSubmitRating={handlers.onSubmitRating} topic={topic} />;
     return <RoundInfo>{notice}{topic}</RoundInfo>;
   };
-  // A window too low for both parts, or one with the point or story opened from its line, scrolls as a whole (P1843).
+  // A window too low for both parts scrolls as a whole (P1843).
   return <div data-testid="listening-round-panel-scroll" className="flex min-h-0 flex-1 flex-col overflow-y-auto">{body()}</div>;
 }
 

@@ -57,9 +57,11 @@ function MirrorIntro({ transcribe, withButton, centred }: { transcribe: Transcri
       </div>
     );
   }
+  // D85: somebody transcribes and you are muted: there is nothing to start, and unmuting joins by itself.
+  if (transcribe?.held) return <div className={frame} data-testid="call-mirror-muted"><p className={text}>{LISTENING_GAME_UI.clarifyWhenUnmuted}</p></div>;
   return (
     <div className={frame} data-testid="call-mirror-cold">
-      <p className={text}>{LISTENING_GAME_UI.clarifyNeedsTranscript}</p>
+      <p className={text}>{transcribe?.elsewhere ? LISTENING_GAME_UI.mirrorIntro : LISTENING_GAME_UI.clarifyNeedsTranscript}</p>
       {transcribe && withButton && (
         <Button type="button" data-testid="mirror-start-transcribing" disabled={transcribe.starting} onClick={transcribe.start} className={cn('h-11 w-full max-w-xs text-base', ASK_YIELDS_LIGHT)}>
           {transcribe.starting ? TRANSCRIBE_STARTING : LISTENING_GAME_UI.startTranscribing}

@@ -1,8 +1,8 @@
 /**
  * @file use-phone-round-over.ts
- * @description P1857 D74, D65: on a phone, a request or round of yours that the other person declined, withdrew or ended
+ * @description P1857 D74, D65: on a phone, a round of yours that the other person ended (or a request that was withdrawn)
  * while its sheet was on screen stays there, saying so once over the last result, with × in the header, until you close it
- * or your next one takes its place. A desktop's side panel stays by itself (use-call-listening-wiring.ts).
+ * or your next one takes its place. D81: a request answered Not now closes by itself (NotNowNotice.tsx says it). A desktop's side panel stays by itself (use-call-listening-wiring.ts).
  */
 import { useCallback, useState, type RefObject } from 'react';
 import type { ListeningRound } from '@/app/data/call-listening-game';
@@ -45,5 +45,5 @@ export function usePhoneRoundOver({ inView, ownRoot, rounds, userId }: {
   const close = useCallback(() => setSeen(null), []);
   if (ownRoot || !seen) return null;
   const round = rounds.find((r) => r.threadRootId === seen);
-  return round && !isOpen(round) && round.endedBy !== userId ? { round, close } : null;
+  return round && !isOpen(round) && round.status !== 'declined' && round.endedBy !== userId ? { round, close } : null;
 }

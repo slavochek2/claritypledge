@@ -39,6 +39,8 @@ interface CallTileViewProps {
   clearCorner?: boolean;
   /** D50: the person's photo, colour and pledge state when known; without it, the initials of the tile's name. */
   author?: ChatAuthor;
+  /** D87, a phone while a round runs and its pair is on the stage: "You", the check alone, the bars only when weak. */
+  duringRound?: boolean;
   className?: string;
 }
 
@@ -103,17 +105,18 @@ function Picture({ tile, small, inCorner, author, onRatio }: { tile: CallTile; s
 }
 
 /** The name row stops short of what stands in the corner: the role card, or your own small picture. */
-function NameRow({ tile, small, mutedLabel, speakingLabel, besideCard, cardBeside }: {
-  tile: CallTile; small: boolean; mutedLabel: string; speakingLabel: string; besideCard: boolean; cardBeside: boolean;
+function NameRow({ tile, small, mutedLabel, speakingLabel, besideCard, cardBeside, duringRound }: {
+  tile: CallTile; small: boolean; mutedLabel: string; speakingLabel: string; besideCard: boolean; cardBeside: boolean; duringRound: boolean;
 }) {
+  const you = duringRound && tile.isLocal;
   return (
     // The one card is 56% of the picture (300 px at most), whoever reads it, so the name stops short of it; your own small
     // picture takes less.
     <span className={cn('absolute bottom-1.5 left-1.5 z-10 flex items-center gap-1', !besideCard ? 'max-w-[calc(100%-0.75rem)]' : cardBeside ? 'max-w-[calc(44%-1rem)]' : 'max-w-[calc(70%-1rem)]')}>
       <span className={cn('flex min-w-0 items-center rounded-md bg-black/55 px-1.5 py-0.5 font-medium text-white', small ? 'text-[11px]' : 'text-xs')}>
-        <ConnectionBars quality={tile.quality} className="mr-1" />
-        <span data-testid="call-tile-name" className="truncate">{small ? getFirstName(tile.name) : tile.name}</span>
-        {tile.isLocal && !small && <span className="shrink-0 whitespace-pre"> {LISTENING_GAME_UI.youSuffix}</span>}
+        <ConnectionBars quality={tile.quality} className="mr-1" onlyWhenWeak={duringRound} />
+        <span data-testid="call-tile-name" className="truncate">{you ? LISTENING_GAME_UI.you : small ? getFirstName(tile.name) : tile.name}</span>
+        {tile.isLocal && !small && !you && <span className="shrink-0 whitespace-pre"> {LISTENING_GAME_UI.youSuffix}</span>}
       </span>
       {tile.micMuted && (
         <span data-testid="call-tile-muted" role="img" aria-label={mutedLabel} title={mutedLabel} className="shrink-0 rounded-md bg-black/55 p-1 text-white"><MicOff size={12} aria-hidden="true" /></span>
@@ -139,7 +142,7 @@ function tileData(tile: CallTile, listening?: CallTileListeningProps) {
   };
 }
 
-export function CallTileView({ tile, speakingLabel, mutedLabel, listening, small = false, card = 'corner', underBar = false, fit, clearCorner = false, author, className }: CallTileViewProps) {
+export function CallTileView({ tile, speakingLabel, mutedLabel, listening, small = false, card = 'corner', underBar = false, fit, clearCorner = false, author, duringRound = false, className }: CallTileViewProps) {
   const [ratio, setRatio] = useState<number | null>(null);
   const side = listening?.cardSide ? callRoleCardSide(listening.cardSide) : null;
   const corner = Boolean(side) && card === 'corner' && !small;
@@ -153,8 +156,8 @@ export function CallTileView({ tile, speakingLabel, mutedLabel, listening, small
       className={cn('relative h-full w-full overflow-hidden rounded-xl bg-neutral-800 lg:rounded-2xl', tile.isSpeaking && 'ring-2 ring-white/70', className, ownShape && 'aspect-auto h-full max-h-none')}
     >
       <Picture tile={tile} small={small} inCorner={fit === 'corner'} author={author} onRatio={setRatio} />
-      <NameRow tile={tile} small={small} mutedLabel={mutedLabel} speakingLabel={speakingLabel} besideCard={corner || clearCorner} cardBeside={corner} />
-      {listening && <TileListeningMarks listening={listening} small={small} underBar={underBar} />}
+      <NameRow tile={tile} small={small} mutedLabel={mutedLabel} speakingLabel={speakingLabel} besideCard={corner || clearCorner} cardBeside={corner} duringRound={duringRound} />
+      {listening && <TileListeningMarks listening={listening} small={small} underBar={underBar} checkOnly={duringRound} />}
       {corner && side && <CallRoleCard side={side} place="corner" />}
     </div>
   );
@@ -164,13 +167,13 @@ export function CallTileView({ tile, speakingLabel, mutedLabel, listening, small
 
 /** What a round puts on a picture besides the card: the opt-in mark in the top left corner (D61), the bell's ring opposite
  *  it, and a short notice under both. */
-function TileListeningMarks({ listening, small, underBar }: { listening: CallTileListeningProps; small: boolean; underBar: boolean }) {
+function TileListeningMarks({ listening, small, underBar, checkOnly }: { listening: CallTileListeningProps; small: boolean; underBar: boolean; checkOnly: boolean }) {
   return (
     <>
       {/* A picture too low for two rows (a round on a 320 px phone with lines above it) keeps the name, not the word. */}
       <span className="pointer-events-none absolute inset-0 z-10 [container-type:size]">
       <span data-testid="tile-opt-in-corner" className={cn('pointer-events-auto absolute flex [@container(max-height:52px)]:hidden', small ? 'left-1 top-1' : underBar ? CORNER_UNDER_BAR : 'left-2 top-2')}>
-        <OptInMark optedIn={listening.optedIn} state={listening.optIn} small={small} onClick={listening.onReviewPrinciple} />
+        <OptInMark optedIn={listening.optedIn} state={listening.optIn} small={small} checkOnly={checkOnly} onClick={listening.onReviewPrinciple} />
       </span>
       </span>
       {listening.isRinging && <TileRingBadge />}

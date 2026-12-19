@@ -11,9 +11,9 @@
  */
 import { useLayoutEffect, useState, type CSSProperties } from 'react';
 import type { RoleCardId, RoleCardSide } from '@/app/prototypes/events/prep/RoleCards';
-import { cn } from '@/lib/utils';
 import { callRoleCardSide } from './call-stage-listening';
 import { useRoom } from './picture-fit';
+import { CornerRoleCard } from './call-role-card-corner';
 
 const SMALLEST = 12;
 const LARGEST = 20;
@@ -23,8 +23,8 @@ const LOOSEST_LINE = 1.7;
 /** From this height a card's words take at least half of it. */
 const TALL = 160;
 
-/** Where the card stands: `beside` a phone's picture, filling its place; in the `corner` of a desktop's, as wide as its
- *  words need, at most 56% of the picture's width and a third of its height (so never over its centre). */
+/** Where the card stands: `beside` a phone's picture, filling its place; in the `corner` of a desktop's, where the pair
+ *  shares one size (call-role-card-corner.tsx, D86). */
 type Place = 'beside' | 'corner';
 interface Look { size: number; line: number; roleOnly: boolean }
 
@@ -47,36 +47,39 @@ function probeOf(side: RoleCardSide, size: number, roleOnly: boolean): HTMLDivEl
 
 interface Measured { fits: boolean; lines: number }
 
-function measure(room: HTMLElement, side: RoleCardSide, size: number, max: { width: number; height: number }, place: Place, roleOnly = false): Measured {
+function measure(room: HTMLElement, side: RoleCardSide, size: number, max: { width: number; height: number }, roleOnly = false): Measured {
   const el = room.appendChild(probeOf(side, size, roleOnly));
-  if (place === 'beside') el.style.width = `${max.width}px`;
-  else Object.assign(el.style, { width: 'max-content', maxWidth: `${max.width}px` });
+  el.style.width = `${max.width}px`;
   const job = el.children[1] as HTMLElement | undefined;
   const result = { fits: el.scrollWidth <= el.clientWidth && el.offsetHeight <= max.height, lines: job ? Math.round(job.offsetHeight / (size * LINE)) : 0 };
   el.remove();
   return result;
 }
 
-function lookFor(room: HTMLElement, side: RoleCardSide, place: Place): Look {
+function lookFor(room: HTMLElement, side: RoleCardSide): Look {
   const { clientWidth, clientHeight } = room;
   if (clientWidth === 0 || clientHeight === 0) return { size: SMALLEST, line: LINE, roleOnly: false };
-  const max = place === 'beside' ? { width: clientWidth, height: clientHeight } : { width: Math.floor(clientWidth * 0.56), height: Math.floor(clientHeight * 0.33) };
+  const max = { width: clientWidth, height: clientHeight };
   const largest = (roleOnly: boolean) => {
     for (let size = LARGEST; size >= SMALLEST; size -= 0.5) {
-      if (ROLES.every((id) => measure(room, callRoleCardSide(id), size, max, place, roleOnly).fits)) return size;
+      if (ROLES.every((id) => measure(room, callRoleCardSide(id), size, max, roleOnly).fits)) return size;
     }
     return null;
   };
   const size = largest(false);
   if (size === null) return { size: largest(true) ?? SMALLEST, line: LINE, roleOnly: true };
-  if (place === 'corner' || max.height < TALL) return { size, line: LINE, roleOnly: false };
+  if (max.height < TALL) return { size, line: LINE, roleOnly: false };
   // The longest word holds the size down on a narrow card: the lines then stand further apart, to fill at least half of it.
-  const { lines } = measure(room, side, size, max, place);
+  const { lines } = measure(room, side, size, max);
   const wanted = (max.height / 2 - size * 1.25) / (Math.max(1, lines) * size);
   return { size, line: Math.min(LOOSEST_LINE, Math.max(LINE, wanted)), roleOnly: false };
 }
 
 export function CallRoleCard({ side, place }: { side: RoleCardSide; place: Place }) {
+  return place === 'corner' ? <CornerRoleCard side={side} /> : <BesideRoleCard side={side} />;
+}
+
+function BesideRoleCard({ side }: { side: RoleCardSide }) {
   const [ref, room] = useRoom<HTMLDivElement>();
   const [look, setLook] = useState<Look>({ size: SMALLEST, line: LINE, roleOnly: false });
   useLayoutEffect(() => {
@@ -85,7 +88,7 @@ export function CallRoleCard({ side, place }: { side: RoleCardSide; place: Place
     let live = true;
     const read = () => {
       if (!live) return;
-      const next = lookFor(el, side, place);
+      const next = lookFor(el, side);
       setLook((was) => (was.size === next.size && was.line === next.line && was.roleOnly === next.roleOnly ? was : next));
     };
     read();
@@ -94,11 +97,11 @@ export function CallRoleCard({ side, place }: { side: RoleCardSide; place: Place
     return () => { live = false; };
     // `side` is a new object on every render; its id says which card it is.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ref, room, side.id, place]);
+  }, [ref, room, side.id]);
 
   const text: CSSProperties = { fontSize: look.size };
   const card = (
-    <div data-testid={`role-card-${side.id}`} className={cn('flex items-stretch overflow-hidden rounded-lg text-left text-white shadow-md', place === 'beside' && 'h-full w-full')} style={{ backgroundColor: side.color }}>
+    <div data-testid={`role-card-${side.id}`} className="flex h-full w-full items-stretch overflow-hidden rounded-lg text-left text-white shadow-md" style={{ backgroundColor: side.color }}>
       {look.roleOnly ? (
         <p data-testid="tile-role-only" className="w-full self-center px-2 py-1.5 font-extrabold leading-none" style={text}>{side.role}</p>
       ) : (
@@ -111,10 +114,5 @@ export function CallRoleCard({ side, place }: { side: RoleCardSide; place: Place
       )}
     </div>
   );
-  if (place === 'beside') return <div ref={ref} className="absolute inset-0">{card}</div>;
-  return (
-    <div ref={ref} className="pointer-events-none absolute inset-0">
-      <div data-testid="tile-role-card" className="absolute bottom-2 right-2 flex max-w-[56%]">{card}</div>
-    </div>
-  );
+  return <div ref={ref} className="absolute inset-0">{card}</div>;
 }

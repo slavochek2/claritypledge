@@ -32,15 +32,15 @@ function useForgetClosedCardWhenCallEnds(conversationId: string | null) {
   }, [conversationId]);
 }
 
-/** `knocking`: someone's "wants to join" is up, so on a phone the ready card gives way. */
-export function MeetingCallExtras({ conversationId, chat, active = true, knocking = false }: { conversationId: string | null; chat: ChatKind; active?: boolean; knocking?: boolean }) {
+/** `knocking`: someone's "wants to join" is up, so on a phone the ready card gives way. `aside`: so does it to a phone's open sheet or round. */
+export function MeetingCallExtras({ conversationId, chat, active = true, knocking = false, aside = false }: { conversationId: string | null; chat: ChatKind; active?: boolean; knocking?: boolean; aside?: boolean }) {
   useForgetClosedCardWhenCallEnds(chat?.kind === 'circle' ? conversationId : null);
   if (!active || !conversationId || chat?.kind !== 'circle') return null;
   // P1825 §3: the waiting list is the chip, the popup and the People panel now; the bar stays in the meeting's chat.
   // P1845: on a short phone this card gives way and scrolls, so the plan notice and the call buttons below stay whole.
   return (
     <div className="flex min-h-0 flex-col gap-1 overflow-y-auto">
-      <MeetingReadyCard conversationId={conversationId} hideOnPhone={knocking} />
+      <MeetingReadyCard conversationId={conversationId} hideOnPhone={knocking} aside={aside} />
     </div>
   );
 }

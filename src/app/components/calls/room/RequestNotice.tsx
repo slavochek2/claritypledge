@@ -2,9 +2,9 @@
  * @file RequestNotice.tsx
  * @description P1857 D72 (founder: "kind of a notification and a small thing on the top"): someone asks you to listen. A
  * small notice of its own, the same at every size and whatever is open: who asks, Accept and Not now. A point or story opens
- * inside it, with its own scroll. It stays until it is answered or withdrawn; only Accept opens the round.
+ * inside it, with its own scroll, and is open in the round too once accepted (D83). It stays until it is answered or withdrawn; only Accept opens the round.
  */
-import { useId, useState } from 'react';
+import { useId } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -14,15 +14,16 @@ import { askedToOptIn } from '@/app/hooks/listening-partners';
 import type { ListeningRound } from '@/app/data/call-listening-game';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { RoundTopicCard } from '@/app/pages/chat/call/RoundTopic';
+import { useTopicOpen } from '@/app/pages/chat/call/use-topic-open';
 import { useTopicPreview } from '@/app/pages/chat/call/use-topic-preview';
 import type { RoomGame } from '../use-call-listening-wiring';
 
 /** D19: an open panel has the filled button, so Accept is blue-bordered (`quiet`); a dialog over the call makes it yield too
  *  (`call-accept-yields`, index.css). */
 export function RequestNotice({ round, game, userId, quiet }: { round: ListeningRound; game: Pick<RoomGame, 'listening' | 'authorNames' | 'ask'>; userId: string; quiet: boolean }) {
-  const [open, setOpen] = useState(false);
   const bodyId = useId();
   const kind = round.pointId ? 'point' : round.storyId ? 'story' : null;
+  const [open, toggle] = useTopicOpen(kind ?? 'point', round.pointId ?? round.storyId ?? round.id);
   const preview = useTopicPreview(round.id, round.pointId, round.storyId);
   const busy = game.listening.busyAction !== null;
   const asker = getFirstName(game.authorNames[round.speakerId] ?? LISTENING_GAME_UI.someone);
@@ -31,7 +32,7 @@ export function RequestNotice({ round, game, userId, quiet }: { round: Listening
       <p className="flex shrink-0 text-sm font-semibold leading-5"><span className="min-w-0 truncate">{asker}</span><span className="shrink-0 whitespace-pre">{LISTENING_GAME_UI.asksYouToListen}</span></p>
       {kind && (
         // 40 px to tap in a 24 px line: the rest of it lies over the lines around, which take no press.
-        <button type="button" data-testid="request-topic" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen((o) => !o)} className="-my-2 flex h-10 shrink-0 items-center gap-1 self-start rounded-md pr-2 text-sm font-medium text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <button type="button" data-testid="request-topic" aria-expanded={open} aria-controls={bodyId} onClick={toggle} className="-my-2 flex h-10 shrink-0 items-center gap-1 self-start rounded-md pr-2 text-sm font-medium text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           {kind === 'story' ? LISTENING_GAME_UI.aboutStory : LISTENING_GAME_UI.aboutPoint}
           <ChevronDown className={cn('h-4 w-4', open && 'rotate-180')} aria-hidden="true" />
         </button>

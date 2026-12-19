@@ -1,5 +1,5 @@
 /** P1809 D13 (founder, 2026-12-16) and review round 9: the link is checked before an account is made, a leftover guest's home page, the time-limit words. */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
@@ -20,6 +20,7 @@ import { AfterEndOffer } from '@/app/components/calls/AfterLeaveActions';
 import { forgetGuestCode, rememberGuestCode } from '@/app/data/guest-scope';
 import { holdGuestSession, isGuestSessionInUse } from '@/app/data/guest-session-in-use';
 import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
+import { allowMicrophone } from '@/tests/helpers/p1857-mic-allowed';
 
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
@@ -50,8 +51,11 @@ const locks = {
   query: async () => ({ held: holders, pending: queue }),
 };
 
+let restoreMic = () => {};
+afterEach(() => restoreMic());
 beforeEach(() => {
   vi.clearAllMocks();
+  restoreMic = allowMicrophone();
   holders = [];
   queue = [];
   forgetGuestCode();

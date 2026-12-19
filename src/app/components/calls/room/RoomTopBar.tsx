@@ -99,14 +99,14 @@ export function RoomTopBar({ model, header, tr, barVisible, minimise, people, ti
         {!isDesktop && <h2 className="sr-only" data-testid="call-screen-name">{model.name}</h2>}
         <Middle model={model} people={people} tiles={tiles} isDesktop={isDesktop} inCall={inCall} />
         <span className="pointer-events-auto empty:hidden">{details}</span>
-        {isDesktop && tr.otherName && <div className="pointer-events-auto ml-auto min-w-0 shrink rounded-full bg-black/45 px-3"><LiveLine name={tr.otherName} onJoin={tr.transcribe?.start} starting={tr.transcribe?.starting} quiet={inRound} /></div>}
+        {isDesktop && tr.otherName && <div className="pointer-events-auto ml-auto min-w-0 shrink rounded-full bg-black/45 px-3"><LiveLine name={tr.otherName} onJoin={tr.onJoin} starting={tr.transcribe?.starting} quiet={inRound} /></div>}
         <div className={cn('flex shrink-0 items-center gap-2', !tr.otherName && 'ml-auto')}>
           {labels}
           <span className="pointer-events-auto empty:hidden"><MeetingWaitingChip /></span>
           {isDesktop && inCall && <PeoplePill model={model} people={people} isDesktop faces={tiles} />}
         </div>
       </div>
-      {!isDesktop && tr.otherName && <div className="pointer-events-auto mt-1 w-fit max-w-full rounded-full bg-black/60 px-3"><LiveLine name={tr.otherName} onJoin={tr.transcribe?.start} starting={tr.transcribe?.starting} quiet={inRound} /></div>}
+      {!isDesktop && tr.otherName && <div className="pointer-events-auto mt-1 w-fit max-w-full rounded-full bg-black/60 px-3"><LiveLine name={tr.otherName} onJoin={tr.onJoin} starting={tr.transcribe?.starting} quiet={inRound} /></div>}
     </div>
   );
 }

@@ -39,6 +39,10 @@ function Gap() {
 export interface TranscribeAction {
   on: boolean;
   starting: boolean;
+  /** P1857 D85: you are muted and someone else transcribes: there is nothing to start, and unmuting joins by itself. */
+  held?: boolean;
+  /** Someone else transcribes the call and you are not in it yet. */
+  elsewhere?: boolean;
   stopping?: boolean;
   start: () => void;
   stop: () => void;

@@ -3,7 +3,8 @@
  * @description What a request to listen is about (P1725, P1857 D55): the optional list (TopicChoiceList.tsx, D63: no
  * "nothing" row). Once a point or story is picked it shows as its full card in the list's place (P1772;
  * a story from P1778 UAT 1), with Change and Remove side by side directly under it (D66). Change, then closing the list,
- * keeps the choice; Remove goes back to the list with the focus in its search (D66).
+ * keeps the choice; Remove goes back to the list with the focus in its search (D66). On a phone the picked one is one line
+ * that opens to its whole text (D83).
  */
 import type { PositionType } from '@/app/types';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -19,6 +20,7 @@ import { CanvasSourceLine } from './CanvasSourceLine';
 import { CanvasRoundPointCard } from './CanvasRoundPointCard';
 import { KindBadge } from './KindBadge';
 import { TopicChoiceList } from './TopicChoiceList';
+import { useTopicOpen } from './use-topic-open';
 
 /**
  * P1772: a picked card scrolls inside its own area, so the buttons under it, the number and Submit stay on screen.
@@ -26,7 +28,7 @@ import { TopicChoiceList } from './TopicChoiceList';
  */
 const CARD_AREA = 'min-h-0 shrink overflow-y-auto'; // D66: it may shrink and scroll but never grows, so Change and Remove stay directly under the card
 /** On a phone or a short window the picked topic is one line that opens on a tap, as in the round (P1767). */
-const COMPACT = 'max-sm:flex [@media(max-height:700px)]:flex';
+const COMPACT = 'max-lg:flex [@media(max-height:700px)]:flex';
 
 export function ListeningTopicPicker({
   topics,
@@ -60,11 +62,8 @@ export function ListeningTopicPicker({
   onPositionSet?: (pointId: string, position: PositionType | null) => void;
 }) {
   const [changing, setChanging] = useState(false);
-  const [cardOpen, setCardOpen] = useState(false);
   const cardId = useId();
-  // A newly picked topic starts as its one line again on a phone.
-  const selectedKey = selected ? `${selected.kind}:${selected.id}` : null;
-  useEffect(() => setCardOpen(false), [selectedKey]);
+  const [cardOpen, toggleCard] = useTopicOpen(selected?.kind ?? 'point', selected?.id ?? '');
   // Where the focus goes when what was pressed is gone: Change after a pick or a closed list; after Remove (D66) the list
   // takes it itself (its search, or its heading's group when there is none).
   const change = useRef<HTMLButtonElement>(null);
@@ -105,7 +104,7 @@ export function ListeningTopicPicker({
   // line naming its canvas, version and box; one still needing your position shows the ask in place of the card.
   const asksPosition = Boolean(selected.canvas) && selected.hasPosition === false;
   return (
-    <div data-testid="listening-topic-selected" className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-2 max-sm:flex-none [@media(max-height:700px)]:flex-none">
+    <div data-testid="listening-topic-selected" className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-2 max-lg:flex-none [@media(max-height:700px)]:flex-none">
       {selected.canvas && <CanvasSourceLine source={{ ...selected.canvas, title: selected.canvas.title }} />}
       {asksPosition ? (
         <CanvasPositionAsk key={selected.id} topic={selected} viewerId={viewerId} onSaved={(position) => onPositionSet?.(selected.id, position)} />
@@ -116,14 +115,14 @@ export function ListeningTopicPicker({
             data-testid="listening-topic-selected-line"
             aria-expanded={cardOpen}
             aria-controls={cardId}
-            onClick={() => setCardOpen((o) => !o)}
+            onClick={toggleCard}
             className={`hidden min-h-10 w-full shrink-0 items-center rounded-lg border bg-white px-3 text-left text-sm shadow-sm ${COMPACT}`}
           >
             <KindBadge kind={selected.kind} />
             <span className="min-w-0 flex-1 truncate">{selected.label}</span>
             <ChevronDown className={`ml-1 h-4 w-4 shrink-0 text-muted-foreground ${cardOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
           </button>
-          <div id={cardId} data-testid="listening-topic-card-area" className={`${CARD_AREA} ${cardOpen ? 'max-sm:max-h-[40dvh] [@media(max-height:700px)]:max-h-[30dvh]' : 'max-sm:hidden [@media(max-height:700px)]:hidden'}`}>
+          <div id={cardId} data-testid="listening-topic-card-area" className={`${CARD_AREA} ${cardOpen ? '' : 'max-lg:hidden [@media(max-height:700px)]:hidden'}`}>
             {selected.canvas
               ? <CanvasRoundPointCard key={selected.id} viewerId={viewerId} point={{ id: selected.id, text: selected.label, visibility: selected.visibility === 'public' ? 'public' : 'private', canvas: selected.canvas, position: selected.myPosition ?? null }} onChange={(position) => onPositionSet?.(selected.id, position)} />
               : selected.kind === 'point'

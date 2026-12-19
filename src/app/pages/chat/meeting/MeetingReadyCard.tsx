@@ -16,8 +16,10 @@ import { MEETING_COPY, joinedAsText } from './meeting-copy';
 import { dismissMeetingReady, useMeetingReady } from './meeting-ready-store';
 import { useMeetingInfo } from './use-meeting-info';
 
-/** `hideOnPhone`: P1825 §3, the host's "wants to join" popup takes the card's place in the flow on a phone. */
-export function MeetingReadyCard({ conversationId, hideOnPhone = false }: { conversationId: string; hideOnPhone?: boolean }) {
+/** `hideOnPhone`: P1825 §3, the host's "wants to join" popup takes the card's place in the flow on a phone.
+ *  `aside`: P1857 D82, a phone's sheet is open or a round runs on it: the pictures stay in view above it, and its button is the
+ *  one that is filled. The card is back after it. */
+export function MeetingReadyCard({ conversationId, hideOnPhone = false, aside = false }: { conversationId: string; hideOnPhone?: boolean; aside?: boolean }) {
   const shown = useMeetingReady(conversationId);
   const { info } = useMeetingInfo(shown ? conversationId : null);
   const email = useAuth().session?.user.email ?? null;
@@ -25,9 +27,9 @@ export function MeetingReadyCard({ conversationId, hideOnPhone = false }: { conv
   if (!shown || !info?.isHost) return null;
   return (
     <div
-      className={cn('mx-auto w-full max-w-md px-2 text-left sm:absolute sm:bottom-full sm:left-4 sm:z-30 sm:mx-0 sm:mb-3 sm:w-[360px] sm:px-0', hideOnPhone && 'max-sm:hidden')}
+      className={cn('mx-auto w-full max-w-md px-2 text-left sm:absolute sm:bottom-full sm:left-4 sm:z-30 sm:mx-0 sm:mb-3 sm:w-[360px] sm:px-0', hideOnPhone && 'max-sm:hidden', aside && 'hidden')}
       data-testid="meeting-ready-card"
-      data-call-question
+      data-call-question={aside ? undefined : ''}
     >
       <div className="relative rounded-xl bg-background p-5 text-foreground shadow-lg">
         <button type="button" aria-label="Close" onClick={() => dismissMeetingReady(conversationId)} className={cn('absolute right-2 top-2 flex h-10 w-10 items-center justify-center rounded-full', HOVER, FOCUS_RING)}>

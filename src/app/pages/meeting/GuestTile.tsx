@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils';
 import { DeviceMenu } from '@/app/components/calls/DeviceMenu';
 import { DevicePill } from '@/app/components/calls/DevicePill';
 import type { GuestPreview } from './use-guest-preview';
+import { HINT_BLOCKED, unblockLine } from './guest-waiting-copy';
 import { DARK_MUTED, DARK_TILE } from './meeting-dark';
 
 function Toggle({ on, label, hint, onClick, disabled, children }: {
@@ -44,8 +45,15 @@ function Toggle({ on, label, hint, onClick, disabled, children }: {
   );
 }
 
+/** What the browser blocks, in one line on how to undo it (P1857 D84); null when it blocks nothing. */
+function blockedLine(mic: boolean, cam: boolean): string | null {
+  if (!mic && !cam) return null;
+  return unblockLine(mic && cam ? 'microphone and camera' : mic ? 'microphone' : 'camera');
+}
+
 export function GuestTile({ preview, name }: { preview: GuestPreview; name: string }) {
   const { micOn, camOn, stream, micHint, camHint, toggleMic, toggleCamera, devices } = preview;
+  const undo = blockedLine(micHint === HINT_BLOCKED, camHint === HINT_BLOCKED);
   const videoRef = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     if (videoRef.current) videoRef.current.srcObject = stream;
@@ -75,6 +83,7 @@ export function GuestTile({ preview, name }: { preview: GuestPreview; name: stri
           </Toggle>
         </DevicePill>
       </div>
+      {undo && <p data-testid="guest-unblock" className={cn('text-center text-xs', DARK_MUTED)}>{undo}</p>}
     </div>
   );
 }

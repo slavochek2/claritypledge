@@ -16,6 +16,8 @@ import { PRIMARY_ACTION_ATTR, usePrimaryActionWatch } from '@/lib/offscreen-acti
 import type { GuestEntry } from './use-guest-entry';
 import { DARK_ERROR, DARK_INPUT, DARK_MUTED, DARK_PRIMARY, DARK_SECONDARY, DARK_TERMS } from './meeting-dark';
 import { DOOR_COPY } from './door-copy';
+import { MicQuestion } from './MicQuestion';
+import type { MicQuestion as Question } from './use-mic-question';
 
 const DOOR_ACTIONS = ['meeting-continue-guest', 'meeting-sign-in'] as const;
 const NAME_ACTIONS = ['guest-ask-to-join'] as const;
@@ -62,7 +64,7 @@ export function DoorBack({ onBack }: { onBack: () => void }) {
 }
 
 /** Door 2. Its Back (to door 1) is the page's own, drawn by the page. */
-export function DoorName({ entry, tile }: { entry: GuestEntry; tile: ReactNode }) {
+export function DoorName({ entry, tile, question }: { entry: GuestEntry; tile: ReactNode; question: Question }) {
   usePrimaryActionWatch('meeting-link-guest-name', '/m/:code', NAME_ACTIONS);
   const { error } = entry;
   const problem = error === 'name' ? DOOR_COPY.missingName : error === 'failed' ? DOOR_COPY.failed : null;
@@ -88,9 +90,11 @@ export function DoorName({ entry, tile }: { entry: GuestEntry; tile: ReactNode }
         className={DARK_INPUT}
         data-testid="door-name-input"
       />
-      <Button type="submit" size="lg" className={`w-full ${DARK_PRIMARY}`} disabled={entry.busy} data-testid="door-ask" {...{ [PRIMARY_ACTION_ATTR]: 'guest-ask-to-join' }}>
-        {DOOR_COPY.ask}
-      </Button>
+      {question.open ? <MicQuestion question={question} action="guest-ask-to-join" /> : (
+        <Button type="submit" size="lg" className={`w-full ${DARK_PRIMARY}`} disabled={entry.busy} data-testid="door-ask" {...{ [PRIMARY_ACTION_ATTR]: 'guest-ask-to-join' }}>
+          {DOOR_COPY.ask}
+        </Button>
+      )}
       {problem && (
         <p className={`text-center text-sm ${DARK_ERROR}`} role="alert" data-testid="door-error">
           {problem}

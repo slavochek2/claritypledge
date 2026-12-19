@@ -4,7 +4,7 @@
  * one sign-in choice), the after-call offer "Host your own meetings" also when the call ends by itself, and a guest's own way
  * to sign in from any page outside the meeting.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 
@@ -25,6 +25,7 @@ import { MeetingLinkPage } from '@/app/pages/meeting/MeetingLinkPage';
 import { SignUpToContinue } from '@/app/components/guest/SignUpToContinue';
 import { AfterEndOffer, AfterLeaveActions } from '@/app/components/calls/AfterLeaveActions';
 import { forgetGuestCode, rememberGuestCode } from '@/app/data/guest-scope';
+import { allowMicrophone } from '@/tests/helpers/p1857-mic-allowed';
 
 const CODE = 'A'.repeat(22);
 const HELD = { user: { id: 'held-1', is_anonymous: true } };
@@ -47,9 +48,12 @@ const link = () => render(
 );
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 
+let restoreMic = () => {};
+afterEach(() => restoreMic());
 beforeEach(() => {
   cleanup();
   vi.clearAllMocks();
+  restoreMic = allowMicrophone();
   forgetGuestCode();
   svc.peekDoor.mockResolvedValue({ state: 'open', hostName: 'Hana' });
   svc.peekMeeting.mockResolvedValue(peek('can_ask'));
@@ -111,7 +115,7 @@ describe('the first screen', () => {
     fireEvent.change(screen.getByLabelText('Enter your name'), { target: { value: 'Gina' } });
     svc.askToJoin.mockResolvedValue(peek('member', 'conv-1'));
     press('Ask to join');
-    await waitFor(() => expect(room.value.start).toHaveBeenCalledWith('conv-1', { muted: true, camera: true }));
+    await waitFor(() => expect(room.value.start).toHaveBeenCalledWith('conv-1', { muted: true, camera: true, micOptional: true }));
     expect(getUserMedia).toHaveBeenCalledTimes(1);
     expect(stop).toHaveBeenCalledTimes(1);
   });

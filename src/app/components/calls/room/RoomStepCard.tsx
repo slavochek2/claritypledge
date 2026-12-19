@@ -71,7 +71,7 @@ function RoundCard({ round, game, userId, authors, conversationId, nameOf }: {
           <span className="flex shrink-0 items-center gap-1 text-blue-700">{LISTENING_GAME_UI.openFolded}<ChevronUp size={16} aria-hidden="true" /></span>
         </button>
       )}
-      <section data-testid="next-step" data-step="round" data-round-state={String(roundState(game.listening, round, userId))} data-primary-action="next-step" aria-label={LISTENING_GAME_UI.roundThreadTitle} className={cn(PHONE_CARD, 'max-h-[68%] [@media(max-height:500px)]:max-h-none', folded && 'hidden')}>
+      <section data-testid="next-step" data-step="round" data-round-state={String(roundState(game.listening, round, userId))} data-primary-action="next-step" aria-label={LISTENING_GAME_UI.roundThreadTitle} className={cn(PHONE_CARD, 'max-h-[68%] has-[[data-topic-open]]:max-h-[78%] [@media(max-height:500px)]:!max-h-none', folded && 'hidden')}>
         {/* A narrow column on any window, as the chat panel is (P1711): a point card here keeps its phone layout. */}
         <NarrowColumn value={true}>
           <CallPartBoundary key={round.id} part="chat-panel" fallback={<CallPanelFailed text={LISTENING_GAME_UI.roundNotLoaded} />}>

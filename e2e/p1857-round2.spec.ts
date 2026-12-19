@@ -227,6 +227,8 @@ test('D22, D26, D27: a desktop round: the request above the tray; the panel\'s C
   await ask(pageB).click();
   await expect(pageB.getByTestId('in-call-principle-overlay')).toBeVisible({ timeout: STEP });
   await pageB.getByTestId('principle-opt-in-yes').click();
+  await expect(pageB.getByTestId('in-call-principle-overlay')).toHaveCount(0);
+  await ask(pageB).click(); // D79: the yes only opts in
   // D55 (round 4): the choice, then the waiting line, stand in the asker's side panel.
   await pageB.getByTestId('listening-draft-ask').click({ timeout: STEP });
   await expect(pageB.getByTestId('call-chat-panel').getByTestId('listening-pending-waiting')).toBeVisible({ timeout: STEP });

@@ -98,8 +98,8 @@ async function endFromHeader(page: Page) {
   await page.getByTestId('listening-end-confirm-yes').click();
 }
 
-/** P1857 D55: on a desktop the ask opens the choice in the side panel; D63: the point or story is optional, so Send asks with none picked. */
-async function askFromDesktop(p: Page) {
+/** P1857 D55, D82: the ask opens the choice, in the side panel or in a phone's sheet; D63: Send asks with nothing picked. */
+async function askForListening(p: Page) {
   await ask(p).click();
   await expect(p.getByTestId('listening-draft-panel')).toBeVisible({ timeout: STEP });
   await p.getByTestId('listening-draft-ask').click();
@@ -187,15 +187,19 @@ test('smoke: a one-on-one call opens on a phone and a desktop with the calm scre
   expect(crashes).toEqual([]);
 });
 
-test('D5, D6: asking without having opted in opens the principle, and Opt in there sends the request', async () => {
+test('D79, D82: without having opted in the press opens the principle and the yes sends nothing; then the ask opens the choice, which sends', async () => {
   // Round 2, D20: not opted in, the ask says what it needs first. Round 4, D47: those words are "Review principle".
   await expect(ask(pageA)).toHaveText('Review principle');
   await ask(pageA).click();
   await expect(pageA.getByTestId('in-call-principle-overlay')).toBeVisible({ timeout: STEP });
   expect(await latestRound(dm), 'nothing was sent yet').toBeNull();
   await pageA.getByTestId('principle-opt-in-yes').click();
-  await expect(pageA.getByTestId('listening-pending-waiting')).toBeVisible({ timeout: STEP });
   await expect(pageA.getByTestId('in-call-principle-overlay')).toHaveCount(0);
+  await expect(ask(pageA)).toHaveText('Request to listen', { timeout: STEP });
+  await expect(pageA.getByTestId('listening-draft-panel')).toHaveCount(0);
+  expect(await latestRound(dm), 'the yes sends nothing').toBeNull();
+  await askForListening(pageA);
+  await expect(pageA.getByTestId('listening-pending-waiting')).toBeVisible({ timeout: STEP });
   await expect(pageB.getByTestId('listening-accept')).toBeVisible({ timeout: STEP });
   // Round 2, D22, round 3, D39, and round 5, D72: on the desktop a request to you is the small notice at the top right, no
   // panel opens for it, and your own Request to listen stays where it was (it brings the notice's Accept into focus).
@@ -285,7 +289,7 @@ test('D8: the Listener ends the round from its header and is asked once', async 
 });
 
 test('D8: before the yes, Not now and Cancel each take one tap', async () => {
-  await askFromDesktop(pageB);
+  await askForListening(pageB);
   await expect(pageA.getByTestId('listening-not-now')).toBeVisible({ timeout: STEP });
   await shot(pageA, 'phone-incoming');
   await pageA.getByTestId('listening-not-now').click();
@@ -293,7 +297,7 @@ test('D8: before the yes, Not now and Cancel each take one tap', async () => {
   await expect(pageA.getByTestId('listening-request-notice')).toHaveCount(0, { timeout: STEP });
   expect((await latestRound(dm))?.status).toBe('declined');
 
-  await askFromDesktop(pageB);
+  await askForListening(pageB);
   // Until the other screen has heard of it, its idle step would pass the check below too early.
   await expect(pageA.getByTestId('listening-accept')).toBeVisible({ timeout: STEP });
   await pageB.getByTestId('listening-waiting-cancel').click();
@@ -304,7 +308,7 @@ test('D8: before the yes, Not now and Cancel each take one tap', async () => {
 });
 
 test('D7, D8: the Speaker answers first this time, both slide to 10, and the good news carries End round', async () => {
-  await askFromDesktop(pageB);
+  await askForListening(pageB);
   await pageA.getByTestId('listening-accept').click({ timeout: STEP });
   await giveNumber(pageB, 'speaker', 1); // 6
   await expect(pageB.getByTestId('listening-answered-hidden')).toBeVisible({ timeout: STEP });
@@ -396,13 +400,15 @@ test('D3, D5: three people: choose who listens, the pair stands large, the third
   for (const p of [pageA, pageB, pageC]) await expect(p.getByTestId('call-tile')).toHaveCount(3, { timeout: 60_000 });
   await shot(pageA, 'phone-group');
 
-  // The group is its own chat, so the asker opts in once more here. D47: "Review principle" opens it first, then who.
+  // The group is its own chat, so the asker opts in once more here. D79: that opens nothing; D82: the choice asks who first.
   await ask(pageA).click();
   await pageA.getByTestId('principle-opt-in-yes').click({ timeout: STEP });
-  await expect(pageA.getByTestId(`call-who-${B.user.id}`)).toBeVisible({ timeout: STEP });
+  await expect(pageA.getByTestId('in-call-principle-overlay')).toHaveCount(0);
+  await ask(pageA).click();
+  await expect(pageA.getByTestId(`listening-partner-chip-${B.user.id}`)).toBeVisible({ timeout: STEP });
   await shot(pageA, 'phone-who-listens');
-  await pageA.getByTestId(`call-who-${B.user.id}`).click();
-  await pageA.getByTestId('call-send-request').click();
+  await pageA.getByTestId(`listening-partner-chip-${B.user.id}`).click();
+  await pageA.getByTestId('listening-draft-ask').click();
   await expect(pageA.getByTestId('listening-pending-waiting')).toBeVisible({ timeout: STEP });
 
   await pageB.getByTestId('listening-accept').click({ timeout: STEP });

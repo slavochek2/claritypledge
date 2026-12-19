@@ -64,11 +64,11 @@ The spec review (Gemini, GLM and Opus, 28 findings, 24 confirmed in the code) fo
 
 - **D79.** The button that reads "Review principle" never sends or opens anything. "Opt in and ask" stays only for a press that names its topic (Start on a point or story) and for Send in the choice.
 - **D81.** The panel is put back as it was before the request: the chat, or nothing. Asking always moves the panel to Meeting chat, so Your Mirror and an open thread do not come back, as with your own Cancel today. Under People, Record or More the panel below is put back without anything moving on screen. The way back above the tray and the bar in the chat go at once, as D69 allows. The notice stands in the call's own place (under the top bar, where requests show), also when the request was on screen. With the page hidden or the connection lost at that moment, it shows when the person is back. On a phone the sheet closes to the card.
-- **D82.** In a group, Start on a point or story opens the choice with that topic picked, replacing a kept one, at every size; its line shows before a person is picked. The sheet ends above the call's buttons, so Mute and Leave stay in reach. While the search has the keyboard, the sheet ends at the keyboard and Send steps aside; it is back when the search is left. Held sideways there is no height for that, so there the sheet covers the call as the chat does. The choice also says who sees the principle first, which the old sheet did. If the picked person leaves, the names are asked again and the point stays. The sheet closes once the request is sent; after a failed send, or Back from the principle, the choice is open again as it was. The picked person is marked in light blue, so Send is the one filled button.
+- **D82.** In a group, Start on a point or story opens the choice with that topic picked, replacing a kept one, at every size; its line shows before a person is picked. The sheet ends above the call's buttons, so Mute and Leave stay in reach. While the search has the keyboard, the sheet ends at the keyboard and Send steps aside; it is back when the search is left. Held sideways there is no height for that, so there the sheet covers the call as the chat does. The choice also says who sees the principle first, which the old sheet did. If the picked person leaves, the names are asked again and the point stays, also when only one other person is left. "Your meeting's ready" steps aside while a phone's sheet is open or your round runs, so the pictures are in view and one button is filled; it is there again after. The sheet closes once the request is sent; after a failed send, or Back from the principle, the choice is open again as it was. The picked person is marked in light blue, so Send is the one filled button.
 - **D83.** Opening shows every word with one press, with no "show more" inside. What to do (question, slider, Submit, Cancel, End round) stays at the sheet's edge; only the part above it scrolls. Opened or closed is kept per point or story for the whole call, from the choice to the end of the round and from the notice to the round. "At its end" means 10/10 and the sheet that stays after the other person ended the round. This changes a P1843 test ("Submit is a scroll away").
-- **D84.** An engine change comes with it: today every join opens the microphone, and a refusal ends the call. With the microphone off and not allowed yet, the join opens none; a microphone that is refused joins muted. Pressing the microphone in the call asks then, and a refusal leaves the person in the call, muted. The question takes the place of the Ask button, so one button is filled; the name is checked first; it is asked once per visit and holds for both "Ask to join" buttons. Allow asks for both and falls back to the microphone alone; it never turns the camera on by itself. "Continue without" also stops a camera that was on. "Blocked" follows the browser's setting while the page is open. A browser that cannot say counts as not asked.
-- **D85.** Join is hidden while you are muted, and while an automatic join is about to run or running. In every other case it stays as today. The line reads "Transcribing everyone · started by {name}" (D33). While you are muted and someone else transcribes, nothing offers to start a transcription that already runs: Clarify's place above the tray is empty, as in a call that does not offer it, and Your Mirror says that your words are added when you unmute.
-- **D86.** Both cards use the smaller of the two pictures' rooms, so a camera held upright beside a wide one gives equal cards too. Both show the job, or neither does.
+- **D84.** An engine change comes with it: today every join opens the microphone, and a refusal ends the call. With the microphone off and not allowed yet, the join opens none; a microphone that is refused joins muted. Pressing the microphone in the call asks then, and a refusal leaves the person in the call, muted. The question takes the place of the Ask button, so one button is filled; the name is checked first; it is asked once per visit and holds for both "Ask to join" buttons. Allow asks for both and falls back to the microphone alone; it never turns the camera on by itself. "Continue without" also stops a camera that was on. "Blocked" follows the browser's setting while the page is open. A link opened by someone already let in starts the call with no press, so a browser that was never asked is not asked then either: they are in muted, and Unmute asks. A browser that cannot say counts as not asked.
+- **D85.** Join is hidden while you are muted, and while an automatic join is about to run or running. In every other case it stays as today. The line for someone who is not in the transcript yet stays "{name} is transcribing"; once they are, the label is D33's. While you are muted and someone else transcribes, nothing offers to start a transcription that already runs: Clarify's place above the tray is empty, as in a call that does not offer it, More has no transcription row, Record does not offer to transcribe too, and Your Mirror says that your words are added when you unmute.
+- **D86.** Both cards use the smaller of the two pictures' rooms, so a camera held upright beside a wide one gives equal cards too. Both show the job, or neither does. The same beside a shared screen.
 - **D87.** "During a round" is while the round runs and its pair is on the stage, for the two and for anyone watching. "Weak" is the bars' own lowest rating or a lost connection. Someone not opted in keeps their "Opt in" button.
 - **D89.** The empty list while somebody transcribes. The sentence about starting the transcription stays.
 - **Also:** on your own small picture "Undecided" was cut off at the edge (founder's screenshot, 08:52); the mark fits its picture.
@@ -621,8 +621,14 @@ Phone boxes at 320 px and 375 px, desktop boxes at 1280 px, with two real people
 - "Nothing specific" looks like a radio button and is announced as a pressed toggle (round 4's review).
 - While the part that starts a transcription is still loading, or failed to load, Back from an open Clarify leads to Meeting chat, not to the list of Your Mirror (round 4's review). The Clarify stays in the Mirror chat.
 - On a desktop, pressing "Request to listen" while a request to you waits leads to its Accept and also turns the panel from Your Mirror to Meeting chat (round 4's review). Typed text is kept.
-- A choice kept from a group that has shrunk to one other person shows for one frame without that person picked (round 4's review).
+- A choice nobody was picked in, kept from a group that has shrunk to one other person, shows for one frame without that person picked (round 4's review). If somebody was picked and left, the name is asked (round 6).
 - Your own tile's "Opt in" mark can show for a moment after a reload, until the list of who opted in has loaded; it showed as the red cross before round 2 (review round 4).
+- Round 6, found in its code review and left:
+  - With the microphone question open on the meeting-link page, Enter in the name box does nothing; the question's two buttons go on.
+  - An automatic join to the transcription that hangs hides Join until the browser gives up on it.
+  - Record confirmed with "AI transcribe" at the moment someone else starts transcribing still tries to join that transcription.
+  - The camera's "Blocked" line on the meeting-link page stays until the camera is pressed again, also after it was allowed in the browser.
+  - Safari can answer "not asked" for a microphone it was allowed to use. Someone who opens the page again while waiting there joins muted, and Unmute turns the microphone on.
 
 ## Cost Budget
 
@@ -638,7 +644,7 @@ requests (the rounds, then their checks), so at worst 16 requests per person per
 - **Requests:** about 13 users x 10 (profile, sign-in, clean-up) + 13 integration tests x about 40 = about 650, and the
   three call suites' own app traffic: 7 signed-in browsers for about 13 minutes, the same reads as any call suite here.
 - **Realtime:** at most 3 + 2 + 2 + 2 = 9 connections at once, against 200 on hosted TEST's free plan.
-- **Call minutes** (LiveKit Cloud free plan, the test project's own account: 5,000 participant-minutes a month, a hard cap):
+- **Call minutes, until P1882** (since then every test call runs on our own server, see Round 6 below; these figures are what the same runs would use on LiveKit Cloud's free plan, 5,000 participant-minutes a month):
   3 people x about 8 minutes + 2 people x about 2 minutes + round 2's 2 people x about 3 minutes = about 34 per run
   (no retries in the call suites).
 - **Runs:** by hand on changes to the call screen, about 25 a month: 25 x 14 = 350 users, 25 x 650 = 16,250 requests,
@@ -654,11 +660,18 @@ rows). D59's and D60's parts add no request. Someone let in from a meeting link 
 
 **Round 4** adds one real-call suite, `e2e/p1857-round4.spec.ts`: 3 users and about 3 people x 6 minutes = 18 call minutes a run, so a full run is about 52 minutes, and 25 runs a month 1,300 (26% of the cap). `retries: 0`.
 
-**Fits the plan limit today?** Yes: users, requests and connections on both TEST servers, call minutes at 32%.
-**At 10x?** Not the call minutes: 15,750 is over the 5,000. New test calls are then refused until the next month; production
-has its own account and is not affected. The suites are not run by CI, so the number of runs is ours to hold down.
-**What tells us?** The daily `cp.livekit` check warns at 80%, but only for the account signed in to the dashboard; if that is
-production's, the first sign on the test account is a test call that cannot start.
+**Round 6** adds `e2e/p1857-round6` (the round 6 walk): 5 users (one for each answer about the microphone), about 12 minutes with two people in the call and a third for
+about 3, at most 4 browsers and 4 connections at once, about 100 more requests than the round 5 walk, `retries: 0`. Its call
+minutes (about 27 a run) cost nothing: P1882 moved every TEST call to our own LiveKit server on the fixed-price TEST machine.
+TEST's copy of the app's own stop (4,500 minutes a month) still counts them: 25 runs of all suites at about 90 minutes are 2,250, half of it. The app itself adds no timer, no metered call and no new read: D82 and D83 use reads
+the desktop already made, and D84 asks only the browser. A Not now is read once as before, and once more each time the call is
+minimised and opened again within the notice's six seconds.
+
+**Fits the plan limit today?** Yes: users, requests and connections on both TEST servers; test call minutes are at 50% of TEST's own stop, and no provider counts them since P1882.
+**At 10x?** The machine yes: runs are one at a time (`e2e-exclusive`), so 10x is more hours, not more at once. TEST's own stop
+would be passed (22,500 minutes); its counter is ours to reset, and the suites are not run by CI, so the number of runs is too.
+**What tells us?** P1882's hourly check of TEST: it warns when the call server does not answer and when a TEST counter passes
+80%, and the warning names the command that resets it.
 
 ## Rollback Plan
 

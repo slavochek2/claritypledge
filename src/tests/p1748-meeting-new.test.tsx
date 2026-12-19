@@ -142,6 +142,18 @@ describe('P1748/P1820 ready card', () => {
     expect(await screen.findByTestId('meeting-ready-card')).toBeTruthy();
   });
 
+  it('P1857 D82, D19: it steps aside for a phone\'s sheet, gives the ask its fill back, and is there again after it', async () => {
+    const { rerender } = render(<MeetingReadyCard conversationId="c1" />);
+    const card = await screen.findByTestId('meeting-ready-card');
+    expect(card).not.toHaveClass('hidden');
+    expect(card).toHaveAttribute('data-call-question');
+    rerender(<MeetingReadyCard conversationId="c1" aside />);
+    expect(card).toHaveClass('hidden');
+    expect(card).not.toHaveAttribute('data-call-question');
+    rerender(<MeetingReadyCard conversationId="c1" />);
+    expect(card).not.toHaveClass('hidden');
+  });
+
   it('never shows for a non-host', async () => {
     h.svc.getMeetingInfo.mockResolvedValue({ code: 'CODE', isHost: false, members: 2, cap: 8 });
     render(<MeetingReadyCard conversationId="c1" />);

@@ -54,7 +54,8 @@ async function mk(label: string): Promise<Person> {
 }
 
 async function openAs(user: TestUser, path: string): Promise<Page> {
-  const context = await browserRef.newContext({ viewport: { width: 1280, height: 800 } });
+  // P1857 D84: the browser was already allowed, so the link page asks nothing of its own (its question: p1857-round6).
+  const context = await browserRef.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['microphone', 'camera'] });
   contexts.push(context);
   const page = await context.newPage();
   await setTestSession(page, user.email);

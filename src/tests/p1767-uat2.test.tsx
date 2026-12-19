@@ -69,12 +69,12 @@ it('the point is one line that opens and closes on a tap', () => {
   const body = screen.getByTestId('point-card').parentElement!;
   expect(line.textContent).toContain('Meetings need a goal');
   expect(line.getAttribute('aria-expanded')).toBe('false');
-  expect(body.className).toContain('max-sm:hidden');
+  expect(body.className).toContain('max-lg:hidden'); // P1857 D83: the call's phone layout runs to 1023 px
   fireEvent.click(line);
   expect(line.getAttribute('aria-expanded')).toBe('true');
   expect(body.className).not.toContain('hidden');
   fireEvent.click(line);
-  expect(body.className).toContain('max-sm:hidden');
+  expect(body.className).toContain('max-lg:hidden'); // P1857 D83: the call's phone layout runs to 1023 px
 });
 
 describe('a message while the chat is closed', () => {

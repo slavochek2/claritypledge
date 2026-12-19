@@ -24,6 +24,7 @@ import { TrackVideo } from './CallVideo';
 import { buildTileListeningProps, type StageListeningExtras } from './call-stage-listening';
 import { getFirstName } from '@/app/components/partners/utils';
 import { useSharePhoneLayout } from './call-share-layout';
+import { RoleCardPair } from './RoleCardPair';
 import { BELOW_TOP_BAR, DARK_OUTLINE, UNDER_TOP_BAR } from './room/room-style';
 
 const STRIP_PAGE_WIDE = 4;
@@ -170,11 +171,11 @@ function RoundSide({ players, listening, userId, extras, ring, authors }: {
 }) {
   return (
     <section data-testid="call-share-round-side" aria-label="Pinned participants" className="flex h-full w-[min(42%,380px)] shrink-0 flex-col items-stretch justify-center gap-2">
-      {players.map((t) => (
+      <RoleCardPair>{players.map((t) => (
         <div key={t.identity} data-testid="meeting-pinned-tile" className="aspect-video min-h-0 w-full min-w-0 shrink">
           <CallTileView tile={t} speakingLabel={ROOM_CALL_COPY.speaking} mutedLabel={ROOM_CALL_COPY.mutedMark} listening={buildTileListeningProps(t.identity, listening, userId, extras)} author={authors?.[t.identity]} />
         </div>
-      ))}
+      ))}</RoleCardPair>
       {ring && <div className="flex justify-center">{ring}</div>}
     </section>
   );

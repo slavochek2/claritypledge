@@ -1,13 +1,12 @@
 /**
  * @file use-room-sheets.ts
- * @description P1857: what can be open over or beside the call: More and what it opens, the people list, the Record panel,
- * "Who should listen?" and the chat. One at a time: opening one closes the others. The chat alone is only covered, so what
+ * @description P1857: what can be open over or beside the call: More and what it opens, the people list, the Record panel
+ * and the chat. One at a time: opening one closes the others. The chat alone is only covered, so what
  * is open in it stays as it was.
  */
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import type { PeopleWiring } from '../use-call-screen-actions';
 import type { RecordPanelWiring } from '../use-record-panel';
-import type { RoomAsk } from '../use-room-ask';
 
 export type RoomSheet = 'more' | 'devices' | 'rounds';
 
@@ -49,18 +48,15 @@ export interface RoomPanels {
   covering: boolean;
   /** Closes what covers the chat; focus stays where the person pressed. */
   uncover: () => void;
-  /** "Who should listen?" closed by the person: focus goes back to the ask. */
-  closeWho: () => void;
 }
 
-export function useRoomPanels({ sheets, people, record, ask, isDesktop, root }: {
-  sheets: RoomSheets; people: PeopleWiring; record: RecordPanelWiring; ask: RoomAsk; isDesktop: boolean; root: RefObject<HTMLDivElement | null>;
+export function useRoomPanels({ sheets, people, record, isDesktop }: {
+  sheets: RoomSheets; people: PeopleWiring; record: RecordPanelWiring; isDesktop: boolean;
 }): RoomPanels {
   const all = [
     { name: 'sheet', open: sheets.open !== null, hide: sheets.hide },
     { name: 'people', open: people.open, hide: people.hide },
     { name: 'record', open: record.open, hide: record.hide },
-    { name: 'who', open: ask.whoTopic !== null, hide: ask.closeWho },
   ];
   const now = useRef(all);
   now.current = all;
@@ -74,7 +70,5 @@ export function useRoomPanels({ sheets, people, record, ask, isDesktop, root }: 
   const uncover = useCallback(() => { for (const p of now.current) if (p.open) p.hide(); }, []);
   // Below the desktop width the Record panel is a dialog, which covers nothing of the layout.
   const covering = all.some((p) => p.open && (isDesktop || p.name !== 'record'));
-  const hideWho = ask.closeWho;
-  const closeWho = useCallback(() => { hideWho(); focusSoon(root, 'call-request-to-listen', 'call-chat'); }, [hideWho, root]);
-  return { sheets, people, record, covering, uncover, closeWho };
+  return { sheets, people, record, covering, uncover };
 }

@@ -5,7 +5,6 @@
  */
 import { toast } from 'sonner';
 import {
-  getListeningDeclineReason,
   isInRoundPair,
   upsertListeningCheck,
   upsertListeningRound,
@@ -62,15 +61,8 @@ function byTheOther(round: ListeningRound, userId: string): boolean {
   return isInRoundPair(round, userId) && round.endedBy !== userId;
 }
 
-/** Your request was answered Not now. */
-function sayDeclined(incoming: ListeningRound, authorNames: Record<string, string>): void {
-  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-  void getListeningDeclineReason(incoming.id).then((reason) => {
-    toast(LISTENING_GAME_UI.declinedNotice(authorNames[incoming.partnerId] ?? 'Your partner', reason));
-  });
-}
-
-/** The short notice at the top of the call. D74: none while the round's own view says it (`onScreen`). */
+/** The short notice at the top of the call. D74: none while the round's own view says it (`onScreen`). The answer Not now to
+ *  your own request has its own place and is said either way (D81, NotNowNotice.tsx). */
 function notifyTerminalTransition(
   incoming: ListeningRound,
   prevStatus: ListeningRound['status'] | undefined,
@@ -81,7 +73,6 @@ function notifyTerminalTransition(
   onScreen: boolean,
 ): void {
   if (incoming.status === 'declined' && prevStatus !== 'declined' && incoming.speakerId === userId) {
-    if (!onScreen) sayDeclined(incoming, authorNames);
     clearDraft();
     return;
   }

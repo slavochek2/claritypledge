@@ -38,6 +38,7 @@ export const ROOM_CALL_COPY = {
   shareLoading: 'Loading the shared screen...',
   leave: 'Leave',
   micLost: 'Your microphone was lost.',
+  micOff: 'Your microphone could not be turned on. Allow it in your browser, then press Unmute again.', // [copy] P1857 D84
   micAskAgain: 'Ask for the microphone again',
   micAsking: 'Asking...',
   cameraError: 'The camera could not be opened.',

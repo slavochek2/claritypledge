@@ -49,7 +49,7 @@ export function tilesOf(room: CallRoom, localMuted: boolean): CallTile[] {
     return {
       // A person with no display name shows as "Someone", never as their account identifier (review round 9, Codex 3).
       identity: p.identity, name: p.name?.trim() || UNNAMED_CALLER, isLocal,
-      isSpeaking: p.isSpeaking, micMuted: isLocal ? localMuted : !!mic && mic.isMuted, video,
+      isSpeaking: p.isSpeaking, micMuted: isLocal ? localMuted : !mic || mic.isMuted, video, // D84: nobody hears someone who sends no microphone
       quality: ratingOf(p.connectionQuality),
     };
   });

@@ -17,11 +17,15 @@ export function useCameraOnJoin(
 ) {
   const want = useRef(false);
   const last = useRef<LastJoinChoice | null>(null);
+  /** D84: the chat last joined as someone who may go without a microphone: its Rejoin may too. */
+  const optionalIn = useRef<string | null>(null);
   const statusNow = useRef(status);
   statusNow.current = status;
   const joinWithCamera = useCallback(
     (conversationId: string, opts?: JoinOptions) => {
-      const use = withLastChoice(last, conversationId, opts, statusNow.current);
+      const chosen = withLastChoice(last, conversationId, opts, statusNow.current);
+      if (chosen?.micOptional) optionalIn.current = conversationId;
+      const use = optionalIn.current === conversationId ? { ...chosen, micOptional: true } : chosen;
       want.current = !!use?.camera;
       return join(conversationId, use);
     },

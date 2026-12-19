@@ -181,19 +181,26 @@ describe('P1725 AC gaps: asking and cancelling (AC 234)', () => {
   const askHook = (game: ListeningGameState, participantIds: string[], setPrincipleOpen = vi.fn()) =>
     renderHook(() => useRoomAsk({ listening: game, userId: 'u1', participantIds, authorNames: {}, principleOpen: false, setPrincipleOpen }));
 
-  // AC 234, D5, D6: with one other person in the call one tap asks them, opted in or not; alone there is nobody to ask.
-  it('Request to listen asks the only other person in the call at once, opted in or not, and asks nobody when alone', async () => {
+  // AC 234, D5, D6, D82: with one other person in the call one tap opens the choice for them (Send asks); a press that names a
+  // point asks them at once, opted in or not; alone there is nobody to ask.
+  it('D82: Request to listen opens the choice for the only other person, a named press asks them at once, and alone nothing happens', async () => {
     const askToListen = vi.fn().mockResolvedValue(true);
-    const game = makeGame({ optedInIds: new Set(['u1']), askToListen } as never);
+    const openDraft = vi.fn();
+    const game = makeGame({ optedInIds: new Set(['u1']), askToListen, openDraft } as never);
     const { result } = askHook(game, ['u1', 'u2']);
     await act(async () => { result.current.requestToListen(); });
-    expect(askToListen).toHaveBeenCalledTimes(1);
-    expect(askToListen).toHaveBeenCalledWith('u2', {});
-    // Control: alone in the call nothing is sent.
-    askToListen.mockClear();
-    const alone = askHook(game, ['u1']);
-    await act(async () => { alone.result.current.requestToListen(); });
     expect(askToListen).not.toHaveBeenCalled();
+    expect(openDraft).toHaveBeenCalledWith({ partnerId: 'u2' });
+    await act(async () => { result.current.requestToListen({ pointId: 'p1' }); });
+    expect(askToListen).toHaveBeenCalledTimes(1);
+    expect(askToListen).toHaveBeenCalledWith('u2', { pointId: 'p1' });
+    // Control: alone in the call nothing is sent or opened.
+    askToListen.mockClear();
+    openDraft.mockClear();
+    const alone = askHook(game, ['u1']);
+    await act(async () => { alone.result.current.requestToListen(); alone.result.current.requestToListen({ pointId: 'p1' }); });
+    expect(askToListen).not.toHaveBeenCalled();
+    expect(openDraft).not.toHaveBeenCalled();
   });
 
   // AC 234, D6: the asker must have opted in; without it the tap opens the principle and sends nothing yet.
@@ -224,13 +231,16 @@ describe('P1725 AC gaps: asking and cancelling (AC 234)', () => {
 
 describe('P1725 AC gaps: decline notices and ended notice (AC 235, 248)', () => {
   // AC 235 (as built): after Not now the Speaker is told with declinedNotice text, as a toast (not on the Speaker's tile).
-  it('the Speaker is told "{name}: not now" when the listener declines (toast; the tile carries no such text)', async () => {
-    h.getListeningDeclineReason.mockResolvedValue('Not now');
+  // D81: the words are said by NotNowNotice.tsx (p1857-round6-not-now.test.tsx), no longer by a toast from the round events.
+  it('D81: the Speaker is told "{name}: not now" when the listener declines, by the notice and not a toast; the tile carries no such text', async () => {
+    const clearDraft = vi.fn();
     applyRoundSideEffects({
       incoming: makeRound({ status: 'declined' }), prevStatus: 'pending', userId: 'u1', authorNames: { u2: 'Tessa' },
-      clearDraft: vi.fn(), closeDeclineForm: vi.fn(), clearPendingSlider: vi.fn(),
+      clearDraft, closeDeclineForm: vi.fn(), clearPendingSlider: vi.fn(),
     });
-    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(LISTENING_GAME_UI.declinedNotice('Tessa', 'Not now')));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(h.toast).not.toHaveBeenCalled();
+    expect(clearDraft).toHaveBeenCalled();
     expect(LISTENING_GAME_UI.declinedNotice('Tessa', 'Not now')).toBe('Tessa: not now');
     const tile = buildTileListeningProps('u1', makeGame(), 'u1', {})!;
     render(<CallTileView tile={makeTile('u1', 'Elif', { isLocal: true })} speakingLabel="Speaking" mutedLabel="Muted" listening={tile} />);

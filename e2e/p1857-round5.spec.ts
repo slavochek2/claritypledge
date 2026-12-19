@@ -53,7 +53,8 @@ const round = (p: Page) => p.locator('[data-testid="listening-round-panel-scroll
 const clarify = (p: Page) => p.getByTestId('call-ask-pair').locator('[data-testid="call-clarify"], [data-testid="call-transcribe"]');
 
 async function openAs(user: TestUser, path: string): Promise<Page> {
-  const context = await browserRef.newContext({ viewport: DESKTOP });
+  // P1857 D84: the browser was already allowed, so the link page asks nothing of its own (its question: p1857-round6).
+  const context = await browserRef.newContext({ viewport: DESKTOP, permissions: ['microphone', 'camera'] });
   contexts.push(context);
   const page = await context.newPage();
   page.on('pageerror', (e) => crashes.push(e.message.slice(0, 200)));
@@ -305,6 +306,8 @@ test('D60, D61: no picture loses more than a tenth, at any size, with the panel 
 test('D63, D64, D66, D69: the choice before a request, with stories and with none', async () => {
   await ask(pageA).click();
   await optIn(pageA);
+  await expect(panelOf(pageA)).toBeHidden(); // D79: the yes only opts in
+  await ask(pageA).click();
   const p = panelOf(pageA);
   await expect(p.getByTestId('listening-draft-panel')).toBeVisible({ timeout: STEP });
   await expect(p.getByText('What about? (optional)')).toBeVisible();
@@ -327,6 +330,8 @@ test('D63, D64, D66, D69: the choice before a request, with stories and with non
 
   await ask(pageB).click();
   await optIn(pageB);
+  await expect(panelOf(pageB)).toBeHidden(); // D79: the yes only opts in
+  await ask(pageB).click();
   await expect(panelOf(pageB).getByTestId('listening-topic-empty')).toHaveText('You have no stories or points yet', { timeout: STEP });
   await expect(panelOf(pageB).getByTestId('listening-topic-search')).toHaveCount(0);
   await row(pageB, 'ask', 'Request to listen, nothing to list');
@@ -377,17 +382,15 @@ test('D65, D72: you asked and wait; the other person gets one small notice and n
   await expect(panelOf(pageA).getByTestId('listening-waiting-cancel')).toBeVisible({ timeout: STEP });
 });
 
-test('D65, D74: Not now, said once, in the panel that shows it', async () => {
-  const before = await partsAtRest(pageA);
+test('D81: Not now closes the panel by itself, as it was before the request, and a notice at the top right says it once', async () => {
   await notice(pageB).getByTestId('listening-not-now').click();
   await expect(notice(pageB)).toHaveCount(0);
-  await expect(panelOf(pageA).getByTestId('listening-declined-notice')).toBeVisible({ timeout: STEP });
+  await expect(pageA.getByTestId('listening-not-now-notice')).toHaveText(/: not now$/, { timeout: STEP });
+  await expect(panelOf(pageA)).toBeHidden();
   await expect(pageA.locator('[data-sonner-toast]')).toHaveCount(0);
   await row(pageA, 'ask', 'they said Not now');
-  const after = await parts(pageA);
-  for (const k of Object.keys(before)) expectSameBox(before[k], after[k], `after Not now: ${k}`);
-  await expect(panelOf(pageA).getByTestId('listening-panel-close')).toBeVisible();
   await shot(pageA, '07b-not-now');
+  await expect(pageA.getByTestId('listening-not-now-notice')).toHaveCount(0, { timeout: 10_000 });
 });
 
 test('D67, D68, D69: the round, rating needed, answered first, both answered, hidden and back, the chat during it', async () => {
@@ -638,8 +641,7 @@ test('D72: during a shared screen the request is the same notice in the same pla
   await shot(pageA, '24a-request-during-shared-screen');
   await notice(pageA).getByTestId('listening-not-now').click();
   await expect(notice(pageA)).toHaveCount(0);
-  await expect(panelOf(pageB).getByTestId('listening-declined-notice')).toBeVisible({ timeout: STEP });
-  await panelOf(pageB).getByTestId('listening-panel-close').click();
+  await expect(panelOf(pageB)).toBeHidden({ timeout: STEP }); // D81
   await pageB.getByTestId('chat-call-share').click();
   await expect(pageA.getByTestId('call-share')).toHaveCount(0, { timeout: STEP });
 });
@@ -662,6 +664,6 @@ test('D72: someone asks and someone else waits to join: one stack, the request f
   await expect(popup).toHaveCount(0, { timeout: STEP });
   await notice(pageA).getByTestId('listening-not-now').click();
   await expect(notice(pageA)).toHaveCount(0);
-  await expect(panelOf(pageB).getByTestId('listening-declined-notice')).toBeVisible({ timeout: STEP });
+  await expect(panelOf(pageB)).toBeHidden({ timeout: STEP }); // D81
   expect(crashes).toEqual([]);
 });

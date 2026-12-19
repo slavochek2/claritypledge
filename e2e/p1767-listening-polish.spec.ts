@@ -297,6 +297,8 @@ for (const [w, h] of [[1024, 720], [1280, 737], [1440, 800], [1280, 600], [768, 
     test(`${w}x${h} ${phase}: a round about a long point has no scrollbar`, async ({ page }) => {
       await withRealPoint(page);
       await open(page, w, h, `phase=${phase}&tiles=2&point=1`);
+      // P1857 D83: below 1024 px the call has its phone layout, so the point is one line that opens to all of it.
+      if (w < 1024) await page.getByTestId('listening-topic-line').click();
       if (h > 700) await expect(page.getByTestId('listening-round-point-card')).toBeVisible();
       else await expect(page.getByTestId('listening-topic-line')).toBeVisible();
       const scrolls = await settled(page, () => page.getByTestId('listening-round-thread').evaluate((el) =>

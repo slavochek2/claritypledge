@@ -580,7 +580,7 @@ describe('P1725 review fixes — the draft panel', () => {
     expect(screen.queryByTestId('listening-draft-partners')).not.toBeInTheDocument();
   });
 
-  // P1857 D55: the list is always open; Send steps aside (max-md:hidden) only while the search field has focus.
+  // P1857 D55: the list is always open; Send steps aside only while the search field has focus, and D82: on every phone layout (to 1023 px).
   it('the list is open in place: the header stays usable, and the ask steps aside only while the search has focus, on a phone', async () => {
     const game = makeGame({ drafting: true, draftPartnerId: 'u2' });
     render(<ListeningDraftPanel conversationId="conv1" userId="u1" game={game} tiles={tiles.slice(0, 2)} authorNames={{ u2: 'Tessa' }} onAsk={vi.fn()} />);
@@ -588,11 +588,11 @@ describe('P1725 review fixes — the draft panel', () => {
     expect(screen.queryByTestId('listening-topic-open')).not.toBeInTheDocument();
     expect(screen.getByTestId('listening-topic-sheet').className).not.toContain('absolute');
     expect(screen.getByTestId('listening-panel-header').closest('[inert]')).toBeNull();
-    expect(actions.className).not.toContain('max-md:hidden');
+    expect(actions.className).not.toContain('max-lg:hidden');
     fireEvent.focus(screen.getByTestId('listening-topic-search'));
-    expect(actions.className).toContain('max-md:hidden');
+    expect(actions.className).toContain('max-lg:hidden');
     fireEvent.blur(screen.getByTestId('listening-topic-search'));
-    expect(actions.className).not.toContain('max-md:hidden');
+    expect(actions.className).not.toContain('max-lg:hidden');
   });
 
   it("puts Send back when the phone's keyboard closes while the search still has the focus (Android's Back)", async () => {
@@ -604,9 +604,9 @@ describe('P1725 review fixes — the draft panel', () => {
     const actions = await screen.findByTestId('listening-draft-actions');
     act(() => screen.getByTestId('listening-topic-search').focus());
     keyboard(300);
-    expect(actions.className).toContain('max-md:hidden');
+    expect(actions.className).toContain('max-lg:hidden');
     keyboard(0);
-    expect(actions.className).not.toContain('max-md:hidden');
+    expect(actions.className).not.toContain('max-lg:hidden');
     vi.unstubAllGlobals();
   });
 

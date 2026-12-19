@@ -215,13 +215,16 @@ test('smoke: three people at desktops in one call', async () => {
   expect(crashes).toEqual([]);
 });
 
-test('D47, D55: "Review principle" opens the principle; the yes opens the choice in the panel; Cancel puts the closed panel back', async () => {
+test('D79, D55: "Review principle" opens the principle and the yes opens nothing; the ask opens the choice in the panel; Cancel puts the closed panel back', async () => {
   await expect(ask(pageB)).toHaveText('Review principle', { timeout: STEP });
   await ask(pageB).click();
   await expect(pageB.getByTestId('in-call-principle-overlay')).toBeVisible({ timeout: STEP });
   await expect(pageB.getByTestId('principle-opt-in-yes')).toHaveText('Opt in');
   await pageB.getByTestId('principle-opt-in-yes').click();
   const panel = panelOf(pageB);
+  await expect(ask(pageB)).toHaveText('Request to listen', { timeout: STEP });
+  await expect(panel).toBeHidden();
+  await ask(pageB).click();
   await expect(panel.getByTestId('listening-draft-panel')).toBeVisible({ timeout: STEP });
   await expect(panel.getByTestId('listening-topic-choice')).toHaveCount(0); // a group: first who
   await panel.getByTestId(`listening-partner-chip-${A.user.id}`).click();
@@ -285,13 +288,12 @@ test('D56, D72: the request is a notice left of the open panel and over no pictu
   expect(Math.abs(wider.width - card.width)).toBeLessThanOrEqual(1);
   await shot(pageA, 'request-panel-closed');
 
-  // Not now: gone, and nothing else on either screen.
+  // Not now: gone, and nothing else on the screen of the person asked; the asker's panel closes by itself (D81).
   await requestCard(pageA).getByTestId('listening-not-now').click();
   await expect(requestCard(pageA)).toHaveCount(0, { timeout: STEP });
   await expect(panelOf(pageA)).toBeHidden();
-  await expect(panelOf(pageB)).toBeVisible();
-  await pageB.getByTestId('listening-panel-close').click();
-  await expect(panelOf(pageB)).toBeHidden();
+  await expect(panelOf(pageB)).toBeHidden({ timeout: STEP });
+  await expect(pageB.getByTestId('listening-not-now-notice')).toBeVisible();
 });
 
 test('D55: a reload while you wait opens the panel on it; the yes leaves a chat being read and opens nothing', async () => {

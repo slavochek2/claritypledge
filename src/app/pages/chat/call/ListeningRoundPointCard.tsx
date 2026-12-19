@@ -17,6 +17,7 @@ import { HIDE_CARD_CHROME } from '../AttachmentCard';
 import { ChatContext } from '../chat-state';
 import { keepPointRead, keptPointRead, forgetPointRead } from './listening-round-point-kept';
 import { readRoundPoint } from './listening-round-point-read';
+import { EVERY_WORD } from './use-topic-open';
 import { liveOwnerRow, useLivePoint, withFresh } from '../use-live-point';
 
 /** Metered-services rule 3: a hidden tab makes no requests; the reads wait until the tab is shown. */
@@ -82,8 +83,9 @@ function useRoundPoint(pointId: string, viewerId: string) {
   return { point: shown?.point ?? null, owner: shown?.owner ?? null, failed: fresh?.failed ?? false, key };
 }
 
-/** The card shows three lines of a long point and opens on "show more"; the round needs the rest of the room. */
-const THREE_LINES = '[&_[class*=line-clamp-]]:line-clamp-3';
+/** The card shows three lines of a long point and opens on "show more"; the round needs the rest of the room. Not where the
+ *  person opened it from its line (D83). */
+const THREE_LINES = `[&_[class*=line-clamp-]]:line-clamp-3 ${EVERY_WORD}`;
 
 function asOwner(author: ChatAuthor | undefined): FeedPointCardOwner | undefined {
   if (!author) return undefined;
@@ -93,7 +95,7 @@ function asOwner(author: ChatAuthor | undefined): FeedPointCardOwner | undefined
 /** The card's own shape while it is read (P1767): the words if they are known, and the buttons' place. */
 function PointCardPlaceholder({ text, quoted, owner, loading }: { text: string | null; quoted: boolean; owner: FeedPointCardOwner | undefined; loading: boolean }) {
   return (
-    <div data-testid={text ? 'listening-topic-preview' : 'listening-round-point-loading'} aria-busy={loading} className="[&_[data-testid=point-owner-no-position]]:invisible">
+    <div data-testid={text ? 'listening-topic-preview' : 'listening-round-point-loading'} aria-busy={loading} className={`[&_[data-testid=point-owner-no-position]]:invisible ${EVERY_WORD}`}>
       <PointCardShell
         quoted={quoted}
         header={quoted && (owner ? <PointOwnerQuoteRow owner={owner} inList isAgent={false} identityPending={false} showEar={false} wrapName /> : <Skeleton className="mb-2 h-5 w-32" />)}

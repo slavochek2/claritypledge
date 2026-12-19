@@ -107,4 +107,16 @@ describe('P1780 call stage with a share', () => {
     expect(screen.queryByTestId('call-share-strip')).toBeNull(); // others wait until the round ends
     expect(screen.getByTestId('call-share')).toBeTruthy();
   });
+
+  it('P1857 D86: beside a share too, the two role cards have one width and one height', () => {
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(380);
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(214);
+    const active = { id: 'r1', speakerId: 'u3', partnerId: 'u4', listenerId: 'u4', starterId: 'u3', status: 'active' };
+    const game = { enabled: true, rosterLoaded: true, activeRound: active, openRound: active, ringingUserId: null, optedInIds: new Set(['u3', 'u4']) } as unknown as ListeningGameState;
+    render(<CallStage model={model} call={call(remoteShare)} preview={null} onOk={vi.fn()} listening={game} pinnedParticipantIds={['u3', 'u4']} />);
+    const [a, b] = ['speaker', 'listener'].map((r) => within(screen.getByTestId('call-share-round-side')).getByTestId(`role-card-${r}`).style);
+    expect(a!.width).not.toBe('');
+    expect([a!.width, a!.height, a!.fontSize]).toEqual([b!.width, b!.height, b!.fontSize]);
+    vi.restoreAllMocks();
+  });
 });

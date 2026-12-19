@@ -53,8 +53,9 @@ export function useCallChat({ game, chatOpen, isDesktop, panels, mirror, root, u
 
   const close = useCallback(() => {
     closeSheet();
-    focusSoon(root, 'call-round-return', 'call-chat');
-  }, [closeSheet, root]);
+    // D82: × on the choice leads back to the ask that opened it.
+    focusSoon(root, choosing ? 'call-request-to-listen' : 'call-round-return', 'call-chat');
+  }, [closeSheet, choosing, root]);
 
   const press = useCallback(() => {
     if (covering) uncover();

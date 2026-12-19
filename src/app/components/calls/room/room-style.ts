@@ -16,9 +16,17 @@ export const ASK_YIELDS_LIGHT = 'call-ask-yields-light';
 /** The pills above a desktop's tray. */
 export const PILL = 'flex h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-60';
 
-/** What opens over the call: a phone's sheet over the lower part, a desktop's card on the right. */
+const PHONE_SHEET = 'absolute inset-x-0 top-[30%] z-40 flex flex-col overflow-hidden rounded-t-2xl bg-background text-foreground shadow-2xl outline-none [@media(max-height:500px)]:top-12';
+
+/** A phone's button row (PHONE_ROW in CallControls.tsx): its padding, the circle, the gap and the word. The circle is 44 px
+ *  under 360 px, 48 px, and 56 px from 640 px. Held low (500 px) a sheet covers the row, as there is no height to spare. */
+const ABOVE_TRAY = 'bottom-[calc(4.875rem+max(0.5rem,env(safe-area-inset-bottom)))] max-[359px]:bottom-[calc(4.625rem+max(0.5rem,env(safe-area-inset-bottom)))] sm:bottom-[calc(5.375rem+max(0.5rem,env(safe-area-inset-bottom)))] [@media(max-height:500px)]:!bottom-0';
+
+/** What opens over the call: a phone's sheet over the lower part, a desktop's card on the right. `phoneAboveTray`: the
+ *  choice before a request leaves Mute and Leave in reach (D82). */
 export const SHEET_FRAME = {
-  phone: 'absolute inset-x-0 bottom-0 top-[30%] z-40 flex flex-col overflow-hidden rounded-t-2xl bg-background text-foreground shadow-2xl outline-none [@media(max-height:500px)]:top-12',
+  phone: `${PHONE_SHEET} bottom-0`,
+  phoneAboveTray: `${PHONE_SHEET} ${ABOVE_TRAY}`,
   desktop: 'my-2 mr-2 flex w-[380px] shrink-0 flex-col overflow-hidden rounded-2xl bg-background text-foreground shadow-2xl outline-none',
 } as const;
 

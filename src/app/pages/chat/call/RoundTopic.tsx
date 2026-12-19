@@ -1,9 +1,10 @@
 /**
  * @file RoundTopic.tsx
  * @description The round's point or story. Where there is little room (a phone, or a short window) it is one
- * line that opens on a tap, so it does not push the round down (founder, P1767).
+ * line that opens on a tap, so it does not push the round down (founder, P1767). P1857 D83: it opens to its whole text in
+ * every step, and stays open or closed as it was left when the step changes (use-topic-open.ts).
  */
-import { useId, useState } from 'react';
+import { useId } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { ListeningRound } from '@/app/data/call-listening-game';
@@ -14,6 +15,7 @@ import { CanvasRoundPointCard } from './CanvasRoundPointCard';
 import { CanvasSourceLine } from './CanvasSourceLine';
 import { roundPointOwnerId } from './listening-round-point-owner';
 import { keptTopicText } from './round-topics';
+import { useTopicOpen } from './use-topic-open';
 
 type TopicPreview = RoundTopicPreview | null;
 
@@ -42,15 +44,15 @@ export function RoundTopicCard({ round, viewerId, topicPreview, kind, text }: { 
   return (
     <div data-testid="listening-topic-preview" className="rounded-lg border bg-white px-3 py-2 text-xs shadow-sm">
       <KindLabel kind={kind} />
-      <span className="text-foreground">{text}</span>
+      <span className="break-words text-foreground">{text}</span>
     </div>
   );
 }
 
 export function RoundTopic({ round, viewerId, topicPreview }: { round: ListeningRound; viewerId: string; topicPreview: TopicPreview }) {
-  const [open, setOpen] = useState(false);
   const bodyId = useId();
   const kind = round.pointId ? 'point' : round.storyId ? 'story' : topicPreview?.kind;
+  const [open, toggle] = useTopicOpen(kind ?? 'point', round.pointId ?? round.storyId ?? round.id);
   if (!kind) return null;
   // The Speaker picked it from their list a moment ago: its words are known before the round's own preview arrives.
   const text = topicPreview?.text ?? keptTopicText(viewerId, kind, round.pointId ?? round.storyId ?? '');
@@ -63,14 +65,14 @@ export function RoundTopic({ round, viewerId, topicPreview }: { round: Listening
         data-testid="listening-topic-line"
         aria-expanded={open}
         aria-controls={bodyId}
-        onClick={() => setOpen((o) => !o)}
-        className="flex min-h-10 w-full items-center rounded-lg border bg-white px-3 text-left text-sm shadow-sm sm:hidden [@media(max-height:700px)]:flex"
+        onClick={toggle}
+        className="flex min-h-10 w-full items-center rounded-lg border bg-white px-3 text-left text-sm shadow-sm lg:hidden [@media(max-height:700px)]:flex"
       >
         <KindLabel kind={kind} />
         <span className="min-w-0 flex-1 truncate text-foreground">{text ?? ''}</span>
         <ChevronDown className={cn('ml-1 h-4 w-4 shrink-0 text-muted-foreground', open && 'rotate-180')} aria-hidden="true" />
       </button>
-      <div id={bodyId} className={open ? 'max-sm:mt-2 [@media(max-height:700px)]:mt-2' : 'max-sm:hidden [@media(max-height:700px)]:hidden'}>
+      <div id={bodyId} className={open ? 'max-lg:mt-2 [@media(max-height:700px)]:mt-2' : 'max-lg:hidden [@media(max-height:700px)]:hidden'}>
         <RoundTopicCard round={round} viewerId={viewerId} topicPreview={topicPreview} kind={kind} text={text} />
       </div>
     </div>

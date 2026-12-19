@@ -2,7 +2,7 @@
  * @file RoomNotices.tsx
  * @description P1857 D72: what asks for your attention during a call, in one place: at the top, under the top bar, over an
  * open sheet on a phone and left of the side panel on a desktop. The request to you, or on a desktop the card about two
- * others' round (D39), then the host's "wants to join", then for a few seconds a message that arrived. Outside the layout: no picture, tray or panel moves for them.
+ * others' round (D39), then for a few seconds the answer Not now to your own request (D81), then the host's "wants to join", then for a few seconds a message that arrived. Outside the layout: no picture, tray or panel moves for them.
  */
 import { cn } from '@/lib/utils';
 import { MeetingWaitingPopup } from '@/app/pages/chat/meeting/MeetingWaitingPopup';
@@ -13,6 +13,7 @@ import type { RoomStep } from './room-step';
 import { UNDER_TOP_BAR } from './room-style';
 import { CallChatNotice } from '../CallChatNotice';
 import { OthersRoundCard, type WatcherBell } from './OthersRoundCard';
+import { NotNowNotice } from './NotNowNotice';
 import { RequestNotice } from './RequestNotice';
 
 /** Never over the call's own buttons: what does not fit on a low screen scrolls. A phone's is over its sheets (z-40). */
@@ -41,6 +42,7 @@ export function RoomNotices({ step, game, userId, knock, isDesktop, panelOpen, b
     <div data-testid="call-notices" className={cn('pointer-events-none absolute flex flex-col items-end gap-2 [&>*]:pointer-events-auto', isDesktop ? PLACE.desktop : cn(PLACE.phone, UNDER_TOP_BAR))}>
       {step.kind === 'asked' && <RequestNotice key={step.round.id} round={step.round} game={game} userId={userId} quiet={panelOpen} />}
       {isDesktop && step.kind === 'others' && <OthersRoundCard round={step.round} game={game} isDesktop quiet={panelOpen} bell={bell} />}
+      <NotNowNotice game={game} userId={userId} />
       <MeetingWaitingPopup state={knock} quiet={panelOpen || roundFilled} />
       <CallChatNotice chat={chat} chatOpen={chatOpen || (!isDesktop && panelOpen)} onOpen={onChat} />
     </div>

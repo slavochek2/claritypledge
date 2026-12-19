@@ -12,10 +12,12 @@ import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
 const FILLED = { excellent: 3, good: 2, poor: 1, lost: 0 } as const;
 const HEIGHTS = ['h-1', 'h-2', 'h-3'];
 
-/** Draws nothing until the engine has rated the connection. */
-export function ConnectionBars({ quality, className }: { quality: CallTile['quality']; className?: string }) {
+/** Draws nothing until the engine has rated the connection (`onlyWhenWeak`: nor while it is not weak). */
+export function ConnectionBars({ quality, className, onlyWhenWeak = false }: { quality: CallTile['quality']; className?: string; onlyWhenWeak?: boolean }) {
   if (!quality || quality === 'unknown') return null;
   const weak = isWeak(quality);
+  // D87: on a phone during a round the bars say something only when the connection is weak.
+  if (onlyWhenWeak && !weak) return null;
   const label = ROOM_CALL_COPY.connection[quality];
   return (
     <span role="img" aria-label={label} title={label} data-testid="connection-bars" data-quality={quality} className={cn('inline-flex h-3 shrink-0 items-end gap-px', className)}>

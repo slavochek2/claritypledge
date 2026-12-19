@@ -50,7 +50,7 @@ vi.mock('@/app/pages/chat/ConversationHeader', () => ({ ConversationHeader: ({ c
 vi.mock('@/app/pages/chat/call/CallControl', () => ({ CallControl: () => <button data-testid="chat-call-control">Join call</button> }));
 vi.mock('@/app/pages/chat/use-my-round-threads', () => ({ useMyRoundThreads: () => [] }));
 vi.mock('@/app/pages/chat/use-chat-points', () => ({ useChatPoints: () => ({ status: 'loading', rows: [] }) }));
-vi.mock('@/app/pages/chat/chat-hooks', () => ({ useChatNavigate: () => vi.fn() }));
+vi.mock('@/app/pages/chat/chat-hooks', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/app/pages/chat/chat-hooks')>()), useChatNavigate: () => vi.fn() }));
 // useListeningGame: the network-backed sub-hooks are stand-ins; the loader hands back its onLoaded so a test can finish a load.
 vi.mock('@/lib/calls/listening-bell', () => ({ primeListeningBell: vi.fn() }));
 vi.mock('@/app/hooks/use-listening-roster', () => {

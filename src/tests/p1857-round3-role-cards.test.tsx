@@ -93,9 +93,10 @@ describe('P1857 D51: identical for everyone', () => {
     const [fa, fb] = screen.getAllByTestId('role-card-full');
     expect(fa!.style.fontSize).toBe(fb!.style.fontSize);
     unmount();
-    // Words 120 px tall are over a third of the picture: both cards show the role alone (never over the picture's centre).
+    // D86: the corner cards are laid out from measured words, not a probe. A picture 90 px high allows 29 px: the job cannot
+    // stand there, so both cards show the role alone (never over the picture's centre).
     vi.restoreAllMocks();
-    layout({ width: 400, height: 300 }, 120);
+    layout({ width: 400, height: 90 }, 60);
     render(<>{view('u1', 'u1', round())}{view('u2', 'u1', round())}</>);
     expect(screen.getAllByTestId('tile-role-only').map((e) => e.textContent)).toEqual(['SPEAKER', 'LISTENER']);
   });

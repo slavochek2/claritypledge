@@ -106,6 +106,12 @@ export interface JoinOptions {
   callId?: string;
   /** P1825: turn the camera on once this join reaches 'in-call' (a guest's choice made while waiting). */
   camera?: boolean;
+  /** P1857 D84: someone who asked to join a meeting: without a microphone they join muted, and none is opened (so the browser
+   *  asks nothing) while they join muted and have not allowed it. */
+  micOptional?: boolean;
+  /** P1857 D84: this join starts by itself, with no press (a meeting link opened by someone already let in): a browser that
+   *  has not been asked about the microphone is not asked now, so they join muted and Unmute asks. With `micOptional`. */
+  unpressed?: boolean;
   /** P1847: a Rejoin of a direct call, which waits for the page to be shown like any other join. */
   rejoin?: boolean;
 }
@@ -119,6 +125,7 @@ export interface LastJoinChoice {
   id: string;
   muted?: boolean;
   camera?: boolean;
+  micOptional?: boolean;
 }
 
 /** P1825 (/finish round 4, Codex): a join that failed is retried with the same mic and camera choices. Join call passes no
@@ -131,8 +138,8 @@ export function withLastChoice(
   status: CallStatus,
 ): JoinOptions | undefined {
   const prev = last.current;
-  const use = !opts && status === 'failed' && prev?.id === id ? { muted: prev.muted, camera: prev.camera } : opts;
-  last.current = { id, muted: use?.muted, camera: use?.camera };
+  const use = !opts && status === 'failed' && prev?.id === id ? { muted: prev.muted, camera: prev.camera, micOptional: prev.micOptional } : opts;
+  last.current = { id, muted: use?.muted, camera: use?.camera, micOptional: use?.micOptional };
   return use;
 }
 
@@ -249,8 +256,9 @@ export interface UseCall {
   micLost: boolean;
   /** The browser refused to play remote audio; show a control that calls `startAudio`. */
   audioBlocked: boolean;
-  /** P1777: the last device chosen by hand could not be used; the old one stayed. Cleared by the next switch. */
-  deviceError: 'mic' | 'cam' | 'speaker' | null;
+  /** P1777: the last device chosen by hand could not be used; the old one stayed. Cleared by the next switch. `mic-off`
+   *  (P1857 D84): the call was joined without a microphone, and the press that turns it on was refused. */
+  deviceError: 'mic' | 'cam' | 'speaker' | 'mic-off' | null;
   tiles: CallTile[];
   /** P1780: the share on show (newest), or null. */
   share: CallShare | null;

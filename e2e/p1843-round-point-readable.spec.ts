@@ -1,8 +1,9 @@
 /**
  * @file p1843-round-point-readable.spec.ts
- * @description P1843: on a phone the round's point can be read. Closed, its line is whole; opened, the whole card shows
- * and the round's panel scrolls as one, so Submit is a scroll away and comes back on close. Gate fixture, one-on-one
- * call with video, in the three states that show a point: Listener answering, Speaker waiting, both sliders live.
+ * @description P1843: on a phone the round's point can be read. Closed, its line is whole; opened, one press shows every
+ * word, in the part above what to do, which scrolls while Submit or the slider stays at the edge (P1857 D83; before that
+ * the whole panel scrolled and Submit was a scroll away). Gate fixture, one-on-one call with video, in the three states
+ * that show a point: Listener answering, Speaker waiting, both sliders live.
  * A camera held upright (a phone) must not make the pinned tiles taller and push the round off the screen.
  */
 import { test, expect, type Page } from '@playwright/test';
@@ -52,9 +53,27 @@ const shownInPanel = (page: Page, testId: string) => page.getByTestId(testId).ev
   return { shown: Math.max(0, bottom - top), whole: r.height };
 });
 
+/** Scrolls the point's last word into view and says whether it is drawn there, with nothing over it. */
+const lastWordShown = (page: Page) => page.getByTestId('listening-round-point-card').evaluate((card) => {
+  const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const at = (n.textContent ?? '').indexOf('two people.');
+    if (at < 0) continue;
+    const word = document.createRange();
+    word.setStart(n, at);
+    word.setEnd(n, at + 'two people.'.length);
+    n.parentElement!.scrollIntoView({ block: 'end' });
+    const r = word.getBoundingClientRect();
+    if (r.width === 0) continue; // a copy of the text that is not drawn
+    const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return top !== null && n.parentElement!.contains(top);
+  }
+  return false;
+});
+
 for (const [w, h] of [[370, 674], [375, 667], [320, 640], [390, 844]] as const) {
   for (const phase of ['listener-answer', 'speaker-waiting', 'active-round']) {
-    test(`${w}x${h} ${phase}: the point's line is whole, and opening it shows the whole point`, async ({ page }) => {
+    test(`${w}x${h} ${phase}: the point's line is whole; opened, its last word can be read while what to do stays in view (D83)`, async ({ page }) => {
       await open(page, w, h, phase);
       const line = page.getByTestId('listening-topic-line');
       // 320x640 has no room for the scores, the closed line and the slider: there the line is one scroll away (P1767).
@@ -63,19 +82,11 @@ for (const [w, h] of [[370, 674], [375, 667], [320, 640], [390, 844]] as const) 
       await line.click({ timeout: 5_000 });
       await expect(line).toHaveAttribute('aria-expanded', 'true');
       await expect(page.getByTestId('listening-round-point-card')).toBeVisible();
-      const card = () => shownInPanel(page, 'listening-round-topic');
-      await expect.poll(async () => (await card()).whole).toBeGreaterThan(80);
-      await expect.poll(async () => { const s = await card(); return s.whole - s.shown; }).toBeLessThanOrEqual(1);
-      // What is below the point is a scroll away, not lost.
-      if (phase === 'listener-answer') {
-        const submit = page.getByRole('button', { name: 'Submit' });
-        await submit.scrollIntoViewIfNeeded();
-        await expect(submit).toBeInViewport({ ratio: 1 });
-      }
-      if (phase === 'active-round') {
-        await page.getByRole('slider').scrollIntoViewIfNeeded();
-        await expect(page.getByRole('slider')).toBeInViewport();
-      }
+      // Every word is there with the one press: nothing is clamped, and a scroll of the part above reaches the last one.
+      await expect.poll(() => lastWordShown(page)).toBe(true);
+      // What to do stays at the edge meanwhile, with no scroll.
+      if (phase === 'listener-answer') await expect(page.getByRole('button', { name: 'Submit' })).toBeInViewport({ ratio: 1 });
+      if (phase === 'active-round') await expect(page.getByRole('slider')).toBeInViewport();
       await line.scrollIntoViewIfNeeded();
       await line.click();
       await expect(line).toHaveAttribute('aria-expanded', 'false');
@@ -100,12 +111,13 @@ for (const [w, h] of [[370, 674], [320, 640], [390, 844]] as const) {
   });
 }
 
-test('opened in a short window, then enlarged: the card scrolls in its own area again and the actions stay on screen', async ({ page }) => {
+test('opened in a short window, then enlarged: the card scrolls in its own area and the actions stay on screen in both (D83)', async ({ page }) => {
   await open(page, 1280, 640, 'listener-answer');
   const area = page.getByTestId('listening-round-info');
   const overflow = () => area.evaluate((el) => getComputedStyle(el).overflowY);
   await page.getByTestId('listening-topic-line').click();
-  await expect.poll(overflow).toBe('visible');
+  await expect.poll(overflow).toBe('auto');
+  await expect(page.getByRole('button', { name: 'Submit' })).toBeInViewport({ ratio: 1 });
   // P1857 D67: with room to spare, what to do still ends at the bottom, right above End round.
   await expect.poll(async () => {
     const [submit, footer] = [await page.getByRole('button', { name: 'Submit' }).boundingBox(), await page.getByTestId('listening-round-footer').boundingBox()];

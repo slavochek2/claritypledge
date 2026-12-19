@@ -21,6 +21,7 @@ import { acquireMic } from '@/lib/audio/mic-owner';
 import { setCallMuted } from '@/lib/audio/call-mute-signal';
 import { openWithWish } from './call-devices';
 import { useCallDevices } from './use-call-devices';
+import { useCallMic } from './use-call-mic';
 import { useCallShare } from './use-call-share';
 import { useCameraOnJoin } from './use-camera-on-join';
 import { useCallEnds } from './use-call-ends';
@@ -79,17 +80,6 @@ const defaultDeps: UseCallDeps = {
   wrapMicTrack: (track) => new (runtime().LocalAudioTrack)(track, undefined, true),
 };
 
-/** "Microphone lost": the state for the screen and a ref read by the steps that run outside a render. */
-function useMicLost() {
-  const [micLost, setMicLost] = useState(false);
-  const micLostRef = useRef(false);
-  const setLost = useCallback((lost: boolean) => {
-    micLostRef.current = lost;
-    setMicLost(lost);
-  }, []);
-  return { micLost, micLostRef, setLost };
-}
-
 /** False once unmounted (review round 15, Opus H1). Set in a layout effect (round 16, Opus M1 and L1): its cleanup runs in
  *  the commit that unmounts, before a pending join can resume, and under StrictMode it is true again before any child's
  *  mount effect re-runs. A join already under way checks it at each step (round 17, Codex 1). Also runs when a Suspense
@@ -117,6 +107,13 @@ function useCameraFlags() {
   return { cameraOn, setCameraOn, cameraPending, setCameraPending, cameraError, setCameraError, cameraSendFailed, setCameraSendFailed };
 }
 
+/** The call's limits as of the last render, read by steps that run outside one (split from useCall, quality ratchet). */
+function useLimits({ maxCallMs = CALL_MAX_MS, hiddenMaxMs = HIDDEN_MAX_MS, forceRelay = false }: UseCallOptions) {
+  const limits = useRef({ maxCallMs, hiddenMaxMs, forceRelay });
+  limits.current = { maxCallMs, hiddenMaxMs, forceRelay };
+  return limits;
+}
+
 /** A mute chosen before the call connects lives on the session from the start (split from join, quality ratchet). P1802: a
  *  call that starts muted holds the transcript from its first moment. */
 function beginMuted(mine: Session, muted: boolean, setMuted: (m: boolean) => void, muteKey: symbol) {
@@ -125,15 +122,21 @@ function beginMuted(mine: Session, muted: boolean, setMuted: (m: boolean) => voi
   setCallMuted(muteKey, muted);
 }
 
+/** D84: wanted on, with no microphone to turn on: muted. Says whether that was so. */
+function mutedWithoutMic(mine: Session, setMuted: (m: boolean) => void, muteKey: symbol): boolean {
+  if (mine.clone || mine.muted) return false;
+  beginMuted(mine, true, setMuted, muteKey);
+  return true;
+}
+
 export function useCall(options: UseCallOptions): UseCall {
-  const { signedIn, maxCallMs = CALL_MAX_MS, hiddenMaxMs = HIDDEN_MAX_MS, forceRelay = false } = options;
+  const { signedIn } = options;
   const depsRef = useRef<UseCallDeps>({ ...defaultDeps });
   depsRef.current = { ...defaultDeps, ...stripUndefined(options) };
   const [status, setStatus] = useState<CallStatus>('idle');
   const [failure, setFailure] = useState<CallFailure | null>(null);
   const [muted, setMuted] = useState(false);
   const { cameraOn, setCameraOn, cameraPending, setCameraPending, cameraError, setCameraError, cameraSendFailed, setCameraSendFailed } = useCameraFlags();
-  const { micLost, micLostRef, setLost } = useMicLost();
   const [audioBlocked, setAudioBlocked] = useState(false);
   const [deviceError, setDeviceError] = useState<UseCall['deviceError']>(null);
   const [tiles, setTiles] = useState<CallTile[]>([]);
@@ -146,11 +149,11 @@ export function useCall(options: UseCallOptions): UseCall {
   const alive = useAlive(muteKey);
   const session = useRef<Session>(emptySession());
   const statusRef = useRef<CallStatus>('idle');
+  const { micLost, setLost, watchMic, micOn, toggleMute, reacquireMic } = useCallMic({ session, gen, statusRef, depsRef, muteKey, setMuted, setTiles, setDeviceError });
   // P1780: the screen share's state and its start/stop (use-call-share.ts).
   const shareState = useCallShare(session, gen, statusRef);
   const { setShare, resetShare, onJoined } = shareState;
-  const limits = useRef({ maxCallMs, hiddenMaxMs, forceRelay });
-  limits.current = { maxCallMs, hiddenMaxMs, forceRelay };
+  const limits = useLimits(options);
   // P1799: the recording this call reports its tracks to, and the joined room it reads (use-recording-tap.ts).
   const { tapRef, room } = useRecordingSide(options.recordingTap ?? null, session);
 
@@ -174,15 +177,6 @@ export function useCall(options: UseCallOptions): UseCall {
     setDeviceError(null);
     setLost(false);
   }, [resetShare, setLost, muteKey, setCameraOn, setCameraPending, setCameraError, setCameraSendFailed]);
-
-  /** Marks the microphone lost when this clone's source ends (unplugged). Never reopens it. */
-  const watchMic = useCallback((s: Session, clone: MediaStreamTrack) => {
-    const onEnded = () => {
-      if (session.current === s && s.clone === clone && !s.ending) setLost(true);
-    };
-    clone.addEventListener('ended', onEnded);
-    s.detach.push(() => clone.removeEventListener('ended', onEnded));
-  }, [setLost]);
 
   /**
    * Ends the current attempt and lands on `to`. Reads `leaving` for every kind of end while the
@@ -253,20 +247,12 @@ export function useCall(options: UseCallOptions): UseCall {
       // P1749: passWithEngine waited for the engine too, so it is loaded here, before anything is opened.
       const rt = runtime();
 
-      let stream: MediaStream;
-      try {
-        stream = await deps.acquireMic();
-      } catch {
-        if (stale()) return;
-        return await end('mic_refused');
-      }
-      mine.micStream = stream;
+      const mic = await rt.openJoinMic(mine, deps.acquireMic, opts);
       if (stale()) return await rt.releaseLate(mine);
-      const original = stream.getAudioTracks()[0];
-      if (!original) return await end('mic_refused');
-      const clone = original.clone();
-      mine.clone = clone;
-      watchMic(mine, clone);
+      if (mic === 'refused') return await end('mic_refused');
+      const { clone } = mine;
+      if (clone) watchMic(mine, clone);
+      mutedWithoutMic(mine, setMuted, muteKey); // wanted and refused: they join muted
 
       // Rule 3: a hidden page opens no connection. The pass request already refuses one, and the microphone
       // prompt can outlast the page being shown. P1847: but for a one-on-one call the person just placed or accepted.
@@ -279,7 +265,7 @@ export function useCall(options: UseCallOptions): UseCall {
       await room.connect(result.pass.url, result.pass.token, callConnectOptions(limits.current.forceRelay));
       if (stale()) return await rt.releaseLate(mine);
       // Review round 4 (quality ratchet): the publish and its mute steps live in call-mic.ts (publishMic).
-      if (!(await rt.publishMic(room, clone, mine, deps.wrapMicTrack, stale))) return await rt.releaseLate(mine);
+      if (clone && !(await rt.publishMic(room, clone, mine, deps.wrapMicTrack, stale))) return await rt.releaseLate(mine);
       setMuted(mine.muted);
       tellTapJoined(mine, clone); // P1799
 
@@ -289,37 +275,16 @@ export function useCall(options: UseCallOptions): UseCall {
       onJoined(room, mine);
       onPlayback();
       move('in-call');
+      if (mutedWithoutMic(mine, setMuted, muteKey)) void micOn(); // Unmute was pressed while this connected
     } catch {
       // Any throw after the pass (a refused connect, a failed publish, an engine that cannot be created) releases the whole attempt.
       // P1749: a throw before the engine loaded has opened nothing, and releaseLate is only reachable through the engine.
       if (stale()) return await releaseLateAny(mine);
       await end('failed');
     }
-  }, [end, move, onJoined, resetFlags, setShare, watchMic, muteKey, alive, tapRef]);
+  }, [end, move, onJoined, resetFlags, setShare, watchMic, muteKey, alive, tapRef, micOn, limits]);
 
   const { leave, endedByServer } = useCallEnds(session, statusRef, end);
-
-  const toggleMute = useCallback(async () => {
-    const s = session.current;
-    const clone = s.clone;
-    // Review round 2 (Codex 12): the call screen offers Mute while the call connects. Then the press is recorded on the
-    // session and the copy it already has; the join publishes by it and brings the published track in line after the
-    // publish (the engine would switch a raw track back on when it wraps it, so nothing is muted through it here).
-    if (statusRef.current === 'joining' && !s.ending) {
-      s.muted = !s.muted;
-      setCallMuted(muteKey, s.muted);   // P1802: at the press
-      if (clone) clone.enabled = !s.muted;
-      s.tap?.muted(s.muted);
-      setMuted(s.muted);
-      return;
-    }
-    if (!clone || s.ending || (statusRef.current !== 'in-call' && statusRef.current !== 'reconnecting')) return;
-    const myGen = gen.current;
-    // P1802: the transcript hears the press now, not once the engine has confirmed it (muteSteps flips s.muted to this).
-    setCallMuted(muteKey, !s.muted);
-    // Review round 4 (quality ratchet): the steps live in call-mic.ts (muteSteps).
-    await runtime().muteSteps(s, clone, () => gen.current === myGen && session.current === s && !s.ending, setMuted, setTiles);
-  }, [muteKey]);
 
   const toggleCamera = useCallback(async () => {
     const s = session.current;
@@ -358,21 +323,6 @@ export function useCall(options: UseCallOptions): UseCall {
       if (live()) setCameraPending(false);
     }
   }, [setCameraOn, setCameraPending, setCameraError, setCameraSendFailed]);
-
-  const reacquireMic = useCallback(async () => {
-    const s = session.current;
-    const room = s.room;
-    if (!room || s.micBusy || !micLostRef.current) return;
-    if (statusRef.current !== 'in-call' && statusRef.current !== 'reconnecting') return;
-    const myGen = gen.current;
-    const live = () => gen.current === myGen && session.current === s;
-    s.micBusy = true;
-    try {
-      await runtime().reacquireMicSteps({ s, room, live, depsRef, watchMic, setLost, setMuted, setTiles });
-    } finally {
-      s.micBusy = false;
-    }
-  }, [micLostRef, setLost, watchMic]);
 
   // P1777 D1: device choice (use-call-devices.ts).
   const { switchMic, switchCamera, setSpeaker, deviceInUse, startAudio } = useCallDevices(session, gen, statusRef, depsRef, watchMic, setLost, setMuted, setTiles, setDeviceError, setCameraPending, setAudioBlocked);

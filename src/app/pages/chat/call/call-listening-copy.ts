@@ -77,7 +77,7 @@ export const LISTENING_GAME_UI = {
   pullUpToListen: 'Accept to listen', // founder, P1767
   // P1857: asking in one tap. Sentences from the approved prototype unless marked.
   whoShouldListen: 'Who should listen?',
-  sendRequest: 'Send request',
+  sendRequest: 'Send listening request',
   /** D63: a request may be about nothing; there is no row for it, Send works with nothing picked. */
   whatAbout: 'What about? (optional)', // [copy]
   understoodYou: (name: string) => `${name} understood you perfectly!`,
@@ -128,11 +128,12 @@ export const LISTENING_GAME_UI = {
   othersRoundBody: 'You can ask someone to listen when it ends.',
   watchRound: 'Watch the round',
   clarifyNeedsTranscript: 'Clarify reads the transcript of what was just said. Nobody is transcribing yet.',
+  clarifyWhenUnmuted: 'Your words are added to the transcript when you unmute. Then you can use Clarify.', // [copy] P1857 D85
   clarifyWaits: 'Clarify comes back when your transcript is running again.', // [copy]
   /** P1857 D32 (founder's words, read from "yes to all", 2026-12-17; confirmed before ship). */
   startTranscribing: 'Start AI transcription for everyone',
-  /** [FOUNDER DECISION: wording] P1857 D31: Your Mirror once transcription runs, before any Clarify. Drafted. */
-  mirrorIntro: 'Clarify reads what was just said in the transcript and tells you what it understood. Use it whenever you want to check you heard it right.',
+  /** [FOUNDER DECISION: wording] P1857 D89: Your Mirror's empty list while somebody transcribes. Drafted. */
+  mirrorIntro: 'Clarify tells you what it understood from what was just said.',
   /** D72: what opens the point or story inside the notice. */
   aboutStory: 'About a story',
   aboutPoint: 'About a point',

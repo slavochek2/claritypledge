@@ -74,6 +74,12 @@ async function latestRound(conversation: string) {
   return data as { id: string; status: string; point_id: string | null; story_id: string | null } | null;
 }
 
+/** D82: on a phone too the ask opens the choice; Send works with nothing picked. */
+async function askNothingPicked() {
+  await ask(pageA).click();
+  await pageA.getByTestId('listening-draft-ask').click({ timeout: STEP });
+}
+
 /** Chat, its menu, the point or story from the list (P1857 D55: it stands open), Request to listen; then the Listener accepts. */
 async function askAbout(topicTestId: string, search: string, pointCardWhole = false) {
   await pageA.getByTestId('call-chat').click();
@@ -188,14 +194,14 @@ test.afterEach(async ({}, info) => {
   for (const [i, c] of contexts.entries()) for (const p of c.pages()) await p.screenshot({ path: `${SHOTS}/failed-page-${i}.png` }).catch(() => undefined);
 });
 
-test('smoke: the call opens for two people who have both opted in, and one tap sends the request', async () => {
+test('smoke: the call opens for two people who have both opted in, and the choice sends with nothing picked (D82)', async () => {
   pageA = await openAs(A, `/chats/c/${dm}`, PHONE);
   pageB = await openAs(B, '/chats', DESKTOP);
   await expect(pageB.getByTestId('chat-list')).toBeVisible({ timeout: 60_000 });
   await pageA.getByTestId('chat-call-control').click({ timeout: 60_000 });
   await pageB.getByTestId('incoming-accept').click({ timeout: 45_000 });
   for (const p of [pageA, pageB]) await expect(p.getByTestId('call-tile')).toHaveCount(2, { timeout: 60_000 });
-  await ask(pageA).click();
+  await askNothingPicked();
   await expect(pageA.getByTestId('listening-pending-waiting')).toBeVisible({ timeout: STEP });
   await expect(pageA.getByTestId('in-call-principle-overlay')).toHaveCount(0);
   await expect(pageB.getByTestId('listening-accept')).toBeVisible({ timeout: STEP });
@@ -253,7 +259,7 @@ test('an event call: going back leaves the request waiting, Opt out declines it,
   await pageA.screenshot({ path: `${SHOTS}/phone-event.png` });
   const principle = pageB.getByTestId('in-call-principle-overlay');
 
-  await ask(pageA).click();
+  await askNothingPicked();
   await pageB.getByTestId('listening-accept').click();
   // P1863: the call bar's way back says "Return to call" ("Tap to return" is gone).
   await principle.getByRole('button', { name: /Return to call/ }).click();
@@ -263,12 +269,12 @@ test('an event call: going back leaves the request waiting, Opt out declines it,
   await pageB.getByTestId('listening-accept').click();
   await pageB.getByTestId('principle-opt-in-no').click();
   await expect.poll(async () => (await latestRound(eventChat))?.status, { timeout: STEP }).toBe('declined');
-  // Round 5, D65: the phone that asked keeps its sheet, which says so, until ×.
-  await expect(pageA.getByTestId('listening-declined-notice')).toBeVisible({ timeout: STEP });
-  await pageA.getByTestId('listening-panel-close').click();
+  // D81: the phone that asked closes its sheet by itself, and a notice at the top says it.
+  await expect(pageA.getByTestId('listening-not-now-notice')).toBeVisible({ timeout: STEP });
+  await expect(pageA.getByTestId('listening-declined-notice')).toHaveCount(0);
   await expect(ask(pageA)).toBeVisible({ timeout: STEP });
 
-  await ask(pageA).click();
+  await askNothingPicked();
   await pageB.getByTestId('listening-accept').click();
   await pageB.getByTestId('principle-opt-in-yes').click();
   await bothTen();

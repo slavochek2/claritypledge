@@ -97,6 +97,16 @@ async function openReady(rec: CallRecording, tr: TranscribeAction | null) {
 }
 
 describe('Record (⋮ menu and Record panel): starting', () => {
+  it('P1857 D85: muted while someone else transcribes, Record does not offer to transcribe; otherwise it does', async () => {
+    const held = { on: false, starting: false, held: true, start: vi.fn(), stop: vi.fn() } as unknown as TranscribeAction;
+    const user = await openReady(fakeRecording(), held);
+    expect(screen.queryByTestId('record-also-transcribe')).toBeNull();
+    await user.keyboard('{Escape}');
+    cleanup();
+    await openPanel(fakeRecording(), { ...held, held: false });
+    expect(screen.getByTestId('record-also-transcribe')).toBeInTheDocument();
+  });
+
   it('shows no Record row in More when this device cannot record and is not a phone', async () => {
     const user = userEvent.setup();
     render(<RecordFlow rec={fakeRecording({ canRecord: false })} tr={null} />);

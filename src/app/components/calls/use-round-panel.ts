@@ -18,6 +18,8 @@ export interface RoundPanelInput {
   setChatOpen: (open: boolean) => void;
   /** P1857 D57: the panel reopens on the tab it was left on; what a round brings is on the chat's tab. */
   showChatTab?: () => void;
+  /** Your Mirror is the tab in front: what the chat's tab holds is behind it. */
+  mirrorInFront?: boolean;
 }
 
 export type RoundPanelState = ReturnType<typeof useRoundPanel>;
@@ -87,13 +89,13 @@ export function useRoundPanel({ panelKey, isDesktop, chatOpen, setChatOpen, show
 export function usePanelThroughRound(
   listening: ListeningGameState,
   openRoundThreadId: string | null,
-  { chatOpen, setChatOpen, panelKey, isDesktop }: RoundPanelInput,
+  { chatOpen, setChatOpen, panelKey, isDesktop, mirrorInFront = false }: RoundPanelInput,
   { activeThreadId, setActiveThreadId, beforeRound }: RoundPanelState,
   userId: string | null = null,
 ) {
   useEffect(() => { markRoundRoot(openRoundThreadId); }, [openRoundThreadId]);
   // Declared first: it settles a desktop round's end before the two phone rules below would put the panel back.
-  useDesktopRoundEnd(isDesktop, openRoundThreadId, listening.rounds, userId, { beforeRound, setChatOpen, setActiveThreadId });
+  useDesktopRoundEnd(isDesktop, openRoundThreadId, listening.rounds, userId, { beforeRound, setChatOpen, setActiveThreadId, shownRoot: activeThreadId, mirrorInFront });
   useReturnToChatWhenRoundCloses(openRoundThreadId, activeThreadId, setActiveThreadId, isDesktop);
   const showsOtherRound = showsClosedRound(activeThreadId, openRoundThreadId, listening.rounds);
   useRestorePanelAfterRound(Boolean(openRoundThreadId || listening.drafting), beforeRound, setChatOpen, setActiveThreadId, listening.roundsLoaded, showsOtherRound);
@@ -159,8 +161,9 @@ function useReturnToChatWhenRoundCloses(
 /**
  * P1857 round 3, D43 (founder: "When I close the round, the chat has to close"), on a desktop only: a round ended by your
  * own End round closes the side panel; a round ended by someone else (or by the server) leaves the panel as it is,
- * showing the ended round, until you close it. A request answered Not now (D39) leaves the panel as it was. Round 4, D55:
- * your own request waits in the panel, so your own Cancel puts back what the panel held before it. Otherwise the record
+ * showing the ended round, until you close it. Round 4, D55: your own request waits in the panel, so your own Cancel puts
+ * back what the panel held before it. D81: so does Not now, where the request was on screen; behind the chat or Your
+ * Mirror, or with the panel closed, nothing moves. Otherwise the record
  * of that is dropped here (UAT 3's way back stays for the phone).
  */
 export function useDesktopRoundEnd(
@@ -168,12 +171,14 @@ export function useDesktopRoundEnd(
   openRoundThreadId: string | null,
   rounds: readonly ListeningRound[],
   userId: string | null,
-  panel: { beforeRound: { current: boolean | null }; setChatOpen: (open: boolean) => void; setActiveThreadId: (id: string | null) => void },
+  panel: { beforeRound: { current: boolean | null }; setChatOpen: (open: boolean) => void; setActiveThreadId: (id: string | null) => void; shownRoot?: string | null; mirrorInFront?: boolean },
 ) {
   // Whether the open round had started: the server stores an End round before the numbers as 'cancelled', the same word
   // as a withdrawal, so what tells End round from Not now and a withdrawal is that the round was running.
   const prev = useRef({ id: openRoundThreadId, running: false });
   const { beforeRound, setChatOpen, setActiveThreadId } = panel;
+  const view = useRef({ shownRoot: panel.shownRoot, mirrorInFront: panel.mirrorInFront });
+  view.current = { shownRoot: panel.shownRoot, mirrorInFront: panel.mirrorInFront };
   useEffect(() => {
     const { id: closed, running } = prev.current;
     const open = rounds.find((r) => r.threadRootId === openRoundThreadId);
@@ -182,9 +187,16 @@ export function useDesktopRoundEnd(
     const round = rounds.find((r) => r.threadRootId === closed);
     const before = beforeRound.current;
     beforeRound.current = null;
-    if (!round || !userId || round.endedBy !== userId) return;
+    if (!round || !userId) return;
+    if (!running && round.status === 'declined' && round.speakerId === userId) {
+      if (view.current.shownRoot !== closed) return;
+      setActiveThreadId(null);
+      if (before !== null && !view.current.mirrorInFront) setChatOpen(before);
+      return;
+    }
+    if (round.endedBy !== userId) return;
     if (!running) {
-      // Only a request of yours stood in the panel; a Not now or a host's cancel changes nothing here.
+      // Only a request of yours stood in the panel; a host's cancel changes nothing here.
       if (round.status !== 'cancelled' || round.speakerId !== userId) return;
       setActiveThreadId(null);
       // No record: the person has chosen what the panel shows since, so it stays open or closed as it is.

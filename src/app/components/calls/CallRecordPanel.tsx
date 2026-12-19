@@ -54,7 +54,8 @@ function StartPart({ recording, transcribe, onStarted }: { recording: CallRecord
   const transcribing = !!transcribe?.on;
   return (
     <>
-      <label htmlFor={boxId} className="flex min-h-10 items-center gap-3 text-sm">
+      {/* P1857 D85: muted while someone else transcribes, there is nothing to start. */}
+      {!transcribe?.held && <label htmlFor={boxId} className="flex min-h-10 items-center gap-3 text-sm">
         <Checkbox
           id={boxId}
           checked={transcribing || also}
@@ -63,7 +64,7 @@ function StartPart({ recording, transcribe, onStarted }: { recording: CallRecord
           data-testid="record-also-transcribe"
         />
         {RECORDING_COPY.alsoTranscribe}
-      </label>
+      </label>}
       <Button className="min-h-11 w-full rounded-full" data-testid="record-panel-start" onClick={() => setAsking(true)}>
         {RECORDING_COPY.startRecording}
       </Button>

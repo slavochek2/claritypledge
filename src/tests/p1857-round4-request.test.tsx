@@ -40,48 +40,48 @@ const game = (over: object = {}) => ({
   askToListen: vi.fn().mockResolvedValue(true), accept: vi.fn().mockResolvedValue(true), decline: vi.fn().mockResolvedValue(true), setOptInChoice: vi.fn().mockResolvedValue(true), ...over,
 }) as unknown as ListeningGameState;
 
-function ask(first: ListeningGameState, here: string[], isDesktop: boolean) {
+function ask(first: ListeningGameState, here: string[]) {
   return renderHook(({ listening }) => {
     const [principleOpen, setPrincipleOpen] = useState(false);
-    return { principleOpen, ...useRoomAsk({ listening, userId: ME, participantIds: here, authorNames: {}, principleOpen, setPrincipleOpen, isDesktop }) };
+    return { principleOpen, ...useRoomAsk({ listening, userId: ME, participantIds: here, authorNames: {}, principleOpen, setPrincipleOpen }) };
   }, { initialProps: { listening: first } });
 }
 
 describe('D55: what the ask does', () => {
   it('desktop, one other person: nothing is sent; the panel opens on the choice, for that person', () => {
     const g = game();
-    const { result } = ask(g, [ME, THEM], true);
+    const { result } = ask(g, [ME, THEM]);
     act(() => result.current.requestToListen());
     expect(g.askToListen).not.toHaveBeenCalled();
     expect(g.openDraft).toHaveBeenCalledWith({ partnerId: THEM });
   });
   it('desktop, a group: the same choice with nobody picked, not the "Who should listen?" sheet', () => {
     const g = game();
-    const { result } = ask(g, [ME, THEM, THIRD], true);
+    const { result } = ask(g, [ME, THEM, THIRD]);
     act(() => result.current.requestToListen());
     expect(g.openDraft).toHaveBeenCalledTimes(1);
-    expect(result.current.whoTopic).toBeNull();
+    expect(g.askToListen).not.toHaveBeenCalled();
   });
-  it('control, a phone: one tap asks the only other person; with a group it asks who', () => {
+  it('D82: a phone is the same as a desktop: one tap opens the choice for the only other person, or with nobody in a group; nothing is sent', () => {
     const g = game();
-    const one = ask(g, [ME, THEM], false);
+    const one = ask(g, [ME, THEM]);
     act(() => one.result.current.requestToListen());
-    expect(g.askToListen).toHaveBeenCalledWith(THEM, {});
-    const many = ask(g, [ME, THEM, THIRD], false);
+    expect(g.openDraft).toHaveBeenLastCalledWith({ partnerId: THEM });
+    const many = ask(g, [ME, THEM, THIRD]);
     act(() => many.result.current.requestToListen());
-    expect(many.result.current.whoTopic).toEqual({});
-    expect(g.openDraft).not.toHaveBeenCalled();
+    expect(g.openDraft).toHaveBeenCalledTimes(2);
+    expect(g.askToListen).not.toHaveBeenCalled();
   });
   it("a point's own Start names its topic, so it is sent as it is on a desktop too", () => {
     const g = game();
-    const { result } = ask(g, [ME, THEM], true);
+    const { result } = ask(g, [ME, THEM]);
     act(() => result.current.requestToListen({ pointId: 'point-id-1' }));
     expect(g.askToListen).toHaveBeenCalledWith(THEM, { pointId: 'point-id-1' });
     expect(g.openDraft).not.toHaveBeenCalled();
   });
   it('Send while somebody else\'s round began meanwhile: nothing is sent and the words say why', () => {
     const g = game({ openRound: round({ speakerId: THEM, starterId: THEM, partnerId: THIRD, listenerId: THIRD, status: 'active' }) });
-    const { result } = ask(g, [ME, THEM, THIRD], true);
+    const { result } = ask(g, [ME, THEM, THIRD]);
     act(() => result.current.askPerson(THEM, {}));
     expect(g.askToListen).not.toHaveBeenCalled();
     expect(h.toast).toHaveBeenCalledTimes(1);
@@ -89,38 +89,38 @@ describe('D55: what the ask does', () => {
 });
 
 describe('D47: not opted in, the principle comes first', () => {
-  it.each([['one other person', [ME, THEM]], ['a group', [ME, THEM, THIRD]]] as const)('desktop, %s: it opens at once; the yes leads to the choice and sends nothing', async (_n, here) => {
+  it.each([['one other person', [ME, THEM]], ['a group', [ME, THEM, THIRD]]] as const)('D79 (replaces D47\'s "the yes leads to the choice"): %s: it opens at once; the yes opens nothing and sends nothing', async (_n, here) => {
     const g = game({ selfOptedIn: false });
-    const { result } = ask(g, [...here], true);
+    const { result } = ask(g, [...here]);
     act(() => result.current.requestToListen());
     expect(result.current.principleOpen).toBe(true);
     expect(result.current.openedForAsk).toBe(false); // the button there does not send, so it does not say "and ask"
     expect(g.openDraft).not.toHaveBeenCalled();
     await act(async () => { await result.current.choosePrinciple(true); });
-    expect(g.openDraft).toHaveBeenCalledTimes(1);
+    expect(g.openDraft).not.toHaveBeenCalled();
     expect(g.askToListen).not.toHaveBeenCalled();
   });
-  it('a phone, and the others left but one while it was open: the yes asks who, and sends nothing', async () => {
+  it('D79: a phone, and the others left but one while it was open: the yes opens and sends nothing', async () => {
     const here = [ME, THEM, THIRD];
     const g = game({ selfOptedIn: false });
-    const view = ask(g, here, false);
+    const view = ask(g, here);
     act(() => view.result.current.requestToListen());
     here.pop();
     view.rerender({ listening: g });
     await act(async () => { await view.result.current.choosePrinciple(true); });
     expect(g.askToListen).not.toHaveBeenCalled();
-    expect(view.result.current.whoTopic).toEqual({});
+    expect(g.openDraft).not.toHaveBeenCalled();
   });
   it('a no leads nowhere', async () => {
     const g = game({ selfOptedIn: false });
-    const { result } = ask(g, [ME, THEM], true);
+    const { result } = ask(g, [ME, THEM]);
     act(() => result.current.requestToListen());
     await act(async () => { await result.current.choosePrinciple(false); });
     expect(g.openDraft).not.toHaveBeenCalled();
   });
   it('a round that began while the yes was saved: the choice does not open over it', async () => {
     const g = game({ selfOptedIn: false, setOptInChoice: vi.fn().mockResolvedValue(true) });
-    const view = ask(g, [ME, THEM, THIRD], true);
+    const view = ask(g, [ME, THEM, THIRD]);
     act(() => view.result.current.requestToListen());
     const busy = game({ ...g, openRound: round({ speakerId: THEM, partnerId: THIRD, listenerId: THIRD, status: 'active' }) });
     view.rerender({ listening: busy });
@@ -202,7 +202,7 @@ describe('D55: your own request, and the row above the tray', () => {
       expect(p.setChatOpen).toHaveBeenCalledWith(was);
     }
   });
-  it('their Not now, or a request that ran out, moves nothing on your screen', () => {
+  it('their Not now (D81: while something else is in front; the request in front is p1857-round6-not-now), or a request that ran out, moves nothing on your screen', () => {
     for (const ended of [{ status: 'declined', endedBy: THEM }, { status: 'expired', endedBy: null }]) {
       const p = end(ended, false);
       expect(p.setActiveThreadId).not.toHaveBeenCalled();

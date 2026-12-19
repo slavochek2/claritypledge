@@ -10,9 +10,10 @@ import { canvasService } from '@/app/data/canvas-service';
 import { FeedPointCard, type FeedPointCardCanvas } from '@/app/components/feed/feed-point-card';
 import type { PointWithUserPosition, PositionType } from '@/app/types';
 import { HIDE_CARD_CHROME } from '../AttachmentCard';
+import { EVERY_WORD } from './use-topic-open';
 
 /** The card shows three lines of a long point, as the round's own card does. */
-const THREE_LINES = '[&_[class*=line-clamp-]]:line-clamp-3';
+const THREE_LINES = `[&_[class*=line-clamp-]]:line-clamp-3 ${EVERY_WORD}`;
 
 export interface CanvasRoundPoint {
   id: string;

@@ -28,7 +28,7 @@ export function useRecordingSide(recordingTap: RecordingTap | null, session: Mut
 }
 
 /** A recording already running in this chat records from the published microphone, muted as the call is. */
-export function tellTapJoined(s: Session, clone: MediaStreamTrack): void {
+export function tellTapJoined(s: Session, clone: MediaStreamTrack | null): void {
   s.tap?.muted(s.muted);
   s.tap?.mic(clone);
 }

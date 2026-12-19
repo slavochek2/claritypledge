@@ -12,7 +12,7 @@ import type { TranscribeAction } from './CallControls';
 /** Starts the recording, and transcription too when asked and not already running (spec: "Also transcribe"). True once started. */
 export async function startBoth(recording: CallRecording, transcribe: TranscribeAction | null, alsoTranscribe: boolean): Promise<boolean> {
   const r = await recording.start();
-  if (r.ok && alsoTranscribe && transcribe && !transcribe.on && !transcribe.starting) transcribe.start();
+  if (r.ok && alsoTranscribe && transcribe && !transcribe.on && !transcribe.starting && !transcribe.held) transcribe.start();
   return r.ok;
 }
 

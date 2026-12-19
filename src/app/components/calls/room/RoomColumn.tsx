@@ -97,6 +97,9 @@ function phoneStepOf(step: RoomStep, game: RoomGame): RoomStep {
   return game.over && step.kind !== 'round' && step.kind !== 'others' && step.kind !== 'off' ? { kind: 'round', round: game.over.round } : step;
 }
 
+/** D82: a phone's sheet is open, or your round is on it: the host's card about the meeting steps aside. */
+const phoneSheetUp = (covered: boolean, isDesktop: boolean, step: RoomStep) => covered || (!isDesktop && step.kind === 'round');
+
 export function RoomColumn(p: Props) {
   const { ctx, model, userId, game, tr, panels, isDesktop, inCall, panelOpen } = p;
   const { barVisible } = useRoomCapture();
@@ -109,7 +112,7 @@ export function RoomColumn(p: Props) {
   const knock = useMeetingKnock(ctx.conversationId, model.chat, inCall, panels.people.open);
   const said: ReactNode = (
     <div className="relative flex min-h-0 flex-col gap-1">
-      <MeetingCallExtras active={inCall} conversationId={ctx.conversationId} chat={model.chat} knocking={knock.shown} />
+      <MeetingCallExtras active={inCall} conversationId={ctx.conversationId} chat={model.chat} knocking={knock.shown} aside={phoneSheetUp(covered, isDesktop, phoneStepOf(step, game))} />
       {(inCall || model.mode === 'ringing') && <CallNotices call={ctx.call} extra={ctx.direct.cameraRefused ? CALL_SCREEN_COPY.cameraRefused : null} planConversationId={ctx.conversationId} planUserId={userId} />}
     </div>
   );
@@ -118,7 +121,8 @@ export function RoomColumn(p: Props) {
       <div className="flex min-h-0 flex-1 flex-col [@media(max-height:500px)]:flex-row">
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           <RoomTopBar model={model} header={p.topHeader} tr={tr} barVisible={barVisible && !p.pillGone} minimise={p.minimise} people={panels.people} tiles={ctx.call.tiles} recording={ctx.recording} isDesktop={isDesktop} inCall={inCall} inRound={asked || step.kind === 'round'} />
-          <main className="relative min-h-0 flex-1 overflow-hidden">
+          {/* A phone's top bar lies over the pictures: they keep its height, so the meeting card scrolls below it and can be closed. */}
+          <main className="relative min-h-[3.75rem] flex-1 overflow-hidden lg:min-h-0 [@media(max-height:500px)]:min-h-0">
             <CallStage
               model={model}
               call={ctx.call}

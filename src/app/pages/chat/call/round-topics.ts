@@ -84,9 +84,3 @@ export function forgetRoundTopics(): void {
   kept.clear();
   running.clear();
 }
-
-/** P1843: on a box around the topic: while it is opened from its line, the box stops shrinking and scrolling on its own;
- *  it still takes spare room, so what to do stays at the bottom (P1857 D67).
- *  Only where the line shows (a phone or a short window): on a window grown since, the card scrolls in its own area again. */
-export const TOPIC_OPEN_FULL =
-  'max-sm:has-[[data-topic-open]]:flex-[1_0_auto] max-sm:has-[[data-topic-open]]:overflow-visible [@media(max-height:700px)]:has-[[data-topic-open]]:flex-[1_0_auto] [@media(max-height:700px)]:has-[[data-topic-open]]:overflow-visible';

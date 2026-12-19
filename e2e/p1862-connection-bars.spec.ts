@@ -193,11 +193,13 @@ test('bars on both sides, own picture mirrored, a weak side named and cleared, o
 });
 
 /** Runs in the page: what is wrong with the bars of each tile on screen. */
-const faults = () => [...document.querySelectorAll('[data-testid="call-tile"]')].flatMap((tile) => {
+const faults = (onlyWeak: boolean) => [...document.querySelectorAll('[data-testid="call-tile"]')].flatMap((tile) => {
   const bars = tile.querySelector('[data-testid="connection-bars"]');
   const t = tile.getBoundingClientRect();
   if (!t.width) return [];
-  if (!bars) return ['no bars'];
+  // P1857 D87: on a phone during a round a picture has bars only while its connection is weak.
+  if (!bars) return onlyWeak ? [] : ['no bars'];
+  if (onlyWeak && !['poor', 'lost'].includes(bars.getAttribute('data-quality') ?? '')) return ['bars on a good connection during a round'];
   const b = bars.getBoundingClientRect();
   const out: string[] = [];
   if (b.width < 8 || b.left < t.left || b.right > t.right || b.bottom > t.bottom || b.top < t.top) out.push('outside its tile or squeezed');
@@ -213,7 +215,7 @@ const faults = () => [...document.querySelectorAll('[data-testid="call-tile"]')]
 test('layout: bars stay whole inside their tile, off the muted mark and the cards, idle and during a round', async ({ page }) => {
   fs.mkdirSync(SHOTS, { recursive: true });
   const found: string[] = [];
-  for (const [width, height] of [[1280, 800], [375, 667], [320, 640]] as const) {
+  for (const [width, height] of [[1280, 800], [768, 1024], [375, 667], [320, 640]] as const) {
     for (const q of ['kind=dm&phase=before-yes', 'kind=dm&phase=active-round', 'tiles=6&phase=active-round', 'tiles=6&phase=cards-down']) {
       await page.setViewportSize({ width, height });
       await page.goto(`/tree/_gate/listening-game?${q}&video=1&bars=1`);
@@ -221,7 +223,7 @@ test('layout: bars stay whole inside their tile, off the muted mark and the card
       // The labels let the mouse through, so a hit test would report the tile behind them.
       await page.addStyleTag({ content: '* { pointer-events: auto !important; }' });
       await page.waitForTimeout(600); // the stage sizes itself after the first paint
-      const bad = await page.evaluate(faults);
+      const bad = await page.evaluate(faults, width < 1024 && q.includes('active-round'));
       found.push(...bad.map((x) => `${width} ${q}: ${x}`));
       await page.screenshot({ path: `${SHOTS}/fixture-${q.replace(/[=&]/g, '-')}-${width}.png` });
     }
@@ -233,5 +235,5 @@ test('layout: bars stay whole inside their tile, off the muted mark and the card
     cover.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#000';
     document.body.append(cover);
   });
-  expect((await page.evaluate(faults)).length).toBeGreaterThan(0);
+  expect((await page.evaluate(faults, false)).length).toBeGreaterThan(0);
 });

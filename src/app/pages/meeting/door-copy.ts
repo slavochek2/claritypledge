@@ -11,6 +11,9 @@ export const DOOR_COPY = {
   nameHeading: 'Enter your name to join',
   nameLabel: 'Enter your name',
   ask: 'Ask to join',
+  micQuestion: 'Do you want people in the meeting to see and hear you?', // [copy] P1857 D84
+  allowMicAndCamera: 'Allow microphone and camera',
+  continueWithout: 'Continue without',
   back: 'Back',
   missingName: 'Enter your name to join.',
   failed: "We couldn't reach the meeting. Please try again.",

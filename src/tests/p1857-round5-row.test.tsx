@@ -211,8 +211,8 @@ describe('D74: a phone keeps the round the other person ended on its sheet', () 
   const run = (first: Partial<P>) => renderHook((p: P) => usePhoneRoundOver(p), { initialProps: { inView: true, ownRoot: 'root-1', rounds: [r('active')], userId: 'me', ...first } });
   const over = (round: ListeningRound): P => ({ inView: false, ownRoot: null, rounds: [round], userId: 'me' });
 
-  it('on screen when they ended, declined or withdrew it: it stays until closed', () => {
-    for (const s of ['ended', 'declined', 'cancelled']) {
+  it('on screen when they ended or withdrew it: it stays until closed', () => {
+    for (const s of ['ended', 'cancelled']) {
       const { result, rerender } = run({});
       expect(result.current).toBeNull();
       rerender(over(r(s, 'them')));
@@ -220,6 +220,14 @@ describe('D74: a phone keeps the round the other person ended on its sheet', () 
       act(() => result.current?.close());
       expect(result.current).toBeNull();
     }
+  });
+  it('D81: a request answered Not now is not kept on the sheet; the other person ending the round still is (D74)', () => {
+    const { result, rerender } = run({ rounds: [r('pending')] });
+    rerender(over(r('declined', 'them')));
+    expect(result.current).toBeNull();
+    const ended = run({});
+    ended.rerender(over(r('ended', 'them')));
+    expect(ended.result.current?.round.status).toBe('ended');
   });
   it('folded or covered then, or ended by you: nothing stays', () => {
     const covered = run({});

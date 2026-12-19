@@ -12,6 +12,7 @@ import { loadAttachment } from '@/app/data/chat-ui-helpers';
 import type { PointSummary, StoryWithAuthor } from '@/app/types';
 import { HIDE_CARD_CHROME } from '../AttachmentCard';
 import { gated } from './listening-round-point-read';
+import { EVERY_WORD } from './use-topic-open';
 
 type StoryRead =
   | { key: string; status: 'ready'; story: StoryWithAuthor; linkedPoints: PointSummary[] }
@@ -65,7 +66,7 @@ export function ListeningRoundStoryCard({ storyId, viewerId, fallbackText }: {
   if (!read) return <StoryLine text={fallbackText} loading />;
   if (read.status === 'unreadable') return <StoryLine text={fallbackText} loading={false} />;
   return (
-    <div data-testid="listening-round-story-card" className={HIDE_CARD_CHROME}>
+    <div data-testid="listening-round-story-card" className={`${HIDE_CARD_CHROME} ${EVERY_WORD}`}>
       <FeedStoryCard
         story={read.story}
         linkedPoints={read.linkedPoints}

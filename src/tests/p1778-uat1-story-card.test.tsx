@@ -146,23 +146,26 @@ describe('the picked story in the picker (UAT 1)', () => {
     );
     const line = screen.getByTestId('listening-topic-selected-line');
     expect(line.getAttribute('aria-expanded')).toBe('false');
-    expect(screen.getByTestId('listening-topic-card-area').className).toContain('max-sm:hidden');
+    expect(screen.getByTestId('listening-topic-card-area').className).toContain('max-lg:hidden'); // P1857 D83: the call's phone layout runs to 1023 px
     fireEvent.click(line);
     expect(line.getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getByTestId('listening-topic-card-area').className).not.toContain('max-sm:hidden');
+    expect(screen.getByTestId('listening-topic-card-area').className).not.toContain('max-lg:hidden');
   });
 
-  it('a newly picked topic starts as its one line again', () => {
+  // D83 replaces "a newly picked topic starts as its one line again": opened is kept per point or story (use-topic-open.ts).
+  it('D83: another topic starts as its one line; the opened one is still open when it comes back', () => {
     const pick = (id: string) => (
       <MemoryRouter>
         <ListeningTopicPicker topics={[]} loading={false} selected={{ kind: 'story', id, label: 'A story' }} viewerId="u1" partnerId="listener" onSelect={vi.fn()} />
       </MemoryRouter>
     );
-    const v = render(pick('s1'));
+    const v = render(pick('s-d83-a'));
     fireEvent.click(screen.getByTestId('listening-topic-selected-line'));
     expect(screen.getByTestId('listening-topic-selected-line').getAttribute('aria-expanded')).toBe('true');
-    v.rerender(pick('s2'));
+    v.rerender(pick('s-d83-b'));
     expect(screen.getByTestId('listening-topic-selected-line').getAttribute('aria-expanded')).toBe('false');
+    v.rerender(pick('s-d83-a'));
+    expect(screen.getByTestId('listening-topic-selected-line').getAttribute('aria-expanded')).toBe('true');
   });
 });
 

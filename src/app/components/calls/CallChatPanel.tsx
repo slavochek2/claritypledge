@@ -291,8 +291,15 @@ function PanelHead({ points, onPoints, isEventCall, mirrorTab, onTab, withMirror
 
 const PANEL_FRAME = {
   phone: { testId: 'call-mobile-drawer', className: SHEET_FRAME.phone },
+  phoneChoice: { testId: 'call-mobile-drawer', className: SHEET_FRAME.phoneAboveTray },
   desktop: { testId: 'call-chat-panel', className: SHEET_FRAME.desktop },
 } as const;
+
+/** The choice ends above the call's buttons (D82); over a keyboard every sheet ends at the keyboard (useSheetAboveKeyboard). */
+function panelFrame(phone: boolean, choice: boolean, overKeyboard: boolean) {
+  if (!phone) return PANEL_FRAME.desktop;
+  return choice && !overKeyboard ? PANEL_FRAME.phoneChoice : PANEL_FRAME.phone;
+}
 
 /** What the panel's parts are made of, from which view is on. */
 function usePanelParts(o: { model: ScreenModel; callCount: number; flags: ReturnType<typeof resolvePanelViewFlags>; mirrorTab: boolean; showPoints: boolean; activeThreadId: string | null; ownRoundRoot: string | null }) {
@@ -358,7 +365,7 @@ export function CallChatPanel({
   const { showingDraft, showingRoundThread, openRootId, returnStatus } = flags;
   const { call, round, plain, activePoints, showsBody } = usePanelParts({ model, callCount, flags, mirrorTab, showPoints, activeThreadId, ownRoundRoot });
   const barWord = mobileDrawer ? null : returnBarWord(returnStatus, listening, userId, authorNames);
-  const frame = mobileDrawer ? PANEL_FRAME.phone : PANEL_FRAME.desktop;
+  const frame = panelFrame(mobileDrawer, showingDraft, aboveKeyboard !== undefined);
 
   return (
     <aside ref={aside} tabIndex={-1} aria-label={CALL_SCREEN_COPY.chat} data-testid={frame.testId} className={frame.className} style={aboveKeyboard}>

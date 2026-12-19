@@ -45,7 +45,7 @@ vi.mock('@/app/pages/chat/ConversationHeader', () => ({ ConversationHeader: ({ c
 vi.mock('@/app/pages/chat/call/CallControl', () => ({ CallControl: () => <button data-testid="chat-call-control">Join call</button> }));
 vi.mock('@/app/pages/chat/use-my-round-threads', () => ({ useMyRoundThreads: () => [] }));
 vi.mock('@/app/pages/chat/use-chat-points', () => ({ useChatPoints: () => ({ status: 'loading', rows: [] }) }));
-vi.mock('@/app/pages/chat/chat-hooks', () => ({ useChatNavigate: () => vi.fn() }));
+vi.mock('@/app/pages/chat/chat-hooks', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/app/pages/chat/chat-hooks')>()), useChatNavigate: () => vi.fn() }));
 
 import { ConversationTop } from '@/app/pages/chat/MyRounds';
 import { LIVE_SESSION_JOIN } from '@/app/components/session/capture-copy';

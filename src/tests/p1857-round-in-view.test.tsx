@@ -17,6 +17,7 @@ const h = vi.hoisted(() => ({
   desktop: { value: true },
   game: { value: null as unknown },
   finished: { value: null as unknown },
+  input: { value: null as { onOpenDraftPanel?: () => void } | null },
   listTopics: vi.fn(),
   paneVisible: vi.fn(),
   capture: { value: { open: vi.fn(), stopping: false, phase: 'idle', roomId: 'r1', conversationId: 'c1', eventId: null as string | null, barVisible: false, endMyCapture: vi.fn() } },
@@ -42,7 +43,7 @@ vi.mock('@/app/pages/chat/ConversationPane', () => ({
 vi.mock('@/app/pages/chat/ThreadPanel', () => ({ ThreadPanel: ({ onBackToChat }: { onBackToChat: () => void }) => <div data-testid="thread-stand-in"><button type="button" data-testid="thread-back" onClick={onBackToChat}>Back</button></div> }));
 vi.mock('@/app/pages/chat/ChatTranscribe', () => ({ ChatTranscribeAction: ({ onAction }: { onAction: (a: unknown) => void }) => { useEffect(() => { onAction(() => undefined); return () => onAction(undefined); }, [onAction]); return null; } }));
 vi.mock('@/lib/calls/call-notify', () => ({ notifyPermission: () => 'granted', askNotifications: vi.fn() }));
-vi.mock('@/app/hooks/use-listening-game', () => ({ useListeningGame: () => h.game.value }));
+vi.mock('@/app/hooks/use-listening-game', () => ({ useListeningGame: (input: { onOpenDraftPanel?: () => void }) => { h.input.value = input; return h.game.value; } }));
 vi.mock('@/app/data/chat-ui-helpers', async (importActual) => ({
   ...(await importActual<typeof import('@/app/data/chat-ui-helpers')>()),
   getChatAuthors: vi.fn().mockResolvedValue([]),
@@ -108,6 +109,7 @@ function openScreen(game: ListeningGameState = makeDraftGame(), people = tiles) 
   );
 }
 
+let drafting = false;
 beforeEach(() => {
   h.listTopics.mockResolvedValue({ topics: [{ kind: 'point', id: 'p1', label: 'Remote work is better' }], failed: false });
   h.capture.value = { ...h.capture.value, phase: 'idle', barVisible: false };
@@ -118,6 +120,7 @@ afterEach(() => {
   h.ctx.value = null;
   h.game.value = null;
   h.finished.value = null;
+  drafting = false;
 });
 
 const ROUND = { id: 'r1', conversationId: 'conv-ev', status: 'pending', starterId: 'u2', partnerId: 'u1', speakerId: 'u2', listenerId: 'u1', speakerSlider: null, listenerSlider: null, threadRootId: 'root-1', createdAt: new Date().toISOString(), ringSeq: 0 };
@@ -125,7 +128,7 @@ let n = 0;
 /** A fresh round each time: what a page has already opened by itself is remembered per round. */
 const round = (over: Partial<typeof ROUND> = {}) => { n += 1; return { ...ROUND, id: `r${n}`, threadRootId: `root-${n}`, ...over }; };
 const gameWith = (r: typeof ROUND | null) =>
-  ({ ...makeDraftGame(), openRound: r, activeRound: r?.status === 'active' ? r : null, rounds: [r, h.finished.value].filter(Boolean),
+  ({ ...makeDraftGame(), drafting, openRound: r, activeRound: r?.status === 'active' ? r : null, rounds: [r, h.finished.value].filter(Boolean),
     checksByRound: h.finished.value ? new Map([[(h.finished.value as typeof ROUND).id, [{ checkIndex: 1, revealedAt: '2020-01-01T00:00:00Z' }]]]) : new Map() }) as unknown as ListeningGameState;
 const shown = (id: string) => screen.queryAllByTestId(id).filter((e) => !e.closest('.hidden'));
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 60)); });
@@ -293,13 +296,24 @@ describe('P1857: focus goes with the person', () => {
     expect(focused()).toBe('call-chat-panel');
   });
 
-  // P1857 D55: on a desktop the ask opens the panel's choice; "Who should listen?" is the phone's sheet.
-  it('phone: closing "Who should listen?" gives focus back to the ask', async () => {
+  // D82 replaces the phone's "Who should listen?" sheet: the ask opens the same choice as on a desktop.
+  it('D82: phone, a group: the ask opens the choice with nobody picked, and no "Who should listen?" sheet', async () => {
     await open([...tiles, tile('u3', 'Noor')], false);
+    const game = h.game.value as ListeningGameState;
     await pressFocused('call-request-to-listen');
-    expect(shown('call-who-listens')).toHaveLength(1);
-    await pressFocused('call-sheet-close');
+    expect(game.openDraft).toHaveBeenCalledWith({ partnerId: null });
     expect(shown('call-who-listens')).toHaveLength(0);
+  });
+
+  it('D82: phone: closing the choice gives focus back to the ask', async () => {
+    const show = await open(undefined, false);
+    (h.game.value as ListeningGameState).openDraft = vi.fn(() => { drafting = true; h.input.value?.onOpenDraftPanel?.(); });
+    await pressFocused('call-request-to-listen');
+    await show(null);
+    expect(shown('listening-draft-panel')).toHaveLength(1);
+    await pressFocused('listening-panel-close');
+    await show(null);
+    expect(shown('listening-draft-panel')).toHaveLength(0);
     expect(focused()).toBe('call-request-to-listen');
   });
 });

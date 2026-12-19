@@ -58,7 +58,7 @@ export function useCallListeningWiring(input: WiringInput) {
   const round = useOwnRound(listening, userId, panel.fold);
   panel.ownRoot.current = round.rootId;
   useOwnRoundPlace(round, input, panel);
-  const ask = useRoomAsk({ listening, userId, participantIds, authorNames, principleOpen, setPrincipleOpen, isDesktop, onActed: () => { input.onAsked?.(); if (!isDesktop) panel.closeSheet(); } });
+  const ask = useRoomAsk({ listening, userId, participantIds, authorNames, principleOpen, setPrincipleOpen, onActed: input.onAsked, onDone: isDesktop ? undefined : panel.closeSheet });
   const chatAsk = useChatAsk(listening, ask.requestToListen, userId, participantIds, authorNames);
 
   const onPublishedInCall = usePublishedInCall(input, panel);
@@ -86,8 +86,8 @@ export function useCallListeningWiring(input: WiringInput) {
 
 type KeptPair = { root: string; ids: string[]; ran: boolean; atEnd?: string; released?: boolean };
 
-/** What shows on the desktop's right, as one key the stage's hold compares: a panel over the chat (People, Record, More,
- *  who listens), and the chat panel's tab, thread and point-or-story choice, or nothing. Any part changing is your panel
+/** What shows on the desktop's right, as one key the stage's hold compares: a panel over the chat (People, Record,
+ *  More), and the chat panel's tab, thread and point-or-story choice, or nothing. Any part changing is your panel
  *  changing. Points is a view inside the chat panel's own state and is not seen. */
 export function panelViewOf(isDesktop: boolean, v: { chatOpen: boolean; activeThreadId: string | null; tab: string; drafting: boolean; cover: string | null }): string | null {
   if (!isDesktop) return null;

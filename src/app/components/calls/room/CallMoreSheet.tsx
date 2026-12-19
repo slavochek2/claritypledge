@@ -75,7 +75,8 @@ function MoreList({ ctx, transcribe, listening, userId, isDesktop, sheets, onRec
   const { call, recording } = ctx;
   return (
     <div className="divide-y" data-testid="call-more-menu">
-      {transcribe && <TranscriptionRow transcribe={transcribe} onDone={sheets.close} />}
+      {/* D85: muted while someone else transcribes, there is nothing to start; unmuting joins by itself. */}
+      {transcribe && !transcribe.held && <TranscriptionRow transcribe={transcribe} onDone={sheets.close} />}
       {recording && (recording.canRecord || recording.onPhone) && <RecordingRow recording={recording} transcribe={transcribe} onRecord={() => { sheets.hide(); onRecord(); }} onDone={sheets.close} />}
       {!isDesktop && (call.canShare || call.sharing) && (
         <SheetRow testId="more-share" icon={call.sharing ? <MonitorX className={ICON} /> : <MonitorUp className={ICON} />} label={call.sharing ? ROOM_CALL_COPY.stopSharing : ROOM_CALL_COPY.shareScreen} disabled={call.sharePending} onClick={() => { void call.toggleShare(); sheets.close(); }} />

@@ -24,7 +24,22 @@ interface TopicDbClient {
 }
 const untypedSupabase = supabase as unknown as TopicDbClient;
 
-export async function getListeningDeclineReason(roundId: string): Promise<string | null> {
+const declineReasons = new Map<string, Promise<string | null>>();
+
+/** The words a request was declined with. They never change, so each is read once per page, whoever asks (the notice at the
+ *  top and the request's thread); a read that brought nothing is tried again by the next one. */
+export function getListeningDeclineReason(roundId: string): Promise<string | null> {
+  const known = declineReasons.get(roundId);
+  if (known) return known;
+  const read = readDeclineReason(roundId).catch(() => null).then((reason) => {
+    if (reason === null) declineReasons.delete(roundId);
+    return reason;
+  });
+  declineReasons.set(roundId, read);
+  return read;
+}
+
+async function readDeclineReason(roundId: string): Promise<string | null> {
   const { data, error } = await untypedSupabase
     .from('call_listening_declines')
     .select('reason')

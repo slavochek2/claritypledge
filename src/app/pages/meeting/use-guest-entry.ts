@@ -32,10 +32,12 @@ export function useGuestEntry(opts: {
   action: { current: number };
   /** What the server says about the link. Rejects when it cannot be read: the press then says so and can be repeated. */
   readLink: () => Promise<MeetingDoor>;
+  /** P1857 D84: what stands between the press and the ask (the question about the microphone); false: this press ends here. */
+  before: () => Promise<boolean>;
   /** The ask did not complete although the account exists: the page reads the meeting again. */
   onAccountReady: () => void;
 }): GuestEntry {
-  const { code, apply, action, readLink, onAccountReady } = opts;
+  const { code, apply, action, readLink, before, onAccountReady } = opts;
   // The press outlives the render it was made in: the sign-in it causes gives a new refreshProfile, and the old one, made with
   // nobody signed in, does nothing.
   const auth = useAuth();
@@ -51,12 +53,14 @@ export function useGuestEntry(opts: {
   }, []);
   const [entered, setEntered] = useState(false);
   const [name, setName] = useState('');
+  const nameRef = useRef(name);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<DoorError>(null);
   const busyRef = useRef(false);
   const handledRef = useRef(false);
 
   const type = useCallback((next: string) => {
+    nameRef.current = next;
     setName(next);
     setError((e) => (e === 'name' ? null : e)); // answered by typing one
   }, []);
@@ -64,6 +68,9 @@ export function useGuestEntry(opts: {
   const submit = useCallback(async () => {
     if (busyRef.current) return; // a second press while the first runs
     if (!cleanGuestName(name)) return setError('name');
+    if (!(await before()) || left.current.signal.aborted || busyRef.current) return;
+    const given = nameRef.current; // typed on while the question was open
+    if (!cleanGuestName(given)) return setError('name');
     busyRef.current = true;
     setBusy(true);
     setError(null);
@@ -74,7 +81,7 @@ export function useGuestEntry(opts: {
       // No account for a dead link: the page shows that it is dead. Already a guest: the ask itself answers.
       if (!latest.current.session && (await readLink()).state === 'gone') return;
       if (gone.signal.aborted) return;
-      await enterAsGuest(name);
+      await enterAsGuest(given);
       if (gone.signal.aborted) return; // they left meanwhile: no knock for someone who is not there
       accountReady = true;
       rememberGuestCode(code);
@@ -98,7 +105,7 @@ export function useGuestEntry(opts: {
       busyRef.current = false;
       setBusy(false);
     }
-  }, [name, code, action, apply, readLink, onAccountReady]);
+  }, [name, code, action, apply, readLink, before, onAccountReady]);
 
   // The account is there but its profile did not load: the door would stay up without a word. A second press goes on.
   const stalled = entered && !busy && !auth.user;

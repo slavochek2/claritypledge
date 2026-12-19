@@ -205,7 +205,7 @@ test('D40: "Undecided", then "Opted out" after an Opt out, then "Opted in"; the 
   await expect(otherOnA).toHaveText('Opted out', { timeout: STEP });
   await shot(pageA, 'desktop-d40-opted-out');
 
-  // Ada's press opens the principle. On a desktop the yes leads to the choice (D55), so it reads "Opt in"; Escape leaves it
+  // Ada's press opens the principle. The yes only opts in (D79), so it reads "Opt in"; Escape leaves it
   // undecided.
   await ask(pageA).click();
   await expect(pageA.getByTestId('principle-opt-in-yes')).toHaveText('Opt in', { timeout: STEP });
@@ -217,6 +217,8 @@ test('D40: "Undecided", then "Opted out" after an Opt out, then "Opted in"; the 
   await ask(pageB).click();
   await expect(pageB.getByTestId('principle-opt-in-yes')).toHaveText('Opt in', { timeout: STEP });
   await pageB.getByTestId('principle-opt-in-yes').click();
+  await expect(pageB.getByTestId('in-call-principle-overlay')).toHaveCount(0);
+  await ask(pageB).click(); // D79: the yes only opts in
   await visible(pageB, 'listening-draft-ask').click({ timeout: STEP });
   await expect(visible(pageB, 'listening-waiting-cancel')).toBeVisible({ timeout: STEP });
   await expect(pageA.getByTestId('call-tile').filter({ hasText: 'Ben' }).getByTestId('tile-opted-in')).toHaveText(/Opted in/, { timeout: STEP });

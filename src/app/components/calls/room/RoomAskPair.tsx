@@ -3,7 +3,8 @@
  * @description P1857 (D16, D69, D78): what stands above a desktop's tray in every state of a call: Transcribe or Clarify in
  * one fixed place, and to its left at most one button: Request to listen, or the way back to your round while it is hidden.
  * The two meet at the tray's middle and are equally wide, so together they stand in the middle.
- * Transcribe while the call is not transcribed, Clarify in the same place while it is.
+ * Transcribe while the call is not transcribed, Clarify in the same place while it is; while you are muted and someone else
+ * transcribes the place is kept empty, so nothing moves when they start or stop (D85, D39).
  */
 import type { MouseEvent } from 'react';
 import { ArrowRight, AudioLines, Hand, MessageCircleQuestion } from 'lucide-react';
@@ -24,7 +25,7 @@ const PAIR_WIDTH = 'min-w-[min(11.5rem,100%)] justify-center';
 const focusThen = (act: () => void) => (e: MouseEvent<HTMLButtonElement>) => { e.currentTarget.focus(); act(); };
 
 export function TranscribePill({ transcribe }: { transcribe: TranscribeAction | null }) {
-  if (!transcribe) return null;
+  if (!transcribe || transcribe.held) return null;
   if (transcribe.on) {
     return (
       <ClarifyOrElse on fallback={null}>
@@ -77,7 +78,7 @@ export function RoomAskPair({ slot, quiet, transcribe, solo = false }: { slot: A
         )}
         {slot?.kind === 'back' && <BackToRound state={slot.state} onReturn={slot.onReturn} quiet={quiet} />}
       </div>
-      {!alone && <div className="flex min-w-0 justify-start"><TranscribePill transcribe={transcribe} /></div>}
+      {!alone && <div className="flex min-w-0 justify-start" data-testid="call-clarify-place"><TranscribePill transcribe={transcribe} /></div>}
     </div>
   );
 }
