@@ -1,13 +1,13 @@
 ---
-status: in-progress
+status: qa
 type: task
 rank: 435
 workstream: infrastructure
 created_date: '2026-12-18'
 tags: [calls, livekit, testing, infrastructure]
 disclosure: public
-delivery_stage: dev
-pipeline_ran: [create-spec, dev]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -179,10 +179,11 @@ TEST only. Nothing is set on prod.
 - [x] TEST hands out the new server's address, shown by one real pass request, and a scheduled sweep closes that call's room
       Evidence: `switch-self` run, 2026-12-18: the pass named our host, both people heard each other, the scheduled sweep deleted an unowned room after 47 s and ended the call as empty with its room gone. The same proof failed, as it must, while TEST was still on LiveKit Cloud.
 - [x] Every real-call spec has been run against the new server, with its result beside its last LiveKit Cloud result; each difference is fixed or explained here
-      Evidence: the table "Real-call specs: our server beside LiveKit Cloud" below. 27 of 28 pass; p1847 fails one case the same way on both engines (note 2). The phone spec is the separate Android box. The edited tests were shown to fail when the app is broken: without the playback of the other person's sound, "the other person's sound arrives" fails; with an extra error line while offline, the error check fails.
+      Evidence: the table "Real-call specs: our server beside LiveKit Cloud" below. 27 of 28 pass; p1847 fails one case the same way on both engines (note 2). The phone spec is a 29th, run in part for the Android box. The edited tests were shown to fail when the app is broken: without the playback of the other person's sound, "the other person's sound arrives" fails; with an extra error line while offline, the error check fails.
 - [x] LiveKit Cloud's test project shows no new rooms (its Sessions page keeps closed rooms) and no added minutes (its Billing page) after the full set of real-call specs has run, other than the release check's
       Evidence: 2026-12-18, read in the dashboard at 23:52. After the switch at 17:06 the Sessions page shows only the rollback rehearsal (3 rooms), the release checks (4) and four empty rooms made to measure the room list's delay. None of the call specs run on our server made a room there. Billing: the added minutes match the runs before the switch, the rehearsal and the release checks (figures private).
-- [ ] A person joins a TEST call from a real Android phone and is heard
+- [x] A person joins a TEST call from a real Android phone and is heard
+      Evidence: 2026-12-19, a Samsung S22 Ultra (Android 16, Chrome 159) on USB, `p1688-android` "Order 2: call first", 1 passed, functions trusted. Three calls of three minutes with TEST on our server. The Mac spoke a script aloud, the phone's microphone heard it, and the other person's received sound grew at every sample in all three calls. The transcript from the phone held 111 of 111 script words each time. Run from a copy of the spec with another debugging port, because the Mac's own Chrome uses 9222. Not run: "Order 1", the call-on/call-off comparison and the two-networks check, which this box does not ask for.
 - [x] During the heaviest call specs run at once, as many as the three TEST slots allow, the machine stays under 70% CPU and the median time of one fixed read-only database query stays within 20% of its median under the same load against LiveKit Cloud, recorded before the switch
       Evidence: 2026-12-18, three `p1688-calls` runs at once (six cases each), the fixed query read every few seconds. On LiveKit Cloud before the switch: CPU median 33%, max 66%, query median 38.8 ms (44 samples). On our server: CPU median 28%, max 65%, query median 32.3 ms (46 samples), so 17% faster, not slower. LiveKit itself used at most 34% of one core. On both engines the same sixth case failed, a test that had fallen behind the app (fixed on this branch). The CPU-heavy recording checks (`p1799-machine-checks`) are marked to run alone, so they cannot add to this peak; alone they reach a median of 14% and a max of 51% (197 samples).
 - [x] The release check passes against LiveKit Cloud, fails when given a wrong key, and refuses the prod project's address
@@ -232,7 +233,7 @@ Whole spec files, no retries, 2026-12-18. "Last on LiveKit Cloud" is the last ru
 | p1852-meeting-first | 3 passed | 16 Dec: passed |
 | p1853-processing-row | 1 passed | 15 Dec: 1 passed |
 | p1862-connection-bars | 2 passed | 18 Dec: 2 passed |
-| p1688-android | open: needs a person with the phone (own Done-When box) | 23 Nov: ran in a mixed batch |
+| p1688-android | "Order 2: call first" passed, 19 Dec (3 of 3 calls) | 23 Nov: ran in a mixed batch |
 
 1. The tests had fallen behind the app; this branch updates them. The load run's case 12 failed the same way on both engines.
 2. Not the engine: the same case failed the same way on LiveKit Cloud during the rollback rehearsal, with the same three reads. The test forbids all database reads from a hidden window, while rule 3 of `metered-services.md` has allowed these since 2026-12-14. Filed as INBOX-589; the founder decides.
