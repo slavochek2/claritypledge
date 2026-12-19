@@ -38,9 +38,10 @@
       "stripe-checkout": "9b79182ac9369a995c82f356d205e1487631175605749b36f8f5f9cd112cad61",
       "stripe-webhook": "b408736500c11c98d8c3affb92f0411cab3ea1469e4e058f602e5db83e242d9d",
       "call-recording": "8c4468b28fcec7dc4be66b6bdcd5e592443ace282eeaf66c6acd7559f9e74f58",
-      "mail-counts": "d517d5f3d84c0db758663caf15947a1d5605e3d5f2150514649ea009f638572f"
+      "mail-counts": "d517d5f3d84c0db758663caf15947a1d5605e3d5f2150514649ea009f638572f",
+      "support-agent": "f0850b363db86903f9717bcd6d6bb9110ad1cdd315223d167bfa3635113a84ec"
     },
-    "functions_deployed_at": "2026-12-18T14:03:28Z",
+    "functions_deployed_at": "2026-12-19T00:44:04Z",
     "migrations": [
       "20250101",
       "20250117",
