@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-19 [technical]: LiveKit Cloud's room list lags behind its own rooms; never read it once and decide (P1882)
+
+**Context:** The P1882 release check created a room on LiveKit Cloud, listed rooms at once, and found none. Measured four times: a new room appears in the list about 3.5 s later. A deleted one was gone after about 4.6 s (measured once). Our own server shows both in under 0.05 s, so every run there had passed.
+**Decision:** Code and checks that use the room list on LiveKit Cloud wait for it (the release check: up to 15 s) or tolerate an old answer. A list without a room is not proof that the room does not exist. Reading the people in one room was not late (about 0.1 s).
+**Alternatives rejected:** one fixed pause before the read (too short on a slow day, wasted on our server).
+**Consequences:** The every-minute sweep uses the room list to find rooms nobody owns. A late list only moves such a room to the next sweep. This is the first measured difference between the two engines, and the reason the LiveKit Cloud release check stays required. **Falsifier:** a change to calls passes on our server and fails on LiveKit Cloud because of list timing.
+**References:** [p1882 spec](../features/done/2026-06-10/p1882_self_hosted_livekit_for_test_calls.md) · `scripts/selfhosted/livekit/room-calls/index.ts` · the 2026-12-18 P1882 entry below
+
 ## 2026-12-18 [process]: Gemini always gets the full text; sending it only the changed files was tested and dropped (P1884)
 
 **Context:** Option B would have sent Gemini only the changed files in repeat rounds over 300 KB. Its test ran on 25 past rounds from 12 jobs (the founder accepted 25 instead of 30), twice full and twice trimmed, graded blind.
