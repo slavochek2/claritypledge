@@ -82,11 +82,18 @@ for (const [w, h] of [[370, 674], [375, 667], [320, 640], [390, 844]] as const) 
       await line.click({ timeout: 5_000 });
       await expect(line).toHaveAttribute('aria-expanded', 'true');
       await expect(page.getByTestId('listening-round-point-card')).toBeVisible();
+      // What to do stays at the edge when it opens, before anything scrolls.
+      const atEdge = async () => {
+        if (phase === 'active-round') return expect(page.getByRole('slider')).toBeInViewport();
+        const action = phase === 'listener-answer' ? page.getByRole('button', { name: 'Submit' }) : page.getByTestId('listening-end-round-button');
+        await expect(action).toBeInViewport({ ratio: 1 });
+        // And nothing lies over it.
+        expect(await action.evaluate((el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })).toBe(true);
+      };
+      await atEdge();
       // Every word is there with the one press: nothing is clamped, and a scroll of the part above reaches the last one.
       await expect.poll(() => lastWordShown(page)).toBe(true);
-      // What to do stays at the edge meanwhile, with no scroll.
-      if (phase === 'listener-answer') await expect(page.getByRole('button', { name: 'Submit' })).toBeInViewport({ ratio: 1 });
-      if (phase === 'active-round') await expect(page.getByRole('slider')).toBeInViewport();
+      await atEdge();
       await line.scrollIntoViewIfNeeded();
       await line.click();
       await expect(line).toHaveAttribute('aria-expanded', 'false');

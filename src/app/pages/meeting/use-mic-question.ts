@@ -6,7 +6,7 @@
  * off, and turning it on again in the tile asks the browser then.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { micPermission } from '@/lib/calls/mic-permission';
+import { micPermission, type MicPermission } from '@/lib/calls/mic-permission';
 import { HINT_BLOCKED } from './guest-waiting-copy';
 import type { GuestPreview } from './use-guest-preview';
 
@@ -44,13 +44,12 @@ async function askBrowser(withCamera: boolean, wanted: () => boolean): Promise<b
   }
 }
 
-export function useMicQuestion(preview: GuestPreview) {
-  const { setMic, micAllowed, hintMic, stopAll: stopCamera, micHint, toggleMic: toggle } = preview;
+/** `waiting`: the person has asked to join and waits for the host. */
+export function useMicQuestion(preview: GuestPreview, waiting: boolean) {
+  const { setMic, hintMic, micAllowed: allowed, onMicPermission, stopAll: stopCamera, micHint, toggleMic: toggle } = preview;
   const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState(false);
   const answered = useRef(false);
-  /** The browser has said yes during this visit. */
-  const allowed = useRef(false);
   const goOn = useRef<((on: boolean) => void) | null>(null);
   /** Which press of Allow is waiting for the browser; "Continue without" ends it. */
   const turn = useRef(0);
@@ -84,16 +83,38 @@ export function useMicQuestion(preview: GuestPreview) {
     const yes = await askBrowser(true, () => mine === turn.current);
     if (mine !== turn.current) return;
     allowed.current = yes;
-    if (yes) micAllowed();
-    else await refused();
+    if (!yes) await refused();
     if (mine === turn.current) answer();
-  }, [answer, refused, micAllowed]);
+  }, [answer, refused, allowed]);
 
   const without = useCallback(() => {
     setMic(false);
     stopCamera();
     answer();
   }, [setMic, stopCamera, answer]);
+
+  // After the question, and while they wait (the host's press lets them in, and that brings up no question), the tile's
+  // microphone is off where the browser would ask, and a press there asks: a page opened again with the question never
+  // answered, a yes for one time only that ran out, a reset. (Until that is read, the join itself does not ask either:
+  // `micAllowed` is false.)
+  const heard = useCallback((now: MicPermission) => {
+    allowed.current = now === 'granted';
+    if (now === 'ask' && answered.current) setMic(false);
+  }, [allowed, setMic]);
+  useEffect(() => {
+    onMicPermission.current = heard;
+    return () => { onMicPermission.current = null; };
+  }, [onMicPermission, heard]);
+  useEffect(() => {
+    if (!waiting || answered.current) return;
+    let live = true;
+    void micPermission().then((now) => {
+      if (!live || answered.current) return;
+      answered.current = true;
+      heard(now);
+    });
+    return () => { live = false; };
+  }, [waiting, heard]);
 
   /** Resolves when the press may go on: at once, or with the answer. False: the question of an earlier press is still open, or
    *  the person went back. */
@@ -110,9 +131,10 @@ export function useMicQuestion(preview: GuestPreview) {
       return held;
     }
     allowed.current = now === 'granted';
+    answered.current ||= allowed.current; // a yes that ends later turns the microphone off; no question comes after the press
     goOn.current = null;
     return true;
-  }, [micHint]);
+  }, [micHint, allowed]);
 
   /** The tile's microphone. Off to on, after a question that did not end in yes: the browser asks now, at the press. */
   const toggleMic = useCallback(() => {
@@ -121,9 +143,10 @@ export function useMicQuestion(preview: GuestPreview) {
     void askBrowser(false, () => true).then((yes) => {
       if (mine !== turn.current) return;
       allowed.current = yes;
-      if (yes) { micAllowed(); setMic(true); } else void refused();
+      if (yes) setMic(true);
+      else void refused();
     });
-  }, [preview.micOn, micHint, toggle, setMic, micAllowed, refused]);
+  }, [preview.micOn, micHint, toggle, setMic, refused, allowed]);
 
   const question: MicQuestion = { open, asking, allow: () => void allow(), without, drop };
   return { question, before, toggleMic };

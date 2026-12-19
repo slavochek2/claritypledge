@@ -195,7 +195,7 @@ describe('D84: the question before the browser\'s own', () => {
     expect(mic().getAttribute('aria-pressed')).toBe('false');
   });
 
-  it('the browser\'s yes lapsed while they waited: being let in does not make the browser ask; without a lapse the join is a plain one', async () => {
+  it('the browser\'s yes lapsed while they waited: the tile shows the microphone off, so being let in does not make the browser ask; without a lapse it stays on', async () => {
     for (const lapses of [true, false]) {
       callMock.start.mockClear();
       perm.state = 'granted';
@@ -204,9 +204,10 @@ describe('D84: the question before the browser\'s own', () => {
       await signedIn();
       await press();
       if (lapses) await changePermission('prompt');
+      expect(mic().getAttribute('aria-pressed')).toBe(String(!lapses));
       await act(async () => { letIn({ ...peek('member'), conversationId: 'conv-1' }); });
       expect(callMock.start).toHaveBeenCalledTimes(1);
-      expect(callMock.start).toHaveBeenCalledWith('conv-1', { muted: false, camera: false, micOptional: true, ...(lapses && { unpressed: true }) });
+      expect(callMock.start).toHaveBeenCalledWith('conv-1', { muted: lapses, camera: false, micOptional: true, ...(lapses && { unpressed: true }) });
       cleanup();
     }
   });
@@ -218,12 +219,58 @@ describe('D84: the question before the browser\'s own', () => {
       svc.peekMeeting.mockResolvedValue(peek('waiting'));
       renderPage();
       expect(await screen.findByText(WAIT)).toBeInTheDocument();
+      await waitFor(() => expect(mic().getAttribute('aria-pressed')).toBe('false'));
+      expect(getUserMedia).not.toHaveBeenCalled();
       svc.peekMeeting.mockResolvedValue({ ...peek('member'), conversationId: 'conv-1' });
       await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
-      expect(callMock.start).toHaveBeenCalledWith('conv-1', { muted: false, camera: false, micOptional: true, unpressed: true });
+      expect(callMock.start).toHaveBeenCalledWith('conv-1', { muted: true, camera: false, micOptional: true, unpressed: true });
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('let in on a page opened again before the browser\'s setting was read: the join may not make the browser ask', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const permissions = navigator.permissions;
+    setNav('permissions', { query: () => new Promise(() => undefined) }); // the browser has not answered yet
+    try {
+      auth.value = { user: { id: 'u1', name: 'Grace Hopper' }, isLoading: false, sessionChecked: true };
+      svc.peekMeeting.mockResolvedValue(peek('waiting'));
+      renderPage();
+      expect(await screen.findByText(WAIT)).toBeInTheDocument();
+      svc.peekMeeting.mockResolvedValue({ ...peek('member'), conversationId: 'conv-1' });
+      await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
+      expect(callMock.start).toHaveBeenCalledWith('conv-1', expect.objectContaining({ micOptional: true, unpressed: true }));
+    } finally {
+      setNav('permissions', permissions);
+      vi.useRealTimers();
+    }
+  });
+
+  it('blocked, then reset to "ask" while they wait: the microphone stays off', async () => {
+    perm.state = 'denied';
+    await signedIn();
+    await waitFor(() => expect(screen.getByTestId('guest-hint')).toHaveTextContent('Blocked'));
+    await press();
+    expect(await screen.findByText(WAIT)).toBeInTheDocument();
+    await changePermission('prompt');
+    expect(screen.queryByTestId('guest-hint')).toBeNull();
+    expect(mic().getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('the yes was taken back after the question, with the microphone off: turning it on in the tile asks the browser again', async () => {
+    getUserMedia.mockImplementation(async () => { perm.state = 'granted'; return fakeStream(); });
+    await signedIn();
+    await press();
+    await act(async () => { fireEvent.click(allow()); });
+    expect(await screen.findByText(WAIT)).toBeInTheDocument();
+    fireEvent.click(mic());
+    expect(mic().getAttribute('aria-pressed')).toBe('false');
+    await changePermission('prompt');
+    getUserMedia.mockClear();
+    await act(async () => { fireEvent.click(mic()); });
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
+    expect(mic().getAttribute('aria-pressed')).toBe('true');
   });
 
   it('a yes got by a press here stands: being let in is a plain join, also in a browser that still answers "not asked"', async () => {

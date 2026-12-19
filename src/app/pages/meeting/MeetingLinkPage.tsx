@@ -124,17 +124,18 @@ function useApplyPeek(code: string, setPeek: (p: MeetingPeek) => void, guest: Mu
       if (!heldRef.current) navigate(chatPath(p.conversationId), { replace: true });
       const c = callRef.current;
       // P1857 D84: refusing the microphone keeps nobody out, also someone let in before who opens the link again; the link
-      // opening is no press in the page, so a browser that was never asked is not asked by it. Nor is one whose yes lapsed
-      // while they waited: being let in is the host's press.
-      const joined = c?.start(p.conversationId, choices ? { muted: !choices.micOn, camera: choices.camOn, micOptional: true, ...(choices.micLapsed && { unpressed: true }) } : { micOptional: true, unpressed: true });
+      // opening is no press in the page, so a browser that was never asked is not asked by it. Someone who waited has
+      // the microphone off where the browser would ask (useMicQuestion): being let in is the host's press.
+      const joined = c?.start(p.conversationId, choices ? { muted: !choices.micOn, camera: choices.camOn, micOptional: true, ...(!choices.micAllowed && { unpressed: true }) } : { micOptional: true, unpressed: true });
       joined?.catch(() => undefined); // Join call stays the retry
     },
     [code, navigate, setPeek, guest],
   );
 }
 
+const isWaiting = (peek: MeetingPeek | null) => peek?.state === 'waiting';
 /** The screens with the person's own tile: the door, "Ask to join", and waiting. */
-const hasTile = (door: boolean, peek: MeetingPeek | null) => door || peek?.state === 'can_ask' || peek?.state === 'waiting';
+const hasTile = (door: boolean, peek: MeetingPeek | null) => door || peek?.state === 'can_ask' || isWaiting(peek);
 
 /** A guest's login is in use on this page, also before the meeting answers and between two asks, unless the answer is no. */
 const usesGuestSession = (held: boolean, valid: boolean, peek: MeetingPeek | null) => held && valid && !(peek && ['gone', 'declined', 'full'].includes(peek.state));
@@ -343,7 +344,7 @@ function MeetingLinkScreen({ code }: { code: string }) {
   const door = useFirstDoorLook(link, atDoor && !session);
   const gone = !valid || (atDoor && !entry.busy && door?.state === 'gone');
   const preview = useGuestPreview(guest, !gone && hasTile(atDoor, peek)); // a dead link turns the camera off
-  const { question, before, toggleMic } = useMicQuestion(preview);
+  const { question, before, toggleMic } = useMicQuestion(preview, isWaiting(peek));
   beforeAsk.current = before;
   const tile = <GuestTile preview={{ ...preview, toggleMic }} name={user?.name ?? entry.name} />;
 

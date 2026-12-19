@@ -43,6 +43,8 @@ export function useRoundPanel({ panelKey, isDesktop, chatOpen, setChatOpen, show
       setChatOpen(false);
       return;
     }
+    // D81: back to your own request after hiding it: what it stands in for now is what its end puts back.
+    if (rootId === ownRoot.current && beforeRound.current === null) beforeRound.current = chatOpenRef.current;
     showChatTab?.();
     setActiveThreadId(rootId);
     setChatOpen(true);

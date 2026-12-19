@@ -10,14 +10,14 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { cameraBusy, exactConstraints, openWithWish, rememberDevice, trackDeviceId, type DeviceKind } from '@/lib/calls/call-devices';
-import { micPermission, watchMicPermission } from '@/lib/calls/mic-permission';
+import { watchMicPermission, type MicPermission } from '@/lib/calls/mic-permission';
 import type { DeviceActions } from '@/app/components/calls/device-menu-model';
 import { HINT_BLOCKED, HINT_NO_CAMERA, HINT_NO_MICROPHONE } from './guest-waiting-copy';
 
 /** What the page needs when the host lets the guest in. */
 export interface GuestHandle {
-  /** The guest's two choices, as they stand now. `micLapsed`: the browser would ask again about the microphone. */
-  choices: () => { micOn: boolean; camOn: boolean; micLapsed?: boolean };
+  /** The guest's two choices, as they stand now. `micAllowed`: the browser is known to say yes, so opening the microphone asks nothing. */
+  choices: () => { micOn: boolean; camOn: boolean; micAllowed: boolean };
   /** Stops every track the page opened, now. */
   stopAll: () => void;
 }
@@ -60,10 +60,9 @@ export function useGuestPreview(handle: MutableRefObject<GuestHandle | null>, sh
   const choicesRef = useRef({ micOn: true, camOn: false });
   /** The hint turned the microphone off, not the person. */
   const offByHint = useRef(false);
-  /** The browser would ask about the microphone, with no yes of this visit still standing: a page opened again while waiting,
-   *  a yes for one time only that ran out, or a reset. */
-  const micLapsed = useRef(false);
-  const saidYes = useRef(false);
+  /** Kept by use-mic-question.ts, which also hears every change of the browser's setting, after the hint is settled. */
+  const micAllowed = useRef(false);
+  const onMicPermission = useRef<((now: MicPermission) => void) | null>(null);
   const alive = useRef(true); // false only between the effect's cleanup and its next run
   /** Bumped by every turn-on, turn-off and stop, so a getUserMedia that resolves late knows it is stale. */
   const seq = useRef(0);
@@ -82,12 +81,6 @@ export function useGuestPreview(handle: MutableRefObject<GuestHandle | null>, sh
     offByHint.current = false;
     setMic(on);
   }, [setMic]);
-
-  /** The browser's own question, brought up by a press here, was answered yes. */
-  const micAllowed = useCallback(() => {
-    saidYes.current = true;
-    micLapsed.current = false;
-  }, []);
 
   const hintMic = useCallback((hint: string | null) => {
     setMicHint(hint);
@@ -119,16 +112,15 @@ export function useGuestPreview(handle: MutableRefObject<GuestHandle | null>, sh
   useEffect(() => {
     if (!shown) return;
     alive.current = true;
-    const latest = () => ({ ...choicesRef.current, ...(micLapsed.current && { micLapsed: true }) });
+    const latest = () => ({ ...choicesRef.current, micAllowed: micAllowed.current });
     handle.current = { choices: latest, stopAll };
     let live = true;
     void micHintNow().then((hint) => {
       if (live && hint) hintMic(hint);
     });
-    void micPermission().then((now) => { if (live && now === 'ask' && !saidYes.current) micLapsed.current = true; });
     const unwatch = watchMicPermission((now) => {
-      micLapsed.current = now === 'ask';
       hintMic(now === 'denied' ? HINT_BLOCKED : null);
+      onMicPermission.current?.(now);
     });
     return () => {
       live = false;
@@ -237,5 +229,5 @@ export function useGuestPreview(handle: MutableRefObject<GuestHandle | null>, sh
     }
   }, [stopAll, adopt, pickCamera]);
 
-  return { micOn, camOn, stream, micHint, camHint, toggleMic, toggleCamera, stopAll, devices, setMic: chooseMic, micAllowed, hintMic };
+  return { micOn, camOn, stream, micHint, camHint, toggleMic, toggleCamera, stopAll, devices, setMic: chooseMic, hintMic, micAllowed, onMicPermission };
 }

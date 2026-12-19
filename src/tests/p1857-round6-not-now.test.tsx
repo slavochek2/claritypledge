@@ -2,6 +2,7 @@
  * P1857 round 6, D81: the other person pressed Not now. The notice says "{name}: not now" for a few seconds (NotNowNotice), the
  * request on screen closes and the panel is put back as it was before it, and a phone's sheet does not stay.
  */
+import { useState } from 'react';
 import { act, cleanup, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ListeningRound } from '@/app/data/call-listening-game';
@@ -14,7 +15,7 @@ vi.mock('@/app/data/call-listening-game', async (importActual) => ({
 
 import { NotNowNotice } from '@/app/components/calls/room/NotNowNotice';
 import { NOT_NOW_MS, forgetWaitingRequests } from '@/app/components/calls/room/use-not-now';
-import { useDesktopRoundEnd } from '@/app/components/calls/use-round-panel';
+import { useDesktopRoundEnd, useRoundPanel } from '@/app/components/calls/use-round-panel';
 import { usePhoneRoundOver } from '@/app/components/calls/use-phone-round-over';
 
 const ME = 'user-id-1';
@@ -157,6 +158,29 @@ describe('D81: the panel is put back as it was', () => {
       hook.rerender({ open: null, rounds: [req(id, 'declined')] });
       expect(panel.setActiveThreadId).toHaveBeenCalledWith(null);
       expect(panel.setChatOpen).toHaveBeenCalledWith(was);
+    }
+  });
+
+  it('hidden and brought back with "Back to round": Not now closes the panel; brought back from the chat, the chat returns', () => {
+    for (const fromChat of [false, true]) {
+      const id = fresh();
+      const root = `root-${id}`;
+      const hook = renderHook(({ open, rounds }) => {
+        const [chatOpen, setChatOpen] = useState(false);
+        const panel = useRoundPanel({ panelKey: `call-${id}`, isDesktop: true, chatOpen, setChatOpen });
+        panel.ownRoot.current = open;
+        useDesktopRoundEnd(true, open, rounds, ME, { beforeRound: panel.beforeRound, setChatOpen, setActiveThreadId: panel.setActiveThreadId, shownRoot: panel.activeThreadId });
+        return { chatOpen, panel };
+      }, { initialProps: { open: root as string | null, rounds: [req(id, 'pending')] } });
+      act(() => hook.result.current.panel.openRoundPanel(root, 'pending'));
+      act(() => hook.result.current.panel.closeSheet()); // Hide
+      if (fromChat) act(() => hook.result.current.panel.showChat());
+      act(() => hook.result.current.panel.openThreadInCall(root)); // "Back to round", or the bar in the chat
+      expect(hook.result.current.chatOpen).toBe(true);
+      hook.rerender({ open: null, rounds: [req(id, 'declined')] });
+      expect(hook.result.current.panel.activeThreadId).toBeNull();
+      expect(hook.result.current.chatOpen).toBe(fromChat);
+      hook.unmount();
     }
   });
 
