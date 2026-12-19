@@ -101,6 +101,8 @@ Moved from P1555. It gates the switch, not P1555's deploy. Nothing here happens 
 
 2026-12-19: production is on for testers with the AI on; the founder is the only tester, asked one question and got an answer. No "Ask the team" was sent yet, and no second account has checked that Help stays hidden. The daily limits in force on production are the migration's. The question set ran (33 x 3): no missing answer, no missed team offer. It must run again after the guide changes, so its box stays open.
 
+**2026-12-19, guide and look.** The new guide, the push check and the weekly test travel with P1888, because this spec closes only at the launch. The question set ran on the final guide: 45 questions, 3 times each, 135 answers, none empty; the founder accepted the answers as good enough to launch. The notice (terms v2.3, approved words) is built, tested and reviewed, and held back uncommitted: it tells members to open Help, so it goes out on launch day, right before visibility changes to everyone, and not with the guide.
+
 ## Acceptance Criteria
 
 Moved from P1555, because each can only be checked around the launch.
