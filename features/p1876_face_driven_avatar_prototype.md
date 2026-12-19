@@ -478,7 +478,7 @@ In their own words, shortened. They did not say which parts were with the 20 sec
 - **One rule for everybody.** The rule learned in the setup was worse than the general one (dim light: typically 0.38 drawn against 1.00, and up to 0.51 while talking), so the setup no longer teaches the tongue. Its prompt stays: it teaches what is not a nose or cheek movement.
 - **False tongue, all four recordings:** at most 0.21 for 1% of fast talking on take 2, below 0.10 on the others. Missed and false counts are otherwise unchanged, except dim light with the setup: 3 missed instead of 2, 2 false instead of 3.
 - **Not measured:** a tongue only partly out. No recording has one; the unit test uses a made-up one.
-- **A page for guests:** `node scripts/face-avatar-site/build.mjs <folder>` builds the avatar as plain files without the testing buttons, for any https site. It sends nothing; it loads the reader and the heads from their public addresses. Not published yet. The heads still state no licence (D2), which the founder has to accept for a public test.
+- **A page for guests:** `node scripts/face-avatar-site/build.mjs <folder>` builds the avatar as plain files without the testing buttons, for any https site. It sends nothing; it loads the reader and the heads from their public addresses. Published on 2026-12-19 with the founder's yes at `https://ladischenski.com/face-avatar` (not listed on the site, noindex). The founder was told that the heads state no licence (D2) and said yes to all nine avatars for this test. To update it: build, copy into `public/face-avatar` of that site's repo, and set the two `./assets/` paths in its `index.html` to `/face-avatar/assets/`. Not checked on an iPhone.
 
 ## Open Questions
 
