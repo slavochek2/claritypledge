@@ -6706,13 +6706,4 @@ e2e/p1799-studio-recording.spec.ts, "A records a call with B", on the P1857 bran
 
 ---
 
-## support-agent cannot deploy to prod: bare @supabase/supabase-js import, no deno.json
-
-**ID:** INBOX-594
-**Date:** 2026-12-18
-**Status:** proposed
-**due:** week
-
-Found 2026-12-18 by /push step 7 (P1732) at bf6d9c944: Supabase refused to bundle supabase/functions/support-agent/index.ts:10 (Relative import path "@supabase/supabase-js" not prefixed). 35 functions use the same bare import; the ones that deploy carry a deno.json import map, and support-agent has none. Fix: add a deno.json like a sibling (e.g. call-push/deno.json), test-deploy to TEST, then the next /push step 7 deploys it. Until then prod runs no support-agent (or an older one); /day reports it as stale.
-
----
+<!-- Resolved 2026-12-19: support-agent got its deno.json and deployed to prod at ae63cd807 — see P1886 -->
