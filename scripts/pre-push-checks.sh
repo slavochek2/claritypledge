@@ -325,15 +325,29 @@ done
 # ── Layer 2.5: Support guide review (P1879) ──────────────────────────────────
 # A push towards production waits until every new product decision and member-visible change has been compared
 # with what ClarityPledge Support tells members. Staging refs too, so it stops before the CI wait, not after it.
-# push-enable does not waive it. A commit from before the ledger existed has nothing to check.
+# push-enable does not waive it. The pushed commit's own copy of the check runs, whatever this checkout holds. Only a
+# history that never had the ledger is let through: once it is on origin/main, deleting it stops the push (exit 2).
 for line in "${PUSH_REFS[@]}"; do
   read -r local_ref local_sha remote_ref remote_sha <<< "$line"
   case "$remote_ref" in refs/heads/main|refs/heads/staging/*) ;; *) continue ;; esac
   [[ "$local_sha" == "0000000000000000000000000000000000000000" ]] && continue
-  git cat-file -e "$local_sha:docs/support-guide-review.json" 2>/dev/null || continue
-  if ! node "$(git rev-parse --show-toplevel)/scripts/support-guide-review.mjs" --sha "$local_sha"; then
+  GUIDE_TIP=""
+  for tip in "$local_sha" refs/remotes/origin/main; do
+    git cat-file -e "$tip:docs/support-guide-review.json" 2>/dev/null && { GUIDE_TIP="$tip"; break; }
+  done
+  [[ -n "$GUIDE_TIP" ]] || continue
+  GUIDE_DIR="$(mktemp -d)"
+  GUIDE_RC=0
+  { git show "$GUIDE_TIP:scripts/support-guide-review.mjs" > "$GUIDE_DIR/support-guide-review.mjs" \
+    && node "$GUIDE_DIR/support-guide-review.mjs" --sha "$local_sha"; } || GUIDE_RC=$?
+  rm -rf "$GUIDE_DIR"
+  if [[ "$GUIDE_RC" -ne 0 ]]; then
     echo ""
-    echo "  ❌ SUPPORT GUIDE: the push is stopped until the items above are answered."
+    if [[ "$GUIDE_RC" -eq 1 ]]; then
+      echo "  ❌ SUPPORT GUIDE: the push is stopped until the items above are answered (/push step 2.1)."
+    else
+      echo "  ❌ SUPPORT GUIDE: the check could not run (exit $GUIDE_RC, reason above), so the push is stopped."
+    fi
     exit 1
   fi
 done

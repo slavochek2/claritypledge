@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 const SCRIPT = resolve('scripts/support-guide-review.mjs');
-const guide = (first = 'Calls', fact = 'old fact') => `# What we put first\n\n1. ${first} [chats]\n2. Groups [groups]\n\n# Facts\n${fact}\n`;
+const guide = (first = 'Calls', fact = 'old fact') => `# What we put first\n\nIn this order.\n\n1. ${first} [chats]\n2. Groups [groups]\n\n# Facts\n${fact}\n`;
 const DECISION = '2026-01-02 [product]: Letters can be signed';
 let dir: string;
 
@@ -16,6 +16,8 @@ const commit = (subject: string) => { git('add', '--all'); git('commit', '-qm', 
 const run = () => { const r = spawnSync('node', [SCRIPT], { cwd: dir, encoding: 'utf8' }); return { code: r.status, out: r.stdout + r.stderr }; };
 let base: string;
 const ledger = (reviewed: object, extra: object = {}) => { write('docs/support-guide-review.json', JSON.stringify({ reviewed_through: base, reviewed, ...extra })); commit('docs: review the guide'); };
+/** What the check itself says each item is reviewed at. */
+const at = (id: string) => run().out.split(`${id}  at: `)[1]?.slice(0, 12) ?? 'none';
 const decide = () => { write('docs/decisions.md', `## ${DECISION}\n\n## 2026-01-01 [product]: First\n`); commit('docs: a decision'); };
 const why = 'Members do not see this change.';
 
@@ -25,6 +27,7 @@ beforeEach(() => {
   write('docs/decisions.md', '## 2026-01-01 [product]: First\n');
   write('docs/support-guide.md', guide());
   base = commit('start');
+  git('update-ref', 'refs/remotes/origin/main', base);
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -36,9 +39,27 @@ describe('work that must pass', () => {
   });
   it('passes answered items, also when the answer is committed after the work', () => {
     decide();
-    write('src/app/a.tsx', '1'); const at = commit('feat(p12): a button');
+    write('src/app/a.tsx', '1'); commit('feat(p12): a button');
     write('docs/support-guide.md', guide('Calls', 'new fact')); commit('docs: guide');
-    ledger({ [DECISION]: { guide: 'changed', why: 'Letters now say how to sign.' }, P12: { at: at.slice(0, 9), guide: 'no change', why } });
+    ledger({});
+    ledger({ [DECISION]: { at: at(DECISION), guide: 'changed', why: 'Letters now say how to sign.' }, P12: { at: at('P12'), guide: 'no change', why } });
+    expect(run()).toMatchObject({ code: 0 });
+  });
+  it('keeps an answer given on a branch when the work is cherry-picked', () => {
+    git('checkout', '-qb', 'work');
+    write('src/app/a.tsx', '1'); const work = commit('feat(p12): a button');
+    ledger({});
+    const reviewed = { P12: { at: at('P12'), guide: 'no change', why } };
+    git('checkout', '-q', base);
+    write('scripts/b.sh', 'x'); commit('chore: other work');
+    git('cherry-pick', work);
+    ledger(reviewed);
+    expect(run()).toMatchObject({ code: 0 });
+  });
+  it('lets reviewed_through move to what is live, and drop the answers it covers', () => {
+    write('src/app/a.tsx', '1'); base = commit('feat(p12): a button');
+    git('update-ref', 'refs/remotes/origin/main', base);
+    ledger({});
     expect(run()).toMatchObject({ code: 0 });
   });
   it('does not count the generated guide modules or tests as new work', () => {
@@ -62,33 +83,62 @@ describe('what stops a push', () => {
     const r = run();
     expect(r.code).toBe(1);
     expect(r.out).toContain('not reviewed: P12 ');
-    expect(r.out).toContain(`not reviewed: ${bare.slice(0, 12)}`);
+    expect(r.out).toContain(`${bare.slice(0, 9)} fix: a label`);
   });
   it('more work under a number that was already reviewed', () => {
-    write('src/app/a.tsx', '1'); const at = commit('feat(p12): a button');
+    write('src/app/a.tsx', '1'); commit('feat(p12): a button');
+    ledger({});
+    const first = at('P12');
     write('src/app/a.tsx', '2'); commit('feat(p12): another button');
-    ledger({ P12: { at, guide: 'no change', why } });
+    ledger({ P12: { at: first, guide: 'no change', why } });
     const r = run();
     expect(r.code).toBe(1);
-    expect(r.out).toContain('newer work since its review: P12');
+    expect(r.out).toContain('different from what was reviewed: P12');
+    expect(r.out).toMatch(/another button[\s\S]*a button/); // all of its commits are listed, not only the newest
+  });
+  it('moving reviewed_through past work that is not live', () => {
+    write('src/app/a.tsx', '1'); base = commit('feat(p12): a button');
+    ledger({});
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('may only name a commit that is already live');
+  });
+  it('a decision changed in place, and one with a status in its heading', () => {
+    write('docs/decisions.md', '## 2026-01-02 [product] (Status: proposed): New\n\n## 2026-01-01 [product]: First\nReversed.\n'); commit('docs: a reversal');
+    ledger({});
+    const r = run();
+    expect(r.out).toContain('not reviewed: 2026-01-01 [product]: First');
+    expect(r.out).toContain('not reviewed: 2026-01-02 [product] (Status: proposed): New');
+  });
+  it('a page added inside a merge, and changes in the database or shared code', () => {
+    git('checkout', '-qb', 'side'); write('scripts/s.sh', '1'); commit('chore: side');
+    git('checkout', '-q', base); write('scripts/t.sh', '1'); commit('chore: main');
+    git('merge', '-q', '--no-ff', '--no-commit', 'side'); write('src/app/merged.tsx', '1'); commit('merge side');
+    write('supabase/migrations/1.sql', 'x'); commit('fix: who may join');
+    write('src/lib/l.ts', 'x'); commit('fix: a limit');
+    ledger({});
+    const r = run();
+    for (const subject of ['merge side', 'fix: who may join', 'fix: a limit']) expect(r.out).toContain(subject);
   });
   it('an answer without a reason, and "changed" when the guide did not change', () => {
-    decide(); ledger({ [DECISION]: { guide: 'no change', why: 'ok' } });
-    expect(run()).toMatchObject({ code: 1 });
-    ledger({ [DECISION]: { guide: 'changed', why } });
+    decide(); ledger({});
+    const now = at(DECISION);
+    ledger({ [DECISION]: { at: now, guide: 'no change', why: 'ok' } });
+    expect(run().out).toContain('needs "guide"');
+    ledger({ [DECISION]: { at: now, guide: 'changed', why } });
     expect(run().out).toContain('says the guide changed, but it did not');
   });
   it("a new order without the founder's words, and passes with them", () => {
     write('docs/support-guide.md', guide('Events')); commit('docs: order');
     ledger({});
     expect(run().out).toContain('ask the founder');
-    const order = '1. Events [chats]\n2. Groups [groups]';
+    const order = 'In this order.\n\n1. Events [chats]\n2. Groups [groups]';
     ledger({}, { order_approved: { order, founder: 'yes' } });
     expect(run()).toMatchObject({ code: 0 });
     write('docs/support-guide.md', guide('Canvas')); commit('docs: order again');
     expect(run()).toMatchObject({ code: 1 });
   });
-  it.each([['no ledger', () => undefined], ['a broken ledger', () => { write('docs/support-guide-review.json', '{'); commit('x'); }], ['an unknown commit', () => { base = 'f'.repeat(40); ledger({}); }]])('%s is never read as reviewed', (_n, prepare) => {
+  it.each([['no ledger', () => undefined], ['no origin/main', () => { ledger({}); git('update-ref', '-d', 'refs/remotes/origin/main'); }], ['a broken ledger', () => { write('docs/support-guide-review.json', '{'); commit('x'); }], ['an unknown commit', () => { base = 'f'.repeat(40); ledger({}); }]])('%s is never read as reviewed', (_n, prepare) => {
     prepare();
     expect(run()).toMatchObject({ code: 2 });
   });

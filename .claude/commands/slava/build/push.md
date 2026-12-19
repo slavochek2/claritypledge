@@ -221,9 +221,10 @@ matching part:
 - **It changes what we put first, or what ClarityPledge is for** → ask the founder once, yes or no, with the new
   text ready. Never change "What we put first" yourself; their words go in `order_approved`.
 
-Answer each in `docs/support-guide-review.json` (the script's header has the form). Once everything is answered,
-set `reviewed_through` to the newest reviewed commit and remove the answers it covers. Commit both files with
-`git-ops.sh commit-to-main`. Never answer an item you did not read. Exit 2 means it could not tell: a STOP.
+Answer each in `docs/support-guide-review.json` with the `at` the list prints (the script's header has the form).
+`reviewed_through` may move only to a commit already on origin/main; then remove the answers it covers. Commit both
+files with `git-ops.sh commit-to-main`. Never answer an item you did not read. There is no waiver, also not for an
+outage: the list is answered first. Exit 2 means it could not tell: a STOP.
 
 ### 2.2. Code shape before anything reaches prod (P1579) — every time
 
