@@ -6730,13 +6730,3 @@ On a free host's call, "The call will end for {name} in m:ss" stays on screen af
 
 ---
 
-## The meeting-link page's microphone should follow the browser's setting while someone waits
-
-**ID:** INBOX-597
-**Date:** 2026-12-19
-**Status:** proposed
-**due:** week
-
-On `/m/:code`, someone who allowed the microphone, turned it off, then took the browser's yes back and turns the microphone on again in the tile is not asked: the tile shows it on and they join muted (found in the seventh review of P1857 round 6, after the review had finished, so not changed there). The change is written with its tests in `.private/docs/p1857-mic-follows-browser.patch`: the tile's microphone goes off where the browser would ask, which also removes `micLapsed`, `saidYes` and `unpressed` from the preview; it applies on P1857's branch. The same patch makes `p1843-round-point-readable` check Submit before anything scrolls. Done when the patch is in, reviewed, and its tests pass. Drop if the waiting page's microphone choice is removed.
-
----
