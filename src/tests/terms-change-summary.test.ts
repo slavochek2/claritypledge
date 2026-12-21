@@ -64,6 +64,11 @@ describe('termsPrompt', () => {
     expect(TERMS_CHANGES['v2.2'].requiresConsent).toBe(false);
     expect(termsPrompt('v2.1')).toEqual({ mode: 'notice', missed: [] });
   });
+  it('P1879: v2.3 is a notice for someone who accepted v2.2, and says the team can read support chats', () => {
+    expect(TERMS_CHANGES['v2.3'].requiresConsent).toBe(false);
+    expect(TERMS_CHANGES['v2.3'].headline).toContain('Our team can read these support chats');
+    expect(termsPrompt('v2.2')).toEqual({ mode: 'notice', missed: [] });
+  });
   it('treats an unknown version as having seen nothing', () => {
     expect(termsPrompt(null).mode).toBe('block');
     expect(termsPrompt('v0.9').missed).toContain(TERMS_CHANGES['v1.5']);

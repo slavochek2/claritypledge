@@ -33,6 +33,18 @@ export interface TermsChangeSummary {
 
 /** Newest first: termsPrompt reads this order to find what someone has not seen. */
 export const TERMS_CHANGES: Record<string, TermsChangeSummary> = {
+  'v2.3': {
+    // Notice, not re-acceptance (founder, 2026-12-19, P1879; words approved the same day): Support opens to every member.
+    requiresConsent: false,
+    kind: 'feature',
+    title: 'New: ask ClarityPledge Support',
+    headline: 'Open Help in the menu to ask an AI how to use ClarityPledge or where to start. Our team can read these support chats, so we can answer your requests and improve support.',
+    highlights: [
+      'We read support chats only. This does not give us access to your other chats or your mirror agent.',
+      "Your question, the recent messages in that chat and your name go to Google's Gemini to write the answer.",
+      'If you tap "Ask the team" and then Send, your message reaches us by email. We delete it 12 months after we answer.',
+    ],
+  },
   'v2.2': {
     // Notice, not re-acceptance (P1632, as v1.9 for P1631): Clarify drafts stories as well as points, also from files.
     requiresConsent: false,
