@@ -15,6 +15,7 @@ import { ComprehensionRatingCard } from '@/app/components/shared/comprehension-r
 import { SliderTrack } from '@/app/components/partners/slider-track';
 import { getFirstName } from '@/app/components/partners/shared';
 import { cn } from '@/lib/utils';
+import { ASK_YIELDS_LIGHT } from '@/app/components/calls/room/room-style';
 import { isInRoundPair, type ListeningCheck, type ListeningRound } from '@/app/data/call-listening-game';
 import { JourneyRow, RoundJourneyCard } from './RoundJourney';
 import { RoundGoodNews } from './RoundGoodNews';
@@ -128,7 +129,9 @@ export function ActivePreRevealSection({ round, check1, viewerId, busy, nameOf, 
               scale="slider"
               className={cn(RATE_CARD_FLUSH, RATE_CARD_SHORT_PHONE, kind && RATE_CARD_TOPIC)}
               questionClassName={questionClass(kind)}
-              ctaClassName="!mt-4 h-11 w-full text-base [@media(max-height:500px)]:h-10"
+              // D19 (round 7's walk): with the host's meeting card up, Submit and Add others were both filled; Submit yields as
+              // the call's asks and Accept do (index.css).
+              ctaClassName={cn('!mt-4 h-11 w-full text-base [@media(max-height:500px)]:h-10', ASK_YIELDS_LIGHT)}
             />
           </div>
         </RoundActions>

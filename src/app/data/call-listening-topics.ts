@@ -113,14 +113,17 @@ export async function listEligibleRoundTopics(
       .limit(OWN_STORY_LIMIT));
   const attData = ok(await settled(untypedSupabase
     .from('chat_messages')
-    .select('attachment_kind, attachment_id, created_at')
+    .select('attachment_kind, attachment_id, author_id, created_at')
     .eq('conversation_id', conversationId)
     .in('attachment_kind', ['point', 'story'])
     .is('deleted_at', null)
     .order('created_at', { ascending: false })
     .limit(CHAT_ATTACHMENT_LIMIT)));
 
-  const attRows = (attData ?? []) as { attachment_kind: string; attachment_id: string | null }[];
+  const attRows = (attData ?? []) as { attachment_kind: string; attachment_id: string | null; author_id: string | null }[];
+  // Round 7, D94: "In this chat" is what others shared here; what only you shared is under "Your stories" and "Your points".
+  const othersShared = new Set(attRows.filter((r) => r.author_id !== userId).map((r) => r.attachment_id));
+  const sharedBy = (id: string): 'chat' | 'own' => (othersShared.has(id) ? 'chat' : 'own');
   const chatPointIds = Array.from(
     new Set(attRows.filter((r) => r.attachment_kind === 'point' && r.attachment_id).map((r) => r.attachment_id as string)),
   );
@@ -141,7 +144,7 @@ export async function listEligibleRoundTopics(
     for (const id of chatPointIds) {
       if (!myPointIds.has(id)) continue;
       const row = byId.get(id);
-      if (row?.statement) topics.push({ ...pointTopic(id, row.statement, row.visibility), tags: rowTags(row), from: 'chat' });
+      if (row?.statement) topics.push({ ...pointTopic(id, row.statement, row.visibility), tags: rowTags(row), from: sharedBy(id) });
     }
   }
 
@@ -157,16 +160,16 @@ export async function listEligibleRoundTopics(
   const myPoints = ownPointTopics(ok(await ownPoints), new Set(topics.map((t) => t.id)));
 
   const seenStories = new Set<string>();
-  const addStories = (rows: unknown, from: 'chat' | 'own') => ((rows ?? []) as ({ id: string; content: string } & TaggedRow)[]).forEach((s) => {
+  const addStories = (rows: unknown, from: (id: string) => 'chat' | 'own') => ((rows ?? []) as ({ id: string; content: string } & TaggedRow)[]).forEach((s) => {
     if (!s.id || seenStories.has(s.id)) return;
     seenStories.add(s.id);
     const trimmed = (s.content ?? '').replace(/\s+/g, ' ').trim();
     // D64: the row shows 120 characters; the search reads all of them.
-    if (trimmed) topics.push({ kind: 'story', id: s.id, label: trimmed.slice(0, 120), text: trimmed, tags: rowTags(s), from });
+    if (trimmed) topics.push({ kind: 'story', id: s.id, label: trimmed.slice(0, 120), text: trimmed, tags: rowTags(s), from: from(s.id) });
   });
-  addStories(chatStories, 'chat');
+  addStories(chatStories, sharedBy);
   topics.push(...myPoints);
-  addStories(myPublicStories, 'own');
+  addStories(myPublicStories, () => 'own');
   return { topics, failed };
 }
 

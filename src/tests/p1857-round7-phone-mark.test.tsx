@@ -4,7 +4,7 @@
  * warning included; the warning colours the mark and is read out, and pressing the mark opens Stop and Open room. A desktop
  * keeps P1799's labels.
  */
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ capture: {} as Record<string, unknown> }));
@@ -53,6 +53,20 @@ describe('P1857 round 7, D103: the transcription on a phone is a mark beside the
     const list = screen.getByTestId('call-activity-list');
     expect(within(list).getByTestId('call-transcribe-stop')).toBeInTheDocument();
     expect(within(list).getByTestId('call-transcribe-open-room')).toBeInTheDocument();
+  });
+
+  // Round 7's walk: a mouse that arrives and presses at once (the hover's opening not drawn yet when the press is handled)
+  // closed the list it had just opened, so pressing the mark showed nothing.
+  it('a mouse that enters and presses in the same moment opens the list', () => {
+    labels(true);
+    const mark = screen.getByTestId('call-activity-toggle');
+    act(() => {
+      fireEvent.pointerEnter(screen.getByTestId('call-activity'), { pointerType: 'mouse' });
+      fireEvent.click(mark);
+    });
+    expect(mark).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(mark); // a second press closes it
+    expect(mark).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('a desktop keeps the full label while a warning lasts (P1799)', () => {

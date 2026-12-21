@@ -74,6 +74,9 @@ function FailedReads({ topics, canvas, onRetry, onCanvasRetry }: { topics?: bool
 
 /** Round 7, D94: the list's headings in their order, each with what it holds (an empty one is not drawn). A topic the
  *  reader did not mark as your own was shared in this chat. */
+/** A press on a button in the list does not move the focus (the click still happens). */
+const keepSearchFocus = (e: MouseEvent) => { if ((e.target as Element).closest('button')) e.preventDefault(); };
+
 function topicSections(topics: readonly EligibleRoundTopic[]) {
   const own = (kind: EligibleRoundTopic['kind']) => topics.filter((t) => t.from === 'own' && t.kind === kind);
   return [
@@ -139,6 +142,13 @@ export function TopicChoiceList({ topics, loading, failed, onRetry, canvas, view
   useListEscape(list, changing ? onClose : undefined);
   const focusAtMount = useRef(focusOnMount);
   useEffect(() => { if (focusAtMount.current) (field.current ?? list.current)?.focus(); }, []);
+  // Pressing a row or a heading leaves the focus in the search: a blur would bring a phone's Send bar back (`onSearching`),
+  // the list would move under the pointer and the press would miss (P1857 round 7's walk). The click still lands.
+  useEffect(() => {
+    const el = list.current;
+    el?.addEventListener('mousedown', keepSearchFocus);
+    return () => el?.removeEventListener('mousedown', keepSearchFocus);
+  }, []);
   // The search starts empty each time the list shows, so the server search does too; and it no longer has the keyboard.
   const searching = useRef(onSearching);
   searching.current = onSearching;

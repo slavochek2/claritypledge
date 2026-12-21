@@ -99,29 +99,29 @@ function Labels({ shrunk, open, below, children }: { shrunk: boolean; open: bool
 /** The shrunk labels' list: opened by a press (stays until pressed again or Escape) or by a mouse resting on it. */
 function useActivityList(shrunk: boolean, root: React.RefObject<HTMLDivElement | null>) {
   const [open, setOpen] = useState(false);
-  // Opened by hovering (closes when the pointer leaves) rather than pressed (stays until pressed again or Escape).
-  const [byHover, setByHover] = useState(false);
+  // Opened by hovering (closes when the pointer leaves) rather than pressed (stays until pressed again or Escape). A ref, not
+  // state: a press in the same moment as the hover must see it (round 7's walk: the press closed what the hover had just opened).
+  const byHover = useRef(false);
   // Review r1: the list closes when the labels grow again, so the next shrink does not open it by itself.
   if (!shrunk && open) setOpen(false);
-  const close = () => setOpen(false);
+  const close = () => { byHover.current = false; setOpen(false); };
   const leaving = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (leaving.current) clearTimeout(leaving.current); }, []);
   const hover = (e: React.PointerEvent, entering: boolean) => {
     if (e.pointerType !== 'mouse' || !shrunk) return;
     if (leaving.current) { clearTimeout(leaving.current); leaving.current = null; }
-    if (entering && !open) { setOpen(true); setByHover(true); }
+    if (entering && !open) { setOpen(true); byHover.current = true; }
     // Review r2: not at once (the gap to the list), and never behind a Stop question the list opened.
-    if (!entering && byHover) {
+    if (!entering && byHover.current) {
       leaving.current = setTimeout(() => {
         leaving.current = null;
-        if (!document.querySelector(OPEN_DIALOG)) setOpen(false);
+        if (!document.querySelector(OPEN_DIALOG)) close();
       }, HOVER_CLOSE_MS);
     }
   };
   const toggle = () => {
     // Pressing a list that hovering opened keeps it open (pinned); otherwise pressing opens or closes it.
-    if (open && byHover) { setByHover(false); return; }
-    setByHover(false);
+    if (byHover.current) { byHover.current = false; setOpen(true); return; }
     setOpen((o) => !o);
   };
   useCloseOutside(open && shrunk, root, close);

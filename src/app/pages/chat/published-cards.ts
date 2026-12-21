@@ -6,6 +6,10 @@
  */
 export const PUBLISHED_WAIT_MS = 30_000;
 
+/** P1857 round 7, D98: a target that is no message: the list goes to its newest message (a story just published from a call's
+ *  Mirror: its card is the chat's newest, and its message id is not known here). */
+export const NEWEST_MESSAGE = 'newest';
+
 const noted = new Map<string, number>(); // message id -> when the reveal noted it
 
 function dropExpired(now: number): void {

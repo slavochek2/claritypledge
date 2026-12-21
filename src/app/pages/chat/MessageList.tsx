@@ -29,7 +29,7 @@ import { useCircleEventTexts } from './group/use-circle-event-texts';
 import { compareMessages, describeGrouping, dayLabel } from './chat-view-model';
 import { isLocal, type useConversationMessages } from './use-conversation';
 import { continuesTranscription } from './transcription-run';
-import { claimPublishedCard, PUBLISHED_WAIT_MS } from './published-cards';
+import { claimPublishedCard, NEWEST_MESSAGE, PUBLISHED_WAIT_MS } from './published-cards';
 
 export type ConversationApi = ReturnType<typeof useConversationMessages>;
 export type ListActions = Omit<MessageActions, 'onJumpTo' | 'lookup' | 'getLoaded' | 'version' | 'onRetry' | 'onDiscard' | 'onEdit'>;
@@ -114,6 +114,7 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
+  const pinnedAt = useRef(Number.POSITIVE_INFINITY); // where the list last put itself at the bottom (pin, below)
   const prev = useRef<{ first: string | null; last: string | null; height: number; ready: boolean }>({ first: null, last: null, height: 0, ready: false });
   const [newCount, setNewCount] = useState(0);
   /** More than half a screen above the bottom: the jump-down button shows. */
@@ -160,6 +161,12 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
   }, [loadEarlier]);
 
   /** Where the reader is: following the bottom (clears the count), or far enough up for the jump-down button. */
+  /** To the bottom, remembering where that is: a scroll event at or below it is this move's, not the reader's. */
+  const pin = useCallback((el: HTMLDivElement) => {
+    el.scrollTop = el.scrollHeight;
+    pinnedAt.current = el.scrollTop;
+  }, []);
+
   const measure = useCallback((el: HTMLDivElement) => {
     const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
     stick.current = gap < BOTTOM_SLOP_PX;
@@ -170,11 +177,11 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
   const toBottom = useCallback(() => {
     jumpSeq.current++; // P1786: going to the bottom ends any jump still waiting for its row
     const el = scroller.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (el) pin(el);
     stick.current = true;
     setNewCount(0);
     setAway(false);
-  }, []);
+  }, [pin]);
 
   /** Scrolls to a message and flashes it; one that is not loaded yet is paged in first, or reported. */
   const jumpTo = useCallback(
@@ -220,7 +227,7 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
     const last = messages[messages.length - 1]?.id ?? null;
     const p = prev.current;
     if (!p.ready) {
-      if (!targetId) el.scrollTop = el.scrollHeight;
+      if (!targetId || targetId === NEWEST_MESSAGE) pin(el);
     } else if (first !== p.first && last === p.last) {
       // An earlier page went in above: put the same message back where the reader had it. Anything
       // else that changed height above it meanwhile (a name arriving, a quote filling in) is covered too.
@@ -232,14 +239,14 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
     } else if (last !== p.last) {
       const change = tailChange(merged, p.last, messages[messages.length - 1], viewerId, stick.current);
       if (change === 'follow') {
-        el.scrollTop = el.scrollHeight;
+        pin(el);
         stick.current = true;
       } else if (change !== 'none') {
         setNewCount((n) => Math.max(0, n + (change === 'count' ? 1 : -1)));
       }
     }
     prev.current = { first, last, height: el.scrollHeight, ready: true };
-  }, [messages, merged, status, viewerId, targetId]);
+  }, [messages, merged, status, viewerId, targetId, pin]);
 
   // Late-loading content (attachment cards, avatars) must not leave the reader short of the bottom, and a resized
   // window re-decides the jump-down button without waiting for a scroll.
@@ -248,19 +255,20 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
     const el = scroller.current;
     if (!box || !el || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => {
-      if (stick.current) el.scrollTop = el.scrollHeight;
+      if (stick.current) pin(el);
       else measure(el);
     });
     ro.observe(box);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [status, measure]);
+  }, [status, measure, pin]);
 
   // A search hit: page back until it is loaded, scroll to it, flash it. P1631: a card a Publish just posted and this list does not hold yet is not
   // paged for (it is newer than everything loaded): the list goes to the bottom once and waits for it (published-cards.ts).
   useEffect(() => {
     if (!targetId || status !== 'ready' || jumpedTo.current === targetId) return;
     jumpedTo.current = targetId;
+    if (targetId === NEWEST_MESSAGE) { toBottom(); return; }
     if (claimPublishedCard(targetId) && !getLoaded(targetId)) {
       setWaitingFor(targetId);
       toBottom();
@@ -286,6 +294,10 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
   const onScroll = () => {
     const el = scroller.current;
     if (!el) return;
+    // A move to the bottom reports its scroll a frame later; content that grew meanwhile (a card loading) must not read as the
+    // reader leaving the bottom. An event that finds the list where it put itself is that move's; any other is the reader's
+    // (P1857 round 7's walk: Meeting chat stopped short of a new card).
+    if (stick.current && Math.abs(el.scrollTop - pinnedAt.current) < 1) pin(el);
     measure(el);
     if (el.scrollTop < TOP_LOAD_PX && hasMore && !loadingEarlier) void pageBack();
   };

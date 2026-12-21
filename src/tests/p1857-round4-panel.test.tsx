@@ -54,3 +54,14 @@ describe('D54: the number question is compact', () => {
     for (const c of ['!p-0', '!bg-transparent', '!shadow-none']) expect(card.className).toContain(c);
   });
 });
+
+// P1857 round 7's walk (D19): with the host's meeting card up, Submit and Add others were both filled. Submit yields as the
+// call's asks and Accept do (index.css, call-ask-yields-light).
+describe('D19: the round\'s Submit gives up its fill while a question stands over the call', () => {
+  it('Submit carries the yield class', () => {
+    render(
+      <ActivePreRevealSection round={round()} check1={check({ speakerAnswered: false, listenerAnswered: false, revealedAt: null })} viewerId="u1" busy={null} nameOf={nameOf} onSubmitRating={vi.fn()} topic={null} />,
+    );
+    expect(screen.getByRole('button', { name: 'Submit' }).className).toContain('call-ask-yields-light');
+  });
+});

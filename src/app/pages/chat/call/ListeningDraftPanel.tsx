@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { ASK_YIELDS_LIGHT } from '@/app/components/calls/room/room-style';
 import { Button } from '@/components/ui/button';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
 import type { AskTopic } from '@/app/hooks/use-listening-actions';
@@ -144,7 +145,9 @@ export function ListeningDraftPanel({ conversationId, userId, game, tiles, autho
             <Button
               type="button"
               data-testid="listening-draft-ask"
-              className="h-11 w-full text-base"
+              // D19: like the call's other asks, it gives up its fill while a question stands over the call (the host's
+              // meeting card on a desktop, a dialog); round 7's walk found the two filled side by side.
+              className={cn('h-11 w-full text-base', ASK_YIELDS_LIGHT)}
               disabled={game.busyAction === 'start'}
               onClick={() => onAsk(selectedPartner.id, { pointId: game.draftPointId, storyId: game.draftStoryId, canvasId: game.draftCanvasId })}
             >

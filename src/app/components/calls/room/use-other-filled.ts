@@ -3,7 +3,7 @@
  * @description P1857 round 7, D93 (D22's rule, D19): Accept is blue-bordered only while another filled button is on screen,
  * whatever shows it (an open panel, a question, the step card). It was outlined whenever a panel was open, also an ended
  * round's result, which has no filled button. "Filled" is what the eye sees: a visible button whose background is the
- * product's blue (the e2e D19 check counts the same).
+ * product's blue and that nothing covers (the e2e D19 check counts the same).
  */
 import { useEffect, useState, type RefObject } from 'react';
 
@@ -16,11 +16,20 @@ function visible(el: HTMLElement): boolean {
   return el.offsetParent !== null;
 }
 
-/** A filled button on screen outside `own`. */
+/** Nothing covers the button at its centre (the chat page under the call screen is "visible" but not seen). */
+function onTop(el: HTMLElement): boolean {
+  if (typeof document.elementFromPoint !== 'function') return true; // jsdom: no layout
+  const r = el.getBoundingClientRect();
+  const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+  return top !== null && el.contains(top);
+}
+
+/** A filled button on screen outside `own`. A pressed choice that shows a state (a point's position, `aria-pressed`) is not a
+ *  button asking to be pressed, so it does not count (D19: controls that show on or off do not count). */
 export function otherFilledShown(own: Element | null, root: ParentNode = document): boolean {
-  for (const b of Array.from(root.querySelectorAll<HTMLElement>('button, a[role="button"]'))) {
+  for (const b of Array.from(root.querySelectorAll<HTMLElement>('button:not([aria-pressed="true"]), a[role="button"]'))) {
     if (own?.contains(b) || (b as HTMLButtonElement).disabled) continue;
-    if (getComputedStyle(b).backgroundColor !== FILLED || !visible(b)) continue;
+    if (getComputedStyle(b).backgroundColor !== FILLED || !visible(b) || !onTop(b)) continue;
     return true;
   }
   return false;

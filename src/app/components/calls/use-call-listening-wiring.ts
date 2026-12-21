@@ -12,6 +12,7 @@ import { useListeningGame } from '@/app/hooks/use-listening-game';
 import { isInRoundPair, type ListeningRound } from '@/app/data/call-listening-game';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { usePreloadRoundTopics } from '@/app/pages/chat/call/round-topics';
+import { NEWEST_MESSAGE } from '@/app/pages/chat/published-cards';
 import type { ScreenModel } from './call-screen-model';
 import { useRoomAsk } from './use-room-ask';
 import { othersInCall, soleOtherInCall } from '@/app/hooks/listening-partners';
@@ -210,7 +211,8 @@ function usePublishedInCall({ ctx, model, panelKey, closeMirror, setChatOpen }: 
   }, [closeMirror, setChatOpen, setActiveThreadId, beforeRound, ownConversationId, panelKey]);
   // Round 7, D98: "Open meeting chat" after a publish: the same move, on the published card or at the newest message.
   const openMeetingChat = useCallback((cardId: string | null) => {
-    handlePublishedInCall({ conversationId: ownConversationId, threadRootId: null, messageId: cardId });
+    // A story's card is the chat's newest: the chat goes there even when it was scrolled up before.
+    handlePublishedInCall({ conversationId: ownConversationId, threadRootId: null, messageId: cardId ?? NEWEST_MESSAGE });
   }, [handlePublishedInCall, ownConversationId]);
   return useMemo(() => ({
     onPublishedInCall: liveNow ? handlePublishedInCall : undefined,

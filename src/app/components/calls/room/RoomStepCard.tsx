@@ -34,8 +34,13 @@ function IdleCard({ onAsk, busy, onClarify, quiet, optedIn, keepAskPlace }: { on
             {askWord(optedIn)}
           </Button>
         )}
-        {/* Round 7, D92: a request to you waits; nothing stands where Request to listen was, so Clarify keeps its place and size. */}
-        {!onAsk && keepAskPlace && onClarify && <span aria-hidden="true" className="min-w-0 flex-[1.6] [@media(max-height:500px)]:hidden" />}
+        {/* Round 7, D92: a request to you waits; nothing shows where Request to listen was, so Clarify keeps its place and size.
+            The place is held by the same button drawn invisible: an empty box would share the free width differently. */}
+        {!onAsk && keepAskPlace && onClarify && (
+          <Button type="button" variant={quiet ? 'outline' : 'default'} tabIndex={-1} aria-hidden="true" className="invisible h-11 min-w-0 flex-[1.6] whitespace-nowrap px-2 text-base [@media(max-height:500px)]:hidden">
+            {askWord(optedIn)}
+          </Button>
+        )}
         {onClarify && (
           <Button type="button" variant="outline" data-testid="call-clarify" onClick={onClarify} className="h-11 min-w-0 flex-1 text-base [@media(max-height:500px)]:flex-none">
             {LISTENING_GAME_UI.clarify}

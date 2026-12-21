@@ -15,7 +15,7 @@ vi.mock('sonner', () => ({ toast: toastFn }));
 vi.mock('@/app/pages/chat/MessageRow', () => ({ MessageRow: ({ msg }: { msg: ChatMessage }) => <li data-msg={msg.id}>{msg.body}</li> }));
 
 import { MessageList } from '@/app/pages/chat/MessageList';
-import { PUBLISHED_WAIT_MS, claimPublishedCard, notePublishedCard } from '@/app/pages/chat/published-cards';
+import { NEWEST_MESSAGE, PUBLISHED_WAIT_MS, claimPublishedCard, notePublishedCard } from '@/app/pages/chat/published-cards';
 import type { useConversationMessages } from '@/app/pages/chat/use-conversation';
 import { useRevealPublished } from '@/app/pages/chat/use-reveal-published';
 import { ListeningGameContext } from '@/app/pages/chat/call/ListeningGameContext';
@@ -219,5 +219,49 @@ describe('P1631 UAT: the jump to a just-published card', () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(ensureLoaded).toHaveBeenCalledTimes(1);
     expect(toastFn).toHaveBeenCalledTimes(1);
+  });
+});
+
+// P1857 round 7's walk (D98): "Open meeting chat" after a story is published opens on the chat's newest message, the story's card,
+// even when that chat was scrolled up earlier in the call; it used to open wherever it had been left.
+describe('P1857 D98: the newest-message target', () => {
+  it('a reader scrolled up is taken to the bottom, and the story card that arrives after is followed', () => {
+    const view = render(list(conv(stable), null));
+    const g = geometry();
+    g.scrollUp();
+    g.writes.length = 0;
+    view.rerender(list(conv(stable), NEWEST_MESSAGE));
+    expect(g.writes).toEqual([1000]);
+    g.writes.length = 0;
+    view.rerender(list(conv([...stable, row('story-card', 3)]), NEWEST_MESSAGE));
+    expect(g.writes).toEqual([1000]);
+    expect(toastFn).not.toHaveBeenCalled(); // never reported as a message that could not be found
+  });
+});
+
+// P1857 round 7's walk: a card that loads between the list's move to the bottom and that move's scroll event made the list
+// let go of the bottom, as though the reader had scrolled up, so Meeting chat stopped short of the newest card.
+describe('P1857: the bottom is kept while late content grows', () => {
+  it('a scroll event that finds the list where it put itself keeps following; a real move up lets go', () => {
+    const view = render(list(conv(stable), null));
+    const el = screen.getByTestId('message-scroller');
+    let height = 1000;
+    let top = 0;
+    const writes: number[] = [];
+    Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => height });
+    Object.defineProperty(el, 'clientHeight', { configurable: true, get: () => 100 });
+    Object.defineProperty(el, 'scrollTop', { configurable: true, get: () => top, set: (v: number) => { writes.push(v); top = v; } });
+    view.rerender(list(conv([...stable, row('mine-1', 3)]), null)); // my message arrives at the bottom: the list moves there
+    expect(top).toBe(1000);
+    writes.length = 0;
+    height = 1600; // a card loads; its scroll event arrives with the list where it was put
+    fireEvent.scroll(el);
+    expect(writes, 'the list follows the grown content').toEqual([1600]);
+    writes.length = 0;
+    top = 300; // the reader scrolls up
+    fireEvent.scroll(el);
+    height = 2000;
+    fireEvent.scroll(el);
+    expect(writes, 'a reader who scrolled up is left where they are').toEqual([]);
   });
 });

@@ -109,6 +109,13 @@ describe('D80: the words', () => {
     expect(screen.getByTestId('listening-draft-ask')).toHaveTextContent('Send listening request');
     expect(screen.queryByText('Send request')).toBeNull();
   });
+
+  // P1857 round 7's walk (D19): with the host's meeting card up on a desktop, two filled buttons stood side by side. Send
+  // yields as the call's other asks do (index.css, call-ask-yields-light).
+  it('Send gives up its fill while a question stands over the call', () => {
+    render(<ListeningDraftPanel conversationId="c1" userId={ME} game={game({ drafting: true, draftPartnerId: THEM })} tiles={tiles([ME, THEM])} authorNames={NAMES} onAsk={vi.fn()} />);
+    expect(screen.getByTestId('listening-draft-ask').className).toContain('call-ask-yields-light');
+  });
 });
 
 describe('D82: one tap opens the choice at every size', () => {
