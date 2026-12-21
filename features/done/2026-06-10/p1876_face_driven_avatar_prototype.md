@@ -1,12 +1,11 @@
 ---
-status: in-progress
+status: all-done
 type: story
 rank: 432
 workstream: live
 created_date: '2026-12-18'
 tags: [calls, avatar, camera, prototype]
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: sonnet
@@ -14,6 +13,7 @@ exec_effort: high
 driver: heuristic
 spec_review_hash: 7b822587f7974eeee8289847735593c90aa8569eec0947d89e5ef9968de6d018
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-21
 ---
 
 # P1876: Prototype a face-driven avatar that mirrors your expressions, so the other person sees your feeling without seeing your face
