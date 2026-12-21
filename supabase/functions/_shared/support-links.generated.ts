@@ -21,6 +21,14 @@ export const SUPPORT_LINKS: Record<string, SupportLink> = {
     "label": "Start a meeting",
     "to": "/chats"
   },
+  "feed": {
+    "label": "Open the Feed",
+    "to": "/feed"
+  },
+  "sessions": {
+    "label": "Open Session History",
+    "to": "/sessions"
+  },
   "letters": {
     "label": "Open Artifacts",
     "to": "/artifacts"
