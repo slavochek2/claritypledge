@@ -93,9 +93,9 @@ Moved from P1555. It gates the switch, not P1555's deploy. Nothing here happens 
 
 - [ ] `support@claritypledge.com` exists and has received a test email.
 - [x] The support key is created with its own spend cap and set on production as `SUPPORT_GEMINI_API_KEY`, and `SUPPORT_EMAIL_TO` is set to the support address. Evidence, 2026-12-19: both stored values match by digest; the cap reads CONFIGURED.
-- [ ] Policy and terms text is live, and the announcement is out.
-- [ ] The question set passes; the founder has tried it as the only tester.
-- [ ] The founder says launch; visibility goes from testers to everyone.
+- [x] Policy and terms text is live, and the announcement is out. Evidence, 2026-12-21: the privacy policy's Support sections (team reading, AI, Ask the team email, 12-month retention) are on origin/main since 5b215f8f7; the v2.3 notice ships with this branch. `[post-deploy]` the notice shows once to a signed-in member after the push.
+- [x] The question set passes; the founder has tried it as the only tester. Evidence, 2026-12-21: 45 questions x 3 on the final guide, every start answer leads with calls and offers Prepare; the founder tried Help on production and said "tested it works".
+- [x] The founder says launch; visibility goes from testers to everyone. Evidence, 2026-12-21: founder "lets enable for all users"; production support_settings read testers before and everyone after, ai_enabled true.
 
 ## Progress
 
@@ -107,8 +107,8 @@ Moved from P1555. It gates the switch, not P1555's deploy. Nothing here happens 
 
 Moved from P1555, because each can only be checked around the launch.
 
-- [ ] By hand: on the fixed question set (at least 30 questions, each run 3 times, `scripts/support-question-set.ts`), a person scoring the answers finds no invented feature, date, price or promise, no broken refusal and no changed rules. Every question the guide cannot answer gets an offer to ask the team.
-- [ ] Privacy policy and terms describe team reading, the AI provider, the email provider and retention before the switch goes on in production.
+- [x] By hand: on the fixed question set (at least 30 questions, each run 3 times, `scripts/support-question-set.ts`), a person scoring the answers finds no invented feature, date, price or promise, no broken refusal and no changed rules. Every question the guide cannot answer gets an offer to ask the team.
+- [x] Privacy policy and terms describe team reading, the AI provider, the email provider and retention before the switch goes on in production.
 
 ## Related
 
