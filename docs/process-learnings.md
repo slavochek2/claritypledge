@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 602
+**Next ID:** 603
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6759,5 +6759,16 @@ e2e/integration/p1787-call-limits.spec.ts, test 2 ("a long event ends at start +
 **due:** week
 
 use-conversation.ts ensureLoaded (P1786) pages back up to 20 times (50 rows each) for a jump target and checks only that the view is current, so a tab hidden mid-jump keeps reading history (metered-services rule 3: no reads from hidden tabs). Found by P1857 round 7's review round 9; more jumps reach it since "Open meeting chat" opens an exact card. Done when the loop waits for the tab to be visible before each next page and resumes only if the jump is still current, with a test; droppable if jumps are bounded to one page.
+
+---
+
+## Fix p1512-chat-live: Clarify on a message never shows the mirror's composer (fails on main too)
+
+**ID:** INBOX-602
+**Date:** 2026-12-21
+**Status:** proposed
+**due:** week
+
+e2e/p1512-chat-live.spec.ts, "Clarify copies the message into A mirror only" (line 356), waits 30 s for the textbox "Write to your mirror" to be focused and finds none, so the 7 serial tests after it never run. Reproduced on main's code at 2d61adaf4 on 2026-12-22 as the control for P1857 round 7's suite run, which fails the same way (7 passed, 1 failed, 7 did not run on both). Done when the file runs green on main; droppable if the file is retired.
 
 ---
