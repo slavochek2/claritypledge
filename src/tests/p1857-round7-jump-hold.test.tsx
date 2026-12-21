@@ -4,7 +4,7 @@
  * Now a jump keeps its message where it put it while the content resizes, until the reader moves the list (wheel, touch, a press, a key)
  * or HOLD_MS passes.
  */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatMessage } from '@/app/data/chat-mappers';
 
@@ -135,6 +135,54 @@ describe('P1857 round 7 (D98): a jump keeps its message in view while the conten
     fireEvent.pointerDown(el);
     growAbove(300);
     expect(writes).toEqual([]);
+  });
+
+  it('review round 9: Page Down from a card\'s button moves the list and ends the hold; Space on it presses the button', async () => {
+    const el = await jumped();
+    const button = el.querySelector('[data-msg="card"]')!.appendChild(document.createElement('button'));
+    fireEvent.keyDown(button, { key: ' ' });
+    growAbove(300);
+    expect(writes).toEqual([300]);
+    fireEvent.keyDown(button, { key: 'PageDown' });
+    growAbove(300);
+    expect(writes).toEqual([300]);
+  });
+
+  it('review round 9: a hold that ran out at the bottom follows a new message again, with no scroll in between', async () => {
+    Element.prototype.scrollIntoView = vi.fn(() => { top = 4450; });
+    const view = render(<MessageList conv={conv} actions={{} as never} viewerId={ME} authors={{}} label="Messages" targetId="card" empty={null} />);
+    const el = screen.getByTestId('message-scroller');
+    Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => 5000 });
+    Object.defineProperty(el, 'clientHeight', { configurable: true, get: () => 500 });
+    Object.defineProperty(el, 'scrollTop', { configurable: true, get: () => top, set: (v: number) => { writes.push(v); top = v; } });
+    await waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalled());
+    fireEvent.scroll(el);
+    writes = [];
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
+    const next = [...rows, { ...row('m4', 4), authorId: 'user-id-5678' } as ChatMessage];
+    view.rerender(<MessageList conv={{ ...conv, messages: next, server: next } as Conv} actions={{} as never} viewerId={ME} authors={{}} label="Messages" targetId="card" empty={null} />);
+    expect(writes).toEqual([5000]);
+  });
+
+  async function pagingJump(scrollFirst: boolean) {
+    let finish: (v: boolean) => void = () => undefined;
+    const paging = { ...conv, ensureLoaded: vi.fn(() => new Promise<boolean>((r) => { finish = r; })), getLoaded: () => undefined } as unknown as Conv;
+    const view = render(<MessageList conv={paging} actions={{} as never} viewerId={ME} authors={{}} label="Messages" targetId="old" empty={null} />);
+    await waitFor(() => expect(paging.ensureLoaded).toHaveBeenCalledWith('old'));
+    if (scrollFirst) fireEvent.wheel(screen.getByTestId('message-scroller'));
+    const more = [row('old', 0), ...rows];
+    view.rerender(<MessageList conv={{ ...paging, messages: more, server: more } as Conv} actions={{} as never} viewerId={ME} authors={{}} label="Messages" targetId="old" empty={null} />);
+    await act(async () => { finish(true); await new Promise((r) => setTimeout(r, 50)); });
+  }
+
+  it('review round 9: a jump still paging back for its message lands when the reader leaves the list alone', async () => {
+    await pagingJump(false);
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  });
+
+  it('review round 9: the reader scrolling while the jump pages back cancels it: the list is not yanked to the message', async () => {
+    await pagingJump(true);
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
   });
 
   it('after HOLD_MS the list behaves as before', async () => {

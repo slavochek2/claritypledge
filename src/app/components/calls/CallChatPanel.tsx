@@ -132,7 +132,7 @@ function PanelBodyContent({
   covered: boolean;
 }) {
   // P1857 round 7, D98: after a publish in the call, the chat opens on the published card.
-  const focusCard = useCallChatFocus();
+  const focusCard = useCallChatFocus(model.conversationId);
   if (showPoints) {
     return <PointsPanel conversationId={model.conversationId} onClose={onClosePoints} embedded />;
   }
@@ -208,7 +208,7 @@ function useMountedRound(shown: string | null, ownRoundRoot: string | null): str
 }
 
 function RoundPart({ call, summary, rootId, shown, onCloseThread, onClose }: { call: string; summary: NonNullable<ScreenModel['chat']>; rootId: string; shown: boolean; onCloseThread: () => void; onClose: () => void }) {
-  const focusCard = useCallChatFocus(rootId); // round 7 review: a card published into this thread
+  const focusCard = useCallChatFocus(summary.conversationId, rootId); // round 7 review: a card published into this thread
   return (
     <div data-testid="call-panel-round" className={shown ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
       <CallPartBoundary key={`${call}:${rootId}`} part="chat-panel" fallback={<CallPanelFailed text={CALL_SCREEN_COPY.chatNotLoaded} />}>

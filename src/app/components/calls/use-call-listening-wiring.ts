@@ -199,7 +199,7 @@ function usePublishedInCall({ ctx, model, panelKey, closeMirror, setChatOpen }: 
 
   const handlePublishedInCall = useCallback(({ conversationId, threadRootId, messageId = null }: { conversationId: string; threadRootId: string | null; messageId?: string | null }) => {
     if (conversationId !== ownConversationId) return false; // P1775 review: a card in another chat is opened as outside a call
-    focusCallChatCard(messageId, threadRootId); // round 7, D98: the chat, or the card's thread, opens on the card
+    focusCallChatCard(conversationId, messageId, threadRootId); // round 7, D98: the chat, or the card's thread, opens on the card
     closeMirror?.();
     setActiveThreadId(threadRootId); // P1775 review: a card posted into a thread opens that thread, as the chat page does
     beforeRound.current = null; // P1775 review: the panel is the person's now; a round ending later leaves it alone

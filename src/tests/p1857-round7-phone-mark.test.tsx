@@ -86,11 +86,13 @@ describe('P1857 round 7, D103: the transcription on a phone is a mark beside the
     fireEvent.click(mark);
     const list = screen.getByTestId('call-activity-list');
     expect(within(list).getByTestId('call-transcribe-stop')).toBeInTheDocument();
-    // review round 8: the open list would cover the note under it, so the note stands in the list meanwhile, once
-    expect(list.textContent).toMatch(/record/i);
-    expect(screen.queryByTestId('call-activity-labels')).toBeNull();
-    fireEvent.click(mark);
-    expect(screen.getByTestId('call-activity-labels').textContent).toMatch(/record/i);
+    // review rounds 8 and 9: the open list starts under the note (78px: the note's 26px plus its 44px and a gap) instead of covering
+    // it, and the note is the same element, so its Stop and an open question about stopping stay where they are
+    expect(list.className).toContain('top-[calc(78px+');
+    expect(list.className).not.toContain('top-full');
+    expect(within(list).queryByTestId('call-recording-pill')).toBeNull();
+    expect(screen.getByTestId('call-activity-labels')).toBe(full);
+    expect(within(full).getByTestId('call-recording-pill')).toBeInTheDocument();
   });
 
   it('a desktop keeps the full label while a warning lasts (P1799)', () => {

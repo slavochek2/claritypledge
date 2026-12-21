@@ -82,13 +82,19 @@ const LIST = 'pointer-events-auto absolute right-0 top-full z-40 mt-2 flex w-max
 type LabelsBelow = 'bar' | 'join-line' | undefined;
 
 /** One element in both states, the title's slot always there, so the labels are never remounted by a shrink. */
-function Labels({ shrunk, open, below, children }: { shrunk: boolean; open: boolean; below: LabelsBelow; children: ReactNode }) {
+/** Review round 8: on a phone with someone else's recording note standing apart under the bar (26px, or 78px under the Join line, 44px
+ *  tall), the open list starts under that note instead of covering it. The note stays where it is, so its Stop and its question do too. */
+const LIST_REST = 'pointer-events-auto absolute right-0 z-40 flex w-max max-w-[calc(100vw-1rem)] flex-col items-stretch gap-2 rounded-2xl bg-neutral-800 p-3 shadow-xl ring-1 ring-white/10';
+const listUnderNote = (below: LabelsBelow) =>
+  `${LIST_REST} ${below === 'join-line' ? 'top-[calc(130px+var(--round-line,0px)+var(--shared-line,0px))]' : 'top-[calc(78px+var(--round-line,0px)+var(--shared-line,0px))]'}`;
+
+function Labels({ shrunk, open, below, underNote = false, children }: { shrunk: boolean; open: boolean; below: LabelsBelow; underNote?: boolean; children: ReactNode }) {
   return (
     <div
       data-testid={shrunk ? 'call-activity-list' : 'call-activity-labels'}
       role="group"
       aria-label={RECORDING_COPY.callActivity}
-      className={!shrunk ? below ? `absolute right-0 ${below === 'join-line' ? 'top-[calc(78px+var(--round-line,0px)+var(--shared-line,0px))]' : 'top-[calc(26px+var(--round-line,0px)+var(--shared-line,0px))]'} flex w-max max-w-[calc(100vw-1rem)] flex-col items-end gap-1` : 'flex min-w-0 flex-wrap items-center justify-end gap-1' : open ? LIST : 'hidden'}
+      className={!shrunk ? below ? `absolute right-0 ${below === 'join-line' ? 'top-[calc(78px+var(--round-line,0px)+var(--shared-line,0px))]' : 'top-[calc(26px+var(--round-line,0px)+var(--shared-line,0px))]'} flex w-max max-w-[calc(100vw-1rem)] flex-col items-end gap-1` : 'flex min-w-0 flex-wrap items-center justify-end gap-1' : open ? underNote ? listUnderNote(below) : LIST : 'hidden'}
     >
       {shrunk && <p className="px-1 text-sm font-semibold text-white">{RECORDING_COPY.callActivity}</p>}
       {children}
@@ -165,12 +171,11 @@ export function CallActivityLabels({ recording, transcribe, barVisible, onOpenRo
       onPointerEnter={(e) => hover(e, true)} onPointerLeave={(e) => hover(e, false)}>
       {shrunk && <ShrunkToggle transcription={barVisible ? status.kind : null} recording={recShown} open={open} onToggle={toggle} warn={warn} />}
       {markOnly && <span role="status" data-testid="call-activity-said" className="sr-only">{warn ? status.text : ''}</span>}
-      <Labels shrunk={shrunk} open={open} below={below}>
+      <Labels shrunk={shrunk} open={open} below={below} underNote={recApart}>
         {barVisible && <CallTranscribePill onOpenRoom={onOpenRoom} onStop={onStopTranscribing} named={shrunk} />}
-        {/* review round 8: with the mark's list open, the recording note stands in it, not under it where the list would cover it */}
-        {(!recApart || open) && <CallRecordingPill recording={recording} transcribe={transcribe} underTranscribing={shrunk && barVisible} />}
+        {!recApart && <CallRecordingPill recording={recording} transcribe={transcribe} underTranscribing={shrunk && barVisible} />}
       </Labels>
-      {recApart && !open && (
+      {recApart && (
         <Labels shrunk={false} open={false} below={below}>
           <CallRecordingPill recording={recording} transcribe={transcribe} underTranscribing={false} />
         </Labels>

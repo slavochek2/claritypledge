@@ -8,19 +8,20 @@
 import { useSyncExternalStore } from 'react';
 import { PUBLISHED_WAIT_MS } from '../published-cards';
 
-let focus: { id: string; thread: string | null; at: number } | null = null;
+let focus: { conversationId: string; id: string; thread: string | null; at: number } | null = null;
 const listeners = new Set<() => void>();
 
-export function focusCallChatCard(messageId: string | null, threadRootId: string | null = null): void {
-  focus = messageId ? { id: messageId, thread: threadRootId, at: Date.now() } : null;
+export function focusCallChatCard(conversationId: string, messageId: string | null, threadRootId: string | null = null): void {
+  focus = messageId ? { conversationId, id: messageId, thread: threadRootId, at: Date.now() } : null;
   for (const l of listeners) l();
 }
 
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
 const read = () => focus;
 
-/** The card to open Meeting chat on, or null; with a thread's root, the card to open that thread on. */
-export function useCallChatFocus(threadRootId: string | null = null): string | null {
+/** The card to open this chat on, or null; with a thread's root, the card to open that thread on. Another chat's card is not this one's
+ *  (review round 9: a publish in one call, then another call within the wait, opened its chat on a card it does not hold). */
+export function useCallChatFocus(conversationId: string, threadRootId: string | null = null): string | null {
   const f = useSyncExternalStore(subscribe, read, read);
-  return f && f.thread === threadRootId && Date.now() - f.at <= PUBLISHED_WAIT_MS ? f.id : null;
+  return f && f.conversationId === conversationId && f.thread === threadRootId && Date.now() - f.at <= PUBLISHED_WAIT_MS ? f.id : null;
 }

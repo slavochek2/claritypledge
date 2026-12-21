@@ -11,14 +11,19 @@ export type Held = { id: string; offset: number; until: number };
 /** Where a message sits below the top of the list. */
 export const offsetIn = (el: HTMLElement, node: HTMLElement) => node.getBoundingClientRect().top - el.getBoundingClientRect().top;
 const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
-/** Whether an event is the reader moving the list, not a press on something inside it. */
+/** Controls that use every scroll key themselves (a caret, a value, a choice). */
+const USES_KEYS = 'input, textarea, select, [contenteditable="true"], [role="slider"], [role="tablist"], [role="menu"], [role="listbox"], [role="radiogroup"]';
+/** Controls Space presses: everywhere else Space scrolls. */
+const USES_SPACE = 'button, a, [role="button"], [role="checkbox"], [role="switch"], [role="tab"], [role="menuitem"], [role="option"]';
+/** Whether an event is the reader moving the list, not a press on something inside it. A scroll key moves the list unless the focused
+ *  control uses it (review round 9: Page Down from a card's button scrolls the list, and the hold must not pull it back). */
 export function movesList(e: Event, el: HTMLElement): boolean {
   if (e.type === 'pointerdown') return e.target === el;
-  if (e.type === 'keydown') {
-    const t = e.target as HTMLElement | null;
-    return SCROLL_KEYS.has((e as KeyboardEvent).key) && (t === el || !t?.closest('button, a, input, textarea, select, [contenteditable="true"], [role="button"]'));
-  }
-  return true;
+  if (e.type !== 'keydown') return true;
+  const key = (e as KeyboardEvent).key;
+  const t = e.target as HTMLElement | null;
+  if (!SCROLL_KEYS.has(key) || !t || t === el) return SCROLL_KEYS.has(key);
+  return !t.closest(USES_KEYS) && !(key === ' ' && t.closest(USES_SPACE));
 }
 /** Whether a jump's hold still lasts. */
 export const holding = (held: { current: Held | null }) => Boolean(held.current && Date.now() <= held.current.until);

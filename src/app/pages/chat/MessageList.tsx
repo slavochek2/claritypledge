@@ -244,6 +244,11 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
       if (place && node) el.scrollTop += node.getBoundingClientRect().top - el.getBoundingClientRect().top - place.offset;
       else el.scrollTop += el.scrollHeight - p.height;
     } else if (last !== p.last) {
+      // review round 9: a hold that ran out (no resize since to end it) at the bottom follows the bottom again, measured before this message
+      if (held.current && !holding(held)) {
+        held.current = null;
+        if (p.height - el.scrollTop - el.clientHeight < BOTTOM_SLOP_PX) stick.current = true;
+      }
       const change = tailChange(merged, p.last, messages[messages.length - 1], viewerId, stick.current);
       if (change === 'follow') {
         held.current = null; // review round 8: following a new message (your own send) ends a jump's hold
@@ -277,7 +282,11 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
   useEffect(() => {
     const el = scroller.current;
     if (!el || status !== 'ready') return;
-    const letGo = (e: Event) => { if (movesList(e, el)) held.current = null; };
+    const letGo = (e: Event) => {
+      if (!movesList(e, el)) return;
+      held.current = null;
+      jumpSeq.current++; // review round 9: a jump still paging back for its message is the reader's no longer
+    };
     const kinds = ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const;
     for (const k of kinds) el.addEventListener(k, letGo, { passive: true });
     return () => { for (const k of kinds) el.removeEventListener(k, letGo); };
