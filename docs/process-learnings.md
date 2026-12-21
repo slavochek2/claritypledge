@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 600
+**Next ID:** 601
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6737,5 +6737,16 @@ Founder question from P1857 round 7: in a call, Your Mirror makes a point, then 
 **due:** week
 
 On an event day the bottom navigation on a phone adds the tonight's-event line (tonights-event-cta, 40 px) above its tabs, and the transcribe room page leaves room only for the tabs, so the last 40 px of the transcript sit under it. Found by e2e/p1711-chat-calls.spec.ts, "the bar over the running and ended room", at 375 px: transcribe-chat's bottom is covered by tonights-event-cta. It fails only on days TEST has an event. Not caused by P1857 (no round 7 file touches the banner). Done when the page leaves room for the line, or the line is hidden on the room page; droppable if the room page leaves the bottom navigation.
+
+---
+
+## p1787-call-limits test 2 fails on TEST: a long event's call pass ends at start + 100 minutes, not 180
+
+**ID:** INBOX-600
+**Date:** 2026-12-21
+**Status:** proposed
+**due:** week
+
+e2e/integration/p1787-call-limits.spec.ts, test 2 ("a long event ends at start + 180, a short one at its end + 15"), fails on TEST in both attempts: for an event that started 10 minutes ago and lasts 240 minutes, chat_call_issue_pass returns ends_at at start + 100 minutes, 80 minutes short of the 180 P1787 set. Found by P1857 round 7's integration run; P1857 changes no call-pass function (its migrations never mention it). Check whether TEST's live chat_call_issue_pass matches the newest migration that defines it, and whether a later change (P1805, P1822, P1809 re-created it) cut the length. Done when the test passes or the 100 is found to be intended and the test is updated with the reason.
 
 ---
