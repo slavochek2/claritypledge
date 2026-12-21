@@ -3,12 +3,26 @@
  * card. The focus now carries the card's thread: the thread's list opens on it, and Meeting chat's own list does not.
  */
 import { act, renderHook } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { focusCallChatCard, useCallChatFocus } from '@/app/pages/chat/call/call-chat-focus';
+import { PUBLISHED_WAIT_MS } from '@/app/pages/chat/published-cards';
 
 afterEach(() => { act(() => focusCallChatCard('conv-1', null)); });
 
 describe('P1857 round 7: the card a call opens Meeting chat on', () => {
+  it('review round 11: a focus ends by itself after the wait, and its readers hear it', () => {
+    vi.useFakeTimers();
+    try {
+      const chat = renderHook(() => useCallChatFocus('conv-1'));
+      act(() => focusCallChatCard('conv-1', 'm-9'));
+      expect(chat.result.current).toBe('m-9');
+      act(() => { vi.advanceTimersByTime(PUBLISHED_WAIT_MS - 1); });
+      expect(chat.result.current).toBe('m-9');
+      act(() => { vi.advanceTimersByTime(1); });
+      expect(chat.result.current).toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+
   it('a card in a thread is the focus of that thread only', () => {
     const chat = renderHook(() => useCallChatFocus('conv-1'));
     const thread = renderHook(() => useCallChatFocus('conv-1', 'root-1'));

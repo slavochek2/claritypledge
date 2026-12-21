@@ -602,12 +602,20 @@ test('D96, D97, D98 (320, 375): the arrow in the thread, the draft buttons and "
       await shot(pageB, `58-draft-buttons-${s.width}`);
     }
   }
-  const open = drawer.getByTestId('clarify-open-meeting-chat');
-  if (await open.count()) {
-    await open.last().scrollIntoViewIfNeeded();
-    expect(await isFilled(open.last()), 'Open meeting chat is filled').toBe(true);
-    await shot(pageB, '59-open-meeting-chat-375');
-  }
+  // D98 on a phone (review round 11: the walk passed with the button missing, and never pressed it): the thread is the one the story was
+  // published from, so its button is there, and the press lands on the story's own card in Meeting chat.
+  const open = drawer.getByTestId('clarify-open-meeting-chat').last();
+  await expect(open, 'D98: Open meeting chat on a phone').toBeAttached({ timeout: STEP });
+  await open.scrollIntoViewIfNeeded();
+  await expect(open).toBeVisible();
+  expect(await isFilled(open), 'Open meeting chat is filled').toBe(true);
+  await shot(pageB, '59-open-meeting-chat-375');
+  const card = await ok<{ id: string }>(admin.from('chat_messages').select('id').eq('conversation_id', conv).eq('attachment_kind', 'story')
+    .is('deleted_at', null).order('created_at', { ascending: false }).limit(1).single(), 'the published story\'s card');
+  await open.click();
+  await expect(drawer.getByTestId('composer'), 'Meeting chat is in front').toBeVisible({ timeout: STEP });
+  await expect(drawer.locator(`[data-msg="${card.id}"]`), 'the story\'s own card is in view on a phone').toBeInViewport({ timeout: STEP });
+  await shot(pageB, '59b-meeting-chat-published-card-375');
   await pageB.getByTestId('call-chat-close').click();
   await size(pageB, DESKTOP);
 });

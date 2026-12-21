@@ -30,7 +30,7 @@ import { compareMessages, describeGrouping, dayLabel } from './chat-view-model';
 import { isLocal, type useConversationMessages } from './use-conversation';
 import { continuesTranscription } from './transcription-run';
 import { claimPublishedCard, PUBLISHED_WAIT_MS } from './published-cards';
-import { HOLD_MS, holding, keepHeld, movesList, offsetIn, type Held } from './jump-hold';
+import { HOLD_MS, holding, keepHeld, movesList, offsetIn, reanchor, type Held } from './jump-hold';
 
 export type ConversationApi = ReturnType<typeof useConversationMessages>;
 export type ListActions = Omit<MessageActions, 'onJumpTo' | 'lookup' | 'getLoaded' | 'version' | 'onRetry' | 'onDiscard' | 'onEdit'>;
@@ -243,6 +243,7 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
       const node = place ? el.querySelector<HTMLElement>(`[data-msg="${place.id}"]`) : null;
       if (place && node) el.scrollTop += node.getBoundingClientRect().top - el.getBoundingClientRect().top - place.offset;
       else el.scrollTop += el.scrollHeight - p.height;
+      reanchor(el, held);
     } else if (last !== p.last) {
       // review round 9: a hold that ran out (no resize since to end it) at the bottom follows the bottom again, measured before this message
       if (held.current && !holding(held)) {

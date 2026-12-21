@@ -17,7 +17,7 @@ import { ChevronDown } from 'lucide-react';
 import type { CallRecording } from '@/app/contexts/use-call-recording';
 import { SHORT, useCaptureStatus, type CaptureStatusKind } from '@/app/components/session/capture-status';
 import type { TranscribeAction } from './CallControls';
-import { CallRecordingPill } from './CallRecordingControls';
+import { CallRecordingPill, StopRecordingQuestion } from './CallRecordingControls';
 import { CallTranscribePill } from './CallTranscribePill';
 import { useStopAsking } from './use-stop-asking';
 import { CallWave } from './CallWave';
@@ -182,6 +182,7 @@ export function CallActivityLabels({ recording, transcribe, barVisible, onOpenRo
           <CallRecordingPill recording={recording} transcribe={transcribe} underTranscribing={false} asking={asking} />
         </Labels>
       )}
+      {recording && <StopRecordingQuestion recording={recording} transcribe={transcribe} asking={asking} />}
     </div>
   );
 }

@@ -52,7 +52,8 @@ function PillLabel({ text, underTranscribing }: { text: string; underTranscribin
 type Asking = [boolean, (open: boolean) => void];
 
 /** `underTranscribing`: a row of the Call activity list below the Transcribing row. `asking`: the stop question's state, kept by a parent
- *  that draws the pill in more than one place, so the question stays open when the pill moves (P1857 review round 10). */
+ *  that draws the pill in more than one place and draws StopRecordingQuestion itself, so the question stays as it was when the pill moves
+ *  (P1857 review rounds 10 and 11). */
 export function CallRecordingPill({ recording, transcribe, underTranscribing = false, asking }: { recording: CallRecording | undefined; transcribe: TranscribeAction | null; underTranscribing?: boolean; asking?: Asking }) {
   return recording ? <RecordingPill recording={recording} transcribe={transcribe} underTranscribing={underTranscribing} kept={asking} /> : null;
 }
@@ -91,12 +92,13 @@ function RecordingPill({ recording, transcribe, underTranscribing, kept }: { rec
       >
         <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
       </button>
-      <StopRecordingDialog
-        open={asking}
-        onOpenChange={setAsking}
-        transcribing={!!transcribe?.on}
-        onStop={(also) => stopBoth(recording, transcribe, also)}
-      />
+      {!kept && <StopRecordingQuestion recording={recording} transcribe={transcribe} asking={[asking, setAsking]} />}
     </div>
   );
+}
+
+/** The "stop for everyone?" question. A parent that draws the pill in more than one place draws this once, where it stays: the question
+ *  then keeps its ticks and a stop in flight when the pill moves (review round 11). */
+export function StopRecordingQuestion({ recording, transcribe, asking: [asking, setAsking] }: { recording: CallRecording; transcribe: TranscribeAction | null; asking: Asking }) {
+  return <StopRecordingDialog open={asking} onOpenChange={setAsking} transcribing={!!transcribe?.on} onStop={(also) => stopBoth(recording, transcribe, also)} />;
 }

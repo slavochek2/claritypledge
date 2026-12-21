@@ -115,6 +115,18 @@ describe('P1857 round 7, D103: the transcription on a phone is a mark beside the
     expect(screen.getByTestId('record-stop-dialog')).toBeInTheDocument();
   });
 
+  it('review round 11: the stop question keeps its tick when the note moves (the window widens to a desktop, the transcription running)', () => {
+    const recording = othersRecording();
+    const props = { recording, transcribe: tr(), onOpenRoom: vi.fn(), onStopTranscribing: vi.fn(), below: 'bar' as const, barVisible: true };
+    const view = render(<CallActivityLabels {...props} markOnly />);
+    fireEvent.click(screen.getByTestId('call-recording-stop'));
+    fireEvent.click(screen.getByTestId('record-also-stop-transcribing'));
+    expect(screen.getByTestId('record-also-stop-transcribing')).toHaveAttribute('data-state', 'checked');
+    view.rerender(<CallActivityLabels {...props} markOnly={false} />);
+    expect(screen.getAllByTestId('record-stop-dialog')).toHaveLength(1);
+    expect(screen.getByTestId('record-also-stop-transcribing')).toHaveAttribute('data-state', 'checked');
+  });
+
   it('a desktop keeps the full label while a warning lasts (P1799)', () => {
     h.capture = capturing({ phase: 'stalled' });
     labels(false);

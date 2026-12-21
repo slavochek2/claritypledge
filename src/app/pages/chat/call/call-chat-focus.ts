@@ -8,12 +8,17 @@
 import { useSyncExternalStore } from 'react';
 import { PUBLISHED_WAIT_MS } from '../published-cards';
 
-let focus: { conversationId: string; id: string; thread: string | null; at: number } | null = null;
+let focus: { conversationId: string; id: string; thread: string | null } | null = null;
+let ends: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
+const set = (next: typeof focus) => { focus = next; for (const l of listeners) l(); };
 
+/** The focus ends by itself after PUBLISHED_WAIT_MS, telling its readers (review round 11: it was read against the clock at render, so a
+ *  list still showing it kept it, and two readers could disagree on either side of the moment it ran out). */
 export function focusCallChatCard(conversationId: string, messageId: string | null, threadRootId: string | null = null): void {
-  focus = messageId ? { conversationId, id: messageId, thread: threadRootId, at: Date.now() } : null;
-  for (const l of listeners) l();
+  clearTimeout(ends);
+  set(messageId ? { conversationId, id: messageId, thread: threadRootId } : null);
+  if (messageId) ends = setTimeout(() => set(null), PUBLISHED_WAIT_MS);
 }
 
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
@@ -23,5 +28,5 @@ const read = () => focus;
  *  (review round 9: a publish in one call, then another call within the wait, opened its chat on a card it does not hold). */
 export function useCallChatFocus(conversationId: string, threadRootId: string | null = null): string | null {
   const f = useSyncExternalStore(subscribe, read, read);
-  return f && f.conversationId === conversationId && f.thread === threadRootId && Date.now() - f.at <= PUBLISHED_WAIT_MS ? f.id : null;
+  return f && f.conversationId === conversationId && f.thread === threadRootId ? f.id : null;
 }

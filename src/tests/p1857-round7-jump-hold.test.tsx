@@ -192,6 +192,45 @@ describe('P1857 round 7 (D98): a jump keeps its message in view while the conten
     expect(writes).toEqual([300]);
   });
 
+  it('review round 11: Space on a link scrolls the list and ends the hold; a key a control inside took, or an arrow in a combobox, keeps it', async () => {
+    const el = await jumped();
+    const card = el.querySelector('[data-msg="card"]')!;
+    const combo = card.appendChild(document.createElement('div'));
+    combo.setAttribute('role', 'combobox');
+    combo.tabIndex = 0;
+    fireEvent.keyDown(combo, { key: 'ArrowDown' });
+    const taken = card.appendChild(document.createElement('div'));
+    taken.tabIndex = 0;
+    taken.addEventListener('keydown', (e) => e.preventDefault());
+    fireEvent.keyDown(taken, { key: 'PageDown' });
+    growAbove(300);
+    expect(writes).toEqual([300]);
+    const link = card.appendChild(document.createElement('a'));
+    link.href = 'https://example.com/';
+    fireEvent.keyDown(link, { key: ' ' });
+    growAbove(300);
+    expect(writes).toEqual([300]);
+  });
+
+  it('review round 11: after an earlier page goes in above, the hold keeps the card where keeping the place put it', async () => {
+    let height = 5000;
+    const view = render(<MessageList conv={conv} actions={{} as never} viewerId={ME} authors={{}} label="Messages" targetId="card" empty={null} />);
+    const el = screen.getByTestId('message-scroller');
+    Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => height });
+    Object.defineProperty(el, 'clientHeight', { configurable: true, get: () => 500 });
+    Object.defineProperty(el, 'scrollTop', { configurable: true, get: () => top, set: (v: number) => { writes.push(v); top = v; } });
+    await waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalled());
+    for (const cb of resized) cb(); // the list measured at its real height
+    writes = [];
+    height = 6000;
+    cardTop += 1030; // the page is 1000px, and a name above the card filled in meanwhile (30px more)
+    const more = [row('m0', 0), ...rows];
+    view.rerender(<MessageList conv={{ ...conv, messages: more, server: more } as Conv} actions={{} as never} viewerId={ME} authors={{}} label="Messages" targetId="card" empty={null} />);
+    expect(writes).toEqual([1000]);
+    for (const cb of resized) cb(); // a later resize: the card is not pulled back the 30px
+    expect(writes).toEqual([1000]);
+  });
+
   async function pagingJump(scrollFirst: boolean) {
     let finish: (v: boolean) => void = () => undefined;
     const paging = { ...conv, ensureLoaded: vi.fn(() => new Promise<boolean>((r) => { finish = r; })), getLoaded: () => undefined } as unknown as Conv;
