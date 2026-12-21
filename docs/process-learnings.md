@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 601
+**Next ID:** 602
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6748,5 +6748,16 @@ On an event day the bottom navigation on a phone adds the tonight's-event line (
 **due:** week
 
 e2e/integration/p1787-call-limits.spec.ts, test 2 ("a long event ends at start + 180, a short one at its end + 15"), fails on TEST in both attempts: for an event that started 10 minutes ago and lasts 240 minutes, chat_call_issue_pass returns ends_at at start + 100 minutes, 80 minutes short of the 180 P1787 set. Found by P1857 round 7's integration run; P1857 changes no call-pass function (its migrations never mention it). Check whether TEST's live chat_call_issue_pass matches the newest migration that defines it, and whether a later change (P1805, P1822, P1809 re-created it) cut the length. Done when the test passes or the 100 is found to be intended and the test is updated with the reason.
+
+---
+
+## A chat jump keeps paging back for its message after the tab is hidden
+
+**ID:** INBOX-601
+**Date:** 2026-12-21
+**Status:** proposed
+**due:** week
+
+use-conversation.ts ensureLoaded (P1786) pages back up to 20 times (50 rows each) for a jump target and checks only that the view is current, so a tab hidden mid-jump keeps reading history (metered-services rule 3: no reads from hidden tabs). Found by P1857 round 7's review round 9; more jumps reach it since "Open meeting chat" opens an exact card. Done when the loop waits for the tab to be visible before each next page and resumes only if the jump is still current, with a test; droppable if jumps are bounded to one page.
 
 ---
