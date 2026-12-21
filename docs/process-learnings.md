@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 604
+**Next ID:** 605
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6781,5 +6781,16 @@ e2e/p1512-chat-live.spec.ts, "Clarify copies the message into A mirror only" (li
 **due:** week
 
 Left open after P1857 round 7's review round 13, when the policy became "fix HIGH only". (1) "Open meeting chat" keeps its target for 30 s only (PUBLISHED_WAIT_MS in call-chat-focus.ts), so a chat load that stalls or is retried past that opens at the newest message instead of the story's card. (2) The stop-recording question is now one stable dialog in CallActivityLabels, so a stop that settles after a second recording started and its question opened can carry the first stop's busy state and close the second question; key the dialog by recording id. (3) A jump to a card near the top of the loaded list can trigger the list's own auto page-back (onScroll under TOP_LOAD_PX) during the hold; consider skipping auto page-back while holding. (4) The round 7 walk presses "Open meeting chat" at 320 px only, not 375. Done when each is fixed or judged not worth it; droppable if the call chat is redesigned.
+
+---
+
+## A chat jump still paging back is not ended by a retried send or a canvas-thread reply (P1857 review round 18)
+
+**ID:** INBOX-604
+**Date:** 2026-12-21
+**Status:** proposed
+**due:** week
+
+P1857 round 7 ends a chat jump that is still paging back when the reader sends, but only when the send shows as a local row at the tail (src/app/pages/chat/MessageList.tsx, the follow branch). Two sends do not: Retry on a failed send (it updates the same local row, then its confirmation arrives as a server row), and a reply in a canvas thread (ThreadPanel sends through sendCanvasWorkspaceMessage with no local row). In both, the jump's page can arrive after the send and pull the sent message out of view. Neither is worse than main, which never ended a paging jump on a send. Fix: the composer tells its list a send happened (covering retry and the canvas route), with a test for each. Drop if nobody reports a list jumping away right after a send.
 
 ---
