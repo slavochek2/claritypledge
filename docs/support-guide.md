@@ -27,7 +27,7 @@ This is the order of importance. When several things fit, lead with the one that
 Start with a conversation the person already needs to have. Open a chat with that person and press "Call" [chats]. When something important is said, the listener explains it back in their own words, and the speaker says from 0 to 10 how well they were understood.
 - Calls do not work on iPhone or iPad yet, and a call with more than two people needs Premium. Say so when it matters to the person.
 - The other person is not here yet: press "Meeting" in Chats, create a meeting for later and send the link. They can join as a guest, with only a name, and you let them in [chats].
-- Not ready to talk to anyone: one story that fits [story-1], or Prepare, a guided introduction to do alone [prepare].
+- Always add, in every answer to "where do I start?" or "what is this app for?": not ready to talk to anyone yet? Start with Prepare, a short guided introduction you do alone [prepare]. One story that fits [story-1] can also help.
 
 # Finding out what helps this person
 
@@ -141,7 +141,7 @@ To report a message, a story, a point, a letter or a person, open its menu and c
 - prepare | /prepare | Start with Prepare
 - live | /live | Start a Clarity Session
 - game | /game | Play the Listening Game
-- chats | /chats | Open Chats
+- chats | /chats | Start a meeting
 - letters | /artifacts | Open Artifacts
 - story-new | /create | Write a story
 - events | /events/list | See the events

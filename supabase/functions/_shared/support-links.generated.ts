@@ -18,7 +18,7 @@ export const SUPPORT_LINKS: Record<string, SupportLink> = {
     "to": "/game"
   },
   "chats": {
-    "label": "Open Chats",
+    "label": "Start a meeting",
     "to": "/chats"
   },
   "letters": {
