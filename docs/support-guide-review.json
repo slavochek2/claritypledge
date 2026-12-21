@@ -54,6 +54,11 @@
       "at": "7e471e375159",
       "guide": "no change",
       "why": "Support's own page now looks like a chat and shows stories, points and videos as cards; how a member asks and what Support may say stay the same."
+    },
+    "P1876": {
+      "at": "b252f22da871",
+      "guide": "no change",
+      "why": "The face avatar is a /tree prototype that only exists on the dev server; members cannot reach it on claritypledge.com."
     }
   }
 }
