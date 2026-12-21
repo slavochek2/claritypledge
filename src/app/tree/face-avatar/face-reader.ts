@@ -77,58 +77,70 @@ export async function loadLandmarker(): Promise<Landmarker> {
   return withCpuFallback(gpu, () => make('CPU'));
 }
 
-/** GPU frames that must fail in a row before the CPU reader takes over, so one odd frame keeps a working GPU reader. */
+/** GPU frames with a face that must fail with no good reading between them before the CPU reader takes over. */
 export const GPU_FAILURES_BEFORE_CPU = 3;
 /** How long the CPU reader may take to load before the switch counts as failed. */
 export const CPU_SWITCH_LIMIT_MS = 30_000;
 
+const asError = (e: unknown) => (e instanceof Error ? e : new Error(String(e)));
+
 /**
  * Some phones' graphics (seen on a Galaxy S25) load the GPU reader fine but fail on every frame with a face in it.
- * After a few failing frames in a row this builds the CPU reader and uses it from then on; until it is ready, frames
- * read as "no face". Fails for real only if the CPU reader also fails.
+ * After a few such failures with no good reading between them, this frees the GPU reader, builds the CPU reader and
+ * uses it from then on; until it is ready, frames read as "no face". Frames with no face neither count nor clear the
+ * count, because on those phones only frames with a face fail. Fails for real if the CPU reader fails or takes longer
+ * than CPU_SWITCH_LIMIT_MS.
  */
 export function withCpuFallback(gpu: Landmarker, makeCpu: () => Promise<Landmarker>): Landmarker {
-  let current = gpu;
+  let cpu: Landmarker | null = null;
   let state: 'gpu' | 'switching' | 'cpu' | 'failed' = 'gpu';
   let closed = false;
   let failedInRow = 0;
-  let cpuError: unknown = null;
-  let switchStartMs = 0;
+  let cpuError: Error | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const safeClose = (l: Landmarker) => { try { l.close(); } catch { /* already gone */ } };
+  const fail = (e: unknown) => {
+    if (state !== 'switching') return;
+    clearTimeout(timer);
+    cpuError = asError(e);
+    state = 'failed';
+  };
+  const startSwitch = () => {
+    state = 'switching';
+    safeClose(gpu); // never read again
+    timer = setTimeout(() => fail(new Error('The CPU face reader did not load in time.')), CPU_SWITCH_LIMIT_MS);
+    Promise.resolve().then(makeCpu).then(
+      (made) => {
+        if (closed || state !== 'switching') { safeClose(made); return; }
+        clearTimeout(timer);
+        cpu = made;
+        state = 'cpu';
+      },
+      fail,
+    );
+  };
   return {
     detectForVideo(video, timestampMs) {
       if (closed) return {};
-      if (state === 'switching' && timestampMs - switchStartMs > CPU_SWITCH_LIMIT_MS) {
-        cpuError = new Error('The CPU face reader did not load in time.');
-        state = 'failed';
-        safeClose(gpu);
-      }
       if (state === 'failed') throw cpuError;
       if (state === 'switching') return {};
+      if (state === 'cpu' && cpu) return cpu.detectForVideo(video, timestampMs);
       try {
-        const r = current.detectForVideo(video, timestampMs);
-        failedInRow = 0;
+        const r = gpu.detectForVideo(video, timestampMs);
+        if (r.faceLandmarks?.length) failedInRow = 0;
         return r;
       } catch (err) {
-        if (state !== 'gpu' || ++failedInRow < GPU_FAILURES_BEFORE_CPU) throw err;
-        state = 'switching';
-        switchStartMs = timestampMs;
-        Promise.resolve().then(makeCpu).then(
-          (cpu) => {
-            if (closed || state !== 'switching') { safeClose(cpu); return; }
-            safeClose(gpu);
-            current = cpu;
-            state = 'cpu';
-          },
-          (e: unknown) => { if (state === 'switching') { cpuError = e; state = 'failed'; safeClose(gpu); } },
-        );
+        if (++failedInRow < GPU_FAILURES_BEFORE_CPU) throw err;
+        startSwitch();
         return {};
       }
     },
     close() {
       if (closed) return;
       closed = true;
-      if (state !== 'failed') safeClose(current); // a failed switch already closed the GPU reader
+      clearTimeout(timer);
+      if (state === 'gpu') safeClose(gpu);
+      if (cpu) safeClose(cpu);
     },
   };
 }
