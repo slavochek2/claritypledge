@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 599
+**Next ID:** 600
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6726,5 +6726,16 @@ On a free host's call, "The call will end for {name} in m:ss" stays on screen af
 **due:** month
 
 Founder question from P1857 round 7: in a call, Your Mirror makes a point, then a story linked to it, and today the point must be published before the story. Should a person be able to publish only the story and keep its point private? The catch is that others would see a story linking to a point they cannot open, so either publishing the story also publishes the point, or the story goes out without the link. Needs a short spec about sharing rules, not the call screen; droppable if nobody asks for it again within a month.
+
+---
+
+## On a phone, the tonight's-event banner covers the bottom of the room page's transcript
+
+**ID:** INBOX-599
+**Date:** 2026-12-21
+**Status:** proposed
+**due:** week
+
+On an event day the bottom navigation on a phone adds the tonight's-event line (tonights-event-cta, 40 px) above its tabs, and the transcribe room page leaves room only for the tabs, so the last 40 px of the transcript sit under it. Found by e2e/p1711-chat-calls.spec.ts, "the bar over the running and ended room", at 375 px: transcribe-chat's bottom is covered by tonights-event-cta. It fails only on days TEST has an event. Not caused by P1857 (no round 7 file touches the banner). Done when the page leaves room for the line, or the line is hidden on the room page; droppable if the room page leaves the bottom navigation.
 
 ---
