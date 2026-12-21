@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-21 [technical]: A call picture that turns black needs two windows of one browser sharing the camera; closed without a fix (P1890)
+
+**Context:** INBOX-590: a camera picture went black for the rest of a call while the camera read on (the founder, three times, two windows of one Chrome; the P1847 suite now and then). While black, the track is live and sends no frames and a camera opened afresh in that browser gets none, so the browser's camera has stalled.
+**Decision:** Closed as not a product bug. Measured with Chrome's stand-in camera on TEST: two windows of one browser 11 black of 580 calls; two browser processes, one person each, 0 of 249. The suspected cause, stopping the ringing camera and opening the call's in the same instant, is refuted: a 500 ms gap gave 4 of 150, and an audio call with cameras turned on after connecting still broke (1 of 150).
+**Alternatives rejected:** Handing the ringing camera to the call instead of opening a second one: 0 of 299, so each person opens the camera once per call instead of twice. Not built: it lowers how often the shared camera stalls but not the stall, and it changes held-camera code that took many review rounds. Patch kept at `.private/docs/p1890-handover-gap-knobs.diff`.
+**Consequences:** A black picture seen while testing with two windows on one computer is this, not a regression; test calls with two browsers (or two devices) to avoid it. A call e2e failing with all pictures black and a fresh camera also black is this flake. Falsifier: a black picture with one person per browser (another tab using the camera counts as sharing).
+**References:** [p1890](../features/archive/p1890_own_camera_picture_black_in_call.md), probe `.private/docs/p1890-black-picture-probe.spec.ts`
+
 ## 2026-12-21 [technical]: The face reader falls back to the CPU when the GPU fails while running, not only when it fails to load (P1876)
 
 **Context:** On a Galaxy S25 the MediaPipe face reader loaded on the GPU, then failed on every frame with a face in it ("Design matrix norm is too small"), so the page said the face reader did not load. The fallback to the CPU only covered a failed load. The S22 and desktop never showed it; only a real S25 did.

@@ -6660,18 +6660,6 @@ e2e/p1847-hidden-window-call.spec.ts, "A calls B, A's window minimised while it 
 
 ---
 
-## P1857 R1: own camera picture turned black in a call while the camera was on (computer, local)
-
-**ID:** INBOX-590
-**Date:** 2026-12-18
-**Status:** proposed
-**due:** month
-
-Seen by the founder twice on the local build: 2026-12-17 (both pictures, Record panel open) and 2026-12-18 14:26 (own picture, window at phone size, less than two minutes after a recording started). Not known whether it came back by itself.
-Not reproduced: 4 two-person calls on this branch and main with a stand-in and a virtual camera (2026-12-17); 3 desktop/phone-size switches with a stand-in camera, and 2 recordings with size switches and camera off/on with the built-in camera in both windows, 0 dark of 104 pictures (2026-12-18).
-Not tried: Google Meet holding the same camera at once (it did in the founder's test), developer tools open, two separate devices. If seen again: note whether recording is on, whether another app has the camera, and whether it returns within 10 s. Runs are listed in features/p1857 (Round 5, "The black camera").
-
----
 
 ## e2e runs that skipped everything end as a success
 
