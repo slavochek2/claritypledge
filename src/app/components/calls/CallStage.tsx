@@ -5,7 +5,7 @@
  */
 import { RecordingUploadCard } from './RecordingUploadNotice';
 import { useEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
-import { Bell, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PersonAvatar } from '@/components/ui/person-avatar';
 import { cn } from '@/lib/utils';
@@ -17,16 +17,17 @@ import { CallTileView } from './call-tile';
 import { roomStageShows, useDuoLayout } from './duo-layout';
 import { StreamVideo, TrackVideo } from './CallVideo';
 import { PictureRoom } from './PictureRoom';
+import { evenGrid } from './even-grid';
+import { useRoom } from './picture-fit';
 import { CornerBars } from './ConnectionBars';
 import type { ScreenModel } from './call-screen-model';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
 import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
 import { DESKTOP_QUERY, useMediaQuery } from '@/app/hooks/use-media-query';
 import type { RoleCardSide } from '@/app/prototypes/events/prep/RoleCards';
-import { buildTileListeningProps, callRoleCardSide, tileCardSide, watcherBell, type StageListeningExtras } from './call-stage-listening';
+import { buildTileListeningProps, callRoleCardSide, tileCardSide, type StageListeningExtras } from './call-stage-listening';
 import { CallRoleCard } from './call-role-card';
 import { RoleCardPair } from './RoleCardPair';
-import { DARK_OUTLINE, PILL } from './room/room-style';
 import { SharedStage } from './CallShareStage';
 import { BELOW_TOP_BAR } from './room/room-style';
 
@@ -133,10 +134,16 @@ function GroupPages({ tiles, isDesktop, tileOf }: { tiles: CallTile[]; isDesktop
   const shown = selfFirst(tiles).slice(safe * size, (safe + 1) * size);
   const cols = shown.length === 1 ? 1 : isDesktop && shown.length > 4 ? 3 : 2;
   const rows = Math.max(1, Math.ceil(shown.length / cols));
+  const [roomRef, room] = useRoom<HTMLDivElement>();
+  // Round 7, D101: on a desktop every place is a camera's own shape, so a picture and a camera that is off are the same
+  // size whatever the window's shape (a wide cell made the pictures small beside a camera that is off, D60).
+  const even = isDesktop ? evenGrid(room, cols, rows) : null;
   return (
     <div onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} className="flex h-full min-h-0 flex-col gap-1.5">
-      <div data-testid="call-group-grid" data-cols={cols} className="grid min-h-0 flex-1 gap-1.5" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}>
-        {shown.map((t) => <div key={t.identity} className="min-h-0 min-w-0">{tileOf(t, { fit: fitOn(isDesktop) })}</div>)}
+      <div ref={roomRef} className="flex min-h-0 flex-1 items-center justify-center">
+        <div data-testid="call-group-grid" data-cols={cols} className={cn('grid gap-1.5', !even && 'h-full w-full')} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`, ...even }}>
+          {shown.map((t) => <div key={t.identity} className="min-h-0 min-w-0">{tileOf(t, { fit: fitOn(isDesktop) })}</div>)}
+        </div>
       </div>
       {pages > 1 && <Pager page={safe} pages={pages} setPage={setPage} />}
     </div>
@@ -180,22 +187,12 @@ function RoundPair({ pair, isDesktop, listening, tileOf }: { pair: CallTile[]; i
   );
 }
 
-function BellPill({ bell }: { bell: ReturnType<typeof watcherBell> }) {
-  if (!bell) return null;
-  return (
-    <div className="flex shrink-0 justify-center">
-      <button type="button" data-testid="tile-ring" disabled={bell.busy} onClick={bell.onRing} className={cn(PILL, DARK_OUTLINE)}>
-        <Bell className="h-4 w-4" aria-hidden="true" />
-        {LISTENING_GAME_UI.ringBellAction}
-      </button>
-    </div>
-  );
-}
-
-/** A group's round: the pair large, everyone else in a strip that scrolls sideways, and a watcher's bell (D3). A short
- *  phone leaves the strip out, so the pair stays large enough beside the round's sheet (D53: End round has its own row). */
-function PairAndStrip({ tiles, pairIds, isDesktop, listening, tileOf, bell }: {
-  tiles: CallTile[]; pairIds: readonly string[]; isDesktop: boolean; listening?: ListeningGameState; tileOf: TileOf; bell: ReturnType<typeof watcherBell>;
+/** A group's round: the pair large, everyone else in a strip that scrolls sideways. A phone under 720 px high leaves the
+ *  strip out, so the pair stays large enough beside the round's sheet (D53, at 600 px until round 7, D102: the sheet with its
+ *  point closed needs 337 px, and with the strip a 643 px phone kept the pair at 39 px); a short desktop window keeps it
+ *  (round 7, D100). Round 7, D99: no bell here; "Remind roles" is in the round's panel and on the line under the top bar. */
+function PairAndStrip({ tiles, pairIds, isDesktop, listening, tileOf }: {
+  tiles: CallTile[]; pairIds: readonly string[]; isDesktop: boolean; listening?: ListeningGameState; tileOf: TileOf;
 }) {
   const pair = othersFirst(tiles.filter((t) => pairIds.includes(t.identity)));
   const rest = selfFirst(tiles.filter((t) => !pairIds.includes(t.identity)));
@@ -204,11 +201,10 @@ function PairAndStrip({ tiles, pairIds, isDesktop, listening, tileOf, bell }: {
       <RoundPair pair={pair} isDesktop={isDesktop} listening={listening} tileOf={tileOf} />
       {rest.length > 0 && (
         // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- it scrolls sideways: the arrow keys need a stop
-        <div data-testid="call-strip" role="group" aria-label={LISTENING_GAME_UI.othersHere} tabIndex={0} className={cn('flex shrink-0 gap-1.5 overflow-x-auto p-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white [@media(max-height:599px)]:hidden')}>
+        <div data-testid="call-strip" role="group" aria-label={LISTENING_GAME_UI.othersHere} tabIndex={0} className={cn('flex shrink-0 gap-1.5 overflow-x-auto p-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white max-lg:[@media(max-height:719px)]:hidden')}>
           {rest.map((t) => <div key={t.identity} className={cn('shrink-0', isDesktop ? 'h-24 w-32' : 'h-16 w-14')}>{tileOf(t, { small: true, fit: fitOn(isDesktop) })}</div>)}
         </div>
       )}
-      <BellPill bell={bell} />
     </div>
   );
 }
@@ -266,10 +262,10 @@ function RoomStage({ call, pinnedParticipantIds = [], isDesktop, listening, user
   // Only a phone's large picture runs on under the top bar.
   const clearsBar = isDesktop || inRound || tiles.length > 2;
   return (
-    <div data-testid="call-stage-viewport" className={cn('relative h-full w-full overflow-hidden p-1.5 lg:p-2', clearsBar && BELOW_TOP_BAR)}>
+    <div data-testid="call-stage-viewport" className={cn('relative h-full w-full overflow-hidden p-1.5 max-lg:pb-[calc(0.375rem+var(--sheet-over,0px))] lg:p-2', clearsBar && BELOW_TOP_BAR)}>
       {notice && <StageNotice message={notice} />}
       {inRound
-        ? <PairAndStrip tiles={tiles} pairIds={pinnedParticipantIds} isDesktop={isDesktop} listening={listening} tileOf={tileOf} bell={watcherBell(listening, userId, tiles.length)} />
+        ? <PairAndStrip tiles={tiles} pairIds={pinnedParticipantIds} isDesktop={isDesktop} listening={listening} tileOf={tileOf} />
         : tiles.length === 2
           ? <Duo tiles={tiles} isDesktop={isDesktop} tileOf={tileOf} />
           : <GroupPages tiles={tiles} isDesktop={isDesktop} tileOf={tileOf} />}
@@ -297,14 +293,13 @@ export function CallStage(props: {
   const { model, call, preview, onOk } = props;
   const wide = useMediaQuery(DESKTOP_QUERY);
   const isDesktop = props.isDesktopOverride ?? wide;
-  const ring = <BellPill bell={watcherBell(props.listening, props.userId, call.tiles.length)} />;
   // P1776 (D4): a one-on-one call with the game on is the meeting room stage from the start; without it, today's layout.
   if (model.mode === 'direct' && !props.listening?.enabled) {
     // Always through SharedStage, so a share starting or stopping keeps the stage mounted (review round 7).
-    return <SharedStage {...props} base={<DirectStage model={model} call={call} isDesktop={isDesktop} />} ring={ring} />;
+    return <SharedStage {...props} base={<DirectStage model={model} call={call} isDesktop={isDesktop} />} />;
   }
   if (roomStageShows(model.mode, Boolean(props.listening?.enabled))) {
-    return <SharedStage {...props} base={<RoomStage {...props} isDesktop={isDesktop} notice={model.message} />} ring={ring} />;
+    return <SharedStage {...props} base={<RoomStage {...props} isDesktop={isDesktop} notice={model.message} />} />;
   }
   // P1857 round 2, D38: while it rings, the caller's own camera fills the screen at full brightness, cropped to fill, as
   // WhatsApp does; the name and Calling…/Ringing… stay small in the top bar. Camera off: today's picture and name.

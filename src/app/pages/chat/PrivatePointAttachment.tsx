@@ -12,7 +12,7 @@ import { CanvasAddStoryDialog, type CanvasAddStoryState } from '@/app/components
 import { addChatPointStory } from '@/app/data/chat-point-stories-service';
 import { useSharedPointStories } from './use-shared-point-stories';
 import { InlineError } from './chat-kit';
-import type { PointWithUserPosition } from '@/app/types';
+import type { PointWithUserPosition, PositionType } from '@/app/types';
 import { ChatContext } from './chat-state';
 import { liveOwnerRow, useLivePoint } from './use-live-point';
 import { CHAT_VISIBILITY } from '@/app/data/story-visibility-options';
@@ -29,7 +29,7 @@ function useOtherId(conversationId: string | undefined): string | null {
   return conversationId ? chats?.find((c) => c.conversationId === conversationId && c.kind === 'dm')?.other?.id ?? null : null;
 }
 
-type Props = { point: PointWithUserPosition; conversationId?: string; messageId?: string; onPositionSaved?: () => void; viewerId?: string; active?: boolean };
+type Props = { point: PointWithUserPosition; conversationId?: string; messageId?: string; onPositionSaved?: () => void; onPositionChange?: (position: PositionType | null) => void; viewerId?: string; active?: boolean };
 
 /**
  * P1632 decision 31: "+ Add a story" here opens the Mirror with this point as the fixed partner, exactly as on the feed card. Chat cards otherwise open today's page
@@ -40,7 +40,7 @@ export function PrivatePointAttachment(props: Props) {
 }
 
 /** `active`: the card is on screen, so its other person's position is kept live (P1772). */
-function PrivatePointCard({ point, conversationId, messageId, onPositionSaved, viewerId = '', active = true }: Props) {
+function PrivatePointCard({ point, conversationId, messageId, onPositionSaved, onPositionChange, viewerId = '', active = true }: Props) {
   // P1631: the 1:1's other person, only when they hold a position (no "No position" row on a private card). P1772: live.
   const otherId = useOtherId(conversationId);
   const owner = liveOwnerRow(useLivePoint(otherId ? point.id : null, viewerId, otherId, active), undefined, true);
@@ -64,6 +64,7 @@ function PrivatePointCard({ point, conversationId, messageId, onPositionSaved, v
         owner={owner}
         linkedStories={canRead ? stories : undefined}
         onPositionSaved={onPositionSaved}
+        onPositionChange={onPositionChange}
         onAddStory={canAdd && stories ? addStory : undefined}
       />
       {/* a failed read: neither a story row nor "Add a story" (the card gets no linkedStories), and a way to read again. Copy: the chat's existing load-failure line. */}

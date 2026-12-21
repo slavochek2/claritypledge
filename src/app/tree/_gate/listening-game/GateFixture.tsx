@@ -21,6 +21,7 @@ import { RoomColumn } from '@/app/components/calls/room/RoomColumn';
 import { RoomSide } from '@/app/components/calls/room/RoomSide';
 import { SHEET_FRAME } from '@/app/components/calls/room/room-style';
 import { useRoomPanels, useRoomSheets } from '@/app/components/calls/room/use-room-sheets';
+import { useSheetOver } from '@/app/components/calls/room/use-sheet-over';
 import { DESKTOP_QUERY, useMediaQuery } from '@/app/hooks/use-media-query';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
 import { ListeningDraftPanel } from '@/app/pages/chat/call/ListeningDraftPanel';
@@ -104,6 +105,15 @@ function panelOf(game: ReturnType<typeof useFixtureWiring>, { viewerId, isDeskto
 
 const RATINGS = ['poor', 'excellent', 'good', 'lost'] as const;
 
+/** The side panel's frame. A watcher's round on a phone is the round sheet, which tells the stage how far it reaches over it
+ *  (P1857 round 7, D102), as the call's own sheet does. */
+function useFixtureSheet(phase: string, isDesktop: boolean, open: boolean) {
+  const ref = useRef<HTMLElement>(null);
+  const watching = phase === 'watcher-thread' || phase === 'host-watcher';
+  useSheetOver(ref, !isDesktop && watching && open);
+  return { ref, className: isDesktop ? SHEET_FRAME.desktop : watching ? SHEET_FRAME.phoneRound : SHEET_FRAME.phone };
+}
+
 export function GateFixture() {
   const [params] = useSearchParams();
   const phase = params.get('phase') ?? 'active-round';
@@ -129,6 +139,7 @@ export function GateFixture() {
   const model: ScreenModel = { mode: isDm ? 'direct' : 'group', conversationId: 'conv-id-1', name: isDm ? 'Test Listener' : 'Event Meeting', status: '04:12', direct: isDm, message: null, chat } as unknown as ScreenModel;
 
   const panel = panelOf(game, { viewerId, isDesktop, tiles });
+  const sheet = useFixtureSheet(phase, isDesktop, panel !== null && !panels.covering);
   const sideGame = useMemo(() => ({ ...game, round: { ...game.round, rootId: null }, listening: { ...game.listening, drafting: false } }), [game]);
 
   return (
@@ -142,7 +153,7 @@ export function GateFixture() {
           onReturnToRound={() => { panels.uncover(); game.round.unfold(); }} goToChat={nothing}
         />
         {panel && !panels.covering && (
-          <aside data-testid={isDesktop ? 'call-chat-panel' : 'call-mobile-drawer'} className={isDesktop ? SHEET_FRAME.desktop : SHEET_FRAME.phone}>{panel}</aside>
+          <aside ref={sheet.ref} data-testid={isDesktop ? 'call-chat-panel' : 'call-mobile-drawer'} className={sheet.className}>{panel}</aside>
         )}
         {/* The fixture has no chat panel (chatProps is empty) and draws the point-or-story choice itself (panelOf), so its
             RoomSide is told no choice is open and no round is yours: P1857 D46, D69 keep the chat panel mounted then, which needs

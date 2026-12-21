@@ -166,11 +166,12 @@ describe('P1857 D59 guest devices', () => {
     expect(getUserMedia).not.toHaveBeenCalled();
   });
 
-  it('the tile renders both arrow menus and the phone sheet button', () => {
+  // P1857 round 7, D104 replaced D59's separate device button on a phone: each button keeps its own arrow at every size.
+  it('the tile renders both arrow menus and no separate device button', () => {
     const { result } = setup();
     render(<GuestTile preview={result.current} name="Grace" />);
     expect(screen.getByTestId('device-menu-mic')).toBeTruthy();
     expect(screen.getByTestId('device-menu-cam')).toBeTruthy();
-    expect(screen.getByTestId('device-menu-all')).toBeTruthy();
+    expect(screen.queryByTestId('device-menu-all')).toBeNull();
   });
 });

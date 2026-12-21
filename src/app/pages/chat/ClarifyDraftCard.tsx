@@ -8,18 +8,15 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { extractHashtags, stripHashtags } from '@/lib/utils';
 import { TagPills } from '@/app/components/shared/tag-pills';
 import { ClarifyVisibilityControl } from './ClarifyVisibilityControl';
-import { Check, MessageSquare, Pencil, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { PointCardShell } from '@/app/components/shared/presentational/point-card-shell';
-import { MobileTooltip } from '@/app/components/shared/mobile-tooltip';
 import { PositionButtons, type SevenPointCounts } from '@/app/components/shared';
-import { MENTIONED_LABEL, MENTION_IN_CHAT_LABEL } from '@/app/components/canvas/canvas-mention-in-chat';
-import { CANVAS_QUIET_ACTION } from '@/app/components/canvas/canvas-pill-styles';
 import { deleteClarifyDraft, editClarifyDraft, type ClarifyDraft } from '@/app/data/clarify-service';
 import type { ClarifyOffer } from '@/app/data/clarify-story-types';
 import type { PositionType } from '@/app/types';
+import { CardActions } from './ClarifyCardActions';
 import { LinkedHalf } from './ClarifyStoryTurns';
 import { trackDraftDeleted } from './clarify-analytics';
 import { runOffer } from './clarify-run';
@@ -47,25 +44,6 @@ function DraftBadge({ children }: { children: ReactNode }) {
 function DraftTags({ tags }: { tags: string[] }) {
   if (tags.length === 0) return null;
   return <div className="min-w-0" data-testid="clarify-draft-tags"><TagPills tags={tags} context="live" className="mt-1" /></div>;
-}
-
-/** "Mention in chat", as the canvas card wears it: quiet grey, "Mentioned" with a tick while its pill is in the typing box. */
-function MentionButton({ mentioned, onClick, id }: { mentioned: boolean; onClick: () => void; id: string }) {
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      onClick={onClick}
-      aria-pressed={mentioned}
-      aria-label={mentioned ? MENTIONED_LABEL : MENTION_IN_CHAT_LABEL}
-      data-testid={`clarify-mention-${id}`}
-      data-mentioned={mentioned || undefined}
-      className={`${CANVAS_QUIET_ACTION} h-auto shrink-0 whitespace-normal text-left`}
-    >
-      {mentioned ? <Check aria-hidden="true" /> : <MessageSquare aria-hidden="true" />}
-      <span>{mentioned ? MENTIONED_LABEL : MENTION_IN_CHAT_LABEL}</span>
-    </Button>
-  );
 }
 
 function DraftEditor({ draft, onClose, onSaved }: { draft: ClarifyDraft; onClose: () => void; onSaved: () => void }) {
@@ -120,30 +98,6 @@ function DraftEditor({ draft, onClose, onSaved }: { draft: ClarifyDraft; onClose
 
 /** A draft that was ever posted. */
 const wasPosted = (d: ClarifyDraft): boolean => d.everPublished === true || d.published.length > 0;
-
-function CardActions({ draft, onEdit, onDelete, mentioned, onMention }: {
-  /** Absent on an earlier version: it is no longer edited by hand (Delete and Mention in chat stay). */
-  draft: ClarifyDraft; onEdit?: () => void; onDelete?: () => void; mentioned: boolean; onMention: () => void;
-}) {
-  const icon = `${CANVAS_QUIET_ACTION} h-auto min-h-11 w-11 px-0`;
-  return (
-    <div className="flex flex-wrap items-center justify-end gap-x-1" data-testid={`clarify-actions-${draft.id}`}>
-      {onEdit && (
-        <MobileTooltip content="Edit">
-          <Button type="button" variant="ghost" className={icon} aria-label="Edit" data-testid={`clarify-edit-${draft.id}`} onClick={onEdit}>
-            <Pencil className="h-4 w-4" aria-hidden />
-          </Button>
-        </MobileTooltip>
-      )}
-      {onDelete && <MobileTooltip content="Delete">
-        <Button type="button" variant="ghost" className={icon} aria-label="Delete" data-testid={`clarify-delete-${draft.id}`} onClick={onDelete}>
-          <Trash2 className="h-4 w-4" aria-hidden />
-        </Button>
-      </MobileTooltip>}
-      <MentionButton id={draft.id} mentioned={mentioned} onClick={onMention} />
-    </div>
-  );
-}
 
 /** P1632: the published story this point is linked to, as a closed "1 story" row; nothing when there is none. */
 function LinkedStory({ storyId, userId }: { storyId: string | null | undefined; userId: string }) {
@@ -208,7 +162,7 @@ export function ClarifyDraftCard({ draft, userId, onChanged, earlier = false, me
         footer={
           <div className="min-w-0 space-y-1 px-2 pb-2" data-testid={`clarify-card-footer-${draft.id}`}>
             <LinkedStory storyId={storyId} userId={userId} />
-            <CardActions draft={draft} onEdit={editable ? () => setEditing(true) : undefined} onDelete={posted ? undefined : () => setDeleting(true)} mentioned={mentioned} onMention={onMention} />
+            <CardActions id={draft.id} onEdit={editable ? () => setEditing(true) : undefined} onDelete={posted ? undefined : () => setDeleting(true)} mentioned={mentioned} onMention={onMention} />
             {earlier && <p className="px-1 py-2 text-right text-sm text-muted-foreground" data-testid="clarify-earlier">{EARLIER_LABEL}</p>}
           </div>
         }

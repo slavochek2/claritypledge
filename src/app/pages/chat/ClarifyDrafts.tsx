@@ -5,7 +5,7 @@
  * (the ones that follow one owner message), so the thread reads in time order; the first place also carries the loading and load-failure lines, the last carries the
  * row under the latest card: "Another point" and "Publish to chat".
  */
-import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTopicsOpen } from './use-topics-open';
 import { Loader2 } from 'lucide-react';
 import { createPortal } from 'react-dom';
@@ -21,7 +21,10 @@ import { ClarifyPublishButton } from './ClarifyPublishButton';
 import { MirrorThinking } from './MirrorReplyState';
 import { Failed } from './ClarifyFailed';
 import { MirrorMark } from './chat-kit';
-import { ANOTHER_POINT_LABEL, CITED_LEAD, LOAD_FAILED_TEXT, MAKE_ANYWAY_INSTRUCTION, MAKE_ANYWAY_LABEL, NO_SPLIT_TEXT, RETRY_LABEL, TOPICS_LOADING_LABEL, TOPICS_LOAD_FAILED_TOAST, UPDATED_LEAD, warningSourceName } from './clarify-copy';
+import { aloneMeetingChat, useOpenMeetingChat } from './use-open-meeting-chat';
+import { OpenMeetingChat } from './ClarifyMeetingChat';
+import { CitedLines } from './ClarifyCitedLines';
+import { ANOTHER_POINT_LABEL, LOAD_FAILED_TEXT, MAKE_ANYWAY_INSTRUCTION, MAKE_ANYWAY_LABEL, NO_SPLIT_TEXT, RETRY_LABEL, TOPICS_LOADING_LABEL, TOPICS_LOAD_FAILED_TOAST, UPDATED_LEAD, warningSourceName } from './clarify-copy';
 import { earlierDraftIds, mayAddAnother } from './clarify-timeline';
 import type { ClarifyActions } from './use-clarify-actions';
 import type { ClarifyTopicsControl } from './use-clarify-topics';
@@ -72,26 +75,6 @@ function Refused({ draft, onPick, latest, listShown }: { draft: ClarifyDraft; on
   );
 }
 
-
-/**
- * The lines a draft cites, in the Mirror only and never on the card (founder asks A5 and A7): the text the server read from the rows, with no names and
- * no count, under a lead that marks them as possibly wrong (live text is rough). A published card in the chat carries none of this.
- */
-function CitedLines({ draft }: { draft: ClarifyDraft }) {
-  const leadId = useId();
-  const lines = draft.cited.filter((l) => l.text.trim() !== ''); // a row with no words would draw an empty bordered line
-  if (lines.length === 0) return null;
-  return (
-    <div className="min-w-0 space-y-1" data-testid={`clarify-cited-${draft.id}`}>
-      <p id={leadId} className="text-xs text-muted-foreground">{CITED_LEAD}</p>
-      <ul className="space-y-1" aria-labelledby={leadId}>
-        {lines.map((l) => (
-          <li key={l.id} className="whitespace-pre-wrap break-words border-l-2 border-border pl-2 text-sm text-muted-foreground">{l.text}</li>
-        ))}
-      </ul>
-    </div>
-  );
-}
 
 /**
  * The card Publish belongs to: the newest finished point that is not an earlier version. A refine or Another point that failed, was capped or
@@ -184,12 +167,14 @@ function AnotherButton({ onAnother, topics }: { onAnother: () => void; topics?: 
   );
 }
 
-/** A right-aligned row: Another point (the product's blue-outline secondary) and/or Publish to chat (the filled primary, right-most). */
-function LatestRow({ latest, onAnother, onPublished, onReload, sourceName, topics, second }: { latest: ClarifyDraft | null; onAnother?: () => void; onPublished?: ClarifyActions['onPublished']; onReload?: () => void; sourceName?: string; topics?: TopicsSlot; second?: boolean }) {
+/** A right-aligned row: Another point (the product's blue-outline secondary) and/or Publish to chat (the filled primary, right-most), or after a
+ *  publish in a call "Open meeting chat" (filled, right-most, D98). */
+function LatestRow({ latest, onAnother, onPublished, onReload, sourceName, topics, second, openChat }: { latest: ClarifyDraft | null; onAnother?: () => void; onPublished?: ClarifyActions['onPublished']; onReload?: () => void; sourceName?: string; topics?: TopicsSlot; second?: boolean; openChat?: () => void }) {
   const set = topics?.control.set;
   const buttons = (
     <>
       {onAnother && <AnotherButton onAnother={onAnother} topics={topics} />}
+      {openChat && !latest?.point && <OpenMeetingChat onOpen={openChat} />}
       {latest?.point && (
         <ClarifyPublishButton
           id={latest.id} pointId={latest.point.id} serverHasPosition={latest.point.ownerPosition !== null}
@@ -353,9 +338,13 @@ function drawsNothing({ drafts, first, failed, choosing }: ClarifyDraftsViewProp
 }
 
 /** What the thread draws at one place for a set of drafts: pure, so every state can be rendered with no network (and by the P955 gate fixture). */
+/** D98: "Open meeting chat" in a row of its own. */
+const ChatAlone = ({ openChat }: { openChat?: () => void }) => (openChat ? <LatestRow latest={null} openChat={openChat} /> : null);
+
 export function ClarifyDraftsView(props: ClarifyDraftsViewProps) {
   const { drafts, all, loaded, failed, onReload, first, actions } = props;
   const own = useTopicsOpen(props.topics?.set?.id);
+  const openChat = useOpenMeetingChat(all);
   const [topicsOpen, toggleTopics] = props.topicsOpen ?? own;
   if (!loaded) return first ? <DraftsLoading /> : null;
   const earlier = earlierDraftIds(all);
@@ -388,7 +377,8 @@ export function ClarifyDraftsView(props: ClarifyDraftsViewProps) {
       ))}
       <Choices place={props} forced={forced} at={null} drafts={drafts} />
       {props.last && drafts.length > 0 && endLine(all) && <AgentTurn name={props.name}><Say text={endLine(all)} /></AgentTurn>}
-      {standalone && <LatestRow latest={null} onAnother={actions.onAnother} topics={slot} />}
+      {standalone && <LatestRow latest={null} onAnother={actions.onAnother} topics={slot} openChat={openChat} />}
+      <ChatAlone openChat={aloneMeetingChat(openChat, another, props.last, all)} />
     </div>
   );
 }

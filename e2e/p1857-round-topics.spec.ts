@@ -80,11 +80,10 @@ async function askNothingPicked() {
   await pageA.getByTestId('listening-draft-ask').click({ timeout: STEP });
 }
 
-/** Chat, its menu, the point or story from the list (P1857 D55: it stands open), Request to listen; then the Listener accepts. */
+/** Request to listen, the point or story from the list (P1857 D55: it stands open), Send; then the Listener accepts. Round 7,
+ *  D91: the choice no longer opens from the chat's menu. */
 async function askAbout(topicTestId: string, search: string, pointCardWhole = false) {
-  await pageA.getByTestId('call-chat').click();
-  await pageA.getByTestId('call-panel-more').click();
-  await pageA.getByTestId('call-panel-ask-topic-item').click();
+  await ask(pageA).click();
   await pageA.getByTestId('listening-topic-search').fill(search);
   await pageA.getByTestId(topicTestId).click();
   await pageA.getByTestId('listening-draft-ask').click();

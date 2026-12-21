@@ -416,13 +416,14 @@ test('D3, D5: three people: choose who listens, the pair stands large, the third
   await giveNumber(pageA, 'speaker', 2);
   await giveNumber(pageB, 'listener', 1);
   await expect(pageA.getByTestId('listening-shared-understanding')).toContainText('6/10', { timeout: STEP });
-  // D39 (round 3): on a desktop a round between two others is a line in the floating place; no picture moves, so the
-  // watcher's three pictures stay as they were (round 2 pinned the pair here).
-  await expect(pageC.getByTestId('meeting-pinned-tile')).toHaveCount(0);
+  // Round 7, D100 (it replaced D39 here): every window lays a round out alike, a watcher's on a desktop too, so the pair is
+  // large on top and the third small below. D99: the watcher's floating card is gone; one line under the top bar names the
+  // two, with "See the round" and "Remind roles".
+  await expect(pageC.getByTestId('meeting-pinned-tile')).toHaveCount(2);
   await expect(pageC.getByTestId('call-tile')).toHaveCount(3);
-  await expect(pageC.locator('[data-floating]').getByTestId('call-watch-round')).toBeVisible();
+  await expect(pageC.getByTestId('call-round-line').getByTestId('remind-roles')).toBeVisible();
   await shot(pageC, 'desktop-others-round');
-  await pageC.getByTestId('call-watch-round').click();
+  await pageC.getByTestId('call-see-round').click();
   await expect(roundView(pageC)).toBeVisible({ timeout: STEP });
   await expect(pageC.getByTestId('listening-shared-understanding')).toContainText('6/10', { timeout: STEP });
   await expect(pageC.getByRole('slider')).toHaveCount(0);
@@ -432,7 +433,7 @@ test('D3, D5: three people: choose who listens, the pair stands large, the third
   await expect(pageC.getByTestId('call-chat')).toHaveAccessibleName(/^Chat/);
   await pageC.getByTestId('call-chat').click();
   await expect(pageC.getByTestId('call-chat-panel').getByTestId('composer')).toBeVisible({ timeout: STEP });
-  await expect(pageC.getByTestId('call-watch-round')).toBeVisible();
+  await expect(pageC.getByTestId('call-see-round').or(pageC.getByTestId('call-return-to-round')).first()).toBeVisible();
   await shot(pageA, 'phone-group-round');
   await shot(pageB, 'desktop-group-round');
   await endFromHeader(pageA);

@@ -8,7 +8,7 @@
  */
 import type { PositionType } from '@/app/types';
 import { useEffect, useId, useRef, useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { TopicOpenMark } from './TopicOpenMark';
 import { Button } from '@/components/ui/button';
 import type { EligibleRoundTopic } from '@/app/data/call-listening-game';
 import { LISTENING_GAME_UI } from './call-listening-copy';
@@ -120,7 +120,7 @@ export function ListeningTopicPicker({
           >
             <KindBadge kind={selected.kind} />
             <span className="min-w-0 flex-1 truncate">{selected.label}</span>
-            <ChevronDown className={`ml-1 h-4 w-4 shrink-0 text-muted-foreground ${cardOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+            <TopicOpenMark open={cardOpen} />
           </button>
           <div id={cardId} data-testid="listening-topic-card-area" className={`${CARD_AREA} ${cardOpen ? '' : 'max-lg:hidden [@media(max-height:700px)]:hidden'}`}>
             {selected.canvas

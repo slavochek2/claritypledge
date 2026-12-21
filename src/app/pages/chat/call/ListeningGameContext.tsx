@@ -24,7 +24,11 @@ export interface ListeningGameContextValue {
   /** Open the picker with your own stories and the canvas points. */
   openTopicPicker?: () => void;
   /** After a publish inside the call screen: the Mirror closes and the call's panel shows the card, in its thread when it went into one (P1775). Answers false for a card in another chat, which the caller then opens as outside a call. */
-  onPublishedInCall?: (published: { conversationId: string; threadRootId: string | null }) => boolean;
+  onPublishedInCall?: (published: { conversationId: string; threadRootId: string | null; messageId?: string | null }) => boolean;
+  /** P1857 round 7, D98: in a live call, "Open meeting chat" after a publish: Meeting chat, on the card (null: at its newest message). */
+  openMeetingChat?: (cardId: string | null) => void;
+  /** The call's own chat, Meeting chat, while the call is live. */
+  meetingChatId?: string;
 }
 export const ListeningGameContext = createContext<ListeningGameContextValue | null>(null);
 

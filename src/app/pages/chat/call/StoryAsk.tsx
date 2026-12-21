@@ -1,19 +1,14 @@
 /**
  * @file StoryAsk.tsx
- * @description P1857 (D5): under a story in a call's chat, ask someone in the call to listen about it, as under a point.
+ * @description P1857 (D5): under a story in a call's chat, ask someone in the call to listen about it. Round 7, D90: only the
+ * story's author is offered it (a story is told by its author), and it reads as the button above the tray does,
+ * "Request to listen" with the hand, a short button on the right (RequestToListenUnder).
  */
-import { Hand } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { LISTENING_GAME_UI } from './call-listening-copy';
 import { useListeningGameContext } from './ListeningGameContext';
+import { RequestToListenUnder } from './RequestToListenUnder';
 
-export function StoryAsk({ storyId }: { storyId: string }) {
-  const { canAsk = false, askName, startFromStory } = useListeningGameContext() ?? {};
-  if (!canAsk || !startFromStory) return null;
-  return (
-    <Button type="button" variant="outline" size="sm" data-testid={`story-start-listening-${storyId}`} onClick={() => startFromStory(storyId)} className="mt-1.5 min-h-10 w-full gap-1.5 text-xs">
-      <Hand className="h-3.5 w-3.5" aria-hidden="true" />
-      {LISTENING_GAME_UI.askToListenAbout(askName)}
-    </Button>
-  );
+export function StoryAsk({ storyId, authorId, viewerId }: { storyId: string; authorId: string; viewerId: string }) {
+  const { canAsk = false, startFromStory } = useListeningGameContext() ?? {};
+  if (!canAsk || !startFromStory || authorId !== viewerId) return null;
+  return <RequestToListenUnder testId={`story-start-listening-${storyId}`} onPress={() => startFromStory(storyId)} />;
 }

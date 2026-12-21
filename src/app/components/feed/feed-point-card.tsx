@@ -114,6 +114,9 @@ interface FeedPointCardProps {
    *  confirmed; signed out: kept in this browser), so a page showing everyone's positions can
    *  re-read them. Never called once the card has unmounted. */
   onPositionSaved?: () => void;
+  /** P1857 round 7, D90: told the position the card shows whenever it changes, a removal included (null), so a button that
+   *  needs a position goes away at once. */
+  onPositionChange?: (position: PositionType | null) => void;
   /** P1336: hide the anonymous "Sign up or log in to save your position" nudge — for embeds
    *  where the visitor already has an identity (a registrant in onboarding). Default false. */
   hideAnonSignupCta?: boolean;
@@ -193,7 +196,18 @@ function PointCardMenu({ point, surface, owner, hidden, viewerId, shareOnly }: {
   );
 }
 
-function FullFeedPointCard({ point, activeTag, onPointRemoved, linkedStories, surface = 'feed', decideOnly = false, hideAnonSignupCta = false, onPositionSaved, owner, spread, collapseStoriesOnEscape = false, onAddStory, canvas, shareOnly }: FeedPointCardProps) {
+/** P1420: the position as a ref, read after an await (the probe), when the render that started the click may be stale.
+ *  P1857 round 7, D90: also tells `onChange` whenever the position changes, a removal included (null). */
+function usePositionRef(position: PositionType | null | undefined, onChange: ((position: PositionType | null) => void) | undefined) {
+  const ref = useRef(position);
+  ref.current = position;
+  const tell = useRef(onChange);
+  tell.current = onChange;
+  useEffect(() => { tell.current?.(position ?? null); }, [position]);
+  return ref;
+}
+
+function FullFeedPointCard({ point, activeTag, onPointRemoved, linkedStories, surface = 'feed', decideOnly = false, hideAnonSignupCta = false, onPositionSaved, onPositionChange, owner, spread, collapseStoriesOnEscape = false, onAddStory, canvas, shareOnly }: FeedPointCardProps) {
   // P1336: in-app paths open in a new tab when the host flow says so (onboarding's embedded stake).
   const openPath = useOpenPath();
   const { session } = useAuth();
@@ -278,9 +292,7 @@ function FullFeedPointCard({ point, activeTag, onPointRemoved, linkedStories, su
   const effectivePosition = session?.user
     ? (localPosition ?? serverPosition)
     : anonPosition;
-  // P1420: read after an await (the probe), when the render that started the click may be stale.
-  const effectivePositionRef = useRef(effectivePosition);
-  effectivePositionRef.current = effectivePosition;
+  const effectivePositionRef = usePositionRef(effectivePosition, onPositionChange);
 
   useEffect(() => {
     if (localPosition !== null && localPosition === serverPosition) {

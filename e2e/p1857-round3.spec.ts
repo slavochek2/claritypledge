@@ -415,16 +415,17 @@ test('D39: with your round panel closed, the other person\'s End round moves not
   await expect(panelOf(pageB)).toHaveCount(0, { timeout: STEP });
 });
 
-test('D46, D65: × in the point-or-story choice closes the panel and keeps the choice; Chat shows the chat', async () => {
+// P1857 round 7: D91 took the ask out of Meeting chat (Request to listen opens the choice), and D94 made × forget the choice.
+test('D46, D65, D94: × in the point-or-story choice closes the panel and forgets the choice; Chat shows the chat', async () => {
   await pageA.getByTestId('call-chat').click();
   const panel = panelOf(pageA);
-  await panel.getByTestId('call-panel-ask-topic').click();
+  await ask(pageA).click();
   await expect(panel.getByTestId('listening-draft-panel')).toBeVisible({ timeout: STEP });
   await shot(pageA, 'desktop-d46-choice');
   await atMostOneFilled(pageA);
   await panel.getByRole('button', { name: 'Close chat' }).click();
   await expect(pageA.locator('[data-testid="call-chat-panel"]:visible')).toHaveCount(0);
-  // D65: the Chat button leads to the chat, and Request to listen to the kept choice, which has no Back.
+  // D65: the Chat button leads to the chat, and Request to listen to the choice, which has no Back.
   await pageA.getByTestId('call-chat').click();
   await expect(panelOf(pageA).getByTestId('composer')).toBeVisible({ timeout: STEP });
   await ask(pageA).click();
@@ -438,10 +439,10 @@ test('D46, D65: × in the point-or-story choice closes the panel and keeps the c
 
 // Round 3 review (Opus): someone else's request wiped the choice and swapped the panel back to the chat (D39 names the
 // choice among what stays untouched); and Request to listen with a kept choice sent a request about nothing.
-test('D39, D46: a request to you leaves your choice as it is; Request to listen opens a kept choice and sends nothing', async () => {
+test('D39, D46: a request to you leaves your choice as it is; Request to listen opens the choice and sends nothing', async () => {
   // The D46 test above leaves the chat open; the call's Chat button would close it.
   if ((await panelOf(pageA).count()) === 0) await pageA.getByTestId('call-chat').click();
-  await panelOf(pageA).getByTestId('call-panel-ask-topic').click();
+  await ask(pageA).click(); // round 7, D91: the choice opens from Request to listen, not from the chat
   await expect(panelOf(pageA).getByTestId('listening-draft-panel')).toBeVisible({ timeout: STEP });
   const before = await boxes(pageA);
   await bAsks();

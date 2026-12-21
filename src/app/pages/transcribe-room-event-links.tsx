@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useRoomCapture } from '@/app/contexts/room-capture-context';
+import { useReturnBarShown } from '@/app/components/calls/use-return-bar-shown';
 import { CaptureChatLink } from '@/app/components/session/capture-chat-link';
 import { FocusHeader } from '@/app/components/layout/focus-header';
 import { supabase } from '@/lib/supabase';
@@ -72,12 +73,16 @@ export function TranscribeRoomTop({ running, fallback, actions }: { running: boo
   const { eventId, roomId, conversationId } = useRoomCapture();
   const event = running ? eventId : null;
   lastEventCapture = event; // this page's room views only; a read-only or other room clears it
+  // P1857 round 7, D103: during a call the "Return to call" bar is the one way back; the page's own Back shows only when that bar is not there
+  const callBar = useReturnBarShown();
   return (
     <>
       <div className="mb-1 flex shrink-0 items-center gap-2" data-testid="transcribe-room-header">
-        <div className="min-w-0 shrink [&>button]:mb-0" data-testid="transcribe-top-back">
-          <TopBack eventId={event} fallback={fallback} />
-        </div>
+        {!callBar && (
+          <div className="min-w-0 shrink [&>button]:mb-0" data-testid="transcribe-top-back">
+            <TopBack eventId={event} fallback={fallback} />
+          </div>
+        )}
         {actions && <div className="ml-auto flex shrink-0 items-center gap-2">{actions}</div>}
       </div>
       {running && <CaptureChatLink roomId={roomId} conversationId={conversationId} className="mb-2 shrink-0 text-sm" />}

@@ -245,11 +245,12 @@ describe('P1857: a round you choose to open is shown, whatever stands in its pla
     ['Your Mirror', async () => { await press('call-chat'); await press('call-tab-mirror'); }],
     ['People', () => press('call-people')],
     ['More', () => press('call-more')],
-  ])('Watch the round, with %s open', async (_name, before) => {
+  // P1857 round 7, D99: "See the round" on the line under the top bar replaced the watcher's card and its "Watch the round".
+  ])('See the round, with %s open', async (_name, before) => {
     const show = await open([...tiles, tile('u3', 'Noor')]);
     await show(others());
     await before();
-    await press('call-watch-round');
+    await press('call-see-round');
     expect(shown('thread-stand-in')).toHaveLength(1);
   });
 

@@ -5,7 +5,7 @@
  * - Viewer, no round: the share takes the main area, never cropped (object-contain). People are a paged strip beside it
  *   on a wide screen and above it on a phone. Swiping the strip pages it; the share does not move.
  * - Viewer, round, wide screen: the share on one side, the two players' tiles stacked on the other at a size where their
- *   cards and bells work; a watcher's own bell gets its own place under them (`ring`).
+ *   cards work ("Remind roles" is in the round's panel and on the line under the top bar, P1857 round 7, D99).
  * - Viewer, round, phone: the call's own round layout, unchanged, plus one line under the top bar. Pressing it opens the share full screen; Back returns to the round.
  * - The sharer: the call as it looks today plus a notice, never their own screen (it would mirror itself).
  * - A phone held sideways keeps the phone layout (touch-only and short), although it is wider than 640px.
@@ -160,14 +160,13 @@ function PeopleStrip({ tiles, phone, listening, userId, extras, authors }: {
   );
 }
 
-/** Wide screen, during a round: the two players stacked beside the share; the watcher's bell under them. */
-function RoundSide({ players, listening, userId, extras, ring, authors }: {
+/** Wide screen, during a round: the two players stacked beside the share. */
+function RoundSide({ players, listening, userId, extras, authors }: {
   players: CallTile[];
   listening?: ListeningGameState;
   userId?: string | null;
   authors?: Record<string, ChatAuthor>;
   extras: StageListeningExtras;
-  ring: ReactNode;
 }) {
   return (
     <section data-testid="call-share-round-side" aria-label="Pinned participants" className="flex h-full w-[min(42%,380px)] shrink-0 flex-col items-stretch justify-center gap-2">
@@ -176,13 +175,12 @@ function RoundSide({ players, listening, userId, extras, ring, authors }: {
           <CallTileView tile={t} speakingLabel={ROOM_CALL_COPY.speaking} mutedLabel={ROOM_CALL_COPY.mutedMark} listening={buildTileListeningProps(t.identity, listening, userId, extras)} author={authors?.[t.identity]} />
         </div>
       ))}</RoleCardPair>
-      {ring && <div className="flex justify-center">{ring}</div>}
     </section>
   );
 }
 
 /** A viewer's stage while someone else shares, on a wide screen or a phone outside a round. */
-export function ShareViewerStage({ call, share, phone, pinnedIds, listening, userId, extras, ring, authors }: {
+export function ShareViewerStage({ call, share, phone, pinnedIds, listening, userId, extras, authors }: {
   call: UseCall;
   share: CallShare;
   phone: boolean;
@@ -191,8 +189,6 @@ export function ShareViewerStage({ call, share, phone, pinnedIds, listening, use
   userId?: string | null;
   authors?: Record<string, ChatAuthor>;
   extras: StageListeningExtras;
-  /** The watcher's own bell during a round, placed by the caller. */
-  ring: ReactNode;
 }) {
   const [full, setFull] = useState(false);
   const ordered = useMemo(() => selfFirst(call.tiles), [call.tiles]);
@@ -214,7 +210,7 @@ export function ShareViewerStage({ call, share, phone, pinnedIds, listening, use
       {inRound && !phone ? (
         <>
           {picture}
-          <RoundSide players={players} listening={listening} userId={userId} authors={authors} extras={extras} ring={ring} />
+          <RoundSide players={players} listening={listening} userId={userId} authors={authors} extras={extras} />
         </>
       ) : phone ? (
         <>
@@ -241,7 +237,7 @@ function TopOverlay({ children }: { children: ReactNode }) {
  * The stage while someone shares. The sharer keeps today's stage (`base`) plus a notice. A viewer on a phone during a
  * round keeps the round stage plus one line that opens the share; every other viewer gets the share stage.
  */
-export function SharedStage({ call, listening, userId, pinnedParticipantIds, listeningExtras, base, ring, authors }: {
+export function SharedStage({ call, listening, userId, pinnedParticipantIds, listeningExtras, base, authors }: {
   call: UseCall;
   listening?: ListeningGameState;
   userId?: string | null;
@@ -249,7 +245,6 @@ export function SharedStage({ call, listening, userId, pinnedParticipantIds, lis
   pinnedParticipantIds?: string[];
   listeningExtras?: StageListeningExtras;
   base: ReactNode;
-  ring: ReactNode;
 }) {
   const share = call.share;
   const phone = useSharePhoneLayout();
@@ -271,6 +266,6 @@ export function SharedStage({ call, listening, userId, pinnedParticipantIds, lis
   }
   return (
     <ShareViewerStage call={call} share={share} phone={phone} pinnedIds={pinnedParticipantIds} listening={listening}
-      userId={userId} authors={authors} extras={listeningExtras ?? {}} ring={ring} />
+      userId={userId} authors={authors} extras={listeningExtras ?? {}} />
   );
 }

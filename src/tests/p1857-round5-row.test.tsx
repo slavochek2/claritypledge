@@ -105,7 +105,7 @@ describe('D72: the request notice', () => {
     authorNames: { u2: 'Ben Okri' },
     ask: { acceptRequest: vi.fn(), declineRequest: vi.fn() },
   });
-  const show = (r: ListeningRound, g = game(), quiet = false) => render(<RequestNotice round={r} game={g as never} userId="u1" quiet={quiet} />);
+  const show = (r: ListeningRound, g = game()) => render(<RequestNotice round={r} game={g as never} userId="u1" />);
 
   it('reads "{name} asks you to listen" with Accept and Not now side by side', () => {
     const g = game();
@@ -150,13 +150,20 @@ describe('D72: the request notice', () => {
     show(round(), game({ selfOptedIn: true }));
     expect(screen.queryByTestId('listening-accept-order')).toBeNull();
   });
-  it('quiet (a panel is open and has the filled button) makes Accept blue-bordered; otherwise it is filled', () => {
-    const view = show(round(), game(), false);
+  // P1857 round 7, D93 (it replaced "quiet whenever a panel is open"): Accept yields only while another filled button is on screen.
+  it('Accept is blue-bordered while another filled button shows; otherwise it is filled, an open panel or not', async () => {
+    const view = show(round(), game());
     expect(screen.getByTestId('listening-accept').className).toContain('bg-blue-600');
     view.unmount();
-    show(round(), game(), true);
-    expect(screen.getByTestId('listening-accept').className).not.toContain('bg-blue-600');
+    // jsdom has neither styles nor layout: the other button is painted blue inline and reported visible.
+    const other = document.createElement('button');
+    other.style.backgroundColor = 'rgb(37, 99, 235)';
+    Object.defineProperty(other, 'checkVisibility', { value: () => true });
+    document.body.appendChild(other);
+    show(round(), game());
+    await waitFor(() => expect(screen.getByTestId('listening-accept').className).not.toContain('bg-blue-600'));
     expect(screen.getByTestId('listening-not-now').className).not.toContain('bg-blue-600');
+    other.remove();
   });
 });
 

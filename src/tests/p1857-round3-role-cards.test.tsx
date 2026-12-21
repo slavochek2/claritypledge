@@ -111,15 +111,16 @@ describe('P1857 D56: nothing until the yes', () => {
     render(view('u1', 'u2', pending()));
     expect(screen.queryByTestId('tile-role-card')).toBeNull();
   });
-  it('the pair is pinned only once the request is accepted, on a phone and a desktop', () => {
-    for (const viewer of ['u1', 'u2', 'u3']) {
-      for (const desktop of [true, false]) expect(pinnedPairIds(pending(), viewer, desktop)).toBeUndefined();
-    }
+  // Round 7, D100: once accepted the pair is pinned for everyone, a desktop watcher included (it was nobody's on a
+  // watcher's desktop, D39).
+  it('the pair is pinned only once the request is accepted, then for everyone', () => {
+    expect(pinnedPairIds(pending())).toBeUndefined();
     expect(roundPairIds(pending())).toBeUndefined();
-    expect(pinnedPairIds(round(), 'u3', false)).toEqual(['u1', 'u2']);
-    expect(pinnedPairIds(round(), 'u1', true)).toEqual(['u1', 'u2']);
-    expect(pinnedPairIds(round(), 'u2', true)).toEqual(['u1', 'u2']);
-    expect(pinnedPairIds(round(), 'u3', true)).toBeUndefined();
+    expect(pinnedPairIds(round())).toEqual(['u1', 'u2']);
+    // The case D100 changed: a watcher (u3) on a desktop. Asked as the round-3 rule asked it (viewer, desktop), so a rule
+    // that still leaves a desktop watcher's pictures alone fails here.
+    const asked = pinnedPairIds as unknown as (r: ReturnType<typeof round>, viewer: string, desktop: boolean) => string[] | undefined;
+    expect(asked(round(), 'u3', true)).toEqual(['u1', 'u2']);
   });
 });
 

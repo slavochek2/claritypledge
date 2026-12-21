@@ -132,13 +132,14 @@ describe('D82: one tap opens the choice at every size', () => {
     expect(screen.queryByTestId('listening-draft-ask')).toBeNull();
   });
 
-  it('× closes the panel and keeps the choice; the next tap opens it again as it was, without naming anyone anew', () => {
+  // P1857 round 7, D94 (it replaced D82's "× keeps the choice"): × forgets it, so the next tap opens the choice empty.
+  it('× closes the panel and forgets the choice; the next tap opens it again, empty, without naming anyone anew', () => {
     const onClosePanel = vi.fn();
     const kept = game({ drafting: true, draftPartnerId: THIRD, draftPointId: 'point-id-1' });
     render(<ListeningDraftPanel conversationId="c1" userId={ME} game={kept} tiles={tiles([ME, THEM, THIRD])} authorNames={NAMES} onAsk={vi.fn()} onClosePanel={onClosePanel} />);
     fireEvent.click(screen.getByTestId('listening-panel-close'));
     expect(onClosePanel).toHaveBeenCalledTimes(1);
-    expect(kept.cancelDraft).not.toHaveBeenCalled();
+    expect(kept.cancelDraft).toHaveBeenCalledTimes(1);
     const { result } = ask(kept, [ME, THEM, THIRD]);
     act(() => result.current.requestToListen());
     expect(kept.openDraft).toHaveBeenCalledWith({});

@@ -13,7 +13,7 @@ import { EndRoundButton, EndRoundQuestion } from './ListeningEndRound';
 import { ListeningPanelHeader } from './ListeningPanelHeader';
 import { useEndQuestionFocus } from './use-end-question-focus';
 import { useEndRoundAsk } from './use-end-round-ask';
-import { WatcherBell } from './WatcherBell';
+import { RoundRemindRoles } from '@/app/components/calls/room/RemindRolesButton';
 
 /** Both people, at any time once the request is accepted (P1857, D8), and a host. Before it: Cancel and Not now. */
 function canViewerEndRound(round: ListeningRound, viewerId: string, isHost: boolean): boolean {
@@ -50,7 +50,7 @@ export function ListeningRoundPanel({ round, viewerId, liveGame, handlers, close
 
   return (
     <div ref={panel} data-testid="listening-round-thread" data-round-status={round.status} data-viewer-role={isInRoundPair(round, viewerId) ? 'pair' : 'watcher'} className="flex min-h-0 flex-1 flex-col bg-slate-50/80 text-foreground">
-      {(close || onHide) && <ListeningPanelHeader onClose={close} closeLabel={closeLabel} onHide={onHide} hideAway={asking} />}
+      {(close || onHide) && <ListeningPanelHeader onClose={close} closeLabel={closeLabel} onHide={onHide} hideAway={asking} action={<RoundRemindRoles round={round} viewerId={viewerId} liveGame={liveGame} />} />}
       {/* A short step (one line while you wait) grows to hold the whole question. */}
       <div className={cn('relative flex flex-1 flex-col', asking ? 'min-h-[11.25rem]' : 'min-h-0')}>
         {/* What the question covers takes no focus and no clicks, and shows no second filled button (P1857, D19). */}
@@ -71,7 +71,6 @@ export function ListeningRoundPanel({ round, viewerId, liveGame, handlers, close
           <EndRoundButton main={celebrating && !asking} asking={asking} busy={handlers.busy !== null} onClick={endPress(asking, celebrating, endAsk, handlers.onEndOrCancel)} />
         </div>
       )}
-      <WatcherBell round={round} viewerId={viewerId} liveGame={liveGame} />
     </div>
   );
 }

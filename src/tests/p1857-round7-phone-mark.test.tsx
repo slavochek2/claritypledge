@@ -1,0 +1,75 @@
+/**
+ * P1857 round 7, D103 (founder, on a phone: "Live text stalled" over the other person's picture, "should it be up there?"): on a
+ * phone the transcription's status is a small mark in the top bar right beside the time, never a label over the pictures, a
+ * warning included; the warning colours the mark and is read out, and pressing the mark opens Stop and Open room. A desktop
+ * keeps P1799's labels.
+ */
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const h = vi.hoisted(() => ({ capture: {} as Record<string, unknown> }));
+
+vi.mock('@/app/contexts/room-capture-context', () => ({ useRoomCapture: () => h.capture }));
+vi.mock('@/app/components/session/capture-level-meter', () => ({ CaptureLevelMeter: () => <span data-testid="meter" /> }));
+vi.mock('@/app/pages/chat/meeting/MeetingCallExtras', () => ({ MeetingDetailsButton: () => null }));
+vi.mock('@/app/pages/chat/meeting/MeetingWaitingChip', () => ({ MeetingWaitingChip: () => null }));
+
+import { CallActivityLabels } from '@/app/components/calls/CallActivityLabels';
+import { RoomTopBar } from '@/app/components/calls/room/RoomTopBar';
+import type { TranscribeAction } from '@/app/components/calls/CallControls';
+
+function capturing(over: Record<string, unknown> = {}) {
+  return {
+    open: vi.fn(), stopping: false, phase: 'capturing', roomId: 'r1', conversationId: 'c1', manualPaused: false,
+    inputSilent: false, micLost: false, micSwitched: false, tapDown: false, audioStuck: false, pausedForMute: false,
+    subscribeLevel: () => () => undefined, reconnectMic: vi.fn(), endMyCapture: vi.fn(), barVisible: true,
+    ...over,
+  };
+}
+const tr = (): TranscribeAction => ({ on: true, starting: false, start: vi.fn(), stop: vi.fn() });
+const labels = (markOnly: boolean) =>
+  render(<CallActivityLabels recording={undefined} transcribe={tr()} barVisible onOpenRoom={vi.fn()} onStopTranscribing={vi.fn()} below={markOnly ? 'bar' : undefined} markOnly={markOnly} />);
+
+beforeEach(() => { h.capture = capturing(); });
+afterEach(cleanup);
+
+describe('P1857 round 7, D103: the transcription on a phone is a mark beside the time', () => {
+  it('"Live text stalled" is the coloured mark, read out, never a label over the pictures', () => {
+    h.capture = capturing({ phase: 'stalled' });
+    labels(true);
+    expect(screen.queryByTestId('call-activity-labels')).toBeNull();
+    const mark = screen.getByTestId('call-activity-toggle');
+    expect(mark).toHaveAttribute('data-warn', 'true');
+    expect(mark).toHaveAccessibleName(/Live text stalled/);
+    expect(screen.getByTestId('call-activity-said')).toHaveAttribute('role', 'status');
+    expect(screen.getByTestId('call-activity-said')).toHaveTextContent(/Live text has stalled/);
+  });
+
+  it('pressing the mark opens Stop and Open room', () => {
+    labels(true);
+    const mark = screen.getByTestId('call-activity-toggle');
+    expect(mark).not.toHaveAttribute('data-warn');
+    fireEvent.click(mark);
+    const list = screen.getByTestId('call-activity-list');
+    expect(within(list).getByTestId('call-transcribe-stop')).toBeInTheDocument();
+    expect(within(list).getByTestId('call-transcribe-open-room')).toBeInTheDocument();
+  });
+
+  it('a desktop keeps the full label while a warning lasts (P1799)', () => {
+    h.capture = capturing({ phase: 'stalled' });
+    labels(false);
+    expect(screen.getByTestId('call-activity-labels')).toBeInTheDocument();
+    expect(screen.queryByTestId('call-activity-toggle')).toBeNull();
+  });
+
+  it('in the phone\'s top bar the mark comes right after the people and the time', async () => {
+    const { fakeCall, fakeCtx } = await import('./helpers/p1711-call-fakes');
+    const ctx = fakeCtx({ call: fakeCall({ status: 'in-call' }) });
+    render(
+      <RoomTopBar model={{ mode: 'group', conversationId: 'c1', name: 'Room', status: '04:12', direct: false, message: null } as never} header="pt-2"
+        tr={{ transcribe: tr(), otherName: null, onAction: vi.fn() } as never} barVisible minimise={vi.fn()}
+        people={{ list: [], open: false, toggle: vi.fn() } as never} tiles={ctx.call.tiles} recording={undefined as never} isDesktop={false} inCall inRound={false} />,
+    );
+    expect(screen.getByTestId('call-people').nextElementSibling).toBe(screen.getByTestId('call-activity'));
+  });
+});

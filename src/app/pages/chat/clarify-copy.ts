@@ -119,6 +119,8 @@ export const STORY_AFTER_POINT = 'Published. You also gave your reason. Here is 
 export const POINT_AFTER_STORY = 'Published. Your story supports a claim. Here is a draft of that point.';
 export const REMOVED_OFFER = (half: 'point' | 'story'): string => `Removed. I also found 1 ${half}. Here is a draft, on its own.`;
 export const ALL_PUBLISHED = 'Published. That is everything I found.';
+/** P1857 round 7, D98: in a call, after a publish, the filled button beside "Another point". */
+export const OPEN_MEETING_CHAT = 'Open meeting chat';
 export const NONE_OF_THESE_LABEL = 'None of these';
 export const DRAFT_MY_STORY_LABEL = 'Draft my story';
 export const WRITE_MYSELF_LABEL = 'Write it myself';

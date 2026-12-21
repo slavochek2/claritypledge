@@ -5,8 +5,7 @@
  * every step, and stays open or closed as it was left when the step changes (use-topic-open.ts).
  */
 import { useId } from 'react';
-import { ChevronDown } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { TopicOpenMark } from './TopicOpenMark';
 import type { ListeningRound } from '@/app/data/call-listening-game';
 import type { RoundTopicPreview } from '@/app/data/call-listening-topics';
 import { ListeningRoundPointCard } from './ListeningRoundPointCard';
@@ -70,7 +69,7 @@ export function RoundTopic({ round, viewerId, topicPreview }: { round: Listening
       >
         <KindLabel kind={kind} />
         <span className="min-w-0 flex-1 truncate text-foreground">{text ?? ''}</span>
-        <ChevronDown className={cn('ml-1 h-4 w-4 shrink-0 text-muted-foreground', open && 'rotate-180')} aria-hidden="true" />
+        <TopicOpenMark open={open} />
       </button>
       <div id={bodyId} className={open ? 'max-lg:mt-2 [@media(max-height:700px)]:mt-2' : 'max-lg:hidden [@media(max-height:700px)]:hidden'}>
         <RoundTopicCard round={round} viewerId={viewerId} topicPreview={topicPreview} kind={kind} text={text} />

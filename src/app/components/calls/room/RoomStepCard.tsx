@@ -16,7 +16,6 @@ import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import type { RoomGame } from '../use-call-listening-wiring';
 import { CallPartBoundary, CallPanelFailed } from '../call-part-boundary';
 import { askWord, foldedRoundParts, roundState, type RoomStep } from './room-step';
-import { OthersRoundCard } from './OthersRoundCard';
 import { ASK_YIELDS_LIGHT, PHONE_CARD } from './room-style';
 import { askedToOptIn } from '@/app/hooks/listening-partners';
 import { NarrowColumn } from '@/app/components/shared/presentational/narrow-column';
@@ -25,7 +24,7 @@ const RoundView = lazy(() => import('@/app/pages/chat/call/ListeningRoundThreadV
 
 type Game = Omit<RoomGame, 'pinnedIds'>;
 
-function IdleCard({ onAsk, busy, onClarify, quiet, optedIn }: { onAsk?: () => void; busy: boolean; onClarify?: () => void; quiet: boolean; optedIn: boolean }) {
+function IdleCard({ onAsk, busy, onClarify, quiet, optedIn, keepAskPlace }: { onAsk?: () => void; busy: boolean; onClarify?: () => void; quiet: boolean; optedIn: boolean; keepAskPlace: boolean }) {
   if (!onAsk && !onClarify) return null;
   return (
     <section data-testid="next-step" data-step="idle" data-primary-action="next-step" aria-label={LISTENING_GAME_UI.nextStep} className={cn(PHONE_CARD, 'px-4 py-3 [@media(max-height:500px)]:justify-center')}>
@@ -35,6 +34,8 @@ function IdleCard({ onAsk, busy, onClarify, quiet, optedIn }: { onAsk?: () => vo
             {askWord(optedIn)}
           </Button>
         )}
+        {/* Round 7, D92: a request to you waits; nothing stands where Request to listen was, so Clarify keeps its place and size. */}
+        {!onAsk && keepAskPlace && onClarify && <span aria-hidden="true" className="min-w-0 flex-[1.6] [@media(max-height:500px)]:hidden" />}
         {onClarify && (
           <Button type="button" variant="outline" data-testid="call-clarify" onClick={onClarify} className="h-11 min-w-0 flex-1 text-base [@media(max-height:500px)]:flex-none">
             {LISTENING_GAME_UI.clarify}
@@ -71,7 +72,7 @@ function RoundCard({ round, game, userId, authors, conversationId, nameOf }: {
           <span className="flex shrink-0 items-center gap-1 text-blue-700">{LISTENING_GAME_UI.openFolded}<ChevronUp size={16} aria-hidden="true" /></span>
         </button>
       )}
-      <section data-testid="next-step" data-step="round" data-round-state={String(roundState(game.listening, round, userId))} data-primary-action="next-step" aria-label={LISTENING_GAME_UI.roundThreadTitle} className={cn(PHONE_CARD, 'max-h-[68%] has-[[data-topic-open]]:max-h-[78%] [@media(max-height:500px)]:!max-h-none', folded && 'hidden')}>
+      <section data-testid="next-step" data-step="round" data-round-state={String(roundState(game.listening, round, userId))} data-primary-action="next-step" aria-label={LISTENING_GAME_UI.roundThreadTitle} className={cn(PHONE_CARD, 'max-h-[calc(100%-var(--pair-room,40%))] [@media(max-height:500px)]:!max-h-none', folded && 'hidden')}>
         {/* A narrow column on any window, as the chat panel is (P1711): a point card here keeps its phone layout. */}
         <NarrowColumn value={true}>
           <CallPartBoundary key={round.id} part="chat-panel" fallback={<CallPanelFailed text={LISTENING_GAME_UI.roundNotLoaded} />}>
@@ -85,7 +86,7 @@ function RoundCard({ round, game, userId, authors, conversationId, nameOf }: {
   );
 }
 
-export function RoomStepCard({ step, game, userId, authors, conversationId, hidden, quiet, onAsk, onClarify }: {
+export function RoomStepCard({ step, game, userId, authors, conversationId, hidden, quiet, onAsk, keepAskPlace = false, onClarify }: {
   step: RoomStep;
   game: Game;
   userId: string;
@@ -96,13 +97,15 @@ export function RoomStepCard({ step, game, userId, authors, conversationId, hidd
   /** Something else has the filled button (D19). */
   quiet: boolean;
   onAsk?: () => void;
+  /** D92: a request to you waits, so there is no ask; Clarify stays where it stands beside it. */
+  keepAskPlace?: boolean;
   /** Absent while neither Clarify nor Transcribe is offered (D16). */
   onClarify?: () => void;
 }) {
   const nameOf = (id: string) => game.authorNames[id] ?? LISTENING_GAME_UI.someone;
   let card: ReactNode;
-  if (step.kind === 'others') card = <OthersRoundCard round={step.round} game={game} isDesktop={false} quiet={quiet} bell={null} />;
-  else if (step.kind === 'round') card = <RoundCard round={step.round} game={game} userId={userId} authors={authors} conversationId={conversationId} nameOf={nameOf} />;
-  else card = <IdleCard onAsk={onAsk} busy={game.listening.busyAction !== null} onClarify={onClarify} quiet={quiet} optedIn={!askedToOptIn(game.listening)} />;
+  // Two others' round has the line under the top bar (round 7, D99): the card stays as it is with nothing running.
+  if (step.kind === 'round') card = <RoundCard round={step.round} game={game} userId={userId} authors={authors} conversationId={conversationId} nameOf={nameOf} />;
+  else card = <IdleCard onAsk={onAsk} busy={game.listening.busyAction !== null} onClarify={onClarify} quiet={quiet} optedIn={!askedToOptIn(game.listening)} keepAskPlace={keepAskPlace} />;
   return <div data-testid="call-step" className={hidden ? 'hidden' : 'contents'}>{card}</div>;
 }

@@ -16,6 +16,7 @@ import type { ScreenModel } from './call-screen-model';
 import { useRoomAsk } from './use-room-ask';
 import { othersInCall, soleOtherInCall } from '@/app/hooks/listening-partners';
 import { rememberCallPanel } from './call-panel-memory';
+import { focusCallChatCard } from '@/app/pages/chat/call/call-chat-focus';
 import { usePanelThroughRound, useRoundPanel, type RoundPanelInput, type RoundPanelState } from './use-round-panel';
 
 interface WiringInput extends RoundPanelInput {
@@ -61,12 +62,12 @@ export function useCallListeningWiring(input: WiringInput) {
   const ask = useRoomAsk({ listening, userId, participantIds, authorNames, principleOpen, setPrincipleOpen, onActed: input.onAsked, onDone: isDesktop ? undefined : panel.closeSheet });
   const chatAsk = useChatAsk(listening, ask.requestToListen, userId, participantIds, authorNames);
 
-  const onPublishedInCall = usePublishedInCall(input, panel);
+  const published = usePublishedInCall(input, panel);
 
-  const listeningCtxValue = useGameForChat(listening, authorNames, panel.openThreadInCall, chatAsk, onPublishedInCall);
+  const listeningCtxValue = useGameForChat(listening, authorNames, panel.openThreadInCall, chatAsk, published);
   // The stage's pair as the round has it now; useRoomParts holds it after someone else's end (useEndedPairStays), since
   // only it knows every panel the person may switch to.
-  const pinnedNow = useMemo(() => pinnedPairIds(listening.openRound, userId, isDesktop), [listening.openRound, userId, isDesktop]);
+  const pinnedNow = useMemo(() => pinnedPairIds(listening.openRound), [listening.openRound]);
 
   const openRoundThreadId = listening.openRound?.threadRootId ?? null;
   const ready = listening.enabled && listening.selfOptedIn;
@@ -168,11 +169,11 @@ function useGameForChat(
   authorNames: Record<string, string>,
   openThreadInCall: (rootId: string) => void,
   chatAsk: ReturnType<typeof useChatAsk>,
-  onPublishedInCall: ReturnType<typeof usePublishedInCall>,
+  published: ReturnType<typeof usePublishedInCall>,
 ) {
   return useMemo(
-    () => ({ game, authorNames, openThreadInCall, ...chatAsk, onPublishedInCall }),
-    [game, authorNames, openThreadInCall, chatAsk, onPublishedInCall],
+    () => ({ game, authorNames, openThreadInCall, ...chatAsk, ...published }),
+    [game, authorNames, openThreadInCall, chatAsk, published],
   );
 }
 
@@ -196,8 +197,9 @@ function usePublishedInCall({ ctx, model, panelKey, closeMirror, setChatOpen }: 
   const ownConversationId = model.conversationId;
   const liveNow = status !== 'leaving' && status !== 'failed' && status !== 'idle'; // P1775 review: an ended call hands the publish to the chat page
 
-  const handlePublishedInCall = useCallback(({ conversationId, threadRootId }: { conversationId: string; threadRootId: string | null }) => {
+  const handlePublishedInCall = useCallback(({ conversationId, threadRootId, messageId = null }: { conversationId: string; threadRootId: string | null; messageId?: string | null }) => {
     if (conversationId !== ownConversationId) return false; // P1775 review: a card in another chat is opened as outside a call
+    focusCallChatCard(threadRootId ? null : messageId); // round 7, D98: the chat opens on the new card (a thread's card is shown by its thread)
     closeMirror?.();
     setActiveThreadId(threadRootId); // P1775 review: a card posted into a thread opens that thread, as the chat page does
     beforeRound.current = null; // P1775 review: the panel is the person's now; a round ending later leaves it alone
@@ -206,7 +208,15 @@ function usePublishedInCall({ ctx, model, panelKey, closeMirror, setChatOpen }: 
     rememberCallPanel(panelKey, { chatOpen: true, activeThreadId: threadRootId, beforeRound: null });
     return true;
   }, [closeMirror, setChatOpen, setActiveThreadId, beforeRound, ownConversationId, panelKey]);
-  return liveNow ? handlePublishedInCall : undefined; // P1775 review: a call that is ending hands the publish to the chat page; P1775: every call keeps the person in it after Publish (the Mirror closes, the call's chat shows); before, a DM or group call left for the chat page
+  // Round 7, D98: "Open meeting chat" after a publish: the same move, on the published card or at the newest message.
+  const openMeetingChat = useCallback((cardId: string | null) => {
+    handlePublishedInCall({ conversationId: ownConversationId, threadRootId: null, messageId: cardId });
+  }, [handlePublishedInCall, ownConversationId]);
+  return useMemo(() => ({
+    onPublishedInCall: liveNow ? handlePublishedInCall : undefined,
+    openMeetingChat: liveNow ? openMeetingChat : undefined,
+    meetingChatId: liveNow ? ownConversationId : undefined,
+  }), [liveNow, handlePublishedInCall, openMeetingChat, ownConversationId]); // P1775 review: a call that is ending hands the publish to the chat page; P1775: every call keeps the person in it after Publish (the Mirror closes, the call's chat shows); before, a DM or group call left for the chat page
 }
 
 /** This person's own open round: where it stands, and whether its card is folded. Folding lasts for the step it was pressed on. */

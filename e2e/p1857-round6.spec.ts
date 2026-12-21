@@ -382,7 +382,7 @@ test('D79: on a phone and on a desktop the yes only opts in: nothing opens, noth
   expect(count, 'no request was sent').toBe(0);
 });
 
-test('D82, D83: the phone\'s choice: search with the keyboard, a story, × keeps it, full text', async () => {
+test('D82, D83, D94: the phone\'s choice: search with the keyboard, a story, × forgets it, full text', async () => {
   // The host's own card about the meeting is up: it steps aside for the sheet and is there again after it.
   const ready = pageA.getByTestId('meeting-ready-card');
   await pageA.getByTestId('meeting-details-button').click();
@@ -443,14 +443,17 @@ test('D82, D83: the phone\'s choice: search with the keyboard, a story, × keeps
   const line = c.getByTestId('listening-topic-selected-line');
   await opensAndCloses(pageA, line, c.getByTestId('listening-topic-card-area'), c.getByTestId('listening-draft-ask'), 'picked', '14-picked');
   await c.getByTestId('listening-panel-close').click();
-  await expect(c).toBeHidden(); // it stays mounted, so the choice is kept
+  await expect(c).toBeHidden(); // P1857 round 7, D94 (it replaced "× keeps it"): × closes the choice and forgets it
   await expect(ready).toBeVisible();
   await size(pageA, { width: 320, height: 520 }); // no room for all of it: it scrolls below the top bar, which never covers its ×
   await ready.getByRole('button', { name: 'Close' }).click();
   await expect(ready).toHaveCount(0);
   await size(pageA, PHONE);
   await ask(pageA).click();
-  await expect(line, '× kept the choice').toBeVisible({ timeout: STEP });
+  await expect(c.getByTestId(`listening-topic-story-${stories[0]}`), 'the choice opens empty (D94)').toBeVisible({ timeout: STEP });
+  await expect(line).toHaveCount(0);
+  await c.getByTestId('listening-topic-search').fill('river');
+  await c.getByTestId(`listening-topic-story-${stories[0]}`).click();
   await line.click(); // opened in the choice, it stays open below (D83)
   await c.getByTestId('listening-draft-ask').click();
 });

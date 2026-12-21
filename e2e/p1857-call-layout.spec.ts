@@ -20,7 +20,8 @@ const STATES: Record<string, string[]> = {
   'speaker-waiting': ['listening-end-round-button'],
   'active-round': ['listening-end-round-button', 'slider'],
   'verified-10': ['listening-end-round-main'],
-  others: ['call-watch-round'],
+  // Round 7, D99: two others' round is a line under the top bar, with "See the round" and "Remind roles".
+  others: ['call-see-round', 'remind-roles'],
 };
 
 async function open(page: Page, w: number, h: number, query: string) {
@@ -143,28 +144,23 @@ const pairProblems = (page: Page) => page.getByTestId('meeting-pinned-tile').eva
 });
 
 for (const [w, h] of [...SIZES, [667, 375], [640, 500], [600, 400]] as const) {
-  test(`${w}x${h}: in a round with six people the pair is whole, and a watcher's bell covers nobody`, async ({ page }) => {
-    for (const phase of ['active-round', 'verified-10', 'watcher-thread']) {
+  test(`${w}x${h}: in a round with six people the pair is whole, and Remind roles covers nobody`, async ({ page }) => {
+    for (const phase of ['active-round', 'verified-10', 'watcher-thread', 'others']) {
       await open(page, w, h, `phase=${phase}&tiles=6`);
-      // Round 3, D39: on a desktop a watcher's pictures do not change for two others' round, so there is no pair to measure.
-      if (w >= 1024 && phase === 'watcher-thread') await expect(page.getByTestId('meeting-pinned-tile')).toHaveCount(0);
-      else await expect.poll(() => pairProblems(page), { message: phase, timeout: 5_000 }).toEqual([]);
+      // Round 7, D100 (it replaced D39's "a watcher's pictures do not change"): a watcher's window has the pair too.
+      await expect.poll(() => pairProblems(page), { message: phase, timeout: 5_000 }).toEqual([]);
       const stage = await page.getByTestId('call-stage-viewport').evaluate((el) => [el.scrollHeight - el.clientHeight, el.scrollWidth - el.clientWidth]);
       expect(Math.max(...stage), `${phase}: the stage scrolls`).toBeLessThanOrEqual(1);
-    }
-    // A phone opens the round you watch over the pictures, so that sheet has the bell; a desktop has it in the card floating
-    // at the top right (D39), which is over the pictures by design and has no pair to keep clear of.
-    if (w >= 1024) {
-      await expectPressable(page, 'tile-ring');
-      await expect(page.locator('[data-testid="next-step"][data-floating]').getByTestId('tile-ring')).toBeVisible();
-      return;
-    }
-    await expectPressable(page, 'round-ring');
-    const bell = (await page.getByTestId('tile-ring').boundingBox())!;
-    for (const tile of await page.getByTestId('meeting-pinned-tile').all()) {
-      const t = (await tile.boundingBox())!;
-      const over = bell.x < t.x + t.width && bell.x + bell.width > t.x && bell.y < t.y + t.height && bell.y + bell.height > t.y;
-      expect(over, 'the bell covers a person').toBe(false);
+      // Round 7, D99: "Remind roles" for everyone while the round runs (the round's panel, or the line under the top bar),
+      // where it covers no picture of the pair (D99: "nothing covers a picture").
+      if (phase === 'verified-10') continue;
+      await expectPressable(page, 'remind-roles');
+      const bell = (await page.getByTestId('remind-roles').boundingBox())!;
+      for (const tile of await page.getByTestId('meeting-pinned-tile').all()) {
+        const t = (await tile.boundingBox())!;
+        const over = bell.x < t.x + t.width && bell.x + bell.width > t.x && bell.y < t.y + t.height && bell.y + bell.height > t.y;
+        expect(over, `${phase}: Remind roles covers a person`).toBe(false);
+      }
     }
   });
 }
@@ -172,9 +168,10 @@ for (const [w, h] of [...SIZES, [667, 375], [640, 500], [600, 400]] as const) {
 // The separate visual check, round 4: what stood behind something else in the pictures. 650 px high is a 720 px window
 // with the call's plan notice showing, which takes room from the pictures.
 for (const [w, h, tiles] of [[1024, 768, 4], [1280, 650, 3], [1280, 720, 6], [1440, 900, 6]] as const) {
-  test(`${w}x${h}, ${tiles} people: a watcher sees both role cards whole beside the card about two others' round`, async ({ page }) => {
+  // Round 7, D99: the card about two others' round became a line under the top bar, which the pictures make room for.
+  test(`${w}x${h}, ${tiles} people: a watcher sees both role cards whole under the line about two others' round`, async ({ page }) => {
     await open(page, w, h, `phase=others&tiles=${tiles}`);
-    const card = (await page.locator('[data-testid="next-step"][data-floating]').boundingBox())!;
+    const card = (await page.getByTestId('call-round-line').locator('> div').boundingBox())!;
     const roles = page.getByTestId('tile-role-card');
     await expect(roles).toHaveCount(2);
     for (const role of await roles.all()) {
@@ -252,11 +249,14 @@ for (const [w, h] of [[320, 568], [375, 667]] as const) {
   });
 }
 
+/** P1857 round 7, D103: on a phone the call's activity is a mark beside the time in the top bar; a desktop keeps its labels. */
+const activityOf = (page: Page, w: number) => page.getByTestId(w >= 1024 ? 'call-activity-labels' : 'call-activity');
+
 for (const [w, h] of [[320, 568], [375, 667], [1024, 768]] as const) {
   test(`${w}x${h}: Recording never covers Join while someone else transcribes`, async ({ page }) => {
     await open(page, w, h, 'phase=before-yes&kind=dm&video=1&other=1&recording=1');
     const join = page.getByTestId('call-live-session').getByRole('button');
-    await expect(page.getByTestId('call-activity-labels')).toBeVisible();
+    await expect(activityOf(page, w)).toBeVisible();
     const free = await join.evaluate((node) => {
       const b = node.getBoundingClientRect();
       return [b.left + 6, b.left + b.width / 2, b.right - 6].every((x) => node.contains(document.elementFromPoint(x, b.top + b.height / 2)));
@@ -280,12 +280,14 @@ for (const [w, h] of [[320, 568], [375, 667]] as const) {
 }
 
 for (const [w, h] of [[320, 568], [375, 667]] as const) {
-  test(`${w}x${h}: Recording, Join and the sharing line each have their own line`, async ({ page }) => {
+  // Round 7, D103 (it replaced "Recording has its own line under the sharing line"): the mark is in the top bar, above both.
+  test(`${w}x${h}: Join and the sharing line each have their own line; Recording is a mark in the top bar above them`, async ({ page }) => {
     await open(page, w, h, 'phase=number-needed&kind=dm&video=1&other=1&share=them&recording=1');
     const box = async (id: string) => (await page.getByTestId(id).boundingBox())!;
-    const [join, sharing, label] = [await box('call-live-session'), await box('call-share-line'), await box('call-activity-labels')];
+    const [join, sharing, label] = [await box('call-live-session'), await box('call-share-line'), await box('call-activity')];
     expect(sharing.y).toBeGreaterThanOrEqual(join.y + join.height - 1);
-    expect(label.y).toBeGreaterThanOrEqual(sharing.y + sharing.height - 1);
+    await expect(page.getByTestId('call-top-row').getByTestId('call-activity')).toBeVisible();
+    expect(label.y + label.height).toBeLessThanOrEqual(join.y + 1);
   });
 }
 
@@ -321,12 +323,12 @@ for (const [w, h] of [[375, 667], [768, 1024]] as const) {
 }
 
 for (const [w, h] of [[320, 568], [375, 667]] as const) {
-  test(`${w}x${h}: the Recording label alone covers neither Minimise nor the people button`, async ({ page }) => {
+  test(`${w}x${h}: the Recording mark alone covers neither Minimise nor the people button`, async ({ page }) => {
     await open(page, w, h, 'phase=before-yes&kind=dm&video=1&recording=1');
-    await expect(page.getByTestId('call-activity-labels')).toBeVisible();
+    await expect(activityOf(page, w)).toBeVisible(); // round 7, D103: a mark on a phone
     await expectPressable(page, 'call-minimise');
     await expectPressable(page, 'call-people');
-    const label = (await page.getByTestId('call-activity-labels').boundingBox())!;
+    const label = (await activityOf(page, w).boundingBox())!;
     expect(label.x).toBeGreaterThanOrEqual(0);
     expect(label.x + label.width).toBeLessThanOrEqual(w);
   });

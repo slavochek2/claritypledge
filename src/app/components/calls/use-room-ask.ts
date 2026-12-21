@@ -104,8 +104,8 @@ export function useRoomAsk({ listening, userId, participantIds, authorNames, pri
     else openPrinciple({ kind: 'ask', partnerId, topic });
   }, [send, openPrinciple, userId, leadToAccept]);
 
-  /** Opens the choice. P1857 D46: one kept after × opens again as it was, so the request carries it (Request on its own
-   *  would ask about nothing and then clear it). D82: a point or story named by the press takes the kept one's place. */
+  /** Opens the choice. One the chat or Your Mirror only hid (D65) opens again as it was, so the request carries it; × forgets
+   *  it (round 7, D94). D82: a point or story named by the press takes the kept one's place. */
   const openChoice = useCallback((topic: AskTopic) => {
     const { listening: game, participantIds: here } = now.current;
     acted.current?.();

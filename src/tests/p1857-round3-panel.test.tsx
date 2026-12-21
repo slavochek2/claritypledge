@@ -222,13 +222,14 @@ describe('D43: a round someone else ended, still in the panel, keeps the Chat bu
 describe('D46: the point-or-story choice in a call\'s side panel', () => {
   const game = { draftPartnerId: 'u2', draftPointId: null, draftStoryId: null, draftCanvasId: null, busyAction: null, cancelDraft: vi.fn(), selectDraftPartner: vi.fn() } as unknown as ListeningGameState;
   const tiles = [{ identity: 'u1', name: 'Ada' }, { identity: 'u2', name: 'Ben' }] as never;
-  it('D65: × closes the panel and keeps the choice; there is no Back in the draft header', () => {
+  // P1857 round 7, D94 (it replaced "× keeps the choice"): × closes the panel and forgets the choice.
+  it('D65, D94: × closes the panel and forgets the choice; there is no Back in the draft header', () => {
     const onClosePanel = vi.fn();
     render(<ListeningDraftPanel conversationId="c1" userId="u1" game={game} tiles={tiles} authorNames={{}} onAsk={vi.fn()} onClosePanel={onClosePanel} />);
     expect(screen.queryByTestId('listening-panel-chat')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: CALL_SCREEN_COPY.closeChat }));
     expect(onClosePanel).toHaveBeenCalledTimes(1);
-    expect(game.cancelDraft).not.toHaveBeenCalled();
+    expect(game.cancelDraft).toHaveBeenCalledTimes(1);
   });
   it('without a panel to close, × cancels the choice as before', () => {
     const cancel = vi.fn();

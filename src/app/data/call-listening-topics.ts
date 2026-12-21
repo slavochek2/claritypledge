@@ -86,7 +86,7 @@ const readOwnPoints = (userId: string): Promise<ReadResult> =>
 /** The points in `data` that `listed` does not hold yet, as topics. */
 function ownPointTopics(data: unknown, listed: ReadonlySet<string>): EligibleRoundTopic[] {
   return ((data ?? []) as { points: PointRow | null }[])
-    .flatMap(({ points: p }) => (p?.statement && !listed.has(p.id) ? [{ ...pointTopic(p.id, p.statement, p.visibility), tags: rowTags(p) }] : []));
+    .flatMap(({ points: p }) => (p?.statement && !listed.has(p.id) ? [{ ...pointTopic(p.id, p.statement, p.visibility), tags: rowTags(p), from: 'own' as const }] : []));
 }
 
 /**
@@ -141,7 +141,7 @@ export async function listEligibleRoundTopics(
     for (const id of chatPointIds) {
       if (!myPointIds.has(id)) continue;
       const row = byId.get(id);
-      if (row?.statement) topics.push({ ...pointTopic(id, row.statement, row.visibility), tags: rowTags(row) });
+      if (row?.statement) topics.push({ ...pointTopic(id, row.statement, row.visibility), tags: rowTags(row), from: 'chat' });
     }
   }
 
@@ -157,16 +157,16 @@ export async function listEligibleRoundTopics(
   const myPoints = ownPointTopics(ok(await ownPoints), new Set(topics.map((t) => t.id)));
 
   const seenStories = new Set<string>();
-  const addStories = (rows: unknown) => ((rows ?? []) as ({ id: string; content: string } & TaggedRow)[]).forEach((s) => {
+  const addStories = (rows: unknown, from: 'chat' | 'own') => ((rows ?? []) as ({ id: string; content: string } & TaggedRow)[]).forEach((s) => {
     if (!s.id || seenStories.has(s.id)) return;
     seenStories.add(s.id);
     const trimmed = (s.content ?? '').replace(/\s+/g, ' ').trim();
     // D64: the row shows 120 characters; the search reads all of them.
-    if (trimmed) topics.push({ kind: 'story', id: s.id, label: trimmed.slice(0, 120), text: trimmed, tags: rowTags(s) });
+    if (trimmed) topics.push({ kind: 'story', id: s.id, label: trimmed.slice(0, 120), text: trimmed, tags: rowTags(s), from });
   });
-  addStories(chatStories);
+  addStories(chatStories, 'chat');
   topics.push(...myPoints);
-  addStories(myPublicStories);
+  addStories(myPublicStories, 'own');
   return { topics, failed };
 }
 

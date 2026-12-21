@@ -3,8 +3,7 @@
  * @description P1632: the story side of a Clarify thread: the story card (the story list card's frame), its Publish, and the tick list. A link is the product's
  * expander with the product's quoted card inside, read when it is opened.
  */
-import { useRef, useState, type ReactNode } from 'react';
-import { Pencil, Trash2 } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useAuth } from '@/auth';
 import { Button } from '@/components/ui/button';
@@ -15,7 +14,6 @@ import { ThreadLineGroup, ThreadLineItem } from '@/app/components/shared';
 import { ConfirmDialog as PublishDialog } from '@/app/components/shared/confirm-dialog';
 import { CardExpander } from '@/app/components/shared/presentational/card-footer';
 import { QuotedStory } from '@/app/components/social/point-card-with-links';
-import { CANVAS_QUIET_ACTION } from '@/app/components/canvas/canvas-pill-styles';
 import { TagPills } from '@/app/components/shared/tag-pills';
 import { loadAttachment, type Shareable } from '@/app/data/chat-ui-helpers';
 import { deleteClarifyDraft, type ClarifyDraft } from '@/app/data/clarify-service';
@@ -23,6 +21,7 @@ import { editClarifyStory, publishClarifyStory, tickClarifyLines } from '@/app/d
 import { cn, extractHashtags, stripHashtags } from '@/lib/utils';
 import { AttachmentCard } from './AttachmentCard';
 import { ConfirmDialog } from './ChatDialogs';
+import { CardActions } from './ClarifyCardActions';
 import { ClarifyVisibilityControl } from './ClarifyVisibilityControl';
 import { ClarifyStoryFooter } from './ClarifyStoryFooter';
 import { runClarifyDraft, runOffer } from './clarify-run';
@@ -37,7 +36,6 @@ import {
 } from './clarify-copy';
 
 const OUTLINE = 'h-11 min-h-11 border-blue-600 text-blue-600 hover:bg-blue-50 hover:text-blue-700';
-const ICON = `${CANVAS_QUIET_ACTION} h-auto min-h-11 w-11 px-0`;
 const NOTE = 'break-words text-sm text-muted-foreground';
 
 /** The point card's linked story, read when the expander is opened. (A story's linked point opens through the list story card's own parts: ClarifyStoryFooter.) */
@@ -154,13 +152,8 @@ export function ClarifyStoryCard({ draft, userId, onChanged, toChat = false, lat
   const earlier = !published && draft.isLatest === false;
   const author = clarifyStoryAuthor(user, userId);
   const { name } = author;
-  // the story's own actions, in its header where the list story card keeps its owner controls: opening the point never moves them
-  const actions: ReactNode = !published && !editing && (
-    <div className="-mr-2 -mt-2 flex shrink-0 items-center">
-      {!earlier && <Button type="button" variant="ghost" className={ICON} aria-label="Edit story" onClick={() => setEditing(true)} data-testid={`clarify-edit-${draft.id}`}><Pencil className="h-4 w-4" aria-hidden /></Button>}
-      <Button type="button" variant="ghost" className={ICON} aria-label="Delete story" onClick={() => setDeleting(true)} data-testid={`clarify-delete-${draft.id}`}><Trash2 className="h-4 w-4" aria-hidden /></Button>
-    </div>
-  );
+  // P1857 round 7, D97: the story draft's buttons sit where the point draft's do, in the card's bottom row on the right: Edit, Delete (no Mention: the server takes only a point as a mention target)
+  const showActions = !published && !editing;
   const remove = async () => {
     try {
       const r = await deleteClarifyDraft(draft.id);
@@ -187,7 +180,6 @@ export function ClarifyStoryCard({ draft, userId, onChanged, toChat = false, lat
                   <ClarifyVisibilityControl draft={draft} earlier={earlier} sourceName="" onChanged={onChanged} chat={toChat} />
                 </div>
               </div>
-              {actions}
             </div>
             {!editing && <StoryWords draft={draft} />}
             {!editing && <StoryNotes draft={draft} />}
@@ -197,6 +189,11 @@ export function ClarifyStoryCard({ draft, userId, onChanged, toChat = false, lat
         {editing && <div className="px-4 pb-4"><StoryEditor draft={draft} onClose={() => setEditing(false)} onSaved={onChanged} /><StoryNotes draft={draft} /></div>}
         {footerPointId && (
           <ClarifyStoryFooter pointId={footerPointId} userId={userId} author={author} />
+        )}
+        {showActions && (
+          <div className="min-w-0 px-2 pb-2" data-testid={`clarify-card-footer-${draft.id}`}>
+            <CardActions id={draft.id} noun="story" onEdit={earlier ? undefined : () => setEditing(true)} onDelete={() => setDeleting(true)} />
+          </div>
         )}
         {earlier && <p className="px-4 pb-2 text-right text-sm text-muted-foreground" data-testid="clarify-earlier">{EARLIER_LABEL}</p>}
       </article>

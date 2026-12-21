@@ -4,7 +4,7 @@
  * Each of the six reads of listEligibleRoundTopics, and the canvas one, is made to fail in turn.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
 type Read = 'own_stories' | 'own_points' | 'chat_messages' | 'point_positions' | 'points' | 'chat_stories';
@@ -110,7 +110,9 @@ describe('D64: a read that failed says so, and a press loads the list', () => {
     if (read === 'chat_messages') expect(screen.queryByTestId('listening-topic-story-s-chat')).toBeNull();
     db.fail.clear();
     fireEvent.click(screen.getByTestId('listening-topics-retry'));
-    expect(await screen.findByTestId('listening-topic-point-p-chat')).toBeInTheDocument();
+    // Round 7, D94: while the chat could not be read, its point you hold a position on is listed under "Your points"; once
+    // the chat is read it moves under "In this chat".
+    await waitFor(() => expect(within(screen.getByTestId('listening-topic-group-chat')).getByTestId('listening-topic-point-p-chat')).toBeInTheDocument());
     expect(screen.getByTestId('listening-topic-story-s-chat')).toBeInTheDocument();
     expect(screen.getByTestId('listening-topic-story-s-own')).toBeInTheDocument();
     expect(screen.getByTestId('listening-topic-point-p-own')).toBeInTheDocument();
@@ -146,12 +148,14 @@ describe('D64: a read that failed says so, and a press loads the list', () => {
 });
 
 describe('D76: the public points you took a position on', () => {
-  it('are listed after what the chat holds and before your own stories, each once, with no word about the position', async () => {
+  // Round 7, D94 set the headings' order: "In this chat", "Your stories", "Your points" (D76 had your points before your stories).
+  it('are listed under "Your points", after what the chat holds and your own stories, each once, with no word about the position', async () => {
     render(<Host />);
     await screen.findByTestId('listening-topic-point-p-own');
     const rows = screen.getAllByTestId(/^listening-topic-(point|story)-/);
-    expect(rows.map((r) => r.getAttribute('data-testid')!.replace('listening-topic-', ''))).toEqual(['point-p-chat', 'story-s-chat', 'point-p-own', 'story-s-own']);
-    expect(rows[2]!.textContent).toBe('pointOwn p-own');
+    expect(rows.map((r) => r.getAttribute('data-testid')!.replace('listening-topic-', ''))).toEqual(['point-p-chat', 'story-s-chat', 'story-s-own', 'point-p-own']);
+    expect(rows[3]!.textContent).toBe('pointOwn p-own');
+    expect(within(screen.getByTestId('listening-topic-group-points')).getByTestId('listening-topic-point-p-own')).toBeInTheDocument();
   });
 
   it('are found by their station, and a press picks the point', async () => {

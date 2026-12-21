@@ -25,6 +25,7 @@ import { requestPeopleOpen } from './call-people-intent';
 import { AFTER_LEAVE_COPY, screenModel } from './call-screen-model';
 import { chatName, useNow } from './call-ui-kit';
 import { useCallBarTranscribing } from './use-capture-in-call-bar';
+import { stripDraws } from './use-return-bar-shown';
 // P1857 D58: the call screen's own near-black, not blue: blue here competed with the page's own blue main button. One row at every width: the name gives way, not the row.
 const ROW = 'flex min-h-12 items-center gap-2 bg-neutral-900 text-sm text-white';
 const ICON_BTN = 'flex h-10 w-10 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white';
@@ -94,7 +95,7 @@ function Strip({ ctx, chats, onReturn, fallback = null }: { ctx: CallContextValu
   const model = screenModel(ctx, chats, now);
   const transcribing = useCallBarTranscribing(ctx);
   const waiting = useHostWaiting().count; // P1825 §5: the host's count, so a knock shows while the call is minimised
-  if (!model || model.mode === 'ended' || model.mode === 'refused') return <>{fallback}</>;
+  if (!stripDraws(model)) return <>{fallback}</>;
   const ringing = model.mode === 'ringing' || model.mode === 'outcome';
   const waitingText = waiting > 0 ? pillWaitingText(waiting) : '';
   const liveText = transcribing && !ringing ? ` · ${SHORT.running}` : '';

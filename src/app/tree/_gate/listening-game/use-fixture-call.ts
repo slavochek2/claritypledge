@@ -52,9 +52,11 @@ export function useFixtureWiring(listening: ListeningGameState, userId: string, 
       startFromStory: () => undefined,
       openTopicPicker: () => undefined,
       onPublishedInCall: () => true,
+      openMeetingChat: undefined,
+      meetingChatId: undefined,
     },
-    pinnedNow: pinnedPairIds(open, userId, isDesktop),
-    pinnedIds: pinnedPairIds(open, userId, isDesktop),
+    pinnedNow: pinnedPairIds(open),
+    pinnedIds: pinnedPairIds(open),
   };
 }
 

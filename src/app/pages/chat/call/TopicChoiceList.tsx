@@ -4,7 +4,8 @@
  * stories, the public points you took a position on (D76), your own public stories and the canvas points (P1779). There is no row for "nothing" (D63): Send works with
  * nothing picked. D64: both sources loaded and empty says "You have no stories or points yet" with no search field; a
  * read that failed says so with Try again, and what the other source found stays usable. The search reads a story's
- * whole text. The panel scrolls, and the search stays at its top.
+ * whole text. The panel scrolls, and the search stays at its top. Round 7, D94: under headings, "In this chat", "Your stories",
+ * "Your points", each only when it has something, then each canvas, folded (CanvasTopicGroups.tsx).
  */
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Search, X } from 'lucide-react';
@@ -68,6 +69,35 @@ function FailedReads({ topics, canvas, onRetry, onCanvasRetry }: { topics?: bool
       {topics && <ReadFailed testId="topics" text={LISTENING_GAME_UI.topicsFailed} onRetry={onRetry} />}
       {canvas && <ReadFailed testId="canvas" text={LISTENING_GAME_UI.canvasPointsFailed} onRetry={onCanvasRetry} />}
     </>
+  );
+}
+
+/** Round 7, D94: the list's headings in their order, each with what it holds (an empty one is not drawn). A topic the
+ *  reader did not mark as your own was shared in this chat. */
+function topicSections(topics: readonly EligibleRoundTopic[]) {
+  const own = (kind: EligibleRoundTopic['kind']) => topics.filter((t) => t.from === 'own' && t.kind === kind);
+  return [
+    { key: 'chat', heading: LISTENING_GAME_UI.topicsInThisChat, topics: topics.filter((t) => t.from !== 'own') },
+    { key: 'stories', heading: LISTENING_GAME_UI.topicsYourStories, topics: own('story') },
+    { key: 'points', heading: LISTENING_GAME_UI.topicsYourPoints, topics: own('point') },
+  ].filter((s) => s.topics.length > 0);
+}
+
+function TopicSection({ id, heading, topics, onPick }: { id: string; heading: string; topics: readonly EligibleRoundTopic[]; onPick: (topic: EligibleRoundTopic) => void }) {
+  return (
+    <li data-testid={`listening-topic-group-${id}`}>
+      <p className="px-2.5 pb-1 pt-3 text-xs font-semibold text-muted-foreground first:pt-1">{heading}</p>
+      <ul>
+        {topics.map((t) => (
+          <li key={`${t.kind}:${t.id}`}>
+            <button type="button" data-testid={`listening-topic-${t.kind}-${t.id}`} onClick={() => onPick(t)} className="flex min-h-11 w-full items-start rounded-lg px-2.5 py-2 text-left text-sm hover:bg-blue-50">
+              <KindBadge kind={t.kind} />
+              <span className="line-clamp-2 min-w-0 flex-1">{t.label}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </li>
   );
 }
 
@@ -156,17 +186,10 @@ export function TopicChoiceList({ topics, loading, failed, onRetry, canvas, view
         </div>
         <ul className="p-2">
           {nothing && <NothingListed loading={stillLoading} hasQuery={searched(hasQuery, unread, topics, canvas)} />}
-          {shown.map((t) => (
-            <li key={`${t.kind}:${t.id}`}>
-              <button type="button" data-testid={`listening-topic-${t.kind}-${t.id}`} onClick={() => onPick(t)} className="flex min-h-11 w-full items-start rounded-lg px-2.5 py-2 text-left text-sm hover:bg-blue-50">
-                <KindBadge kind={t.kind} />
-                <span className="line-clamp-2 min-w-0 flex-1">{t.label}</span>
-              </button>
-            </li>
-          ))}
+          {topicSections(shown).map((s) => <TopicSection key={s.key} id={s.key} heading={s.heading} topics={s.topics} onPick={onPick} />)}
           <FailedReads topics={failed} canvas={canvas?.failed} onRetry={onRetry} onCanvasRetry={canvas?.onRetry} />
           {canvas && (
-            <CanvasTopicGroups topics={canvasShown} viewerId={viewerId} onPick={onPick} onLoadMore={!hasQuery && canvas.hasMore ? canvas.onLoadMore : undefined} />
+            <CanvasTopicGroups topics={canvasShown} viewerId={viewerId} onPick={onPick} searching={hasQuery} onLoadMore={!hasQuery && canvas.hasMore ? canvas.onLoadMore : undefined} />
           )}
         </ul>
       </div>

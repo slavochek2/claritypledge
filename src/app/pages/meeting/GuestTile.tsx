@@ -8,7 +8,6 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { Mic, MicOff, Video, VideoOff } from 'lucide-react';
 import { PersonAvatar } from '@/components/ui/person-avatar';
 import { cn } from '@/lib/utils';
-import { DeviceMenu } from '@/app/components/calls/DeviceMenu';
 import { DevicePill } from '@/app/components/calls/DevicePill';
 import type { GuestPreview } from './use-guest-preview';
 import { HINT_BLOCKED, unblockLine } from './guest-waiting-copy';
@@ -70,14 +69,13 @@ export function GuestTile({ preview, name }: { preview: GuestPreview; name: stri
       </div>
       <div className="flex items-start justify-center gap-4 sm:gap-6">
         {/* D59, D77: from sm up the arrow and its button are one pill, as in the call. */}
-        <DevicePill section="mic" actions={devices}>
+        {/* P1857 round 7, D104: a phone gets the same two buttons with their own arrows; the separate device button is gone. */}
+        <DevicePill section="mic" actions={devices} phoneArrow>
           <Toggle on={micOn} label={micOn ? 'Turn off microphone' : 'Turn on microphone'} hint={micHint} onClick={toggleMic} disabled={!!micHint}>
             {micOn ? <Mic className="h-5 w-5" aria-hidden="true" /> : <MicOff className="h-5 w-5" aria-hidden="true" />}
           </Toggle>
         </DevicePill>
-        {/* Below sm one button opens all the lists, as in the call tray (CallControls). */}
-        <div className="flex h-12 items-center sm:hidden"><DeviceMenu variant="sheet" sections={['mic', 'cam']} actions={devices} /></div>
-        <DevicePill section="cam" actions={devices}>
+        <DevicePill section="cam" actions={devices} phoneArrow>
           <Toggle on={camOn} label={camOn ? 'Turn off camera' : 'Turn on camera'} hint={camHint} onClick={() => void toggleCamera()}>
             {camOn ? <Video className="h-5 w-5" aria-hidden="true" /> : <VideoOff className="h-5 w-5" aria-hidden="true" />}
           </Toggle>

@@ -47,8 +47,8 @@ const ON = { on: true, starting: false, start: vi.fn() } as never;
 const OFF = { on: false, starting: false, start: vi.fn() } as never;
 const SINCE = '2026-12-18T09:00:00Z';
 const mirror = (over: Partial<CallMirror> = {}): CallMirror => ({ summary: mirrorChat, rootId: null, open: vi.fn(), back: vi.fn(), since: SINCE, earlierOpen: false, setEarlierOpen: vi.fn(), ...over });
-const show = async (m: CallMirror, over: { transcribe?: never; visible?: boolean; trayHasClarify?: boolean } = {}) => {
-  render(wrap(<MirrorTab mirror={m} transcribe={over.transcribe ?? ON} visible={over.visible ?? true} trayHasClarify={over.trayHasClarify ?? false} />));
+const show = async (m: CallMirror, over: { transcribe?: never; visible?: boolean; trayHasClarify?: boolean; backUnder?: boolean } = {}) => {
+  render(wrap(<MirrorTab mirror={m} transcribe={over.transcribe ?? ON} visible={over.visible ?? true} trayHasClarify={over.trayHasClarify ?? false} backUnder={over.backUnder ?? false} />));
   // The tab's parts load lazily: wait for the one that answers what is shown (the list, the sentence or the thread).
   await waitFor(() => expect(document.querySelector('[data-testid="call-mirror-threads"],[data-testid="call-mirror-ready"],[data-testid="call-mirror-cold"],[data-testid="mirror-thread"]')).not.toBeNull());
   await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
@@ -125,11 +125,16 @@ describe('D57, D70: the tab', () => {
     expect(screen.getByTestId('mirror-start-transcribing')).toHaveTextContent('Start AI transcription for everyone');
     expect(screen.getByTestId('call-mirror-threads')).toBeInTheDocument();
   });
+  // P1857 round 7, D96: the way back stands left of the tabs (the panel's header draws it); this tab draws it on its own line
+  // only when the tabs' row has no room for it.
   it('an open thread has one way back and draws no header of its own', async () => {
     const m = mirror({ rootId: 'old-1' });
     await show(m);
     expect(screen.getByTestId('mirror-thread').dataset.root).toBe('old-1');
     expect(h.thread.mock.calls[0]![0]).toMatchObject({ inCallPanel: { headless: true } });
+    expect(screen.queryByTestId('thread-back')).toBeNull();
+    cleanup();
+    await show(m, { backUnder: true });
     fireEvent.click(screen.getByTestId('thread-back'));
     expect(m.back).toHaveBeenCalledTimes(1);
   });
@@ -140,13 +145,14 @@ describe('D57, D70: the tab', () => {
     await show(mirror({ rootId: 'old-1' }));
     expect(screen.getAllByText('Only you see this')).toHaveLength(1);
   });
-  it('one Clarify at a time: none here while the one above the tray is on screen, one otherwise', async () => {
+  // P1857 round 7, D91: an open Clarify thread has no Clarify button; the list keeps one.
+  it('one Clarify at a time: none here while the one above the tray is on screen, one on the list otherwise, none on a thread', async () => {
     for (const rootId of [null, 'old-1']) {
       await show(mirror({ rootId }), { trayHasClarify: true });
       expect(screen.queryByTestId('mirror-clarify')).toBeNull();
       cleanup();
       await show(mirror({ rootId }));
-      expect(screen.getAllByTestId('mirror-clarify')).toHaveLength(1);
+      expect(screen.queryAllByTestId('mirror-clarify')).toHaveLength(rootId ? 0 : 1);
       cleanup();
     }
   });

@@ -6,7 +6,8 @@ import { StrictMode } from 'react';
 import { PostRevealLiveSliders } from '@/app/pages/chat/call/ListeningRoundSections';
 import { cleanup, fireEvent, render, renderHook, screen, waitFor, within, act } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildTileListeningProps, watcherBell } from '@/app/components/calls/call-stage-listening';
+import { buildTileListeningProps } from '@/app/components/calls/call-stage-listening';
+import { remindableRound } from '@/app/components/calls/room/remind-roles';
 import { RoomAskPair } from '@/app/components/calls/room/RoomAskPair';
 import { useRoomAsk } from '@/app/components/calls/use-room-ask';
 import { CallTileView } from '@/app/components/calls/call-tile';
@@ -336,7 +337,8 @@ describe('P1767 item 3: cards belong to the pair', () => {
   const show = (id: string, game: ListeningGameState, viewer: string) =>
     render(<CallTileView tile={tile(id)} speakingLabel="Speaking" mutedLabel="Muted" listening={buildTileListeningProps(id, game, viewer, { onReviewPrinciple: vi.fn() })} />);
 
-  it('someone outside the round: no card, also on their own screen, where the mark stays and the bell is theirs', () => {
+  // P1857 round 7, D99: the reminder is anyone's while the round runs ("Remind roles"), no longer a watcher's bell.
+  it('someone outside the round: no card, also on their own screen, where the mark stays, and they can remind', () => {
     const round = makeRound();
     const game = makeGame({ optedInIds: opted, openRound: round, activeRound: round });
     const others = show('u3', game, 'u1');
@@ -347,7 +349,7 @@ describe('P1767 item 3: cards belong to the pair', () => {
     expect(mine.container.querySelector('[data-card-state]')).toHaveAttribute('data-card-state', 'none');
     expect(screen.queryByTestId('tile-role-card')).toBeNull();
     expect(screen.getByTestId('tile-review-principle')).toBeInTheDocument();
-    expect(watcherBell(game, 'u3', 3)).not.toBeNull();
+    expect(remindableRound(game)).toBe(round);
   });
 
   it('the pair keep their cards', () => {

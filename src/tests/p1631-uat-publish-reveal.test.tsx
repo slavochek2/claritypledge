@@ -169,7 +169,8 @@ describe('P1631 UAT: the jump to a just-published card', () => {
         </MemoryRouter>,
       );
       act(() => reveal({ status: 'published', messageId: 'card-12', conversationId: 'conv-id-1234', threadRootId: 'root-x' }));
-      expect(onPublishedInCall).toHaveBeenCalledWith({ conversationId: 'conv-id-1234', threadRootId: 'root-x' });
+      // P1857 round 7, D98: the call is also told which card, so Meeting chat can open on it.
+      expect(onPublishedInCall).toHaveBeenCalledWith({ conversationId: 'conv-id-1234', threadRootId: 'root-x', messageId: 'card-12' });
       expect(claimPublishedCard('card-12')).toBe(true);
       expect(path, 'no navigation away from the call').toBe('/chats/c/conv-id-1234?clarify=root-id-1');
     });

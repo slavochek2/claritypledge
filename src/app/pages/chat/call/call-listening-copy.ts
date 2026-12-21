@@ -57,7 +57,6 @@ export const LISTENING_GAME_UI = {
 
   // CallBar & Chrome
   ring: 'Ring', // [copy]
-  ringBellAction: 'Ring the bell', // [copy]
   ringLabel: (name: string) => `Ring bell from ${who(name)}`, // [copy]
   ringingNotice: 'Bell rung', // [copy]
   reviewPrinciple: 'Review principle', // [copy]
@@ -125,8 +124,14 @@ export const LISTENING_GAME_UI = {
   /** D69: above a desktop's tray, followed by where the round stands. */
   backToRound: 'Back to round',
   othersRound: (a: string, b: string) => `${a} and ${b} are in a listening round`,
-  othersRoundBody: 'You can ask someone to listen when it ends.',
-  watchRound: 'Watch the round',
+  /** P1857 round 7, D99, all draft words until the founder approves them: the bell is a role reminder. */
+  seeRound: 'See the round', // [copy: draft, was "Watch the round"]
+  remindRoles: 'Remind roles', // [copy: draft]
+  remindHint: (a: string, b: string) => `Remind ${a} and ${b} to stay in their roles`, // [copy: draft]
+  remindHintPair: 'Remind you both to stay in your roles', // [copy: draft]
+  remindedPair: (name: string) => `${name} reminds you both of your roles.`, // [copy: draft]
+  remindedOthers: (name: string, a: string, b: string) => `${name} reminds ${a} and ${b} of their roles.`, // [copy: draft]
+  reminderSent: 'Reminder sent.', // [copy: draft]
   clarifyNeedsTranscript: 'Clarify reads the transcript of what was just said. Nobody is transcribing yet.',
   clarifyWhenUnmuted: 'Your words are added to the transcript when you unmute. Then you can use Clarify.', // [copy] P1857 D85
   clarifyWaits: 'Clarify comes back when your transcript is running again.', // [copy]
@@ -137,6 +142,13 @@ export const LISTENING_GAME_UI = {
   /** D72: what opens the point or story inside the notice. */
   aboutStory: 'About a story',
   aboutPoint: 'About a point',
+  /** P1857 round 7, D94: beside the arrow that opens a point or story to its full text. */
+  showAll: 'Show all',
+  /** Round 7, D94: the choice list's headings, each shown only when it has something; then each canvas by its name. */
+  topicsInThisChat: 'In this chat',
+  topicsYourStories: 'Your stories',
+  topicsYourPoints: 'Your points',
+  showLess: 'Show less',
   /** D72: someone not opted in reads this above Accept. */
   acceptOpensPrinciple: 'Accept opens the principle first.',
   /** D70: the Mirror's Clarifies from before this call, under one line. */

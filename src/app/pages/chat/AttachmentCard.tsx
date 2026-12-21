@@ -12,7 +12,7 @@ import { FeedStoryCard } from '@/app/components/feed/feed-story-card';
 import { loadAttachment, type Shareable } from '@/app/data/chat-ui-helpers';
 import type { ChatAttachmentKind } from '@/app/data/chat-mappers';
 import { Button } from '@/components/ui/button';
-import type { PointWithUserPosition } from '@/app/types';
+import type { PointWithUserPosition, PositionType } from '@/app/types';
 import { ArtifactAttachmentCard } from './ArtifactAttachmentCard';
 import { PrivatePointAttachment } from './PrivatePointAttachment';
 import { notePrivatePoint } from './private-point-cache';
@@ -107,21 +107,22 @@ function PointAttachmentBody({ point: read, viewerId, compact, conversationId, m
   const { point, owner, onScreen } = useSharedPointLive(read, viewerId, compact || isPrivate ? null : sharedBy ?? null, !compact, box);
   const lgCtx = useListeningGameContext();
   const { summaries, onOpenRoundThread } = usePointListeningSummaries(point.id);
-  const [positionSaved, setPositionSaved] = useState(false);
+  // Round 7, D90: the position the card shows now (null once removed); unknown until the card says, then the read's.
+  const [shown, setShown] = useState<boolean | null>(null);
   useEffect(() => {
     if (isPrivate) notePrivatePoint(point.id);
   }, [isPrivate, point.id]);
-  const hasPosition = Boolean(point.userPosition?.position || positionSaved);
+  const hasPosition = shown ?? Boolean(point.userPosition?.position);
   const canStartRound = Boolean(
     !compact &&
       lgCtx?.canAsk &&
       hasPosition &&
       lgCtx.startFromPoint,
   );
-  const handlePositionSaved = useCallback(() => setPositionSaved(true), []);
+  const handlePosition = useCallback((p: PositionType | null) => setShown(p !== null), []);
   const card = !isPrivate || compact
-    ? <FeedPointCard point={point} owner={owner} compact={compact} shareOnly onPositionSaved={handlePositionSaved} />
-    : <PrivatePointAttachment point={point} conversationId={conversationId} messageId={messageId} onPositionSaved={handlePositionSaved} viewerId={viewerId} active={onScreen} />;
+    ? <FeedPointCard point={point} owner={owner} compact={compact} shareOnly onPositionChange={handlePosition} />
+    : <PrivatePointAttachment point={point} conversationId={conversationId} messageId={messageId} onPositionChange={handlePosition} viewerId={viewerId} active={onScreen} />;
   if (compact) return card;
   return (
     <div ref={setBox}>
@@ -130,7 +131,6 @@ function PointAttachmentBody({ point: read, viewerId, compact, conversationId, m
         pointId={point.id}
         summaries={summaries}
         canStartRound={canStartRound}
-        askName={lgCtx?.askName}
         onStartRound={canStartRound ? () => lgCtx?.startFromPoint?.(point.id) : undefined}
         onOpenRoundThread={onOpenRoundThread}
       />
@@ -149,7 +149,7 @@ function ReadyAttachment({ kind, item, viewerId, compact, conversationId, messag
     <div className={`mt-1 w-full max-w-md ${shareable ? HIDE_CARD_CHROME_KEEP_SHARE : HIDE_CARD_CHROME}`} data-testid={`attachment-${kind}`}>
       {item.kind === 'point' && item.point && <PointAttachmentBody point={item.point} viewerId={viewerId} compact={compact} conversationId={conversationId} messageId={messageId} sharedBy={sharedBy} />}
       {item.kind === 'story' && item.story && <FeedStoryCard story={item.story} linkedPoints={item.linkedPoints} currentUserId={viewerId} compact={compact} inChat />}
-      {item.kind === 'story' && item.story && !compact && <StoryAsk storyId={item.story.id} />}
+      {item.kind === 'story' && item.story && !compact && <StoryAsk storyId={item.story.id} authorId={item.story.authorId} viewerId={viewerId} />}
     </div>
     </TodaysStoryPage.Provider>
   );

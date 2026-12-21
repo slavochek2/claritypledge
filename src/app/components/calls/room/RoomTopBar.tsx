@@ -4,7 +4,8 @@
  * - Phone: minimise, then one wide button with the people count and the time that opens People; the time
  *   stays there in every state (D73).
  * - Desktop: minimise, time, name and the host's (i) on the left; faces and the count on the right.
- * The call's labels (Transcribing, Recording) sit at the right; on a phone their full size takes a line of its own below.
+ * The call's labels (Transcribing, Recording) sit at the right on a desktop. On a phone the transcription is a small mark
+ * right beside the time, never a label over the pictures (round 7, D103); a recording's countdown still takes a line below.
  */
 import type { ReactNode } from 'react';
 import { ChevronDown, Users } from 'lucide-react';
@@ -87,7 +88,7 @@ export function RoomTopBar({ model, header, tr, barVisible, minimise, people, ti
   const { roomId, endMyCapture } = useRoomCapture();
   const stopOther = roomId ? () => endMyCapture(roomId, { stop: true }) : undefined;
   const labels: ReactNode = (
-    <CallActivityLabels recording={recording} transcribe={tr.transcribe ?? null} barVisible={barVisible} onOpenRoom={minimise} onStopTranscribing={tr.transcribe?.on ? tr.transcribe.stop : stopOther} below={isDesktop ? undefined : tr.otherName ? 'join-line' : 'bar'} />
+    <CallActivityLabels recording={recording} transcribe={tr.transcribe ?? null} barVisible={barVisible} onOpenRoom={minimise} onStopTranscribing={tr.transcribe?.on ? tr.transcribe.stop : stopOther} below={isDesktop ? undefined : tr.otherName ? 'join-line' : 'bar'} markOnly={!isDesktop} />
   );
   const details = <MeetingDetailsButton conversationId={model.conversationId} chat={model.chat} />;
   return (
@@ -98,10 +99,11 @@ export function RoomTopBar({ model, header, tr, barVisible, minimise, people, ti
         {isDesktop && <Title model={model} />}
         {!isDesktop && <h2 className="sr-only" data-testid="call-screen-name">{model.name}</h2>}
         <Middle model={model} people={people} tiles={tiles} isDesktop={isDesktop} inCall={inCall} />
+        {!isDesktop && labels}
         <span className="pointer-events-auto empty:hidden">{details}</span>
         {isDesktop && tr.otherName && <div className="pointer-events-auto ml-auto min-w-0 shrink rounded-full bg-black/45 px-3"><LiveLine name={tr.otherName} onJoin={tr.onJoin} starting={tr.transcribe?.starting} quiet={inRound} /></div>}
         <div className={cn('flex shrink-0 items-center gap-2', !tr.otherName && 'ml-auto')}>
-          {labels}
+          {isDesktop && labels}
           <span className="pointer-events-auto empty:hidden"><MeetingWaitingChip /></span>
           {isDesktop && inCall && <PeoplePill model={model} people={people} isDesktop faces={tiles} />}
         </div>

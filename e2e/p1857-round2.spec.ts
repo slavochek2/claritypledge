@@ -209,7 +209,8 @@ test('D29, D31: the chat offers the ask in sight; Your Mirror says nobody transc
   await pageA.getByTestId('call-chat').click();
   const panel = pageA.getByTestId('call-chat-panel');
   await expect(panel).toBeVisible({ timeout: STEP });
-  await expect(panel.getByTestId('call-panel-ask-topic')).toBeVisible();
+  // P1857 round 7, D91 (it replaced D29's ask in the chat): no ask at the top of Meeting chat; Request to listen does it.
+  await expect(panel.getByTestId('call-panel-ask-topic')).toHaveCount(0);
   await shot(pageA, 'desktop-chat-ask-row');
   await panel.getByTestId('call-tab-mirror').click();
   await expect(panel.getByTestId('call-mirror-cold')).toBeVisible();

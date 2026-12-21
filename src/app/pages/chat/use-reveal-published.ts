@@ -24,7 +24,7 @@ export function useRevealPublished(): (result: PublishResult, stay?: boolean) =>
       resync?.();
       return;
     }
-    if (onPublishedInCall?.({ conversationId: r.conversationId, threadRootId: r.threadRootId ?? null })) {
+    if (onPublishedInCall?.({ conversationId: r.conversationId, threadRootId: r.threadRootId ?? null, messageId: r.messageId })) {
       resync?.();
       return;
     }

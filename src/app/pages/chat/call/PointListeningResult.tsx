@@ -2,20 +2,17 @@
  * @file PointListeningResult.tsx
  * @description P1725: a point-linked listening round's result on the point card in the event chat
  * (persists after the call). UAT round 2: one compact line, "Listening round · {n}/10" and Open,
- * plus the "Start a listening round" button when in an active event call.
+ * plus "Request to listen" under it when in a call (P1857 round 7, D90: RequestToListenUnder).
  */
-import { Hand } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import type { PointListeningSummary } from '@/app/data/call-listening-game';
 import { LISTENING_GAME_UI } from './call-listening-copy';
+import { RequestToListenUnder } from './RequestToListenUnder';
 
 interface Props {
   pointId: string;
   summaries: PointListeningSummary[];
   canStartRound: boolean;
   onStartRound?: () => void;
-  /** The one person who can be asked, or null when there is a choice. */
-  askName?: string | null;
   onOpenRoundThread?: (rootId: string) => void;
 }
 
@@ -24,7 +21,6 @@ export function PointListeningResult({
   summaries,
   canStartRound,
   onStartRound,
-  askName = null,
   onOpenRoundThread,
 }: Props) {
   if (summaries.length === 0 && !canStartRound) return null;
@@ -65,19 +61,7 @@ export function PointListeningResult({
         );
       })}
 
-      {canStartRound && onStartRound && (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          data-testid={`point-start-listening-${pointId}`}
-          onClick={onStartRound}
-          className="min-h-10 w-full gap-1.5 text-xs"
-        >
-          <Hand className="h-3.5 w-3.5" aria-hidden="true" />
-          {LISTENING_GAME_UI.askToListenAbout(askName)}
-        </Button>
-      )}
+      {canStartRound && onStartRound && <RequestToListenUnder testId={`point-start-listening-${pointId}`} onPress={onStartRound} />}
     </div>
   );
 }

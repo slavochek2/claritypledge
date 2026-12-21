@@ -7,6 +7,10 @@
  * recording's 3 s countdown, or its note ("Not recorded on this device").
  *
  * The labels stay mounted in one place whether shrunk or not, so a Stop question open in one of them survives the shrink.
+ *
+ * P1857 round 7, D103: on a phone (`markOnly`) the transcription is only ever the small mark beside the time, never a label
+ * over the pictures: a warning ("Live text stalled", "Mic lost") colours the mark and is read out, and pressing the mark
+ * opens the list with Stop, Open room and Reconnect mic. The recording's countdown and note still show in full there.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
@@ -52,7 +56,7 @@ function useCloseOutside(open: boolean, root: React.RefObject<HTMLDivElement | n
 const HELD: ReadonlySet<CaptureStatusKind> = new Set<CaptureStatusKind>(['paused', 'autoPaused', 'muted', 'stopping']);
 
 /** P1853: one gray wave for whatever runs, transcription or recording; the button's name says which, in the labels' own words. */
-function ShrunkToggle({ transcription, recording, open, onToggle }: { transcription: CaptureStatusKind | null; recording: boolean; open: boolean; onToggle: () => void }) {
+function ShrunkToggle({ transcription, recording, open, onToggle, warn = false }: { transcription: CaptureStatusKind | null; recording: boolean; open: boolean; onToggle: () => void; warn?: boolean }) {
   const name = RECORDING_COPY.showActivity([...(transcription ? [SHORT[transcription]] : []), ...(recording ? [RECORDING_COPY.recording] : [])]);
   const moving = recording || (transcription !== null && !HELD.has(transcription));
   return (
@@ -63,7 +67,8 @@ function ShrunkToggle({ transcription, recording, open, onToggle }: { transcript
       title={name}
       aria-expanded={open}
       onClick={onToggle}
-      className="pointer-events-auto inline-flex min-h-11 items-center gap-2 rounded-full bg-black/40 px-3 text-white backdrop-blur transition-colors hover:bg-black/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+      data-warn={warn || undefined}
+      className={`pointer-events-auto inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-white backdrop-blur transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${warn ? 'bg-amber-600 hover:bg-amber-700' : 'bg-black/40 hover:bg-black/55'}`}
     >
       <CallWave moving={moving} testId="call-activity-wave" />
       <ChevronDown className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
@@ -83,7 +88,7 @@ function Labels({ shrunk, open, below, children }: { shrunk: boolean; open: bool
       data-testid={shrunk ? 'call-activity-list' : 'call-activity-labels'}
       role="group"
       aria-label={RECORDING_COPY.callActivity}
-      className={!shrunk ? below ? `absolute right-0 ${below === 'join-line' ? 'top-[calc(78px+var(--shared-line,0px))]' : 'top-[calc(26px+var(--shared-line,0px))]'} flex w-max max-w-[calc(100vw-1rem)] flex-col items-end gap-1` : 'flex min-w-0 flex-wrap items-center justify-end gap-1' : open ? LIST : 'hidden'}
+      className={!shrunk ? below ? `absolute right-0 ${below === 'join-line' ? 'top-[calc(78px+var(--round-line,0px)+var(--shared-line,0px))]' : 'top-[calc(26px+var(--round-line,0px)+var(--shared-line,0px))]'} flex w-max max-w-[calc(100vw-1rem)] flex-col items-end gap-1` : 'flex min-w-0 flex-wrap items-center justify-end gap-1' : open ? LIST : 'hidden'}
     >
       {shrunk && <p className="px-1 text-sm font-semibold text-white">{RECORDING_COPY.callActivity}</p>}
       {children}
@@ -123,7 +128,18 @@ function useActivityList(shrunk: boolean, root: React.RefObject<HTMLDivElement |
   return { open, hover, toggle };
 }
 
-export function CallActivityLabels({ recording, transcribe, barVisible, onOpenRoom, onStopTranscribing, below }: {
+/** Whether the labels are shrunk to the mark, and whether the mark warns. A desktop shrinks after 5 s and holds a warning
+ *  at full size; a phone (round 7, D103) is always the mark, amber for a warning, unless a recording needs its full words. */
+function useActivityShape(recording: CallRecording | undefined, barVisible: boolean, markOnly: boolean, status: ReturnType<typeof useCaptureStatus>) {
+  const recShown = recordingShown(recording);
+  const needsFull = recordingNeedsFull(recording);
+  const signature = `${barVisible}|${barVisible ? status.kind : ''}|${recording?.snapshot.live?.recordingId ?? ''}|${recording?.snapshot.mine.kind ?? ''}`;
+  const shrinking = useShrinkAfter(signature, (barVisible && status.warn && !markOnly) || needsFull);
+  const shrunk = (markOnly ? !needsFull : shrinking) && (barVisible || recShown);
+  return { recShown, shrunk, warn: markOnly && barVisible && status.warn };
+}
+
+export function CallActivityLabels({ recording, transcribe, barVisible, onOpenRoom, onStopTranscribing, below, markOnly = false }: {
   recording: CallRecording | undefined;
   transcribe: TranscribeAction | null;
   /** The transcription label is on show (this call's, or one running in another chat). */
@@ -133,20 +149,19 @@ export function CallActivityLabels({ recording, transcribe, barVisible, onOpenRo
   onStopTranscribing: (() => unknown) | undefined;
   /** A phone: at full size the labels take a line of their own (P1857). */
   below?: LabelsBelow;
+  /** A phone (round 7, D103): the transcription is only the mark, also with a warning. */
+  markOnly?: boolean;
 }) {
   const status = useCaptureStatus();
   const root = useRef<HTMLDivElement>(null);
-  const recShown = recordingShown(recording);
-  const live = recording?.snapshot.live;
-  const signature = `${barVisible}|${barVisible ? status.kind : ''}|${live?.recordingId ?? ''}|${recording?.snapshot.mine.kind ?? ''}`;
-  const hold = (barVisible && status.warn) || recordingNeedsFull(recording);
-  const shrunk = useShrinkAfter(signature, hold) && (barVisible || recShown);
+  const { recShown, shrunk, warn } = useActivityShape(recording, barVisible, markOnly, status);
   const { open, hover, toggle } = useActivityList(shrunk, root);
   if (!barVisible && !recShown) return null;
   return (
     <div ref={root} className="pointer-events-auto relative flex min-w-0 justify-end" data-testid="call-activity" data-shrunk={shrunk}
       onPointerEnter={(e) => hover(e, true)} onPointerLeave={(e) => hover(e, false)}>
-      {shrunk && <ShrunkToggle transcription={barVisible ? status.kind : null} recording={recShown} open={open} onToggle={toggle} />}
+      {shrunk && <ShrunkToggle transcription={barVisible ? status.kind : null} recording={recShown} open={open} onToggle={toggle} warn={warn} />}
+      {markOnly && <span role="status" data-testid="call-activity-said" className="sr-only">{warn ? status.text : ''}</span>}
       <Labels shrunk={shrunk} open={open} below={below}>
         {barVisible && <CallTranscribePill onOpenRoom={onOpenRoom} onStop={onStopTranscribing} named={shrunk} />}
         <CallRecordingPill recording={recording} transcribe={transcribe} underTranscribing={shrunk && barVisible} />

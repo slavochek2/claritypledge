@@ -1,8 +1,8 @@
 /**
  * @file ListeningDraftPanel.tsx
  * @description P1857 D55, D82: the "Request to listen" view, opened by the ask at every size and from the chat: who should
- * listen when there is a choice, then what about (optional, D63), then Send at the bottom, the panel's one filled button. Both numbers come after the yes. D46, D65: in a call's side panel × closes the panel and the choice
- * waits there (RoomSide.tsx keeps it mounted); the header has × only, no Back. Without a panel to close, × cancels the choice.
+ * listen when there is a choice, then what about (optional, D63), then Send at the bottom, the panel's one filled button. Both numbers come after the yes. Round 7, D94: × closes it and forgets the
+ * choice (it replaced D46's "× keeps it"); the chat or Your Mirror only hides it (D65). The header has × only, no Back.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { Check } from 'lucide-react';
@@ -26,7 +26,7 @@ interface Props {
   tiles: readonly CallTile[];
   authorNames: Record<string, string>;
   onAsk: (partnerId: string, topic: AskTopic) => void;
-  /** D46: closes the call's side panel, keeping the choice. */
+  /** Closes the call's side panel; × forgets the choice as well (D94). */
   onClosePanel?: () => void;
   /** False while the chat or Your Mirror hides it: coming back reads the list again (something may have been shared). */
   shown?: boolean;
@@ -108,7 +108,8 @@ export function ListeningDraftPanel({ conversationId, userId, game, tiles, autho
     <div data-testid="listening-draft-panel" className="relative flex min-h-0 flex-1 flex-col bg-slate-50/80 text-foreground">
       <ListeningPanelHeader
         title={LISTENING_GAME_UI.pullUpToSpeak}
-        onClose={onClosePanel ?? game.cancelDraft}
+        // Round 7, D94: × closes it and forgets the choice, with no question; the next Request to listen starts empty.
+        onClose={() => { game.cancelDraft(); onClosePanel?.(); }}
         closeLabel={onClosePanel ? CALL_SCREEN_COPY.closeChat : LISTENING_GAME_UI.cancel}
       />
       {/* A phone's drawer can be shorter than the draft: it scrolls rather than run under the call controls. */}

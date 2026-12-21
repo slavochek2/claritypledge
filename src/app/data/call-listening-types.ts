@@ -145,6 +145,8 @@ export interface EligibleRoundTopic {
   visibility?: 'public' | 'private';
   /** Its hashtags and system tags (st1..st9, understanding), so the picker's search finds a station by "st1". */
   tags?: string[];
+  /** P1857 round 7, D94: where the list found it, for its heading: shared in this chat, or one of your own. Unset on a canvas point. */
+  from?: 'chat' | 'own';
   /** P1779: set when the point comes from a Clarity Canvas both players can open. */
   canvas?: CanvasTopicSource;
   /** P1779: whether you hold a position on it (a round needs one); only set for canvas points. */

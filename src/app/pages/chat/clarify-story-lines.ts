@@ -98,3 +98,15 @@ export function endLine(all: ClarifyDraft[]): string | null {
   const last = all[all.length - 1];
   return last?.kind && last.state === 'done' && isPublished(last) && publishedPartner(last, all) ? ALL_PUBLISHED : null;
 }
+
+/** P1857 round 7, D98: what "Open meeting chat" opens on after a publish in a call: the newest thing published from this thread, a point's card
+ *  in Meeting chat (its message), or a story (null: its card is the chat's newest). Undefined: nothing of this thread is in Meeting chat. */
+export function meetingChatCard(all: readonly ClarifyDraft[], meetingChatId: string | undefined): string | null | undefined {
+  if (!meetingChatId) return undefined;
+  for (const d of [...all].reverse()) {
+    if (isStory(d) && d.storyPublished) return null;
+    const card = [...d.published].reverse().find((p) => p.conversationId === meetingChatId);
+    if (card) return card.messageId;
+  }
+  return undefined;
+}

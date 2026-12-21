@@ -64,28 +64,17 @@ export function optInState(listening: ListeningGameState, identity: string): Opt
   return listening.optedOutIds?.has(identity) ? 'out' : 'undecided';
 }
 
-/** The bell: for someone watching a running round, with three or more people in the call. */
-export function watcherBell(listening: ListeningGameState | undefined, userId: string | null | undefined, participantCount: number) {
-  const active = listening?.enabled ? listening.activeRound : null;
-  if (!listening || !active || !userId || participantCount < 3) return null;
-  if (userId === active.speakerId || userId === active.listenerId) return null;
-  return { busy: listening.busyAction === 'ring', onRing: () => void listening.ring() };
-}
-
 /** The two people of a round once it is accepted: their pictures are large (D56). Nothing moves while it only waits. */
 export function roundPairIds(round: ListeningRound | null): string[] | undefined {
   return round && round.status !== 'pending' ? [round.speakerId, round.listenerId] : undefined;
 }
 
 /**
- * P1857 round 3, D39 and round 4, D56: whose pictures the stage pins for this viewer. Nobody's, until the request is
- * accepted. Then a phone pins the pair for everyone (D3); on a desktop nothing moves for someone else's press: the two
- * people of the round pin it, a watcher never (their line and bell float over the pictures instead, RoomStepCard.tsx).
+ * P1857 round 4, D56 and round 7, D100: whose pictures the stage pins. Nobody's, until the request is accepted; then the
+ * pair, for everyone in the call, on a phone and a desktop alike: a watcher's pictures move too.
  */
-export function pinnedPairIds(round: ListeningRound | null, userId: string | null | undefined, isDesktop: boolean): string[] | undefined {
-  if (!round || !isDesktop) return roundPairIds(round);
-  const inRound = round.speakerId === userId || round.listenerId === userId;
-  return inRound ? roundPairIds(round) : undefined;
+export function pinnedPairIds(round: ListeningRound | null): string[] | undefined {
+  return roundPairIds(round);
 }
 
 /**

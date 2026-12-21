@@ -327,8 +327,9 @@ test('D51, D53: the same two cards on all three screens; End round alone at the 
   expect(b).toEqual(a);
   expect(c).toEqual(a);
   for (const p of [pageA, pageB, pageC]) await expect(p.getByText(/I am|Your job/)).toHaveCount(0);
-  // Two others' round moves nothing on the third person's desktop.
-  await expect(pageC.getByTestId('meeting-pinned-tile')).toHaveCount(0);
+  // Round 7, D100 (it replaced "two others' round moves nothing on the third person's desktop"): every window lays the
+  // round out alike, so the third person's desktop has the pair large on top too.
+  await expect(pageC.getByTestId('meeting-pinned-tile')).toHaveCount(2);
   for (const [n, p] of [['listener', pageA], ['speaker', pageB], ['watcher', pageC]] as const) await shot(p, `cards-${n}`);
 
   // D68: End round is small grey text at the bottom edge, in the same place in every state before 10/10; at 10/10 it is the

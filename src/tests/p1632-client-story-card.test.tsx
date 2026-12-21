@@ -27,15 +27,18 @@ afterEach(cleanup);
 describe('the draft story card', () => {
   const draw = () => render(<MemoryRouter><ClarifyStoryCard draft={draft} userId="user-id-1" onChanged={() => undefined} /></MemoryRouter>);
 
-  it('keeps Edit and Delete in the story header, closed and open, and never beside the linked point', async () => {
+  // P1857 round 7, D97: the story draft's Edit and Delete sit where the point draft's do, in the card's bottom row (they were in its header).
+  it('keeps Edit and Delete in the card\'s bottom row, closed and open, and never in the header or beside the linked point', async () => {
     draw();
     const header = screen.getByTestId('clarify-story-header-d1');
-    expect(within(header).getByTestId('clarify-edit-d1')).toBeTruthy();
-    expect(within(header).getByTestId('clarify-delete-d1')).toBeTruthy();
+    const actions = screen.getByTestId('clarify-actions-d1');
+    expect(within(actions).getByTestId('clarify-edit-d1')).toBeTruthy();
+    expect(within(actions).getByTestId('clarify-delete-d1')).toBeTruthy();
+    expect(within(header).queryByTestId('clarify-edit-d1')).toBeNull();
     fireEvent.click(screen.getByTestId('feed-story-point-expander'));
     const points = await screen.findByTestId('story-linked-points');
     expect(within(points).getByText('Linked point words')).toBeTruthy();
-    expect(within(header).getByTestId('clarify-edit-d1')).toBeTruthy();
+    expect(within(screen.getByTestId('clarify-actions-d1')).getByTestId('clarify-edit-d1')).toBeTruthy();
     expect(within(points).queryByTestId('clarify-edit-d1')).toBeNull();
     expect(within(points).queryByTestId('clarify-delete-d1')).toBeNull();
     expect(within(screen.getByTestId('story-card-footer')).queryByTestId('clarify-delete-d1')).toBeNull();

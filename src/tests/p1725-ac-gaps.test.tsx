@@ -90,7 +90,8 @@ vi.mock('@/app/components/feed/feed-point-card', () => ({
 }));
 
 import { CallTileView } from '@/app/components/calls/call-tile';
-import { buildTileListeningProps, watcherBell } from '@/app/components/calls/call-stage-listening';
+import { buildTileListeningProps } from '@/app/components/calls/call-stage-listening';
+import { remindableRound } from '@/app/components/calls/room/remind-roles';
 import { useRoomAsk } from '@/app/components/calls/use-room-ask';
 import { TranscribePill } from '@/app/components/calls/room/RoomAskPair';
 import { ListeningDraftPanel } from '@/app/pages/chat/call/ListeningDraftPanel';
@@ -266,31 +267,27 @@ describe('P1725 AC gaps: bell and tile order (AC 237, 249)', () => {
   const activeRound = makeRound({ status: 'active' });
   const active = () => makeGame({ openRound: activeRound, activeRound, rounds: [activeRound] });
 
-  // AC 237, D3: in a 2-person call no bell for an observer; with 3+ the observer has it; a pair member never does.
-  it('the observer has the bell only with 3+ people, never in a 2-person call, never for the pair', () => {
-    expect(watcherBell(active(), 'u3', 2)).toBeNull();
-    expect(watcherBell(active(), 'u3', 3)).toBeTruthy();
-    expect(watcherBell(active(), 'u1', 3)).toBeNull();
-    expect(watcherBell(active(), 'u2', 3)).toBeNull();
+  // P1857 round 7, D99 replaced AC 237's watcher's bell: the reminder is "Remind roles" in the round's panel and on the line under
+  // the top bar (p1857-round7-remind-roles.test.tsx), so the stage has no bell, for a watcher or for the pair.
+  it('the stage has no bell, for a watcher or for the pair (D99)', () => {
     const stage = (userId: string) => render(
       <CallStage model={{ mode: 'group', conversationId: 'c1', chat: undefined, name: 'Room', direct: false, status: '', message: null }}
         call={fakeCall({ status: 'in-call', tiles: [makeTile('u1', 'Elif'), makeTile('u2', 'Tessa'), makeTile('u3', 'Oskar', { isLocal: true })] })}
         preview={null} onOk={vi.fn()} isDesktopOverride userId={userId} listening={active()} pinnedParticipantIds={['u1', 'u2']} />,
     );
     const view = stage('u3');
-    expect(screen.getByTestId('tile-ring')).toBeInTheDocument();
+    expect(screen.queryByTestId('tile-ring')).not.toBeInTheDocument();
     view.unmount();
     stage('u1');
     expect(screen.queryByTestId('tile-ring')).not.toBeInTheDocument();
   });
 
-  // AC 249: outside an active round nobody has the bell (a pending round, and no round).
-  it('no one has the bell while a round is only pending or when there is no round', () => {
+  // AC 249, kept by D99: outside an active round nobody can remind (a pending round, and no round); while it runs anyone can.
+  it('no one can remind while a round is only pending or when there is no round', () => {
     const pending = makeRound({ status: 'pending', acceptedAt: null });
     const games = [makeGame({ openRound: pending, rounds: [pending] }), makeGame()];
-    for (const game of games) {
-      for (const id of ['u1', 'u2', 'u3']) expect(watcherBell(game, id, 4)).toBeNull();
-    }
+    for (const game of games) expect(remindableRound(game)).toBeNull();
+    expect(remindableRound(active())).toBe(activeRound);
     render(
       <CallStage model={{ mode: 'group', conversationId: 'c1', chat: undefined, name: 'Room', direct: false, status: '', message: null }}
         call={fakeCall({ status: 'in-call', tiles: [makeTile('u1', 'Elif'), makeTile('u2', 'Tessa'), makeTile('u3', 'Oskar', { isLocal: true })] })}

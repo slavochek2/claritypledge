@@ -138,8 +138,9 @@ async function walk(page: Page, user: TestUser, width: number, name: string) {
 
   // the Mirror closed by hand, then back to the call
   if (width < DESKTOP) await closePhoneChat(page);   // on a phone the sheet's own × is the way out (P1857, D12)
-  // Changed (P1857, D57): in the call the thread has no header of its own; Back, in the line above it, leads to the list.
-  else await page.getByTestId('call-mirror-tab').getByTestId('thread-back').click({ timeout: 15_000 });
+  // Changed (P1857, D57): in the call the thread has no header of its own; Back leads to the list. Round 7, D96: the arrow
+  // stands left of the tabs in the panel's header (under them only when that row is too narrow), so it is found in the panel.
+  else await page.getByTestId('call-chat-panel').getByTestId('thread-back').click({ timeout: 15_000 });
   await expect.poll(() => clarifyRoot(page)).toBeNull();
   await returnToCall(page);
   let release: () => void = () => {};
