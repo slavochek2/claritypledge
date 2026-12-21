@@ -318,10 +318,10 @@ Checked here with a fake camera fed by a public-domain portrait (real face reade
 
 On real phones (only the founder can do these):
 
-- [ ] Browser check owed: `/tree/face-avatar` on the founder's Galaxy S22 with the camera on: the avatar follows smile, frown, raised brows, eye closing and mouth opening; readings per second recorded under Results
-- [ ] Browser check owed: `/tree/face-avatar` on the S22: a one-sided smile shows on the same side of the avatar, as in a mirror
-- [ ] Browser check owed: `/tree/face-avatar` on the S22 with light mode on: drawing stays at 30 frames a second or more (meter)
-- [ ] Browser check owed: `/tree/face-avatar` on a weaker phone: readings per second with light mode off and on, recorded under Results (or the founder records that no weaker phone was available)
+- Moved to P1891 (founder shipped without it): Browser check owed: `/tree/face-avatar` on the founder's Galaxy S22 with the camera on: the avatar follows smile, frown, raised brows, eye closing and mouth opening; readings per second recorded under Results
+- Moved to P1891 (founder shipped without it): Browser check owed: `/tree/face-avatar` on the S22: a one-sided smile shows on the same side of the avatar, as in a mirror
+- Moved to P1891 (founder shipped without it): Browser check owed: `/tree/face-avatar` on the S22 with light mode on: drawing stays at 30 frames a second or more (meter)
+- Moved to P1891 (founder shipped without it): Browser check owed: `/tree/face-avatar` on a weaker phone: readings per second with light mode off and on, recorded under Results (or the founder records that no weaker phone was available)
 
 Round 2. "Made-up" scores are fed in at the point where the reader hands over its scores, so the whole signal path and the real loaded heads are under test. "Head widths" are the width of that character's head.
 
@@ -341,8 +341,8 @@ Round 2. "Made-up" scores are fed in at the point where the reader hands over it
 - [x] All six 3D characters and three drawings switch without reloading, and switching 20 times leaves one 3D canvas. If the 3D library or a head fails to load, or the 3D picture is lost later, the page says so with "Try again" and the flat drawings keep working. Without 3D support the page starts on a flat drawing and says why. — 20 switches: 1 canvas; library blocked, head blocked and picture lost each show the message and recover; with 3D switched off the page starts on a drawing (the reason text is checked in FaceAvatarControls.test.tsx)
 - [x] Network log: only GET requests, all to the pinned reader, 3D library (with its two decoders) and head addresses. No model file is in the git diff. — 0 non-GET; hosts are jsdelivr (reader, 3D library, both heads) and the reader's model address. The app's own shell also reads one list from its test backend on every page. Corrected in round 3: these checks ran under a minute, see "Usage log" under Results. No model file in the diff
 - [x] At 320 px wide every new control is fully visible and at least 40 px tall, and no page text names an emotion. — measured at 320, 375 and 1280 px; page text scanned for emotion words: none
-- [ ] Browser check owed: `/tree/face-avatar` on the S22, movement test run by the founder; the results table pasted under Results.
-- [ ] Browser check owed: `/tree/face-avatar` on the S22: the founder's own one-eye squeeze shows on the same side of the avatar and not on the other.
+- Moved to P1891 (founder shipped without it): Browser check owed: `/tree/face-avatar` on the S22, movement test run by the founder; the results table pasted under Results.
+- Moved to P1891 (founder shipped without it): Browser check owed: `/tree/face-avatar` on the S22: the founder's own one-eye squeeze shows on the same side of the avatar and not on the other.
 
 Round 3:
 
@@ -358,15 +358,15 @@ Round 3:
 - [x] The scorer prints the same numbers twice for the same recording (both steps run again from the video), and reports a planted wrong-side movement and a planted missed movement — two complete reads of one recording gave byte-identical readings and output; the planted missed brow raise and wrong eye were both named, and so were 13 faults planted in the scorer itself
 - [x] The scorer finds nothing wrong when the made-up face does what the prompts ask and the reader can see it: it does not report those as missed or wrong-sided — raised brows, both eye squeezes and the smile of the made-up face: none missed, none on the wrong side. Frown and nose stay "missed" there because the reader hardly sees them on a 3D head (0.10 to 0.13 and 0.00)
 - [x] The scorer runs round 2's own code: a frown whose biggest lift is under 0.08, at a resting noise of 0.008 or less, draws small there and full in the fixed code — a frown of 0.07 at a noise of 0.004 and 0.007: held at 0.07 in round 2, at 0.95 and 0.91 now
-- [ ] Browser check owed: `/tree/face-avatar` on the Mac with its real camera: the founder records "Pull faces", and the scorer reads the file
+- Moved to P1891 (founder shipped without it): Browser check owed: `/tree/face-avatar` on the Mac with its real camera: the founder records "Pull faces", and the scorer reads the file
 - [x] Baseline numbers for round 2 on the founder's takes are recorded under Results, with the camera's real frame rate
 - [x] Stages 2 to 4: for each item kept or dropped, the take 2 numbers before and after are recorded under Results
-- [ ] False brow movement on a still-face nod of 15 degrees is at most 0.10 drawn, and a frown during the nod still shows
+- Moved to P1891 (founder shipped without it): False brow movement on a still-face nod of 15 degrees is at most 0.10 drawn, and a frown during the nod still shows
 - [x] The avatar follows the face with no setup at all; the 20-second setup can be skipped or stopped and keeps what it has; scores for the three setup layers are recorded under Results
 - [x] Quiet learning: one odd reading changes no range by more than 5%, and an hour of made-up ordinary readings does not make small movements draw as full ones (unit test)
 - [x] Nobody in view: the avatar fades out and the page says so; it returns with the face. Leaning in makes it larger
-- [ ] Browser check owed: `/tree/face-avatar` on the S22: the founder frowns, wrinkles the nose, squeezes one eye and talks fast, and each shows on the avatar
-- [ ] Browser check owed: avatar replay at call size, watched by someone who knows the founder: they name the movements they see
+- Moved to P1891 (founder shipped without it): Browser check owed: `/tree/face-avatar` on the S22: the founder frowns, wrinkles the nose, squeezes one eye and talks fast, and each shows on the avatar
+- Moved to P1891 (founder shipped without it): Browser check owed: avatar replay at call size, watched by someone who knows the founder: they name the movements they see
 
 ## Results
 
