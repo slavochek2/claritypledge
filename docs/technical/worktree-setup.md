@@ -138,6 +138,8 @@ It will **not** kill a server that answers HTTP. It aborts instead, naming the p
 
 **Concurrent E2E runs need separate worktrees.** `playwright.config.ts` sets `reuseExistingServer`, so a second run adopts the first run's server and loses it when that run tears down — the predev guard cannot see this and does not prevent it. One worktree per concurrent batch gives each its own port. When it does happen, the `infra-cascade` reporter labels the resulting failures `[infra]` so they are not counted as product bugs.
 
+**Restart the dev server after a rebase.** A rebase that replays a commit which adds a file a later commit deletes can leave a long-running Vite server returning ENOENT for every page (its Tailwind/PostCSS scan keeps the gone file). Restart it on the same port with the same `VITE_` settings and fetch a CSS module (for example `curl -s localhost:PORT/src/index.css`) before a test run ([decisions.md](../decisions.md) 2026-12-22, P1857).
+
 **Pre-commit zombie scan:** `pre-commit-checks.sh` section 19 detects Vite processes whose cwd points to a deleted worktree directory and warns with the PID to kill.
 
 ---
