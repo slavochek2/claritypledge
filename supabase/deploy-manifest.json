@@ -39,9 +39,9 @@
       "stripe-webhook": "b408736500c11c98d8c3affb92f0411cab3ea1469e4e058f602e5db83e242d9d",
       "call-recording": "8c4468b28fcec7dc4be66b6bdcd5e592443ace282eeaf66c6acd7559f9e74f58",
       "mail-counts": "d517d5f3d84c0db758663caf15947a1d5605e3d5f2150514649ea009f638572f",
-      "support-agent": "48c3988a6fc8978e2df7124703ef8ec7a038268aaa4f6b6abfdbaf43b33fe1a8"
+      "support-agent": "a5ba417b29d2dd10dc27fcddf37756d2e656d8ce9781d7b28fcecb07994a3606"
     },
-    "functions_deployed_at": "2026-12-21T13:09:55Z",
+    "functions_deployed_at": "2026-12-21T15:08:48Z",
     "migrations": [
       "20250101",
       "20250117",
