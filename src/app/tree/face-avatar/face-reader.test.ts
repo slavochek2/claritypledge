@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CameraError, detect, openCamera, refuseUsageLog, withCpuFallback, type Landmarker } from './face-reader';
+import { CameraError, detect, openCamera, refuseUsageLog, withCpuFallback, GPU_FAILURES_BEFORE_CPU, CPU_SWITCH_LIMIT_MS, type Landmarker } from './face-reader';
 
 const fakeLandmarker = (result: unknown): Landmarker => ({ detectForVideo: () => result, close: () => undefined }) as unknown as Landmarker;
 const video = (width: number, height: number) => ({ videoWidth: width, videoHeight: height }) as unknown as HTMLVideoElement;
@@ -111,18 +111,37 @@ describe('withCpuFallback', () => {
   const video = {} as HTMLVideoElement;
   const broken = () => ({ detectForVideo: vi.fn(() => { throw new Error('Design matrix norm is too small!'); }), close: vi.fn() });
   const working = () => ({ detectForVideo: vi.fn(() => ({ faceLandmarks: [[{ x: 1, y: 2, z: 3 }]] })), close: vi.fn() });
+  const flush = async () => { for (let i = 0; i < 4; i++) await Promise.resolve(); };
+  /** Feed failing frames up to the one that starts the switch; the earlier ones throw, as before the fallback. */
+  const failUntilSwitch = (reader: Landmarker, from = 1) => {
+    for (let i = 0; i < GPU_FAILURES_BEFORE_CPU - 1; i++) expect(() => reader.detectForVideo(video, from + i)).toThrow('Design matrix');
+    expect(reader.detectForVideo(video, from + GPU_FAILURES_BEFORE_CPU - 1)).toEqual({});
+  };
 
-  it('switches to the CPU reader when the GPU reader fails on a frame', async () => {
+  it('switches to the CPU reader after a few GPU frames fail in a row', async () => {
     const gpu = broken();
     const cpu = working();
     const reader = withCpuFallback(gpu, () => Promise.resolve(cpu));
-    expect(reader.detectForVideo(video, 1)).toEqual({});
-    expect(reader.detectForVideo(video, 2)).toEqual({}); // still switching
-    await Promise.resolve();
+    failUntilSwitch(reader);
+    expect(reader.detectForVideo(video, 10)).toEqual({}); // still switching
+    await flush();
     expect(gpu.close).toHaveBeenCalled();
-    expect(reader.detectForVideo(video, 3).faceLandmarks).toHaveLength(1);
+    expect(reader.detectForVideo(video, 11).faceLandmarks).toHaveLength(1);
     reader.close();
-    expect(cpu.close).toHaveBeenCalled();
+    reader.close();
+    expect(cpu.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the GPU reader when a single frame fails between good ones', () => {
+    let fail = false;
+    const gpu = { detectForVideo: vi.fn(() => { if (fail) throw new Error('timestamp mismatch'); return {}; }), close: vi.fn() };
+    const makeCpu = vi.fn();
+    const reader = withCpuFallback(gpu, makeCpu);
+    for (let t = 1; t < 20; t++) {
+      fail = t % 2 === 0;
+      if (fail) expect(() => reader.detectForVideo(video, t)).toThrow(); else reader.detectForVideo(video, t);
+    }
+    expect(makeCpu).not.toHaveBeenCalled();
   });
 
   it('passes a GPU reader that works straight through and never builds a CPU one', () => {
@@ -132,19 +151,43 @@ describe('withCpuFallback', () => {
     expect(makeCpu).not.toHaveBeenCalled();
   });
 
-  it('reports the failure when the CPU reader cannot be built either', async () => {
-    const reader = withCpuFallback(broken(), () => Promise.reject(new Error('no')));
-    reader.detectForVideo(video, 1);
-    await Promise.resolve(); await Promise.resolve();
-    expect(() => reader.detectForVideo(video, 2)).toThrow('Design matrix');
+  it("reports the CPU reader's own error, without calling the broken GPU reader again", async () => {
+    const gpu = broken();
+    const reader = withCpuFallback(gpu, () => Promise.reject(new Error('no cpu')));
+    failUntilSwitch(reader);
+    await flush();
+    const calls = gpu.detectForVideo.mock.calls.length;
+    expect(() => reader.detectForVideo(video, 10)).toThrow('no cpu');
+    expect(gpu.detectForVideo.mock.calls.length).toBe(calls);
+    expect(gpu.close).toHaveBeenCalledTimes(1);
+    reader.close();
+    expect(gpu.close).toHaveBeenCalledTimes(1);
   });
 
-  it('closes a CPU reader that arrives after the page closed the reader', async () => {
+  it('gives up with an error when the CPU reader never finishes loading', () => {
+    const reader = withCpuFallback(broken(), () => new Promise<Landmarker>(() => undefined));
+    failUntilSwitch(reader, 1000);
+    expect(reader.detectForVideo(video, 1000 + CPU_SWITCH_LIMIT_MS)).toEqual({});
+    expect(() => reader.detectForVideo(video, 1100 + CPU_SWITCH_LIMIT_MS)).toThrow('did not load in time');
+  });
+
+  it('closes a CPU reader that arrives after the page closed the reader, and reads nothing once closed', async () => {
+    const gpu = broken();
     const cpu = working();
-    const reader = withCpuFallback(broken(), () => Promise.resolve(cpu));
-    reader.detectForVideo(video, 1);
+    const reader = withCpuFallback(gpu, () => Promise.resolve(cpu));
+    failUntilSwitch(reader);
     reader.close();
-    await Promise.resolve();
+    expect(reader.detectForVideo(video, 20)).toEqual({});
+    await flush();
     expect(cpu.close).toHaveBeenCalled();
+    expect(gpu.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('still switches when closing the GPU reader throws', async () => {
+    const gpu = { ...broken(), close: vi.fn(() => { throw new Error('gone'); }) };
+    const reader = withCpuFallback(gpu, () => Promise.resolve(working()));
+    failUntilSwitch(reader);
+    await flush();
+    expect(reader.detectForVideo(video, 10).faceLandmarks).toHaveLength(1);
   });
 });

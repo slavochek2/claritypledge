@@ -77,38 +77,58 @@ export async function loadLandmarker(): Promise<Landmarker> {
   return withCpuFallback(gpu, () => make('CPU'));
 }
 
+/** GPU frames that must fail in a row before the CPU reader takes over, so one odd frame keeps a working GPU reader. */
+export const GPU_FAILURES_BEFORE_CPU = 3;
+/** How long the CPU reader may take to load before the switch counts as failed. */
+export const CPU_SWITCH_LIMIT_MS = 30_000;
+
 /**
- * Some phones' graphics (seen on a Galaxy S25) load the GPU reader fine but hand back empty points, and every frame
- * then fails. On the first failing frame this builds the CPU reader and uses it from then on; until it is ready,
- * frames read as "no face". Fails for real only if the CPU reader also fails.
+ * Some phones' graphics (seen on a Galaxy S25) load the GPU reader fine but fail on every frame with a face in it.
+ * After a few failing frames in a row this builds the CPU reader and uses it from then on; until it is ready, frames
+ * read as "no face". Fails for real only if the CPU reader also fails.
  */
 export function withCpuFallback(gpu: Landmarker, makeCpu: () => Promise<Landmarker>): Landmarker {
   let current = gpu;
   let state: 'gpu' | 'switching' | 'cpu' | 'failed' = 'gpu';
   let closed = false;
+  let failedInRow = 0;
+  let cpuError: unknown = null;
+  let switchStartMs = 0;
+  const safeClose = (l: Landmarker) => { try { l.close(); } catch { /* already gone */ } };
   return {
     detectForVideo(video, timestampMs) {
+      if (closed) return {};
+      if (state === 'switching' && timestampMs - switchStartMs > CPU_SWITCH_LIMIT_MS) {
+        cpuError = new Error('The CPU face reader did not load in time.');
+        state = 'failed';
+        safeClose(gpu);
+      }
+      if (state === 'failed') throw cpuError;
       if (state === 'switching') return {};
       try {
-        return current.detectForVideo(video, timestampMs);
+        const r = current.detectForVideo(video, timestampMs);
+        failedInRow = 0;
+        return r;
       } catch (err) {
-        if (state !== 'gpu') throw err;
+        if (state !== 'gpu' || ++failedInRow < GPU_FAILURES_BEFORE_CPU) throw err;
         state = 'switching';
-        makeCpu().then(
+        switchStartMs = timestampMs;
+        Promise.resolve().then(makeCpu).then(
           (cpu) => {
-            if (closed) { cpu.close(); return; }
-            gpu.close();
+            if (closed || state !== 'switching') { safeClose(cpu); return; }
+            safeClose(gpu);
             current = cpu;
             state = 'cpu';
           },
-          () => { state = 'failed'; },
+          (e: unknown) => { if (state === 'switching') { cpuError = e; state = 'failed'; safeClose(gpu); } },
         );
         return {};
       }
     },
     close() {
+      if (closed) return;
       closed = true;
-      current.close();
+      if (state !== 'failed') safeClose(current); // a failed switch already closed the GPU reader
     },
   };
 }
