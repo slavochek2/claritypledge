@@ -499,6 +499,12 @@ The founder asked for more characters in a winter mood. Four were added, all mad
 - Parts without fur are no longer drawn again in every fur layer (Snegurochka: 1,229 triangles a layer instead of 39,479).
 - Known and left as they are: the braid's strands cut slightly into each other where they cross; the hairline has a small step in front of the ear, behind the headdress; the `gloss` setting of a prop has no effect on any character; with 13 avatars the last picker row holds one button.
 
+### Public page and the Galaxy S25
+
+- The four winter characters are on the public page (ladischenski.com/face-avatar). Its text font, missing there before, now loads.
+- On a Galaxy S25 the GPU face reader loads but fails on every frame with a face in it ("Design matrix norm is too small"), so the page said the face reader did not load. `withCpuFallback` in `face-reader.ts` now frees the GPU reader after 3 such failures with no good reading between them, and uses the CPU reader. Frames with no face neither count nor clear the count. A CPU reader that takes over 30 s, or fails, shows the error. The founder checked the fix on the S25 with their own face; the S22 keeps the GPU reader.
+- Known and left as they are: on an affected phone the page says "Can't see your face" for about a second while it switches; the first load of the face reader has no time limit (as before).
+
 ## Open Questions
 
 1. Which cheap phone can the founder borrow for the comparison? (The S22 result alone answers "works on good phones", not "works on weak ones".)
