@@ -212,7 +212,7 @@ describe('P1857 round 7 (D98): a jump keeps its message in view while the conten
     expect(writes).toEqual([300]);
   });
 
-  it('review round 11: after an earlier page goes in above, the hold keeps the card where keeping the place put it', async () => {
+  it('review round 12: after an earlier page goes in above, the hold keeps the card where the jump put it, whatever else changed meanwhile', async () => {
     let height = 5000;
     const view = render(<MessageList conv={conv} actions={{} as never} viewerId={ME} authors={{}} label="Messages" targetId="card" empty={null} />);
     const el = screen.getByTestId('message-scroller');
@@ -223,24 +223,47 @@ describe('P1857 round 7 (D98): a jump keeps its message in view while the conten
     for (const cb of resized) cb(); // the list measured at its real height
     writes = [];
     height = 6000;
-    cardTop += 1030; // the page is 1000px, and a name above the card filled in meanwhile (30px more)
+    cardTop += 1030; // the page is 1000px, and a name above the card filled in meanwhile (30px more); a card below grew too (in the height)
     const more = [row('m0', 0), ...rows];
     view.rerender(<MessageList conv={{ ...conv, messages: more, server: more } as Conv} actions={{} as never} viewerId={ME} authors={{}} label="Messages" targetId="card" empty={null} />);
-    expect(writes).toEqual([1000]);
-    for (const cb of resized) cb(); // a later resize: the card is not pulled back the 30px
-    expect(writes).toEqual([1000]);
+    expect(writes).toEqual([1030]); // the card back at 40px, not where the page's height alone (1000) would have put it
+    for (const cb of resized) cb(); // a later resize moves nothing
+    expect(writes).toEqual([1030]);
   });
 
-  async function pagingJump(scrollFirst: boolean) {
+  it('review round 12: Space on a summary and arrows on a video keep the hold', async () => {
+    const el = await jumped();
+    const card = el.querySelector('[data-msg="card"]')!;
+    fireEvent.keyDown(card.appendChild(document.createElement('summary')), { key: ' ' });
+    fireEvent.keyDown(card.appendChild(document.createElement('video')), { key: 'ArrowDown' });
+    growAbove(300);
+    expect(writes).toEqual([300]);
+  });
+
+  /** A jump paging back for 'old'; meanwhile the reader scrolls, or a message arrives (sent by the reader, or by someone else). */
+  async function pagingJump(scrollFirst: boolean | 'own' | 'other') {
     let finish: (v: boolean) => void = () => undefined;
     const paging = { ...conv, ensureLoaded: vi.fn(() => new Promise<boolean>((r) => { finish = r; })), getLoaded: () => undefined } as unknown as Conv;
     const view = render(<MessageList conv={paging} actions={{} as never} viewerId={ME} authors={{}} label="Messages" targetId="old" empty={null} />);
     await waitFor(() => expect(paging.ensureLoaded).toHaveBeenCalledWith('old'));
-    if (scrollFirst) fireEvent.wheel(screen.getByTestId('message-scroller'));
-    const more = [row('old', 0), ...rows];
+    if (scrollFirst === true) fireEvent.wheel(screen.getByTestId('message-scroller'));
+    const sent = typeof scrollFirst === 'string' ? [{ ...row('m4', 4), authorId: scrollFirst === 'own' ? ME : 'user-id-5678' } as ChatMessage] : [];
+    if (sent.length) {
+      const now = [...rows, ...sent];
+      view.rerender(<MessageList conv={{ ...paging, messages: now, server: now } as Conv} actions={{} as never} viewerId={ME} authors={{}} label="Messages" targetId="old" empty={null} />);
+    }
+    const more = [row('old', 0), ...rows, ...sent];
     view.rerender(<MessageList conv={{ ...paging, messages: more, server: more } as Conv} actions={{} as never} viewerId={ME} authors={{}} label="Messages" targetId="old" empty={null} />);
     await act(async () => { finish(true); await new Promise((r) => setTimeout(r, 50)); });
   }
+
+  it('review round 12: your own send while a jump still pages back ends the jump; someone else\'s message does not', async () => {
+    await pagingJump('own');
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
+    cleanup();
+    await pagingJump('other');
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  });
 
   it('review round 9: a jump still paging back for its message lands when the reader leaves the list alone', async () => {
     await pagingJump(false);

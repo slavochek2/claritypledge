@@ -37,6 +37,7 @@ let B: TestUser; // listener, also the one who transcribes and uses Your Mirror;
 let K: TestUser; // the third person, who watches (no position on the point)
 let N: TestUser; // only opens the meeting-link page on a phone (D104)
 let conv = '';
+let storyCardId = ''; // D98: the published story's own card in Meeting chat (the desktop walk publishes it)
 let code = '';
 let browserRef: Browser;
 let pageA: Page;
@@ -557,6 +558,7 @@ test('D96, D97, D98 (1280): Your Mirror in a call: the arrow left of the tabs, n
   const { published_story_id: sid } = await ok<{ published_story_id: string }>(admin.from('clarify_drafts').select('published_story_id').eq('id', storyId).single(), 'the published story');
   const storyCard = await ok<{ id: string }>(admin.from('chat_messages').select('id').eq('conversation_id', conv).eq('attachment_kind', 'story')
     .eq('attachment_id', sid).is('deleted_at', null).single(), 'the published story\'s own card');
+  storyCardId = storyCard.id;
   const after = Array.from({ length: 60 }, (_, i) => ({ conversation_id: conv, author_id: A.user.id, body: `written after the story ${i + 1}` }));
   await ok(admin.from('chat_messages').insert(after), 'messages after the story');
 
@@ -604,18 +606,23 @@ test('D96, D97, D98 (320, 375): the arrow in the thread, the draft buttons and "
   }
   // D98 on a phone (review round 11: the walk passed with the button missing, and never pressed it): the thread is the one the story was
   // published from, so its button is there, and the press lands on the story's own card in Meeting chat.
+  // Review round 12: at both widths, filled and on screen, Another point blue-bordered; pressed at the narrowest; the card found by its id.
   const open = drawer.getByTestId('clarify-open-meeting-chat').last();
   await expect(open, 'D98: Open meeting chat on a phone').toBeAttached({ timeout: STEP });
-  await open.scrollIntoViewIfNeeded();
-  await expect(open).toBeVisible();
-  expect(await isFilled(open), 'Open meeting chat is filled').toBe(true);
-  await shot(pageB, '59-open-meeting-chat-375');
-  const card = await ok<{ id: string }>(admin.from('chat_messages').select('id').eq('conversation_id', conv).eq('attachment_kind', 'story')
-    .is('deleted_at', null).order('created_at', { ascending: false }).limit(1).single(), 'the published story\'s card');
+  for (const s of [PHONE, NARROW]) {
+    await size(pageB, s);
+    await open.scrollIntoViewIfNeeded();
+    await expect(open, `${s.width}: in view`).toBeInViewport({ ratio: 1 });
+    expect(await isFilled(open), `${s.width}: Open meeting chat is filled`).toBe(true);
+    expect(await isFilled(drawer.getByTestId('clarify-another').last()), `${s.width}: Another point is not filled`).toBe(false);
+    await oneFilled(pageB, `D98 ${s.width}`);
+    await shot(pageB, `59-open-meeting-chat-${s.width}`);
+  }
+  expect(storyCardId, 'the desktop walk published the story').not.toBe('');
   await open.click();
   await expect(drawer.getByTestId('composer'), 'Meeting chat is in front').toBeVisible({ timeout: STEP });
-  await expect(drawer.locator(`[data-msg="${card.id}"]`), 'the story\'s own card is in view on a phone').toBeInViewport({ timeout: STEP });
-  await shot(pageB, '59b-meeting-chat-published-card-375');
+  await expect(drawer.locator(`[data-msg="${storyCardId}"]`), 'the story\'s own card is in view on a phone').toBeInViewport({ timeout: STEP });
+  await shot(pageB, '59b-meeting-chat-published-card-320');
   await pageB.getByTestId('call-chat-close').click();
   await size(pageB, DESKTOP);
 });

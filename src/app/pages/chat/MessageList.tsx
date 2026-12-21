@@ -30,7 +30,7 @@ import { compareMessages, describeGrouping, dayLabel } from './chat-view-model';
 import { isLocal, type useConversationMessages } from './use-conversation';
 import { continuesTranscription } from './transcription-run';
 import { claimPublishedCard, PUBLISHED_WAIT_MS } from './published-cards';
-import { HOLD_MS, holding, keepHeld, movesList, offsetIn, reanchor, type Held } from './jump-hold';
+import { endExpiredHold, HOLD_MS, holding, keepHeld, keepPlaceAbove, movesList, offsetIn, type Held } from './jump-hold';
 
 export type ConversationApi = ReturnType<typeof useConversationMessages>;
 export type ListActions = Omit<MessageActions, 'onJumpTo' | 'lookup' | 'getLoaded' | 'version' | 'onRetry' | 'onDiscard' | 'onEdit'>;
@@ -236,23 +236,17 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
     if (!p.ready) {
       if (!targetId) pin(el);
     } else if (first !== p.first && last === p.last) {
-      // An earlier page went in above: put the same message back where the reader had it. Anything
-      // else that changed height above it meanwhile (a name arriving, a quote filling in) is covered too.
-      const place = keepPlace.current;
+      // An earlier page went in above: put the same message back where the reader had it (the jumped-to one during a hold).
+      keepPlaceAbove(el, held, keepPlace.current, p.height);
       keepPlace.current = null;
-      const node = place ? el.querySelector<HTMLElement>(`[data-msg="${place.id}"]`) : null;
-      if (place && node) el.scrollTop += node.getBoundingClientRect().top - el.getBoundingClientRect().top - place.offset;
-      else el.scrollTop += el.scrollHeight - p.height;
-      reanchor(el, held);
     } else if (last !== p.last) {
-      // review round 9: a hold that ran out (no resize since to end it) at the bottom follows the bottom again, measured before this message
-      if (held.current && !holding(held)) {
-        held.current = null;
-        if (p.height - el.scrollTop - el.clientHeight < BOTTOM_SLOP_PX) stick.current = true;
-      }
+      if (endExpiredHold(el, held, p.height, BOTTOM_SLOP_PX)) stick.current = true;
       const change = tailChange(merged, p.last, messages[messages.length - 1], viewerId, stick.current);
       if (change === 'follow') {
         held.current = null; // review round 8: following a new message (your own send) ends a jump's hold
+        // review round 12: your own send also ends a jump still paging back, which would pull your message out of view when its page came;
+        // someone else's message followed at the bottom does not (the jump is what you asked for)
+        if (messages[messages.length - 1]?.authorId === viewerId) jumpSeq.current++;
         pin(el);
         stick.current = true;
       } else if (change !== 'none') {

@@ -12,9 +12,9 @@ export type Held = { id: string; offset: number; until: number };
 export const offsetIn = (el: HTMLElement, node: HTMLElement) => node.getBoundingClientRect().top - el.getBoundingClientRect().top;
 const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
 /** Controls that use every scroll key themselves (a caret, a value, a choice). */
-const USES_KEYS = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="slider"], [role="spinbutton"], [role="combobox"], [role="tablist"], [role="menu"], [role="listbox"], [role="radiogroup"], [role="tree"], [role="grid"], [role="treegrid"]';
+const USES_KEYS = 'input, textarea, select, audio, video, [contenteditable]:not([contenteditable="false"]), [role="slider"], [role="spinbutton"], [role="combobox"], [role="tablist"], [role="menu"], [role="listbox"], [role="radiogroup"], [role="tree"], [role="grid"], [role="treegrid"]';
 /** Controls Space presses: everywhere else Space scrolls (a link too: Enter follows it, Space scrolls; review round 11). */
-const USES_SPACE = 'button, [role="button"], [role="checkbox"], [role="switch"], [role="tab"], [role="menuitem"], [role="option"]';
+const USES_SPACE = 'button, summary, [role="button"], [role="checkbox"], [role="switch"], [role="tab"], [role="menuitem"], [role="option"]';
 /** Whether an event is the reader moving the list, not a press on something inside it. A scroll key moves the list unless the focused
  *  control uses it (review round 9: Page Down from a card's button scrolls the list, and the hold must not pull it back). */
 export function movesList(e: Event, el: HTMLElement): boolean {
@@ -25,13 +25,6 @@ export function movesList(e: Event, el: HTMLElement): boolean {
   const t = e.target as HTMLElement | null;
   if (!SCROLL_KEYS.has(key) || !t || t === el) return SCROLL_KEYS.has(key);
   return !t.closest(USES_KEYS) && !(key === ' ' && t.closest(USES_SPACE));
-}
-/** After an earlier page goes in above, the held message is wherever keeping the reader's place put it: the hold keeps it there from now on
- *  (review round 11: otherwise a later resize pulled it back to where it was before the page went in). */
-export function reanchor(el: HTMLElement, held: { current: Held | null }): void {
-  const h = held.current;
-  const node = h && Date.now() <= h.until ? el.querySelector<HTMLElement>(`[data-msg="${h.id}"]`) : null;
-  if (h && node) h.offset = offsetIn(el, node);
 }
 /** Whether a jump's hold still lasts. */
 export const holding = (held: { current: Held | null }) => Boolean(held.current && Date.now() <= held.current.until);
@@ -47,4 +40,20 @@ export function keepHeld(el: HTMLElement, held: { current: Held | null }): boole
   const drift = offsetIn(el, node) - h.offset;
   if (Math.abs(drift) >= 1) el.scrollTop += drift;
   return true;
+}
+/** An earlier page went in above: during a hold the jumped-to message back where the jump put it, whatever else changed meanwhile (review
+ *  round 12); otherwise the message the reader had at the top back where they had it, and anything else that changed height above it
+ *  meanwhile (a name arriving, a quote filling in) with it; with no such message, the list moved by what went in. */
+export function keepPlaceAbove(el: HTMLElement, held: { current: Held | null }, place: { id: string; offset: number } | null, prevHeight: number): void {
+  if (keepHeld(el, held)) return;
+  const node = place ? el.querySelector<HTMLElement>(`[data-msg="${place.id}"]`) : null;
+  if (place && node) el.scrollTop += offsetIn(el, node) - place.offset;
+  else el.scrollTop += el.scrollHeight - prevHeight;
+}
+/** A new message at the end and a hold that ran out with no resize since to end it: the hold ends, and true when the list was at the bottom
+ *  before the message went in, so it follows the bottom again (review round 9). */
+export function endExpiredHold(el: HTMLElement, held: { current: Held | null }, prevHeight: number, slop: number): boolean {
+  if (!held.current || holding(held)) return false;
+  held.current = null;
+  return prevHeight - el.scrollTop - el.clientHeight < slop;
 }
