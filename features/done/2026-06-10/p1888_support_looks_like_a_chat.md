@@ -1,12 +1,11 @@
 ---
-status: in-progress
+status: all-done
 type: story
 rank: 438
 workstream: clarity-chat
 created_date: '2026-12-19'
 tags: [support, chat, onboarding]
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [create-spec, dev, finish]
 drafted_by: opus
 exec_model: opus
@@ -14,15 +13,16 @@ exec_effort: medium
 driver: heuristic
 spec_review_hash: f337908187883c530b375c11a1a46cd8bfa78b4392b5bd409580877be6c8a699
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-21
 ---
 
 # P1888: Support looks like a chat and shows stories, points and videos as cards
 
 ## Problem
 
-**Situation:** ClarityPledge Support ([P1555](done/2026-06-10/p1555_clarity_agent_speaks_for_claritypledge.md)) is live for the founder only. Its page has its own plain rows: the member has a name but no picture, and everything Support recommends is a text button.
+**Situation:** ClarityPledge Support ([P1555](p1555_clarity_agent_speaks_for_claritypledge.md)) is live for the founder only. Its page has its own plain rows: the member has a name but no picture, and everything Support recommends is a text button.
 
-**Complication:** With [P1879](p1879_switch_support_on.md), Support recommends stories, videos and the points behind the nine stories. As buttons they say nothing about what is behind them, and a person cannot take a position without leaving the chat. Support is announced to all members once, so this is what they will first see.
+**Complication:** With [P1879](../../p1879_switch_support_on.md), Support recommends stories, videos and the points behind the nine stories. As buttons they say nothing about what is behind them, and a person cannot take a position without leaving the chat. Support is announced to all members once, so this is what they will first see.
 
 **Question:** How does Support get the look of a normal chat and show what it recommends, without letting anything private into a chat the team reads?
 
@@ -83,4 +83,4 @@ spec_review_vendors: [gemini, openrouter]
 
 ## Related
 
-[P1555](done/2026-06-10/p1555_clarity_agent_speaks_for_claritypledge.md) (the build) · [P1879](p1879_switch_support_on.md) (the launch, waits for this)
+[P1555](p1555_clarity_agent_speaks_for_claritypledge.md) (the build) · [P1879](../../p1879_switch_support_on.md) (the launch, waits for this)
