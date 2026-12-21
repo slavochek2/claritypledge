@@ -84,7 +84,13 @@ describe('P1857 round 7, D103: the transcription on a phone is a mark beside the
     expect(full.textContent).toMatch(/record/i);
     const mark = screen.getByTestId('call-activity-toggle');
     fireEvent.click(mark);
-    expect(within(screen.getByTestId('call-activity-list')).getByTestId('call-transcribe-stop')).toBeInTheDocument();
+    const list = screen.getByTestId('call-activity-list');
+    expect(within(list).getByTestId('call-transcribe-stop')).toBeInTheDocument();
+    // review round 8: the open list would cover the note under it, so the note stands in the list meanwhile, once
+    expect(list.textContent).toMatch(/record/i);
+    expect(screen.queryByTestId('call-activity-labels')).toBeNull();
+    fireEvent.click(mark);
+    expect(screen.getByTestId('call-activity-labels').textContent).toMatch(/record/i);
   });
 
   it('a desktop keeps the full label while a warning lasts (P1799)', () => {

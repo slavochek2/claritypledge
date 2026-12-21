@@ -69,7 +69,7 @@ describe('P1857 round 7 (D98): a jump keeps its message in view while the conten
     expect(writes).toEqual([300, 250]);
   });
 
-  it.each(['wheel', 'touchstart', 'pointerdown', 'keydown'])('the reader moving the list (%s) ends the hold: nothing is moved for them', async (kind) => {
+  it.each(['wheel', 'touchmove'])('the reader moving the list (%s) ends the hold: nothing is moved for them', async (kind) => {
     const el = await jumped();
     fireEvent(el, new Event(kind));
     growAbove(300);
@@ -96,6 +96,44 @@ describe('P1857 round 7 (D98): a jump keeps its message in view while the conten
     writes = [];
     const next = [...rows, { ...row('m4', 4), authorId: 'user-id-5678' } as ChatMessage];
     view.rerender(<MessageList conv={{ ...conv, messages: next, server: next } as Conv} actions={{} as never} viewerId={ME} authors={{}} label="Messages" targetId="card" empty={null} />);
+    expect(writes).toEqual([]);
+    expect(screen.getByRole('button', { name: /Jump to the newest message, 1 new/ })).toBeInTheDocument();
+  });
+
+  it('review round 8: your own new message during a hold is followed, and the hold ends', async () => {
+    const view = render(<MessageList conv={conv} actions={{} as never} viewerId={ME} authors={{}} label="Messages" targetId="card" empty={null} />);
+    const el = screen.getByTestId('message-scroller');
+    Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => 5000 });
+    Object.defineProperty(el, 'clientHeight', { configurable: true, get: () => 500 });
+    Object.defineProperty(el, 'scrollTop', { configurable: true, get: () => top, set: (v: number) => { writes.push(v); top = v; } });
+    await waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalled());
+    writes = [];
+    const next = [...rows, row('mine', 4)];
+    view.rerender(<MessageList conv={{ ...conv, messages: next, server: next } as Conv} actions={{} as never} viewerId={ME} authors={{}} label="Messages" targetId="card" empty={null} />);
+    expect(writes).toEqual([5000]);
+    growAbove(300); // the old card is no longer held where the jump put it
+    expect(writes.slice(1).every((w) => w === 5000)).toBe(true);
+  });
+
+  it('review round 8: a press or a key on a card\'s own button keeps the hold; a press on the list itself or a scroll key ends it', async () => {
+    const el = await jumped();
+    const card = el.querySelector('[data-msg="card"]')!;
+    const button = card.appendChild(document.createElement('button'));
+    fireEvent.pointerDown(button);
+    fireEvent.keyDown(button, { key: 'Enter' });
+    fireEvent.keyDown(button, { key: ' ' });
+    fireEvent.touchStart(button);
+    growAbove(300);
+    expect(writes).toEqual([300]);
+    fireEvent.keyDown(el, { key: 'PageDown' });
+    growAbove(300);
+    expect(writes).toEqual([300]);
+  });
+
+  it('review round 8: a press on the list\'s scrollbar ends the hold', async () => {
+    const el = await jumped();
+    fireEvent.pointerDown(el);
+    growAbove(300);
     expect(writes).toEqual([]);
   });
 

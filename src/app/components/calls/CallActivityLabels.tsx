@@ -167,9 +167,10 @@ export function CallActivityLabels({ recording, transcribe, barVisible, onOpenRo
       {markOnly && <span role="status" data-testid="call-activity-said" className="sr-only">{warn ? status.text : ''}</span>}
       <Labels shrunk={shrunk} open={open} below={below}>
         {barVisible && <CallTranscribePill onOpenRoom={onOpenRoom} onStop={onStopTranscribing} named={shrunk} />}
-        {!recApart && <CallRecordingPill recording={recording} transcribe={transcribe} underTranscribing={shrunk && barVisible} />}
+        {/* review round 8: with the mark's list open, the recording note stands in it, not under it where the list would cover it */}
+        {(!recApart || open) && <CallRecordingPill recording={recording} transcribe={transcribe} underTranscribing={shrunk && barVisible} />}
       </Labels>
-      {recApart && (
+      {recApart && !open && (
         <Labels shrunk={false} open={false} below={below}>
           <CallRecordingPill recording={recording} transcribe={transcribe} underTranscribing={false} />
         </Labels>

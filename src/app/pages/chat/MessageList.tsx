@@ -30,6 +30,7 @@ import { compareMessages, describeGrouping, dayLabel } from './chat-view-model';
 import { isLocal, type useConversationMessages } from './use-conversation';
 import { continuesTranscription } from './transcription-run';
 import { claimPublishedCard, PUBLISHED_WAIT_MS } from './published-cards';
+import { HOLD_MS, holding, keepHeld, movesList, offsetIn, type Held } from './jump-hold';
 
 export type ConversationApi = ReturnType<typeof useConversationMessages>;
 export type ListActions = Omit<MessageActions, 'onJumpTo' | 'lookup' | 'getLoaded' | 'version' | 'onRetry' | 'onDiscard' | 'onEdit'>;
@@ -40,26 +41,6 @@ const TOP_LOAD_PX = 60;
 const FLASH_MS = 2500;
 /** How many frames a jump waits for a row it just paged in to render (about half a second). */
 const JUMP_WAIT_FRAMES = 30;
-/** P1857 round 7 (D98): how long a jump keeps its message where it put it while the cards above it finish loading. */
-const HOLD_MS = 6000;
-
-type Held = { id: string; offset: number; until: number };
-/** Where a message sits below the top of the list. */
-const offsetIn = (el: HTMLElement, node: HTMLElement) => node.getBoundingClientRect().top - el.getBoundingClientRect().top;
-/** The jumped-to message back where the jump put it, after the content above it grew or shrank (overflow-anchor is off, so the browser
- *  does not do it). False once the hold is over or the message is gone: the list behaves as before. */
-const holding = (held: { current: Held | null }) => Boolean(held.current && Date.now() <= held.current.until);
-function keepHeld(el: HTMLElement, held: { current: Held | null }): boolean {
-  const h = held.current;
-  const node = h && Date.now() <= h.until ? el.querySelector<HTMLElement>(`[data-msg="${h.id}"]`) : null;
-  if (!h || !node) {
-    held.current = null;
-    return false;
-  }
-  const drift = offsetIn(el, node) - h.offset;
-  if (Math.abs(drift) >= 1) el.scrollTop += drift;
-  return true;
-}
 
 interface Props {
   conv: ConversationApi;
@@ -265,6 +246,7 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
     } else if (last !== p.last) {
       const change = tailChange(merged, p.last, messages[messages.length - 1], viewerId, stick.current);
       if (change === 'follow') {
+        held.current = null; // review round 8: following a new message (your own send) ends a jump's hold
         pin(el);
         stick.current = true;
       } else if (change !== 'none') {
@@ -290,12 +272,13 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
     return () => ro.disconnect();
   }, [status, measure, pin]);
 
-  // P1857 round 7 (D98): the reader moving the list (wheel, touch, a press on its scrollbar, a key) ends a jump's hold.
+  // P1857 round 7 (D98): the reader moving the list ends a jump's hold: a wheel, a touch that drags, a press on the list itself (its
+  // scrollbar) or a scroll key. A press or a key on a card's own buttons (Show all, Agree) keeps it (review round 8).
   useEffect(() => {
     const el = scroller.current;
     if (!el || status !== 'ready') return;
-    const letGo = () => { held.current = null; };
-    const kinds = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
+    const letGo = (e: Event) => { if (movesList(e, el)) held.current = null; };
+    const kinds = ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const;
     for (const k of kinds) el.addEventListener(k, letGo, { passive: true });
     return () => { for (const k of kinds) el.removeEventListener(k, letGo); };
   }, [status]);
