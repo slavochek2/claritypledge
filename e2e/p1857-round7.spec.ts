@@ -566,8 +566,9 @@ test('D96, D97, D98 (1280): Your Mirror in a call: the arrow left of the tabs, n
   await expect(b.getByTestId('composer'), 'Meeting chat is in front').toBeVisible({ timeout: STEP });
   const published = b.locator(`[data-msg="${storyCard.id}"]`);
   await expect(published, 'the story\'s own card is in view, though 60 messages came after it').toBeInViewport({ timeout: STEP });
-  // round 7 VQA: a picture taken while the card still loads shows grey boxes, not the card the row names
-  await expect(published.getByTestId('attachment-card-loading'), 'the story card has loaded').toHaveCount(0, { timeout: STEP });
+  // round 7 VQA: a picture taken while the card still loads shows grey boxes, not the card the row names. The story's card exists only once
+  // it has loaded (its loading box has no test id, review r18), and it must still be in view after it grew.
+  await expect(published.getByTestId('attachment-story'), 'the story card has loaded, in view').toBeInViewport({ timeout: STEP });
   await shot(pageB, '56-meeting-chat-published-card-1280');
 
   // back to the list: Clarify button again
@@ -624,7 +625,7 @@ test('D96, D97, D98 (320, 375): the arrow in the thread, the draft buttons and "
   await open.click();
   await expect(drawer.getByTestId('composer'), 'Meeting chat is in front').toBeVisible({ timeout: STEP });
   await expect(drawer.locator(`[data-msg="${storyCardId}"]`), 'the story\'s own card is in view on a phone').toBeInViewport({ timeout: STEP });
-  await expect(drawer.locator(`[data-msg="${storyCardId}"]`).getByTestId('attachment-card-loading'), 'the story card has loaded on a phone').toHaveCount(0, { timeout: STEP });
+  await expect(drawer.locator(`[data-msg="${storyCardId}"]`).getByTestId('attachment-story'), 'the story card has loaded, in view on a phone').toBeInViewport({ timeout: STEP });
   await shot(pageB, '59b-meeting-chat-published-card-320');
   await pageB.getByTestId('call-chat-close').click();
   await size(pageB, DESKTOP);
