@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 603
+**Next ID:** 604
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6770,5 +6770,16 @@ use-conversation.ts ensureLoaded (P1786) pages back up to 20 times (50 rows each
 **due:** week
 
 e2e/p1512-chat-live.spec.ts, "Clarify copies the message into A mirror only" (line 356), waits 30 s for the textbox "Write to your mirror" to be focused and finds none, so the 7 serial tests after it never run. Reproduced on main's code at 2d61adaf4 on 2026-12-22 as the control for P1857 round 7's suite run, which fails the same way (7 passed, 1 failed, 7 did not run on both). Done when the file runs green on main; droppable if the file is retired.
+
+---
+
+## P1857 review round 13: four MEDIUM call-chat findings left open to let the review converge
+
+**ID:** INBOX-603
+**Date:** 2026-12-21
+**Status:** proposed
+**due:** week
+
+Left open after P1857 round 7's review round 13, when the policy became "fix HIGH only". (1) "Open meeting chat" keeps its target for 30 s only (PUBLISHED_WAIT_MS in call-chat-focus.ts), so a chat load that stalls or is retried past that opens at the newest message instead of the story's card. (2) The stop-recording question is now one stable dialog in CallActivityLabels, so a stop that settles after a second recording started and its question opened can carry the first stop's busy state and close the second question; key the dialog by recording id. (3) A jump to a card near the top of the loaded list can trigger the list's own auto page-back (onScroll under TOP_LOAD_PX) during the hold; consider skipping auto page-back while holding. (4) The round 7 walk presses "Open meeting chat" at 320 px only, not 375. Done when each is fixed or judged not worth it; droppable if the call chat is redesigned.
 
 ---
