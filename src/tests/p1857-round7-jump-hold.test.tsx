@@ -240,14 +240,18 @@ describe('P1857 round 7 (D98): a jump keeps its message in view while the conten
     expect(writes).toEqual([300]);
   });
 
-  /** A jump paging back for 'old'; meanwhile the reader scrolls, or a message arrives (sent by the reader, or by someone else). */
-  async function pagingJump(scrollFirst: boolean | 'own' | 'other') {
+  /** A jump paging back for 'old'; meanwhile the reader scrolls, or a message arrives: sent by the reader (a local row), posted by the app
+   *  in the reader's name (a server row with their id, such as a listening request's line), or by someone else. */
+  async function pagingJump(scrollFirst: boolean | 'own' | 'mine-posted' | 'other') {
     let finish: (v: boolean) => void = () => undefined;
     const paging = { ...conv, ensureLoaded: vi.fn(() => new Promise<boolean>((r) => { finish = r; })), getLoaded: () => undefined } as unknown as Conv;
     const view = render(<MessageList conv={paging} actions={{} as never} viewerId={ME} authors={{}} label="Messages" targetId="old" empty={null} />);
     await waitFor(() => expect(paging.ensureLoaded).toHaveBeenCalledWith('old'));
     if (scrollFirst === true) fireEvent.wheel(screen.getByTestId('message-scroller'));
-    const sent = typeof scrollFirst === 'string' ? [{ ...row('m4', 4), authorId: scrollFirst === 'own' ? ME : 'user-id-5678' } as ChatMessage] : [];
+    const local = { localId: 'local-1', pending: true, failed: false, input: {} };
+    const sent = typeof scrollFirst === 'string'
+      ? [{ ...row('m4', 4), authorId: scrollFirst === 'other' ? 'user-id-5678' : ME, ...(scrollFirst === 'own' ? local : {}) } as ChatMessage]
+      : [];
     if (sent.length) {
       const now = [...rows, ...sent];
       view.rerender(<MessageList conv={{ ...paging, messages: now, server: now } as Conv} actions={{} as never} viewerId={ME} authors={{}} label="Messages" targetId="old" empty={null} />);
@@ -262,6 +266,11 @@ describe('P1857 round 7 (D98): a jump keeps its message in view while the conten
     expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
     cleanup();
     await pagingJump('other');
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  });
+
+  it('a line the app posts in your name (not a send from this list) does not end a jump still paging back', async () => {
+    await pagingJump('mine-posted');
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
   });
 

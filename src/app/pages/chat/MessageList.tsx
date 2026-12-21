@@ -245,8 +245,10 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
       if (change === 'follow') {
         held.current = null; // review round 8: following a new message (your own send) ends a jump's hold
         // review round 12: your own send also ends a jump still paging back, which would pull your message out of view when its page came;
-        // someone else's message followed at the bottom does not (the jump is what you asked for)
-        if (messages[messages.length - 1]?.authorId === viewerId) jumpSeq.current++;
+        // someone else's message followed at the bottom does not (the jump is what you asked for). A send is a local row: a line the app
+        // posts in your name (a listening request, a call line) is not one, and must not cancel a jump the app started (call suites, round 12)
+        const tail = messages[messages.length - 1];
+        if (tail && isLocal(tail)) jumpSeq.current++;
         pin(el);
         stick.current = true;
       } else if (change !== 'none') {
