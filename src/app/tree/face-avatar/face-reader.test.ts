@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CameraError, detect, openCamera, refuseUsageLog, type Landmarker } from './face-reader';
+import { CameraError, detect, openCamera, refuseUsageLog, withCpuFallback, type Landmarker } from './face-reader';
 
 const fakeLandmarker = (result: unknown): Landmarker => ({ detectForVideo: () => result, close: () => undefined }) as unknown as Landmarker;
 const video = (width: number, height: number) => ({ videoWidth: width, videoHeight: height }) as unknown as HTMLVideoElement;
@@ -104,5 +104,47 @@ describe('refuseUsageLog', () => {
       await fetch('/rest/v1/points');
       expect(real.mock.calls).toEqual([['https://storage.googleapis.com/model.task', init], ['/rest/v1/points', undefined]]);
     } finally { globalThis.fetch = before; }
+  });
+});
+
+describe('withCpuFallback', () => {
+  const video = {} as HTMLVideoElement;
+  const broken = () => ({ detectForVideo: vi.fn(() => { throw new Error('Design matrix norm is too small!'); }), close: vi.fn() });
+  const working = () => ({ detectForVideo: vi.fn(() => ({ faceLandmarks: [[{ x: 1, y: 2, z: 3 }]] })), close: vi.fn() });
+
+  it('switches to the CPU reader when the GPU reader fails on a frame', async () => {
+    const gpu = broken();
+    const cpu = working();
+    const reader = withCpuFallback(gpu, () => Promise.resolve(cpu));
+    expect(reader.detectForVideo(video, 1)).toEqual({});
+    expect(reader.detectForVideo(video, 2)).toEqual({}); // still switching
+    await Promise.resolve();
+    expect(gpu.close).toHaveBeenCalled();
+    expect(reader.detectForVideo(video, 3).faceLandmarks).toHaveLength(1);
+    reader.close();
+    expect(cpu.close).toHaveBeenCalled();
+  });
+
+  it('passes a GPU reader that works straight through and never builds a CPU one', () => {
+    const makeCpu = vi.fn();
+    const reader = withCpuFallback(working(), makeCpu);
+    expect(reader.detectForVideo(video, 1).faceLandmarks).toHaveLength(1);
+    expect(makeCpu).not.toHaveBeenCalled();
+  });
+
+  it('reports the failure when the CPU reader cannot be built either', async () => {
+    const reader = withCpuFallback(broken(), () => Promise.reject(new Error('no')));
+    reader.detectForVideo(video, 1);
+    await Promise.resolve(); await Promise.resolve();
+    expect(() => reader.detectForVideo(video, 2)).toThrow('Design matrix');
+  });
+
+  it('closes a CPU reader that arrives after the page closed the reader', async () => {
+    const cpu = working();
+    const reader = withCpuFallback(broken(), () => Promise.resolve(cpu));
+    reader.detectForVideo(video, 1);
+    reader.close();
+    await Promise.resolve();
+    expect(cpu.close).toHaveBeenCalled();
   });
 });

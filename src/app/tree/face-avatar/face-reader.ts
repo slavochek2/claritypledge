@@ -68,11 +68,49 @@ export async function loadLandmarker(): Promise<Landmarker> {
       outputFaceBlendshapes: true,
       outputFacialTransformationMatrixes: true,
     });
+  let gpu: Landmarker;
   try {
-    return await make('GPU');
+    gpu = await make('GPU');
   } catch {
     return make('CPU');
   }
+  return withCpuFallback(gpu, () => make('CPU'));
+}
+
+/**
+ * Some phones' graphics (seen on a Galaxy S25) load the GPU reader fine but hand back empty points, and every frame
+ * then fails. On the first failing frame this builds the CPU reader and uses it from then on; until it is ready,
+ * frames read as "no face". Fails for real only if the CPU reader also fails.
+ */
+export function withCpuFallback(gpu: Landmarker, makeCpu: () => Promise<Landmarker>): Landmarker {
+  let current = gpu;
+  let state: 'gpu' | 'switching' | 'cpu' | 'failed' = 'gpu';
+  let closed = false;
+  return {
+    detectForVideo(video, timestampMs) {
+      if (state === 'switching') return {};
+      try {
+        return current.detectForVideo(video, timestampMs);
+      } catch (err) {
+        if (state !== 'gpu') throw err;
+        state = 'switching';
+        makeCpu().then(
+          (cpu) => {
+            if (closed) { cpu.close(); return; }
+            gpu.close();
+            current = cpu;
+            state = 'cpu';
+          },
+          () => { state = 'failed'; },
+        );
+        return {};
+      }
+    },
+    close() {
+      closed = true;
+      current.close();
+    },
+  };
 }
 
 export async function openCamera(): Promise<MediaStream> {
