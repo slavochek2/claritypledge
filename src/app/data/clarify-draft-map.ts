@@ -49,7 +49,7 @@ function storyFields(d: Row): ClarifyStoryFields {
     kind: d.kind,
     storyText: str(d.story_text), storyTags: strings(d.story_tags), replyText: str(d.reply_text),
     linkPointId: str(d.link_point_id), linkStoryId: str(d.link_story_id), docId: str(d.doc_id),
-    publishedStoryId: str(d.published_story_id), storyPublished: d.story_published === true,
+    publishedStoryId: str(d.published_story_id), storyPublished: d.story_published === true, storyCards: publishedOf(d.story_cards),
     partnerGone: d.partner_gone === true, toChat: d.to_chat === true, visibilityLocked: d.visibility_locked === true,
     storyPlan: plan, offerState: str(d.offer_state), offerKind: str(d.offer_kind),
     tickLines: linesOf(d.tick_lines), tickedLineIds: strings(d.ticked_line_ids), twoLabels: d.two_labels === true,
@@ -117,6 +117,6 @@ function publishedOf(v: unknown): ClarifyDraft['published'] {
     const x = (raw ?? {}) as Row;
     const conversationId = str(x.conversation_id);
     const messageId = str(x.message_id);
-    return conversationId && messageId ? [{ conversationId, messageId }] : [];
+    return conversationId && messageId ? [{ conversationId, messageId, threadRootId: str(x.thread_root_id) }] : [];
   });
 }

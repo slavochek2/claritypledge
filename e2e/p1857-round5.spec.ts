@@ -354,7 +354,9 @@ test('D65, D72: you asked and wait; the other person gets one small notice and n
   const closed = await boxOf(notice(pageB));
   expect(closed.width).toBeLessThanOrEqual(321);
   expect(closed.height).toBeLessThanOrEqual(130);
-  await row(pageB, 'ask', 'someone asks you');
+  // Round 7, D92 (it replaced "the ask stays and leads to Accept"): while a request to you waits, Request to listen is not
+  // shown and nothing takes its place; Clarify stays.
+  await row(pageB, 'nothing', 'someone asks you');
   await shot(pageB, '08a-notice');
   await notice(pageB).getByTestId('request-topic').click();
   await expect(notice(pageB).getByTestId('request-topic-body')).toContainText(/long walk/, { timeout: STEP });
@@ -367,11 +369,8 @@ test('D65, D72: you asked and wait; the other person gets one small notice and n
   const beside = await boxOf(notice(pageB));
   expect(beside.x + beside.width, 'left of the panel, never over it').toBeLessThanOrEqual(panel.x + 1);
   expect(Math.abs(beside.y - closed.y)).toBeLessThanOrEqual(1);
-  await row(pageB, 'ask', 'someone asks you, the chat open');
+  await row(pageB, 'nothing', 'someone asks you, the chat open');
   await shot(pageB, '08c-notice-chat-open');
-  // The ask leads to Accept (D39).
-  await ask(pageB).click();
-  await expect(notice(pageB).getByTestId('listening-accept')).toBeFocused();
 
   // Hide keeps the request; the way back is above the tray; Cancel is still there.
   await panelOf(pageA).getByTestId('round-hide').click();

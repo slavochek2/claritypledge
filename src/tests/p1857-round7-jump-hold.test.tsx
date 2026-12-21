@@ -1,0 +1,109 @@
+/**
+ * P1857 round 7's walk (D98): "Open meeting chat" jumped to the published story's card, and the cards above it then finished loading. The
+ * list has the browser's scroll anchoring off (it keeps the reader's place itself), so as they grew the card was pushed below the view.
+ * Now a jump keeps its message where it put it while the content resizes, until the reader moves the list (wheel, touch, a press, a key)
+ * or HOLD_MS passes.
+ */
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ChatMessage } from '@/app/data/chat-mappers';
+
+vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));
+vi.mock('@/app/pages/chat/MessageRow', () => ({ MessageRow: ({ msg }: { msg: ChatMessage }) => <li data-msg={msg.id}>{msg.body}</li> }));
+
+import { MessageList } from '@/app/pages/chat/MessageList';
+import type { useConversationMessages } from '@/app/pages/chat/use-conversation';
+
+type Conv = ReturnType<typeof useConversationMessages>;
+const ME = 'user-id-1234';
+const row = (id: string, n: number) => ({
+  id, conversationId: 'conv-id-1234', authorId: ME, body: id, createdAt: new Date(Date.UTC(2026, 0, 1, 10, 0, n)).toISOString(), editedAt: null,
+  deletedAt: null, isDeleted: false, replyToId: null, threadRootId: null, forwardedFromMessageId: null, forwardAuthorId: null, forwardSnapshot: null,
+  kind: 'message', attachmentKind: null, attachmentId: null, clientId: null, contextConversationId: null,
+}) as unknown as ChatMessage;
+const rows = [row('m1', 1), row('card', 2), row('m3', 3)];
+const conv = {
+  status: 'ready', messages: rows, server: rows, stats: new Map(), hasMore: false, loadingEarlier: false, loadEarlier: vi.fn(async () => 0),
+  ensureLoaded: vi.fn(async () => true), lookup: vi.fn(), getLoaded: (id: string) => rows.find((m) => m.id === id), syncVersion: 0,
+  retrySend: vi.fn(), discard: vi.fn(), edit: vi.fn(), reload: vi.fn(),
+} as unknown as Conv;
+
+let resized: (() => void)[] = [];
+let cardTop = 0; // where the card sits below the top of the list
+let top = 0; // the list's scrollTop
+let writes: number[] = [];
+
+beforeEach(() => {
+  resized = [];
+  writes = [];
+  top = 0;
+  cardTop = 40;
+  vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { resized.push(cb); } observe() {} unobserve() {} disconnect() {} });
+  Element.prototype.scrollIntoView = vi.fn();
+  // the card's place moves with the list: what is above it, less how far the list is scrolled
+  Element.prototype.getBoundingClientRect = function (this: Element) {
+    const t = this.getAttribute('data-msg') === 'card' ? cardTop - top : 0;
+    return { top: t, bottom: t + 20, left: 0, right: 0, width: 0, height: 20, x: 0, y: t, toJSON: () => ({}) } as DOMRect;
+  } as typeof Element.prototype.getBoundingClientRect;
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+async function jumped() {
+  render(<MessageList conv={conv} actions={{} as never} viewerId={ME} authors={{}} label="Messages" targetId="card" empty={null} />);
+  const el = screen.getByTestId('message-scroller');
+  Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => 5000 });
+  Object.defineProperty(el, 'clientHeight', { configurable: true, get: () => 500 });
+  Object.defineProperty(el, 'scrollTop', { configurable: true, get: () => top, set: (v: number) => { writes.push(v); top = v; } });
+  await waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalled());
+  writes = [];
+  return el;
+}
+const growAbove = (px: number) => { cardTop += px; for (const cb of resized) cb(); };
+
+describe('P1857 round 7 (D98): a jump keeps its message in view while the content above it loads', () => {
+  it('the cards above grow by 300px: the list follows, and the card stays where the jump put it', async () => {
+    await jumped();
+    growAbove(300);
+    expect(writes).toEqual([300]);
+    growAbove(-50); // and a card that shrinks
+    expect(writes).toEqual([300, 250]);
+  });
+
+  it.each(['wheel', 'touchstart', 'pointerdown', 'keydown'])('the reader moving the list (%s) ends the hold: nothing is moved for them', async (kind) => {
+    const el = await jumped();
+    fireEvent(el, new Event(kind));
+    growAbove(300);
+    expect(writes).toEqual([]);
+  });
+
+  it('review round 7: a jump that lands near the bottom is held, not pinned to the bottom when the cards above grow', async () => {
+    Element.prototype.scrollIntoView = vi.fn(() => { top = 4450; }); // 50px short of the bottom (5000 - 500)
+    const el = await jumped();
+    fireEvent.scroll(el); // the jump's own scroll: near the bottom, which used to make the list follow the bottom
+    growAbove(300);
+    expect(writes).toEqual([4750]);
+  });
+
+  it('review round 7: a new message from someone else during a near-bottom hold is counted, not followed down', async () => {
+    Element.prototype.scrollIntoView = vi.fn(() => { top = 4450; });
+    const view = render(<MessageList conv={conv} actions={{} as never} viewerId={ME} authors={{}} label="Messages" targetId="card" empty={null} />);
+    const el = screen.getByTestId('message-scroller');
+    Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => 5000 });
+    Object.defineProperty(el, 'clientHeight', { configurable: true, get: () => 500 });
+    Object.defineProperty(el, 'scrollTop', { configurable: true, get: () => top, set: (v: number) => { writes.push(v); top = v; } });
+    await waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalled());
+    fireEvent.scroll(el);
+    writes = [];
+    const next = [...rows, { ...row('m4', 4), authorId: 'user-id-5678' } as ChatMessage];
+    view.rerender(<MessageList conv={{ ...conv, messages: next, server: next } as Conv} actions={{} as never} viewerId={ME} authors={{}} label="Messages" targetId="card" empty={null} />);
+    expect(writes).toEqual([]);
+  });
+
+  it('after HOLD_MS the list behaves as before', async () => {
+    const now = Date.now();
+    await jumped();
+    vi.spyOn(Date, 'now').mockReturnValue(now + 60_000); // well past HOLD_MS (6 s) from the jump
+    growAbove(300);
+    expect(writes).toEqual([]);
+  });
+});

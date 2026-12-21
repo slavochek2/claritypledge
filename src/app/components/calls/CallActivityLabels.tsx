@@ -129,14 +129,17 @@ function useActivityList(shrunk: boolean, root: React.RefObject<HTMLDivElement |
 }
 
 /** Whether the labels are shrunk to the mark, and whether the mark warns. A desktop shrinks after 5 s and holds a warning
- *  at full size; a phone (round 7, D103) is always the mark, amber for a warning, unless a recording needs its full words. */
+ *  at full size; a phone (round 7, D103) is always the mark, amber for a warning. A recording that needs its full words
+ *  (its countdown, its note) shows them; on a phone with transcription running only the recording does, on a line of its own
+ *  (`recApart`), and the transcription stays the mark (round 7 review: the note lasts the whole recording). */
 function useActivityShape(recording: CallRecording | undefined, barVisible: boolean, markOnly: boolean, status: ReturnType<typeof useCaptureStatus>) {
   const recShown = recordingShown(recording);
   const needsFull = recordingNeedsFull(recording);
   const signature = `${barVisible}|${barVisible ? status.kind : ''}|${recording?.snapshot.live?.recordingId ?? ''}|${recording?.snapshot.mine.kind ?? ''}`;
   const shrinking = useShrinkAfter(signature, (barVisible && status.warn && !markOnly) || needsFull);
-  const shrunk = (markOnly ? !needsFull : shrinking) && (barVisible || recShown);
-  return { recShown, shrunk, warn: markOnly && barVisible && status.warn };
+  const recApart = markOnly && barVisible && needsFull;
+  const shrunk = (markOnly ? !needsFull || barVisible : shrinking) && (barVisible || recShown);
+  return { recShown, shrunk, recApart, warn: markOnly && barVisible && status.warn };
 }
 
 export function CallActivityLabels({ recording, transcribe, barVisible, onOpenRoom, onStopTranscribing, below, markOnly = false }: {
@@ -154,7 +157,7 @@ export function CallActivityLabels({ recording, transcribe, barVisible, onOpenRo
 }) {
   const status = useCaptureStatus();
   const root = useRef<HTMLDivElement>(null);
-  const { recShown, shrunk, warn } = useActivityShape(recording, barVisible, markOnly, status);
+  const { recShown, shrunk, recApart, warn } = useActivityShape(recording, barVisible, markOnly, status);
   const { open, hover, toggle } = useActivityList(shrunk, root);
   if (!barVisible && !recShown) return null;
   return (
@@ -164,8 +167,13 @@ export function CallActivityLabels({ recording, transcribe, barVisible, onOpenRo
       {markOnly && <span role="status" data-testid="call-activity-said" className="sr-only">{warn ? status.text : ''}</span>}
       <Labels shrunk={shrunk} open={open} below={below}>
         {barVisible && <CallTranscribePill onOpenRoom={onOpenRoom} onStop={onStopTranscribing} named={shrunk} />}
-        <CallRecordingPill recording={recording} transcribe={transcribe} underTranscribing={shrunk && barVisible} />
+        {!recApart && <CallRecordingPill recording={recording} transcribe={transcribe} underTranscribing={shrunk && barVisible} />}
       </Labels>
+      {recApart && (
+        <Labels shrunk={false} open={false} below={below}>
+          <CallRecordingPill recording={recording} transcribe={transcribe} underTranscribing={false} />
+        </Labels>
+      )}
     </div>
   );
 }

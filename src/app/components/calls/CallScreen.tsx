@@ -23,6 +23,8 @@ import { chatPanelProps } from './call-chat-panel-props';
 import { gameCallKinds } from './call-screen-game-layout';
 import { RoomColumn } from './room/RoomColumn';
 import { RoomSide } from './room/RoomSide';
+import { joinLineVar } from './room/room-style';
+import { cn } from '@/lib/utils';
 import { useFocusTrap } from './use-focus-trap';
 import { CALL_SCREEN_ATTR } from './call-screen-layer';
 import { useEndSharedWithFloatingWindow } from './floating-window-store';
@@ -148,7 +150,7 @@ function Screen({ ctx, model, userId, authors, goToChat }: {
 
   return (
     <ListeningGameContext.Provider value={game.listeningCtxValue}>
-      <div ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label={model.name} data-testid="call-screen" {...{ [CALL_SCREEN_ATTR]: '' }} data-mode={model.mode} className={`fixed inset-x-0 bottom-0 z-50 flex overflow-hidden bg-neutral-900 text-white outline-none ${top.screen}`}>
+      <div ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label={model.name} data-testid="call-screen" {...{ [CALL_SCREEN_ATTR]: '' }} data-mode={model.mode} className={cn('fixed inset-x-0 bottom-0 z-50 flex overflow-hidden bg-neutral-900 text-white outline-none', top.screen, joinLineVar(Boolean(tr.otherName), isDesktop))}>
         {offline && <StripBand />}
         <RoomColumn
           ctx={ctx} model={model} userId={userId} authors={known} game={game} tr={tr} panels={panels}

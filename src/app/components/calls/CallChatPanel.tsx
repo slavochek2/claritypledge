@@ -208,11 +208,12 @@ function useMountedRound(shown: string | null, ownRoundRoot: string | null): str
 }
 
 function RoundPart({ call, summary, rootId, shown, onCloseThread, onClose }: { call: string; summary: NonNullable<ScreenModel['chat']>; rootId: string; shown: boolean; onCloseThread: () => void; onClose: () => void }) {
+  const focusCard = useCallChatFocus(rootId); // round 7 review: a card published into this thread
   return (
     <div data-testid="call-panel-round" className={shown ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
       <CallPartBoundary key={`${call}:${rootId}`} part="chat-panel" fallback={<CallPanelFailed text={CALL_SCREEN_COPY.chatNotLoaded} />}>
         <Suspense fallback={<CallPanelWait label={CALL_SCREEN_COPY.chatLoading} slowText={CALL_SCREEN_COPY.chatSlow} />}>
-          <ThreadPanel key={`thread:${rootId}`} summary={summary} rootId={rootId} highlightId={null} onBackToChat={onCloseThread} onClose={onClose} fill focusable={shown} inCallPanel={{ closePanel: onClose }} />
+          <ThreadPanel key={`thread:${rootId}`} summary={summary} rootId={rootId} highlightId={focusCard} onBackToChat={onCloseThread} onClose={onClose} fill focusable={shown} inCallPanel={{ closePanel: onClose }} />
         </Suspense>
       </CallPartBoundary>
     </div>

@@ -12,7 +12,6 @@ import { useListeningGame } from '@/app/hooks/use-listening-game';
 import { isInRoundPair, type ListeningRound } from '@/app/data/call-listening-game';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { usePreloadRoundTopics } from '@/app/pages/chat/call/round-topics';
-import { NEWEST_MESSAGE } from '@/app/pages/chat/published-cards';
 import type { ScreenModel } from './call-screen-model';
 import { useRoomAsk } from './use-room-ask';
 import { othersInCall, soleOtherInCall } from '@/app/hooks/listening-partners';
@@ -200,7 +199,7 @@ function usePublishedInCall({ ctx, model, panelKey, closeMirror, setChatOpen }: 
 
   const handlePublishedInCall = useCallback(({ conversationId, threadRootId, messageId = null }: { conversationId: string; threadRootId: string | null; messageId?: string | null }) => {
     if (conversationId !== ownConversationId) return false; // P1775 review: a card in another chat is opened as outside a call
-    focusCallChatCard(threadRootId ? null : messageId); // round 7, D98: the chat opens on the new card (a thread's card is shown by its thread)
+    focusCallChatCard(messageId, threadRootId); // round 7, D98: the chat, or the card's thread, opens on the card
     closeMirror?.();
     setActiveThreadId(threadRootId); // P1775 review: a card posted into a thread opens that thread, as the chat page does
     beforeRound.current = null; // P1775 review: the panel is the person's now; a round ending later leaves it alone
@@ -209,10 +208,9 @@ function usePublishedInCall({ ctx, model, panelKey, closeMirror, setChatOpen }: 
     rememberCallPanel(panelKey, { chatOpen: true, activeThreadId: threadRootId, beforeRound: null });
     return true;
   }, [closeMirror, setChatOpen, setActiveThreadId, beforeRound, ownConversationId, panelKey]);
-  // Round 7, D98: "Open meeting chat" after a publish: the same move, on the published card or at the newest message.
-  const openMeetingChat = useCallback((cardId: string | null) => {
-    // A story's card is the chat's newest: the chat goes there even when it was scrolled up before.
-    handlePublishedInCall({ conversationId: ownConversationId, threadRootId: null, messageId: cardId ?? NEWEST_MESSAGE });
+  // Round 7, D98: "Open meeting chat" after a publish: the same move, on the published card (or its thread, as after the publish).
+  const openMeetingChat = useCallback((cardId: string, threadRootId: string | null) => {
+    handlePublishedInCall({ conversationId: ownConversationId, threadRootId, messageId: cardId });
   }, [handlePublishedInCall, ownConversationId]);
   return useMemo(() => ({
     onPublishedInCall: liveNow ? handlePublishedInCall : undefined,

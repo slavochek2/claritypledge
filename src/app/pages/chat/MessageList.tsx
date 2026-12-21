@@ -29,7 +29,7 @@ import { useCircleEventTexts } from './group/use-circle-event-texts';
 import { compareMessages, describeGrouping, dayLabel } from './chat-view-model';
 import { isLocal, type useConversationMessages } from './use-conversation';
 import { continuesTranscription } from './transcription-run';
-import { claimPublishedCard, NEWEST_MESSAGE, PUBLISHED_WAIT_MS } from './published-cards';
+import { claimPublishedCard, PUBLISHED_WAIT_MS } from './published-cards';
 
 export type ConversationApi = ReturnType<typeof useConversationMessages>;
 export type ListActions = Omit<MessageActions, 'onJumpTo' | 'lookup' | 'getLoaded' | 'version' | 'onRetry' | 'onDiscard' | 'onEdit'>;
@@ -40,6 +40,26 @@ const TOP_LOAD_PX = 60;
 const FLASH_MS = 2500;
 /** How many frames a jump waits for a row it just paged in to render (about half a second). */
 const JUMP_WAIT_FRAMES = 30;
+/** P1857 round 7 (D98): how long a jump keeps its message where it put it while the cards above it finish loading. */
+const HOLD_MS = 6000;
+
+type Held = { id: string; offset: number; until: number };
+/** Where a message sits below the top of the list. */
+const offsetIn = (el: HTMLElement, node: HTMLElement) => node.getBoundingClientRect().top - el.getBoundingClientRect().top;
+/** The jumped-to message back where the jump put it, after the content above it grew or shrank (overflow-anchor is off, so the browser
+ *  does not do it). False once the hold is over or the message is gone: the list behaves as before. */
+const holding = (held: { current: Held | null }) => Boolean(held.current && Date.now() <= held.current.until);
+function keepHeld(el: HTMLElement, held: { current: Held | null }): boolean {
+  const h = held.current;
+  const node = h && Date.now() <= h.until ? el.querySelector<HTMLElement>(`[data-msg="${h.id}"]`) : null;
+  if (!h || !node) {
+    held.current = null;
+    return false;
+  }
+  const drift = offsetIn(el, node) - h.offset;
+  if (Math.abs(drift) >= 1) el.scrollTop += drift;
+  return true;
+}
 
 interface Props {
   conv: ConversationApi;
@@ -133,6 +153,8 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
   const [waitingFor, setWaitingFor] = useState<string | null>(null);
   /** The message under the reader's eye and where it sits, noted when an earlier page is requested. */
   const keepPlace = useRef<{ id: string; offset: number } | null>(null);
+  /** P1857 round 7 (D98): the message a jump landed on, kept there until the reader moves the list or HOLD_MS passes. */
+  const held = useRef<Held | null>(null);
   const { status, messages: listed, stats, hasMore, loadingEarlier, loadEarlier, ensureLoaded, lookup, getLoaded, syncVersion, retrySend, discard, edit, reload } = conv;
   // Private rows join in time order. While earlier channel history is not loaded, private rows older than it wait,
   // so they never pile up above a gap; unconfirmed sends stay last.
@@ -169,13 +191,14 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
 
   const measure = useCallback((el: HTMLDivElement) => {
     const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
-    stick.current = gap < BOTTOM_SLOP_PX;
+    stick.current = gap < BOTTOM_SLOP_PX && !holding(held); // review round 7: a jump near the bottom is held, not followed down
     if (stick.current) setNewCount(0);
     setAway(gap > el.clientHeight / 2);
   }, []);
 
   const toBottom = useCallback(() => {
     jumpSeq.current++; // P1786: going to the bottom ends any jump still waiting for its row
+    held.current = null;
     const el = scroller.current;
     if (el) pin(el);
     stick.current = true;
@@ -208,6 +231,9 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
       if (!node) return;
       node.scrollIntoView?.({ block: 'center' });
       stick.current = false;
+      // P1857 round 7's walk (D98): the cards above a message jumped to are often still loading; as they grow they pushed it out of view
+      const box = scroller.current;
+      held.current = box ? { id, offset: offsetIn(box, node), until: Date.now() + HOLD_MS } : null;
       setFlashId(id);
     },
     [ensureLoaded],
@@ -227,7 +253,7 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
     const last = messages[messages.length - 1]?.id ?? null;
     const p = prev.current;
     if (!p.ready) {
-      if (!targetId || targetId === NEWEST_MESSAGE) pin(el);
+      if (!targetId) pin(el);
     } else if (first !== p.first && last === p.last) {
       // An earlier page went in above: put the same message back where the reader had it. Anything
       // else that changed height above it meanwhile (a name arriving, a quote filling in) is covered too.
@@ -255,7 +281,8 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
     const el = scroller.current;
     if (!box || !el || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => {
-      if (stick.current) pin(el);
+      if (keepHeld(el, held)) measure(el);
+      else if (stick.current) pin(el);
       else measure(el);
     });
     ro.observe(box);
@@ -263,12 +290,21 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
     return () => ro.disconnect();
   }, [status, measure, pin]);
 
+  // P1857 round 7 (D98): the reader moving the list (wheel, touch, a press on its scrollbar, a key) ends a jump's hold.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || status !== 'ready') return;
+    const letGo = () => { held.current = null; };
+    const kinds = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
+    for (const k of kinds) el.addEventListener(k, letGo, { passive: true });
+    return () => { for (const k of kinds) el.removeEventListener(k, letGo); };
+  }, [status]);
+
   // A search hit: page back until it is loaded, scroll to it, flash it. P1631: a card a Publish just posted and this list does not hold yet is not
   // paged for (it is newer than everything loaded): the list goes to the bottom once and waits for it (published-cards.ts).
   useEffect(() => {
     if (!targetId || status !== 'ready' || jumpedTo.current === targetId) return;
     jumpedTo.current = targetId;
-    if (targetId === NEWEST_MESSAGE) { toBottom(); return; }
     if (claimPublishedCard(targetId) && !getLoaded(targetId)) {
       setWaitingFor(targetId);
       toBottom();

@@ -45,7 +45,14 @@ export function useOtherFilled(own: RefObject<HTMLElement | null>): boolean {
     const mo = new MutationObserver(later);
     mo.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'hidden', 'disabled', 'data-state', 'open', 'style'] });
     window.addEventListener('resize', later);
-    return () => { mo.disconnect(); window.removeEventListener('resize', later); if (timer) clearTimeout(timer); };
+    // A scroll moves a filled button into or out of sight with no change to the page (round 7 review): any scroll, in any list.
+    document.addEventListener('scroll', later, { capture: true, passive: true });
+    return () => {
+      mo.disconnect();
+      window.removeEventListener('resize', later);
+      document.removeEventListener('scroll', later, { capture: true });
+      if (timer) clearTimeout(timer);
+    };
   }, [own]);
   return other;
 }

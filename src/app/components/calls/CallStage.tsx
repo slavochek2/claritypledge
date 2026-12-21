@@ -259,10 +259,11 @@ function RoomStage({ call, pinnedParticipantIds = [], isDesktop, listening, user
   const tileOf: TileOf = (tile, options) => (
     <CallTileView key={tile.identity} tile={tile} speakingLabel={ROOM_CALL_COPY.speaking} mutedLabel={ROOM_CALL_COPY.mutedMark} listening={buildTileListeningProps(tile.identity, listening, userId, listeningExtras)} author={authors?.[tile.identity]} duringRound={duringRound} {...options} />
   );
-  // Only a phone's large picture runs on under the top bar.
+  // Only a phone's large picture runs on under the top bar. Held sideways a round's sheet covers the call (D102), so the
+  // pictures keep their size under it instead of making room for it (they would shrink to nothing).
   const clearsBar = isDesktop || inRound || tiles.length > 2;
   return (
-    <div data-testid="call-stage-viewport" className={cn('relative h-full w-full overflow-hidden p-1.5 max-lg:pb-[calc(0.375rem+var(--sheet-over,0px))] lg:p-2', clearsBar && BELOW_TOP_BAR)}>
+    <div data-testid="call-stage-viewport" className={cn('relative h-full w-full overflow-hidden p-1.5 max-lg:pb-[calc(0.375rem+var(--sheet-over,0px))] lg:p-2 max-lg:[@media(max-height:500px)]:!pb-1.5', clearsBar && BELOW_TOP_BAR)}>
       {notice && <StageNotice message={notice} />}
       {inRound
         ? <PairAndStrip tiles={tiles} pairIds={pinnedParticipantIds} isDesktop={isDesktop} listening={listening} tileOf={tileOf} />

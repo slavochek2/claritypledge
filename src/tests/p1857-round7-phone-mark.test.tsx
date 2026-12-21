@@ -17,6 +17,7 @@ vi.mock('@/app/pages/chat/meeting/MeetingWaitingChip', () => ({ MeetingWaitingCh
 import { CallActivityLabels } from '@/app/components/calls/CallActivityLabels';
 import { RoomTopBar } from '@/app/components/calls/room/RoomTopBar';
 import type { TranscribeAction } from '@/app/components/calls/CallControls';
+import type { CallRecording } from '@/app/contexts/use-call-recording';
 
 function capturing(over: Record<string, unknown> = {}) {
   return {
@@ -67,6 +68,23 @@ describe('P1857 round 7, D103: the transcription on a phone is a mark beside the
     expect(mark).toHaveAttribute('aria-expanded', 'true');
     fireEvent.click(mark); // a second press closes it
     expect(mark).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  // Round 7 review: someone else records, and a phone says "not recorded on a phone" for the whole recording. Only the recording
+  // takes the full words; the transcription stays the mark, with its buttons in the mark's list.
+  it('a recording\'s note on a phone: the recording in full, the transcription still the mark', () => {
+    const recording = {
+      snapshot: { live: { recordingId: 'rec-1', startedBy: 'user-id-1234', starterName: 'Test Person', startedAt: '2026-12-09T10:00:00Z' }, mine: { kind: 'cannot', recordingId: 'rec-1', reason: 'phone' } },
+      canRecord: false, onPhone: true, start: vi.fn(), stop: vi.fn(),
+    } as unknown as CallRecording;
+    render(<CallActivityLabels recording={recording} transcribe={tr()} barVisible onOpenRoom={vi.fn()} onStopTranscribing={vi.fn()} below="bar" markOnly />);
+    const full = screen.getByTestId('call-activity-labels');
+    expect(within(full).queryByTestId('call-transcribe-stop')).toBeNull();
+    expect(within(full).queryByTestId('call-transcribe-open-room')).toBeNull();
+    expect(full.textContent).toMatch(/record/i);
+    const mark = screen.getByTestId('call-activity-toggle');
+    fireEvent.click(mark);
+    expect(within(screen.getByTestId('call-activity-list')).getByTestId('call-transcribe-stop')).toBeInTheDocument();
   });
 
   it('a desktop keeps the full label while a warning lasts (P1799)', () => {

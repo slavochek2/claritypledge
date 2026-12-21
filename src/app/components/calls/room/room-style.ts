@@ -37,15 +37,24 @@ export const PAIR_ROOM = {
 
 /** What opens over the call: a phone's sheet over the lower part, a desktop's card on the right. `phoneAboveTray`: the
  *  choice before a request leaves Mute and Leave in reach (D82). `phoneRound`: a round's panel on a phone (someone watching
- *  it), as tall as what it holds up to the room the pair's pictures keep (D102). It stands outside the call's column, so
- *  it cannot read the Join and share lines there; the floor counts the bar, the pair and the strip (a watcher's round is
- *  always a group), and held sideways it covers the call as every sheet does. */
+ *  it), as tall as what it holds up to the room the pair's pictures keep (D102). It stands outside the call's column; the
+ *  floor counts the bar, the Join line (`--join-line`, set on the whole call screen too: `joinLineVar`), the pair and the
+ *  strip (a watcher's round is always a group), and held sideways it covers the call as every sheet does. A shared screen's
+ *  line is not counted: on a phone a watcher's shared screen is the stage's picture, not a line. When the watcher can end the
+ *  round (a host), its round area keeps the room the end question needs (11.25rem): a sheet as tall as its content grew when
+ *  the question opened, and the whole panel moved (P1767: the end question moves nothing; round 7's call suites). Someone
+ *  who cannot end it has no question, so closing the point gives all the room back (D102; review r2). */
 export const SHEET_FRAME = {
   phone: `${PHONE_SHEET} bottom-0`,
   phoneAboveTray: `${PHONE_SHEET} ${ABOVE_TRAY}`,
-  phoneRound: 'absolute inset-x-0 bottom-0 z-40 flex max-h-[calc(100%-max(0.5rem,env(safe-area-inset-top))-12.75rem)] flex-col overflow-hidden rounded-t-2xl bg-background text-foreground shadow-2xl outline-none [@media(min-height:720px)]:max-h-[calc(100%-max(0.5rem,env(safe-area-inset-top))-17.375rem)] [@media(max-height:500px)]:top-12 [@media(max-height:500px)]:!max-h-none',
+  phoneRound: 'absolute inset-x-0 bottom-0 z-40 flex [&_[data-round-area]]:min-h-[11.25rem] max-h-[calc(100%-max(0.5rem,env(safe-area-inset-top))-12.75rem-var(--join-line,0px))] flex-col overflow-hidden rounded-t-2xl bg-background text-foreground shadow-2xl outline-none [@media(min-height:720px)]:max-h-[calc(100%-max(0.5rem,env(safe-area-inset-top))-17.375rem-var(--join-line,0px))] [@media(max-height:500px)]:top-12 [@media(max-height:500px)]:!max-h-none',
   desktop: 'my-2 mr-2 flex w-[380px] shrink-0 flex-col overflow-hidden rounded-2xl bg-background text-foreground shadow-2xl outline-none',
 } as const;
+
+/** A phone's Join line while someone else transcribes (3rem under the top bar). Set on the call's column and on the whole call
+ *  screen, so a watcher's round sheet, which stands outside the column, leaves the pictures that room too (round 7 review). */
+export const joinLineVar = (someoneElseTranscribes: boolean, isDesktop: boolean): string | undefined =>
+  !isDesktop && someoneElseTranscribes ? '[--join-line:3rem]' : undefined;
 
 /** The top bar is drawn over the stage (RoomTopBar.tsx): its own top padding and 44px of buttons. `--share-line` is the
  *  height of the line about a shared screen, which stands right under the bar (CallShareStage.tsx); on a phone it stands

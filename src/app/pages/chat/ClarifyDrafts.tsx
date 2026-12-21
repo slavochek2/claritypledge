@@ -21,7 +21,7 @@ import { ClarifyPublishButton } from './ClarifyPublishButton';
 import { MirrorThinking } from './MirrorReplyState';
 import { Failed } from './ClarifyFailed';
 import { MirrorMark } from './chat-kit';
-import { aloneMeetingChat, useOpenMeetingChat } from './use-open-meeting-chat';
+import { aloneMeetingChat } from './use-open-meeting-chat';
 import { OpenMeetingChat } from './ClarifyMeetingChat';
 import { CitedLines } from './ClarifyCitedLines';
 import { ANOTHER_POINT_LABEL, LOAD_FAILED_TEXT, MAKE_ANYWAY_INSTRUCTION, MAKE_ANYWAY_LABEL, NO_SPLIT_TEXT, RETRY_LABEL, TOPICS_LOADING_LABEL, TOPICS_LOAD_FAILED_TOAST, UPDATED_LEAD, warningSourceName } from './clarify-copy';
@@ -192,6 +192,8 @@ function LatestRow({ latest, onAnother, onPublished, onReload, sourceName, topic
 }
 
 export interface ClarifyDraftsViewProps {
+  /** P1857 D98: the press that opens Meeting chat on the thread's newest published card, from the thread (one lookup a thread, review r4). */
+  openChat?: () => void;
   /** The drafts drawn here: the ones that follow one owner message. */
   drafts: ClarifyDraft[];
   /** Every draft of the thread, for what only the whole shows (which cards are earlier versions, which is the latest). */
@@ -342,9 +344,8 @@ function drawsNothing({ drafts, first, failed, choosing }: ClarifyDraftsViewProp
 const ChatAlone = ({ openChat }: { openChat?: () => void }) => (openChat ? <LatestRow latest={null} openChat={openChat} /> : null);
 
 export function ClarifyDraftsView(props: ClarifyDraftsViewProps) {
-  const { drafts, all, loaded, failed, onReload, first, actions } = props;
+  const { drafts, all, loaded, failed, onReload, first, actions, openChat } = props;
   const own = useTopicsOpen(props.topics?.set?.id);
-  const openChat = useOpenMeetingChat(all);
   const [topicsOpen, toggleTopics] = props.topicsOpen ?? own;
   if (!loaded) return first ? <DraftsLoading /> : null;
   const earlier = earlierDraftIds(all);

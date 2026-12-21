@@ -102,6 +102,23 @@ for (const [w, h] of SIZES) {
   });
 }
 
+// Review r2 (D102): only a panel that can end the round keeps the end question's room in a watcher's phone sheet; someone who
+// only watches has no question, so closing the point gives all the room back. A host who watches can end it, and keeps the room.
+test('375x667: a watcher\'s sheet keeps the end question\'s room only when the watcher can end the round', async ({ page }) => {
+  await open(page, 375, 667, 'phase=watcher-thread&tiles=4');
+  await expect(page.getByTestId('listening-round-thread')).toBeVisible();
+  await expect(page.getByTestId('listening-end-round-button')).toHaveCount(0);
+  await expect(page.locator('[data-round-area]')).toHaveCount(0);
+  // Review r3: nothing else in the plain watcher's sheet keeps the question's floor (the host's end question moving nothing is p1767's).
+  const floors = await page.getByTestId('call-mobile-drawer').evaluate((el) =>
+    [el, ...el.querySelectorAll('*')].filter((n) => parseFloat(getComputedStyle(n).minHeight) >= 180).length);
+  expect(floors).toBe(0);
+  await open(page, 375, 667, 'phase=host-watcher&tiles=4');
+  await expect(page.getByTestId('listening-end-round-button')).toHaveCount(1);
+  await expect(page.locator('[data-round-area]')).toHaveCount(1);
+  expect(await page.locator('[data-round-area]').evaluate((el) => getComputedStyle(el).minHeight)).toBe('180px');
+});
+
 test('a person who only watches can end nothing and has no slider', async ({ page }) => {
   await open(page, 1280, 720, 'phase=watcher-thread&tiles=4');
   await expect(page.getByTestId('listening-round-thread')).toBeVisible();
@@ -155,6 +172,17 @@ for (const [w, h] of [...SIZES, [667, 375], [640, 500], [600, 400]] as const) {
       // where it covers no picture of the pair (D99: "nothing covers a picture").
       if (phase === 'verified-10') continue;
       await expectPressable(page, 'remind-roles');
+      // D102: held sideways a watcher's round sheet covers the call (round 6, D82), Remind roles with it: the sheet starts under the
+      // top bar and holds Remind roles (review r3: the overlap check it replaces).
+      if (phase === 'watcher-thread' && h <= 500) {
+        // Review r4: it starts right under the top bar (top-12) and reaches the bottom of the call, so it covers the pictures.
+        const sheet = (await page.getByTestId('call-mobile-drawer').boundingBox())!;
+        expect(sheet.y, `${phase}: the sheet starts under the top bar`).toBeGreaterThanOrEqual(47);
+        expect(sheet.y, `${phase}: the sheet starts under the top bar`).toBeLessThanOrEqual(49);
+        expect(sheet.y + sheet.height, `${phase}: the sheet reaches the bottom`).toBeGreaterThanOrEqual(h - 1);
+        await expect(page.getByTestId('call-mobile-drawer').getByTestId('remind-roles')).toBeVisible();
+        continue;
+      }
       const bell = (await page.getByTestId('remind-roles').boundingBox())!;
       for (const tile of await page.getByTestId('meeting-pinned-tile').all()) {
         const t = (await tile.boundingBox())!;
@@ -190,7 +218,8 @@ for (const [w, h] of [[667, 375], [780, 360], [844, 390]] as const) {
   });
 }
 
-for (const [w, h] of [[375, 667], [390, 844]] as const) {
+// Round 7, D102: a phone shows the strip during a round only from 720 px high (it was 600, D53), so 375 is measured at 812.
+for (const [w, h] of [[375, 812], [390, 844]] as const) {
   test(`${w}x${h}: in the small pictures of the others, the name stands under the person`, async ({ page }) => {
     await open(page, w, h, 'phase=active-round&tiles=5');
     const tiles = page.getByTestId('call-strip').getByTestId('call-tile');
@@ -249,14 +278,13 @@ for (const [w, h] of [[320, 568], [375, 667]] as const) {
   });
 }
 
-/** P1857 round 7, D103: on a phone the call's activity is a mark beside the time in the top bar; a desktop keeps its labels. */
-const activityOf = (page: Page, w: number) => page.getByTestId(w >= 1024 ? 'call-activity-labels' : 'call-activity');
-
+/** P1857 round 7, D103: on a phone the transcription is a mark beside the time, but a recording's note still shows in full,
+ *  on a line of its own (the build note under D103), so with a recording the labels are the full ones on a phone too. */
 for (const [w, h] of [[320, 568], [375, 667], [1024, 768]] as const) {
   test(`${w}x${h}: Recording never covers Join while someone else transcribes`, async ({ page }) => {
     await open(page, w, h, 'phase=before-yes&kind=dm&video=1&other=1&recording=1');
     const join = page.getByTestId('call-live-session').getByRole('button');
-    await expect(activityOf(page, w)).toBeVisible();
+    await expect(page.getByTestId('call-activity-labels')).toBeVisible();
     const free = await join.evaluate((node) => {
       const b = node.getBoundingClientRect();
       return [b.left + 6, b.left + b.width / 2, b.right - 6].every((x) => node.contains(document.elementFromPoint(x, b.top + b.height / 2)));
@@ -281,13 +309,12 @@ for (const [w, h] of [[320, 568], [375, 667]] as const) {
 
 for (const [w, h] of [[320, 568], [375, 667]] as const) {
   // Round 7, D103 (it replaced "Recording has its own line under the sharing line"): the mark is in the top bar, above both.
-  test(`${w}x${h}: Join and the sharing line each have their own line; Recording is a mark in the top bar above them`, async ({ page }) => {
+  test(`${w}x${h}: Recording, Join and the sharing line each have their own line`, async ({ page }) => {
     await open(page, w, h, 'phase=number-needed&kind=dm&video=1&other=1&share=them&recording=1');
     const box = async (id: string) => (await page.getByTestId(id).boundingBox())!;
-    const [join, sharing, label] = [await box('call-live-session'), await box('call-share-line'), await box('call-activity')];
+    const [join, sharing, label] = [await box('call-live-session'), await box('call-share-line'), await box('call-activity-labels')];
     expect(sharing.y).toBeGreaterThanOrEqual(join.y + join.height - 1);
-    await expect(page.getByTestId('call-top-row').getByTestId('call-activity')).toBeVisible();
-    expect(label.y + label.height).toBeLessThanOrEqual(join.y + 1);
+    expect(label.y).toBeGreaterThanOrEqual(sharing.y + sharing.height - 1);
   });
 }
 
@@ -323,12 +350,12 @@ for (const [w, h] of [[375, 667], [768, 1024]] as const) {
 }
 
 for (const [w, h] of [[320, 568], [375, 667]] as const) {
-  test(`${w}x${h}: the Recording mark alone covers neither Minimise nor the people button`, async ({ page }) => {
+  test(`${w}x${h}: the Recording label alone covers neither Minimise nor the people button`, async ({ page }) => {
     await open(page, w, h, 'phase=before-yes&kind=dm&video=1&recording=1');
-    await expect(activityOf(page, w)).toBeVisible(); // round 7, D103: a mark on a phone
+    await expect(page.getByTestId('call-activity-labels')).toBeVisible();
     await expectPressable(page, 'call-minimise');
     await expectPressable(page, 'call-people');
-    const label = (await activityOf(page, w).boundingBox())!;
+    const label = (await page.getByTestId('call-activity-labels').boundingBox())!;
     expect(label.x).toBeGreaterThanOrEqual(0);
     expect(label.x + label.width).toBeLessThanOrEqual(w);
   });
@@ -338,8 +365,9 @@ test('1280x720: a point or story that loads late cannot move the buttons from un
   await open(page, 1280, 720, 'phase=incoming-request&kind=dm&video=1&point=1');
   const accept = page.getByTestId('listening-accept');
   const before = (await accept.boundingBox())!;
-  // D72: the notice says only "About a point" until you press it, so what loads has no place in it to grow.
-  await expect(page.getByTestId('request-topic')).toHaveText('About a point');
+  // D72: the notice says only "About a point" until you press it, so what loads has no place in it to grow. Round 7, D94:
+  // the arrow that opens it says "Show all".
+  await expect(page.getByTestId('request-topic')).toHaveText('About a pointShow all');
   await expect(page.getByTestId('listening-round-topic')).toHaveCount(0);
   await page.waitForTimeout(1500);
   expect((await accept.boundingBox())!.y).toBe(before.y);
@@ -527,13 +555,15 @@ test('320x568 dm, not opted in: "Review principle" and Clarify side by side, nei
   expect(await problems(page)).toEqual([]);
 });
 
-// D19, D22 (review round 2, Gemini): with More open the desktop request's Accept yields to blue-bordered, the outline
-// variant's look (blue-50 behind a blue-600 border, P1529 G1), never white.
-test('1280x800: the request\'s Accept yields to blue-bordered while More is open', async ({ page }) => {
+// Round 7, D93 (it replaced review round 2's "Accept yields while More is open"): Accept is filled whenever no other filled
+// button is on screen, and More has none. It yields to blue-bordered (blue-50 behind a blue-600 border, P1529 G1) only to
+// another filled button: p1857-round7-review and the walk cover that half.
+test('1280x800: the request\'s Accept stays filled while More, which has no filled button, is open', async ({ page }) => {
   await open(page, 1280, 800, 'phase=incoming-request&kind=dm&video=1');
   const accept = page.getByTestId('listening-accept');
   await expect(accept).toHaveCSS('background-color', 'rgb(37, 99, 235)');
   await page.getByTestId('call-more').click();
-  await expect(accept).toHaveCSS('background-color', 'rgb(239, 246, 255)');
-  await expect(accept).toHaveCSS('border-top-color', 'rgb(37, 99, 235)');
+  await expect(page.getByTestId('call-more-menu')).toBeVisible();
+  await page.waitForTimeout(400); // past use-other-filled's 150 ms settle
+  await expect(accept).toHaveCSS('background-color', 'rgb(37, 99, 235)');
 });

@@ -160,8 +160,9 @@ for (const phase of ['mobile-drawer', 'verified-10']) {
   });
 }
 
-// P1857, D3: during a round everyone else stands in a strip beside the large pair, instead of on pages.
-for (const [w, h] of [[1280, 800], [768, 1024], [375, 667]] as const) {
+// P1857, D3: during a round everyone else stands in a strip beside the large pair, instead of on pages. Round 7, D102: a phone
+// has the strip from 720 px high, so 375 is measured at 812 (at 667 the strip is left out: p1857-call-layout's pair checks).
+for (const [w, h] of [[1280, 800], [768, 1024], [375, 812]] as const) {
   test(`${w}x${h}: 90 people, the pair stays whole while the strip reaches the last person`, async ({ page }) => {
     await open(page, w, h, 'phase=active-round&tiles=90');
     const pair = page.getByTestId('meeting-pinned-tile');

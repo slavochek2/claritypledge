@@ -6,7 +6,8 @@
 import { supabase } from '@/lib/supabase';
 import { clearListReturnCache } from '@/lib/list-return-cache';
 import { offerOf, str, type Row } from './clarify-draft-map';
-import type { ClarifyChoiceFields, ClarifyOffer, ClarifyStoryFields } from './clarify-story-types';
+import type { ChatCard, ClarifyChoiceFields, ClarifyOffer, ClarifyStoryFields } from './clarify-story-types';
+export type { ChatCard } from './clarify-story-types';
 
 export type ClarifyDraftState = 'queued' | 'running' | 'done' | 'refused' | 'failed' | 'capped' | 'ticks' | 'ask' | 'guesses';
 export type OwnerPosition = import('@/app/types').PositionType | null;
@@ -31,7 +32,7 @@ export interface ClarifyDraft extends ClarifyStoryFields, ClarifyChoiceFields {
   /** Kind of the chat the pressed message was in ('mirror' has no chat to publish into), or null when unknown. */
   sourceKind: string | null;
   /** The live cards of this point in chats (none: not published, or its cards were deleted). */
-  published: { conversationId: string; messageId: string }[];
+  published: ChatCard[];
   /** P1722: the owner's choice for this card. Absent is private. Public is applied at Publish (a new public point), never to the draft point itself. */
   visibility?: ClarifyVisibility;
   /** P1722: the draft was ever posted into a chat, so its visibility can no longer change. Absent is never. */

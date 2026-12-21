@@ -99,14 +99,18 @@ export function endLine(all: ClarifyDraft[]): string | null {
   return last?.kind && last.state === 'done' && isPublished(last) && publishedPartner(last, all) ? ALL_PUBLISHED : null;
 }
 
-/** P1857 round 7, D98: what "Open meeting chat" opens on after a publish in a call: the newest thing published from this thread, a point's card
- *  in Meeting chat (its message), or a story (null: its card is the chat's newest). Undefined: nothing of this thread is in Meeting chat. */
-export function meetingChatCard(all: readonly ClarifyDraft[], meetingChatId: string | undefined): string | null | undefined {
+/** P1857 round 7, D98: what "Open meeting chat" opens on after a publish in a call: the newest card this thread published in Meeting chat, a
+ *  point's or a story's (someone may have written since, so it is not simply the chat's newest message), with the thread it went into. Both
+ *  are read from the server with the drafts (review r6: where a story's card goes is the server's choice, and a refused post leaves none).
+ *  Undefined: nothing of this thread is in Meeting chat. */
+export type MeetingChatTarget = { messageId: string; threadRootId: string | null };
+
+export function meetingChatCard(all: readonly ClarifyDraft[], meetingChatId: string | undefined): MeetingChatTarget | undefined {
   if (!meetingChatId) return undefined;
   for (const d of [...all].reverse()) {
-    if (isStory(d) && d.storyPublished) return null;
-    const card = [...d.published].reverse().find((p) => p.conversationId === meetingChatId);
-    if (card) return card.messageId;
+    const cards = isStory(d) ? d.storyCards ?? [] : d.published;
+    const card = [...cards].reverse().find((p) => p.conversationId === meetingChatId);
+    if (card) return { messageId: card.messageId, threadRootId: card.threadRootId ?? null };
   }
   return undefined;
 }

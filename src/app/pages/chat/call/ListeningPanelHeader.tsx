@@ -24,8 +24,9 @@ export function ListeningPanelHeader({ onClose, closeLabel, onHide, hideAway, ti
   title?: string;
   action?: ReactNode;
 }) {
+  // 41 px held sideways: the border takes 1 px, so a 40 px button (Remind roles) fits without standing off the screen's top.
   return (
-    <header data-testid="listening-panel-header" className="flex h-12 shrink-0 items-center gap-1 border-b bg-white/90 px-3 [@media(max-height:500px)]:h-10">
+    <header data-testid="listening-panel-header" className="flex h-12 shrink-0 items-center gap-1 border-b bg-white/90 px-3 [@media(max-height:500px)]:h-[2.5625rem]">
       <span className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</span>
       {action}
       {onHide ? (

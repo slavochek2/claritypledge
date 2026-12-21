@@ -4,13 +4,12 @@
  */
 import { useEffect } from 'react';
 import { getMessage } from '@/app/data/chat-service';
-import { NEWEST_MESSAGE } from './published-cards';
 import { chatPath } from './chat-view-model';
 import type { useChatNavigate } from './chat-hooks';
 
 export function useOpenHitThread(highlightId: string | null, conversationId: string, go: ReturnType<typeof useChatNavigate>): void {
   useEffect(() => {
-    if (!highlightId || highlightId === NEWEST_MESSAGE) return;
+    if (!highlightId) return;
     let live = true;
     getMessage(highlightId).then(
       (m) => {

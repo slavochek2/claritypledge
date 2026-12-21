@@ -552,10 +552,18 @@ test('D96, D97, D98 (1280): Your Mirror in a call: the arrow left of the tabs, n
   await oneFilled(pageB, 'D98 after publishing');
   await shot(pageB, '55-published-open-meeting-chat-1280');
 
+  // D98 (review r2, r6): others write after the story, more than a page of messages, so the story's card is neither the chat's newest message
+  // nor among the messages Meeting chat loads first: the press must still land on that card.
+  const { published_story_id: sid } = await ok<{ published_story_id: string }>(admin.from('clarify_drafts').select('published_story_id').eq('id', storyId).single(), 'the published story');
+  const storyCard = await ok<{ id: string }>(admin.from('chat_messages').select('id').eq('conversation_id', conv).eq('attachment_kind', 'story')
+    .eq('attachment_id', sid).is('deleted_at', null).single(), 'the published story\'s own card');
+  const after = Array.from({ length: 60 }, (_, i) => ({ conversation_id: conv, author_id: A.user.id, body: `written after the story ${i + 1}` }));
+  await ok(admin.from('chat_messages').insert(after), 'messages after the story');
+
   await open.click();
   await expect(b.getByTestId('composer'), 'Meeting chat is in front').toBeVisible({ timeout: STEP });
-  const published = b.locator('[data-testid="attachment-story"], [data-testid="attachment-point"]').last();
-  await expect(published, 'the published card is in view').toBeInViewport({ timeout: STEP });
+  const published = b.locator(`[data-msg="${storyCard.id}"]`);
+  await expect(published, 'the story\'s own card is in view, though 60 messages came after it').toBeInViewport({ timeout: STEP });
   await shot(pageB, '56-meeting-chat-published-card-1280');
 
   // back to the list: Clarify button again
@@ -753,9 +761,10 @@ test('D103 (375, 320, 1280): one way back on the transcript page in a call; on a
   // UNSURE: TEST's transcription provider refuses (403), so the amber "Live text stalled" mark is expected; no live text is asserted.
   // The page is opened the way a person in the call opens it: the transcription's Open room (the mark's list on a phone, the
   // label on a desktop). The call stays up behind the "Return to call" bar.
-  const goTranscript = async (p: Page) => {
-    const tog = p.locator('[data-testid="call-activity-toggle"]:visible');
-    if (await tog.count()) await tog.click();
+  // On a phone through the mark's list; on a desktop the label shows its buttons. Asked by size, not by whether a toggle is there:
+  // just after a resize the phone's toggle is still on screen and then removed (the walk's own race, round 7 review r4).
+  const goTranscript = async (p: Page, phone: boolean) => {
+    if (phone) await p.locator('[data-testid="call-activity-toggle"]:visible').click();
     await p.locator('[data-testid="call-transcribe-open-room"]:visible').first().click();
   };
   await size(pageB, PHONE);
@@ -776,7 +785,7 @@ test('D103 (375, 320, 1280): one way back on the transcript page in a call; on a
 
   for (const s of [PHONE, NARROW, DESKTOP]) {
     await size(pageB, s);
-    await goTranscript(pageB);
+    await goTranscript(pageB, s.width < 1024);
     await expect(pageB.getByTestId('call-bar-return'), `${s.width}: the Return to call bar shows`).toBeVisible({ timeout: STEP });
     await expect(pageB.locator('[data-testid="transcribe-top-back"]:visible'), `${s.width}: the page's own Back is hidden while the bar shows`).toHaveCount(0);
     await shot(pageB, `82-transcript-one-way-back-${s.width}`);

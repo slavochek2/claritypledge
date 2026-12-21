@@ -244,12 +244,17 @@ test('D22, D26, D27: a desktop round: the request above the tray; the panel\'s C
   await pageA.getByTestId('call-chat').click();
   await expect(pageA.getByTestId('call-chat-panel')).toBeVisible();
   await expect(pageA.getByTestId('listening-accept')).toBeVisible();
-  // D19: the open chat has the filled button (Send), so Accept is blue-bordered, not filled and not faded. Blue-bordered is
-  // the outline variant's look, blue-50 behind a blue-600 border (P1529 G1; review round 1, Opus).
+  // Round 7, D93 (D22's rule): Accept is blue-bordered only while another filled button is on screen. An empty chat's Send
+  // rests, so Accept stays filled; with words typed Send is filled, and Accept is blue-bordered, not filled and not faded.
+  // Blue-bordered is the outline variant's look, blue-50 behind a blue-600 border (P1529 G1; review round 1, Opus).
+  await expect(pageA.getByTestId('listening-accept')).toHaveCSS('background-color', 'rgb(37, 99, 235)');
+  const draft = pageA.getByTestId('call-chat-panel').getByTestId('composer').getByRole('textbox');
+  await draft.fill('A word typed');
   await expect(pageA.getByTestId('listening-accept')).toHaveCSS('background-color', 'rgb(239, 246, 255)');
   await expect(pageA.getByTestId('listening-accept')).toHaveCSS('border-top-color', 'rgb(37, 99, 235)');
   await expect(pageA.getByTestId('listening-accept')).toHaveCSS('opacity', '1');
   await shot(pageA, 'desktop-request-chat-open');
+  await draft.fill('');
   // Review round 1 (Opus): the request's own row in the chat does not close the panel on a desktop; the request keeps its
   // one place, and the panel goes on showing the chat. D72: the notice is left of the panel and covers nothing in it.
   await pageA.getByTestId('call-chat-panel').getByTestId('listening-round-line-open').last().click();

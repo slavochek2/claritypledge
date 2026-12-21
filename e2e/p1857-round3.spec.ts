@@ -252,14 +252,9 @@ test('D39, D40: the request floats at the top right with the panel closed; no bo
     return { counts, notes };
   });
   expect(seen.counts.filter((n) => n !== 1), `the floating card blinked: ${seen.counts.join('')} ${seen.notes.join(' | ')}`).toEqual([]);
-  // Round 3 review (GLM, Opus): Ada has not opted in, so her button says "Review principle"; it opens the principle of the Accept
-  // ("Opt in and listen", D23) rather than only moving the focus. Escape leaves her undecided. Opted in, it focuses
-  // Accept (the D43 test below).
-  await expect(ask(pageA)).toHaveText('Review principle');
-  await ask(pageA).click();
-  await expect(pageA.getByTestId('principle-opt-in-yes')).toHaveText('Opt in and listen', { timeout: STEP });
-  await pageA.keyboard.press('Escape');
-  await expect(pageA.getByTestId('in-call-principle-overlay')).toHaveCount(0);
+  // Round 7, D92 (it replaced round 3's "Review principle" leading to the Accept): while the request waits, Ada's Request to
+  // listen is not shown and nothing takes its place; Accept opens the principle for someone not opted in (the D6 test).
+  await expect(ask(pageA)).toHaveCount(0);
   await bWithdraws();
   expectSame(before, await boxes(pageA), 'panel closed, after the withdrawal');
 });
@@ -377,11 +372,11 @@ test('D39: over a round\'s thread, the request floats and no box moves', async (
   await expect(panelOf(pageA)).toBeHidden();
 });
 
-test('D39, D43: Request to listen focuses Accept; your own End round closes your panel; the other person\'s panel stays', async () => {
+test('D92, D43: the request takes the focus; your own End round closes your panel; the other person\'s panel stays', async () => {
   await bAsks();
-  // D39: one open round per call, so Ada's (opted in) ask brings the floating card's Accept into focus.
-  await expect(ask(pageA)).toHaveText('Request to listen');
-  await ask(pageA).click();
+  // Round 7, D92 (it replaced D39's "the ask brings Accept into focus"): Request to listen is not shown while the request
+  // waits, and Accept takes the keyboard focus when it arrives.
+  await expect(ask(pageA)).toHaveCount(0);
   await expect(pageA.getByTestId('listening-accept')).toBeFocused();
   await pageA.getByTestId('listening-accept').click();
   const panel = panelOf(pageA);

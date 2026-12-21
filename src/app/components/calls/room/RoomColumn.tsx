@@ -28,7 +28,7 @@ import { RoomStepCard } from './RoomStepCard';
 import { RoomTopBar } from './RoomTopBar';
 import { RoundLine } from './RoundLine';
 import { ROUND_LINE_SPACE, roundLineRound } from './round-line';
-import { PAIR_ROOM } from './room-style';
+import { PAIR_ROOM, joinLineVar } from './room-style';
 import { roomStep, roundStateWord, type RoomStep } from './room-step';
 import type { RoomPanels } from './use-room-sheets';
 import { askedToOptIn } from '@/app/hooks/listening-partners';
@@ -92,7 +92,7 @@ function useTopLines(tr: Props['tr'], ctx: CallContextValue, inRound: boolean, i
   const small = useSharePhoneLayout();
   const { share } = ctx.call;
   const line = share && (share.isLocal || (small && inRound));
-  return isDesktop ? undefined : cn(tr.otherName && '[--join-line:3rem]', line && '[--shared-line:3rem]');
+  return isDesktop ? undefined : cn(joinLineVar(Boolean(tr.otherName), isDesktop), line && '[--shared-line:3rem]');
 }
 
 /** A phone's round that is over stays on its sheet until it is closed (D74). Two others' round no longer takes the card: it

@@ -18,6 +18,7 @@ import { draftsByMessage, lastDraftPlace } from './clarify-timeline';
 import { chooseState, choicesPlace, shownDrafts } from './clarify-topics-model';
 import { footerSelf, storyThreadView } from './clarify-thread-view';
 import { useOpeningShown } from './clarify-story-view';
+import { useOpenMeetingChat } from './use-open-meeting-chat';
 import { mirrorRole } from './chat-view-model';
 import { CLARIFY_SUBTITLE, CLARIFY_TITLE } from './clarify-copy';
 
@@ -69,6 +70,7 @@ export function useClarifyParts(summary: ChatSummary, root: ChatMessage | undefi
   // the opening question shows while the owner has said nothing and nothing is drafted
   const asked = view && drafts.length === 0 && !view.spoken ? view.question : null;
   useOpeningShown(rootId, loaded ? asked : null);
+  const openChat = useOpenMeetingChat(drafts); // P1857 D98: once for the thread, not once per place its drafts are drawn
   if (!view || !root) return { isClarify: false, headerTitle: null, after: null, footer: null };
   const { start, existing, question, self, awaitingFirstReply } = view;
   const name = summary.title ?? mirrorRole();
@@ -89,7 +91,7 @@ export function useClarifyParts(summary: ChatSummary, root: ChatMessage | undefi
         start={start} question={asked} existingStoryId={existing} self={self}
         first={id === root.id} last={id === lastPlace} awaitingFirstReply={awaitingFirstReply}
         sourceTitle={root.forwardSnapshot?.conversationTitle} topics={topics} topicsOpen={topicsOpen} lastDrafts={placed.get(lastPlace)}
-        chooseActive={choose.active} choosing={id === choosePlace} chooseBefore={choose.nextId} chooseReady={choose.ready}
+        chooseActive={choose.active} choosing={id === choosePlace} chooseBefore={choose.nextId} chooseReady={choose.ready} openChat={openChat}
       />
       </>
     );

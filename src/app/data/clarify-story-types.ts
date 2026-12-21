@@ -21,6 +21,9 @@ export interface ClarifyChoiceFields {
   topicPick?: boolean;
 }
 
+/** A card a publish posted in a chat, and the thread it went into (null: the chat itself). P1857 round 7, D98: the thread is read with it. */
+export interface ChatCard { conversationId: string; messageId: string; threadRootId?: string | null }
+
 export interface ClarifyStoryFields {
   kind?: 'point' | 'story';
   storyText?: string | null;
@@ -32,6 +35,8 @@ export interface ClarifyStoryFields {
   docId?: string | null;
   publishedStoryId?: string | null;
   storyPublished?: boolean;
+  /** P1857 round 7, D98: the published story's own live cards in chats, posted by its publish (none: no card, or it was deleted). */
+  storyCards?: ChatCard[];
   partnerGone?: boolean;
   /** Decision 31: the thread was started from a chat point card, so Publish puts the story under that card in the chat. */
   toChat?: boolean;

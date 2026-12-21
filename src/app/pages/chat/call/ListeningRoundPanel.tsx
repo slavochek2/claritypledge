@@ -51,8 +51,9 @@ export function ListeningRoundPanel({ round, viewerId, liveGame, handlers, close
   return (
     <div ref={panel} data-testid="listening-round-thread" data-round-status={round.status} data-viewer-role={isInRoundPair(round, viewerId) ? 'pair' : 'watcher'} className="flex min-h-0 flex-1 flex-col bg-slate-50/80 text-foreground">
       {(close || onHide) && <ListeningPanelHeader onClose={close} closeLabel={closeLabel} onHide={onHide} hideAway={asking} action={<RoundRemindRoles round={round} viewerId={viewerId} liveGame={liveGame} />} />}
-      {/* A short step (one line while you wait) grows to hold the whole question. */}
-      <div className={cn('relative flex flex-1 flex-col', asking ? 'min-h-[11.25rem]' : 'min-h-0')}>
+      {/* A short step (one line while you wait) grows to hold the whole question. Only a panel that can end the round is marked
+          as the round area a watcher's phone sheet keeps the question's room for (room-style.ts, SHEET_FRAME.phoneRound). */}
+      <div data-round-area={canEnd ? '' : undefined} className={cn('relative flex flex-1 flex-col', asking ? 'min-h-[11.25rem]' : 'min-h-0')}>
         {/* What the question covers takes no focus and no clicks, and shows no second filled button (P1857, D19). */}
         <div inert={asking} className={cn('flex min-h-0 flex-1 flex-col', asking && 'invisible')}>
           {body(setCelebrating)}

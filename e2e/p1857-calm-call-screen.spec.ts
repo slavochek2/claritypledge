@@ -202,10 +202,10 @@ test('D79, D82: without having opted in the press opens the principle and the ye
   await expect(pageA.getByTestId('listening-pending-waiting')).toBeVisible({ timeout: STEP });
   await expect(pageB.getByTestId('listening-accept')).toBeVisible({ timeout: STEP });
   // Round 2, D22, round 3, D39, and round 5, D72: on the desktop a request to you is the small notice at the top right, no
-  // panel opens for it, and your own Request to listen stays where it was (it brings the notice's Accept into focus).
+  // panel opens for it. Round 7, D92: while it waits your own Request to listen is not shown (it was kept, round 3).
   await expect(pageB.getByTestId('listening-request-notice').getByTestId('listening-accept')).toBeVisible();
   await expect(pageB.getByTestId('call-chat-panel')).toBeHidden();
-  await expect(ask(pageB)).toBeVisible();
+  await expect(ask(pageB)).toHaveCount(0);
   // Round 2, D23: someone not opted in reads the order before they tap.
   await expect(pageB.getByTestId('listening-accept-order')).toBeVisible();
   await shot(pageA, 'phone-asked');
