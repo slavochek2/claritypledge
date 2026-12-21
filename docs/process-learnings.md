@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 598
+**Next ID:** 599
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6730,3 +6730,13 @@ On a free host's call, "The call will end for {name} in m:ss" stays on screen af
 
 ---
 
+## Decide whether a story can be published while its point stays private
+
+**ID:** INBOX-598
+**Date:** 2026-12-21
+**Status:** proposed
+**due:** month
+
+Founder question from P1857 round 7: in a call, Your Mirror makes a point, then a story linked to it, and today the point must be published before the story. Should a person be able to publish only the story and keep its point private? The catch is that others would see a story linking to a point they cannot open, so either publishing the story also publishes the point, or the story goes out without the link. Needs a short spec about sharing rules, not the call screen; droppable if nobody asks for it again within a month.
+
+---
