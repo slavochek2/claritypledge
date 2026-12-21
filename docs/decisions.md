@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-21 [technical]: The face reader falls back to the CPU when the GPU fails while running, not only when it fails to load (P1876)
+
+**Context:** On a Galaxy S25 the MediaPipe face reader loaded on the GPU, then failed on every frame with a face in it ("Design matrix norm is too small"), so the page said the face reader did not load. The fallback to the CPU only covered a failed load. The S22 and desktop never showed it; only a real S25 did.
+**Decision:** `withCpuFallback` (`src/app/tree/face-avatar/face-reader.ts`) switches to the CPU reader after 3 GPU failures with no good reading of a face between them, frees the GPU reader at once, and shows the error if the CPU reader fails or takes over 30 s.
+**Alternatives rejected:** Switching on the first failure (one odd frame would move a working phone to the slower CPU for good, found in review). Detecting the phone model (the next affected phone would be missed). Turning off the head-angle output that triggers the failure (the avatar's head turn depends on it).
+**Consequences:** On an affected phone the page says "Can't see your face" for about a second while it switches. A desktop test and an emulated phone cannot catch a GPU fault like this one: check camera features on more than one real phone.
+**References:** [P1876](../features/done/2026-06-10/p1876_face_driven_avatar_prototype.md) · [P1891](../features/p1891_face_avatar_real_face_checks.md)
+
 ## 2026-12-19 [technical]: LiveKit Cloud's room list lags behind its own rooms; never read it once and decide (P1882)
 
 **Context:** The P1882 release check created a room on LiveKit Cloud, listed rooms at once, and found none. Measured four times: a new room appears in the list about 3.5 s later. A deleted one was gone after about 4.6 s (measured once). Our own server shows both in under 0.05 s, so every run there had passed.
