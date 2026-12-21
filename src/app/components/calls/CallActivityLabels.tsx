@@ -19,6 +19,7 @@ import { SHORT, useCaptureStatus, type CaptureStatusKind } from '@/app/component
 import type { TranscribeAction } from './CallControls';
 import { CallRecordingPill } from './CallRecordingControls';
 import { CallTranscribePill } from './CallTranscribePill';
+import { useStopAsking } from './use-stop-asking';
 import { CallWave } from './CallWave';
 import { RECORDING_COPY } from './recording-copy';
 import { recordingNeedsFull, recordingShown } from './recording-actions';
@@ -165,6 +166,7 @@ export function CallActivityLabels({ recording, transcribe, barVisible, onOpenRo
   const root = useRef<HTMLDivElement>(null);
   const { recShown, shrunk, recApart, warn } = useActivityShape(recording, barVisible, markOnly, status);
   const { open, hover, toggle } = useActivityList(shrunk, root);
+  const asking = useStopAsking(recording); // review round 10: the pill moves when the labels change shape; its open question stays
   if (!barVisible && !recShown) return null;
   return (
     <div ref={root} className="pointer-events-auto relative flex min-w-0 justify-end" data-testid="call-activity" data-shrunk={shrunk}
@@ -173,11 +175,11 @@ export function CallActivityLabels({ recording, transcribe, barVisible, onOpenRo
       {markOnly && <span role="status" data-testid="call-activity-said" className="sr-only">{warn ? status.text : ''}</span>}
       <Labels shrunk={shrunk} open={open} below={below} underNote={recApart}>
         {barVisible && <CallTranscribePill onOpenRoom={onOpenRoom} onStop={onStopTranscribing} named={shrunk} />}
-        {!recApart && <CallRecordingPill recording={recording} transcribe={transcribe} underTranscribing={shrunk && barVisible} />}
+        {!recApart && <CallRecordingPill recording={recording} transcribe={transcribe} underTranscribing={shrunk && barVisible} asking={asking} />}
       </Labels>
       {recApart && (
         <Labels shrunk={false} open={false} below={below}>
-          <CallRecordingPill recording={recording} transcribe={transcribe} underTranscribing={false} />
+          <CallRecordingPill recording={recording} transcribe={transcribe} underTranscribing={false} asking={asking} />
         </Labels>
       )}
     </div>

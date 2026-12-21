@@ -49,14 +49,18 @@ function PillLabel({ text, underTranscribing }: { text: string; underTranscribin
   );
 }
 
-/** `underTranscribing`: a row of the Call activity list below the Transcribing row. */
-export function CallRecordingPill({ recording, transcribe, underTranscribing = false }: { recording: CallRecording | undefined; transcribe: TranscribeAction | null; underTranscribing?: boolean }) {
-  return recording ? <RecordingPill recording={recording} transcribe={transcribe} underTranscribing={underTranscribing} /> : null;
+type Asking = [boolean, (open: boolean) => void];
+
+/** `underTranscribing`: a row of the Call activity list below the Transcribing row. `asking`: the stop question's state, kept by a parent
+ *  that draws the pill in more than one place, so the question stays open when the pill moves (P1857 review round 10). */
+export function CallRecordingPill({ recording, transcribe, underTranscribing = false, asking }: { recording: CallRecording | undefined; transcribe: TranscribeAction | null; underTranscribing?: boolean; asking?: Asking }) {
+  return recording ? <RecordingPill recording={recording} transcribe={transcribe} underTranscribing={underTranscribing} kept={asking} /> : null;
 }
 
-function RecordingPill({ recording, transcribe, underTranscribing }: { recording: CallRecording; transcribe: TranscribeAction | null; underTranscribing: boolean }) {
+function RecordingPill({ recording, transcribe, underTranscribing, kept }: { recording: CallRecording; transcribe: TranscribeAction | null; underTranscribing: boolean; kept?: Asking }) {
   const { live, mine } = recording.snapshot;
-  const [asking, setAsking] = useStopAsking(recording);
+  const own = useStopAsking(recording);
+  const [asking, setAsking] = kept ?? own;
   const counting = mine.kind === 'countdown';
   const seconds = useSecondsLeft(counting ? mine.endsAt : null);
   if (!live && !counting) return null;

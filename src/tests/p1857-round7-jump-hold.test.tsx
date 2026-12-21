@@ -164,6 +164,34 @@ describe('P1857 round 7 (D98): a jump keeps its message in view while the conten
     expect(writes).toEqual([5000]);
   });
 
+  it('review round 10: growth below the held message during the hold counts: an expired hold well above the bottom does not follow', async () => {
+    Element.prototype.scrollIntoView = vi.fn(() => { top = 4450; });
+    let height = 5000;
+    const view = render(<MessageList conv={conv} actions={{} as never} viewerId={ME} authors={{}} label="Messages" targetId="card" empty={null} />);
+    const el = screen.getByTestId('message-scroller');
+    Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => height });
+    Object.defineProperty(el, 'clientHeight', { configurable: true, get: () => 500 });
+    Object.defineProperty(el, 'scrollTop', { configurable: true, get: () => top, set: (v: number) => { writes.push(v); top = v; } });
+    await waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalled());
+    fireEvent.scroll(el);
+    height = 5300; // a card below the held one grows: the held one does not move, the bottom is now 350px away
+    for (const cb of resized) cb();
+    writes = [];
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
+    const next = [...rows, { ...row('m4', 4), authorId: 'user-id-5678' } as ChatMessage];
+    view.rerender(<MessageList conv={{ ...conv, messages: next, server: next } as Conv} actions={{} as never} viewerId={ME} authors={{}} label="Messages" targetId="card" empty={null} />);
+    expect(writes).toEqual([]);
+  });
+
+  it('review round 10: arrow keys in any editable element keep the hold', async () => {
+    const el = await jumped();
+    const box = el.querySelector('[data-msg="card"]')!.appendChild(document.createElement('div'));
+    box.setAttribute('contenteditable', '');
+    fireEvent.keyDown(box, { key: 'ArrowDown' });
+    growAbove(300);
+    expect(writes).toEqual([300]);
+  });
+
   async function pagingJump(scrollFirst: boolean) {
     let finish: (v: boolean) => void = () => undefined;
     const paging = { ...conv, ensureLoaded: vi.fn(() => new Promise<boolean>((r) => { finish = r; })), getLoaded: () => undefined } as unknown as Conv;

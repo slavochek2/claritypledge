@@ -27,6 +27,10 @@ function capturing(over: Record<string, unknown> = {}) {
     ...over,
   };
 }
+const othersRecording = () => ({
+  snapshot: { live: { recordingId: 'rec-1', startedBy: 'user-id-1234', starterName: 'Test Person', startedAt: '2026-12-09T10:00:00Z' }, mine: { kind: 'cannot', recordingId: 'rec-1', reason: 'phone' } },
+  canRecord: false, onPhone: true, start: vi.fn(), stop: vi.fn(),
+}) as unknown as CallRecording;
 const tr = (): TranscribeAction => ({ on: true, starting: false, start: vi.fn(), stop: vi.fn() });
 const labels = (markOnly: boolean) =>
   render(<CallActivityLabels recording={undefined} transcribe={tr()} barVisible onOpenRoom={vi.fn()} onStopTranscribing={vi.fn()} below={markOnly ? 'bar' : undefined} markOnly={markOnly} />);
@@ -93,6 +97,22 @@ describe('P1857 round 7, D103: the transcription on a phone is a mark beside the
     expect(within(list).queryByTestId('call-recording-pill')).toBeNull();
     expect(screen.getByTestId('call-activity-labels')).toBe(full);
     expect(within(full).getByTestId('call-recording-pill')).toBeInTheDocument();
+  });
+
+  it('review round 10: under the Join line the open list starts under the note there (130px)', () => {
+    render(<CallActivityLabels recording={othersRecording()} transcribe={tr()} barVisible onOpenRoom={vi.fn()} onStopTranscribing={vi.fn()} below="join-line" markOnly />);
+    fireEvent.click(screen.getByTestId('call-activity-toggle'));
+    expect(screen.getByTestId('call-activity-list').className).toContain('top-[calc(130px+');
+  });
+
+  it('review round 10: the stop question stays open when the recording note moves (the transcription stops meanwhile)', () => {
+    const recording = othersRecording();
+    const props = { recording, transcribe: tr(), onOpenRoom: vi.fn(), onStopTranscribing: vi.fn(), below: 'bar' as const, markOnly: true };
+    const view = render(<CallActivityLabels {...props} barVisible />);
+    fireEvent.click(screen.getByTestId('call-recording-stop'));
+    expect(screen.getByTestId('record-stop-dialog')).toBeInTheDocument();
+    view.rerender(<CallActivityLabels {...props} barVisible={false} />);
+    expect(screen.getByTestId('record-stop-dialog')).toBeInTheDocument();
   });
 
   it('a desktop keeps the full label while a warning lasts (P1799)', () => {

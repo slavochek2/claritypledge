@@ -268,7 +268,10 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
     const el = scroller.current;
     if (!box || !el || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => {
-      if (keepHeld(el, held)) measure(el);
+      if (keepHeld(el, held)) {
+        prev.current = { ...prev.current, height: el.scrollHeight }; // review round 10: the height a later message is measured against
+        measure(el);
+      }
       else if (stick.current) pin(el);
       else measure(el);
     });

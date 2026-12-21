@@ -12,7 +12,7 @@ export type Held = { id: string; offset: number; until: number };
 export const offsetIn = (el: HTMLElement, node: HTMLElement) => node.getBoundingClientRect().top - el.getBoundingClientRect().top;
 const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
 /** Controls that use every scroll key themselves (a caret, a value, a choice). */
-const USES_KEYS = 'input, textarea, select, [contenteditable="true"], [role="slider"], [role="tablist"], [role="menu"], [role="listbox"], [role="radiogroup"]';
+const USES_KEYS = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="slider"], [role="tablist"], [role="menu"], [role="listbox"], [role="radiogroup"]';
 /** Controls Space presses: everywhere else Space scrolls. */
 const USES_SPACE = 'button, a, [role="button"], [role="checkbox"], [role="switch"], [role="tab"], [role="menuitem"], [role="option"]';
 /** Whether an event is the reader moving the list, not a press on something inside it. A scroll key moves the list unless the focused
