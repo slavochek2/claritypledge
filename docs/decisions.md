@@ -6,6 +6,23 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-22 [technical]: An access rule never reads its own table directly; the look-up goes in a function (P1896)
+
+**Context:** Every member's save of their own profile was refused on production from 2026-12-17 to 2026-12-22 (42P17). Two rules that were each fine alone met: the profiles UPDATE rule (P571) read profiles inside its own check, and P1809 added a SELECT rule on profiles containing a sub-select. It showed up as "I have to accept the terms again on my phone" (P1893): the acceptance was recorded, the profile was not.
+**Decision:** The look-up lives in `_own_is_test_account()`, a SECURITY DEFINER function that answers only about the caller. Who may change what is unchanged. An integration test scans every rule in the live catalog for one that reads its own table.
+**Alternatives rejected:** Dropping the sub-select from the P1809 rule: the UPDATE rule would break again with the next such rule. Moving the test-account check to a trigger: it changes how the refusal works for no gain.
+**Consequences:** Adding a SELECT rule can break writes on the same table, so a migration that adds one is tested with a real save by a signed-in member, not only with reads. The scan does not see comma joins or look-ups inside ordinary functions. The production smoke test only read a profile, so it could not catch this; a save step is filed in the inbox.
+**Falsifier:** another 42P17 on production while the scan is green.
+**References:** [P1896](../features/done/2026-06-10/p1896_members_cannot_save_their_profile.md), [database.md](technical/database.md)
+
+## 2026-12-22 [process]: When something "did not stick", check whether the write reached the server before reading client code (P1893, P1896)
+
+**Context:** The repeated terms notice was first explained by an older app build on the phone. The code did have that weakness and a failing test proved it, but it was not what happened: the save itself was being refused. The wrong cause was told to the founder twice and written into a spec. A browser test against the real test database exposed it.
+**Decision:** For "I did it and it came back", first compare what was recorded with what was saved on the server, and read the error tracker for the same days. A test with a fake database proves a weakness exists, not that it caused the report.
+**Alternatives rejected:** A new rule file entry: `epistemic.md` gates 2 and 3 already say this in general; this entry is the worked example.
+**Consequences:** Both defects were real and are fixed separately. P1893 is the smaller one.
+**References:** [P1896](../features/done/2026-06-10/p1896_members_cannot_save_their_profile.md), [P1893](../features/done/2026-06-10/p1893_terms_notice_asked_again_on_second_device.md)
+
 ## 2026-12-22 [technical]: The LiveKit usage check never reads an amount without its unit
 
 **Context:** The browser's page text put each Billing table amount over several lines, so the daily usage check read `not-run`. The first fix kept the old `min` default for minutes, and review showed that an hours figure over an unreadable unit line would read as minutes and report `ok`.

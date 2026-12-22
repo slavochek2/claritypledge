@@ -249,6 +249,7 @@ Last updated: 2026-12-22
 - **P1447** (Oct 26) "Suggest a source" on /cm — anon write-only RPC: lock the cap, check it before de-dup (no existence oracle)
 - **P1448** (Oct 26) Four P1321 guard fixes shipped alone — prod migrations go through /push; embargo spec branch-born, stub on main
 - **P1649** (Nov 26) Series short links reach hidden events — anon gets a key-only definer function over a closed rule table; a function taking a pattern would be a search over hidden rows
+- **P1896** (Dec 26) Members could not save their profile for five days — a rule that reads its own table breaks when any SELECT rule on it gains a sub-select
 
 ## Letters
 - **P1842** (Dec 26) Google sign-up after a public letter lost the answers — create the delivery before reading the letter; a mocked save hid the permission refusal
@@ -449,6 +450,7 @@ Last updated: 2026-12-22
 - **P396** (Feb 26) Eliminate Unverified State — instant email verification via one-time link in welcome email; no UNVERIFIED users
 - **P273** (Feb 26) Create Story Unverified Error — grant role/RLS access on instant verification; check verification before RLS errors surface
 - **P274** (Feb 26) Post-Session Verification Email — one-time verification reminder after first live session
+- **P1893** (Dec 26) Terms notice asked again on a second device — compare versions as older/newer, never `!==`; an installed app may run the previous build
 
 ## Agreements & Relationships
 
