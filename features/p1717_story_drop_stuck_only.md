@@ -14,8 +14,8 @@ tags:
   - founder-input
 created_date: 2026-11-23
 disclosure: public
-delivery_stage: change-request
-pipeline_ran: [change-request]
+delivery_stage: ship
+pipeline_ran: [change-request, dev, finish, ship]
 ---
 
 # P1717: A story is the founder's input to an agent; the board offers no "Done" on it, only Drop on a stuck one
@@ -80,7 +80,8 @@ Not sent             Sent ×1             Stuck [Resend] [Drop]      Dropped    
 - No close control on a Not sent or Sent story, on the card or in "Earlier stories".
 - Stuck: **Resend** and **Drop** [FOUNDER DECISION: label "Drop" — proposed by the agent, founder delegated the design].
 - Drop writes exactly the marker the board wrote before (outcome `acted`, note `marked on the board`);
-  no server, schema or CLI change.
+  no schema or CLI change. The board's route refuses a Drop on a story that is not stuck (added 2026-12-22 after
+  review: a second tab could still drop a story after Resend in the first one).
 - A story closed from the board reads **Dropped** [FOUNDER DECISION: chip wording], not "Done · acted".
   Agent-closed chips are unchanged. The 5 historical board-closed stories also read Dropped.
 - Drop still waits while an edited story is unsaved (P1440 O5), with the reason in its tooltip and
@@ -101,14 +102,16 @@ Not sent             Sent ×1             Stuck [Resend] [Drop]      Dropped    
 
 ## Not changing
 
-Server routes, `day-story-done.ts` CLI, `MARK_OUTCOMES`, the prompt builder, the stuck threshold (3),
+`day-story-done.ts` CLI (an agent closes at any send count), `MARK_OUTCOMES`, the prompt builder, the stuck threshold (3),
 Resend, read-only earlier runs.
 
 ## Surfaces in Scope
 
 - `tools/kanban/src/components/day/ReflectionTab.tsx` (`StoryState`, comments)
 - `tools/kanban/src/components/day/DayPage.tsx` (comments only)
-- `tools/kanban/e2e-day/day-page.spec.ts` (P1440 group)
+- `tools/kanban/server/day.ts`, `tools/kanban/server/dayStories.ts` (`dropLine`)
+- `tools/kanban/e2e-day/day-page.spec.ts` (P1440 group); `sidebar.ts` and the other two Day specs (opening the page
+  when the menu starts collapsed on a phone, P1883)
 
 ## Acceptance Criteria
 
@@ -117,6 +120,6 @@ Resend, read-only earlier runs.
 - [x] A board-closed story's chip reads "Dropped"; an agent-closed one keeps "Done · <outcome>".
 - [x] Drop is disabled while an edited story is unsaved, with the reason in title and accessible name.
 - [x] Regression: the rest of the P1440 e2e group passes; earlier stories' buttons stay 40px tall and clear of the bottom bar at 375px and 320px.
-- [ ] Visual check of the stuck and Dropped states on the live board (not done by the implementing agent).
+- [x] Visual check of the stuck and Dropped states (not done by the implementing agent). Done 2026-12-22 on screenshots of the test board with invented data, not on the live board: the founder approved the desktop ones and the words, an independent reviewer passed 1440, 375 and 320px.
 
-**Evidence, 2026-12-22 (updated onto main after P1860):** the Day browser suite passes 198 of 198 (`playwright.day.config.ts`, four parts); kanban type check clean. The visual check waits for the founder.
+**Evidence, 2026-12-22 (updated onto main after P1860):** the Day browser suite passes 198 of 198 (`playwright.day.config.ts`, four parts); kanban type check clean. Review: three rounds, one serious bug (a second tab could drop a resent story) fixed with a test that failed before.
