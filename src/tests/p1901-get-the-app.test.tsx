@@ -26,8 +26,8 @@ const appPublic = (on: boolean) => vi.stubEnv('VITE_ANDROID_APP_PUBLIC', on ? 't
 function Strip() {
   return useInstallNudgeVisible() ? <InstallNudge /> : null;
 }
-const show = (ui: React.ReactNode) => act(async () => {
-  render(<MemoryRouter><PwaInstallProvider>{ui}</PwaInstallProvider></MemoryRouter>);
+const show = (ui: React.ReactNode, at = '/feed') => act(async () => {
+  render(<MemoryRouter initialEntries={[at]}><PwaInstallProvider>{ui}</PwaInstallProvider></MemoryRouter>);
 });
 async function browserOffersInstall(outcome: 'accepted' | 'dismissed' = 'dismissed') {
   const e = Object.assign(new Event('beforeinstallprompt'), { prompt: vi.fn().mockResolvedValue(undefined), userChoice: Promise.resolve({ outcome }) });
@@ -70,7 +70,7 @@ describe('P1901 phone strip', () => {
     expect(document.querySelector('a[href*="play.google.com"]')).toBeNull();
   });
 
-  it('hidden while the browser has not answered, and when it reports our app; another app does not count', async () => {
+  it('hidden until the browser has answered; another app does not count', async () => {
     device(ANDROID); appPublic(true);
     let answer: (apps: unknown[]) => void = () => {};
     nav.getInstalledRelatedApps = () => new Promise((r) => { answer = r; });
@@ -78,6 +78,31 @@ describe('P1901 phone strip', () => {
     expect(strip()).toBeNull();
     await act(async () => { answer([{ platform: 'play', id: 'com.other.app' }]); });
     expect(strip()).toBeInTheDocument();
+  });
+
+  it('installed from Google Play, then back to the open tab: the strip goes', async () => {
+    device(ANDROID); appPublic(true);
+    let apps: unknown[] = [];
+    nav.getInstalledRelatedApps = async () => apps;
+    await show(<Strip />);
+    expect(strip()).toBeInTheDocument();
+    apps = [{ platform: 'play', id: 'com.claritypledge.app' }];
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(strip()).toBeNull();
+  });
+
+  it('an iPad that presents as a Mac keeps the old strip', async () => {
+    device('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/17.0 Safari/605.1.15'); appPublic(true);
+    Object.defineProperty(navigator, 'maxTouchPoints', { value: 5, configurable: true });
+    await show(<Strip />);
+    expect(screen.getByRole('button', { name: /home screen/i })).toBeInTheDocument();
+    Reflect.deleteProperty(navigator, 'maxTouchPoints');
+  });
+
+  it('not on /app itself', async () => {
+    device(ANDROID); appPublic(true);
+    await show(<Strip />, '/app');
+    expect(strip()).toBeNull();
   });
 
   it('our app installed: no strip', async () => {
@@ -108,6 +133,20 @@ describe('P1901 /app Computer card', () => {
     expect(e.prompt).toHaveBeenCalledTimes(1);
     expect(track).toHaveBeenCalledWith('pwa_install_prompted', { source: 'app_page', via: 'browser' });
     expect(install()).toBeNull();
+    expect(open()).toBeInTheDocument();
+  });
+
+  it('the card stays put until the browser prompt is answered, and a second press does nothing', async () => {
+    device(DESKTOP);
+    await show(<AppPage />);
+    let answer: (v: { outcome: string }) => void = () => {};
+    const e = Object.assign(new Event('beforeinstallprompt'), { prompt: vi.fn().mockResolvedValue(undefined), userChoice: new Promise((r) => { answer = r; }) });
+    await act(async () => { window.dispatchEvent(e); });
+    await act(async () => { fireEvent.click(install()!); });
+    expect(install()).toBeInTheDocument();
+    await act(async () => { fireEvent.click(install()!); });
+    expect(e.prompt).toHaveBeenCalledTimes(1);
+    await act(async () => { answer({ outcome: 'dismissed' }); });
     expect(open()).toBeInTheDocument();
   });
 

@@ -123,8 +123,13 @@ export function PwaInstallProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!offersStoreApp) return;
     let live = true;
-    void storeAppInstalled().then((yes) => { if (live) setHasStoreApp(yes); });
-    return () => { live = false; };
+    const check = () => {
+      if (document.visibilityState === 'hidden') return;
+      void storeAppInstalled().then((yes) => { if (live) setHasStoreApp(yes); });
+    };
+    check();
+    document.addEventListener('visibilitychange', check); // back from Google Play: ask again
+    return () => { live = false; document.removeEventListener('visibilitychange', check); };
   }, [offersStoreApp]);
 
   // Capture the beforeinstallprompt event
@@ -192,7 +197,6 @@ export function PwaInstallProvider({ children }: { children: ReactNode }) {
     if (!deferred) return false;
     // A captured prompt can be used once; clear it whatever happens.
     deferredPrompt.current = null;
-    setCanPrompt(false);
     try {
       await deferred.prompt();
       const { outcome } = await deferred.userChoice;
@@ -205,6 +209,8 @@ export function PwaInstallProvider({ children }: { children: ReactNode }) {
       return true;
     } catch {
       return false; // the browser refused the prompt: the caller falls back to instructions
+    } finally {
+      setCanPrompt(false); // only once answered, so a pressed control does not change under the pointer
     }
   }, []);
 

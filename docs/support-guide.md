@@ -144,7 +144,7 @@ To report a message, a story, a point, a letter or a person, open its menu and c
 - A recording is uploading: keep the tab open until it is done.
 - Something looks old or broken: reload the page. If it says a new version is available, tap it.
 - "You've used this month's" something: the plan's allowance is used up until the date shown.
-- To put ClarityPledge on your phone's home screen: "Get the app" in the menu. On Android it is in Google Play. On an iPhone use Safari's share button, then "Add to Home Screen".
+- To put ClarityPledge on your phone's home screen: "Get the app" in the menu. On Android it is in Google Play. On a computer the same page offers an install if the browser allows it. On an iPhone use Safari's share button, then "Add to Home Screen".
 
 ## Links
 - prepare | /prepare | Start with Prepare

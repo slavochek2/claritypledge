@@ -44,16 +44,17 @@ installs the web version, on Android too. The phone strip from the second visit 
 | Phone strip, Android, app public | "Add Clarity Pledge to your home screen", installs the web version | "Get the app", opens the Google Play page |
 | Same, when the browser reports the Android app is already installed | Shown | Not shown |
 | Phone strip on iPhone and iPad, or while the app is not public | Home Screen steps or web install | No change |
+| Phone strip on `/app` itself, every phone | Shown | Not shown: the page is the offer |
 | `/app`, Computer card, on a computer whose browser offers an install | "Use it in your browser", opens the site | "Install on your computer", starts the browser's install |
 | `/app`, Computer card, everywhere else | "Use it in your browser" | No change |
 
 When the row and strip show is otherwise unchanged (P1593). The row shows in every browser tab, and hides in the
-home-screen web app and inside the Android app. A tab still shows it when the Android app is installed; Google Play
+home-screen web app, inside the Android app, and in a tab right after it installed the web version. A tab still shows it when the Android app is installed; Google Play
 then says "Open". The strip starts from the second visit on phones, stays off 30 days after a dismiss, and never covers
 today's event. It waits for the browser's answer about the installed app, so it never appears and then vanishes.
 
 "On a computer whose browser offers an install" means not a phone or tablet, and the browser handed the site its
-one-time install prompt. After it is used or refused, the card goes back to "Use it in your browser".
+one-time install prompt. A tablet that presents itself as a computer counts as one. After the prompt is used or refused, the card goes back to "Use it in your browser".
 
 **Events:** `pwa_install_prompted` keeps its name. `avatar_menu` now carries `via: app_page` (it means "opened /app"),
 the Android strip `via: google_play`, the Computer card `source: app_page, via: browser`.

@@ -97,7 +97,7 @@ const ActiveLink = forwardRef<HTMLAnchorElement, LinkProps & { to: string; class
 
 const trackGetApp = () => analytics.track('pwa_install_prompted', { source: 'avatar_menu', via: 'app_page' });
 
-/** P1901: "Get the app" opens /app, first row of the account block. Renders nothing when there is nothing to offer. */
+/** P1901: "Get the app" opens /app. Renders nothing when there is nothing to offer. */
 function GetAppMobileRow({ className, iconClass, onDone }: { className: string; iconClass: string; onDone: () => void }) {
   if (!useGetAppRowVisible()) return null;
   return (
