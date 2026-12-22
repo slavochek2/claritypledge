@@ -1,7 +1,7 @@
 // P1440 A: stories become work items. The server-only half: the story hash (node:crypto, so
 // src/lib/day.ts stays browser-safe and the board never hashes — it echoes the hashes the server
 // sends), and the checks that the "mark done" / "send again" route and the CLI share, so the two
-// writers can never disagree on what may be marked.
+// writers can never disagree on which version may be marked (P1717: the board only while it is stuck).
 
 import { createHash } from 'crypto'
 import { readFileSync, readdirSync } from 'fs'
@@ -68,6 +68,16 @@ export function markLine(ledger: StoryEntry[], req: StoryRequest): object {
   const e = entryFor(ledger, req)
   if (e.state === 'done') throw new Refusal('That story is already marked done')
   return { kind: 'story_done', run_id: e.run_id, target: e.target, story_hash: e.hash, outcome: req.outcome, ...(req.note ? { note: req.note } : {}), notBefore: e.edited_at }
+}
+
+/**
+ * P1717: the board's Drop. Only a stuck story: a second tab may still show Drop after "Send again"
+ * made the story an agent's to take. The CLI (an agent) closes at any send count, through markLine.
+ */
+export function dropLine(ledger: StoryEntry[], req: StoryRequest): object {
+  const line = markLine(ledger, req)
+  if (entryFor(ledger, req).state !== 'stuck') throw new Refusal('Only a stuck story can be dropped')
+  return line
 }
 
 /** "Send again" for a stuck story: resets its send count for this version. */

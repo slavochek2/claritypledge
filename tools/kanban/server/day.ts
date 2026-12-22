@@ -24,7 +24,7 @@ import { fileURLToPath } from 'url'
 import { KANBAN_CONFIG } from '../config'
 import { ackWaitMs, collectionHash, dayClock, dayLauncher, launchWorkdir, sweepLaunchDirs, waitForAck, writePromptFile } from './dayLaunch'
 import { appendDecisionLines, parseLines, readDecisionsText, Refusal } from './dayStore'
-import { ledgerOf, markLine, resendLine } from './dayStories'
+import { dropLine, ledgerOf, resendLine } from './dayStories'
 import { analyticsDir, confirmHides, latestRead, latestReadFileDate, readLedger, recordInsightDecision, undecidedInsights } from './analyticsStore'
 import {
   buildPrompt,
@@ -542,10 +542,10 @@ export function registerDayRoutes(app: Express, now: () => Date = () => new Date
     }
   })
 
-  // P1440: "Mark done" and "Send again" for a story — of ANY run, unlike /decisions (latest run
+  // P1440/P1717: "Drop" and "Send again" for a story — of ANY run, unlike /decisions (latest run
   // only): an earlier day's story is still open work. Same guard as /start (the board's own page,
   // JSON only); the body names the story version by its hash, which the server sent. The checks run
-  // under the lock against the file as it is then, and are the ones the CLI uses.
+  // under the lock against the file as it is then, and are the ones the CLI uses, plus: only a stuck story.
   const storyRoute = (action: 'done' | 'resend') => async (req: Request, res: Response) => {
     const dir = dayDir()
     if (!dir) return res.status(404).json({ error: 'Day page is not enabled' })
@@ -559,7 +559,7 @@ export function registerDayRoutes(app: Express, now: () => Date = () => new Date
         dir,
         (existing) => {
           const ledger = ledgerOf(existing, statements)
-          return [action === 'done' ? markLine(ledger, v.input) : resendLine(ledger, v.input)]
+          return [action === 'done' ? dropLine(ledger, v.input) : resendLine(ledger, v.input)]
         },
         dayClock,
       )

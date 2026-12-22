@@ -6,6 +6,7 @@ import { join } from 'path'
 import { DAY_E2E_DIR } from '../playwright.day.config'
 import { seedDay, type Variant } from '../scripts/day-seed'
 import { allIssues, founderCards, isAgentWork, agentRows, type DayReport, type DayView, type IssueView } from '../src/lib/day'
+import { dayLink, collapseMenu } from './sidebar'
 
 interface Body {
   report: DayReport
@@ -26,7 +27,7 @@ async function patchRun(page: Page, edit: (b: Body) => void) {
 async function openDay(page: Page, variant: Variant = 'default') {
   seedDay(DAY_E2E_DIR, variant)
   await page.goto('/')
-  await page.locator('button').filter({ hasText: /^\W*Day$/u }).first().click()
+  await dayLink(page).click()
   await expect(page.locator('.day-root')).toBeVisible()
   await expect(page.locator('[data-card-list]')).toBeVisible()
 }
@@ -92,7 +93,7 @@ test.describe('R1: one card for the agent', () => {
     await expect(row(page, parked.fp)).toHaveAttribute('data-agent-state', 'agent')
     await expect(box).toHaveValue('Only the staging one.')
     await page.reload()
-    await page.locator('button').filter({ hasText: /^\W*Day$/u }).first().click()
+    await dayLink(page).click()
     await openAgent(page)
     await expect(row(page, noted.fp).locator('[data-agent-note]')).toHaveText('Your note: Only the staging one.')
   })
@@ -135,7 +136,7 @@ test.describe('R1: one card for the agent', () => {
     await row(page, r.fp).getByRole('textbox').blur()
     await expect.poll(() => last()?.text).toBe('Keep me.')
     await page.reload()
-    await page.locator('button').filter({ hasText: /^\W*Day$/u }).first().click()
+    await dayLink(page).click()
     await openAgent(page)
     await row(page, r.fp).getByRole('button', { name: /^Park/ }).click()
     await expect.poll(() => last()?.option_id).toBe('park')
@@ -326,7 +327,7 @@ test.describe('R6: the bottom bar, and stories that save themselves', () => {
     expect(stories().map((l) => l.story)).toEqual(['First half.'])
     down = false
     await page.reload()
-    await page.locator('button').filter({ hasText: /^\W*Day$/u }).first().click()
+    await dayLink(page).click()
     await page.getByRole('button', { name: /\d answered/ }).click()
     await page.locator(`[data-list-statement="${id}"]`).click()
     await expect(page.locator('.d-cpcard')).toContainText('Second half.')
@@ -366,7 +367,7 @@ test.describe('R6: the bottom bar, and stories that save themselves', () => {
     reads = writes = true
     slow = false
     await page.reload()
-    await page.locator('button').filter({ hasText: /^\W*Day$/u }).first().click()
+    await dayLink(page).click()
     await page.getByRole('button', { name: /\d answered/ }).click()
     await page.locator(`[data-list-statement="${id}"]`).click()
     await expect(page.locator('.d-cpcard')).toContainText('Three.')
@@ -513,7 +514,7 @@ test.describe('R7: the bottom list is what worked', () => {
   test('AC13: at phone width the broken connections are one line that opens, so the open card stays on the first screen', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 667 })
     await openDay(page)
-    await page.locator('button[title="Collapse sidebar"]').click()
+    await collapseMenu(page)
     const top = page.locator('[data-no-card-box]')
     const toggle = top.getByRole('button', { name: /Not working:/ })
     await expect(toggle).toContainText('Beeper')

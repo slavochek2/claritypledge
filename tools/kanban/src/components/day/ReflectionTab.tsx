@@ -2,7 +2,7 @@
 // its Disagree / Unsure / Agree control on the product's 7-level scale (-3 … 3).
 // P1440: the story box is there with or without a position (a story alone is an answer), its draft
 // lives in DayPage, which saves it as it is typed (P1860; a story that could not be saved says so here
-// and in the list), each story says where it is (not sent / sent n× / stuck / done), and stories from earlier
+// and in the list), each story says where it is (not sent / sent n× / stuck / done / dropped), and stories from earlier
 // days that are still open are listed below.
 // P1468: this file draws the statement CARD only — the list, the status line and the agent panel
 // around it are the Daily report's, the same as around a card. The agent's stance moved into its

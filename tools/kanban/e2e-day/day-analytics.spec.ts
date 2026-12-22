@@ -7,6 +7,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { DAY_E2E_ANALYTICS, DAY_E2E_DIR } from '../playwright.day.config'
 import { EARLIER_ID, LATEST_ID, seedDay } from '../scripts/day-seed'
+import { dayLink, collapseMenu } from './sidebar'
 
 const READ = {
   date: '2026-11-06',
@@ -42,8 +43,8 @@ async function openDay(page: Page, routes: Record<string, unknown>, width = 375)
   seedDay(DAY_E2E_DIR, 'default')
   for (const [path, json] of Object.entries(routes)) await page.route(path, (r) => r.fulfill({ json }))
   await page.goto('/')
-  await page.locator('button').filter({ hasText: /^\W*Day$/u }).first().click()
-  await page.locator('button[title="Collapse sidebar"]').click()
+  await dayLink(page).click()
+  await collapseMenu(page)
   await page.waitForTimeout(400)
 }
 
@@ -226,7 +227,7 @@ test('report: an earlier, never-sent note is listed as also sent by Start fixing
     JSON.stringify({ kind: 'option', target: 'credits:baseline', option_id: 'own', text: 'Balance was 412 when I looked', run_id: EARLIER_ID, at: '2026-10-03T06:00:00Z' }) + '\n',
   )
   await page.goto('/')
-  await page.locator('button').filter({ hasText: /^\W*Day$/u }).first().click()
+  await dayLink(page).click()
   const box = page.locator('[data-carried-notes]')
   await expect(box).toContainText('Start fixing also sends 1 earlier note')
   await box.getByRole('button').click()
@@ -245,8 +246,8 @@ test('report: a long unbroken carried note wraps at 320px (P1707)', async ({ pag
   const long = `https://example.com/${'a'.repeat(160)}`
   writeFileSync(join(DAY_E2E_DIR, 'decisions.jsonl'), JSON.stringify({ kind: 'option', target: 'credits:baseline', option_id: 'own', text: long, run_id: EARLIER_ID, at: '2026-10-03T06:00:00Z' }) + '\n')
   await page.goto('/')
-  await page.locator('button').filter({ hasText: /^\W*Day$/u }).first().click()
-  await page.locator('button[title="Collapse sidebar"]').click()
+  await dayLink(page).click()
+  await collapseMenu(page)
   await expect.poll(async () => Math.round((await page.locator('.day-root').boundingBox())?.x ?? -1)).toBe(44)
   const box = page.locator('[data-carried-notes]')
   await box.getByRole('button').click()
@@ -264,8 +265,8 @@ test('report: a folded note with a long URL wraps at 320px (P1707)', async ({ pa
   const long = `https://example.com/${'b'.repeat(160)}`
   writeFileSync(join(DAY_E2E_DIR, 'decisions.jsonl'), JSON.stringify({ kind: 'option', target: 'credits:baseline', option_id: 'own', text: long, run_id: LATEST_ID, at: '2026-10-04T08:00:00Z' }) + '\n')
   await page.goto('/')
-  await page.locator('button').filter({ hasText: /^\W*Day$/u }).first().click()
-  await page.locator('button[title="Collapse sidebar"]').click()
+  await dayLink(page).click()
+  await collapseMenu(page)
   await expect.poll(async () => Math.round((await page.locator('.day-root').boundingBox())?.x ?? -1)).toBe(44)
   // at phone width the card list is folded behind its summary line
   await page.locator('[data-card-list] .d-cltog').click()

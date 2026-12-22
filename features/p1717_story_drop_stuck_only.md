@@ -112,9 +112,11 @@ Resend, read-only earlier runs.
 
 ## Acceptance Criteria
 
-- [ ] A Not sent or Sent story shows its chip and no Drop/Resend, on the card and in Earlier stories.
-- [ ] A stuck story shows Resend and Drop; Drop clicked twice posts once and writes the P1440 marker.
-- [ ] A board-closed story's chip reads "Dropped"; an agent-closed one keeps "Done · <outcome>".
-- [ ] Drop is disabled while an edited story is unsaved, with the reason in title and accessible name.
-- [ ] Regression: the rest of the P1440 e2e group passes; earlier stories' buttons stay 40px tall and clear of the bottom bar at 375px and 320px.
+- [x] A Not sent or Sent story shows its chip and no Drop/Resend, on the card and in Earlier stories.
+- [x] A stuck story shows Resend and Drop; Drop clicked twice posts once and writes the P1440 marker.
+- [x] A board-closed story's chip reads "Dropped"; an agent-closed one keeps "Done · <outcome>".
+- [x] Drop is disabled while an edited story is unsaved, with the reason in title and accessible name.
+- [x] Regression: the rest of the P1440 e2e group passes; earlier stories' buttons stay 40px tall and clear of the bottom bar at 375px and 320px.
 - [ ] Visual check of the stuck and Dropped states on the live board (not done by the implementing agent).
+
+**Evidence, 2026-12-22 (updated onto main after P1860):** the Day browser suite passes 198 of 198 (`playwright.day.config.ts`, four parts); kanban type check clean. The visual check waits for the founder.

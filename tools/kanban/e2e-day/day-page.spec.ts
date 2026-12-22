@@ -10,6 +10,7 @@ import { EARLIER_ID, LATEST_ID, NEWER_ID, seedDay, type Variant } from '../scrip
 import { CHECKS, synthReport } from '../server/__tests__/fixtures/day-fixture'
 import { sentKey, type DayCloud, type DayReport } from '../src/lib/day'
 import { storyHash } from '../server/dayStories'
+import { dayLink, collapseMenu } from './sidebar'
 
 /** P1442: budget rows + AI prepaid key cards, invented names only. */
 const CARDS_CLOUD = JSON.parse(readFileSync(new URL('../server/__tests__/fixtures/day-cloud-cards.json', import.meta.url), 'utf-8')) as DayCloud
@@ -37,14 +38,14 @@ const lines = () =>
 async function openDay(page: Page, variant: Variant = 'default') {
   seedDay(DAY_E2E_DIR, variant)
   await page.goto('/')
-  await page.locator('button').filter({ hasText: /^\W*Day$/u }).first().click()
+  await dayLink(page).click()
   await expect(page.locator('.day-root')).toBeVisible()
 }
 
 /** Reload without re-seeding (decisions survive). */
 async function reopen(page: Page) {
   await page.goto('/')
-  await page.locator('button').filter({ hasText: /^\W*Day$/u }).first().click()
+  await dayLink(page).click()
   await expect(page.locator('.d-focus')).toBeVisible()
 }
 
@@ -94,7 +95,7 @@ function must<T>(v: T | null | undefined, what: string): T {
 const rectOf = async (l: Locator, what = 'element') => must(await l.boundingBox(), `${what} box`)
 /** The board's sidebar animates its width: wait until the Day page has the room before measuring. */
 async function collapseSidebar(page: Page) {
-  await page.locator('button[title="Collapse sidebar"]').click()
+  await collapseMenu(page)
   // the collapsed sidebar is 44px wide; the page starts right after it once the animation ends
   await expect.poll(async () => Math.round((await rectOf(page.locator('.day-root'), 'day root')).x)).toBe(44)
 }
@@ -746,7 +747,7 @@ test.describe('monitoring, stats, reflection', () => {
       if (codex) codex.collected = false
     })
     await page.reload()
-    await page.locator('button').filter({ hasText: /^\W*Day$/u }).first().click()
+    await dayLink(page).click()
     await page.locator('.d-tabs').getByRole('tab', { name: 'Monitoring' }).click()
     await expect(page.locator('[data-sub="codex"]')).toHaveText('Codex not collected yet')
     await expect(page.locator('[data-sub="claude"]')).toContainText('Claude 60% left')
@@ -1163,7 +1164,7 @@ test.describe('monitoring, stats, reflection', () => {
       if (b.report?.stats?.funnel) b.report.stats.funnel.collected = false
     })
     await page.reload()
-    await page.locator('button').filter({ hasText: /^\W*Day$/u }).first().click()
+    await dayLink(page).click()
     await page.locator('.d-tabs').getByRole('tab', { name: 'Stats' }).click()
     await expect(page.locator('[data-funnel]')).toContainText('not collected yet')
     await expect(page.locator('[data-funnel] .d-fn')).toHaveText(['—', '—', '—', '—', '—'])
@@ -1342,7 +1343,7 @@ test.describe('review round 1', () => {
       await route.continue()
     })
     await page.goto('/')
-    await page.locator('button').filter({ hasText: /^\W*Day$/u }).first().click()
+    await dayLink(page).click()
     await page.getByRole('button', { name: 'Previous run' }).click()
     await expect(page.locator('[data-bottom-bar]')).toContainText('Read only')
     await page.waitForTimeout(2000) // the slow response for the latest run lands now
@@ -1555,7 +1556,7 @@ test.describe('Start fixing opens a terminal (Phase C)', () => {
     await expect(startBtn(page)).toHaveCount(0)
     expect(await page.locator('[data-launch="sent"]').evaluate((e) => getComputedStyle(e).color)).toBe('rgb(71, 85, 105)')
     await page.reload()
-    await page.locator('button').filter({ hasText: /^\W*Day$/u }).first().click()
+    await dayLink(page).click()
     await expect(page.locator('[data-launch="sent"] .d-tl')).toHaveText(`Sent to your terminal at ${when}`)
     await page.getByRole('button', { name: 'Copy prompt' }).click()
     await expect(page.locator('.d-toast')).toHaveText('Prompt copied')
@@ -2563,8 +2564,19 @@ test.describe('P1440: stories reach the agent', () => {
     await expect(page.locator('.d-cpcard [data-story-line]')).toHaveText('Not sent')
     // a story is the founder's input to an agent: nothing to close while an agent can still pick it up
     await expect(page.locator('[data-story-done], [data-story-resend]')).toHaveCount(0)
+    const all = launches([sentKey.story(LATEST_PASS, 'c1', storyHash(STORY)), sentKey.story(EARLIER_PASS, 'c2', storyHash(EARLIER_STORY))])
+    // one and two launches later: Sent, still nothing to close, on the card and in Earlier stories
+    for (const n of [1, 2]) {
+      writeLines([...stories, ...all.slice(0, 2 * n)])
+      await reopen(page)
+      await reflTab(page).click()
+      await expect(earlier.locator('[data-story-line]')).toHaveText(`Sent ×${n}`)
+      await openStmt(page, 'c1')
+      await expect(page.locator('.d-cpcard [data-story-line]')).toHaveText(`Sent ×${n}`)
+      await expect(page.locator('[data-story-done], [data-story-resend]')).toHaveCount(0)
+    }
     // three launches later, both are stuck: now the founder may Resend or Drop
-    writeLines([...stories, ...launches([sentKey.story(LATEST_PASS, 'c1', storyHash(STORY)), sentKey.story(EARLIER_PASS, 'c2', storyHash(EARLIER_STORY))])])
+    writeLines([...stories, ...all])
     await reopen(page)
     await reflTab(page).click()
     await openStmt(page, 'c1')
@@ -2758,7 +2770,9 @@ test.describe('P1440: stories reach the agent', () => {
         return { root: r ? r.scrollWidth - r.clientWidth : -1, wide }
       })
       expect(over).toEqual({ root: 0, wide: 0 })
-      // V1: touch targets
+      // V1: touch targets; every stuck row has both controls
+      await expect(earlier.locator('[data-story-done]')).toHaveCount(3)
+      await expect(earlier.locator('[data-story-resend]')).toHaveCount(3)
       for (const b of await earlier.locator('[data-story-done], [data-story-resend]').all()) {
         expect((await rectOf(b, 'story button')).height, 'story button height').toBeGreaterThanOrEqual(40)
       }
@@ -3149,7 +3163,7 @@ test.describe('P1468: one list, one top, for cards and stories', () => {
     writeLines(yours.map((i) => ({ kind: 'option', target: i.fp, option_id: 'park', run_id: earlier.report.pass_id, at })))
     // reopen() waits for a card, and every founder card is parked
     await page.goto('/')
-    await page.locator('button').filter({ hasText: /^\W*Day$/u }).first().click()
+    await dayLink(page).click()
     await expect(page.locator('[data-statement]')).toBeVisible()
     await expect(list(page).locator('[data-list-card]')).toHaveCount(0)
     await expect(list(page).locator('[data-list-parked]')).toHaveText(new RegExp(`${yours.length} parked`))
@@ -3183,7 +3197,7 @@ test.describe('P1468: one list, one top, for cards and stories', () => {
     writeLines(yours.map((i) => ({ kind: 'option', target: i.fp, option_id: 'park', run_id: earlier.report.pass_id, at })))
     // reopen() waits for a card, and every founder card is parked
     await page.goto('/')
-    await page.locator('button').filter({ hasText: /^\W*Day$/u }).first().click()
+    await dayLink(page).click()
     await expect(page.locator('[data-statement="c2"]')).toBeVisible()
     await expect(list(page).locator('[data-list-card]')).toHaveCount(0)
     const parked = page.locator('.d-parked:not([data-agent-list])')
@@ -3251,7 +3265,7 @@ test.describe('P1468: one list, one top, for cards and stories', () => {
     writeLines([refl('c2', { position: 1 })])
     // reopen() waits for a card, and this run has none
     await page.goto('/')
-    await page.locator('button').filter({ hasText: /^\W*Day$/u }).first().click()
+    await dayLink(page).click()
     await expect(page.locator('[data-statement="c2"]')).toBeVisible()
     await expect(page.locator('.d-cpcard [data-position-control] [aria-pressed=true]')).toHaveCount(1) // it is the answered one
     await expect(list(page)).toHaveCount(0)
@@ -3562,7 +3576,7 @@ test.describe('P1578: loops and the Supabase source', () => {
   test('a re-raised card says the agent was sent and it is not fixed; waiting work is collapsed with no question', async ({ page }) => {
     const { sentFp, waitFp } = annotate()
     await page.goto('/')
-    await page.locator('button').filter({ hasText: /^\W*Day$/u }).first().click()
+    await dayLink(page).click()
     await expect(page.locator('.day-root')).toBeVisible()
     const v = await runView(page)
     expect(v.view.issues.some((i) => i.fp === waitFp)).toBe(false)
@@ -3582,7 +3596,7 @@ test.describe('P1578: loops and the Supabase source', () => {
   test('Monitoring has a Supabase source: per-metric usage, test-database answer time, one shared-quota line', async ({ page }) => {
     annotate()
     await page.goto('/')
-    await page.locator('button').filter({ hasText: /^\W*Day$/u }).first().click()
+    await dayLink(page).click()
     await page.locator('.d-tabs').getByRole('tab', { name: 'Monitoring' }).click()
     await page.getByRole('button', { name: /^Supabase/ }).click()
     await expect(page.locator('[data-supabase-row="Log Ingestion"]')).toContainText('1.65 GB of 1 GB · 165%')
@@ -3596,7 +3610,7 @@ test.describe('P1747: LiveKit Monitoring source', () => {
   test('clicking the LiveKit tile shows both monthly lines, peak concurrency, and reset date; unread shows not read today', async ({ page }) => {
     seedDay(DAY_E2E_DIR, 'default')
     await page.goto('/')
-    await page.locator('button').filter({ hasText: /^\W*Day$/u }).first().click()
+    await dayLink(page).click()
     await page.locator('.d-tabs').getByRole('tab', { name: 'Monitoring' }).click()
     await page.locator('[data-src="livekit"]').click()
     await expect(page.locator('[data-livekit-unread]')).toContainText('not read today')
@@ -3620,7 +3634,7 @@ test.describe('P1747: LiveKit Monitoring source', () => {
     }
     writeFileSync(path, JSON.stringify(r))
     await page.reload()
-    await page.locator('button').filter({ hasText: /^\W*Day$/u }).first().click()
+    await dayLink(page).click()
     await page.locator('.d-tabs').getByRole('tab', { name: 'Monitoring' }).click()
     await page.locator('[data-src="livekit"]').click()
     await expect(page.locator('[data-livekit-row="WebRTC Participant Minutes"]')).toContainText('4,000 min of 5,000 min · 80%')

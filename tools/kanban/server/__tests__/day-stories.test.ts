@@ -713,7 +713,7 @@ describe('P1440: routes (synthetic day dir)', () => {
     expect(calls.slice(-1)[0].prompt).toContain('Invented story gamma')
   })
 
-  it('mark done: 409 on an unknown target, a stale hash, a second mark; 200 writes the marker; the board origin only', async () => {
+  it('Drop (P1717): 409 on an unknown target, a stale hash, a story not stuck or resent since, a second Drop; 200 writes the marker; the board origin only', async () => {
     await earlierStory()
     const h = storyHash('Invented story gamma from an earlier day.')
     const body = { run_id: EARLIER, target: 'c4', story_hash: h, version: '2026-10-03T09:00:00.000Z', outcome: 'acted', note: 'marked on the board' }
@@ -723,7 +723,20 @@ describe('P1440: routes (synthetic day dir)', () => {
     expect((await json('/api/day/stories/done', { ...body, outcome: 'batch-closed' })).status).toBe(400)
     expect((await json('/api/day/stories/done', { ...body, version: '2026-10-03T08:00:00.000Z' })).status).toBe(409) // C1: another version
     expect((await json('/api/day/stories/resend', { run_id: EARLIER, target: 'c4', story_hash: h, version: '2026-10-03T09:00:00.000Z' })).status).toBe(409) // not stuck
+    expect((await json('/api/day/stories/done', body)).status).toBe(409) // P1717: not sent yet, an agent can still take it
     expect((await file()).filter((l) => l.kind !== 'reflection')).toEqual([])
+    const launchThrice = async () => {
+      for (let i = 0; i < 3; i++) {
+        expect((await json('/api/day/start', { run_id: RUN })).status, `launch ${i + 1}`).toBe(200)
+        clock += 120_000
+      }
+    }
+    await launchThrice()
+    // a second tab still shows Drop after Send again in the first one: refused, the story is not stuck any more
+    expect((await json('/api/day/stories/resend', { run_id: EARLIER, target: 'c4', story_hash: h, version: '2026-10-03T09:00:00.000Z' })).status).toBe(200)
+    expect((await json('/api/day/stories/done', body)).status).toBe(409)
+    expect((await file()).some((l) => l.kind === 'story_done')).toBe(false)
+    await launchThrice()
     const r = await json('/api/day/stories/done', body)
     expect(r.status).toBe(200)
     expect((await file()).slice(-1)[0]).toMatchObject({ kind: 'story_done', run_id: EARLIER, target: 'c4', story_hash: h, outcome: 'acted', note: 'marked on the board' })
