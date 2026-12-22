@@ -1,10 +1,13 @@
 ---
-status: in-progress
+status: qa
 type: bug
 rank: 444
 severity: medium
 workstream: infrastructure
 date_reported: '2026-12-22'
+date_resolved: '2026-12-22'
+root_cause: A Billing amount split over lines was read from the number line only
+resolution: The unit is taken from the next line, an amount with no unit is never read, and an unreadable Additional row makes the total unknown
 created_date: '2026-12-22'
 drafted_by: sonnet
 exec_model: sonnet
