@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 612
+**Next ID:** 614
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6856,5 +6856,27 @@ Weekly event check, 2026-12-22: searching the event names sent from `src/` found
 **due:** week
 
 Measured on TEST on 2026-12-22 (P1857): 60 chat messages in one insert, with 4 people connected and 62 subscriptions, kept the realtime change query busy for over 14 s, until it was dropped. Every event waiting then was lost for everyone, a new listening round among them, while each browser stayed "subscribed", so nothing re-read: the person asked never saw the request. The cost grows with messages times subscribers. Check (1) what one message costs with 50 to 100 people connected on prod (event night), and whether the chat_messages read rule can be made cheaper, and (2) whether a pending request should be re-read by the person asked, as use-missing-check.ts does for a running round's numbers. Done when both are measured or built; droppable if one message with 100 people connected takes under 1 s.
+
+---
+
+## e2e/p1733-clarify-topics fails on main: the press's draft card is no longer shown beside the topic choices
+
+**ID:** INBOX-612
+**Date:** 2026-12-22
+**Status:** proposed
+**due:** week
+
+The first test waits for the draft card of the press (line 167) and never finds it; the page shows "Which one do you mean?" with the topics instead. Seen 2026-12-23 on main and on the P1857 branch at the same line. Likely since P1632 (2026-12-17) shows the choices first. Confirm that this is meant, then bring the test up to it; drop when it passes on main.
+
+---
+
+## e2e/p1862-connection-bars: the sent_loss_max_pct check depends on luck
+
+**ID:** INBOX-613
+**Date:** 2026-12-22
+**Status:** proposed
+**due:** month
+
+With 45 % simulated loss the call's own record measured 2.3 % in one run and 11.7 % in the next, and the test wants more than 5. Everything about the bars passed in both (2026-12-23). Keep the loss on until the record itself has seen more than 5 %, instead of a fixed sequence. Drop if it does not fail again in a month.
 
 ---
