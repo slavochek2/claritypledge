@@ -2,7 +2,7 @@
 status: in-progress
 type: bug
 rank: 441
-severity: medium
+severity: low
 date_reported: 2026-12-22
 created_date: 2026-12-22
 drafted_by: opus
@@ -15,7 +15,7 @@ pipeline_ran: [create-bug, reproduce]
 reproduce_artifact:
   test_file: src/tests/p1893-reproduce.test.tsx
   root_cause: "The terms check asks whenever the saved version differs from the build's own, so an installed app still on the previous build treats a newer acceptance as missing, asks again, and saves the older version over the newer one"
-  confidence: high
+  confidence: medium
   surfaces_in_scope: [terms-acceptance-gate, join-terms-popup, letter-stale-terms, canvas-terms-refusal, record-terms-acceptance]
   surfaces_deferred: []
   reproduced_at: 2026-12-22
@@ -31,18 +31,11 @@ Founder: "I accepted the new terms. And then I went to mobile app and I had to a
 
 ## Root Cause
 
-Acceptance is saved on the account, not on the device. The check compares the saved version with the version built into the running app and asks when they are **different**, not when the saved one is **older**.
+**Corrected 2026-12-22.** The reported case is explained by P1896: since 2026-12-17 the database refuses every profile save, so an acceptance is recorded but never reaches the profile, and the notice returns on every device. The first version of this section blamed an older build on the phone; that was not shown to have happened.
 
-Since P1587 the installed app opens the build it already has on the first launch after a deploy. When that deploy carries new terms:
+What remains here is a separate weakness, found while looking. The check asks when the saved version is **different** from the running app's, not when it is **older**. Since P1587 the installed app opens the build it already has on the first launch after a deploy, so after a terms change it can ask someone who already accepted the newer version, and save its older version over it. Reproduced in tests; not observed in production.
 
-1. The browser (new build) saves v2.3.
-2. The phone (previous build, v2.2) sees v2.3, which is not v2.2, and asks.
-3. Accepting on the phone saves v2.2 over v2.3.
-4. The next opening on the new build sees v2.2 and asks again.
-
-Production, read-only, anonymous counts on 2026-12-22: one account has a recorded v2.3 acceptance, and its profile says v2.2. Three more accounts have a profile version older than one they accepted, and one has none. That the first account is the reporter's is an inference; it was not looked up.
-
-Separately, an app left open with the notice showing keeps showing it after the person answers on another device, because the check runs only on load.
+An app left open with the notice showing also keeps showing it after the person answers on another device, because the check runs only on load.
 
 ## Invariants
 
@@ -76,7 +69,7 @@ Asked once per device, and again on the first one.
 
 ## Severity
 
-**Medium**: nothing is blocked, but every terms change repeats it for people with the installed app, and the profile ends up saying something other than what they accepted.
+**Low**: one extra notice after a terms change, for people with the installed app. The reported symptom is P1896.
 
 ## Fix Approach
 
