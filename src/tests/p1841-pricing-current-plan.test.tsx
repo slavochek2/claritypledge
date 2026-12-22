@@ -47,7 +47,7 @@ describe('P1841 copy', () => {
         </MemoryRouter>
       </HelmetProvider>,
     );
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Make sure you understood each other');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent("Make sure you're understood the way you mean it");
     expect(screen.getByText('Start by getting guided help directly from the founder, then carry on by yourself.')).toBeInTheDocument();
   });
 

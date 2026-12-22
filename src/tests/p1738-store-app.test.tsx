@@ -250,14 +250,14 @@ describe('P1738 pricing page (D15)', () => {
   it('browser: the pricing page renders', () => {
     renderPricing();
     expect(screen.queryByText('home')).toBeNull();
-    expect(screen.getByRole('heading', { level: 1, name: 'Make sure you understood each other' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: "Make sure you're understood the way you mean it" })).toBeInTheDocument();
   });
 
   it('store app: the pricing page goes to the home route', () => {
     stageTwa();
     renderPricing();
     expect(screen.getByText('home')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { level: 1, name: 'Make sure you understood each other' })).toBeNull();
+    expect(screen.queryByRole('heading', { level: 1, name: "Make sure you're understood the way you mean it" })).toBeNull();
   });
 
   // The older offer page is still mounted at its dev-only /tree route; it keeps its own store-app guard.
