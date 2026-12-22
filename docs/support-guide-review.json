@@ -184,6 +184,16 @@
       "at": "171da2e00569",
       "guide": "no change",
       "why": "Same change as its decision: a video beside the introduction question; the guide's steps and facts are unchanged."
+    },
+    "2026-11-25 [product]: Use-case pages show the product right after the stat band; the hero offers the demo instead of the pledge (P1704)": {
+      "at": "8ae5328be399",
+      "guide": "no change",
+      "why": "/builders and /change-managers landing pages now play the 2:57 demo cut instead of the 6:26 one. Both cuts still exist and the guide's demo-video lines (3 and 6 minutes) stay true; the guide does not describe landing pages."
+    },
+    "change 810225c64c02": {
+      "at": "cdd312bba873",
+      "guide": "no change",
+      "why": "Same change as the P1704 decision: which demo cut the use-case landing pages play."
     }
   }
 }
