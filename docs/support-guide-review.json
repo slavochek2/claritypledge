@@ -41,9 +41,9 @@
       "why": "When code for a group invite is downloaded; members see no difference."
     },
     "P1879": {
-      "at": "79105ad64f89",
-      "guide": "changed",
-      "why": "This is the guide itself and the check that keeps it current."
+      "at": "e2a637f517dd",
+      "guide": "no change",
+      "why": "Notice v2.3 only tells members to open Help to ask Support; the guide already says Help is the support chat and that the team can read it."
     },
     "2026-12-18 [product]: Inbox round three: the same buttons for everyone, cards that keep their place, a truer name than Closed (Status: proposed)": {
       "at": "2678f5182ce4",
@@ -59,6 +59,11 @@
       "at": "b252f22da871",
       "guide": "no change",
       "why": "The face avatar is a /tree prototype that only exists on the dev server; members cannot reach it on claritypledge.com."
+    },
+    "2026-12-22 [product]: Support answers from the reviewed guide, not from code or the decisions log; start answers offer Prepare (P1879)": {
+      "at": "c2bbe7035283",
+      "guide": "no change",
+      "why": "The guide already names every main function, leads start answers with a meeting, offers Prepare without a story card, and labels the Chats link Start a meeting."
     }
   }
 }
