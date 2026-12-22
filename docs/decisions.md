@@ -6,6 +6,15 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-22 [product]: A short video says why the introduction is asked, in place of the long texts (P1900)
+
+**Context:** The hike form asks for a 15-minute introduction, and both the form and `/prepare` explained it in long paragraphs.
+**Decision:** (founder) One recording, two cuts. The hike form plays the full one (0:47); `/prepare` plays one without the two sentences about the event (0:39), because people also open that page with no event. Beside the video stays one short line for people who do not play it. The video sits above the question "When will you do the introduction?", so the reason comes before the choice. A vertical recording is shown as one small vertical picture that opens full screen.
+**Alternatives rejected:** A wide tile with the vertical picture on one side (the founder read it as two videos). Recording again in landscape (the layout was the problem, not the recording). Playing inside the form (pushes the questions off a phone). The video on an event's own preparation page (hikers were just offered it in the form).
+**Consequences:** `introduction_film_seen` and `introduction_film_play` in Mixpanel show how many people play it, per page. The shared full-screen player now returns keyboard focus to what opened it. Known and left: in Safari a tapped gallery tile may not get focus back, and in phone landscape the player's controls can sit under the browser toolbar.
+**Falsifier:** Few of the people who see the picture play it; then change the picture and the link text first.
+**References:** `features/p1900_why_the_introduction_video.md` (moves to `features/done/` at ship)
+
 ## 2026-12-22 [product]: The Android app answers every plan question with one plain sentence (P1897)
 
 **Context:** The app sells nothing, but Support inside it still explained how to buy Guided start and where the plans are. P1840 had ruled that nothing in the app suggests a payment on the website, which also left people without any answer.
