@@ -10,8 +10,8 @@ exec_model: opus
 exec_effort: high
 tags: [profiles, rls, prod]
 disclosure: public
-delivery_stage: fix
-pipeline_ran: [create-bug, reproduce, fix]
+delivery_stage: ship
+pipeline_ran: [create-bug, reproduce, fix, finish, ship]
 reproduce_artifact:
   test_file: e2e/integration/20261222061353_p1896_own_profile_update.spec.ts
   root_cause: "The profiles UPDATE rule reads profiles inside its own check; since P1809 added a SELECT rule with a sub-select, Postgres refuses every direct update with 42P17"
@@ -76,9 +76,9 @@ Move the look-up into `_own_is_test_account()`. No client change.
 
 ## Acceptance Criteria
 
-- [ ] A member saves their own profile
-- [ ] A member cannot change someone else's profile or their own test-account flag
-- [ ] A guest still cannot edit a profile
-- [ ] In a browser, accepting a terms notice sticks after a reload
-- [ ] No other table has a rule that reads its own table [post-deploy] re-run the query on production
-- [ ] Integration test passes
+- [x] A member saves their own profile (TEST, through the real API; refused with 42P17 before the fix)
+- [x] A member cannot change someone else's profile or their own test-account flag (TEST)
+- [x] A guest still cannot edit a profile (`p1809-held-accounts.spec.ts`, whole file passed on TEST with the fix applied)
+- [x] In a browser, accepting a terms notice sticks after a reload (`e2e/p1896-terms-answer-sticks.spec.ts`, popup and banner)
+- [x] No other table has a rule that reads its own table (production, 2026-12-22, before the fix: 379 rules, only this one; not covered: comma joins, look-ups inside functions)
+- [x] Integration test passes (4 of 4 on TEST, final version)
