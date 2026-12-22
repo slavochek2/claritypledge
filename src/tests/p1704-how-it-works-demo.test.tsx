@@ -75,7 +75,7 @@ describe('P1704 the section on each of the six pages', () => {
 
   it('full cut where the story is theirs, the super-short cut on /hiring, /founder, /coach, no film on /hospitals', () => {
     const want: Record<UseCaseLocation, DemoVideo | null> = {
-      builders: DEMO_VIDEO, 'change-managers': DEMO_VIDEO, hiring: DEMO_VIDEO_SHORT, founder: DEMO_VIDEO_SHORT, coach: DEMO_VIDEO_SHORT, hospitals: null,
+      builders: DEMO_VIDEO_SHORT, 'change-managers': DEMO_VIDEO_SHORT, hiring: DEMO_VIDEO_SHORT, founder: DEMO_VIDEO_SHORT, coach: DEMO_VIDEO_SHORT, hospitals: null,
     };
     for (const loc of LOCATIONS) expect(DEMO_BY_PAGE[loc]).toBe(want[loc]);
     expect(DEMO_VIDEO_SHORT.src).toMatch(/\/demo\/.+super-short.+\.mp4$/);

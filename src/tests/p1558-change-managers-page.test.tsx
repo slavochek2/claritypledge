@@ -113,8 +113,8 @@ describe('P1558 /change-managers - content', () => {
     expect(screen.queryByRole('link', { name: 'Take the Pledge' })).toBeNull();
     // P1671: the fable hero adds the phone cue to its example; still no button besides scroll cues.
     // P1704: plus the demo's Play button (its visible text is the film's length; named 'Play the product demo').
-    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Watch demo video', 'See an example', 'Why it matters', '6:26']);
-    expect(screen.getByRole('button', { name: 'Play the product demo' })).toHaveTextContent('6:26');
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Watch demo video', 'See an example', 'Why it matters', '2:57']);
+    expect(screen.getByRole('button', { name: 'Play the product demo' })).toHaveTextContent('2:57');
   });
 });
 

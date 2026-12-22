@@ -32,7 +32,7 @@ export const HOW_IT_WORKS = {
 } as const;
 
 /**
- * The product demo (v4.8 full cut, 6:26; a shorter cut will replace it later), set in a product
+ * The product demo (v4.8 full cut, 6:26), offered only on event pages, set in a product
  * team's kickoff. The video is 16:9 and its poster has no text in its centre, where the play button
  * sits (P1682). Captions are burned in.
  */
@@ -45,8 +45,8 @@ export const DEMO_VIDEO: DemoVideo | null = {
 };
 
 /**
- * The super-short cut of the same film (v4.8, 2:57): the same story with less setup, for pages
- * whose visitors are not the film's software team (founder choice, P1731). Same poster frame.
+ * The super-short cut of the same film (v4.8, 2:57): the same story with less setup, for every
+ * use-case page that has a film (founder choice, P1731, widened 2026-12-22). Same poster frame.
  */
 export const DEMO_VIDEO_SHORT: DemoVideo = {
   src: publicMediaUrl("demo/product-demo-v4.8-super-short-v1.mp4"),
@@ -58,13 +58,12 @@ export const DEMO_VIDEO_SHORT: DemoVideo = {
 
 /**
  * Which film each page shows. Each page is meant to get its own film (same five steps, its own
- * people and meeting); until it exists, a page shows the shared demo (full cut where the story is
- * theirs, /builders and /change-managers; the super-short cut elsewhere), or no film (null) where the
- * shared demo's setting would put its visitors off. /hospitals: clinical staff, not a software team.
+ * people and meeting); until it exists, a page shows the shared demo's super-short cut, or no film
+ * (null) where the shared demo's setting would put its visitors off. /hospitals: clinical staff, not a software team.
  */
 export const DEMO_BY_PAGE: Record<UseCaseLocation, DemoVideo | null> = {
-  builders: DEMO_VIDEO,
-  "change-managers": DEMO_VIDEO,
+  builders: DEMO_VIDEO_SHORT,
+  "change-managers": DEMO_VIDEO_SHORT,
   hiring: DEMO_VIDEO_SHORT,
   founder: DEMO_VIDEO_SHORT,
   coach: DEMO_VIDEO_SHORT,
