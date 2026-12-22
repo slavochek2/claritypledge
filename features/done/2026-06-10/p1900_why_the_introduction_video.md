@@ -1,16 +1,16 @@
 ---
-status: in-progress
+status: all-done
 type: task
 rank: 443
 created_date: '2026-12-22'
 tags: [video, events, onboarding]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: medium
 driver: anomaly
+completed_at: 2026-12-22
 ---
 
 # P1900: A short video that says why an event asks for the introduction
