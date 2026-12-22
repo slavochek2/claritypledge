@@ -1,13 +1,13 @@
 ---
-status: week
+status: qa
 type: story
 rank: 443
 workstream: product
 created_date: '2026-12-22'
 tags: [android, app, pwa, install]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: medium
@@ -89,20 +89,20 @@ the Android strip `via: google_play`, the Computer card `source: app_page, via: 
 
 ## Acceptance Criteria
 
-- [ ] Signed in on a computer, an Android phone and an iPhone, the account menu shows "Get the app" and it opens `/app`. "Install as app" is gone.
-- [ ] Android, app public, second visit: the strip says "Get the app" and opens the Google Play page.
-- [ ] Android, app not public: the strip behaves as before, with no Google Play link.
-- [ ] iPhone: the strip still opens the Home Screen steps.
-- [ ] Android app reported as installed: no strip.
-- [ ] `/app` on a computer whose browser offers an install: the card says "Install on your computer" and starts it; otherwise "Use it in your browser" opens the site.
-- [ ] Inside the Android app and in the home-screen web app: no row and no strip.
+- [x] Signed in on a computer, an Android phone and an iPhone, the account menu shows "Get the app" and it opens `/app`. "Install as app" is gone.
+- [x] Android, app public, second visit: the strip says "Get the app" and opens the Google Play page.
+- [x] Android, app not public: the strip behaves as before, with no Google Play link.
+- [x] iPhone: the strip still opens the Home Screen steps.
+- [x] Android app reported as installed: no strip.
+- [x] `/app` on a computer whose browser offers an install: the card says "Install on your computer" and starts it; otherwise "Use it in your browser" opens the site.
+- [x] Inside the Android app and in the home-screen web app: no row and no strip.
 
 ## Done-When
 
-- [ ] Unit tests cover every row of the Solution table.
-- [ ] The decision log says what this changes in P1593 and P1738 D12.
-- [ ] The support guide and its generated copies say "Get the app" and link the current film.
-- [ ] Menu, strip and `/app` looked at in a browser at 320 px, 375 px and desktop.
+- [x] Unit tests cover every row of the Solution table.
+- [x] The decision log says what this changes in P1593 and P1738 D12.
+- [x] The support guide and its generated copies say "Get the app" and link the current film.
+- [x] Menu, strip and `/app` looked at in a browser at 320 px, 375 px and desktop. (2026-12-23, local, Playwright with a test account and staged phone browsers: strip, menu and page as in the table, no sideways scroll, the browser's install prompt was staged. A real phone was not checked.)
 
 ## Related
 
