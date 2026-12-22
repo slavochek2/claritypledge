@@ -304,7 +304,7 @@ hasnt "one page is not called a shared total" "shared total"
 split '1,250\nmin' '4\nGB' '45' > "$TMPF"
 expect "Additional data row with no unit is not-run, never ok" 2 not-run "$TMPF" --today 2026-12-22
 has   "the unread row is named" "unreadable Additional Downstream data transfer"
-hasnt "no figures printed for an unknown total, so no card can show them as fine" "^ROW "
+hasnt "no figures printed for an unknown total, so no card can show them as fine" "^ROW \|^READING \|^UNITS "
 split '1,250\nmin' '41\nGB' '45' > "$TMPF"
 expect "the same is a problem when the included part is already over" 1 problem "$TMPF" --today 2026-12-22
 has   "says the total may be higher" "the real total is higher or equal"
@@ -369,10 +369,14 @@ has "split data added up" "ROW Downstream_Data_Transfer 11 50 22 under ok"
 sed -e 's/^4$/7/' -e 's/^0$/45/' "$F/billing-split.txt" | sed '/^45$/{n;d;}' > "$B"
 two "one page with an unreadable Additional row makes the total not-run" 2 not-run
 has "that project and row are named" "p_bbb has an unreadable Additional Downstream"
-hasnt "no summed figures printed for an unknown total" "^ROW "
+hasnt "no summed figures printed for an unknown total" "^ROW \|^READING \|^UNITS "
 sed 's/^0$/45/' "$F/billing-split.txt" | sed '/^45$/{n;d;}' > "$B"
 two "the same when its readable figures match another project" 2 not-run
 has "the unreadable row is still named" "p_bbb has an unreadable Additional Downstream"
+sed 's/^4$/38/' "$F/billing-split.txt" > "$A"; sed -e 's/^4$/7/' -e 's/^0$/45/' "$F/billing-split.txt" | sed '/^45$/{n;d;}' > "$B"
+two "an unreadable row is still a problem when the sum is already over" 1 problem
+has "the sum is judged" "ROW Downstream_Data_Transfer 45 50 90 over low"
+has "and it says the total may be higher" "the real total is higher or equal: the page of p_bbb has an unreadable"
 
 echo "== gate 7 control: wrong expectation must register as FAIL"
 before=$fail

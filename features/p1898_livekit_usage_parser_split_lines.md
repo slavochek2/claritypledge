@@ -81,7 +81,7 @@ The `/day` step `cp.w2l` needs no change: the command, exit codes and status map
 - [x] A fixture with the split layout in `scripts/fixtures/p1747/` fails before the fix and passes after it (`billing-split.txt`: exit 2 `not-run` before, exit 0 `ok` after)
 - [x] A split `Additional ... data transfer` row above zero is added to the total (`billing-split-additional.txt`: 38 plus 6 reads 44 of 50)
 - [x] A bare data number with no unit still reads `not-run`
-- [x] `scripts/test-p1747-livekit-usage-parse.sh` passes (195 passed, 0 failed)
+- [x] `scripts/test-p1747-livekit-usage-parse.sh` passes (198 passed, 0 failed)
 - [x] A minutes number with no readable unit reads `not-run`, and one with `hr` below it is read as hours
 - [x] An unreadable `Additional` row makes the total unknown, also when its page repeats another project's figures
 - [x] An unknown total under the warning line prints only the `USAGE:` line
@@ -91,4 +91,4 @@ The `/day` step `cp.w2l` needs no change: the command, exit codes and status map
 
 - The ratio-style Usage page branch does not join split amounts. `/day` reads the Billing page only, and a split ratio reads `not-run`.
 - When another metric is already over the line, a metric with an unreadable `Additional` row still shows its included figure; the `USAGE:` line says the real total may be higher.
-- A minutes number followed by a word that is not a unit reads `not-run`.
+- A minutes number followed by a word that is not a unit reads `not-run`. So does a unit printed on one line with its price, or an amount below a row line that carries other text.
