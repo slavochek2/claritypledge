@@ -1,18 +1,18 @@
 ---
-status: week
+status: all-done
 type: task
 rank: 433
 workstream: clarity-chat
 created_date: '2026-12-18'
 tags: [support, launch, privacy]
 disclosure: public
-delivery_stage: create-spec
 pipeline_ran: [create-spec, inline]
 drafted_by: opus
 exec_model: opus
 exec_effort: medium
 spec_review_hash: a26dd94f9c46b4196c29ec1caee21939aeded46b75a6e2b1937f5f506266f786
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-22
 ---
 
 # P1879: Switch Support on
@@ -112,4 +112,4 @@ Moved from P1555, because each can only be checked around the launch.
 
 ## Related
 
-[P1555](p1555_clarity_agent_speaks_for_claritypledge.md) (the build) · [P1544](done/2026-06-10/p1544_mirror_launch_on_prod.md) (the mirror's launch, same pattern)
+[P1555](p1555_clarity_agent_speaks_for_claritypledge.md) (the build) · [P1544](p1544_mirror_launch_on_prod.md) (the mirror's launch, same pattern)
