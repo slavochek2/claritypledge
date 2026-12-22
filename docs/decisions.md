@@ -6,6 +6,16 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-22 [technical]: The LiveKit usage check never reads an amount without its unit
+
+**Context:** The browser's page text put each Billing table amount over several lines, so the daily usage check read `not-run`. The first fix kept the old `min` default for minutes, and review showed that an hours figure over an unreadable unit line would read as minutes and report `ok`.
+**Decision:** A Billing amount with no readable unit is not read, for minutes as for data. An unreadable overage row makes the total unknown, and an unknown total under the warning line prints no figure rows, so the Monitoring card cannot show it as fine. This narrows the 2026-12-01 parser entry: partial figures are no longer printed for an unknown total.
+**Alternatives rejected:** Defaulting to the usual unit: a wrong unit gives a wrong percentage with no sign of it.
+**Consequences:** A layout change now shows as `not-run`, not as a low number. Falsifier: the live page prints a minutes amount with no unit.
+**References:** [P1898](../features/done/2026-06-10/p1898_livekit_usage_parser_split_lines.md)
+
+---
+
 ## 2026-12-22 [product]: The call button reads "Book a 15-min call" everywhere. Founder decision, UNTESTED
 
 **Context:** Two labels led to /intro: "Book a 15-min discovery call" (header, landings) and "Book 15 minutes" (pricing, offers, the Support link).
