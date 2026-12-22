@@ -64,6 +64,86 @@
       "at": "c2bbe7035283",
       "guide": "no change",
       "why": "The guide already names every main function, leads start answers with a meeting, offers Prepare without a story card, and labels the Chats link Start a meeting."
+    },
+    "2026-12-22 [product]: The call button reads \"Book a 15-min call\" everywhere. Founder decision, UNTESTED": {
+      "at": "92f3bbd18903",
+      "guide": "changed",
+      "why": "The guide said \"book 15 minutes\"; it now says \"book a 15-min call\", matching the button."
+    },
+    "2026-12-22 [product]: Questions go to our own Support, not a third-party chat widget": {
+      "at": "da88758985a9",
+      "guide": "changed",
+      "why": "The guide now says the code is open source and may be self-hosted and names the custom work we offer (be875bdd4)."
+    },
+    "2026-12-22 [product]: Group chats have no size limit, only calls do; Guided start reads \"$400 / month\", \"paid upfront for 3 months ($1,200 total)\" (P1892, P1894). Founder decision": {
+      "at": "d957d7a872fc",
+      "guide": "no change",
+      "why": "Not live yet: the page and the code at the pushed commit still show the old plans; the guide describes only what is live."
+    },
+    "2026-12-22 [product]: A plan is hours of meetings per host, transcription included, and a running call is never cut for them (P1892). Founder decision, UNTESTED": {
+      "at": "c05e5f6f066d",
+      "guide": "no change",
+      "why": "Not live yet: the page and the code at the pushed commit still show the old plans; the guide describes only what is live."
+    },
+    "2026-12-22 [product]: The paid plan becomes \"Team\", $99 per host a month on yearly payment, and Guided start is shown per month (P1894). Founder decision, UNTESTED": {
+      "at": "4ca522e606e6",
+      "guide": "no change",
+      "why": "Not live yet: the page and the code at the pushed commit still show the old plans; the guide describes only what is live. The guide also names no prices."
+    },
+    "2026-12-22 [product]: The pricing page leads with meetings that get stuck, then how, then the founder": {
+      "at": "c01b38b1bc25",
+      "guide": "changed",
+      "why": "Premium now lists priority support, as the page does; headline and row order are not in the guide."
+    },
+    "2026-12-14 [product]: The pricing page says who each plan is for and marks the one you have (P1841)": {
+      "at": "5284d9683267",
+      "guide": "no change",
+      "why": "The guide already says to open the plans page; the plan labels and the Your plan mark need no explanation."
+    },
+    "2026-12-10 [product]: Pricing is Free, Premium and Custom, compared row by row (P1794)": {
+      "at": "fed2b3a27586",
+      "guide": "no change",
+      "why": "The guide's Plans paragraph already names Free, Premium and Custom and sends exact allowances to the plans page."
+    },
+    "2026-10-02 [product]: The feed (Stories) is the front door; every landing books one 15-min discovery call": {
+      "at": "5ff10c3b5835",
+      "guide": "changed",
+      "why": "The guide's wording for booking the call now matches the button, \"Book a 15-min call\"."
+    },
+    "change f7179f96fb14": {
+      "at": "0400d1e3f3f0",
+      "guide": "changed",
+      "why": "Button wording for the 15-minute call is now in the guide."
+    },
+    "P1896": {
+      "at": "8a0139e65e7c",
+      "guide": "no change",
+      "why": "A fix that restores saving a profile; the guide describes no workaround or limit."
+    },
+    "change 782632db4ffa": {
+      "at": "f53b97f566e0",
+      "guide": "changed",
+      "why": "The open-source and custom-work text was added to the guide in be875bdd4."
+    },
+    "change 05a577ef9891": {
+      "at": "a27f76109234",
+      "guide": "changed",
+      "why": "Premium now lists priority support in the guide."
+    },
+    "change 406f60615940": {
+      "at": "ebd79e1634f4",
+      "guide": "no change",
+      "why": "Subtitle wording only; the guide quotes no pricing copy."
+    },
+    "change de61cbe4b348": {
+      "at": "56cbcd39634e",
+      "guide": "no change",
+      "why": "Row names and order on the page; the guide quotes no row names."
+    },
+    "change bff318c765bc": {
+      "at": "60f7ab9777dc",
+      "guide": "no change",
+      "why": "Headline wording only; the guide quotes no pricing copy."
     }
   }
 }

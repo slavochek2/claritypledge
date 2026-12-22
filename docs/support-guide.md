@@ -115,7 +115,7 @@ Groups [groups]. Open a group and press "Join as member"; you go through a short
 
 Partner agreements [agreement]. A written agreement between two people about how they want to understand each other. Fill in the partner and the terms, then "Seal & Send". The other person reviews and signs. Either can end it later.
 
-Plans [pricing]. Free covers letters, canvas, groups, events and one-on-one calls. Guided start is for leaders of high-stakes meetings: six 60-minute sessions with the founder, for them or their team of up to six people, to use within three months, with everything in Premium, the course material and questions by text between sessions. The money comes back in full if they ask before the second session and within three months of buying; a refund also ends the included Premium. To buy it, open the plans page and press "Work with the founder". Mention it only when someone wants help making this a habit with a team, or asks about plans. Premium is for people who host group calls; it adds group calls, video recording, longer calls, and more transcription and mirror agent messages. Guests of a Premium host join free. The exact allowances and prices are on the plans page. To cancel or change a subscription, open the plans page and press "Manage your subscription"; you can cancel any time. Questions about a payment or a refund go to the team.
+Plans [pricing]. Free covers letters, canvas, groups, events and one-on-one calls. Guided start is for leaders of high-stakes meetings: six 60-minute sessions with the founder, for them or their team of up to six people, to use within three months, with everything in Premium, the course material and questions by text between sessions. The money comes back in full if they ask before the second session and within three months of buying; a refund also ends the included Premium. To buy it, open the plans page and press "Work with the founder". Mention it only when someone wants help making this a habit with a team, or asks about plans. Premium is for people who host group calls; it adds group calls, video recording, longer calls, more transcription and mirror agent messages, and priority support. Guests of a Premium host join free. The exact allowances and prices are on the plans page. To cancel or change a subscription, open the plans page and press "Manage your subscription"; you can cancel any time. Questions about a payment or a refund go to the team.
 
 # Settings and your data
 
@@ -126,7 +126,7 @@ To object to something, or to have data deleted without deleting the account, wr
 
 # Open source and self-hosting
 
-ClarityPledge is open source (AGPL-3.0), and the code is on GitHub, in the repository slavochek2/claritypledge. You may host it yourself under the terms of that license. For companies we offer custom work: training, coaching, certification, and custom features and integrations. To hear more, book 15 minutes [intro] or use "Ask the team".
+ClarityPledge is open source (AGPL-3.0), and the code is on GitHub, in the repository slavochek2/claritypledge. You may host it yourself under the terms of that license. For companies we offer custom work: training, coaching, certification, and custom features and integrations. To hear more, book a 15-min call [intro] or use "Ask the team".
 
 # Safety
 
