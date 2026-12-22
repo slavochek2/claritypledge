@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 611
+**Next ID:** 612
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -4754,6 +4754,8 @@ eslint.config.js ignores src/app/prototypes/**, so react-hooks/rules-of-hooks ne
 
 e2e/helpers/test-event.ts deleteTestEvent logs a warning and resolves when the PostgREST delete returns an error ("event might already be deleted"), so a caller's .catch never fires and a failed cleanup reads as success. Once the run deletes the host user, the leftover event keeps host_id NULL with nothing to sweep it. Found in P1730 review (round 13). Done when a real delete error (not 0 rows) rejects or is counted, and the callers that rely on the silent resolve are checked; droppable if the run ledger starts sweeping orphaned events.
 
+Seen again 2026-12-22 (P1857): TEST holds 78 `test-event-…` events dated within three days and all older than three hours; 579 of the 583 such rows have no host left. A likely reason is that registering for an event writes an `email_send_log` row whose foreign key has no cascade (`p1858-meeting-registration-form.spec.ts` says so), so the event cannot be deleted; no delete error was captured. If a sweep is added, take events without a host and older than some hours, never by slug alone: seed events carry similar slugs.
+
 ---
 
 ## review_receipt.py refuses a valid review whose output does not start with the ASK-MODEL header
@@ -6743,6 +6745,8 @@ Founder question from P1857 round 7: in a call, Your Mirror makes a point, then 
 
 On an event day the bottom navigation on a phone adds the tonight's-event line (tonights-event-cta, 40 px) above its tabs, and the transcribe room page leaves room only for the tabs, so the last 40 px of the transcript sit under it. Found by e2e/p1711-chat-calls.spec.ts, "the bar over the running and ended room", at 375 px: transcribe-chat's bottom is covered by tonights-event-cta. It fails only on days TEST has an event. Not caused by P1857 (no round 7 file touches the banner). Done when the page leaves room for the line, or the line is hidden on the room page; droppable if the room page leaves the bottom navigation.
 
+2026-12-22 (P1857): the events that show the line on TEST are leftovers of test runs (INBOX-407), and the line shows only from 1 hour before such an event until 3 hours after its end. The page's gap: the layout keeps 7.5rem free for the line, the room frame a fixed 5rem (`transcribe-room-frame.tsx`). The 12 tests after this one in p1711-chat-calls.spec.ts do not run when it fails; `--grep-invert` on its title runs them.
+
 ---
 
 ## p1787-call-limits test 2 fails on TEST: a long event's call pass ends at start + 100 minutes, not 180
@@ -6841,5 +6845,16 @@ P1883 (2026-12-18) made the Kanban menu start collapsed on a phone. About 40 of 
 **due:** month
 
 Weekly event check, 2026-12-22: searching the event names sent from `src/` found none for phone alerts (P1812), call recording (P1799), hike rides (P1811, P1855) or tagging a person with @ (P1521). We cannot see whether anyone uses them. Check for a server-side count first, then add one event each and list them in `docs/technical/analytics.md`.
+
+---
+
+## Realtime drops events after a burst of chat messages, and a listening round never re-reads
+
+**ID:** INBOX-611
+**Date:** 2026-12-22
+**Status:** proposed
+**due:** week
+
+Measured on TEST on 2026-12-22 (P1857): 60 chat messages in one insert, with 4 people connected and 62 subscriptions, kept the realtime change query busy for over 14 s, until it was dropped. Every event waiting then was lost for everyone, a new listening round among them, while each browser stayed "subscribed", so nothing re-read: the person asked never saw the request. The cost grows with messages times subscribers. Check (1) what one message costs with 50 to 100 people connected on prod (event night), and whether the chat_messages read rule can be made cheaper, and (2) whether a pending request should be re-read by the person asked, as use-missing-check.ts does for a running round's numbers. Done when both are measured or built; droppable if one message with 100 people connected takes under 1 s.
 
 ---
