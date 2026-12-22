@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 605
+**Next ID:** 606
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6792,5 +6792,16 @@ Left open after P1857 round 7's review round 13, when the policy became "fix HIG
 **due:** week
 
 P1857 round 7 ends a chat jump that is still paging back when the reader sends, but only when the send shows as a local row at the tail (src/app/pages/chat/MessageList.tsx, the follow branch). Two sends do not: Retry on a failed send (it updates the same local row, then its confirmation arrives as a server row), and a reply in a canvas thread (ThreadPanel sends through sendCanvasWorkspaceMessage with no local row). In both, the jump's page can arrive after the send and pull the sent message out of view. Neither is worse than main, which never ended a paging jump on a send. Fix: the composer tells its list a send happened (covering retry and the canvas route), with a test for each. Drop if nobody reports a list jumping away right after a send.
+
+---
+
+## Measure how late a watcher's window shows a listening round (P1857 review round 20)
+
+**ID:** INBOX-605
+**Date:** 2026-12-22
+**Status:** proposed
+**due:** week
+
+e2e/p1857-calm-call-screen.spec.ts, "D3, D5": the third person's window (a watcher) failed once in 3 runs to show the round's pair large within 5 s of the pair's own windows showing the round; the check now waits 20 s like the rest of the test's cross-window waits. A real watcher whose screen lags 5 to 19 s behind would pass it. Measure the delay from the pair's 6/10 to the watcher's pinned tiles over about 10 runs (log both timestamps), and sweep the file for other first checks on a second window that wait only 5 s. Drop if the delay is under 2 s in every run.
 
 ---
