@@ -42,8 +42,7 @@ export interface PlanRow {
 
 // Founder-approved copy (P1794, P1841). One group-call limit (P1827); calls capped at the server's 3 hours (P1787).
 export const PLAN_ROWS: PlanRow[] = [
-  { label: "Letters, canvas, groups, events", free: true, subscription: true },
-  { label: "One-on-one calls", free: "up to 45 min", subscription: "up to 3 hours" },
+  { label: "Meeting duration", free: "up to 45 min", subscription: "up to 3 hours" },
   { label: "Group calls", free: false, subscription: "up to 30 people" },
   { label: "Video recording", free: false, subscription: true },
   { label: "Audio transcription", free: "2 h/mo", subscription: "20 h/mo", footnote: true },
@@ -53,6 +52,7 @@ export const PLAN_ROWS: PlanRow[] = [
     subscription: "500/mo",
     note: "an AI that helps you put your thinking into words",
   },
+  { label: "Letters, canvas, groups, events", free: true, subscription: true },
 ];
 
 export const FREE_PLAN = {
