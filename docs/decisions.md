@@ -16,6 +16,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-22 [product]: Group chats have no size limit, only calls do; Guided start reads "$400 / month", "$1,200 paid upfront for 3 months" (P1892, P1894). Founder decision
+
+**Context:** Two points of today's two entries below, changed after the founder read them. Group chats people make themselves were limited to the size of a call (P1800), so a call limit of 14 would have closed groups too. And "$400 a month for 3 months" with "$1,200 paid once upfront" and "to use within 3 months" said the same thing three times and could read as monthly payment.
+**Decision:** Any number of people can be in a group chat. Only the call is limited, to 14, and the fifteenth person is told it is full and can still write in the chat. Guided start shows "$400 / month" and directly under it "$1,200 paid upfront for 3 months"; the sessions line says the buyer spreads the six sessions over the three months as they like.
+**Alternatives rejected:** keeping groups at 30 (a chat needs no limit because a call does; community groups and event chats never had one).
+**Consequences:** Replaces point (2) of 2026-12-11 (P1800) and "group chats keep 30" below. A group can now be bigger than its call. The daily limit on adding new people stays, as the guard against spam. Falsifier: groups over 14 people keep trying to meet in one call and complain.
+**References:** [P1892](../features/p1892_call_minutes_warn_explain_and_show_usage.md) · [P1894](../features/p1894_team_plan_per_host_and_price_display.md)
+
 ## 2026-12-22 [product]: A plan is hours of meetings per host, transcription included, and a running call is never cut for them (P1892). Founder decision, UNTESTED
 
 **Context:** The founder was removed from their own test call when a hidden monthly share ran out. Working it through showed that a paid host got no more call time than a free one, that guests spent their own share in someone else's meeting, and that "20 hours of transcription", counted per microphone, lasts ten people two hours.
