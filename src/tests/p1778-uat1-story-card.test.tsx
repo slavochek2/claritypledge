@@ -136,10 +136,9 @@ describe('the story topic in the round (UAT 1)', () => {
     await screen.findByTestId('listening-round-story-card');
     fireEvent.click(line);
     expect(line.textContent).toBe('See the story');
-    expect(screen.getByTestId('listening-round-story-card').closest('.hidden')).not.toBeNull();
+    expect(v.container.textContent).toBe('See the story');
     fireEvent.click(line);
-    expect(h.loadAttachment, 'opened again: read once').toHaveBeenCalledTimes(1);
-    expect(v.container.querySelector('.hidden [data-testid="listening-round-story-card"]')).toBeNull();
+    expect(screen.getByTestId('listening-round-story-card'), 'opened again: at once, no placeholder').toBeInTheDocument();
   });
 });
 

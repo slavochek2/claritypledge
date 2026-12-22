@@ -257,8 +257,9 @@ function OwnSlider({ question, kind, value, onChange, onCommit }: {
           <SliderTrack value={value} onChange={onChange} onDebouncedChange={onCommit} debounceMs={300} ariaLabel={question} showValue={false} />
         </div>
       </div>
-      {/* D126: under the slider. Short screens (a phone with the pinned pair above) drop them, so the journey keeps a visible strip. */}
-      <div className="flex justify-between text-xs text-muted-foreground [@media(max-height:700px)]:hidden" data-testid="listening-slider-ends">
+      {/* D126: under the slider. Short screens (a phone with the pinned pair above) drop them, so the journey keeps a visible strip.
+          They end where the slider does: the number beside it takes 3.25rem and the gap 0.75rem. */}
+      <div className="mr-16 flex justify-between text-xs text-muted-foreground [@media(max-height:700px)]:hidden" data-testid="listening-slider-ends">
         <span>Not at all</span>
         <span>Complete cognitive understanding</span>
       </div>

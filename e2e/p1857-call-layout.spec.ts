@@ -357,6 +357,9 @@ for (const [w, h] of [[320, 568], [375, 667], [370, 674]] as const) {
     const mine = page.getByTestId('call-self-view');
     await expect(mine.getByTestId('call-tile-name')).toHaveCount(0);
     await expect(mine.getByTestId('connection-bars')).toHaveCount(0);
+    await open(page, w, h, 'phase=before-yes&kind=dm&video=1&bars=1');
+    await expect(mine.getByTestId('connection-bars'), 'a weak connection shows').toHaveCount(1);
+    await open(page, w, h, 'phase=before-yes&kind=dm&video=1');
     for (const [size, drawn] of [[[1280, 720], [144, 81]], [[720, 1280], [81, 144]]] as const) {
       await mine.locator('video').evaluate((v: HTMLVideoElement, [vw, vh]) => {
         const canvas = Object.assign(document.createElement('canvas'), { width: vw, height: vh });
@@ -415,7 +418,8 @@ for (const [w, h] of [[320, 568], [320, 700], [375, 667], [375, 812], [1280, 720
         if (!shows) continue;
         const row = (await label.boundingBox())!;
         expect(row.y, `${phase}, ${word}: clear of the slider's thumb`).toBeGreaterThanOrEqual(slider.y + slider.height / 2 + 11);
-        expect(row.x + row.width, phase).toBeLessThanOrEqual(w);
+        expect(row.x, `${phase}, ${word}: from the slider's start`).toBeGreaterThanOrEqual(slider.x - 12);
+        expect(row.x + row.width, `${phase}, ${word}: to the slider's end`).toBeLessThanOrEqual(slider.x + slider.width + 12);
         if (phase === 'number-needed') expect((await page.getByRole('button', { name: 'Submit' }).boundingBox())!.y, 'over Submit').toBeGreaterThanOrEqual(row.y + row.height - 0.5);
       }
       if (phase === 'number-needed') { // Submit with no number: the line that says why stands clear of the slider and moves nothing
@@ -450,8 +454,8 @@ test('370x674: D127: the role cards show all their words, at every fraction of a
       for (const c of cards) Object.assign(c.style, { width: `${w}px`, maxWidth: 'none', height: `${h}px`, flex: 'none' });
       await frame();
       for (const c of cards) {
-        const box = c.querySelector('[data-testid^="role-card-"]')!.getBoundingClientRect();
-        const over = Math.max(...[...c.querySelectorAll('p, span')].map((e) => e.getBoundingClientRect().bottom)) - box.bottom;
+        const bottom = Math.min(c.getBoundingClientRect().bottom, c.querySelector('[data-testid^="role-card-"]')!.getBoundingClientRect().bottom);
+        const over = Math.max(...[...c.querySelectorAll('p, span')].map((e) => e.getBoundingClientRect().bottom)) - bottom;
         measured += 1;
         if (/understanding\.|open questions\./.test(c.textContent!)) withJob += 1;
         if (over > 0.1) out.push(`${w}x${h} ${c.textContent!.slice(0, 8)} ${over.toFixed(1)}`);
@@ -607,7 +611,8 @@ for (const [w, h] of [[1280, 720], [1440, 900], [1900, 800]] as const) {
 // picture's height; a phone's card of 160 px or more has words over at least half of it.
 for (const [w, h] of [[320, 568], [375, 667], [1024, 768], [1280, 720]] as const) {
   test(`${w}x${h}: the role card's words keep D62's sizes`, async ({ page }) => {
-    for (const phase of ['number-needed', 'active-round']) {
+    // With a story or point, and with a line under the pictures, a 320 x 568 phone's cards are 72 px high: just enough for the words.
+    for (const phase of ['number-needed', 'active-round', 'active-round&story=1', 'active-round&point=1', 'number-needed&story=1&other=1']) {
       await open(page, w, h, `kind=dm&phase=${phase}&video=1`);
       const measure = () => page.locator('[data-testid="role-card-speaker"]:visible, [data-testid="role-card-listener"]:visible').evaluateAll((els) => els.map((e) => {
         const words = [...e.querySelectorAll('span, p')].map((x) => { const r = document.createRange(); r.selectNodeContents(x); return r.getBoundingClientRect(); });
@@ -628,6 +633,7 @@ for (const [w, h] of [[320, 568], [375, 667], [1024, 768], [1280, 720]] as const
         expect(c.size, `${phase}: the words' size`).toBeGreaterThanOrEqual(12);
         expect(c.size, `${phase}: the words' size`).toBeLessThanOrEqual(20);
         expect(c.cut, `${phase}: a word is cut`).toBe(false);
+        if (w < 1024) expect(c.job, `${phase}: a phone's card keeps its instruction (D115)`).toBe(true);
         if (w >= 1024) expect(c.height, `${phase}: at most a third of the picture`).toBeLessThanOrEqual(c.tile / 3 + 1);
         else if (c.job && c.height >= 160) expect(c.words, `${phase}: words over at least half the card`).toBeGreaterThanOrEqual(c.height / 2);
       }

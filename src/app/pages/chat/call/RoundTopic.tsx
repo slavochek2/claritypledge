@@ -74,12 +74,10 @@ function TopicText({ kind, text, open, bodyId, onToggle }: { kind: 'point' | 'st
 }
 
 /** D123: a story's whole control, as in the request notice (D107). 40 px to tap in a lower line. `low`: a running round on a
- *  short phone, where the line is lower and its reach grows over the text above. Its card is read when first
- *  opened, and kept, so closing it loses no place and reads nothing again. */
+ *  short phone, where the line is lower and its reach grows over the text above. Its card is read as it
+ *  opens: the last story read shows at once, and one that could not be read is tried again. */
 function StoryTopic({ open, low, onToggle, boxRef, children }: { open: boolean; low: boolean; onToggle: () => void; boxRef: RefObject<HTMLDivElement | null>; children: ReactNode }) {
   const bodyId = useId();
-  const read = useRef(open);
-  if (open) read.current = true;
   return (
     <div ref={boxRef} className="shrink-0" data-testid="listening-round-topic" data-topic-open={open ? '' : undefined}>
       <button
@@ -95,7 +93,7 @@ function StoryTopic({ open, low, onToggle, boxRef, children }: { open: boolean; 
       >
         <TopicOpenMark open={open} closedWord={LISTENING_GAME_UI.seeTheStory} />
       </button>
-      <div id={bodyId} className={open ? 'mt-1' : 'hidden'}>{read.current && children}</div>
+      <div id={bodyId} className={open ? 'mt-1' : 'hidden'}>{open && children}</div>
     </div>
   );
 }

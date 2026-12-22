@@ -62,8 +62,9 @@ function lookFor(room: HTMLElement, side: RoleCardSide): Look {
   const { clientWidth, clientHeight } = room;
   if (clientWidth === 0 || clientHeight === 0) return { size: SMALLEST, line: LINE, roleOnly: false };
   // Round 11, D127: these are rounded, up to half a pixel over the card. At 157.5 px "test understanding." fitted the 158 px
-  // it was measured with and took one line more when drawn, which cut the last line.
-  const max = { width: clientWidth - 0.5, height: clientHeight - 0.5 };
+  // it was measured with and took one line more when drawn, which cut the last line. The width alone: half a pixel of height is
+  // inside the padding, and a picture is made exactly as high as the words need (72 px on a 320 x 568 phone).
+  const max = { width: clientWidth - 0.5, height: clientHeight };
   const largest = (roleOnly: boolean) => {
     for (let size = LARGEST; size >= SMALLEST; size -= 0.5) {
       if (ROLES.every((id) => measure(room, callRoleCardSide(id), size, max, roleOnly).fits)) return size;
