@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 444
 severity: medium
@@ -14,7 +14,6 @@ exec_model: sonnet
 exec_effort: medium
 tags: [day, monitoring, livekit, quota]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-bug, reproduce, fix, ship]
 reproduce_artifact:
   test_file: scripts/test-p1747-livekit-usage-parse.sh
@@ -23,6 +22,7 @@ reproduce_artifact:
   surfaces_in_scope: [split-data-rows, split-minutes-unit, unreadable-additional-row]
   surfaces_deferred: []
   reproduced_at: 2026-12-22
+completed_at: 2026-12-22
 ---
 
 # P1898: The daily LiveKit usage check reads not-run when the page text splits amounts over lines
