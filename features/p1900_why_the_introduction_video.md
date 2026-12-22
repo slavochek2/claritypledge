@@ -5,8 +5,8 @@ rank: 443
 created_date: '2026-12-22'
 tags: [video, events, onboarding]
 disclosure: public
-delivery_stage: dev
-pipeline_ran: [create-spec, dev]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: medium
@@ -79,15 +79,16 @@ Set before anyone has analysed the footage:
 - Do NOT synthesise his voice or generate missing words.
 - Do NOT use AI eye-contact correction by default. It can look unnatural, and recording one line again is the safer fix. Discuss it only if the founder still wants it after the rough cut.
 - Do NOT install new software without asking.
-- Do NOT change the registration form or `/prepare` here. Placement gets its own spec once the video is approved. The current first line says "before this event", so `/prepare` needs a different one.
 
 ## Done-When
 
 - [x] The founder has the take table and one clear verdict (see Result)
-- [ ] Either a rough cut he has watched, or a list of exactly which lines to record again and how
-- [ ] The final video, about 60 seconds at most with captions, is approved by the founder
+- [x] Either a rough cut he has watched, or a list of exactly which lines to record again and how
+- [x] The final video, about 60 seconds at most with captions, is approved by the founder (2026-12-22: "yes this one is fine")
 - [x] The source file is unchanged (same checksum before and after: `d3741391…`, also equal to the phone original)
-- [ ] A follow-up spec for placing the video is filed, or the founder has declined it
+- [x] Placement: the founder asked to see it here instead of in a follow-up spec (2026-12-22), see Placement
+- [x] The founder has seen both pages and approved the look and the two short lines (2026-12-22, "ok lets ship")
+- [x] The two videos and the poster are in the public media bucket, public copies equal to the local files by checksum [post-deploy] both play on the live site
 
 ## Result (2026-12-22)
 
@@ -103,6 +104,29 @@ The founder recorded a new, single-take video and asked to drop the first record
 | 6 | 0:54.6-1:02.3 | yes | yes |
 
 "Yes" for looking means only blinks: no eyes-down moment longer than 0.15 seconds in a frame-by-frame measurement, confirmed on still frames. The sound ran 0.13 seconds behind the picture in the recording and is corrected. Location data is removed from the finished file.
+
+## Placement (2026-12-22)
+
+The founder asked for the video at the top of the hike registration form (when the introduction is required) and of `/prepare`, instead of the texts there. One small vertical picture with a play button sits beside a short line and opens the video full screen, because inline it would push the questions off a phone screen. A wide tile was tried first and dropped: the founder saw two videos in it.
+
+| Page | Cut | Line kept below, for people who do not play it (founder approved 2026-12-22) |
+|---|---|---|
+| Hike form | full, 47 seconds | "Before the hike, everyone does a short introduction. You don't have to agree with it or use it." |
+| `/prepare` | 39 seconds, without the first and last sentence, which speak about an event | "A few small habits and shared words can change the quality of all your relationships, personal and professional." |
+
+The site states 15 minutes for the hike introduction (`SOCIAL_HIKE_RECIPE.prepare.statedMinutes`), the same as the video. `introduction_film_seen` and `introduction_film_play` record how many people see and play it.
+
+## Cost Budget
+
+| Measure | Per user | Per hour | Per test run |
+|---|---|---|---|
+| Requests | 1 picture + 1 video per play (range requests) | user-driven, no timer | 0 plays (unit tests load nothing) |
+| Egress (bytes) | page view 0.08 MB; play up to 10.9 MB (form) or 9.1 MB (`/prepare`) | user-driven | 0 |
+| Log lines | 0 | 0 | 0 |
+| Service unit x registry price | 10.9 MB = 0.0102 GiB x $0.12 = $0.0012 per full play; at most 2 Mixpanel events per page view | user-driven | 0 |
+
+1. **Fits today?** Yes. Google Cloud Storage row: 100 GiB a month free, so 100 / 0.0102 = about 9,800 full plays a month before any charge. The registry row leaves out Asia and Australia; read from the same Cloud Billing Catalog service on 2026-12-22: Asia is the same (100 GiB free, then $0.12 per GiB), Australia $0.19 and China $0.23 from the first GiB. Mixpanel: page views x 2, against 1M events a month.
+2. **Fits at 10x?** Yes: 10,000 full plays a month are 102 GiB, about $0.24 over the free part in Asia, and at most about $24 if every viewer were in China.
 
 ## Related
 

@@ -18,6 +18,7 @@ import {
 } from '@/app/data/hike-answer-model';
 import { CONTINUE_LABEL, SIGN_IN_LINE } from './registration-copy';
 import * as copy from './hike-copy';
+import { IntroductionFilm } from './IntroductionFilm';
 import { RIDE_FORM_NEED_LINE, RIDE_FORM_SEATS_LINE } from '../rides/ride-offer';
 
 /** The page button's own words ("Reserve a seat", unchanged by the spec), so the form that opens from it carries the same name. PROPOSED. */
@@ -181,9 +182,11 @@ export function HikeRegistrationQuestions({
       <DialogContent className="max-h-[90dvh] overflow-y-auto" data-testid="hike-registration-questions">
         <DialogHeader>
           <DialogTitle>{FORM_TITLE}</DialogTitle>
-          <DialogDescription data-testid="hike-lead-line">
-            {copy.HIKE_LEAD_LINE}
-          </DialogDescription>
+          <IntroductionFilm cut="event" location="hike_form" className="!mt-4">
+            <DialogDescription data-testid="hike-lead-line">
+              {copy.HIKE_LEAD_LINE}
+            </DialogDescription>
+          </IntroductionFilm>
         </DialogHeader>
         <div className="space-y-5" ref={form}>
           <fieldset className={ring('when')} data-question="when">

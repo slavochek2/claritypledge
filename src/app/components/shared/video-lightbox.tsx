@@ -21,6 +21,7 @@ interface VideoLightboxProps {
 
 export function VideoLightbox({ src, poster, alt, open, onOpenChange }: VideoLightboxProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const openerRef = useRef<Element | null>(null);
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
@@ -35,9 +36,15 @@ export function VideoLightbox({ src, poster, alt, open, onOpenChange }: VideoLig
           // inline style here is spread after it, so the full-viewport layer lets backdrop taps through.
           style={{ pointerEvents: 'none' }}
           onOpenAutoFocus={(e) => {
+            openerRef.current = document.activeElement;
             // Land on the player, not the X, so Space/K and the arrow keys drive the clip.
             e.preventDefault();
             videoRef.current?.focus();
+          }}
+          onCloseAutoFocus={(e) => {
+            // There is no Radix Trigger here, so Radix would drop focus on <body> (P1900).
+            e.preventDefault();
+            if (openerRef.current instanceof HTMLElement) openerRef.current.focus({ preventScroll: true });
           }}
         >
           <DialogPrimitive.Title className="sr-only">{alt}</DialogPrimitive.Title>

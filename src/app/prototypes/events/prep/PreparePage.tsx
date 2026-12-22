@@ -27,6 +27,7 @@ import { cn } from '@/lib/utils';
 import { withDeadline } from '@/lib/with-deadline';
 import { useAuth } from '@/auth';
 import { GravatarAvatar } from '@/components/ui/gravatar-avatar';
+import { IntroductionFilm } from '../components/IntroductionFilm';
 import { LetterPrimaryCta } from '@/app/components/letters/letter-primary-cta';
 import { EVENTS_LIST_TO } from '@/app/components/layout/nav-links';
 import { FocusHeader } from '@/app/components/layout/focus-header';
@@ -471,7 +472,9 @@ function PrepareFlow({
             <section className="space-y-6 pt-4 lg:pt-10">
               <div className="space-y-2">
                 <Title>{COPY.title}</Title>
-                <PrepWhy paragraphs={WHY_PREPARE} />
+                <IntroductionFilm cut="general" location="prepare" className="!mt-4">
+                  <PrepWhy paragraphs={WHY_PREPARE} />
+                </IntroductionFilm>
               </div>
               <ol data-testid="agenda">
                 {steps.map((s, i) => {

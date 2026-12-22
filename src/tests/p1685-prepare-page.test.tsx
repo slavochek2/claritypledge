@@ -64,6 +64,13 @@ describe('P1685 standalone', () => {
     expect(screen.getByTestId('agenda-step-game')).toHaveTextContent(/^2/);
   });
 
+  it('P1900: the introduction film sits above the list and plays the cut with no event wording', async () => {
+    page();
+    await screen.findByTestId('agenda-step-story');
+    click(/^Play video/);
+    expect(document.querySelector('video')?.getAttribute('src')).toMatch(/why-introduction-general-v1\.mp4$/);
+  });
+
   it('after the story: "Step 2 of 5", title and subtitle above the video, "The roles" below it, then the principle', async () => {
     page();
     await toGameStandalone();

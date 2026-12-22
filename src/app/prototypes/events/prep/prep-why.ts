@@ -11,7 +11,7 @@ export const WHY_COMMUNITY: readonly string[] = [
   'So everyone starts with this short introduction. Then you decide if it is for you.',
 ];
 
+/** P1900: on /prepare the video above it explains the rest. One line stays for people who do not play it. Founder approved 2026-12-22. */
 export const WHY_PREPARE: readonly string[] = [
-  OPENING,
-  'This short introduction shows you what they are and how to use them.',
+  'A few small habits and shared words can change the quality of all your relationships, personal and professional.',
 ];

@@ -38,9 +38,10 @@ export const HIKE_ROLE_TRANSPORT_LEAD = "You help people who need a ride get the
 
 // ─── Client-only: the registration form (P1675, sections 1 to 3b). Spec text verbatim; lines marked PROPOSED are not in the spec. ───
 
-/** Founder-approved 2026-12-03 (replaces R12): why a hike asks, what it is, nobody has to agree. No link: it would lead away from the form. */
-export const HIKE_LEAD_LINE = "This hike is part of the Clarity Practice community. We often think we understand each other when we don't, so before the hike everyone learns one simple way to check. It's a short introduction, and you don't have to agree with it or use it.";
-export const HIKE_LEAD_QUESTION = 'When will you do it?';
+/** P1900: the video above it says why (it replaced the 2026-12-03 text). This stays for people who do not play it. Founder approved the wording 2026-12-22. */
+export const HIKE_LEAD_LINE = "Before the hike, everyone does a short introduction. You don't have to agree with it or use it.";
+/** Founder approved 2026-12-22 (was "When will you do it?"). */
+export const HIKE_LEAD_QUESTION = 'When will you do the introduction?';
 export const hikeNowOption = (minutes: string): string => `I have ${minutes} minutes, I'll do it now`;
 export const HIKE_LATER_OPTION = "I'll do it later, remind me by email";
 /** R19 (founder approved the wording 2026-11-19): the third answer. */
