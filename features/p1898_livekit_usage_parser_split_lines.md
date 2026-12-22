@@ -1,5 +1,5 @@
 ---
-status: week
+status: in-progress
 type: bug
 rank: 444
 severity: medium
@@ -11,8 +11,15 @@ exec_model: sonnet
 exec_effort: medium
 tags: [day, monitoring, livekit, quota]
 disclosure: public
-delivery_stage: create-bug
-pipeline_ran: [create-bug]
+delivery_stage: fix
+pipeline_ran: [create-bug, reproduce, fix]
+reproduce_artifact:
+  test_file: scripts/test-p1747-livekit-usage-parse.sh
+  root_cause: "A Billing row amount split over lines was read from the number line only; an unreadable Additional row was skipped silently"
+  confidence: high
+  surfaces_in_scope: [split-data-rows, split-minutes-unit, unreadable-additional-row]
+  surfaces_deferred: []
+  reproduced_at: 2026-12-22
 ---
 
 # P1898: The daily LiveKit usage check reads not-run when the page text splits amounts over lines
@@ -65,9 +72,13 @@ The split layout reads the same as one row per line, including `Additional` rows
 
 When the line after a row is a bare number, join it with a unit word found on the line after that, before any default unit applies. Treat an `Additional` row that cannot be read as a gap in that metric's total.
 
+When the total is unknown and nothing read is over the warning line, the parser prints only the `USAGE:` line. The Monitoring card is built from the figure lines, and would otherwise show the low total as fine beside a `not-run` check.
+
+The `/day` step `cp.w2l` needs no change: the command, exit codes and status mapping are the same.
+
 ## Acceptance Criteria
 
-- [ ] A fixture with the split layout in `scripts/fixtures/p1747/` fails before the fix and passes after it
-- [ ] A split `Additional ... data transfer` row above zero is added to the total
-- [ ] A bare data number with no unit still reads `not-run`
-- [ ] `scripts/test-p1747-livekit-usage-parse.sh` passes
+- [x] A fixture with the split layout in `scripts/fixtures/p1747/` fails before the fix and passes after it (`billing-split.txt`: exit 2 `not-run` before, exit 0 `ok` after)
+- [x] A split `Additional ... data transfer` row above zero is added to the total (`billing-split-additional.txt`: 38 plus 6 reads 44 of 50)
+- [x] A bare data number with no unit still reads `not-run`
+- [x] `scripts/test-p1747-livekit-usage-parse.sh` passes (178 passed, 0 failed)

@@ -260,6 +260,37 @@ printf 'Usage and limits\nBuild plan\nResets Feb 29\nWebRTC participant minutes\
 expect "Resets Feb 29 on 2028-01-01 resolves to stale 2024-02-29" 2 not-run "$TMPF" --today 2028-01-01
 has   "stale leap day 2024-02-29 reported" "stale LiveKit capture (reset date 2024-02-29"
 
+echo "== P1898: page text that splits an amount over lines (number, unit, price)"
+expect "split layout is read and is ok" 0 ok "$F/billing-split.txt" --today 2026-12-22 --units
+has   "split minutes row" "ROW WebRTC_Participant_Minutes 1,250 5000 25 under ok"
+has   "split data row" "ROW Downstream_Data_Transfer 4 50 8 under ok"
+has   "split data unit read from its own line" "UNITS Downstream_Data_Transfer GB GB"
+
+expect "split Additional data row is added to the total" 1 problem "$F/billing-split-additional.txt" --today 2026-12-22
+has   "38 plus 6 is 44 of 50" "ROW Downstream_Data_Transfer 44 50 88 over low"
+has   "summed data reading" "READING Downstream_Data_Transfer 44"
+
+split() { # minutes-lines data-lines additional-lines, each as printf text
+  printf "Billing\nCURRENT PLAN\nBuild\nDecember 2026 Usage\nBuild: 5000 incl. WebRTC participant minutes\n$1\n    \$0.00\nBuild: 50GB incl. Downstream data transfer\n$2\n    \$0.00\nBuild: Additional Downstream data transfer (\$0.00 per GB)\n$3\n    \$0.00\n"
+}
+split '1,250\nmin' '4' '0\nGB' > "$TMPF"
+expect "split data number with no unit is not-run" 2 not-run "$TMPF" --today 2026-12-22
+has   "data is named as missing" "missing Downstream data transfer"
+split '1,250\nmin' '4\nmin' '0\nGB' > "$TMPF"
+expect "a time unit under the data row is not-run" 2 not-run "$TMPF" --today 2026-12-22
+split '75\nhr' '4\nGB' '0\nGB' > "$TMPF"
+expect "split minutes in hours are read as hours" 1 problem "$TMPF" --today 2026-12-22
+has   "75 hr is 4500 min" "READING WebRTC_Participant_Minutes 4500"
+split '75\nGB' '4\nGB' '0\nGB' > "$TMPF"
+expect "a data unit under the minutes row is not-run" 2 not-run "$TMPF" --today 2026-12-22
+split '1,250\nmin' '4\nGB' '45' > "$TMPF"
+expect "Additional data row with no unit is not-run, never ok" 2 not-run "$TMPF" --today 2026-12-22
+has   "the unread row is named" "unreadable Additional Downstream data transfer"
+hasnt "no figures printed for an unknown total, so no card can show them as fine" "^ROW "
+split '1,250\nmin' '41\nGB' '45' > "$TMPF"
+expect "the same is a problem when the included part is already over" 1 problem "$TMPF" --today 2026-12-22
+has   "says the total may be higher" "the real total is higher or equal"
+
 echo "== several free projects share one allowance: pages are added up, and a gap is never ok"
 page() { printf 'Billing\nCURRENT PLAN\n%s\nDecember 2026 Usage\n%s: %s incl. WebRTC participant minutes  %s min\n%s: 50GB incl. Downstream data transfer  %s GB\n' "$1" "$1" "$2" "$3" "$1" "$4"; }
 LK=$(mktemp -d); trap 'rm -f "$TMPF"; rm -rf "$LK"' EXIT
@@ -314,6 +345,13 @@ rm "$B"
 two "the same when the other was never read" 1 problem
 rm "$A"
 two "no pages at all is not-run" 2 not-run
+cp "$F/billing-split.txt" "$A"; sed 's/^4$/7/' "$F/billing-split.txt" > "$B"
+two "two split pages are added up" 0 ok
+has "split data added up" "ROW Downstream_Data_Transfer 11 50 22 under ok"
+sed 's/^0$/45/' "$F/billing-split.txt" | sed '/^45$/{n;d;}' > "$B"
+two "one page with an unreadable Additional row makes the total not-run" 2 not-run
+has "that project is named" "p_bbb"
+hasnt "no summed figures printed for an unknown total" "^ROW "
 
 echo "== gate 7 control: wrong expectation must register as FAIL"
 before=$fail

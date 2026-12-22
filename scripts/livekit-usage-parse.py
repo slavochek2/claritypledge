@@ -18,8 +18,11 @@ Supported LiveKit Billing page rows (verified against live Billing page 2026-12-
   Build: 50GB incl. Downstream data transfer                    <M> GB
   Build: Additional WebRTC participant minutes ($... per min)   <K> min   (added to used)
   Build: Additional Downstream data transfer ($... per GB)      <K> GB    (added to used)
-  (Values may appear on the same line or the immediately following non-empty line; parsing stops
-  at the "Statements" section so past invoices never mix into the current month.)
+  (Values may appear on the same line, on the following non-empty line, or split there into a bare
+  number and then its unit on the next one, as browser page text can return them. An "Additional"
+  row that cannot be read makes the total unknown: problem if already over, else not-run.
+  Parsing stops at the "Statements" section so past invoices never mix into the current month.)
+  When the total is unknown and nothing read is over the warning line, only the USAGE line is printed.
 
 Output, redirect-safe by design (no angle brackets or pipes, .claude/rules/shell-safety.md):
   ROW <label> <used> <limit> <pct> <over|under> <ok|low|high>
@@ -87,6 +90,8 @@ BILLING_ADD_DATA_RE = re.compile(
     re.I,
 )
 SINGLE_AMOUNT_RE = re.compile(r"^\s*([\d,]*\.?\d+)\s*([A-Za-z]+)?\s*$")
+BARE_NUMBER_RE = re.compile(r"^[\d,]*\.?\d+$")
+BARE_WORD_RE = re.compile(r"^[A-Za-z]+$")
 STATEMENTS_HEADING_RE = re.compile(r"^statements\s*$", re.I)
 CURRENT_PLAN_HEADING_RE = re.compile(r"^current\s+plan\s*$", re.I)
 PLAN_NAME_ONLY_RE = re.compile(r"^(Build|Free|Ship|Scale|Enterprise)$", re.I)
@@ -252,6 +257,26 @@ def parse_single_amount(text, family, default_unit=None):
     if val < 0:
         return None
     return val_raw, val * u_info[0], u_info[1]
+
+
+def amount_after(lines, i, family, default_unit):
+    """The amount of the Billing row at lines[i], read from the lines below it.
+
+    The word under a bare number is taken as its unit before any default applies, so "75" over "hr"
+    is never read as 75 minutes, and a unit that does not fit the row leaves the amount unread.
+    """
+    below = [l for l in lines[i + 1:] if l][:2]
+    if not below or is_any_row_heading(below[0]):
+        return None
+    text = below[0]
+    if len(below) == 2 and BARE_NUMBER_RE.match(text) and BARE_WORD_RE.match(below[1]):
+        text = "%s %s" % (text, below[1])
+    return parse_single_amount(text, family, default_unit)
+
+
+def unread_rows(metrics):
+    """Metrics whose "Additional" row was on the page but could not be read, so the total may be low."""
+    return [display for key, display, _fam in REQUIRED if metrics.get(key, {}).get("unread_additional")]
 
 
 def parse_ratio(text, family, explicit_heading_unit=None, default_unit=None, standalone=False):
@@ -455,6 +480,7 @@ def parse_page(text, today):
 
     metrics = {}
     additional = {}
+    unread_additional = set()
     billing_plan_tokens = []
     peak = None
 
@@ -472,14 +498,10 @@ def parse_page(text, today):
             default_u = "min" if family == "time" else None
             amt = parse_single_amount(remainder, family, default_u) if remainder else None
             if amt is None:
-                for j in range(i + 1, len(lines)):
-                    cand = lines[j]
-                    if not cand:
-                        continue
-                    if not is_any_row_heading(cand):
-                        amt = parse_single_amount(cand, family, default_u)
-                    break
+                amt = amount_after(lines, i, family, default_u)
             if amt is None:
+                if kind == "add":
+                    unread_additional.add(key)
                 continue
             used_raw, used_scaled, used_unit = amt
             if kind == "incl":
@@ -539,6 +561,10 @@ def parse_page(text, today):
             if updated:
                 metrics[key] = updated
 
+    for key in unread_additional:
+        if key in metrics:
+            metrics[key]["unread_additional"] = True
+
     plan = detect_plan(lines, metrics, billing_plan_tokens)
     reset_date, reset_source, stale_reset = detect_reset(lines, active_text, today)
     return metrics, peak, plan, reset_date, reset_source, stale_reset
@@ -587,12 +613,13 @@ def read_project_dir(folder, expect, plan_override, today):
             continue
         seen.append(used_now)
         reset = reset or (p_reset, source)
+        gaps.extend("the page of %s has an unreadable Additional %s row" % (pid, d) for d in unread_rows(metrics))
         for key, display, family in REQUIRED:
             m, t = metrics.get(key), total.get(key)
             if not m:
                 gaps.append("the page of %s is missing %s" % (pid, display))
             elif not t:
-                total[key] = dict(m)
+                total[key] = dict(m, unread_additional=False)  # already named in gaps
             elif abs(t["limit_scaled"] - m["limit_scaled"]) > 1e-6:
                 gaps.append("%s shows a different allowance" % pid)
             else:
@@ -649,6 +676,7 @@ def main():
             result, gap = read_project_dir(a.dir, int(a.expect), a.plan, today)
         else:
             result = parse_page(open(a.file, encoding="utf-8").read() if a.file else sys.stdin.read(), today)
+            gap = "; ".join("unreadable Additional %s row" % d for d in unread_rows(result[0])) or None
     except (OSError, UnicodeDecodeError) as e:
         print("USAGE: not-run could not read LiveKit usage input (%s)" % clean(str(e), 80))
         return 2
@@ -658,6 +686,12 @@ def main():
 
     if stale_reset:
         print("USAGE: not-run stale LiveKit capture (reset date %s is before %s)" % (reset_date, today.isoformat()))
+        return 2
+
+    # A total that may be too low proves nothing while under the line. Print no figures then: the
+    # Monitoring card is built from these lines and would show them as fine beside a not-run check.
+    if gap and not any(m["exact"] >= warn_pct for m in metrics.values()):
+        print("USAGE: not-run the shared total is unknown: %s" % clean(gap, 300))
         return 2
 
     rows = []
@@ -688,10 +722,6 @@ def main():
     if rows:
         print("PLAN %s" % plan)
         print("RESET %s %s" % (reset_date, reset_source))
-
-    if gap and not any(r[3] for r in rows):
-        print("USAGE: not-run the shared total is unknown: %s" % clean(gap, 300))
-        return 2
 
     if not rows:
         print("USAGE: not-run the LiveKit Billing page did not load — sign in at cloud.livekit.io in Chrome")

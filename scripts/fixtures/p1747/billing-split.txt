@@ -1,0 +1,21 @@
+Billing
+Manage your project subscription and view monthly usage.
+CURRENT PLAN
+Upgrade
+Build
+December 2026 Usage
+DESCRIPTION
+AMOUNT
+Build: 5000 incl. WebRTC participant minutes
+1,250
+min
+    $0.00
+Build: 50GB incl. Downstream data transfer
+4
+GB
+    $0.00
+Build: Additional Downstream data transfer ($0.00 per GB)
+0
+GB
+    $0.00
+Statements
