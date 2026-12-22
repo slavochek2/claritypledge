@@ -419,7 +419,8 @@ test('D3, D5: three people: choose who listens, the pair stands large, the third
   // Round 7, D100 (it replaced D39 here): every window lays a round out alike, a watcher's on a desktop too, so the pair is
   // large on top and the third small below. D99: the watcher's floating card is gone; one line under the top bar names the
   // two, with "See the round" and "Remind roles".
-  await expect(pageC.getByTestId('meeting-pinned-tile')).toHaveCount(2);
+  // the watcher learns of the round over the same delivery as the pair's 6/10 above, so it waits as long (failed once in 3 runs at 5 s)
+  await expect(pageC.getByTestId('meeting-pinned-tile')).toHaveCount(2, { timeout: STEP });
   await expect(pageC.getByTestId('call-tile')).toHaveCount(3);
   await expect(pageC.getByTestId('call-round-line').getByTestId('remind-roles')).toBeVisible();
   await shot(pageC, 'desktop-others-round');
