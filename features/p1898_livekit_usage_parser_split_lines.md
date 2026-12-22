@@ -14,8 +14,8 @@ exec_model: sonnet
 exec_effort: medium
 tags: [day, monitoring, livekit, quota]
 disclosure: public
-delivery_stage: fix
-pipeline_ran: [create-bug, reproduce, fix]
+delivery_stage: ship
+pipeline_ran: [create-bug, reproduce, fix, ship]
 reproduce_artifact:
   test_file: scripts/test-p1747-livekit-usage-parse.sh
   root_cause: "A Billing row amount split over lines was read from the number line only; an unreadable Additional row was skipped silently"
