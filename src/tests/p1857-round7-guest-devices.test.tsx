@@ -1,8 +1,9 @@
 /**
  * @file p1857-round7-guest-devices.test.tsx
  * @description P1857 round 7, D104: on the meeting-link page a phone has the same microphone and camera buttons as the desktop page,
- * each with its own arrow; the separate device button is gone. jsdom has no breakpoints, so this checks what is rendered and the
- * classes that put the arrow beside the button (and under it below 304 px).
+ * each with its own arrow; the separate device button is gone. Round 10, D119: arrow and button are one pill there too, as on a
+ * desktop (it replaced the arrow's own circle, and the arrow under its button below 304 px). jsdom has no layout: the gap itself is
+ * measured in e2e/p1857-round7.spec.ts.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
@@ -50,7 +51,9 @@ describe('P1857 round 7 D104 guest devices on a phone', () => {
       const arrow = screen.getByTestId(`device-menu-${section}`);
       expect(pill.contains(arrow) && pill.contains(screen.getByRole('button', { name: toggle }))).toBe(true);
       expect(arrow.parentElement!.className.split(' ')).not.toContain('hidden');
-      expect(pill.className).toContain('max-[303px]:flex-col-reverse'); // under the button when two pills no longer fit
+      // D119: the pill is the fill, at every size; the arrow has none of its own.
+      expect(pill.querySelector('span[aria-hidden="true"]')!.className.split(' ')).not.toContain('hidden');
+      expect(arrow.className.split(' ').filter((c) => c.startsWith('bg-'))).toEqual([]);
     }
   });
 

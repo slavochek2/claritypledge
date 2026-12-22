@@ -226,9 +226,11 @@ test('D112: waiting is one line with a small Cancel, what happens on top; "Not n
   await expect(cancel).toHaveText('Cancel');
   for (const s of [DESKTOP, NARROW, PHONE, WIDE_PHONE]) {
     await size(max, s);
-    const [l, c] = [await boxOf(line.locator('p').first()), await boxOf(cancel)];
-    expect(c.width, `${s.width}: a small Cancel`).toBeLessThan(100);
-    expect(Math.abs((c.y + c.height / 2) - (l.y + l.height / 2)), `${s.width}: beside the line`).toBeLessThanOrEqual(8);
+    // Polled: for a moment after a resize the panel and the sheet swap, and neither stands to be measured.
+    const boxes = async () => [await line.locator('p').first().boundingBox(), await cancel.boundingBox()] as const;
+    await expect.poll(async () => (await boxes())[1]?.width ?? 999, { message: `${s.width}: a small Cancel` }).toBeLessThan(100);
+    await expect.poll(async () => { const [l, c] = await boxes(); return l && c ? Math.abs((c.y + c.height / 2) - (l.y + l.height / 2)) : 999; },
+      { message: `${s.width}: beside the line` }).toBeLessThanOrEqual(8);
     expect(await cancel.evaluate((e) => getComputedStyle(e).borderTopWidth), `${s.width}: a text button`).toBe('0px');
     await oneFilled(max, `D112 waiting ${s.width}`);
     await fits(max, `D112 waiting ${s.width}`);

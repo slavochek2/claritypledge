@@ -23,8 +23,8 @@ function Toggle({ on, label, hint, onClick, disabled, children }: {
   children: ReactNode;
 }) {
   return (
-    // From sm up as wide as its circle, so it never lies over the arrow; a longer hint stands centred under it.
-    <div className="flex min-w-20 flex-col items-center gap-1 sm:w-14 sm:min-w-0">
+    // As wide as its circle at every size, so the arrow stands right beside it (D119); a longer hint stands centred under it.
+    <div className="flex w-12 flex-col items-center gap-1 sm:w-14">
       <button
         type="button"
         aria-label={label}
@@ -40,7 +40,7 @@ function Toggle({ on, label, hint, onClick, disabled, children }: {
       >
         {children}
       </button>
-      <span className={cn('min-h-4 max-w-28 text-center text-xs sm:w-max', DARK_MUTED)} data-testid={hint ? 'guest-hint' : undefined}>{hint}</span>
+      <span className={cn('min-h-4 w-max max-w-28 text-center text-xs', DARK_MUTED)} data-testid={hint ? 'guest-hint' : undefined}>{hint}</span>
     </div>
   );
 }
@@ -85,9 +85,9 @@ export function GuestTile({ preview, name }: { preview: TilePreview; name: strin
           <PersonAvatar person={{ name: name.trim() || 'You', hasPledged: false }} size="lg" />
         )}
       </div>
-      <div className="flex items-start justify-center gap-4 sm:gap-6">
-        {/* D59, D77: from sm up the arrow and its button are one pill, as in the call. */}
-        {/* P1857 round 7, D104: a phone gets the same two buttons with their own arrows; the separate device button is gone. */}
+      {/* 24 px apart at every size, so two hints of the longest width never touch. */}
+      <div className="flex items-start justify-center gap-6">
+        {/* D59, D77, D104, D119: the arrow and its button are one pill, as in the call, on a phone too. */}
         <DevicePill section="mic" actions={devices} phoneArrow>
           <MicToggle preview={preview} onPress={() => setPressed(true)} />
         </DevicePill>

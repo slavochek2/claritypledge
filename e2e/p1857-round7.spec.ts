@@ -561,7 +561,12 @@ test('D96, D97, D98 (1280): Your Mirror in a call: the arrow left of the tabs, n
     .eq('attachment_id', sid).is('deleted_at', null).single(), 'the published story\'s own card');
   storyCardId = storyCard.id;
   const after = Array.from({ length: 60 }, (_, i) => ({ conversation_id: conv, author_id: A.user.id, body: `written after the story ${i + 1}` }));
-  await ok(admin.from('chat_messages').insert(after), 'messages after the story');
+  // Five at a time, as people write: all 60 in one insert kept TEST's realtime server busy for about 15 s, after which it dropped what waited,
+  // the next test's request to listen among it.
+  for (let i = 0; i < after.length; i += 5) {
+    await ok(admin.from('chat_messages').insert(after.slice(i, i + 5)), 'messages after the story');
+    await pageB.waitForTimeout(1_500);
+  }
 
   await open.click();
   await expect(b.getByTestId('composer'), 'Meeting chat is in front').toBeVisible({ timeout: STEP });
@@ -687,6 +692,11 @@ test('D99, D100, D102 (1280, 375, 320): a round in a group of three: Remind role
   await pageA.locator('[data-testid="call-round-return"]:visible, [data-testid="call-return-to-round"]:visible').first().click();
   await expect(a.getByTestId('remind-roles'), 'D99: the speaker has it in the panel').toBeVisible({ timeout: STEP });
   await expect(b.getByTestId('remind-roles'), 'D99: the listener has it in the sheet').toBeVisible({ timeout: STEP });
+  // Round 10, D120: in the round's header it is quiet, blue text without a border or a fill, on the desktop and the phone.
+  for (const [p, where] of [[a, 'panel'], [b, 'sheet']] as const) {
+    const look = await p.getByTestId('remind-roles').evaluate((e) => { const c = getComputedStyle(e); return [c.borderTopWidth, c.backgroundColor]; });
+    expect(look, `D120: quiet in the ${where}`).toEqual(['0px', 'rgba(0, 0, 0, 0)']);
+  }
   await shot(pageA, '61-remind-in-panel-A-1280');
   await remind.click();
   await expect(visible(pageK, 'listening-reminder-notice')).toHaveText('Reminder sent.', { timeout: STEP });
@@ -830,9 +840,13 @@ test('D104 (320, 375): the meeting-link page on a phone has the microphone and c
       expect(whole.x + whole.width, `${s.width}: ${section} fits the screen`).toBeLessThanOrEqual(s.width + 1);
       expect(arrow.x, `${s.width}: the arrow is inside its pill`).toBeGreaterThanOrEqual(whole.x - 1);
     }
-    // From 304 px the arrows stand beside the buttons; below that, under them (D104).
-    const [mic, micArrow] = [await boxOf(page.getByTestId('device-pill-mic').getByRole('button').last()), await boxOf(page.getByTestId('device-menu-mic'))];
-    if (s.width >= 304) expect(Math.abs((micArrow.y + micArrow.height / 2) - (mic.y + mic.height / 2)), `${s.width}: the arrow is beside its button`).toBeLessThanOrEqual(30);
+    // Round 10, D119 (it replaced "beside, or under below 304 px"): one pill, as on the desktop, no gap between the arrow and its circle.
+    for (const section of ['mic', 'cam']) {
+      const [pill, arrow, circle] = [await boxOf(page.getByTestId(`device-pill-${section}`)), await boxOf(page.getByTestId(`device-menu-${section}`)), await boxOf(page.getByTestId(`device-pill-${section}`).getByRole('button').last())];
+      expect(Math.abs(circle.x - (arrow.x + arrow.width)), `${s.width}: ${section}, no gap between the arrow and its button`).toBeLessThanOrEqual(1);
+      expect(Math.abs((arrow.y + arrow.height / 2) - (circle.y + circle.height / 2)), `${s.width}: ${section}, on one line`).toBeLessThanOrEqual(1);
+      expect(Math.abs((circle.x + circle.width) - (pill.x + pill.width)), `${s.width}: ${section}, the pill ends with the circle`).toBeLessThanOrEqual(1);
+    }
     await fits(page, `D104 ${s.width}`);
     await oneFilled(page, `D104 ${s.width}`);
     await shot(page, `90-link-page-devices-${s.width}`);

@@ -688,8 +688,12 @@ test('D82, D79 in a group: the choice asks who first; a third person\'s yes open
   await expect(ask(pageK)).toHaveText('Request to listen', { timeout: STEP });
   await expect(choice(pageK)).toHaveCount(0);
 
+  // The panel left open on the desktop becomes the sheet on the phone, a moment after the resize: wait for it, then close it.
+  const wasOpen = await panelOf(pageA).isVisible();
   await size(pageA, PHONE);
+  if (wasOpen) await expect(choice(pageA)).toBeVisible({ timeout: STEP });
   if (await choice(pageA).isVisible()) await choice(pageA).getByTestId('call-chat-close').click();
+  await expect(choice(pageA)).toHaveCount(0);
   await ask(pageA).click();
   const c = choice(pageA);
   await expect(c.getByTestId(`listening-partner-chip-${B.user.id}`)).toBeVisible({ timeout: STEP });

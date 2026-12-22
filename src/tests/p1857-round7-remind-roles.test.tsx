@@ -97,6 +97,16 @@ describe('P1857 round 7, D99: the button', () => {
     expect(ring).toHaveBeenCalledTimes(2);
   });
 
+  it('D120: in the round\'s header it is blue text without a border; on the line under the top bar it keeps its border', () => {
+    const ring = vi.fn().mockResolvedValue(undefined);
+    render(<><RemindRolesButton game={{ ring }} round={round()} viewerId="u1" authorNames={names} quiet /><RemindRolesButton game={{ ring }} round={round()} viewerId="u3" authorNames={names} iconBelowLg /></>);
+    const [header, line] = screen.getAllByTestId('remind-roles').map((b) => b.className.split(' '));
+    expect(header).toContain('text-blue-700');
+    expect(header!.filter((c) => c === 'border' || /^bg-/.test(c))).toEqual([]);
+    expect(header).toContain('h-10'); // still 40 px to tap
+    expect(line).toContain('border');
+  });
+
   it('one rest for every place the button stands', () => {
     const ring = vi.fn().mockResolvedValue(undefined);
     render(<><RemindRolesButton game={{ ring }} round={round()} viewerId="u3" authorNames={names} /><RemindRolesButton game={{ ring }} round={round()} viewerId="u3" authorNames={names} /></>);
