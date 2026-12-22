@@ -5,8 +5,8 @@
  * same window at desktop size, where all six fit, is the control: the hidden cameras then do arrive, so a count that
  * always says "few" cannot pass. Measured from the browser's own receive counters, not from what is drawn.
  *
- * Result on 2026-12-22, before the fix: FAILS. The phone showed 3 others and received 5; after all 5 had been shown once and
- * two were hidden again, it received 3. So a camera that was never on screen is not paused. The fix is part of P1892.
+ * Before the fix the phone showed 3 others and received 5: a camera no tile had drawn was never paused, because the engine
+ * looks at a camera's visibility only once an element is attached (cameraWaitsForScreen in src/lib/calls/call-join.ts).
  *
  * Run: E2E_REQUIRE_FUNCTIONS=1 npx playwright test --project=chromium e2e/p1892-phone-receives-shown-cameras.spec.ts
  */

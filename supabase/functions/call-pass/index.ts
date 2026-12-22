@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { buildCorsHeaders } from '../_shared/cors.ts';
 import { handleCallPass, named, refusalFromError, type CallConfig, type CallEnv, type IssuedPass } from './handler.ts';
 import { makeEngine } from './engine.ts';
+import { passFrom } from './pass-row.ts';
 import type { SweepBegin, SweepCallOutcome } from './sweep.ts';
 
 // ── Entry point ──────────────────────────────────────────────────────────────
@@ -21,8 +22,8 @@ const LIVEKIT_URL = Deno.env.get('LIVEKIT_URL') ?? '';
 const CALL_ENV = Deno.env.get('CALL_ENV') ?? '';
 const CALL_CRON_SECRET = Deno.env.get('CALL_CRON_SECRET') ?? '';
 
-/** The engine's cap per room (D3), matching the database's 8-person rule; the empty timeout is the engine's default. */
-const ROOM_CAP = 8;
+/** The engine's cap per room (D3), used only when the database names none, matching its 14 (P1892); the empty timeout is the engine's default. */
+const ROOM_CAP = 14;
 const ROOM_EMPTY_TIMEOUT_SECONDS = 300;
 
 const config: CallConfig | null =
@@ -73,23 +74,7 @@ Deno.serve((req: Request) =>
         p_session: sessionId,
       });
       if (error) return { kind: 'refused', reason: refusalFromError(error) };
-      const callId = (data as { call_id?: unknown } | null)?.call_id;
-      const passId = Number((data as { pass_id?: unknown } | null)?.pass_id);
-      const endsAt = Date.parse(String((data as { ends_at?: unknown } | null)?.ends_at ?? ''));
-      if (typeof callId !== 'string' || !Number.isFinite(endsAt) || !Number.isSafeInteger(passId)) {
-        throw named('PassShapeError');
-      }
-      const rawRoomCap = (data as { room_cap?: unknown } | null)?.room_cap;
-      const roomCap = typeof rawRoomCap === 'number' && Number.isSafeInteger(rawRoomCap) && rawRoomCap > 0
-        ? rawRoomCap
-        : undefined;
-      // P1787: an event meeting's latest possible end; absent (null) for every other call.
-      const latest = Date.parse(String((data as { meeting_latest_end?: unknown } | null)?.meeting_latest_end ?? ''));
-      const meetingLatestEnd = Number.isFinite(latest) ? Math.floor(latest / 1000) : undefined;
-      // P1822: the end of this person's grace in a Free host's call; null for everyone else.
-      const grace = Date.parse(String((data as { grace_until?: unknown } | null)?.grace_until ?? ''));
-      const graceUntil = Number.isFinite(grace) ? Math.floor(grace / 1000) : undefined;
-      return { kind: 'ok', passId, callId, endsAt: Math.floor(endsAt / 1000), roomCap, meetingLatestEnd, graceUntil };
+      return passFrom(data);
     },
 
     refundPass: async (passId, userId) => {

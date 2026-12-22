@@ -35,6 +35,8 @@ export interface CallPass {
   meetingLatestEnd?: number;
   /** P1822 (unix seconds): when this person's grace in a Free host's call ends; absent when none applies. */
   graceUntil?: number;
+  /** P1892: whole minutes of the person's own month left, when this call can outlast them; only the host gets it. */
+  hostMinutesLeft?: number;
 }
 
 /**
@@ -58,12 +60,14 @@ export type PassRefusal =
   | 'meeting_cancelled'
   | 'meeting_not_open'
   // P1822 (CC030): the host's free plan holds two people; this person's grace has run out.
-  | 'upgrade_needed';
+  | 'upgrade_needed'
+  // P1892 (CC031): the host has no meeting hours left. The host's own refusal is `share_used` (CC006).
+  | 'host_hours_used';
 
 export const PASS_REFUSALS: readonly PassRefusal[] = [
   'refused', 'not_open', 'month_used', 'sweep_down', 'call_full', 'busy', 'share_used', 'too_many', 'call_over',
   'not_answered', 'answered_elsewhere', 'meeting_cancelled', 'meeting_not_open',
-  'upgrade_needed',
+  'upgrade_needed', 'host_hours_used',
 ];
 
 /** signed_out: 401 or no session. A PassRefusal: 403. unavailable: 503, a hidden page or an abort. failed: anything else. */

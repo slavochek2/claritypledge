@@ -3,6 +3,7 @@
  *  - the alone check of an event meeting (20 minutes alone, Stay, 60-second countdown; chat calls not covered)
  *  - the server's limits (latest _chat_call_limits migration) agree with the browser's constants
  */
+import { PICK_MAX } from '@/app/pages/chat/group/group-copy';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -177,8 +178,10 @@ function latestLimits(): string[] {
   const withFn = files.filter((f) => readFileSync(resolve(dir, f), 'utf8').includes('FUNCTION public._chat_call_limits()'));
   expect(withFn.length).toBeGreaterThan(0);
   const sql = readFileSync(resolve(dir, withFn[withFn.length - 1] ?? ''), 'utf8');
-  const body = sql.slice(sql.indexOf('FUNCTION public._chat_call_limits()'));
-  const m = body.match(/AS \$\$\s*SELECT ([\s\S]*?);\s*\$\$/);
+  // P1892: the body now opens with a SQL comment. Comment lines are dropped, and the match is tied to this function's own
+  // first dollar quote so that it can never read a later function's SELECT.
+  const body = sql.slice(sql.indexOf('FUNCTION public._chat_call_limits()')).replace(/^\s*--.*$/gm, '');
+  const m = body.match(/^[^$]*AS \$\$\s*SELECT ([\s\S]*?);\s*\$\$/);
   expect(m, 'the _chat_call_limits SELECT row').not.toBeNull();
   return (m?.[1] ?? '').split(',').map((x) => x.trim());
 }
@@ -189,19 +192,27 @@ const minutes = (v: string | undefined) => {
 };
 
 describe('P1787: server and browser limits do not drift', () => {
-  // Column order of _chat_call_limits(): 6 = call_minutes, 11 = event_open_before, 12 = event_grace_after,
-  // 13 = event_max_duration.
+  // P1892: the two per-person share columns are gone, so the row has 12 columns. Order of _chat_call_limits():
+  // 5 = call_minutes, 9 = event_open_before, 10 = event_grace_after, 11 = event_max_duration.
   it('the meeting window constants equal the latest migration', () => {
     const row = latestLimits();
-    expect(row).toHaveLength(14);
-    expect(minutes(row[11])).toBe(MEETING_OPEN_BEFORE_MS);
-    expect(minutes(row[12])).toBe(MEETING_GRACE_AFTER_MS);
-    expect(minutes(row[13])).toBe(MEETING_MAX_DURATION_MS);
+    expect(row).toHaveLength(12);
+    expect(minutes(row[9])).toBe(MEETING_OPEN_BEFORE_MS);
+    expect(minutes(row[10])).toBe(MEETING_GRACE_AFTER_MS);
+    expect(minutes(row[11])).toBe(MEETING_MAX_DURATION_MS);
   });
 
   it('a chat call: the browser limit is 5 minutes behind (after) the server end', () => {
     const row = latestLimits();
-    expect(Number(row[6]) * 60_000 + MEETING_BROWSER_LAG_MS).toBe(ROOM_CALL_MAX_MS);
+    expect(Number(row[5]) * 60_000 + MEETING_BROWSER_LAG_MS).toBe(ROOM_CALL_MAX_MS); // P1892: call_minutes moved to column 5
+  });
+
+  it('P1892: the people picker stops at what one Create or Add takes on the server', () => {
+    const dir = resolve(process.cwd(), 'supabase/migrations');
+    const last = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()
+      .map((f) => readFileSync(resolve(dir, f), 'utf8')).filter((sql) => sql.includes('FUNCTION public._circle_people_check(')).pop() ?? '';
+    const max = /c_max\s+CONSTANT integer := (\d+)/.exec(last.slice(last.indexOf('FUNCTION public._circle_people_check(')))?.[1];
+    expect(Number(max)).toBe(PICK_MAX);
   });
 
   it('the founder decisions: 180 minutes, open 45 minutes before', () => {

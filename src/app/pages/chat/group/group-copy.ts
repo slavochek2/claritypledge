@@ -28,13 +28,14 @@ export const GROUP_COPY = {
   eventFallback: 'Group updated',
   leaveTitle: (name: string | null) => (name ? `Leave "${name}"?` : 'Leave this group?'), // [FOUNDER DECISION: copy]
   limitPartial: (n: number) => `Added ${n} ${n === 1 ? 'person' : 'people'}. Today's limit of new chats held the rest back. Send them the invite link.`, // [FOUNDER DECISION: copy]
-  full: (cap: number) => `This group is full (${cap} of ${cap}).`, // [FOUNDER DECISION: copy]
   alreadyIn: 'Everyone you picked is already in the group.', // [FOUNDER DECISION: copy]
   membersCount: (n: number) => `Members · ${n}`, // P1857 D125 (founder): without "of 100000"
   creator: 'Creator', // [FOUNDER DECISION: copy]
 } as const;
 
 export const NAME_MAX = 60;
+/** P1892: groups have no size limit; the server takes at most this many people in one Create or Add (_circle_people_check). */
+export const PICK_MAX = 20;
 
 /** One line for everyone refused, shown to the adder only. */
 export const cantBeAddedLine = (names: string[]): string => `${names.join(', ')} can't be added`;

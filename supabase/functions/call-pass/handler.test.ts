@@ -661,3 +661,18 @@ Deno.test('P1822: a grace caps the token exp below the call end and is forwarded
   }));
   assertEquals(decode((await late.json()).token.split('.')[1]).exp, NOW + 60);
 });
+
+Deno.test('P1892: the host\'s minutes left are forwarded, 0 included; absent when the database sends none', async () => {
+  for (const left of [0, 30]) {
+    const res = await handleCallPass(post({ conversationId: CONV }), deps({
+      issuePass: () => Promise.resolve({ kind: 'ok', passId: 7, callId: CALL, endsAt: ENDS_AT, hostMinutesLeft: left }),
+    }));
+    assertEquals((await res.json() as { hostMinutesLeft?: number }).hostMinutesLeft, left);
+  }
+  assertEquals('hostMinutesLeft' in (await success() as unknown as Record<string, unknown>), false);
+});
+
+Deno.test('P1892: CC031 is the host out of hours, told apart from the caller\'s own (CC006)', () => {
+  assertEquals(refusalFromError({ code: 'CC031' }), 'host_hours_used');
+  assertEquals(refusalFromError({ code: 'CC006' }), 'share_used');
+});

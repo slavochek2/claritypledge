@@ -44,7 +44,7 @@ export function planBannerLines(
       lines.push({
         key: 'call-end',
         message: `This call ends in ${formatCountdown(left)}.`,
-        detail: 'Free calls end after 90\u00a0minutes.',
+        detail: 'Free calls end after 45\u00a0minutes.',
         showUpgrade: true,
       });
     }

@@ -2015,6 +2015,31 @@ describe('P1688 call hook: remote tiles', () => {
   });
 });
 
+// P1892: the engine first looks at a camera's visibility when an element is attached, so a camera no tile has drawn must be
+// shown an element that is not in the page, and let go of it, or it keeps arriving.
+describe('P1892 call hook: a camera waits until it is on screen', () => {
+  const incoming = (source: string) => ({ kind: 'video', source, attach: vi.fn(), detach: vi.fn() });
+
+  it('an incoming camera is looked at once, off the page, and left without an element', async () => {
+    const rig = makeRig();
+    await joined(rig);
+    const cam = incoming('camera');
+    await act(async () => rig.fake.emit(RoomEvent.TrackSubscribed, cam));
+    expect(cam.attach).toHaveBeenCalledTimes(1);
+    const el = cam.attach.mock.calls[0]?.[0] as HTMLElement;
+    expect(document.body.contains(el)).toBe(false);
+    expect(cam.detach).toHaveBeenCalledWith(el);
+  });
+
+  it('a shared screen is left alone', async () => {
+    const rig = makeRig();
+    await joined(rig);
+    const screenShare = incoming('screen_share');
+    await act(async () => rig.fake.emit(RoomEvent.TrackSubscribed, screenShare));
+    expect(screenShare.attach).not.toHaveBeenCalled();
+  });
+});
+
 describe('P1688 call hook: remote audio', () => {
   const remoteAudio = () => {
     const el = document.createElement('audio');

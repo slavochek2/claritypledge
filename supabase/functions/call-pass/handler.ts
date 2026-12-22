@@ -45,13 +45,17 @@ export type PassRefusal =
   | 'meeting_cancelled'
   | 'meeting_not_open'
   // P1822: a Free host's call holds two; the third person's grace has run out.
-  | 'upgrade_needed';
+  | 'upgrade_needed'
+  // P1892: the host has no meeting hours left. `share_used` is the same limit told to the host.
+  | 'host_hours_used';
 
 export type IssuedPass =
   /** `meetingLatestEnd` (P1787, unix seconds): an event meeting's latest possible end; absent for any other call. */
   | { kind: 'ok'; passId: number; callId: string; endsAt: number; roomCap?: number; meetingLatestEnd?: number;
       /** P1822 (unix seconds): the end of this person's 5-minute grace in a Free host's call; absent when none applies. */
-      graceUntil?: number }
+      graceUntil?: number;
+      /** P1892: whole minutes of the host's own month left, when the call can outlast them; only ever sent to the host. */
+      hostMinutesLeft?: number }
   | { kind: 'refused'; reason: PassRefusal };
 
 export interface HandlerDeps {
@@ -93,6 +97,7 @@ const REFUSALS: Record<string, PassRefusal> = {
   CC014: 'meeting_cancelled',
   CC015: 'meeting_not_open',
   CC030: 'upgrade_needed',
+  CC031: 'host_hours_used',
 };
 
 /**
@@ -195,6 +200,15 @@ async function readConversationId(req: Request): Promise<string | null> {
   return typeof conversationId === 'string' && UUID_RE.test(conversationId) ? conversationId.toLowerCase() : null;
 }
 
+/** The parts of the answer that only some passes have; an absent one is left out, never sent as null. */
+function onlyWhenSet({ meetingLatestEnd, graceUntil, hostMinutesLeft }: Extract<IssuedPass, { kind: 'ok' }>): Record<string, number> {
+  return {
+    ...(meetingLatestEnd !== undefined ? { meetingLatestEnd } : {}),
+    ...(graceUntil !== undefined ? { graceUntil } : {}),
+    ...(hostMinutesLeft !== undefined ? { hostMinutesLeft } : {}),
+  };
+}
+
 /** A pass request: signed in with a login session, a conversation id, then the database decides. */
 async function handlePass(req: Request, deps: HandlerDeps, config: CallConfig, reply: Reply): Promise<Response> {
   const auth = req.headers.get('Authorization');
@@ -260,8 +274,7 @@ async function handlePass(req: Request, deps: HandlerDeps, config: CallConfig, r
   }
   return reply(200, {
     token, url: config.url, callId: pass.callId, endsAt: pass.endsAt, share,
-    ...(pass.meetingLatestEnd !== undefined ? { meetingLatestEnd: pass.meetingLatestEnd } : {}),
-    ...(pass.graceUntil !== undefined ? { graceUntil: pass.graceUntil } : {}),
+    ...onlyWhenSet(pass),
   });
 }
 

@@ -3,7 +3,7 @@
  * @description P1787: the server's call limits for online event meetings, against TEST, calling the database rules
  * directly (no call engine, no minutes spent): the meeting opens 45 minutes early, ends at most 180 minutes after its
  * start, tells the browser its latest end; a person alone is ended after 21 minutes unless they pressed Stay; an exempt
- * account skips the per-person share, and nobody else does.
+ * host starts a call past the month's meeting hours, and without the exemption is refused (P1892).
  *
  * Run: npx playwright test e2e/integration/p1787-call-limits.spec.ts
  */
@@ -141,18 +141,24 @@ test('1. the meeting opens 45 minutes before its start, not earlier', async () =
 });
 
 test('2. a long event ends at start + 180, a short one at its end + 15; the pass names the latest end', async () => {
-  await freshMeeting();
-  const start = Date.now() - 10 * MIN;
-  await setEvent(start, 240);
-  const long = await must('long', issue(A.user.id)) as { ends_at: string; meeting_latest_end: string };
-  expect(Date.parse(long.ends_at)).toBe(start + 180 * MIN);
-  expect(Date.parse(long.meeting_latest_end)).toBe(Date.parse(long.ends_at));
+  // The schedule's own limits, so the host's plan length (45 minutes on Free, P1822 and P1892) is lifted for this test.
+  await must('lift the plan', supabaseAdmin.from('plan_exempt').insert({ user_id: A.user.id }));
+  try {
+    await freshMeeting();
+    const start = Date.now() - 10 * MIN;
+    await setEvent(start, 240);
+    const long = await must('long', issue(A.user.id)) as { ends_at: string; meeting_latest_end: string };
+    expect(Date.parse(long.ends_at)).toBe(start + 180 * MIN);
+    expect(Date.parse(long.meeting_latest_end)).toBe(Date.parse(long.ends_at));
 
-  await freshMeeting();
-  await setEvent(start, 120);
-  const short = await must('short', issue(A.user.id)) as { ends_at: string; meeting_latest_end: string };
-  expect(Date.parse(short.ends_at)).toBe(start + 135 * MIN);
-  expect(Date.parse(short.meeting_latest_end)).toBe(start + 180 * MIN);
+    await freshMeeting();
+    await setEvent(start, 120);
+    const short = await must('short', issue(A.user.id)) as { ends_at: string; meeting_latest_end: string };
+    expect(Date.parse(short.ends_at)).toBe(start + 135 * MIN);
+    expect(Date.parse(short.meeting_latest_end)).toBe(start + 180 * MIN);
+  } finally {
+    await must('plan back', supabaseAdmin.from('plan_exempt').delete().eq('user_id', A.user.id));
+  }
 });
 
 test('3. alone in a meeting: kept at 19 minutes and after a Stay, ended at 21 minutes with no Stay', async () => {
@@ -195,33 +201,20 @@ test('3. alone in a meeting: kept at 19 minutes and after a Stay, ended at 21 mi
   }
 });
 
-test('4. an exempt account skips the per-person share (minutes and data); others are still refused', async () => {
+// P1892: the per-person share is gone. The monthly limit is the host's meeting hours, asked only where a call starts;
+// the same exemption table lifts it. A is the meeting's host, so a call A starts spends A's own hours.
+test('4. an exempt host starts a call past the meeting hours; without the exemption it is refused', async () => {
   await freshMeeting();
   await setEvent(Date.now() - 10 * MIN, 120);
-  const first = await must('first pass', issue(B.user.id)) as { call_id: string };
-  const spent = (uid: string, sid: string, minutes: number, mb: number) => must('spend share', supabaseAdmin.from('chat_call_seen').insert({
-    call_id: first.call_id, sid, user_id: uid, minutes_credited: minutes, mb_credited: mb,
-    joined_at: iso(Date.now()), last_seen: iso(Date.now()), gone_at: iso(Date.now()),
-  }));
-  await spent(A.user.id, 'PA_spentmin_0', 450, 0);
-  await spent(B.user.id, 'PA_spentmb_0', 0, 4500);
-  expect((await issue(A.user.id)).error?.code, 'minutes used, not exempt').toBe('CC006');
-  expect((await issue(B.user.id)).error?.code, 'data used, not exempt').toBe('CC006');
-
-  await must('exempt A', supabaseAdmin.from('chat_call_share_exempt').insert({ user_id: A.user.id }));
-  await must('A data too', supabaseAdmin.from('chat_call_seen').update({ mb_credited: 4500 }).eq('sid', 'PA_spentmin_0'));
-  expect((await issue(A.user.id)).error, 'exempt: minutes and data used, still let in').toBeNull();
-  expect((await issue(B.user.id)).error?.code, 'the exemption is per account').toBe('CC006');
-
-  const session = await sessionOf(sa);
-  const lease = await holdSweep(true);
+  const month = `${new Date().toISOString().slice(0, 7)}-01`;
   try {
-    const kept = await must('sweep', supabaseAdmin.rpc('chat_call_sweep_call', {
-      p_lease: lease, p_call: first.call_id, p_room_exists: true,
-      p_participants: [{ sid: 'PA_exempt_0', identity: A.user.id, joined_at: Math.floor(Date.now() / 1000), camera: false, session }],
-    })) as { remove: string[] };
-    expect(kept.remove, 'the sweep keeps an exempt account past its share').toEqual([]);
+    await must('use the hours', supabaseAdmin.from('plan_usage')
+      .upsert({ user_id: A.user.id, month, meeting_seconds: 1_000_000 }, { onConflict: 'user_id,month' }));
+    expect((await issue(A.user.id)).error?.code, 'hours used, not exempt').toBe('CC006');
+    await must('exempt A', supabaseAdmin.from('chat_call_share_exempt').insert({ user_id: A.user.id }));
+    expect((await issue(A.user.id)).error, 'exempt: the call starts').toBeNull();
   } finally {
-    await holdSweep(false);
+    await must('unexempt A', supabaseAdmin.from('chat_call_share_exempt').delete().eq('user_id', A.user.id));
+    await must('free the hours', supabaseAdmin.from('plan_usage').delete().eq('user_id', A.user.id));
   }
 });

@@ -3,7 +3,7 @@
  * @description P1822 item 6, browser half, in real Chromium against TEST: a Free host (no plan row, not exempt, enforce on) is in
  * a circle call with person A; person B joins as the third person and is admitted (not refused). B sees their own grace line
  * counting down; the host sees B listed as graced with an Upgrade link to /pricing; A sees no grace line. Optionally the host's
- * 90-minute notice appears once the call's ends_at is within 10 minutes. The 5-minute removal is proven by
+ * 45-minute notice appears once the call's ends_at is within 10 minutes. The 5-minute removal is proven by
  * scripts/test-p1822-grace.sh (server half); nothing here waits for it. Screenshots: test-results/p1822-call-shots (git-ignored).
  *
  * Run: npx playwright test e2e/p1822-call-prompts.spec.ts --project=chromium --retries=0
@@ -243,9 +243,9 @@ test('A sees no grace line', async () => {
   await expect(pageA.locator('[data-testid^="call-plan-"]:visible')).toHaveCount(0);
 });
 
-test('the host sees the 90-minute notice once the call ends within 10 minutes', async () => {
+test('the host sees the 45-minute notice once the call ends within 10 minutes', async () => {
   const notice = pageH.getByTestId('call-plan-call-end');
-  await expect(notice, 'no 90-minute notice before the deadline is near').not.toBeVisible();
+  await expect(notice, 'no 45-minute notice before the deadline is near').not.toBeVisible();
   // The server's sweep can rewrite ends_at, so seed again on every pass until the banner's own poll shows the notice.
   await expect.poll(async () => {
     const soon = new Date(Date.now() + 9 * 60_000).toISOString();
@@ -256,7 +256,7 @@ test('the host sees the 90-minute notice once the call ends within 10 minutes', 
     return notice.isVisible();
   }, { timeout: 60_000, intervals: [2_000, 5_000] }).toBe(true);
   const text = (await notice.textContent()) ?? '';
-  expect(text).toMatch(/^This call ends in \d+:\d{2}\. Free calls end after 90\sminutes\./);
+  expect(text).toMatch(/^This call ends in \d+:\d{2}\. Free calls end after 45\sminutes\./);
   expect(secs(text, /ends in (\d+):(\d{2})\./), 'within 10 minutes').toBeLessThanOrEqual(10 * 60);
   const up = pageH.getByTestId('call-plan-upgrade');
   await expect(up).toBeVisible();

@@ -27,6 +27,9 @@ test.afterAll(async () => {
   await deleteTestUser(user.user.id);
 });
 
+// P1892: Mirror is 50 a month on Free and 500 on Premium (was 100 and 1,000).
+const MIRROR = { free: 50, premium: 500 };
+
 async function openMirror(browser: Browser, plan: 'free' | 'premium', used: number, state: 'done' | 'plan_limit') {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await ctx.newPage();
@@ -42,7 +45,7 @@ async function openMirror(browser: Browser, plan: 'free' | 'premium', used: numb
     return route.fulfill({
       status: 200,
       json: {
-        plan, enforced: true, mirror_used: used, mirror_limit: 100, transcription_minutes_used: 0, transcription_minutes_limit: 240,
+        plan, enforced: true, mirror_used: used, mirror_limit: MIRROR[plan], transcription_minutes_used: 0, transcription_minutes_limit: 240,
         call_minutes_limit: null, people_per_call_limit: null,
       },
     });
@@ -70,7 +73,7 @@ async function shoot(page: Page, name: string) {
 }
 
 test('Free: one warning, gone after Not now, and not back after a reload', async ({ browser }) => {
-  const { page, reads, close } = await openMirror(browser, 'free', 85, 'done');
+  const { page, reads, close } = await openMirror(browser, 'free', 43, 'done'); // P1892: 43 of 50, past the 80% warning line
   const warning = page.getByTestId('plan-usage-warning');
   await send(page, `Nearly out ${RUN}`);
   await expect(warning).toContainText("You've used most of this month's Mirror messages.");
@@ -89,7 +92,7 @@ test('Free: one warning, gone after Not now, and not back after a reload', async
 });
 
 test('Premium: warned with OK and no upgrade', async ({ browser }) => {
-  const { page, close } = await openMirror(browser, 'premium', 85, 'done');
+  const { page, close } = await openMirror(browser, 'premium', 425, 'done'); // P1892: 425 of 500
   const warning = page.getByTestId('plan-usage-warning');
   await send(page, `Premium nearly out ${RUN}`);
   await expect(warning.getByRole('button', { name: 'OK' })).toBeVisible();
@@ -100,7 +103,7 @@ test('Premium: warned with OK and no upgrade', async ({ browser }) => {
 
 test('at the limit: Free is offered Premium, a Premium member is not', async ({ browser }) => {
   for (const plan of ['free', 'premium'] as const) {
-    const { page, close } = await openMirror(browser, plan, 100, 'plan_limit');
+    const { page, close } = await openMirror(browser, plan, MIRROR[plan], 'plan_limit'); // P1892: at the plan's own limit
     await send(page, `Out on ${plan} ${RUN}`);
     const line = page.getByTestId('mirror-plan-limit').last();
     await expect(line).toContainText("You've used this month's Mirror messages.");

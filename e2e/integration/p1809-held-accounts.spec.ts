@@ -376,22 +376,23 @@ test('signing up after leaving puts them back in the meeting; a removed, refused
   await signUp(late);
   expect(await seated(late, shut), 'the meeting is closed').toBe(false);
 
-  const full = await newMeeting(host);
-  const extra = await newGuest('Fia Full');
-  await letIn(extra, full);
-  await leave(extra, full);
-  // The free seats are filled only inside this one statement, with profiles that exist; nobody else ever sees them seated.
+  // P1892: a group has no size limit (a full meeting used to keep them out): with 31 members the seat is restored.
+  const big = await newMeeting(host);
+  const extra = await newGuest('Fia Thirtyone');
+  await letIn(extra, big);
+  await leave(extra, big);
+  // The 30 other seats exist only inside this one statement, with profiles that exist; nobody else ever sees them seated.
   await testDbSql(`DO $do$
     DECLARE v_ids uuid[];
     BEGIN
       SELECT array_agg(x.id) INTO v_ids FROM (SELECT p.id FROM public.profiles p WHERE p.email IS NOT NULL AND p.id <> '${h}'
-        LIMIT public._circle_cap() - public._circle_count('${full.conversation_id}')) x;
-      INSERT INTO public.chat_circle_members (conversation_id, profile_id, way) SELECT '${full.conversation_id}', unnest(v_ids), 'link';
-      IF public._circle_count('${full.conversation_id}') <> public._circle_cap() THEN RAISE EXCEPTION 'the meeting was not filled'; END IF;
+        LIMIT 30) x;
+      INSERT INTO public.chat_circle_members (conversation_id, profile_id, way) SELECT '${big.conversation_id}', unnest(v_ids), 'link';
+      IF public._circle_count('${big.conversation_id}') <> 31 THEN RAISE EXCEPTION 'the meeting does not have 31 members'; END IF;
       UPDATE auth.users SET email = '${generateTestEmail()}', email_confirmed_at = now(), is_anonymous = false WHERE id = '${extra.userId}';
-      DELETE FROM public.chat_circle_members WHERE conversation_id = '${full.conversation_id}' AND profile_id = ANY(v_ids);
+      DELETE FROM public.chat_circle_members WHERE conversation_id = '${big.conversation_id}' AND profile_id = ANY(v_ids);
     END $do$`);
-  expect(await seated(extra, full), 'the meeting is full').toBe(false);
+  expect(await seated(extra, big), 'no size limit: put back').toBe(true);
 });
 
 test('an ordinary account confirming its email is not put back into a meeting it left', async () => {

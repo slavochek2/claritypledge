@@ -1,9 +1,9 @@
 /**
  * @file p1825-let-in-all.spec.ts
  * @description P1825: "Admit all" is one server batch, public.circle_let_in_all, against the real TEST database. It lets
- * the people in in the order given through circle_let_in's own rules, stops at the first 'full', answers one result per
- * person tried, and refuses anyone who is not the host (rolling the whole batch back). Each refusal sits next to a passing
- * control. No browser page.
+ * the people in in the order given through circle_let_in's own rules, answers one result per person tried, and refuses
+ * anyone who is not the host (rolling the whole batch back). Each refusal sits next to a passing control. No browser page.
+ * P1892: a group has no size limit, so no batch stops at 'full'.
  *
  * Run: npx playwright test e2e/integration/p1825-let-in-all.spec.ts
  */
@@ -62,13 +62,6 @@ async function activeCount(conv: string): Promise<number> {
   return count ?? 0;
 }
 
-/** The meeting size limit as the server has it now; never hardcoded, another branch changes it. */
-async function readCap(): Promise<number> {
-  const { data, error } = await supabaseAdmin.rpc('_circle_cap');
-  if (error || typeof data !== 'number') throw new Error(`cannot read the cap (select public._circle_cap()): ${error?.message ?? String(data)}`);
-  return data;
-}
-
 const letInAll = (who: SignedIn, conv: string, profiles: string[]) =>
   who.client.rpc('circle_let_in_all', { p_conversation: conv, p_profiles: profiles });
 
@@ -104,19 +97,23 @@ test('a. three waiters: three ok in the order given, and all three are members',
   for (const p of w) expect(await isMember(conv, p.id), 'member').toBe(true);
 });
 
-test('b. one seat left and two waiters: ok then full, the meeting ends exactly at the cap, the second still waits', async () => {
-  const cap = await readCap();
+// P1892: groups have no size limit (the old test stopped at 'full' one seat later), so both are let in. The host plus
+// 30 others, made by this test and seated in one batch.
+test('b. a group of 31: two waiters are both let in', async () => {
   const conv = await create(sHost);
-  for (let i = 0; i < cap - 2; i++) await addMember(conv, (await mk(`AllFill${i}`)).id); // host + fillers = cap - 1
-  expect(await activeCount(conv)).toBe(cap - 1);
+  const fill: Person[] = [];
+  for (let i = 0; i < 30; i++) fill.push(await mk(`AllFill${i}`));
+  const { error } = await supabaseAdmin.from('chat_circle_members')
+    .insert(fill.map((p) => ({ conversation_id: conv, profile_id: p.id, way: 'link' })));
+  if (error) throw new Error(`fill: ${error.message}`);
+  expect(await activeCount(conv)).toBe(31);
   const [x, y] = [await mk('AllX'), await mk('AllY')];
   await addRequest(conv, x.id); await addRequest(conv, y.id);
   const out = await ok<Batch[]>(letInAll(sHost, conv, [x.id, y.id]), 'circle_let_in_all');
-  expect(out.map((r) => r.result)).toEqual(['ok', 'full']);
-  expect(await activeCount(conv)).toBe(cap);
-  expect(await isMember(conv, y.id), 'the one after full is not let in').toBe(false);
-  const { data } = await supabaseAdmin.from('chat_circle_requests').select('status').eq('conversation_id', conv).eq('profile_id', y.id).single();
-  expect((data as { status: string }).status).toBe('waiting');
+  expect(out.map((r) => r.result)).toEqual(['ok', 'ok']);
+  expect(await activeCount(conv)).toBe(33);
+  expect(await isMember(conv, x.id)).toBe(true);
+  expect(await isMember(conv, y.id)).toBe(true);
 });
 
 test('c. a waiter blocked with a member is "blocked"; the others in the batch are still processed', async () => {

@@ -52,10 +52,10 @@ describe('call plan banner text', () => {
     expect(planBannerLines(state, 'b', NOW)).toEqual([{ key: 'grace-b', showUpgrade: false, message: 'Your time in this call ends in 2:05.', detail: "The host's free plan allows one-on-one calls." }]);
     expect(planBannerLines(state, 'c', NOW)).toEqual([]);
   });
-  it('host sees the 90-minute notice only within 10 minutes of the end; nothing when the host is not limited', () => {
+  it('host sees the 45-minute notice only within 10 minutes of the end; nothing when the host is not limited', () => {
     const near = planBannerLines({ is_host: true, host_limited: true, ends_at: iso(540_000), grace: [] }, 'a', NOW);
     expect(near[0].message).toBe('This call ends in 9:00.');
-    expect(near[0].detail).toBe('Free calls end after 90\u00a0minutes.');
+    expect(near[0].detail).toBe('Free calls end after 45\u00a0minutes.');
     expect(near[0].showUpgrade).toBe(true);
     expect(planBannerLines({ is_host: true, host_limited: true, ends_at: iso(700_000), grace: [] }, 'a', NOW)).toEqual([]);
     expect(planBannerLines({ is_host: true, host_limited: false, ends_at: iso(60_000), grace: [] }, 'a', NOW)).toEqual([]);

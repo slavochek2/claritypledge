@@ -229,7 +229,7 @@ describe('the call notice', () => {
     const until = new Date(Date.now() + 200_000).toISOString();
     const lines = planBannerLines({ is_host: true, host_limited: true, ends_at: until, grace: [{ user_id: 'b', name: 'Ben', until }, { user_id: 'c', name: 'Cas', until }] }, 'a', Date.now(), false);
     expect(lines.map((l) => [l.key, l.detail])).toEqual([
-      ['call-end', 'Free calls end after 90\u00a0minutes.'], ['grace-b', undefined], ['grace-c', 'To keep them in group calls, upgrade to Premium.'],
+      ['call-end', 'Free calls end after 45\u00a0minutes.'], ['grace-b', undefined], ['grace-c', 'To keep them in group calls, upgrade to Premium.'],
     ]);
   });
 });

@@ -16,7 +16,7 @@ import { formatDateShort, formatTime } from '../utils';
 export const MOBILE_PAGE_SIZE = 4;
 export const DESKTOP_PAGE_SIZE = 9;
 export * from './meeting-window';
-export const DEFAULT_MEETING_CAP = 30; // P1827: the database caps every call at 30
+export const DEFAULT_MEETING_CAP = 14; // P1892: the database caps every call at 14
 
 export type MeetingFailure = CallFailure | 'meeting_cancelled' | 'meeting_not_open';
 
@@ -35,6 +35,7 @@ const STATIC_REFUSALS: Partial<Record<MeetingFailure, string>> = {
   ended: 'This meeting has ended.',
   time_limit: 'This meeting has ended.',
   share_used: 'You have used your calls for this month.',
+  host_hours_used: "The host has used this month's meeting hours.",
   too_many: 'Too many tries. Wait a few minutes and try again.',
   signed_out: 'You are signed out.',
   taken_over: 'You joined this meeting on another device.',

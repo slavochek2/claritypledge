@@ -17,11 +17,11 @@ CREATE TEMP TABLE who ON COMMIT DROP AS
 CREATE OR REPLACE FUNCTION public._plan_mirror_used(p_uid uuid) RETURNS integer LANGUAGE sql STABLE AS $$ SELECT 100000 $$;
 UPDATE public.plan_settings SET enforce = true;
 INSERT INTO r SELECT 'on_limited',  public._plan_limited(id)::text FROM who;
-INSERT INTO r SELECT 'on_call_cap_finite', (public._plan_call_end_cap(id, now()) < 'infinity')::text FROM who;
+INSERT INTO r SELECT 'on_call_cap_finite', (public._plan_call_end_cap(id, now(), NULL) < 'infinity')::text FROM who;
 INSERT INTO r SELECT 'on_mirror_allowed', public._plan_mirror_allowed(id)::text FROM who;
 UPDATE public.plan_settings SET enforce = false;
 INSERT INTO r SELECT 'off_limited',  public._plan_limited(id)::text FROM who;
-INSERT INTO r SELECT 'off_call_cap_finite', (public._plan_call_end_cap(id, now()) < 'infinity')::text FROM who;
+INSERT INTO r SELECT 'off_call_cap_finite', (public._plan_call_end_cap(id, now(), NULL) < 'infinity')::text FROM who;
 INSERT INTO r SELECT 'off_mirror_allowed', public._plan_mirror_allowed(id)::text FROM who;
 INSERT INTO r SELECT 'people_found', count(*)::text FROM who;
 SELECT json_object_agg(k, v) AS res FROM r;

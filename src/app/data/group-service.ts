@@ -68,13 +68,6 @@ export async function removeFromGroup(conversationId: string, profileId: string)
   if (error) fail('circle_remove', error);
 }
 
-/** How many people can be chosen before a group exists: the call limit minus the creator (the server's cap). */
-export async function getGroupFreePlaces(): Promise<number> {
-  const { data, error } = await supabase.rpc('circle_group_free_places');
-  if (error) fail('circle_group_free_places', error);
-  return typeof data === 'number' ? data : 0;
-}
-
 interface CircleEventBody {
   e?: string;
   actor?: string;

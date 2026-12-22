@@ -5,20 +5,20 @@
  * line to the adder; when nobody could be added the picker stays open with the people still chosen.
  * Full screen on a phone, a dialog from sm up.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ArrowLeft, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import { createGroup, getGroupFreePlaces, GroupLimitError } from '@/app/data/group-service';
-import { FOCUS_RING, InlineError } from '../chat-kit';
+import { createGroup, GroupLimitError } from '@/app/data/group-service';
+import { FOCUS_RING } from '../chat-kit';
 import { useChatNavigate } from '../chat-hooks';
 import { ensureChatListed } from '../ensure-chat-listed';
 import { useChat } from '../chat-state';
 import { chatPath } from '../chat-view-model';
 import { GroupPicker, type Chosen } from './GroupPicker';
-import { GROUP_COPY, NAME_MAX } from './group-copy';
+import { GROUP_COPY, NAME_MAX, PICK_MAX } from './group-copy';
 import { offerInvite, takeInviteOffer } from './invite-offer';
 import { groupRefusalNotes, refusalNotes } from './refusal-notes';
 
@@ -40,24 +40,13 @@ export function NewGroupDialog({ onClose }: { onClose: () => void }) {
   const [chosen, setChosen] = useState<Chosen[]>([]);
   const [busy, setBusy] = useState(false);
   const [notes, setNotes] = useState<Array<{ key: string; text: string }>>([]);
-  /** The people one can choose (the call limit minus the creator), from the server; null until loaded. */
-  const [places, setPlaces] = useState<number | null>(null);
-  const [placesFailed, setPlacesFailed] = useState(false);
   const alive = useRef(true);
-  const loadPlaces = useCallback(() => {
-    setPlacesFailed(false);
-    getGroupFreePlaces().then(
-      (n) => alive.current && setPlaces(n),
-      () => alive.current && setPlacesFailed(true),
-    );
-  }, []);
   useEffect(() => {
     alive.current = true;
-    loadPlaces();
     return () => {
       alive.current = false;
     };
-  }, [loadPlaces]);
+  }, []);
 
   const create = async () => {
     if (busy) return;
@@ -140,12 +129,10 @@ export function NewGroupDialog({ onClose }: { onClose: () => void }) {
             <Button type="submit" className="min-h-11 self-end px-6">{GROUP_COPY.next}</Button>
           </form>
         ) : (
-          <>
-          {placesFailed && places === null && <InlineError what="the group" compact onRetry={loadPlaces} />}
           <GroupPicker
             members={NO_MEMBERS}
-            maxChosen={places ?? 0}
-            ready={places !== null}
+            maxChosen={PICK_MAX}
+            ready
             busy={busy}
             notes={notes}
             submitLabel={GROUP_COPY.create}
@@ -153,7 +140,6 @@ export function NewGroupDialog({ onClose }: { onClose: () => void }) {
             chosen={chosen}
             setChosen={setChosen}
           />
-          </>
         )}
       </DialogContent>
     </Dialog>

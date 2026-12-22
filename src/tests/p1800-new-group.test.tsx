@@ -3,8 +3,9 @@
  * @description P1800: the New group row, the picker (Create only once someone is chosen, chips, refused line), the
  * group menu for host and non-host, "In group" rows, and a circle_event system line.
  */
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { StrictMode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -15,7 +16,6 @@ const h = vi.hoisted(() => ({
   info: vi.fn(),
   create: vi.fn(),
   eventTexts: vi.fn(),
-  places: vi.fn(),
   handle: vi.fn(),
   conv: vi.fn(),
   go: vi.fn(() => 'pushed'),
@@ -29,7 +29,7 @@ vi.mock('@/app/data/meeting-service', () => ({
   getMeetingInfo: h.info, leaveMeeting: vi.fn(), makeNewMeetingLink: vi.fn(), sendMeetingInvite: vi.fn(), meetingUrl: (c: string) => `https://x.test/m/${c}`,
 }));
 vi.mock('@/app/data/group-service', () => ({
-  createGroup: h.create, addGroupPeople: vi.fn(), renameGroup: vi.fn(), removeFromGroup: vi.fn(), circleEventTexts: h.eventTexts, getGroupFreePlaces: h.places,
+  createGroup: h.create, addGroupPeople: vi.fn(), renameGroup: vi.fn(), removeFromGroup: vi.fn(), circleEventTexts: h.eventTexts,
   GroupLimitError: class extends Error {},
 }));
 vi.mock('@/app/data/chat-ui-helpers', () => ({ getChatAuthors: vi.fn(async () => []) }));
@@ -59,7 +59,6 @@ beforeEach(() => {
   h.members.mockResolvedValue(['p-ben']);
   h.info.mockResolvedValue({ code: 'C', isHost: true, members: 2, cap: 30 });
   h.create.mockResolvedValue({ conversationId: 'g1', refused: [] });
-  h.places.mockResolvedValue(29);
   h.handle.mockResolvedValue(null);
   h.conv.mockResolvedValue({ id: 'g1', title: 'Trip' });
 });
@@ -132,14 +131,6 @@ describe('P1800 New group', () => {
     expect(notes.map((n) => n.textContent).join(' ')).toMatch(/Ana Test/);
     expect(screen.queryByRole('button', { name: 'Remove Ana Test from the list' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Remove Ben Test from the list' })).toBeTruthy();
-  });
-
-  it('a failed places load shows Retry; retrying enables picking', async () => {
-    h.places.mockRejectedValueOnce(new Error('x'));
-    await toPeople();
-    const ana = await screen.findByRole('checkbox', { name: 'Ana Test' });
-    await userEvent.click(await screen.findByRole('button', { name: 'Retry' }));
-    await waitFor(() => expect(ana).not.toBeDisabled());
   });
 
   it('an error keeps the chosen people and offers a retry', async () => {
@@ -241,16 +232,19 @@ describe('P1800 system line', () => {
 });
 
 describe('P1800 review round 1', () => {
-  it('the picker waits for the free places and never lets more than that be chosen', async () => {
-    let release: (n: number) => void = () => {};
-    h.places.mockReturnValue(new Promise<number>((r) => { release = r; }));
+  // P1892: groups have no size limit, so there are no free places to wait for; one Create picks at most 20 people.
+  it('New group waits for no places read and never lets more than 20 be chosen', async () => {
+    const names = Array.from({ length: 21 }, (_, i) => `Person ${String(i + 1).padStart(2, '0')}`);
+    h.search.mockResolvedValue(names.map((n, i) => person(`p-${i}`, n)));
     await toPeople();
-    const ana = await screen.findByRole('checkbox', { name: 'Ana Test' });
-    expect(ana).toBeDisabled();
-    release(1);
-    await waitFor(() => expect(ana).not.toBeDisabled());
-    await userEvent.click(ana);
-    expect(screen.getByRole('checkbox', { name: 'Ben Test' })).toBeDisabled();
+    const first = await screen.findByRole('checkbox', { name: names[0] });
+    await waitFor(() => expect(first).not.toBeDisabled());
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    for (const n of names.slice(0, 20)) await userEvent.click(screen.getByRole('checkbox', { name: n }));
+    expect(screen.getAllByTestId('group-chip')).toHaveLength(20);
+    expect(screen.getByRole('checkbox', { name: names[20] })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: `Remove ${names[0]} from the list` }));
+    expect(screen.getByRole('checkbox', { name: names[20] })).not.toBeDisabled();
   });
 
   it('Rename opens with the explicit title and saving it unchanged calls nothing', async () => {
@@ -339,17 +333,17 @@ describe('P1800 review round 3', () => {
     expect(screen.getByRole('checkbox', { name: 'Ana Test' })).toBeDisabled();
   });
 
-  it('Add people: a person refused because the group is full leaves the list (no repeat submit)', async () => {
+  // P1892: there is no 'full' refusal any more; the rule that a refused person leaves the list still holds.
+  it('Add people: a refused person leaves the list (no repeat submit)', async () => {
     const { addGroupPeople } = await import('@/app/data/group-service');
-    vi.mocked(addGroupPeople).mockResolvedValue([{ id: 'p-ben', reason: 'full' }] as never);
+    vi.mocked(addGroupPeople).mockResolvedValue([{ id: 'p-ben', reason: 'not_allowed' }] as never);
     h.members.mockResolvedValue([]);
     render(<MemoryRouter><AddGroupPeopleDialog conversationId="g1" onClose={vi.fn()} /></MemoryRouter>);
     const ben = await screen.findByRole('checkbox', { name: 'Ben Test' });
     await waitFor(() => expect(ben).not.toBeDisabled());
     await userEvent.click(ben);
     await userEvent.click(screen.getByRole('button', { name: 'Add people' }));
-    // P1837: a full refusal reads as "This group is full", not as a "can't be added" line naming the person.
-    expect(await screen.findByTestId('group-note')).toHaveTextContent('This group is full (30 of 30).');
+    expect(await screen.findByTestId('group-note')).toHaveTextContent("Ben Test can't be added");
     expect(screen.queryByRole('button', { name: 'Remove Ben Test from the list' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add people' })).toBeNull();
   });
@@ -371,15 +365,23 @@ describe('P1800 review round 3', () => {
   });
 
   it('Add people: an old load failing after Retry does not show the failure', async () => {
+    // P1892: the member list is now the only read (the cap read is gone), so StrictMode's double mount makes the
+    // overlapping loads: the first stays pending, the second fails and offers Retry, and the retry is still running
+    // when the first one fails late.
     let failOld: (e: Error) => void = () => {};
-    h.info.mockRejectedValueOnce(new Error('x'));
-    h.members.mockReturnValueOnce(new Promise((_, rej) => { failOld = rej; })).mockResolvedValue(['p-ben']);
-    render(<MemoryRouter><AddGroupPeopleDialog conversationId="g1" onClose={vi.fn()} /></MemoryRouter>);
+    let finishRetry: (ids: string[]) => void = () => {};
+    h.members
+      .mockReturnValueOnce(new Promise((_, rej) => { failOld = rej; }))
+      .mockRejectedValueOnce(new Error('x'))
+      .mockReturnValueOnce(new Promise((r) => { finishRetry = r; }));
+    render(<StrictMode><MemoryRouter><AddGroupPeopleDialog conversationId="g1" onClose={vi.fn()} /></MemoryRouter></StrictMode>);
     await userEvent.click(await screen.findByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull());
-    const { act } = await import('@testing-library/react');
+    expect(h.members).toHaveBeenCalledTimes(3);
     await act(async () => { failOld(new Error('late')); });
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    await act(async () => { finishRetry(['p-ben']); });
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Ana Test' })).not.toBeDisabled());
   });
 
   it('Rename: a failed title read shows Retry, which reads it again', async () => {

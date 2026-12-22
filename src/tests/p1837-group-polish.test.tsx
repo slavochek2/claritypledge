@@ -1,8 +1,8 @@
 /**
  * @file p1837-group-polish.test.tsx
  * @description P1837: the polish after New group: the invite sheet once after Create, Leave naming the group, the
- * daily-limit wording and invite link, progress and double-tap guards, the full and already-in notes, the member
- * count and creator label, and the group icon and focus ring.
+ * daily-limit wording and invite link, progress and double-tap guards, no group size limit (P1892) and the
+ * already-in note, the member count and creator label, and the group icon and focus ring.
  */
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -20,7 +20,6 @@ const h = vi.hoisted(() => ({
   rename: vi.fn(),
   remove: vi.fn(),
   creator: vi.fn(),
-  places: vi.fn(),
   handle: vi.fn(),
   conv: vi.fn(),
   leave: vi.fn(),
@@ -38,7 +37,7 @@ vi.mock('@/app/data/meeting-service', () => ({
 }));
 vi.mock('@/app/data/group-service', () => ({
   createGroup: h.create, addGroupPeople: h.add, renameGroup: h.rename, removeFromGroup: h.remove, getGroupCreator: h.creator,
-  circleEventTexts: vi.fn(), getGroupFreePlaces: h.places,
+  circleEventTexts: vi.fn(),
   GroupLimitError: class extends Error {},
 }));
 vi.mock('@/app/data/chat-ui-helpers', () => ({ getChatAuthors: h.authors }));
@@ -69,7 +68,6 @@ beforeEach(() => {
   h.members.mockResolvedValue(['p-ben']);
   h.info.mockResolvedValue({ code: 'C', isHost: true, members: 2, cap: 30 });
   h.create.mockResolvedValue({ conversationId: 'g1', refused: [] });
-  h.places.mockResolvedValue(29);
   h.handle.mockResolvedValue(null);
   h.conv.mockResolvedValue({ id: 'g1', title: 'Trip' });
   h.creator.mockResolvedValue(null);
@@ -220,23 +218,34 @@ describe('P1837 4: progress and double tap', () => {
   });
 });
 
-describe('P1837 5: a full group', () => {
-  it('says so on load when no place is left', async () => {
-    h.info.mockResolvedValue({ code: 'C', isHost: true, members: 30, cap: 2 });
-    h.members.mockResolvedValue(['p-ben', 'p-x']);
-    render(<MemoryRouter><AddGroupPeopleDialog conversationId="g1" onClose={vi.fn()} /></MemoryRouter>);
-    expect(await screen.findByTestId('group-note')).toHaveTextContent('This group is full (2 of 2).');
+// P1892: a group has no size limit (was 30); only the number picked in one go is limited, to 20.
+describe('P1837 5: no group size limit', () => {
+  const thirtyOne = Array.from({ length: 31 }, (_, i) => `p-m${i}`);
+
+  it('a group of 31 can still add people, with no full note', async () => {
+    h.info.mockResolvedValue({ code: 'C', isHost: true, members: 31, cap: 2 }); // even a small cap from the server is not read
+    h.members.mockResolvedValue(thirtyOne);
+    render(<MemoryRouter><AddGroupPeopleDialog conversationId="g1" onClose={h.focus} /></MemoryRouter>);
+    const ana = await screen.findByRole('checkbox', { name: 'Ana Test' });
+    await waitFor(() => expect(ana).not.toBeDisabled());
+    expect(screen.queryByTestId('group-note')).toBeNull();
+    await userEvent.click(ana);
+    await userEvent.click(screen.getByRole('button', { name: 'Add people' }));
+    await waitFor(() => expect(h.add).toHaveBeenCalledWith('g1', [{ id: 'p-ana', handle: null }]));
+    await waitFor(() => expect(h.focus).toHaveBeenCalled());
   });
 
-  it('says so after a full refusal, without the generic "can\'t be added" line', async () => {
-    h.add.mockResolvedValue([{ id: 'p-ana', reason: 'full' }]);
-    await openAdd();
-    await pick('Ana Test');
-    await userEvent.click(screen.getByRole('button', { name: 'Add people' }));
-    const notes = await screen.findAllByTestId('group-note');
-    expect(notes).toHaveLength(1);
-    expect(notes[0]).toHaveTextContent('This group is full (30 of 30).');
-    expect(notes[0]).not.toHaveTextContent("can't be added");
+  it('Add people stops at 20 picked at once, even in a group of 31', async () => {
+    const names = Array.from({ length: 21 }, (_, i) => `Person ${String(i + 1).padStart(2, '0')}`);
+    h.search.mockResolvedValue(names.map((n, i) => person(`p-${i}`, n)));
+    h.members.mockResolvedValue(thirtyOne);
+    render(<MemoryRouter><AddGroupPeopleDialog conversationId="g1" onClose={vi.fn()} /></MemoryRouter>);
+    const first = await screen.findByRole('checkbox', { name: names[0] });
+    await waitFor(() => expect(first).not.toBeDisabled());
+    await pick(...names.slice(0, 20));
+    expect(screen.getAllByTestId('group-chip')).toHaveLength(20);
+    expect(screen.getByRole('checkbox', { name: names[20] })).toBeDisabled();
+    expect(screen.queryByTestId('group-note')).toBeNull();
   });
 });
 

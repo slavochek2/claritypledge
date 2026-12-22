@@ -58,7 +58,7 @@ export const ROOM_CALL_COPY = {
     signed_out: 'You are signed out.',
     refused: 'You cannot join a call in this chat.',
     not_open: 'Calls are not open yet.',
-    month_used: "This month's calls are used up.",
+    month_used: 'The call service is at capacity.',
     sweep_down: 'Calls are paused for a moment. Try again in a few minutes.',
     call_full: 'This call is full.',
     busy: 'Calls are busy right now. Try again later.',
@@ -67,6 +67,7 @@ export const ROOM_CALL_COPY = {
     call_over: 'This call has ended.',
     not_answered: 'The call has not been answered.', // [copy]
     answered_elsewhere: 'Answered on another device.', // [copy]
+    host_hours_used: "The host has used this month's meeting hours.",
     upgrade_needed: "This call is one-on-one on the host's free plan.",
     unavailable: 'The call cannot start right now.',
     failed: 'The call could not start.',

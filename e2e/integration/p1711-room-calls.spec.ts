@@ -272,7 +272,7 @@ test('2. on the list: a pass for a fresh call room, valid until the sooner of 5 
   expect(call?.conversation_id === conv).toBe(true);
   expect(call?.ended_at).toBeNull();
   const minutes = (Date.parse(call!.ends_at as string) - Date.parse(call!.started_at as string)) / 60_000;
-  expect(minutes).toBe(90); // P1822: the starter's plan caps the call, and these two are on Free (P1787's 180 is the most any call gets)
+  expect(minutes).toBe(45); // P1822: the starter's plan caps the call, and these two are on Free (P1787's 180 is the most any call gets). P1892: 45 (was 90)
 });
 
 test('3. the other member joins the same call; each member reads it, an outsider cannot', async () => {
@@ -303,12 +303,13 @@ test('4. the sweep refuses a caller without its secret', async () => {
   expect(r.status).toBe(401);
 });
 
-test('5. the month line refuses a pass with month_used, and lifting it lets the pass through', async () => {
-  // P1711 r4 (Opus L9): the sweep is held off while the line is reached, so it cannot end every running call on the
-  // shared TEST server as 'budget'; the counter is put back to the value read just before, not to the run's start.
+test('5. the month line refuses a new call with month_used, never a rejoin, and lifting it lets the call start', async () => {
+  // P1892: the app-wide month refuses only NEW calls: the running call is still joined, and no call ends as 'budget'.
+  // P1711 r4 (Opus L9): the sweep is held off so it cannot act between the steps; the counter is put back to the value
+  // read just before, not to the run's start.
   await holdSweep(true);
   // Review round 7 (Gemini 4): the counter is put back in `finally`, before the sweep is released, so a failed pass
-  // request cannot leave the month used up for the next sweep (which would end every running call on TEST).
+  // request cannot leave the month used up for other runs on TEST.
   let was: { minutes: number; mb: number } | null = null;
   let restoreError: string | null = null; // thrown after the cleanup, never from inside it (no-unsafe-finally)
   const m0 = month(); // review round 12 (Codex 9): one month for set and restore, even across a month boundary
@@ -323,12 +324,21 @@ test('5. the month line refuses a pass with month_used, and lifting it lets the 
     meterWrite = write;
     const { error } = await write;
     if (error) throw new Error(`meter: ${error.message}`);
-    const refused = await callPass(await jwtOf(sa), { conversationId: conv });
-    expectReason(refused, 'month_used');
+    // P1892: the running call is joined as usual.
+    const rejoin = await callPass(await jwtOf(sa), { conversationId: conv });
+    expect(rejoin.status, 'a running call is never refused for the month').toBe(200);
+    expect(rejoin.json.callId).toBe(callId);
+    // With no call running in the chat (this one is set aside for a moment), the same request is a new call: refused.
+    const pause = await supabaseAdmin.from('chat_calls').update({ ended_at: new Date().toISOString(), end_reason: 'empty' }).eq('id', callId);
+    if (pause.error) throw new Error(`pause call: ${pause.error.message}`);
+    try {
+      expectReason(await callPass(await jwtOf(sa), { conversationId: conv }), 'month_used');
+    } finally {
+      await tidy('test 5 call reopen', supabaseAdmin.from('chat_calls').update({ ended_at: null, end_reason: null }).eq('id', callId));
+    }
   } finally {
     // Review round 19 (Codex 2): released only once the counter is back. A put-back that keeps failing leaves the sweep
-    // held off until its 300-second lease lapses, rather than freeing it at once onto a month that reads 4500, where the
-    // next run would end every running call on TEST as 'budget'. Known limit: past those 300 seconds it can still do so.
+    // held off until its 300-second lease lapses.
     // Review round 20 (Codex 4): each try gives up after 10 s (85 s for all six), and a test stopped before they end
     // leaves `meterOwed` for afterAll, which puts it back before it gives the lease back.
     const owed = meterOwed;
@@ -352,7 +362,8 @@ test('5. the month line refuses a pass with month_used, and lifting it lets the 
   if (restoreError) throw new Error(`meter restore: ${restoreError}`);
   const r = await callPass(await jwtOf(sa), { conversationId: conv });
   expect(r.status).toBe(200);
-  // P1711 r3: the sweep may have ended the old call as 'budget' while the line was reached; follow the pass's call.
+  // P1711 r3: follow the pass's call. P1892: it is the running one; the line ends no call.
+  expect(r.json.callId).toBe(callId);
   callId = r.json.callId as string;
   calls.add(callId);
 });
@@ -440,6 +451,12 @@ test('7. the scheduled sweep runs by itself, succeeds, and ends a call nobody jo
 // so a run killed before its finally leaves TEST counting them as busy for minutes, not an hour.
 const FAKE_CALL_MS = 5 * 60_000;
 
+// P1892: share_used (CC006) now means the host has no meeting hours left this month (plan_usage.meeting_seconds).
+// Above both plans' limits (7.5 and 30 hours).
+const HOURS_SPENT_SECONDS = 1_000_000;
+const setHours = (uid: string, seconds: number) => supabaseAdmin.from('plan_usage')
+  .upsert({ user_id: uid, month: month(), meeting_seconds: seconds }, { onConflict: 'user_id,month' });
+
 test('8. each remaining limit refuses with its own reason: call over, call full, share used, busy, sweep down', async () => {
   // P1711 r4 (Opus M-4, round 2): the deployed function's mapping of every remaining refusal, from a database state
   // made for each. The sweep is held off by taking its lease for the test, so it cannot end, clear or credit the rows
@@ -471,15 +488,20 @@ test('8. each remaining limit refuses with its own reason: call over, call full,
     expectReason(await pass(), 'call_over');
     await must('restore hour', supabaseAdmin.from('chat_calls').update({ ends_at: new Date(Date.now() + 50 * 60_000).toISOString() }).eq('id', callId));
 
-    await must('fill call', supabaseAdmin.from('chat_call_seen').insert(fake(30, callId, 'full')));
+    await must('fill call', supabaseAdmin.from('chat_call_seen').insert(fake(14, callId, 'full'))); // P1892: a call holds 14 (was 30)
     expectReason(await pass(), 'call_full');
     await must('empty call', supabaseAdmin.from('chat_call_seen').delete().eq('call_id', callId).like('sid', 'PA_full_%'));
 
-    await must('use share', supabaseAdmin.from('chat_call_seen').insert({
-      ...fake(1, callId, 'share')[0], user_id: A.user.id, minutes_credited: 450, gone_at: new Date().toISOString(),
-    }));
-    expectReason(await pass(), 'share_used');
-    await must('free share', supabaseAdmin.from('chat_call_seen').delete().eq('call_id', callId).eq('sid', 'PA_share_0'));
+    // P1892: the monthly hours are asked only where a call starts, so the running call is set aside for this check.
+    await must('use the hours', setHours(A.user.id, HOURS_SPENT_SECONDS));
+    expect((await pass()).status, 'out of hours, the running call is still joined').toBe(200);
+    await must('set the call aside', supabaseAdmin.from('chat_calls').update({ ended_at: new Date().toISOString(), end_reason: 'empty' }).eq('id', callId));
+    try {
+      expectReason(await pass(), 'share_used');
+    } finally {
+      await tidy('test 8 call reopen', supabaseAdmin.from('chat_calls').update({ ended_at: null, end_reason: null }).eq('id', callId));
+    }
+    await must('free the hours', supabaseAdmin.from('plan_usage').delete().eq('user_id', A.user.id));
 
     const { data: oc, error: oe } = await supabaseAdmin.from('chat_calls')
       .insert({ conversation_id: null, ends_at: new Date(Date.now() + FAKE_CALL_MS).toISOString() }).select('id').single();
@@ -505,6 +527,7 @@ test('8. each remaining limit refuses with its own reason: call over, call full,
   } finally {
     if (other) await tidy('test 8 other call', supabaseAdmin.from('chat_calls').delete().eq('id', other));
     await tidy('test 8 seen rows', supabaseAdmin.from('chat_call_seen').delete().eq('call_id', callId).like('sid', 'PA\\_%\\_%'));
+    await tidy('test 8 hours', supabaseAdmin.from('plan_usage').delete().eq('user_id', A.user.id)); // P1892
     const left = staleSweep;
     // Round 17 (Codex 4): the mark is dropped only once the put-back worked, so a failed one is tried again in afterAll.
     if (left && (await tidy('test 8 sweep time', restoreSweepTime(left)))) staleSweep = null;
@@ -512,11 +535,12 @@ test('8. each remaining limit refuses with its own reason: call over, call full,
   }
 });
 
-test('8b. round-4 database rules, called directly: the account line counts calls per person, the sweep removes a person past their share, a failed pass stays counted', async () => {
+test('8b. round-4 database rules, called directly: the account line counts calls per person, the sweep removes nobody for a monthly limit, a failed pass stays counted', async () => {
   // P1711 review round 5 (GLM 4, Opus M3): each part below fails if its round-4 rule is reverted. The account part
   // puts ONE person in 90 other calls, so the old count of distinct people (1) would let the pass through. The sweep
   // control keeps A for one run, which credits a minute to A and to this month's counter on TEST: no engine is used,
   // and that minute is the cost of proving the kept case.
+  // P1892: the sweep used to remove a person past their month share; it now keeps them.
   test.setTimeout(240_000);
   const must = async <T,>(what: string, q: PromiseLike<{ data: T; error: { message: string; code?: string } | null }>) => {
     const { data, error } = await q;
@@ -594,14 +618,14 @@ test('8b. round-4 database rules, called directly: the account line counts calls
     await must('resume call', supabaseAdmin.from('chat_calls').update({ ended_at: null, end_reason: null }).eq('id', callId));
     paused = false;
 
-    // 4. The sweep removes a person past their month share. Control: the same connection is kept while A has share left.
+    // 4. P1892: the sweep removes nobody and ends nothing for a monthly limit. Control: the same connection before and after.
     const session = decode(await jwtOf(sa)).session_id as string;
     expect(session).toBeTruthy();
     const me = [{ sid: 'PA_sweep_0', identity: A.user.id, joined_at: Math.floor(Date.now() / 1000), camera: false, session }];
     const sweep = (participants: unknown) => supabaseAdmin.rpc('chat_call_sweep_call', {
       p_lease: lease, p_call: callId, p_room_exists: true, p_participants: participants,
     });
-    const control = await must('sweep (share left)', sweep(me));
+    const control = await must('sweep (within the limits)', sweep(me));
     expect((control as { remove: string[] }).remove).toEqual([]);
     // Review round 19 (Codex 1): the batch the sweep now sends answers per call, and a bad call answers an error for
     // itself only.
@@ -615,9 +639,13 @@ test('8b. round-4 database rules, called directly: the account line counts calls
       call_id: callId, sid: 'PA_spent_0', user_id: A.user.id, minutes_credited: 450,
       joined_at: new Date().toISOString(), last_seen: new Date().toISOString(), gone_at: new Date().toISOString(),
     }));
-    const removed = await must('sweep (share used)', sweep(me));
-    expect((removed as { remove: string[] }).remove).toEqual(['PA_sweep_0']);
+    // P1892: neither the old per-person minutes nor the host's used-up hours takes anyone out of a running call.
+    await must('use the hours', setHours(A.user.id, HOURS_SPENT_SECONDS));
+    const kept4 = await must('sweep (limits passed)', sweep(me)) as { remove: string[]; end: string | null };
+    expect(kept4.remove).toEqual([]);
+    expect(kept4.end).toBeNull();
   } finally {
+    await tidy('test 8b hours', supabaseAdmin.from('plan_usage').delete().eq('user_id', A.user.id));
     if (paused) await tidy('test 8b call reopen', supabaseAdmin.from('chat_calls').update({ ended_at: null, end_reason: null }).eq('id', callId));
     if (others.length) await tidy('test 8b other calls', supabaseAdmin.from('chat_calls').delete().in('id', others));
     await tidy('test 8b seen rows', supabaseAdmin.from('chat_call_seen').delete().eq('call_id', callId).like('sid', 'PA\\_%\\_%'));

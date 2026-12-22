@@ -1,8 +1,9 @@
 /**
  * @file p1800-new-groups.spec.ts
  * @description P1800: the server side of "New group": circle_create_group, circle_add_people, circle_rename,
- * circle_remove, the system lines (circle_event_text, get_my_chats), the host-by-earliest-join rule, the cap that
- * follows the call limit, and the daily-limit and block rules every way in shares. Against the real TEST database.
+ * circle_remove, the system lines (circle_event_text, get_my_chats), the host-by-earliest-join rule, the 20-people
+ * limit of one request (P1892: groups have no size limit), and the daily-limit and block rules every way in shares.
+ * Against the real TEST database.
  * Each refusal sits next to a passing control. No browser page.
  *
  * Run: npx playwright test --project=integration e2e/integration/p1800-new-groups.spec.ts
@@ -232,13 +233,14 @@ test('5. email invite for a blocked pair asks to join; left or removed people ar
   expect(await lines(conv)).toContain(`${A.first} Tester left`);
 });
 
-test('6. the cap is the call limit; two concurrent adds of a blocked pair never both succeed', async () => {
+test('6. one Add names at most 20 people; two concurrent adds of a blocked pair never both succeed', async () => {
   const P = await mk('CapPick'); await dm(H, P);
   const r = await createGroup(sH, null, [ref(P)]);
-  const info = await ok<{ cap: number }>(sH.client.rpc('circle_info', { p_conversation: r.conversation_id! }), 'circle_info');
-  expect(info.cap, 'people_per_call, 30 since P1827').toBe(30);
-  const over = Array.from({ length: info.cap }, () => ({ id: randomUUID() }));
-  expect((await refused(addPeople(sH, r.conversation_id!, over), 'one more than the free list allows')).code).toBe('22023');
+  // P1892: a group has no size limit any more (info.cap is a number no group reaches); one request takes at most 20.
+  const over = Array.from({ length: 21 }, () => ({ id: randomUUID() }));
+  expect((await refused(addPeople(sH, r.conversation_id!, over), '21 in one Add')).code).toBe('22023');
+  const twenty = await ok<{ refused: unknown[] }>(addPeople(sH, r.conversation_id!, over.slice(0, 20)), 'control: 20 in one Add');
+  expect(twenty.refused, 'the request is taken; unknown ids are refused one by one').toHaveLength(20);
 
   for (let round = 0; round < 3; round++) {
     const X = await mk(`RaceX${round}`); const Y = await mk(`RaceY${round}`); await dm(H, X); await dm(H, Y);
