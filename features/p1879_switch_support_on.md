@@ -7,7 +7,7 @@ created_date: '2026-12-18'
 tags: [support, launch, privacy]
 disclosure: public
 delivery_stage: create-spec
-pipeline_ran: [create-spec]
+pipeline_ran: [create-spec, inline]
 drafted_by: opus
 exec_model: opus
 exec_effort: medium
