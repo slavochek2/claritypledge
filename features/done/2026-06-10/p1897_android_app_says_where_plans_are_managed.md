@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 443
 workstream: growth
 created_date: '2026-12-22'
 tags: [android, pricing, plan-limits, google-play]
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: sonnet
@@ -15,6 +14,7 @@ driver: heuristic
 related: [p1738, p1840, p1892, p1894, p1899]
 spec_review_hash: ef81e3fbc2fe37e5176a7579ddf94be1c599d7feb164ef6b16ca970c65a75509
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-22
 ---
 
 # P1897: Support in the Android app says where plans are managed
