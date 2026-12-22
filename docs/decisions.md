@@ -6,6 +6,16 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-22 [product]: The pricing page leads with meetings that get stuck, then how, then the founder
+
+**Context:** The headline "Make sure you understood each other" gave the method before the visitor knew what problem it solves, and most people assume they already understand each other. The plan rows opened with "Letters, canvas, groups, events", names a newcomer does not know, and "One-on-one calls" carried a length limit that also applies to group calls.
+**Decision:** Headline: "Keep your high-stakes meetings from getting stuck". One line below: "Make sure everyone is understood the way they mean it. Start with the founder as your guide, then carry on by yourself." The row "One-on-one calls" is now "Meeting duration" (45 min on Free, 3 hours on Premium). "Letters, canvas, groups, events" goes last, because both plans have it. "Priority support" is a new Premium row, a dash on Free.
+**Alternatives rejected:** "Make sure you're understood the way you mean it" as the headline (method before problem, and only one side of the conversation); three separate lines above the plans (they compete and push the plans down on a phone); naming a response time for priority support.
+**Consequences:** The headline speaks to people who run important meetings, less to someone who wants the Free plan for a personal call. "Getting stuck" is a new promise and UNTESTED; the lean canvas names a different pain (teams agree without checking, then redo the work). Priority support is a promise kept by hand: nothing in the app marks a Premium member's message. Falsifier: leaders describe their problem as rework or false agreement, not as meetings that get stuck.
+**References:** `src/app/pages/pricing-page.tsx` · `src/app/components/landing/plans-config.ts` · 2026-12-14 (P1841) · 2026-12-10 (P1794)
+
+---
+
 ## 2026-12-22 [product]: Support answers from the reviewed guide, not from code or the decisions log; start answers offer Prepare (P1879)
 
 **Context:** At launch Support could not say what Feed was for. The founder asked why it has no access to the open-source code or to this log.
@@ -612,6 +622,8 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ## 2026-12-14 [product]: The pricing page says who each plan is for and marks the one you have (P1841)
 
+**Reversed in part 2026-12-22, see "The pricing page leads with meetings that get stuck, then how, then the founder". Still in force: everything except the headline.**
+
 **Context:** A comparison with Google's AI plans page. Our exact limits, compared row by row, read better than Google's wording. But our page never said who a plan is for, and a Premium member was still offered "Subscribe".
 **Decision:** Keep the offer, the row-by-row table and the single filled button. Add a headline about the outcome ("Make sure you understood each other"), one line per plan saying who it is for, "Cancel any time. Your guests join free." under Subscribe, and what the Mirror agent is. A signed-in person sees "Your plan", and a Premium member gets "Manage subscription" in place of Subscribe. While the plan is unknown, or could not be read, Subscribe stays.
 **Alternatives rejected:** Hiding Subscribe until the plan is known (a failed read would stop someone from buying). Google's "higher limits" style of wording (our numbers are the stronger part).
@@ -828,6 +840,8 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Falsifier:** Phone visitors still reach /login mainly through the menu-less paths, or pricing-page visits do not rise after the link ships.
 
 ## 2026-12-10 [product]: Pricing is Free, Premium and Custom, compared row by row (P1794)
+
+**Reversed in part 2026-12-22, see "The pricing page leads with meetings that get stuck, then how, then the founder". Still in force: the comparison row by row and the 45-minute and 3-hour limits; the row names and order changed.**
 
 **Context:** UAT of the three-plan page: the founder could not compare the plans (different rows per card, "month" on every line, two group-call numbers that needed explaining, buttons mid-card).
 **Decision:** Plans are named Free, Premium and Custom. Free and Premium list the same six rows in the same order, with a dash for what Free lacks; buttons sit last on each card. One group-call limit (20 people) replaces "8 in chat calls, 20 in event rooms". Free one-on-one calls stop at 45 minutes, just short of a typical hour-long call; Premium calls carry the server's existing 3-hour cap. Monthly allowances show as "/mo" only on the two rows that reset. The period switch is one blue-bordered pill whose chosen side is light blue, never solid, so Subscribe stays the page's only filled button.
