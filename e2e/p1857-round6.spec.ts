@@ -671,7 +671,9 @@ test('D85, D89: muted there is no Join; unmuting joins by itself; a failed autom
   if (await join.isVisible()) await join.click(); // one failed try may hold the automatic one back; the press still works
   await expect(pageB.getByTestId('call-clarify')).toBeVisible({ timeout: 60_000 });
   await expect.poll(seats, { timeout: STEP }).toBe(1);
-  await expect(panelOf(pageB).getByTestId('mirror-intro')).toHaveText('Clarify tells you what it understood from what was just said.');
+  // Round 9, D114 (the explanation stood here at once): nobody has spoken yet, so Your Mirror says it is listening.
+  await expect(panelOf(pageB).getByTestId('call-mirror-listening')).toBeVisible();
+  await expect(panelOf(pageB).getByTestId('mirror-intro')).toHaveCount(0);
   await expect(pageB.getByTestId('call-transcribe-everyone')).toContainText(`started by ${A.name}`);
   await shot(pageB, '52-unmuted-in-the-transcript');
   expect(crashes).toEqual([]);
