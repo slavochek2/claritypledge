@@ -4,6 +4,7 @@ type: task
 rank: 433
 tags: [calls, avatar, camera, prototype]
 disclosure: public
+created_date: 2026-12-21
 ---
 
 # P1891: Face avatar checks with a real face
