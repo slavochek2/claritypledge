@@ -91,7 +91,7 @@ Running costs and daily limits are P1555's and do not change. New here: one run 
 
 Moved from P1555. It gates the switch, not P1555's deploy. Nothing here happens without the founder's word.
 
-- [ ] `support@claritypledge.com` exists and has received a test email.
+- [x] `support@claritypledge.com` exists and has received a test email. Evidence, 2026-12-22: an "Ask the team" request sent from Help on prod after launch arrived in the support@ inbox (read-only `scripts/support-mail.py list`, request at 00:40 UTC, kind support_request).
 - [x] The support key is created with its own spend cap and set on production as `SUPPORT_GEMINI_API_KEY`, and `SUPPORT_EMAIL_TO` is set to the support address. Evidence, 2026-12-19: both stored values match by digest; the cap reads CONFIGURED.
 - [x] Policy and terms text is live, and the announcement is out. Evidence, 2026-12-21: the privacy policy's Support sections (team reading, AI, Ask the team email, 12-month retention) are on origin/main since 5b215f8f7; the v2.3 notice ships with this branch. `[post-deploy]` the notice shows once to a signed-in member after the push.
 - [x] The question set passes; the founder has tried it as the only tester. Evidence, 2026-12-21: 45 questions x 3 on the final guide, every start answer leads with calls and offers Prepare; the founder tried Help on production and said "tested it works".
