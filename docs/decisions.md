@@ -6,6 +6,23 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-22 [product]: The Android app answers every plan question with one plain sentence (P1897)
+
+**Context:** The app sells nothing, but Support inside it still explained how to buy Guided start and where the plans are. P1840 had ruled that nothing in the app suggests a payment on the website, which also left people without any answer.
+**Decision:** (founder) One text, word for word: "Plans can't be bought in the app. You can manage your plan on our website." Plain text, with no link, address, price or button. This is the only exception to the P1840 rule. Support uses it now; the pricing page and the plan notices follow in P1899, after P1892 and P1894.
+**Alternatives rejected:** Google Play billing (reconsider when people who reach a limit in the app regularly do not upgrade on the website). A link to the website: Google's payments policy allows information about buying elsewhere, not a direct link. Saying nothing, as before.
+**Consequences:** A few ordinary questions about buying something else can get this text by mistake; accepted, because showing buying steps in the app is the worse error.
+**Falsifier:** Google objects to the text, or members report getting it for questions that are not about our plans.
+**References:** [P1897](../features/done/2026-06-10/p1897_android_app_says_where_plans_are_managed.md), [P1899](../features/p1899_android_app_pricing_page_and_plan_notices.md)
+
+## 2026-12-22 [technical]: A rule the AI must not break is decided outside the model as well (P1897)
+
+**Context:** Support in the Android app may never give buying steps. An instruction in the prompt is followed most of the time, not always.
+**Decision:** Any one of three signals replaces the whole answer with the fixed text: words in the question, words in the answer, and a flag the model sets about its own answer. The guide the app's model reads has the buying parts removed. Older saved answers go through the word check when they are shown.
+**Alternatives rejected:** The prompt alone (cannot be guaranteed). A word list alone (review rounds kept finding sentences and languages it missed). A second model call to judge each answer: more cost and waiting for every member.
+**Consequences:** The word lists live in `supabase/functions/_shared/support-store-app.ts` and are best effort outside English; the flag covers the rest. New plan names must be added there. Falsifier: an answer with buying steps seen in the app.
+**References:** [P1897](../features/done/2026-06-10/p1897_android_app_says_where_plans_are_managed.md)
+
 ## 2026-12-22 [product]: claritypledge.com/app shows every option to everyone (P1761)
 
 **Context:** The first build changed what it showed by device, then showed Android only. A visitor on a laptop could not tell that a phone option existed for them.

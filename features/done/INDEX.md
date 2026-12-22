@@ -282,6 +282,7 @@ Last updated: 2026-12-22
 - **P968** (Jun 28) Prepare-letter prediction walk reuses reading components (finishes P665) — Radix `DialogOverlay` is null under `modal={false}` so a dimmed scrim needs `modal` (reverses P688 for the recipient dialog, which now overlays the draft page via compose's `location.state` contract instead of a blank `/compose` page); one primary action per view → Seal in `FixedBottomBar`, Preview demoted to outline; renaming a CTA label ("Next Story"→"Continue") breaks `getByRole` selectors — sweep E2E specs
 
 ## Navigation & Routing
+- **P1897** (Dec 22) Support in the Android app gives no buying steps — a prompt rule is not a guarantee; check question, answer and the model's flag
 - **P1840** (Dec 14) No payment offers inside the Android app — search shared menu data too, not only the component in the bug report
 - **P1828** (Dec 26) Pricing back under Product; phone header Log in — hide it while a session loads its profile, or signed-in users see it flash
 - **P1801** (Dec 26) Chats first, Feed second for signed-in — one landing for all; empty Chats offers actions, never a dead screen
