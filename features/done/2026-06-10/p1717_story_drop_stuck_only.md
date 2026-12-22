@@ -1,5 +1,5 @@
 ---
-status: week
+status: all-done
 type: change-request
 drafted_by: opus
 exec_model: opus
@@ -14,13 +14,13 @@ tags:
   - founder-input
 created_date: 2026-11-23
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [change-request, dev, finish, ship]
+completed_at: 2026-12-22
 ---
 
 # P1717: A story is the founder's input to an agent; the board offers no "Done" on it, only Drop on a stuck one
 
-> **Redesign of:** [P1440: Day stories reach the agent, and grounded reflection](done/2026-06-10/p1440_day_stories_reach_the_agent_and_grounded_reflection.md)
+> **Redesign of:** [P1440: Day stories reach the agent, and grounded reflection](p1440_day_stories_reach_the_agent_and_grounded_reflection.md)
 > **What was wrong:** P1440 made every story a work item with a founder-facing **Done** control on every
 > story that was not yet done, from the moment it was saved. The founder writes a story to explain their
 > position on a statement; that story is handed to an agent to act on or answer. Offering the founder
