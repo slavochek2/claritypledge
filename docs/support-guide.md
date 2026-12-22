@@ -124,6 +124,10 @@ There is no way yet to change your email address or to download your data yourse
 Delete your account: Settings, "Danger zone", "Delete my account", then type your name. It happens at once and cannot be undone. Points others took a position on and events you hosted stay without your name. This support chat is deleted too.
 To object to something, or to have data deleted without deleting the account, write to the privacy address [privacy-email]. The policy has all details [privacy].
 
+# Open source and self-hosting
+
+ClarityPledge is open source (AGPL-3.0), and the code is on GitHub, in the repository slavochek2/claritypledge. You may host it yourself under the terms of that license. For companies we offer custom work: training, coaching, certification, and custom features and integrations. To hear more, book 15 minutes [intro] or use "Ask the team".
+
 # Safety
 
 To report a message, a story, a point, a letter or a person, open its menu and choose "Report". The person is not told it was you. To block someone, open your chat with them, open its menu and choose "Block": they can no longer message you, start a chat with you or find you in search. If someone is in danger, contact the local emergency services first.
@@ -156,6 +160,7 @@ To report a message, a story, a point, a letter or a person, open its menu and c
 - pledge | /sign-pledge | Read the pledge
 - agreement | /agreements/new | Make a partner agreement
 - pricing | /pricing | See the plans
+- intro | /intro | Book 15 minutes
 - settings | /settings | Open Settings
 - privacy | /privacy-policy | Read the privacy policy
 - privacy-email | mailto:privacy@claritypledge.com | Write to the privacy address

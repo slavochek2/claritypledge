@@ -6,6 +6,16 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-22 [product]: Questions go to our own Support, not a third-party chat widget
+
+**Context:** A competitor's pricing page has a chat bubble, and ours had no way to ask a question. Support (P1879) already answers signed-in members and hands questions to the team.
+**Decision:** The pricing page has one line, "Questions? Ask us". Someone who can see Support goes there; everyone else gets an email to the team with the subject "Pricing question". No chat bubble and no widget. The Support guide now also says the code is open source and may be self-hosted, and names the custom work we offer, without listing what we do not offer. Support had told a member it cannot be self-hosted.
+**Alternatives rejected:** A self-hosted open-source chat tool: a second support inbox and another server. A "Contact support" label: it reads as if something is broken. A filled "Ask the team" button in Support: it would pull people past the AI answer.
+**Consequences:** A signed-out visitor cannot ask on the site. Review in early February: if three or more signed-out people asked things Support could have answered, write a spec to open Support to visitors. That threshold is a guess. Falsifier for this choice: visitors leave pricing with questions and send no email, which the emails alone cannot show.
+**References:** `src/app/components/landing/plans-section.tsx` · [support-guide.md](support-guide.md)
+
+---
+
 ## 2026-12-22 [product]: A plan is hours of meetings per host, transcription included, and a running call is never cut for them (P1892). Founder decision, UNTESTED
 
 **Context:** The founder was removed from their own test call when a hidden monthly share ran out. Working it through showed that a paid host got no more call time than a free one, that guests spent their own share in someone else's meeting, and that "20 hours of transcription", counted per microphone, lasts ten people two hours.

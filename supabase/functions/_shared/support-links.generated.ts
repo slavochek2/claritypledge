@@ -57,6 +57,10 @@ export const SUPPORT_LINKS: Record<string, SupportLink> = {
     "label": "See the plans",
     "to": "/pricing"
   },
+  "intro": {
+    "label": "Book 15 minutes",
+    "to": "/intro"
+  },
   "settings": {
     "label": "Open Settings",
     "to": "/settings"

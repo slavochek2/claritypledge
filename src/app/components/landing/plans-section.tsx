@@ -11,6 +11,9 @@ import { Button } from "@/components/ui/button";
 import { analytics } from "@/lib/mixpanel";
 import { isStripeLink } from "@/lib/stripe-links";
 import { createCheckoutUrl } from "@/app/data/checkout-service";
+import { SUPPORT_EMAIL } from "@/app/data/support";
+import { SUPPORT_PATH } from "@/app/data/support-access";
+import { useSupportAccess } from "@/app/hooks/use-support-access";
 import {
   CUSTOM_PLAN,
   CUSTOMER_PORTAL_URL,
@@ -413,6 +416,35 @@ function CustomStrip() {
   );
 }
 
+const QUESTION_LINK =
+  "inline-flex min-h-10 items-center gap-1 rounded-sm font-semibold text-blue-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600";
+
+/** Who can see Support asks there, without leaving the app; everyone else gets an email to the same team. */
+function QuestionsLine() {
+  const { user, isLoading } = useAuth();
+  const { visible, loaded } = useSupportAccess();
+  // Until a signed-in person's access is known, a click must not open their mail program.
+  const pending = isLoading || (!!user && !loaded);
+  return (
+    <p data-testid="pricing-questions" className="mt-8 flex items-center justify-center gap-2 text-base text-muted-foreground">
+      Questions?
+      {pending ? (
+        <span className="inline-flex min-h-10 items-center gap-1 font-semibold text-muted-foreground">
+          Ask us <span aria-hidden="true">→</span>
+        </span>
+      ) : visible ? (
+        <Link to={SUPPORT_PATH} className={QUESTION_LINK}>
+          Ask us <span aria-hidden="true">→</span>
+        </Link>
+      ) : (
+        <a href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Pricing question")}`} className={QUESTION_LINK}>
+          Ask us <span aria-hidden="true">→</span>
+        </a>
+      )}
+    </p>
+  );
+}
+
 // One alert per page load, not per mount: a broken link is a deploy fault, not a visitor event.
 let brokenLinkAlerted = false;
 
@@ -481,6 +513,7 @@ export function PlansSection() {
           <SubscriptionCard period={period} plan={plan} onPeriodChange={setPeriod} />
         </div>
         <CustomStrip />
+        <QuestionsLine />
         <div className="mx-auto mt-8 max-w-3xl space-y-2 text-center text-xs text-muted-foreground">
           <p>* {TRANSCRIPTION_FOOTNOTE}</p>
           <p>† {GUARANTEE_FOOTNOTE}</p>

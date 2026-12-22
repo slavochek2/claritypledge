@@ -11,13 +11,17 @@ const captureMessage = vi.fn();
 vi.mock('@sentry/react', () => ({ captureMessage: (...a: unknown[]) => captureMessage(...a) }));
 
 let mockUser: { id: string } | null = null;
-vi.mock('@/auth', () => ({ useAuth: () => ({ user: mockUser }) }));
+let mockAuthLoading = false;
+vi.mock('@/auth', () => ({ useAuth: () => ({ user: mockUser, isLoading: mockAuthLoading }) }));
 // P1822 D2: a signed-in checkout is created on the server for the logged-in account.
 const createCheckoutUrl = vi.fn();
 vi.mock('@/app/data/checkout-service', () => ({ createCheckoutUrl: (...a: unknown[]) => createCheckoutUrl(...a) }));
 
 // P1841: the cards read the signed-in person's plan; here it stays unknown (p1841 tests cover the known ones).
 vi.mock('@/app/data/plan-service', () => ({ fetchMyPlan: () => Promise.resolve(null) }));
+
+let mockSupport = { visible: false, aiEnabled: false, loaded: false };
+vi.mock('@/app/hooks/use-support-access', () => ({ useSupportAccess: () => mockSupport }));
 
 const MONTHLY = 'https://buy.stripe.com/test_monthly123';
 const YEARLY = 'https://buy.stripe.com/test_yearly123';
@@ -39,6 +43,8 @@ async function renderPlans({ monthly = MONTHLY, yearly = YEARLY, guided = GUIDED
 describe('PlansSection (P1794)', () => {
   beforeEach(() => {
     mockUser = null;
+    mockAuthLoading = false;
+    mockSupport = { visible: false, aiEnabled: false, loaded: false };
     captureMessage.mockClear();
   });
   afterEach(() => {
@@ -187,5 +193,40 @@ describe('PlansSection (P1794)', () => {
     expect(screen.getAllByText(/counted per microphone/)).toHaveLength(1);
     expect(screen.getAllByText(/Prices exclude VAT/)).toHaveLength(1);
     expect(screen.getAllByText('(see note below the plans)', { exact: false })).toHaveLength(2);
+  });
+
+  it('asks by email when signed out', async () => {
+    await renderPlans();
+    expect(screen.getByRole('link', { name: 'Ask us' })).toHaveAttribute(
+      'href',
+      'mailto:support@claritypledge.com?subject=Pricing%20question'
+    );
+  });
+
+  it('asks in Support when the signed-in person can see it', async () => {
+    mockUser = { id: 'user-id-1234' };
+    mockSupport = { visible: true, aiEnabled: true, loaded: true };
+    await renderPlans();
+    expect(screen.getByRole('link', { name: 'Ask us' })).toHaveAttribute('href', '/support');
+  });
+
+  it('offers no link until a signed-in person\'s access is known', async () => {
+    mockUser = { id: 'user-id-1234' };
+    await renderPlans();
+    expect(screen.queryByRole('link', { name: 'Ask us' })).toBeNull();
+  });
+
+  it('asks by email when the signed-in person cannot see Support', async () => {
+    mockUser = { id: 'user-id-1234' };
+    mockSupport = { visible: false, aiEnabled: false, loaded: true };
+    await renderPlans();
+    expect(screen.getByRole('link', { name: 'Ask us' }).getAttribute('href')).toMatch(/^mailto:/);
+  });
+
+  it('offers no link while the session is still loading', async () => {
+    mockAuthLoading = true;
+    await renderPlans();
+    expect(screen.queryByRole('link', { name: 'Ask us' })).toBeNull();
+    expect(screen.getByTestId('pricing-questions')).toHaveTextContent('Ask us');
   });
 });
