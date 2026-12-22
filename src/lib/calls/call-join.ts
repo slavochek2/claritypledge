@@ -63,6 +63,28 @@ export function endFromDisconnect(reason: DisconnectReason | undefined): CallFai
   }
 }
 
+/** The slice of an incoming video track `cameraWaitsForScreen` uses. */
+interface RemoteCamera {
+  kind: string;
+  source: string;
+  attach: (el: HTMLMediaElement) => unknown;
+  detach: (el: HTMLMediaElement) => unknown;
+}
+
+/**
+ * P1892: other people's cameras arrive only while they are on screen. The engine's adaptive stream does this for a
+ * camera that has been drawn, but it first looks at a camera's visibility when an element is attached, so one that was
+ * never on this page kept arriving. Attaching an element that is not in the page makes it look now: it finds nothing on
+ * screen and pauses the camera, and the tile's own attach resumes it.
+ * Not `setSubscribed(false)`: the tile draws only a track that exists, so nothing would ever ask for it back. Not
+ * `setEnabled(false)`: that choice overrides the engine's own visibility handling for good.
+ */
+export function cameraWaitsForScreen(track: RemoteCamera): void {
+  const off = document.createElement('video');
+  track.attach(off);
+  track.detach(off);
+}
+
 /**
  * Registers every room listener of this attempt (each one unregistered by the attempt's teardown) and
  * returns the playback-status reader, which the caller also runs once when the call is up.
@@ -106,6 +128,10 @@ export function wireRoomEvents(room: CallRoom, h: JoinHooks): () => void {
     mine.audio.set(track, el);
     document.body.appendChild(el);
   };
+  // P1892: a camera nobody has drawn yet is not received (cameraWaitsForScreen).
+  const onCameraIn = (track: RemoteCamera) => {
+    if (!stale() && track.kind === Track.Kind.Video && track.source === Track.Source.Camera) cameraWaitsForScreen(track);
+  };
   const onAudioOut = (track: RemoteAudio) => {
     const el = mine.audio.get(track);
     if (!el) return;
@@ -130,6 +156,7 @@ export function wireRoomEvents(room: CallRoom, h: JoinHooks): () => void {
   };
   const handlers: [string, (...args: never[]) => void][] = [
     [RoomEvent.TrackSubscribed, onAudioIn as never],
+    [RoomEvent.TrackSubscribed, onCameraIn as never],
     [RoomEvent.TrackUnsubscribed, onAudioOut as never],
     [RoomEvent.AudioPlaybackStatusChanged, onPlayback],
     [RoomEvent.Reconnecting, onReconnecting],
