@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: all-done
 type: bug
 rank: 443
 severity: critical
@@ -10,7 +10,6 @@ exec_model: opus
 exec_effort: high
 tags: [profiles, rls, prod]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-bug, reproduce, fix, finish, ship]
 reproduce_artifact:
   test_file: e2e/integration/20261222061353_p1896_own_profile_update.spec.ts
@@ -19,6 +18,7 @@ reproduce_artifact:
   surfaces_in_scope: [terms-acceptance, settings, profile-photo, profile-banner, pledge-form, agreement-name]
   surfaces_deferred: []
   reproduced_at: 2026-12-22
+completed_at: 2026-12-22
 ---
 
 # P1896: Members cannot save changes to their own profile
