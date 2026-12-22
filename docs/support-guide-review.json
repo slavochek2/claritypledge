@@ -144,6 +144,11 @@
       "at": "60f7ab9777dc",
       "guide": "no change",
       "why": "Headline wording only; the guide quotes no pricing copy."
+    },
+    "P1893": {
+      "at": "e18911ef80cd",
+      "guide": "no change",
+      "why": "A fix so an older app build stops asking again for terms already accepted; the guide says nothing about the terms notice."
     }
   }
 }
