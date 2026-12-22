@@ -12,6 +12,8 @@ import { Button } from '@/components/ui/button';
 import { IosInstallDrawer } from '@/app/components/pwa/ios-install-drawer';
 import { cn } from '@/lib/utils';
 import { storeListingUrl } from '@/lib/store-app';
+import { isAndroidAppPublic } from '@/lib/android-app';
+import { usePwaInstall } from '@/hooks/use-pwa-install';
 
 // Copy approved by the founder, 2026-12-22.
 // eslint-disable-next-line react-refresh/only-export-components
@@ -25,11 +27,9 @@ export const APP_PAGE_COPY = {
   iosAction: 'Add to your Home Screen',
   computerName: 'Computer',
   computerAction: 'Use it in your browser',
+  computerInstall: 'Install on your computer',
   credit: 'Android robot: Google, CC BY 3.0.',
 };
-
-/** The Play link exists only once the build setting says the app is public (off by default). */
-const isAppPublic = () => import.meta.env.VITE_ANDROID_APP_PUBLIC === 'true';
 
 const LINE_ICON = {
   viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2,
@@ -73,8 +73,13 @@ function AndroidIcon() {
 
 export function AppPage() {
   const copy = APP_PAGE_COPY;
+  const { isDesktop, canPrompt, promptInstall } = usePwaInstall();
   const [iosSteps, setIosSteps] = useState(false);
   const playTapped = () => analytics.track('pwa_install_prompted', { source: 'app_page', via: 'google_play' });
+  const installOnComputer = () => {
+    analytics.track('pwa_install_prompted', { source: 'app_page', via: 'browser' });
+    void promptInstall('app_page');
+  };
   const showIosSteps = () => {
     analytics.track('pwa_ios_instructions_shown', { source: 'app_page' });
     setIosSteps(true);
@@ -87,7 +92,7 @@ export function AppPage() {
       <p className="mt-3 max-w-md text-balance text-muted-foreground">{copy.reason}</p>
 
       <div className="mt-8 grid w-full gap-3 sm:mt-10 sm:grid-cols-3 sm:gap-4">
-        {isAppPublic() ? (
+        {isAndroidAppPublic() ? (
           <Button asChild variant="outline" className={CARD}>
             <a href={storeListingUrl()} onClick={playTapped}>
               <CardText icon={<AndroidIcon />} name={copy.androidName} action={copy.androidAction} />
@@ -102,11 +107,18 @@ export function AppPage() {
         <Button variant="outline" className={CARD} onClick={showIosSteps}>
           <CardText icon={<PhoneIcon />} name={copy.iosName} action={copy.iosAction} />
         </Button>
-        <Button asChild variant="outline" className={CARD}>
-          <Link to="/">
-            <CardText icon={<Laptop aria-hidden="true" />} name={copy.computerName} action={copy.computerAction} />
-          </Link>
-        </Button>
+        {/* P1901: the browser's own install, only on a computer whose browser offers one. */}
+        {isDesktop && canPrompt ? (
+          <Button variant="outline" className={CARD} onClick={installOnComputer}>
+            <CardText icon={<Laptop aria-hidden="true" />} name={copy.computerName} action={copy.computerInstall} />
+          </Button>
+        ) : (
+          <Button asChild variant="outline" className={CARD}>
+            <Link to="/">
+              <CardText icon={<Laptop aria-hidden="true" />} name={copy.computerName} action={copy.computerAction} />
+            </Link>
+          </Button>
+        )}
       </div>
 
       <p className="mt-6 text-xs text-muted-foreground">{copy.credit}</p>

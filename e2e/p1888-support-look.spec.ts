@@ -48,7 +48,7 @@ async function open(page: Page, links: string[], storyId = story.id, who = membe
       'story-1': { label: 'Read: everyone nodded', to: `/story/${storyId}` },
       'story-2': { label: 'Read: another story', to: `/story/${missing}` },
       'belief-1': { label: 'See the point: a nod', to: `/point/${point.id}` },
-      'video-demo': { label: 'Watch: the 3-minute demo', to: 'https://www.youtube.com/watch?v=CljPsQeg0FU' },
+      'video-demo': { label: 'Watch: the 3-minute demo', to: 'https://www.youtube.com/watch?v=UtzopFd39Qw' },
       chats: { label: 'Open Chats', to: '/chats' },
     };
     const body = `${await res.text()}\nObject.assign(SUPPORT_LINKS, ${JSON.stringify(own)});`;
@@ -142,7 +142,7 @@ test('the member sees their own picture in Support, as in a one-to-one chat', as
   const picture = 'https://lh3.googleusercontent.com/a/p1888-test-picture';
   const set = await supabaseAdmin.from('profiles').update({ avatar_url: picture, avatar_provider: 'google' }).eq('id', friend.user.id);
   expect(set.error).toBeNull();
-  await page.route(`${picture}*`, (r) => r.fulfill({ path: 'public/support-videos/CljPsQeg0FU.webp', contentType: 'image/webp' }));
+  await page.route(`${picture}*`, (r) => r.fulfill({ path: 'public/support-videos/UtzopFd39Qw.webp', contentType: 'image/webp' }));
   await setTestSession(page, friend.email);
   await supabaseAdmin.from('chat_messages').insert({ conversation_id: dm, author_id: friend.user.id, body: 'Hello from me' });
   const seen = async (row: Locator) => {

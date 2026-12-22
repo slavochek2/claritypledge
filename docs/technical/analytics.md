@@ -729,25 +729,26 @@ A /live session has a story selected as the subject for understanding verificati
 ## PWA
 
 ### `pwa_install_prompted`
-PWA install prompt was triggered.
+An install offer was pressed. Not proof of an install.
 
 | Property | Type | Description |
 |----------|------|-------------|
-| `source` | string | Where the prompt was triggered from: `avatar_menu` or `return_nudge` (P1593) |
+| `source` | string | `avatar_menu`, `return_nudge` (P1593) or `app_page` (P1761) |
+| `via` | string | Where it led (P1901): `app_page` (menu row, opened /app), `google_play` (Android strip or card), `browser` (Computer card). Absent on the web install strip |
 
 ### `pwa_install_instructions_shown`
 Generic (non-iOS) install instructions were shown because no native prompt was captured (P1593).
 
 | Property | Type | Description |
 |----------|------|-------------|
-| `source` | string | `avatar_menu` or `return_nudge` |
+| `source` | string | `return_nudge` (`avatar_menu` until P1901) |
 
 ### `pwa_ios_instructions_shown`
 iOS PWA install instructions were shown to the user.
 
 | Property | Type | Description |
 |----------|------|-------------|
-| `source` | string | Where the instructions were shown from: `avatar_menu` or `return_nudge` |
+| `source` | string | `return_nudge` or `app_page` (`avatar_menu` until P1901) |
 
 ---
 

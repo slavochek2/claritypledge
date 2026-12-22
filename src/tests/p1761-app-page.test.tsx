@@ -13,10 +13,11 @@ vi.mock('@/app/components/pwa/ios-install-drawer', () => ({
     (open ? <button type="button" data-testid="ios-steps" onClick={onClose} /> : null),
 }));
 
+import { PwaInstallProvider } from '@/hooks/use-pwa-install';
 import { AppPage, APP_PAGE_COPY as C } from '@/app/pages/app-page';
 import { storeListingUrl } from '@/lib/store-app';
 
-const show = () => render(<MemoryRouter><AppPage /></MemoryRouter>);
+const show = () => render(<MemoryRouter><PwaInstallProvider><AppPage /></PwaInstallProvider></MemoryRouter>);
 const setting = (v: string) => vi.stubEnv('VITE_ANDROID_APP_PUBLIC', v);
 afterEach(() => { vi.unstubAllEnvs(); track.mockClear(); });
 

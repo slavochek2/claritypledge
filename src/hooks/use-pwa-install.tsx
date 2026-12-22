@@ -6,6 +6,7 @@
 import { useState, useEffect, useCallback, createContext, useContext, useRef, type ReactNode } from 'react';
 import { analytics } from '@/lib/mixpanel';
 import { isStoreApp } from '@/lib/store-app';
+import { isAndroidAppPublic, isAndroidDevice, storeAppInstalled } from '@/lib/android-app';
 import { useDeferredComponent } from '@/app/hooks/use-deferred-component';
 import { isIOSDevice } from '@/lib/device/is-ios';
 
@@ -35,9 +36,13 @@ interface PwaInstallContextValue {
   openInstall: (source: InstallSource) => Promise<void>;
   /** P1593: 2nd or later visit on this device (a visit = 30+ minutes since the last activity) */
   isReturnVisit: boolean;
+  /** P1901: an Android browser while the app is public, so the strip leads to Google Play */
+  offersStoreApp: boolean;
+  /** P1901: whether the browser reports the Android app installed; null until it has answered */
+  hasStoreApp: boolean | null;
 }
 
-export type InstallSource = 'avatar_menu' | 'return_nudge';
+export type InstallSource = 'app_page' | 'return_nudge';
 
 const DISMISS_KEY = 'pwa_install_dismissed_at';
 const COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
@@ -112,6 +117,15 @@ export function PwaInstallProvider({ children }: { children: ReactNode }) {
 
   const isIOS = getIsIOS();
   const isDesktop = getIsDesktop();
+  const offersStoreApp = isAndroidDevice() && isAndroidAppPublic() && !isInstalled;
+  const [hasStoreApp, setHasStoreApp] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    if (!offersStoreApp) return;
+    let live = true;
+    void storeAppInstalled().then((yes) => { if (live) setHasStoreApp(yes); });
+    return () => { live = false; };
+  }, [offersStoreApp]);
 
   // Capture the beforeinstallprompt event
   useEffect(() => {
@@ -220,7 +234,7 @@ export function PwaInstallProvider({ children }: { children: ReactNode }) {
     <PwaInstallContext.Provider
       value={{
         isInstalled, canPrompt, isIOS, isDismissed, isDesktop, promptInstall, dismiss,
-        canOffer, openInstall, isReturnVisit: visitCount >= 2,
+        canOffer, openInstall, isReturnVisit: visitCount >= 2, offersStoreApp, hasStoreApp,
       }}
     >
       {children}
@@ -249,20 +263,17 @@ export function usePwaInstall(): PwaInstallContextValue {
   return ctx;
 }
 
-/**
- * P1593: the avatar menus' "Install as app" item. Returns the action, or null when there is none
- * to offer (installed; non-iOS without a captured prompt) or no provider is mounted.
- */
+/** P1901: whether the account menus show "Get the app". False once installed, in the store app, or with no provider mounted. */
 // eslint-disable-next-line react-refresh/only-export-components
-export function useInstallMenuAction(): (() => void) | null {
-  const ctx = useContext(PwaInstallContext);
-  if (!ctx || !ctx.canOffer) return null;
-  return () => { void ctx.openInstall('avatar_menu'); };
+export function useGetAppRowVisible(): boolean {
+  return useContext(PwaInstallContext)?.canOffer ?? false;
 }
 
 /** P1593: return-visit nudge rules (mobile only; the bottom bar adds "no today's event"). False with no provider. */
 // eslint-disable-next-line react-refresh/only-export-components
 export function useInstallNudgeVisible(): boolean {
   const ctx = useContext(PwaInstallContext);
-  return !!ctx && !ctx.isDesktop && ctx.canOffer && !ctx.isDismissed && ctx.isReturnVisit;
+  if (!ctx || ctx.isDesktop || !ctx.canOffer || ctx.isDismissed || !ctx.isReturnVisit) return false;
+  // P1901: wait for the browser's answer, so the strip never appears and then vanishes.
+  return !ctx.offersStoreApp || ctx.hasStoreApp === false;
 }

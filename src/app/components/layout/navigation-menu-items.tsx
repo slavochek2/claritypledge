@@ -40,7 +40,7 @@ import {
   CircleHelpIcon,
 } from 'lucide-react';
 import { useNavAuthState } from '@/hooks/use-nav-auth-state';
-import { useInstallMenuAction } from '@/hooks/use-pwa-install';
+import { useGetAppRowVisible } from '@/hooks/use-pwa-install';
 import { UseCasesDropdownEntry, UseCasesMobileEntry } from './use-cases-entry';
 import { isStoreApp } from '@/lib/store-app';
 import { EVENTS_NAV_TO, PRICING_PATHS, PUBLIC_NAV_GROUPS, isEventsNavActive } from './nav-links';
@@ -95,25 +95,27 @@ const ActiveLink = forwardRef<HTMLAnchorElement, LinkProps & { to: string; class
   return <Link ref={ref} to={to} aria-current={active ? 'page' : undefined} className={`${className}${active ? ' font-semibold text-foreground' : ''}`} {...rest} />;
 });
 
-/** P1593: "Install as app", first row of the account block. Renders nothing when there is nothing to offer. */
-function InstallMobileRow({ className, iconClass, onDone }: { className: string; iconClass: string; onDone: () => void }) {
-  const install = useInstallMenuAction();
-  if (!install) return null;
+const trackGetApp = () => analytics.track('pwa_install_prompted', { source: 'avatar_menu', via: 'app_page' });
+
+/** P1901: "Get the app" opens /app, first row of the account block. Renders nothing when there is nothing to offer. */
+function GetAppMobileRow({ className, iconClass, onDone }: { className: string; iconClass: string; onDone: () => void }) {
+  if (!useGetAppRowVisible()) return null;
   return (
-    <button type="button" onClick={() => { onDone(); install(); }} className={className}>
+    <ActiveLink to="/app" className={className} onClick={() => { trackGetApp(); onDone(); }}>
       <DownloadIcon className={iconClass} />
-      Install as app
-    </button>
+      Get the app
+    </ActiveLink>
   );
 }
 
-function InstallDropdownItem() {
-  const install = useInstallMenuAction();
-  if (!install) return null;
+function GetAppDropdownItem() {
+  if (!useGetAppRowVisible()) return null;
   return (
-    <DropdownMenuItem onClick={install} className="cursor-pointer">
-      <DownloadIcon className="w-4 h-4 mr-2" />
-      Install as app
+    <DropdownMenuItem asChild>
+      <ActiveLink to="/app" className="cursor-pointer" onClick={trackGetApp}>
+        <DownloadIcon className="w-4 h-4 mr-2" />
+        Get the app
+      </ActiveLink>
     </DropdownMenuItem>
   );
 }
@@ -137,7 +139,7 @@ function AccountGroupMobile({ className, iconClass, labelClass, testIds, onItemC
         {PRICING_ITEM.label}
       </ActiveLink>
     )}
-    {!shell && <InstallMobileRow className={className} iconClass={iconClass} onDone={onItemClick} />}
+    {!shell && <GetAppMobileRow className={className} iconClass={iconClass} onDone={onItemClick} />}
     {!shell && (
       <Link
         to="/sessions"
@@ -157,7 +159,7 @@ function AccountGroupMobile({ className, iconClass, labelClass, testIds, onItemC
       <SettingsIcon className={iconClass} />
       Settings
     </Link>
-    {shell && <InstallMobileRow className={className} iconClass={iconClass} onDone={onItemClick} />}
+    {shell && <GetAppMobileRow className={className} iconClass={iconClass} onDone={onItemClick} />}
     <button
       onClick={onSignOut}
       className={className}
@@ -186,7 +188,7 @@ function AccountGroupDropdown({ testIds, onSignOut, shell = false }: { testIds: 
         </ActiveLink>
       </DropdownMenuItem>
     )}
-    {!shell && <InstallDropdownItem />}
+    {!shell && <GetAppDropdownItem />}
     {!shell && (
       <DropdownMenuItem asChild>
         <Link to="/sessions" className="cursor-pointer">
@@ -201,7 +203,7 @@ function AccountGroupDropdown({ testIds, onSignOut, shell = false }: { testIds: 
         Settings
       </Link>
     </DropdownMenuItem>
-    {shell && <InstallDropdownItem />}
+    {shell && <GetAppDropdownItem />}
     <DropdownMenuItem
       onClick={onSignOut}
       className="cursor-pointer"

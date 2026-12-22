@@ -328,7 +328,7 @@ describe('P1738 install offer', () => {
     expect(screen.queryByTestId('install-nudge')).toBeNull();
   });
 
-  const row = () => screen.queryByText('Install as app');
+  const row = () => screen.queryByText('Get the app');
   const renderSheet = () =>
     render(
       <MemoryRouter>

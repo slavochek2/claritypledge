@@ -87,7 +87,7 @@ export const SUPPORT_LINKS: Record<string, SupportLink> = {
   },
   "video-demo": {
     "label": "Watch: the 3-minute demo",
-    "to": "https://www.youtube.com/watch?v=CljPsQeg0FU"
+    "to": "https://www.youtube.com/watch?v=UtzopFd39Qw"
   },
   "video-demo-long": {
     "label": "Watch: the 6-minute demo",

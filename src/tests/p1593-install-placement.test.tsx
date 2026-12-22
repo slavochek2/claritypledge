@@ -1,6 +1,6 @@
 /**
  * @file p1593-install-placement.test.tsx
- * @description P1593: visibility rules for the avatar-menu item ("Install as app") and the
+ * @description P1593: visibility rules for the avatar-menu item ("Get the app", P1901) and the
  * return-visit nudge in the mobile bottom bar. The real provider runs; only the platform
  * (user agent, standalone, beforeinstallprompt, localStorage) and the today's-event hook are staged.
  */
@@ -63,9 +63,9 @@ function seedReturnVisit() {
   localStorage.setItem('pwa_last_activity_at', String(Date.now() - DAY));
 }
 
-function renderBar() {
+function renderBar(path = '/feed') {
   return render(
-    <MemoryRouter initialEntries={['/feed']}>
+    <MemoryRouter initialEntries={[path]}>
       <PwaInstallProvider>
         <BottomNav />
       </PwaInstallProvider>
@@ -111,6 +111,14 @@ describe('P1593 return-visit nudge', () => {
     expect(nudge()).toBeInTheDocument();
     await click(screen.getByRole('button', { name: /add clarity pledge to your home screen/i }));
     expect(await screen.findByText(/Add ClarityPledge to your Home Screen/)).toBeInTheDocument(); // P1587: the steps load after the app opens
+  });
+
+  it('P1901: not on /app, where the page itself is the offer', () => {
+    stage({ ua: IPHONE });
+    seedReturnVisit();
+    renderBar('/app');
+    expect(screen.getByRole('navigation')).toBeInTheDocument();
+    expect(nudge()).toBeNull();
   });
 
   it('installed (standalone): no nudge', () => {
@@ -282,7 +290,7 @@ describe('P1593 prompt failures and long visits', () => {
 });
 
 describe('P1593 install row call sites', () => {
-  const row = () => screen.queryByText('Install as app');
+  const row = () => screen.queryByText('Get the app');
   const renderSheet = () =>
     render(
       <MemoryRouter>
@@ -305,12 +313,12 @@ describe('P1593 install row call sites', () => {
       </MemoryRouter>,
     );
 
-  it.each([['Me sheet', renderSheet], ['dropdown', renderDropdown]])('%s: shown when not installed, opens the drawer on click', async (_n, renderIt) => {
+  it.each([['Me sheet', renderSheet], ['dropdown', renderDropdown]])('%s: shown when not installed, leads to /app', async (_n, renderIt) => {
     stage({ ua: IPHONE });
     renderIt();
+    expect(row()!.closest('a')).toHaveAttribute('href', '/app');
     await click(row()!);
-    expect(await screen.findByText(/Add ClarityPledge to your Home Screen/)).toBeInTheDocument(); // P1587: the steps load after the app opens
-    expect(track).toHaveBeenCalledWith('pwa_install_prompted', { source: 'avatar_menu' });
+    expect(track).toHaveBeenCalledWith('pwa_install_prompted', { source: 'avatar_menu', via: 'app_page' });
   });
 
   it.each([['Me sheet', renderSheet], ['dropdown', renderDropdown]])('%s: hidden when installed', (_n, renderIt) => {
@@ -329,33 +337,16 @@ describe('P1593 avatar menu item', () => {
         </PwaInstallProvider>
       </MemoryRouter>,
     );
-  const item = () => screen.queryByRole('button', { name: 'Install as app' });
+  const item = () => screen.queryByRole('link', { name: 'Get the app' });
 
-  it('iPhone: shown, opens the drawer', async () => {
-    stage({ ua: IPHONE });
+  it.each([['iPhone', IPHONE], ['Android', ANDROID], ['computer', DESKTOP]])('%s: shown, leads to /app, never prompts by itself', async (_n, ua) => {
+    stage({ ua });
     renderMenu();
-    await click(item()!);
-    expect(await screen.findByText(/Add ClarityPledge to your Home Screen/)).toBeInTheDocument(); // P1587: the steps load after the app opens
-    expect(track).toHaveBeenCalledWith('pwa_install_prompted', { source: 'avatar_menu' });
-  });
-
-  it('Android: shown without a prompt (generic instructions); fires the native prompt once captured', async () => {
-    stage({ ua: ANDROID });
-    renderMenu();
-    await click(item()!);
-    expect(await screen.findByText(/Open your browser menu/)).toBeInTheDocument(); // P1587: the steps load after the app opens
-    fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
     const e = nativePrompt();
-    // The closing drawer still marks the page aria-hidden while it animates out: find the row by text.
-    await act(async () => { fireEvent.click(screen.getByText('Install as app')); });
-    expect(e.prompt).toHaveBeenCalled();
-  });
-
-  it('desktop without a prompt: shown, opens the generic instructions', async () => {
-    stage({ ua: DESKTOP });
-    renderMenu();
+    expect(item()).toHaveAttribute('href', '/app');
     await click(item()!);
-    expect(await screen.findByText(/Open your browser menu/)).toBeInTheDocument(); // P1587: the steps load after the app opens
+    expect(e.prompt).not.toHaveBeenCalled();
+    expect(track).toHaveBeenCalledWith('pwa_install_prompted', { source: 'avatar_menu', via: 'app_page' });
   });
 
   it('installed: absent', () => {

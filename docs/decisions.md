@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-22 [product]: The account menu says "Get the app" and opens /app; the Android phone strip opens Google Play (P1901)
+
+**Context:** The Android app went public and `/app` offered it, but nothing on the site linked there. The menu still said "Install as app" and installed the web version, on Android too.
+**Decision (founder, 2026-12-22):** The menu row is "Get the app" on every device and opens `/app`. The second-visit strip on Android says "Get the app" and opens Google Play, and hides when the browser reports the app installed. On `/app` the Computer card says "Install on your computer" when the browser offers an install. When we ask is unchanged (P1593; P1816 owns it).
+**Alternatives rejected:** The menu row straight to Google Play on Android: one tap less, but a different row per device, and a person at a computer never learns there is an Android app.
+**Consequences:** Reverses part of P1593 (the row's own install prompt and written steps) and two details of P1738 D12: no "or install the web version" link, and the strip hides instead of saying "Open the app". Android phones without Google Play, and Safari or Firefox on a computer, install only through the browser's own menu. Would change this: people reaching `/app` from the menu and not going on to install.
+**References:** [p1901](../features/p1901_menu_get_the_app.md) · `src/lib/android-app.ts` · `src/hooks/use-pwa-install.tsx`
+
 ## 2026-12-22 [product]: A short video says why the introduction is asked, in place of the long texts (P1900)
 
 **Context:** The hike form asks for a 15-minute introduction, and both the form and `/prepare` explained it in long paragraphs.
@@ -4149,6 +4157,8 @@ Every other route still requires `/record`, so a recorder that loads but never r
 **References:** [p1595](../features/done/2026-06-10/p1595_event_room_polish_and_registered_page.md) · `src/components/ui/clarity-loader.tsx` · `src/app/layouts/clarity-landing-layout.tsx`
 
 ## 2026-10-29 [product]: Install offer lives in the avatar menu, always shown until installed; one return-visit nudge on mobile; no install asks on celebration screens (P1593)
+
+**Reversed in part 2026-12-22, see "The account menu says "Get the app" and opens /app; the Android phone strip opens Google Play (P1901)". Still in force: where and when the offers show, the 30-day dismissal, no asks on celebration screens or unasked on computers.**
 
 **Context:** The install offer sat in Settings (unfound), on the /live session-end screen and in the agreement celebration dialog, where it competed with the asks that matter there (WhatsApp, community). Installing pays off when a person comes back, not at the moment they finish something.
 **Decision:** "Install as app" is the first row of the account block in every avatar menu (phone Me sheet, desktop dropdown, sidebar), shown whenever the app is not running standalone. Tap: native prompt when the browser captured one, else the iOS drawer, else a generic "browser menu → Install app" drawer. On mobile only, a dismissible strip in the Today's-event slot appears from the second visit (a visit = activity after a 30-minute gap; nothing stamped on leave), Today's event wins, dismiss = 30 days. Settings card, celebration link and session-end banner removed. Label "Install as app" (founder): works on phone and desktop, does not imply an app store.

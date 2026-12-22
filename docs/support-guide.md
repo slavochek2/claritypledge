@@ -144,7 +144,7 @@ To report a message, a story, a point, a letter or a person, open its menu and c
 - A recording is uploading: keep the tab open until it is done.
 - Something looks old or broken: reload the page. If it says a new version is available, tap it.
 - "You've used this month's" something: the plan's allowance is used up until the date shown.
-- To put ClarityPledge on your phone's home screen: "Install as app" in the menu. On an iPhone use Safari's share button, then "Add to Home Screen".
+- To put ClarityPledge on your phone's home screen: "Get the app" in the menu. On Android it is in Google Play. On an iPhone use Safari's share button, then "Add to Home Screen".
 
 ## Links
 - prepare | /prepare | Start with Prepare
@@ -167,7 +167,7 @@ To report a message, a story, a point, a letter or a person, open its menu and c
 - video-understand | https://www.youtube.com/watch?v=k4zpMYIKK5A | Watch: three things "you don't understand me" can mean
 - video-cofounders | https://www.youtube.com/watch?v=goFs8tuw1qc | Watch: why co-founders split
 - video-cost | https://www.youtube.com/watch?v=EqPzPCmmayI | Watch: what assuming costs
-- video-demo | https://www.youtube.com/watch?v=CljPsQeg0FU | Watch: the 3-minute demo
+- video-demo | https://www.youtube.com/watch?v=UtzopFd39Qw | Watch: the 3-minute demo
 - video-demo-long | https://www.youtube.com/watch?v=7ocCXj7FLLg | Watch: the 6-minute demo
 - video-game | https://www.youtube.com/watch?v=0FD3H7rwiIk | Watch: the Listening Game
 - video-founders | https://www.youtube.com/watch?v=B-Mom_DQ8yU | Watch: founders find gaps, live

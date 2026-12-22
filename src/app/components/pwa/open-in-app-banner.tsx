@@ -13,25 +13,11 @@ import { useLocation, useNavigationType } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthContext';
 import { usePwaInstall } from '@/hooks/use-pwa-install';
 import { isStoreApp, STORE_APP_PACKAGE } from '@/lib/store-app';
+import { storeAppInstalled } from '@/lib/android-app';
 import { appIntentUrl, firstAddress, isBannerSkipped } from '@/lib/app-link-rules';
 import { Button } from '@/components/ui/button';
 
 const DISMISSED_KEY = 'p1738.openInAppDismissed';
-
-type RelatedApp = { platform: string; id?: string };
-type NavigatorWithRelated = Navigator & { getInstalledRelatedApps?: () => Promise<RelatedApp[]> };
-
-/** True once the browser reports the store app installed; false where it cannot answer. */
-async function storeAppInstalled(): Promise<boolean> {
-  const nav = navigator as NavigatorWithRelated;
-  if (typeof nav.getInstalledRelatedApps !== 'function') return false;
-  try {
-    const apps = await nav.getInstalledRelatedApps();
-    return apps.some((a) => a.platform === 'play' && a.id === STORE_APP_PACKAGE);
-  } catch {
-    return false;
-  }
-}
 
 /**
  * Set once the person moves to another page by their own choice (a new path; a query or hash change is not a move). A link, a button that navigates and Back are PUSH or
