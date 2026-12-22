@@ -34,6 +34,24 @@ spec_review_vendors: [gemini, openrouter]
 
 Blast radius: **high**. Every call uses this screen: one-on-one, group, meeting link and event. Reversibility: medium. The screen goes back with a git revert; the database change must be one that the old and the new screen both work with. Decision density: low. The design is settled; see "Decisions already made".
 
+## Round 8 (2026-12-22): build this, after round 7's open boxes
+
+**How to read this.** Round 7's unticked boxes come first; round 8 builds on them. Where an older row disagrees, this section wins. D19 (one filled button) holds everywhere. Words marked *draft* are the agent's and wait for the founder's yes.
+
+**Founder's look, 2026-12-22** (8 screenshots, 08:42 to 08:49, a two-person call on TEST in two windows, one in Chrome's phone view at 370x674). Each row below was proposed in a plain-language brief and approved by the founder ("rest approved"). Two things the founder met are not this spec's work: the call that cut off when the founder's TEST account used its monthly call time is P1892 (the reason on the end screen, a warning before it, a usage page, the pricing row), and "Live text stalled" is TEST's transcription access, refused since 2026-12-21 (filed in the private task inbox; the round 7 reproduction, D103, found it). The TEST minutes were reset by hand the same morning.
+
+| # | What the founder saw | Build | Replaces |
+|---|---|---|---|
+| D105 | The meeting-link page's waiting step: the microphone button shows on while Chrome says "Microphone not allowed"; to be asked at all, "I need to click on the small arrow near the microphone"; "I cannot see if it works", while in the call "three dots ... they're moving". | On the ask and wait steps, the page asks for the microphone when the step opens, not only from the arrow's device list. The microphone button shows on only while the browser really gives sound. Blocked or not yet allowed, it shows crossed out with "Allow microphone" *(draft)*, which asks again where the browser allows that and otherwise says how to allow it in the browser. While the microphone is on, the same moving dots as in the call show that it hears you. The camera stays off by default. **In the call:** check that the microphone button never shows on while the browser refuses, and that the dots move when you speak (D84 already handles the refusal); fix only what fails, and write what was found here. | None |
+| D106 | "Undecided" in blue on your own picture "looks like a button" (it is one); undecided and opted out look alike; "should it be red ... or yellow ... like a small icon?" (the traffic-light idea). | Each picture's opt-in word gets an icon: a check for Opted in, a question mark for Undecided, an X for Opted out, in the same quiet colours as today (D40), because red means Leave and amber already means a warning (D103's "Live text stalled" mark) and the speaker's role colour. On your own picture, the button that opens the principle carries an action, "Opt in?" *(draft)*, blue-bordered, because blue is "press me" in this app. Only your own picture asks you to act; other people's marks inform. `[FOUNDER DECISION: the traffic-light colours (green, yellow, red) instead of grey icons. Recommended no, for the reasons above; the founder asked "why not yellow?" and has the final say.]` | D40's word-only marks |
+| D107 | In the request notice: "About a point" then "Show all": "why does it say show all? ... it's see the point". | Where no part of the point's text is showing yet (the request notice), the control reads "See the point" *(draft)* and opens it. "Show all" and "Show less" stay only where part of the text is already visible (the choice, while waiting, the round). | D94's "Show all" in the notice |
+| D108 | "Accept opens the principle first.": "it's weird to have like in text I say accept and then I'm like redirected to the principle". | When the person asked has not opted in, the filled button reads "Review principle" *(draft)*, matching the call's own Review principle button, and the line "Accept opens the principle first." goes. After opting in, the round starts as Accept would. Someone already opted in sees "Accept" as today. D22 and D93 apply to the renamed button as they do to Accept. | The notice's explaining line |
+| D109 | The phone round, rating step, at 370x674: "place to scroll and see the point is very very narrow"; the question, slider, Submit and End round take "huge height". | On a phone at the rating step, the point being rated is readable: its text sits inside the rating card, under the question, collapsed to three lines with "Show all" *(draft)*. Below 700 px high, the two role cards take one line each (role word and the one sentence, which opens in full on a press). Measured at 320x568, 375x667 and 384x643 (the founder's phone): the point's first line and the slider both show without scrolling. D102's rule that the pair's pictures stay in view still holds. | D102's room split for the rating step only |
+
+### Round 8: what the build finds
+
+*(The build writes here: D105's in-call check, measurements for D109, and anything that differs from the rows.)*
+
 ## Round 7 (2026-12-21): build this
 
 **How to read this spec now.** Rounds 1 to 6 are built. Build round 7 from this section, the Invariants and the "Round 7" boxes in Done-When. Where an older row disagrees, this section wins; "Replaces" names what it overrides. D19 (one filled button) holds everywhere.
@@ -626,6 +644,19 @@ Phone boxes at 320 px and 375 px, desktop boxes at 1280 px, with real people in 
 - [ ] **The walk.** Pictures of every row: at 320 and 375 px for the phone rows (D90 to D99, D102 to D104), at 1280 px for the desktop rows (D90 to D101, D103), a group of three included; D95's real-phone result is part of it. A separate reviewer who has not seen the code compares them with the rows; every difference is fixed before the founder sees anything.
 - [ ] All call suites pass on the branch rebased onto main, live ones included. *Not ticked: four suites fail on known, filed causes that main has too. Evidence, the last run on 5129fad89 (main had only docs commits since the rebase), each suite alone on the TEST lock, `P1809_LIVE=1 P1825_LIVE=1 P1846_LIVE=1 E2E_REQUIRE_FUNCTIONS=1`, every run `FUNCTIONS: trusted`: 26 call suites and 9 integration suites, 382 passed, 5 failed, 21 did not run after a failure, 36 skipped (p1688-android and p1688-calls need the phone or `P1688_LIVE`; p1799-machine-checks is machine-gated). Failures: `p1711-chat-calls` (INBOX-599, the event-day banner over a phone's transcript), `p1847-hidden-window-call` (INBOX-589), `p1512-chat-live` (INBOX-602, fails on main's code too), `p1787-call-limits` (INBOX-600), and `p1857-calm-call-screen` once in 3 runs: the watcher's D100 check waited 5 s where every other wait on the same delivery waits 20; it now waits 20 (proof: with the round layout broken it fails at that line, restored it passes). The suites also caught a round 12 regression, fixed in 7bf6658b3: a line the app posts in your name ended a jump the app had started (`e2e/p1857-round4` failed 2 of 2; passes 7 of 7 twice since).*
 - [ ] The founder approves the *draft* words in D99, or gives their own.
+
+### Round 8 (founder's look, 2026-12-22)
+
+Same rules as round 7's boxes: phone at 320 and 375 px, desktop at 1280 px, real people in a call on TEST unless a box says more; a changed test names the row.
+
+- [ ] D105: on the meeting-link page's ask and wait steps the microphone is asked for when the step opens; blocked or not allowed it shows crossed out with "Allow microphone", never on; allowed, the dots move when you speak; in the call the same two checks, with what was found written under "Round 8: what the build finds".
+- [ ] D106: every picture's mark has its icon (check, question mark, X) in the quiet colours, or the founder's chosen colours; your own undecided picture shows "Opt in?" blue-bordered and opens the principle; nothing is red but Leave.
+- [ ] D107: the request notice reads "See the point" and opens the point; "Show all" and "Show less" remain only where part of the text shows.
+- [ ] D108: a person who has not opted in sees "Review principle" in the request notice, with no explaining line, and after opting in the round starts; an opted-in person sees "Accept".
+- [ ] D109: at 320x568, 375x667 and 384x643 the rating step shows the point's first line and the slider without scrolling, the pair's pictures still in view; the role cards are one line each below 700 px high.
+- [ ] At most one filled button (D19) in every round 8 state.
+- [ ] The walk for round 8: pictures of D105 to D109 at 320, 375 and 1280 px, compared with the rows by a separate reviewer who has not seen the code.
+- [ ] The founder approves the round 8 *draft* words, or gives their own, and answers D106's colour question.
 
 ### Round 2 measurements
 
