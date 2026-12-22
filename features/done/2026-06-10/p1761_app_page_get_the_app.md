@@ -1,18 +1,18 @@
 ---
-status: backlog
+status: all-done
 type: story
 rank: 333
 workstream: product
 created_date: '2026-12-03'
 tags: [android, app, pwa, install]
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: sonnet
 exec_effort: medium
 driver: heuristic
 related: [p1738, p1593]
+completed_at: 2026-12-22
 ---
 
 # P1761: One page, claritypledge.com/app, that gets anyone the app
