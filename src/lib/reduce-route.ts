@@ -5,7 +5,7 @@
  */
 /** Every first path segment the app's top-level routes use. A test checks it against src/App.tsx. */
 export const KNOWN_TOP_LEVEL_SEGMENTS: readonly string[] = [
-  'about', 'admin', 'agreements', 'article', 'artifacts', 'auth', 'blog-subscribed', 'builders', 'chat', 'chats',
+  'about', 'admin', 'agreements', 'app', 'article', 'artifacts', 'auth', 'blog-subscribed', 'builders', 'chat', 'chats',
   'clarity-champions', 'clarity-chat', 'clarity-demo', 'cm', 'co-create', 'coach', 'compare', 'create', 'd', 'demo', 'demo-login',
   'docs', 'donate', 'emails', 'events', 'explain-back', 'feed', 'founder', 'groups', 'hiring', 'home', 'intro', 'letter',
   'letters', 'live', 'login', 'm', 'machines', 'manifesto', 'me', 'meet', 'org', 'p', 'pledgers', 'point', 'prepare',

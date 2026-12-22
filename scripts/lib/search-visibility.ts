@@ -135,6 +135,7 @@ export const ROUTE_VISIBILITY: Readonly<Record<string, Visibility>> = {
   // template-routes.tsx
   '/partner-template': 'public',
   '/game': 'public',
+  '/app': 'public',
   // event-routes.tsx
   '/roundtable': 'unchanged',
   '/events/:slug/arriving': 'private',
