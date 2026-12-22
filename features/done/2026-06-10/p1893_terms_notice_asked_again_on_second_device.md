@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: all-done
 type: bug
 rank: 441
 severity: low
@@ -10,7 +10,6 @@ exec_model: opus
 exec_effort: medium
 tags: [terms, pwa, consent]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-bug, reproduce, fix, finish, ship]
 reproduce_artifact:
   test_file: src/tests/p1893-reproduce.test.tsx
@@ -19,6 +18,7 @@ reproduce_artifact:
   surfaces_in_scope: [terms-acceptance-gate, join-terms-popup, letter-stale-terms, canvas-terms-refusal, record-terms-acceptance]
   surfaces_deferred: []
   reproduced_at: 2026-12-22
+completed_at: 2026-12-22
 ---
 
 # P1893: Accepting new terms in the browser does not count in the installed app
