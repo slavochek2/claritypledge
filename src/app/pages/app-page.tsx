@@ -13,7 +13,7 @@ import { IosInstallDrawer } from '@/app/components/pwa/ios-install-drawer';
 import { cn } from '@/lib/utils';
 import { storeListingUrl } from '@/lib/store-app';
 
-// [FOUNDER DECISION: copy — draft 2026-12-22, awaiting approval; the reason line is the founder's]
+// Copy approved by the founder, 2026-12-22.
 // eslint-disable-next-line react-refresh/only-export-components
 export const APP_PAGE_COPY = {
   title: 'Clarity Pledge',

@@ -9,7 +9,8 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 const track = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/mixpanel', () => ({ analytics: { track } }));
 vi.mock('@/app/components/pwa/ios-install-drawer', () => ({
-  IosInstallDrawer: ({ open }: { open: boolean }) => (open ? <div data-testid="ios-steps" /> : null),
+  IosInstallDrawer: ({ open, onClose }: { open: boolean; onClose: () => void }) =>
+    (open ? <button type="button" data-testid="ios-steps" onClick={onClose} /> : null),
 }));
 
 import { AppPage, APP_PAGE_COPY as C } from '@/app/pages/app-page';
@@ -47,7 +48,8 @@ describe('P1761 /app', () => {
     expect(screen.getByRole('link', { name: new RegExp(C.computerAction) }).getAttribute('href')).toBe('/');
     expect(screen.queryByTestId('ios-steps')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: new RegExp(C.iosAction) }));
-    expect(screen.getByTestId('ios-steps')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('ios-steps'));
+    expect(screen.queryByTestId('ios-steps')).toBeNull();
     expect(track).toHaveBeenCalledWith('pwa_ios_instructions_shown', { source: 'app_page' });
   });
 
