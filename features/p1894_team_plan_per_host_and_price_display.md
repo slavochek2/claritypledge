@@ -12,7 +12,7 @@ drafted_by: opus
 exec_model: opus
 exec_effort: medium
 driver: heuristic
-spec_review_hash: b17f2d529cda1c526d24bacc324477ef1ad62698cbb15f3dd52015b17d26a603
+spec_review_hash: f9d8bfdc0e8cf19ffdc405576e01773ab4215b19aaad61c8345ed3774c3e4492
 spec_review_vendors: [gemini, openrouter]
 ---
 
@@ -43,7 +43,7 @@ spec_review_vendors: [gemini, openrouter]
 | D1 | The paid plan is called **Team** and is priced **per host**. Guests join free. Who is covered does not change (per person since P1822). It answers the team price put off on 2026-12-17 "until the first teams pay": still one price per host, no flat team price. |
 | D2 | **$99 per host a month when paid yearly ($1,188 a year)**, or **$119 when paid monthly**. Replaces $29 and $290 (decisions.md 2026-12-16). |
 | D3 | The annual price, shown per month, is what the visitor sees first. They can switch to monthly on the card. |
-| D4 | Guided start is shown as "$400 / month" and directly under it "$1,200 paid upfront for 3 months". In the price block the three months are said once. It stays the middle card and still includes the paid plan for the buyer. |
+| D4 | Guided start is shown as "$400 / month" and directly under it "paid upfront for 3 months ($1,200 total)". In the price block the three months are said once. It stays the middle card and still includes the paid plan for the buyer. |
 | D5 | Lines under the names. Free: "Try it in your next high-stakes one-on-one". Guided start: "Get past the awkward start, with the founder". Team: "For hosts of high-stakes meetings". |
 
 ## Solution
@@ -56,7 +56,7 @@ spec_review_vendors: [gemini, openrouter]
    - Beside it then: "per host / month, billed monthly", with a link back to the yearly price.
    - The button names the charge: "Subscribe for $1,188/year" or "Subscribe for $119/month".
    - Under the button: "Start with one host. Your guests join free, up to 14 people in a call. Cancel any time; your plan runs to the end of the paid period." *(draft)*
-2. **Guided start card.** "$400" with "/ month"; directly under it, readable and not grey, "$1,200 paid upfront for 3 months", then in small type "plus VAT where it applies". The included line becomes "Team for one host included" *(draft)*. The sessions note loses "your team's habit": "For you and your team (up to 6 people). Spread them over the 3 months as you like. See why checking understanding pays off for each of you and for the team." *(draft)* The cards' dividers and buttons still line up.
+2. **Guided start card.** "$400" with "/ month"; directly under it, readable and not grey, "paid upfront for 3 months ($1,200 total)", then in small type "plus VAT where it applies". The included line becomes "Team for one host included" *(draft)*. The sessions note loses "your team's habit": "For you and your team (up to 6 people). Spread them over the 3 months as you like. See why checking understanding pays off for each of you and for the team." *(draft)* The cards' dividers and buttons still line up.
 3. **The plan inside Guided start must cost the buyer nothing.** Today they subscribe monthly with a personal code that takes a fixed $29 off for three months. At the new price that would leave $90 a month to pay, or $1,159 at once on yearly. The code becomes $119 off for three months, and the buyer gets a link that opens the monthly choice. Stripe limits a code to a product, not to a period, so checkout offers the code field only on monthly. As today, the founder sets that subscription to end after the three months.
 4. **The page opens on yearly, and every link says which.** Today a missing choice means monthly in four places: the page, the sign-in link, Stripe's way back and the app's upgrade links. All four always write `?period=monthly` or `?period=yearly`, so the default matters only for a bare address.
 5. **The name and the prices change everywhere a person reads them:** notices, the Usage page, settings, checkout, receipts, Terms, the search description of the pricing page, and the support guide with the support agent's copy of it. Stored values such as `premium` in the database stay.
@@ -77,7 +77,7 @@ spec_review_vendors: [gemini, openrouter]
 |---|---|---|
 | $99 is untested and more than three times today's price | ACCEPT | Nobody has bought at $29. Falsifier: people who finish Guided start and want to go on refuse because of the price. |
 | "Team" puts off someone who works alone, such as a consultant | MITIGATE | "Start with one host" under the button and the line about hosts. |
-| "$400 a month" reads as a subscription | MITIGATE | "$1,200 paid upfront for 3 months" stands directly under the price, and Stripe shows one payment of $1,200. The button keeps "Work with the founder". |
+| "$400 a month" reads as a subscription | MITIGATE | "paid upfront for 3 months ($1,200 total)" stands directly under the price, and Stripe shows one payment of $1,200. The button keeps "Work with the founder". |
 | EU consumers may have to be shown prices including VAT | DEFER | Already open since 2026-12-10. The founder gets an answer before the first sale to a consumer. |
 | A buyer wants to pay for several hosts at once | DEFER | Each host subscribes separately. Built when the first customer asks. |
 
@@ -93,7 +93,7 @@ spec_review_vendors: [gemini, openrouter]
 - [ ] A chosen period survives sign-in and Back from Stripe, for both choices.
 - [ ] A page that shows an old amount, or sends none, is refused before Stripe opens.
 - [ ] A purchase of each new price gives the plan.
-- [ ] Guided start shows "$400 / month" with "$1,200 paid upfront for 3 months" directly under it, both visible without scrolling the card, and checkout charges $1,200 once. With the new code, that buyer's first three Team invoices are $0, and yearly checkout has no code field.
+- [ ] Guided start shows "$400 / month" with "paid upfront for 3 months ($1,200 total)" directly under it, both visible without scrolling the card, and checkout charges $1,200 once. With the new code, that buyer's first three Team invoices are $0, and yearly checkout has no code field.
 - [ ] A search of the source for "Premium", "$29", "$290" and "$1,200 for 3 months" finds only stored values, tests and old decisions, each listed. The support agent answers with the new name.
 - [ ] The guard that keeps offers out of the Android store app also catches "Get Team", shown by adding one and watching it fail.
 - [ ] The three lines under the names read as in D5. Pictures at 320, 375, 1024 and 1280 px, unbroken, dividers and buttons aligned.
