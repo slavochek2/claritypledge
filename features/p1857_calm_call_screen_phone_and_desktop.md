@@ -34,6 +34,28 @@ spec_review_vendors: [gemini, openrouter]
 
 Blast radius: **high**. Every call uses this screen: one-on-one, group, meeting link and event. Reversibility: medium. The screen goes back with a git revert; the database change must be one that the old and the new screen both work with. Decision density: low. The design is settled; see "Decisions already made".
 
+## Round 11 (approved 2026-12-22, not built yet)
+
+The founder's look at round 10 on :5800. The last small round before the ship; the larger simplification ("one thing per step in a listening round") is a follow-up spec.
+
+| # | Decision | Replaces |
+|---|---|---|
+| D121 | Your own undecided mark reads "Undecided" in the same grey as everyone's, still pressable. No red: red is Leave, and undecided is a free choice. "Review principle" does the asking. | D106's "Opt in?" |
+| D122 | Your own small picture on a phone has no name over it, signal bars only when the connection is weak, and is clearly larger when the camera is wide (about 80x45 today). | - |
+| D123 | A round about a story shows no preview of its text, only one quiet line, "See the story"; open, it says "Show less". Every step, phone and desktop. A point keeps its text and "Show all". | D109 for stories |
+| D124 | At 10/10 the round's story or point card goes. The badge's point stays only while the listener can still agree to it. | D83 at that step |
+| D125 | The Members box links names and pictures to profiles; its title drops "of 100000". | - |
+| D126 | "Not at all" and "Complete cognitive understanding" stand below the slider. | - |
+| D127 | The Speaker card's whole text shows at 370x674 while transcribing (its last line was cut off in a screenshot; not reproduced yet). | - |
+
+Approved with it: the draft words of rounds 7 to 9, except where a row above replaces them, and 8 seconds for notices.
+
+Decided against: moving or resizing the role cards (judge covering in a real call first), "x" to end a round (it reads as "close this" and would end it for both), the bell as an icon only (D99), red for undecided. Pop out stays in More, on a computer only.
+
+- [ ] D121 to D127 built, each with evidence at 320 px, 375 px and desktop.
+
+After the push, look on claritypledge.com: in a call with the camera or microphone on, switching tabs opens the floating window by itself. Chrome never does this on http, so not on localhost (P1796).
+
 ## Round 10 (2026-12-22): two looks from the founder's own call
 
 **How to read this.** From three annotated screenshots the founder sent while round 9 was in its last checks. Where an older row disagrees, this section wins.
