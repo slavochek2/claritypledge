@@ -409,7 +409,7 @@ function CustomStrip() {
           onClick={() => trackPlanClick("custom", "intro")}
           className="inline-flex min-h-10 items-center gap-1 rounded-sm text-base font-semibold text-blue-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
         >
-          Book 15 minutes <span aria-hidden="true">→</span>
+          Book a 15-min call <span aria-hidden="true">→</span>
         </Link>
       </div>
     </div>

@@ -303,7 +303,7 @@ test.describe('P1351 — header primary action across contexts', () => {
       await checkHeader(page, 'loggedout-window-public', w, false, true);
       const cta = page.getByTestId('tonights-event-cta').filter({ visible: true });
       await expect(cta).toHaveAttribute('href', `/events/${event.slug}/room`);
-      await expect(page.getByTitle('Book a 15-min discovery call').filter({ visible: true })).toHaveCount(0);
+      await expect(page.getByTitle('Book a 15-min call').filter({ visible: true })).toHaveCount(0);
     }
     // Control: preparation off — a visitor does not see it (registered-only).
     const off = await supabaseAdmin.from('events').update({ preparation_enabled: false }).eq('id', event.id);

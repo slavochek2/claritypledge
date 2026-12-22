@@ -68,7 +68,7 @@ describe('p969: header nav CTA is event-aware (no-event fallback)', () => {
   });
 
   // P1392 (founder): the no-event fallback is the discovery call now, not the letter.
-  it('with no upcoming event, /founder header CTA reads "Book a 15-min discovery call" → /intro', async () => {
+  it('with no upcoming event, /founder header CTA reads "Book a 15-min call" → /intro', async () => {
     // P987: /founder is the landing still running the webinar funnel — its hero is
     // old-landing-2's WebinarCta. The nav must mirror it, or the header sells the
     // key-hire audit on a page selling the co-founder program.
@@ -76,7 +76,7 @@ describe('p969: header nav CTA is event-aware (no-event fallback)', () => {
     render(<BrowserRouter><SimpleNavigation /></BrowserRouter>);
 
     await waitFor(() => {
-      const cta = screen.getByRole('link', { name: /book a 15-min discovery call/i });
+      const cta = screen.getByRole('link', { name: /book a 15-min call/i });
       expect(cta).toHaveAttribute('href', '/intro');
     });
   });
@@ -91,13 +91,13 @@ describe('p969: header nav CTA is event-aware (no-event fallback)', () => {
     });
   });
 
-  it('P987: "/" header CTA mirrors the audit hero — "book a 15-min discovery call" → /intro', async () => {
+  it('P987: "/" header CTA mirrors the audit hero — "book a 15-min call" → /intro', async () => {
     // "/" no longer carries a webinar CTA at all, so the nav must not offer one (or the
     // letter) here — it mirrors the hero's alignment-audit action.
     render(<BrowserRouter><SimpleNavigation /></BrowserRouter>);
 
     await waitFor(() => {
-      const cta = screen.getByRole('link', { name: /book a 15-min discovery call/i });
+      const cta = screen.getByRole('link', { name: /book a 15-min call/i });
       expect(cta).toHaveAttribute('href', '/intro');
     });
     expect(

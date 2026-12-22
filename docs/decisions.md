@@ -6,6 +6,15 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-22 [product]: The call button reads "Book a 15-min call" everywhere. Founder decision, UNTESTED
+
+**Context:** Two labels led to /intro: "Book a 15-min discovery call" (header, landings) and "Book 15 minutes" (pricing, offers, the Support link).
+**Decision:** One label, "Book a 15-min call". "Discovery" is sales wording that does not help a visitor decide whether to click.
+**Alternatives rejected:** Keeping "discovery" to signal a first, exploratory conversation.
+**Consequences:** No booking data favoured either label. Falsifier: people arrive on the call expecting a free working session.
+
+---
+
 ## 2026-12-22 [product]: Questions go to our own Support, not a third-party chat widget
 
 **Context:** A competitor's pricing page has a chat bubble, and ours had no way to ask a question. Support (P1879) already answers signed-in members and hands questions to the team.
@@ -6138,6 +6147,7 @@ mock and reversed within the hour once seen live. PNG app icons still `#3b82f6` 
 
 ## 2026-10-02 [product]: The feed (Stories) is the front door; every landing books one 15-min discovery call
 
+**Reversed in part 2026-12-22, see "The call button reads \"Book a 15-min call\" everywhere". Still in force: everything except the button wording.**
 **Context:** No visitor ever booked the "free alignment audit" sold by the "/" landing. The founder also reached events three clicks deep (Groups → group → event). The decision was to show the product instead of describing it (P1392).
 **Decision:** (1) "/" redirects everyone to /feed, which opens on Stories. The build-the-right-thing landing moved to /builders, and `?referrer=`/`?login=` invite links still route through it. (2) Every landing (/builders, /coach, /founder when no experiment is upcoming, plus the nav) carries one CTA, "Book a 15-min discovery call" → /intro. The Clarity Letter CTA left /coach and /founder. (3) The menu reads Feed · Events (/events/list) · Groups · Pledgers · Pricing, reversing P1193's removal of "Events" (now a list, never a group page). (4) The feed has a "Sort:" pill (the /topics pattern), a cloud of the top 5 tags with internal #test/#p… tags hidden, a desktop-only rail (next events and groups), and story 1 pinned for signed-out visitors as a compact pinned-message bar that opens the story page.
 **Alternatives rejected:** A LinkedIn-style three-column home: phones lose the columns, and it adds a dozen links competing with the one CTA. Groups as "/": a group list means nothing before you know what a group does. A full pinned story card: it can't show the story's points (the feed attaches points only to its own page) and it takes a screen of space. A walkthrough, a letter demo with dummy data, or an org explainer: these explain before the visitor cares.

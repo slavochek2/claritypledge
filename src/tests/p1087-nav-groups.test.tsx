@@ -86,7 +86,7 @@ async function renderNav(route: string, { loggedIn = false, withLinks = false, c
 }
 
 const sessionCta = () => screen.queryAllByTitle('Start a live clarity session');
-const marketingCta = () => screen.queryAllByTitle('Book a 15-min discovery call');
+const marketingCta = () => screen.queryAllByTitle('Book a 15-min call');
 
 describe('P1087 — nav CTA suppression is scoped to the MARKETING cta, not the session one', () => {
   beforeEach(() => {

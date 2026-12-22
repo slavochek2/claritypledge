@@ -18,7 +18,7 @@ const PHONES = [
   { width: 320, height: 640 },
   { width: 430, height: 932 },
 ] as const;
-const CTA = 'Book a 15-min discovery call';
+const CTA = 'Book a 15-min call';
 
 /**
  * Waits for the page's own hero, then measures it. The site menu carries a link with the same

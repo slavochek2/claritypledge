@@ -66,7 +66,7 @@ const STRIPE_MEMBERSHIP_URL =
  * SCOPED before it can be priced. This package has a fixed price and a fixed deliverable,
  * so the call was friction the founder was charging themselves — "so it doesn't go through
  * the 15 minutes. The 15 minutes only for the custom ones." Coaching/Training/Consulting
- * keeps "Book 15 minutes" for exactly the reason this one loses it.
+ * keeps "Book a 15-min call" for exactly the reason this one loses it.
  */
 const STRIPE_PARTNERSHIP_URL =
   import.meta.env.VITE_STRIPE_PARTNERSHIP_URL ?? "https://buy.stripe.com/4gM14na9z3Snc7N29S1Jm0a";
@@ -498,7 +498,7 @@ export function OffersSection({ className = "" }: { className?: string }) {
                   analytics.track("offers_cta_clicked", { tier: "custom", destination: "intro" })
                 }
               >
-                Book 15 minutes
+                Book a 15-min call
                 <ArrowRightIcon className="h-4 w-4 shrink-0" />
               </CtaLink>
             </div>

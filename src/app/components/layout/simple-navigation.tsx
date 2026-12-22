@@ -154,7 +154,7 @@ function LoggedOutPrimaryCta({
     return (
       <Link
         to="/intro"
-        title="Book a 15-min discovery call"
+        title="Book a 15-min call"
         className={className}
         onClick={() => {
           analytics.track("nav_cta_clicked", { cta: "book_discovery_call", device });
@@ -162,7 +162,7 @@ function LoggedOutPrimaryCta({
         }}
       >
         <CalendarIcon className="w-4 h-4" />
-        Book a 15-min discovery call
+        Book a 15-min call
       </Link>
     );
   }

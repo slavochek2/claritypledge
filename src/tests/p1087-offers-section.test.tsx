@@ -117,7 +117,7 @@ describe('OffersSection — three-card offer ladder (P1087, founder UAT)', () =>
       // Round 5: the three labels are no longer two — each rung asks for what it actually
       // wants (buy the membership, buy the package, book a call to scope the custom work).
       screen.getByRole('link', { name: /buy for €1,450/i }),
-      screen.getByRole('link', { name: /book 15 minutes/i }),
+      screen.getByRole('link', { name: /book a 15-min call/i }),
     ];
     expect(ctas).toHaveLength(3);
     // Consistent shape — the thing founder UAT flagged as lost ("before we had the
@@ -134,9 +134,9 @@ describe('OffersSection — three-card offer ladder (P1087, founder UAT)', () =>
     renderSection();
     // Round 5: the 15-minute call is the gate for work that must be SCOPED before it can be
     // priced. The €1,450 package has a fixed price and a fixed deliverable, so it buys
-    // directly; a second "Book 15 minutes" here means a fixed-price offer silently regained
+    // directly; a second "Book a 15-min call" here means a fixed-price offer silently regained
     // a call in front of its checkout.
-    const talkFirst = screen.getAllByRole('link', { name: /book 15 minutes/i });
+    const talkFirst = screen.getAllByRole('link', { name: /book a 15-min call/i });
     expect(talkFirst).toHaveLength(1);
     expect(talkFirst[0]).toHaveAttribute('href', '/intro');
     expect(screen.getByRole('link', { name: /buy for €1,450/i })).toHaveAttribute(

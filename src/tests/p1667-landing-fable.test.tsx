@@ -27,7 +27,7 @@ import {
 
 const read = (p: string) => readFileSync(`${process.cwd()}/${p}`, 'utf8');
 const h2s = () => screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-const CTA = 'Book a 15-min discovery call';
+const CTA = 'Book a 15-min call';
 
 describe.each([
   ['builders', LandingFable, AGREED_BUILDERS, 'Your team agreed on the strategy. Each of your AIs ships 10x faster. In opposing directions.'],

@@ -171,7 +171,7 @@ describe('KISS Navigation', () => {
       // on /founder, whose hero still runs it, and the assertion moved there (below).
       it('at "/" shows the alignment-audit CTA → /intro, even when an event exists', async () => {
         render(<BrowserRouter><SimpleNavigation /></BrowserRouter>);
-        const cta = await screen.findByRole('link', { name: /book a 15-min discovery call/i });
+        const cta = await screen.findByRole('link', { name: /book a 15-min call/i });
         expect(cta).toHaveAttribute('href', '/intro');
         // Deliberately NOT event-aware here: an upcoming event is mocked, and the nav must
         // still show the audit, because "/" itself no longer offers the webinar.
@@ -184,7 +184,7 @@ describe('KISS Navigation', () => {
         window.history.pushState({}, '', '/pledgers');
         try {
           render(<BrowserRouter><SimpleNavigation /></BrowserRouter>);
-          const cta = await screen.findByRole('link', { name: /book a 15-min discovery call/i });
+          const cta = await screen.findByRole('link', { name: /book a 15-min call/i });
           expect(cta).toHaveAttribute('href', '/intro');
           expect(screen.queryByRole('link', { name: /try a clarity letter/i })).not.toBeInTheDocument();
           expect(screen.queryByRole('link', { name: new RegExp(WEBINAR_CTA_LABEL, 'i') })).not.toBeInTheDocument();
@@ -204,7 +204,7 @@ describe('KISS Navigation', () => {
           // compare would pass tautologically even if WEBINAR_REGISTER_URL drifted.
           expect(cta).toHaveAttribute('href', '/events/experiment');
           expect(WEBINAR_REGISTER_URL).toBe('/events/experiment');
-          expect(screen.queryByRole('link', { name: /book a 15-min discovery call/i })).not.toBeInTheDocument();
+          expect(screen.queryByRole('link', { name: /book a 15-min call/i })).not.toBeInTheDocument();
         } finally {
           window.history.pushState({}, '', '/'); // restore for later tests
         }
@@ -215,7 +215,7 @@ describe('KISS Navigation', () => {
         window.history.pushState({}, '', '/coach');
         try {
           render(<BrowserRouter><SimpleNavigation /></BrowserRouter>);
-          const cta = screen.getByRole('link', { name: /book a 15-min discovery call/i });
+          const cta = screen.getByRole('link', { name: /book a 15-min call/i });
           expect(cta).toHaveAttribute('href', '/intro');
           expect(screen.queryByRole('link', { name: /try a clarity letter/i })).not.toBeInTheDocument();
           expect(screen.queryByRole('link', { name: new RegExp(WEBINAR_CTA_LABEL, 'i') })).not.toBeInTheDocument();

@@ -121,9 +121,9 @@ describe('P1506 /hospitals — content', () => {
     expect(within(items[3]).getByRole('link').getAttribute('href')).toBe('https://doi.org/10.1086/261651');
   });
 
-  it('has one primary action, Book a 15-min discovery call → /intro, in the hero and the closing section only', () => {
+  it('has one primary action, Book a 15-min call → /intro, in the hero and the closing section only', () => {
     renderPage();
-    const cta = screen.getAllByRole('link', { name: /Book a 15-min discovery call/ });
+    const cta = screen.getAllByRole('link', { name: /Book a 15-min call/ });
     expect(cta).toHaveLength(2);
     for (const c of cta) expect(c).toHaveAttribute('href', '/intro');
     // P1674: the fable buttons are bg-blue-600 (hero) and white (closing band), so the old colour
@@ -261,7 +261,7 @@ describe('P1506 /hospitals — analytics', () => {
   it('tracks page view and the CTA by location', () => {
     renderPage();
     expect(track).toHaveBeenCalledWith('landing_page_viewed', { variant: 'hospitals' });
-    const [hero, closing] = screen.getAllByRole('link', { name: /Book a 15-min discovery call/ });
+    const [hero, closing] = screen.getAllByRole('link', { name: /Book a 15-min call/ });
     fireEvent.click(hero);
     expect(track).toHaveBeenCalledWith('hospitals_cta_clicked', { location: 'hero' });
     fireEvent.click(closing);

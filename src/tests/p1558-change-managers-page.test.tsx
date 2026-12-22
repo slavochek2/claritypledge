@@ -99,9 +99,9 @@ describe('P1558 /change-managers - content', () => {
     expect(within(items[2]).getByRole('link').getAttribute('href')).toBe('https://doi.org/10.1086/261651');
   });
 
-  it('has one primary action, Book a 15-min discovery call to /intro, in the hero and the closing section only', () => {
+  it('has one primary action, Book a 15-min call to /intro, in the hero and the closing section only', () => {
     renderPage();
-    const cta = screen.getAllByRole('link', { name: /Book a 15-min discovery call/ });
+    const cta = screen.getAllByRole('link', { name: /Book a 15-min call/ });
     expect(cta).toHaveLength(2);
     for (const c of cta) expect(c).toHaveAttribute('href', '/intro');
     // P1671: the fable layout's CTA is blue in the hero and white on the blue closing band; the
@@ -122,7 +122,7 @@ describe('P1558 /change-managers - analytics', () => {
   it('tracks page view, the CTA by location and the demo link', () => {
     renderPage();
     expect(track).toHaveBeenCalledWith('landing_page_viewed', { variant: 'change-managers' });
-    const [hero, closing] = screen.getAllByRole('link', { name: /Book a 15-min discovery call/ });
+    const [hero, closing] = screen.getAllByRole('link', { name: /Book a 15-min call/ });
     fireEvent.click(hero);
     expect(track).toHaveBeenCalledWith('change_managers_cta_clicked', { location: 'hero' });
     fireEvent.click(closing);

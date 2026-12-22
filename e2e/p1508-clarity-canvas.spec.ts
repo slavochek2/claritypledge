@@ -638,7 +638,7 @@ test.describe('P1508: Clarity Canvas', () => {
     }
     await expect(page.getByTestId('canvas-project-tag')).toHaveText(fx.tag);
     await expect(page.getByTestId('canvas-intro')).toHaveCount(0);
-    await expect(page.getByRole('link', { name: /discovery call/i })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /15-min call/i })).toHaveCount(0);
     await expect(page.locator('footer')).toHaveCount(0);
     // Inside the canvas the project's user tag is where the reader already is: not a link to the
     // feed; the reserved canvas tag is never shown.

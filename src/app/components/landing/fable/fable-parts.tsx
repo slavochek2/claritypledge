@@ -67,7 +67,7 @@ export function AuditCTA({ location, tone = "primary" }: { location: CtaLocation
   return (
     <FableButton to="/intro" onClick={() => cta?.(location)} tone={tone}>
       <CalendarIcon className="w-5 h-5 shrink-0" />
-      Book a 15-min discovery call
+      Book a 15-min call
     </FableButton>
   );
 }

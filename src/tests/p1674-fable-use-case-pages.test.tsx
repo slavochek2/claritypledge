@@ -42,7 +42,7 @@ import { AGREED_COACH, AGREED_COMMUNITIES, AGREED_FOUNDER, AGREED_HIRING, AGREED
 import { layoutFor } from '@/app/components/landing/fable/fable-agreed-layout';
 import { WEBINAR_CTA_LABEL, WEBINAR_REGISTER_URL } from '@/app/content/webinar';
 
-const CALL = 'Book a 15-min discovery call';
+const CALL = 'Book a 15-min call';
 const PAGES = {
   '/hiring': ProgramPage,
   '/coach': CoachPartnershipPage,

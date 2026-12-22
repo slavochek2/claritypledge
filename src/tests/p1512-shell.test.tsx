@@ -667,7 +667,7 @@ describe('P1512 — the public website, signed in', () => {
     expect(nav.getByRole('button', { name: 'Log out' })).toBeInTheDocument();
     expect(nav.queryByRole('link', { name: /^log in$/i })).toBeNull();
     expect(nav.queryByRole('link', { name: /create account/i })).toBeNull();
-    expect(nav.queryByRole('link', { name: /discovery call/i })).toBeNull();
+    expect(nav.queryByRole('link', { name: /15-min call/i })).toBeNull();
     // The app nav is not drawn on the website.
     expect(nav.queryByRole('link', { name: /^artifacts$/i })).toBeNull();
     expect(nav.queryByRole('link', { name: /my profile/i })).toBeNull();
@@ -761,7 +761,7 @@ describe('P1512 — the public website, signed in', () => {
     const logins = nav.getAllByRole('link', { name: /^log in$/i });
     expect(logins.length).toBeGreaterThan(0);
     for (const l of logins) expect(l).toHaveAttribute('href', '/login');
-    expect(nav.getByRole('link', { name: /discovery call/i })).toBeInTheDocument();
+    expect(nav.getByRole('link', { name: /15-min call/i })).toBeInTheDocument();
     expect(nav.queryByRole('link', { name: 'Open app' })).toBeNull();
     expect(nav.queryByRole('button', { name: 'Log out' })).toBeNull();
     expect(sidebar(container)).toBeNull();

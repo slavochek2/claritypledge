@@ -27,7 +27,7 @@ import { CHANGE_MANAGERS_OG } from '@/app/content/change-managers-og';
 
 /** Every event name in the spec's Invariants table. */
 const TABLE_EVENTS = ['landing_page_viewed', 'alignment_audit_cta_clicked', 'change_managers_cta_clicked', 'change_managers_pledge_clicked'];
-const CTA = 'Book a 15-min discovery call';
+const CTA = 'Book a 15-min call';
 
 function renderAt(url: string, page: React.ReactNode) {
   return render(

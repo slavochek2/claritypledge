@@ -122,7 +122,7 @@ describe('PlansSection (P1794)', () => {
   it('routes the free and custom CTAs', async () => {
     await renderPlans();
     expect(screen.getByTestId('plan-free-cta')).toHaveAttribute('href', '/signup');
-    expect(screen.getByRole('link', { name: 'Book 15 minutes' })).toHaveAttribute('href', '/intro');
+    expect(screen.getByRole('link', { name: 'Book a 15-min call' })).toHaveAttribute('href', '/intro');
   });
 
   it('shows a signed-in person no Free button: they already have Free (P1866)', async () => {

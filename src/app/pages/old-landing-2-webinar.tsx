@@ -2,7 +2,7 @@
  * /founder's two event-aware actions, in the fable look (P1674; behaviour from P958, P969, P1392).
  *
  * WebinarCTA: when an upcoming event exists, "Join the next Clarity Experiment" → the registration
- * URL; when none exists, "Book a 15-min discovery call" → /intro (no broken promise of a "next"
+ * URL; when none exists, "Book a 15-min call" → /intro (no broken promise of a "next"
  * session that does not exist). Both buttons send `webinar_cta_clicked` with location "hero" (the
  * value the old layout sent, the button size) and `has_event`.
  * WebinarDateLine: the next event's date in the visitor's timezone, only when one exists.
@@ -20,7 +20,7 @@ export function WebinarCTA({ hasEvent, tone = "primary" }: { hasEvent: boolean; 
     return (
       <FableButton to="/intro" onClick={onClick} tone={tone}>
         <CalendarIcon className="w-5 h-5 shrink-0" />
-        Book a 15-min discovery call
+        Book a 15-min call
       </FableButton>
     );
   }

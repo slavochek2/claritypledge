@@ -160,7 +160,7 @@ To report a message, a story, a point, a letter or a person, open its menu and c
 - pledge | /sign-pledge | Read the pledge
 - agreement | /agreements/new | Make a partner agreement
 - pricing | /pricing | See the plans
-- intro | /intro | Book 15 minutes
+- intro | /intro | Book a 15-min call
 - settings | /settings | Open Settings
 - privacy | /privacy-policy | Read the privacy policy
 - privacy-email | mailto:privacy@claritypledge.com | Write to the privacy address
