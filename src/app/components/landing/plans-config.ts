@@ -52,6 +52,7 @@ export const PLAN_ROWS: PlanRow[] = [
     subscription: "500/mo",
     note: "an AI that helps you put your thinking into words",
   },
+  { label: "Priority support", free: false, subscription: true },
   { label: "Letters, canvas, groups, events", free: true, subscription: true },
 ];
 

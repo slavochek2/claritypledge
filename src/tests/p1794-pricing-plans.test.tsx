@@ -174,8 +174,9 @@ describe('PlansSection (P1794)', () => {
   it('lists the same rows on Free and Premium, marking what Free lacks', async () => {
     await renderPlans();
     expect(screen.getAllByText('Group calls')).toHaveLength(2);
-    // Free lacks group calls and video recording; Premium has every row.
-    expect(screen.getAllByText('(not included)', { exact: false })).toHaveLength(2);
+    expect(screen.getAllByText('Priority support')).toHaveLength(2);
+    // Free lacks group calls, video recording and priority support; Premium has every row.
+    expect(screen.getAllByText('(not included)', { exact: false })).toHaveLength(3);
     expect(screen.getByText('up to 45 min')).toBeTruthy();
     expect(screen.getByText('up to 30 people')).toBeTruthy();
     expect(screen.getByText('500/mo')).toBeTruthy();

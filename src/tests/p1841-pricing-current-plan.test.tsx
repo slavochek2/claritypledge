@@ -47,8 +47,8 @@ describe('P1841 copy', () => {
         </MemoryRouter>
       </HelmetProvider>,
     );
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent("Make sure you're understood the way you mean it");
-    expect(screen.getByText('Keep your high-stakes meetings from getting stuck. Start with the founder as your guide, then carry on by yourself.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent("Keep your high-stakes meetings from getting stuck");
+    expect(screen.getByText('Make sure everyone is understood the way they mean it. Start with the founder as your guide, then carry on by yourself.')).toBeInTheDocument();
   });
 
   it('says who each plan is for (P1866 wording)', () => {
