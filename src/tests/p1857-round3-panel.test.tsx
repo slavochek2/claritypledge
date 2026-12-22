@@ -32,7 +32,7 @@ beforeEach(() => { h.desktop.value = true; });
 const round = (over: Partial<ListeningRound> = {}) =>
   ({ id: 'r1', threadRootId: 'root1', speakerId: 'u1', partnerId: 'u2', listenerId: 'u2', status: 'active', endedBy: null, ...over }) as ListeningRound;
 
-// D53 (round 4): the bottom edge on a phone and outside a call too. D68 (round 5): End round is small grey text, filled only at 10/10. D65: no Back.
+// D53 (round 4): the bottom edge on a phone and outside a call too. D68 (round 5): End round is small text, filled only at 10/10; D112: blue, not grey. D65: no Back.
 describe('D42, D53, D65, D68: End round at the bottom of the round panel', () => {
   const Celebrating = ({ on }: { on: (shown: boolean) => void }) => { useEffect(() => on(true), [on]); return <div data-testid="body" />; };
   const panel = (inCall: boolean, celebrate = false) => render(
@@ -51,14 +51,17 @@ describe('D42, D53, D65, D68: End round at the bottom of the round panel', () =>
     ['a desktop call', true, true],
     ['a phone call', false, true],
     ['outside a call', true, false],
-  ])('D68, %s: End round is small grey text in the footer, not full width, and not in the header', (_where, desktop, inCall) => {
+  ])('D68, D112, %s: End round is a small blue text button in the footer, not full width, and not in the header', (_where, desktop, inCall) => {
     h.desktop.value = desktop;
     panel(inCall);
     const footer = screen.getByTestId('listening-round-footer');
     const end = within(footer).getByTestId('listening-end-round-button');
     expect(end).toHaveTextContent(LISTENING_GAME_UI.endRound);
     expect(end.className).not.toContain('w-full');
-    expect(end.className).toContain('text-muted-foreground');
+    // D112: a blue text button, so it reads as pressable; never filled here.
+    expect(end.className).toContain('text-blue-700');
+    expect(end.className).not.toContain('text-muted-foreground');
+    expect(end.className).not.toContain('bg-blue-600');
     expect(within(footer).queryByTestId('listening-end-round-main')).toBeNull();
     expect(within(screen.getByTestId('listening-panel-header')).queryByTestId('listening-end-round-button')).toBeNull();
     // The footer is the panel's last part: its bottom edge.

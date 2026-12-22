@@ -117,12 +117,13 @@ describe("D87: a phone's pictures during a round", () => {
     expect(screen.getByTestId('tile-opt-in-word')).toHaveTextContent(LISTENING_GAME_UI.undecidedMark);
     cleanup();
     show(tile(), marks({ optedIn: false, optIn: 'undecided', isSelf: true, onReviewPrinciple: () => {} }), true);
-    expect(screen.getByTestId('tile-review-principle')).toHaveTextContent(LISTENING_GAME_UI.undecidedMark);
+    // Round 8, D106: your own reads "Opt in?".
+    expect(screen.getByTestId('tile-review-principle')).toHaveTextContent(LISTENING_GAME_UI.optInQuestion);
   });
 });
 
 describe('your own small picture', () => {
-  it('"Undecided" is a small word that fits the picture, at least 10 px', () => {
+  it('D106: "Opt in?" is a small word that fits the picture, at least 10 px', () => {
     show(tile(), marks({ optedIn: false, optIn: 'undecided', isSelf: true, onReviewPrinciple: () => {} }), false, { small: true });
     const word = screen.getByTestId('tile-review-principle').firstElementChild!;
     expect(word.className).toContain('text-[10px]');

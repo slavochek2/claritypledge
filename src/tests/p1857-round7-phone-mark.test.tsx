@@ -140,7 +140,7 @@ describe('P1857 round 7, D103: the transcription on a phone is a mark beside the
     render(
       <RoomTopBar model={{ mode: 'group', conversationId: 'c1', name: 'Room', status: '04:12', direct: false, message: null } as never} header="pt-2"
         tr={{ transcribe: tr(), otherName: null, onAction: vi.fn() } as never} barVisible minimise={vi.fn()}
-        people={{ list: [], open: false, toggle: vi.fn() } as never} tiles={ctx.call.tiles} recording={undefined as never} isDesktop={false} inCall inRound={false} />,
+        people={{ list: [], open: false, toggle: vi.fn() } as never} tiles={ctx.call.tiles} recording={undefined as never} isDesktop={false} inCall />,
     );
     expect(screen.getByTestId('call-people').nextElementSibling).toBe(screen.getByTestId('call-activity'));
   });

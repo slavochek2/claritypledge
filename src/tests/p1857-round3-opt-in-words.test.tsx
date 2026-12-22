@@ -100,11 +100,13 @@ describe('D40: the word on someone else\'s picture', () => {
     const { container } = render(<OptInMark optedIn={false} state={null} onClick={null} />);
     expect(container).toBeEmptyDOMElement();
   });
-  it('a small strip picture has no room for a word: the check alone, or nothing', () => {
+  // Round 8, D106: it showed nothing for the other two; now each has its icon alone.
+  it('D106: a small strip picture has no room for a word: the icon alone', () => {
     const view = render(<OptInMark optedIn state="in" small onClick={null} />);
     expect(screen.getByTestId('tile-opted-in').textContent).toBe('');
     view.rerender(<OptInMark optedIn={false} state="out" small onClick={null} />);
-    expect(screen.queryByTestId('tile-opt-in-word')).toBeNull();
+    expect(screen.getByTestId('tile-opt-in-word').textContent).toBe('');
+    expect(screen.getByTestId('tile-opt-in-word').querySelector('.lucide-x')).not.toBeNull();
   });
 });
 
@@ -113,8 +115,9 @@ describe('D40: your own word is a blue-bordered button that opens the principle'
     const open = vi.fn();
     const view = render(<OptInMark optedIn={false} state="undecided" onClick={open} />);
     for (const [state, word, label] of [
-      ['undecided', LISTENING_GAME_UI.undecidedMark, LISTENING_GAME_UI.notOptedInMarkMine],
-      ['out', LISTENING_GAME_UI.optedOutMark, LISTENING_GAME_UI.optedOutMarkMine],
+      // Round 8, D106: your own reads "Opt in?" for both.
+      ['undecided', LISTENING_GAME_UI.optInQuestion, LISTENING_GAME_UI.notOptedInMarkMine],
+      ['out', LISTENING_GAME_UI.optInQuestion, LISTENING_GAME_UI.optedOutMarkMine],
       ['in', LISTENING_GAME_UI.optedInMark, LISTENING_GAME_UI.optedInMarkMine],
     ] as const) {
       view.rerender(<OptInMark optedIn={state === 'in'} state={state} onClick={open} />);

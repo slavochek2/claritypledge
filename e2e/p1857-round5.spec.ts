@@ -345,7 +345,10 @@ test('D65, D72: you asked and wait; the other person gets one small notice and n
   await panelOf(pageA).getByTestId('listening-draft-ask').click();
   await expect(panelOf(pageA).getByTestId('listening-waiting-cancel')).toBeVisible({ timeout: STEP });
   await row(pageA, 'nothing', 'you asked, waiting');
-  await infoOverActions(pageA, panelOf(pageA).getByTestId('listening-pending-waiting'), panelOf(pageA).getByTestId('listening-waiting-cancel'), panelOf(pageA), 'waiting');
+  // Round 9, D112 (it replaced D67's place for Cancel): one line at the top, "Waiting for … to accept…", with Cancel beside it.
+  const [line, cancel, whole] = [await boxOf(panelOf(pageA).getByTestId('listening-pending-waiting')), await boxOf(panelOf(pageA).getByTestId('listening-waiting-cancel')), await boxOf(panelOf(pageA))];
+  expect(cancel.y + cancel.height / 2, 'Cancel is beside the line, not under it').toBeLessThan(line.y + line.height + 1);
+  expect(cancel.y + cancel.height, 'at the top of the panel').toBeLessThan(whole.y + whole.height / 2);
   await shot(pageA, '07-waiting');
 
   await expect(notice(pageB)).toBeVisible({ timeout: STEP });
@@ -389,7 +392,7 @@ test('D81: Not now closes the panel by itself, as it was before the request, and
   await expect(pageA.locator('[data-sonner-toast]')).toHaveCount(0);
   await row(pageA, 'ask', 'they said Not now');
   await shot(pageA, '07b-not-now');
-  await expect(pageA.getByTestId('listening-not-now-notice')).toHaveCount(0, { timeout: 10_000 });
+  await expect(pageA.getByTestId('listening-not-now-notice')).toHaveCount(0, { timeout: 12_000 }); // round 9, D113: 8 seconds, was 6
 });
 
 test('D67, D68, D69: the round, rating needed, answered first, both answered, hidden and back, the chat during it', async () => {
@@ -465,9 +468,8 @@ test('D70: Your Mirror lists this call\'s Clarifies, the older ones under "Earli
   const seat = await ok<{ id: string }>(admin.from('transcribe_room_members').select('id').eq('room_id', room.id).eq('profile_id', B.user.id).single(), 'seat');
   await ok(admin.from('transcribe_messages').insert({ room_id: room.id, member_id: seat.id, text: 'I think we should hire before we cut the budget', spoken_at: new Date().toISOString() }), 'line');
 
-  await pageB.getByTestId('call-chat').click();
   const b = panelOf(pageB);
-  await b.getByTestId('call-tab-mirror').click();
+  await expect(b.getByTestId('call-mirror-tab')).toBeVisible({ timeout: STEP }); // round 9, D114: that press opened Your Mirror
   const earlier = b.getByTestId('mirror-earlier');
   await expect(earlier).toHaveText('Earlier (2)', { timeout: STEP });
   await expect(earlier).toHaveAttribute('aria-expanded', 'false');

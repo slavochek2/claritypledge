@@ -16,13 +16,23 @@ export function dismissMeetingReady(conversationId: string): void {
   emit();
 }
 
-/** The (i) beside the call's title: the closed card shows again (founder UAT 2026-12-10, like Meet's meeting details). */
+/** P1857 D110: once a second person is in the call the card has done its work and closes by itself, once: opened again with
+ *  the (i), it stays. */
+const met = new Set<string>();
+export function closeOnceMet(conversationId: string): void {
+  if (met.has(conversationId)) return;
+  met.add(conversationId);
+  dismissMeetingReady(conversationId);
+}
+
+/** The (i) beside the call's title: the closed card shows again (founder UAT, like Meet's meeting details). */
 export function showMeetingReady(conversationId: string): void {
   if (closed.delete(conversationId)) emit();
 }
 
 /** The call ended: the next call in this meeting shows the card again. */
 export function resetMeetingReady(conversationId: string): void {
+  met.delete(conversationId);
   if (closed.delete(conversationId)) emit();
 }
 

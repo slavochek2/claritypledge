@@ -1,14 +1,14 @@
 /**
  * @file use-mic-question.ts
- * @description P1857 D84: before the browser asks about the microphone, the page does, as Google Meet does. The first press of
- * "Ask to join" while the browser has not been asked opens one question in the button's place; its answer lets that press go
- * on. Once per visit, for both "Ask to join" buttons. After it nothing asks without a press: a refusal turns the microphone
- * off, and turning it on again in the tile asks the browser then.
+ * @description P1857 D84: before the browser asks about the microphone, the page does, as Google Meet does. D105: the question
+ * opens with the ask step or the waiting step, in the button's place; at the signed-out door it opens at the first press of
+ * "Ask to join", and its answer lets that press go on. Once per visit. After it nothing asks without a press: a refusal
+ * turns the microphone off, and pressing it in the tile ("Allow microphone") asks the browser then.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { micPermission, type MicPermission } from '@/lib/calls/mic-permission';
-import { HINT_BLOCKED } from './guest-waiting-copy';
-import type { GuestPreview } from './use-guest-preview';
+import { HINT_ALLOW_MIC } from './guest-waiting-copy';
+import { wasRefused, type GuestPreview } from './use-guest-preview';
 
 export interface MicQuestion {
   open: boolean;
@@ -22,31 +22,36 @@ export interface MicQuestion {
   drop: () => void;
 }
 
+/** Which screen with the person's tile is up. */
+export type MicStep = 'door' | 'ask' | 'wait' | null;
+
 const stopAll = (s: MediaStream) => s.getTracks().forEach((t) => t.stop());
+
+/** `none`: there is no microphone it could open. */
+type Answer = 'yes' | 'refused' | 'none';
 
 /** Brings up the browser's question and lets go of what it opened: only the answer is wanted. A camera that is missing or
  *  blocked leaves the microphone alone; that second question comes only while the press is still `wanted`. */
-async function askBrowser(withCamera: boolean, wanted: () => boolean): Promise<boolean> {
+async function askBrowser(withCamera: boolean, wanted: () => boolean): Promise<Answer> {
   const open = async (video: boolean) => stopAll(await navigator.mediaDevices.getUserMedia(video ? { audio: true, video: true } : { audio: true }));
   if (withCamera) {
     try {
       await open(true);
-      return true;
+      return 'yes';
     } catch {
-      if (!wanted()) return false;
+      if (!wanted()) return 'refused';
     }
   }
   try {
     await open(false);
-    return true;
-  } catch {
-    return false;
+    return 'yes';
+  } catch (e) {
+    return wasRefused(e) ? 'refused' : 'none';
   }
 }
 
-/** `waiting`: the person has asked to join and waits for the host. */
-export function useMicQuestion(preview: GuestPreview, waiting: boolean) {
-  const { setMic, hintMic, micAllowed: allowed, onMicPermission, stopAll: stopCamera, micHint, toggleMic: toggle } = preview;
+export function useMicQuestion(preview: GuestPreview, step: MicStep) {
+  const { setMic, hintMic, micAllowed: allowed, knowMic, onMicPermission, stopAll: stopCamera, micHint, micOn, micLive, retryMic } = preview;
   const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState(false);
   const answered = useRef(false);
@@ -54,38 +59,41 @@ export function useMicQuestion(preview: GuestPreview, waiting: boolean) {
   /** Which press of Allow is waiting for the browser; "Continue without" ends it. */
   const turn = useRef(0);
 
+  const end = useCallback((on: boolean) => {
+    turn.current += 1;
+    setAsking(false);
+    setOpen(false);
+    goOn.current?.(on);
+    goOn.current = null;
+  }, []);
   const answer = useCallback(() => {
     answered.current = true;
-    turn.current += 1;
-    setAsking(false);
-    setOpen(false);
-    goOn.current?.(true);
-    goOn.current = null;
-  }, []);
-
-  const drop = useCallback(() => {
-    turn.current += 1;
-    setAsking(false);
-    setOpen(false);
-    goOn.current?.(false);
-    goOn.current = null;
-  }, []);
+    end(true);
+  }, [end]);
+  const drop = useCallback(() => end(false), [end]);
   useEffect(() => drop, [drop]); // so does leaving the page
 
-  const refused = useCallback(async () => {
-    setMic(false);
-    if ((await micPermission()) === 'denied') hintMic(HINT_BLOCKED);
-  }, [setMic, hintMic]);
+  /** One press that asks the browser. A yes turns the microphone on: that is what was pressed. Null: it is no longer wanted. */
+  const ask = useCallback(async (withCamera: boolean): Promise<MicPermission | null> => {
+    const mine = (turn.current += 1);
+    const wanted = () => mine === turn.current;
+    setAsking(withCamera);
+    const said = await askBrowser(withCamera, wanted);
+    if (!wanted()) return null;
+    let now: MicPermission = said === 'yes' ? 'granted' : await micPermission();
+    if (!wanted()) return null;
+    // Refused though the site is allowed: the computer itself blocks it.
+    if (said === 'refused' && now === 'granted') now = 'denied';
+    setAsking(false);
+    knowMic(now);
+    setMic(said === 'yes');
+    hintMic(now === 'denied' ? HINT_ALLOW_MIC : null);
+    return now;
+  }, [knowMic, setMic, hintMic]);
 
   const allow = useCallback(async () => {
-    const mine = (turn.current += 1);
-    setAsking(true);
-    const yes = await askBrowser(true, () => mine === turn.current);
-    if (mine !== turn.current) return;
-    allowed.current = yes;
-    if (!yes) await refused();
-    if (mine === turn.current) answer();
-  }, [answer, refused, allowed]);
+    if (await ask(true)) answer();
+  }, [answer, ask]);
 
   const without = useCallback(() => {
     setMic(false);
@@ -98,23 +106,32 @@ export function useMicQuestion(preview: GuestPreview, waiting: boolean) {
   // answered, a yes for one time only that ran out, a reset. (Until that is read, the join itself does not ask either:
   // `micAllowed` is false.)
   const heard = useCallback((now: MicPermission) => {
-    allowed.current = now === 'granted';
+    knowMic(now);
     if (now === 'ask' && answered.current) setMic(false);
-  }, [allowed, setMic]);
+  }, [knowMic, setMic]);
   useEffect(() => {
     onMicPermission.current = heard;
     return () => { onMicPermission.current = null; };
   }, [onMicPermission, heard]);
+
+  const hint = useRef(micHint);
+  hint.current = micHint;
   useEffect(() => {
-    if (!waiting || answered.current) return;
+    if (!step) return;
     let live = true;
     void micPermission().then((now) => {
-      if (!live || answered.current) return;
-      answered.current = true;
+      if (!live || allowed.current) return; // a yes got by a press here stands, also in a browser that still answers "not asked"
       heard(now);
+      if (step === 'door' || answered.current) return;
+      if (now !== 'ask') {
+        answered.current = step === 'wait';
+        return;
+      }
+      setMic(false); // let in before the answer: off, and nothing asks
+      if (!hint.current) setOpen(true);
     });
     return () => { live = false; };
-  }, [waiting, heard]);
+  }, [step, heard, setMic, allowed]);
 
   /** Resolves when the press may go on: at once, or with the answer. False: the question of an earlier press is still open, or
    *  the person went back. */
@@ -126,27 +143,25 @@ export function useMicQuestion(preview: GuestPreview, waiting: boolean) {
     goOn.current = go;
     const now = await micPermission();
     if (goOn.current !== go) return false;
-    if (now === 'ask' && !micHint) {
+    if (now === 'ask' && !micHint && !allowed.current) {
       setOpen(true);
       return held;
     }
-    allowed.current = now === 'granted';
+    if (!allowed.current) knowMic(now);
     answered.current ||= allowed.current; // a yes that ends later turns the microphone off; no question comes after the press
     goOn.current = null;
     return true;
-  }, [micHint, allowed]);
+  }, [micHint, allowed, knowMic]);
 
-  /** The tile's microphone. Off to on, after a question that did not end in yes: the browser asks now, at the press. */
+  /** The tile's microphone. Where the browser was not asked, or said no, the press asks it. */
   const toggleMic = useCallback(() => {
-    if (preview.micOn || micHint || !answered.current || allowed.current) return toggle();
-    const mine = (turn.current += 1);
-    void askBrowser(false, () => true).then((yes) => {
-      if (mine !== turn.current) return;
-      allowed.current = yes;
-      if (yes) setMic(true);
-      else void refused();
+    if (micLive) return setMic(false);
+    if (micHint && micHint !== HINT_ALLOW_MIC) return; // there is none
+    if (allowed.current) return micOn ? retryMic() : setMic(true);
+    void ask(false).then((now) => {
+      if (now && now !== 'ask') answer(); // it answered the page's own question as well
     });
-  }, [preview.micOn, micHint, toggle, setMic, refused, allowed]);
+  }, [micLive, micHint, micOn, retryMic, setMic, allowed, ask, answer]);
 
   const question: MicQuestion = { open, asking, allow: () => void allow(), without, drop };
   return { question, before, toggleMic };

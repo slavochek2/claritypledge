@@ -4,6 +4,8 @@
  */
 export const GUEST_WAITING_LINE = 'Please wait until a meeting host brings you into the call';
 export const HINT_BLOCKED = 'Blocked';
+/** The microphone's, while the browser was not asked yet or blocks it; pressing it asks again. */
+export const HINT_ALLOW_MIC = 'Allow microphone'; // [copy: draft] P1857 D105
 /** P1857 D84: under the buttons, once the browser blocks one of them. */
 export const unblockLine = (what: 'microphone' | 'camera' | 'microphone and camera') => `To undo it, open your browser's settings for this site and allow the ${what}.`; // [copy]
 export const HINT_NO_CAMERA = 'No camera';

@@ -122,7 +122,7 @@ describe('the way back to your own round', () => {
   });
   it('D69: a hidden round is a way back in the ask\'s place, "Back to round · state", and presses to return', () => {
     const onReturn = vi.fn();
-    render(<RoomAskPair slot={{ kind: 'back', state: 'your rating is needed', onReturn }} quiet={false} transcribe={null} />);
+    render(<RoomAskPair slot={{ kind: 'back', state: 'your rating is needed', onReturn }} transcribe={null} onClarify={vi.fn()} />);
     const back = screen.getByTestId('call-round-return');
     expect(back).toHaveTextContent(`${LISTENING_GAME_UI.backToRound} · your rating is needed`);
     expect(screen.queryByTestId('call-request-to-listen')).toBeNull(); // never both slots
@@ -130,7 +130,7 @@ describe('the way back to your own round', () => {
     expect(onReturn).toHaveBeenCalledTimes(1);
   });
   it('control: nothing hidden, no slot: neither button', () => {
-    render(<RoomAskPair slot={null} quiet={false} transcribe={null} />);
+    render(<RoomAskPair slot={null} transcribe={null} onClarify={vi.fn()} />);
     expect(screen.queryByTestId('call-round-return')).toBeNull();
     expect(screen.queryByTestId('call-request-to-listen')).toBeNull();
   });

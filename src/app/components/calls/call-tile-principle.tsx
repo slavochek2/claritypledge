@@ -1,12 +1,13 @@
 /**
  * @file call-tile-principle.tsx
  * @description P1857 (D11, D21, D40): the opt-in word after a name. Round 3, D40 (founder: "undecided, and then opted in
- * or opted out"): every picture says "Undecided", "Opted in" with the check, or "Opted out", in plain grey (never red:
- * red is only Leave, D8). Yours is the same word on a small blue-bordered button that opens the principle, to opt in or
- * out; its reach is 44px, larger than it looks. Nothing shows until the list of answers has loaded (`state` null), so
- * nobody flashes "Undecided" on a reload. A small strip picture has no room for a word: it shows the check alone.
+ * or opted out"): every picture says "Undecided", "Opted in" or "Opted out", in plain grey (never red: red is only Leave,
+ * D8). Round 8, D106: each has its icon before the word (the check, a question mark, an X). Yours is a small blue-bordered
+ * button that opens the principle, to opt in or out, and reads "Opt in?" until you have; its reach is 44px, larger than it
+ * looks. Nothing shows until the list of answers has loaded (`state` null), so nobody flashes "Undecided" on a reload.
+ * A small picture has no room for a word: someone else's shows the icon alone.
  */
-import { Check } from 'lucide-react';
+import { Check, CircleHelp, X } from 'lucide-react';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { cn } from '@/lib/utils';
 import type { OptInState } from './call-stage-listening';
@@ -25,6 +26,13 @@ const WORD: Record<OptInState, string> = {
   undecided: LISTENING_GAME_UI.undecidedMark,
 };
 
+/** D106: the mark's icon, in the quiet colour of its word; opted in keeps the blue dot. */
+function Icon({ state }: { state: OptInState }) {
+  if (state === 'in') return <Dot />;
+  const Glyph = state === 'out' ? X : CircleHelp;
+  return <Glyph size={12} strokeWidth={2.5} className="shrink-0" aria-hidden="true" />;
+}
+
 const MINE: Record<OptInState, string> = {
   in: LISTENING_GAME_UI.optedInMarkMine,
   out: LISTENING_GAME_UI.optedOutMarkMine,
@@ -41,8 +49,9 @@ function Word({ state, mine, small = false }: { state: OptInState; mine: boolean
         mine ? 'border border-blue-500 bg-neutral-900 font-semibold text-blue-300' : 'bg-black/55 font-medium text-neutral-300',
       )}
     >
-      {state === 'in' && <Dot />}
-      {WORD[state]}
+      <Icon state={state} />
+      {/* A phone's strip (56 px wide) has no room for the word: its icon in the blue border, the button named in full. */}
+      <span className={small ? '[@container(max-width:62px)]:hidden' : undefined}>{mine && state !== 'in' ? LISTENING_GAME_UI.optInQuestion : WORD[state]}</span>
     </span>
   );
 }
@@ -58,12 +67,13 @@ export function OptInMark({ optedIn, state, small = false, checkOnly = false, on
 }) {
   const s: OptInState | null = state === undefined ? (optedIn ? 'in' : 'undecided') : state;
   if (!s) return null;
-  const dot = small || (checkOnly && s === 'in');
+  const checkAlone = s === 'in' && (small || checkOnly);
   if (!onClick) {
-    if (dot) return s === 'in' ? <span data-testid="tile-opted-in" data-opt-in="in" role="img" aria-label={WORD.in} title={WORD.in} className="shrink-0"><Dot /></span> : null;
     return (
       <span data-testid={s === 'in' ? 'tile-opted-in' : 'tile-opt-in-word'} data-opt-in={s} role="img" aria-label={WORD[s]} title={WORD[s]} className="shrink-0">
-        <Word state={s} mine={false} small={small} />
+        {checkAlone ? <Dot /> : small
+          ? <span className="flex rounded-full bg-black/55 p-0.5 text-neutral-300"><Icon state={s} /></span>
+          : <Word state={s} mine={false} />}
       </span>
     );
   }
@@ -78,7 +88,7 @@ export function OptInMark({ optedIn, state, small = false, checkOnly = false, on
       onClick={onClick}
       className="relative shrink-0 rounded-full after:absolute after:-inset-3 after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
     >
-      {dot && s === 'in' ? <Dot /> : <Word state={s} mine small={small} />}
+      {checkAlone ? <Dot /> : <Word state={s} mine small={small} />}
     </button>
   );
 }

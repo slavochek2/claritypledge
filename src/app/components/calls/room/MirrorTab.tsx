@@ -8,7 +8,6 @@
 import { Suspense, lazy } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { TRANSCRIBE_STARTING } from '@/app/components/session/capture-copy';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { CLARIFY_SUBTITLE } from '@/app/pages/chat/clarify-copy';
@@ -16,8 +15,8 @@ import { CallPanelWait } from '../call-part-boundary';
 import type { TranscribeAction } from '../CallControls';
 import { ClarifyOrElse } from '../CallClarifyControl';
 import type { CallMirror } from '../use-call-mirror';
-import { ASK_YIELDS_LIGHT } from './room-style';
 import { ThreadBackArrow } from './ThreadBackArrow';
+import { useFirstText } from './use-first-text';
 
 const ThreadPanel = lazy(() => import('@/app/pages/chat/ThreadPanel').then((m) => ({ default: m.ThreadPanel })));
 const MirrorThreads = lazy(() => import('./MirrorThreads').then((m) => ({ default: m.MirrorThreads })));
@@ -36,10 +35,32 @@ function MirrorLine({ onBack }: { onBack?: () => void }) {
   );
 }
 
+/** D114: the press on Clarify started the live text (or did not), and no words are in yet. */
+type FirstWords = 'starting' | 'listening' | 'failed' | null;
+
+function firstWords(transcribe: TranscribeAction | null, hasText: boolean | null): FirstWords {
+  if (transcribe?.failed) return 'failed';
+  if (transcribe?.starting) return 'starting';
+  return transcribe?.on && hasText === false ? 'listening' : null;
+}
+
 /** What Clarify does, and the button it needs now. Round 2, D31: in the middle while there is nothing else to show. */
-function MirrorIntro({ transcribe, withButton, centred }: { transcribe: TranscribeAction | null; withButton: boolean; centred: boolean }) {
+function MirrorIntro({ transcribe, hasText, withButton, centred }: { transcribe: TranscribeAction | null; hasText: boolean | null; withButton: boolean; centred: boolean }) {
   const frame = cn('flex flex-col items-center gap-3 px-6 py-4 text-center', centred ? 'min-h-0 flex-1 justify-center' : 'shrink-0');
   const text = 'max-w-xs text-sm leading-relaxed text-muted-foreground';
+  const words = firstWords(transcribe, hasText);
+  if (words === 'failed') {
+    return (
+      <div className={frame} data-testid="call-mirror-failed">
+        <p role="alert" className={text}>{LISTENING_GAME_UI.clarifyStartFailed}</p>
+        <Button type="button" data-testid="mirror-try-again" onClick={transcribe?.start} className="h-11 w-full max-w-xs text-base">{LISTENING_GAME_UI.tryAgain}</Button>
+      </div>
+    );
+  }
+  if (words) {
+    const line = words === 'starting' ? LISTENING_GAME_UI.clarifyStarting : transcribe?.muted ? LISTENING_GAME_UI.clarifyListeningMuted : LISTENING_GAME_UI.clarifyListening;
+    return <div className={frame} data-testid="call-mirror-listening"><p role="status" className={text}>{line}</p></div>;
+  }
   if (transcribe?.on) {
     return (
       <div className={frame} data-testid="call-mirror-ready">
@@ -47,7 +68,7 @@ function MirrorIntro({ transcribe, withButton, centred }: { transcribe: Transcri
           {({ press, pending }) => (
             <>
               <p data-testid="mirror-intro" className={text}>{LISTENING_GAME_UI.mirrorIntro}</p>
-              {withButton && <Button type="button" data-testid="mirror-clarify" disabled={pending} onClick={press} className={cn('h-11 w-full max-w-xs text-base', ASK_YIELDS_LIGHT)}>{LISTENING_GAME_UI.clarify}</Button>}
+              {withButton && hasText && <Button type="button" data-testid="mirror-clarify" disabled={pending} onClick={press} className="h-11 w-full max-w-xs text-base">{LISTENING_GAME_UI.clarify}</Button>}
             </>
           )}
         </ClarifyOrElse>
@@ -60,9 +81,7 @@ function MirrorIntro({ transcribe, withButton, centred }: { transcribe: Transcri
     <div className={frame} data-testid="call-mirror-cold">
       <p className={text}>{transcribe?.elsewhere ? LISTENING_GAME_UI.mirrorIntro : LISTENING_GAME_UI.clarifyNeedsTranscript}</p>
       {transcribe && withButton && (
-        <Button type="button" data-testid="mirror-start-transcribing" disabled={transcribe.starting} onClick={transcribe.start} className={cn('h-11 w-full max-w-xs text-base', ASK_YIELDS_LIGHT)}>
-          {transcribe.starting ? TRANSCRIBE_STARTING : LISTENING_GAME_UI.startTranscribing}
-        </Button>
+        <Button type="button" data-testid="mirror-start-transcribing" onClick={transcribe.start} className="h-11 w-full max-w-xs text-base">{LISTENING_GAME_UI.startTranscribing}</Button>
       )}
     </div>
   );
@@ -87,10 +106,12 @@ export function MirrorTab({ mirror, transcribe, visible, trayHasClarify, backUnd
   backUnder?: boolean;
 }) {
   const { summary, rootId } = mirror;
-  const intro = (centred: boolean) => <MirrorIntro transcribe={transcribe} withButton={!trayHasClarify} centred={centred} />;
+  const hasText = useFirstText(visible && transcribe?.on === true);
+  const intro = (centred: boolean) => <MirrorIntro transcribe={transcribe} hasText={hasText} withButton={!trayHasClarify} centred={centred} />;
   const open = summary && rootId ? { summary, rootId } : null;
-  // A phone, over the list: the next Clarify, or with nobody transcribing what to start.
-  const above = trayHasClarify ? null : transcribe?.on ? <div className="flex shrink-0 justify-end border-b px-2 py-1 empty:hidden"><ThreadClarify transcribe={transcribe} /></div> : intro(false);
+  // Over the list: what a press on Clarify has begun (D114); then, on a phone, the next Clarify, or with nobody transcribing
+  // what to start.
+  const above = firstWords(transcribe, hasText) ? intro(false) : trayHasClarify ? null : transcribe?.on ? <div className="flex shrink-0 justify-end border-b px-2 py-1 empty:hidden"><ThreadClarify transcribe={transcribe} /></div> : intro(false);
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="call-mirror-tab">
       <MirrorLine onBack={open && backUnder ? mirror.back : undefined} />

@@ -4,13 +4,14 @@
  * first one, like Meet): camera off by default, initials on a dark tile, and the microphone and camera toggles, drawn as the call tray's Mute and Camera, arrow included (P1857 D49, D77). The choices live in
  * use-guest-preview.ts, held by the page, so they carry from one screen to the next and into the call.
  */
-import { useEffect, useRef, type ReactNode } from 'react';
-import { Mic, MicOff, Video, VideoOff } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Video, VideoOff } from 'lucide-react';
+import { MuteIcon } from '@/app/components/calls/MuteIcon';
 import { PersonAvatar } from '@/components/ui/person-avatar';
 import { cn } from '@/lib/utils';
 import { DevicePill } from '@/app/components/calls/DevicePill';
 import type { GuestPreview } from './use-guest-preview';
-import { HINT_BLOCKED, unblockLine } from './guest-waiting-copy';
+import { HINT_ALLOW_MIC, HINT_BLOCKED, HINT_NO_MICROPHONE, unblockLine } from './guest-waiting-copy';
 import { DARK_MUTED, DARK_TILE } from './meeting-dark';
 
 function Toggle({ on, label, hint, onClick, disabled, children }: {
@@ -50,9 +51,26 @@ function blockedLine(mic: boolean, cam: boolean): string | null {
   return unblockLine(mic && cam ? 'microphone and camera' : mic ? 'microphone' : 'camera');
 }
 
-export function GuestTile({ preview, name }: { preview: GuestPreview; name: string }) {
-  const { micOn, camOn, stream, micHint, camHint, toggleMic, toggleCamera, devices } = preview;
-  const undo = blockedLine(micHint === HINT_BLOCKED, camHint === HINT_BLOCKED);
+/** D105: on only while sound really comes in; the call's own dots move when you speak (MuteIcon.tsx). Crossed out with "Allow
+ *  microphone" while the browser was not asked, or blocks it. */
+function MicToggle({ preview, onPress }: { preview: TilePreview; onPress: () => void }) {
+  const { micLive, speaking, micLine, micHint, toggleMic } = preview;
+  const label = micLive ? 'Turn off microphone' : micLine === HINT_ALLOW_MIC ? HINT_ALLOW_MIC : 'Turn on microphone';
+  return (
+    <Toggle on={micLive} label={label} hint={micLine} onClick={() => { onPress(); toggleMic(); }} disabled={micHint === HINT_NO_MICROPHONE}>
+      <MuteIcon muted={!micLive} speaking={speaking} className="h-5 w-5" />
+    </Toggle>
+  );
+}
+
+/** `toggleMic` is the question's (use-mic-question.ts): it knows whether a press must ask the browser. */
+type TilePreview = GuestPreview & { toggleMic: () => void };
+
+export function GuestTile({ preview, name }: { preview: TilePreview; name: string }) {
+  const { camOn, stream, micHint, camHint, toggleCamera, devices } = preview;
+  const undo = blockedLine(micHint === HINT_ALLOW_MIC, camHint === HINT_BLOCKED);
+  // A press the browser refuses without asking changes nothing else on screen: the way to allow it stands out then.
+  const [pressed, setPressed] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     if (videoRef.current) videoRef.current.srcObject = stream;
@@ -71,9 +89,7 @@ export function GuestTile({ preview, name }: { preview: GuestPreview; name: stri
         {/* D59, D77: from sm up the arrow and its button are one pill, as in the call. */}
         {/* P1857 round 7, D104: a phone gets the same two buttons with their own arrows; the separate device button is gone. */}
         <DevicePill section="mic" actions={devices} phoneArrow>
-          <Toggle on={micOn} label={micOn ? 'Turn off microphone' : 'Turn on microphone'} hint={micHint} onClick={toggleMic} disabled={!!micHint}>
-            {micOn ? <Mic className="h-5 w-5" aria-hidden="true" /> : <MicOff className="h-5 w-5" aria-hidden="true" />}
-          </Toggle>
+          <MicToggle preview={preview} onPress={() => setPressed(true)} />
         </DevicePill>
         <DevicePill section="cam" actions={devices} phoneArrow>
           <Toggle on={camOn} label={camOn ? 'Turn off camera' : 'Turn on camera'} hint={camHint} onClick={() => void toggleCamera()}>
@@ -81,7 +97,7 @@ export function GuestTile({ preview, name }: { preview: GuestPreview; name: stri
           </Toggle>
         </DevicePill>
       </div>
-      {undo && <p data-testid="guest-unblock" className={cn('text-center text-xs', DARK_MUTED)}>{undo}</p>}
+      {undo && <p data-testid="guest-unblock" role={pressed ? 'alert' : undefined} className={cn('text-center', pressed ? 'text-sm font-medium text-white' : cn('text-xs', DARK_MUTED))}>{undo}</p>}
     </div>
   );
 }

@@ -8,7 +8,7 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { RatingButtons } from '@/app/components/partners/shared';
 import { SliderTrack } from '@/app/components/partners/slider-track';
@@ -62,6 +62,13 @@ export interface ComprehensionRatingCardProps {
   scale?: 'buttons' | 'slider';
   /** Accessible name of the slider (`scale="slider"`); default the question. */
   sliderLabel?: string;
+  /** P1857 D109: shown between the question and the scale (a phone's round: the point being rated). */
+  underQuestion?: ReactNode;
+  /**
+   * P1857 D115: the card fills a flex column of limited height: the question and what is under it scroll (`scroll`), and the
+   * scale and Submit stand under them (`action`), never cut off. Class names for the two parts.
+   */
+  pinSubmit?: { scroll: string; action: string };
 }
 
 /** The 0-10 scale with its end labels; with `emptyHint`, the scale is ringed and the hint says why Submit did nothing. */
@@ -145,13 +152,18 @@ function RatingCardSecondary({ onSkip, skipLabel, onBack }: { onSkip?: () => voi
   );
 }
 
+/** `canPress`: a number is picked, or a press without one says what is missing. */
+function RatingSubmit({ className = 'w-full max-w-[200px] mt-2', disabled, canPress, onSubmit, children }: { className?: string; disabled: boolean; canPress: boolean; onSubmit: () => void; children: ReactNode }) {
+  return <Button size="sm" className={className} disabled={!canPress || disabled} onClick={onSubmit}>{children}</Button>;
+}
+
 /** The slider's accessible name, or null for the 0-10 buttons. */
 function sliderNameFor(scale: 'buttons' | 'slider' | undefined, sliderLabel?: string, question?: string): string | null {
   if (scale !== 'slider') return null;
   return sliderLabel ?? question ?? 'Rating';
 }
 
-export function ComprehensionRatingCard({ question, onSelect, className = '', onSkip, skipLabel = 'Speak freely', onBack, disabled = false, submitLabel = 'Submit', ctaClassName, questionClassName, onSelectionChange, initialValue = null, lowLabel = 'Not at all', highLabel = 'Complete cognitive understanding', wrapScale = false, hideSubmitUntilSelected = false, emptySubmitHint, scale, sliderLabel }: ComprehensionRatingCardProps) {
+export function ComprehensionRatingCard({ question, onSelect, className = '', onSkip, skipLabel = 'Speak freely', onBack, disabled = false, submitLabel = 'Submit', ctaClassName, questionClassName, onSelectionChange, initialValue = null, lowLabel = 'Not at all', highLabel = 'Complete cognitive understanding', wrapScale = false, hideSubmitUntilSelected = false, emptySubmitHint, scale, sliderLabel, underQuestion, pinSubmit }: ComprehensionRatingCardProps) {
   const [selectedRating, setSelectedRating] = useState<number | null>(initialValue);
   const [showEmptyHint, setShowEmptyHint] = useState(false);
 
@@ -169,37 +181,53 @@ export function ComprehensionRatingCard({ question, onSelect, className = '', on
     }
   };
 
+  const heading = question && (
+    <h2 className={questionClassName ?? 'text-lg font-semibold text-center'}>
+      {question}
+    </h2>
+  );
+  const scaleBlock = (
+    <RatingScaleBlock
+      lowLabel={lowLabel}
+      highLabel={highLabel}
+      emptyHint={showEmptyHint ? emptySubmitHint ?? null : null}
+      marked={Boolean(emptySubmitHint)}
+      selectedRating={selectedRating}
+      onSelect={handleSelect}
+      disabled={disabled}
+      wrap={wrapScale}
+      slider={sliderNameFor(scale, sliderLabel, question)}
+    />
+  );
+  const actions = (
+    <>
+      {(!hideSubmitUntilSelected || selectedRating !== null) && (
+        <RatingSubmit className={ctaClassName} disabled={disabled} canPress={selectedRating !== null || Boolean(emptySubmitHint)} onSubmit={handleSubmit}>{submitLabel}</RatingSubmit>
+      )}
+      <RatingCardSecondary onSkip={onSkip} skipLabel={skipLabel} onBack={onBack} />
+    </>
+  );
+
+  if (pinSubmit) {
+    return (
+      <div className={`flex min-h-0 flex-1 flex-col ${className}`}>
+        <div className={`min-h-0 flex-1 overflow-y-auto ${pinSubmit.scroll}`} data-testid="rating-card-scroll">
+          {heading}
+          {underQuestion}
+        </div>
+        <div className={`flex shrink-0 flex-col items-center ${pinSubmit.action}`}>{scaleBlock}{actions}</div>
+      </div>
+    );
+  }
+
   return (
     <div className={`bg-white rounded-lg p-5 space-y-4 shadow-sm ${className}`}>
-      {question && (
-        <h2 className={questionClassName ?? 'text-lg font-semibold text-center'}>
-          {question}
-        </h2>
-      )}
+      {heading}
+      {underQuestion}
 
       <div className={`flex flex-col items-center space-y-3 ${question ? 'pt-3 border-t' : ''}`}>
-        <RatingScaleBlock
-          lowLabel={lowLabel}
-          highLabel={highLabel}
-          emptyHint={showEmptyHint ? emptySubmitHint ?? null : null}
-          marked={Boolean(emptySubmitHint)}
-          selectedRating={selectedRating}
-          onSelect={handleSelect}
-          disabled={disabled}
-          wrap={wrapScale}
-          slider={sliderNameFor(scale, sliderLabel, question)}
-        />
-        {(!hideSubmitUntilSelected || selectedRating !== null) && (
-          <Button
-            size="sm"
-            className={ctaClassName ?? 'w-full max-w-[200px] mt-2'}
-            disabled={(selectedRating === null && !emptySubmitHint) || disabled}
-            onClick={handleSubmit}
-          >
-            {submitLabel}
-          </Button>
-        )}
-        <RatingCardSecondary onSkip={onSkip} skipLabel={skipLabel} onBack={onBack} />
+        {scaleBlock}
+        {actions}
       </div>
     </div>
   );

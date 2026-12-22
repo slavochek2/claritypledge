@@ -9,16 +9,18 @@ import { WeakConnectionNotice } from './ConnectionBars';
 import { Button } from '@/components/ui/button';
 import type { UseCall } from '@/lib/calls/use-call';
 import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
+import { cn } from '@/lib/utils';
 import { DEVICE_MENU_COPY } from './device-menu-model';
+import { ON_DARK } from './room/room-style';
 
 function MicAgain({ call }: { call: UseCall }) {
   const [asking, setAsking] = useState(false);
   return (
-    <div data-call-question className="flex flex-wrap items-center justify-center gap-2">
+    <div className="flex flex-wrap items-center justify-center gap-2">
       <p role="alert">{ROOM_CALL_COPY.micLost}</p>
       <Button
         data-testid="chat-call-mic-again"
-        className="min-h-10"
+        className={cn('min-h-10', ON_DARK)}
         aria-busy={asking}
         onClick={() => {
           if (asking) return;
@@ -54,9 +56,9 @@ function CallDeviceNotices({ call, extra }: { call: UseCall; extra?: string | nu
       {call.shareRefused && <p role="alert" data-testid="call-share-refused">{ROOM_CALL_COPY.shareRefused}</p>}
       {extra && <p role="status">{extra}</p>}
       {call.audioBlocked && (
-        <div data-call-question className="flex flex-wrap items-center justify-center gap-2">
+        <div className="flex flex-wrap items-center justify-center gap-2">
           <p role="alert" data-testid="chat-call-sound">{ROOM_CALL_COPY.soundBlocked}</p>
-          <Button className="min-h-10" onClick={() => void call.startAudio()}>{ROOM_CALL_COPY.turnOnSound}</Button>
+          <Button className={cn('min-h-10', ON_DARK)} onClick={() => void call.startAudio()}>{ROOM_CALL_COPY.turnOnSound}</Button>
         </div>
       )}
     </div>

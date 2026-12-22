@@ -14,11 +14,14 @@ import type { WaitingPerson } from '@/app/data/meeting-service';
 import { requestPeopleOpen } from '@/app/components/calls/call-people-intent';
 import { ChatContext } from '../chat-state';
 import { usePageVisible } from '../chat-hooks';
-import { MEETING_COPY, cantJoinText } from './meeting-copy';
+import { AFTER_REST_MS, NOTICE_MS, noticeMs } from '@/app/components/calls/room/call-notices';
+import { useRestingOn } from '@/app/components/calls/room/use-resting-on';
+import { MEETING_COPY, cantJoinText, wantsToJoinText } from './meeting-copy';
 import { takeUnannounced } from './meeting-waiting-store';
 import { useHostWaiting } from './use-host-waiting';
 
-export const POPUP_MS = 8000;
+/** As every notice at the top of the call (P1857 D113). */
+export const POPUP_MS = NOTICE_MS;
 
 export interface WaitingPopup {
   people: WaitingPerson[];
@@ -45,7 +48,7 @@ export function useWaitingPopup(meeting: string | null, peopleOpen: boolean) {
     }
     const fresh = takeUnannounced(meeting);
     if (fresh.length === 0) return;
-    setPopup({ people: fresh, line: null, until: Date.now() + POPUP_MS });
+    setPopup({ people: fresh, line: null, until: Date.now() + noticeMs(wantsToJoinText(fresh)) });
     if (document.visibilityState === 'hidden') return;
     try {
       playKnockTone();
@@ -65,11 +68,21 @@ export function useWaitingPopup(meeting: string | null, peopleOpen: boolean) {
 
   // Whether an Admit for this popup's person is out: a boolean, so another person's Admit settling never restarts the timer.
   const holding = !!popup && asking === popup.people[0]?.profileId;
+  // P1857 D113: as every notice there, its time stands still while the pointer rests on it or the tab is hidden, and it stays
+  // a moment after.
+  const up = popup !== null;
+  const { resting, rest } = useRestingOn(up);
+  const still = resting || !visible;
   useEffect(() => {
-    if (!popup || popup.line || holding) return;
+    if (!up || !still) return;
+    const from = Date.now();
+    return () => setPopup((p) => p && { ...p, until: Math.max(p.until + Date.now() - from, Date.now() + AFTER_REST_MS) });
+  }, [up, still]);
+  useEffect(() => {
+    if (!popup || popup.line || holding || still) return;
     const t = window.setTimeout(() => setPopup((p) => (p?.until === popup.until ? null : p)), Math.max(0, popup.until - Date.now()));
     return () => window.clearTimeout(t);
-  }, [popup, holding]);
+  }, [popup, holding, still]);
 
   const close = useCallback(() => setPopup(null), []);
   const view = useCallback(() => {
@@ -105,7 +118,7 @@ export function useWaitingPopup(meeting: string | null, peopleOpen: boolean) {
   }, [popup, holding, waiting.people]);
   const first = popup?.people[0];
   const busy = !!first && (waiting.allBusy || waiting.busy.has(first.profileId));
-  return { popup, shown: popup !== null, close, view, admitFirst, stillWaiting, busy };
+  return { popup, shown: up, close, view, admitFirst, stillWaiting, busy, rest };
 }
 
 /** Who waits to join, for the host: one per call screen, because it chimes. `peopleOpen`: the People panel is open (P1825:

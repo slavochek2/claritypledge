@@ -7,6 +7,9 @@
 
 const who = (name: string | null) => name?.trim() || 'Someone'; // [copy]
 
+/** "Ada", "Ada and Ben", "Ada and 3 others". */
+const severalNames = ([first, ...rest]: string[]) => (rest.length === 0 ? first : `${first} and ${rest.length === 1 ? rest[0] : `${rest.length} others`}`); // [copy: draft] P1857 D113
+
 export const CALL_SIGNAL_COPY = {
   tabTitle: (name: string | null) => `📞 ${who(name)} is calling…`, // [copy]
   noticeTitle: (name: string | null) => `${who(name)} is calling you`, // [copy]
@@ -83,6 +86,9 @@ export const CALL_SCREEN_COPY = {
   otherLeft: (name: string) => `${name} left the call. You're the only one here.`, // [FOUNDER DECISION: copy, proposed]
   /** P1793: the person who stays in a one-on-one, after the other's connection dropped (founder's proposed wording). */
   otherDropped: (name: string) => `${name}'s connection dropped. Waiting for them to reconnect…`, // [FOUNDER DECISION: copy, proposed]
+  /** Someone, or several at once, came into or left a call of a group. */
+  joinedCall: (names: string[]) => `${severalNames(names)} joined`, // [copy: draft] P1857 D113
+  leftCall: (names: string[]) => `${severalNames(names)} left`, // [copy: draft] P1857 D113
   reconnecting: 'Reconnecting…', // [copy]
   cameraRefused: 'The camera was refused, so your camera is off.', // [copy]
   newMessage: 'New message', // [copy] screen readers, the Chat button's dot

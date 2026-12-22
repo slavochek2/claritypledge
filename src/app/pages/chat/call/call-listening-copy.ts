@@ -14,7 +14,10 @@ export type RoundTopicKind = 'point' | 'story' | null;
 const QUESTION = 'text-left text-lg font-semibold leading-snug text-foreground';
 const QUESTION_SHORT_PHONE = '[@media(max-height:700px)]:text-base max-[340px]:[@media(max-height:700px)]:text-sm [@media(max-height:500px)]:!text-sm';
 /** About a point or story the question is twice as long: at the normal size it pushed the point off a short phone. */
-const LONG_QUESTION_SHORT_PHONE = '[@media(max-height:700px)]:text-sm';
+const LONG_QUESTION_SHORT_PHONE = 'max-lg:[@media(min-height:701px)_and_(max-height:760px)]:text-base [@media(max-height:700px)]:text-sm';
+
+/** P1857 round 9, D112: a small text button that reads as pressable (Cancel while waiting, End round). */
+export const TEXT_BUTTON = 'font-medium text-blue-700 hover:text-blue-800';
 
 /** The question is the panel's main line (founder, P1767); a short phone gets one size less, two for a long question. */
 export const questionClass = (kind: RoundTopicKind) => `${QUESTION} ${kind ? LONG_QUESTION_SHORT_PHONE : QUESTION_SHORT_PHONE}`;
@@ -96,8 +99,10 @@ export const LISTENING_GAME_UI = {
   roundBarPair: (speaker: string, listener: string) => `${speaker} and ${listener}`,
   /** Each starts with the visible word (D40), so the button's name contains what it shows. */
   optedInMarkMine: 'Opted in: you opted in. Tap to read the principle, or to opt out.',
-  notOptedInMarkMine: 'Undecided: you have not opted in yet. Tap to read the principle.',
-  optedOutMarkMine: 'Opted out: you are out of listening rounds. Tap to read the principle, or to opt in.',
+  /** D106: your own picture until you have opted in, the action in place of the state. */
+  optInQuestion: 'Opt in?', // [copy: draft] P1857 D106
+  notOptedInMarkMine: 'Opt in? You have not opted in yet. Tap to read the principle.', // [copy: draft] P1857 D106
+  optedOutMarkMine: 'Opt in? You are out of listening rounds. Tap to read the principle, or to opt in.', // [copy: draft] P1857 D106
   seesPrincipleOnAccept: 'Sees the principle when they accept',
   notInCall: (name: string | null | undefined) => `${first(name)} is not in the call`,
   askToListenAbout: (name: string | null | undefined) => (name?.trim() ? `Ask ${first(name)} to listen about this` : 'Ask someone to listen about this'),
@@ -124,6 +129,8 @@ export const LISTENING_GAME_UI = {
   /** D69: above a desktop's tray, followed by where the round stands. */
   backToRound: 'Back to round',
   othersRound: (a: string, b: string) => `${a} and ${b} are in a listening round`,
+  /** D117: between the two names, where a phone's line shows them alone. */
+  and: ' and ', // [copy: draft] P1857 D117
   /** P1857 round 7, D99, all draft words until the founder approves them: the bell is a role reminder. */
   seeRound: 'See the round', // [copy: draft, was "Watch the round"]
   remindRoles: 'Remind roles', // [copy: draft]
@@ -132,6 +139,13 @@ export const LISTENING_GAME_UI = {
   remindedPair: (name: string) => `${name} reminds you both of your roles.`, // [copy: draft]
   remindedOthers: (name: string, a: string, b: string) => `${name} reminds ${a} and ${b} of their roles.`, // [copy: draft]
   reminderSent: 'Reminder sent.', // [copy: draft]
+  /** P1857 D114: Clarify pressed with no live text yet: the press starts it, and Your Mirror says what is happening. */
+  clarifyStartsText: 'Starts AI transcription for everyone in the call', // [copy: draft] P1857 D114, a desktop button's hint
+  clarifyStarting: 'Starting AI transcription for everyone in the call…', // [copy: draft] P1857 D114
+  clarifyListening: 'Listening. AI transcription is on for everyone in the call. When the first words are in, you can use Clarify.', // [copy: draft] P1857 D114
+  clarifyListeningMuted: 'AI transcription is on for everyone in the call. Unmute, and when the first words are in, you can use Clarify.', // [copy: draft] P1857 D114
+  clarifyStartFailed: 'AI transcription did not start.', // [copy: draft] P1857 D114
+  tryAgain: 'Try again', // [copy: draft] P1857 D114
   clarifyNeedsTranscript: 'Clarify reads the transcript of what was just said. Nobody is transcribing yet.',
   clarifyWhenUnmuted: 'Your words are added to the transcript when you unmute. Then you can use Clarify.', // [copy] P1857 D85
   clarifyWaits: 'Clarify comes back when your transcript is running again.', // [copy]
@@ -139,7 +153,10 @@ export const LISTENING_GAME_UI = {
   startTranscribing: 'Start AI transcription for everyone',
   /** [FOUNDER DECISION: wording] P1857 D89: Your Mirror's empty list while somebody transcribes. Drafted. */
   mirrorIntro: 'Clarify tells you what it understood from what was just said.',
-  /** D72: what opens the point or story inside the notice. */
+  /** D107: what opens the point or story inside the request notice, where none of its text shows yet. */
+  seeThePoint: 'See the point', // [copy: draft] P1857 D107
+  seeTheStory: 'See the story', // [copy: draft] P1857 D107
+  /** A point or story kept in the choice while its text is not there. */
   aboutStory: 'About a story',
   aboutPoint: 'About a point',
   /** P1857 round 7, D94: beside the arrow that opens a point or story to its full text. */
@@ -149,8 +166,6 @@ export const LISTENING_GAME_UI = {
   topicsYourStories: 'Your stories',
   topicsYourPoints: 'Your points',
   showLess: 'Show less',
-  /** D72: someone not opted in reads this above Accept. */
-  acceptOpensPrinciple: 'Accept opens the principle first.',
   /** D70: the Mirror's Clarifies from before this call, under one line. */
   earlierClarifies: (n: number | null) => (n === null ? 'Earlier' : `Earlier (${n})`),
   incomingAsk: (speakerName: string) => `${who(speakerName)} asks you to listen`, // [copy]

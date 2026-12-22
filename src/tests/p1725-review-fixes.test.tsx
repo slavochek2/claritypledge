@@ -208,7 +208,7 @@ describe('P1725 review fixes — a Listener outside the expanded call', () => {
     expect(screen.getByTestId('listening-not-now')).toBeInTheDocument();
     view.unmount();
     const game = { listening: { busyAction: null, selfOptedIn: true, rosterLoaded: true }, authorNames: { u1: 'Elif' }, ask: { acceptRequest: vi.fn(), declineRequest: vi.fn() } } as never;
-    render(<RequestNotice round={makeRound()} game={game} userId="u2" quiet={false} />);
+    render(<RequestNotice round={makeRound()} game={game} userId="u2" />);
     expect(screen.getByTestId('listening-request-notice')).toHaveTextContent(LISTENING_GAME_UI.incomingAsk('Elif'));
     expect(screen.getByTestId('listening-accept')).toBeInTheDocument();
   });

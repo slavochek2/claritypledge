@@ -15,11 +15,12 @@ interface ClarifyPress { press: () => void; pending: boolean }
 
 /** Clarify, drawn by `children`, while this call transcribes and Clarify is offered; otherwise `fallback`. `on`: this call
  *  is the one being transcribed; a recording still running in another chat would clarify that conversation. Both are drawn
- *  in one place: what they share (the round, a number not sent yet) stays when the transcription starts or stops. */
-export function ClarifyOrElse({ on, fallback, children }: { on: boolean; fallback: ReactNode; children: (clarify: ClarifyPress) => ReactNode }) {
+ *  in one place: what they share (the round, a number not sent yet) stays when the transcription starts or stops.
+ *  `onNoWords`: a press before the first words opens Your Mirror, which says it is listening (P1857 D114). */
+export function ClarifyOrElse({ on, fallback, onNoWords, children }: { on: boolean; fallback: ReactNode; onNoWords?: () => void; children: (clarify: ClarifyPress) => ReactNode }) {
   const { phase, roomId, conversationId } = useRoomCapture();
   const eligible = on && !!roomId && !!conversationId && CLARIFY_PHASES.has(phase);
   const available = useClarifyDraftAvailability(eligible);
-  const { press, pending } = useClarifyRecording(roomId, conversationId);
+  const { press, pending } = useClarifyRecording(roomId, conversationId, onNoWords);
   return <>{eligible && available === true ? children({ press, pending }) : fallback}</>;
 }

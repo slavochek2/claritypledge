@@ -2,7 +2,8 @@
  * @file RoundTopic.tsx
  * @description The round's point or story. Where there is little room (a phone, or a short window) it is one
  * line that opens on a tap, so it does not push the round down (founder, P1767). P1857 D83: it opens to its whole text in
- * every step, and stays open or closed as it was left when the step changes (use-topic-open.ts).
+ * every step, and stays open or closed as it was left when the step changes (use-topic-open.ts). Round 8, D109: at a phone's
+ * rating step it stands in the rating card, under the question.
  */
 import { useId } from 'react';
 import { TopicOpenMark } from './TopicOpenMark';
@@ -48,15 +49,54 @@ export function RoundTopicCard({ round, viewerId, topicPreview, kind, text }: { 
   );
 }
 
-export function RoundTopic({ round, viewerId, topicPreview }: { round: ListeningRound; viewerId: string; topicPreview: TopicPreview }) {
+/** Round 8, D109: a phone's rating card holds the point or story as text, up to three lines (fewer on a low phone, never less
+ *  than the first), and the press that opens all of it. */
+function TopicText({ kind, text, open, bodyId, onToggle }: { kind: 'point' | 'story'; text: string; open: boolean; bodyId: string; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      data-testid="listening-topic-line"
+      aria-expanded={open}
+      aria-controls={bodyId}
+      onClick={onToggle}
+      className="relative flex w-full items-end rounded-md bg-slate-100 px-2 py-1.5 text-left text-sm leading-5 after:absolute after:-inset-y-1 after:inset-x-0 after:content-[''] [@media(max-height:600px)]:py-0.5"
+    >
+      <span data-testid="listening-topic-text" className={open ? 'min-w-0 flex-1' : 'line-clamp-3 min-w-0 flex-1 break-words text-foreground [@media(min-height:601px)_and_(max-height:760px)]:line-clamp-2 [@media(max-height:600px)]:line-clamp-1'}>
+        <KindLabel kind={kind} />
+        {!open && text}
+      </span>
+      <TopicOpenMark open={open} />
+    </button>
+  );
+}
+
+/** What the round is about; no kind: nothing. A round known only by its preview has no id of its own. */
+function topicOf(round: ListeningRound, topicPreview: TopicPreview): { kind: 'point' | 'story' | undefined; id: string | null } {
+  if (round.pointId) return { kind: 'point', id: round.pointId };
+  if (round.storyId) return { kind: 'story', id: round.storyId };
+  return { kind: topicPreview?.kind, id: null };
+}
+
+/** `inCard`: inside a phone's rating card (D109) instead of a line of its own. */
+export function RoundTopic({ round, viewerId, topicPreview, inCard = false }: { round: ListeningRound; viewerId: string; topicPreview: TopicPreview; inCard?: boolean }) {
   const bodyId = useId();
-  const kind = round.pointId ? 'point' : round.storyId ? 'story' : topicPreview?.kind;
-  const [open, toggle] = useTopicOpen(kind ?? 'point', round.pointId ?? round.storyId ?? round.id);
+  const { kind, id } = topicOf(round, topicPreview);
+  const [open, toggle] = useTopicOpen(kind ?? 'point', id ?? round.id);
   if (!kind) return null;
   // The Speaker picked it from their list a moment ago: its words are known before the round's own preview arrives.
-  const text = topicPreview?.text ?? keptTopicText(viewerId, kind, round.pointId ?? round.storyId ?? '');
+  const text = topicPreview?.text ?? keptTopicText(viewerId, kind, id ?? '');
   // A story with an id is read by its card, so a watcher with no preview text yet still gets it; a story known only by a preview needs the words.
   if (kind === 'story' && !text && !round.storyId) return null;
+  if (inCard) {
+    return (
+      <div data-testid="listening-round-topic" data-topic-open={open ? '' : undefined}>
+        <TopicText kind={kind} text={text ?? ''} open={open} bodyId={bodyId} onToggle={toggle} />
+        <div id={bodyId} className={open ? 'mt-2' : 'hidden'}>
+          <RoundTopicCard round={round} viewerId={viewerId} topicPreview={topicPreview} kind={kind} text={text} />
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="shrink-0" data-testid="listening-round-topic" data-topic-open={open ? '' : undefined}>
       <button

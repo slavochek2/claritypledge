@@ -2,6 +2,9 @@
  * @file p1857-round6-mic.test.tsx
  * @description P1857 round 6, D84, the page: before the browser asks about the microphone, the meeting-link page asks, as Google
  * Meet does. The engine side (a join without a microphone) is p1857-round6-mic.test.ts.
+ * Changed (round 8, D105): the question opens with the ask and the wait step instead of at the press of "Ask to join" (the
+ * signed-out door keeps the press), so its answer no longer asks to join; blocked or not asked, the microphone reads "Allow
+ * microphone", not "Blocked"; and an allowed one is opened, so its button is on only while sound comes in.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -56,7 +59,7 @@ function renderPage() {
 }
 
 const camera = () => screen.getByRole('button', { name: /^turn (on|off) camera$/i });
-const mic = () => screen.getByRole('button', { name: /^turn (on|off) microphone$/i });
+const mic = () => screen.getByRole('button', { name: /^(turn (on|off)|allow) microphone$/i });
 const askButton = () => screen.queryByRole('button', { name: 'Ask to join' });
 const allow = () => screen.getByTestId('mic-question-allow');
 const without = () => screen.getByTestId('mic-question-without');
@@ -65,6 +68,9 @@ const signedIn = async () => {
   renderPage();
   await screen.findByText('Ada Lovelace invited you to a meeting');
 };
+/** D105: it opens by itself, in the place of "Ask to join". */
+const question = () => screen.findByTestId('mic-question');
+const micIs = (on: boolean) => waitFor(() => expect(mic().getAttribute('aria-pressed')).toBe(String(on)));
 const press = async () => { fireEvent.click(askButton()!); await act(async () => {}); };
 
 beforeEach(() => {
@@ -81,6 +87,8 @@ beforeEach(() => {
     }),
   });
   setNav('mediaDevices', { getUserMedia, enumerateDevices: async () => [{ kind: 'audioinput', label: '' }, { kind: 'videoinput', label: '' }] });
+  getUserMedia.mockReset();
+  svc.askToJoin.mockReset();
   getUserMedia.mockImplementation(async () => fakeStream());
   svc.peekMeeting.mockResolvedValue(peek('can_ask'));
   svc.askToJoin.mockResolvedValue(peek('waiting'));
@@ -94,10 +102,9 @@ beforeEach(() => {
 afterEach(() => { cleanup(); delete (navigator as unknown as Record<string, unknown>).permissions; });
 
 describe('D84: the question before the browser\'s own', () => {
-  it('not asked yet: the press opens one question in the button\'s place, with one filled button, and asks nobody yet', async () => {
+  it('not asked yet: one question stands in the button\'s place as soon as the step opens, with one filled button, and asks nobody yet', async () => {
     await signedIn();
-    await press();
-    expect(screen.getByTestId('mic-question')).toBeInTheDocument();
+    expect(await question()).toBeInTheDocument();
     expect(askButton()).toBeNull();
     expect(allow()).toHaveTextContent('Allow microphone and camera');
     expect(without()).toHaveTextContent('Continue without');
@@ -106,6 +113,9 @@ describe('D84: the question before the browser\'s own', () => {
     expect(without().className).not.toBe(allow().className);
     expect(svc.askToJoin).not.toHaveBeenCalled();
     expect(getUserMedia).not.toHaveBeenCalled();
+    // D105: not allowed yet is never shown as on.
+    expect(mic().getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByTestId('guest-hint')).toHaveTextContent('Allow microphone');
   });
 
   it('already allowed or already blocked: no question, the press asks to join', async () => {
@@ -120,43 +130,44 @@ describe('D84: the question before the browser\'s own', () => {
     }
   });
 
-  it('Allow asks for both, stops what it opened, never turns the camera on, and then asks to join', async () => {
+  it('Allow asks for both, stops what it opened, never turns the camera on, and gives "Ask to join" back', async () => {
     await signedIn();
-    await press();
+    await question();
     await act(async () => { fireEvent.click(allow()); });
-    expect(getUserMedia).toHaveBeenCalledTimes(1);
-    expect(getUserMedia).toHaveBeenCalledWith({ audio: true, video: true });
-    expect(stops).toHaveLength(1);
+    expect(getUserMedia.mock.calls).toEqual([[{ audio: true, video: true }], [{ audio: true }]]); // the second hears it (D105)
     expect(stops[0]).toHaveBeenCalled();
+    expect(stops[1]).not.toHaveBeenCalled();
+    expect(svc.askToJoin).not.toHaveBeenCalled();
+    await press();
     expect(await screen.findByText(WAIT)).toBeInTheDocument();
     expect(svc.askToJoin).toHaveBeenCalledWith(CODE);
     expect(screen.queryByTestId('guest-preview')).toBeNull();
     expect(camera().getAttribute('aria-pressed')).toBe('false');
-    expect(mic().getAttribute('aria-pressed')).toBe('true');
+    await micIs(true);
   });
 
   it('Allow falls back to the microphone alone when the camera cannot be had', async () => {
     getUserMedia.mockImplementationOnce(async () => { throw Object.assign(new Error('x'), { name: 'NotFoundError' }); });
     await signedIn();
-    await press();
+    await question();
     await act(async () => { fireEvent.click(allow()); });
     expect(getUserMedia).toHaveBeenNthCalledWith(1, { audio: true, video: true });
     expect(getUserMedia).toHaveBeenNthCalledWith(2, { audio: true });
-    expect(await screen.findByText(WAIT)).toBeInTheDocument();
-    expect(mic().getAttribute('aria-pressed')).toBe('true');
-    expect(stops.every((s) => s.mock.calls.length > 0)).toBe(true);
+    await micIs(true);
+    expect(stops[0]).toHaveBeenCalled(); // the question's own; the one that hears stays open
   });
 
   it('Continue without, pressed while the browser asks for both: a refusal after it brings no second question', async () => {
     let refuse: () => void = () => undefined;
     getUserMedia.mockImplementationOnce(() => new Promise((_, reject) => { refuse = () => reject(blocked()); }));
     await signedIn();
-    await press();
+    await question();
     fireEvent.click(allow());
     await act(async () => {});
     fireEvent.click(without());
     await act(async () => { refuse(); });
     expect(getUserMedia).toHaveBeenCalledTimes(1);
+    await press();
     expect(await screen.findByText(WAIT)).toBeInTheDocument();
     expect(svc.askToJoin).toHaveBeenCalledTimes(1);
     expect(mic().getAttribute('aria-pressed')).toBe('false');
@@ -187,9 +198,10 @@ describe('D84: the question before the browser\'s own', () => {
 
   it('Continue without stays: a microphone blocked meanwhile and allowed again does not come on by itself', async () => {
     await signedIn();
-    await press();
+    await question();
     await changePermission('denied');
     fireEvent.click(without());
+    await press();
     expect(await screen.findByText(WAIT)).toBeInTheDocument();
     await changePermission('granted');
     expect(mic().getAttribute('aria-pressed')).toBe('false');
@@ -204,7 +216,7 @@ describe('D84: the question before the browser\'s own', () => {
       await signedIn();
       await press();
       if (lapses) await changePermission('prompt');
-      expect(mic().getAttribute('aria-pressed')).toBe(String(!lapses));
+      await micIs(!lapses);
       await act(async () => { letIn({ ...peek('member'), conversationId: 'conv-1' }); });
       expect(callMock.start).toHaveBeenCalledTimes(1);
       expect(callMock.start).toHaveBeenCalledWith('conv-1', { muted: lapses, camera: false, micOptional: true, ...(lapses && { unpressed: true }) });
@@ -250,61 +262,67 @@ describe('D84: the question before the browser\'s own', () => {
   it('blocked, then reset to "ask" while they wait: the microphone stays off', async () => {
     perm.state = 'denied';
     await signedIn();
-    await waitFor(() => expect(screen.getByTestId('guest-hint')).toHaveTextContent('Blocked'));
+    await waitFor(() => expect(screen.getByTestId('guest-hint')).toHaveTextContent('Allow microphone'));
     await press();
     expect(await screen.findByText(WAIT)).toBeInTheDocument();
     await changePermission('prompt');
-    expect(screen.queryByTestId('guest-hint')).toBeNull();
+    expect(screen.queryByTestId('guest-unblock')).toBeNull();
+    expect(screen.getByTestId('guest-hint')).toHaveTextContent('Allow microphone');
     expect(mic().getAttribute('aria-pressed')).toBe('false');
   });
 
   it('the yes was taken back after the question, with the microphone off: turning it on in the tile asks the browser again', async () => {
     getUserMedia.mockImplementation(async () => { perm.state = 'granted'; return fakeStream(); });
     await signedIn();
-    await press();
+    await question();
     await act(async () => { fireEvent.click(allow()); });
+    await press();
     expect(await screen.findByText(WAIT)).toBeInTheDocument();
+    await micIs(true);
     fireEvent.click(mic());
     expect(mic().getAttribute('aria-pressed')).toBe('false');
     await changePermission('prompt');
     getUserMedia.mockClear();
     await act(async () => { fireEvent.click(mic()); });
-    expect(getUserMedia).toHaveBeenCalledTimes(1);
-    expect(mic().getAttribute('aria-pressed')).toBe('true');
+    expect(getUserMedia.mock.calls).toEqual([[{ audio: true }], [{ audio: true }]]); // the asking, then the hearing (D105)
+    await micIs(true);
   });
 
   it('a yes got by a press here stands: being let in is a plain join, also in a browser that still answers "not asked"', async () => {
     let letIn: (p: object) => void = () => undefined;
     svc.askToJoin.mockImplementationOnce(() => new Promise((resolve) => { letIn = resolve; }));
     await signedIn();
-    await press();
+    await question();
     await act(async () => { fireEvent.click(allow()); });
+    await press();
     await waitFor(() => expect(svc.askToJoin).toHaveBeenCalledTimes(1));
     await act(async () => { letIn({ ...peek('member'), conversationId: 'conv-1' }); });
     expect(callMock.start).toHaveBeenCalledWith('conv-1', { muted: false, camera: false, micOptional: true });
   });
 
-  it('refused in the browser: still asks to join, the microphone is off, "Blocked" and the line on how to undo it show', async () => {
+  it('refused in the browser: they can still ask to join, the microphone is off, "Allow microphone" and the line on how to undo it show', async () => {
     getUserMedia.mockImplementation(async () => { perm.state = 'denied'; throw blocked(); });
     await signedIn();
-    await press();
+    await question();
     await act(async () => { fireEvent.click(allow()); });
+    await press();
     expect(await screen.findByText(WAIT)).toBeInTheDocument();
     expect(svc.askToJoin).toHaveBeenCalledTimes(1);
     expect(mic().getAttribute('aria-pressed')).toBe('false');
-    await waitFor(() => expect(screen.getByTestId('guest-hint')).toHaveTextContent('Blocked'));
+    await waitFor(() => expect(screen.getByTestId('guest-hint')).toHaveTextContent('Allow microphone'));
     expect(screen.getByTestId('guest-unblock')).toHaveTextContent('To undo it');
   });
 
-  it('Continue without: asks to join with the microphone and the camera off, and stops a camera that was on', async () => {
+  it('Continue without: the microphone and the camera are off, and stops a camera that was on', async () => {
     await signedIn();
     fireEvent.click(camera());
     await screen.findByTestId('guest-preview');
     expect(getUserMedia).toHaveBeenCalledTimes(1);
     const cameraStop = stops[0]!;
     expect(cameraStop).not.toHaveBeenCalled();
-    await press();
+    await question();
     fireEvent.click(without());
+    await press();
     expect(await screen.findByText(WAIT)).toBeInTheDocument();
     expect(getUserMedia).toHaveBeenCalledTimes(1);
     expect(cameraStop).toHaveBeenCalled();
@@ -315,8 +333,9 @@ describe('D84: the question before the browser\'s own', () => {
 
   it('a second press in the same visit asks nothing, from the other "Ask to join" button too', async () => {
     await signedIn();
-    await press();
+    await question();
     fireEvent.click(without());
+    await press();
     await screen.findByText(WAIT);
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(askButton()).not.toBeNull());
@@ -327,48 +346,52 @@ describe('D84: the question before the browser\'s own', () => {
 
   it('after "Continue without" the tile\'s microphone asks the browser at the press; a yes turns it on, a refusal leaves it off', async () => {
     await signedIn();
-    await press();
+    await question();
     fireEvent.click(without());
+    await press();
     await screen.findByText(WAIT);
     expect(mic().getAttribute('aria-pressed')).toBe('false');
     expect(getUserMedia).not.toHaveBeenCalled();
     await act(async () => { fireEvent.click(mic()); });
     expect(getUserMedia).toHaveBeenCalledWith({ audio: true });
-    await waitFor(() => expect(mic().getAttribute('aria-pressed')).toBe('true'));
+    await micIs(true);
+    const asked = getUserMedia.mock.calls.length;
     fireEvent.click(mic()); // off again by hand, which asks nothing
-    expect(getUserMedia).toHaveBeenCalledTimes(1);
+    expect(getUserMedia).toHaveBeenCalledTimes(asked);
+    expect(stops.every((s) => s.mock.calls.length > 0)).toBe(true); // and nothing stays open
   });
 
   it('the tile\'s microphone press refused after "Continue without" leaves it off', async () => {
     await signedIn();
-    await press();
+    await question();
     fireEvent.click(without());
+    await press();
     await screen.findByText(WAIT);
     getUserMedia.mockImplementationOnce(async () => { perm.state = 'denied'; throw blocked(); });
     await act(async () => { fireEvent.click(mic()); });
-    await waitFor(() => expect(screen.getByTestId('guest-hint')).toHaveTextContent('Blocked'));
+    await waitFor(() => expect(screen.getByTestId('guest-unblock')).toHaveTextContent('To undo it'));
+    expect(screen.getByTestId('guest-hint')).toHaveTextContent('Allow microphone');
     expect(mic().getAttribute('aria-pressed')).toBe('false');
   });
 
-  it('"Blocked" follows the browser\'s setting while the page is open: a change to blocked sets it, a change back clears it', async () => {
+  it('"Allow microphone" follows the browser\'s setting while the page is open: a change to blocked sets it, a change back clears it', async () => {
     perm.state = 'granted';
     await signedIn();
     expect(screen.queryByTestId('guest-hint')).toBeNull();
     await waitFor(() => expect(perm.listeners.size).toBe(1));
     changePermission('denied');
-    await waitFor(() => expect(screen.getByTestId('guest-hint')).toHaveTextContent('Blocked'));
+    await waitFor(() => expect(screen.getByTestId('guest-hint')).toHaveTextContent('Allow microphone'));
     expect(mic().getAttribute('aria-pressed')).toBe('false');
     changePermission('granted');
     await waitFor(() => expect(screen.queryByTestId('guest-hint')).toBeNull());
-    expect(mic().getAttribute('aria-pressed')).toBe('true');
+    await micIs(true);
   });
 
   it('a browser that cannot say counts as not asked', async () => {
     delete (navigator as unknown as Record<string, unknown>).permissions;
     setNav('mediaDevices', { getUserMedia, enumerateDevices: async () => [{ kind: 'audioinput', label: '' }] });
     await signedIn();
-    await press();
-    expect(screen.getByTestId('mic-question')).toBeInTheDocument();
+    expect(await question()).toBeInTheDocument();
   });
 });
 

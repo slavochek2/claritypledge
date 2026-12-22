@@ -713,15 +713,12 @@ body {
   content: none;
 }
 
-/* P1857 (D19): the call's ask gives up its fill while a question with its own filled button stands over the call. */
-body:has([data-call-question], [role='alertdialog'], [role='dialog'][data-state='open']) .call-ask-yields-dark {
-  @apply border-2 border-blue-500 bg-neutral-900 text-blue-300;
+/* P1857 round 9, D110: a button that arrived on the call while another filled one was shown is blue-bordered for as long as it
+   shows (calls/room/one-filled.ts decides it once). The outline variant's look, blue-50 behind a blue-600 border (P1529 G1). */
+body [data-call-quiet][data-call-quiet] {
+  @apply border border-blue-600 bg-blue-50 text-blue-700 hover:bg-blue-100;
 }
-/* Blue-bordered is the outline variant's look, blue-50 behind a blue-600 border (P1529 G1; P1857 review round 2). */
-body:has([data-call-question], [role='alertdialog'], [role='dialog'][data-state='open']) .call-ask-yields-light {
-  @apply border border-blue-600 bg-blue-50 text-blue-700;
-}
-/* P1857 D22: a desktop's request card above the tray; its Accept yields the same way. */
-body:has([data-call-question], [role='alertdialog'], [role='dialog'][data-state='open']) .call-accept-yields [data-testid='listening-accept'] {
-  @apply border border-blue-600 bg-blue-50 text-blue-700;
+/* On the call's dark ground (calls/room/room-style.ts, ON_DARK). */
+body .call-on-dark[data-call-quiet][data-call-quiet] {
+  @apply border-2 border-blue-500 bg-neutral-900 text-blue-300 hover:bg-neutral-800;
 }

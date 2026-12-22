@@ -39,7 +39,6 @@ const notice = (r: ListeningRound) => (
     <RequestNotice
       round={r}
       userId="user-id-1"
-      quiet={false}
       game={{ listening: { busyAction: null, openRound: r, selfOptedIn: true, optedInIds: new Set(), rosterLoaded: true } as never, authorNames: { 'user-id-2': 'Grace' }, ask: { acceptRequest: vi.fn(), declineRequest: vi.fn() } as never }}
     />
   </MemoryRouter>

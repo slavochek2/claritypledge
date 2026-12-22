@@ -28,6 +28,7 @@ vi.mock('@/app/data/event-room-service', () => ({ tryRoomRoster: vi.fn().mockRes
 import { CallTranscribePill } from '@/app/components/calls/CallTranscribePill';
 import { CallControls } from '@/app/components/calls/CallControls';
 import { RoomAskPair } from '@/app/components/calls/room/RoomAskPair';
+import { QUIET_ATTR, makeFillKeeper } from '@/app/components/calls/room/one-filled';
 import { EventRoomPrincipleOverlay } from '@/app/components/calls/EventRoomPrincipleOverlay';
 import { ChatContext, type ChatContextValue } from '@/app/pages/chat/chat-state';
 import { fakeCall, fakeCtx } from './helpers/p1711-call-fakes';
@@ -53,9 +54,9 @@ describe('transcribe pill', () => {
 // P1857 D16 and D19: Transcribe stands beside Request to listen above the desktop's tray, as a blue-bordered button;
 // the one filled button is the ask.
 describe('desktop Transcribe beside the ask', () => {
-  const pair = (on: boolean, quiet = false) => {
+  const pair = (on: boolean) => {
     // P1857 D69: the ask stands in the slot beside Clarify / Transcribe.
-    render(<RoomAskPair slot={{ kind: 'ask', onAsk: vi.fn(), optedIn: true, busy: false }} quiet={quiet} transcribe={{ on, starting: false, start: vi.fn(), stop: vi.fn() }} />);
+    render(<RoomAskPair slot={{ kind: 'ask', onAsk: vi.fn(), optedIn: true, busy: false }} transcribe={{ on, starting: false, start: vi.fn(), stop: vi.fn() }} onClarify={vi.fn()} />);
   };
   it('is blue-bordered, not filled, while nobody transcribes; the ask is the filled one', () => {
     pair(false);
@@ -75,10 +76,20 @@ describe('desktop Transcribe beside the ask', () => {
     expect(screen.queryByTestId('call-transcribe')).toBeNull();
     expect(screen.getByTestId('call-clarify')).toBeTruthy();
   });
-  it('with a panel open, the ask is blue-bordered too, so one filled button shows (D19)', () => {
-    pair(false, true);
-    expect(screen.getByTestId('call-request-to-listen').className).toContain('border-blue-500');
-    expect(screen.getByTestId('call-request-to-listen').className).not.toContain('bg-blue-600');
+  // D110: the ask is no longer told to be quiet; it arrives blue-bordered when a panel's button is already filled.
+  it('D110: with a panel\'s filled button up first, the ask arrives blue-bordered, so one filled button shows (D19)', () => {
+    const own = document.createElement('button');
+    own.className = 'bg-blue-600';
+    own.textContent = 'Send';
+    document.body.appendChild(own);
+    const keeper = makeFillKeeper(document.body);
+    keeper.settle();
+    pair(false);
+    keeper.settle();
+    expect(screen.getByTestId('call-request-to-listen')).toHaveAttribute(QUIET_ATTR);
+    expect(own).not.toHaveAttribute(QUIET_ATTR);
+    keeper.clear();
+    own.remove();
   });
 });
 

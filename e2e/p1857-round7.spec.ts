@@ -487,9 +487,8 @@ test('D96, D97, D98 (1280): Your Mirror in a call: the arrow left of the tabs, n
   const seat = await ok<{ id: string }>(admin.from('transcribe_room_members').select('id').eq('room_id', room.id).eq('profile_id', B.user.id).single(), 'seat');
   await ok(admin.from('transcribe_messages').insert({ room_id: room.id, member_id: seat.id, text: SPOKEN, spoken_at: new Date().toISOString() }), 'line');
 
-  await pageB.getByTestId('call-chat').click();
   const b = panelOf(pageB);
-  await b.getByTestId('call-tab-mirror').click();
+  await expect(b.getByTestId('call-mirror-tab')).toBeVisible({ timeout: STEP }); // round 9, D114: that press opened Your Mirror
   // A desktop's Clarify is the one above the tray (D69); the tab draws its own only where the tray has none.
   await expect(pageB.getByTestId('call-clarify'), 'the list keeps its Clarify button').toBeVisible({ timeout: STEP });
   await shot(pageB, '50-mirror-list-1280');

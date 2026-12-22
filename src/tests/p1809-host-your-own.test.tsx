@@ -95,11 +95,12 @@ describe('the first screen', () => {
     expect(screen.getByTestId('where').textContent).toBe(`/login?redirect=${encodeURIComponent(`/m/${CODE}`)}`);
   });
 
-  it('shows the person\'s own tile, and asks for no device until they turn one on', async () => {
+  // Changed (P1857 round 8, D105): where the browser already allows it the microphone is heard; the camera still waits for a press.
+  it('shows the person\'s own tile, and opens no camera until they turn it on', async () => {
     link();
     expect(screen.getByTestId('guest-tile')).toBeTruthy();
     await act(async () => { await Promise.resolve(); });
-    expect(getUserMedia).not.toHaveBeenCalled();
+    expect(getUserMedia).not.toHaveBeenCalledWith({ video: true });
     press('Turn on camera');
     expect(await screen.findByTestId('guest-preview')).toBeTruthy();
     expect(getUserMedia).toHaveBeenCalledWith({ video: true });
@@ -107,7 +108,10 @@ describe('the first screen', () => {
 
   it('the camera and microphone chosen there hold to the call: one camera request, stopped before the call', async () => {
     link();
-    press('Turn off microphone');
+    fireEvent.click(await screen.findByRole('button', { name: 'Turn off microphone' })); // D105: on once sound comes in
+    expect(stop).toHaveBeenCalledTimes(1); // the microphone's own track
+    stop.mockClear();
+    getUserMedia.mockClear();
     press('Turn on camera');
     await screen.findByTestId('guest-preview');
     press('Continue as guest');

@@ -71,7 +71,8 @@ describe('the first screen', () => {
     expect(stop).not.toHaveBeenCalled();
     await act(async () => answer({ state: 'gone', hostName: null }));
     expect(await screen.findByText('This meeting link no longer works')).toBeTruthy();
-    expect(stop).toHaveBeenCalledTimes(1);
+    const opened = vi.mocked(navigator.mediaDevices.getUserMedia).mock.calls.length; // D105: the allowed microphone as well
+    expect(stop).toHaveBeenCalledTimes(opened);
   });
 
   it('a camera that is unplugged shows as off', async () => {

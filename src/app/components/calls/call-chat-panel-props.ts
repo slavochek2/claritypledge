@@ -73,7 +73,7 @@ export function useCallChat({ game, chatOpen, isDesktop, panels, mirror, root, u
   // open behind it (review round 1, Opus: a round accepted while the asker was on Your Mirror showed two ways back).
   const chatLeadsBack = chatOpen && (game.activeThreadId === null || !onChatTab);
   const roundAway = ownRoot !== null && (covering || (!roundShown && !chatLeadsBack));
-  return { press, close, shown: chatOpen && !standsIn && !covering, roundShown: roundShown && !covering, roundAway, toRound };
+  return { press, close, shown: chatOpen && !standsIn && !covering, choiceShown: choosing && !covering, roundShown: roundShown && !covering, roundAway, toRound };
 }
 
 export function chatPanelProps(o: {

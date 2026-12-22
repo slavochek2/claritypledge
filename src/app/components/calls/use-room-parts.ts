@@ -14,6 +14,7 @@ import { useCallMirror } from './use-call-mirror';
 import { usePhoneSheet } from './use-phone-round-over';
 import { usePeopleWiring } from './use-call-screen-actions';
 import { useSidePanels } from './use-record-panel';
+import { clearCallNotices } from './room/call-notices';
 import { forgetWaitingRequests } from './room/use-not-now';
 import { focusSoon, useRoomPanels, useRoomSheets } from './room/use-room-sheets';
 
@@ -58,7 +59,11 @@ export function useRoomParts({ ctx, model, userId, authors, root, isDesktop, inC
   // What stands over the chat steps aside for what the person just did: Clarify, or asking someone to listen.
   const clearWay = useRef<() => void>(() => undefined);
   // Before the parts below note which requests wait (their own effects run after every layout effect).
-  useLayoutEffect(() => { if (keepTopicsOpenFor(panelKey)) forgetWaitingRequests(); }, [panelKey]);
+  useLayoutEffect(() => {
+    if (!keepTopicsOpenFor(panelKey)) return;
+    forgetWaitingRequests();
+    clearCallNotices();
+  }, [panelKey]);
   const openClear = useCallback(() => { clearWay.current(); openPanel(); }, [openPanel]);
   const mirror = useCallMirror({ chatOpen, openPanel: openClear });
   const shownRound = useRef<string | null>(null);
@@ -83,7 +88,8 @@ export function useRoomParts({ ctx, model, userId, authors, root, isDesktop, inC
 
   return {
     mirror, game, panels, chat, chatUp, closeTop: topToClose([people, record], mirror, chatUp, isDesktop ? null : chat.close),
-    openMirrorTab: () => { mirror.setTab('mirror'); openClear(); },
+    // D114: at its list, where it says what Clarify is doing.
+    openMirrorTab: () => { mirror.mirror.back(); mirror.setTab('mirror'); openClear(); },
     returnToRound: isDesktop
       ? () => { chat.toRound(); focusSoon(root, 'call-chat-panel'); }
       : () => { panels.uncover(); game.round.unfold(); game.closeSheet(); focusSoon(root, 'call-chat'); },

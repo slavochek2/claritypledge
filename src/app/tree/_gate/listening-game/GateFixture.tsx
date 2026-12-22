@@ -111,7 +111,7 @@ function useFixtureSheet(phase: string, isDesktop: boolean, open: boolean) {
   const ref = useRef<HTMLElement>(null);
   const watching = phase === 'watcher-thread' || phase === 'host-watcher';
   useSheetOver(ref, !isDesktop && watching && open);
-  return { ref, className: isDesktop ? SHEET_FRAME.desktop : watching ? SHEET_FRAME.phoneRound : SHEET_FRAME.phone };
+  return { ref, className: isDesktop ? SHEET_FRAME.desktop : watching ? SHEET_FRAME.phoneRound : phase === 'drafting' ? SHEET_FRAME.phoneAboveTray : SHEET_FRAME.phone };
 }
 
 export function GateFixture() {
@@ -149,7 +149,7 @@ export function GateFixture() {
           ctx={ctx} model={model} userId={viewerId} authors={FAKE_AUTHORS} game={game}
           tr={{ transcribe: params.get('transcribe') === '0' ? undefined : TRANSCRIBE, otherName: params.get('other') === '1' ? 'Test Listener' : null, onJoin: params.get('other') === '1' ? nothing : undefined, onAction: nothing }}
           panels={panels} isDesktop={isDesktop} inCall panelOpen={panel !== null || panels.covering} topHeader="pt-2"
-          chat={{ press: nothing, shown: false, roundAway: panels.covering }} minimise={nothing} pillGone={false} onEnd={nothing} onMirror={nothing}
+          chat={{ press: nothing, shown: false, roundAway: panels.covering, choiceShown: game.listening.drafting && !panels.covering }} minimise={nothing} pillGone={false} onEnd={nothing} onMirror={nothing}
           onReturnToRound={() => { panels.uncover(); game.round.unfold(); }} goToChat={nothing}
         />
         {panel && !panels.covering && (

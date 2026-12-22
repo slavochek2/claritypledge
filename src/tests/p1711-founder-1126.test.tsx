@@ -68,6 +68,8 @@ import { CALL_SCREEN_COPY, INCOMING_COPY, transcribingEveryoneLine } from '@/app
 // Test changed (merge of P1722): P1722 removed CHAT_EXPLANATION; the same "Starting…" wording is TRANSCRIBE_STARTING now.
 import { LIVE_SESSION_JOIN, LIVE_SESSION_STATUS, TRANSCRIBE_STARTING, liveSessionLine } from '@/app/components/session/capture-copy';
 import { fakeCall, fakeCtx, fakeDirect } from './helpers/p1711-call-fakes';
+import { resetClarifyAvailability, seedClarifyAvailability } from '@/app/pages/chat/use-clarify-availability';
+import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 
 const dm = { conversationId: 'c1', kind: 'dm', other: { name: 'Alex' }, unreadCount: 0 } as unknown as ChatSummary;
 const remote = { identity: 'o', name: 'Alex', isLocal: false, isSpeaking: false, micMuted: false, video: null };
@@ -96,6 +98,7 @@ beforeEach(() => {
   h.noAction.value = false;
   h.desktop.value = false;
   endMyCapture.mockClear();
+  resetClarifyAvailability();
   localStorage.clear();
   resetCallEndNotices(); // review round 2 (Gemini 4, GLM 6): the module's per-page state never leaks from one test to the next
   resetCardMemory(); // review round 3 (Codex 5): the unwritable-storage test leaves its in-memory "hidden" behind otherwise
@@ -110,11 +113,14 @@ describe('P1711 call screen: Transcribe is a main control (founder, 2026-11-26)'
   };
   beforeEach(() => { h.desktop.value = true; });
 
-  it('desktop, off: "Transcribe" above the tray; pressing it runs the chat\'s transcribe action', async () => {
+  // P1857 D114: the desktop's button is called Clarify; the one press starts the transcription and opens Your Mirror.
+  it('D114: desktop, off: "Clarify" above the tray; pressing it runs the chat\'s transcribe action and opens Your Mirror', async () => {
+    seedClarifyAvailability(true); // Your Mirror stands in the panel once the server has said it has Clarify
     h.ctx.value = connected();
     render(withChat(<CallScreen />));
     const btn = await screen.findByTestId('call-transcribe');
-    expect(btn.textContent).toBe(CALL_SCREEN_COPY.aiTranscribe); // P1857 D32: the call screen says "AI transcribe"
+    expect(btn.textContent).toBe(LISTENING_GAME_UI.clarify);
+    expect(screen.queryByTestId('call-mirror-tab')).toBeNull();
     // Its word always shows, so it needs no tooltip; no pressed state, as Mute has none.
     expect(btn.hasAttribute('aria-pressed')).toBe(false);
     const pair = screen.getByTestId('call-ask-pair');
@@ -123,6 +129,15 @@ describe('P1711 call screen: Transcribe is a main control (founder, 2026-11-26)'
     fireEvent.click(btn);
     expect(h.ask).toHaveBeenCalledTimes(1);
     expect(endMyCapture).not.toHaveBeenCalled();
+    // The chat panel and its tab load lazily: a first load can take longer than the default wait.
+    expect(await screen.findByTestId('call-mirror-tab', undefined, { timeout: 4000 })).toBeInTheDocument();
+  });
+  it('D114: pressed before the server has said whether it has Clarify: Your Mirror opens all the same', async () => {
+    h.ctx.value = connected();
+    render(withChat(<CallScreen />));
+    fireEvent.click(await screen.findByTestId('call-transcribe'));
+    expect(h.ask).toHaveBeenCalledTimes(1);
+    expect(await screen.findByTestId('call-mirror-tab', undefined, { timeout: 4000 })).toBeInTheDocument();
   });
   it('phone, off: the Transcription row in More says Off, and pressing it runs the chat\'s transcribe action', async () => {
     h.desktop.value = false;
@@ -196,7 +211,24 @@ describe('P1711 call screen: Transcribe is a main control (founder, 2026-11-26)'
     expect(err).toHaveBeenCalledWith('[stop-confirm] stop failed:', expect.any(Error));
     err.mockRestore();
   });
-  it('while the microphone and room open for this chat: "Starting…", disabled, and a second press does nothing (review, Codex 6)', async () => {
+  // P1857 D114: where the server has Clarify the button keeps its word and is only busy; a press starts nothing more.
+  it('D114: while the microphone and room open for this chat: Clarify is busy, Join says "Starting…", and a press starts nothing', async () => {
+    h.ctx.value = connected({ live: live() as never });
+    h.capture.value = { ...capturing('c1'), phase: 'starting' } as unknown as RoomCaptureContextValue;
+    render(withChat(<CallScreen />));
+    const btn = await screen.findByTestId('call-transcribe') as HTMLButtonElement;
+    expect(btn.textContent).toBe(LISTENING_GAME_UI.clarify);
+    expect(btn).toHaveAttribute('aria-busy', 'true');
+    expect(btn.disabled).toBe(false);
+    fireEvent.click(btn);
+    const join = within(screen.getByTestId('call-live-session')).getByRole('button');
+    expect(join.textContent).toBe(TRANSCRIBE_STARTING);
+    fireEvent.click(join);
+    expect(h.ask).not.toHaveBeenCalled();
+    expect(endMyCapture).not.toHaveBeenCalled();
+  });
+  it('where the server has no Clarify, while the microphone and room open: "Starting…", disabled, and a second press does nothing (review, Codex 6)', async () => {
+    seedClarifyAvailability(false);
     h.ctx.value = connected({ live: live() as never });
     h.capture.value = { ...capturing('c1'), phase: 'starting' } as unknown as RoomCaptureContextValue;
     render(withChat(<CallScreen />));
@@ -275,9 +307,10 @@ describe('P1711 call screen: Transcribe is a main control (founder, 2026-11-26)'
     h.ctx.value = connected();
     h.capture.value = capturing('other');
     render(withChat(<CallScreen />));
-    // "Not on" is read from its word: Transcribe, not a Clarify or a Stop.
+    // "Not on" is read from its place: the starting button, not the running Clarify or a Stop. D114: its word is Clarify.
     const btn = await screen.findByTestId('call-transcribe');
-    expect(btn.textContent).toBe(CALL_SCREEN_COPY.aiTranscribe); // P1857 D32: the call screen says "AI transcribe"
+    expect(btn.textContent).toBe(LISTENING_GAME_UI.clarify);
+    expect(screen.queryByTestId('call-clarify')).toBeNull();
     // P1857 D19: a blue-bordered action; the one filled button is the ask.
     expect(btn.className).toContain('border-blue-500');
     expect(btn.className).not.toContain('bg-blue-600');

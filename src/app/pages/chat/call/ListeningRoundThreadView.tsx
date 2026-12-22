@@ -245,7 +245,7 @@ function RoundBodyContent({
     if ((round.status === 'active' || round.status === 'ended') && revealed && check1) {
       return <PostRevealLiveSliders round={round} check1={check1} checks={checks} viewerId={viewerId} nameOf={nameOf} onQueueSlider={onQueueSlider} onCommitSlider={handlers.onCommitSlider} onCelebrating={onCelebrating} topic={topic} notice={notice} />;
     }
-    if (round.status === 'active') return <ActivePreRevealSection round={round} check1={check1} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onSubmitRating={handlers.onSubmitRating} topic={topic} />;
+    if (round.status === 'active') return <ActivePreRevealSection round={round} check1={check1} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onSubmitRating={handlers.onSubmitRating} topic={topic} cardTopic={<RoundTopic inCard round={round} viewerId={viewerId} topicPreview={topicPreview} />} />;
     return <RoundInfo>{notice}{topic}</RoundInfo>;
   };
   // A window too low for both parts scrolls as a whole (P1843).

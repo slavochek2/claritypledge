@@ -2,17 +2,18 @@
  * P1857 round 6: D85 (joining the transcript is automatic, so while you are muted there is no Join button and nothing offers
  * to start a transcription that already runs; unmuting joins by itself) and D89 (Your Mirror's one sentence).
  */
-import { act, cleanup, render, renderHook, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CallContextValue } from '@/app/contexts/call-context';
 
 const h = vi.hoisted(() => ({
   joining: { value: false },
+  clarify: { value: true },
   capture: { value: { phase: 'idle', roomId: null as string | null, conversationId: null as string | null, eventId: null as string | null, stopping: false, endMyCapture: vi.fn() } },
 }));
 vi.mock('@/app/contexts/room-capture-context', async (orig) => ({ ...(await orig<typeof import('@/app/contexts/room-capture-context')>()), useRoomCapture: () => h.capture.value }));
 vi.mock('@/app/contexts/call-auto-transcribe', async (orig) => ({ ...(await orig<typeof import('@/app/contexts/call-auto-transcribe')>()), useJoiningByItself: () => h.joining.value }));
-vi.mock('@/app/pages/chat/use-clarify-availability', () => ({ useClarifyDraftAvailability: () => true, useClarifyAvailable: () => true }));
+vi.mock('@/app/pages/chat/use-clarify-availability', () => ({ useClarifyDraftAvailability: () => h.clarify.value, useClarifyAvailable: () => h.clarify.value }));
 vi.mock('@/app/pages/chat/use-clarify-recording', () => ({ useClarifyRecording: () => ({ press: vi.fn(), pending: false }) }));
 
 import { useCallTranscribe } from '@/app/components/calls/use-call-transcribe';
@@ -28,6 +29,7 @@ import type { ScreenModel } from '@/app/components/calls/call-screen-model';
 
 beforeEach(() => {
   h.joining.value = false;
+  h.clarify.value = true;
   h.capture.value = { ...h.capture.value, phase: 'idle', roomId: null, conversationId: null };
   _resetAutoTranscribeForTesting();
 });
@@ -96,14 +98,28 @@ const askSlot = { kind: 'ask', onAsk: vi.fn(), optedIn: true, busy: false } as c
 const action = (over: Partial<TranscribeAction> = {}) => ({ on: false, starting: false, held: false, stopping: false, start: vi.fn(), stop: vi.fn(), ...over }) as unknown as TranscribeAction;
 
 describe('D85: Clarify\'s place above the tray', () => {
-  it('held: the pill is empty and its place is kept, so nothing moves when the transcription starts or stops', () => {
-    const view = render(<RoomAskPair slot={askSlot} quiet={false} transcribe={action({ held: true })} />);
+  // D114: while you are muted and someone else transcribes, Clarify stays; a press only opens Your Mirror, which says to unmute.
+  it('D114: held: Clarify stays in its place, and a press only calls onClarify, never start', () => {
+    const onClarify = vi.fn();
+    const held = action({ held: true, elsewhere: true });
+    const view = render(<RoomAskPair slot={askSlot} transcribe={held} onClarify={onClarify} />);
+    const pill = screen.getByTestId('call-transcribe');
+    expect(pill).toHaveTextContent(LISTENING_GAME_UI.clarify);
+    expect(screen.getByTestId('call-clarify-place')).toContainElement(pill);
+    fireEvent.click(pill);
+    expect(onClarify).toHaveBeenCalledTimes(1);
+    expect(held.start).not.toHaveBeenCalled();
+    view.rerender(<RoomAskPair slot={askSlot} transcribe={action({ held: false })} onClarify={onClarify} />);
+    expect(screen.getByTestId('call-clarify-place')).toContainElement(screen.getByTestId('call-transcribe'));
+  });
+
+  it('D114: held where the server has no Clarify: the place is empty as before, so nothing moves', () => {
+    h.clarify.value = false;
+    const view = render(<RoomAskPair slot={askSlot} transcribe={action({ held: true })} onClarify={vi.fn()} />);
     expect(screen.queryByTestId('call-transcribe')).toBeNull();
     expect(screen.queryByTestId('call-clarify')).toBeNull();
-    const place = screen.getByTestId('call-clarify-place');
-    expect(place).toBeEmptyDOMElement();
-    view.rerender(<RoomAskPair slot={askSlot} quiet={false} transcribe={action({ held: false })} />);
-    expect(screen.getByTestId('call-transcribe')).toBeInTheDocument();
+    expect(screen.getByTestId('call-clarify-place')).toBeEmptyDOMElement();
+    view.rerender(<RoomAskPair slot={askSlot} transcribe={action({ held: false })} onClarify={vi.fn()} />);
     expect(screen.getByTestId('call-clarify-place')).toContainElement(screen.getByTestId('call-transcribe'));
   });
 });

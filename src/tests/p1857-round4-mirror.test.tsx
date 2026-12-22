@@ -30,6 +30,8 @@ vi.mock('@/app/pages/chat/ThreadPanel', () => ({ ThreadPanel: (p: { rootId: stri
 vi.mock('@/app/pages/chat/use-clarify-availability', () => ({ useClarifyDraftAvailability: () => true, useClarifyAvailable: () => true }));
 vi.mock('@/app/pages/chat/use-clarify-recording', () => ({ useClarifyRecording: () => ({ press: h.press, pending: false }) }));
 vi.mock('@/app/contexts/room-capture-context', () => ({ useRoomCapture: () => ({ phase: 'capturing', roomId: 'room-1', conversationId: 'conv-1', eventId: null }) }));
+// D114: the call's live text has its first words, so the usual view and its Clarify show.
+vi.mock('@/app/data/room-has-text', () => ({ roomHasText: () => Promise.resolve(true) }));
 
 import { MirrorTab } from '@/app/components/calls/room/MirrorTab';
 import { useCallMirror, type CallMirror } from '@/app/components/calls/use-call-mirror';
@@ -89,7 +91,7 @@ describe('D57, D70: the tab', () => {
     const ids = screen.getAllByRole('listitem').map((li) => li.textContent);
     expect(ids).toEqual(['old-2', 'old-1', 'reply-1']);
   });
-  it('D70: none in this call: one sentence in the middle says what Clarify does, no list; no Clarify button on a desktop, one under it on a phone', async () => {
+  it('D70, D114: none in this call: one sentence in the middle says what Clarify does, no list; no Clarify button on a desktop, one under it on a phone once words are in', async () => {
     setMessages([CLARIFY_OLD]);
     await show(mirror(), { trayHasClarify: true });
     expect(screen.getByTestId('mirror-intro')).toHaveTextContent(LISTENING_GAME_UI.mirrorIntro);

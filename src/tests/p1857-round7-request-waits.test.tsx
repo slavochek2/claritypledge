@@ -2,20 +2,20 @@
  * @file p1857-round7-request-waits.test.tsx
  * @description P1857 round 7, found by the walk. D92: while a request to you waits, a phone's step card keeps Request to
  * listen's place with the same button drawn invisible, so Clarify keeps its size (an empty box shared the free width
- * differently, 6 px on a 375 px phone). D93: what counts as "another filled button" is what the eye sees: a pressed choice
- * that shows a state (a point's position) does not count, nor does a button something covers (the chat page under the
- * call screen).
+ * differently, 6 px on a 375 px phone). Round 9, D110 (it replaced D93): what counts as "another filled button" is a filled
+ * button that asks to be pressed and is on screen: a pressed choice that shows a state (a point's position) does not count,
+ * nor does a button on the page under the call screen.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { RoomStepCard } from '@/app/components/calls/room/RoomStepCard';
-import { otherFilledShown } from '@/app/components/calls/room/use-other-filled';
+import { QUIET_ATTR, makeFillKeeper } from '@/app/components/calls/room/one-filled';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); document.body.innerHTML = ''; });
 
 const game = { authorNames: {}, listening: { busyAction: null, selfOptedIn: true, rosterLoaded: true } };
 const card = (over: { onAsk?: () => void; keepAskPlace?: boolean }) => render(
-  <RoomStepCard step={{ kind: 'idle' }} game={game as never} userId="u1" authors={{}} conversationId="c1" hidden={false} quiet={false}
+  <RoomStepCard step={{ kind: 'idle' }} game={game as never} userId="u1" authors={{}} conversationId="c1" hidden={false}
     onClarify={() => undefined} {...over} />,
 );
 
@@ -44,35 +44,53 @@ describe('D92: a request to you waits on a phone', () => {
   });
 });
 
-describe('D93: another filled button is one the eye sees', () => {
-  const blue = (pressed?: boolean) => {
+describe('D110: another filled button is one that asks to be pressed', () => {
+  const blue = (parent: Element, pressed?: boolean) => {
     const b = document.createElement('button');
-    b.style.backgroundColor = 'rgb(37, 99, 235)';
+    b.className = 'bg-blue-600';
+    b.textContent = 'Press';
     if (pressed !== undefined) b.setAttribute('aria-pressed', String(pressed));
-    Object.defineProperty(b, 'checkVisibility', { value: () => true });
-    document.body.appendChild(b);
+    parent.appendChild(b);
     return b;
   };
+  /** The page (`#root`) with the call screen on it. */
+  const page = () => {
+    const root = document.createElement('div');
+    root.id = 'root';
+    const call = document.createElement('div');
+    root.appendChild(call);
+    document.body.appendChild(root);
+    return { root, call, keeper: makeFillKeeper(call) };
+  };
 
-  it('a filled button on top counts', () => {
-    const b = blue();
-    document.elementFromPoint = () => b;
-    expect(otherFilledShown(null)).toBe(true);
+  it('a filled button on the call counts: the next one arrives blue-bordered', () => {
+    const { call, keeper } = page();
+    const first = blue(call);
+    keeper.settle();
+    const next = blue(call);
+    keeper.settle();
+    expect(first).not.toHaveAttribute(QUIET_ATTR);
+    expect(next).toHaveAttribute(QUIET_ATTR);
   });
 
   it('a pressed choice that shows a state does not count; an unpressed one does', () => {
-    const b = blue(true);
-    document.elementFromPoint = () => b;
-    expect(otherFilledShown(null)).toBe(false);
-    b.setAttribute('aria-pressed', 'false');
-    expect(otherFilledShown(null)).toBe(true);
+    for (const [pressed, quiet] of [[true, false], [false, true]] as const) {
+      const { root, call, keeper } = page();
+      blue(call, pressed);
+      keeper.settle();
+      const next = blue(call);
+      keeper.settle();
+      expect(next.hasAttribute(QUIET_ATTR)).toBe(quiet);
+      root.remove();
+    }
   });
 
-  it('a filled button that something covers does not count', () => {
-    blue();
-    const cover = document.createElement('div');
-    document.body.appendChild(cover);
-    document.elementFromPoint = () => cover;
-    expect(otherFilledShown(null)).toBe(false);
+  it('a filled button on the page under the call screen does not count', () => {
+    const { root, call, keeper } = page();
+    blue(root);
+    keeper.settle();
+    const next = blue(call);
+    keeper.settle();
+    expect(next).not.toHaveAttribute(QUIET_ATTR);
   });
 });

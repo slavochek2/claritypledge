@@ -269,12 +269,8 @@ test('smoke, D84: not asked yet: the page asks first; "Continue without" joins w
   if (await ready.isVisible()) await ready.click();
 
   pageB = await openAs(browserRef, B, `/m/${code}`, PHONE, false);
-  await expect(pageB.getByRole('button', { name: 'Ask to join' })).toBeVisible({ timeout: 60_000 });
-  await expect(pageB.getByTestId('mic-question')).toHaveCount(0);
-  expect(await asked(pageB), 'nothing asks the browser before a press').toBe(0);
-  await shot(pageB, '00-link-page');
-  await pageB.getByRole('button', { name: 'Ask to join' }).click();
-  await expect(pageB.getByTestId('mic-question-allow')).toHaveText('Allow microphone and camera');
+  // Round 8, D105: the question opens with the step; it opened at the press of "Ask to join" before.
+  await expect(pageB.getByTestId('mic-question-allow')).toHaveText('Allow microphone and camera', { timeout: 60_000 });
   await expect(pageB.getByTestId('mic-question-without')).toHaveText('Continue without');
   await expect(pageB.getByRole('button', { name: 'Ask to join' })).toHaveCount(0);
   expect(await asked(pageB), 'the page\'s question is not the browser\'s').toBe(0);
@@ -308,19 +304,21 @@ for (const [what, who, browser, allowed, blocked] of [
   test(`D84: ${what}: the person asks to join and is in the call once let in`, async () => {
     const page = await openAs(browser(), who(), `/m/${code}`, PHONE, allowed, blocked ? block : undefined);
     const button = page.getByRole('button', { name: 'Ask to join' });
-    await expect(button).toBeVisible({ timeout: 60_000 });
     const name = what.split(' ')[0];
-    if (blocked) {
-      await expect(page.getByText('Blocked').first()).toBeVisible();
-      await expect(page.getByTestId('guest-unblock')).toContainText('To undo it');
-    }
-    await shot(page, `04-${name}`);
-    await button.click();
     if (!allowed && !blocked) {
+      // Round 8, D105: the question stands there as the step opens.
+      await expect(page.getByTestId('mic-question-allow')).toBeVisible({ timeout: 60_000 });
+      await shot(page, `04-${name}`);
       await page.getByTestId('mic-question-allow').click(); // and the browser says no
-    } else {
-      await expect(page.getByTestId('mic-question')).toHaveCount(0);
     }
+    await expect(button).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByTestId('mic-question')).toHaveCount(0);
+    if (blocked) {
+      await expect(page.getByTestId('guest-hint').first()).toHaveText('Allow microphone'); // D105: it read "Blocked"
+      await expect(page.getByTestId('guest-unblock')).toBeVisible();
+    }
+    if (allowed || blocked) await shot(page, `04-${name}`);
+    await button.click();
     await waiting(page);
     await shot(page, `05-${name}-waiting`);
     await admit();
@@ -467,7 +465,7 @@ test('D83, D81: waiting and the other phone\'s notice open the story in full; No
 
   await expect(notice(pageB)).toBeVisible({ timeout: STEP });
   const about = notice(pageB).getByTestId('request-topic');
-  await expect(about).toHaveText(/About a story/);
+  await expect(about).toHaveText('See the story'); // round 8, D107: was "About a story" + "Show all"
   await opensAndCloses(pageB, about, notice(pageB).getByTestId('request-topic-body'), notice(pageB).getByTestId('listening-accept'), 'the notice', '16-notice');
 
   await notice(pageB).getByTestId('listening-not-now').click();
@@ -499,7 +497,7 @@ test('D83, D87: a point through a whole round on two phones, opened and closed i
   await opensAndCloses(pageA, c.getByTestId('listening-topic-selected-line'), c.getByTestId('listening-topic-card-area'), c.getByTestId('listening-draft-ask'), 'a point picked', '20-point-picked');
   await c.getByTestId('listening-draft-ask').click();
   const about = notice(pageB).getByTestId('request-topic');
-  await expect(about).toHaveText(/About a point/, { timeout: STEP });
+  await expect(about).toHaveText('See the point', { timeout: STEP }); // round 8, D107: was "About a point" + "Show all"
   await about.click();
   await expect.poll(() => lastWordShown(notice(pageB).getByTestId('request-topic-body')), { timeout: STEP }).toBe(true);
   await notice(pageB).getByTestId('listening-accept').click();
@@ -634,9 +632,9 @@ test('D85, D89: muted there is no Join; unmuting joins by itself; a failed autom
   await expect(pageB.getByTestId('call-live-session')).toContainText('is transcribing', { timeout: STEP }); // D85: the line stays
   await pageB.waitForTimeout(3_000);
   await expect(join, 'muted: no Join').toHaveCount(0);
-  await expect(visible(pageB, 'call-clarify').or(visible(pageB, 'call-transcribe')), 'nothing offers to start what already runs').toHaveCount(0);
-  await pageB.getByTestId('call-chat').click();
-  await panelOf(pageB).getByTestId('call-tab-mirror').click();
+  // Round 9, D114 (it replaced "no button while muted"): Clarify stays; its press starts nothing and says to unmute.
+  await expect(visible(pageB, 'call-transcribe')).toHaveText('Clarify');
+  await visible(pageB, 'call-transcribe').click();
   await expect(panelOf(pageB).getByTestId('call-mirror-muted')).toBeVisible();
   await shot(pageB, '50-muted-while-transcribing');
   await size(pageB, PHONE);

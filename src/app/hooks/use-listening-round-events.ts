@@ -3,7 +3,7 @@
  * @description P1725: pure merge helpers and Realtime side-effect handler extracted from
  * use-listening-game.ts to keep hook complexity bounded under quality-ratchet limits.
  */
-import { toast } from 'sonner';
+import { sayInCall } from '@/app/components/calls/room/call-notices';
 import {
   isInRoundPair,
   upsertListeningCheck,
@@ -61,8 +61,10 @@ function byTheOther(round: ListeningRound, userId: string): boolean {
   return isInRoundPair(round, userId) && round.endedBy !== userId;
 }
 
-/** The short notice at the top of the call. D74: none while the round's own view says it (`onScreen`). The answer Not now to
- *  your own request has its own place and is said either way (D81, NotNowNotice.tsx). */
+const sayRoundOver = (round: ListeningRound, text: string) => sayInCall({ id: `round-over:${round.id}`, kind: 'round-over', text });
+
+/** The short notice at the top of the call (D113). D74: none while the round's own view says it (`onScreen`). The answer Not
+ *  now to your own request is said either way (D81, use-not-now.ts). */
 function notifyTerminalTransition(
   incoming: ListeningRound,
   prevStatus: ListeningRound['status'] | undefined,
@@ -80,7 +82,7 @@ function notifyTerminalTransition(
     if (!onScreen && byTheOther(incoming, userId)) {
       // An End round before both numbers is stored as 'cancelled' too: what was running has ended.
       const ran = prevStatus === 'active';
-      toast(ran ? LISTENING_GAME_UI.endedNotice(incoming.endedBy ? authorNames[incoming.endedBy] : null) : LISTENING_GAME_UI.cancelledNotice);
+      sayRoundOver(incoming, ran ? LISTENING_GAME_UI.endedNotice(incoming.endedBy ? authorNames[incoming.endedBy] : null) : LISTENING_GAME_UI.cancelledNotice);
     }
     clearDraft();
     return;
@@ -88,7 +90,7 @@ function notifyTerminalTransition(
   if (incoming.status === 'ended' && prevStatus && prevStatus !== 'ended') {
     clearPendingSlider(incoming.id);
     if (!onScreen && incoming.endedBy && byTheOther(incoming, userId)) {
-      toast(LISTENING_GAME_UI.endedNotice(authorNames[incoming.endedBy]));
+      sayRoundOver(incoming, LISTENING_GAME_UI.endedNotice(authorNames[incoming.endedBy]));
     }
     clearDraft();
   }

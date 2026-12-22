@@ -303,7 +303,7 @@ describe('P1725 CallTileView card states, opt-out invisibility & partner highlig
   it('incoming request: the notice has Accept to listen and Not now in one tap each, and no text field (D72)', () => {
     const accept = vi.fn();
     const decline = vi.fn();
-    render(<RequestNotice round={makeRound({ status: 'pending', acceptedAt: null })} game={noticeGame({ accept, decline })} userId="u2" quiet={false} />);
+    render(<RequestNotice round={makeRound({ status: 'pending', acceptedAt: null })} game={noticeGame({ accept, decline })} userId="u2" />);
     expect(screen.getByTestId('listening-request-notice')).toHaveTextContent(LISTENING_GAME_UI.incomingAsk('Elif'));
     expect(screen.queryByRole('button', { name: /^decline$/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();

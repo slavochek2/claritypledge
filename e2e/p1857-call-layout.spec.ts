@@ -132,7 +132,7 @@ for (const [w, h] of [[320, 568], [375, 667], [1280, 720]] as const) {
     const notice = page.getByTestId('call-chat-notice');
     await expect(notice).toBeInViewport({ ratio: 1 });
     for (const id of ['listening-accept', 'listening-not-now', 'call-chat', 'call-minimise']) await expectPressable(page, id);
-    await expect(notice).toHaveCount(0, { timeout: 8_000 });
+    await expect(notice).toHaveCount(0, { timeout: 12_000 }); // round 9, D113: 8 seconds, was 6
     await expect(page.getByTestId('round-button-count')).toHaveText('3');
   });
 }
@@ -365,9 +365,9 @@ test('1280x720: a point or story that loads late cannot move the buttons from un
   await open(page, 1280, 720, 'phase=incoming-request&kind=dm&video=1&point=1');
   const accept = page.getByTestId('listening-accept');
   const before = (await accept.boundingBox())!;
-  // D72: the notice says only "About a point" until you press it, so what loads has no place in it to grow. Round 7, D94:
-  // the arrow that opens it says "Show all".
-  await expect(page.getByTestId('request-topic')).toHaveText('About a pointShow all');
+  // D72: the notice says only "See the point" until you press it, so what loads has no place in it to grow. Round 8, D107:
+  // the one control replaced "About a point" and "Show all".
+  await expect(page.getByTestId('request-topic')).toHaveText('See the point');
   await expect(page.getByTestId('listening-round-topic')).toHaveCount(0);
   await page.waitForTimeout(1500);
   expect((await accept.boundingBox())!.y).toBe(before.y);
@@ -529,13 +529,14 @@ test('1280x600: a request about a long story keeps the pictures and Accept in si
 // D20 (review round 2, Gemini): not opted in, the ask sits beside Clarify on a 320 px phone without being cut. Round 4,
 // D47 (founder): its words are "Review principle".
 for (const [w, h] of [[320, 568], [375, 667], [1280, 720]] as const) {
-  test(`${w}x${h}: the closed notice of a request about a point is at most 130 px high, also with its line for someone not opted in (D72)`, async ({ page }) => {
+  // Round 8, D108: the line for someone not opted in is gone, so the notice has the height it had without it (130 - 16).
+  test(`${w}x${h}: the closed notice of a request about a point is at most 114 px high, with no explaining line (D72, D108)`, async ({ page }) => {
     await open(page, w, h, 'phase=incoming-request&kind=dm&video=1&point=1');
     const notice = page.getByTestId('listening-request-notice');
     await expect(notice.getByTestId('request-topic')).toBeVisible();
     const height = (await notice.boundingBox())!.height;
-    const line = await notice.getByTestId('listening-accept-order').count();
-    expect(height + (line ? 0 : 16)).toBeLessThanOrEqual(130);
+    await expect(notice.getByTestId('listening-accept-order')).toHaveCount(0);
+    expect(height).toBeLessThanOrEqual(114);
     await expectPressable(page, 'listening-accept');
   });
 }

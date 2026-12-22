@@ -8,8 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getListeningDeclineReason, type ListeningRound } from '@/app/data/call-listening-game';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { usePageVisible } from '@/app/pages/chat/chat-hooks';
-
-export const NOT_NOW_MS = 6000;
+import { sayInCall } from './call-notices';
 
 /** Your requests this page has seen waiting, each until its answer was said to the end or another answer came. Outside the component: a minimised call takes its
  *  screen away. */
@@ -30,9 +29,9 @@ function answeredNotNow(rounds: readonly ListeningRound[], userId: string): List
   return answered;
 }
 
-/** The line to show now, or null. */
-export function useNotNowLine(rounds: readonly ListeningRound[], userId: string, authorNames: Record<string, string>): string | null {
-  const [said, setSaid] = useState<{ id: string; partnerId: string; reason: string | null } | null>(null);
+/** "{name}: not now", in the call's notices (D113). */
+export function useNotNowNotice(rounds: readonly ListeningRound[], userId: string, authorNames: Record<string, string>): void {
+  const [said, setSaid] = useState<{ id: string; partnerId: string; reason: string } | null>(null);
   const tabShown = usePageVisible();
   const reading = useRef<string | null>(null);
   const here = useRef(false);
@@ -53,11 +52,10 @@ export function useNotNowLine(rounds: readonly ListeningRound[], userId: string,
       setSaid({ id, partnerId, reason: reason ?? LISTENING_GAME_UI.notNowReason });
     });
   }, [rounds, userId, tabShown]);
-  // Its time starts when it can be seen.
+  const line = said ? LISTENING_GAME_UI.declinedNotice(authorNames[said.partnerId] ?? LISTENING_GAME_UI.someone, said.reason) : null;
+  const saidId = said?.id;
   useEffect(() => {
-    if (!said || !tabShown) return;
-    const timer = setTimeout(() => { waiting.delete(said.id); setSaid(null); }, NOT_NOW_MS);
-    return () => clearTimeout(timer);
-  }, [said, tabShown]);
-  return said ? LISTENING_GAME_UI.declinedNotice(authorNames[said.partnerId] ?? LISTENING_GAME_UI.someone, said.reason) : null;
+    if (!saidId || !line || !waiting.has(saidId)) return;
+    sayInCall({ id: `not-now:${saidId}`, kind: 'not-now', text: line, onGone: () => { waiting.delete(saidId); } });
+  }, [saidId, line]);
 }

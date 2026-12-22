@@ -11,16 +11,16 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ComprehensionRatingCard } from '@/app/components/shared/comprehension-rating-card';
+import { ComprehensionRatingCard, type ComprehensionRatingCardProps } from '@/app/components/shared/comprehension-rating-card';
 import { SliderTrack } from '@/app/components/partners/slider-track';
 import { getFirstName } from '@/app/components/partners/shared';
 import { cn } from '@/lib/utils';
-import { ASK_YIELDS_LIGHT } from '@/app/components/calls/room/room-style';
+import { DESKTOP_QUERY, useMediaQuery } from '@/app/hooks/use-media-query';
 import { isInRoundPair, type ListeningCheck, type ListeningRound } from '@/app/data/call-listening-game';
 import { JourneyRow, RoundJourneyCard } from './RoundJourney';
 import { RoundGoodNews } from './RoundGoodNews';
 import { RoundActions, RoundInfo } from './RoundParts';
-import { LISTENING_GAME_UI, questionClass, roundTopicKind, type RoundTopicKind } from './call-listening-copy';
+import { LISTENING_GAME_UI, TEXT_BUTTON, questionClass, roundTopicKind, type RoundTopicKind } from './call-listening-copy';
 
 /** After this long the asker is told why nothing may have appeared for the other person (a page opened before one-tap asks). */
 const RELOAD_HINT_MS = 30_000;
@@ -37,8 +37,8 @@ function useWaitedLong(round: ListeningRound) {
   return waited;
 }
 
-/** A request that waits. The asker's Cancel is at the bottom edge (D67); the person asked can say not now from the chat too,
- *  and accepts in the call. */
+/** A request that waits. For the asker it is one line with a small Cancel beside it (round 9, D112: a full-width Cancel looked
+ *  like the main button); the person asked can say not now from the chat too, and accepts in the call. */
 export function PendingView({ round, viewerId, busy, nameOf, onCancel, onNotNow, topic }: {
   round: ListeningRound;
   viewerId: string;
@@ -72,18 +72,16 @@ export function PendingView({ round, viewerId, busy, nameOf, onCancel, onNotNow,
     );
   }
   return (
-    <>
-      <RoundInfo>
-        <div className="space-y-1" data-testid="listening-pending-waiting">
-          <p className={line}>{LISTENING_GAME_UI.waitingForPullUp(getFirstName(nameOf(round.partnerId)))}</p>
-          {waitedLong && <p className="text-sm text-muted-foreground" data-testid="listening-reload-hint">{LISTENING_GAME_UI.mayNeedReload(nameOf(round.partnerId))}</p>}
+    <RoundInfo>
+      <div className="shrink-0 space-y-1" data-testid="listening-pending-waiting">
+        <div className="flex items-center gap-2">
+          <p className={cn(line, 'min-w-0 flex-1 truncate')}>{LISTENING_GAME_UI.waitingForPullUp(getFirstName(nameOf(round.partnerId)))}</p>
+          <Button type="button" variant="ghost" size="sm" className={cn('-mr-2 h-10 shrink-0 px-2 text-sm', TEXT_BUTTON)} disabled={busy !== null} data-testid="listening-waiting-cancel" onClick={onCancel}>{LISTENING_GAME_UI.cancel}</Button>
         </div>
-        {topic}
-      </RoundInfo>
-      <RoundActions>
-        <Button type="button" variant="outline" className="h-11 w-full text-base [@media(max-height:700px)]:h-10" disabled={busy !== null} data-testid="listening-waiting-cancel" onClick={onCancel}>{LISTENING_GAME_UI.cancel}</Button>
-      </RoundActions>
-    </>
+        {waitedLong && <p className="text-sm text-muted-foreground" data-testid="listening-reload-hint">{LISTENING_GAME_UI.mayNeedReload(nameOf(round.partnerId))}</p>}
+      </div>
+      {topic}
+    </RoundInfo>
   );
 }
 
@@ -92,10 +90,16 @@ export function PendingView({ round, viewerId, busy, nameOf, onCancel, onNotNow,
 const RATE_CARD_FLUSH = 'space-y-2 !rounded-none !bg-transparent !p-0 !shadow-none';
 const RATE_CARD_SHORT_PHONE = '[@media(max-height:700px)]:space-y-2 [@media(max-height:500px)]:[&_.border-t]:space-y-4 [@media(max-height:500px)]:[&_.border-t]:pt-0 max-[340px]:[@media(max-height:700px)]:[&_div.text-muted-foreground]:hidden max-[340px]:[@media(max-height:700px)]:[&_.border-t]:pt-0';
 const RATE_CARD_TOPIC = '[@media(max-height:700px)]:[&_div.text-muted-foreground]:hidden [@media(max-height:700px)]:[&_.border-t]:pt-0';
+/** Round 9, D115: on a phone the question and the point (D109) scroll; the slider and Submit stand under them, always whole.
+ *  On a phone 700 px high or less the row for "Pick a number first" takes no height: the line stands over the text instead. */
+const RATE_CARD_PINNED = {
+  scroll: 'space-y-3 px-3 pb-1 pt-3 [@media(max-height:760px)]:space-y-1.5 [@media(max-height:760px)]:pt-1.5 [@media(max-height:600px)]:space-y-1 [@media(max-height:600px)]:pt-1 [@media(max-height:600px)]:[&_h2]:leading-tight',
+  action: 'space-y-2 px-3 pb-2 pt-1 [@media(max-height:760px)]:pb-0.5 [@media(max-height:700px)]:space-y-1 [@media(max-height:700px)]:pt-0 [@media(max-height:700px)]:[&_[data-testid=rating-label-row]]:min-h-0 [&_[role=alert]]:z-10 [&_[role=alert]]:bg-white',
+} as const;
 
 /** Before the numbers are shown (P1857, D7): each of the two answers when they are ready, in either order. The question is
  *  with its slider and Submit, because it is read while it is answered (D67). */
-export function ActivePreRevealSection({ round, check1, viewerId, busy, nameOf, onSubmitRating, topic }: {
+export function ActivePreRevealSection({ round, check1, viewerId, busy, nameOf, onSubmitRating, topic, cardTopic }: {
   round: ListeningRound;
   /** Says who has answered, never what. */
   check1: ListeningCheck | null;
@@ -104,7 +108,10 @@ export function ActivePreRevealSection({ round, check1, viewerId, busy, nameOf, 
   nameOf: (id: string) => string;
   onSubmitRating: (rating: number) => void;
   topic: ReactNode;
+  /** The same point or story as it stands inside a phone's rating card (round 8, D109). */
+  cardTopic?: ReactNode;
 }) {
+  const isDesktop = useMediaQuery(DESKTOP_QUERY);
   const isSpeaker = round.speakerId === viewerId;
   const isPair = isInRoundPair(round, viewerId);
   // An old page asks with its number already given: say nothing until it is known who has answered.
@@ -114,25 +121,39 @@ export function ActivePreRevealSection({ round, check1, viewerId, busy, nameOf, 
   if (isPair && !iAnswered) {
     const kind = roundTopicKind(round.pointId, round.storyId);
     const question = isSpeaker ? LISTENING_GAME_UI.speakerQuestion(nameOf(round.listenerId), kind) : LISTENING_GAME_UI.listenerQuestion(nameOf(round.speakerId), kind);
+    const testId = isSpeaker ? 'listening-speaker-rating-card' : 'listening-listener-rating-card';
+    const card = (look: Partial<ComprehensionRatingCardProps>) => (
+      <ComprehensionRatingCard
+        key={`${round.id}:check1`}
+        question={question}
+        onSelect={onSubmitRating}
+        disabled={busy !== null}
+        submitLabel={LISTENING_GAME_UI.submitRating}
+        emptySubmitHint={LISTENING_GAME_UI.pickNumberFirst}
+        scale="slider"
+        questionClassName={questionClass(kind)}
+        {...look}
+      />
+    );
+    if (!isDesktop) {
+      return (
+        <div data-testid={testId} className="flex min-h-0 flex-1 flex-col bg-white/90">
+          {card({
+            underQuestion: cardTopic ?? topic,
+            pinSubmit: RATE_CARD_PINNED,
+            className: cn(RATE_CARD_SHORT_PHONE, kind && RATE_CARD_TOPIC),
+            // Under the slider's thumb, and over the rest of its reach, which runs 16 px under its line.
+            ctaClassName: 'relative z-10 !mt-3 h-11 w-full text-base [@media(max-height:700px)]:h-10 [@media(max-height:600px)]:!mt-2.5',
+          })}
+        </div>
+      );
+    }
     return (
       <>
         <RoundInfo>{topic}</RoundInfo>
         <RoundActions>
-          <div data-testid={isSpeaker ? 'listening-speaker-rating-card' : 'listening-listener-rating-card'}>
-            <ComprehensionRatingCard
-              key={`${round.id}:check1`}
-              question={question}
-              onSelect={onSubmitRating}
-              disabled={busy !== null}
-              submitLabel={LISTENING_GAME_UI.submitRating}
-              emptySubmitHint={LISTENING_GAME_UI.pickNumberFirst}
-              scale="slider"
-              className={cn(RATE_CARD_FLUSH, RATE_CARD_SHORT_PHONE, kind && RATE_CARD_TOPIC)}
-              questionClassName={questionClass(kind)}
-              // D19 (round 7's walk): with the host's meeting card up, Submit and Add others were both filled; Submit yields as
-              // the call's asks and Accept do (index.css).
-              ctaClassName={cn('!mt-4 h-11 w-full text-base [@media(max-height:500px)]:h-10', ASK_YIELDS_LIGHT)}
-            />
+          <div data-testid={testId}>
+            {card({ className: cn(RATE_CARD_FLUSH, RATE_CARD_SHORT_PHONE, kind && RATE_CARD_TOPIC), ctaClassName: '!mt-4 h-11 w-full text-base [@media(max-height:500px)]:h-10' })}
           </div>
         </RoundActions>
       </>

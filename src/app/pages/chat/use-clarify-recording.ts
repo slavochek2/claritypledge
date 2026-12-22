@@ -13,8 +13,12 @@ import { pressClarify } from './clarify-press';
 import { trackClarifyStart } from './clarify-run';
 import { chatPath } from './chat-view-model';
 import { askCallMirror, useClarifyKeepsCall } from '@/app/components/calls/use-call-mirror';
+import { firstWordsSeen } from '@/app/components/calls/room/use-first-text';
 
-export function useClarifyRecording(roomId: string | null, conversationId: string | null): { press: () => void; pending: boolean } {
+/** `onNoWords` (P1857 D114): what a press does while the recording has no words yet, in place of "Nothing recorded yet". */
+export function useClarifyRecording(roomId: string | null, conversationId: string | null, onNoWords?: () => void): { press: () => void; pending: boolean } {
+  const noWords = useRef(onNoWords);
+  noWords.current = onNoWords;
   const navigate = useNavigate();
   const location = useLocation();
   const inCallScreen = useClarifyKeepsCall();
@@ -41,7 +45,9 @@ export function useClarifyRecording(roomId: string | null, conversationId: strin
           return r;
         });
         if (answer.status === 'empty') {
-          toast(RECORDING_NOTHING_YET_TOAST);
+          // Someone's words are in, only none this person may read: Your Mirror would not say so, the toast does.
+          if (noWords.current && mounted.current && !firstWordsSeen(roomId)) noWords.current();
+          else toast(RECORDING_NOTHING_YET_TOAST);
           return;
         }
         pressClarify({

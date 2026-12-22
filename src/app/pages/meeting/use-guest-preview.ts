@@ -1,18 +1,20 @@
 /**
  * @file use-guest-preview.ts
  * @description P1825: the guest's own preview before the call. Held by the page (P1809: shown from the first screen on), `shown` while a
- * screen with the tile is up; the microphone choice outlives a screen without it. The mic is a choice only: the page never opens the
- * microphone itself (P1857 D59: only the open device menu does, through its own level meter); the camera opens a video track only
- * when turned on. Every track this page opened is stopped when the tile goes away (effect cleanup) and, synchronously, by `stopAll`
+ * screen with the tile is up; the microphone choice outlives a screen without it. P1857 D105: the microphone is open while it is on
+ * and the browser allows it (use-mic-hearing.ts; it replaced D59's "a choice only"); the camera opens a video track only when turned
+ * on. Every track this page opened is stopped when the tile goes away (effect cleanup) and, synchronously, by the handle's `stopAll`
  * before the call starts. P1857 D59: `devices` is what the device menu uses; a pick is remembered where the call reads it
- * (call-devices.ts) and never turns a camera on. D84: "Blocked" follows the browser's setting while the screen is up, and the
+ * (call-devices.ts) and never turns a camera on. D84: what the browser blocks follows its setting while the screen is up, and the
  * microphone is on again as it was once it is allowed; the question before the browser's own is use-mic-question.ts.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { cameraBusy, exactConstraints, openWithWish, rememberDevice, trackDeviceId, type DeviceKind } from '@/lib/calls/call-devices';
 import { watchMicPermission, type MicPermission } from '@/lib/calls/mic-permission';
 import type { DeviceActions } from '@/app/components/calls/device-menu-model';
-import { HINT_BLOCKED, HINT_NO_CAMERA, HINT_NO_MICROPHONE } from './guest-waiting-copy';
+import { switchMic } from '@/lib/audio/mic-owner';
+import { HINT_ALLOW_MIC, HINT_BLOCKED, HINT_NO_CAMERA, HINT_NO_MICROPHONE } from './guest-waiting-copy';
+import { useMicHearing } from './use-mic-hearing';
 
 /** What the page needs when the host lets the guest in. */
 export interface GuestHandle {
@@ -25,6 +27,8 @@ export interface GuestHandle {
 /** getUserMedia errors that mean "the person or the browser said no". Anything else (no device, device busy) is "No camera". */
 const REFUSED = new Set(['NotAllowedError', 'SecurityError']);
 
+export const wasRefused = (e: unknown): boolean => REFUSED.has((e as { name?: string })?.name ?? '');
+
 function stopTracks(stream: MediaStream | null): void {
   stream?.getTracks().forEach((t) => t.stop());
 }
@@ -35,7 +39,7 @@ function stopTracks(stream: MediaStream | null): void {
 async function micHintNow(): Promise<string | null> {
   try {
     const status = await navigator.permissions?.query({ name: 'microphone' as PermissionName });
-    if (status?.state === 'denied') return HINT_BLOCKED;
+    if (status?.state === 'denied') return HINT_ALLOW_MIC;
   } catch {
     /* no hint */
   }
@@ -60,8 +64,14 @@ export function useGuestPreview(handle: MutableRefObject<GuestHandle | null>, sh
   const choicesRef = useRef({ micOn: true, camOn: false });
   /** The hint turned the microphone off, not the person. */
   const offByHint = useRef(false);
-  /** Kept by use-mic-question.ts, which also hears every change of the browser's setting, after the hint is settled. */
+  /** What the browser says about the microphone; null until it is read. Kept by use-mic-question.ts (`knowMic`), which also
+   *  hears every change of the browser's setting, after the hint is settled. */
+  const [micSays, setMicSays] = useState<MicPermission | null>(null);
   const micAllowed = useRef(false);
+  const knowMic = useCallback((now: MicPermission) => {
+    micAllowed.current = now === 'granted';
+    setMicSays(now);
+  }, []);
   const onMicPermission = useRef<((now: MicPermission) => void) | null>(null);
   const alive = useRef(true); // false only between the effect's cleanup and its next run
   /** Bumped by every turn-on, turn-off and stop, so a getUserMedia that resolves late knows it is stale. */
@@ -71,7 +81,10 @@ export function useGuestPreview(handle: MutableRefObject<GuestHandle | null>, sh
   /** D59: a camera picked while the first one is still opening; the preview changes to it as soon as it is open. */
   const pickedMeanwhile = useRef<string | null>(null);
 
+  /** Wanted on, but it could not be opened, or it went away; until the next try. */
+  const micGone = useRef(false);
   const setMic = useCallback((on: boolean) => {
+    micGone.current = false;
     choicesRef.current.micOn = on;
     setMicOn(on);
   }, []);
@@ -93,6 +106,21 @@ export function useGuestPreview(handle: MutableRefObject<GuestHandle | null>, sh
     }
   }, [setMic]);
 
+  // D105: open while the tile shows, the browser allows it and the person wants it on.
+  const wantsMic = shown && micOn && !micHint && micSays === 'granted';
+  const { live: micLive, failed: micFailed, speaking, release: releaseMic, again } = useMicHearing(wantsMic, (e) => {
+    if (!wasRefused(e)) { // busy, or unplugged: the tile shows it off, so the call begins with it off
+      micGone.current = true;
+      return;
+    }
+    knowMic('denied');
+    hintMic(HINT_ALLOW_MIC);
+  });
+  const retryMic = useCallback(() => {
+    micGone.current = false;
+    again();
+  }, [again]);
+
   const release = useCallback(() => {
     seq.current += 1;
     pending.current = false;
@@ -112,14 +140,14 @@ export function useGuestPreview(handle: MutableRefObject<GuestHandle | null>, sh
   useEffect(() => {
     if (!shown) return;
     alive.current = true;
-    const latest = () => ({ ...choicesRef.current, micAllowed: micAllowed.current });
-    handle.current = { choices: latest, stopAll };
+    const latest = () => ({ ...choicesRef.current, micOn: choicesRef.current.micOn && !micGone.current, micAllowed: micAllowed.current });
+    handle.current = { choices: latest, stopAll: () => { stopAll(); releaseMic(); } };
     let live = true;
     void micHintNow().then((hint) => {
       if (live && hint) hintMic(hint);
     });
     const unwatch = watchMicPermission((now) => {
-      hintMic(now === 'denied' ? HINT_BLOCKED : null);
+      hintMic(now === 'denied' ? HINT_ALLOW_MIC : null);
       onMicPermission.current?.(now);
     });
     return () => {
@@ -133,11 +161,7 @@ export function useGuestPreview(handle: MutableRefObject<GuestHandle | null>, sh
       setCamOn(false);
       handle.current = { choices: () => ({ ...last }), stopAll: () => undefined };
     };
-  }, [handle, release, stopAll, hintMic, shown]);
-
-  const toggleMic = useCallback(() => {
-    if (!micHint) setMic(!choicesRef.current.micOn);
-  }, [micHint, setMic]);
+  }, [handle, release, stopAll, releaseMic, hintMic, shown]);
 
   /** Makes `s` the live preview. Unplugged, or taken by another app: the tile shows it as off (a stop of our own fires no 'ended'). */
   const adopt = useCallback((s: MediaStream) => {
@@ -196,11 +220,13 @@ export function useGuestPreview(handle: MutableRefObject<GuestHandle | null>, sh
   const devices = useMemo<DeviceActions>(() => ({
     pick: async (kind: DeviceKind, id: string) => {
       if (kind === 'cam') return pickCamera(id);
+      if (kind === 'mic' && micLive) return switchMic(id); // the open one changes to it, and the level in the menu too
       rememberDevice(kind, id);
+      if (kind === 'mic' && micFailed) retryMic(); // another one in the place of the one that went away
       return true;
     },
     inUse: (kind) => (kind === 'cam' ? trackDeviceId(streamRef.current?.getVideoTracks?.()[0]) : null),
-  }), [pickCamera]);
+  }), [pickCamera, micLive, micFailed, retryMic]);
 
   const toggleCamera = useCallback(async () => {
     if (streamRef.current) return stopAll();
@@ -225,9 +251,15 @@ export function useGuestPreview(handle: MutableRefObject<GuestHandle | null>, sh
     } catch (e) {
       if (mine === seq.current) pending.current = false;
       if (!alive.current || mine !== seq.current) return;
-      setCamHint(REFUSED.has((e as { name?: string })?.name ?? '') ? HINT_BLOCKED : HINT_NO_CAMERA);
+      setCamHint(wasRefused(e) ? HINT_BLOCKED : HINT_NO_CAMERA);
     }
   }, [stopAll, adopt, pickCamera]);
 
-  return { micOn, camOn, stream, micHint, camHint, toggleMic, toggleCamera, stopAll, devices, setMic: chooseMic, hintMic, micAllowed, onMicPermission };
+  /** Under the microphone: what stands in its way. "Allow microphone" once the browser said it was never asked, or said no. */
+  const micLine = micHint ?? (micSays === 'ask' ? HINT_ALLOW_MIC : micFailed ? HINT_NO_MICROPHONE : null);
+  return {
+    /** What the person wants, and what is so: sound comes in. */
+    micOn, micLive, speaking, micLine, camOn, stream, micHint, camHint, toggleCamera, stopAll, devices,
+    setMic: chooseMic, hintMic, micAllowed, knowMic, retryMic, onMicPermission,
+  };
 }

@@ -248,7 +248,7 @@ for (const [w, h] of [...WIDTHS, [844, 390]] as const) {
         .map((b) => b.getAttribute('data-testid') ?? b.textContent);
     }));
     expect(covered).toEqual([]);
-    await expect(notice).toHaveCount(0, { timeout: 8_000 });
+    await expect(notice).toHaveCount(0, { timeout: 12_000 }); // P1857 D113: 8 seconds, was 6
     await expect(page.getByTestId('round-button-count')).toHaveText('3');
   });
 }

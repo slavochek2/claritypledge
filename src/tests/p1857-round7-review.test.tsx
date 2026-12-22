@@ -1,24 +1,38 @@
 /**
  * P1857 round 7, fixes from the end-of-build review:
- * - D19: "Open meeting chat" gives up its fill while a question stands over the call, as Send and Submit do.
+ * - D19, D110: "Open meeting chat" arrives blue-bordered while another filled button shows, as every button on the call.
  * - D102: a watcher's round sheet leaves the pictures the room of a phone's Join line too, and its end question moves nothing.
- * - D93: Accept's fill follows a filled button scrolled into or out of sight.
+ * - D110 (it replaced D93): a filled button scrolled out of its list frees the fill; one scrolled back arrives again.
  * - D101 and D96: the even grid's places and the way back's place, as pure arithmetic.
  */
 import { act, cleanup, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OpenMeetingChat } from '@/app/pages/chat/ClarifyMeetingChat';
-import { ASK_YIELDS_LIGHT, SHEET_FRAME, joinLineVar } from '@/app/components/calls/room/room-style';
-import { useOtherFilled } from '@/app/components/calls/room/use-other-filled';
+import { SHEET_FRAME, joinLineVar } from '@/app/components/calls/room/room-style';
+import { QUIET_ATTR, makeFillKeeper, useOneFilled } from '@/app/components/calls/room/one-filled';
 import { evenGrid } from '@/app/components/calls/even-grid';
 import { backFitsBeside } from '@/app/components/calls/room/use-back-beside-tabs';
 
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
-describe('D19: Open meeting chat', () => {
-  it('yields its fill to a question over the call', () => {
+describe('D19, D110: Open meeting chat', () => {
+  it('D110: it is filled alone, and arrives blue-bordered when another filled button is on screen', () => {
+    const alone = render(<OpenMeetingChat onOpen={() => undefined} />);
+    const keeper = makeFillKeeper(document.body);
+    keeper.settle();
+    expect(screen.getByTestId('clarify-open-meeting-chat').classList.contains('bg-blue-600')).toBe(true);
+    expect(screen.getByTestId('clarify-open-meeting-chat')).not.toHaveAttribute(QUIET_ATTR);
+    alone.unmount();
+    keeper.settle();
+    const other = document.createElement('button');
+    other.className = 'bg-blue-600';
+    other.textContent = 'Other';
+    document.body.appendChild(other);
+    keeper.settle();
     render(<OpenMeetingChat onOpen={() => undefined} />);
-    expect(screen.getByTestId('clarify-open-meeting-chat').className.split(' ')).toContain(ASK_YIELDS_LIGHT);
+    keeper.settle();
+    expect(screen.getByTestId('clarify-open-meeting-chat')).toHaveAttribute(QUIET_ATTR);
+    other.remove();
   });
 });
 
@@ -40,34 +54,44 @@ describe('D102: a watcher\'s sheet and the Join line', () => {
   });
 });
 
-describe('D93: Accept follows a scroll', () => {
-  it('a filled button scrolled into sight makes Accept give way, with no change to the page', () => {
-    vi.useFakeTimers();
-    const other = document.createElement('button');
-    other.style.backgroundColor = 'rgb(37, 99, 235)';
-    Object.defineProperty(other, 'checkVisibility', { value: () => true }); // jsdom has no layout
-    document.body.appendChild(other);
-    let inSight = false;
-    const blank = document.createElement('div');
-    document.body.appendChild(blank);
-    const had = Object.getOwnPropertyDescriptor(document, 'elementFromPoint');
-    Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => (inSight ? other : blank) });
-    try {
-      const own = { current: null };
-      const { result } = renderHook(() => useOtherFilled(own));
-      expect(result.current).toBe(false);
-      inSight = true;
-      act(() => { document.dispatchEvent(new Event('scroll')); vi.advanceTimersByTime(200); });
-      expect(result.current).toBe(true);
-      inSight = false;
-      act(() => { blank.dispatchEvent(new Event('scroll')); vi.advanceTimersByTime(200); });
-      expect(result.current).toBe(false);
-    } finally {
-      if (had) Object.defineProperty(document, 'elementFromPoint', had);
-      else delete (document as unknown as Record<string, unknown>).elementFromPoint;
-      other.remove();
-      blank.remove();
-    }
+describe('D110: the fill follows a scroll', () => {
+  const rect = (y: number, height: number) => () => ({ x: 0, y, width: 100, height, left: 0, right: 100, top: y, bottom: y + height, toJSON: () => ({}) }) as DOMRect;
+
+  it('D110: a filled button scrolled out of its list frees the fill; scrolled back it arrives again, blue-bordered', () => {
+    const call = document.createElement('div');
+    const own = document.createElement('div');
+    const list = document.createElement('div');
+    list.style.overflowY = 'auto';
+    Object.defineProperty(list, 'scrollHeight', { value: 500 });
+    Object.defineProperty(list, 'clientHeight', { value: 100 });
+    list.getBoundingClientRect = rect(0, 100);
+    const blue = () => {
+      const b = document.createElement('button');
+      b.className = 'bg-blue-600';
+      b.textContent = 'Press';
+      return b;
+    };
+    const first = blue();
+    first.getBoundingClientRect = rect(10, 40);
+    list.appendChild(first);
+    own.appendChild(list);
+    call.appendChild(own);
+    document.body.appendChild(call);
+    const view = renderHook(() => useOneFilled({ current: own }));
+    expect(first).not.toHaveAttribute(QUIET_ATTR);
+    first.getBoundingClientRect = rect(300, 40); // scrolled out of the list, nothing on the page changes
+    act(() => { list.dispatchEvent(new Event('scroll')); });
+    const second = blue();
+    call.appendChild(second);
+    act(() => { window.dispatchEvent(new Event('resize')); });
+    expect(second).not.toHaveAttribute(QUIET_ATTR);
+    first.getBoundingClientRect = rect(10, 40);
+    act(() => { list.dispatchEvent(new Event('scroll')); });
+    expect(first).toHaveAttribute(QUIET_ATTR);
+    expect(second).not.toHaveAttribute(QUIET_ATTR);
+    view.unmount();
+    expect(first).not.toHaveAttribute(QUIET_ATTR);
+    call.remove();
   });
 });
 

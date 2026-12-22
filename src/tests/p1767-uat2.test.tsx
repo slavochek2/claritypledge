@@ -4,7 +4,9 @@
  */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CallChatNotice } from '@/app/components/calls/CallChatNotice';
+import { CallNoticeList } from '@/app/components/calls/room/CallNoticeList';
+import { clearCallNotices, noticeMs } from '@/app/components/calls/room/call-notices';
+import { useMessageNotice } from '@/app/components/calls/room/use-call-notice-sources';
 import { RoundButton } from '@/app/components/calls/RoundButton';
 import type { ChatSummary } from '@/app/data/chat-service';
 import type { ListeningCheck, ListeningRound } from '@/app/data/call-listening-types';
@@ -78,19 +80,24 @@ it('the point is one line that opens and closes on a tap', () => {
 });
 
 describe('a message while the chat is closed', () => {
-  beforeEach(() => { vi.useFakeTimers(); });
+  beforeEach(() => { vi.useFakeTimers(); clearCallNotices(); });
   afterEach(() => { vi.useRealTimers(); });
   const chat = (n: number, id: string, over: object = {}) => ({
     conversationId: 'c1', kind: 'event', unreadCount: n,
     lastMessage: { id, authorId: 'u2', authorName: 'Tessa Example', body: `text ${id}`, kind: 'text', isDeleted: false, createdAt: '2026-12-04T00:00:00Z' },
     ...over,
   }) as unknown as ChatSummary;
+  // D113: the message notice is one of the call's notices at the top.
+  const MessageSaid = ({ c, open, onOpen }: { c: ChatSummary; open: boolean; onOpen: () => void }) => {
+    useMessageNotice(c, open);
+    return <CallNoticeList onOpenChat={onOpen} />;
+  };
   const tree = (c: ChatSummary, open = false, onOpen = vi.fn()) => (
-    <ChatContext.Provider value={{ userId: 'u1' } as unknown as ChatContextValue}><CallChatNotice chat={c} chatOpen={open} onOpen={onOpen} /></ChatContext.Provider>
+    <ChatContext.Provider value={{ userId: 'u1' } as unknown as ChatContextValue}><MessageSaid c={c} open={open} onOpen={onOpen} /></ChatContext.Provider>
   );
   const notice = () => screen.queryByTestId('call-chat-notice');
 
-  it('shows who wrote what, opens the chat on a tap and goes by itself', () => {
+  it('D113: shows who wrote what, opens the chat on a tap and goes by itself', () => {
     const onOpen = vi.fn();
     const v = render(tree(chat(0, 'a'), false, onOpen));
     expect(notice()).toBeNull();
@@ -102,7 +109,12 @@ describe('a message while the chat is closed', () => {
     expect(notice()!.closest('[role="status"]')).toBeNull();
     fireEvent.click(notice()!);
     expect(onOpen).toHaveBeenCalledOnce();
-    act(() => { vi.advanceTimersByTime(6100); });
+    // The press took it away; the next message goes by itself after its notice time.
+    expect(notice()).toBeNull();
+    v.rerender(tree(chat(2, 'c'), false, onOpen));
+    act(() => { vi.advanceTimersByTime(noticeMs('Tessa: text c') - 100); });
+    expect(notice()).not.toBeNull();
+    act(() => { vi.advanceTimersByTime(200); });
     expect(notice()).toBeNull();
   });
   it('a second message replaces the first and gets its own time', () => {

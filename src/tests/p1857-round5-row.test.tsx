@@ -41,9 +41,23 @@ import { applyRoundSideEffects } from '@/app/hooks/use-listening-round-events';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import type { TranscribeAction } from '@/app/components/calls/CallControls';
 import type { CallMirror } from '@/app/components/calls/use-call-mirror';
+import { clearCallNotices, useCallNotices } from '@/app/components/calls/room/call-notices';
+import { QUIET_ATTR, makeFillKeeper } from '@/app/components/calls/room/one-filled';
 
-afterEach(cleanup);
-beforeEach(() => { h.toast.mockClear(); });
+afterEach(() => { cleanup(); document.body.innerHTML = ''; });
+beforeEach(() => { h.toast.mockClear(); clearCallNotices(); });
+
+/** D110: a filled button that was on screen first, and the keeper that decides the look of what arrives after it. */
+const otherFilledFirst = () => {
+  const other = document.createElement('button');
+  other.className = 'bg-blue-600';
+  other.textContent = 'Other';
+  document.body.appendChild(other);
+  const keeper = makeFillKeeper(document.body);
+  keeper.settle();
+  return { other, keeper };
+};
+const said = () => renderHook(() => useCallNotices()).result.current.map((n) => n.text);
 
 const transcribe = (over: Partial<TranscribeAction> = {}): TranscribeAction => ({ on: true, starting: false, start: vi.fn(), stop: vi.fn(), ...over }) as TranscribeAction;
 
@@ -54,45 +68,49 @@ describe('D69: Clarify has one fixed place; the ask or the way back stands besid
     none: null,
   } as const;
   it.each([['ask', slots.ask], ['back', slots.back], ['none', slots.none]])('slot %s: Clarify is there', (_name, slot) => {
-    render(<RoomAskPair slot={slot as never} quiet={false} transcribe={transcribe()} />);
+    render(<RoomAskPair slot={slot as never} onClarify={vi.fn()} transcribe={transcribe()} />);
     expect(screen.getByTestId('call-clarify')).toHaveTextContent(LISTENING_GAME_UI.clarify);
   });
   it('the ask slot has only the ask, the back slot only "Back to round · state", the empty slot neither', () => {
     const has = () => [screen.queryByTestId('call-request-to-listen'), screen.queryByTestId('call-round-return')].map(Boolean);
-    const view = render(<RoomAskPair slot={slots.ask} quiet={false} transcribe={transcribe()} />);
+    const view = render(<RoomAskPair slot={slots.ask} onClarify={vi.fn()} transcribe={transcribe()} />);
     expect(has()).toEqual([true, false]);
-    view.rerender(<RoomAskPair slot={slots.back} quiet={false} transcribe={transcribe()} />);
+    view.rerender(<RoomAskPair slot={slots.back} onClarify={vi.fn()} transcribe={transcribe()} />);
     expect(has()).toEqual([false, true]);
     expect(screen.getByTestId('call-round-return')).toHaveTextContent(`${LISTENING_GAME_UI.backToRound} · waiting`);
-    view.rerender(<RoomAskPair slot={slots.none} quiet={false} transcribe={transcribe()} />);
+    view.rerender(<RoomAskPair slot={slots.none} onClarify={vi.fn()} transcribe={transcribe()} />);
     expect(has()).toEqual([false, false]);
   });
   it('Clarify stays in the same place in the pair whatever the slot holds (D39: nothing moves when the slot changes)', () => {
-    const view = render(<RoomAskPair slot={slots.ask} quiet={false} transcribe={transcribe()} />);
+    const view = render(<RoomAskPair slot={slots.ask} onClarify={vi.fn()} transcribe={transcribe()} />);
     const columnOf = () => Array.from(screen.getByTestId('call-ask-pair').children).findIndex((c) => c.contains(screen.getByTestId('call-clarify')));
     const first = columnOf();
-    view.rerender(<RoomAskPair slot={slots.back} quiet={false} transcribe={transcribe()} />);
+    view.rerender(<RoomAskPair slot={slots.back} onClarify={vi.fn()} transcribe={transcribe()} />);
     expect(columnOf()).toBe(first);
-    view.rerender(<RoomAskPair slot={slots.none} quiet={false} transcribe={transcribe()} />);
+    view.rerender(<RoomAskPair slot={slots.none} onClarify={vi.fn()} transcribe={transcribe()} />);
     expect(columnOf()).toBe(first);
   });
   it('D78: nobody to ask (alone, or no listening here): the one button stands in the middle, with no empty place beside it', () => {
-    const view = render(<RoomAskPair slot={null} solo quiet={false} transcribe={transcribe()} />);
+    const view = render(<RoomAskPair slot={null} solo onClarify={vi.fn()} transcribe={transcribe()} />);
     expect(screen.getByTestId('call-ask-pair').children).toHaveLength(1);
     expect(screen.getByTestId('call-ask-pair').className).toContain('justify-center');
-    view.rerender(<RoomAskPair slot={slots.ask} quiet={false} transcribe={transcribe()} />);
+    view.rerender(<RoomAskPair slot={slots.ask} onClarify={vi.fn()} transcribe={transcribe()} />);
     expect(screen.getByTestId('call-ask-pair').children).toHaveLength(2);
   });
-  it('quiet (something else has the filled button) makes the way back blue-bordered, not filled (D19)', () => {
-    const view = render(<RoomAskPair slot={slots.back} quiet={false} transcribe={null} />);
-    const filled = screen.getByTestId('call-round-return').className;
-    view.rerender(<RoomAskPair slot={slots.back} quiet transcribe={null} />);
-    expect(screen.getByTestId('call-round-return').className).not.toBe(filled);
-    expect(filled).toContain('bg-blue-600');
-    expect(screen.getByTestId('call-round-return').className).not.toContain('bg-blue-600');
+  // D110 replaced the quiet prop: the way back is drawn filled, and arrives blue-bordered when another button is filled (D19).
+  it('D110: the way back is filled, and arrives blue-bordered when something else has the filled button', () => {
+    const view = render(<RoomAskPair slot={slots.back} onClarify={vi.fn()} transcribe={null} />);
+    makeFillKeeper(document.body).settle();
+    expect(screen.getByTestId('call-round-return').className).toContain('bg-blue-600');
+    expect(screen.getByTestId('call-round-return')).not.toHaveAttribute(QUIET_ATTR);
+    view.unmount();
+    const { keeper } = otherFilledFirst();
+    render(<RoomAskPair slot={slots.back} onClarify={vi.fn()} transcribe={null} />);
+    keeper.settle();
+    expect(screen.getByTestId('call-round-return')).toHaveAttribute(QUIET_ATTR);
   });
   it('without listening or Clarify (no slot, no transcribe) there is nothing to press', () => {
-    render(<RoomAskPair slot={null} quiet={false} transcribe={null} />);
+    render(<RoomAskPair slot={null} onClarify={vi.fn()} transcribe={null} />);
     expect(screen.queryByTestId('call-clarify')).toBeNull();
     expect(screen.queryByTestId('call-transcribe')).toBeNull();
   });
@@ -119,15 +137,16 @@ describe('D72: the request notice', () => {
     expect(g.ask.declineRequest).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('listening-accept').parentElement).toBe(screen.getByTestId('listening-not-now').parentElement);
   });
-  it('with no point or story there is no topic line; with a story or a point there is "About a story" / "About a point"', () => {
+  // Round 8, D107: "About a story" + "Show all" became the one control "See the story".
+  it('D107: with no point or story there is no topic line; with one there is "See the story" / "See the point"', () => {
     const view = show(round());
     expect(screen.queryByTestId('request-topic')).toBeNull();
     view.unmount();
     const story = show(round({ storyId: 's1' }));
-    expect(screen.getByTestId('request-topic')).toHaveTextContent(LISTENING_GAME_UI.aboutStory);
+    expect(screen.getByTestId('request-topic')).toHaveTextContent(LISTENING_GAME_UI.seeTheStory);
     story.unmount();
     show(round({ pointId: 'p1' }));
-    expect(screen.getByTestId('request-topic')).toHaveTextContent(LISTENING_GAME_UI.aboutPoint);
+    expect(screen.getByTestId('request-topic')).toHaveTextContent(LISTENING_GAME_UI.seeThePoint);
   });
   it('the topic line opens the point inside the notice, with its own scroll, and closes again', () => {
     show(round({ pointId: 'p1' }));
@@ -143,27 +162,30 @@ describe('D72: the request notice', () => {
     fireEvent.click(toggle);
     expect(screen.queryByTestId('request-topic-body')).toBeNull();
   });
-  it('the principle line shows only to someone who has not opted in', () => {
+  // Round 8, D108: the button itself says it, and the explaining line is gone.
+  it('D108: the filled button reads "Review principle" only to someone who has not opted in', () => {
     const view = show(round(), game({ selfOptedIn: false }));
-    expect(screen.getByTestId('listening-accept-order')).toHaveTextContent(LISTENING_GAME_UI.acceptOpensPrinciple);
+    expect(screen.getByTestId('listening-accept')).toHaveTextContent(LISTENING_GAME_UI.reviewPrinciple);
+    expect(screen.queryByTestId('listening-accept-order')).toBeNull();
     view.unmount();
     show(round(), game({ selfOptedIn: true }));
-    expect(screen.queryByTestId('listening-accept-order')).toBeNull();
+    expect(screen.getByTestId('listening-accept')).toHaveTextContent(LISTENING_GAME_UI.accept);
   });
-  // P1857 round 7, D93 (it replaced "quiet whenever a panel is open"): Accept yields only while another filled button is on screen.
-  it('Accept is blue-bordered while another filled button shows; otherwise it is filled, an open panel or not', async () => {
+  // D110 replaced D93: Accept's look is decided when it appears and stays; it is not taken away or given back later.
+  it('D110: Accept arrives blue-bordered while another filled button shows and stays so; otherwise it is filled', () => {
     const view = show(round(), game());
+    makeFillKeeper(document.body).settle();
     expect(screen.getByTestId('listening-accept').className).toContain('bg-blue-600');
+    expect(screen.getByTestId('listening-accept')).not.toHaveAttribute(QUIET_ATTR);
     view.unmount();
-    // jsdom has neither styles nor layout: the other button is painted blue inline and reported visible.
-    const other = document.createElement('button');
-    other.style.backgroundColor = 'rgb(37, 99, 235)';
-    Object.defineProperty(other, 'checkVisibility', { value: () => true });
-    document.body.appendChild(other);
+    const { other, keeper } = otherFilledFirst();
     show(round(), game());
-    await waitFor(() => expect(screen.getByTestId('listening-accept').className).not.toContain('bg-blue-600'));
+    keeper.settle();
+    expect(screen.getByTestId('listening-accept')).toHaveAttribute(QUIET_ATTR);
     expect(screen.getByTestId('listening-not-now').className).not.toContain('bg-blue-600');
     other.remove();
+    keeper.settle();
+    expect(screen.getByTestId('listening-accept')).toHaveAttribute(QUIET_ATTR);
   });
 });
 
@@ -174,10 +196,19 @@ describe('D72: the host\'s "wants to join" card stands in the same place and yie
     expect(screen.getByRole('group')).toHaveAccessibleName(wantsToJoinText([{ name: 'Cleo Park' }]));
     expect(screen.getByRole('button', { name: 'Admit' }).className).toContain('bg-blue-600');
   });
-  it('quiet: Admit is blue-bordered, not filled, and the card is not marked as the call\'s question', () => {
-    render(<MeetingWaitingPopup state={state()} quiet />);
-    expect(screen.getByRole('button', { name: 'Admit' }).className).not.toContain('bg-blue-600');
+  // D110: decided when the card arrives, not by a passing "quiet".
+  it('D110: a guest who comes during your round finds Admit blue-bordered, and it stays so when the round ends', () => {
+    const view = render(<MeetingWaitingPopup state={state()} inRound />);
+    const admit = () => screen.getByRole('button', { name: 'Admit' });
+    expect(admit().className).not.toContain('bg-blue-600');
     expect(screen.getByTestId('meeting-waiting-popup')).not.toHaveAttribute('data-call-question');
+    view.rerender(<MeetingWaitingPopup state={state()} inRound={false} />);
+    expect(admit().className).not.toContain('bg-blue-600');
+  });
+  it('D110: Admit that arrived filled stays filled when a round starts', () => {
+    const view = render(<MeetingWaitingPopup state={state()} />);
+    view.rerender(<MeetingWaitingPopup state={state()} inRound />);
+    expect(screen.getByRole('button', { name: 'Admit' }).className).toContain('bg-blue-600');
   });
 });
 
@@ -185,29 +216,33 @@ describe('D74: "ended the round" once: the notice only when the round\'s view is
   const round = (over: Partial<ListeningRound> = {}) => ({ id: 'r1', threadRootId: 'root1', speakerId: 'u1', partnerId: 'u2', listenerId: 'u2', starterId: 'u1', endedBy: 'u2', status: 'cancelled', ...over }) as ListeningRound;
   const apply = (incoming: ListeningRound, prevStatus: ListeningRound['status'], isRoundShown?: (root: string) => boolean) =>
     applyRoundSideEffects({ incoming, prevStatus, userId: 'u1', authorNames: { u2: 'Ben Okri' }, clearDraft: vi.fn(), closeDeclineForm: vi.fn(), clearPendingSlider: vi.fn(), isRoundShown });
-  it('an active round the other person ends (stored as cancelled): "ended the round" in a notice when its view is not on screen', () => {
+  // D113: these are call notices at the top, no longer toasts.
+  it('D113: an active round the other person ends (stored as cancelled): "ended the round" in a notice when its view is not on screen', () => {
     apply(round(), 'active', () => false);
-    expect(h.toast).toHaveBeenCalledTimes(1);
-    expect(h.toast).toHaveBeenCalledWith(LISTENING_GAME_UI.endedNotice('Ben Okri'));
+    expect(said()).toEqual([LISTENING_GAME_UI.endedNotice('Ben Okri')]);
+    expect(h.toast).not.toHaveBeenCalled();
   });
   it('the same while the round is on screen: no notice (its own panel says it)', () => {
     apply(round(), 'active', (root) => root === 'root1');
+    expect(said()).toEqual([]);
     expect(h.toast).not.toHaveBeenCalled();
   });
-  it('a request the other person withdrew before it began: the "cancelled" notice, not "ended"', () => {
+  it('D113: a request the other person withdrew before it began: the "cancelled" notice, not "ended"', () => {
     apply(round(), 'pending', () => false);
-    expect(h.toast).toHaveBeenCalledTimes(1);
-    expect(h.toast).toHaveBeenCalledWith(LISTENING_GAME_UI.cancelledNotice);
+    expect(said()).toEqual([LISTENING_GAME_UI.cancelledNotice]);
+    expect(h.toast).not.toHaveBeenCalled();
   });
   it('your own press ends it without a notice (control)', () => {
     apply(round({ endedBy: 'u1' }), 'active', () => false);
+    expect(said()).toEqual([]);
     expect(h.toast).not.toHaveBeenCalled();
   });
-  it('an ended round the other person ended: the notice off screen, none on screen', () => {
+  it('D113: an ended round the other person ended: the notice off screen, none on screen', () => {
     apply(round({ status: 'ended' }), 'active', () => false);
-    expect(h.toast).toHaveBeenCalledTimes(1);
-    h.toast.mockClear();
+    expect(said()).toHaveLength(1);
+    act(() => clearCallNotices());
     apply(round({ status: 'ended' }), 'active', () => true);
+    expect(said()).toEqual([]);
     expect(h.toast).not.toHaveBeenCalled();
   });
 });

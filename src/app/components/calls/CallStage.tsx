@@ -28,6 +28,7 @@ import type { RoleCardSide } from '@/app/prototypes/events/prep/RoleCards';
 import { buildTileListeningProps, callRoleCardSide, tileCardSide, type StageListeningExtras } from './call-stage-listening';
 import { CallRoleCard } from './call-role-card';
 import { RoleCardPair } from './RoleCardPair';
+import { ThinRow } from './ThinRow';
 import { SharedStage } from './CallShareStage';
 import { BELOW_TOP_BAR } from './room/room-style';
 
@@ -152,13 +153,13 @@ function GroupPages({ tiles, isDesktop, tileOf }: { tiles: CallTile[]; isDesktop
 
 /** A phone's round: the card beside the picture, never on it (D2). Round 2, D24: the card fills the row's height; a row
  *  too low for the role and its job shows the role alone. Round 4, D51: the same card for everyone; round 5, D62: its words
- *  grow with it. */
+ *  grow with it. Round 9, D115: on a phone under 360 px wide the card is wider, so the whole job fits beside a 72 px picture. */
 function RoundRow({ tile, side, tileOf }: { tile: CallTile; side: RoleCardSide | null; tileOf: TileOf }) {
   return (
     <div data-testid="meeting-pinned-tile" className="flex min-h-0 min-w-0 items-stretch gap-1.5">
       <div className="min-w-0 flex-1">{tileOf(tile, { card: 'none' })}</div>
       {side && (
-        <div data-testid="tile-role-card" className="relative w-[44%] max-w-[190px] shrink-0">
+        <div data-testid="tile-role-card" className="relative w-[44%] max-w-[190px] shrink-0 max-[359px]:w-[56%]">
           <CallRoleCard side={side} place="beside" />
         </div>
       )}
@@ -187,18 +188,19 @@ function RoundPair({ pair, isDesktop, listening, tileOf }: { pair: CallTile[]; i
   );
 }
 
-/** A group's round: the pair large, everyone else in a strip that scrolls sideways. A phone under 720 px high leaves the
- *  strip out, so the pair stays large enough beside the round's sheet (D53, at 600 px until round 7, D102: the sheet with its
- *  point closed needs 337 px, and with the strip a 643 px phone kept the pair at 39 px); a short desktop window keeps it
- *  (round 7, D100). Round 7, D99: no bell here; "Remind roles" is in the round's panel and on the line under the top bar. */
-function PairAndStrip({ tiles, pairIds, isDesktop, listening, tileOf }: {
-  tiles: CallTile[]; pairIds: readonly string[]; isDesktop: boolean; listening?: ListeningGameState; tileOf: TileOf;
+/** A group's round: the pair large, everyone else in a strip that scrolls sideways. A phone under 720 px high has no room for
+ *  the strip beside the round's sheet (round 7, D102), so everyone else is a thin row of small round pictures there (round 9,
+ *  D116: a person in the call is never hidden); a short desktop window keeps the strip (round 7, D100). Round 7, D99: no
+ *  bell here; "Remind roles" is in the round's panel and on the line under the top bar. */
+function PairAndStrip({ tiles, pairIds, isDesktop, listening, tileOf, authors }: {
+  tiles: CallTile[]; pairIds: readonly string[]; isDesktop: boolean; listening?: ListeningGameState; tileOf: TileOf; authors?: Record<string, ChatAuthor>;
 }) {
   const pair = othersFirst(tiles.filter((t) => pairIds.includes(t.identity)));
   const rest = selfFirst(tiles.filter((t) => !pairIds.includes(t.identity)));
   return (
     <div className="flex h-full min-h-0 flex-col gap-1.5">
       <RoundPair pair={pair} isDesktop={isDesktop} listening={listening} tileOf={tileOf} />
+      {rest.length > 0 && !isDesktop && <ThinRow tiles={rest} authors={authors} />}
       {rest.length > 0 && (
         // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- it scrolls sideways: the arrow keys need a stop
         <div data-testid="call-strip" role="group" aria-label={LISTENING_GAME_UI.othersHere} tabIndex={0} className={cn('flex shrink-0 gap-1.5 overflow-x-auto p-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white max-lg:[@media(max-height:719px)]:hidden')}>
@@ -266,7 +268,7 @@ function RoomStage({ call, pinnedParticipantIds = [], isDesktop, listening, user
     <div data-testid="call-stage-viewport" className={cn('relative h-full w-full overflow-hidden p-1.5 max-lg:pb-[calc(0.375rem+var(--sheet-over,0px))] lg:p-2 max-lg:[@media(max-height:500px)]:!pb-1.5', clearsBar && BELOW_TOP_BAR)}>
       {notice && <StageNotice message={notice} />}
       {inRound
-        ? <PairAndStrip tiles={tiles} pairIds={pinnedParticipantIds} isDesktop={isDesktop} listening={listening} tileOf={tileOf} />
+        ? <PairAndStrip tiles={tiles} pairIds={pinnedParticipantIds} isDesktop={isDesktop} listening={listening} tileOf={tileOf} authors={authors} />
         : tiles.length === 2
           ? <Duo tiles={tiles} isDesktop={isDesktop} tileOf={tileOf} />
           : <GroupPages tiles={tiles} isDesktop={isDesktop} tileOf={tileOf} />}

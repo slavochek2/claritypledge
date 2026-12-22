@@ -82,7 +82,7 @@ describe('P1809 door', () => {
     renderPage();
     expect(await screen.findByText('Join the meeting')).toBeTruthy();
     expect(screen.getByText('Or sign in to join')).toBeTruthy();
-    expect(screen.getAllByRole('button').map((b) => b.textContent || b.getAttribute('aria-label'))).toEqual(['Microphone and speaker', 'Turn off microphone', 'Camera', 'Turn on camera', 'Continue as guest', 'Sign in']); // P1857 round 7, D104 (it replaced D59's phone button): each toggle with its device arrow, on a phone as on a desktop
+    expect(screen.getAllByRole('button').map((b) => b.textContent || b.getAttribute('aria-label'))).toEqual(['Microphone and speaker', 'Turn on microphone', 'Camera', 'Turn on camera', 'Continue as guest', 'Sign in']); // P1857 round 7, D104 (it replaced D59's phone button): each toggle with its device arrow, on a phone as on a desktop. Round 8, D105: this test gives no sound, so the microphone never shows on
     expect(svc.peekMeeting).not.toHaveBeenCalled();
   });
 
@@ -249,7 +249,12 @@ describe('P1809 D11: the guest stays on the meeting link, the call lies over it'
 
   it('let in: the call starts, the page stays, and the chat list is read again for the call screen\'s name and chat', async () => {
     asGuest();
+    // P1857 D105: a microphone that cannot be opened joins muted, so this browser has one.
+    const had = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => ({ getTracks: () => [{ stop: () => undefined }] }), enumerateDevices: async () => [{ kind: 'audioinput' }] } });
     await letIn();
+    if (had) Object.defineProperty(navigator, 'mediaDevices', had);
+    else delete (navigator as unknown as Record<string, unknown>).mediaDevices;
     expect(room.value.start).toHaveBeenCalledWith('conv-1', { muted: false, camera: false, micOptional: true }); // the tile's two choices
     expect(screen.queryByTestId('elsewhere')).toBeNull();
     expect(refresh).toHaveBeenCalledTimes(1);

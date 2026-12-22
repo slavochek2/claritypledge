@@ -11,7 +11,15 @@ import { RemindRolesButton } from '@/app/components/calls/room/RemindRolesButton
 import { remindableRound } from '@/app/components/calls/room/remind-roles';
 import { REMIND_REST_MS, firstNameOf, remindHint, reminderLine, setRemindRest } from '@/app/components/calls/room/remind-roles';
 import { roundLineRound } from '@/app/components/calls/room/round-line';
-import { ReminderNotice } from '@/app/components/calls/room/ReminderNotice';
+import { CallNoticeList } from '@/app/components/calls/room/CallNoticeList';
+import { clearCallNotices, noticeMs } from '@/app/components/calls/room/call-notices';
+import { useReminderNotice } from '@/app/components/calls/room/use-call-notice-sources';
+
+/** The call's part that says it: the hook, and the list at the top that shows it (D113). */
+function ReminderNotice({ game, userId }: { game: Parameters<typeof useReminderNotice>[0]; userId: string }) {
+  useReminderNotice(game, userId);
+  return <CallNoticeList onOpenChat={() => undefined} />;
+}
 
 const round = (over: Partial<ListeningRound> = {}): ListeningRound => ({
   id: 'r1', threadRootId: 'root1', speakerId: 'u1', listenerId: 'u2', starterId: 'u1', partnerId: 'u2', status: 'active', ringSeq: 0, lastRingBy: null,
@@ -20,7 +28,7 @@ const round = (over: Partial<ListeningRound> = {}): ListeningRound => ({
 const names = { u1: 'Ada Lovelace', u2: 'Ben Okri', u3: 'Cy Twombly' };
 const nameOf = firstNameOf(names);
 
-beforeEach(() => setRemindRest(0));
+beforeEach(() => { setRemindRest(0); clearCallNotices(); });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe('P1857 round 7, D99: who can remind, and when', () => {
@@ -54,12 +62,19 @@ describe('P1857 round 7, D99: the words (draft)', () => {
     expect(reminderLine(round(), 'u1', 'u3', nameOf)).toBe('Ada reminds Ada and Ben of their roles.');
   });
 
-  it('the notice is read out (role status) and shows while the bell\'s mark lasts', () => {
+  // D113: it no longer lasts only as long as the bell's mark on the picture; it has a call notice's own time.
+  it('D113: the notice is read out (role status) and keeps its own time after the bell\'s mark is gone', () => {
+    vi.useFakeTimers();
     const game = (ringingUserId: string | null) => ({ listening: { activeRound: round(), ringingUserId } as never, authorNames: names });
     const { rerender } = render(<ReminderNotice game={game(null)} userId="u1" />);
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
     rerender(<ReminderNotice game={game('u3')} userId="u1" />);
     expect(screen.getByRole('status')).toHaveTextContent('Cy reminds you both of your roles.');
+    rerender(<ReminderNotice game={game(null)} userId="u1" />);
+    act(() => { vi.advanceTimersByTime(noticeMs('Cy reminds you both of your roles.') - 100); });
+    expect(screen.getByTestId('listening-reminder-notice')).toHaveTextContent('Cy reminds you both of your roles.');
+    act(() => { vi.advanceTimersByTime(200); });
+    expect(screen.queryByTestId('listening-reminder-notice')).toBeNull();
   });
 });
 

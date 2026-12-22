@@ -1,19 +1,20 @@
 /**
  * @file ListeningEndRound.tsx
- * @description Ending a round (P1725 UAT 3, P1767): one small line of grey text at the panel's bottom edge (P1857 D68:
- * "not big button", "a small way exit"), and the question it asks, laid over the panel's content right above it so nothing
+ * @description Ending a round (P1725 UAT 3, P1767): one small blue text button at the panel's bottom edge (P1857 D68:
+ * "not big button", "a small way exit"; round 9, D112: grey, it did not read as pressable), and the question it asks, laid over the panel's content right above it so nothing
  * moves. The Speaker may end at any time, and so
  * may the Listener (P1857, D8), a host always. From the 10/10 view it does not ask.
  */
 import { useEffect, useRef, type RefObject } from 'react';
 import { Button } from '@/components/ui/button';
-import { LISTENING_GAME_UI } from './call-listening-copy';
+import { cn } from '@/lib/utils';
+import { LISTENING_GAME_UI, TEXT_BUTTON } from './call-listening-copy';
 
 /** `main`: the filled button, at 10/10, where nothing is left to submit and ending asks nothing (P1857, D8, D68). Its test
  *  id says which of the two it is. */
 export function EndRoundButton({ asking, busy, main = false, onClick }: { asking: boolean; busy: boolean; main?: boolean; onClick: () => void }) {
   return (
-    <Button type="button" variant={main ? 'default' : 'ghost'} size="sm" className={main ? 'h-11 w-full text-base [@media(max-height:700px)]:h-10' : 'mx-auto flex h-10 px-4 text-sm font-normal text-muted-foreground'} disabled={busy} aria-expanded={asking} onClick={onClick} data-testid={main ? 'listening-end-round-main' : 'listening-end-round-button'}>
+    <Button type="button" variant={main ? 'default' : 'ghost'} size="sm" className={main ? 'h-11 w-full text-base [@media(max-height:700px)]:h-10' : cn('mx-auto flex h-10 px-4 text-sm', TEXT_BUTTON)} disabled={busy} aria-expanded={asking} onClick={onClick} data-testid={main ? 'listening-end-round-main' : 'listening-end-round-button'}>
       {LISTENING_GAME_UI.endRound}
     </Button>
   );

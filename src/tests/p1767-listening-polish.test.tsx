@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildTileListeningProps } from '@/app/components/calls/call-stage-listening';
 import { remindableRound } from '@/app/components/calls/room/remind-roles';
 import { RoomAskPair } from '@/app/components/calls/room/RoomAskPair';
+import { QUIET_ATTR, makeFillKeeper } from '@/app/components/calls/room/one-filled';
 import { useRoomAsk } from '@/app/components/calls/use-room-ask';
 import { CallTileView } from '@/app/components/calls/call-tile';
 import { useCallListeningWiring } from '@/app/components/calls/use-call-listening-wiring';
@@ -250,15 +251,24 @@ describe('P1767: founder notes on the draft and the tiles', () => {
     expect(game.selectDraftPartner).toHaveBeenLastCalledWith('u2');
   });
 
-  // P1857 D4, D11, D19: Request to listen is blue (outlined while an open panel has the filled button); the mark is blue once opted in.
-  it('"Request to listen" and the opt-in mark are blue', () => {
-    const ask = render(<RoomAskPair slot={ASK_SLOT} quiet={false} transcribe={null} />);
+  // P1857 D4, D11, D19: Request to listen is blue; the mark is blue once opted in. D110: beside another filled button it
+  // arrives blue-bordered, and that is decided when it appears, not by a passing "quiet".
+  it('D110: "Request to listen" and the opt-in mark are blue', () => {
+    const ask = render(<RoomAskPair slot={ASK_SLOT} transcribe={null} onClarify={vi.fn()} />);
     expect(screen.getByTestId('call-request-to-listen').className).toContain('bg-blue-600');
     ask.unmount();
-    const quiet = render(<RoomAskPair slot={ASK_SLOT} quiet transcribe={null} />);
-    expect(screen.getByTestId('call-request-to-listen').className).not.toContain('bg-blue-600');
-    expect(screen.getByTestId('call-request-to-listen').className).toContain('border-blue-500');
-    quiet.unmount();
+    const other = document.createElement('button');
+    other.className = 'bg-blue-600';
+    other.textContent = 'Other';
+    document.body.appendChild(other);
+    const keeper = makeFillKeeper(document.body);
+    keeper.settle();
+    const beside = render(<RoomAskPair slot={ASK_SLOT} transcribe={null} onClarify={vi.fn()} />);
+    keeper.settle();
+    expect(screen.getByTestId('call-request-to-listen')).toHaveAttribute(QUIET_ATTR);
+    beside.unmount();
+    keeper.clear();
+    other.remove();
     const own = buildTileListeningProps('u1', makeGame({ optedInIds: new Set(['u1', 'u2']) }), 'u1', { onReviewPrinciple: vi.fn() });
     render(<CallTileView tile={tile('u1')} speakingLabel="Speaking" mutedLabel="Muted" listening={own} />);
     expect(screen.getByTestId('tile-review-principle').innerHTML).toContain('bg-blue-600');

@@ -12,7 +12,7 @@ import { GuestTile } from './GuestTile';
 import { useDoorLink, useFirstDoorLook } from './use-door-host';
 import { useGuestPreview, type GuestHandle } from './use-guest-preview';
 import { MicQuestion } from './MicQuestion';
-import { useMicQuestion, type MicQuestion as Question } from './use-mic-question';
+import { useMicQuestion, type MicQuestion as Question, type MicStep } from './use-mic-question';
 import { analytics } from '@/lib/mixpanel';
 import { whenVisible } from '@/lib/visible-poll';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -133,9 +133,11 @@ function useApplyPeek(code: string, setPeek: (p: MeetingPeek) => void, guest: Mu
   );
 }
 
-const isWaiting = (peek: MeetingPeek | null) => peek?.state === 'waiting';
 /** The screens with the person's own tile: the door, "Ask to join", and waiting. */
-const hasTile = (door: boolean, peek: MeetingPeek | null) => door || peek?.state === 'can_ask' || isWaiting(peek);
+function stepOf(door: boolean, peek: MeetingPeek | null): MicStep {
+  if (door) return 'door';
+  return peek?.state === 'can_ask' ? 'ask' : peek?.state === 'waiting' ? 'wait' : null;
+}
 
 /** A guest's login is in use on this page, also before the meeting answers and between two asks, unless the answer is no. */
 const usesGuestSession = (held: boolean, valid: boolean, peek: MeetingPeek | null) => held && valid && !(peek && ['gone', 'declined', 'full'].includes(peek.state));
@@ -249,7 +251,7 @@ function MeetingState({ peek, tile, question, busy, error, onAsk, onCancel }: {
     case 'waiting':
       return (
         <Shell testId="meeting-link-waiting">
-          <GuestWaitingScreen host={host} tile={tile} onCancel={onCancel} busy={busy} error={error} />
+          <GuestWaitingScreen host={host} tile={tile} question={question.open ? <MicQuestion question={question} action="ask-to-join" /> : null} onCancel={onCancel} busy={busy} error={error} />
         </Shell>
       );
     case 'declined':
@@ -343,8 +345,9 @@ function MeetingLinkScreen({ code }: { code: string }) {
   const atDoor = valid && showsDoor(entry, authReady, signedIn);
   const door = useFirstDoorLook(link, atDoor && !session);
   const gone = !valid || (atDoor && !entry.busy && door?.state === 'gone');
-  const preview = useGuestPreview(guest, !gone && hasTile(atDoor, peek)); // a dead link turns the camera off
-  const { question, before, toggleMic } = useMicQuestion(preview, isWaiting(peek));
+  const step = gone ? null : stepOf(atDoor, peek); // a dead link turns the camera and the microphone off
+  const preview = useGuestPreview(guest, step !== null);
+  const { question, before, toggleMic } = useMicQuestion(preview, step);
   beforeAsk.current = before;
   const tile = <GuestTile preview={{ ...preview, toggleMic }} name={user?.name ?? entry.name} />;
 

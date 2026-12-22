@@ -8,7 +8,13 @@ import type { ListeningCheck, ListeningRound } from '@/app/data/call-listening-t
 import { ListeningRoundPanel } from '@/app/pages/chat/call/ListeningRoundPanel';
 import { ActivePreRevealSection, PostRevealLiveSliders } from '@/app/pages/chat/call/ListeningRoundSections';
 
-afterEach(cleanup);
+const h = vi.hoisted(() => ({ desktop: { value: false } }));
+vi.mock('@/app/hooks/use-media-query', async (importActual) => ({
+  ...(await importActual<typeof import('@/app/hooks/use-media-query')>()),
+  useMediaQuery: () => h.desktop.value,
+}));
+
+afterEach(() => { cleanup(); h.desktop.value = false; });
 
 const round = (over: Partial<ListeningRound> = {}) =>
   ({ id: 'r1', threadRootId: 'root1', speakerId: 'u1', partnerId: 'u2', listenerId: 'u2', status: 'active', endedBy: null, speakerSlider: null, listenerSlider: null, ...over }) as ListeningRound;
@@ -46,22 +52,42 @@ describe('D53: information at the top, End round alone at the bottom', () => {
 });
 
 describe('D54: the number question is compact', () => {
-  it('the shared card\'s padding, shadow and background are gone', () => {
-    const { container } = render(
-      <ActivePreRevealSection round={round()} check1={check({ speakerAnswered: false, listenerAnswered: false, revealedAt: null })} viewerId="u1" busy={null} nameOf={nameOf} onSubmitRating={vi.fn()} topic={null} />,
-    );
+  const rating = (topic: string | null = null) => (
+    <ActivePreRevealSection round={round()} check1={check({ speakerAnswered: false, listenerAnswered: false, revealedAt: null })} viewerId="u1" busy={null} nameOf={nameOf} onSubmitRating={vi.fn()} topic={topic} />
+  );
+
+  it('the shared card\'s padding, shadow and background are gone (a desktop)', () => {
+    h.desktop.value = true;
+    const { container } = render(rating());
     const card = container.querySelector('.bg-white.rounded-lg')!;
     for (const c of ['!p-0', '!bg-transparent', '!shadow-none']) expect(card.className).toContain(c);
   });
+
+  // D115: on a phone the card is pinned: no card frame of its own; the question and the point scroll, the slider and Submit
+  // stand under them.
+  it('D115: on a phone the question and the point scroll; the slider and Submit are outside the scrolling part', () => {
+    const { container } = render(rating('the point'));
+    expect(container.querySelector('.bg-white.rounded-lg')).toBeNull();
+    const scroll = screen.getByTestId('rating-card-scroll');
+    expect(scroll.className).toContain('overflow-y-auto');
+    expect(scroll).toContainElement(screen.getByRole('heading'));
+    expect(scroll).toHaveTextContent('the point');
+    const submit = screen.getByRole('button', { name: 'Submit' });
+    expect(scroll).not.toContainElement(submit);
+    expect(scroll).not.toContainElement(screen.getByRole('slider'));
+    expect(submit.parentElement!.className).toContain('shrink-0');
+  });
 });
 
-// P1857 round 7's walk (D19): with the host's meeting card up, Submit and Add others were both filled. Submit yields as the
-// call's asks and Accept do (index.css, call-ask-yields-light).
-describe('D19: the round\'s Submit gives up its fill while a question stands over the call', () => {
-  it('Submit carries the yield class', () => {
+// D110 replaced the yielding of D19's walk fix: Submit carries no class that takes its fill away later. Whether it shows
+// filled is decided when it appears (p1857-round9-one-filled.test.tsx).
+describe('D110: the round\'s Submit is the product\'s filled button, with no yield class', () => {
+  it('D110: Submit is filled and carries no yield class', () => {
     render(
       <ActivePreRevealSection round={round()} check1={check({ speakerAnswered: false, listenerAnswered: false, revealedAt: null })} viewerId="u1" busy={null} nameOf={nameOf} onSubmitRating={vi.fn()} topic={null} />,
     );
-    expect(screen.getByRole('button', { name: 'Submit' }).className).toContain('call-ask-yields-light');
+    const submit = screen.getByRole('button', { name: 'Submit' });
+    expect(submit.classList.contains('bg-blue-600')).toBe(true);
+    expect(submit.className).not.toContain('yields');
   });
 });

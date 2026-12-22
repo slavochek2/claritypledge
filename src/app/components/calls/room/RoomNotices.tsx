@@ -1,22 +1,24 @@
 /**
  * @file RoomNotices.tsx
  * @description P1857 D72: what asks for your attention during a call, in one place: at the top, under the top bar, over an
- * open sheet on a phone and left of the side panel on a desktop. The request to you, then for a few seconds a role reminder
- * (round 7, D99) and the answer Not now to your own request (D81), then the host's "wants to join", then for a few seconds a
- * message that arrived. Outside the layout: no picture, tray or panel moves for them. Two others' round is not here: it has
- * the line under the top bar (RoundLine.tsx, D99).
+ * open sheet on a phone and left of the side panel on a desktop. The request to you, then the host's "wants to join", then
+ * what other people did, each for a few seconds and all alike (round 9, D113: call-notices.ts). Outside the layout: no
+ * picture, tray or panel moves for them. Two others' round is not here: it has the line under the top bar (RoundLine.tsx,
+ * D99).
  */
 import { cn } from '@/lib/utils';
+import type { UseCall } from '@/lib/calls/use-call';
 import { MeetingWaitingPopup } from '@/app/pages/chat/meeting/MeetingWaitingPopup';
 import type { useMeetingKnock } from '@/app/pages/chat/meeting/use-waiting-popup';
-import type { ChatSummary } from '@/app/data/chat-service';
+import type { ScreenModel } from '../call-screen-model';
 import type { RoomGame } from '../use-call-listening-wiring';
 import type { RoomStep } from './room-step';
 import { UNDER_TOP_BAR } from './room-style';
-import { CallChatNotice } from '../CallChatNotice';
-import { NotNowNotice } from './NotNowNotice';
-import { ReminderNotice } from './ReminderNotice';
+import { CallNoticeList } from './CallNoticeList';
 import { RequestNotice } from './RequestNotice';
+import { useMessageNotice, useReminderNotice } from './use-call-notice-sources';
+import { useNotNowNotice } from './use-not-now';
+import { usePeopleNotices } from './use-people-notices';
 
 /** Never over the call's own buttons: what does not fit on a low screen scrolls. A phone's is over its sheets (z-40). */
 const PLACE = {
@@ -24,28 +26,28 @@ const PLACE = {
   phone: 'inset-x-2 z-[45] max-h-[calc(100%-9rem)] [@media(max-height:500px)]:left-auto [@media(max-height:500px)]:w-80 [@media(max-height:500px)]:overflow-y-auto',
 } as const;
 
-export function RoomNotices({ step, game, userId, knock, isDesktop, panelOpen, chat, chatOpen, onChat }: {
+export function RoomNotices({ step, game, userId, knock, isDesktop, panelOpen, call, model, chatOpen, onChat }: {
   step: RoomStep;
   game: RoomGame;
   userId: string;
   knock: ReturnType<typeof useMeetingKnock>;
   isDesktop: boolean;
-  /** An open panel has the filled button (D19). */
   panelOpen: boolean;
-  chat: ChatSummary | undefined;
+  call: Pick<UseCall, 'tiles' | 'status'>;
+  model: Pick<ScreenModel, 'chat' | 'direct'>;
   /** While the chat is open, or a phone's sheet covers the call, a message that arrives is only counted. */
   chatOpen: boolean;
   onChat: () => void;
 }) {
-  // A phone's round has its filled button in the card; a desktop's is in the panel, or above the tray, where it yields.
-  const roundFilled = step.kind === 'asked' || (step.kind === 'round' && !isDesktop);
+  useReminderNotice(game, userId);
+  useNotNowNotice(game.listening.rounds, userId, game.authorNames);
+  usePeopleNotices(call.tiles, call.status === 'in-call' && !model.direct);
+  useMessageNotice(model.chat, chatOpen || (!isDesktop && panelOpen));
   return (
     <div data-testid="call-notices" className={cn('pointer-events-none absolute flex flex-col items-end gap-2 [&>*]:pointer-events-auto', isDesktop ? PLACE.desktop : cn(PLACE.phone, UNDER_TOP_BAR))}>
       {step.kind === 'asked' && <RequestNotice key={step.round.id} round={step.round} game={game} userId={userId} />}
-      <ReminderNotice game={game} userId={userId} />
-      <NotNowNotice game={game} userId={userId} />
-      <MeetingWaitingPopup state={knock} quiet={panelOpen || roundFilled} />
-      <CallChatNotice chat={chat} chatOpen={chatOpen || (!isDesktop && panelOpen)} onOpen={onChat} />
+      <MeetingWaitingPopup state={knock} inRound={step.kind === 'round'} />
+      <CallNoticeList knocking={knock.shown} onOpenChat={onChat} />
     </div>
   );
 }

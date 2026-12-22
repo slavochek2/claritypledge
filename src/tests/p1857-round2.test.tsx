@@ -9,8 +9,11 @@ import type { ListeningGameState } from '@/app/hooks/use-listening-game';
 import type { ListeningRound } from '@/app/data/call-listening-types';
 
 vi.mock('@/app/contexts/room-capture-context', () => ({ useRoomCapture: () => ({ roomId: 'r1', phase: 'capturing', conversationId: 'c1' }) }));
-vi.mock('@/app/pages/chat/use-clarify-availability', () => ({ useClarifyDraftAvailability: () => true }));
+const h = vi.hoisted(() => ({ clarify: { value: true } }));
+vi.mock('@/app/pages/chat/use-clarify-availability', () => ({ useClarifyDraftAvailability: () => h.clarify.value }));
 vi.mock('@/app/pages/chat/use-clarify-recording', () => ({ useClarifyRecording: () => ({ press: vi.fn(), pending: false }) }));
+// D114: Your Mirror asks whether the first words are in.
+vi.mock('@/app/data/room-has-text', () => ({ roomHasText: () => Promise.resolve(true) }));
 
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
@@ -23,7 +26,7 @@ import { ListeningPanelHeader } from '@/app/pages/chat/call/ListeningPanelHeader
 import { ThreadHeader } from '@/app/pages/chat/ThreadHeader';
 import type { TranscribeAction } from '@/app/components/calls/CallControls';
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); h.clarify.value = true; });
 
 const NAMES: Record<string, string> = { u1: 'Ada Lovelace', u2: 'Ben Okri', u3: 'Cleo Park' };
 const nameOf = (id: string) => NAMES[id] ?? 'Someone';
@@ -48,16 +51,17 @@ describe('D20, D47: the ask says what it needs first', () => {
     expect(askWord(false)).toBe(LISTENING_GAME_UI.reviewPrinciple);
     expect(askWord(true)).toBe(LISTENING_GAME_UI.pullUpToSpeak);
     // D69: the ask stands in the pair's slot.
-    render(<RoomAskPair slot={{ kind: 'ask', onAsk: vi.fn(), optedIn: false, busy: false }} quiet={false} transcribe={null} />);
+    render(<RoomAskPair slot={{ kind: 'ask', onAsk: vi.fn(), optedIn: false, busy: false }} transcribe={null} onClarify={vi.fn()} />);
     expect(screen.getByRole('button', { name: LISTENING_GAME_UI.reviewPrinciple })).toBeInTheDocument();
   });
 });
 
 // Round 3, D40 replaces D21's "Opt in" word with "Undecided", and adds "Opted in" beside the check.
 describe('D21, D40: the mark on your own picture', () => {
-  it('says "Undecided" until you have opted in, then "Opted in" with a check', () => {
+  // Round 8, D106: your own reads "Opt in?" where it read "Undecided".
+  it('D106: says "Opt in?" until you have opted in, then "Opted in" with a check', () => {
     const view = render(<OptInMark optedIn={false} onClick={vi.fn()} />);
-    expect(screen.getByTestId('tile-review-principle')).toHaveTextContent('Undecided');
+    expect(screen.getByTestId('tile-review-principle')).toHaveTextContent('Opt in?');
     view.rerender(<OptInMark optedIn onClick={vi.fn()} />);
     expect(screen.getByTestId('tile-review-principle').textContent).toBe('Opted in');
     expect(screen.getByTestId('tile-review-principle').querySelector('.lucide-check')).not.toBeNull();
@@ -137,19 +141,26 @@ describe('D31 and D32: Your Mirror, and the AI words', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Start AI transcription for everyone' }));
     expect(t.start).toHaveBeenCalledTimes(1);
   });
-  it('transcribing: what Clarify does, in the middle, and Clarify under it', () => {
+  // D114: the button comes once the first words are in; until then the tab says it is listening.
+  it('D114: transcribing with words in: what Clarify does, in the middle, and Clarify under it', async () => {
     render(<MirrorTab mirror={mirror()} transcribe={transcribe({ on: true })} visible trayHasClarify={false} />);
+    await screen.findByTestId('mirror-clarify');
     const ready = screen.getByTestId('call-mirror-ready');
     expect(ready.className).toContain('justify-center');
     const intro = screen.getByTestId('mirror-intro');
     expect(intro).toHaveTextContent(LISTENING_GAME_UI.mirrorIntro);
     expect(intro.compareDocumentPosition(screen.getByTestId('mirror-clarify')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
-  it('the call screen\'s transcribe words say AI', () => {
+  // D114: the desktop button says Clarify; it says "AI transcribe" only where the server has no Clarify.
+  it('D114: the call screen\'s transcribe words say AI; the desktop button says Clarify, "AI transcribe" with no Clarify', () => {
     expect(CALL_SCREEN_COPY.aiTranscribe).toBe('AI transcribe');
     expect(CALL_SCREEN_COPY.transcription).toBe('AI transcription');
     expect(RECORDING_COPY.alsoTranscribe).toBe('Also AI transcribe');
-    render(<RoomAskPair slot={null} quiet={false} transcribe={transcribe()} />);
+    const view = render(<RoomAskPair slot={null} transcribe={transcribe()} onClarify={vi.fn()} />);
+    expect(screen.getByTestId('call-transcribe').textContent).toBe(LISTENING_GAME_UI.clarify);
+    view.unmount();
+    h.clarify.value = false;
+    render(<RoomAskPair slot={null} transcribe={transcribe()} onClarify={vi.fn()} />);
     expect(screen.getByTestId('call-transcribe')).toHaveTextContent('AI transcribe');
   });
 });

@@ -267,7 +267,7 @@ describe('call tile', () => {
 
   // P1857 D8, D72: the request notice has Accept to listen and, after it, Not now. It names who asked.
   it('UAT 3: on an incoming request Not now sits after Accept to listen, and the notice names the asker (D72)', () => {
-    render(<RequestNotice round={makeRound({ status: 'pending', acceptedAt: null })} game={{ listening: { busyAction: null, selfOptedIn: true, rosterLoaded: true }, authorNames: { u1: 'Elif' }, ask: { acceptRequest: vi.fn(), declineRequest: vi.fn() } } as never} userId="u2" quiet={false} />);
+    render(<RequestNotice round={makeRound({ status: 'pending', acceptedAt: null })} game={{ listening: { busyAction: null, selfOptedIn: true, rosterLoaded: true }, authorNames: { u1: 'Elif' }, ask: { acceptRequest: vi.fn(), declineRequest: vi.fn() } } as never} userId="u2" />);
     const accept = screen.getByTestId('listening-accept');
     const notNow = screen.getByTestId('listening-not-now');
     expect(accept.compareDocumentPosition(notNow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

@@ -51,7 +51,9 @@ function measure(room: HTMLElement, side: RoleCardSide, size: number, max: { wid
   const el = room.appendChild(probeOf(side, size, roleOnly));
   el.style.width = `${max.width}px`;
   const job = el.children[1] as HTMLElement | undefined;
-  const result = { fits: el.scrollWidth <= el.clientWidth && el.offsetHeight <= max.height, lines: job ? Math.round(job.offsetHeight / (size * LINE)) : 0 };
+  // Each line inside the padding: a long word that runs into it still counts as inside the card itself.
+  const inside = [el, ...el.querySelectorAll('p')].every((p) => p.scrollWidth <= p.clientWidth);
+  const result = { fits: inside && el.offsetHeight <= max.height, lines: job ? Math.round(job.offsetHeight / (size * LINE)) : 0 };
   el.remove();
   return result;
 }

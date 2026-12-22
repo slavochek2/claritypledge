@@ -43,6 +43,10 @@ export interface TranscribeAction {
   held?: boolean;
   /** Someone else transcribes the call and you are not in it yet. */
   elsewhere?: boolean;
+  /** Your microphone is off, so no words of yours come (P1857 D114). */
+  muted?: boolean;
+  /** Your last press did not start it. */
+  failed?: boolean;
   stopping?: boolean;
   start: () => void;
   stop: () => void;

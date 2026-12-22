@@ -206,8 +206,9 @@ test('D79, D82: without having opted in the press opens the principle and the ye
   await expect(pageB.getByTestId('listening-request-notice').getByTestId('listening-accept')).toBeVisible();
   await expect(pageB.getByTestId('call-chat-panel')).toBeHidden();
   await expect(ask(pageB)).toHaveCount(0);
-  // Round 2, D23: someone not opted in reads the order before they tap.
-  await expect(pageB.getByTestId('listening-accept-order')).toBeVisible();
+  // Round 8, D108: someone not opted in reads it on the button, which was Accept with a line above it (D23).
+  await expect(pageB.getByTestId('listening-accept')).toHaveText('Review principle');
+  await expect(pageB.getByTestId('listening-accept-order')).toHaveCount(0);
   await shot(pageA, 'phone-asked');
   await shot(pageB, 'desktop-incoming');
 });

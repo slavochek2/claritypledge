@@ -110,11 +110,13 @@ describe('D80: the words', () => {
     expect(screen.queryByText('Send request')).toBeNull();
   });
 
-  // P1857 round 7's walk (D19): with the host's meeting card up on a desktop, two filled buttons stood side by side. Send
-  // yields as the call's other asks do (index.css, call-ask-yields-light).
-  it('Send gives up its fill while a question stands over the call', () => {
+  // D110 replaced the yielding: Send is the filled button with no yield class; its look is decided when it appears
+  // (p1857-round9-one-filled.test.tsx).
+  it('D110: Send is the filled button and carries no yield class', () => {
     render(<ListeningDraftPanel conversationId="c1" userId={ME} game={game({ drafting: true, draftPartnerId: THEM })} tiles={tiles([ME, THEM])} authorNames={NAMES} onAsk={vi.fn()} />);
-    expect(screen.getByTestId('listening-draft-ask').className).toContain('call-ask-yields-light');
+    const send = screen.getByTestId('listening-draft-ask');
+    expect(send.classList.contains('bg-blue-600')).toBe(true);
+    expect(send.className).not.toContain('yields');
   });
 });
 

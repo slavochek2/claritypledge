@@ -4,7 +4,7 @@
  * line. Starting (or joining) goes through the chat's own transcribe action, which ChatTranscribeAction hands up once its
  * code has loaded, so the first-time explanation and the seen check are the chat's. Stopping is the recording line's Stop.
  */
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { CallContextValue } from '@/app/contexts/call-context';
 import { useRoomCapture } from '@/app/contexts/room-capture-context';
 import { capturingInChat, startingInChat } from '@/app/contexts/capture-in-chat';
@@ -41,6 +41,25 @@ function useStart(ask: (() => void) | undefined, theirs: { roomId: string; by: s
   }, [ask, roomId, by]);
 }
 
+/** A press that is not even taken (the microphone never asked for) counts as failed after this. */
+const NOT_TAKEN_MS = 10_000;
+
+/** P1857 D114: whether your last press started it, for Your Mirror, which the press opened. */
+function usePressOutcome(begin: () => void, on: boolean, starting: boolean) {
+  const [press, setPress] = useState<'none' | 'asked' | 'starting' | 'failed'>('none');
+  // Set while rendering, so the view never shows one frame of the state before.
+  if (press !== 'none' && on) setPress('none');
+  else if (press === 'asked' && starting) setPress('starting');
+  else if (press === 'starting' && !starting && !on) setPress('failed');
+  useEffect(() => {
+    if (press !== 'asked') return;
+    const timer = setTimeout(() => setPress('failed'), NOT_TAKEN_MS);
+    return () => clearTimeout(timer);
+  }, [press]);
+  const start = useCallback(() => { setPress('asked'); begin(); }, [begin]);
+  return { failed: press === 'failed', start };
+}
+
 export function useCallTranscribe(ctx: CallContextValue, model: ScreenModel, inCall: boolean): CallTranscribe {
   const capture = useRoomCapture();
   const [ask, setAsk] = useState<(() => void) | undefined>(undefined);
@@ -61,10 +80,10 @@ export function useCallTranscribe(ctx: CallContextValue, model: ScreenModel, inC
   // The chat's action notes the press itself, once it takes it, so a start that only begins after the call ended is still
   // stopped as it begins (use-call-end-notices). Noting it here too let a second tap during the seen check, which the
   // action ignores, replace the first press, and then nothing started (review round 20, Codex 1).
-  const start = useStart(ask, theirs);
+  const { failed, start } = usePressOutcome(useStart(ask, theirs), on, starting);
   const byItself = useJoiningByItself(live?.roomId ?? null);
   const { muted } = ctx.call;
-  const transcribe = inCall && (ask || on || starting) ? { on, starting, held: muted && theirs !== null, elsewhere: theirs !== null, stopping: capture.stopping, start, stop } : undefined;
+  const transcribe = inCall && (ask || on || starting) ? { on, starting, held: muted && theirs !== null, elsewhere: theirs !== null, muted, failed, stopping: capture.stopping, start, stop } : undefined;
   const onJoin = theirs && !muted && !byItself ? transcribe && start : undefined;
   return { transcribe, otherName, onJoin, onAction };
 }

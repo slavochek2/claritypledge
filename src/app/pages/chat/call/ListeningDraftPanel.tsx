@@ -4,10 +4,9 @@
  * listen when there is a choice, then what about (optional, D63), then Send at the bottom, the panel's one filled button. Both numbers come after the yes. Round 7, D94: × closes it and forgets the
  * choice (it replaced D46's "× keeps it"); the chat or Your Mirror only hides it (D65). The header has × only, no Back.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { ASK_YIELDS_LIGHT } from '@/app/components/calls/room/room-style';
 import { Button } from '@/components/ui/button';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
 import type { AskTopic } from '@/app/hooks/use-listening-actions';
@@ -104,6 +103,11 @@ export function ListeningDraftPanel({ conversationId, userId, game, tiles, autho
   const soleId = partners.length === 1 ? partners[0]?.id ?? null : null;
   const { selectDraftPartner, draftPartnerId } = game;
   useEffect(() => { if (soleId && !draftPartnerId) selectDraftPartner(soleId); }, [soleId, draftPartnerId, selectDraftPartner]);
+  // P1857 D118: a pick is shown from its top, however far down the list it was picked.
+  const scroller = useRef<HTMLDivElement>(null);
+  const pickedId = selectedTopic?.id;
+  const toTop = useCallback(() => { if (scroller.current) scroller.current.scrollTop = 0; }, []);
+  useLayoutEffect(() => { if (pickedId) toTop(); }, [pickedId, toTop]);
 
   return (
     <div data-testid="listening-draft-panel" className="relative flex min-h-0 flex-1 flex-col bg-slate-50/80 text-foreground">
@@ -114,7 +118,7 @@ export function ListeningDraftPanel({ conversationId, userId, game, tiles, autho
         closeLabel={onClosePanel ? CALL_SCREEN_COPY.closeChat : LISTENING_GAME_UI.cancel}
       />
       {/* A phone's drawer can be shorter than the draft: it scrolls rather than run under the call controls. */}
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3">
+      <div ref={scroller} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3">
         <ListenerSection partners={partners} game={game} />
         {/* UAT 3: the list is offered only once a listener is picked. One named by the press (Start on a point or story in a
             group, D82) shows from the start. */}
@@ -129,6 +133,7 @@ export function ListeningDraftPanel({ conversationId, userId, game, tiles, autho
             partnerId={selectedPartner?.id ?? null}
             onSelect={canvas.pick}
             onSearching={setSearching}
+            onBackToPick={toTop}
             canvas={canvas.picker}
             onPositionSet={canvas.notePositionSet}
           />
@@ -145,9 +150,7 @@ export function ListeningDraftPanel({ conversationId, userId, game, tiles, autho
             <Button
               type="button"
               data-testid="listening-draft-ask"
-              // D19: like the call's other asks, it gives up its fill while a question stands over the call (the host's
-              // meeting card on a desktop, a dialog); round 7's walk found the two filled side by side.
-              className={cn('h-11 w-full text-base', ASK_YIELDS_LIGHT)}
+              className="h-11 w-full text-base"
               disabled={game.busyAction === 'start'}
               onClick={() => onAsk(selectedPartner.id, { pointId: game.draftPointId, storyId: game.draftStoryId, canvasId: game.draftCanvasId })}
             >

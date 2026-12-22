@@ -174,6 +174,31 @@ describe('D55: the panel\'s view', () => {
     fireEvent.click(screen.getByTestId('listening-topic-remove'));
     expect(g.selectDraftTopic).toHaveBeenCalledWith(null);
   });
+
+  describe('Round 9, D118: a pick is shown from its top', () => {
+    const scroller = () => {
+      let el = screen.getByTestId('listening-topic-selected').parentElement;
+      while (el && !el.className.includes('overflow-y-auto')) el = el.parentElement;
+      if (!el) throw new Error('the choice has no part that scrolls');
+      return el;
+    };
+    it.each([
+      ['the same point picked again', () => fireEvent.click(screen.getByTestId('listening-topic-point-point-id-1'))],
+      ['the list closed with nothing new picked', () => fireEvent.click(screen.getByRole('button', { name: LISTENING_GAME_UI.closeSearch }))],
+    ])('%s: the sheet is at its top, and the focus goes to Change without scrolling to it', (_what, back) => {
+      h.topics.value = { topics: TOPICS, loading: false };
+      const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+      panel(game({ draftPointId: 'point-id-1' }));
+      const box = scroller();
+      fireEvent.click(screen.getByTestId('listening-topic-change'));
+      box.scrollTop = 43; // scrolled down the list
+      back();
+      expect(box.scrollTop).toBe(0);
+      expect(screen.getByTestId('listening-topic-change')).toHaveFocus();
+      expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+      focus.mockRestore();
+    });
+  });
 });
 
 describe('D55: your own request, and the row above the tray', () => {

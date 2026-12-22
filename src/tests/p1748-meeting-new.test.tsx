@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   go: vi.fn(),
   start: vi.fn(),
   refresh: vi.fn(),
+  tiles: [] as unknown[],
   svc: {
     createMeeting: vi.fn(),
     getMeetingInfo: vi.fn(),
@@ -23,7 +24,7 @@ vi.mock('@/app/data/meeting-service', () => ({
   ...h.svc,
   meetingUrl: (c: string) => `https://x.test/m/${c}`,
 }));
-vi.mock('@/app/contexts/call-context', () => ({ useRoomCall: () => ({ start: h.start }) }));
+vi.mock('@/app/contexts/call-context', () => ({ useRoomCall: () => ({ start: h.start, call: { tiles: h.tiles } }) }));
 vi.mock('@/app/pages/chat/chat-state', () => ({ useChat: () => ({ refresh: h.refresh }) }));
 vi.mock('@/app/pages/chat/chat-hooks', async (orig) => ({ ...(await orig<object>()), useChatNavigate: () => h.go }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -42,6 +43,7 @@ import { resetMeetingReady } from '@/app/pages/chat/meeting/meeting-ready-store'
 beforeEach(() => {
   vi.clearAllMocks();
   h.order.length = 0;
+  h.tiles = [];
   h.svc.createMeeting.mockImplementation(async () => (h.order.push('create'), { conversationId: 'c1', code: 'CODE' }));
   h.refresh.mockImplementation(async () => void h.order.push('refresh'));
   h.go.mockImplementation(() => void h.order.push('go'));
@@ -142,16 +144,58 @@ describe('P1748/P1820 ready card', () => {
     expect(await screen.findByTestId('meeting-ready-card')).toBeTruthy();
   });
 
-  it('P1857 D82, D19: it steps aside for a phone\'s sheet, gives the ask its fill back, and is there again after it', async () => {
+  // D110: the card holds no filled button any more, so there is no fill to give back; it still steps aside.
+  it('P1857 D82, D110: it steps aside for a phone\'s sheet and is there again after it, with no filled button of its own', async () => {
     const { rerender } = render(<MeetingReadyCard conversationId="c1" />);
     const card = await screen.findByTestId('meeting-ready-card');
     expect(card).not.toHaveClass('hidden');
-    expect(card).toHaveAttribute('data-call-question');
+    expect(card.querySelector('.bg-blue-600')).toBeNull();
     rerender(<MeetingReadyCard conversationId="c1" aside />);
     expect(card).toHaveClass('hidden');
-    expect(card).not.toHaveAttribute('data-call-question');
     rerender(<MeetingReadyCard conversationId="c1" />);
     expect(card).not.toHaveClass('hidden');
+  });
+
+  it('D110: Add others is the outline button, not the filled one', async () => {
+    render(<MeetingReadyCard conversationId="c1" />);
+    const add = await screen.findByRole('button', { name: 'Add others' });
+    expect(add.classList.contains('bg-blue-600')).toBe(false);
+    expect(add.classList.contains('border')).toBe(true);
+  });
+
+  const inCall = (n: number) => { h.tiles = Array.from({ length: n }, (_, i) => ({ identity: `user-id-${i}` })); };
+
+  it('D110: it closes itself once a second person is in the call', async () => {
+    inCall(1);
+    const { rerender } = render(<MeetingReadyCard conversationId="c1" />);
+    await screen.findByTestId('meeting-ready-card');
+    inCall(2);
+    rerender(<MeetingReadyCard conversationId="c1" />);
+    await waitFor(() => expect(screen.queryByTestId('meeting-ready-card')).toBeNull());
+  });
+
+  it('D110: it waits while Add people is open, and closes once that is done', async () => {
+    inCall(1);
+    const { rerender } = render(<MeetingReadyCard conversationId="c1" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Add others' }));
+    await screen.findByTestId('add-people');
+    inCall(2);
+    rerender(<MeetingReadyCard conversationId="c1" />);
+    expect(screen.getByTestId('meeting-ready-card')).toBeTruthy();
+    expect(screen.getByTestId('add-people')).toBeTruthy();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByTestId('meeting-ready-card')).toBeNull());
+  });
+
+  it('D110: brought back with the (i), it stays, also while the second person is there', async () => {
+    inCall(2);
+    render(<><MeetingDetailsButton conversationId="c1" chat={{ kind: 'circle' }} /><MeetingReadyCard conversationId="c1" /></>);
+    await waitFor(() => expect(h.svc.getMeetingInfo).toHaveBeenCalled());
+    expect(screen.queryByTestId('meeting-ready-card')).toBeNull();
+    await userEvent.click(await screen.findByRole('button', { name: 'Meeting details' }));
+    expect(await screen.findByTestId('meeting-ready-card')).toBeTruthy();
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(screen.getByTestId('meeting-ready-card')).toBeTruthy();
   });
 
   it('never shows for a non-host', async () => {

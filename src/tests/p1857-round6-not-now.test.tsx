@@ -1,6 +1,7 @@
 /**
- * P1857 round 6, D81: the other person pressed Not now. The notice says "{name}: not now" for a few seconds (NotNowNotice), the
- * request on screen closes and the panel is put back as it was before it, and a phone's sheet does not stay.
+ * P1857 round 6, D81: the other person pressed Not now. The notice says "{name}: not now" for a few seconds, the request on
+ * screen closes and the panel is put back as it was before it, and a phone's sheet does not stay. Round 9, D113: the notice
+ * is one of the call's notices at the top, shown for noticeMs of its words.
  */
 import { useState } from 'react';
 import { act, cleanup, render, renderHook, screen } from '@testing-library/react';
@@ -13,8 +14,9 @@ vi.mock('@/app/data/call-listening-game', async (importActual) => ({
   getListeningDeclineReason: h.reason,
 }));
 
-import { NotNowNotice } from '@/app/components/calls/room/NotNowNotice';
-import { NOT_NOW_MS, forgetWaitingRequests } from '@/app/components/calls/room/use-not-now';
+import { CallNoticeList } from '@/app/components/calls/room/CallNoticeList';
+import { clearCallNotices, noticeMs } from '@/app/components/calls/room/call-notices';
+import { forgetWaitingRequests, useNotNowNotice } from '@/app/components/calls/room/use-not-now';
 import { useDesktopRoundEnd, useRoundPanel } from '@/app/components/calls/use-round-panel';
 import { usePhoneRoundOver } from '@/app/components/calls/use-phone-round-over';
 
@@ -30,15 +32,21 @@ const hidden = (is: boolean) => {
   document.dispatchEvent(new Event('visibilitychange'));
 };
 
-beforeEach(() => { vi.useFakeTimers(); h.reason.mockResolvedValue('Not now'); });
+beforeEach(() => { vi.useFakeTimers(); clearCallNotices(); h.reason.mockResolvedValue('Not now'); });
 afterEach(() => { cleanup(); hidden(false); vi.useRealTimers(); vi.clearAllMocks(); });
 
-const game = (rounds: ListeningRound[]) => ({ listening: { rounds } as never, authorNames: { [THEM]: 'Grace', [ME]: 'Ada' } });
+const game = (rounds: ListeningRound[]) => ({ listening: { rounds }, authorNames: { [THEM]: 'Grace', [ME]: 'Ada' } });
+/** The call's part that says it: the hook, and the list at the top that shows it. */
+function NotNowNotice({ game: g, userId }: { game: ReturnType<typeof game>; userId: string }) {
+  useNotNowNotice(g.listening.rounds, userId, g.authorNames);
+  return <CallNoticeList onOpenChat={() => undefined} />;
+}
+const NOT_NOW_MS = noticeMs('Grace: not now');
 const flush = () => act(async () => { await vi.advanceTimersByTimeAsync(0); });
 const notice = () => screen.queryByTestId('listening-not-now-notice');
 
 describe('D81: the notice "{name}: not now"', () => {
-  it('shows once for a request seen waiting, and is gone after NOT_NOW_MS', async () => {
+  it('D113: shows once for a request seen waiting, and is gone after its notice time', async () => {
     const id = fresh();
     const view = render(<NotNowNotice game={game([req(id, 'pending')])} userId={ME} />);
     expect(notice()).toBeNull();
@@ -61,11 +69,12 @@ describe('D81: the notice "{name}: not now"', () => {
     for (const anotherCall of [true, false]) {
       const id = fresh();
       render(<NotNowNotice game={game([req(id, 'pending')])} userId={ME} />).unmount();
-      if (anotherCall) forgetWaitingRequests();
+      if (anotherCall) { forgetWaitingRequests(); clearCallNotices(); }
       render(<NotNowNotice game={game([req(id, 'declined')])} userId={ME} />);
       await flush();
       expect(notice() === null).toBe(anotherCall);
       cleanup();
+      clearCallNotices();
     }
   });
 

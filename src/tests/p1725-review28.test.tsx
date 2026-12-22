@@ -206,17 +206,18 @@ describe('confirmation buttons', () => {
     expect(yes.compareDocumentPosition(no) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('Review 28, D68: Keep going is the ghost variant (no border); the idle End round is small grey text, filled only at 10/10', () => {
+  it('Review 28, D68, D112: Keep going is the ghost variant (no border); the idle End round is a blue text button, filled only at 10/10', () => {
     const { unmount } = asking();
     const no = screen.getByTestId('listening-end-confirm-no');
     expect(no.className).toContain('hover:bg-accent');
     expect(no.classList.contains('border')).toBe(false);
     unmount();
-    // D68: small grey text, at least 40 px to tap, no border and no fill.
+    // D68, D112: small blue text, at least 40 px to tap, no border and no fill.
     const view = render(<EndRoundButton asking={false} busy={false} onClick={vi.fn()} />);
     const idle = screen.getByTestId('listening-end-round-button');
     expect(idle.classList.contains('border')).toBe(false);
-    expect(idle.className).toContain('text-muted-foreground');
+    expect(idle.className).toContain('text-blue-700');
+    expect(idle.className).not.toContain('text-muted-foreground');
     expect(idle.className).toContain('h-10');
     expect(idle.className).not.toContain('bg-blue-600');
     view.unmount();
@@ -224,7 +225,7 @@ describe('confirmation buttons', () => {
     render(<EndRoundButton asking={false} busy={false} main onClick={vi.fn()} />);
     const main = screen.getByTestId('listening-end-round-main');
     expect(main.className).toContain('bg-blue-600');
-    expect(main.className).not.toContain('text-muted-foreground');
+    expect(main.className).not.toContain('text-blue-700');
   });
 });
 
@@ -239,11 +240,15 @@ describe('opt-in mark icons', () => {
   });
 
   // Changed by P1857 round 2, D21: words, with no icon (was a cross); round 3, D40: the word is "Undecided" (was "Opt in").
-  it('Review 28, P1857 D40: not opted in shows the word "Undecided" and no icon', () => {
+  // Round 8, D106: an icon again (a question mark), and your own picture reads "Opt in?".
+  it('Review 28, P1857 D106: not opted in shows "Opt in?" with a question mark, hidden from assistive tech', () => {
     render(<OptInMark optedIn={false} onClick={vi.fn()} />);
     const mark = screen.getByTestId('tile-review-principle');
-    expect(mark.querySelectorAll('svg')).toHaveLength(0);
-    expect(mark).toHaveTextContent(LISTENING_GAME_UI.undecidedMark);
+    const svgs = mark.querySelectorAll('svg');
+    expect(svgs).toHaveLength(1);
+    expect(svgs[0]?.getAttribute('aria-hidden')).toBe('true');
+    expect(svgs[0]?.getAttribute('class')).toContain('lucide-circle-help');
+    expect(mark).toHaveTextContent(LISTENING_GAME_UI.optInQuestion);
   });
 });
 

@@ -40,6 +40,7 @@ export function ListeningTopicPicker({
   partnerId,
   onSelect,
   onSearching,
+  onBackToPick,
   canvas,
   onPositionSet,
 }: {
@@ -55,6 +56,8 @@ export function ListeningTopicPicker({
   onSelect: (topic: EligibleRoundTopic | null) => void;
   /** The search has the keyboard: on a phone the panel gives the list the room. */
   onSearching?: (searching: boolean) => void;
+  /** P1857 D118: the list gave way to the picked card (picked, picked again, or the list closed): show it from its top. */
+  onBackToPick?: () => void;
   /** P1779: the canvas points both players can open, once a listener is picked. */
   canvas?: CanvasPicker;
   /** P1779: a picked canvas point with no position of yours asks for one; this reports it saved. */
@@ -73,8 +76,10 @@ export function ListeningTopicPicker({
     if (selected) setAfterRemove(false);
     if (!refocus.current || changing) return;
     refocus.current = false;
-    change.current?.focus();
-  }, [changing, selected]);
+    // P1857 D118: Change stands under the card, so giving it the focus must not scroll a long card's top out of sight.
+    change.current?.focus({ preventScroll: true });
+    onBackToPick?.();
+  }, [changing, selected, onBackToPick]);
   // The picked one can go while its list is open (a canvas point the new listener cannot open).
   useEffect(() => { if (!selected) setChanging(false); }, [selected]);
   if (!selected || changing) {
@@ -104,7 +109,7 @@ export function ListeningTopicPicker({
   // line naming its canvas, version and box; one still needing your position shows the ask in place of the card.
   const asksPosition = Boolean(selected.canvas) && selected.hasPosition === false;
   return (
-    <div data-testid="listening-topic-selected" className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-2 max-lg:flex-none [@media(max-height:700px)]:flex-none">
+    <div data-testid="listening-topic-selected" data-picked="" className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-2 max-lg:flex-none [@media(max-height:700px)]:flex-none">
       {selected.canvas && <CanvasSourceLine source={{ ...selected.canvas, title: selected.canvas.title }} />}
       {asksPosition ? (
         <CanvasPositionAsk key={selected.id} topic={selected} viewerId={viewerId} onSaved={(position) => onPositionSet?.(selected.id, position)} />

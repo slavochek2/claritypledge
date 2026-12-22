@@ -3,6 +3,8 @@
  * @description P1825 section 2: the guest waits like in Meet (own tile, mic and camera choices, the waiting line, Cancel), the page
  * opens only the camera and only when turned on, every track it opened is stopped when waiting ends, and a guest who is
  * let in joins with the two choices after the tracks are stopped.
+ * Changed (P1857 round 8, D105): where the browser allows it the page also opens the microphone, so its button shows on only
+ * while sound comes in; the camera's and the microphone's tracks are counted apart. The hearing itself: p1857-round8-mic-hearing.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
@@ -49,13 +51,28 @@ function cleanupRender() {
   view?.unmount();
 }
 const stops: ReturnType<typeof vi.fn>[] = [];
+const micStops: ReturnType<typeof vi.fn>[] = [];
 const getUserMedia = vi.fn();
+/** The camera's requests; the microphone's come on their own (D105). */
+const cameraAsks = () => getUserMedia.mock.calls.filter(([c]) => (c as MediaStreamConstraints).video);
+/** The browser's answer: `video` for the camera, a stream of its own for the microphone. */
+const answers = (video: () => Promise<MediaStream>) => getUserMedia.mockImplementation(async (c: MediaStreamConstraints) => {
+  if (c.video) return video();
+  const stop = vi.fn();
+  micStops.push(stop);
+  return { getTracks: () => [{ stop }], getAudioTracks: () => [{ stop }] } as unknown as MediaStream;
+});
 function fakeStream() {
   const stop = vi.fn();
   stops.push(stop);
   return { getTracks: () => [{ stop }], getVideoTracks: () => [{ stop }] } as unknown as MediaStream;
 }
 const stopped = () => stops.filter((s) => s.mock.calls.length > 0).length;
+/** Nothing the page opened is left open. */
+const expectMicStopped = () => {
+  expect(micStops.length).toBeGreaterThan(0);
+  micStops.forEach((s) => expect(s).toHaveBeenCalled());
+};
 
 function setNav(key: string, value: unknown) {
   Object.defineProperty(navigator, key, { value, configurable: true });
@@ -69,8 +86,10 @@ beforeEach(() => {
   callMock.start.mockReset();
   callMock.start.mockResolvedValue(undefined);
   stops.length = 0;
+  micStops.length = 0;
+  getUserMedia.mockReset();
   auth.value = { user: { id: 'u1', name: 'Grace Hopper' }, isLoading: false, sessionChecked: true };
-  getUserMedia.mockImplementation(async () => fakeStream());
+  answers(async () => fakeStream());
   setNav('mediaDevices', { getUserMedia, enumerateDevices: async () => [{ kind: 'audioinput' }, { kind: 'videoinput' }] });
 });
 afterEach(() => { vi.useRealTimers(); restoreMic(); });
@@ -84,7 +103,9 @@ async function waitingScreen() {
 }
 // P1857 D59: the tile also carries the device menus ("Camera", "Microphone and speaker"), so the toggles are matched by their full names.
 const camera = () => screen.getByRole('button', { name: /^turn (on|off) camera$/i });
-const mic = () => screen.getByRole('button', { name: /^turn (on|off) microphone$/i });
+const mic = () => screen.getByRole('button', { name: /^(turn (on|off)|allow) microphone$/i });
+/** D105: the button shows on once sound comes in. */
+const micIsOn = () => waitFor(() => expect(mic().getAttribute('aria-pressed')).toBe('true'));
 async function cameraOn() {
   fireEvent.click(camera());
   await screen.findByTestId('guest-preview');
@@ -102,11 +123,11 @@ describe('P1825 guest waiting screen', () => {
     await waitingScreen();
     expect(screen.getByTestId('guest-tile').textContent).toContain('GH');
     expect(screen.queryByTestId('guest-preview')).toBeNull();
-    expect(mic().getAttribute('aria-pressed')).toBe('true');
+    await micIsOn();
     expect(camera().getAttribute('aria-pressed')).toBe('false');
     expect(screen.getByRole('status').textContent).toBe(WAIT);
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
-    expect(getUserMedia).not.toHaveBeenCalled(); // waiting alone opens no device
+    expect(getUserMedia.mock.calls).toEqual([[{ audio: true }]]); // D105: the allowed microphone alone, never the camera
   });
 
   it('camera on asks for the video only and shows the preview', async () => {
@@ -118,25 +139,32 @@ describe('P1825 guest waiting screen', () => {
 
   it('a second camera press while the first is still opening cancels it: no preview, toggle off, late stream stopped', async () => {
     let resolveMedia: (s: MediaStream) => void = () => undefined;
-    getUserMedia.mockImplementationOnce(() => new Promise<MediaStream>((r) => { resolveMedia = r; }));
+    answers(() => new Promise<MediaStream>((r) => { resolveMedia = r; }));
     await waitingScreen();
     fireEvent.click(camera());
     fireEvent.click(camera());
     await act(async () => { resolveMedia(fakeStream()); });
-    expect(getUserMedia).toHaveBeenCalledTimes(1);
+    expect(cameraAsks()).toHaveLength(1);
     expect(screen.queryByTestId('guest-preview')).toBeNull();
     expect(camera().getAttribute('aria-pressed')).toBe('false');
     expect(stopped()).toBe(1);
   });
 
-  it('the blocked microphone toggle is marked aria-disabled', async () => {
+  // D105 (it replaced "a blocked microphone cannot be pressed"): the press asks again; only with no microphone at all is there nothing to press.
+  it('the microphone toggle is aria-disabled where there is no microphone, and not where it is blocked', async () => {
     setNav('permissions', { query: async () => ({ state: 'denied' }) });
+    await waitingScreen();
+    await screen.findByTestId('guest-hint');
+    expect(mic().getAttribute('aria-disabled')).toBeNull();
+    view!.unmount();
+    setNav('mediaDevices', { getUserMedia, enumerateDevices: async () => [{ kind: 'videoinput' }] });
+    setNav('permissions', { query: async () => ({ state: 'granted' }) });
     await waitingScreen();
     await waitFor(() => expect(mic().getAttribute('aria-disabled')).toBe('true'));
   });
 
   it('camera refused shows Blocked and the toggle stays off', async () => {
-    getUserMedia.mockRejectedValue(Object.assign(new Error('x'), { name: 'NotAllowedError' }));
+    answers(() => Promise.reject(Object.assign(new Error('x'), { name: 'NotAllowedError' })));
     await waitingScreen();
     fireEvent.click(camera());
     expect((await screen.findByTestId('guest-hint')).textContent).toBe('Blocked');
@@ -145,17 +173,17 @@ describe('P1825 guest waiting screen', () => {
   });
 
   it('no camera shows "No camera"', async () => {
-    getUserMedia.mockRejectedValue(Object.assign(new Error('x'), { name: 'NotFoundError' }));
+    answers(() => Promise.reject(Object.assign(new Error('x'), { name: 'NotFoundError' })));
     await waitingScreen();
     fireEvent.click(camera());
     expect((await screen.findByTestId('guest-hint')).textContent).toBe('No camera');
   });
 
-  it('a microphone the browser reports denied shows off with Blocked, and never opens the microphone', async () => {
+  it('a microphone the browser reports denied shows off with "Allow microphone" (D105), and never opens the microphone', async () => {
     setNav('permissions', { query: async () => ({ state: 'denied' }) });
     await waitingScreen();
     await waitFor(() => expect(mic().getAttribute('aria-pressed')).toBe('false'));
-    expect(screen.getByTestId('guest-hint').textContent).toBe('Blocked');
+    expect(screen.getByTestId('guest-hint').textContent).toBe('Allow microphone');
     expect(getUserMedia).not.toHaveBeenCalled();
   });
 
@@ -197,6 +225,7 @@ describe('P1825 guest waiting screen', () => {
     await poll(peek(state));
     await screen.findByTestId(testId);
     expect(stopped()).toBe(1);
+    expectMicStopped();
   });
 
   it('tracks are stopped on unmount', async () => {
@@ -204,11 +233,12 @@ describe('P1825 guest waiting screen', () => {
     await cameraOn();
     cleanupRender();
     expect(stopped()).toBe(1);
+    expectMicStopped();
   });
 
   it('a camera that opens after the guest left is stopped at once', async () => {
     let resolve!: (s: MediaStream) => void;
-    getUserMedia.mockImplementation(() => new Promise<MediaStream>((r) => (resolve = r)));
+    answers(() => new Promise<MediaStream>((r) => (resolve = r)));
     await waitingScreen();
     fireEvent.click(camera());
     cleanupRender();
@@ -220,6 +250,7 @@ describe('P1825 guest waiting screen', () => {
     let stoppedAtStart = -1;
     callMock.start.mockImplementation(() => {
       stoppedAtStart = stopped();
+      expectMicStopped(); // D105: the call opens it itself
       return Promise.resolve();
     });
     await waitingScreen();
@@ -232,6 +263,7 @@ describe('P1825 guest waiting screen', () => {
 
   it('let in with the mic turned off joins muted, camera off', async () => {
     await waitingScreen();
+    await micIsOn();
     fireEvent.click(mic());
     await poll(peek('member', { conversationId: 'conv-9' }));
     await waitFor(() => expect(callMock.start).toHaveBeenCalledWith('conv-9', { muted: true, camera: false, micOptional: true }));
@@ -240,6 +272,7 @@ describe('P1825 guest waiting screen', () => {
   it('Cancel racing the admit: the follow-up look says member, and the guest still joins with the mic off', async () => {
     svc.cancelAsk.mockResolvedValue(undefined);
     await waitingScreen();
+    await micIsOn();
     fireEvent.click(mic());
     let answer!: (p: unknown) => void;
     svc.peekMeeting.mockImplementation(() => new Promise((r) => (answer = r))); // the follow-up look, answered late
@@ -275,6 +308,7 @@ describe('P1825 guest waiting screen', () => {
     await screen.findByText(WAIT);
     await act(async () => {});
     await cameraOn();
+    await micIsOn();
     fireEvent.click(mic());
     svc.peekMeeting.mockReset();
     svc.peekMeeting.mockResolvedValue(peek('member', { conversationId: 'conv-B' }));
@@ -317,6 +351,7 @@ describe('P1825 guest waiting screen', () => {
   it('the call context changing while waiting leaves the screen alone: no new look, camera on, mic off', async () => {
     await waitingScreen();
     await cameraOn();
+    await micIsOn();
     fireEvent.click(mic());
     expect(svc.peekMeeting).toHaveBeenCalledTimes(1);
     await act(async () => view!.rerender(tree())); // the mocked useRoomCall now returns a new object
@@ -340,6 +375,7 @@ describe('P1825 guest waiting screen', () => {
 
   it('P1857 D49: the toggles are the tray\'s round buttons: neutral while on, filled light while off', async () => {
     await waitingScreen();
+    await micIsOn();
     expect(mic().className).toContain('rounded-full');
     expect(mic().className).toContain('bg-white/15');
     expect(camera().className).toContain('bg-white text-neutral-900');

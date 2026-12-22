@@ -25,8 +25,11 @@ vi.mock('@/app/data/call-listening-game', async (orig) => ({
 }));
 
 import { ClarifyOrElse } from '@/app/components/calls/CallClarifyControl';
-import { CallChatNotice } from '@/app/components/calls/CallChatNotice';
 import { RoomAskPair } from '@/app/components/calls/room/RoomAskPair';
+import { CallNoticeList } from '@/app/components/calls/room/CallNoticeList';
+import { clearCallNotices } from '@/app/components/calls/room/call-notices';
+import { useMessageNotice } from '@/app/components/calls/room/use-call-notice-sources';
+import { QUIET_ATTR, makeFillKeeper } from '@/app/components/calls/room/one-filled';
 import { finishedRounds, foldedRoundLine, roomStep, roundState, roundStateWord } from '@/app/components/calls/room/room-step';
 import { useRoomAsk } from '@/app/components/calls/use-room-ask';
 import { useMissingCheck } from '@/app/hooks/use-missing-check';
@@ -378,36 +381,60 @@ describe('what the call screen shows on top of the call', () => {
     conversationId: 'c1', kind: 'dm', unreadCount,
     lastMessage: { id: `m${unreadCount}`, authorId: 'u2', authorName: 'Tessa Example', body: 'hello', kind: 'text', isDeleted: false, createdAt: '2026-01-01T00:00:00Z', systemKind },
   }) as unknown as ChatSummary;
+  // D113: the message notice is one of the call's notices at the top.
+  const MessageSaid = ({ c }: { c: ChatSummary }) => {
+    useMessageNotice(c, false);
+    return <CallNoticeList onOpenChat={vi.fn()} />;
+  };
   const tree = (c: ChatSummary) => (
-    <ChatContext.Provider value={{ userId: ME } as unknown as ChatContextValue}><CallChatNotice chat={c} chatOpen={false} onOpen={vi.fn()} /></ChatContext.Provider>
+    <ChatContext.Provider value={{ userId: ME } as unknown as ChatContextValue}><MessageSaid c={c} /></ChatContext.Provider>
   );
 
-  it('a message from someone shows for a moment; a round\'s own line does not cover the round it announces', () => {
+  it('D113: a message from someone shows for a moment; a round\'s own line does not cover the round it announces', () => {
+    clearCallNotices();
     const { rerender } = render(tree(chat(0, null)));
     rerender(tree(chat(1, null)));
     expect(screen.getByTestId('call-chat-notice')).toBeTruthy();
     cleanup();
+    clearCallNotices();
     const second = render(tree(chat(0, null)));
     second.rerender(tree(chat(1, 'listening_round')));
     expect(screen.queryByTestId('call-chat-notice')).toBeNull();
   });
 
-  it('Request to listen and Transcribe take the focus on a press, for what opens next to give it back (Safari)', async () => {
+  // D114: the press on Clarify (the old Transcribe place) calls onClarify, which starts the live text.
+  it('D114: Request to listen and Clarify take the focus on a press, for what opens next to give it back (Safari)', async () => {
     const onAsk = vi.fn();
     const start = vi.fn();
-    render(<RoomAskPair slot={{ kind: 'ask', onAsk, optedIn: true, busy: false }} quiet={false} transcribe={{ on: false, starting: false, start, stop: vi.fn() } as never} />);
+    const onClarify = vi.fn();
+    render(<RoomAskPair slot={{ kind: 'ask', onAsk, optedIn: true, busy: false }} transcribe={{ on: false, starting: false, start, stop: vi.fn() } as never} onClarify={onClarify} />);
     for (const id of ['call-request-to-listen', 'call-transcribe']) {
       fireEvent.click(screen.getByTestId(id));
       await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId(id)));
     }
     expect(onAsk).toHaveBeenCalledTimes(1);
-    expect(start).toHaveBeenCalledTimes(1);
+    expect(onClarify).toHaveBeenCalledTimes(1);
+    expect(start).not.toHaveBeenCalled();
   });
 
-  it('one filled button: the ask gives way to an open panel\'s own (D19)', () => {
-    const { rerender } = render(<RoomAskPair slot={{ kind: 'ask', onAsk: vi.fn(), optedIn: true, busy: false }} quiet={false} transcribe={null} />);
+  // D110 replaced the runtime yielding: the ask's look is decided when it appears.
+  it('D110: one filled button: the ask arrives blue-bordered beside an open panel\'s own (D19), and is filled alone', () => {
+    const ask = () => <RoomAskPair slot={{ kind: 'ask', onAsk: vi.fn(), optedIn: true, busy: false }} transcribe={null} onClarify={vi.fn()} />;
+    const alone = render(ask());
+    const keeper = makeFillKeeper(document.body);
+    keeper.settle();
     expect(screen.getByTestId('call-request-to-listen').className).toContain('bg-blue-600');
-    rerender(<RoomAskPair slot={{ kind: 'ask', onAsk: vi.fn(), optedIn: true, busy: false }} quiet transcribe={null} />);
-    expect(screen.getByTestId('call-request-to-listen').className).not.toContain('bg-blue-600');
+    expect(screen.getByTestId('call-request-to-listen')).not.toHaveAttribute(QUIET_ATTR);
+    alone.unmount();
+    keeper.settle();
+    const own = document.createElement('button');
+    own.className = 'bg-blue-600';
+    own.textContent = 'Send';
+    document.body.appendChild(own);
+    keeper.settle();
+    render(ask());
+    keeper.settle();
+    expect(screen.getByTestId('call-request-to-listen')).toHaveAttribute(QUIET_ATTR);
+    own.remove();
   });
 });

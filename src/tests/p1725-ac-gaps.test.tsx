@@ -101,6 +101,7 @@ import { CallTranscribePill } from '@/app/components/calls/CallTranscribePill';
 import { useListeningActions } from '@/app/hooks/use-listening-actions';
 import { useListeningRoster } from '@/app/hooks/use-listening-roster';
 import { applyRoundSideEffects } from '@/app/hooks/use-listening-round-events';
+import { clearCallNotices, useCallNotices } from '@/app/components/calls/room/call-notices';
 import { ListeningRoundThreadView } from '@/app/pages/chat/call/ListeningRoundThreadView';
 import { ListeningGameContext } from '@/app/pages/chat/call/ListeningGameContext';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
@@ -249,13 +250,17 @@ describe('P1725 AC gaps: decline notices and ended notice (AC 235, 248)', () => 
   });
 
   // AC 248: the partner (not the one who ended) sees the ended notice naming who ended it.
-  it('the partner sees "{name} ended the round" (toast on the transition, and the ended line in the panel); the ender sees no toast', () => {
+  // P1857 D113: it is a call notice at the top, not a toast.
+  it('D113: the partner sees "{name} ended the round" (a call notice on the transition, and the ended line in the panel); the ender gets none', () => {
+    clearCallNotices();
+    const said = () => renderHook(() => useCallNotices()).result.current.map((n) => n.text);
     const ended = makeRound({ status: 'ended', endedBy: 'u1', endedAt: '2026-12-02T10:05:00Z' });
     const args = { incoming: ended, prevStatus: 'active' as const, authorNames: { u1: 'Elif', u2: 'Tessa' }, clearDraft: vi.fn(), closeDeclineForm: vi.fn(), clearPendingSlider: vi.fn() };
     applyRoundSideEffects({ ...args, userId: 'u1' });
-    expect(h.toast).not.toHaveBeenCalled();
+    expect(said()).toEqual([]);
     applyRoundSideEffects({ ...args, userId: 'u2' });
-    expect(h.toast).toHaveBeenCalledWith('Elif ended the round');
+    expect(said()).toEqual(['Elif ended the round']);
+    expect(h.toast).not.toHaveBeenCalled();
 
     const check = makeCheck({ listenerAnswered: true, speakerRating: 8, listenerRating: 4, verifiedUnderstanding: 4, ratingGap: 4, revealedAt: '2026-12-02T10:01:00Z' });
     renderThread(makeGame({ rounds: [ended], checksByRound: new Map([['r1', [check]]]) }), 'u2');
@@ -324,7 +329,7 @@ describe('P1725 AC gaps: call chrome (AC 238)', () => {
 
   // AC 238, P1857 D16: Transcribe while the call is not transcribed, Clarify in the same place while it is.
   it('Transcribe shows while transcription is off, and Clarify takes its place while it is on', () => {
-    const pill = (on: boolean) => render(<TranscribePill transcribe={{ on, starting: false, start: vi.fn(), stop: vi.fn() }} />);
+    const pill = (on: boolean) => render(<TranscribePill transcribe={{ on, starting: false, start: vi.fn(), stop: vi.fn() }} onClarify={vi.fn()} />);
     const off = pill(false);
     expect(screen.getByTestId('call-transcribe')).toBeInTheDocument();
     expect(screen.queryByTestId('call-clarify')).not.toBeInTheDocument();

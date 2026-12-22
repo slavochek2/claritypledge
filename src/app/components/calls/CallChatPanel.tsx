@@ -187,9 +187,11 @@ function resolvePanelViewFlags(
 }
 
 /** Your Mirror stands beside the chat while Clarify can be used here, or a thread of it is open. `mounted`: it was on
- *  screen in this panel, or has a thread open. */
+ *  screen in this panel, or has a thread open. D114: a press on Clarify opens it also before the server has said whether
+ *  Clarify is on. */
 function useMirrorTab(mirror: CallMirror | null, tab: ChatTab, transcribe: TranscribeAction | null) {
-  const clarifyOn = useClarifyDraftAvailability(Boolean(transcribe)) === true;
+  const answer = useClarifyDraftAvailability(Boolean(transcribe));
+  const clarifyOn = answer === true || (answer === null && tab === 'mirror');
   const hasThread = Boolean(mirror?.rootId);
   const withMirror = hasThread || Boolean(transcribe && clarifyOn);
   const mirrorTab = withMirror && tab === 'mirror';
