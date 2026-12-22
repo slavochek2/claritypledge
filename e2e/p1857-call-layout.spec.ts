@@ -581,3 +581,48 @@ test('1280x800: the request\'s Accept stays filled while More, which has no fill
   await page.waitForTimeout(400); // time for a change that must not come
   await expect(accept).toHaveCSS('background-color', 'rgb(37, 99, 235)');
 });
+
+/** Whether the first line of the point's own words can be read: not under anything, not scrolled out. */
+const pointReadable = (page: Page) => page.getByTestId('listening-round-topic').evaluate((topic) => {
+  const walker = document.createTreeWalker(topic, NodeFilter.SHOW_TEXT);
+  // The words are the longest text there: the rest is the kind, a name, a position or "Show all".
+  let words: Text | null = null;
+  while (walker.nextNode()) {
+    const t = walker.currentNode as Text;
+    if (t.parentElement!.getClientRects().length > 0 && t.data.trim().length > (words?.data.trim().length ?? 0)) words = t;
+  }
+  if (!words) return 'no words';
+  const range = document.createRange();
+  range.selectNodeContents(words);
+  const line = range.getClientRects()[0];
+  const read = [line.top + 2, line.bottom - 2].every((y) => topic.contains(document.elementFromPoint(line.left + 12, y)));
+  return read ? 'readable' : `hidden: "${words.data.slice(0, 24)}" at ${Math.round(line.top)}`;
+});
+
+for (const [w, h] of [[320, 568], [375, 667], [384, 643], [426, 725]] as const) {
+  test(`${w}x${h} dm: at the rating step the point's first line can be read closed, and again right after "Show all" (D109)`, async ({ page }) => {
+    // The fixture's round is not in the database: its point's words are given here, long enough to need more than one line.
+    const text = 'Listeners should have equal power to end a round rather than wait for the speaker to say it is over';
+    await page.route('**/rest/v1/rpc/lg_get_round_topic_preview', (r) => r.fulfill({ json: { kind: 'point', id: '00000000-0000-4000-8000-000000000001', text, canvas: null } }));
+    await open(page, w, h, 'phase=number-needed&kind=dm&video=1&point=1');
+    const line = page.getByTestId('listening-topic-line').filter({ visible: true });
+    await expect(line).toHaveAttribute('aria-expanded', 'false');
+    await expect.poll(() => pointReadable(page), { message: 'closed' }).toBe('readable');
+    await line.click();
+    await expect(line).toHaveAttribute('aria-expanded', 'true');
+    await expect.poll(() => pointReadable(page), { message: 'after "Show all"' }).toBe('readable');
+    await expectPressable(page, 'submit');
+    await line.click();
+    await expect.poll(() => pointReadable(page), { message: 'after "Show less"' }).toBe('readable');
+  });
+}
+
+for (const [w, h] of [[320, 568], [375, 667]] as const) {
+  test(`${w}x${h}: alone in the call, your own opt-in mark stands under the top bar, not behind its arrow`, async ({ page }) => {
+    await open(page, w, h, 'phase=alone');
+    await expectPressable(page, 'tile-review-principle');
+    const mark = (await page.getByTestId('tile-review-principle').boundingBox())!;
+    const arrow = (await page.getByTestId('call-minimise').boundingBox())!;
+    expect(mark.y, 'the mark starts under the arrow').toBeGreaterThanOrEqual(arrow.y + arrow.height);
+  });
+}

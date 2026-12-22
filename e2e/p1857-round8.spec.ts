@@ -238,15 +238,22 @@ test('D109: at the rating step on a low phone the point\'s first line and the sl
   await w.shot(ben, '29-rating-step-mic-lost-320x568');
   await again.click();
   await expect(again).toHaveCount(0, { timeout: STEP });
+  // Ben opened the point in the notice, so it arrives open (D83). Closed is the state D109 describes.
+  const line = sheetOf(ben).getByTestId('listening-topic-line');
+  await expect(line).toHaveAttribute('aria-expanded', 'true');
+  await w.shot(ben, '30-arrived-open-320x568');
+  await line.click();
+  await expect(line).toHaveAttribute('aria-expanded', 'false');
   for (const s of [NARROW, FOUNDERS_PHONE, PHONE]) {
     await size(ben, s);
     const card = sheetOf(ben).getByTestId('listening-listener-rating-card');
     const text = card.getByTestId('listening-topic-text');
     await expect(text, `${s.width}: the point stands in the rating card`).toBeVisible();
+    await expect(text, `${s.width}: closed, it holds the point's words`).toContainText('Listeners should have equal power');
     await expect.poll(() => text.evaluate((e) => {
       const r = e.getBoundingClientRect();
       const top = document.elementFromPoint(r.left + r.width / 3, r.top + 10);
-      return top !== null && e.parentElement!.contains(top);
+      return top !== null && e.closest('button')!.contains(top); // the button takes the press over its words
     }), { message: `${s.width}x${s.height}: the point's first line shows without scrolling` }).toBe(true);
     const slider = await boxOf(card.getByRole('slider'));
     const submit = card.getByRole('button', { name: 'Submit' });
@@ -263,6 +270,10 @@ test('D109: at the rating step on a low phone the point\'s first line and the sl
     await oneFilled(ben, `D109 ${s.width}`);
     await fits(ben, `D109 ${s.width}`);
     await w.shot(ben, `30-rating-step-${s.width}x${s.height}`);
+    await line.click();
+    await expect(line).toHaveAttribute('aria-expanded', 'true');
+    await w.shot(ben, `31-show-all-${s.width}x${s.height}`);
+    await line.click();
   }
   await size(ben, DESKTOP);
   await w.shot(ben, '30-rating-step-1280x800');

@@ -5,7 +5,7 @@
  * every step, and stays open or closed as it was left when the step changes (use-topic-open.ts). Round 8, D109: at a phone's
  * rating step it stands in the rating card, under the question.
  */
-import { useId } from 'react';
+import { useEffect, useId, useRef, type RefObject } from 'react';
 import { TopicOpenMark } from './TopicOpenMark';
 import type { ListeningRound } from '@/app/data/call-listening-game';
 import type { RoundTopicPreview } from '@/app/data/call-listening-topics';
@@ -77,11 +77,40 @@ function topicOf(round: ListeningRound, topicPreview: TopicPreview): { kind: 'po
   return { kind: topicPreview?.kind, id: null };
 }
 
+/** The part of the sheet that scrolls around this, if any. */
+function scrollerOf(el: HTMLElement): HTMLElement | null {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    if (/auto|scroll/.test(getComputedStyle(p).overflowY)) return p;
+  }
+  return null;
+}
+
+/** px: lower than this ("Show less", the author's row and one line) the card goes to the top without the line over it. */
+const TWO_ROWS = 110;
+
+/** "Show all" in the rating card: the opened point comes to the top of what scrolls. On a low phone it stood under the
+ *  question with only its author in view, so the press hid the words it was pressed for. Only a press moves it: a point that
+ *  arrives open (D83) leaves the question in view. */
+function useTopOnOpen(open: boolean, toggle: () => void): [RefObject<HTMLDivElement | null>, () => void] {
+  const box = useRef<HTMLDivElement>(null);
+  const pressed = useRef(false);
+  useEffect(() => {
+    if (!open || !pressed.current || !box.current) return;
+    pressed.current = false;
+    const scroller = scrollerOf(box.current);
+    if (!scroller) return;
+    const top = scroller.clientHeight < TWO_ROWS ? box.current.lastElementChild ?? box.current : box.current;
+    scroller.scrollTop += top.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+  }, [open]);
+  return [box, () => { pressed.current = !open; toggle(); }];
+}
+
 /** `inCard`: inside a phone's rating card (D109) instead of a line of its own. */
 export function RoundTopic({ round, viewerId, topicPreview, inCard = false }: { round: ListeningRound; viewerId: string; topicPreview: TopicPreview; inCard?: boolean }) {
   const bodyId = useId();
   const { kind, id } = topicOf(round, topicPreview);
   const [open, toggle] = useTopicOpen(kind ?? 'point', id ?? round.id);
+  const [box, pressInCard] = useTopOnOpen(open, toggle);
   if (!kind) return null;
   // The Speaker picked it from their list a moment ago: its words are known before the round's own preview arrives.
   const text = topicPreview?.text ?? keptTopicText(viewerId, kind, id ?? '');
@@ -89,8 +118,8 @@ export function RoundTopic({ round, viewerId, topicPreview, inCard = false }: { 
   if (kind === 'story' && !text && !round.storyId) return null;
   if (inCard) {
     return (
-      <div data-testid="listening-round-topic" data-topic-open={open ? '' : undefined}>
-        <TopicText kind={kind} text={text ?? ''} open={open} bodyId={bodyId} onToggle={toggle} />
+      <div ref={box} data-testid="listening-round-topic" data-topic-open={open ? '' : undefined}>
+        <TopicText kind={kind} text={text ?? ''} open={open} bodyId={bodyId} onToggle={pressInCard} />
         <div id={bodyId} className={open ? 'mt-2' : 'hidden'}>
           <RoundTopicCard round={round} viewerId={viewerId} topicPreview={topicPreview} kind={kind} text={text} />
         </div>

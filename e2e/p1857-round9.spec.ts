@@ -106,6 +106,10 @@ test('smoke, D110: with no round Admit arrives filled; "Your meeting\'s ready" h
   await w.shot(max, '02-admit-filled-no-round-1280');
   await size(max, PHONE);
   await oneFilled(max, 'D110 Admit on a phone');
+  // Alone, the picture runs on under the top bar: your own mark stands below the bar, not behind its arrow.
+  const mark = await visible(max, 'tile-review-principle').boundingBox();
+  const minimise = await visible(max, 'call-minimise').boundingBox();
+  expect(mark!.y, 'your opt-in mark is under the top bar').toBeGreaterThanOrEqual(minimise!.y + minimise!.height);
   await w.shot(max, '02-admit-filled-no-round-375');
   await size(max, DESKTOP);
   await admit.click();

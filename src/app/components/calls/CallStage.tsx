@@ -143,7 +143,8 @@ function GroupPages({ tiles, isDesktop, tileOf }: { tiles: CallTile[]; isDesktop
     <div onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} className="flex h-full min-h-0 flex-col gap-1.5">
       <div ref={roomRef} className="flex min-h-0 flex-1 items-center justify-center">
         <div data-testid="call-group-grid" data-cols={cols} className={cn('grid gap-1.5', !even && 'h-full w-full')} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`, ...even }}>
-          {shown.map((t) => <div key={t.identity} className="min-h-0 min-w-0">{tileOf(t, { fit: fitOn(isDesktop) })}</div>)}
+          {/* Alone on a phone your picture runs on under the top bar, so its mark stands below the bar, as in a call of two. */}
+          {shown.map((t) => <div key={t.identity} className="min-h-0 min-w-0">{tileOf(t, { underBar: !isDesktop && tiles.length === 1, fit: fitOn(isDesktop) })}</div>)}
         </div>
       </div>
       {pages > 1 && <Pager page={safe} pages={pages} setPage={setPage} />}

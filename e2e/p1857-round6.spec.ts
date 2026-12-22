@@ -636,7 +636,7 @@ test('D85, D89: muted there is no Join; unmuting joins by itself; a failed autom
   // Round 9, D114 (it replaced "no button while muted"): Clarify stays; its press starts nothing and says to unmute.
   await expect(visible(pageB, 'call-transcribe')).toHaveText('Clarify');
   await visible(pageB, 'call-transcribe').click();
-  await expect(panelOf(pageB).getByTestId('call-mirror-muted')).toBeVisible();
+  await expect(panelOf(pageB).getByTestId('call-mirror-muted')).toBeVisible({ timeout: STEP }); // the panel reads its list first
   await shot(pageB, '50-muted-while-transcribing');
   await size(pageB, PHONE);
   await shot(pageB, '50-muted-while-transcribing-phone');
