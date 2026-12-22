@@ -19,7 +19,7 @@ import { DESKTOP_QUERY, useMediaQuery } from '@/app/hooks/use-media-query';
 import { isInRoundPair, type ListeningCheck, type ListeningRound } from '@/app/data/call-listening-game';
 import { JourneyRow, RoundJourneyCard } from './RoundJourney';
 import { RoundGoodNews } from './RoundGoodNews';
-import { RoundActions, RoundInfo } from './RoundParts';
+import { RoundActions, RoundInfo, RoundTop } from './RoundParts';
 import { LISTENING_GAME_UI, TEXT_BUTTON, questionClass, roundTopicKind, type RoundTopicKind } from './call-listening-copy';
 
 /** After this long the asker is told why nothing may have appeared for the other person (a page opened before one-tap asks). */
@@ -72,16 +72,16 @@ export function PendingView({ round, viewerId, busy, nameOf, onCancel, onNotNow,
     );
   }
   return (
-    <RoundInfo>
-      <div className="shrink-0 space-y-1" data-testid="listening-pending-waiting">
+    <>
+      <RoundTop testId="listening-pending-waiting">
         <div className="flex items-center gap-2">
           <p className={cn(line, 'min-w-0 flex-1 truncate')}>{LISTENING_GAME_UI.waitingForPullUp(getFirstName(nameOf(round.partnerId)))}</p>
           <Button type="button" variant="ghost" size="sm" className={cn('-mr-2 h-10 shrink-0 px-2 text-sm', TEXT_BUTTON)} disabled={busy !== null} data-testid="listening-waiting-cancel" onClick={onCancel}>{LISTENING_GAME_UI.cancel}</Button>
         </div>
         {waitedLong && <p className="text-sm text-muted-foreground" data-testid="listening-reload-hint">{LISTENING_GAME_UI.mayNeedReload(nameOf(round.partnerId))}</p>}
-      </div>
-      {topic}
-    </RoundInfo>
+      </RoundTop>
+      <RoundInfo>{topic}</RoundInfo>
+    </>
   );
 }
 
@@ -142,8 +142,8 @@ export function ActivePreRevealSection({ round, check1, viewerId, busy, nameOf, 
             underQuestion: cardTopic ?? topic,
             pinSubmit: RATE_CARD_PINNED,
             className: cn(RATE_CARD_SHORT_PHONE, kind && RATE_CARD_TOPIC),
-            // Under the slider's thumb, and over the rest of its reach, which runs 16 px under its line.
-            ctaClassName: 'relative z-10 !mt-3 h-11 w-full text-base [@media(max-height:700px)]:h-10 [@media(max-height:600px)]:!mt-2.5',
+            // Under all of the slider's reach, which runs 16 px under its line, so a finger on the slider never sends a number.
+            ctaClassName: '!mt-4 h-11 w-full text-base [@media(max-height:700px)]:h-10',
           })}
         </div>
       );

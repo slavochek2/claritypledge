@@ -104,6 +104,19 @@ for (const [w, h] of SIZES) {
 
 // Review r2 (D102): only a panel that can end the round keeps the end question's room in a watcher's phone sheet; someone who
 // only watches has no question, so closing the point gives all the room back. A host who watches can end it, and keeps the room.
+// Round 9, D112 put Cancel beside "Waiting for …", inside the part that scrolls, so a long point took it out of reach (D83).
+test('the asker\'s Cancel stays in reach while the point under it scrolls to its end', async ({ page }) => {
+  for (const [w, h] of [[320, 568], [320, 640], [375, 667]] as const) {
+    await open(page, w, h, 'phase=asked&tiles=2&point=1');
+    const line = page.getByTestId('listening-topic-line').filter({ visible: true });
+    if ((await line.getAttribute('aria-expanded')) === 'false') await line.click();
+    const info = page.getByTestId('listening-round-info').filter({ visible: true });
+    await expect.poll(() => info.evaluate((e) => { e.scrollTop = e.scrollHeight; return e.scrollTop; }), { message: `${w}x${h}: it scrolls` }).toBeGreaterThan(0);
+    await expect(page.getByTestId('listening-waiting-cancel').filter({ visible: true })).toBeInViewport({ ratio: 1 });
+    await expectPressable(page, 'listening-waiting-cancel');
+  }
+});
+
 test('375x667: a watcher\'s sheet keeps the end question\'s room only when the watcher can end the round', async ({ page }) => {
   await open(page, 375, 667, 'phase=watcher-thread&tiles=4');
   await expect(page.getByTestId('listening-round-thread')).toBeVisible();

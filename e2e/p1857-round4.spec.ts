@@ -301,7 +301,11 @@ test('D55: a reload while you wait opens the panel on it; the yes leaves a chat 
   // A reload ends this page's part in the call; back in it, the panel opens on the waiting request by itself.
   await pageB.reload();
   await pageB.goto(`/chats/c/${group}`);
-  await pageB.getByTestId('chat-call-control').click({ timeout: 60_000 });
+  await expect(pageB.getByTestId('chat-call-control')).toBeVisible({ timeout: 60_000 }).catch(async (e: unknown) => {
+    await shot(pageB, 'reload-no-call-button'); // the report shows Ada's page, not this one
+    throw e;
+  });
+  await pageB.getByTestId('chat-call-control').click();
   await expect(screen(pageB)).toHaveAttribute('data-mode', 'group', { timeout: 60_000 });
   await expect(panelOf(pageB).getByTestId('listening-waiting-cancel')).toBeVisible({ timeout: STEP });
   // D65: no Back; Hide, then the Chat button, shows the chat.
