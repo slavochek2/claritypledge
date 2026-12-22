@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-22 [product]: Support answers from the reviewed guide, not from code or the decisions log; start answers offer Prepare (P1879)
+
+**Context:** At launch Support could not say what Feed was for. The founder asked why it has no access to the open-source code or to this log.
+**Decision:** Support answers only from `docs/support-guide.md`, which now names every main function (Feed, My Profile, Session History, Tools). Any "where do I start?" or "what is this app for?" answer leads with starting a meeting and always offers Prepare. It does not add a story card, because Prepare already includes the stories. The Chats link label is "Start a meeting". Support is on for everyone since 2026-12-22.
+**Alternatives rejected:** Code as a source: it holds unshipped and prototype features, so Support would describe things members cannot use. This log as a source: it is internal, and its entries get reversed. Both also make each answer larger and costlier.
+**Consequences:** A product change reaches Support only through the guide. `/push` step 2.1 refuses until each new change has been compared with the guide. Pages reachable only through Tools (Transcribe, Pick next topic, Slides) are named but not explained. A "What's new" guide section is still open (not decided). Falsifier: members asking about a live function get "I do not know" in the support log.
+**References:** [P1879](../features/done/2026-06-10/p1879_switch_support_on.md) · [support-guide.md](support-guide.md)
+
 ## 2026-12-22 [technical]: A chat jump holds its message in place until the reader moves the list (P1857)
 
 **Context:** P1857 round 7, D98: "Open meeting chat" after a publish must land on the story's card. The round 7 walk found the card landing, then leaving the view: each card above it reads itself on mount and grows, a page loaded above pushes everything down, and the list's own "follow the newest message" moved it too. Review rounds 7 to 12 found five more ways to lose the place (a hidden tab, a page arriving after your own send, a re-anchor after a prepend that adopted an out-of-view offset).
@@ -101,10 +109,10 @@ Append-only log of architectural and product decisions. Newest entries at top.
 ## 2026-12-18 [process]: A feature that ships switched off closes on its build; switching it on is its own spec (P1555, P1879)
 
 **Context:** P1555 was built and reviewed, but its spec also held five launch steps (mailbox and key on production, the question set, the founder's own try, the announcement, the switch) and two criteria that can only be checked around launch. Ship gates need every box ticked, so the code could not reach production, while the founder could not try Support on production until it did. The founder asked: "I want to test it so we can ship it. Or we cannot ship it before I test it or can we?"
-**Decision:** P1555 closes with its code, database and policy text, with Support off. [P1879](../features/p1879_switch_support_on.md) holds the launch steps and the criteria that need production or real members. Turning Support on, for testers and then for everyone, stays the founder's action.
+**Decision:** P1555 closes with its code, database and policy text, with Support off. [P1879](../features/done/2026-06-10/p1879_switch_support_on.md) holds the launch steps and the criteria that need production or real members. Turning Support on, for testers and then for everyone, stays the founder's action.
 **Alternatives rejected:** Ticking the launch boxes early (false evidence). Keeping the branch open until launch (it falls further behind main, and the founder's test needs the code on production anyway).
 **Consequences:** "Shipped" does not mean members have it: say "live, switched off". Only boxes that truly need production or real members may move to the launch spec; a box a test can settle stays and gets its test.
-**References:** [P1555](../features/done/2026-06-10/p1555_clarity_agent_speaks_for_claritypledge.md) · [P1879](../features/p1879_switch_support_on.md)
+**References:** [P1555](../features/done/2026-06-10/p1555_clarity_agent_speaks_for_claritypledge.md) · [P1879](../features/done/2026-06-10/p1879_switch_support_on.md)
 
 ## 2026-12-18 [process]: Built work that is not live is named every day, and no session says "you can close" while it waits
 

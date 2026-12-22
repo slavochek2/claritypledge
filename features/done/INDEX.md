@@ -765,6 +765,7 @@ Last updated: 2026-12-19
 ## Product & Docs
 
 - **P1555** (Dec 26) ClarityPledge Support, shipped switched off — launch steps live in P1879; every menu asks `useHelpVisible`; the shell asks for access early so Help is there when the menu opens
+- **P1879** (Dec 26) Switch Support on: open to everyone. It answers only from the reviewed guide (never code or the decisions log), and start answers always offer Prepare
 - **P1702** (Nov 26) Verification-vs-forgiveness conjecture model — refuted in a restricted model; first-run verdicts moved twice under review, so never relay a model verdict before code review
 - **P855** (Jun 26) Pledge v4 (number-first) — single-source necessary but NOT sufficient (prose paraphrases drift past exact-string discovery); /upgrade-oath = discovery + 3 gates; dispatched(stored)-vs-default(current) classification prevents grandfather false-flags
 - **P142** (Feb 5) Information Architecture Restructure — separate Tracks/Hypotheses/Experiments; lean canvas redesign
