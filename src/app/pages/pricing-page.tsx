@@ -20,7 +20,7 @@ export function PricingPage() {
       />
       <header className="px-4 pt-20 pb-10 text-center lg:pt-24">
         <h1 className="text-balance text-3xl font-bold tracking-tight sm:text-4xl">Make sure you're understood the way you mean it</h1>
-        <p className="mt-4 text-balance text-lg text-muted-foreground">Start by getting guided help directly from the founder, then carry on by yourself.</p>
+        <p className="mt-4 text-balance text-lg text-muted-foreground">Keep your high-stakes meetings from getting stuck. Start with the founder as your guide, then carry on by yourself.</p>
       </header>
       <PlansSection />
     </div>
