@@ -134,14 +134,14 @@ BEGIN
 
   -- 3. Hours run out during a call; group chat.
   c := pg_temp.circle(10, ARRAY[11,12]);
-  PERFORM pg_temp.set_used(10, 26940);
+  PERFORM pg_temp.set_used(10, 17940);
   j := pg_temp.pass(10, c); PERFORM pg_temp.is('3 starts with a minute left', j ->> 'err', NULL);
   PERFORM pg_temp.is('3 and the host is told how little is left', j ->> 'host_minutes_left', '1');
   j := pg_temp.pass(11, c); PERFORM pg_temp.is('3 the guest is told nothing', j ->> 'host_minutes_left', NULL);
   j := pg_temp.minutes(c, 5, ARRAY[10,11]);
   PERFORM pg_temp.is('3 the call runs on past the limit', (j ->> 'end') || (j ->> 'remove'), NULL);
   PERFORM pg_temp.is('3 nobody is removed', j ->> 'remove', '[]');
-  PERFORM pg_temp.is('3 the limit is passed', (pg_temp.used(10) > 27000)::text, 'true');
+  PERFORM pg_temp.is('3 the limit is passed', (pg_temp.used(10) > 18000)::text, 'true');
   PERFORM pg_temp.is('3 the host rejoins', pg_temp.pass(10, c) ->> 'err', NULL);
   j := pg_temp.minutes(c, 1, ARRAY[11]);
   PERFORM pg_temp.age(c, '6 minutes');
@@ -165,7 +165,7 @@ BEGIN
   PERFORM pg_temp.is('8 so does a guest account in a group meeting', pg_temp.pass(46, d) ->> 'err', 'CC031');
 
   -- 4 and 5. Direct calls. 13 has no hours left, 14 has.
-  PERFORM pg_temp.set_used(13, 27000);
+  PERFORM pg_temp.set_used(13, 18000);
   d := pg_temp.dm(13, 14);
   PERFORM pg_temp.is('3 out of hours, ringing is refused', pg_temp.ring(13, d) ->> 'err', 'CC006');
   j := pg_temp.ring(14, d); PERFORM pg_temp.is('5 the other rings', j ->> 'status', 'ringing');
@@ -178,12 +178,12 @@ BEGIN
   PERFORM pg_temp.is('5 the one without hours accepts', j ->> 'status', 'answered');
   PERFORM pg_temp.is('7 45 minutes at once', pg_temp.len(d), '45');
   PERFORM pg_temp.is('5 and gets a pass', pg_temp.pass(13, d) ->> 'err', NULL);
-  PERFORM pg_temp.set_used(14, 23400); -- 60 minutes left
+  PERFORM pg_temp.set_used(14, 14400); -- 60 minutes left
   j := pg_temp.pass(14, d); PERFORM pg_temp.is('7 60 minutes left, a 45-minute call: no notice', j ->> 'host_minutes_left', NULL);
-  PERFORM pg_temp.set_used(14, 26100); -- 15 left
+  PERFORM pg_temp.set_used(14, 17100); -- 15 left
   j := pg_temp.pass(14, d); PERFORM pg_temp.is('7 control: 15 left does tell', j ->> 'host_minutes_left', '15');
   PERFORM pg_temp.minutes(d, 5, ARRAY[13,14]);
-  PERFORM pg_temp.set_used(14, 27000);
+  PERFORM pg_temp.set_used(14, 18000);
   t := (pg_temp.running(d)).ends_at; PERFORM pg_temp.end_(d);
   j := pg_temp.ring(14, d); PERFORM pg_temp.is('4 a direct call starts again', j ->> 'status', 'ringing');
   PERFORM pg_temp.is('4 with the original end', (pg_temp.running(d)).ends_at::text, t::text);
@@ -196,7 +196,7 @@ BEGIN
   d := pg_temp.circle(15, ARRAY[13]); j := pg_temp.pass(15, d);
   PERFORM pg_temp.is('5 joining someone else''s is not', pg_temp.pass(13, d) ->> 'err', NULL);
   -- An unanswered ring keeps no deadline.
-  d := pg_temp.dm(16, 17); j := pg_temp.ring(16, d); PERFORM pg_temp.end_(d); PERFORM pg_temp.set_used(16, 27000);
+  d := pg_temp.dm(16, 17); j := pg_temp.ring(16, d); PERFORM pg_temp.end_(d); PERFORM pg_temp.set_used(16, 18000);
   PERFORM pg_temp.is('4 a ring nobody answered gives no way back in', pg_temp.ring(16, d) ->> 'err', 'CC006');
 
   -- 6. Transcription.
@@ -248,7 +248,7 @@ BEGIN
   PERFORM pg_temp.is('6 a call does not add the minute a stopped room added', pg_temp.used(51)::text,
     (60 + round(extract(epoch FROM now() - date_trunc('minute', now()))))::integer::text);
   -- No hours left.
-  PERFORM pg_temp.set_used(18, 27000);
+  PERFORM pg_temp.set_used(18, 18000);
   k := public._transcribe_roll_room(r);
   PERFORM pg_temp.is('6 no Part 2 without hours', k::text, NULL);
   PERFORM pg_temp.is('6 and the room is over', (SELECT (ended_at IS NOT NULL)::text FROM public.transcribe_rooms WHERE id = r), 'true');
@@ -259,14 +259,14 @@ BEGIN
   PERFORM pg_temp.is('6 the old way in is refused too', pg_temp.try(format(
     'SELECT pg_temp.as_(18); INSERT INTO public.clarity_sessions(id, code, creator_name, creator_profile_id) VALUES (%L, %L, ''x'', %L); SELECT public.create_transcribe_room(public._transcribe_new_room_code(), ''x'', %L, true)',
     r, upper(substr(md5(r::text), 1, 8)), pg_temp.u(18), r)), 'CC006');
-  c := pg_temp.circle(26, ARRAY[27]); j := pg_temp.pass(26, c); PERFORM pg_temp.set_used(26, 27000);
+  c := pg_temp.circle(26, ARRAY[27]); j := pg_temp.pass(26, c); PERFORM pg_temp.set_used(26, 18000);
   PERFORM pg_temp.is('6 in a running call it is not', pg_temp.try(format('SELECT pg_temp.room(26, %L)', c)), 'ok');
   k := public._transcribe_roll_room((SELECT id FROM public.transcribe_rooms WHERE conversation_id = c AND ended_at IS NULL));
   PERFORM pg_temp.is('6 nor is its Part 2', (k IS NOT NULL)::text, 'true');
 
   -- 9. my_plan and the two exemption tables.
   PERFORM pg_temp.set_used(28, 5430); PERFORM pg_temp.as_(28); j := public.my_plan();
-  PERFORM pg_temp.is('9 used, limit, flags', concat_ws(' ', j ->> 'meeting_minutes_used', j ->> 'meeting_minutes_limit', j ->> 'mirror_limit', j ->> 'meeting_unlimited', j ->> 'mirror_unlimited'), '90 450 50 false false');
+  PERFORM pg_temp.is('9 used, limit, flags', concat_ws(' ', j ->> 'meeting_minutes_used', j ->> 'meeting_minutes_limit', j ->> 'mirror_limit', j ->> 'meeting_unlimited', j ->> 'mirror_unlimited'), '90 300 50 false false');
   PERFORM pg_temp.is('9 renews on the 1st, UTC', (j ->> 'renews_at')::timestamptz::text, ((date_trunc('month', now() AT TIME ZONE 'UTC') + interval '1 month') AT TIME ZONE 'UTC')::text);
   INSERT INTO public.chat_call_share_exempt(user_id) VALUES (pg_temp.u(28)); j := public.my_plan();
   PERFORM pg_temp.is('9 one table lifts only the hours', (j ->> 'meeting_unlimited') || (j ->> 'mirror_unlimited'), 'truefalse');
