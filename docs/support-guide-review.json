@@ -169,6 +169,11 @@
       "at": "6e8a017a3e06",
       "guide": "no change",
       "why": "The new /app page repeats what the guide says: home screen on an iPhone, the browser on a computer. Its Android card reads Coming soon until it is switched on."
+    },
+    "change d1b143d81e97": {
+      "at": "f065a66354d0",
+      "guide": "no change",
+      "why": "The face reader's library address was written out in full for the dependency audit; it loads the same version and members see no difference."
     }
   }
 }
