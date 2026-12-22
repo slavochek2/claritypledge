@@ -7,3 +7,6 @@
 supabase/functions/deno.lock deno.land/std@0.168.0 unchecked # exact version; module content hash-locked in deno.lock; OSV has no deno.land ecosystem (P1563)
 supabase/functions/deno.lock deno.land/std@0.224.0 unchecked # exact version; module content hash-locked in deno.lock; OSV has no deno.land ecosystem (P1563)
 supabase/selfhosted/functions-main/deno.lock jsr:@panva/jose@6.2.13 unchecked # exact version; integrity hash in this lock; OSV has no jsr ecosystem; self-hosted TEST router only
+src/app/tree/face-avatar/face-reader.ts https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0 unchecked # exact version, still looked up in OSV; loaded by the browser, so no lock can hold its hash
+src/app/tree/face-avatar/head3d/three-loader.ts https://cdn.jsdelivr.net/npm/three@0.170.0 unchecked # exact version, still looked up in OSV; loaded by the browser, so no lock can hold its hash
+src/app/tree/face-avatar/head3d/three-loader.ts https://cdn.jsdelivr.net/gh unchecked # base of two 3D model files, each pinned to a commit; data, not code

@@ -780,6 +780,13 @@ def check_sources(lockinfo_of):
             if pk:
                 m.pkgs.add(pk)
         if not li:
+            # Browser code loads from a CDN at run time and has no lock. One import may be accepted by an
+            # `unchecked` line naming the file and the exact address; its npm version is still looked up.
+            files = [(rel, left) for rel, sps in files
+                     if (left := {sp for sp in sps if not excepted(rel, sp, ["unchecked"])})]
+            if not files:
+                m.notes.append("accepted unchecked: every remote import without a lock")
+                continue
             m.incomplete.append("%d file(s) import remote packages (e.g. %s: %s) with no deno.lock in this or an ancestor directory" % (
                 len(files), os.path.basename(files[0][0]), sorted(files[0][1])[0]))
             continue

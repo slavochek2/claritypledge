@@ -238,6 +238,39 @@ def _parse_privs(text):
     return out
 
 
+_LOOP = re.compile(
+    r"\bforeach\s+(\w+)\s+in\s+array\s+array\s*\[([^\]]*)\]\s*loop\b(.*?)\bend\s+loop\b", re.I | re.S)
+_LOOP_EXEC = re.compile(
+    r"\bexecute\s+format\s*\(\s*'((?:grant|revoke)\s[^']*)'\s*,\s*(\w+)\s*\)\s*;", re.I)
+
+
+def _expand_literal_loops(stmt):
+    """GRANT/REVOKE statements a DO block issues for a literal list of tables.
+
+    Reads one shape only: FOREACH v IN ARRAY ARRAY['a', 'b'] LOOP with
+    EXECUTE format('REVOKE ... %I ...', v); directly in its body. A loop with a condition,
+    a computed list or any other placeholder is left unread, so it still shows as drift.
+    """
+    body = _strip_comments_only(stmt)
+    if not re.match(r"\s*do\b", body, re.I):
+        return []
+    out = []
+    for m in _LOOP.finditer(body):
+        var, items, inner = m.groups()
+        if not re.fullmatch(r"\s*'\w+'(?:\s*,\s*'\w+')*\s*", items):
+            continue
+        if re.search(r"\b(if|case|continue|exit|exception|loop)\b", inner, re.I):
+            continue
+        # Anything conditional or nested before the loop could stop it from running.
+        if re.search(r"\b(if|case|loop|return)\b", re.sub(_LOOP, " ", body[:m.start()]), re.I):
+            continue
+        for name in re.findall(r"'(\w+)'", items):
+            for e in _LOOP_EXEC.finditer(inner):
+                if e.group(2).lower() == var.lower() and e.group(1).count("%") == 1 and "%I" in e.group(1):
+                    out.append(e.group(1).replace("%I", f'"{name}"'))
+    return out
+
+
 def replay(migrations_dir):
     model = Model()
     files = sorted(f for f in os.listdir(migrations_dir) if f.endswith(".sql"))
@@ -261,6 +294,17 @@ def replay(migrations_dir):
             # them: use the raw text whitespace-normalised, minus comments.
             body = " ".join(_strip_comments_only(stmt_raw).split())
             low = norm.lower()
+            if low == "do" or low.startswith("do "):
+                for sql in _expand_literal_loops(stmt_raw):
+                    m = _GRANT.match(" ".join(sql.split()))
+                    privs = _parse_privs(m.group(2)) if m and not _NOT_A_TABLE.match(m.group(3)) else None
+                    if privs is None:
+                        continue
+                    name = _ident(re.sub(r"^table\s+", "", m.group(3), flags=re.I))
+                    roles = [r.strip().strip('"').lower() for r in _split_top(m.group(4))]
+                    model.apply(m.group(1).lower(), privs, [name] if name else [],
+                                [r for r in roles if r in ("anon", "authenticated", "public")])
+                continue
             if low.startswith("create") and " table " in f" {low} ":
                 m = _CREATE_TABLE.match(body)
                 if m:
@@ -646,6 +690,22 @@ def self_test():
          "create table e (id int);\nrevoke all on e from anon;\n"
          "create function f() returns void language sql as $$ grant select on e to anon $$;", "e",
          {"anon": set(), "authenticated": set(PRIVS)}, {}),
+        ("revoke looped over a literal table list is replayed",
+         "create table h (id int, x int);\nDO $$ DECLARE t text; BEGIN\n"
+         "FOREACH t IN ARRAY ARRAY['h', 'zz'] LOOP\n"
+         "EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);\n"
+         "EXECUTE format('REVOKE ALL ON public.%I FROM PUBLIC, anon, authenticated', t);\n"
+         "END LOOP; END $$;\ngrant select (id) on public.h to anon;", "h",
+         {"anon": set(), "authenticated": set()}, {("anon", "SELECT"): {"id"}}),
+        ("a conditional loop is not trusted, so it stays visible as drift",
+         "create table k (id int);\nDO $$ DECLARE t text; BEGIN\nFOREACH t IN ARRAY ARRAY['k'] LOOP\n"
+         "IF false THEN EXECUTE format('REVOKE ALL ON public.%I FROM anon', t); END IF;\n"
+         "END LOOP; END $$;", "k",
+         {"anon": set(PRIVS), "authenticated": set(PRIVS)}, {}),
+        ("a table outside the loop's list keeps its grants",
+         "create table n (id int);\nDO $$ DECLARE t text; BEGIN\nFOREACH t IN ARRAY ARRAY['other'] LOOP\n"
+         "EXECUTE format('REVOKE ALL ON public.%I FROM anon', t);\nEND LOOP; END $$;", "n",
+         {"anon": set(PRIVS), "authenticated": set(PRIVS)}, {}),
         ("quoted multi-line column list",
          'create table "g" (id int, "Name" text);\nrevoke select on public."g" from anon;\n'
          'grant select (\n  id,\n  "Name"\n) on public."g" to anon;', "g",

@@ -6,8 +6,8 @@
 import type { Blend } from './movements';
 import { pointSignals, type FacePoint } from './point-signals';
 
-const VERSION = '1.4.0';
-const BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VERSION}`;
+// Written out in full: the supply-chain audit reads the version from this address.
+const BASE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0';
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
 
 interface Category { categoryName: string; score: number }

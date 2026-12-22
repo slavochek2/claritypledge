@@ -306,6 +306,18 @@ rc "ts source with remote imports, all listed in the lock" 0; has "denosrc" "all
 run --root "$FX/denosrc-nolock" --exceptions "$TMP/none.txt"
 rc "ts source with remote imports and no deno.lock or config" 2; has "denosrc-nolock" "with no deno.lock in this or an ancestor directory"
 has "denosrc-nolock" "supabase-js@2"
+mkdir -p "$TMP/browser/web"
+printf "%s\n" "const A = 'https://cdn.jsdelivr.net/npm/three@0.170.0';" > "$TMP/browser/web/a.ts"
+printf "%s\n" "web/a.ts https://cdn.jsdelivr.net/npm/three@0.170.0 unchecked # test" > "$TMP/browser-ok.txt"
+printf "%s\n" "web/a.ts https://cdn.jsdelivr.net/npm/three@0.169.0 unchecked # test" > "$TMP/browser-other.txt"
+run --root "$TMP/browser" --exceptions "$TMP/browser-ok.txt"
+rc "browser import without a lock, accepted by its exact address" 0; has "accepted browser import" "versions-checked=1"
+run --root "$TMP/browser" --exceptions "$TMP/browser-other.txt"
+rc "the same import, an exception for another version" 2
+printf "%s\n" "const B = 'https://cdn.jsdelivr.net/npm/keyv@6.0.0';" >> "$TMP/browser/web/a.ts"
+printf "%s\n" "web/a.ts https://cdn.jsdelivr.net/npm/keyv@6.0.0 unchecked # test" >> "$TMP/browser-ok.txt"
+run --root "$TMP/browser" --exceptions "$TMP/browser-ok.txt"
+rc "an accepted browser import of a malicious version is still a finding" 1
 run --root "$FX/denosrc-mal" --exceptions "$TMP/none.txt"
 rc "ts source importing a malicious npm: version" 1; has "denosrc-mal" "MALICIOUS keyv@6.0.0 (MAL-"
 run --root "$FX/denosrc-unmatched" --exceptions "$TMP/none.txt"

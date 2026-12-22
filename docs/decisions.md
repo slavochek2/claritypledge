@@ -68,6 +68,16 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-22 [technical]: The supply-chain audit accepts one browser import at a time, by file and exact address
+
+**Context:** Code the browser loads from a CDN has no lock file, so the weekly audit read INCOMPLETE for the face avatar on every run and could never be clean. The same run found a critical flaw in the Kanban tool's Vite.
+**Decision:** An `unchecked` line in `scripts/dep-audit-exceptions.txt` may name a source file and the exact address it loads. The npm version in that address is still looked up, so a malicious version stays a finding. The Kanban tool moves to Vite 6.4.6, the smallest step without the flaw.
+**Alternatives rejected:** skipping `src/` (a new CDN import would go unseen); adding the packages as dependencies (they are loaded only by a prototype page).
+**Consequences:** Changing a version means changing its exception line. A CDN could still serve changed bytes for a fixed version; nothing checks their hash. **Falsifier:** a new remote import in `src/` passes the audit without a line.
+**References:** `scripts/dep-audit.sh` · `scripts/test-p1563-dep-audit.sh`
+
+---
+
 ## 2026-12-22 [product]: Questions go to our own Support, not a third-party chat widget
 
 **Context:** A competitor's pricing page has a chat bubble, and ours had no way to ask a question. Support (P1879) already answers signed-in members and hands questions to the team.
