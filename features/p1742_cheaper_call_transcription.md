@@ -1,5 +1,5 @@
 ---
-status: backlog
+status: week
 type: comment
 rank: 331
 workstream: calls
@@ -34,7 +34,9 @@ and keeping each person's audio on their own device?
 > four, does it get cheaper? ... is there a way to make it cheaper without [losing] quality or
 > it's a separate later discussion."
 
-Filed for later at the founder's request (2026-11-28). Not urgent while calls are founder-only.
+Filed for later at the founder's request (2026-11-28).
+
+**Moved up on 2026-12-22.** Transcription becomes part of the plan's meeting hours, with no limit of its own (P1892), so it is the largest cost behind every plan: a fully transcribed hour of ten people costs 10 x 60 x $0.005 = $3.00. Founder: "Not paying to transcribe silence is probably something we can also do as a follow-up spec now."
 
 ## Appetite
 
@@ -60,7 +62,11 @@ Investigate before building. The candidates, with what is already known about ea
    behaviour, so it needs a founder decision.
 4. **A cheaper engine for the same audio,** a lower-cost model tier or on-device recognition with
    the current model as fallback. Listed so it is compared, not because it is preferred:
-   decisions.md 2026-09-05 chose the current engine on quality.
+   decisions.md 2026-09-05 chose the current engine on quality. Found on 2026-12-22, prices from the
+   vendors' pages, none tested on our audio: Mistral Voxtral 3.1 (preview) at $0.0035 to $0.004 a
+   minute; Groq Whisper large-v3-turbo at $0.04 an hour, but every request counts as at least 10
+   seconds. We send a slice every 13 seconds, so gating shortens slices and can hit that minimum.
+   Whisper also invented sentences on short slices in the 2026-09-05 comparison.
 
 ## Research Questions
 
@@ -99,6 +105,7 @@ Investigate before building. The candidates, with what is already known about ea
 ## Done-When
 
 - [ ] Research Questions 1-3 answered with measurements, written into this spec
+- [ ] At least one cheaper engine scored on the same sample as the current one, including invented sentences on silence
 - [ ] A recommendation scored against the pre-registered Decision Criteria
 - [ ] Founder decision recorded: [FOUNDER DECISION: adopt gating, a cheaper engine, the size cap, a combination, or none]
 
