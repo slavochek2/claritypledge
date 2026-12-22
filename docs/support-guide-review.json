@@ -174,6 +174,16 @@
       "at": "f065a66354d0",
       "guide": "no change",
       "why": "The face reader's library address was written out in full for the dependency audit; it loads the same version and members see no difference."
+    },
+    "2026-12-22 [product]: A short video says why the introduction is asked, in place of the long texts (P1900)": {
+      "at": "ab19bd0b1921",
+      "guide": "no change",
+      "why": "The hike form and /prepare now show a short video about why the introduction is asked, in place of long texts. The guide never described that question, and no step a member takes changed."
+    },
+    "P1900": {
+      "at": "171da2e00569",
+      "guide": "no change",
+      "why": "Same change as its decision: a video beside the introduction question; the guide's steps and facts are unchanged."
     }
   }
 }
