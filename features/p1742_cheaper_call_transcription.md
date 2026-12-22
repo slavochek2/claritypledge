@@ -36,7 +36,7 @@ and keeping each person's audio on their own device?
 
 Filed for later at the founder's request (2026-11-28).
 
-**Moved up on 2026-12-22.** Transcription becomes part of the plan's meeting hours, with no limit of its own (P1892), so it is the largest cost behind every plan: a fully transcribed hour of ten people costs 10 x 60 x $0.005 = $3.00. Founder: "Not paying to transcribe silence is probably something we can also do as a follow-up spec now."
+**Moved up on 2026-12-22.** Transcription becomes part of the plan's meeting hours, with no limit of its own (P1892), so it is the largest cost behind every plan: the cost of a fully transcribed hour grows with the number of people speaking (worked figure in the private notes). Founder: "Not paying to transcribe silence is probably something we can also do as a follow-up spec now."
 
 ## Appetite
 

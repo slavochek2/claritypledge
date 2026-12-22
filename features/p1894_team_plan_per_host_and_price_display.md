@@ -21,7 +21,7 @@ spec_review_vendors: [gemini, openrouter]
 ## Problem
 
 **Situation:** The pricing page sells Premium at $29 a month or $290 a year, as a per-person plan where guests join free, and Guided start at $1,200 for three months.
-**Complication:** With all 30 monthly meeting hours used and transcribed (P1892), even a host who only holds one-on-ones costs about $20 of the $29 a month, and one who mostly holds meetings of ten costs over $90. "Premium" reads like a personal upgrade, although what is sold is that a team's meetings stop getting stuck. The first price a visitor reads for Guided start is $1,200, and the line under each plan's name does not say clearly who it is for.
+**Complication:** With all 30 monthly meeting hours used and transcribed (P1892), the cost of a host's calls and transcription is a large share of the $29 a month, and for a host who mostly holds larger meetings it is more than the whole price (figures in the private notes). "Premium" reads like a personal upgrade, although what is sold is that a team's meetings stop getting stuck. The first price a visitor reads for Guided start is $1,200, and the line under each plan's name does not say clearly who it is for.
 **Question:** Which name, price and display let one host start alone, let a team grow without losing us money, and read clearly?
 
 > Founder, 2026-12-22, verbatim, on a flat team price: *"so if all 10 people are on premium and they all have a lot of meetings then they are fucked, right? ... 149 per month for a team up to 10 people but then one person would never buy"*
