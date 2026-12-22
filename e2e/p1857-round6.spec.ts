@@ -552,7 +552,7 @@ test('D81 on a desktop: the panel is as before the request; hidden, or the chat 
   await expect(said(pageA)).toBeVisible({ timeout: STEP });
   await expect(panel.getByTestId('composer'), 'the chat is back').toBeVisible();
   await expect(panel.getByTestId('listening-declined-notice')).toHaveCount(0);
-  const n = await boxOf(said(pageA));
+  const n = await boxOf(pageA.locator('[data-call-notice]').filter({ has: said(pageA) })); // round 9, D113: the card, its × beside the words
   expect(n.y, 'at the top').toBeLessThan(DESKTOP.height / 4);
   expect(n.x + n.width, 'at the right, beside the panel').toBeGreaterThan((await boxOf(panel)).x - 40);
   await oneFilled(pageA, 'desktop, not now');

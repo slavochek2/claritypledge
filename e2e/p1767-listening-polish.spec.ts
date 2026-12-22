@@ -66,10 +66,14 @@ for (const [w, h] of WIDTHS) {
     await expect(page.getByText('What about? (optional)')).toBeInViewport({ ratio: 1 });
     const stories = page.locator('[data-testid^="listening-topic-story-"]');
     await expect(stories).toHaveCount(3);
-    await expect(stories.first()).toBeInViewport({ ratio: 1 });
+    // P1857 D82: on a phone the choice stands above the call's buttons, so on the lowest one in a call of four the first story
+    // shows in part and a scroll brings the rest.
+    await expect(stories.first()).toBeInViewport({ ratio: 0.25 });
     const below = await page.getByTestId('listening-topic-sheet').evaluate((el) =>
       el.getBoundingClientRect().top >= document.querySelector('[data-testid="listening-panel-header"]')!.getBoundingClientRect().bottom);
     expect(below, 'the list starts under the header').toBe(true);
+    await stories.first().scrollIntoViewIfNeeded();
+    await expect(stories.first()).toBeInViewport({ ratio: 1 });
     // A longer list scrolls in the panel: its last one is reachable, with the header and Send still on screen.
     await stories.last().scrollIntoViewIfNeeded();
     const [last, send] = [(await stories.last().boundingBox())!, (await page.getByTestId('listening-draft-ask').boundingBox())!];
