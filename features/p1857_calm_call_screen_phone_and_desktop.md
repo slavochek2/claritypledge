@@ -7,12 +7,12 @@ created_date: '2026-12-16'
 tags: [calls, listening-round, phone, desktop]
 disclosure: public
 delivery_stage: dev
-pipeline_ran: [create-spec, dev, dev.2, dev.3, dev.4, dev.5, dev.6, dev.7]
+pipeline_ran: [create-spec, dev, dev.2, dev.3, dev.4, dev.5, dev.6, dev.7, dev.8]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
 driver: heuristic
-spec_review_hash: 52d7ed17317f8c5d6e2da566a99cc83f8b393a3a744671494c7ca2ceba276869
+spec_review_hash: a811e8bea596e7ada42ff2ec47a6d316ab1774dcf5ca18a122c18525f9b54579
 spec_review_vendors: [gemini, openrouter]
 ---
 
@@ -38,7 +38,7 @@ Blast radius: **high**. Every call uses this screen: one-on-one, group, meeting 
 
 **How to read this.** Round 9 is built after rounds 7 and 8, in the same branch. Where an older row disagrees, this section wins. Words marked *draft* are the agent's and wait for the founder's yes.
 
-**Founder's look, 2026-12-22, second call** (10 screenshots, 09:05 to 09:17, three people on TEST: host on a desktop, a second person, and a guest who joined by the meeting link during a round, partly in Chrome's and Brave's phone view at 370x674 and 426x725). Each row was proposed in a plain-language brief and approved by the founder ("rest makes sense", then "ok approved"). D110 answers the founder's question "is one filled button at a time a good thing? ... buttons are changing colors": today the screen re-checks every 150 ms and takes the fill away from a button already shown when another filled one appears (`use-other-filled.ts`), so Submit turned outlined when a guest knocked.
+**Founder's look, 2026-12-22, second call** (10 screenshots, 09:05 to 09:17, three people on TEST: host on a desktop, a second person, and a guest who joined by the meeting link during a round, partly in Chrome's and Brave's phone view at 370x674 and 426x725). Each row was proposed in a plain-language brief and approved by the founder ("rest makes sense", then "ok approved"). D110 answers the founder's question "is one filled button at a time a good thing? ... buttons are changing colors": today a button already shown loses its fill when another filled one appears: Submit, Send and Request to listen through three rules in `src/index.css` (the host's "Your meeting's ready" card set them off for as long as it was open on a desktop), Accept through `use-other-filled.ts`. *(Cause corrected by the spec review, 2026-12-22.)*
 
 | # | What the founder saw | Build | Replaces |
 |---|---|---|---|
@@ -56,6 +56,25 @@ Blast radius: **high**. Every call uses this screen: one-on-one, group, meeting 
 - "Remind roles": only after the first rating, or always? **Always during the round, as D99 decided:** people step out of their roles most at the start, when the speaker keeps explaining instead of letting the listener explain back.
 - "Allow microphone and camera" then Brave's own dialog: "can appear?" Yes. It is the browser's dialog, shown once per site unless the person chose "until I close this site"; this app cannot style it. D105 moves the app's ask to the moment the waiting step opens.
 - Names inside the role cards: dropped (D115).
+
+### Readings settled before the build (spec review, 2026-12-22)
+
+Three reviewers (Gemini, GLM, Opus; Codex skipped, its weekly budget nearly spent) read rounds 8 and 9 against the code. Where a row contradicted itself, an older row or the code, the build follows these readings. The rows above keep the words the founder approved. **(F)** marks a reading the founder is asked about at the end.
+
+- **D105.** The page's own question (D84) opens when the ask or wait step opens, instead of at the press of "Ask to join". The browser's question still comes only after a press on it (D59, D84), so nothing pops up by itself. Once allowed, the page listens to the microphone to move the dots, and lets go of it before the call starts. The signed-out door does not ask. Replaces D84's moment, not its question.
+- **D106.** Where the word shows, the icon stands before it; a small picture shows the icon alone, all three of them. A phone's pair during a round keeps the check alone (D87). Your own undecided or opted-out picture says "Opt in?" with its own icon; your own opted-in picture keeps "Opted in", and pressing it still opens the principle (D11).
+- **D107.** A story reads "See the story" *(draft)*. Once open, the control reads "Show less".
+- **D108.** For this one button it replaces D79's "nothing opened after Opt in". Its fill follows D110, not D22 and D93.
+- **D109.** On a phone the text stands in the rating card only, not also at the top of the sheet; stories too. A low phone shows fewer than three lines, never less than the first.
+- **D110.** (1) Request to listen is not shown while a guest's "wants to join" notice is up or while your own choice is open, and its place stays empty, as D92 does for a request to you. So Admit and Send arrive filled and nothing changes colour **(F)**. (2) During a round, or when another filled button is up, Admit arrives blue-bordered. (3) A button hidden and shown again arrives again. (4) End round at 10/10 becomes the filled button (D68): what the button is for has changed. (5) "Your meeting's ready" closes itself once, when the second person comes in; the (i) button still brings it back.
+- **D111.** The sheet hugs its content once something is picked. While the list or the search is in use its height stays as it is today, so nothing moves under the finger.
+- **D112.** The asker's Cancel is the one exception to "the action at the bottom". Under the line stay the attached point or story and, after 30 s, the hint that the other person may need to reload (Invariants). End round stays filled at 10/10 (D68). Replaces D67's place for Cancel and D68's grey text.
+- **D113.** A call notice tells you what someone else did: the reminder, Not now, the round ended or the request withdrawn, someone joined or left a group call *(new; draft words "{name} joined", "{name} left")*, a guest waiting, a message. They share one look, at the top; the message notice is no longer filled blue. Each stays 8 s *(draft)*, plus 1 s for every 15 characters over 60, has an ×, and at most three show, the oldest going first. The answer to your own press ("Link copied", a failed action) stays the app's ordinary toast.
+- **D114.** The press starts live text and opens Your Mirror, which says it is listening and that AI transcription is on for everyone in the call. When the first text arrives the usual view with its Clarify button shows; Clarify does not run on the first few words by itself **(F)**. Starting failed: the view says so and offers to try again. Muted: it says to unmute. Where the server has no Clarify, the desktop button keeps "AI transcribe", which is all it does. The server's consent record and "Transcribing everyone · started by {name}" stay. The words "for everyone" now come after the press on a phone; on a desktop the button's hint says them before it **(F)**.
+- **D115.** What gives way on a low phone, last first: Submit always shows; then the slider; the question; the point's first line; the pair at 72 px each; the row of others. The rest scrolls. Also measured at 375x740 and 412x780, where the strip takes room. The role alone (D62) stays only for a row lower than any of the measured sizes. Held sideways Submit always shows too, which ends the known limit below.
+- **D116.** The thin row shows to the pair and to a watcher, who sees themself in it, and scrolls sideways when it is full. It replaces D102's leaving the strip out below 720 px.
+- **D117.** The sentence around the names is wider than the whole line at 320 and 375 px, so on a phone the line shows the two names alone, each shortened by itself, beside "See the round"; a screen reader hears the full sentence *(draft)* **(F)**. Replaces round 7's two-line line.
+- **D118.** Reproduce first. The likely cause is the focus moving to Change, which stands under the card; it keeps the focus without scrolling.
 
 ### Round 9: what the build finds
 
@@ -677,7 +696,7 @@ Phone boxes at 320 px and 375 px, desktop boxes at 1280 px, with real people in 
 Same rules as round 7's boxes: phone at 320 and 375 px, desktop at 1280 px, real people in a call on TEST unless a box says more; a changed test names the row.
 
 - [ ] D105: on the meeting-link page's ask and wait steps the microphone is asked for when the step opens; blocked or not allowed it shows crossed out with "Allow microphone", never on; allowed, the dots move when you speak; in the call the same two checks, with what was found written under "Round 8: what the build finds".
-- [ ] D106: every picture's mark has its icon (check, question mark, X) in the quiet colours, or the founder's chosen colours; your own undecided picture shows "Opt in?" blue-bordered and opens the principle; nothing is red but Leave.
+- [ ] D106: every picture's mark has its icon (check, question mark, X) in the quiet colours, or the founder's chosen colours; your own undecided picture shows "Opt in?" blue-bordered and opens the principle; nothing is red but Leave, unless the founder chooses the traffic lights.
 - [ ] D107: the request notice reads "See the point" and opens the point; "Show all" and "Show less" remain only where part of the text shows.
 - [ ] D108: a person who has not opted in sees "Review principle" in the request notice, with no explaining line, and after opting in the round starts; an opted-in person sees "Accept".
 - [ ] D109: at 320x568, 375x667 and 384x643 the rating step shows the point's first line and the slider without scrolling, the pair's pictures still in view; the role cards keep their full instruction (D115).
@@ -694,9 +713,9 @@ Same rules as round 7's boxes; a changed test names the row.
 - [ ] D112: the asker's waiting state is the one line with a small Cancel; status lines sit at the top and the one action at the bottom in the side panel and the phone sheet; End round is a blue text button.
 - [ ] D113: the notice times and places found today are written under "Round 9: what the build finds"; every transient call notice shows in the one top place, at one size, for at least the chosen time, and stays while the pointer rests on it.
 - [ ] D114: the phone and the desktop both say "Clarify"; with live text off, one press starts it and opens Clarify.
-- [ ] D115: at 320x568, 375x667, 384x643 and 426x725, with two and with three people, the round's filled button is fully visible and pressable at every step; role cards keep their full instruction; no name is repeated in a card.
-- [ ] D116: what the pair saw is written under "Round 9: what the build finds"; a third person who joins mid-round is visible to the pair on a phone and on a desktop.
-- [ ] D117: at 320 px with two long names, the watcher's line is one line.
+- [ ] D115: at 320x568, 375x667, 384x643 and 426x725, and also at 375x740 and 412x780, with two and with three people, the round's filled button is fully visible and pressable at every step; role cards keep their full instruction; no name is repeated in a card.
+- [ ] D116: what the pair saw is written under "Round 9: what the build finds"; a third person who joins mid-round is visible to the pair on a phone (one shorter than 720 px included) and on a desktop, and to a watcher; a call of five too.
+- [ ] D117: at 320 px with two long names, the watcher's line is one line and both names begin to show.
 - [ ] D118: picking a story or point on a phone shows its top.
 - [ ] The walk for round 9: pictures of D110 to D118 at 320, 375, 426 and 1280 px, with two and three people, compared with the rows by a separate reviewer who has not seen the code.
 - [ ] The founder approves the round 9 *draft* words and the 8-second notice time, or gives their own.
