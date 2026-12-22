@@ -61,7 +61,11 @@ const problems = (page: Page) => page.evaluate(() => {
   const filled = [...document.querySelectorAll('button, a')].filter((b) => shown(b) && !bar?.contains(b) && getComputedStyle(b).backgroundColor === 'rgb(37, 99, 235)');
   if (filled.length > 1) out.push(`filled buttons: ${filled.map((b) => b.textContent).join(' + ')}`);
   for (const card of document.querySelectorAll('[data-testid="tile-role-card"]')) {
-    if (shown(card) && (card.scrollHeight > card.clientHeight + 1 || card.scrollWidth > card.clientWidth + 1)) out.push(`card words cut: ${card.textContent?.slice(0, 20)}`);
+    // Round 11, D127: the coloured card inside hides what does not fit, so its own scroll size never told: the words' box does.
+    const box = card.querySelector('[data-testid^="role-card-"]')?.getBoundingClientRect();
+    if (!shown(card) || !box) continue;
+    const words = [...card.querySelectorAll('p, span')].filter(shown).map((e) => e.getBoundingClientRect());
+    if (words.some((b) => b.bottom > box.bottom + 0.1 || b.right > box.right + 0.1)) out.push(`card words cut: ${card.textContent?.slice(0, 20)}`);
   }
   return out;
 });
@@ -345,11 +349,119 @@ for (const [w, h] of [[320, 568], [375, 667], [1280, 800]] as const) {
   });
 }
 
-test('375x667: your own small picture shows your whole first name beside the connection bars', async ({ page }) => {
-  await open(page, 375, 667, 'phase=before-yes&kind=dm&video=1&bars=1');
-  const name = page.getByTestId('call-self-view').getByTestId('call-tile-name');
-  await expect(page.getByTestId('call-self-view').getByTestId('connection-bars')).toBeVisible();
-  expect(await name.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+// Round 11, D122 replaces "your own small picture shows your whole first name beside the connection bars": on a phone it has no
+// name, bars only while weak, and more room for a wide camera (it was 81 x 46 px).
+for (const [w, h] of [[320, 568], [375, 667], [370, 674]] as const) {
+  test(`${w}x${h}: D122: your own small picture has no name, and a wide camera draws 144 x 81 px`, async ({ page }) => {
+    await open(page, w, h, 'phase=before-yes&kind=dm&video=1');
+    const mine = page.getByTestId('call-self-view');
+    await expect(mine.getByTestId('call-tile-name')).toHaveCount(0);
+    await expect(mine.getByTestId('connection-bars')).toHaveCount(0);
+    for (const [size, drawn] of [[[1280, 720], [144, 81]], [[720, 1280], [81, 144]]] as const) {
+      await mine.locator('video').evaluate((v: HTMLVideoElement, [vw, vh]) => {
+        const canvas = Object.assign(document.createElement('canvas'), { width: vw, height: vh });
+        const draw = () => { canvas.getContext('2d')?.fillRect(0, 0, vw, vh); requestAnimationFrame(draw); };
+        draw();
+        v.srcObject = canvas.captureStream(10); v.muted = true; void v.play().catch(() => undefined);
+      }, size);
+      await expect.poll(async () => { const b = (await mine.getByTestId('call-tile').boundingBox())!; return [Math.round(b.width), Math.round(b.height)]; }, { message: size.join('x'), timeout: 8_000 }).toEqual(drawn);
+      const [b, bar] = [(await mine.boundingBox())!, (await page.getByTestId('call-controls-bar').boundingBox())!];
+      expect(b.x + b.width).toBeLessThanOrEqual(w);
+      expect(b.y + b.height, 'above the call\'s buttons').toBeLessThanOrEqual(bar.y + 1);
+      await expect.poll(() => problems(page), { timeout: 5_000 }).toEqual([]);
+    }
+  });
+}
+
+// Round 11, D123: a story round says "See the story" and nothing of the story, at every size; a point round keeps its text line.
+for (const [w, h] of [[320, 568], [375, 667], [1280, 720], [1440, 900]] as const) {
+  test(`${w}x${h}: D123: a story is one quiet line that can be pressed, in every step`, async ({ page }) => {
+    for (const phase of ['asked', 'number-needed', 'speaker-waiting', 'active-round']) {
+      await open(page, w, h, `phase=${phase}&kind=dm&story=1`);
+      const line = page.getByTestId('listening-topic-line');
+      await expect(line, phase).toHaveText('See the story');
+      await expect(page.getByTestId('listening-round-topic'), phase).toHaveText('See the story');
+      await line.scrollIntoViewIfNeeded(); // 320 x 568 with both answers: below the fold of the part that scrolls, as a point's line is
+      await expectPressable(page, 'listening-topic-line');
+      const reach = await line.evaluate((e) => {
+        const b = e.getBoundingClientRect(); const x = b.left + 30; let [top, bottom] = [b.top, b.bottom];
+        while (e.contains(document.elementFromPoint(x, top - 1))) top -= 1;
+        while (e.contains(document.elementFromPoint(x, bottom + 1))) bottom += 1;
+        return bottom - top;
+      });
+      if (phase !== 'active-round' || h > 600) expect(reach, `${phase}: 40 px to tap`).toBeGreaterThanOrEqual(39);
+      for (const name of STATES[phase]!) await expectPressable(page, name);
+      await expect.poll(() => problems(page), { message: phase, timeout: 5_000 }).toEqual([]);
+    }
+  });
+}
+
+// Round 11, D124: at 10/10 the card goes. D126: the ends of the scale stand under the slider and over nothing else.
+for (const [w, h] of [[320, 568], [320, 700], [375, 667], [375, 812], [1280, 720]] as const) {
+  test(`${w}x${h}: D124: at 10/10 the point and the story are gone; D126: the ends stand under the slider`, async ({ page }) => {
+    for (const about of ['point=1', 'story=1']) {
+      await open(page, w, h, `phase=verified-10&kind=dm&${about}`);
+      await expect(page.getByTestId('listening-verified-10')).toBeVisible();
+      await expect(page.getByTestId('listening-round-topic'), about).toHaveCount(0);
+    }
+    for (const [phase, id] of [['number-needed', 'rating-label-row'], ['active-round', 'listening-slider-ends']] as const) {
+      await open(page, w, h, `phase=${phase}&kind=dm&point=1`);
+      const ends = page.getByTestId(id);
+      const slider = (await page.getByRole('slider').boundingBox())!;
+      const shows = h > (phase === 'number-needed' ? 600 : 700); // a shorter screen has no room for them, as before the round
+      for (const word of ['Not at all', 'Complete cognitive understanding']) {
+        const label = ends.getByText(word);
+        await expect(label, `${phase}, ${word}`).toBeVisible({ visible: shows });
+        if (!shows) continue;
+        const row = (await label.boundingBox())!;
+        expect(row.y, `${phase}, ${word}: clear of the slider's thumb`).toBeGreaterThanOrEqual(slider.y + slider.height / 2 + 11);
+        expect(row.x + row.width, phase).toBeLessThanOrEqual(w);
+        if (phase === 'number-needed') expect((await page.getByRole('button', { name: 'Submit' }).boundingBox())!.y, 'over Submit').toBeGreaterThanOrEqual(row.y + row.height - 0.5);
+      }
+      if (phase === 'number-needed') { // Submit with no number: the line that says why stands clear of the slider and moves nothing
+        const submit = page.getByRole('button', { name: 'Submit' });
+        const before = (await submit.boundingBox())!.y;
+        await submit.click();
+        const hint = (await page.getByTestId('rating-empty-hint').boundingBox())!;
+        const middle = slider.y + slider.height / 2;
+        expect(hint.y >= middle + 11 || hint.y + hint.height <= middle - 8, `the hint is clear of the slider (${hint.y}, ${middle})`).toBe(true);
+        expect((await submit.boundingBox())!.y).toBe(before);
+      }
+    }
+  });
+}
+
+// Round 11, D127 (the founder's 370 x 674 window): a card a fraction of a pixel narrower than its rounded width wrapped one line
+// more when drawn than when measured, and lost its last line. Every half pixel round that size, and the size itself.
+test('370x674: D127: the role cards show all their words, at every fraction of a pixel round the size that cut them', async ({ page }) => {
+  // The founder's screenshot was taken while transcribing. The job itself must show: the role alone would also "fit".
+  for (const about of ['point=1', 'story=1', 'other=1', 'point=1&transcribe=on', 'story=1&transcribe=on']) {
+    await open(page, 370, 674, `phase=number-needed&kind=dm&video=1&${about}`);
+    await expect(page.getByTestId('role-card-speaker'), about).toContainText('Ask questions to test understanding.');
+    await expect(page.getByTestId('role-card-listener'), about).toContainText('Ask open questions.');
+    await expect.poll(() => problems(page), { message: about, timeout: 5_000 }).toEqual([]);
+  }
+  const cut = await page.evaluate(async () => {
+    const cards = [...document.querySelectorAll<HTMLElement>('[data-testid="tile-role-card"]')];
+    const frame = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const out: string[] = [];
+    let [measured, withJob] = [0, 0];
+    for (let w = 156; w < 164; w += 0.5) for (let h = 104; h <= 124; h += 2) {
+      for (const c of cards) Object.assign(c.style, { width: `${w}px`, maxWidth: 'none', height: `${h}px`, flex: 'none' });
+      await frame();
+      for (const c of cards) {
+        const box = c.querySelector('[data-testid^="role-card-"]')!.getBoundingClientRect();
+        const over = Math.max(...[...c.querySelectorAll('p, span')].map((e) => e.getBoundingClientRect().bottom)) - box.bottom;
+        measured += 1;
+        if (/understanding\.|open questions\./.test(c.textContent!)) withJob += 1;
+        if (over > 0.1) out.push(`${w}x${h} ${c.textContent!.slice(0, 8)} ${over.toFixed(1)}`);
+      }
+    }
+    return { out, measured, withJob };
+  });
+  expect(cut.measured).toBeGreaterThan(300);
+  expect(cut.withJob, 'the job shows in every one of them').toBe(cut.measured);
+  expect(cut.out).toEqual([]);
 });
 
 for (const [w, h] of [[375, 667], [768, 1024]] as const) {

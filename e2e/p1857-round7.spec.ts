@@ -170,13 +170,16 @@ const tiles = (p: Page) => p.evaluate(() => [...document.querySelectorAll<HTMLEl
   .map((e) => { const r = e.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; }));
 
 /** D102: with the sheet on a phone, every picture of the pair is at least 72 px high and ends above the sheet; the point is opened and closed. */
-async function roomForPictures(p: Page, line: Locator, when: string, picture: string, sheetIn: Locator = sheetOf(p)) {
-  const was = (await line.getAttribute('aria-expanded')) === 'true';
+/** `line` is null where nothing says what the round is about: at 10/10 and after it (round 11, D124). */
+async function roomForPictures(p: Page, line: Locator | null, when: string, picture: string, sheetIn: Locator = sheetOf(p)) {
+  const was = (await line?.getAttribute('aria-expanded')) === 'true';
   for (const s of [NARROW, PHONE]) {
     await size(p, s);
-    for (const open of [false, true]) {
-      if (((await line.getAttribute('aria-expanded')) === 'true') !== open) { await line.scrollIntoViewIfNeeded(); await line.click(); }
-      await expect(line).toHaveAttribute('aria-expanded', String(open));
+    for (const open of line ? [false, true] : [false]) {
+      if (line) {
+        if (((await line.getAttribute('aria-expanded')) === 'true') !== open) { await line.scrollIntoViewIfNeeded(); await line.click(); }
+        await expect(line).toHaveAttribute('aria-expanded', String(open));
+      } else await expect(sheetIn.getByTestId('listening-round-topic'), when).toHaveCount(0);
       await p.waitForTimeout(500);
       const all = await tiles(p);
       const sheet = await boxOf(sheetIn);
@@ -187,7 +190,7 @@ async function roomForPictures(p: Page, line: Locator, when: string, picture: st
       await shot(p, `${picture}-${open ? 'open' : 'closed'}-${s.width}`);
     }
   }
-  if ((await line.getAttribute('aria-expanded') === 'true') !== was) await line.click();
+  if (line && (await line.getAttribute('aria-expanded') === 'true') !== was) await line.click();
   await size(p, PHONE);
 }
 
@@ -749,10 +752,10 @@ test('D102 (320, 375): the pair keeps its room in every step: both answered, 10/
   await roomForPictures(pageB, b.getByTestId('listening-topic-line'), 'D102 both answered', '67-room-both-answered-B');
   for (const p of [pageA, pageB]) await toTen(p);
   await expect(a.getByTestId('listening-good-news')).toBeVisible({ timeout: STEP });
-  await roomForPictures(pageB, b.getByTestId('listening-topic-line'), 'D102 10/10', '68-room-ten-B');
+  await roomForPictures(pageB, null, 'D102 10/10', '68-room-ten-B');
   await a.getByTestId('listening-end-round-main').click();
   await expect(b.getByTestId('listening-ended-notice')).toBeVisible({ timeout: STEP });
-  await roomForPictures(pageB, b.getByTestId('listening-topic-line'), 'D102 ended', '69-room-ended-B');
+  await roomForPictures(pageB, null, 'D102 ended', '69-room-ended-B');
   // After the end: no Remind roles for anyone (D99).
   await expect(visible(pageK, 'remind-roles'), 'not after the round').toHaveCount(0);
   await expect(pageK.getByTestId('call-round-line')).toHaveCount(0);

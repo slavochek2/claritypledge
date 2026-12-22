@@ -110,21 +110,21 @@ describe('D40: the word on someone else\'s picture', () => {
   });
 });
 
-describe('D40: your own word is a blue-bordered button that opens the principle', () => {
+describe('D40: your own word is a button that opens the principle', () => {
   it('each answer, named by a label that starts with its word', () => {
     const open = vi.fn();
     const view = render(<OptInMark optedIn={false} state="undecided" onClick={open} />);
     for (const [state, word, label] of [
-      // Round 8, D106: your own reads "Opt in?" for both.
-      ['undecided', LISTENING_GAME_UI.optInQuestion, LISTENING_GAME_UI.notOptedInMarkMine],
-      ['out', LISTENING_GAME_UI.optInQuestion, LISTENING_GAME_UI.optedOutMarkMine],
+      // Round 11, D121: your own reads its state, as everyone's (it replaced round 8's "Opt in?").
+      ['undecided', LISTENING_GAME_UI.undecidedMark, LISTENING_GAME_UI.notOptedInMarkMine],
+      ['out', LISTENING_GAME_UI.optedOutMark, LISTENING_GAME_UI.optedOutMarkMine],
       ['in', LISTENING_GAME_UI.optedInMark, LISTENING_GAME_UI.optedInMarkMine],
     ] as const) {
       view.rerender(<OptInMark optedIn={state === 'in'} state={state} onClick={open} />);
       const button = screen.getByRole('button', { name: label });
       expect(button).toHaveTextContent(word);
       expect(label.startsWith(word)).toBe(true);
-      expect(button.innerHTML).toContain('border-blue-500');
+      expect(button.innerHTML.includes('border-blue-500'), 'D121: only "Opted in" is blue-bordered').toBe(state === 'in');
     }
     screen.getByTestId('tile-review-principle').click();
     expect(open).toHaveBeenCalledTimes(1);

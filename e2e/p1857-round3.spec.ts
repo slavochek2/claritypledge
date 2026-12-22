@@ -193,8 +193,8 @@ test('smoke: two people at desktops in one call', async () => {
 test('D40: "Undecided", then "Opted out" after an Opt out, then "Opted in"; the ask reads "Review principle" (D47) and opens it', async () => {
   const otherOnA = pageA.getByTestId('call-tile').filter({ hasText: 'Ben' }).getByTestId('tile-opt-in-word');
   await expect(otherOnA).toHaveText('Undecided', { timeout: STEP });
-  // Round 8, D106: your own picture reads "Opt in?" where it read "Undecided".
-  await expect(pageA.getByTestId('call-tile').filter({ hasText: 'Ada' }).getByTestId('tile-review-principle')).toHaveText('Opt in?');
+  // Round 11, D121: your own picture reads "Undecided" too (round 8's "Opt in?" is gone).
+  await expect(pageA.getByTestId('call-tile').filter({ hasText: 'Ada' }).getByTestId('tile-review-principle')).toHaveText('Undecided');
   await expect(ask(pageA)).toHaveText('Review principle');
   await shot(pageA, 'desktop-d40-undecided');
 

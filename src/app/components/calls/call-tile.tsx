@@ -16,8 +16,8 @@ import { callRoleCardSide, type CallTileListeningProps } from './call-stage-list
 import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
 import { OptInMark } from './call-tile-principle';
 import { CallRoleCard } from './call-role-card';
-import { ConnectionBars } from './ConnectionBars';
-import { useVideoRatio } from './picture-fit';
+import { ConnectionBars, CornerBars } from './ConnectionBars';
+import { phoneCameraRatio, useVideoRatio } from './picture-fit';
 import { PictureRoom } from './PictureRoom';
 import { CORNER_UNDER_BAR } from './room/room-style';
 
@@ -41,6 +41,8 @@ interface CallTileViewProps {
   author?: ChatAuthor;
   /** D87, a phone while a round runs and its pair is on the stage: "You", the check alone, the bars only when weak. */
   duringRound?: boolean;
+  /** Round 11, D122: your own small picture on a phone: no name over it, the bars only when weak. */
+  ownOnPhone?: boolean;
   className?: string;
 }
 
@@ -79,9 +81,9 @@ function personOf(tile: CallTile, author?: ChatAuthor) {
   return { name: author?.name ?? tile.name, avatarUrl: author?.avatarUrl ?? null, avatarColor: author?.avatarColor ?? undefined, hasPledged: author?.hasPledged ?? false };
 }
 
-function Picture({ tile, small, inCorner, author, onRatio }: { tile: CallTile; small: boolean; inCorner: boolean; author?: ChatAuthor; onRatio: (ratio: number | null) => void }) {
+function Picture({ tile, small, inCorner, ownOnPhone, author, onRatio }: { tile: CallTile; small: boolean; inCorner: boolean; ownOnPhone: boolean; author?: ChatAuthor; onRatio: (ratio: number | null) => void }) {
   const ref = useRef<HTMLVideoElement>(null);
-  const ratio = useVideoRatio(ref, tile.video ?? null, inCorner ? null : undefined);
+  const ratio = useVideoRatio(ref, tile.video ?? null, ownOnPhone ? phoneCameraRatio() : inCorner ? null : undefined);
   useEffect(() => onRatio(ratio), [ratio, onRatio]);
   useEffect(() => {
     const el = ref.current;
@@ -93,7 +95,7 @@ function Picture({ tile, small, inCorner, author, onRatio }: { tile: CallTile; s
   // P1843: out of the flow, so a picture never sets its tile's size. A small tile's person sits above its name row,
   // which would otherwise cover them on a phone's 64 px strip tile.
   return (
-    <div className={cn('absolute inset-0 flex items-center justify-center', !tile.video && '[container-type:size]', small && !tile.video && 'pb-5')}>
+    <div className={cn('absolute inset-0 flex items-center justify-center', !tile.video && '[container-type:size]', small && !tile.video && !ownOnPhone && 'pb-5')}>
       {tile.video
         // eslint-disable-next-line jsx-a11y/media-has-caption -- live call video: there is no caption source
         ? <video ref={ref} data-testid="call-video" autoPlay playsInline muted={tile.isLocal} className={cn('h-full w-full object-cover', tile.isLocal && '-scale-x-100')} />
@@ -104,6 +106,21 @@ function Picture({ tile, small, inCorner, author, onRatio }: { tile: CallTile; s
   );
 }
 
+/** Your own small picture on a phone: you know it is you, so it carries only what you may have missed (round 11, D122). */
+function OwnMarks({ tile, mutedLabel, speakingLabel }: { tile: CallTile; mutedLabel: string; speakingLabel: string }) {
+  return (
+    <>
+      <CornerBars quality={tile.quality} name={tile.name} onlyWhenWeak />
+      {tile.micMuted && <span className="absolute bottom-1.5 right-1.5 z-10 flex"><MutedMark label={mutedLabel} /></span>}
+      {tile.isSpeaking && <span data-testid="call-tile-speaking" className="sr-only">{speakingLabel}</span>}
+    </>
+  );
+}
+
+function MutedMark({ label }: { label: string }) {
+  return <span data-testid="call-tile-muted" role="img" aria-label={label} title={label} className="shrink-0 rounded-md bg-black/55 p-1 text-white"><MicOff size={12} aria-hidden="true" /></span>;
+}
+
 /** The name row stops short of what stands in the corner: the role card, or your own small picture. */
 function NameRow({ tile, small, mutedLabel, speakingLabel, besideCard, cardBeside, duringRound }: {
   tile: CallTile; small: boolean; mutedLabel: string; speakingLabel: string; besideCard: boolean; cardBeside: boolean; duringRound: boolean;
@@ -111,16 +128,14 @@ function NameRow({ tile, small, mutedLabel, speakingLabel, besideCard, cardBesid
   const you = duringRound && tile.isLocal;
   return (
     // The one card is 56% of the picture (300 px at most), whoever reads it, so the name stops short of it; your own small
-    // picture takes less.
-    <span className={cn('absolute bottom-1.5 left-1.5 z-10 flex items-center gap-1', !besideCard ? 'max-w-[calc(100%-0.75rem)]' : cardBeside ? 'max-w-[calc(44%-1rem)]' : 'max-w-[calc(70%-1rem)]')}>
+    // picture takes less (on a phone up to 144 px and its margins, D122).
+    <span className={cn('absolute bottom-1.5 left-1.5 z-10 flex items-center gap-1', !besideCard ? 'max-w-[calc(100%-0.75rem)]' : cardBeside ? 'max-w-[calc(44%-1rem)]' : 'max-w-[calc(70%-1rem)] max-lg:max-w-[min(calc(70%-1rem),calc(100%-10.25rem))]')}>
       <span className={cn('flex min-w-0 items-center rounded-md bg-black/55 px-1.5 py-0.5 font-medium text-white', small ? 'text-[11px]' : 'text-xs')}>
         <ConnectionBars quality={tile.quality} className="mr-1" onlyWhenWeak={duringRound} />
         <span data-testid="call-tile-name" className="truncate">{you ? LISTENING_GAME_UI.you : small ? getFirstName(tile.name) : tile.name}</span>
         {tile.isLocal && !small && !you && <span className="shrink-0 whitespace-pre"> {LISTENING_GAME_UI.youSuffix}</span>}
       </span>
-      {tile.micMuted && (
-        <span data-testid="call-tile-muted" role="img" aria-label={mutedLabel} title={mutedLabel} className="shrink-0 rounded-md bg-black/55 p-1 text-white"><MicOff size={12} aria-hidden="true" /></span>
-      )}
+      {tile.micMuted && <MutedMark label={mutedLabel} />}
       {tile.isSpeaking && <span data-testid="call-tile-speaking" className="sr-only">{speakingLabel}</span>}
     </span>
   );
@@ -142,7 +157,7 @@ function tileData(tile: CallTile, listening?: CallTileListeningProps) {
   };
 }
 
-export function CallTileView({ tile, speakingLabel, mutedLabel, listening, small = false, card = 'corner', underBar = false, fit, clearCorner = false, author, duringRound = false, className }: CallTileViewProps) {
+export function CallTileView({ tile, speakingLabel, mutedLabel, listening, small = false, card = 'corner', underBar = false, fit, clearCorner = false, author, duringRound = false, ownOnPhone = false, className }: CallTileViewProps) {
   const [ratio, setRatio] = useState<number | null>(null);
   const side = listening?.cardSide ? callRoleCardSide(listening.cardSide) : null;
   const corner = Boolean(side) && card === 'corner' && !small;
@@ -155,8 +170,8 @@ export function CallTileView({ tile, speakingLabel, mutedLabel, listening, small
       style={box}
       className={cn('relative h-full w-full overflow-hidden rounded-xl bg-neutral-800 lg:rounded-2xl', tile.isSpeaking && 'ring-2 ring-white/70', className, ownShape && 'aspect-auto h-full max-h-none')}
     >
-      <Picture tile={tile} small={small} inCorner={fit === 'corner'} author={author} onRatio={setRatio} />
-      <NameRow tile={tile} small={small} mutedLabel={mutedLabel} speakingLabel={speakingLabel} besideCard={corner || clearCorner} cardBeside={corner} duringRound={duringRound} />
+      <Picture tile={tile} small={small} inCorner={fit === 'corner'} ownOnPhone={ownOnPhone} author={author} onRatio={setRatio} />
+      {ownOnPhone ? <OwnMarks tile={tile} mutedLabel={mutedLabel} speakingLabel={speakingLabel} /> : <NameRow tile={tile} small={small} mutedLabel={mutedLabel} speakingLabel={speakingLabel} besideCard={corner || clearCorner} cardBeside={corner} duringRound={duringRound} />}
       {listening && <TileListeningMarks listening={listening} small={small} underBar={underBar} checkOnly={duringRound} />}
       {corner && side && <CallRoleCard side={side} place="corner" />}
     </div>

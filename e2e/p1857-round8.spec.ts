@@ -8,7 +8,7 @@
  * Run: npx playwright test --project=chromium e2e/p1857-round8.spec.ts
  */
 // e2e-exclusive: the allow list and call rows are read by every run's call checks, and the call engine is shared.
-import { test, expect, chromium, type Browser, type Page } from '@playwright/test';
+import { test, expect, chromium, type Browser, type Locator, type Page } from '@playwright/test';
 import { DESKTOP, FAKE, NARROW, PHONE, STEP, ask, boxOf, fits, isFilled, makeWalk, notice, oneFilled, rate, sheetOf, size, tiles, visible, wholePressable, type Walk } from './helpers/p1857-walk';
 import { writeSpeechWav } from './helpers/p1688-proof';
 import { RUN } from './helpers/test-chat';
@@ -156,7 +156,7 @@ test('D105: the wait step keeps it, and in the call the button is on only while 
   expect(w.crashes).toEqual([]);
 });
 
-test('D106: each picture\'s mark has its icon; your own undecided picture asks "Opt in?"; nothing is red but Leave', async () => {
+test('D106, D121: each picture\'s mark has its icon; your own undecided one is as everyone\'s and still opens the principle; nothing is red but Leave', async () => {
   // The host opts in, Lee opts out, Ben has not answered.
   const answer = async (p: Page, yes: boolean) => {
     await p.locator('[data-testid="tile-review-principle"]:visible').first().click();
@@ -166,7 +166,9 @@ test('D106: each picture\'s mark has its icon; your own undecided picture asks "
   };
   const own = ben.locator('[data-testid="tile-review-principle"]:visible').first();
   await size(ben, DESKTOP);
-  await expect(own).toHaveText('Opt in?', { timeout: STEP });
+  await expect(own).toHaveText('Undecided', { timeout: STEP });
+  const look = (l: Locator) => l.evaluate((e) => { const c = getComputedStyle(e.querySelector('span') ?? e); return [c.color, c.backgroundColor, c.borderTopWidth, c.borderTopColor]; });
+  await expect.poll(() => look(own), { message: 'D121: the same grey as another person\'s Undecided', timeout: STEP }).toEqual(await look(ben.locator('[data-testid="tile-opt-in-word"][data-opt-in="undecided"]:visible').first()));
   await expect(own.locator('.lucide-circle-question-mark, .lucide-circle-help')).toBeVisible();
   await own.click();
   await expect(ben.getByTestId('in-call-principle-overlay'), 'it opens the principle').toBeVisible({ timeout: STEP });

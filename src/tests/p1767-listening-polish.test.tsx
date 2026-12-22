@@ -478,17 +478,27 @@ describe('P1767 item 4: End round has one place', () => {
   });
 });
 
-describe('P1767: the point stays under the good news', () => {
-  // P1857 state table, 10/10: "the good news and result, the point or story" (the point no longer gives way).
-  it('the point shows during the round and at 10/10, under the good news', () => {
+describe('P1857 D124: the point shows during the round and goes at 10/10', () => {
+  // Round 11, D124 (founder: "why there is both point and story"): it replaces the state table's "the good news and result, the
+  // point or story", for everyone who sees the 10/10, and the point does not come back as the round ends in front of you.
+  it('10/10: gone for the pair and a watcher, and still gone once it ends here; a round opened later says what it was about', () => {
     const base = { check1: makeCheck(), viewerId: 'u1', nameOf: (id: string) => id, onQueueSlider: vi.fn(), onCommitSlider: vi.fn(), topic: <p>the point</p> };
     const view = render(<PostRevealLiveSliders {...base} round={makeRound({ speakerSlider: 7, listenerSlider: 8 })} />);
     expect(screen.getByText('the point')).toBeInTheDocument();
     view.unmount();
-    render(<PostRevealLiveSliders {...base} round={makeRound({ speakerSlider: 10, listenerSlider: 10 })} />);
+    const ten = makeRound({ speakerSlider: 10, listenerSlider: 10 });
+    for (const viewerId of ['u1', 'u2', 'u3']) {
+      const v = render(<PostRevealLiveSliders {...base} viewerId={viewerId} round={ten} ran />);
+      expect(screen.queryByText('the point'), viewerId).toBeNull();
+      v.rerender(<PostRevealLiveSliders {...base} viewerId={viewerId} round={{ ...ten, status: 'ended' }} ran />);
+      expect(screen.queryByText('the point'), `${viewerId}, ended here`).toBeNull();
+      v.unmount();
+    }
+    const later = render(<PostRevealLiveSliders {...base} round={{ ...ten, status: 'ended' }} />);
+    expect(screen.getByText('the point')).toBeInTheDocument();
+    later.unmount();
+    render(<PostRevealLiveSliders {...base} round={ten} />);
     expect(screen.getByTestId('listening-verified-10')).toBeInTheDocument();
-    const point = screen.getByText('the point');
-    expect(screen.getByTestId('listening-verified-10').compareDocumentPosition(point) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // P1776 (founder): a call counts no explain-back rounds, so no "Achieved in N rounds".
     expect(screen.getByTestId('listening-verified-10').textContent).not.toMatch(/Achieved in/);
   });

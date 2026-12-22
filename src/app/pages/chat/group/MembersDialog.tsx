@@ -3,6 +3,7 @@
  * @description P1800: the group's member list. The host also sees "Remove" beside each other person.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -11,10 +12,26 @@ import { useAuth } from '@/auth';
 import { getChatAuthors, type ChatAuthor } from '@/app/data/chat-ui-helpers';
 import { getGroupCreator, removeFromGroup } from '@/app/data/group-service';
 import { getMeetingMemberIds } from '@/app/data/meeting-people-service';
+import { cn } from '@/lib/utils';
+import { profilePath } from '@/lib/profile-path';
 import { ConfirmDialog } from '../ChatDialogs';
-import { InlineError, PersonMark } from '../chat-kit';
+import { FOCUS_RING, InlineError, PersonMark } from '../chat-kit';
 import { meetingInfoChanged, useMeetingInfo } from '../meeting/use-meeting-info';
 import { GROUP_COPY, removeLabel } from './group-copy';
+
+/** P1857 D125: the picture and the name are one link to the profile; a person without a page keeps the plain name. The chat stays
+ *  mounted behind the profile, so the box closes as you go (not when the press opens another tab). */
+function PersonLink({ person, onGo }: { person: ChatAuthor; onGo: () => void }) {
+  const row = 'flex min-h-11 min-w-0 items-center gap-3 rounded-md';
+  const who = (
+    <>
+      <PersonMark person={person} size="sm" />
+      <span className="min-w-0 truncate" title={person.name}>{person.name}</span>
+    </>
+  );
+  if (!person.slug) return <span className={row}>{who}</span>;
+  return <Link to={profilePath(person.slug)} data-testid="group-member-link" onClick={(e) => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey) onGo(); }} className={cn(row, 'hover:underline hover:underline-offset-2', FOCUS_RING)}>{who}</Link>;
+}
 
 export function MembersDialog({ conversationId, onClose }: { conversationId: string; onClose: () => void }) {
   const { session } = useAuth();
@@ -77,7 +94,7 @@ export function MembersDialog({ conversationId, onClose }: { conversationId: str
     <Dialog open onOpenChange={(o) => !o && removing === null && onClose()}>
       <DialogContent className="flex max-h-[85dvh] w-[calc(100vw-2rem)] flex-col rounded-lg sm:max-w-sm" data-testid="group-members">
         <DialogHeader className="text-left">
-          <DialogTitle>{people && info?.cap ? GROUP_COPY.membersCount(people.length, info.cap) : GROUP_COPY.members}</DialogTitle>
+          <DialogTitle>{people ? GROUP_COPY.membersCount(people.length) : GROUP_COPY.members}</DialogTitle>
           <DialogDescription className="sr-only">The people in this group.</DialogDescription>
         </DialogHeader>
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
@@ -95,10 +112,9 @@ export function MembersDialog({ conversationId, onClose }: { conversationId: str
         <ul className="min-h-0 flex-1 overflow-y-auto" aria-label={GROUP_COPY.members}>
           {(people ?? []).map((p) => (
             <li key={p.id} className="flex min-h-14 items-center gap-3" data-testid="group-member">
-              <PersonMark person={p} size="sm" />
               {/* Only the name truncates: the label stays whole on a narrow phone. */}
-              <span className="flex min-w-0 flex-1 items-baseline gap-2 text-[15px] text-foreground">
-                <span className="min-w-0 truncate" title={p.name}>{p.name}</span>
+              <span className="flex min-w-0 flex-1 items-center gap-2 text-[15px] text-foreground">
+                <PersonLink onGo={onClose} person={p} />
                 {p.id === creatorId && <span className="shrink-0 text-xs text-muted-foreground">{GROUP_COPY.creator}</span>}
               </span>
               {info?.isHost && p.id !== me && (

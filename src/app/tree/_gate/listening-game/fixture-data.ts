@@ -94,8 +94,13 @@ export function viewerFor(phase: string): string {
 
 export const FIXTURE_POINT_ID = '00000000-0000-4000-8000-000000000001';
 
-export function buildFixtureRound(phase: string, withPoint = false): ListeningRound | null {
-  if (phase === 'cards-down' || phase === 'alone' || phase === 'drafting' || phase === 'two-idle' || phase === 'before-yes') return null;
+/** Phases in which nobody runs a round. */
+const NO_ROUND = ['cards-down', 'alone', 'drafting', 'two-idle', 'before-yes'];
+
+export const FIXTURE_STORY_ID = '00000000-0000-4000-8000-000000000002';
+
+export function buildFixtureRound(phase: string, withPoint = false, withStory = false): ListeningRound | null {
+  if (NO_ROUND.includes(phase)) return null;
   const isPending = phase === 'incoming-request' || phase === 'asked';
   const is10 = phase === 'verified-10';
   return {
@@ -105,7 +110,7 @@ export function buildFixtureRound(phase: string, withPoint = false): ListeningRo
     eventId: 'event-id-1',
     threadRootId: 'root-msg-1',
     pointId: withPoint ? FIXTURE_POINT_ID : null,
-    storyId: null,
+    storyId: withStory ? FIXTURE_STORY_ID : null,
     starterId: 'user-id-1',
     partnerId: 'user-id-2',
     speakerId: 'user-id-1',

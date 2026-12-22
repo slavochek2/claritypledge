@@ -579,10 +579,13 @@ test('a phone (D72, D73, D67): the notice over People, the round in its sheet, f
 
   const sheet = pageB.getByTestId('next-step');
   await expect(sheet.getByTestId('listening-listener-rating-card')).toBeVisible({ timeout: STEP });
-  // Round 8, D109 (it replaced the block of its own at the top of the sheet): on a phone the text stands in the rating card, once.
+  // Round 8, D109 (it replaced the block of its own at the top of the sheet): on a phone it stands in the rating card, once.
+  // Round 11, D123: a story is the one line "See the story", without its text.
   await expect(sheet.getByTestId('listening-round-info')).toHaveCount(0);
-  await expect(sheet.getByTestId('listening-topic-text').filter({ visible: true })).toHaveCount(1);
-  await infoOverActions(pageB, sheet.getByTestId('listening-listener-rating-card').getByTestId('listening-topic-text'), sheet.getByRole('button', { name: 'Submit' }), sheet, 'phone, rating needed');
+  await expect(sheet.getByTestId('listening-topic-text').filter({ visible: true })).toHaveCount(0);
+  await expect(sheet.getByTestId('listening-topic-line').filter({ visible: true })).toHaveCount(1);
+  await expect(sheet.getByTestId('listening-topic-line')).toHaveText(/^(See the story|Show less)$/);
+  await infoOverActions(pageB, sheet.getByTestId('listening-listener-rating-card').getByTestId('listening-topic-line'), sheet.getByRole('button', { name: 'Submit' }), sheet, 'phone, rating needed');
   await oneFilled(pageB, 'phone, rating needed');
   await time();
   await shot(pageB, '20-phone-rating-needed');

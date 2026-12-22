@@ -58,10 +58,10 @@ describe('D20, D47: the ask says what it needs first', () => {
 
 // Round 3, D40 replaces D21's "Opt in" word with "Undecided", and adds "Opted in" beside the check.
 describe('D21, D40: the mark on your own picture', () => {
-  // Round 8, D106: your own reads "Opt in?" where it read "Undecided".
-  it('D106: says "Opt in?" until you have opted in, then "Opted in" with a check', () => {
+  // Round 11, D121: "Undecided" again (round 8's "Opt in?" is gone).
+  it('D121: says "Undecided" until you have opted in, then "Opted in" with a check', () => {
     const view = render(<OptInMark optedIn={false} onClick={vi.fn()} />);
-    expect(screen.getByTestId('tile-review-principle')).toHaveTextContent('Opt in?');
+    expect(screen.getByTestId('tile-review-principle')).toHaveTextContent('Undecided');
     view.rerender(<OptInMark optedIn onClick={vi.fn()} />);
     expect(screen.getByTestId('tile-review-principle').textContent).toBe('Opted in');
     expect(screen.getByTestId('tile-review-principle').querySelector('.lucide-check')).not.toBeNull();

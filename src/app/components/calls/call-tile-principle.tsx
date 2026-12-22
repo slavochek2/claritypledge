@@ -2,9 +2,9 @@
  * @file call-tile-principle.tsx
  * @description P1857 (D11, D21, D40): the opt-in word after a name. Round 3, D40 (founder: "undecided, and then opted in
  * or opted out"): every picture says "Undecided", "Opted in" or "Opted out", in plain grey (never red: red is only Leave,
- * D8). Round 8, D106: each has its icon before the word (the check, a question mark, an X). Yours is a small blue-bordered
- * button that opens the principle, to opt in or out, and reads "Opt in?" until you have; its reach is 44px, larger than it
- * looks. Nothing shows until the list of answers has loaded (`state` null), so nobody flashes "Undecided" on a reload.
+ * D8). Round 8, D106: each has its icon before the word (the check, a question mark, an X). Yours is a button that opens the
+ * principle, to opt in or out; its reach is 44px, larger than it looks. Round 11, D121: until you have opted in it reads
+ * "Undecided" (or "Opted out") in the same grey as everyone's, and only your "Opted in" is blue-bordered. Nothing shows until the list of answers has loaded (`state` null), so nobody flashes "Undecided" on a reload.
  * A small picture has no room for a word: someone else's shows the icon alone.
  */
 import { Check, CircleHelp, X } from 'lucide-react';
@@ -46,12 +46,12 @@ function Word({ state, mine, small = false }: { state: OptInState; mine: boolean
       className={cn(
         'flex items-center whitespace-nowrap rounded-full leading-none',
         small ? 'h-4 gap-0.5 px-1 text-[10px]' : 'h-5 gap-1 px-1.5 text-xs',
-        mine ? 'border border-blue-500 bg-neutral-900 font-semibold text-blue-300' : 'bg-black/55 font-medium text-neutral-300',
+        mine && state === 'in' ? 'border border-blue-500 bg-neutral-900 font-semibold text-blue-300' : 'bg-black/55 font-medium text-neutral-300',
       )}
     >
       <Icon state={state} />
-      {/* A phone's strip (56 px wide) has no room for the word: its icon in the blue border, the button named in full. */}
-      <span className={small ? '[@container(max-width:62px)]:hidden' : undefined}>{mine && state !== 'in' ? LISTENING_GAME_UI.optInQuestion : WORD[state]}</span>
+      {/* A phone's strip (56 px wide) has no room for the word: its icon alone, the button named in full. */}
+      <span className={small ? '[@container(max-width:62px)]:hidden' : undefined}>{WORD[state]}</span>
     </span>
   );
 }

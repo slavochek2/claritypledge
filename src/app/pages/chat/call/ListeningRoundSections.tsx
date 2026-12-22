@@ -88,13 +88,17 @@ export function PendingView({ round, viewerId, busy, nameOf, onCancel, onNotNow,
 /** D24, D54: the panel is the card, so the shared rating card's own padding, shadow and corners go; its 20 px inset under
  *  the panel's own left a band above the question and a narrow column of text on a phone. */
 const RATE_CARD_FLUSH = 'space-y-2 !rounded-none !bg-transparent !p-0 !shadow-none';
-const RATE_CARD_SHORT_PHONE = '[@media(max-height:700px)]:space-y-2 [@media(max-height:500px)]:[&_.border-t]:space-y-4 [@media(max-height:500px)]:[&_.border-t]:pt-0 max-[340px]:[@media(max-height:700px)]:[&_div.text-muted-foreground]:hidden max-[340px]:[@media(max-height:700px)]:[&_.border-t]:pt-0';
-const RATE_CARD_TOPIC = '[@media(max-height:700px)]:[&_div.text-muted-foreground]:hidden [@media(max-height:700px)]:[&_.border-t]:pt-0';
+const RATE_CARD_SHORT_PHONE = '[@media(max-height:700px)]:space-y-2 [@media(max-height:500px)]:[&_.border-t]:space-y-4 [@media(max-height:500px)]:[&_.border-t]:pt-0 max-[340px]:[@media(max-height:700px)]:[&_.border-t]:pt-0';
+const RATE_CARD_TOPIC = '[@media(max-height:700px)]:[&_.border-t]:pt-0';
+/** Round 11, D126: the end labels stand under the slider, in the room its reach takes anyway. A screen 600 px high or less has no
+ *  room for them: the row takes no height there and goes back over the slider, for "Pick a number first". */
+const RATE_CARD_ENDS = '[@media(max-height:600px)]:[&_[data-testid=rating-label-row]]:order-first [@media(max-height:600px)]:[&_[data-testid=rating-label-row]]:!mt-0 [@media(max-height:600px)]:[&_[data-testid=rating-label-row]_div.text-muted-foreground]:hidden';
+const SUBMIT_UNDER_ENDS = '!mt-2 h-11 w-full text-base [@media(max-height:600px)]:!mt-4';
 /** Round 9, D115: on a phone the question and the point (D109) scroll; the slider and Submit stand under them, always whole.
- *  On a phone 700 px high or less the row for "Pick a number first" takes no height: the line stands over the text instead. */
+ *  On a phone 600 px high or less the row for "Pick a number first" takes no height: the line stands over the text instead. */
 const RATE_CARD_PINNED = {
   scroll: 'space-y-3 px-3 pb-1 pt-3 [@media(max-height:760px)]:space-y-1.5 [@media(max-height:760px)]:pt-1.5 [@media(max-height:600px)]:space-y-1 [@media(max-height:600px)]:pt-1 [@media(max-height:600px)]:[&_h2]:leading-tight',
-  action: 'space-y-2 px-3 pb-2 pt-1 [@media(max-height:760px)]:pb-0.5 [@media(max-height:700px)]:space-y-1 [@media(max-height:700px)]:pt-0 [@media(max-height:700px)]:[&_[data-testid=rating-label-row]]:min-h-0 [&_[role=alert]]:z-10 [&_[role=alert]]:bg-white',
+  action: 'space-y-2 px-3 pb-2 pt-1 [@media(max-height:760px)]:pb-0.5 [@media(max-height:700px)]:space-y-1 [@media(max-height:700px)]:pt-0 [@media(max-height:600px)]:[&_[data-testid=rating-label-row]]:min-h-0 [&_[role=alert]]:z-10 [&_[role=alert]]:bg-white',
 } as const;
 
 /** Before the numbers are shown (P1857, D7): each of the two answers when they are ready, in either order. The question is
@@ -131,6 +135,7 @@ export function ActivePreRevealSection({ round, check1, viewerId, busy, nameOf, 
         submitLabel={LISTENING_GAME_UI.submitRating}
         emptySubmitHint={LISTENING_GAME_UI.pickNumberFirst}
         scale="slider"
+        endsBelow
         questionClassName={questionClass(kind)}
         {...look}
       />
@@ -141,9 +146,9 @@ export function ActivePreRevealSection({ round, check1, viewerId, busy, nameOf, 
           {card({
             underQuestion: cardTopic ?? topic,
             pinSubmit: RATE_CARD_PINNED,
-            className: cn(RATE_CARD_SHORT_PHONE, kind && RATE_CARD_TOPIC),
+            className: cn(RATE_CARD_SHORT_PHONE, RATE_CARD_ENDS, kind && RATE_CARD_TOPIC),
             // Under all of the slider's reach, which runs 16 px under its line, so a finger on the slider never sends a number.
-            ctaClassName: '!mt-4 h-11 w-full text-base [@media(max-height:700px)]:h-10',
+            ctaClassName: cn(SUBMIT_UNDER_ENDS, '[@media(max-height:700px)]:h-10'),
           })}
         </div>
       );
@@ -153,7 +158,7 @@ export function ActivePreRevealSection({ round, check1, viewerId, busy, nameOf, 
         <RoundInfo>{topic}</RoundInfo>
         <RoundActions>
           <div data-testid={testId}>
-            {card({ className: cn(RATE_CARD_FLUSH, RATE_CARD_SHORT_PHONE, kind && RATE_CARD_TOPIC), ctaClassName: '!mt-4 h-11 w-full text-base [@media(max-height:500px)]:h-10' })}
+            {card({ className: cn(RATE_CARD_FLUSH, RATE_CARD_SHORT_PHONE, RATE_CARD_ENDS, kind && RATE_CARD_TOPIC), ctaClassName: cn(SUBMIT_UNDER_ENDS, '[@media(max-height:500px)]:h-10') })}
           </div>
         </RoundActions>
       </>
@@ -244,11 +249,6 @@ function OwnSlider({ question, kind, value, onChange, onCommit }: {
   return (
     <div data-testid="listening-live-sliders" className="space-y-2 [@media(max-height:700px)]:space-y-0">
       <p className={questionClass(kind)}>{question}</p>
-      {/* Short screens (a phone with the pinned pair above) drop the end labels so the journey keeps a visible strip. */}
-      <div className="flex justify-between text-xs text-muted-foreground [@media(max-height:700px)]:hidden">
-        <span>Not at all</span>
-        <span>Complete cognitive understanding</span>
-      </div>
       <div className="flex items-center gap-3">
         <div className="order-2 flex min-h-8 shrink-0 items-center justify-end" data-testid="listening-own-slider-row">
           <span className="text-xl font-light tabular-nums text-gray-900 min-w-[3.25rem] text-right">{value}/10</span>
@@ -256,6 +256,11 @@ function OwnSlider({ question, kind, value, onChange, onCommit }: {
         <div className="min-w-0 flex-1">
           <SliderTrack value={value} onChange={onChange} onDebouncedChange={onCommit} debounceMs={300} ariaLabel={question} showValue={false} />
         </div>
+      </div>
+      {/* D126: under the slider. Short screens (a phone with the pinned pair above) drop them, so the journey keeps a visible strip. */}
+      <div className="flex justify-between text-xs text-muted-foreground [@media(max-height:700px)]:hidden" data-testid="listening-slider-ends">
+        <span>Not at all</span>
+        <span>Complete cognitive understanding</span>
       </div>
     </div>
   );
@@ -266,7 +271,7 @@ function roundViewer(isSpeaker: boolean, isPair: boolean): 'speaker' | 'listener
   return isPair ? 'listener' : 'watcher';
 }
 
-export function PostRevealLiveSliders({ round, check1, checks = [], viewerId, nameOf, onQueueSlider, onCommitSlider, onCelebrating, topic, notice }: {
+export function PostRevealLiveSliders({ round, check1, checks = [], viewerId, nameOf, onQueueSlider, onCommitSlider, onCelebrating, topic, notice, ran = false }: {
   round: ListeningRound;
   check1: ListeningCheck;
   checks?: readonly ListeningCheck[];
@@ -280,6 +285,8 @@ export function PostRevealLiveSliders({ round, check1, checks = [], viewerId, na
   topic?: ReactNode;
   /** Above the result once the round is over: who ended it (D74). */
   notice?: ReactNode;
+  /** It was running while this view showed it. */
+  ran?: boolean;
 }) {
   const isSpeaker = round.speakerId === viewerId;
   const isPair = isInRoundPair(round, viewerId);
@@ -296,6 +303,9 @@ export function PostRevealLiveSliders({ round, check1, checks = [], viewerId, na
   const confidence = isLivePair && !isSpeaker ? localSlider : serverConfidence;
   const bothTen = belief === 10 && confidence === 10;
   const celebrating = isLivePair && bothTen;
+  // Round 11, D124: at 10/10 what the round was about has done its work and goes, and it does not come back as the round ends
+  // in front of you. A round opened later from the chat still says what it was about.
+  const aboutGoes = bothTen && (round.status === 'active' || ran);
   useLayoutEffect(() => {
     onCelebrating?.(celebrating);
     return () => onCelebrating?.(false);
@@ -309,7 +319,7 @@ export function PostRevealLiveSliders({ round, check1, checks = [], viewerId, na
         {notice}
         {celebrating ? <RoundGoodNews round={round} viewerId={viewerId} speakerName={speakerName} listenerName={listenerName}>{journey}</RoundGoodNews> : journey}
         <LegacyExtraChecksCard checks={checks} nameOf={nameOf} />
-        {topic}
+        {!aboutGoes && topic}
       </RoundInfo>
       {isLivePair && !celebrating && (
         <RoundActions>

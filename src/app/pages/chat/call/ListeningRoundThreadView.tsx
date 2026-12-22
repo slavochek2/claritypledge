@@ -243,7 +243,7 @@ function RoundBodyContent({
   const body = () => {
     if (round.status === 'pending') return <PendingView round={round} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onCancel={handlers.onCancel} onNotNow={handlers.onNotNow} topic={topic} />;
     if ((round.status === 'active' || round.status === 'ended') && revealed && check1) {
-      return <PostRevealLiveSliders round={round} check1={check1} checks={checks} viewerId={viewerId} nameOf={nameOf} onQueueSlider={onQueueSlider} onCommitSlider={handlers.onCommitSlider} onCelebrating={onCelebrating} topic={topic} notice={notice} />;
+      return <PostRevealLiveSliders round={round} check1={check1} checks={checks} viewerId={viewerId} nameOf={nameOf} onQueueSlider={onQueueSlider} onCommitSlider={handlers.onCommitSlider} onCelebrating={onCelebrating} topic={topic} notice={notice} ran={ran} />;
     }
     if (round.status === 'active') return <ActivePreRevealSection round={round} check1={check1} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onSubmitRating={handlers.onSubmitRating} topic={topic} cardTopic={<RoundTopic inCard round={round} viewerId={viewerId} topicPreview={topicPreview} />} />;
     return <RoundInfo>{notice}{topic}</RoundInfo>;

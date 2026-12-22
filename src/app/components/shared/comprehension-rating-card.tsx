@@ -62,6 +62,8 @@ export interface ComprehensionRatingCardProps {
   scale?: 'buttons' | 'slider';
   /** Accessible name of the slider (`scale="slider"`); default the question. */
   sliderLabel?: string;
+  /** P1857 D126: the slider's end labels (and the hint that covers them) stand under it instead of over it. */
+  endsBelow?: boolean;
   /** P1857 D109: shown between the question and the scale (a phone's round: the point being rated). */
   underQuestion?: ReactNode;
   /**
@@ -72,7 +74,7 @@ export interface ComprehensionRatingCardProps {
 }
 
 /** The 0-10 scale with its end labels; with `emptyHint`, the scale is ringed and the hint says why Submit did nothing. */
-function RatingScaleBlock({ lowLabel, highLabel, emptyHint, marked, selectedRating, onSelect, disabled, wrap, slider }: {
+function RatingScaleBlock({ lowLabel, highLabel, emptyHint, marked, selectedRating, onSelect, disabled, wrap, slider, endsBelow }: {
   lowLabel: string;
   highLabel: string;
   emptyHint: string | null;
@@ -83,15 +85,17 @@ function RatingScaleBlock({ lowLabel, highLabel, emptyHint, marked, selectedRati
   wrap: boolean;
   /** Set: a 0-10 slider with this accessible name instead of the buttons. */
   slider: string | null;
+  endsBelow: boolean;
 }) {
-  return (
+  const ends = (
     <>
       {/* P1776 (founder, phone): with the slider the number sits in the thumb, so the card has no number row; the "pick a
           number" hint covers the end labels while it shows (they keep their height and stay readable to a screen reader),
           so nothing moves (P1767). */}
       {/* The slider's row always keeps one line: on a short phone the callers hide the labels, and the hint then still has
           its line, so tapping Submit early moves nothing (P1767). */}
-      <div className={`relative w-full max-w-sm ${slider !== null ? 'min-h-4' : ''}`} data-testid="rating-label-row">
+      {/* D126: under the slider they clear its thumb and take no press, so its reach stays whole. */}
+      <div className={`relative w-full max-w-sm ${slider !== null ? 'min-h-4' : ''} ${endsBelow ? 'pointer-events-none !mt-3' : ''}`} data-testid="rating-label-row">
         <div className={`flex items-end justify-between gap-2 text-xs text-muted-foreground ${slider !== null && emptyHint ? 'opacity-0' : ''}`}>
           <span className="shrink-0 whitespace-nowrap">{lowLabel}</span>
           <span className="text-right">{highLabel}</span>
@@ -100,6 +104,11 @@ function RatingScaleBlock({ lowLabel, highLabel, emptyHint, marked, selectedRati
           <p role="alert" data-testid="rating-empty-hint" className="absolute inset-x-0 bottom-0 truncate text-xs font-medium text-blue-700">{emptyHint}</p>
         )}
       </div>
+    </>
+  );
+  return (
+    <>
+      {!endsBelow && ends}
       <div className={`flex w-full justify-center rounded-lg ${emptyHint ? 'ring-2 ring-blue-500 ring-offset-2' : ''}`} data-testid={marked ? 'rating-scale' : undefined}>
         {slider !== null ? (
           <div className="w-full max-w-sm px-1 pt-3">
@@ -118,6 +127,7 @@ function RatingScaleBlock({ lowLabel, highLabel, emptyHint, marked, selectedRati
           <RatingButtons selectedValue={selectedRating} onSelect={onSelect} disabled={disabled} wrap={wrap} />
         )}
       </div>
+      {endsBelow && ends}
       {emptyHint && slider === null && (
         <p role="alert" data-testid="rating-empty-hint" className="text-xs font-medium text-blue-700">{emptyHint}</p>
       )}
@@ -163,7 +173,7 @@ function sliderNameFor(scale: 'buttons' | 'slider' | undefined, sliderLabel?: st
   return sliderLabel ?? question ?? 'Rating';
 }
 
-export function ComprehensionRatingCard({ question, onSelect, className = '', onSkip, skipLabel = 'Speak freely', onBack, disabled = false, submitLabel = 'Submit', ctaClassName, questionClassName, onSelectionChange, initialValue = null, lowLabel = 'Not at all', highLabel = 'Complete cognitive understanding', wrapScale = false, hideSubmitUntilSelected = false, emptySubmitHint, scale, sliderLabel, underQuestion, pinSubmit }: ComprehensionRatingCardProps) {
+export function ComprehensionRatingCard({ question, onSelect, className = '', onSkip, skipLabel = 'Speak freely', onBack, disabled = false, submitLabel = 'Submit', ctaClassName, questionClassName, onSelectionChange, initialValue = null, lowLabel = 'Not at all', highLabel = 'Complete cognitive understanding', wrapScale = false, hideSubmitUntilSelected = false, emptySubmitHint, scale, sliderLabel, endsBelow = false, underQuestion, pinSubmit }: ComprehensionRatingCardProps) {
   const [selectedRating, setSelectedRating] = useState<number | null>(initialValue);
   const [showEmptyHint, setShowEmptyHint] = useState(false);
 
@@ -197,6 +207,7 @@ export function ComprehensionRatingCard({ question, onSelect, className = '', on
       disabled={disabled}
       wrap={wrapScale}
       slider={sliderNameFor(scale, sliderLabel, question)}
+      endsBelow={endsBelow}
     />
   );
   const actions = (

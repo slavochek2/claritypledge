@@ -1,7 +1,7 @@
 /**
  * @file p1857-round8-marks-and-notice.test.tsx
  * @description P1857 round 8. D106: every opt-in mark has its icon (check, question mark, X) in the quiet colours, a small
- * picture shows the icon alone, and your own undecided or opted-out picture says "Opt in?". D107: the request notice reads
+ * picture shows the icon alone; round 11, D121: your own reads its state in the same grey until you have opted in. D107: the request notice reads
  * "See the point" / "See the story", then "Show less". D108: not opted in, its filled button reads "Review principle", with
  * no explaining line, and the yes on the principle it opens accepts the request.
  */
@@ -58,18 +58,19 @@ describe('D106: every mark has its icon', () => {
     }
   });
 
-  it('your own: "Opt in?" with the state\'s icon, blue-bordered, until opted in; then "Opted in", still opening the principle', () => {
+  it('D121: your own reads its state with its icon, in everyone\'s grey until opted in; each opens the principle', () => {
     for (const s of STATES) {
       for (const small of [false, true]) {
         const open = vi.fn();
         render(<OptInMark optedIn={s === 'in'} state={s} small={small} onClick={open} />);
         const button = screen.getByTestId('tile-review-principle');
-        expect(button.textContent).toBe(s === 'in' ? (small ? '' : WORD.in) : LISTENING_GAME_UI.optInQuestion);
+        expect(button.textContent).toBe(s === 'in' ? (small ? '' : WORD.in) : WORD[s]);
         expect(icons(button)).toEqual([ICON[s]]);
         expect(button.className).toContain('after:-inset-3');
         if (s !== 'in') {
-          expect(button.innerHTML).toContain('border-blue-500');
-          expect(button.getAttribute('aria-label')!.startsWith(LISTENING_GAME_UI.optInQuestion)).toBe(true);
+          expect(button.innerHTML).not.toMatch(/blue|red/);
+          expect(button.firstElementChild!.className).toContain('text-neutral-300');
+          expect(button.getAttribute('aria-label')!.startsWith(WORD[s])).toBe(true);
         }
         fireEvent.click(button);
         expect(open).toHaveBeenCalledTimes(1);
@@ -89,11 +90,11 @@ const notice = (r: ListeningRound, selfOptedIn = true) => render(
 );
 
 describe('D106: your own mark in a phone\'s strip', () => {
-  it('a picture too narrow for the word drops it and keeps the icon, the border and the full label; a large picture never does', () => {
+  it('a picture too narrow for the word drops it and keeps the icon and the full label; a large picture never does', () => {
     const { rerender } = render(<OptInMark optedIn={false} state="undecided" small onClick={() => {}} />);
-    const word = () => screen.getByText(LISTENING_GAME_UI.optInQuestion);
+    const word = () => screen.getByText(LISTENING_GAME_UI.undecidedMark);
     expect(word().className).toContain('[@container(max-width:62px)]:hidden');
-    expect(screen.getByTestId('tile-review-principle').getAttribute('aria-label')).toContain(LISTENING_GAME_UI.optInQuestion);
+    expect(screen.getByTestId('tile-review-principle').getAttribute('aria-label')).toContain(LISTENING_GAME_UI.undecidedMark);
     rerender(<OptInMark optedIn={false} state="undecided" onClick={() => {}} />);
     expect(word().className).not.toContain('hidden');
   });

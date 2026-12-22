@@ -9,6 +9,7 @@ import { FeedStoryCard } from '@/app/components/feed/feed-story-card';
 import { StoryCardDetail } from '@/app/components/social/StoryCardDetail';
 import { ListeningTopicPicker } from '@/app/pages/chat/call/ListeningTopicPicker';
 import { RoundTopic } from '@/app/pages/chat/call/RoundTopic';
+import { keepTopicsOpenFor } from '@/app/pages/chat/call/use-topic-open';
 import type { ListeningRound } from '@/app/data/call-listening-types';
 import type { PointSummary, StoryWithAuthor } from '@/app/types';
 
@@ -42,11 +43,21 @@ const point = (id: string, statement: string) => ({
 const linkedPoints = [point('p1', 'Meetings need a goal'), point('p2', 'Agendas help')];
 
 const round = { id: 'r1', pointId: null, storyId: 's1', speakerId: 'speaker', listenerId: 'listener', partnerId: 'listener', starterId: 'speaker' } as unknown as ListeningRound;
-const inRound = (viewerId: string, text: string | null = 'The meeting that went nowhere.') => render(
+const closed = (viewerId: string, text: string | null = 'The meeting that went nowhere.') => render(
   <MemoryRouter><RoundTopic round={round} viewerId={viewerId} topicPreview={text ? { kind: 'story', id: 's1', text } : null} /></MemoryRouter>,
 );
+/** P1857 round 11, D123: the story's card opens from its one line, at every size. */
+const inRound = (...args: Parameters<typeof closed>) => {
+  const v = closed(...args);
+  const line = screen.getByTestId('listening-topic-line');
+  if (line.getAttribute('aria-expanded') === 'false') fireEvent.click(line);
+  return v;
+};
+let call = 0;
 
 beforeEach(() => {
+  call += 1;
+  keepTopicsOpenFor(`conv-${call}:`); // another call: every topic starts closed
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} });
   h.loadAttachment.mockReset().mockResolvedValue({ kind: 'story', id: 's1', title: 't', tags: [], story, linkedPoints });
   h.getStoriesForPoints.mockReset().mockResolvedValue(new Map([
@@ -112,10 +123,23 @@ describe('the story topic in the round (UAT 1)', () => {
     expect(screen.queryByTestId('listening-round-story-card')).toBeNull();
   });
 
-  it('keeps the one line that opens on a tap for a phone or a short window', async () => {
-    inRound('listener');
-    expect(screen.getByTestId('listening-topic-line').getAttribute('aria-expanded')).toBe('false');
+  // Round 11, D123 replaces "the one line that opens on a tap for a phone or a short window" and its preview of the text.
+  it('is one quiet line, "See the story", with none of its text and no read, until it is opened; then "Show less"', async () => {
+    const v = closed('listener');
+    const line = screen.getByTestId('listening-topic-line');
+    expect(line.textContent).toBe('See the story');
+    expect(line.className).not.toMatch(/lg:hidden|max-height:700px/);
+    expect(v.container.textContent).toBe('See the story');
+    expect(h.loadAttachment).not.toHaveBeenCalled();
+    fireEvent.click(line);
+    expect(line.textContent).toBe('Show less');
     await screen.findByTestId('listening-round-story-card');
+    fireEvent.click(line);
+    expect(line.textContent).toBe('See the story');
+    expect(screen.getByTestId('listening-round-story-card').closest('.hidden')).not.toBeNull();
+    fireEvent.click(line);
+    expect(h.loadAttachment, 'opened again: read once').toHaveBeenCalledTimes(1);
+    expect(v.container.querySelector('.hidden [data-testid="listening-round-story-card"]')).toBeNull();
   });
 });
 

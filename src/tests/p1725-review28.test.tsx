@@ -240,15 +240,15 @@ describe('opt-in mark icons', () => {
   });
 
   // Changed by P1857 round 2, D21: words, with no icon (was a cross); round 3, D40: the word is "Undecided" (was "Opt in").
-  // Round 8, D106: an icon again (a question mark), and your own picture reads "Opt in?".
-  it('Review 28, P1857 D106: not opted in shows "Opt in?" with a question mark, hidden from assistive tech', () => {
+  // Round 8, D106: an icon again (a question mark). Round 11, D121: your own picture reads "Undecided" too.
+  it('Review 28, P1857 D121: not opted in shows "Undecided" with a question mark, hidden from assistive tech', () => {
     render(<OptInMark optedIn={false} onClick={vi.fn()} />);
     const mark = screen.getByTestId('tile-review-principle');
     const svgs = mark.querySelectorAll('svg');
     expect(svgs).toHaveLength(1);
     expect(svgs[0]?.getAttribute('aria-hidden')).toBe('true');
     expect(svgs[0]?.getAttribute('class')).toContain('lucide-circle-help');
-    expect(mark).toHaveTextContent(LISTENING_GAME_UI.optInQuestion);
+    expect(mark).toHaveTextContent(LISTENING_GAME_UI.undecidedMark);
   });
 });
 

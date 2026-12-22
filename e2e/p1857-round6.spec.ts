@@ -526,14 +526,17 @@ test('D83, D87: a point through a whole round on two phones, opened and closed i
   await opensAndCloses(pageA, a.getByTestId('listening-topic-line'), a.getByTestId('listening-round-topic'), a.getByRole('slider'), 'both answered', '23-both-answered');
   for (const p of [pageA, pageB]) await toTen(p);
   await expect(a.getByTestId('listening-good-news')).toBeVisible({ timeout: STEP });
-  await opensAndCloses(pageA, a.getByTestId('listening-topic-line'), a.getByTestId('listening-round-topic'), a.getByTestId('listening-end-round-main'), '10/10', '24-ten');
+  // Round 11, D124 (it replaces "the point stands at 10/10 and stays after the end"): the good news stands without it.
+  for (const s of [NARROW, PHONE]) { await size(pageA, s); await expect(a.getByTestId('listening-round-topic'), `10/10, ${s.width}`).toHaveCount(0); await oneFilled(pageA, `10/10, ${s.width}`); await shot(pageA, `24-ten-${s.width}`); }
   await a.getByTestId('listening-end-round-main').click();
-  // D81: a round that had started stays on the other phone until ×, with its point.
+  // D81: a round that had started stays on the other phone until ×; after a 10/10 its point does not come back (D124).
   await expect(b.getByTestId('listening-ended-notice')).toBeVisible({ timeout: STEP });
-  await opensAndCloses(pageB, b.getByTestId('listening-topic-line'), b.getByTestId('listening-round-topic'), null, 'ended by the other person', '25-ended-by-the-other');
+  for (const s of [NARROW, PHONE]) { await size(pageB, s); await expect(b.getByTestId('listening-round-topic'), `ended, ${s.width}`).toHaveCount(0); await shot(pageB, `25-ended-by-the-other-${s.width}`); }
   await b.getByTestId('listening-panel-close').click();
-  // D87: outside a round it is as before: your own first name, and the words.
-  await expect(myTile(pageB).getByTestId('call-tile-name')).toHaveText(B.name.split(' ')[0]!);
+  // D87: outside a round the words are back. Round 11, D122: your own small picture has no name on a phone; the other's has.
+  await expect(pageB.getByTestId('call-self-view')).toBeVisible();
+  await expect(myTile(pageB).getByTestId('call-tile-name')).toHaveCount(0);
+  await expect(otherTile(pageB).getByTestId('call-tile-name')).toHaveText(A.name);
   await expect(otherTile(pageB).getByTestId('tile-opted-in')).toHaveText(/Opted in/);
   // Both cameras of the walk still show a picture (the one thing seen while looking for D88's black one).
   for (const p of [pageA, pageB]) expect(await p.locator('[data-testid="call-tile"] video').evaluateAll((vs) => vs.filter((v) => (v as HTMLVideoElement).videoWidth > 0 && !(v as HTMLVideoElement).paused).length)).toBe(2);

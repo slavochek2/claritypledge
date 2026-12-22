@@ -18,7 +18,7 @@ import { roomStageShows, useDuoLayout } from './duo-layout';
 import { StreamVideo, TrackVideo } from './CallVideo';
 import { PictureRoom } from './PictureRoom';
 import { evenGrid } from './even-grid';
-import { useRoom } from './picture-fit';
+import { phoneCameraRatio, useRoom } from './picture-fit';
 import { CornerBars } from './ConnectionBars';
 import type { ScreenModel } from './call-screen-model';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
@@ -55,19 +55,19 @@ function Portrait({ model, tile }: { model: ScreenModel; tile?: CallTile }) {
   );
 }
 
-/** R3: the room your own small picture has on a phone: a phone camera's shape (9:16, or 16:9 sideways). Another shape gets
- *  its own box in it, so your whole picture shows. */
-const SELF_ROOM = 'h-36 w-[5.0625rem] landscape:h-20 landscape:w-36';
+/** R3: the room your own small picture has on a phone. Your whole picture shows in its own shape, 144 px on its longer side
+ *  (round 11, D122: a wide camera stood in the room of an upright one, about 80 x 45 px). */
+const SELF_ROOM = 'h-36 w-36 landscape:h-20';
 const SELF_VIEW = { phone: cn('absolute bottom-2 right-2 max-h-[62%]', SELF_ROOM), phoneOff: 'absolute bottom-2 right-2 h-28 max-h-[62%] w-20', desktop: 'absolute bottom-3 right-3 aspect-video w-[22%] min-w-44 max-w-72' };
 
-function SelfPicture({ self, video }: { self: CallTile; video: NonNullable<CallTile['video']> }) {
+function SelfPicture({ self, video, onPhone }: { self: CallTile; video: NonNullable<CallTile['video']>; onPhone: boolean }) {
   const [ratio, setRatio] = useState<number | null>(null);
   return (
-    <PictureRoom ratio={ratio} corner>
+    <PictureRoom ratio={ratio ?? (onPhone ? phoneCameraRatio() : null)} corner>
       {(box) => (
         <div style={box} className={cn('relative overflow-hidden rounded-xl border border-white/20 bg-black shadow-lg', !box && 'h-full w-full')}>
           <TrackVideo track={video} mirror onRatio={setRatio} />
-          <CornerBars quality={self.quality} name={self.name} />
+          <CornerBars quality={self.quality} name={self.name} onlyWhenWeak={onPhone} />
         </div>
       )}
     </PictureRoom>
@@ -88,7 +88,7 @@ function DirectStage({ model, call, isDesktop }: { model: ScreenModel; call: Use
       )}
       {remote && <CornerBars quality={remote.quality} name={remote.name} />}
       {self?.video && (
-        <div data-testid="call-self-view" className={isDesktop ? SELF_VIEW.desktop : cn('absolute bottom-3 right-3', SELF_ROOM)}><SelfPicture self={self} video={self.video} /></div>
+        <div data-testid="call-self-view" className={isDesktop ? SELF_VIEW.desktop : cn('absolute bottom-3 right-3', SELF_ROOM)}><SelfPicture self={self} video={self.video} onPhone={!isDesktop} /></div>
       )}
     </div>
   );
@@ -107,7 +107,7 @@ function selfFirst(tiles: CallTile[]): CallTile[] {
   return [...tiles.filter((t) => t.isLocal), ...tiles.filter((t) => !t.isLocal)];
 }
 
-type TileOf = (tile: CallTile, options?: { small?: boolean; card?: 'corner' | 'none'; underBar?: boolean; fit?: 'centre' | 'corner'; clearCorner?: boolean; className?: string }) => ReactNode;
+type TileOf = (tile: CallTile, options?: { small?: boolean; card?: 'corner' | 'none'; underBar?: boolean; fit?: 'centre' | 'corner'; clearCorner?: boolean; ownOnPhone?: boolean; className?: string }) => ReactNode;
 
 /** D60: on a desktop a picture is never cut by more than a tenth; on a phone it fills its place as before. */
 const fitOn = (isDesktop: boolean) => (isDesktop ? 'centre' as const : undefined);
@@ -230,7 +230,7 @@ function Duo({ tiles, isDesktop, tileOf }: { tiles: CallTile[]; isDesktop: boole
   return (
     <div data-testid="call-duo" data-layout={isDesktop ? 'spotlight' : undefined} className="relative h-full">
       {tileOf(theirs, { clearCorner: true, underBar: !isDesktop, fit: fitOn(isDesktop) })}
-      <div data-testid="call-self-view" className={isDesktop ? SELF_VIEW.desktop : mine.video ? SELF_VIEW.phone : SELF_VIEW.phoneOff}>{tileOf(mine, { small: true, fit: 'corner', className: 'border border-white/30 shadow-lg' })}</div>
+      <div data-testid="call-self-view" className={isDesktop ? SELF_VIEW.desktop : mine.video ? SELF_VIEW.phone : SELF_VIEW.phoneOff}>{tileOf(mine, { small: true, fit: 'corner', ownOnPhone: !isDesktop, className: 'border border-white/30 shadow-lg' })}</div>
     </div>
   );
 }

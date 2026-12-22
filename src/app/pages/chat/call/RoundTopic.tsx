@@ -3,10 +3,13 @@
  * @description The round's point or story. Where there is little room (a phone, or a short window) it is one
  * line that opens on a tap, so it does not push the round down (founder, P1767). P1857 D83: it opens to its whole text in
  * every step, and stays open or closed as it was left when the step changes (use-topic-open.ts). Round 8, D109: at a phone's
- * rating step it stands in the rating card, under the question.
+ * rating step it stands in the rating card, under the question. Round 11, D123: a story shows none of its text until it is
+ * opened, at every size and in every step: one quiet line, "See the story".
  */
-import { useEffect, useId, useRef, type RefObject } from 'react';
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
+import { cn } from '@/lib/utils';
 import { TopicOpenMark } from './TopicOpenMark';
+import { LISTENING_GAME_UI } from './call-listening-copy';
 import type { ListeningRound } from '@/app/data/call-listening-game';
 import type { RoundTopicPreview } from '@/app/data/call-listening-topics';
 import { ListeningRoundPointCard } from './ListeningRoundPointCard';
@@ -70,6 +73,33 @@ function TopicText({ kind, text, open, bodyId, onToggle }: { kind: 'point' | 'st
   );
 }
 
+/** D123: a story's whole control, as in the request notice (D107). 40 px to tap in a lower line. `low`: a running round on a
+ *  short phone, where the line is lower and its reach grows over the text above. Its card is read when first
+ *  opened, and kept, so closing it loses no place and reads nothing again. */
+function StoryTopic({ open, low, onToggle, boxRef, children }: { open: boolean; low: boolean; onToggle: () => void; boxRef: RefObject<HTMLDivElement | null>; children: ReactNode }) {
+  const bodyId = useId();
+  const read = useRef(open);
+  if (open) read.current = true;
+  return (
+    <div ref={boxRef} className="shrink-0" data-testid="listening-round-topic" data-topic-open={open ? '' : undefined}>
+      <button
+        type="button"
+        data-testid="listening-topic-line"
+        aria-expanded={open}
+        aria-controls={bodyId}
+        onClick={onToggle}
+        className={cn(
+          "relative flex h-8 items-center rounded-md pr-2 after:absolute after:-inset-y-1 after:inset-x-0 after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          low && '[@media(max-height:600px)]:h-6 [@media(max-height:600px)]:after:-top-3',
+        )}
+      >
+        <TopicOpenMark open={open} closedWord={LISTENING_GAME_UI.seeTheStory} />
+      </button>
+      <div id={bodyId} className={open ? 'mt-1' : 'hidden'}>{read.current && children}</div>
+    </div>
+  );
+}
+
 /** What the round is about; no kind: nothing. A round known only by its preview has no id of its own. */
 function topicOf(round: ListeningRound, topicPreview: TopicPreview): { kind: 'point' | 'story' | undefined; id: string | null } {
   if (round.pointId) return { kind: 'point', id: round.pointId };
@@ -120,12 +150,14 @@ export function RoundTopic({ round, viewerId, topicPreview, inCard = false }: { 
   const text = topicPreview?.text ?? keptTopicText(viewerId, kind, id ?? '');
   // A story with an id is read by its card, so a watcher with no preview text yet still gets it; a story known only by a preview needs the words.
   if (kind === 'story' && !text && !round.storyId) return null;
+  const card = <RoundTopicCard round={round} viewerId={viewerId} topicPreview={topicPreview} kind={kind} text={text} />;
+  if (kind === 'story') return <StoryTopic open={open} low={round.status !== 'pending'} onToggle={inCard ? pressInCard : toggle} boxRef={box}>{card}</StoryTopic>;
   if (inCard) {
     return (
       <div ref={box} data-testid="listening-round-topic" data-topic-open={open ? '' : undefined}>
         <TopicText kind={kind} text={text ?? ''} open={open} bodyId={bodyId} onToggle={pressInCard} />
         <div id={bodyId} className={open ? 'mt-2' : 'hidden'}>
-          <RoundTopicCard round={round} viewerId={viewerId} topicPreview={topicPreview} kind={kind} text={text} />
+          {card}
         </div>
       </div>
     );
@@ -145,7 +177,7 @@ export function RoundTopic({ round, viewerId, topicPreview, inCard = false }: { 
         <TopicOpenMark open={open} />
       </button>
       <div id={bodyId} className={open ? 'max-lg:mt-2 [@media(max-height:700px)]:mt-2' : 'max-lg:hidden [@media(max-height:700px)]:hidden'}>
-        <RoundTopicCard round={round} viewerId={viewerId} topicPreview={topicPreview} kind={kind} text={text} />
+        {card}
       </div>
     </div>
   );

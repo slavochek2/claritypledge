@@ -28,9 +28,10 @@ export function ConnectionBars({ quality, className, onlyWhenWeak = false }: { q
   );
 }
 
-/** The bars on their own dark label, for a picture that carries no name: only a screen reader gets it. */
-export function CornerBars({ quality, name }: { quality: CallTile['quality']; name: string }) {
-  if (!quality || quality === 'unknown') return null;
+/** The bars on their own dark label, for a picture that carries no name: only a screen reader gets it. `onlyWhenWeak`: your
+ *  own small picture on a phone (P1857 D122). */
+export function CornerBars({ quality, name, onlyWhenWeak = false }: { quality: CallTile['quality']; name: string; onlyWhenWeak?: boolean }) {
+  if (!quality || quality === 'unknown' || (onlyWhenWeak && !isWeak(quality))) return null;
   return (
     <span className="pointer-events-none absolute bottom-1.5 left-1.5 z-10 flex items-center rounded bg-black/60 p-1">
       <span className="sr-only">{name}</span>

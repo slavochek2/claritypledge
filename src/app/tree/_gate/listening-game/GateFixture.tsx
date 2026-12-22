@@ -6,8 +6,8 @@
  *   cards-down (nobody asked yet) | drafting (choosing a point in the chat) | asked | incoming-request | number-needed |
  *   speaker-waiting (you answered) | listener-answer | active-round | verified-10 | ring-active | watcher-thread |
  *   host-watcher | others (a round you are not watching) | mobile-drawer (as active-round) | two-idle | before-yes (you have not opted in) | alone
- * `kind=dm`: a one-on-one call. `tiles=N` up to 90. `video=1`: pictures. `point=1`: the round is about a point.
- * `unread=N`: N messages arrive. `recording=1`: the call is recorded. `transcribe=0`: transcribing is not offered.
+ * `kind=dm`: a one-on-one call. `tiles=N` up to 90. `video=1`: pictures. `point=1` or `story=1`: what the round is about.
+ * `unread=N`: N messages arrive. `recording=1`: the call is recorded. `transcribe=0`: transcribing is not offered; `transcribe=on`: you are transcribing.
  * `share=them` or `share=me`: a screen is shared.
  * P1862: `bars=1` rates everyone's connection, one of each kind in turn, and mutes every second person.
  */
@@ -78,7 +78,8 @@ function withoutEvent<T extends object | null>(value: T, isDm: boolean): T {
 
 function useFixtureGame(params: URLSearchParams, phase: string, isDm: boolean) {
   const withPoint = params.get('point') === '1';
-  const openRound = useMemo(() => withoutEvent(buildFixtureRound(phase, withPoint), isDm), [phase, withPoint, isDm]);
+  const withStory = params.get('story') === '1';
+  const openRound = useMemo(() => withoutEvent(buildFixtureRound(phase, withPoint, withStory), isDm), [phase, withPoint, withStory, isDm]);
   const checks = useMemo(() => buildFixtureChecks(phase, openRound), [phase, openRound]);
   const base = useMemo(
     () => ({ ...withoutEvent(buildFixtureGame(phase, openRound, checks), isDm), draftPointId: withPoint ? FIXTURE_POINT_ID : null }),
@@ -88,6 +89,8 @@ function useFixtureGame(params: URLSearchParams, phase: string, isDm: boolean) {
 }
 
 const TRANSCRIBE = { on: false, starting: false, start: () => undefined, stop: () => undefined };
+const TRANSCRIBING = { ...TRANSCRIBE, on: true };
+const transcribeOf = (param: string | null) => (param === '0' ? undefined : param === 'on' ? TRANSCRIBING : TRANSCRIBE);
 const nothing = () => undefined;
 
 /** What stands in the chat's place. */
@@ -147,7 +150,7 @@ export function GateFixture() {
       <div ref={root} data-testid="p1725-gate-fixture" data-phase={phase} className="fixed inset-0 flex overflow-hidden bg-neutral-900 text-white">
         <RoomColumn
           ctx={ctx} model={model} userId={viewerId} authors={FAKE_AUTHORS} game={game}
-          tr={{ transcribe: params.get('transcribe') === '0' ? undefined : TRANSCRIBE, otherName: params.get('other') === '1' ? 'Test Listener' : null, onJoin: params.get('other') === '1' ? nothing : undefined, onAction: nothing }}
+          tr={{ transcribe: transcribeOf(params.get('transcribe')), otherName: params.get('other') === '1' ? 'Test Listener' : null, onJoin: params.get('other') === '1' ? nothing : undefined, onAction: nothing }}
           panels={panels} isDesktop={isDesktop} inCall panelOpen={panel !== null || panels.covering} topHeader="pt-2"
           chat={{ press: nothing, shown: false, roundAway: panels.covering, choiceShown: game.listening.drafting && !panels.covering }} minimise={nothing} pillGone={false} onEnd={nothing} onMirror={nothing}
           onReturnToRound={() => { panels.uncover(); game.round.unfold(); }} goToChat={nothing}

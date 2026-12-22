@@ -99,10 +99,8 @@ export const LISTENING_GAME_UI = {
   roundBarPair: (speaker: string, listener: string) => `${speaker} and ${listener}`,
   /** Each starts with the visible word (D40), so the button's name contains what it shows. */
   optedInMarkMine: 'Opted in: you opted in. Tap to read the principle, or to opt out.',
-  /** D106: your own picture until you have opted in, the action in place of the state. */
-  optInQuestion: 'Opt in?', // [copy: draft] P1857 D106
-  notOptedInMarkMine: 'Opt in? You have not opted in yet. Tap to read the principle.', // [copy: draft] P1857 D106
-  optedOutMarkMine: 'Opt in? You are out of listening rounds. Tap to read the principle, or to opt in.', // [copy: draft] P1857 D106
+  notOptedInMarkMine: 'Undecided: you have not opted in yet. Tap to read the principle.', // P1857 D121
+  optedOutMarkMine: 'Opted out: you are out of listening rounds. Tap to read the principle, or to opt in.', // P1857 D121
   seesPrincipleOnAccept: 'Sees the principle when they accept',
   notInCall: (name: string | null | undefined) => `${first(name)} is not in the call`,
   askToListenAbout: (name: string | null | undefined) => (name?.trim() ? `Ask ${first(name)} to listen about this` : 'Ask someone to listen about this'),

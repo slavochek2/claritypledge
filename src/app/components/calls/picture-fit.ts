@@ -10,6 +10,9 @@ export const MOST_CUT = 0.1;
 /** Before the first frame says otherwise, a camera is taken to be as wide as most are, so the box rarely changes shape. */
 const USUAL_RATIO = 16 / 9;
 
+/** The shape a phone's own camera most likely has: held upright 9:16, sideways 16:9. */
+export const phoneCameraRatio = () => (window.innerWidth > window.innerHeight ? 16 / 9 : 9 / 16);
+
 /** How much of the video `object-cover` cuts in a box of this shape (0 to 1), of its height or of its width. */
 export function cutBy(boxRatio: number, videoRatio: number): number {
   return 1 - Math.min(boxRatio, videoRatio) / Math.max(boxRatio, videoRatio);

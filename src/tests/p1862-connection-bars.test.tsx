@@ -56,15 +56,23 @@ describe('places without a name label', () => {
   const inside = (id: string) => screen.getByTestId(id).querySelectorAll('[data-testid="connection-bars"]').length;
   const all = () => screen.queryAllByTestId('connection-bars').map((b) => b.dataset.quality);
 
+  // P1857 round 11, D122: on a phone your own small picture carries the bars only while they are weak.
   it.each([
-    ['both cameras on', { ...ann, video }, { ...me, video }, ['poor', 'good']],
-    ['the other camera off', ann, { ...me, video }, ['poor', 'good']],
+    ['both cameras on', { ...ann, video }, { ...me, video }, ['poor']],
+    ['the other camera off', ann, { ...me, video }, ['poor']],
+    ['both cameras on, mine weak', { ...ann, video }, { ...me, quality: 'lost' as const, video }, ['poor', 'lost']],
     ['my camera off', { ...ann, video }, me, ['poor']],
-  ])('one-on-one stage, %s', (_, them, mine, expected) => {
+  ])('one-on-one stage on a phone, %s', (_, them, mine, expected) => {
     const model = { mode: 'direct' as const, conversationId: 'c', name: 'Ann', status: '00:10', direct: true, message: null, chat: undefined };
     render(<CallStage model={model} call={fakeCall({ status: 'in-call', tiles: [mine, them] })} preview={null} onOk={() => {}} />);
     expect(all()).toEqual(expected);
     expect(screen.getAllByTestId('connection-bars').map((b) => b.parentElement?.textContent)).toEqual(expected.map((q) => (q === 'poor' ? 'Ann' : 'Me')));
+  });
+
+  it('one-on-one stage on a desktop: your own bars show when good too', () => {
+    const model = { mode: 'direct' as const, conversationId: 'c', name: 'Ann', status: '00:10', direct: true, message: null, chat: undefined };
+    render(<CallStage isDesktopOverride model={model} call={fakeCall({ status: 'in-call', tiles: [{ ...me, video }, { ...ann, video }] })} preview={null} onOk={() => {}} />);
+    expect(all()).toEqual(['poor', 'good']);
   });
 
   it.each([['on', { ...ann, video }], ['off', ann]])('floating window, their camera %s: one set each', (_, them) => {

@@ -253,11 +253,12 @@ describe('P1837 6: everyone already in', () => {
 });
 
 describe('P1837 7: the member list', () => {
-  it('shows "n of cap" in the title and marks the creator', async () => {
+  // P1857 round 11, D125: the title says how many are in, not the cap ("of 100000").
+  it('says how many members in the title, without the cap, and marks the creator', async () => {
     h.authors.mockResolvedValue([author('p-me', 'Me Myself'), author('p-ben', 'Ben Test')]);
     h.creator.mockResolvedValue('p-me');
     render(<MemoryRouter><MembersDialog conversationId="g1" onClose={vi.fn()} /></MemoryRouter>);
-    expect(await screen.findByText('Members · 2 of 30')).toBeTruthy();
+    expect(await screen.findByText('Members · 2')).toBeTruthy();
     const rows = await screen.findAllByTestId('group-member');
     await waitFor(() => expect(rows[0]).toHaveTextContent('Creator'));
     expect(rows[1]).not.toHaveTextContent('Creator');

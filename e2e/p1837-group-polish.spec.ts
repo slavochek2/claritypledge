@@ -127,7 +127,7 @@ for (const [w, h] of WIDTHS) {
 
     await menuItem(page, 'Members');
     const members = page.getByTestId('group-members');
-    await expect(members.getByRole('heading', { name: /^Members · 3 of \d+$/ })).toBeVisible({ timeout: 20_000 });
+    await expect(members.getByRole('heading', { name: 'Members · 3', exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(members.getByTestId('group-member').filter({ hasText: `Cree${RUN}` })).toContainText('Creator');
     const creator = members.getByText('Creator', { exact: true });
     await expect(creator).toHaveCount(1);
@@ -138,6 +138,17 @@ for (const [w, h] of WIDTHS) {
       return me.right <= row.right + 1 && me.width > 0;
     })).toBe(true);
     await shot(page, '4-members', w);
+    // P1857 round 11, D125: the picture and the name are one link to the profile, tall enough to tap.
+    const person = members.getByTestId('group-member').filter({ hasText: `${first2} Tester` }).getByRole('link');
+    expect((await person.boundingBox())!.height).toBeGreaterThanOrEqual(39.5);
+    await person.locator(':scope > *').first().click(); // the picture
+    await expect(page).toHaveURL(/\/p\/[a-z0-9-]+$/, { timeout: 20_000 });
+    await expect(members, 'the box closes as you go').toHaveCount(0);
+    await expect(page.getByText(`${first2} Tester`).filter({ visible: true }).first()).toBeVisible({ timeout: 20_000 });
+    await page.goBack();
+    await expect(page.getByRole('heading', { name })).toBeVisible({ timeout: 30_000 });
+    await menuItem(page, 'Members');
+    await expect(members.getByRole('heading', { name: 'Members · 3', exact: true })).toBeVisible({ timeout: 20_000 });
     const removes = await hold(page, /rpc\/[a-z_]*remove/);
     await members.getByRole('button', { name: `Remove ${first2} Tester` }).click();
     await titleClearsClose(page, `Remove ${first2} Tester?`);
@@ -145,7 +156,7 @@ for (const [w, h] of WIDTHS) {
     await confirm.dblclick();
     await expect(page.locator('.animate-spin').first()).toBeVisible();
     await shot(page, '5-removing', w);
-    await expect(members.getByRole('heading', { name: /^Members · 2 of \d+$/ })).toBeVisible({ timeout: 20_000 });
+    await expect(members.getByRole('heading', { name: 'Members · 2', exact: true })).toBeVisible({ timeout: 20_000 });
     expect(removes).toHaveLength(1);
     await page.keyboard.press('Escape');
     await expect(members).toBeHidden();

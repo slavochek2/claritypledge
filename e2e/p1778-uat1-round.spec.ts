@@ -74,16 +74,16 @@ async function checkpoint(page: Page, w: number, h: number, step: string, who: '
   await shot(page, w, h, step, who);
 }
 
-/** On a phone or a short window the topic is one line that opens on a tap; on a big window the card is simply there. */
-async function showTopicCard(page: Page, oneLine: boolean) {
+/** P1857 round 11, D123: at every size a story is the one line "See the story", which opens its card. */
+async function showTopicCard(page: Page) {
   const line = page.getByTestId('listening-topic-line');
-  if (oneLine) {
-    await expect(line).toBeVisible();
-    if ((await line.getAttribute('aria-expanded')) !== 'true') await line.click();
-    await expect(line).toHaveAttribute('aria-expanded', 'true');
-  } else {
-    await expect(line).toBeHidden();
+  await expect(line).toBeVisible();
+  if ((await line.getAttribute('aria-expanded')) !== 'true') {
+    await expect(line).toHaveText('See the story');
+    await line.click();
   }
+  await expect(line).toHaveAttribute('aria-expanded', 'true');
+  await expect(line).toHaveText('Show less');
   await expect(page.getByTestId('listening-round-story-card')).toBeVisible({ timeout: 20_000 });
 }
 
@@ -250,8 +250,6 @@ test.describe('P1778 UAT 1: a story round, the reason at 10/10, agree on the spo
       try {
         const fx = await seed(browser, contexts, w, h);
         const { pageA, pageB } = fx;
-        // One line that opens on a tap: a phone (under 640px wide) or a window under 700px high. The 1280x800 window shows the card.
-        const oneLine = w < 640 || h <= 700;
 
         // The windows are the size asked for.
         for (const p of [pageA, pageB]) expect(await p.evaluate(() => ({ w: window.innerWidth, h: window.innerHeight })), 'window size').toEqual({ w, h });
@@ -261,15 +259,13 @@ test.describe('P1778 UAT 1: a story round, the reason at 10/10, agree on the spo
         await expect(pageB.getByTestId('listening-not-now')).toBeVisible({ timeout: 30_000 });
         await expect(pageA.getByTestId('listening-round-topic')).toBeVisible({ timeout: 20_000 });
         await expect(pageB.getByTestId('listening-round-topic')).toBeVisible({ timeout: 20_000 });
-        if (oneLine) {
-          for (const [p, who] of [[pageA, 'A'], [pageB, 'B']] as const) {
-            await expect(p.getByTestId('listening-topic-line')).toBeVisible();
-            await expect(p.getByTestId('listening-round-story-card'), `${who}: the card is closed behind the line`).toBeHidden();
-            await checkpoint(p, w, h, 'waiting-line', who, 'listening-topic-line');
-          }
+        for (const [p, who] of [[pageA, 'A'], [pageB, 'B']] as const) {
+          await expect(p.getByTestId('listening-round-topic'), `${who}: nothing of the story before it is opened`).toHaveText('See the story');
+          await expect(p.getByTestId('listening-round-story-card'), `${who}: the card is closed behind the line`).toBeHidden();
+          await checkpoint(p, w, h, 'waiting-line', who, 'listening-topic-line');
         }
         for (const [p, who] of [[pageA, 'A'], [pageB, 'B']] as const) {
-          await showTopicCard(p, oneLine);
+          await showTopicCard(p);
           await checkpoint(p, w, h, 'waiting-card', who, 'listening-round-story-card');
         }
         // The card scrolls inside its own area: with it open, Cancel and Not now stay on screen (spec, P1767's rule).
@@ -281,7 +277,7 @@ test.describe('P1778 UAT 1: a story round, the reason at 10/10, agree on the spo
         if (accErr) throw accErr;
         await expect(pageB.getByTestId('listening-listener-rating-card')).toBeVisible({ timeout: 30_000 });
         await expect(pageA.getByTestId('listening-answered-hidden')).toBeVisible({ timeout: 30_000 });
-        await showTopicCard(pageB, oneLine);
+        await showTopicCard(pageB);
         await expect(pageB.getByRole('button', { name: 'Submit' }), 'B: Submit stays on screen with the card open').toBeInViewport({ ratio: 1 });
         await pageB.getByTestId('listening-listener-rating-card').getByRole('slider').focus();
         await pageB.keyboard.press('ArrowLeft');
@@ -292,7 +288,7 @@ test.describe('P1778 UAT 1: a story round, the reason at 10/10, agree on the spo
 
         // ---- 2. During the round, before 10/10 ---------------------------------------------------------------------------
         for (const [p, who] of [[pageA, 'A'], [pageB, 'B']] as const) {
-          await showTopicCard(p, oneLine);
+          await showTopicCard(p);
           const card = p.getByTestId('listening-round-story-card');
           // The linked points start collapsed (founder UAT 2026-12-08); opened, each carries the position buttons (P and Q).
           await expect(card.getByTestId('agree-group'), `${who}: points collapsed by default`).toHaveCount(0);
@@ -319,6 +315,9 @@ test.describe('P1778 UAT 1: a story round, the reason at 10/10, agree on the spo
         await pageB.mouse.up();
         await expect(pageB.getByTestId('listening-verified-10')).toBeVisible({ timeout: 30_000 });
         await expect(pageA.getByTestId('listening-verified-10'), 'speaker sees the 10/10 view').toBeVisible({ timeout: 30_000 });
+
+        // P1857 round 11, D124: at 10/10 what the round was about goes; the badge's point stays while the Listener can agree.
+        for (const p of [pageA, pageB]) await expect(p.getByTestId('listening-round-topic')).toHaveCount(0);
 
         // ---- 3. 10/10 with B "unsure": both see the reason; only B has the agree control ----
         const reasonA = pageA.getByTestId('listening-badge-reason');
