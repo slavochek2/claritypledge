@@ -11,8 +11,9 @@ vi.mock('@/lib/supabase', () => ({
       table === 'terms_acceptances'
         ? { insert: (row: unknown) => insert(row) }
         : {
-            select: () => ({ eq: () => ({ single: () => read() }) }),
-            update: () => ({ eq: async () => ({ error: null }) }),
+            // single: the popup's own check. maybeSingle: the save looking at what is there first (P1893).
+            select: () => ({ eq: () => ({ single: () => read(), maybeSingle: async () => ({ data: { accepted_terms_version: null }, error: null }) }) }),
+            update: () => ({ eq: () => ({ is: async () => ({ error: null }) }) }),
           },
   },
 }));

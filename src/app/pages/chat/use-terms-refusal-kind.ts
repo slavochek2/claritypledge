@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react';
 import * as Sentry from '@sentry/react';
 import { getAcceptedTermsVersion } from '@/app/data/terms-accepted';
 import { CURRENT_TERMS_VERSION } from '@/lib/constants';
+import { isTermsBehind } from '@/lib/terms-version';
 
 export type TermsRefusalKind = 'checking' | 'behind' | 'server_mismatch' | 'read_failed';
 
@@ -36,7 +37,7 @@ export function useTermsRefusalKind(active: boolean, userId: string | null | und
         // The reader that THROWS on a failed read (needsTermsAcceptance answers "behind" on a database error, which would offer a dead-end button).
         accepted = await withDeadline(getAcceptedTermsVersion(userId), TERMS_READ_DEADLINE_MS);
         readOk = true;
-        if (accepted !== CURRENT_TERMS_VERSION) next = 'behind'; // the terms gate's own comparison
+        if (isTermsBehind(accepted)) next = 'behind'; // the terms gate's own comparison
       } catch { next = 'read_failed'; /* unknown (error or timeout): the safe branch */ }
       if (cancelled) return; // a discarded check reports nothing
       if (next === 'read_failed') {

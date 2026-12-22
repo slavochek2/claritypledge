@@ -19,7 +19,7 @@ import type { LetterMode } from '@/app/types';
 import { CURRENT_TERMS_VERSION } from '@/lib/constants';
 import { hashIP, isValidUUID } from './consent-helpers';
 import { getRandomColor, signupMetadata } from './signup-metadata';
-export { consumePendingTermsAcceptance, recordTermsAcceptance } from './terms-records';
+export { consumePendingTermsAcceptance, needsTermsAcceptance, recordTermsAcceptance } from './terms-records';
 import { CURRENT_PLEDGE_VERSION } from '@/app/content/pledge-version';
 import * as Sentry from '@sentry/react';
 import { logDbError } from './db-error-logger';
@@ -3796,27 +3796,6 @@ export async function uploadSessionRecording(
 // ============================================================================
 // P37.2a: Consent Mechanism API Functions
 // ============================================================================
-
-/**
- * Check if user needs to accept updated terms.
- * @param userId - The user's UUID
- * @returns true if user needs to accept terms, false if current
- */
-export async function needsTermsAcceptance(userId: string): Promise<boolean> {
-  if (!isValidUUID(userId)) {
-    console.error('Invalid userId format:', userId);
-    return true; // Fail safe - require acceptance if invalid
-  }
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('accepted_terms_version')
-    .eq('id', userId)
-    .single();
-
-  if (error || !data) return true;
-
-  return data.accepted_terms_version !== CURRENT_TERMS_VERSION;
-}
 
 /**
  * Record session consent (per-session audit trail).

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
-import { ACCEPTED_TERMS_VERSIONS } from '@/lib/constants';
+import { isTermsBehind } from '@/lib/terms-version';
 import { recordTermsAcceptance } from '@/app/data/api';
 import { logDbError } from '@/app/data/db-error-logger';
 import { saveSignupTick } from '@/app/data/signup-tick';
@@ -32,8 +32,7 @@ export function useLetterStaleTerms(reader: { id: string } | null, letter: unkno
           logDbError('letter-reading stale-terms check', error);
           return;
         }
-        const current = data?.accepted_terms_version;
-        if (!current || !(ACCEPTED_TERMS_VERSIONS as readonly string[]).includes(current)) {
+        if (isTermsBehind(data?.accepted_terms_version)) {
           // Agreed at sign-up, a moment ago: save that instead of asking.
           const saved = await saveSignupTick(userId).catch((err) => {
             logDbError('letter-reading signup terms', err);

@@ -10,8 +10,8 @@ exec_model: opus
 exec_effort: medium
 tags: [terms, pwa, consent]
 disclosure: public
-delivery_stage: reproduce
-pipeline_ran: [create-bug, reproduce]
+delivery_stage: ship
+pipeline_ran: [create-bug, reproduce, fix, finish, ship]
 reproduce_artifact:
   test_file: src/tests/p1893-reproduce.test.tsx
   root_cause: "The terms check asks whenever the saved version differs from the build's own, so an installed app still on the previous build treats a newer acceptance as missing, asks again, and saves the older version over the newer one"
@@ -39,7 +39,7 @@ An app left open with the notice showing also keeps showing it after the person 
 
 ## Invariants
 
-- A saved terms version never moves backwards.
+- Answering a terms notice never moves the saved version backwards.
 - A version this build does not know, but which is newer than its own, counts as accepted. An empty or unreadable version still asks.
 
 ## Reproduction Steps
@@ -77,10 +77,16 @@ One shared "is this version behind mine" comparison used by every check, a save 
 
 An installed app that already carries the old code keeps the old behaviour until it updates. Accounts whose profile went backwards are asked once more on the current build, then settle.
 
+## Known Limits
+
+- Signing in reads the saved version and writes it back a moment later. An answer given on another device in that moment can be lost, and the person is asked once more. This was there before the fix; closing it needs a database rule.
+- A letter's or a join's own popup does not close by itself after an answer elsewhere. Answering it is harmless.
+- If another device saves a different older version in the same moment, this answer is recorded but not saved on the profile, and the person is asked once more.
+
 ## Acceptance Criteria
 
-- [ ] With a newer version saved, an older build shows no notice or popup, on the site and on a letter
-- [ ] Answering a notice left open on an older build does not lower the saved version
-- [ ] A notice left open closes when the app returns to the screen after the person answered elsewhere
-- [ ] A person who is behind, or has no saved version, is still asked
-- [ ] Regression test passes: `src/tests/p1893-reproduce.test.tsx`
+- [x] With a newer version saved, an older build shows no notice or popup, on the site and on a letter
+- [x] Answering a notice left open on an older build does not lower the saved version
+- [x] A notice left open closes when the app returns to the screen after the person answered elsewhere
+- [x] A person who is behind, or has no saved version, is still asked
+- [x] Regression test passes: `src/tests/p1893-reproduce.test.tsx`, and in a browser with two devices: `e2e/p1893-terms-once-per-account.spec.ts`

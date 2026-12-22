@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import { CURRENT_TERMS_VERSION } from '@/lib/constants';
+import { isTermsBehind } from '@/lib/terms-version';
 import { hashIP, isValidUUID } from './consent-helpers';
 import { announceTermsAccepted } from './terms-accepted-event';
 
@@ -64,14 +65,50 @@ export async function recordTermsAcceptance(
     throw new Error('Failed to record terms acceptance');
   }
 
-  const { error: profileError } = await supabase
+  // P1893: a notice left open on an older build can be answered after a newer version was accepted elsewhere.
+  const { data: profile, error: readError } = await supabase
     .from('profiles')
-    .update({ accepted_terms_version: CURRENT_TERMS_VERSION })
-    .eq('id', userId);
-
-  if (profileError) {
-    console.error('Failed to update profile terms version:', profileError);
+    .select('accepted_terms_version')
+    .eq('id', userId)
+    .maybeSingle();
+  if (readError) {
+    console.error('Failed to read profile terms version:', readError);
     throw new Error('Failed to record terms acceptance');
   }
+
+  const saved = profile?.accepted_terms_version ?? null;
+  if (isTermsBehind(saved)) {
+    // Only over the version just read: another device may have saved a newer one in between.
+    const update = supabase.from('profiles').update({ accepted_terms_version: CURRENT_TERMS_VERSION }).eq('id', userId);
+    const { error: profileError } = await (saved === null
+      ? update.is('accepted_terms_version', null)
+      : update.eq('accepted_terms_version', saved));
+
+    if (profileError) {
+      console.error('Failed to update profile terms version:', profileError);
+      throw new Error('Failed to record terms acceptance');
+    }
+  }
   if (mode === 'explicit') announceTermsAccepted(userId);
+}
+
+/**
+ * Check if user needs to accept updated terms.
+ * @param userId - The user's UUID
+ * @returns true if user needs to accept terms, false if current
+ */
+export async function needsTermsAcceptance(userId: string): Promise<boolean> {
+  if (!isValidUUID(userId)) {
+    console.error('Invalid userId format:', userId);
+    return true; // Fail safe - require acceptance if invalid
+  }
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('accepted_terms_version')
+    .eq('id', userId)
+    .single();
+
+  if (error || !data) return true;
+
+  return isTermsBehind(data.accepted_terms_version);
 }

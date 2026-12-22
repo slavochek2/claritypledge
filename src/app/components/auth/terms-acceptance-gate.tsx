@@ -11,6 +11,7 @@ import { forgetSignupTick, saveSignupTick } from '@/app/data/signup-tick';
 import { TermsUpdateDialog } from '@/app/components/live-meeting/terms-update-dialog';
 import { TermsNoticeBanner } from '@/app/components/legal/terms-notice-banner';
 import { CURRENT_TERMS_VERSION } from '@/lib/constants';
+import { isTermsBehind } from '@/lib/terms-version';
 import type { TermsPrompt } from '@/app/content/terms-prompt';
 import { analytics } from '@/lib/mixpanel';
 import { loadTermsPromptModule } from '@/app/data/load-on-demand';
@@ -81,7 +82,7 @@ export function TermsAcceptanceGate({ children }: TermsAcceptanceGateProps) {
       // P1768: they pressed a sign-up button under the terms line in this browser. Not saved? Then ask, below.
       if (await saveSignupTick(userId).catch((err) => { reportAcceptFailure(err); return false; })) return;
       const accepted = await getAcceptedTermsVersion(userId);
-      if (accepted === CURRENT_TERMS_VERSION) return; // accepted between the two reads
+      if (!isTermsBehind(accepted)) return; // accepted between the two reads
       // P1587: the terms history loads when a prompt is worked out, keeping it out of the file every opening downloads.
       const next = (await loadTermsPromptModule()).termsPrompt(accepted);
       // Guard against user-switch races: if the user changed while the query
@@ -105,6 +106,30 @@ export function TermsAcceptanceGate({ children }: TermsAcceptanceGateProps) {
     answeredRef.current = true;
     setShowDialog(false);
   });
+
+  // P1893: left open here, answered on another device. Look again when the person comes back to this screen.
+  const userId = user?.id;
+  useEffect(() => {
+    if (!showDialog || !userId) return;
+    let cancelled = false;
+    const recheck = () => {
+      if (document.visibilityState !== 'visible') return;
+      needsTermsAcceptance(userId)
+        .then((needs) => {
+          if (needs || cancelled) return;
+          answeredRef.current = true; // a slower first check must not open it again
+          setShowDialog(false);
+        })
+        .catch(reportAcceptFailure); // stays open: the person can still answer
+    };
+    document.addEventListener('visibilitychange', recheck);
+    window.addEventListener('focus', recheck); // two windows side by side never change visibility
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', recheck);
+      window.removeEventListener('focus', recheck);
+    };
+  }, [showDialog, userId]);
 
   const handleAccept = async () => {
     if (!user) return;

@@ -35,6 +35,11 @@ import { supabase } from '@/lib/supabase';
 // We'll import the actual functions after implementing them
 // For TDD, we define what we expect the API to look like
 
+// P1893: saving first reads what is already on the profile, so an older build cannot lower it.
+const readsNoVersion = () => ({
+  eq: () => ({ maybeSingle: async () => ({ data: { accepted_terms_version: null }, error: null }) }),
+});
+
 describe('Consent API Functions', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -139,13 +144,13 @@ describe('Consent API Functions', () => {
   describe('recordTermsAcceptance', () => {
     it('should update profile and insert audit record', async () => {
       const mockUpdate = vi.fn().mockReturnValue({
-        eq: vi.fn().mockResolvedValue({ error: null }),
+        eq: vi.fn().mockReturnValue({ is: async () => ({ error: null }) }),
       });
       const mockInsert = vi.fn().mockResolvedValue({ error: null });
 
       vi.mocked(supabase.from).mockImplementation((table: string) => {
         if (table === 'profiles') {
-          return { update: mockUpdate } as any;
+          return { select: readsNoVersion, update: mockUpdate } as any;
         }
         if (table === 'terms_acceptances') {
           return { insert: mockInsert } as any;
@@ -165,14 +170,12 @@ describe('Consent API Functions', () => {
 
     it('should throw error when profile update fails', async () => {
       const mockUpdate = vi.fn().mockReturnValue({
-        eq: vi.fn().mockResolvedValue({
-          error: { message: 'Update failed' }
-        }),
+        eq: vi.fn().mockReturnValue({ is: async () => ({ error: { message: 'Update failed' } }) }),
       });
 
       vi.mocked(supabase.from).mockImplementation((table: string) => {
         if (table === 'profiles') {
-          return { update: mockUpdate } as any;
+          return { select: readsNoVersion, update: mockUpdate } as any;
         }
         return { insert: vi.fn().mockResolvedValue({ error: null }) } as any;
       });
@@ -189,10 +192,10 @@ describe('Consent API Functions', () => {
     // P1768: this test used to say a failed record is fine. A saved version without a record is
     // the defect, so the record now comes first and its failure stops the save.
     it('saves no version when the record cannot be saved', async () => {
-      const mockUpdate = vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }) });
+      const mockUpdate = vi.fn().mockReturnValue({ eq: vi.fn().mockReturnValue({ is: async () => ({ error: null }) }) });
       const mockInsert = vi.fn().mockResolvedValue({ error: { message: 'Audit insert failed' } });
       vi.mocked(supabase.from).mockImplementation((table: string) =>
-        (table === 'profiles' ? { update: mockUpdate } : { insert: mockInsert }) as any);
+        (table === 'profiles' ? { select: readsNoVersion, update: mockUpdate } : { insert: mockInsert }) as any);
       mockFetch.mockRejectedValue(new Error('Network error'));
 
       const { recordTermsAcceptance } = await import('@/app/data/api');
@@ -201,15 +204,27 @@ describe('Consent API Functions', () => {
     });
 
     it('a record that already exists is not an error: the version is saved', async () => {
-      const mockUpdate = vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }) });
+      const mockUpdate = vi.fn().mockReturnValue({ eq: vi.fn().mockReturnValue({ is: async () => ({ error: null }) }) });
       const mockInsert = vi.fn().mockResolvedValue({ error: { code: '23505', message: 'duplicate key' } });
       vi.mocked(supabase.from).mockImplementation((table: string) =>
-        (table === 'profiles' ? { update: mockUpdate } : { insert: mockInsert }) as any);
+        (table === 'profiles' ? { select: readsNoVersion, update: mockUpdate } : { insert: mockInsert }) as any);
       mockFetch.mockRejectedValue(new Error('Network error'));
 
       const { recordTermsAcceptance } = await import('@/app/data/api');
       await recordTermsAcceptance('a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d');
       expect(mockUpdate).toHaveBeenCalledWith({ accepted_terms_version: CURRENT_TERMS_VERSION });
+    });
+
+    it('P1893: a failed look at the saved version saves nothing and says so', async () => {
+      const mockUpdate = vi.fn();
+      const unreadable = () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: { message: 'down' } }) }) });
+      vi.mocked(supabase.from).mockImplementation((table: string) =>
+        (table === 'profiles' ? { select: unreadable, update: mockUpdate } : { insert: async () => ({ error: null }) }) as any);
+      mockFetch.mockRejectedValue(new Error('Network error'));
+
+      const { recordTermsAcceptance } = await import('@/app/data/api');
+      await expect(recordTermsAcceptance('a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d')).rejects.toThrow('Failed to record terms acceptance');
+      expect(mockUpdate).not.toHaveBeenCalled();
     });
   });
 
