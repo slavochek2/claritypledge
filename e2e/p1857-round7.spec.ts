@@ -537,7 +537,8 @@ test('D96, D97, D98 (1280): Your Mirror in a call: the arrow left of the tabs, n
   expect(await order(story), 'a story draft: edit and delete, no Mention').toEqual(['edit', 'delete']);
   await shot(pageB, '54-story-draft-buttons-1280');
 
-  // D98: once the story is published too, "Open meeting chat" is the filled button and "Another point" the blue-bordered one.
+  // D98: once the story is published too, "Open meeting chat" stands before "Another point". Round 9, D110 (it replaced D22's yielding): on a desktop
+  // Request to listen was filled first and keeps it, so "Open meeting chat" arrives blue-bordered; on a phone it is the filled one (the next step).
   const storyId = (await story.getAttribute('data-testid'))!.replace('clarify-draft-', '');
   await frame.getByTestId(`clarify-publish-${storyId}`).click();
   const confirm = pageB.getByRole('alertdialog');
@@ -545,7 +546,8 @@ test('D96, D97, D98 (1280): Your Mirror in a call: the arrow left of the tabs, n
   const open = frame.getByTestId('clarify-open-meeting-chat');
   await expect(open).toBeVisible({ timeout: 30_000 });
   await pageB.mouse.move(2, 2); // the pointer rests where Publish was: off it, so the colour read is not the hover one
-  await expect.poll(() => isFilled(open), { message: 'D98: Open meeting chat is filled' }).toBe(true);
+  expect(await isFilled(open), 'D110: it arrives blue-bordered beside a filled Request to listen').toBe(false);
+  expect(await isFilled(ask(pageB)), 'D110: Request to listen keeps its fill').toBe(true);
   const another = frame.getByTestId('clarify-another');
   await expect(another).toBeVisible();
   expect(await isFilled(another), 'D98: Another point is not filled').toBe(false);

@@ -557,14 +557,14 @@ test('320x568 dm, not opted in: "Review principle" and Clarify side by side, nei
 });
 
 // Round 7, D93 (it replaced review round 2's "Accept yields while More is open"): Accept is filled whenever no other filled
-// button is on screen, and More has none. It yields to blue-bordered (blue-50 behind a blue-600 border, P1529 G1) only to
-// another filled button: p1857-round7-review and the walk cover that half.
+// button is on screen, and More has none. Round 9, D110: shown first, it keeps its fill beside a later button too; round 2's
+// walk covers that half.
 test('1280x800: the request\'s Accept stays filled while More, which has no filled button, is open', async ({ page }) => {
   await open(page, 1280, 800, 'phase=incoming-request&kind=dm&video=1');
   const accept = page.getByTestId('listening-accept');
   await expect(accept).toHaveCSS('background-color', 'rgb(37, 99, 235)');
   await page.getByTestId('call-more').click();
   await expect(page.getByTestId('call-more-menu')).toBeVisible();
-  await page.waitForTimeout(400); // past use-other-filled's 150 ms settle
+  await page.waitForTimeout(400); // time for a change that must not come
   await expect(accept).toHaveCSS('background-color', 'rgb(37, 99, 235)');
 });

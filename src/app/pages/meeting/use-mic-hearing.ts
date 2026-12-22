@@ -15,15 +15,28 @@ const VOICE = 0.06;
 /** The dots go on over the short gaps between words. */
 const HOLD_MS = 500;
 
-/** Tells when a voice begins and ends; returns what stops it. A browser that will not run sound before a press on the page
- *  starts at the first one. */
-function watchVoice(stream: MediaStream, onVoice: (speaking: boolean) => void): () => void {
+/** Null: the browser will not give one (too many already open, or not at this microphone's sample rate). */
+function listenIn(stream: MediaStream): { ctx: AudioContext; analyser: AnalyserNode } | null {
   const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!AC) return () => undefined;
-  const ctx = new AC();
-  const analyser = ctx.createAnalyser();
-  analyser.fftSize = 512;
-  ctx.createMediaStreamSource(stream).connect(analyser);
+  let ctx: AudioContext | null = null;
+  try {
+    ctx = new AC();
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 512;
+    ctx.createMediaStreamSource(stream).connect(analyser);
+    return { ctx, analyser };
+  } catch {
+    void ctx?.close().catch(() => undefined);
+    return null;
+  }
+}
+
+/** Tells when a voice begins and ends; returns what stops it. A browser that will not run sound before a press on the page
+ *  starts at the first one; where it gives no way to listen in, the microphone works and its dots stay still. */
+function watchVoice(stream: MediaStream, onVoice: (speaking: boolean) => void): () => void {
+  const heard = listenIn(stream);
+  if (!heard) return () => undefined;
+  const { ctx, analyser } = heard;
   const data = new Uint8Array(analyser.fftSize);
   let heardAt = -Infinity;
   const timer = setInterval(() => {

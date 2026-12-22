@@ -89,6 +89,78 @@ describe('D110: one filled button, decided on arrival', () => {
     expect(quiet(inTray)).toBe(false);
   });
 
+  it('the chat\'s Send and microphone count though they are icons (D19); a message\'s play button does not', () => {
+    const play = button('');
+    keeper.settle();
+    const composer = document.createElement('footer');
+    composer.setAttribute('data-testid', 'composer');
+    call.appendChild(composer);
+    const send = arrive('', composer);
+    expect(quiet(send)).toBe(false);
+    expect(quiet(arrive('Accept'))).toBe(true);
+    expect(quiet(play)).toBe(false);
+  });
+
+  it('typed text beside a filled Request to listen: Send arrives blue-bordered, and the request that takes its place arrives filled', () => {
+    const ask = arrive('Request to listen');
+    const composer = document.createElement('footer');
+    composer.setAttribute('data-testid', 'composer');
+    call.appendChild(composer);
+    const send = arrive('', composer);
+    expect(quiet(send)).toBe(true);
+    ask.remove();
+    expect(quiet(arrive('Accept'))).toBe(false);
+    expect(quiet(send)).toBe(true);
+  });
+
+  describe('scrolled out of its list', () => {
+    const rect = (top: number, height: number) => () => ({ x: 0, y: top, top, left: 0, right: 100, bottom: top + height, width: 100, height }) as DOMRect;
+    /** A list 100 px high with a button under its edge. */
+    function below() {
+      const list = document.createElement('div');
+      list.style.overflowY = 'auto';
+      Object.defineProperties(list, { scrollHeight: { value: 300 }, clientHeight: { value: 100 }, scrollWidth: { value: 100 }, clientWidth: { value: 100 } });
+      list.getBoundingClientRect = rect(0, 100);
+      call.appendChild(list);
+      const el = button('In the list', list);
+      el.getBoundingClientRect = rect(200, 40);
+      return el;
+    }
+
+    it('it has the look it will arrive with before it is seen, so scrolling to it changes nothing', () => {
+      arrive('First');
+      const el = below();
+      keeper.settle();
+      expect(quiet(el)).toBe(true);
+      el.getBoundingClientRect = rect(20, 40);
+      keeper.settle();
+      expect(quiet(el)).toBe(true);
+    });
+
+    it('it does not hold the fill: a button in view keeps it, and with none it is filled when it comes', () => {
+      const el = below();
+      keeper.settle();
+      expect(quiet(el)).toBe(false);
+      const seen = arrive('In view');
+      expect(quiet(seen)).toBe(false);
+      expect(quiet(el)).toBe(true);
+      seen.remove();
+      keeper.settle();
+      expect(quiet(el)).toBe(false);
+      el.getBoundingClientRect = rect(20, 40);
+      keeper.settle();
+      expect(quiet(el)).toBe(false);
+    });
+
+    it('the mark goes when the call screen does', () => {
+      arrive('First');
+      const el = below();
+      keeper.settle();
+      keeper.clear();
+      expect(quiet(el)).toBe(false);
+    });
+  });
+
   it('a button that stops being filled loses the mark', () => {
     arrive('First');
     const later = arrive('Later');

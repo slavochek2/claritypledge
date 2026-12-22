@@ -313,7 +313,7 @@ test('D63, D64, D66, D69: the choice before a request, with stories and with non
   await expect(p.getByText('What about? (optional)')).toBeVisible();
   await expect(p.getByText('Nothing specific')).toHaveCount(0);
   await expect(p.getByTestId(`listening-topic-story-${stories[0]}`)).toBeVisible({ timeout: STEP });
-  await row(pageA, 'ask', 'Request to listen');
+  await row(pageA, 'nothing', 'the choice is open'); // round 9, D110: the ask is not shown behind your own open choice
   await shot(pageA, '04-request-with-a-list');
   await p.getByTestId('listening-topic-search').fill('nothing like this');
   await expect(p.getByText('Nothing matches')).toBeVisible();
@@ -334,7 +334,7 @@ test('D63, D64, D66, D69: the choice before a request, with stories and with non
   await ask(pageB).click();
   await expect(panelOf(pageB).getByTestId('listening-topic-empty')).toHaveText('You have no stories or points yet', { timeout: STEP });
   await expect(panelOf(pageB).getByTestId('listening-topic-search')).toHaveCount(0);
-  await row(pageB, 'ask', 'Request to listen, nothing to list');
+  await row(pageB, 'nothing', 'the choice is open, nothing to list'); // D110
   await shot(pageB, '05-request-with-nothing-to-list');
   await panelOf(pageB).getByTestId('listening-panel-close').click();
   await expect(panelOf(pageB)).toBeHidden();

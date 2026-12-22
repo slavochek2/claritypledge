@@ -87,6 +87,21 @@ describe('D105: the microphone before the call', () => {
     expect(hint()).toBeNull();
   });
 
+  it.each([
+    ['an audio context', class extends FakeAudioContext { override state = ((): string => { throw new Error('too many'); })(); }, 0],
+    ['this microphone in it', class extends FakeAudioContext { createMediaStreamSource = () => { throw new Error('sample rate'); }; }, 1],
+  ])('the browser refuses %s: the microphone is on without dots, and is let go when turned off', async (_, AC, closed) => {
+    vi.stubGlobal('AudioContext', AC);
+    render(<Page step="wait" />);
+    await isOn();
+    expect(speaking()).toBe(false);
+    expect(closes).toHaveBeenCalledTimes(closed);
+    fireEvent.click(mic());
+    await isOff();
+    expect(tracks).toHaveLength(1);
+    expect(tracks[0].stop).toHaveBeenCalled();
+  });
+
   it('the dots move while you speak and stop when you are silent', async () => {
     render(<Page step="wait" />);
     await isOn();

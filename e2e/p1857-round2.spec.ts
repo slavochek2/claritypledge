@@ -16,6 +16,7 @@ import { createTestUser, deleteTestUser, setTestSession, type TestUser } from '.
 import { isTestProjectUrl } from './helpers/e2e-namespace';
 import { createTestOrganization, createTestMembership, type TestOrganization } from './helpers/test-organization';
 import { signIn, RUN } from './helpers/test-chat';
+import { oneFilled } from './helpers/p1857-walk';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? '';
 const PROD_REF = 'besjtuodziykmjidubzw';
@@ -66,13 +67,6 @@ async function shot(page: Page, name: string) {
 /** Your own picture is drawing frames, not a black box (R1): a playing video with a size. */
 async function ownVideoPlays(page: Page, where: string) {
   await expect.poll(() => page.getByTestId(where).locator('video').first().evaluate((v: HTMLVideoElement) => !v.paused && v.videoWidth > 0 && v.readyState >= 2).catch(() => false), { timeout: STEP }).toBe(true);
-}
-
-/** At most one filled button in view (D19): a filled blue button is bg-blue-600 or the default Button. */
-async function filledButtons(page: Page): Promise<string[]> {
-  return page.evaluate(() => [...document.querySelectorAll<HTMLElement>('button, a[role="button"]')]
-    .filter((b) => b.offsetParent !== null && getComputedStyle(b).backgroundColor === 'rgb(37, 99, 235)')
-    .map((b) => (b.dataset.testid ?? b.innerText).slice(0, 40)));
 }
 
 test.beforeAll(async ({ browser }) => {
@@ -200,7 +194,7 @@ test('D36: the Record panel\'s plan line sits under the explanation', async () =
   const below = await panel.evaluate((el) => el.querySelector('[data-testid="record-panel-body"]')?.nextElementSibling?.getAttribute('data-testid'));
   expect(below).toBe('record-panel-plan');
   await shot(pageA, 'desktop-record-panel');
-  expect((await filledButtons(pageA)).length, 'at most one filled button (D19)').toBeLessThanOrEqual(1);
+  await oneFilled(pageA, 'the Record panel'); // D19 counts what is seen: the page under the call has a filled button too
   await pageA.getByTestId('record-panel-close').click();
   await expect(panel).toBeHidden();
 });
@@ -240,19 +234,22 @@ test('D22, D26, D27: a desktop round: the request above the tray; the panel\'s C
   await expect(pageA.getByTestId('listening-request-notice')).toBeVisible();
   await expect(pageA.getByTestId('call-chat-panel')).toBeHidden();
   await shot(pageA, 'desktop-request-above-tray');
-  // With the chat open, the request stands over the panel (D56) and its Accept is blue-bordered (D19).
+  // With the chat open, the request stands over the panel (D56). Round 9, D110 (it replaced the yielding of D22 and D93, where
+  // Accept lost its fill to a typed message's Send): Accept was filled first and keeps it; Send arrives blue-bordered, the
+  // outline variant's look, blue-50 behind a blue-600 border (P1529 G1), and never two are filled (D19).
   await pageA.getByTestId('call-chat').click();
   await expect(pageA.getByTestId('call-chat-panel')).toBeVisible();
-  await expect(pageA.getByTestId('listening-accept')).toBeVisible();
-  // Round 7, D93 (D22's rule): Accept is blue-bordered only while another filled button is on screen. An empty chat's Send
-  // rests, so Accept stays filled; with words typed Send is filled, and Accept is blue-bordered, not filled and not faded.
-  // Blue-bordered is the outline variant's look, blue-50 behind a blue-600 border (P1529 G1; review round 1, Opus).
-  await expect(pageA.getByTestId('listening-accept')).toHaveCSS('background-color', 'rgb(37, 99, 235)');
-  const draft = pageA.getByTestId('call-chat-panel').getByTestId('composer').getByRole('textbox');
+  const accept = pageA.getByTestId('listening-accept');
+  await expect(accept).toHaveCSS('background-color', 'rgb(37, 99, 235)');
+  const composer = pageA.getByTestId('call-chat-panel').getByTestId('composer');
+  const draft = composer.getByRole('textbox');
   await draft.fill('A word typed');
-  await expect(pageA.getByTestId('listening-accept')).toHaveCSS('background-color', 'rgb(239, 246, 255)');
-  await expect(pageA.getByTestId('listening-accept')).toHaveCSS('border-top-color', 'rgb(37, 99, 235)');
-  await expect(pageA.getByTestId('listening-accept')).toHaveCSS('opacity', '1');
+  const send = composer.getByRole('button', { name: 'Send', exact: true });
+  await expect(send).toHaveCSS('background-color', 'rgb(239, 246, 255)');
+  await expect(send).toHaveCSS('border-top-color', 'rgb(37, 99, 235)');
+  await expect(send).toHaveCSS('opacity', '1');
+  await expect(accept).toHaveCSS('background-color', 'rgb(37, 99, 235)');
+  await oneFilled(pageA, 'a request and a typed message');
   await shot(pageA, 'desktop-request-chat-open');
   await draft.fill('');
   // Review round 1 (Opus): the request's own row in the chat does not close the panel on a desktop; the request keeps its

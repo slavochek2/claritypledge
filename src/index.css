@@ -714,9 +714,10 @@ body {
 }
 
 /* P1857 round 9, D110: a button that arrived on the call while another filled one was shown is blue-bordered for as long as it
-   shows (calls/room/one-filled.ts decides it once). The outline variant's look, blue-50 behind a blue-600 border (P1529 G1). */
+   shows (calls/room/one-filled.ts decides it once). The outline variant's look, blue-50 behind a blue-600 border (P1529 G1).
+   No fade: a button that gets this look has it at once, never blue first. */
 body [data-call-quiet][data-call-quiet] {
-  @apply border border-blue-600 bg-blue-50 text-blue-700 hover:bg-blue-100;
+  @apply border border-blue-600 bg-blue-50 text-blue-700 transition-none hover:bg-blue-100;
 }
 /* On the call's dark ground (calls/room/room-style.ts, ON_DARK). */
 body .call-on-dark[data-call-quiet][data-call-quiet] {

@@ -281,6 +281,7 @@ test('smoke, D84: not asked yet: the page asks first; "Continue without" joins w
     await shot(pageB, `01-microphone-question-${s.width}`);
   }
   await pageB.getByTestId('mic-question-without').click();
+  await pageB.getByRole('button', { name: 'Ask to join' }).click(); // D105: the question no longer stands behind this press
   await waiting(pageB);
   await size(pageB, PHONE);
   await shot(pageB, '02-waiting-without');

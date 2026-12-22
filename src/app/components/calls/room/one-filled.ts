@@ -17,8 +17,10 @@ export const QUIET_ATTR = 'data-call-quiet';
 
 const FILLED = 'button[class~="bg-blue-600"], a[class~="bg-blue-600"]';
 /** Not asking to be pressed: a control that shows on or off (the call's own buttons, a pressed choice), a name in a message, a
- *  message's play button or microphone (an icon with no words). */
+ *  message's play button (an icon with no words). */
 const STATE = '[aria-pressed="true"], [data-testid="call-controls-bar"] *, [data-testid="mention-chip"]';
+/** Its Send and microphone are icons too, but they are the chat's own filled button (D19). */
+const COMPOSER = '[data-testid="composer"]';
 const MODAL = '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]';
 
 function drawn(el: HTMLElement): boolean {
@@ -51,24 +53,29 @@ function layerOf(el: Element, call: Element): Element {
 export function makeFillKeeper(call: Element) {
   const kept = new Map<HTMLElement, 'filled' | 'quiet'>();
   const inCall = (el: Element) => call.contains(el) || !el.closest('#root');
-  const asks = (el: HTMLElement) => el.isConnected && el.matches(FILLED) && !el.matches(STATE) && el.textContent !== '' && inCall(el);
+  const speaks = (el: HTMLElement) => el.textContent !== '' || el.closest(COMPOSER) !== null;
+  const asks = (el: HTMLElement) => el.isConnected && el.matches(FILLED) && !el.matches(STATE) && speaks(el) && inCall(el);
 
   const settle = () => {
-    for (const el of kept.keys()) {
-      if (asks(el) && drawn(el) && !scrolledOut(el)) continue;
-      kept.delete(el);
-      if (!el.matches(FILLED)) el.removeAttribute(QUIET_ATTR);
-    }
-    for (const el of document.querySelectorAll<HTMLElement>(FILLED)) {
-      if (kept.has(el) || !asks(el) || !drawn(el) || scrolledOut(el)) continue;
+    for (const el of kept.keys()) if (!asks(el) || !drawn(el) || scrolledOut(el)) kept.delete(el);
+    for (const el of document.querySelectorAll(`[${QUIET_ATTR}]`)) if (!el.matches(FILLED)) el.removeAttribute(QUIET_ATTR);
+    const arrived = [...document.querySelectorAll<HTMLElement>(FILLED)].filter((el) => !kept.has(el) && asks(el) && drawn(el));
+    const away = new Set(arrived.filter(scrolledOut));
+    const isTaken = (el: HTMLElement) => {
       const layer = layerOf(el, call);
-      const taken = [...kept].some(([other, look]) => look === 'filled' && layerOf(other, call) === layer);
+      return [...kept].some(([other, look]) => look === 'filled' && layerOf(other, call) === layer);
+    };
+    for (const el of arrived) {
+      if (away.has(el)) continue;
+      const taken = isTaken(el);
       kept.set(el, taken ? 'quiet' : 'filled');
       el.toggleAttribute(QUIET_ATTR, taken);
     }
+    // One scrolled out holds nothing, but already has the look it would arrive with: scrolled to, it does not change in view.
+    for (const el of away) el.toggleAttribute(QUIET_ATTR, isTaken(el));
   };
   const clear = () => {
-    for (const el of kept.keys()) el.removeAttribute(QUIET_ATTR);
+    for (const el of document.querySelectorAll(`[${QUIET_ATTR}]`)) el.removeAttribute(QUIET_ATTR);
     kept.clear();
   };
   return { settle, clear };
