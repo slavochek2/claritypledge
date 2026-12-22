@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 606
+**Next ID:** 611
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -2958,6 +2958,8 @@ Reviewed 2026-12-14 (weekly): keep: test-p1399-day-registry.sh still exits 1; de
 
 Found during P1557, fails on hosted and self-hosted alike. e2e/integration/p964-db-schema.spec.ts signs in with caller.password, but TestUser (e2e/helpers/test-user.ts) has no password field, so the sign-in silently fails and the RPC runs as anon: "permission denied for function get_letter_position_stories". Grants are correct (authenticated may execute). A test change, so it needs the founder's OK (tests.md). Likely fix: sign in with TEST_PASSWORD and assert the sign-in succeeded.
 
+Reviewed 2026-12-22 (weekly): keep — the test still signs in with caller.password; whether it fails today was not run
+
 ---
 
 ## Spec: keep processed canvas material after Publish, then the talking canvas
@@ -2980,6 +2982,8 @@ Founder ask from P1536: keep each owner's processed canvas material (text extrac
 
 supabase/functions/_shared/banner-small.test.ts failed 4 tests in 1 of 9 full Deno runs during P1576 (2026-10-27); the P1576 branch never touched that file. Done when the flake is reproduced and fixed, or shown to be environment-only and the test made deterministic.
 
+Reviewed 2026-12-22 (weekly): keep — the flake was not reproduced or disproved
+
 ---
 
 ## Ship teardown should honour holds and pin a recovery ref before removing a slot
@@ -2990,6 +2994,8 @@ supabase/functions/_shared/banner-small.test.ts failed 4 tests in 1 of 9 full De
 **due:** week
 
 From the P1450 final review (2026-10-27): the shared teardown used by ship, park and archive-spec ignores a valid hold, writes no recovery record before removing a slot, and a forced removal blocked by ignored output can leave a half-deleted slot with its bookkeeping gone. Align it with the P1450 tidy invariants. Droppable if teardown is replaced by the tidy removal path.
+
+Reviewed 2026-12-22 (weekly): keep — teardown now honours holds, but no recovery record before removing a slot was found
 
 ---
 
@@ -3002,6 +3008,8 @@ From the P1450 final review (2026-10-27): the shared teardown used by ship, park
 
 Found during P1557. ./scripts/check-edge-function-secrets.sh --env test exits 1 with "FAIL: required edge function secrets missing" and an EMPTY list. The token it uses works (Management API secrets and functions endpoints answer 200), so this is the check, not the credential. Effect: ./scripts/deploy-functions.sh refuses every hosted TEST deploy, and the P1557 two-target deploy stops before the self-hosted half. Workaround: scripts/selfhosted/deploy-functions.sh deploys the self-hosted server directly.
 
+Reviewed 2026-12-22 (weekly): keep — the check script changed since, but the empty-list failure was not re-run
+
 ---
 
 ## Clear the 20 integration tests that fail on the self-hosted TEST server (P1557 follow-up)
@@ -3012,6 +3020,8 @@ Found during P1557. ./scripts/check-edge-function-secrets.sh --env test exits 1 
 **due:** week
 
 After Mailgun was restored on 2026-10-28, 20 integration tests still fail on the self-hosted TEST server; none is a server defect (evidence: .private/archive/p1557/rerun-mailgun.json). (a) 9 needed the storage or AI key then kept off the test server (reversed: decisions.md 2026-10-29, "Self-hosted TEST now holds AI and storage credentials"; those keys are on it now, so re-run these): the edge-fn-authz-regression banner, upload and playback 403 cases, the p1223 participant forward step, and the p1544 mirror-reply case; those functions check config before auth, so decide whether such tests skip when the key is absent or the functions authorize first. (b) 6 in p1275-create-transcribe-room-rpc call create_transcribe_room without p_consent, a signature migration 20260909100000 dropped; they pass on hosted only through a stale overload there (hosted schema drift). (c) the p1178-reproduce canary expects create-and-sign to seal and send the accepted email, which it no longer does. (d) p630-system-tags-migration scans every point and trips on rows other tests left. (e) 2 edge-fn-authz cases get the right 401 with the self-hosted router's body rather than the hosted gateway's, and enqueue-transcription sent with only the anon header (no Authorization) is refused by the router where hosted lets it through; decide whether supabase/selfhosted/functions-main/index.ts should mirror hosted's fallback to that header. Droppable once each group is fixed or deliberately skipped, or if TEST goes back to hosted.
+
+Reviewed 2026-12-22 (weekly): keep — integration tests were not re-run
 
 ---
 
@@ -3037,6 +3047,8 @@ Parked hike ideas from the same 2026-10-28 conversation, unchanged: buddy matchi
 
 The pre-commit check that blocks a migration not yet on TEST reads only the hosted section of deploy-manifest.json, while e2e now runs against the self-hosted server (P1557): a migration applied only to hosted passes while self-hosted lags. The stamp script also builds its list from main's migration files, so a migration still on its feature branch cannot be stamped without a hand edit (P1583 needed one). Done when the gate checks the self-hosted ledger, or drop if the hosted server is retired.
 
+Reviewed 2026-12-22 (weekly): keep — no self-hosted check found in the pre-commit gate
+
 ---
 
 ## stamp-deploy-manifest.sh --help runs a real stamp
@@ -3048,18 +3060,11 @@ The pre-commit check that blocks a migration not yet on TEST reads only the host
 
 Passing --help to scripts/stamp-deploy-manifest.sh rewrote main's deploy-manifest.json (test function hashes and timestamp) instead of printing usage (2026-10-28). It should print help and touch nothing. Done when --help exits 0 with usage and leaves the manifest untouched.
 
----
-
-## P1584: run the self-hosted health failure drill after the push
-
-**ID:** INBOX-248
-**Date:** 2026-10-28
-**Status:** proposed
-**due:** week
-
-After P1584 is pushed, run the "Self-hosted TEST health" workflow by hand with the host input set to an unreachable name, confirm a "(drill)" issue opens, close it by hand, and confirm the next scheduled run is green. Done when both are seen; droppable if the workflow has since opened and closed a real alert on its own.
+Reviewed 2026-12-22 (weekly): keep — the stamp script has no help handling
 
 ---
+
+<!-- Resolved 2026-12-22: "P1584 failure drill" - a real alert opened and closed by itself 2026-10-30 (issue 29). -->
 
 ## Pre-commit on an older worktree fails: main's hook calls scripts the branch lacks
 
@@ -6042,7 +6047,7 @@ Two P1799 serverwide e2e runs (20 min each) died on `fetch failed` / `ECONNABORT
 
 ## Tell the owners: a flaky P1536 test, and CallShare missing from main's exports
 
-**ID:** INBOX-545
+**ID:** INBOX-607
 **Date:** 2026-12-11
 **Status:** proposed
 **due:** week
@@ -6803,5 +6808,38 @@ P1857 round 7 ends a chat jump that is still paging back when the reader sends, 
 **due:** week
 
 e2e/p1857-calm-call-screen.spec.ts, "D3, D5": the third person's window (a watcher) failed once in 3 runs to show the round's pair large within 5 s of the pair's own windows showing the round; the check now waits 20 s like the rest of the test's cross-window waits. A real watcher whose screen lags 5 to 19 s behind would pass it. Measure the delay from the pair's 6/10 to the watcher's pinned tiles over about 10 runs (log both timestamps), and sweep the file for other first checks on a second window that wait only 5 s. Drop if the delay is under 2 s in every run.
+
+---
+
+## Saved RSVPs are undercounted in Mixpanel
+
+**ID:** INBOX-608
+**Date:** 2026-12-22
+**Status:** proposed
+**due:** month
+
+Between 2026-12-08 and 2026-12-12 the live database saved 22 RSVPs while Mixpanel recorded about 4 `event_rsvp_completed`; the one saved on 2026-12-18 was not recorded at all. The weekly read therefore reported "0 saved" for a week that had one. Find which path does not call `trackRsvpCompleted` (or whether ad blockers explain it), or have the weekly read count saved RSVPs from the database. Done when both numbers agree for one week.
+
+---
+
+## Nothing runs the Day page browser tests
+
+**ID:** INBOX-610
+**Date:** 2026-12-22
+**Status:** proposed
+**due:** month
+
+P1883 (2026-12-18) made the Kanban menu start collapsed on a phone. About 40 of the 198 Day page browser tests could no longer open the page and failed on main for four days; it was found only because P1717 ran the suite by hand (repaired there, in `tools/kanban/e2e-day/sidebar.ts`). No npm script, CI job or commit check calls `tools/kanban/playwright.day.config.ts`. Fix: run it when a commit touches `tools/kanban/src` or `tools/kanban/server`. It takes about two minutes in four parts (`--fully-parallel --shard=n/4 --workers=1`, each with its own `DAY_E2E_PORT_BASE` and `DAY_E2E_DIR`; without `--fully-parallel` one part gets every test). Done when a broken Day test stops such a commit.
+
+---
+
+## Four new features have no usage event of their own
+
+**ID:** INBOX-609
+**Date:** 2026-12-22
+**Status:** proposed
+**due:** month
+
+Weekly event check, 2026-12-22: searching the event names sent from `src/` found none for phone alerts (P1812), call recording (P1799), hike rides (P1811, P1855) or tagging a person with @ (P1521). We cannot see whether anyone uses them. Check for a server-side count first, then add one event each and list them in `docs/technical/analytics.md`.
 
 ---
