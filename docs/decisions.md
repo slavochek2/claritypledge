@@ -65,6 +65,22 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Falsifier:** Few of the people who see the picture play it; then change the picture and the link text first.
 **References:** `features/p1900_why_the_introduction_video.md` (moves to `features/done/` at ship)
 
+## 2026-12-22 [product]: In a call a button keeps the look it arrived with, and everything someone else did is said in one place for at least 8 seconds (P1857 rounds 8 to 10). Built on its branch, words and time wait for the founder
+
+**Context:** The founder used the call on a phone and a desktop on 2026-12-22. "Submit" changed colour while they looked at it, because a guest knocked. Notices came in four places and stayed between 3 and 8 seconds. On their phone the point being rated and "Submit" were cut off.
+**Decision:** At most one filled button still holds, but it is decided when a button arrives and never changed while it shows: what comes later arrives blue-bordered. What someone else did (joined, left, "Not now", a reminder, the round's end) shows at the top, in one look, for at least 8 seconds, longer while the pointer rests on it. A round's one action always stands whole at the bottom of the sheet. The third person is always visible to the pair. Something that is only there to help ("Remind roles") is blue text in the round's header, not a bordered button (founder: "such a huge and possibly distracting button?!").
+**Alternatives rejected:** The newest question takes the fill (the button under your finger changes). Red, yellow and green opt-in marks (red already means Leave; the founder has the last word). One-line role cards on low phones (the instruction is what the card is for).
+**Consequences:** Narrows 2026-12-18 (round 5), whose falsifier has fired: the next looks did reverse rows of its table of states. What found most of the rest was a person comparing real pictures with the rows, not the table. Known limits, written in the spec: at 320x568 with three people the point's first line needs a scroll. Falsifier: the founder's next look finds a button that changes by itself, or a notice they missed.
+**References:** [P1857](../features/p1857_calm_call_screen_phone_and_desktop.md) (Rounds 8 to 10) · 2026-12-18 (P1857 round 5)
+
+## 2026-12-22 [technical]: On a phone sheet the one action stands outside the part that scrolls, and its test measures the text itself, whole and pressable (P1857 D109, D115)
+
+**Context:** "Submit" stood last inside the scrolling part, above a fixed "End round", so on common phones only its top edge showed. Later a passing check said the point was readable while pictures showed only its author: the check had found the small label "POINT", not the point's words.
+**Decision:** A sheet with a scrolling middle keeps its action and its slider outside it. A layout check asks whether the thing is whole inside the visible part and is what a press at its centre hits, at each phone size and with the longest content, and it looks for the words a person reads, never for a label beside them.
+**Alternatives rejected:** `toBeVisible` (true for something cut off or covered). Asserting the CSS classes (a class can be there and the layout still wrong).
+**Consequences:** `e2e/p1857-call-layout.spec.ts` holds this for every round step at seven sizes. Falsifier: a picture shows a cut action while that suite passes.
+**References:** [P1857](../features/p1857_calm_call_screen_phone_and_desktop.md) (D109, D115) · `e2e/p1857-call-layout.spec.ts`
+
 ## 2026-12-22 [product]: The Android app answers every plan question with one plain sentence (P1897)
 
 **Context:** The app sells nothing, but Support inside it still explained how to buy Guided start and where the plans are. P1840 had ruled that nothing in the app suggests a payment on the website, which also left people without any answer.
@@ -473,6 +489,8 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **References:** [p1875 spec](../features/done/2026-06-10/p1875_unit_suite_red_on_live_positions_timer_without_realtime_mock.md), "Vitest workers keep the real console" 2026-11-18 (P1710)
 
 ## 2026-12-18 [product]: In a call, read at the top and press at the bottom; Clarify keeps one place; a request is a small notice (P1857 round 5, approved, built on its branch)
+
+**Reversed in part 2026-12-22, see "In a call a button keeps the look it arrived with" (P1857 rounds 8 to 10). Still in force: the result and the story at the top, one action at the bottom, End round as small text, Hide and End round as two things, Clarify in one place.**
 
 **Context:** The founder used round 4 in two browser windows on 2026-12-18 (24 screenshots). Most of the notes were arrows from a button to the bottom of the panel: Cancel stood at the top, Submit in the middle, End round at the bottom, and a request covered the story. Others: a search that found nothing because that account had no story, a picture cut by about 29% of its height, and "your number is needed" in place of the time.
 **Decision:** (founder, D59 to D75 in the spec, "yes build all of this") The result and the story stand at the top of the round's panel; the question, slider and Submit are one block at its bottom; End round is small text under them, and the filled button only at 10/10. Hide and End round are different things and both stay: Hide puts the panel away, End round ends it for both. On a desktop Clarify stands above the tray in every state and never in the panel; beside it is the ask or the way back to the round, never both. A request to listen is one small notice at the top at every size, with Accept and Not now; only Accept opens anything. Your Mirror shows this call's Clarifies, older ones folded under "Earlier". "Nothing specific" goes; picking a point or story is optional. The meeting-link page gets the call's device menu. No desktop picture loses more than 10% of its height or width.
