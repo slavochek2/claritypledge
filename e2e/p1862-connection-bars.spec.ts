@@ -145,7 +145,9 @@ test('bars on both sides, own picture mirrored, a weak side named and cleared, o
     for (const [width, height] of [[1280, 800], [375, 700], [320, 700]] as const) {
       await b.setViewportSize({ width, height });
       await expect.poll(() => b.evaluate(() => window.innerWidth)).toBe(width);
-      for (const mine of [true, false]) {
+      // P1857 round 11, D122: on a phone your own small picture has bars only while your own connection is weak; here it is not.
+      if (width < 1024) await expect(tile(b, true).getByTestId('connection-bars'), `own bars at ${width}`).toHaveCount(0, { timeout: 10_000 });
+      for (const mine of width < 1024 ? [false] : [true, false]) {
         // Polled: the stage is laid out again after a resize, and a tile has no box for that moment.
         await expect.poll(async () => {
           const t = await tile(b, mine).boundingBox();
@@ -173,6 +175,14 @@ test('bars on both sides, own picture mirrored, a weak side named and cleared, o
   await expect(line(a)).toHaveText('Your connection is weak', { timeout: 60_000 });
   await expect(line(b)).toHaveText(`${A.name}'s connection is weak`, { timeout: 60_000 });
   await shots('weak');
+  // P1857 D122: the weak side's own small picture on a phone does show them, inside the picture.
+  await a.setViewportSize({ width: 375, height: 700 });
+  await expect(async () => {
+    const [t, bars] = [await tile(a, true).boundingBox(), await tile(a, true).getByTestId('connection-bars').boundingBox({ timeout: 1_000 })];
+    expect(!!t && !!bars && bars.y >= t.y && bars.x >= t.x && bars.x + bars.width <= t.x + t.width && bars.y + bars.height <= t.y + t.height).toBe(true);
+  }).toPass({ timeout: 20_000 });
+  await a.screenshot({ path: `${SHOTS}/own-weak-375.png` });
+  await a.setViewportSize({ width: 1280, height: 800 });
   await a.screenshot({ path: `${SHOTS}/weak-own.png` });
 
   await lose(cdp, 0);

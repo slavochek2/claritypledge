@@ -238,7 +238,15 @@ for (const [what, search, id] of [
     const want = id();
     await askAbout(want.test, search);
     expect(await latestRound(dm)).toMatchObject({ point_id: want.point, story_id: want.story });
-    await expect(pageA.getByTestId('listening-round-thread')).toContainText(`P1857 ${search}`, { timeout: STEP });
+    const thread = pageA.getByTestId('listening-round-thread');
+    if (want.story) { // Round 11, D123: a story shows none of its text until its one line is pressed
+      const line = thread.getByTestId('listening-topic-line');
+      await expect(line).toHaveText('See the story', { timeout: STEP });
+      await expect(thread).not.toContainText(`P1857 ${search}`);
+      await line.click();
+      await expect(line).toHaveText('Show less');
+    }
+    await expect(thread).toContainText(`P1857 ${search}`, { timeout: STEP });
     await pageA.screenshot({ path: `${SHOTS}/phone-${search.replace(' ', '-')}.png` });
     await pageB.screenshot({ path: `${SHOTS}/desktop-${search.replace(' ', '-')}.png` });
     await bothTen();

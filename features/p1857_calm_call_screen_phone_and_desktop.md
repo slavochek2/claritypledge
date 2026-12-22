@@ -7,7 +7,7 @@ created_date: '2026-12-16'
 tags: [calls, listening-round, phone, desktop]
 disclosure: public
 delivery_stage: dev
-pipeline_ran: [create-spec, dev, dev.2, dev.3, dev.4, dev.5, dev.6, dev.7, dev.8]
+pipeline_ran: [create-spec, dev, dev.2, dev.3, dev.4, dev.5, dev.6, dev.7, dev.8, dev.9, finish]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -34,9 +34,9 @@ spec_review_vendors: [gemini, openrouter]
 
 Blast radius: **high**. Every call uses this screen: one-on-one, group, meeting link and event. Reversibility: medium. The screen goes back with a git revert; the database change must be one that the old and the new screen both work with. Decision density: low. The design is settled; see "Decisions already made".
 
-## Round 11 (approved 2026-12-22, not built yet)
+## Round 11 (approved 2026-12-22, built)
 
-The founder's look at round 10 on :5800. The last small round before the ship; the larger simplification ("one thing per step in a listening round") is a follow-up spec.
+The founder's look at round 10 on :5800. The last small round before the ship; the larger simplification ("one thing per step in a listening round") is P1902.
 
 | # | Decision | Replaces |
 |---|---|---|
@@ -46,13 +46,23 @@ The founder's look at round 10 on :5800. The last small round before the ship; t
 | D124 | At 10/10 the round's story or point card goes. The badge's point stays only while the listener can still agree to it. | D83 at that step |
 | D125 | The Members box links names and pictures to profiles; its title drops "of 100000". | - |
 | D126 | "Not at all" and "Complete cognitive understanding" stand below the slider. | - |
-| D127 | The Speaker card's whole text shows at 370x674 while transcribing (its last line was cut off in a screenshot; not reproduced yet). | - |
+| D127 | The Speaker card's whole text shows at 370x674 while transcribing (its last line was cut off in a screenshot; reproduced and fixed, see below). | - |
 
 Approved with it: the draft words of rounds 7 to 9, except where a row above replaces them, and 8 seconds for notices.
 
 Decided against: moving or resizing the role cards (judge covering in a real call first), "x" to end a round (it reads as "close this" and would end it for both), the bell as an icon only (D99), red for undecided. Pop out stays in More, on a computer only.
 
-- [ ] D121 to D127 built, each with evidence at 320 px, 375 px and desktop.
+### Round 11: what the build finds
+
+- **D127's cause.** The card tried its words at a width rounded to whole pixels, and the browser drew it up to half a pixel narrower, so one line more could wrap than was measured. At 157.5 and 162.5 px wide the Speaker card lost its last line. It now measures against half a pixel less; of 1,664 card sizes tried, none cuts a line. The older check for cut words in `e2e/p1857-call-layout` could not see it (it read the card's box, which never overflows) and now reads the lines themselves. The first fix took the half pixel off the height too, and at 320x568 both cards then lost their instruction (72 px high, 72 px of words); the picture reviewer found it. The margin is on the width only, and a check now covers those states.
+- **D125.** The chat stays mounted behind a profile page, so the Members box stood open over the chat on the way back. It closes as you follow a link, not when the link opens another tab.
+- **D123.** The story is read when it is opened, and the last one read shows at once when it is opened again. The line has about 40 px to tap. At 320x568 with both numbers in, it stands below the edge of the part that scrolls, as a point's line does: one short scroll.
+- **Small things left (not fixed).** At 320 px the other person's long name is cut a little earlier, since the room for a wide own picture is kept free even when yours is upright. On a phone held sideways an upright camera still draws 45 x 80 px. A host who follows a profile link while a removal is still running does not see that removal fail. Option-click on a name in Members closes the box without opening the profile. A story that cannot be read, and whose first words are not known either, opens to nothing but "Show less"; opening it again tries again. At 320x568 with three people and both numbers in, your own number's row stands below the edge of the part that scrolls.
+- **For the founder (F).** On a desktop with three people an upright picture is narrow, and D62 and D86 keep a card off the picture's middle, so both cards show the role alone there, without the instruction. Not changed in this round.
+- **Two readings of the rows (F).** (1) D121: your own "Opted out" is grey too, as "Undecided" is. (2) D126: the two labels are left out where there is no room, as the ones above the slider were: on a screen up to 600 px high while you give your number, and up to 700 px once both have answered.
+- **D124 (F).** At 10/10 the card goes for the listener, the speaker and a watcher, and does not come back when that round ends in front of you. A 10/10 round you open later, from the chat, still says what it was about.
+
+- [x] D121 to D127 built, each with evidence at 320 px, 375 px and desktop. *Evidence: under Done-When, "Round 11".*
 
 After the push, look on claritypledge.com: in a call with the camera or microphone on, switching tabs opens the floating window by itself. Chrome never does this on http, so not on localhost (P1796).
 
@@ -730,8 +740,8 @@ Phone boxes at 320 px and 375 px, desktop boxes at 1280 px, with real people in 
 - [x] D104: on a phone the meeting-link page's ask and wait steps have the microphone and camera buttons with their device arrows, and a device can be chosen there. *Evidence: `e2e/p1857-round7.spec.ts` "D104 (320, 375)": both buttons with their arrows, inside the screen, and the microphone's list opens there; choosing a device: `src/tests/p1857-round7-guest-devices.test.tsx`; the wait step: `e2e/p1857-round8.spec.ts` "D105". Pictures 90 and 91, MATCH by the separate reviewer.*
 - [x] At most one filled button (D19) in every new state. *Evidence: every walk step of rounds 7, 8 and 9 counts the filled buttons in view (`oneFilled`, 0 or 1), and `src/tests/p1857-round9-one-filled` covers the rule itself; both reviewer passes over the pictures found no second filled button.*
 - [ ] **The walk.** Pictures of every row: at 320 and 375 px for the phone rows (D90 to D99, D102 to D104), at 1280 px for the desktop rows (D90 to D101, D103), a group of three included; D95's real-phone result is part of it. A separate reviewer who has not seen the code compares them with the rows; every difference is fixed before the founder sees anything.
-- [ ] All call suites pass on the branch rebased onto main, live ones included. *Not ticked: four suites fail, none on this branch's code. Evidence, each suite's last run on the branch rebased onto main, alone on the TEST lock, `P1809_LIVE=1 P1825_LIVE=1 P1846_LIVE=1 E2E_REQUIRE_FUNCTIONS=1`, every run `FUNCTIONS: trusted`: 37 browser suites and 8 integration suites, 469 passed, 4 failed, 25 did not run after a failure, 36 skipped (p1688-android and p1688-calls need the phone or `P1688_LIVE`; p1799-machine-checks is machine-gated). Every suite that shows round 10's two controls ran with them in. Failures: `p1847-hidden-window-call` (INBOX-589, on main too), `p1512-chat-live` (INBOX-602, on main too), `p1787-call-limits` (INBOX-600) and the integration suite `p1711-room-calls`, which expects the call limits from before P1892: P1892's database change is already on TEST and is not in this branch. `p1711-chat-calls` passes 18 of 18; on days with a leftover test event it fails at INBOX-599. Unit tests: 23,936 passed, 0 failed.*
-- [ ] The founder approves the *draft* words in D99, or gives their own.
+- [ ] All call suites pass on the branch rebased onto main, live ones included. *Not ticked: four suites fail, none on this branch's code. Evidence, each suite's last run on the branch rebased onto main, alone on the TEST lock, `P1809_LIVE=1 P1825_LIVE=1 P1846_LIVE=1 E2E_REQUIRE_FUNCTIONS=1`, every run `FUNCTIONS: trusted`: 37 browser suites and 8 integration suites, 469 passed, 4 failed, 25 did not run after a failure, 36 skipped (p1688-android and p1688-calls need the phone or `P1688_LIVE`; p1799-machine-checks is machine-gated). Every suite that shows round 10's two controls ran with them in. Failures: `p1847-hidden-window-call` (INBOX-589, on main too), `p1512-chat-live` (INBOX-602, on main too), `p1787-call-limits` (INBOX-600) and the integration suite `p1711-room-calls`, which expects the call limits from before P1892: P1892's database change is already on TEST and is not in this branch. `p1711-chat-calls` passes 18 of 18; on days with a leftover test event it fails at INBOX-599. Unit tests: 23,936 passed, 0 failed. **After Round 11**, rebased onto main again, the same flags: 34 call, chat and Clarify browser suites, each alone on TEST or grouped with other short ones. All pass but `p1512-chat-live` and `p1847-hidden-window-call` (the two above) and `p1733-clarify-topics`, which fails at the same line on main's own checkout. The founder named the first four as known and not from this branch (2026-12-22). Integration suites were not run again: no server file changed.*
+- [x] The founder approves the *draft* words in D99, or gives their own. *Approved by the founder, 2026-12-22 (Round 11).*
 
 ### Round 8 (founder's look, 2026-12-22)
 
@@ -744,7 +754,7 @@ Same rules as round 7's boxes: phone at 320 and 375 px, desktop at 1280 px, real
 - [x] D109: at 320x568, 375x667 and 384x643 the rating step shows the point's first line and the slider without scrolling, the pair's pictures still in view; the role cards keep their full instruction (D115). *Evidence: `e2e/p1857-round8.spec.ts` "D109" in a real call of two at the three sizes: the first line and the slider without scrolling, "Show all" brings the point's words up; `e2e/p1857-call-layout.spec.ts` for the pair's pictures, the cards' full instruction and three people. Two written limits at 320x568 ("Round 9: what the build finds"): with three people the line is 29 px short, and while the call says something under the pictures it needs a scroll.*
 - [x] At most one filled button (D19) in every round 8 state. *Evidence: every walk step of rounds 7, 8 and 9 counts the filled buttons in view (`oneFilled`, 0 or 1), and `src/tests/p1857-round9-one-filled` covers the rule itself; both reviewer passes over the pictures found no second filled button.*
 - [x] The walk for round 8: pictures of D105 to D109 at 320, 375 and 1280 px, compared with the rows by a separate reviewer who has not seen the code. *Evidence: a separate reviewer who had not seen the code opened 111 of 111 pictures of rounds 8 and 9 at 320, 375, 426 and 1280 px; what differed was fixed and looked at again. Left as small looks, listed for the founder.*
-- [ ] The founder approves the round 8 *draft* words, or gives their own, and answers D106's colour question.
+- [x] The founder approves the round 8 *draft* words, or gives their own, and answers D106's colour question. *Approved by the founder, 2026-12-22, except "Opt in?", which D121 replaces; the colours stay quiet, no red for undecided.*
 
 ### Round 9 (founder's look, 2026-12-22)
 
@@ -760,13 +770,26 @@ Same rules as round 7's boxes; a changed test names the row.
 - [x] D117: at 320 px with two long names, the watcher's line is one line and both names begin to show. *Evidence: `e2e/p1857-round9.spec.ts` "D117, D116": "Maximiliana" and "Konstantinos" on one line at 320, 375 and 426 px, each name beginning to show; a screen reader hears the full sentence. Unit: `src/tests/p1857-round9-round-line.test.tsx`.*
 - [x] D118: picking a story or point on a phone shows its top. *Evidence: `e2e/p1857-round9.spec.ts` "D111, D118"; `e2e/p1857-round9-repro.spec.ts`: a long story picked in the list, picked again after "Show all" and picked under its card in the chat stands at 0 px each time, where the old code stood at 1076 of 1076 px.*
 - [x] The walk for round 9: pictures of D110 to D118 at 320, 375, 426 and 1280 px, with two and three people, compared with the rows by a separate reviewer who has not seen the code. *Evidence: the same reviewer pass, 111 of 111, two and three people included. It still notes D117: the watcher's phone line shows the names alone, which is the build's reading **(F)** put to the founder.*
-- [ ] The founder approves the round 9 *draft* words and the 8-second notice time, or gives their own.
+- [x] The founder approves the round 9 *draft* words and the 8-second notice time, or gives their own. *Approved by the founder, 2026-12-22, both.*
 
 ### Round 10 (founder's look, 2026-12-22)
 
 - [x] D119: on the meeting-link page at 320, 375 and 1280 px the arrow and its button are one pill with no gap between them, a hint shown or not. *Evidence: `e2e/p1857-round7.spec.ts` "D104 (320, 375)" measures no gap, one line and the pill ending with the circle; `e2e/p1857-round5.spec.ts` the same on a desktop; the pictures with "Allow microphone" under the button at 320, 375 and 1280; unit `p1857-round7-guest-devices`.*
 - [x] D120: in the round's panel and sheet "Remind roles" has no border and no fill, still 40 px to tap; everything else about it as in D99. *Evidence: `e2e/p1857-round7.spec.ts` reads no border and no fill in the desktop panel and the phone sheet; unit `p1857-round7-remind-roles` (no border, 40 px, and the watcher's line keeps its border); hint, rest and wording tests of D99 unchanged and passing.*
 - [x] A separate reviewer who has not seen the code compares the new pictures with D119 and D120. *Evidence: 26 of 26 pictures opened, no difference from D119 or D120.*
+
+### Round 11 (approved 2026-12-22)
+
+Unit tests are in `src/tests`; `call-layout` is `e2e/p1857-call-layout.spec.ts` (the real call screen in the fixture). Every test changed for a row names it, and was seen to fail with that row broken in the real code.
+
+- [x] D121: your own undecided mark reads "Undecided" in everyone's grey and opens the principle; nothing red but Leave. *Evidence: `e2e/p1857-round8.spec.ts` "D106" in a real call (your mark's colours equal another person's) and `-round3`, `-round5`, `-round6`; unit `p1857-round8-marks-and-notice`, `p1725-review27`, `p1725-review28`, `p1857-round2`, `p1857-round3-opt-in-words`, `p1857-round6-pictures`.*
+- [x] D122: at 320x568, 370x674 and 375x667 your own small picture has no name and no bars while the connection is good; a wide camera draws 144 x 81 px (81 x 46 before), an upright one 81 x 144. *Evidence: `call-layout` "D122"; `e2e/p1862-connection-bars.spec.ts` in a real call (no own bars while good; with real packet loss they show, inside the picture); unit `p1857-round11`, `p1862-connection-bars`.*
+- [x] D123: a story round shows "See the story" and none of its text in every step at 320x568, 375x667, 1280x720 and 1440x900; open it says "Show less"; a point keeps its text and "Show all". *Evidence: `call-layout` "D123"; `e2e/p1778-uat1-round.spec.ts` in a real call at 320, 375 and 1280, `e2e/p1857-round-topics.spec.ts` (the text comes after the press); unit `p1857-round11`, `p1778-uat1-story-card`.*
+- [x] D124: at 10/10 no story or point stands in the round, for the pair and a watcher; the badge's point stays while the listener can still agree. *Evidence: `call-layout` "D124" at five sizes; `e2e/p1778-uat1-round.spec.ts` (agree on the spot, then the badge page); unit `p1767-listening-polish`.*
+- [x] D125: each name and picture in the Members box is one link to the profile, the box closes as you follow it, and the title says "Members · 3". *Evidence: `e2e/p1837-group-polish.spec.ts` on TEST (press, profile, back, Members again); unit `p1857-round11`, `p1837-group-polish`.*
+- [x] D126: both labels stand under the slider and over Submit at 375x667, 375x812, 320x700 and 1280x720. *Evidence: `call-layout` "D126"; unit `p1857-round11`.*
+- [x] D127: at 370x674, transcribing, both role cards show their whole text; so does every size from 156 to 163.5 px wide in half-pixel steps; at 320x568 the cards keep their instruction in every step. *Evidence: `call-layout` "D127", which fails on the old measuring with 14 cut cards, and "the role card's words keep D62's sizes".*
+- [x] A separate reviewer who has not seen the code compares pictures at 320, 370, 375 and 1280 px with D121 to D127. *Evidence: the reviewer opened 44 of 44 pictures, then 56 of 56 after the fixes. The first look found the lost instruction at 320x568 (fixed); the second found every row matching, and one state the rows of rounds 5 and 6 decide, below. Pictures of the Members box: the walk's own, 3 of 3, title and layout as the row says.*
 
 ### Round 2 measurements
 
@@ -918,6 +941,8 @@ missed first line would leave "listening" on screen with no Clarify button. On d
 pressed already, and waits. D105 listens to the microphone in the browser and sends nothing. The walks add
 `e2e/p1857-round8` (4 users) and `e2e/p1857-round9` (5 users, at most 5 browsers in one call), about 3 minutes each, so about
 20 call minutes a run on our own server; `e2e/p1857-round9-repro` (4 users) runs only by hand, with `P1857_REPRO=1`. All `retries: 0` and `e2e-exclusive`.
+
+**Round 11** adds no timer and no metered call. A story's card is read when it is opened, where every step's first line read it before. The Members walk (`e2e/p1837-group-polish`) opens a profile, comes back and opens Members again, once at each of its widths: about 30 more requests a run, 750 a month.
 
 **Fits the plan limit today?** Yes: users, requests and connections on both TEST servers; test call minutes are at 55% of TEST's own stop (round 7's walk included), and no provider counts them since P1882.
 **At 10x?** The machine yes: runs are one at a time (`e2e-exclusive`), so 10x is more hours, not more at once. TEST's own stop
