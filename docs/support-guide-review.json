@@ -149,6 +149,26 @@
       "at": "e18911ef80cd",
       "guide": "no change",
       "why": "A fix so an older app build stops asking again for terms already accepted; the guide says nothing about the terms notice."
+    },
+    "2026-12-22 [product]: The Android app answers every plan question with one plain sentence (P1897)": {
+      "at": "e28ecf0d53fe",
+      "guide": "no change",
+      "why": "Support inside the Android app now answers plan questions with one fixed text, decided in code; the guide's facts are the same."
+    },
+    "2026-12-22 [product]: claritypledge.com/app shows every option to everyone (P1761)": {
+      "at": "ce60ddac53cf",
+      "guide": "no change",
+      "why": "The new /app page repeats what the guide says: home screen on an iPhone, the browser on a computer. Its Android card reads Coming soon until it is switched on."
+    },
+    "P1897": {
+      "at": "cdfd9d26de81",
+      "guide": "no change",
+      "why": "Support inside the Android app now answers plan questions with one fixed text, decided in code; the guide's facts are the same."
+    },
+    "P1761": {
+      "at": "6e8a017a3e06",
+      "guide": "no change",
+      "why": "The new /app page repeats what the guide says: home screen on an iPhone, the browser on a computer. Its Android card reads Coming soon until it is switched on."
     }
   }
 }
