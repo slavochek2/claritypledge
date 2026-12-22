@@ -39,8 +39,8 @@ The same code has two related gaps, both reproduced with made-up numbers on 2026
 
 ## Invariants
 
-- A data amount with no unit is never assumed to be GB or any other unit.
-- A total that may be too low is never reported as `ok`. If the part that was read is already over the warning line, the answer stays `problem`.
+- An amount with no unit is never read, for data or for minutes.
+- The overall verdict for a total that may be too low is never `ok`. If the part that was read is already over the warning line, the answer stays `problem`.
 - The repo is public: fixtures and this spec carry made-up figures only.
 
 ## Reproduction Steps
@@ -70,7 +70,7 @@ The split layout reads the same as one row per line, including `Additional` rows
 
 ## Fix Approach
 
-When the line after a row is a bare number, join it with a unit word found on the line after that, before any default unit applies. Treat an `Additional` row that cannot be read as a gap in that metric's total.
+When a row's number stands alone, on the row line or the line below, join it with a unit word found on the next line. Drop the `min` default for Billing rows. Treat an `Additional` row that cannot be read as a gap in that metric's total.
 
 When the total is unknown and nothing read is over the warning line, the parser prints only the `USAGE:` line. The Monitoring card is built from the figure lines, and would otherwise show the low total as fine beside a `not-run` check.
 
@@ -81,4 +81,14 @@ The `/day` step `cp.w2l` needs no change: the command, exit codes and status map
 - [x] A fixture with the split layout in `scripts/fixtures/p1747/` fails before the fix and passes after it (`billing-split.txt`: exit 2 `not-run` before, exit 0 `ok` after)
 - [x] A split `Additional ... data transfer` row above zero is added to the total (`billing-split-additional.txt`: 38 plus 6 reads 44 of 50)
 - [x] A bare data number with no unit still reads `not-run`
-- [x] `scripts/test-p1747-livekit-usage-parse.sh` passes (178 passed, 0 failed)
+- [x] `scripts/test-p1747-livekit-usage-parse.sh` passes (195 passed, 0 failed)
+- [x] A minutes number with no readable unit reads `not-run`, and one with `hr` below it is read as hours
+- [x] An unreadable `Additional` row makes the total unknown, also when its page repeats another project's figures
+- [x] An unknown total under the warning line prints only the `USAGE:` line
+- [x] The `/day` step `cp.w2l` was checked and needs no change
+
+## Known Limits
+
+- The ratio-style Usage page branch does not join split amounts. `/day` reads the Billing page only, and a split ratio reads `not-run`.
+- When another metric is already over the line, a metric with an unreadable `Additional` row still shows its included figure; the `USAGE:` line says the real total may be higher.
+- A minutes number followed by a word that is not a unit reads `not-run`.

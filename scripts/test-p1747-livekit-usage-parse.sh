@@ -278,11 +278,29 @@ expect "split data number with no unit is not-run" 2 not-run "$TMPF" --today 202
 has   "data is named as missing" "missing Downstream data transfer"
 split '1,250\nmin' '4\nmin' '0\nGB' > "$TMPF"
 expect "a time unit under the data row is not-run" 2 not-run "$TMPF" --today 2026-12-22
+has   "the data row is the one missing" "missing Downstream data transfer"
 split '75\nhr' '4\nGB' '0\nGB' > "$TMPF"
 expect "split minutes in hours are read as hours" 1 problem "$TMPF" --today 2026-12-22
 has   "75 hr is 4500 min" "READING WebRTC_Participant_Minutes 4500"
 split '75\nGB' '4\nGB' '0\nGB' > "$TMPF"
 expect "a data unit under the minutes row is not-run" 2 not-run "$TMPF" --today 2026-12-22
+has   "the minutes row is the one missing" "missing WebRTC participant minutes"
+# A minutes number is never read without its unit: each of these once read 75 hr as 75 min.
+for unit_line in 'hrs.' 'hr    $0.00' '    $0.00'; do
+  split "75\n$unit_line" '4\nGB' '0\nGB' > "$TMPF"
+  expect "minutes over an unreadable unit line [$unit_line] is not-run" 2 not-run "$TMPF" --today 2026-12-22
+  has   "and names the minutes [$unit_line]" "missing WebRTC participant minutes"
+done
+printf 'Billing\nCURRENT PLAN\nBuild\nDecember 2026 Usage\nBuild: 5000 incl. WebRTC participant minutes  75\nhr\nBuild: 50GB incl. Downstream data transfer  4 GB\n' > "$TMPF"
+expect "a number on the row line takes the unit below it" 1 problem "$TMPF" --today 2026-12-22
+has   "75 on the row line with hr below is 4500 min" "READING WebRTC_Participant_Minutes 4500"
+printf 'Billing\nCURRENT PLAN\nBuild\nDecember 2026 Usage\nBuild: 5000 incl. WebRTC participant minutes  75\nBuild: 50GB incl. Downstream data transfer  4 GB\n' > "$TMPF"
+expect "a minutes number with no unit anywhere is not-run" 2 not-run "$TMPF" --today 2026-12-22
+printf 'Billing\nCURRENT PLAN\nBuild\nDecember 2026 Usage\nBuild: 5000 incl. WebRTC participant minutes  100 min\nBuild: Additional WebRTC participant minutes ($0.004 per min)  90\nBuild: 50GB incl. Downstream data transfer\n4\n    $0.00\n' > "$TMPF"
+expect "unreadable Additional minutes row is not-run" 2 not-run "$TMPF" --today 2026-12-22
+has   "names the minutes row" "unreadable Additional WebRTC participant minutes"
+has   "also names the metric that is missing" "missing Downstream data transfer"
+hasnt "one page is not called a shared total" "shared total"
 split '1,250\nmin' '4\nGB' '45' > "$TMPF"
 expect "Additional data row with no unit is not-run, never ok" 2 not-run "$TMPF" --today 2026-12-22
 has   "the unread row is named" "unreadable Additional Downstream data transfer"
@@ -348,10 +366,13 @@ two "no pages at all is not-run" 2 not-run
 cp "$F/billing-split.txt" "$A"; sed 's/^4$/7/' "$F/billing-split.txt" > "$B"
 two "two split pages are added up" 0 ok
 has "split data added up" "ROW Downstream_Data_Transfer 11 50 22 under ok"
-sed 's/^0$/45/' "$F/billing-split.txt" | sed '/^45$/{n;d;}' > "$B"
+sed -e 's/^4$/7/' -e 's/^0$/45/' "$F/billing-split.txt" | sed '/^45$/{n;d;}' > "$B"
 two "one page with an unreadable Additional row makes the total not-run" 2 not-run
-has "that project is named" "p_bbb"
+has "that project and row are named" "p_bbb has an unreadable Additional Downstream"
 hasnt "no summed figures printed for an unknown total" "^ROW "
+sed 's/^0$/45/' "$F/billing-split.txt" | sed '/^45$/{n;d;}' > "$B"
+two "the same when its readable figures match another project" 2 not-run
+has "the unreadable row is still named" "p_bbb has an unreadable Additional Downstream"
 
 echo "== gate 7 control: wrong expectation must register as FAIL"
 before=$fail

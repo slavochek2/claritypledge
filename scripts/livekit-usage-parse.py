@@ -18,8 +18,8 @@ Supported LiveKit Billing page rows (verified against live Billing page 2026-12-
   Build: 50GB incl. Downstream data transfer                    <M> GB
   Build: Additional WebRTC participant minutes ($... per min)   <K> min   (added to used)
   Build: Additional Downstream data transfer ($... per GB)      <K> GB    (added to used)
-  (Values may appear on the same line, on the following non-empty line, or split there into a bare
-  number and then its unit on the next one, as browser page text can return them. An "Additional"
+  (Values may appear on the same line or below it, with the unit after the number or on the next
+  line, as browser page text can return them. A number with no unit is never read. An "Additional"
   row that cannot be read makes the total unknown: problem if already over, else not-run.
   Parsing stops at the "Statements" section so past invoices never mix into the current month.)
   When the total is unknown and nothing read is over the warning line, only the USAGE line is printed.
@@ -242,15 +242,12 @@ def make_metric(used_raw, limit_raw, used_scaled, limit_scaled, used_unit, limit
     }
 
 
-def parse_single_amount(text, family, default_unit=None):
+def parse_single_amount(text, family):
     m = SINGLE_AMOUNT_RE.match(text)
     if not m:
         return None
     val_raw, unit_raw = m.group(1), m.group(2)
-    eff_u = unit_raw or default_unit
-    if family == "size" and not eff_u:
-        return None
-    u_info = unit_info(eff_u, family)
+    u_info = unit_info(unit_raw, family) if unit_raw else None
     if u_info is None:
         return None
     val = parse_num(val_raw)
@@ -259,19 +256,21 @@ def parse_single_amount(text, family, default_unit=None):
     return val_raw, val * u_info[0], u_info[1]
 
 
-def amount_after(lines, i, family, default_unit):
-    """The amount of the Billing row at lines[i], read from the lines below it.
+def row_amount(remainder, lines, i, family):
+    """The amount of the Billing row at lines[i]: the rest of that line, else the lines below it.
 
-    The word under a bare number is taken as its unit before any default applies, so "75" over "hr"
-    is never read as 75 minutes, and a unit that does not fit the row leaves the amount unread.
+    A bare number takes the word on the next line as its unit. A number with no unit is never read:
+    a guessed unit would give a wrong percentage ("75" hours read as 75 minutes).
     """
-    below = [l for l in lines[i + 1:] if l][:2]
-    if not below or is_any_row_heading(below[0]):
+    parts = [l for l in lines[i + 1:] if l][:2]
+    if remainder:
+        parts = [remainder] + parts
+    elif not parts or is_any_row_heading(parts[0]):
         return None
-    text = below[0]
-    if len(below) == 2 and BARE_NUMBER_RE.match(text) and BARE_WORD_RE.match(below[1]):
-        text = "%s %s" % (text, below[1])
-    return parse_single_amount(text, family, default_unit)
+    text = parts[0]
+    if BARE_NUMBER_RE.match(text) and len(parts) > 1 and BARE_WORD_RE.match(parts[1]):
+        text = "%s %s" % (text, parts[1])
+    return parse_single_amount(text, family)
 
 
 def unread_rows(metrics):
@@ -495,10 +494,7 @@ def parse_page(text, today):
             if plan_tok:
                 billing_plan_tokens.append(plan_tok)
             remainder = row_re.sub("", l, count=1).lstrip(":- \t")
-            default_u = "min" if family == "time" else None
-            amt = parse_single_amount(remainder, family, default_u) if remainder else None
-            if amt is None:
-                amt = amount_after(lines, i, family, default_u)
+            amt = row_amount(remainder, lines, i, family)
             if amt is None:
                 if kind == "add":
                     unread_additional.add(key)
@@ -607,19 +603,19 @@ def read_project_dir(folder, expect, plan_override, today):
         # A new id in the URL with the old page still on screen shows the same figures. Compared as
         # figures, not text, which can differ by a badge or a space. Two unused projects do look alike.
         # Not caught: the old page whose own usage moved between the two reads.
+        gaps.extend("the page of %s has an unreadable Additional %s row" % (pid, d) for d in unread_rows(metrics))
         used_now = sorted((k, m["used_scaled"]) for k, m in metrics.items())
         if used_now in seen and any(u > 0 for _k, u in used_now):
             gaps.append("the page of %s shows the same usage as another project" % pid)
             continue
         seen.append(used_now)
         reset = reset or (p_reset, source)
-        gaps.extend("the page of %s has an unreadable Additional %s row" % (pid, d) for d in unread_rows(metrics))
         for key, display, family in REQUIRED:
             m, t = metrics.get(key), total.get(key)
             if not m:
                 gaps.append("the page of %s is missing %s" % (pid, display))
             elif not t:
-                total[key] = dict(m, unread_additional=False)  # already named in gaps
+                total[key] = dict(m)
             elif abs(t["limit_scaled"] - m["limit_scaled"]) > 1e-6:
                 gaps.append("%s shows a different allowance" % pid)
             else:
@@ -691,7 +687,10 @@ def main():
     # A total that may be too low proves nothing while under the line. Print no figures then: the
     # Monitoring card is built from these lines and would show them as fine beside a not-run check.
     if gap and not any(m["exact"] >= warn_pct for m in metrics.values()):
-        print("USAGE: not-run the shared total is unknown: %s" % clean(gap, 300))
+        lost = [display for key, display, _fam in REQUIRED if key not in metrics]
+        if lost and not a.dir:  # with --dir the gap already names each missing page and metric
+            gap += "; missing %s" % ", ".join(lost)
+        print("USAGE: not-run the %stotal is unknown: %s" % ("shared " if a.dir else "", clean(gap, 300)))
         return 2
 
     rows = []
