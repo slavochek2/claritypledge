@@ -1,12 +1,12 @@
 ---
-status: week
+status: in-progress
 type: task
 rank: 443
 created_date: '2026-12-22'
 tags: [video, events, onboarding]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: medium
@@ -83,11 +83,26 @@ Set before anyone has analysed the footage:
 
 ## Done-When
 
-- [ ] The founder has the take table and one clear verdict
+- [x] The founder has the take table and one clear verdict (see Result)
 - [ ] Either a rough cut he has watched, or a list of exactly which lines to record again and how
 - [ ] The final video, about 60 seconds at most with captions, is approved by the founder
-- [ ] The source file is unchanged (same checksum before and after)
+- [x] The source file is unchanged (same checksum before and after: `d3741391…`, also equal to the phone original)
 - [ ] A follow-up spec for placing the video is filed, or the founder has declined it
+
+## Result (2026-12-22)
+
+The founder recorded a new, single-take video and asked to drop the first recording and its rough cuts. Verdict on the new one: **usable as it is, no joins and no re-recording.** Cut v1 is 47.5 seconds, vertical, with captions, and has no cut inside the take.
+
+| Script line | Source time | Words complete | Looking at the camera |
+|---|---|---|---|
+| 1 | 0:15.6-0:19.3 | yes | yes |
+| 2 | 0:19.8-0:29.2 | "In our biggest disagreements" is left out | yes |
+| 3 | 0:29.8-0:34.1 | yes | yes |
+| 4 | 0:34.9-0:42.3 | yes | yes |
+| 5 | 0:42.9-0:54.0 | yes | yes |
+| 6 | 0:54.6-1:02.3 | yes | yes |
+
+"Yes" for looking means only blinks: no eyes-down moment longer than 0.15 seconds in a frame-by-frame measurement, confirmed on still frames. The sound ran 0.13 seconds behind the picture in the recording and is corrected. Location data is removed from the finished file.
 
 ## Related
 
