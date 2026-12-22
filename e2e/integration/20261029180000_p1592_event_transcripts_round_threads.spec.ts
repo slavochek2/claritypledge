@@ -406,7 +406,7 @@ test.describe('P1592: event transcripts land in the event channel, one thread pe
     expect((await cmsg(aliceSecondMsg)).body).toBe('alice, corrected by alice');
   });
 
-  test('late RSVP: seated after the root, so no clean post is made, never the channel top level (and the title follows the roster)', async () => {
+  test('late RSVP: seated after the root, the clean post lands in the table\'s thread, never the channel top level (and the title follows the roster)', async () => {
     // a "Before round 1" root that predates cleo's RSVP (a small chunk_ms reads as said before round 1)
     expect(await clean('alice', 'said before cleo RSVPd', 'room', 5)).toBeTruthy();
     await rsvpToEvent(event.id, cleo.user.id);
@@ -418,7 +418,11 @@ test.describe('P1592: event transcripts land in the event channel, one thread pe
     }), 'host_set_round_seats (cleo joins table 1)');
 
     await say('cleo', 'I joined late');
-    expect(await clean('cleo', 'I joined late', { round: round1, table: 1 })).toBeNull();
+    // P1817: a member reads the whole chat, so a thread from before they joined takes their words too
+    const lateMsg = await clean('cleo', 'I joined late', { round: round1, table: 1 });
+    expect(lateMsg, 'the late joiner\'s line is posted').toBeTruthy();
+    expect(await cmsg(lateMsg!)).toMatchObject({
+      thread_root_id: rootR1, conversation_id: channelId, author_id: cleo.user.id, body: 'I joined late', is_transcription: true });
     const { count: top } = await supabaseAdmin.from('chat_messages').select('id', { count: 'exact', head: true })
       .eq('conversation_id', channelId).is('thread_root_id', null).eq('is_transcription', true);
     expect(top).toBe(0);
@@ -450,16 +454,20 @@ test.describe('P1592: event transcripts land in the event channel, one thread pe
     }), 'clear left');
   });
 
-  test('not seated, but access began after the outside root: the clean post returns nothing and posts nothing (never the channel top level)', async () => {
+  test('not seated, and joined after the outside root: the clean post lands in that thread (never the channel top level)', async () => {
     await ok(hostC.client.rpc('host_set_round_presence', {
       p_event_id: event.id, p_room_member_id: room.cleo, p_left: true, p_sits_out_round: null,
     }), 'mark cleo left');
     await say('cleo', 'late and unseated');
     const before = await countMessages();
     const threadsBefore = (await outsideThreads()).length;
-    // chunk_ms 6 reads as before round 1: the "Before round 1" root predates cleo's RSVP, so she cannot open it
-    expect(await clean('cleo', 'late and unseated', 'room', 6)).toBeNull();
-    expect(await countMessages()).toBe(before);
+    // chunk_ms 6 reads as before round 1. P1817: the "Before round 1" root predates cleo's RSVP, and a member can open it
+    const unseatedMsg = await clean('cleo', 'late and unseated', 'room', 6);
+    expect(unseatedMsg, 'the late joiner\'s unseated line is posted').toBeTruthy();
+    const unseated = await cmsg(unseatedMsg!);
+    expect(unseated).toMatchObject({ conversation_id: channelId, author_id: cleo.user.id, body: 'late and unseated', is_transcription: true });
+    expect((await cmsg(unseated.thread_root_id)).body).toBe('Before round 1');
+    expect(await countMessages()).toBe(before + 1);      // the line only: no second root
     const { count: top } = await supabaseAdmin.from('chat_messages').select('id', { count: 'exact', head: true })
       .eq('conversation_id', channelId).is('thread_root_id', null).eq('is_transcription', true);
     expect(top).toBe(0);                                 // never the channel top level
@@ -469,28 +477,31 @@ test.describe('P1592: event transcripts land in the event channel, one thread pe
     }), 'clear cleo left');
   });
 
-  test('unposted rows of a late-access speaker: the label is the event title in BOTH branches (outside thread and round thread)', async () => {
+  test('unposted rows of someone who joined late are labelled like anyone else\'s in BOTH branches (outside thread and round thread)', async () => {
     await setPosting(false);                              // rows stay unposted, the way the kill-switch test leaves them
     try {
       const id = await say('cleo', 'late, and not posted');
       const t = await trow(id);
       expect(t.posted_at).toBeNull();
-      // branch 1: unposted, not seated -> would go to the outside-rounds thread, which cleo cannot open
-      await supabaseAdmin.from('transcribe_messages').update({ dest_kind: 'channel', dest_event_id: event.id }).eq('id', id);
+      const aliceId = await say('alice', 'on time, and not posted');
+      // branch 1: unposted, addressed to the channel -> the outside-rounds thread. P1817: cleo reads it as alice does
+      await supabaseAdmin.from('transcribe_messages').update({ dest_kind: 'channel', dest_event_id: event.id }).in('id', [id, aliceId]);
       const outside = await supabaseAdmin.rpc('transcribe_message_destination', { p_id: id });
-      expect(outside.data).toEqual({ kind: 'channel', label: event.title });
-      // branch 2: unposted, seated at table 1 of round 1, whose thread (and root) predates cleo's access
+      const outsideOnTime = await supabaseAdmin.rpc('transcribe_message_destination', { p_id: aliceId });
+      expect(outside.error).toBeNull();
+      expect(outside.data).toEqual({ kind: 'channel', label: 'Outside rounds' });
+      expect(outsideOnTime.data).toEqual({ kind: 'channel', label: 'Outside rounds' });
+      // branch 2: unposted, seated at table 1 of round 1, whose thread (and root) predates cleo's joining
       expect((await threadsOf(round1)).length).toBe(1);
       await supabaseAdmin.from('transcribe_messages')
         .update({ dest_kind: 'round', dest_round_id: round1, dest_table_no: 1, dest_event_id: event.id }).eq('id', id);
       const round = await supabaseAdmin.rpc('transcribe_message_destination', { p_id: id });
-      expect(round.data).toEqual({ kind: 'channel', label: event.title });
-      // control: the same unposted round row of a speaker with older access still names the round thread
-      const aliceId = await say('alice', 'on time, and not posted');
+      expect(round.data).toEqual({ kind: 'round', label: 'Round 1 · Alice, Bob & Cleo' });
+      // control: the same unposted round row of a speaker who was there from the start
       await supabaseAdmin.from('transcribe_messages')
         .update({ dest_kind: 'round', dest_round_id: round1, dest_table_no: 1, dest_event_id: event.id }).eq('id', aliceId);
       const control = await supabaseAdmin.rpc('transcribe_message_destination', { p_id: aliceId });
-      expect(control.data).toMatchObject({ kind: 'round' });
+      expect(round.data).toEqual(control.data);
       await supabaseAdmin.from('transcribe_messages').update({ dest_kind: 'none', dest_round_id: null, dest_table_no: null, dest_event_id: null }).in('id', [id, aliceId]);
     } finally {
       await setPosting(true);
@@ -531,9 +542,9 @@ test.describe('P1592: event transcripts land in the event channel, one thread pe
     expect(b.map((r) => r.title)).toEqual(['Round 1 · Alice, Bob & Cleo']);
     expect((await mine(hostC)).length).toBe(0);            // the host reads everything but was seated nowhere
     expect((await mine(outsiderC)).length).toBe(0);        // cannot read the conversation
-    // cleo is a member of the round-1 thread but her access began after its root: not listed
+    // P1817: cleo joined after the round-1 root and is a member of that thread, so it is listed
     const cleoC = await signIn(cleo);
-    expect((await mine(cleoC)).length).toBe(0);
+    expect((await mine(cleoC)).map((r) => r.title)).toEqual(['Round 1 · Alice, Bob & Cleo']);
   });
 
   test('visibility: an outsider cannot select the channel or its thread messages; the host can', async () => {
