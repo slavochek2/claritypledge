@@ -48,6 +48,17 @@ Deno.test('ask: one question, one model call, one saved answer', async () => {
   assertEquals(log.emails.length, 0);
 });
 
+Deno.test('ask: in the store app a buying answer is saved as the approved line; elsewhere as written (P1897)', async () => {
+  const buying = 'Open the plans page and press "Work with the founder".';
+  for (const [flag, want, links] of [[true, "Plans can't be bought in the app. You can manage your plan on our website.", []], [undefined, buying, ['pricing']], ['yes', buying, ['pricing']]] as const) {
+    let told = '';
+    const { d, log } = deps({ callModel: async (r) => { told = r.systemInstruction.parts[0].text; return model({ answer: buying, links: ['pricing'], offer_team: false }); } });
+    await handleSupport(post({ ask: { client_id: CLIENT, text: 'How do I buy it?' }, in_app: flag }), d);
+    assertEquals([log.rpc[1][1].p_text, log.rpc[1][1].p_links], [want, [...links]]);
+    assertEquals(told.includes('using the Android app'), flag === true);
+  }
+});
+
 Deno.test('ask: signed out, hidden, AI off, key off, over the limit, terms: no model call', async () => {
   const cases: Array<[Partial<SupportDeps>, Record<string, unknown>, number, Request?]> = [
     [{}, {}, 401, post({ ask: { client_id: CLIENT, text: 'x' } }, 'bad')],

@@ -11,6 +11,7 @@ import { costUsd, estimateTokens, quoteData, type GeminiRequest } from './mirror
 import type { RawGeminiResponse } from './raw-gemini-response.ts';
 import { SUPPORT_GUIDE } from './support-guide.generated.ts';
 import { SUPPORT_LINKS } from './support-links.generated.ts';
+import { appGuide, forStoreApp, STORE_APP_PLAN_LINE, STORE_APP_RULES, speaksOfPlans } from './support-store-app.ts';
 
 export const SUPPORT_MODEL = 'gemini-3.8-flash';
 /** The spec's Cost Budget. The price of one answer at these limits is _support_limits().reply_max_usd. */
@@ -52,6 +53,8 @@ export interface SupportRun {
   name: string | null;
   /** Newest first. */
   history: Array<{ role: 'member' | 'agent'; body: string }>;
+  /** Asked inside the Android store app, which may not lead to a payment (P1897). */
+  inApp?: boolean;
 }
 
 /** The same request shape the mirror sends (one definition, P1566). */
@@ -76,15 +79,19 @@ export function requestTokens(r: SupportRequest): number {
 }
 
 export function buildSupportRequest(run: SupportRun, guide: string = SUPPORT_GUIDE): SupportRequest {
+  const rules = run.inApp ? `${SUPPORT_RULES}\n\n${STORE_APP_RULES}` : SUPPORT_RULES;
+  const shownGuide = run.inApp ? appGuide(guide) : guide;
+  const history = run.inApp ? run.history.map((m) => (m.role === 'agent' && speaksOfPlans(m.body) ? { ...m, body: STORE_APP_PLAN_LINE } : m))
+    : run.history.filter((m) => m.role !== 'agent' || m.body !== STORE_APP_PLAN_LINE); // said only because it was the app
   // The estimate counts high (mirror-agent.ts). Over the limit, the oldest chat goes first, then the request is refused.
   for (let chars = MAX_HISTORY_CHARS; ; chars = Math.floor(chars / 2)) {
-    const chat = trimHistory(run.history, chars);
+    const chat = trimHistory(history, chars);
     const text = [
       `<<DATA>>\n${quoteData({ member_name: run.name ?? '', earlier_in_this_chat: chat })}\n<</DATA>>`,
       `The member's new message:\n<<DATA>>\n${quoteData(run.question)}\n<</DATA>>\nAnswer it.`,
     ].join('\n\n');
     const req: SupportRequest = {
-      systemInstruction: { parts: [{ text: `${SUPPORT_RULES}\n\nGUIDE\n${guide}` }] },
+      systemInstruction: { parts: [{ text: `${rules}\n\nGUIDE\n${shownGuide}` }] },
       contents: [{ role: 'user', parts: [{ text }] }],
       generationConfig: {
         maxOutputTokens: MAX_OUT_TOKENS,
@@ -97,8 +104,9 @@ export function buildSupportRequest(run: SupportRun, guide: string = SUPPORT_GUI
             answer: { type: 'STRING' },
             links: { type: 'ARRAY', items: { type: 'STRING' } },
             offer_team: { type: 'BOOLEAN' },
+            ...(run.inApp ? { about_plans: { type: 'BOOLEAN' } } : {}),
           },
-          required: ['answer', 'links', 'offer_team'],
+          required: ['answer', 'links', 'offer_team', ...(run.inApp ? ['about_plans'] : [])],
         },
       },
     };
@@ -151,7 +159,23 @@ export type SupportOutcome =
   | { ok: true; text: string; links: string[]; offerTeam: boolean; costUsd: number | null }
   | { ok: false; code: 'blocked' | 'empty' | 'cut'; costUsd: number | null };
 
-export function parseSupportAnswer(response: unknown): SupportOutcome {
+/** In the store app the question decides too, so a question about a plan never depends on the model. */
+function appAnswer<T extends { text: string; links: string[]; offerTeam: boolean }>(answer: T, question: string, aboutPlans: boolean): T {
+  // the line does not help with money already paid, so there the team is always offered
+  const offerTeam = answer.offerTeam || /\b(?:refund(?:s|ed)?|money back|(?:over)?charged|billed|paid twice)\b/i.test(question);
+  return forStoreApp({ ...answer, offerTeam }, aboutPlans || speaksOfPlans(cleanAnswer(question)));
+}
+
+function parsedAnswer(raw: string): { answer?: unknown; links?: unknown; offer_team?: unknown; about_plans?: unknown } {
+  try {
+    return JSON.parse(raw) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/** `asked`: the question and where it was asked. */
+export function parseSupportAnswer(response: unknown, asked?: Pick<SupportRun, 'question' | 'inApp'>): SupportOutcome {
   const r = (response ?? {}) as RawGeminiResponse;
   const cost = costUsd(r.usageMetadata);
   const cand = r.candidates?.[0];
@@ -160,15 +184,11 @@ export function parseSupportAnswer(response: unknown): SupportOutcome {
   }
   if (cand?.finishReason === 'MAX_TOKENS') return { ok: false, code: 'cut', costUsd: cost };
   const raw = (cand?.content?.parts ?? []).filter((p) => p && p.thought !== true && typeof p.text === 'string').map((p) => p.text as string).join('');
-  let parsed: { answer?: unknown; links?: unknown; offer_team?: unknown } | null;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    parsed = null;
-  }
-  const text = typeof parsed?.answer === 'string' ? cleanAnswer(parsed.answer) : '';
+  const parsed = parsedAnswer(raw);
+  const text = typeof parsed.answer === 'string' ? cleanAnswer(parsed.answer) : '';
   if (!text) return { ok: false, code: 'empty', costUsd: cost };
-  return { ok: true, text, links: knownLinks(parsed?.links), offerTeam: parsed?.offer_team === true, costUsd: cost };
+  const answer = { ok: true as const, text, links: knownLinks(parsed.links), offerTeam: parsed.offer_team === true, costUsd: cost };
+  return asked?.inApp ? appAnswer(answer, asked.question, parsed.about_plans === true) : answer;
 }
 
 // ── The email to the team ────────────────────────────────────────────────────

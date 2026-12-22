@@ -1,13 +1,13 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 443
 workstream: growth
 created_date: '2026-12-22'
 tags: [android, pricing, plan-limits, google-play]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: sonnet
 exec_effort: medium
@@ -86,7 +86,7 @@ In both parts "our website" is plain text: no address, not tappable. The text is
 - [ ] Tests render the pricing page and every place that offers Upgrade in a browser, in the app and in a browser. In the app they compare the full text and find no payment link.
 - [ ] Those tests are seen to fail when a payment link, "Buy a plan on our website" or "Get Team" is added to a place that already has the app check.
 - [ ] The P1738 test that expects the pricing page to go home in the app is changed to expect the text, naming this spec.
-- [ ] Server tests show the app answer for plan questions, and the unchanged answer for a browser.
+- [x] Server tests show the app answer for plan questions, and the unchanged answer for a browser. (src/tests/p1897-support-in-store-app.test.tsx, support-agent/handler.test.ts)
 - [ ] Pictures at 320 and 375 px of the page, and of a call notice with two lines at 360x643, show the text covering no call control.
 - [ ] On a real Android phone: a shared `/pricing` link opens the text and the menu leads away; a Free host at a limit sees the text; a paid member does not. This uses a test build. `[post-deploy]` repeat the first check in the store app.
 

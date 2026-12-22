@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { MachineChip } from '@/app/components/shared/machine-chip';
-import { answerLinks, type SupportMessage } from '@/app/data/support';
+import { answerLinks, answerWords, type SupportMessage } from '@/app/data/support';
 import { PersonMark, type PersonLike } from '@/app/pages/chat/chat-kit';
 import { HEADER_LINE, HEADER_NAME, HEADER_TIME, MARK_COLUMN, MESSAGE_WORDS, ROW_FRAME, ROW_SPACE } from '@/app/pages/chat/chat-look';
 import { messageTime } from '@/app/pages/chat/chat-view-model';
@@ -38,7 +38,7 @@ export function SupportSays({ body, at, links = [], viewerId, onAskTeam }: { bod
   const { cards, buttons } = viewerId ? splitLinks(shown, failed) : { cards: [], buttons: shown };
   return (
     <Row mark={<SupportMark />} name="ClarityPledge Support" chip={<MachineChip />} at={at}>
-      <p className={MESSAGE_WORDS}>{body}</p>
+      <p className={MESSAGE_WORDS}>{answerWords(body, links)}</p>
       {viewerId && cards.length > 0 && (
         <div className="mt-2 flex flex-col gap-2">{cards.map((c) => <SupportCard key={c.link.to} card={c} viewerId={viewerId} onFail={() => setFailed((f) => [...f, c.link.to])} />)}</div>
       )}

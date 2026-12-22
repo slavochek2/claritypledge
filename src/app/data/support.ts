@@ -4,6 +4,7 @@
  */
 import { supabase } from '@/lib/supabase';
 import { isStoreApp } from '@/lib/store-app';
+import { speaksOfPlans, STORE_APP_PLAN_LINE } from '../../../supabase/functions/_shared/support-store-app.ts';
 import { SUPPORT_LINKS, type SupportLink } from '../../../supabase/functions/_shared/support-links.generated.ts';
 
 /** Where "Ask the team" goes, shown when a message could not be sent. The real recipient is a server setting. */
@@ -65,7 +66,7 @@ export type AskResult = 'done' | 'running' | 'capped' | 'disabled' | 'terms' | '
 
 /** One question. The same id twice never asks twice, and a failed one is tried again with it. */
 export async function askSupport(clientId: string, text: string): Promise<AskResult> {
-  const { state } = await call({ ask: { client_id: clientId, text } });
+  const { state } = await call({ ask: { client_id: clientId, text }, ...(isStoreApp() ? { in_app: true } : {}) });
   if (state === 'TERMS_NOT_ACCEPTED') return 'terms';
   return (['done', 'running', 'capped', 'disabled'] as const).find((s) => s === state) ?? 'failed';
 }
@@ -86,6 +87,10 @@ export function answerLinks(ids: readonly string[]): SupportLink[] {
     return link && !(store && link.to.startsWith('/pricing')) ? [link] : [];
   });
 }
+
+/** An answer's words here. In the store app one that speaks of plans, also an old one from a browser, is the approved line (P1897). */
+export const answerWords = (body: string, links: readonly string[]): string =>
+  (isStoreApp() && speaksOfPlans(body, links) ? STORE_APP_PLAN_LINE : body);
 
 /** What the team form starts with: the unsent draft, else the last thing asked, else nothing. */
 export function teamPrefill(draft: string, messages: readonly SupportMessage[]): string {

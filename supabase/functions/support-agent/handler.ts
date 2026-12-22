@@ -2,7 +2,7 @@
  * P1555: request handler for support-agent, separated from the Deno.serve wiring so each gate can be
  * exercised with fakes (handler.test.ts). index.ts owns env, clients, the Gemini call and the email.
  *
- *   POST { ask: { client_id, text } }   one question, one answer
+ *   POST { ask: { client_id, text }, in_app? }   one question, one answer; in_app: asked in the Android store app (P1897)
  *   POST { send: { client_id, text } }  "Ask the team": one email. Reads neither the AI switch nor the accepted terms.
  *
  * Who may use it, the limits and idempotency are decided in the database (_support_begin, _support_send_begin).
@@ -68,7 +68,7 @@ function notRun(status: string, cors: SupportDeps['cors']): Response {
   return json({ state: status }, 200, cors);
 }
 
-async function ask(d: SupportDeps, userId: string, entry: { clientId: string; text: string }): Promise<Response> {
+async function ask(d: SupportDeps, userId: string, entry: { clientId: string; text: string }, inApp: boolean): Promise<Response> {
   if ([...entry.text].length > MAX_QUESTION_CHARS) return json({ error: 'Too long', code: 'TOO_LONG' }, 400, d.cors);
   if (!d.aiReady) return json({ state: 'disabled' }, 503, d.cors);
   if (!(await d.hasTerms(userId))) return json(TERMS_NOT_ACCEPTED_BODY, TERMS_NOT_ACCEPTED_STATUS, d.cors);
@@ -78,7 +78,7 @@ async function ask(d: SupportDeps, userId: string, entry: { clientId: string; te
     console.error('support-agent: begin failed', { code: error?.code });
     return unavailable(d.cors);
   }
-  const run = data as Begun;
+  const run: Begun = { ...(data as Begun), inApp };
   if (run.status !== 'run') return notRun(run.status, d.cors);
 
   // cost 0 releases the reservation; null keeps it, because what the call used is unknown
@@ -100,7 +100,7 @@ async function ask(d: SupportDeps, userId: string, entry: { clientId: string; te
     const capped = status === 429 || status === 403; // the provider's quota, or the key's own spend cap
     return await fail(status ? `http_${status}` : 'network', refusedUpfront ? 0 : null, capped ? 429 : 502, capped ? 'capped' : 'failed');
   }
-  const outcome = parseSupportAnswer(body);
+  const outcome = parseSupportAnswer(body, run);
   if (!outcome.ok) return await fail(outcome.code, outcome.costUsd, 502);
 
   const done = await d.rpc('_support_finish', {
@@ -143,11 +143,11 @@ export async function handleSupport(req: Request, d: SupportDeps): Promise<Respo
   if (gate) return gate;
   const auth = await authUserOrResponse(req, d);
   if (auth instanceof Response) return auth;
-  const body = await readJsonBody<{ ask?: unknown; send?: unknown } | null>(req, d.cors);
+  const body = await readJsonBody<{ ask?: unknown; send?: unknown; in_app?: unknown } | null>(req, d.cors);
   if (body instanceof Response) return body;
   const asking = entryOf(body?.ask);
   const sending = entryOf(body?.send);
-  if (asking && !sending) return await ask(d, auth.userId, asking);
+  if (asking && !sending) return await ask(d, auth.userId, asking, body?.in_app === true);
   if (sending && !asking) return await send(d, auth.userId, sending);
   return json({ error: 'Nothing to do' }, 400, d.cors);
 }
