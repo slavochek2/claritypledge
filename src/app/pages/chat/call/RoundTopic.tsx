@@ -95,14 +95,18 @@ function useTopOnOpen(open: boolean, toggle: () => void): [RefObject<HTMLDivElem
   const box = useRef<HTMLDivElement>(null);
   const pressed = useRef(false);
   useEffect(() => {
-    if (!open || !pressed.current || !box.current) return;
+    if (!pressed.current || !box.current) return;
     pressed.current = false;
     const scroller = scrollerOf(box.current);
     if (!scroller) return;
+    if (!open) {
+      scroller.scrollTop = 0; // "Show less" brings the question back
+      return;
+    }
     const top = scroller.clientHeight < TWO_ROWS ? box.current.lastElementChild ?? box.current : box.current;
     scroller.scrollTop += top.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
   }, [open]);
-  return [box, () => { pressed.current = !open; toggle(); }];
+  return [box, () => { pressed.current = true; toggle(); }];
 }
 
 /** `inCard`: inside a phone's rating card (D109) instead of a line of its own. */

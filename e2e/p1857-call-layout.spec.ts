@@ -617,6 +617,18 @@ for (const [w, h] of [[320, 568], [375, 667], [384, 643], [426, 725]] as const) 
   });
 }
 
+test('320x568, three people: "Show less" brings the question back to the top (D109)', async ({ page }) => {
+  await open(page, 320, 568, 'phase=number-needed&kind=group&tiles=3&video=1&point=1');
+  const line = page.getByTestId('listening-topic-line').filter({ visible: true });
+  const scroller = page.getByTestId('rating-card-scroll');
+  const down = () => scroller.evaluate((e) => ({ top: Math.round(e.scrollTop), more: e.scrollHeight - e.clientHeight }));
+  await line.evaluate((e) => (e as HTMLElement).click()); // it stands under the edge there: pressed as a scroll would reach it
+  await expect.poll(async () => (await down()).top, { message: 'opened, it moved up' }).toBeGreaterThan(0);
+  await line.evaluate((e) => (e as HTMLElement).click());
+  await expect.poll(async () => (await down()).top, { message: 'closed, the question is at the top' }).toBe(0);
+  expect((await down()).more, 'there is still something to scroll, so this is not the browser clamping').toBeGreaterThan(0);
+});
+
 for (const [w, h] of [[320, 568], [375, 667]] as const) {
   test(`${w}x${h}: alone in the call, your own opt-in mark stands under the top bar, not behind its arrow`, async ({ page }) => {
     await open(page, w, h, 'phase=alone');
