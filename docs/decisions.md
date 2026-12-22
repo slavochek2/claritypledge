@@ -6,6 +6,15 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-22 [product]: claritypledge.com/app shows every option to everyone (P1761)
+
+**Context:** The first build changed what it showed by device, then showed Android only. A visitor on a laptop could not tell that a phone option existed for them.
+**Decision:** (founder) The same three cards on every device: Android (Google Play), iPhone (add to Home Screen steps) and Computer (use it in the browser). No Google Play logo or badge. The Android robot stays, with a one-line credit as short as possible.
+**Alternatives rejected:** Showing only the card for the visitor's device (hides the others from whoever checks the link). Google's official badge (cannot be recoloured, so it does not match the other cards). A plain phone for Android (looks the same as the iPhone card).
+**Consequences:** The credit is shorter than Google's requested wording and there is no trademark sentence; accepted risk. The Play link appears only when `VITE_ANDROID_APP_PUBLIC` is `true` at build time.
+**Falsifier:** Visitors cannot tell which card is theirs, or Google objects to the icon or the credit.
+**References:** [P1761](../features/p1761_app_page_get_the_app.md)
+
 ## 2026-12-22 [technical]: An access rule never reads its own table directly; the look-up goes in a function (P1896)
 
 **Context:** Every member's save of their own profile was refused on production from 2026-12-17 to 2026-12-22 (42P17). Two rules that were each fine alone met: the profiles UPDATE rule (P571) read profiles inside its own check, and P1809 added a SELECT rule on profiles containing a sub-select. It showed up as "I have to accept the terms again on my phone" (P1893): the acceptance was recorded, the profile was not.
