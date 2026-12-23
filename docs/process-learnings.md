@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 616
+**Next ID:** 617
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6900,5 +6900,16 @@ Seen 2026-12-23 while fixing P1905, on self-hosted TEST: p1179-links-menu (4), p
 **due:** week
 
 The entry says drawer.tsx adds pointer-events-none to transparent overlays; commit 0641cf899 (2026-04-12) removed it. Seen during P1905, behavior on the live rating drawers unchanged. Done when the entry carries a reversal line or the code carries the rule again; drop if the rating drawers no longer use a transparent overlay.
+
+---
+
+## Swipe the Tools sheet closed once on an iPhone (P1905)
+
+**ID:** INBOX-616
+**Date:** 2026-12-23
+**Status:** proposed
+**due:** week
+
+P1905 was checked on Android Chrome only. After it is live, on an iPhone in Safari: open Tools, pull the sheet down; it should close and the page should not refresh. Done when someone has tried it; drop if no iPhone is available within a month.
 
 ---
