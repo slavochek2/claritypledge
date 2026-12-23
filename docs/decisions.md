@@ -6,6 +6,13 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-23 [process]: An "existing tests pass" criterion is checked on the base commit before it reaches the founder (Status: proposed)
+
+**Context:** During P1905 the agent added "existing sheet tests still pass" mid-fix, then ran the same tests on unchanged main, saw 9 identical failures, and still committed the wording. It reached the founder as a ship blocker.
+**Decision:** Proposed for `/fix` and `/dev`: when an existing suite fails, run the same files on the base commit; if the failures match, file them, word the criterion "no new failures against <sha>" with the list, and ask the founder only if the founder set that criterion. Skill files are unchanged until the founder approves.
+**Alternatives rejected:** A baseline run at the start of every fix: the criterion did not exist yet, so it would have checked nothing here.
+**Consequences:** UNTESTED. Falsifier: with the rule in place, a pre-existing failure still reaches the founder as a ship blocker.
+
 ## 2026-12-23 [technical]: A dismissible bottom sheet uses vaul at every width; never a hand-drawn handle
 
 **Context:** On phones the sheet drew a drag handle with no gesture handlers, so it could not be swiped closed (P1905). Phones took a separate hand-built panel.
