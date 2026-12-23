@@ -103,8 +103,7 @@ async function checkSignedInChrome(page: Page, ctx: string, w: (typeof WIDTHS)[n
     const b = (await tools.boundingBox())!;
     expect(b.height, `${label}: Tools >= 44px`).toBeGreaterThanOrEqual(44);
     expect(b.height, `${label}: Tools not wrapped`).toBeLessThanOrEqual(48);
-    // The Me sheet is the portal sheet (Drawer forceSheet): its dismissal is a tap on the overlay —
-    // that branch has no Escape handler — so close it the way a person does and check it went.
+    // Close the Me sheet the way a person does, by a tap on the overlay, and check it went.
     await page.mouse.click(5, 5);
     await expect(page.getByTestId('me-sheet'), `${label}: Me sheet closed`).toHaveCount(0);
   } else {

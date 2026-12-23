@@ -10,8 +10,8 @@ exec_model: opus
 exec_effort: high
 tags: [mobile, drawer, gesture]
 disclosure: public
-delivery_stage: reproduce
-pipeline_ran: [create-bug, reproduce]
+delivery_stage: fix
+pipeline_ran: [create-bug, reproduce, fix]
 reproduce_artifact:
   test_file: e2e/p1905-reproduce.spec.ts
   root_cause: "The phone branch of DrawerContent draws a grab handle but has no touch or pointer handlers"
@@ -19,8 +19,8 @@ reproduce_artifact:
   surfaces_in_scope: [tools-sheet, ios-install-drawer]
   surfaces_deferred: []
   reproduced_at: 2026-12-23
-  fix_shape: open
-  fix_shape_why: "use vaul on phones vs add drag-to-close to the plain phone branch"
+spec_review_hash: 86510ef977a6fb61788c042f18ed1fc9a04a1e70cf4060e8c7e0db2aa98cabab
+spec_review_vendors: [gemini, openrouter]
 ---
 
 # P1905: A phone bottom sheet cannot be swiped closed
@@ -39,10 +39,10 @@ Confirmed by the failing test (real touch events at 375x667 in Chromium): `Drawe
 
 ## Invariants
 
-- A drawer with `dismissible={false}` (the rating drawers in the live view) stays impossible to close by gesture.
-- A list inside the sheet still scrolls. A downward swipe on a scrolled list scrolls it and does not close the sheet.
-- The Tools sheet still opens when controlled by `open` with no `DrawerTrigger` (P1179), and stays inside the screen on a short phone (P1310).
-- A transparent overlay stays click-through (decisions.md, the `bg-transparent` overlay entry).
+- A drawer with `dismissible={false}` (the rating drawers in the live view) has no gesture, no handle and no tap-to-close, and renders as before.
+- A list inside the sheet still scrolls. A downward swipe on a scrolled list scrolls it and does not close the sheet. With the list at its top, pulling down drags the sheet and can close it.
+- The Tools sheet opens when controlled by `open` with no `DrawerTrigger` (P1179), at phone and tablet widths, and stays inside the screen on a short phone (P1310).
+- A transparent overlay on a non-dismissible drawer stays click-through (decisions.md, the `bg-transparent` overlay entry). No dismissible drawer uses a transparent overlay.
 
 ## Reproduction Steps
 
@@ -80,15 +80,20 @@ Nothing moves. Tapping the dark area outside closes the sheet.
 
 ## Fix Approach
 
-First check whether `vaul` can serve the phone branch. The P1179 note in `drawer.tsx` says a controlled `open` with no trigger never opened on the `vaul` branch at desktop width; verify that on a phone before relying on it either way. If it fails, add drag-to-close to the plain branch, starting from the handle and header, or from the list only when it is scrolled to the top.
+Dismissible drawers use `vaul` at every width; on a phone only `dismissible={false}` drawers keep the plain panel. The library already handles drag, flick, list scroll against drag, and sets `touch-action: none` on the sheet. The plain panel loses its now-unused handle and tap-to-close code, and `forceSheet` goes.
+
+Writing drag handlers for the plain panel was rejected: it would re-create scroll and browser-gesture handling that the library has, on the component the live rating drawers also use.
 
 ## Acceptance Criteria
 
-- [ ] On a phone, dragging the Tools sheet down by its handle closes it
-- [ ] A short drag snaps the sheet back and leaves it open
-- [ ] Scrolling a long tab inside the sheet does not close it
+- [ ] On a phone, dragging the Tools sheet down by its handle closes it, and the sheet follows the finger
+- [ ] A short, slow drag (40px) snaps the sheet back and leaves it open
+- [ ] A short fast flick closes it
+- [ ] Scrolling a long tab inside the sheet on a 320x568 screen never closes it; with the list at the top, pulling down closes it
+- [ ] The same sheet closes by its handle at 800px width with touch
 - [ ] Tap outside still closes the sheet
-- [ ] The live rating drawers cannot be swiped away
+- [ ] The live rating drawers cannot be swiped or tapped away
 - [ ] The iOS install drawer can be swiped closed
-- [ ] Regression test passes: `e2e/p1905-*.spec.ts`
-- [ ] Checked on a real phone or the iOS Simulator
+- [ ] Existing Tools sheet tests (p1179, p1323, p1351) still pass
+- [ ] Regression test passes: `e2e/p1905-reproduce.spec.ts`
+- [ ] Checked on a real phone or the iOS Simulator, including that pulling the sheet down does not refresh the page

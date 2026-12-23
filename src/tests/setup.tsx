@@ -15,6 +15,15 @@ afterEach(() => {
   __returnStateForTest().clear();
 });
 
+// P1905: dismissible drawers are vaul on phones, and vaul reads the computed `transform` when a tap is
+// released. jsdom answers "" and has no vendor-prefixed fallback, so vaul throws on `undefined.match`.
+// A browser always answers; this gives the fallback jsdom lacks. Real gestures are tested in e2e/p1905-*.
+if (typeof window !== 'undefined') {
+  Object.defineProperty(window.CSSStyleDeclaration.prototype, 'mozTransform', { configurable: true, get: () => 'none' });
+  window.Element.prototype.setPointerCapture ??= () => undefined;
+  window.Element.prototype.releasePointerCapture ??= () => undefined;
+}
+
 // P1875: a point card watches its point in the live positions store, which opens a Realtime channel a moment later. Many tests mock
 // supabase without working realtime; one still running when the store subscribes (it depends on machine load) threw from a timer, and
 // the run exited 1 with every test passing. Here a mock MISSING realtime (no `supabase` export, no `channel` or `removeChannel`, or a

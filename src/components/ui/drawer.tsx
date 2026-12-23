@@ -23,30 +23,19 @@ function useIsMobile() {
   return isMobile
 }
 
-// Context to share open state and mobile detection
 /**
- * P1179: `forceSheet` pins the simple portal branch at EVERY width instead of
- * switching to vaul above the mobile breakpoint.
- *
- * Why it exists: the vaul branch never opens for a controlled `open` with no
- * `DrawerTrigger` inside the Root — the trigger lives in the nav's right-hand
- * group, outside the drawer. Every existing consumer of this component is
- * mobile-only in practice, so that branch was never exercised and the bug was
- * invisible (epistemic.md 7b: green bounds what was modelled). Caught by
- * e2e/p1179-links-navigation.spec.ts at the default desktop viewport, where the
- * button rendered, reported itself active, and no sheet ever appeared.
- *
- * Opt-in on purpose: no existing consumer changes behaviour.
+ * Two kinds of drawer on a phone (P1905):
+ * - dismissible (the default): vaul, which gives swipe-to-close, tap-outside and scroll handling.
+ * - `dismissible={false}` (the /live rating drawers): a plain fixed panel with no gesture at all.
+ * Above the phone breakpoint every drawer is vaul.
  */
 const DrawerContext = React.createContext<{
   open: boolean
-  onOpenChange: (open: boolean) => void
-  isMobile: boolean
+  isPlainPanel: boolean
   dismissible: boolean
 }>({
   open: false,
-  onOpenChange: () => {},
-  isMobile: false,
+  isPlainPanel: false,
   dismissible: true,
 })
 
@@ -55,29 +44,21 @@ const Drawer = ({
   open,
   onOpenChange,
   dismissible = true,
-  forceSheet = false,
   children,
   ...props
-}: React.ComponentProps<typeof DrawerPrimitive.Root> & { dismissible?: boolean; forceSheet?: boolean }) => {
-  const isMobile = useIsMobile() || forceSheet
-  const [internalOpen, setInternalOpen] = React.useState(open ?? false)
+}: React.ComponentProps<typeof DrawerPrimitive.Root> & { dismissible?: boolean }) => {
+  const isMobile = useIsMobile()
 
-  const isControlled = open !== undefined
-  const isOpen = isControlled ? open : internalOpen
-  const setIsOpen = isControlled ? onOpenChange : setInternalOpen
-
-  // Mobile: use simple portal-based drawer
-  if (isMobile) {
+  if (isMobile && !dismissible) {
     return (
-      <DrawerContext.Provider value={{ open: isOpen ?? false, onOpenChange: setIsOpen ?? (() => {}), isMobile: true, dismissible }}>
+      <DrawerContext.Provider value={{ open: open ?? false, isPlainPanel: true, dismissible }}>
         {children}
       </DrawerContext.Provider>
     )
   }
 
-  // Desktop: use Vaul
   return (
-    <DrawerContext.Provider value={{ open: isOpen ?? false, onOpenChange: setIsOpen ?? (() => {}), isMobile: false, dismissible }}>
+    <DrawerContext.Provider value={{ open: open ?? false, isPlainPanel: false, dismissible }}>
       <DrawerPrimitive.Root
         shouldScaleBackground={shouldScaleBackground}
         open={open}
@@ -114,21 +95,18 @@ const DrawerContent = React.forwardRef<
   HTMLDivElement,
   React.HTMLAttributes<HTMLDivElement> & { overlayClassName?: string }
 >(({ className, children, overlayClassName, ...props }, ref) => {
-  const { open, onOpenChange, isMobile, dismissible } = React.useContext(DrawerContext)
+  const { open, isPlainPanel, dismissible } = React.useContext(DrawerContext)
 
-  // Mobile: render a simple fixed-position div with portal
-  if (isMobile) {
+  if (isPlainPanel) {
     if (!open) return null
 
     return createPortal(
       <>
-        {/* Overlay - only dismissible if dismissible prop is true */}
         <div
           role="presentation"
           className={cn(
             overlayClassName ?? "fixed inset-0 z-50 bg-black/80 animate-in fade-in-0",
           )}
-          onClick={dismissible ? () => onOpenChange(false) : undefined}
         />
         {/* Drawer content */}
         <div
@@ -142,8 +120,6 @@ const DrawerContent = React.forwardRef<
           )}
           {...props}
         >
-          {/* Only show drag handle if dismissible */}
-          {dismissible && <div className="mx-auto mt-4 h-2 w-[100px] rounded-full bg-muted" />}
           {children}
         </div>
       </>,
@@ -151,7 +127,6 @@ const DrawerContent = React.forwardRef<
     )
   }
 
-  // Desktop: use Vaul's DrawerContent
   return (
     <DrawerPortal>
       <DrawerOverlay className={overlayClassName} />
@@ -198,9 +173,9 @@ const DrawerTitle = React.forwardRef<
   HTMLHeadingElement,
   React.HTMLAttributes<HTMLHeadingElement>
 >(({ className, ...props }, ref) => {
-  const { isMobile } = React.useContext(DrawerContext)
+  const { isPlainPanel } = React.useContext(DrawerContext)
 
-  if (isMobile) {
+  if (isPlainPanel) {
     return (
       // eslint-disable-next-line jsx-a11y/heading-has-content
       <h2
@@ -231,9 +206,9 @@ const DrawerDescription = React.forwardRef<
   HTMLParagraphElement,
   React.HTMLAttributes<HTMLParagraphElement>
 >(({ className, ...props }, ref) => {
-  const { isMobile } = React.useContext(DrawerContext)
+  const { isPlainPanel } = React.useContext(DrawerContext)
 
-  if (isMobile) {
+  if (isPlainPanel) {
     return (
       <p
         ref={ref}
