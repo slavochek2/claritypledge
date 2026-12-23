@@ -224,6 +224,11 @@
       "at": "90a373ddfbe6",
       "guide": "no change",
       "why": "The public menu now has the row too; the guide already says to use 'Get the app' in the menu."
+    },
+    "P1905": {
+      "at": "f406a19628ac",
+      "guide": "no change",
+      "why": "A phone bottom sheet now closes when swiped down; the guide describes no sheet or gesture, and no step or fact changed."
     }
   }
 }
