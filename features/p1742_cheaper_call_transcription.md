@@ -123,16 +123,16 @@ Groq need new accounts, so they are not run.
 Harness: `scripts/p1742-silence-gate-bench.py`. 32 headset tracks, 8 meetings, 1,079 minutes for the silence share;
 160 minutes, 7,302 words and 464 utterances for the text. Settings frozen on TS3010c before the scored meetings ran
 (pre-roll 0.5 s, hold after speech 1.0 s; a new piece under 3 s is lengthened backwards with the sound before it, a
-continued one is not). Gemini and Codex reviewed the harness and this text twice. The settings stayed, the faults they
+continued one is not). Gemini and Codex reviewed the harness and this text in several rounds. The settings stayed, the faults they
 found were fixed, and every number below was measured again afterwards. The verdict was the same each time.
 
-**1. How much is silence? 56% as recorded; people speak 23% of the time.** The gap is the neighbours: in one room every
-headset also hears the others (two meetings show only 23 to 27% silence for that reason).
+**1. How much is silence? 56% as recorded; people speak 23% of the time.** Most of the gap is the neighbours: in one
+room every headset also hears the others (two meetings show only 23 to 27% silence for that reason).
 
 | Billed audio removed | One room, as recorded (the registered measure) | 4 people, each alone (estimate) | 2 people, each alone (rough stand-in) |
 |---|---|---|---|
-| Trim: send only the voiced parts | **27.8%** | 60.2% (52 to 67% by meeting) | 37.9% |
-| Skip: drop only pieces with no voice at all | 7.6% | 26.4% | 12.1% |
+| Trim: send only the voiced parts | **27.8%** | 60.2% (52 to 67% by meeting) | 37.8% |
+| Skip: drop only pieces with no voice at all | 7.6% | 26.4% | 12.3% |
 
 Neither estimate was registered. They were added once the settings meeting showed the neighbour problem, and the
 two-person and skip columns after the first scored savings were seen. The four-person estimate replaces moments when
@@ -152,14 +152,15 @@ today's 14 s sent per 13 s), not $0.005. The price page does not mention silence
 | **Trim** | 19.3% | **16 (3.4%, range 2.3 to 4.7%)** | 10 | 4 (0.9%) |
 | **Skip** | 19.5% | **0** | 0 | 0 |
 | Control: shipped, cut 6.5 s earlier | 19.3% | 28 (6.0%) | 32 | 0 |
-| Broken: opens late, no pre-roll | 23.9% | 195 (42.0%) | 9 | 247 (53.2%) |
+| Broken: opens late, no pre-roll | 23.9% | 202 (43.5%) | 10 | 252 (54.3%) |
 | Broken: stuck closed | 100% | 375 (all it could lose) | 0 | 464 |
 
 Stuck open removes 0.0% and loses nothing. Moving the cuts alone changes 6.0% of first words, so this text cannot
 resolve 1 in 50, as the Method foresaw. The error counts wrong, missing and invented words. It leaves out words a
 neighbour said into this headset, which more than double it in every working arm; those are
 recognised by the transcripts, not by listening. When a repeated word came back once, either copy could be the lost one:
-counting it the other way gives trim 16 again and the control 25. It is higher than P1868's 11.6% because
+counting it the other way gives trim 16 again and the control 25. Extra words in a piece that crosses the edge of the five minutes are
+kept or dropped with the whole piece, the same rule for every arm. It is higher than P1868's 11.6% because
 every microphone is scored, quiet ones included.
 
 **On the founder's phone** (Galaxy S22 Ultra, Chrome 159, the app's own audio tap, a recorded clip as the source):
@@ -175,11 +176,10 @@ other device, and the load of a video call running at the same time. The detecto
 | `gemini-3.5-flash-lite` | 30.2% | 1,238 | 1 invented ("My name is Michael Myers.") |
 | `gemini-3.1-flash-lite` | 35.0% | 1,793 | 20 of 20 invented ("I'm going to go to the store.") |
 
-**One sender for everyone: out on the facts too.** A 4-channel file bills as one channel, but the model does not keep the
-channels apart. One clip was tested: four people who each return 50 to 60 words alone, talking at once, returned nothing.
+**One sender for everyone: a first try failed.** A 4-channel file bills as one channel. One made-up clip was tested: four people who each return 50 to 60 words alone, talking at once, returned nothing.
 
 **Found on the way, a live cost bug.** On one stretch of audio (heard by two microphones) the live model repeats itself until
-its output limit: 32,768 tokens, about $0.39 for a 14 s piece, the price of about two hours of one microphone.
+its output limit: 32,768 tokens, about $0.39 for a 14 s piece, the price of about two hours of one silent microphone.
 It did so on every try. That is 2 of about 3,000 pieces here, none in the shipped arm. A limit of 400 output tokens
 stopped it at $0.005. `transcribe-slice` sends no limit, and it shows the text of an unfinished answer.
 
@@ -189,7 +189,7 @@ stopped it at $0.005. `transcribe-slice` sends no limit, and it shows the text o
 |---|---|---|
 | Gating, trim | at least 60% of audio removed **and** at most 1 in 50 first words lost | **Not met.** 27.8% as registered; 60.2% for remote four-person calls is an estimate on the line. First words unresolved: 3.4% lost, but the control loses 6.0%; 0.9% not fully sent |
 | Gating, skip | the same | **Not met** on savings (7.6%; 26.4% estimated). No first word lost |
-| One sender | needs a policy change first | Not scored; also fails technically |
+| One sender | needs a policy change first | Not scored; the one clip tried returned nothing |
 | Cheaper engine | within 2 points of today's error | **Not met.** 10 and 15 points worse |
 | Size cap | founder call | Not a research verdict |
 
@@ -227,7 +227,7 @@ with silence; the text part ($0.002 at the price page's speaking rate) follows t
 | Remote call, one hour, everyone transcribed | Today | Trim | Skip |
 |---|---|---|---|
 | 4 people | $0.96 | $0.49 (-49%) | $0.76 (-21%) |
-| 2 people | $0.57 | $0.43 (-26%) | $0.53 (-8%) |
+| 2 people | $0.57 | $0.43 (-26%) | $0.52 (-8%) |
 
 Audio: people x 60 min x 14/13 x 1,500 tokens x $2.00 per million ($0.194 an hour per person), less the estimated share
 removed. Text: 183 words a minute for the whole call (the sample's rate) x 14/13 x 1.3 tokens x $12.00 per million =

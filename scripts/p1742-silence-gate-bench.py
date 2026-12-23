@@ -136,7 +136,7 @@ def pieces_gated(bs, dur, g):
         for s, e, seen in bs:
             if seen > now or e <= sent or min(e, now) <= s:
                 continue
-            if seen <= last < e:                    # was still open at the previous cut
+            if seen <= last < e and s < last:       # was still open, and being sent, at the previous cut
                 over = True
                 parts.append((max(0.0, last - LEAD), min(e, now)))
             else:
@@ -481,10 +481,10 @@ def c_share(a):
         if len([t for t in have(a) if t.startswith(m)]) != 4:
             row[-4] = row[-1] = np.nan                                           # no pair without all four tracks
         else:
-            for hs in ((0, 1), (2, 3)):
+            for hs in ((0, 1), (1, 0), (2, 3), (3, 2)):                          # four sides against four tracks
                 q = pair(a.cache, m, hs)
-                row[-4] += 2 * seconds(build(q, len(q) * FRAME / SR, "gated"))   # two sides against four tracks
-                row[-1] += 2 * seconds(build(q, len(q) * FRAME / SR, "skip"))
+                row[-4] += seconds(build(q, len(q) * FRAME / SR, "gated"))
+                row[-1] += seconds(build(q, len(q) * FRAME / SR, "skip"))
         tot += row
         show(m, row)
     show("ALL", tot)
@@ -606,6 +606,7 @@ def c_selftest(a):
     assert align([Word(615, 615.2, "yes", True)], [("yes", ((610, 611), (619, 620)))])[0] == [False]
     late = pieces_gated([(1, 12.84, 1.5), (12.492, 20, 13.024)], 26, GATE)      # known just after a cut: a marked repeat
     assert late[1][1][0][0] < late[0][1][-1][1] and late[1][2]
+    assert pieces_gated([(13.26, 18, 12.992)], 26, GATE)[0][1][0][0] >= 10 and not pieces_gated([(13.26, 18, 12.992)], 26, GATE)[0][2]
     assert align(go, [])[1] == ["del", "del"]
     assert dedupe([[["we reached the actual", False], ["the actual screen on", False]], [["a b c d", False], ["c d e", True], ["", False], ["e f", True]]]) \
         == [["we reached the actual", "the actual screen on"], ["a b c d", "e", "", "e f"]]
