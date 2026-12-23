@@ -6,6 +6,16 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-23 [product]: "Get the app" is in every public menu, not only the signed-in account menu
+
+**Context:** P1901 put the row only in the signed-in account block and was reported done. The founder then looked at the logged-out phone menu and found no way to the app page.
+**Decision:** Menus with no account block (logged out, or a member reading the public website) show the same row under the same hiding rule (P1903). Use cases are to be listed once in public menus (founder, 2026-12-23; P1904).
+**Alternatives rejected:** Showing the row in the home-screen web app too, so people with the old web install hear about the Android app: not decided.
+**Consequences:** A new menu entry is checked in each menu a person can open: logged out and signed in, phone and computer. **Falsifier:** an entry approved for "the menu" is again missing from one of them.
+**References:** `src/app/components/layout/navigation-menu-items.tsx` · P1901 · P1903 · P1904
+
+---
+
 ## 2026-12-23 [process]: The daily run remembers three answers it kept asking about again
 
 **Context:** Three daily cards returned after they were settled. Work closed unshipped came back the next day, because only `features/done/` counted as closed. "Keep it open two more weeks" was answered on 18, 22 and 23 December for work with no worktree, where nothing stored the date. A commit that wrote its own decision entry was reported as having none, since a commit cannot cite its own sha.
