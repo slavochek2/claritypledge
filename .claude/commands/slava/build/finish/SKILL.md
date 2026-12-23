@@ -1,8 +1,8 @@
 ---
 name: finish
-description: "The end-of-build review standard (P1505): classifies what changed, runs criteria reviewers plus external reviewers by stakes (Gemini review model, GLM unless skipped, Codex, Opus), and writes the review receipt. Called by /dev and /fix; run standalone after any ad-hoc build, or when the Stop-hook review gate asks for it."
+description: "The end-of-build review standard (P1505): classifies what changed, runs criteria reviewers plus external reviewers by stakes (Gemini review model, the OpenRouter `glm` slot unless skipped, Codex, Opus), and writes the review receipt. Called by /dev and /fix; run standalone after any ad-hoc build, or when the Stop-hook review gate asks for it."
 when_to_use: "Automatically inside /dev (step 9.5) and /fix (QA gate). Standalone: at the end of any build done outside /dev or /fix, and whenever the Stop-hook review gate (verify-before-stop.py) names files to review."
-version: 1.3.0
+version: 1.3.1
 ---
 
 # /finish
@@ -269,6 +269,10 @@ the ledger). `day-full` removes Codex only on Tier 1 or 2, only when GLM also ru
 The model ids live only in `~/.agents/model-defaults.env` (`REVIEW_GEMINI_MODEL`, watched by
 `model-watch`; `OPENROUTER_MODEL` for GLM). Never write one into this file.
 
+**`glm` / "GLM" is a slot name, not the model.** It means "the OpenRouter extra reviewer", whichever model
+`OPENROUTER_MODEL` names (not a GLM since 2026-12-24). Keep the key `glm` in `tally`, receipts and defects files:
+scripts and past records use it. The report line (below) says which model filled the slot.
+
 **GLM skip conditions (P1630). GLM goes to a third-party host, so this check fails closed.** Skip GLM,
 and report why, when any of these holds:
 - **Any file on a checkout other than `main`, detached HEAD included.** Resolve the branch from each file's own
@@ -381,6 +385,8 @@ independent review of this content ran, not that the code is clean.
   Every `ok` reviewer carries `N findings, M verified, K unverified`; anything else was dropped. A failed run reads
   `GLM failed (exit 3)`, a missing one `Codex missing (out of quota)`, a skip `GLM skipped (embargo)`. Whoever ran
   Step 4b prints it: a `/finish code` subagent does not know the outcomes.
+  Paste it unchanged. When GLM is `ok`, add one line under it with the id copied from the `served=` field of its
+  `ASK-MODEL:` header: `GLM slot: <served id>`. For any other GLM outcome, add nothing.
 - **Freshness (P1753 freshness-round diet):** a fix applied after the snapshot is unreviewed code, and `write` will refuse it.
   - Re-plan with `review_receipt.py plan --kind finish --round freshness --after <previous snapshot> --high-finders <comma-list of external HIGH finders> -- <changed files>` (pass `non_run_outcomes` from `plan` straight into `tally`), re-snapshot (on exit `3`, the HOLD row above), re-review, and tally with `--after` the previous reviewed snapshot.
   - Only external finders of fixed **HIGH** defects re-run alongside Gemini Carbon (`opus` and `criteria` never auto-re-run; GLM disclosure rules still apply). `plan` also adds Codex on Tier 2 and 3 when the previous round had none, so two clean rounds are not one reviewer twice, unless the run budget then removes it (Codex run budget, above). Otherwise fixes of MEDIUM/LOW-only findings re-verify with Gemini Carbon alone (satisfying the P1630 receipt floor; if Gemini fails, `codex-review` runs once as the evidence-floor fallback).
