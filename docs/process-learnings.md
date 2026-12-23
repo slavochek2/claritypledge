@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 618
+**Next ID:** 619
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6904,5 +6904,16 @@ P1905 was checked on Android Chrome only. After it is live, on an iPhone in Safa
 **due:** week
 
 P1742 found audio on which `gemini-3.5-transcribe` repeats itself until its output limit: 32,768 tokens, about $0.39 for one 14 s piece (about two hours of one microphone), the same on every try; 2 of about 3,000 pieces. `transcribe-slice/index.ts` and `_shared/gemini-transcribe.ts` send no `maxOutputTokens`, and an unfinished answer's text is still shown. `maxOutputTokens: 400` stopped it at $0.005 for a 14 s piece; clips of up to 3 minutes need a larger, length-based limit. Fix through `/fix`. Done when both calls send a limit and a repeated, unfinished answer is not posted. Reproduce: `scripts/p1742-silence-gate-bench.py runaway`.
+
+---
+
+## Write the spec for trimming silence out of live call transcription (P1742 decision)
+
+**ID:** INBOX-618
+**Date:** 2026-12-23
+**Status:** proposed
+**due:** week
+
+Decided in P1742 on 2026-12-23: send only the voiced parts of each microphone, built switched off. Run `/create-spec` for it, after INBOX-617. Settings, numbers and limits are in P1742 (branch `feature/p1742-cheaper-transcription` until shipped). It must include a live-microphone test on the founder's phone during a real call, and one real remote call recorded both ways; it is switched on only if at least 60% of audio is removed and at most 1 in 50 first words is lost. Fallback: drop only fully silent pieces.
 
 ---
