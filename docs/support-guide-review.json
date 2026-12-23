@@ -309,6 +309,16 @@
       "at": "8a0aa76f9025",
       "guide": "no change",
       "why": "Only a guest rule carried onto the new screen; the guide's guest steps are unchanged."
+    },
+    "2026-12-23 [product]: Cheaper call transcription: leave the silence out, built switched off until one real call passes (P1742)": {
+      "at": "6e203ccec2f6",
+      "guide": "no change",
+      "why": "A cost decision for a feature that ships switched off; members see no difference and the guide quotes no transcription cost."
+    },
+    "P1907": {
+      "at": "c000aae078b5",
+      "guide": "no change",
+      "why": "Caps runaway output of live transcription and voice notes; no step, limit or wording a member sees changed."
     }
   }
 }
