@@ -449,7 +449,9 @@ export function NavigationMenuItems({
         {shell && <ShellSectionsRows linkClass={mobileLinkClass} iconClass={iconClass} labelClass={groupLabelClass} onItemClick={handleItemClick} />}
 
         <PublicGetApp omitAccountGroup={omitAccountGroup}>
-          <GetAppMobileRow className={mobileLinkClass} iconClass={iconClass} onDone={handleItemClick} source="public_menu" />
+          <div className="mt-3 border-t border-border pt-3 flex flex-col">
+            <GetAppMobileRow className={mobileLinkClass} iconClass={iconClass} onDone={handleItemClick} source="public_menu" />
+          </div>
         </PublicGetApp>
 
         {/* Signed-out account actions */}
@@ -546,6 +548,7 @@ export function NavigationMenuItems({
       {shell && <ShellSectionsDropdown onItemClick={handleItemClick} />}
 
       <PublicGetApp omitAccountGroup={omitAccountGroup}>
+        <DropdownMenuSeparator />
         <GetAppDropdownItem source="public_menu" onDone={onItemClick} />
       </PublicGetApp>
 

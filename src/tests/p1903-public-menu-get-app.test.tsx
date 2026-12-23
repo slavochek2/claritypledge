@@ -2,11 +2,12 @@
  * @file p1903-public-menu-get-app.test.tsx
  * @description P1903: the public menu (logged out, or a member reading the website) offers "Get the app".
  */
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('@/lib/mixpanel', () => ({ analytics: { track: vi.fn() } }));
+const track = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/mixpanel', () => ({ analytics: { track } }));
 const auth = vi.hoisted(() => ({ showUserMenu: false, showPublicCTAs: true }));
 vi.mock('@/hooks/use-nav-auth-state', () => ({ useNavAuthState: () => auth }));
 
@@ -30,7 +31,7 @@ const menu = (variant: (typeof VARIANTS)[number], omitAccountGroup = false) => {
   return variant === 'mobile' ? items : <DropdownMenu open><DropdownMenuContent>{items}</DropdownMenuContent></DropdownMenu>;
 };
 
-beforeEach(() => { auth.showUserMenu = false; auth.showPublicCTAs = true; standalone(false); localStorage.clear(); });
+beforeEach(() => { track.mockClear(); auth.showUserMenu = false; auth.showPublicCTAs = true; standalone(false); localStorage.clear(); });
 
 describe.each(VARIANTS)('P1903 public menu, %s', (variant) => {
   it('logged out: one row, to /app', async () => {
@@ -43,6 +44,7 @@ describe.each(VARIANTS)('P1903 public menu, %s', (variant) => {
     Object.assign(auth, { showUserMenu: true, showPublicCTAs: false });
     await show(menu(variant, true));
     expect(rows()).toHaveLength(1);
+    expect(rows()[0].closest('a')).toHaveAttribute('href', '/app');
   });
 
   it('signed-in account menu: still exactly once', async () => {
@@ -57,9 +59,9 @@ describe.each(VARIANTS)('P1903 public menu, %s', (variant) => {
     expect(rows()).toHaveLength(0);
   });
 
-  it('session still loading: no row', async () => {
-    auth.showPublicCTAs = false;
+  it('reports which menu was used', async () => {
     await show(menu(variant));
-    expect(rows()).toHaveLength(0);
+    fireEvent.click(rows()[0]);
+    expect(track).toHaveBeenCalledWith('pwa_install_prompted', { source: 'public_menu', via: 'app_page' });
   });
 });
