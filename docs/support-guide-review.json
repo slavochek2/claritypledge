@@ -209,6 +209,11 @@
       "at": "b93b0f7d3b5c",
       "guide": "changed",
       "why": "The menu row is now 'Get the app' and opens /app; the guide's home-screen line says so, and keeps the computer and iPhone steps."
+    },
+    "2026-12-22 [product]: The Google Play trailer preview is a few big words on a flat background, and only one short film stays listed": {
+      "at": "77dea20e342e",
+      "guide": "no change",
+      "why": "About the store preview picture and the channel listing; the guide already links the current film."
     }
   }
 }
