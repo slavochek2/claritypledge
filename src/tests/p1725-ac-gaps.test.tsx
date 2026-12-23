@@ -329,7 +329,7 @@ describe('P1725 AC gaps: call chrome (AC 238)', () => {
 
   // AC 238, P1857 D16: Transcribe while the call is not transcribed, Clarify in the same place while it is.
   it('Transcribe shows while transcription is off, and Clarify takes its place while it is on', () => {
-    const pill = (on: boolean) => render(<TranscribePill transcribe={{ on, starting: false, start: vi.fn(), stop: vi.fn() }} onClarify={vi.fn()} />);
+    const pill = (on: boolean) => render(<TranscribePill transcribe={{ on, starting: false, start: vi.fn(), askStart: vi.fn(), tryAgain: vi.fn(), stop: vi.fn() }} onClarify={vi.fn()} />);
     const off = pill(false);
     expect(screen.getByTestId('call-transcribe')).toBeInTheDocument();
     expect(screen.queryByTestId('call-clarify')).not.toBeInTheDocument();

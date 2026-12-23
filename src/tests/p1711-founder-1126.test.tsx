@@ -73,7 +73,7 @@ import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 
 const dm = { conversationId: 'c1', kind: 'dm', other: { name: 'Alex' }, unreadCount: 0 } as unknown as ChatSummary;
 const remote = { identity: 'o', name: 'Alex', isLocal: false, isSpeaking: false, micMuted: false, video: null };
-const live = (iAmRecording = false) => ({ roomId: 'r1', roomCode: 'R1', starterName: 'Alex', recordingCount: 1, iAmRecording });
+const live = (iAmRecording = false) => ({ roomId: 'r1', roomCode: 'R1', starterName: 'Alex', recordingCount: 1, recordingIds: iAmRecording ? ['u1', 'o'] : ['o'], stoppedIds: [], iAmRecording });
 const endMyCapture = vi.fn(async () => {});
 const idleCapture = () => ({ phase: 'idle', roomId: null, conversationId: null, eventId: null, endMyCapture }) as unknown as RoomCaptureContextValue;
 const capturing = (conversationId: string | null, eventId: string | null = null) =>
@@ -85,6 +85,9 @@ const withChat = (el: React.ReactElement, chats: ChatSummary[] = [dm]) => (
     <MemoryRouter initialEntries={['/feed']}>{el}</MemoryRouter>
   </ChatContext.Provider>
 );
+
+/** P1857 D128: whoever would start it is asked first; this answers Start. */
+const pressStart = async () => fireEvent.click(await screen.findByTestId('transcribe-start-confirm'));
 
 beforeEach(() => {
   _resetMyStopsForTesting();   // a Stop noted by one test must not hide another test's line
@@ -113,8 +116,8 @@ describe('P1711 call screen: Transcribe is a main control (founder, 2026-11-26)'
   };
   beforeEach(() => { h.desktop.value = true; });
 
-  // P1857 D114: the desktop's button is called Clarify; the one press starts the transcription and opens Your Mirror.
-  it('D114: desktop, off: "Clarify" above the tray; pressing it runs the chat\'s transcribe action and opens Your Mirror', async () => {
+  // P1857 D114: the desktop's button is called Clarify; the press asks first (D128), and Start starts the transcription and opens Your Mirror.
+  it('D114, D128: desktop, off: "Clarify" above the tray; pressing it and Start runs the chat\'s transcribe action and opens Your Mirror', async () => {
     seedClarifyAvailability(true); // Your Mirror stands in the panel once the server has said it has Clarify
     h.ctx.value = connected();
     render(withChat(<CallScreen />));
@@ -127,6 +130,8 @@ describe('P1711 call screen: Transcribe is a main control (founder, 2026-11-26)'
     expect(pair.contains(btn)).toBe(true);
     expect(pair.compareDocumentPosition(screen.getByTestId('call-controls-bar')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(btn);
+    expect(h.ask).not.toHaveBeenCalled();
+    await pressStart();
     expect(h.ask).toHaveBeenCalledTimes(1);
     expect(endMyCapture).not.toHaveBeenCalled();
     // The chat panel and its tab load lazily: a first load can take longer than the default wait.
@@ -136,10 +141,11 @@ describe('P1711 call screen: Transcribe is a main control (founder, 2026-11-26)'
     h.ctx.value = connected();
     render(withChat(<CallScreen />));
     fireEvent.click(await screen.findByTestId('call-transcribe'));
+    await pressStart();
     expect(h.ask).toHaveBeenCalledTimes(1);
     expect(await screen.findByTestId('call-mirror-tab', undefined, { timeout: 4000 })).toBeInTheDocument();
   });
-  it('phone, off: the Transcription row in More says Off, and pressing it runs the chat\'s transcribe action', async () => {
+  it('phone, off: the Transcription row in More says Off, and pressing it and Start runs the chat\'s transcribe action', async () => {
     h.desktop.value = false;
     h.ctx.value = connected();
     render(withChat(<CallScreen />));
@@ -148,6 +154,8 @@ describe('P1711 call screen: Transcribe is a main control (founder, 2026-11-26)'
     expect(row.textContent).toContain(CALL_SCREEN_COPY.transcription);
     expect(row.textContent).toContain(CALL_SCREEN_COPY.off);
     fireEvent.click(row);
+    expect(h.ask).not.toHaveBeenCalled();
+    await pressStart();
     expect(h.ask).toHaveBeenCalledTimes(1);
     expect(endMyCapture).not.toHaveBeenCalled();
     expect(screen.queryByTestId('call-sheet-more')).toBeNull();
@@ -166,7 +174,10 @@ describe('P1711 call screen: Transcribe is a main control (founder, 2026-11-26)'
     render(withChat(<><Harness /><CallScreen /></>));
     const btn = await screen.findByTestId('call-transcribe');
     fireEvent.click(btn);
+    await pressStart();
     fireEvent.click(btn);
+    await pressStart();
+    expect(h.ask).toHaveBeenCalledTimes(2);
     expect(first).not.toBeNull();
     expect(dropStartAfterCallEnded('c1', first)).toBe(false);
   });

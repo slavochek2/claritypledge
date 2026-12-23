@@ -31,7 +31,7 @@ const othersRecording = () => ({
   snapshot: { live: { recordingId: 'rec-1', startedBy: 'user-id-1234', starterName: 'Test Person', startedAt: '2026-12-09T10:00:00Z' }, mine: { kind: 'cannot', recordingId: 'rec-1', reason: 'phone' } },
   canRecord: false, onPhone: true, start: vi.fn(), stop: vi.fn(),
 }) as unknown as CallRecording;
-const tr = (): TranscribeAction => ({ on: true, starting: false, start: vi.fn(), stop: vi.fn() });
+const tr = (): TranscribeAction => ({ on: true, starting: false, start: vi.fn(), askStart: vi.fn(), tryAgain: vi.fn(), stop: vi.fn() });
 const labels = (markOnly: boolean) =>
   render(<CallActivityLabels recording={undefined} transcribe={tr()} barVisible onOpenRoom={vi.fn()} onStopTranscribing={vi.fn()} below={markOnly ? 'bar' : undefined} markOnly={markOnly} />);
 

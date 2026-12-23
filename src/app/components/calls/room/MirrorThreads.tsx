@@ -85,7 +85,7 @@ function EarlierLine({ count, open, onToggle }: { count: number | null; open: bo
   );
 }
 
-export function MirrorThreads({ summary, mirror, visible, intro, above }: {
+export function MirrorThreads({ summary, mirror, visible, intro, above, top }: {
   summary: ChatSummary;
   mirror: CallMirror;
   /** On screen: a hidden tab marks nothing as read. */
@@ -94,6 +94,8 @@ export function MirrorThreads({ summary, mirror, visible, intro, above }: {
   intro: (centred: boolean) => ReactNode;
   /** A phone with nobody transcribing: what to start, over the list. */
   above: ReactNode;
+  /** D129: the first thing in the list, scrolling with it. */
+  top: ReactNode;
 }) {
   const { userId, authors } = useChat();
   const { conversationId } = summary;
@@ -114,7 +116,7 @@ export function MirrorThreads({ summary, mirror, visible, intro, above }: {
       {showsList && (
         // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- each row's replies line is the keyboard's way in
         <div data-testid="call-mirror-threads" onClick={(e) => openPressed(e, onOpen)} className="flex min-h-0 flex-1 flex-col [&_[data-msg]]:cursor-pointer">
-          <MessageList conv={list} actions={actions} viewerId={userId} authors={authors} label={CALL_SCREEN_COPY.yourMirror} empty={null} />
+          <MessageList conv={list} actions={actions} viewerId={userId} authors={authors} label={CALL_SCREEN_COPY.yourMirror} empty={null} top={top} />
         </div>
       )}
       {conv.status === 'ready' && none && intro(!showsList)}

@@ -26,6 +26,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import type { ChatLiveTranscription } from '@/app/data/chat-live-transcription';
+import { recorderInCall, recorderName } from './who-transcribes';
 
 const joined = new Map<string, string>();      // room id → the starter's name
 const asked = new Set<string>();               // rooms a join was already attempted in, or recorded in (never twice)
@@ -253,16 +254,13 @@ function joinTarget(input: AutoTranscribeInput, shown: boolean): (AutoJoinRoom &
   if (!shown || micLost || muted || myRoomId || recordingElsewhere || starting) return null;
   // Reconnecting, the people are those from before it, so who is in the call is not known (round 120, Codex 2).
   if (input.reconnecting) return null;
-  const recorder = live.recordingIds.find((id) => id !== me && people.some((p) => p.id === id));
+  const recorder = recorderInCall(live, people, me);
   if (!recorder) return null;
   // Someone pressed Stop for everyone in this call and is still listed: the others may not have stopped yet (their next read
   // is up to 15 s away), so joining now would leave this person recording alone (round 124, Codex 1). Counted even once the
   // stopper has left the call (round 125, Codex 1, Opus 1); once they record again they leave the list, and joining resumes.
   if ([...(callStops.get(live.roomId) ?? [])].some((id) => id !== me)) return null;
-  // A tile whose name has not arrived yet ('') gives way to the read's name (round 118, Gemini 5), but only when the read
-  // names this recorder: its name is the earliest recorder's, who may be outside the call (round 119, GLM 3). Otherwise ''
-  // and the bar says "Someone".
-  const starter = people.find((p) => p.id === recorder)?.name || (live.recordingIds[0] === recorder ? live.starterName : '');
+  const starter = recorderName(live, recorder, people);   // '': the bar says "Someone"
   return { roomId: live.roomId, roomCode: live.roomCode, createdAt: live.roomCreatedAt, starter };
 }
 

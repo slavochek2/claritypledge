@@ -7,6 +7,7 @@
  * D99).
  */
 import { cn } from '@/lib/utils';
+import type { CallContextValue } from '@/app/contexts/call-context';
 import type { UseCall } from '@/lib/calls/use-call';
 import { MeetingWaitingPopup } from '@/app/pages/chat/meeting/MeetingWaitingPopup';
 import type { useMeetingKnock } from '@/app/pages/chat/meeting/use-waiting-popup';
@@ -19,6 +20,7 @@ import { RequestNotice } from './RequestNotice';
 import { useMessageNotice, useReminderNotice } from './use-call-notice-sources';
 import { useNotNowNotice } from './use-not-now';
 import { usePeopleNotices } from './use-people-notices';
+import { useTranscribeNotice } from './use-transcribe-notice';
 
 /** Never over the call's own buttons: what does not fit on a low screen scrolls. A phone's is over its sheets (z-40). */
 const PLACE = {
@@ -26,7 +28,7 @@ const PLACE = {
   phone: 'inset-x-2 z-[45] max-h-[calc(100%-9rem)] [@media(max-height:500px)]:left-auto [@media(max-height:500px)]:w-80 [@media(max-height:500px)]:overflow-y-auto',
 } as const;
 
-export function RoomNotices({ step, game, userId, knock, isDesktop, panelOpen, call, model, chatOpen, onChat }: {
+export function RoomNotices({ step, game, userId, knock, isDesktop, panelOpen, call, live, model, chatOpen, onChat }: {
   step: RoomStep;
   game: RoomGame;
   userId: string;
@@ -34,6 +36,7 @@ export function RoomNotices({ step, game, userId, knock, isDesktop, panelOpen, c
   isDesktop: boolean;
   panelOpen: boolean;
   call: Pick<UseCall, 'tiles' | 'status'>;
+  live: CallContextValue['live'];
   model: Pick<ScreenModel, 'chat' | 'direct'>;
   /** While the chat is open, or a phone's sheet covers the call, a message that arrives is only counted. */
   chatOpen: boolean;
@@ -42,11 +45,12 @@ export function RoomNotices({ step, game, userId, knock, isDesktop, panelOpen, c
   useReminderNotice(game, userId);
   useNotNowNotice(game.listening.rounds, userId, game.authorNames);
   usePeopleNotices(call.tiles, call.status === 'in-call' && !model.direct);
+  useTranscribeNotice(live, call.tiles, call.status === 'in-call');
   useMessageNotice(model.chat, chatOpen || (!isDesktop && panelOpen));
   return (
     <div data-testid="call-notices" className={cn('pointer-events-none absolute flex flex-col items-end gap-2 [&>*]:pointer-events-auto', isDesktop ? PLACE.desktop : cn(PLACE.phone, UNDER_TOP_BAR))}>
       {step.kind === 'asked' && <RequestNotice key={step.round.id} round={step.round} game={game} userId={userId} />}
-      <MeetingWaitingPopup state={knock} inRound={step.kind === 'round'} />
+      <MeetingWaitingPopup state={knock} />
       <CallNoticeList knocking={knock.shown} onOpenChat={onChat} />
     </div>
   );

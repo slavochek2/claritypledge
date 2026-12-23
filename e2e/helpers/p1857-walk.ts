@@ -32,9 +32,10 @@ export async function size(p: Page, s: Size) {
   await expect.poll(() => p.evaluate(() => `${window.innerWidth}x${window.innerHeight}`)).toBe(`${s.width}x${s.height}`);
 }
 
-/** D19: at most one filled button in view, on top at its own centre. A pressed choice that shows a state does not count. */
+/** D19: at most one filled button in view, on top at its own centre. A pressed choice that shows a state does not count, nor
+ *  does a host's Admit, which is always filled (round 12, D130). */
 export async function oneFilled(page: Page, when: string): Promise<string[]> {
-  const filled = await page.evaluate((blue) => [...document.querySelectorAll<HTMLElement>('button:not([aria-pressed="true"]), a[role="button"]')]
+  const filled = await page.evaluate((blue) => [...document.querySelectorAll<HTMLElement>('button:not([aria-pressed="true"]):not([data-call-always-filled]), a[role="button"]')]
     .filter((b) => {
       if (b.offsetParent === null || getComputedStyle(b).backgroundColor !== blue) return false;
       const r = b.getBoundingClientRect();

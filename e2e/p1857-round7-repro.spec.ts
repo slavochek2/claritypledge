@@ -16,6 +16,7 @@ import { createTestUser, deleteTestUsers, setTestSession, type TestUser } from '
 import { isTestProjectUrl } from './helpers/e2e-namespace';
 import { ok, purgeChatFor, signIn, RUN } from './helpers/test-chat';
 import { writeSpeechWav } from './helpers/p1688-proof';
+import { confirmStart } from './helpers/confirm-start';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? '';
 const SHOTS = process.env.P1857_REPRO_DIR ?? 'test-results/p1857-round7-repro';
@@ -209,6 +210,7 @@ test('D103: three people transcribe; one goes to the transcript page: does the l
   // B on a desktop presses AI transcribe (A is on a phone since D95, where it sits in More).
   const start = pB.getByTestId('call-transcribe');
   await start.click({ timeout: STEP });
+  await confirmStart(pB); // D128
   await expect.poll(room, { timeout: 60_000 }).not.toBeNull();
   const r = (await room())!;
   note('D103.room', r.code);

@@ -51,6 +51,8 @@ interface Props {
   /** From a search hit: scroll here once loaded. */
   targetId?: string | null;
   empty: ReactNode;
+  /** P1857 D129: the first thing in the scrolling part, above "Load earlier" too. */
+  top?: ReactNode;
   inThread?: boolean;
   /** "Load earlier messages" in a conversation, "Load earlier replies" in a thread. */
   earlierLabel?: string;
@@ -111,7 +113,7 @@ function CallLineOrMessage({ m, chatName, endedCalls, authors, viewerId, direct,
   );
 }
 
-export function MessageList({ conv, actions, viewerId, authors, label, targetId = null, empty, inThread = false, earlierLabel = 'Load earlier messages', privateRows, lead, hideId = null, leadAfterId = null, trailing = null, after, scrollerClassName, direct, chatName }: Props) {
+export function MessageList({ conv, actions, viewerId, authors, label, targetId = null, empty, top, inThread = false, earlierLabel = 'Load earlier messages', privateRows, lead, hideId = null, leadAfterId = null, trailing = null, after, scrollerClassName, direct, chatName }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -354,6 +356,7 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
         data-testid="message-scroller"
       >
         <div ref={content}>
+          {top}
           {hasMore && (
             <div className="flex justify-center py-1">
               <Button variant="ghost" className="min-h-10 text-muted-foreground" disabled={loadingEarlier} onClick={() => void pageBack()}>

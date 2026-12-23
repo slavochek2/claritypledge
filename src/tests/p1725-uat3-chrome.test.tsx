@@ -56,7 +56,7 @@ describe('transcribe pill', () => {
 describe('desktop Transcribe beside the ask', () => {
   const pair = (on: boolean) => {
     // P1857 D69: the ask stands in the slot beside Clarify / Transcribe.
-    render(<RoomAskPair slot={{ kind: 'ask', onAsk: vi.fn(), optedIn: true, busy: false }} transcribe={{ on, starting: false, start: vi.fn(), stop: vi.fn() }} onClarify={vi.fn()} />);
+    render(<RoomAskPair slot={{ kind: 'ask', onAsk: vi.fn(), optedIn: true, busy: false }} transcribe={{ on, starting: false, start: vi.fn(), askStart: vi.fn(), tryAgain: vi.fn(), stop: vi.fn() }} onClarify={vi.fn()} />);
   };
   it('is blue-bordered, not filled, while nobody transcribes; the ask is the filled one', () => {
     pair(false);

@@ -22,11 +22,11 @@ vi.mock('@/app/pages/chat/mirror-state', async (importActual) => ({ ...(await im
 vi.mock('@/app/pages/chat/ClarifyCountsScope', () => ({ ClarifyCountsScope: ({ children }: { children: ReactNode }) => <>{children}</> }));
 vi.mock('@/app/pages/chat/use-message-actions', () => ({ useMessageActions: ({ onThread }: { onThread: unknown }) => ({ actions: { onThread }, dialogs: null }) }));
 vi.mock('@/app/pages/chat/MessageList', () => ({
-  MessageList: ({ conv, actions }: { conv: { messages: { id: string; threadRootId: string | null }[] }; actions: { onThread: (m: unknown) => void } }) => (
-    <ul>{conv.messages.map((m) => <li key={m.id}><button type="button" data-testid={`open-${m.id}`} onClick={() => actions.onThread(m)}>{m.id}</button></li>)}</ul>
+  MessageList: ({ conv, actions, top }: { conv: { messages: { id: string; threadRootId: string | null }[] }; actions: { onThread: (m: unknown) => void }; top?: ReactNode }) => (
+    <div data-testid="scrolls">{top}<ul>{conv.messages.map((m) => <li key={m.id}><button type="button" data-testid={`open-${m.id}`} onClick={() => actions.onThread(m)}>{m.id}</button></li>)}</ul></div>
   ),
 }));
-vi.mock('@/app/pages/chat/ThreadPanel', () => ({ ThreadPanel: (p: { rootId: string }) => { h.thread(p); return <div data-testid="mirror-thread" data-root={p.rootId} />; } }));
+vi.mock('@/app/pages/chat/ThreadPanel', () => ({ ThreadPanel: (p: { rootId: string; inCallPanel?: { listTop?: ReactNode } }) => { h.thread(p); return <div data-testid="mirror-thread" data-root={p.rootId}><div data-testid="scrolls">{p.inCallPanel?.listTop}</div></div>; } }));
 vi.mock('@/app/pages/chat/use-clarify-availability', () => ({ useClarifyDraftAvailability: () => true, useClarifyAvailable: () => true }));
 vi.mock('@/app/pages/chat/use-clarify-recording', () => ({ useClarifyRecording: () => ({ press: h.press, pending: false }) }));
 vi.mock('@/app/contexts/room-capture-context', () => ({ useRoomCapture: () => ({ phase: 'capturing', roomId: 'room-1', conversationId: 'conv-1', eventId: null }) }));
@@ -45,8 +45,8 @@ const CHAT = chatPath('conv-1');
 const wrap = (children: ReactNode) => (
   <ChatContext.Provider value={{ chats: [mirrorChat], userId: 'user-id-1', authors: {} } as unknown as ChatContextValue}><MemoryRouter initialEntries={[CHAT]}>{children}</MemoryRouter></ChatContext.Provider>
 );
-const ON = { on: true, starting: false, start: vi.fn() } as never;
-const OFF = { on: false, starting: false, start: vi.fn() } as never;
+const ON = { on: true, starting: false, start: vi.fn(), askStart: vi.fn(), tryAgain: vi.fn() } as never;
+const OFF = { on: false, starting: false, start: vi.fn(), askStart: vi.fn(), tryAgain: vi.fn() } as never;
 const SINCE = '2026-12-18T09:00:00Z';
 const mirror = (over: Partial<CallMirror> = {}): CallMirror => ({ summary: mirrorChat, rootId: null, open: vi.fn(), back: vi.fn(), since: SINCE, earlierOpen: false, setEarlierOpen: vi.fn(), ...over });
 const show = async (m: CallMirror, over: { transcribe?: never; visible?: boolean; trayHasClarify?: boolean; backUnder?: boolean } = {}) => {
@@ -140,12 +140,29 @@ describe('D57, D70: the tab', () => {
     fireEvent.click(screen.getByTestId('thread-back'));
     expect(m.back).toHaveBeenCalledTimes(1);
   });
-  it('"Only you see this" stands there once, on the list and on a thread', async () => {
+  // Round 12, D129: in the part that scrolls, first; was a fixed line over it.
+  it('"Only you see this" stands there once, first in what scrolls, on the list and on a thread; no fixed line', async () => {
+    for (const rootId of [null, 'old-1']) {
+      await show(mirror({ rootId }));
+      expect(screen.getAllByText('Only you see this')).toHaveLength(1);
+      expect(screen.getByTestId('scrolls').firstElementChild).toHaveTextContent('Only you see this');
+      expect(screen.queryByTestId('call-mirror-line')).toBeNull();
+      cleanup();
+    }
+  });
+  it('D129: where the tabs leave no room for the way back, a thread\'s line holds the arrow alone; the list has no line', async () => {
+    await show(mirror({ rootId: 'old-1' }), { backUnder: true });
+    expect(screen.getByTestId('call-mirror-line')).toContainElement(screen.getByTestId('thread-back'));
+    expect(screen.getByTestId('call-mirror-line')).not.toHaveTextContent('Only you see this');
+    cleanup();
+    await show(mirror(), { backUnder: true });
+    expect(screen.queryByTestId('call-mirror-line')).toBeNull();
+  });
+  it('D129: with nothing to list, the words stand first in the explanation, once', async () => {
+    setMessages([]);
     await show(mirror());
     expect(screen.getAllByText('Only you see this')).toHaveLength(1);
-    cleanup();
-    await show(mirror({ rootId: 'old-1' }));
-    expect(screen.getAllByText('Only you see this')).toHaveLength(1);
+    expect(screen.getByTestId('call-mirror-ready').firstElementChild).toHaveTextContent('Only you see this');
   });
   // P1857 round 7, D91: an open Clarify thread has no Clarify button; the list keeps one.
   it('one Clarify at a time: none here while the one above the tray is on screen, one on the list otherwise, none on a thread', async () => {

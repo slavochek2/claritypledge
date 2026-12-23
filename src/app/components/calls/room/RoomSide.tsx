@@ -41,7 +41,7 @@ export function RoomSide({ ctx, model, userId, game, transcribe, panels, isDeskt
       )}
       {people.open && <MeetingPeoplePanel people={people.list} onClose={people.close} mobileDrawer={!isDesktop} conversationId={model.conversationId} chat={model.chat} />}
       {record.open && ctx.recording && <CallRecordPanel conversationId={model.conversationId} recording={ctx.recording} transcribe={transcribe} onClose={record.close} asDialog={!isDesktop} />}
-      <CallMoreSheet ctx={ctx} transcribe={transcribe} listening={game.listening} userId={userId} authorNames={game.authorNames} isDesktop={isDesktop} duoSwitch={isDesktop && roomStageShows(model.mode, game.listening.enabled) && duoOnStage(ctx.call, game.pinnedIds ?? [])} sheets={sheets} onRecord={record.show} onOpenRound={(rootId) => { sheets.hide(); game.openThreadInCall(rootId); }} />
+      <CallMoreSheet ctx={ctx} transcribe={transcribe} listening={game.listening} userId={userId} authorNames={game.authorNames} isDesktop={isDesktop} duoSwitch={isDesktop && roomStageShows(model.mode, game.listening.enabled) && duoOnStage(ctx.call, game.pinnedIds ?? [])} sheets={sheets} onRecord={record.show} onReviewPrinciple={game.ask.reviewPrinciple} onOpenRound={(rootId) => { sheets.hide(); game.openThreadInCall(rootId); }} />
       <RequestAnnounced game={game} userId={userId} />
     </>
   );

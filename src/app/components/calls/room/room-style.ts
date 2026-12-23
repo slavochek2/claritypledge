@@ -45,8 +45,10 @@ export const ROUND_CARD_HEIGHT = 'max-h-[max(calc(100%-var(--pair-room,40%)),11.
 
 /** What opens over the call: a phone's sheet over the lower part, a desktop's card on the right. `phoneAboveTray`: the
  *  choice before a request leaves Mute and Leave in reach (D82). `phoneRound`: a round's panel on a phone (someone watching
- *  it), as tall as what it holds up to the room the pair's pictures keep (D102). It stands outside the call's column; the
- *  floor counts the bar, the Join line (`--join-line`, set on the whole call screen too: `joinLineVar`), the pair and the
+ *  it), above the call's buttons, so Mute and Leave stay in reach (round 12, D132), and as tall as what it holds up to the
+ *  room the pair's pictures keep (D102, `--round-room`). Never less than its header and what must be pressed (11.75rem, as
+ *  ROUND_CARD_HEIGHT; 16.625rem for a host, whose end question has to fit): only there do the pictures give way. It stands
+ *  outside the call's column; the room counts the bar, the Join line (`--join-line`, set on the whole call screen too: `joinLineVar`), the pair and the
  *  strip (a watcher's round is always a group), and held sideways it covers the call as every sheet does. A shared screen's
  *  line is not counted: on a phone a watcher's shared screen is the stage's picture, not a line. When the watcher can end the
  *  round (a host), its round area keeps the room the end question needs (11.25rem): a sheet as tall as its content grew when
@@ -55,7 +57,7 @@ export const ROUND_CARD_HEIGHT = 'max-h-[max(calc(100%-var(--pair-room,40%)),11.
 export const SHEET_FRAME = {
   phone: `${PHONE_SHEET} bottom-0`,
   phoneAboveTray: `${PHONE_SHEET} ${ABOVE_TRAY} ${HUGS_THE_PICK}`,
-  phoneRound: 'absolute inset-x-0 bottom-0 z-40 flex [&_[data-round-area]]:min-h-[11.25rem] max-h-[calc(100%-max(0.5rem,env(safe-area-inset-top))-15.125rem-var(--join-line,0px))] flex-col overflow-hidden rounded-t-2xl bg-background text-foreground shadow-2xl outline-none [@media(min-height:720px)]:max-h-[calc(100%-max(0.5rem,env(safe-area-inset-top))-17.375rem-var(--join-line,0px))] [@media(max-height:500px)]:top-12 [@media(max-height:500px)]:!max-h-none',
+  phoneRound: `absolute inset-x-0 ${ABOVE_TRAY} z-40 flex [&_[data-round-area]]:min-h-[11.25rem] [--round-room:calc(100%-var(--tray)-max(0.5rem,env(safe-area-inset-top))-15.125rem-var(--join-line,0px))] [@media(min-height:720px)]:[--round-room:calc(100%-var(--tray)-max(0.5rem,env(safe-area-inset-top))-17.375rem-var(--join-line,0px))] max-h-[max(var(--round-room),11.75rem)] has-[[data-round-area]]:max-h-[max(var(--round-room),16.625rem)] flex-col overflow-hidden rounded-t-2xl bg-background text-foreground shadow-2xl outline-none [@media(max-height:500px)]:top-12 [@media(max-height:500px)]:!max-h-none`,
   desktop: 'my-2 mr-2 flex w-[380px] shrink-0 flex-col overflow-hidden rounded-2xl bg-background text-foreground shadow-2xl outline-none',
 } as const;
 

@@ -11,6 +11,7 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { DESKTOP, FAKE, NARROW, PHONE, STEP, ask, boxOf, fits, isFilled, makeWalk, notice, oneFilled, panelOf, rate, sheetOf, size, tiles, toTen, visible, wholePressable, type Size, type Walk } from './helpers/p1857-walk';
 import { RUN } from './helpers/test-chat';
+import { confirmStart } from './helpers/confirm-start';
 
 const STORY = `The first line of this story is the harbour. ${'It took me weeks to see it clearly, and I told nobody, because I was not sure that it would hold once I was back at my desk. '.repeat(9)}The very last word is lighthouse.`;
 const POINT = 'Listeners should have equal power to end a round rather than leaving control solely to the speaker, because a round that only one person can end is a lecture; the very last word is lighthouse.';
@@ -102,7 +103,7 @@ test('smoke, D110: with no round Admit arrives filled; "Your meeting\'s ready" h
   const admit = knock(max).getByRole('button', { name: 'Admit' });
   await expect(admit).toBeVisible({ timeout: 60_000 });
   await expect.poll(() => isFilled(admit), { message: 'D110: Admit arrives filled with no round running' }).toBe(true);
-  expect(await oneFilled(max, 'D110 Admit')).toHaveLength(1);
+  expect(await oneFilled(max, 'D130: Admit does not count'), 'D130').toHaveLength(0);
   await w.shot(max, '02-admit-filled-no-round-1280');
   await size(max, PHONE);
   await oneFilled(max, 'D110 Admit on a phone');
@@ -133,7 +134,7 @@ test('D113: someone joined: said at the top, one size, at least 8 seconds, longe
   expect(Date.now() - from).toBeGreaterThan(9_000);
 });
 
-test('D114: with live text off one press on "Clarify" starts it and opens Your Mirror, which says it is listening; the same name on the phone and the desktop', async () => {
+test('D114, D128: with live text off a press on "Clarify" asks, and Start starts it and opens Your Mirror, which says it is listening; the same name on the phone and the desktop', async () => {
   for (const p of [max, kon]) {
     if ((await ask(p).innerText()).includes('Review principle')) {
       await ask(p).click();
@@ -149,12 +150,15 @@ test('D114: with live text off one press on "Clarify" starts it and opens Your M
   await w.shot(max, '20-clarify-before-1280');
   await size(kon, PHONE);
   await clarify(kon).click();
-  await expect(visible(kon, 'call-mirror-listening'), 'one press: it is listening').toBeVisible({ timeout: 40_000 });
+  await confirmStart(kon);
+  await expect(visible(kon, 'call-mirror-listening'), 'started: it is listening').toBeVisible({ timeout: 40_000 });
   await expect(visible(kon, 'call-mirror-listening')).toContainText('everyone');
   for (const s of [NARROW, PHONE, WIDE_PHONE]) { await size(kon, s); await oneFilled(kon, `D114 listening ${s.width}`); await fits(kon, `D114 ${s.width}`); await w.shot(kon, `21-clarify-listening-${s.width}`); }
   await size(kon, PHONE);
   await kon.getByTestId('call-chat-close').click();
   // The other person's press while it runs already: the same view, nothing asked.
+  // Once this screen knows it runs (the read is up to 15 s late); before that the press would ask (D128).
+  await expect(visible(max, 'call-activity')).toBeVisible({ timeout: 45_000 });
   await clarify(max).click();
   await expect(visible(max, 'call-mirror-listening')).toBeVisible({ timeout: STEP });
   await w.shot(max, '21-clarify-listening-1280');
@@ -275,7 +279,7 @@ test('D115 (two people, six phone sizes): the round\'s filled button is whole an
   await everySize(kon, () => submit(kon), 'number needed', '51-number-needed', 2);
 });
 
-test('D110, D116: a third person knocks during the rating step and comes in: Admit arrives blue-bordered, Submit keeps its fill, and the pair sees them at once', async () => {
+test('D110, D116: a third person knocks during the rating step and comes in: Admit arrives filled too (D130), Submit keeps its fill, and the pair sees them at once', async () => {
   const submit = panelOf(max).getByRole('button', { name: 'Submit' });
   const fills = await watchFill(submit);
   kim = await w.open('kim', `/m/${w.code}`, PHONE);
@@ -283,7 +287,7 @@ test('D110, D116: a third person knocks during the rating step and comes in: Adm
   const admit = knock(max).getByRole('button', { name: 'Admit' });
   await expect(admit).toBeVisible({ timeout: 60_000 });
   await max.waitForTimeout(1_000);
-  expect(await isFilled(admit), 'D110: Admit arrives blue-bordered during the round').toBe(false);
+  expect(await isFilled(admit), 'D130: Admit is filled during the round too').toBe(true);
   expect(await fills(), 'D110: Submit never changed').toHaveLength(1);
   expect(await isFilled(submit)).toBe(true);
   expect(await oneFilled(max, 'D110 knock during the rating step')).toHaveLength(1);

@@ -41,14 +41,19 @@ export interface TranscribeAction {
   starting: boolean;
   /** P1857 D85: you are muted and someone else transcribes: there is nothing to start, and unmuting joins by itself. */
   held?: boolean;
-  /** Someone else transcribes the call and you are not in it yet. */
+  /** Someone else in the call transcribes it and you are not in it yet. */
   elsewhere?: boolean;
   /** Your microphone is off, so no words of yours come (P1857 D114). */
   muted?: boolean;
   /** Your last press did not start it. */
   failed?: boolean;
   stopping?: boolean;
+  /** Starts or joins at once: Join and the Record panel, whose own question was the question (D128). */
   start: () => void;
+  /** P1857 D128: asks first when nobody in the call transcribes, otherwise as `start`. `then` runs once it starts. */
+  askStart: (then?: () => void) => void;
+  /** After a press that failed: at once when it was a start you had confirmed; a failed join asks where it would now start it. */
+  tryAgain: () => void;
   stop: () => void;
 }
 

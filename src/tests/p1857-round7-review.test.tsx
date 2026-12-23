@@ -43,10 +43,11 @@ describe('D102: a watcher\'s sheet and the Join line', () => {
     expect(joinLineVar(true, true)).toBeUndefined();
   });
 
-  it('the sheet\'s cap subtracts it, at both heights', () => {
-    const caps = SHEET_FRAME.phoneRound.split(' ').filter((c) => c.includes('max-h-[calc('));
-    expect(caps).toHaveLength(2);
-    for (const c of caps) expect(c).toContain('-var(--join-line,0px))]');
+  // Round 12, D132: the room is a variable now, so that the sheet can keep its least height where the room is smaller.
+  it('the sheet\'s room subtracts it, at both heights', () => {
+    const rooms = SHEET_FRAME.phoneRound.split(' ').filter((c) => c.includes('[--round-room:calc('));
+    expect(rooms).toHaveLength(2);
+    for (const c of rooms) expect(c).toContain('-var(--join-line,0px))]');
   });
 
   it('its round area keeps the end question\'s room, so opening the question moves nothing (P1767)', () => {

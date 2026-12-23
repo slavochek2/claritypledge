@@ -4,7 +4,7 @@
  * a phone allows it, Pop out on a desktop, devices and finished rounds. A Stop that reaches everyone asks first here too.
  */
 import { useState } from 'react';
-import { Captions, Circle, Columns2, History, MonitorUp, MonitorX, PictureInPicture2, Settings2, Square } from 'lucide-react';
+import { Captions, Circle, CircleHelp, Columns2, History, MonitorUp, MonitorX, PictureInPicture2, Settings2, Square } from 'lucide-react';
 import { setDuoLayout, useDuoLayout } from '../duo-layout';
 import type { CallContextValue } from '@/app/contexts/call-context';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
@@ -34,7 +34,7 @@ function TranscriptionRow({ transcribe, onDone }: { transcribe: TranscribeAction
   const busy = transcribe.starting || Boolean(transcribe.stopping) || question.checking;
   return (
     <>
-      <SheetRow testId="more-transcription" icon={<Captions className={ICON} />} label={CALL_SCREEN_COPY.transcription} value={transcribe.starting ? TRANSCRIBE_STARTING : transcribe.on ? CALL_SCREEN_COPY.on : CALL_SCREEN_COPY.off} disabled={busy} onClick={() => { if (transcribe.on) void question.ask(); else { transcribe.start(); onDone(); } }} />
+      <SheetRow testId="more-transcription" icon={<Captions className={ICON} />} label={CALL_SCREEN_COPY.transcription} value={transcribe.starting ? TRANSCRIBE_STARTING : transcribe.on ? CALL_SCREEN_COPY.on : CALL_SCREEN_COPY.off} disabled={busy} onClick={() => { if (transcribe.on) void question.ask(); else transcribe.askStart(onDone); }} />
       <ConfirmStopDialog open={question.open} onOpenChange={question.setOpen} onStop={transcribe.stop} />
     </>
   );
@@ -68,7 +68,7 @@ function SideBySideRow({ onDone }: { onDone: () => void }) {
   return <SheetRow testId="more-side-by-side" icon={<Columns2 className={ICON} />} label={CALL_SCREEN_COPY.sideBySide} value={on ? CALL_SCREEN_COPY.on : CALL_SCREEN_COPY.off} onClick={() => { setDuoLayout(on ? 'spotlight' : 'side-by-side'); onDone(); }} />;
 }
 
-function MoreList({ ctx, transcribe, listening, userId, isDesktop, sheets, onRecord, duoSwitch }: Props) {
+function MoreList({ ctx, transcribe, listening, userId, isDesktop, sheets, onRecord, onReviewPrinciple, duoSwitch }: Props) {
   // A computer, however narrow its window: what decides is the mouse, not the width.
   const withMouse = useMediaQuery('(pointer: fine)');
   const popOut = useFloatingWindowAvailable() && (isDesktop || withMouse);
@@ -85,6 +85,8 @@ function MoreList({ ctx, transcribe, listening, userId, isDesktop, sheets, onRec
       {popOut && <SheetRow testId="call-pop-out" icon={<PictureInPicture2 className={ICON} />} label={CALL_SCREEN_COPY.popOut} onClick={() => { sheets.close(); openFloatingWindow(); }} />}
       {callDeviceActions(call) && <SheetRow testId="more-devices" icon={<Settings2 className={ICON} />} label={CALL_SCREEN_COPY.devices} onClick={() => sheets.show('devices')} />}
       {listening.enabled && <SheetRow testId="more-rounds" icon={<History className={ICON} />} label={LISTENING_GAME_UI.myRounds} value={String(finishedRounds(listening, userId).length)} onClick={() => sheets.show('rounds')} />}
+      {/* D131: what the mark on your own picture opens, wherever that picture has none. */}
+      {listening.enabled && <SheetRow testId="more-review-principle" icon={<CircleHelp className={ICON} />} label={LISTENING_GAME_UI.reviewPrinciple} onClick={() => { sheets.close(); onReviewPrinciple(); }} />}
     </div>
   );
 }
@@ -116,6 +118,7 @@ interface Props {
   isDesktop: boolean;
   sheets: RoomSheets;
   onRecord: () => void;
+  onReviewPrinciple: () => void;
   onOpenRound: (rootId: string) => void;
   /** D35: a desktop call of two, outside a round and with no screen shared. Absent: no switch. */
   duoSwitch?: boolean;

@@ -55,7 +55,7 @@ function fakeRecording(over: Partial<CallRecording> & { snapshot?: RecordingSnap
 }
 
 function fakeTranscribe(on = false): TranscribeAction {
-  return { on, starting: false, start: vi.fn(), stop: vi.fn() };
+  return { on, starting: false, start: vi.fn(), askStart: vi.fn(), tryAgain: vi.fn(), stop: vi.fn() };
 }
 
 const liveSnapshot: RecordingSnapshot = { live: LIVE, mine: { kind: 'recording', recordingId: 'rec-1' } };
@@ -69,7 +69,7 @@ function RecordFlow({ rec, tr }: { rec: CallRecording; tr: TranscribeAction | nu
   return (
     <>
       <button type="button" data-testid="call-more" onClick={() => setMore((m) => (m ? null : 'more'))}>More</button>
-      <CallMoreSheet ctx={ctx} transcribe={tr} listening={{ enabled: false } as never} userId="u1" authorNames={{}} isDesktop sheets={sheets} onRecord={() => setOpen(true)} onOpenRound={vi.fn()} />
+      <CallMoreSheet ctx={ctx} transcribe={tr} listening={{ enabled: false } as never} userId="u1" authorNames={{}} isDesktop sheets={sheets} onRecord={() => setOpen(true)} onReviewPrinciple={vi.fn()} onOpenRound={vi.fn()} />
       {open && <CallRecordPanel recording={rec} transcribe={tr} onClose={() => setOpen(false)} asDialog={false} />}
     </>
   );

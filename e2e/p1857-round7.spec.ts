@@ -16,6 +16,7 @@ import { createTestUser, deleteTestUsers, setTestSession, type TestUser } from '
 import { isTestProjectUrl } from './helpers/e2e-namespace';
 import { ok, purgeChatFor, signIn, RUN } from './helpers/test-chat';
 import { installClarifyWorker, type WorkerControl } from './helpers/p1632-clarify-worker';
+import { confirmStart } from './helpers/confirm-start';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? '';
 const SHOTS = process.env.P1857_SHOTS_DIR ?? 'test-results/p1857-round7-walk'; // another run empties test-results
@@ -102,7 +103,7 @@ async function shot(page: Page, name: string) {
 async function oneFilled(page: Page, when: string) {
   // D19: "call controls that show on or off do not count"; nor does a pressed choice that shows a state (a point's
   // position, aria-pressed), which is not a button asking to be pressed.
-  const filled = await page.evaluate((blue) => [...document.querySelectorAll<HTMLElement>('button:not([aria-pressed="true"]), a[role="button"]')]
+  const filled = await page.evaluate((blue) => [...document.querySelectorAll<HTMLElement>('button:not([aria-pressed="true"]):not([data-call-always-filled]), a[role="button"]')]
     .filter((b) => {
       if (b.offsetParent === null || getComputedStyle(b).backgroundColor !== blue) return false;
       const r = b.getBoundingClientRect();
@@ -485,6 +486,7 @@ test('D96, D97, D98 (1280): Your Mirror in a call: the arrow left of the tabs, n
   // B transcribes; the spoken line is written to the room (fake audio has no words). TEST's transcription provider may refuse: not asserted.
   await size(pageB, DESKTOP);
   await pageB.getByTestId('call-transcribe').click();
+  await confirmStart(pageB); // D128
   await expect(pageB.getByTestId('call-clarify')).toBeVisible({ timeout: 60_000 });
   const room = await ok<{ id: string }>(admin.from('transcribe_rooms').select('id').eq('conversation_id', conv).is('ended_at', null).single(), 'room');
   const seat = await ok<{ id: string }>(admin.from('transcribe_room_members').select('id').eq('room_id', room.id).eq('profile_id', B.user.id).single(), 'seat');

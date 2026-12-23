@@ -14,6 +14,7 @@ import { supabaseAdmin as admin } from './helpers/supabase-admin';
 import { createTestUser, deleteTestUsers, setTestSession, type TestUser } from './helpers/test-user';
 import { isTestProjectUrl } from './helpers/e2e-namespace';
 import { ok, purgeChatFor, signIn, RUN } from './helpers/test-chat';
+import { confirmStart } from './helpers/confirm-start';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? '';
 const SHOTS = process.env.P1857_SHOTS_DIR ?? 'test-results/p1857-round6-walk'; // another run empties test-results
@@ -96,7 +97,7 @@ async function shot(page: Page, name: string) {
 
 /** D19: at most one filled button in view, on top at its own centre. The page on the link is dark: there filled is its own blue. */
 async function oneFilled(page: Page, when: string) {
-  const filled = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('button, a[role="button"]')]
+  const filled = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('button:not([data-call-always-filled]), a[role="button"]')]
     .filter((b) => {
       if (b.offsetParent === null || getComputedStyle(b).backgroundColor !== 'rgb(37, 99, 235)') return false;
       const r = b.getBoundingClientRect();
@@ -632,6 +633,7 @@ test('D85, D89: muted there is no Join; unmuting joins by itself; a failed autom
   await pageB.getByTestId('chat-call-mute').click();
   await expect(myTile(pageB)).toHaveAttribute('data-muted', 'true', { timeout: STEP });
   await pageA.getByTestId('call-transcribe').click();
+  await confirmStart(pageA); // D128
   await expect(pageA.getByTestId('call-clarify')).toBeVisible({ timeout: 60_000 });
   await expect(pageB.getByTestId('call-live-session')).toContainText('is transcribing', { timeout: STEP }); // D85: the line stays
   await pageB.waitForTimeout(3_000);
@@ -664,7 +666,7 @@ test('D85, D89: muted there is no Join; unmuting joins by itself; a failed autom
   await expect(join, 'no Join while it joins by itself').toHaveCount(0);
   refuse();
   await expect(join).toBeVisible({ timeout: 60_000 });
-  await expect(panelOf(pageB).getByTestId('call-mirror-cold')).toHaveText('Clarify tells you what it understood from what was just said.');
+  await expect(panelOf(pageB).getByTestId('call-mirror-cold')).toHaveText('Only you see thisClarify tells you what it understood from what was just said.'); // D129: the words stand first
   await shot(pageB, '51-automatic-join-failed');
   await pageB.unroute(JOINS);
   await pageB.getByTestId('chat-call-mute').click();

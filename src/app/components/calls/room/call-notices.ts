@@ -2,12 +2,12 @@
  * @file call-notices.ts
  * @description P1857 round 9, D113: what someone else did during a call, said for a few seconds in the one place at the top
  * (RoomNotices.tsx): a role reminder, Not now to your request, your round ended or a request withdrawn, someone joined or
- * left, a message. All show for the same time, longer when there is more to read. The list is kept outside the screen: a
+ * left, someone started AI transcription (round 12, D128), a message. All show for the same time, longer when there is more to read. The list is kept outside the screen: a
  * minimised call takes its screen away, and what was not read yet is said when the call is back.
  */
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 
-export type CallNoticeKind = 'reminder' | 'not-now' | 'round-over' | 'people' | 'message';
+export type CallNoticeKind = 'reminder' | 'not-now' | 'round-over' | 'people' | 'transcription' | 'message';
 
 export interface CallNotice {
   /** The event it tells of: saying it again changes its words and not its time. */

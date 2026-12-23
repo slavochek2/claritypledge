@@ -30,6 +30,7 @@ import { CALL_SCREEN_ATTR } from './call-screen-layer';
 import { useEndSharedWithFloatingWindow } from './floating-window-store';
 import { CallPartBoundary } from './call-part-boundary';
 import { CallPrincipleOverlay } from './CallPrincipleOverlay';
+import { StartTranscribingDialog } from './StartTranscribingDialog';
 import { callPanelKey, recallCallPanel } from './call-panel-memory';
 import { ListeningGameContext } from '@/app/pages/chat/call/ListeningGameContext';
 import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
@@ -112,12 +113,14 @@ function useWayOut(ctx: CallContextValue, model: ScreenModel) {
   return { minimise, onMinimise: stays ? null : minimise, pillGone: stays && model.mode === 'left' };
 }
 
-/** The chat's own Transcribe, running behind the call: the call's buttons press it. */
-function CallTranscription({ chat, onAction }: { chat: ScreenModel['chat']; onAction: ReturnType<typeof useCallTranscribe>['onAction'] }) {
+/** The chat's own Transcribe, running behind the call: the call's buttons press it, after the question whoever starts it
+ *  is asked (D128). */
+function CallTranscription({ chat, tr }: { chat: ScreenModel['chat']; tr: ReturnType<typeof useCallTranscribe> }) {
   if (!chat) return null;
   return (
     <CallPartBoundary part="chat-transcribe">
-      <Suspense fallback={null}><ChatTranscribeAction chat={chat} onAction={onAction} /></Suspense>
+      <Suspense fallback={null}><ChatTranscribeAction chat={chat} onAction={tr.onAction} /></Suspense>
+      <StartTranscribingDialog question={tr.question} />
     </CallPartBoundary>
   );
 }
@@ -138,8 +141,8 @@ function Screen({ ctx, model, userId, authors, goToChat }: {
   const root = useRef<HTMLDivElement>(null);
   const [returnTo] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
   useFocusTrap(root, returnTo);
-  const tr = useCallTranscribe(ctx, model, inCall);
   const callCount = useCallCount(ctx.call.status);
+  const tr = useCallTranscribe(ctx, model, inCall, callCount);
   const { mirror, game, panels, chat, chatUp, closeTop, openMirrorTab, returnToRound } = useRoomParts({
     ctx, model, userId, authors, root, isDesktop, inCall, isEventCall, isGameCall, panelKey, chatOpen, setChatOpen, openPanel,
   });
@@ -157,7 +160,7 @@ function Screen({ ctx, model, userId, authors, goToChat }: {
           isDesktop={isDesktop} inCall={inCall} panelOpen={chatUp || panels.covering} topHeader={top.header}
           chat={chat} minimise={onMinimise} pillGone={pillGone} onEnd={handleEnd} onMirror={openMirrorTab} onReturnToRound={returnToRound} goToChat={goToChat}
         />
-        {inCall && ctx.call.status !== 'leaving' && <CallTranscription key={`${model.conversationId}:${callCount}`} chat={model.chat} onAction={tr.onAction} />}
+        {inCall && ctx.call.status !== 'leaving' && <CallTranscription key={`${model.conversationId}:${callCount}`} chat={model.chat} tr={tr} />}
         {inCall && (
           <RoomSide
             ctx={ctx} model={model} userId={userId} game={game} transcribe={tr.transcribe ?? null} panels={panels} isDesktop={isDesktop} chatOpen={chatOpen}

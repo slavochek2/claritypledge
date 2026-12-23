@@ -59,7 +59,7 @@ const otherFilledFirst = () => {
 };
 const said = () => renderHook(() => useCallNotices()).result.current.map((n) => n.text);
 
-const transcribe = (over: Partial<TranscribeAction> = {}): TranscribeAction => ({ on: true, starting: false, start: vi.fn(), stop: vi.fn(), ...over }) as TranscribeAction;
+const transcribe = (over: Partial<TranscribeAction> = {}): TranscribeAction => ({ on: true, starting: false, start: vi.fn(), askStart: vi.fn(), tryAgain: vi.fn(), stop: vi.fn(), ...over }) as TranscribeAction;
 
 describe('D69: Clarify has one fixed place; the ask or the way back stands beside it, never both', () => {
   const slots = {
@@ -189,26 +189,31 @@ describe('D72: the request notice', () => {
   });
 });
 
-describe('D72: the host\'s "wants to join" card stands in the same place and yields the filled button', () => {
+describe('D72: the host\'s "wants to join" card stands in the same place, its Admit always filled', () => {
   const state = (over: object = {}) => ({ popup: { people: [{ name: 'Cleo Park' }], line: null }, close: vi.fn(), view: vi.fn(), admitFirst: vi.fn(), stillWaiting: true, busy: false, ...over }) as never;
   it('says who wants to join, with Admit filled when nothing else has the filled button', () => {
     render(<MeetingWaitingPopup state={state()} />);
     expect(screen.getByRole('group')).toHaveAccessibleName(wantsToJoinText([{ name: 'Cleo Park' }]));
     expect(screen.getByRole('button', { name: 'Admit' }).className).toContain('bg-blue-600');
   });
-  // D110: decided when the card arrives, not by a passing "quiet".
-  it('D110: a guest who comes during your round finds Admit blue-bordered, and it stays so when the round ends', () => {
-    const view = render(<MeetingWaitingPopup state={state()} inRound />);
-    const admit = () => screen.getByRole('button', { name: 'Admit' });
-    expect(admit().className).not.toContain('bg-blue-600');
-    expect(screen.getByTestId('meeting-waiting-popup')).not.toHaveAttribute('data-call-question');
-    view.rerender(<MeetingWaitingPopup state={state()} inRound={false} />);
-    expect(admit().className).not.toContain('bg-blue-600');
-  });
-  it('D110: Admit that arrived filled stays filled when a round starts', () => {
-    const view = render(<MeetingWaitingPopup state={state()} />);
-    view.rerender(<MeetingWaitingPopup state={state()} inRound />);
-    expect(screen.getByRole('button', { name: 'Admit' }).className).toContain('bg-blue-600');
+  // Round 12, D130 replaced D110's blue-bordered Admit: always filled, and it takes nobody's fill.
+  it('D130: Admit arrives filled beside another filled button, takes nobody\'s fill, and does not count for what comes after it', () => {
+    const { other, keeper } = otherFilledFirst();
+    render(<MeetingWaitingPopup state={state()} />);
+    keeper.settle();
+    const admit = screen.getByRole('button', { name: 'Admit' });
+    expect(admit.className).toContain('bg-blue-600');
+    expect(admit).not.toHaveAttribute(QUIET_ATTR);
+    expect(other).not.toHaveAttribute(QUIET_ATTR);
+    other.remove();
+    keeper.settle();
+    const later = document.createElement('button');
+    later.className = 'bg-blue-600';
+    later.textContent = 'Submit';
+    document.body.appendChild(later);
+    keeper.settle();
+    expect(later).not.toHaveAttribute(QUIET_ATTR);
+    expect(admit).not.toHaveAttribute(QUIET_ATTR);
   });
 });
 
@@ -297,7 +302,7 @@ describe('D70: Your Mirror lists this call\'s Clarifies', () => {
     render(
       <ChatContext.Provider value={{ chats: [summary], userId: 'user-id-1', authors: {} } as unknown as ChatContextValue}>
         <MemoryRouter>
-          <MirrorThreads summary={summary} mirror={m} visible intro={(centred) => <div data-testid="intro" data-centred={String(centred)}>what Clarify does{withButton && <button type="button" data-testid="mirror-clarify">Clarify</button>}</div>} above={null} />
+          <MirrorThreads summary={summary} mirror={m} visible intro={(centred) => <div data-testid="intro" data-centred={String(centred)}>what Clarify does{withButton && <button type="button" data-testid="mirror-clarify">Clarify</button>}</div>} above={null} top={null} />
         </MemoryRouter>
       </ChatContext.Provider>,
     );

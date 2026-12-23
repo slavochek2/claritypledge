@@ -7,7 +7,7 @@ created_date: '2026-12-16'
 tags: [calls, listening-round, phone, desktop]
 disclosure: public
 delivery_stage: dev
-pipeline_ran: [create-spec, dev, dev.2, dev.3, dev.4, dev.5, dev.6, dev.7, dev.8, dev.9, finish]
+pipeline_ran: [create-spec, dev, dev.2, dev.3, dev.4, dev.5, dev.6, dev.7, dev.8, dev.9, finish, dev.10]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -34,7 +34,7 @@ spec_review_vendors: [gemini, openrouter]
 
 Blast radius: **high**. Every call uses this screen: one-on-one, group, meeting link and event. Reversibility: medium. The screen goes back with a git revert; the database change must be one that the old and the new screen both work with. Decision density: low. The design is settled; see "Decisions already made".
 
-## Round 12 (approved 2026-12-23, to build)
+## Round 12 (approved 2026-12-23, built)
 
 The founder's own test of round 11 on :5800 with a second person and a watcher, on phone sizes. The last round before the phone session and `/ship`; anything larger goes to P1902. Where an older row disagrees, this section wins. Words marked *draft* are the agent's.
 
@@ -71,6 +71,16 @@ The founder's own test of round 11 on :5800 with a second person and a watcher, 
 - **Stopping.** The founder, 2026-12-23: "I was only referring to how it started." How a Stop ends and how long its question stays open are not touched here.
 - **The microphone in a chat's header** (outside the call screen) starts at once, as P1722 decided. **(F)** Say so if it should ask too while that chat's call runs.
 - **To P1902:** faces beside the names in the result, reading a story over the whole sheet, and whether the "Listening round" header can go.
+
+### Round 12: what the build finds
+
+- **D128.** The question belongs to one call: a new call in the same chat starts without it. A chat member who transcribes outside the call does not count as "someone else does", so the question still comes. The notice stands with the call's other notices, so it is not shown while the call is minimised; the minimised call's own bar says "Transcribing" (P1863). After a Stop, the next press asks again. "Try again" after a join that failed asks too, if that person has stopped meanwhile: it would now start it, and nobody has confirmed that. The notice keeps the name of whoever started, also when they leave while it shows.
+- **D128, known limit.** Somebody who starts within about two seconds of your coming in (before the call's people and its first read are there) counts as already running: no notice, the label names them.
+- **D128, more small limits (not fixed).** With only a chat member outside the call transcribing, the line with Join still shows (as before this round), it asks nothing, and your own label then names that person. If the one who started leaves the call before your next read (up to 15 s), the notice names the next person who transcribes. After the question closes, the keyboard's focus may be back at the page, as after recording's question.
+- **D129.** A list or thread longer than the screen opens at its newest end, so there "Only you see this" is already scrolled away when it opens.
+- **D128, Join.** Everyone else still joins by themselves; Join is only for a join that failed (D85). It failed once, in one of four runs of the round's walk, with TEST answering slowly; a separate check joined 14 of 14 times. The app tries once for each transcript and does not try again. **(F)** Should it try again by itself before it offers Join? Not built here.
+- **D130.** With Join on screen (its own join failed), Join is the one filled button and a Submit that arrives after it is blue-bordered, as D110 says; Admit is filled in either case.
+- **D132.** A host who watches also has the end question, so their sheet's least height is 16.625rem; at 320x568 with the Join line up the pair's pictures give way for it, to about 57 px. Below about 700 px of height everyone outside the pair is a thin row of round pictures, as round 9 built it; it shows no microphone for anyone, so there your own muted microphone shows only on the Unmute button. On an iPhone the sheet's foot keeps its bottom space above the buttons, as the pair's own sheet does: to look at in the phone session.
 
 ## Round 11 (approved 2026-12-22, built)
 
@@ -831,14 +841,14 @@ Unit tests are in `src/tests`; `call-layout` is `e2e/p1857-call-layout.spec.ts` 
 
 ### Round 12 (approved 2026-12-23)
 
-- [ ] D128: in a real call of two where nobody transcribes, Clarify at 375 px and at 1280 px asks first. Cancel: the server has no new transcript and Your Mirror did not open. Start: transcription runs for both, Your Mirror is open for the one who pressed, and the other person sees "{first name} started AI transcription" while the one who pressed does not. With transcription running, Clarify asks nothing.
-- [ ] D128: every other row of its table has a test: More, "AI transcribe", Your Mirror's Start and Try again, the Record panel, Join, joining without a question, and the question closing when someone else starts or the call ends. Someone who enters a call that is already transcribed gets no notice, and a chat member outside the call who starts transcribing causes none. A question left open for more than 10 s and then cancelled leaves no "did not start".
-- [ ] D129: at 320, 375 and 1280 px, with enough to scroll, "Only you see this" is above "Today" in the list and above the first message in a thread, and out of sight after scrolling down in both; in a thread at 320 px the way back can still be pressed then. With nothing in Your Mirror the words are there.
-- [ ] D130: with a round running and Submit filled, a guest's Admit arrives filled and Submit stays filled; with Admit up first, Submit arrives filled; neither changes while shown. Every other pair of buttons still follows D110.
-- [ ] D131: at 375x812 with three people in a round, a watcher's own picture has no name and no mark, a muted one shows the microphone, and the other small pictures have their names and marks. In a one-to-one call the corner picture still has its mark. "Review principle" in More opens the principle at 375 and 1280 px, and is absent where the call offers no listening.
-- [ ] D132: at 320x568, 370x674, 375x667 and 390x844, with "See the round" open, a press at the middle of each of the five call buttons reaches it, in every step a watcher can see (waiting for a number, both answered, 10/10, a host's end question). Both of the pair's pictures stay in view, at 320x568 with the Join line up too.
-- [ ] The call suites that touch these rows pass; a test changed for a row names it and was seen to fail with that row broken in the real code. The review receipt is current.
-- [ ] A separate reviewer who has not seen the code compares pictures at 320, 375 and 1280 px with D128 to D132.
+- [x] D128: in a real call of two where nobody transcribes, Clarify at 375 px and at 1280 px asks first. Cancel: the server has no new transcript and Your Mirror did not open. Start: transcription runs for both, Your Mirror is open for the one who pressed, and the other person sees "{first name} started AI transcription" while the one who pressed does not. With transcription running, Clarify asks nothing. *Evidence: `e2e/p1857-round12` (7 of 7, a real call on TEST; 320, 375, 1280 px) and `e2e/p1857-round9`; unit `p1857-round12`.*
+- [x] D128: every other row of its table has a test: More, "AI transcribe", Your Mirror's Start and Try again, the Record panel, Join, joining without a question, and the question closing when someone else starts or the call ends. Someone who enters a call that is already transcribed gets no notice, and a chat member outside the call who starts transcribing causes none. A question left open for more than 10 s and then cancelled leaves no "did not start". *Evidence: unit `p1857-round12`, `p1857-round9-clarify-press`, `p1857-round6-join-line`, `p1857-round4-mirror`, `p1711-founder-1126`, `p1799-recording-ui`; the latecomer also in the walk.*
+- [x] D129: at 320, 375 and 1280 px, with enough to scroll, "Only you see this" is above "Today" in the list and above the first message in a thread, and out of sight after scrolling down in both; in a thread at 320 px the way back can still be pressed then. With nothing in Your Mirror the words are there. *Evidence: `e2e/p1857-round12` in the list and in a thread; unit `p1857-round4-mirror`.*
+- [x] D130: with a round running and Submit filled, a guest's Admit arrives filled and Submit stays filled; with Admit up first, Submit arrives filled; neither changes while shown. Every other pair of buttons still follows D110. *Evidence: `e2e/p1857-round12` at 1280, 375 and 320 px with a real waiting guest; unit `p1857-round5-row`.*
+- [x] D131: at 375x812 with three people in a round, a watcher's own picture has no name and no mark, a muted one shows the microphone, and the other small pictures have their names and marks. In a one-to-one call the corner picture still has its mark. "Review principle" in More opens the principle at 375 and 1280 px, and is absent where the call offers no listening. *Evidence: `call-layout` "375x812: a watcher's own small picture"; `e2e/p1857-round12` (390x844 muted, More at 320, 375, 1280); unit `p1857-round12`. On lower windows the row is round 9's thin one, without microphones.*
+- [x] D132: at 320x568, 370x674, 375x667 and 390x844, with "See the round" open, a press at the middle of each of the five call buttons reaches it, in every step a watcher can see (waiting for a number, both answered, 10/10, a host's end question). Both of the pair's pictures stay in view, at 320x568 with the Join line up too. *Evidence: `call-layout` "D132" at the four sizes; `e2e/p1857-round12` with three people at the four sizes: waiting, both answered, 10/10.*
+- [x] The call suites that touch these rows pass; a test changed for a row names it and was seen to fail with that row broken in the real code. The review receipt is current. *Evidence: 15 suites on TEST. Three tests needed a correction (round 6's text for D129; round 8 read a colour while it was redrawn; round 9 pressed before the other screen knew, D128) and then passed, 31 of 31; each fails with its row broken in the real code, as do the unit tests (23 breaks, 23 caught). Not run: checks 4 and 7 of `p1799-machine-checks`, which need a server key this run had not. Receipt current, 3 rounds, no serious bug open.*
+- [x] A separate reviewer who has not seen the code compares pictures at 320, 375 and 1280 px with D128 to D132. *Evidence: 34 of 34 pictures, twice. The first look found two taken while the call was still connecting, and a title close to its ×; retaken and fixed, every row matches. In the joining moment itself the layout settled within 0.15 s at 370x674.*
 
 ### Round 2 measurements
 
@@ -992,6 +1002,8 @@ pressed already, and waits. D105 listens to the microphone in the browser and se
 20 call minutes a run on our own server; `e2e/p1857-round9-repro` (4 users) runs only by hand, with `P1857_REPRO=1`. All `retries: 0` and `e2e-exclusive`.
 
 **Round 11** adds no timer and no metered call. A story's card is read when it is opened, where every step's first line read it before. The Members walk (`e2e/p1837-group-polish`) opens a profile, comes back and opens Members again, once at each of its widths: about 30 more requests a run, 750 a month.
+
+**Round 12** adds no request, no timer and no metered call in the app: the notice uses the read the call already makes. Its walk, `e2e/p1857-round12`, has 3 users, 3 browsers in one call for about 2.5 minutes (about 8 call minutes a run on our own server, and at most as many minutes of live transcription, of Chrome's test tone), `retries: 0`, `e2e-exclusive`. Requests a run: 3 users x 10 (profile, sign-in, clean-up) + 3 signed-in browsers x about 40 page and call reads + about 20 of the test's own = about 170. 25 runs a month are 75 users, about 4,250 requests and 200 call minutes. Traffic of our call server, at most: 3 people x 2 pictures each x 2.5 minutes x 5.6 MB = 84 MB a run, 2.1 GB a month; the walk's cameras are Chrome's stand-in or off, so less.
 
 **Fits the plan limit today?** Yes: users, requests and connections on both TEST servers; test call minutes are at 55% of TEST's own stop (round 7's walk included), and no provider counts them since P1882.
 **At 10x?** The machine yes: runs are one at a time (`e2e-exclusive`), so 10x is more hours, not more at once. TEST's own stop

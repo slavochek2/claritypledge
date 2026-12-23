@@ -14,6 +14,7 @@ import { supabaseAdmin } from './helpers/supabase-admin';
 import { createTestUser, deleteTestUsers, setTestSession, type TestUser } from './helpers/test-user';
 import { isTestProjectUrl } from './helpers/e2e-namespace';
 import { ok, signIn, purgeChatFor } from './helpers/test-chat';
+import { confirmStart } from './helpers/confirm-start';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? '';
 
@@ -253,6 +254,7 @@ test('the guest has no way out of the call but Leave, and the chat and Clarify a
 
   // Clarify: the guest turns transcription on, one spoken line is written to the room (fake audio has no words), and the press opens the Mirror here.
   await pageG.getByTestId('call-transcribe').click();
+  await confirmStart(pageG); // P1857 D128
   await expect(pageG.getByTestId('call-clarify')).toBeVisible({ timeout: 60_000 });
   const room = await ok<{ id: string }>(supabaseAdmin.from('transcribe_rooms').select('id').eq('conversation_id', conv).is('ended_at', null).single(), 'room');
   const seat = await ok<{ id: string }>(supabaseAdmin.from('transcribe_room_members').select('id').eq('room_id', room.id).eq('profile_id', guestId).single(), 'seat');

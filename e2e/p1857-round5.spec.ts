@@ -16,6 +16,7 @@ import { supabaseAdmin as admin } from './helpers/supabase-admin';
 import { createTestUser, deleteTestUsers, setTestSession, type TestUser } from './helpers/test-user';
 import { isTestProjectUrl } from './helpers/e2e-namespace';
 import { ok, purgeChatFor, signIn, RUN } from './helpers/test-chat';
+import { confirmStart } from './helpers/confirm-start';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? '';
 const SHOTS = 'test-results/p1857-round5-walk';
@@ -111,7 +112,7 @@ function expectNothingMoved(was: Record<string, Box>, now: Record<string, Box>, 
 
 /** D19: at most one filled button in view, on top at its own centre. */
 async function oneFilled(page: Page, when: string) {
-  const filled = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('button, a[role="button"]')]
+  const filled = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('button:not([data-call-always-filled]), a[role="button"]')]
     .filter((b) => {
       if (b.offsetParent === null || getComputedStyle(b).backgroundColor !== 'rgb(37, 99, 235)') return false;
       const r = b.getBoundingClientRect();
@@ -463,6 +464,7 @@ test('D70: Your Mirror lists this call\'s Clarifies, the older ones under "Earli
   // A draft's run is answered here (no model); "is Clarify on?" goes to the server.
   await pageB.route('**/functions/v1/clarify-draft', (r) => (r.request().postData()?.includes('draft_id') ? r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }) : r.continue()));
   await pageB.getByTestId('call-transcribe').click();
+  await confirmStart(pageB); // D128
   await expect(pageB.getByTestId('call-clarify')).toBeVisible({ timeout: 60_000 });
   const room = await ok<{ id: string }>(admin.from('transcribe_rooms').select('id').eq('conversation_id', conv).is('ended_at', null).single(), 'room');
   const seat = await ok<{ id: string }>(admin.from('transcribe_room_members').select('id').eq('room_id', room.id).eq('profile_id', B.user.id).single(), 'seat');

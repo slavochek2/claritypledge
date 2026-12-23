@@ -107,7 +107,7 @@ function selfFirst(tiles: CallTile[]): CallTile[] {
   return [...tiles.filter((t) => t.isLocal), ...tiles.filter((t) => !t.isLocal)];
 }
 
-type TileOf = (tile: CallTile, options?: { small?: boolean; card?: 'corner' | 'none'; underBar?: boolean; fit?: 'centre' | 'corner'; clearCorner?: boolean; ownOnPhone?: boolean; className?: string }) => ReactNode;
+type TileOf = (tile: CallTile, options?: { small?: boolean; card?: 'corner' | 'none'; underBar?: boolean; fit?: 'centre' | 'corner'; clearCorner?: boolean; ownOnPhone?: boolean; noMark?: boolean; className?: string }) => ReactNode;
 
 /** D60: on a desktop a picture is never cut by more than a tenth; on a phone it fills its place as before. */
 const fitOn = (isDesktop: boolean) => (isDesktop ? 'centre' as const : undefined);
@@ -205,7 +205,8 @@ function PairAndStrip({ tiles, pairIds, isDesktop, listening, tileOf, authors }:
       {rest.length > 0 && (
         // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- it scrolls sideways: the arrow keys need a stop
         <div data-testid="call-strip" role="group" aria-label={LISTENING_GAME_UI.othersHere} tabIndex={0} className={cn('flex shrink-0 gap-1.5 overflow-x-auto p-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white max-lg:[@media(max-height:719px)]:hidden')}>
-          {rest.map((t) => <div key={t.identity} className={cn('shrink-0', isDesktop ? 'h-24 w-32' : 'h-16 w-14')}>{tileOf(t, { small: true, fit: fitOn(isDesktop) })}</div>)}
+          {/* D131: a phone's strip has no room for words on your own picture. */}
+          {rest.map((t) => <div key={t.identity} className={cn('shrink-0', isDesktop ? 'h-24 w-32' : 'h-16 w-14')}>{tileOf(t, { small: true, fit: fitOn(isDesktop), ownOnPhone: !isDesktop && t.isLocal, noMark: !isDesktop && t.isLocal })}</div>)}
         </div>
       )}
     </div>

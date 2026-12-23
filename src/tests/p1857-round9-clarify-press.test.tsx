@@ -1,5 +1,5 @@
 /**
- * P1857 round 9, D114: one press on Clarify starts the live text and opens Your Mirror, which says how it goes: starting,
+ * P1857 round 9, D114: one press on Clarify, and Start (round 12, D128), starts the live text and opens Your Mirror, which says how it goes: starting,
  * listening, listening while muted, failed with Try again, and the usual view once words are in.
  */
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
@@ -56,7 +56,7 @@ import { fakeCall, fakeCtx } from './helpers/p1711-call-fakes';
 const dm = { conversationId: 'c1', kind: 'dm', other: { name: 'Test Partner' }, unreadCount: 0 } as unknown as ChatSummary;
 const remote = { identity: 'user-id-5678', name: 'Test Partner', isLocal: false, isSpeaking: false, micMuted: false, video: null };
 
-const transcribing = (over: Partial<TranscribeAction> = {}) => ({ on: false, starting: false, start: vi.fn(), stop: vi.fn(), ...over }) as TranscribeAction;
+const transcribing = (over: Partial<TranscribeAction> = {}) => ({ on: false, starting: false, start: vi.fn(), askStart: vi.fn(), tryAgain: vi.fn(), stop: vi.fn(), ...over }) as TranscribeAction;
 
 function setVisibility(state: 'visible' | 'hidden') {
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
@@ -120,10 +120,12 @@ describe('D114: the phone\'s one press, before any live text', () => {
   };
   const mirrorTab = () => screen.findByTestId('call-mirror-tab', undefined, { timeout: 4000 });
 
-  it('off: one press starts the transcript and opens Your Mirror', async () => {
+  it('off: one press and Start starts the transcript and opens Your Mirror', async () => {
     const btn = await phone();
     expect(h.ask).not.toHaveBeenCalled();
     fireEvent.click(btn);
+    expect(h.ask).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByTestId('transcribe-start-confirm'));
     expect(h.ask).toHaveBeenCalledTimes(1);
     expect(await mirrorTab()).toBeInTheDocument();
   });
@@ -146,7 +148,7 @@ describe('D114: the phone\'s one press, before any live text', () => {
 
   it('muted while someone else transcribes: the press starts nothing, and Your Mirror says to unmute', async () => {
     const btn = await phone({
-      live: { roomId: 'room-1', iAmRecording: false, starterName: 'Test Partner' } as never,
+      live: { roomId: 'room-1', iAmRecording: false, starterName: 'Test Partner', recordingIds: [remote.identity], stoppedIds: [] } as never,
       call: fakeCall({ status: 'in-call', muted: true, tiles: [remote] as never }),
     });
     fireEvent.click(btn);
@@ -179,14 +181,14 @@ describe('D114: what Your Mirror says after the press', () => {
     expect((await screen.findByRole('status')).textContent).toBe(LISTENING_GAME_UI.clarifyListeningMuted);
   });
 
-  it('failed: it says so, and Try again presses start', () => {
+  it('failed: it says so, and Try again is the call\'s own try again (D128: p1857-round12)', () => {
     const t = transcribing({ failed: true });
     tab(t);
     expect(screen.getByRole('alert')).toHaveTextContent(LISTENING_GAME_UI.clarifyStartFailed);
     const again = screen.getByTestId('mirror-try-again');
     expect(again).toHaveTextContent(LISTENING_GAME_UI.tryAgain);
     fireEvent.click(again);
-    expect(t.start).toHaveBeenCalledTimes(1);
+    expect(t.tryAgain).toHaveBeenCalledTimes(1);
   });
 
   it('words in: the usual view, with Clarify on a phone', async () => {

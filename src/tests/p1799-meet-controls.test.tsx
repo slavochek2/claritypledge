@@ -50,7 +50,7 @@ function rec(snapshot: RecordingSnapshot, over: Partial<CallRecording> = {}): Ca
 }
 
 function tr(on: boolean): TranscribeAction {
-  return { on, starting: false, start: vi.fn(), stop: vi.fn() };
+  return { on, starting: false, start: vi.fn(), askStart: vi.fn(), tryAgain: vi.fn(), stop: vi.fn() };
 }
 
 function labels(recording: CallRecording | undefined, barVisible = true) {
@@ -250,7 +250,7 @@ describe('Clarify beside the ask (P1857 D16)', () => {
     expect(screen.queryByTestId('call-transcribe')).toBeNull();
     cleanup();
     const sheets = { open: 'more' as const, show: vi.fn(), close: vi.fn(), hide: vi.fn() };
-    render(<CallMoreSheet ctx={fakeCtx({ call: fakeCall({ status: 'in-call' }) })} transcribe={tr(true)} listening={{ enabled: false } as never} userId="u1" authorNames={{}} isDesktop sheets={sheets} onRecord={vi.fn()} onOpenRound={vi.fn()} />);
+    render(<CallMoreSheet ctx={fakeCtx({ call: fakeCall({ status: 'in-call' }) })} transcribe={tr(true)} listening={{ enabled: false } as never} userId="u1" authorNames={{}} isDesktop sheets={sheets} onRecord={vi.fn()} onReviewPrinciple={vi.fn()} onOpenRound={vi.fn()} />);
     expect(screen.getByTestId('more-transcription').textContent).toContain('On');
   });
 
@@ -268,7 +268,7 @@ describe('Clarify beside the ask (P1857 D16)', () => {
     expect(screen.queryByTestId('call-record')).toBeNull();
     cleanup();
     const sheets = { open: 'more' as const, show: vi.fn(), close: vi.fn(), hide: vi.fn() };
-    render(<CallMoreSheet ctx={fakeCtx({ call: fakeCall({ status: 'in-call' }), recording: rec(live) })} transcribe={null} listening={{ enabled: false } as never} userId="u1" authorNames={{}} isDesktop sheets={sheets} onRecord={vi.fn()} onOpenRound={vi.fn()} />);
+    render(<CallMoreSheet ctx={fakeCtx({ call: fakeCall({ status: 'in-call' }), recording: rec(live) })} transcribe={null} listening={{ enabled: false } as never} userId="u1" authorNames={{}} isDesktop sheets={sheets} onRecord={vi.fn()} onReviewPrinciple={vi.fn()} onOpenRound={vi.fn()} />);
     expect(screen.getByTestId('call-more-record')).toBeInTheDocument();
   });
 });

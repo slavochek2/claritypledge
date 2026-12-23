@@ -20,6 +20,7 @@ import { createTestOrganization, createTestMembership, type TestOrganization } f
 import { signIn, RUN } from './helpers/test-chat';
 import { ROOM_CALL_COPY } from '../src/app/pages/chat/call/call-room-copy';
 import { CALL_HEADER_COPY, CALL_SCREEN_COPY, INCOMING_COPY } from '../src/app/pages/chat/call/call-screen-copy';
+import { confirmStart } from './helpers/confirm-start';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? '';
 const PROD_REF = 'besjtuodziykmjidubzw';
@@ -752,6 +753,7 @@ test('A starts transcribing in the call: B joins on its own, B\'s bar names A, a
   await openScreen(pageA);
   await openScreen(pageB);
   await pageA.getByTestId('call-transcribe').click();
+  await confirmStart(pageA); // P1857 D128: whoever starts it is asked first
   // Changed (P1783, founder 2026-12-04): a one-on-one call carries the meeting pill, not the blue bar; the pill names the
   // starter as the bar did, and sits inside a status region, so a screen reader hears it.
   const statusB = pageB.getByTestId('call-transcribe-pill-status');
@@ -851,6 +853,7 @@ test('A starts transcribing in the call: B joins on its own, B\'s bar names A, a
   // stops B. One more room per run (Cost Budget).
   await openScreen(pageB);
   await pageB.getByTestId('call-transcribe').click();
+  await confirmStart(pageB);
   await expect(pageA.getByTestId('call-transcribe-pill-status')).toHaveText(startedLine(B.name), { timeout: 45_000 });
   await expect(pageB.getByTestId('call-transcribe-pill-status')).toHaveText('Transcribing');
   // P1783: Cancel leaves it running for both; then Stop in the question ends it for both.
@@ -880,6 +883,7 @@ test('P1863: minimised while transcribing, only the call bar ever shows, hang-up
     w.__barWatch.observe(document.body, { subtree: true, childList: true, characterData: true });
   });
   await pageA.getByTestId('call-transcribe').click();
+  await confirmStart(pageA); // P1857 D128: whoever starts it is asked first
   await screen(pageA).getByTestId('call-minimise').click();
   await expect(pageA.getByTestId('call-bar-live')).toHaveText(' · Transcribing', { timeout: 45_000 });
   await expect(pageA.getByTestId('live-session-text')).toHaveCount(0);

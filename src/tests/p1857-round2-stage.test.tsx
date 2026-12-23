@@ -69,7 +69,7 @@ describe('D35: More switches the two-person layout, and the stage follows', () =
   const more = (duoSwitch: boolean) => {
     const call = fakeCall({ status: 'in-call', share: null, sharing: false, sharePending: false, shareRefused: false, canShare: true, toggleShare: vi.fn() } as Partial<UseCall>);
     const sheets = { open: 'more' as const, show: vi.fn(), close: vi.fn(), hide: vi.fn() };
-    render(<CallMoreSheet ctx={fakeCtx({ call })} transcribe={null} listening={{ enabled: false } as never} userId="u1" authorNames={{}} isDesktop sheets={sheets} onRecord={vi.fn()} onOpenRound={vi.fn()} duoSwitch={duoSwitch} />);
+    render(<CallMoreSheet ctx={fakeCtx({ call })} transcribe={null} listening={{ enabled: false } as never} userId="u1" authorNames={{}} isDesktop sheets={sheets} onRecord={vi.fn()} onReviewPrinciple={vi.fn()} onOpenRound={vi.fn()} duoSwitch={duoSwitch} />);
     return sheets;
   };
 

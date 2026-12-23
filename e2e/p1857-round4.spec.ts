@@ -17,6 +17,7 @@ import { createTestUser, deleteTestUser, setTestSession, type TestUser } from '.
 import { isTestProjectUrl } from './helpers/e2e-namespace';
 import { createTestOrganization, createTestMembership, type TestOrganization } from './helpers/test-organization';
 import { purgeChatFor, signIn, RUN } from './helpers/test-chat';
+import { confirmStart } from './helpers/confirm-start';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? '';
 const PROD_REF = 'besjtuodziykmjidubzw';
@@ -369,6 +370,7 @@ test('D51, D53: the same two cards on all three screens; End round alone at the 
 /** Transcription on from the call, then one spoken line, so Clarify has something to read. */
 async function startTranscribing(page: Page, user: TestUser) {
   await page.getByTestId('call-transcribe').click();
+  await confirmStart(page); // D128
   await expect(page.getByTestId('call-clarify')).toBeVisible({ timeout: 60_000 });
   const room = await supabaseAdmin.from('transcribe_rooms').select('id').eq('conversation_id', group).is('ended_at', null).single();
   if (room.error) throw new Error(`room: ${room.error.message}`);

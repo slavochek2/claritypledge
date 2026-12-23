@@ -23,8 +23,8 @@ const PAIR_WIDTH = 'min-w-[min(11.5rem,100%)] justify-center';
 /** Safari does not focus a tapped button, and what opens next (the first-time box, the principle) gives focus back to it. */
 const focusThen = (act: () => void) => (e: MouseEvent<HTMLButtonElement>) => { e.currentTarget.focus(); act(); };
 
-/** D114: one name on a phone and a desktop, and one press: with no live text yet it starts it and opens Your Mirror
- *  (`onClarify`), which says it is listening, or, while you are muted and someone else transcribes, to unmute. Where the
+/** D114: one name on a phone and a desktop, and one press: with no live text yet it asks to start it (D128) and opens Your
+ *  Mirror (`onClarify`), which says it is listening, or, while you are muted and someone else transcribes, to unmute. Where the
  *  server has no Clarify the button only transcribes, and says so. */
 export function TranscribePill({ transcribe, onClarify }: { transcribe: TranscribeAction | null; onClarify: () => void }) {
   const noClarify = useClarifyDraftAvailability(Boolean(transcribe)) === false;
@@ -48,7 +48,7 @@ export function TranscribePill({ transcribe, onClarify }: { transcribe: Transcri
     );
   }
   return (
-    <button type="button" data-testid="call-transcribe" aria-busy={transcribe.starting || undefined} aria-disabled={transcribe.starting || undefined} onClick={transcribe.starting ? undefined : focusThen(transcribe.start)} className={cn(PILL, DARK_OUTLINE, PAIR_WIDTH, 'aria-disabled:opacity-60')}>
+    <button type="button" data-testid="call-transcribe" aria-busy={transcribe.starting || undefined} aria-disabled={transcribe.starting || undefined} onClick={transcribe.starting ? undefined : focusThen(() => transcribe.askStart())} className={cn(PILL, DARK_OUTLINE, PAIR_WIDTH, 'aria-disabled:opacity-60')}>
       <AudioLines size={18} aria-hidden="true" />{transcribe.starting ? TRANSCRIBE_STARTING : CALL_SCREEN_COPY.aiTranscribe}
     </button>
   );

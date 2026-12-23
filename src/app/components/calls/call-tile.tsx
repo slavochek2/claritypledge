@@ -43,6 +43,8 @@ interface CallTileViewProps {
   duringRound?: boolean;
   /** Round 11, D122: your own small picture on a phone: no name over it, the bars only when weak. */
   ownOnPhone?: boolean;
+  /** Round 12, D131: no opt-in mark on it (your own picture in a phone's strip: More has "Review principle"). */
+  noMark?: boolean;
   className?: string;
 }
 
@@ -157,7 +159,7 @@ function tileData(tile: CallTile, listening?: CallTileListeningProps) {
   };
 }
 
-export function CallTileView({ tile, speakingLabel, mutedLabel, listening, small = false, card = 'corner', underBar = false, fit, clearCorner = false, author, duringRound = false, ownOnPhone = false, className }: CallTileViewProps) {
+export function CallTileView({ tile, speakingLabel, mutedLabel, listening, small = false, card = 'corner', underBar = false, fit, clearCorner = false, author, duringRound = false, ownOnPhone = false, noMark = false, className }: CallTileViewProps) {
   const [ratio, setRatio] = useState<number | null>(null);
   const side = listening?.cardSide ? callRoleCardSide(listening.cardSide) : null;
   const corner = Boolean(side) && card === 'corner' && !small;
@@ -172,7 +174,7 @@ export function CallTileView({ tile, speakingLabel, mutedLabel, listening, small
     >
       <Picture tile={tile} small={small} inCorner={fit === 'corner'} ownOnPhone={ownOnPhone} author={author} onRatio={setRatio} />
       {ownOnPhone ? <OwnMarks tile={tile} mutedLabel={mutedLabel} speakingLabel={speakingLabel} /> : <NameRow tile={tile} small={small} mutedLabel={mutedLabel} speakingLabel={speakingLabel} besideCard={corner || clearCorner} cardBeside={corner} duringRound={duringRound} />}
-      {listening && <TileListeningMarks listening={listening} small={small} underBar={underBar} checkOnly={duringRound} />}
+      {listening && <TileListeningMarks listening={listening} small={small} underBar={underBar} checkOnly={duringRound} noMark={noMark} />}
       {corner && side && <CallRoleCard side={side} place="corner" />}
     </div>
   );
@@ -182,15 +184,15 @@ export function CallTileView({ tile, speakingLabel, mutedLabel, listening, small
 
 /** What a round puts on a picture besides the card: the opt-in mark in the top left corner (D61), the bell's ring opposite
  *  it, and a short notice under both. */
-function TileListeningMarks({ listening, small, underBar, checkOnly }: { listening: CallTileListeningProps; small: boolean; underBar: boolean; checkOnly: boolean }) {
+function TileListeningMarks({ listening, small, underBar, checkOnly, noMark }: { listening: CallTileListeningProps; small: boolean; underBar: boolean; checkOnly: boolean; noMark: boolean }) {
   return (
     <>
       {/* A picture too low for two rows (a round on a 320 px phone with lines above it) keeps the name, not the word. */}
-      <span className="pointer-events-none absolute inset-0 z-10 [container-type:size]">
+      {!noMark && <span className="pointer-events-none absolute inset-0 z-10 [container-type:size]">
       <span data-testid="tile-opt-in-corner" className={cn('pointer-events-auto absolute flex [@container(max-height:52px)]:hidden', small ? 'left-1 top-1' : underBar ? CORNER_UNDER_BAR : 'left-2 top-2')}>
         <OptInMark optedIn={listening.optedIn} state={listening.optIn} small={small} checkOnly={checkOnly} onClick={listening.onReviewPrinciple} />
       </span>
-      </span>
+      </span>}
       {listening.isRinging && <TileRingBadge />}
       {listening.notice && <TileNotice text={listening.notice} />}
     </>

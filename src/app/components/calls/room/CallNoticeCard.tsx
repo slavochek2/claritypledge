@@ -17,6 +17,7 @@ const TEST_ID: Record<CallNoticeKind, string> = {
   'not-now': 'listening-not-now-notice',
   'round-over': 'call-round-over-notice',
   people: 'call-people-notice',
+  transcription: 'call-transcribing-notice',
   message: 'call-chat-notice',
 };
 

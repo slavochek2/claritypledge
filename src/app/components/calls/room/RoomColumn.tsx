@@ -61,16 +61,17 @@ interface Props {
   goToChat: (to: string, intent?: 'follow') => unknown;
 }
 
-/** D114: Clarify with no live text yet: the one press starts it and opens Your Mirror, which says how it goes. */
+/** D114: Clarify with no live text yet starts it and opens Your Mirror, which says how it goes. D128: whoever would start it
+ *  for the call is asked first; Cancel starts and opens nothing. */
 function clarifyFirst(tr: Props['tr'], onMirror: () => void) {
   return () => {
     const t = tr.transcribe;
-    if (t && !t.on && !t.starting && !t.held) t.start();
-    onMirror();
+    if (t && !t.on && !t.starting && !t.held) t.askStart(onMirror);
+    else onMirror();
   };
 }
 
-/** The phone's Clarify (D16): it runs when the call is transcribed, and otherwise starts that first (D114). A request to you
+/** The phone's Clarify (D16): it runs when the call is transcribed, and otherwise asks to start that first (D114, D128). A request to you
  *  leaves the card as it was; its ask leads to the notice's Accept (D39, D72). */
 function PhoneStep({ step, hidden, onMirror, askAway, ...p }: Pick<Props, 'game' | 'userId' | 'authors' | 'model' | 'tr' | 'onMirror'> & { step: RoomStep; hidden: boolean; askAway: boolean }) {
   const { transcribe } = p.tr;
@@ -197,7 +198,7 @@ export function RoomColumn(p: Props) {
           onMore={() => (panels.sheets.open ? panels.sheets.close() : panels.sheets.show('more'))}
         />
       </div>
-      {inCall && <RoomNotices key={model.conversationId} step={step} game={game} userId={userId} knock={knock} isDesktop={isDesktop} panelOpen={panelOpen} call={ctx.call} model={model} chatOpen={p.chat.shown} onChat={p.chat.press} />}
+      {inCall && <RoomNotices key={model.conversationId} step={step} game={game} userId={userId} knock={knock} isDesktop={isDesktop} panelOpen={panelOpen} call={ctx.call} live={ctx.live} model={model} chatOpen={p.chat.shown} onChat={p.chat.press} />}
     </div>
   );
 }

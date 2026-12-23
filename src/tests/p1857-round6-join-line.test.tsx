@@ -36,8 +36,8 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const ctxWith = (muted: boolean, someoneElse: boolean) => ({
-  live: someoneElse ? { roomId: 'room-1', iAmRecording: false, starterName: 'Grace' } : null,
-  call: { muted },
+  live: someoneElse ? { roomId: 'room-1', iAmRecording: false, starterName: 'Grace', recordingIds: ['grace'], stoppedIds: [] } : null,
+  call: { muted, status: 'in-call', tiles: [{ identity: 'me', name: 'Ada', isLocal: true }, { identity: 'grace', name: 'Grace', isLocal: false }] },
 }) as unknown as CallContextValue;
 const model = { conversationId: 'chat-1', chat: null } as unknown as ScreenModel;
 
@@ -95,7 +95,7 @@ describe('D85: the Join line', () => {
 });
 
 const askSlot = { kind: 'ask', onAsk: vi.fn(), optedIn: true, busy: false } as const;
-const action = (over: Partial<TranscribeAction> = {}) => ({ on: false, starting: false, held: false, stopping: false, start: vi.fn(), stop: vi.fn(), ...over }) as unknown as TranscribeAction;
+const action = (over: Partial<TranscribeAction> = {}) => ({ on: false, starting: false, held: false, stopping: false, start: vi.fn(), tryAgain: vi.fn(), askStart: vi.fn((then?: () => void) => then?.()), stop: vi.fn(), ...over }) as unknown as TranscribeAction;
 
 describe('D85: Clarify\'s place above the tray', () => {
   // D114: while you are muted and someone else transcribes, Clarify stays; a press only opens Your Mirror, which says to unmute.
@@ -111,6 +111,15 @@ describe('D85: Clarify\'s place above the tray', () => {
     expect(held.start).not.toHaveBeenCalled();
     view.rerender(<RoomAskPair slot={askSlot} transcribe={action({ held: false })} onClarify={onClarify} />);
     expect(screen.getByTestId('call-clarify-place')).toContainElement(screen.getByTestId('call-transcribe'));
+  });
+
+  it('D128: "AI transcribe", where the server has no Clarify, asks before it starts', () => {
+    h.clarify.value = false;
+    const t = action();
+    render(<RoomAskPair slot={askSlot} transcribe={t} onClarify={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('call-transcribe'));
+    expect(t.askStart).toHaveBeenCalledTimes(1);
+    expect(t.start).not.toHaveBeenCalled();
   });
 
   it('D114: held where the server has no Clarify: the place is empty as before, so nothing moves', () => {
@@ -183,9 +192,9 @@ describe('D85: unmuting joins by itself', () => {
 
 describe('D85: More', () => {
   const row = (held: boolean) => {
-    const transcribe: TranscribeAction = { on: false, starting: false, held, start: vi.fn(), stop: vi.fn() };
+    const transcribe: TranscribeAction = { on: false, starting: false, held, start: vi.fn(), askStart: vi.fn(), tryAgain: vi.fn(), stop: vi.fn() };
     const sheets = { open: 'more' as const, show: vi.fn(), close: vi.fn(), hide: vi.fn() };
-    render(<CallMoreSheet ctx={fakeCtx({ call: fakeCall({ status: 'in-call' }) })} transcribe={transcribe} listening={{ enabled: false } as never} userId="u1" authorNames={{}} isDesktop={false} sheets={sheets} onRecord={vi.fn()} onOpenRound={vi.fn()} />);
+    render(<CallMoreSheet ctx={fakeCtx({ call: fakeCall({ status: 'in-call' }) })} transcribe={transcribe} listening={{ enabled: false } as never} userId="u1" authorNames={{}} isDesktop={false} sheets={sheets} onRecord={vi.fn()} onReviewPrinciple={vi.fn()} onOpenRound={vi.fn()} />);
     return screen.queryByTestId('more-transcription');
   };
 

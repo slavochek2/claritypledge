@@ -16,6 +16,7 @@ import { createTestUser, deleteTestUsers, setTestSession, type TestUser } from '
 import { isTestProjectUrl } from './helpers/e2e-namespace';
 import { createTestOrganization, createTestMembership, type TestOrganization } from './helpers/test-organization';
 import { RUN, ok, purgeChatFor, signIn } from './helpers/test-chat';
+import { confirmStart } from './helpers/confirm-start';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? '';
 const PROD_REF = 'besjtuodziykmjidubzw';
@@ -67,6 +68,7 @@ async function startTranscribing(page: Page, conv: string, user: TestUser) {
     await page.getByTestId('call-more').click();
     await page.getByTestId('more-transcription').click();
   } else await page.getByTestId('call-transcribe').click();
+  await confirmStart(page); // P1857 D128: More and Clarify both ask first
   // P1857 (D16): a phone always shows Clarify, so the transcription label, not the button, says it has started.
   await expect(page.getByTestId('call-activity').getByText('Transcribing').first()).toBeAttached({ timeout: 60_000 });
   await expect(clarify(page)).toBeVisible({ timeout: 60_000 });

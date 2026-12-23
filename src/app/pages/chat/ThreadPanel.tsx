@@ -114,8 +114,8 @@ interface ThreadPanelProps {
   /** The canvas workspace names its panel itself (3c X8: the mirror agent's face and name): it replaces the thread's own header title. */
   panelTitle?: ReactNode;
   /** P1857 round 2 (D27, D30): the thread is inside a call's side panel; see ThreadHeader. `headless` (D57): the tab it
-   *  stands in names it and has the way back. */
-  inCallPanel?: { closePanel?: () => void; headless?: boolean };
+   *  stands in names it and has the way back. `listTop` (D129): the first thing in the scrolling part. */
+  inCallPanel?: { closePanel?: () => void; headless?: boolean; listTop?: ReactNode };
   /** The canvas workspace's own props for the thread it hosts (its presence: a canvas draft's thread from the first render, before the root has loaded; and the cap's words). */
   workspace?: CanvasWorkspaceProps;
 }
@@ -230,7 +230,7 @@ function ThreadPanelShell({
   asClarify: boolean;
   close: () => void;
   onBackToChat?: () => void;
-  inCallPanel?: { closePanel?: () => void; headless?: boolean };
+  inCallPanel?: ThreadPanelProps['inCallPanel'];
   headerActions?: React.ReactNode;
   fill: boolean;
   headerTitle?: React.ReactNode;
@@ -283,6 +283,7 @@ function ThreadPanelShell({
             label="Thread messages"
             targetId={highlightId}
             empty={canvasRoot ? null : 'This thread is empty.'}
+            top={inCallPanel?.listTop}
             inThread
             earlierLabel="Load earlier replies"
             {...canvas.list}

@@ -73,6 +73,13 @@ export const CALL_SCREEN_COPY = {
    *  "Ada is transcribing": what happens to everyone first, then who started it. */
   transcribingEveryone: 'Transcribing everyone · started by ',
   startedByYou: 'you',
+  /** P1857 round 12, D128: asked of whoever would start it, as recording asks. */
+  startTranscribingTitle: 'Start AI transcription for everyone?',
+  /** [FOUNDER DECISION: wording] Drafted after recording's line; shown before ship. */
+  startTranscribingBody: 'Everyone in the call is told. Ask them before you start.',
+  start: 'Start',
+  /** D128: what everyone else in the call is told. */
+  startedTranscribing: (name: string) => `${name} started AI transcription`,
   /** [FOUNDER DECISION: wording] P1857 D35: More's row on a desktop call of two. Drafted; shown before ship. */
   sideBySide: 'Side by side',
   on: 'On',

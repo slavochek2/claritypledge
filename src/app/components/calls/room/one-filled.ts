@@ -2,7 +2,8 @@
  * @file one-filled.ts
  * @description P1857 round 9, D110 (founder: "a new button arrives and it changes colors"): a button's look is decided when
  * it appears and never changes while it is shown. The first filled button on the call keeps its fill; one that arrives while
- * another is filled arrives blue-bordered (`data-call-quiet`, drawn in index.css). So there are never two (D19), and nothing
+ * another is filled arrives blue-bordered (`data-call-quiet`, drawn in index.css). So there are never two (D19) but for a
+ * host's Admit (D130), and nothing
  * on screen changes colour. It replaced the yielding of D22 and D93, where a shown button lost its fill to a new one.
  *
  * "Filled" is the product's blue (`bg-blue-600`) on a button or link that asks to be pressed. A dialog over the call is a
@@ -14,11 +15,13 @@ import { useEffect, type RefObject } from 'react';
 import { CALL_SCREEN_ATTR } from '../call-screen-layer';
 
 export const QUIET_ATTR = 'data-call-quiet';
+/** Round 12, D130: a host's Admit. It keeps its fill beside any other filled button and takes nobody else's. */
+export const ALWAYS_FILLED_ATTR = 'data-call-always-filled';
 
 const FILLED = 'button[class~="bg-blue-600"], a[class~="bg-blue-600"]';
 /** Not asking to be pressed: a control that shows on or off (the call's own buttons, a pressed choice), a name in a message, a
- *  message's play button (an icon with no words). */
-const STATE = '[aria-pressed="true"], [data-testid="call-controls-bar"] *, [data-testid="mention-chip"]';
+ *  message's play button (an icon with no words). Nor Admit, which stands outside the count (D130). */
+const STATE = `[aria-pressed="true"], [data-testid="call-controls-bar"] *, [data-testid="mention-chip"], [${ALWAYS_FILLED_ATTR}]`;
 /** Its Send and microphone are icons too, but they are the chat's own filled button (D19). */
 const COMPOSER = '[data-testid="composer"]';
 const MODAL = '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]';

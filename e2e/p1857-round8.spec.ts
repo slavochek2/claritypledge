@@ -168,7 +168,9 @@ test('D106, D121: each picture\'s mark has its icon; your own undecided one is a
   await size(ben, DESKTOP);
   await expect(own).toHaveText('Undecided', { timeout: STEP });
   const look = (l: Locator) => l.evaluate((e) => { const c = getComputedStyle(e.querySelector('span') ?? e); return [c.color, c.backgroundColor, c.borderTopWidth, c.borderTopColor]; });
-  await expect.poll(() => look(own), { message: 'D121: the same grey as another person\'s Undecided', timeout: STEP }).toEqual(await look(ben.locator('[data-testid="tile-opt-in-word"][data-opt-in="undecided"]:visible').first()));
+  // Both read each time: a picture drawn again between finding and reading it has no look at all ('').
+  const others = ben.locator('[data-testid="tile-opt-in-word"][data-opt-in="undecided"]:visible').first();
+  await expect.poll(async () => { const [mine, theirs] = [await look(own), await look(others)]; return mine[0] !== '' && JSON.stringify(mine) === JSON.stringify(theirs) ? 'same' : `${mine} / ${theirs}`; }, { message: 'D121: the same grey as another person\'s Undecided', timeout: STEP }).toBe('same');
   await expect(own.locator('.lucide-circle-question-mark, .lucide-circle-help')).toBeVisible();
   await own.click();
   await expect(ben.getByTestId('in-call-principle-overlay'), 'it opens the principle').toBeVisible({ timeout: STEP });

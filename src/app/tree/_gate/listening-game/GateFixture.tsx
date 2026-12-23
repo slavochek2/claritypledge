@@ -19,7 +19,7 @@ import { usePeopleWiring } from '@/app/components/calls/use-call-screen-actions'
 import { useSidePanels } from '@/app/components/calls/use-record-panel';
 import { RoomColumn } from '@/app/components/calls/room/RoomColumn';
 import { RoomSide } from '@/app/components/calls/room/RoomSide';
-import { SHEET_FRAME } from '@/app/components/calls/room/room-style';
+import { SHEET_FRAME, joinLineVar } from '@/app/components/calls/room/room-style';
 import { useRoomPanels, useRoomSheets } from '@/app/components/calls/room/use-room-sheets';
 import { useSheetOver } from '@/app/components/calls/room/use-sheet-over';
 import { DESKTOP_QUERY, useMediaQuery } from '@/app/hooks/use-media-query';
@@ -30,6 +30,7 @@ import { ListeningRoundThreadView } from '@/app/pages/chat/call/ListeningRoundTh
 import { AUTHOR_NAMES, FAKE_AUTHORS, FIXTURE_POINT_ID, MAX_TILES, buildFixtureChecks, buildFixtureGame, buildFixtureRound, makeFakeChat, makeTiles, viewerFor } from './fixture-data';
 import { useFixtureContext, useFixtureWiring } from './use-fixture-call';
 import { seedClarifyAvailability } from '@/app/pages/chat/use-clarify-availability';
+import { cn } from '@/lib/utils';
 
 /** P1767: the draft and the end question really open and close, so their pictures and measurements are real. */
 function useFixtureInteractions(phase: string, base: ListeningGameState): ListeningGameState {
@@ -88,10 +89,11 @@ function useFixtureGame(params: URLSearchParams, phase: string, isDm: boolean) {
   return useFixtureInteractions(phase, base);
 }
 
-const TRANSCRIBE = { on: false, starting: false, start: () => undefined, stop: () => undefined };
+const TRANSCRIBE = { on: false, starting: false, start: () => undefined, askStart: () => undefined, tryAgain: () => undefined, stop: () => undefined };
 const TRANSCRIBING = { ...TRANSCRIBE, on: true };
 const transcribeOf = (param: string | null) => (param === '0' ? undefined : param === 'on' ? TRANSCRIBING : TRANSCRIBE);
 const nothing = () => undefined;
+const NOT_ASKED = { open: false, cancel: nothing, confirm: nothing };
 
 /** What stands in the chat's place. */
 function panelOf(game: ReturnType<typeof useFixtureWiring>, { viewerId, isDesktop, tiles }: { viewerId: string; isDesktop: boolean; tiles: ReturnType<typeof makeTiles> }) {
@@ -147,10 +149,10 @@ export function GateFixture() {
 
   return (
     <ListeningGameContext.Provider value={game.listeningCtxValue}>
-      <div ref={root} data-testid="p1725-gate-fixture" data-phase={phase} className="fixed inset-0 flex overflow-hidden bg-neutral-900 text-white">
+      <div ref={root} data-testid="p1725-gate-fixture" data-phase={phase} className={cn('fixed inset-0 flex overflow-hidden bg-neutral-900 text-white', joinLineVar(params.get('other') === '1', isDesktop))}>
         <RoomColumn
           ctx={ctx} model={model} userId={viewerId} authors={FAKE_AUTHORS} game={game}
-          tr={{ transcribe: transcribeOf(params.get('transcribe')), otherName: params.get('other') === '1' ? 'Test Listener' : null, onJoin: params.get('other') === '1' ? nothing : undefined, onAction: nothing }}
+          tr={{ transcribe: transcribeOf(params.get('transcribe')), otherName: params.get('other') === '1' ? 'Test Listener' : null, onJoin: params.get('other') === '1' ? nothing : undefined, onAction: nothing, question: NOT_ASKED }}
           panels={panels} isDesktop={isDesktop} inCall panelOpen={panel !== null || panels.covering} topHeader="pt-2"
           chat={{ press: nothing, shown: false, roundAway: panels.covering, choiceShown: game.listening.drafting && !panels.covering }} minimise={nothing} pillGone={false} onEnd={nothing} onMirror={nothing}
           onReturnToRound={() => { panels.uncover(); game.round.unfold(); }} goToChat={nothing}

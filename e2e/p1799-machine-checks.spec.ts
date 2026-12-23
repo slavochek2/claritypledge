@@ -31,6 +31,7 @@ import { createTestOrganization, createTestMembership, type TestOrganization } f
 import { RUN, adminConversation, signIn, sleep } from './helpers/test-chat';
 import { CdpBrowser } from './helpers/cdp-window';
 import { words, writeSpeechWav } from './helpers/p1688-proof';
+import { confirmStart } from './helpers/confirm-start';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? '';
 const ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY ?? '';
@@ -408,6 +409,7 @@ test('2. Also transcribe: ticked starts both; stopping transcription keeps recor
 
   // Transcription on again from the bar, then stopping the recording asks about transcription; ticking stops both.
   await a.getByTestId('call-transcribe').click();
+  await confirmStart(a); // P1857 D128
   await expect(tpill(a)).toBeVisible({ timeout: 30_000 });
   await pressInActivity(a, 'call-recording-stop');
   const d = a.getByTestId('record-stop-dialog');
@@ -966,7 +968,10 @@ test('10. a recording does not change how many words the transcript holds', asyn
     const count = async (record: boolean) => {
       const since = new Date().toISOString();
       if (record) await startRecording(a, true);
-      else await a.getByTestId('call-transcribe').click();
+      else {
+        await a.getByTestId('call-transcribe').click();
+        await confirmStart(a); // P1857 D128
+      }
       await expect(tpill(a)).toBeVisible({ timeout: 30_000 });
       await sleep(120_000);
       if (record) await stopRecording(a, { alsoStopTranscribing: true });

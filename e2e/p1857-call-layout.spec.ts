@@ -756,3 +756,50 @@ for (const [w, h] of [[320, 568], [375, 667]] as const) {
     expect(mark.y, 'the mark starts under the arrow').toBeGreaterThanOrEqual(arrow.y + arrow.height);
   });
 }
+
+// Round 12, D131.
+test('375x812: a watcher\'s own small picture has no name and no mark; the other small ones keep theirs', async ({ page }) => {
+  await open(page, 375, 812, 'phase=others&tiles=5&video=1');
+  const strip = page.getByTestId('call-strip').getByTestId('call-tile');
+  await expect(strip).toHaveCount(3);
+  await expect(strip.getByTestId('call-tile-name')).toHaveCount(2);
+  await expect(strip.locator('[data-opt-in]')).toHaveCount(2);
+  await expect(strip.getByTestId('tile-review-principle'), 'your own is the pressable one').toHaveCount(0);
+  await open(page, 375, 812, 'phase=before-yes&kind=dm&video=1');
+  await expect(page.getByTestId('tile-review-principle'), 'one-to-one: the corner picture keeps its mark').toHaveCount(1);
+});
+
+// Round 12, D132: a watcher's round sheet on a phone stands above the call's buttons, as the pair's own does.
+const CALL_BUTTONS = ['chat-call-mute', 'chat-call-camera', 'call-chat', 'call-more', 'chat-call-leave'];
+for (const [w, h] of [[320, 568], [370, 674], [375, 667], [390, 844]] as const) {
+  test(`${w}x${h}: watching a round, all five call buttons stay whole, and the pictures give way only for the sheet's least height (D132)`, async ({ page }) => {
+    for (const phase of ['watcher-thread', 'host-watcher']) {
+      const host = phase === 'host-watcher';
+      for (const about of ['', '&point=1', '&other=1', '&other=1&point=1']) {
+        const what = `${phase}${about}`;
+        await open(page, w, h, `phase=${phase}&tiles=4&video=1${about}`);
+        const sheet = page.getByTestId('call-mobile-drawer');
+        for (const id of [...CALL_BUTTONS, 'remind-roles', ...(host ? ['listening-end-round-button'] : [])]) await expectPressable(page, id);
+        await expect.poll(async () => {
+          const out: string[] = [];
+          const s = (await sheet.boundingBox())!;
+          const bar = (await page.getByTestId('call-controls-bar').boundingBox())!;
+          if (s.y + s.height > bar.y + 1) out.push(`the sheet ends at ${s.y + s.height}, the buttons begin at ${bar.y}`);
+          // Its least height: 11.75rem, and for a host 16.625rem, which the end question needs.
+          const atLeast = Math.abs(s.height - (host ? 266 : 188)) <= 1;
+          const pair = await page.getByTestId('meeting-pinned-tile').all();
+          if (pair.length !== 2) out.push(`${pair.length} pictures in the pair`);
+          for (const tile of pair) {
+            const t = (await tile.boundingBox())!;
+            if (t.y + t.height > s.y + 1) out.push(`a picture runs under the sheet: ${t.y + t.height} > ${s.y}`);
+            if (t.height < 71 && !atLeast) out.push(`a picture is ${t.height} px high beside a sheet of ${s.height}`);
+          }
+          return out;
+        }, { message: what, timeout: 5_000 }).toEqual([]);
+        if (!host) continue;
+        await page.getByTestId('listening-end-round-button').click();
+        for (const id of ['listening-end-confirm-yes', 'listening-end-confirm-no', ...CALL_BUTTONS]) await expectPressable(page, id);
+      }
+    }
+  });
+}

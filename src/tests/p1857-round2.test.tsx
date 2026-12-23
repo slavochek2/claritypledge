@@ -42,7 +42,7 @@ const listening = (r: ListeningRound | null, checks: unknown[] = []) =>
 // P1857 D57: MirrorTab takes the Mirror's own state; no thread open.
 const mirror = () => ({ summary: null, rootId: null, open: vi.fn(), back: vi.fn() }) as never;
 const transcribe = (over: Partial<TranscribeAction> = {}): TranscribeAction =>
-  ({ on: false, starting: false, start: vi.fn(), stop: vi.fn(), ...over }) as TranscribeAction;
+  ({ on: false, starting: false, start: vi.fn(), askStart: vi.fn(), tryAgain: vi.fn(), stop: vi.fn(), ...over }) as TranscribeAction;
 
 // Round 3, D40 replaced D20's "Opt in to ask" with "Opt in"; D47 now says "Review principle" (the tap opens the principle first).
 describe('D20, D47: the ask says what it needs first', () => {
@@ -139,7 +139,9 @@ describe('D31 and D32: Your Mirror, and the AI words', () => {
     render(<MirrorTab mirror={mirror()} transcribe={t} visible trayHasClarify={false} />);
     expect(screen.getByTestId('call-mirror-cold')).toHaveTextContent(LISTENING_GAME_UI.clarifyNeedsTranscript);
     fireEvent.click(screen.getByRole('button', { name: 'Start AI transcription for everyone' }));
-    expect(t.start).toHaveBeenCalledTimes(1);
+    // P1857 D128: it asks first.
+    expect(t.askStart).toHaveBeenCalledTimes(1);
+    expect(t.start).not.toHaveBeenCalled();
   });
   // D114: the button comes once the first words are in; until then the tab says it is listening.
   it('D114: transcribing with words in: what Clarify does, in the middle, and Clarify under it', async () => {
