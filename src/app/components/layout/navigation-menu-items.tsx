@@ -124,7 +124,9 @@ function GetAppDropdownItem({ source = 'avatar_menu', onDone }: { source?: GetAp
 /** P1903: menus that draw no account block (logged out, or a member reading the website) offer the app too. */
 function PublicGetApp({ omitAccountGroup, children }: { omitAccountGroup: boolean; children: ReactNode }) {
   const { showUserMenu, showPublicCTAs } = useNavAuthState();
-  return showPublicCTAs || (showUserMenu && omitAccountGroup) ? <>{children}</> : null;
+  // Hidden row, no wrapper: otherwise its divider stays behind.
+  const offered = useGetAppRowVisible();
+  return offered && (showPublicCTAs || (showUserMenu && omitAccountGroup)) ? <>{children}</> : null;
 }
 
 /** The signed-in account block, sheet/mobile rows. */

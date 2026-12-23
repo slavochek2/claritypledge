@@ -59,6 +59,14 @@ describe.each(VARIANTS)('P1903 public menu, %s', (variant) => {
     expect(rows()).toHaveLength(0);
   });
 
+  it.each([false, true])('home-screen web app leaves no divider behind (member=%s)', async (member) => {
+    if (member) Object.assign(auth, { showUserMenu: true, showPublicCTAs: false });
+    standalone(true);
+    await show(menu(variant, member));
+    // Only the signed-out account actions keep their own divider.
+    expect(document.querySelectorAll(variant === 'mobile' ? '.border-t' : '[role="separator"]')).toHaveLength(member ? 0 : 1);
+  });
+
   it('reports which menu was used', async () => {
     await show(menu(variant));
     fireEvent.click(rows()[0]);

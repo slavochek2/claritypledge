@@ -733,7 +733,7 @@ An install offer was pressed. Not proof of an install.
 
 | Property | Type | Description |
 |----------|------|-------------|
-| `source` | string | `avatar_menu`, `return_nudge` (P1593) or `app_page` (P1761) |
+| `source` | string | `avatar_menu`, `public_menu` (P1903: the public site menu), `return_nudge` (P1593) or `app_page` (P1761) |
 | `via` | string | Where it led (P1901): `app_page` (menu row, opened /app), `google_play` (Android strip or card), `browser` (Computer card). Absent on the web install strip |
 
 ### `pwa_install_instructions_shown`
