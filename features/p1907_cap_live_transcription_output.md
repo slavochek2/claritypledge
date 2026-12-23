@@ -70,7 +70,7 @@ This changes one line of P1861's test, which kept the text of a `MAX_TOKENS` ans
 | Requests, normal speech | unchanged | unchanged | 0 paid calls (faked) |
 | Requests, a repeating voice note | 3 instead of 1 (the existing attempt limit), each uploading the note again | n/a | 0 |
 | Requests, a repeating 5-minute worker piece | 9 instead of 1, for one repetition; at most 31 if every part repeats | n/a | 0 |
-| Worst output, 5-minute worker piece | one repetition: 9,100 + 4,600 + 2,350 + 1,225 + 663 = 17,938 tokens = $0.22, was $0.39; every part repeating: 48,108 tokens = $0.58 | n/a | 0 |
+| Worst output, 5-minute worker piece | one repetition: 9,100 + 4,600 + 2,350 + 1,225 + 663 = 17,938 tokens = $0.22, was $0.39; every part repeating: 48,108 tokens = $0.58. Audio sent again while halving: 562 s x 25 tokens x $2 / 1M = $0.03, or 1,200 s = $0.06; at 32 kB a second that is 18 to 38 MB more upload | n/a | 0 |
 | Worst output, live piece (14 s) | 520 x $12 / 1M = $0.006, was $0.393 | 277 pieces x $0.006 = $1.73 if every piece hit it, was $109 | 0 |
 | Worst output, 2-minute voice note | 3,700 x $12 / 1M = $0.044 per attempt, at most 3 attempts = $0.13; was $1.18 | n/a | 0 |
 | Worst output, 3-minute clip | 5,500 x $12 / 1M = $0.066, was $0.393 | n/a | 0 |

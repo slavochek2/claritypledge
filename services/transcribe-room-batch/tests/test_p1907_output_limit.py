@@ -89,6 +89,19 @@ def test_a_runaway_stretch_is_cut_down_and_the_rest_of_the_speech_is_kept(monkey
     assert len([e for e in entries if "Good words" in e["text"]]) == 4
 
 
+def test_pieces_keep_their_order_and_exact_place(monkeypatch):
+    pcm = SECOND * 79 + SECOND[:31_968]   # 79,999 ms
+
+    def transcribe(wav):
+        if audio.wav_duration_ms(wav) > 20_000:
+            raise _error(True)
+        return "ok"
+
+    monkeypatch.setattr(pipeline, "transcribe_segment", transcribe)
+    texts, lost = pipeline.transcribe_pieces(pcm, 5_000)
+    assert lost == 0 and [at for at, _, _ in texts] == [5_000, 24_999, 44_999, 64_999]
+
+
 def test_any_other_error_still_fails_the_job(monkeypatch):
     def transcribe(wav): raise _error(False)
     with pytest.raises(pipeline.TranscriptionError):

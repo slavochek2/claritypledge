@@ -62,21 +62,27 @@ def ended_by_staleness(member: dict) -> bool:
 RUNAWAY_MIN_MS = 20_000   # P1907: a repeating piece this short is dropped instead of halved again
 
 
-def transcribe_pieces(pcm: bytes, offset_ms: int) -> tuple[list[tuple[int, bytes, str]], int]:
-    """([(offset_ms, pcm, text)], lost stretches). When the model repeats itself (P1907) the same audio gives the same
-    answer again, so the piece is halved until only a short stretch around the repetition is lost."""
-    try:
-        return [(offset_ms, pcm, transcribe_segment(audio.encode_wav(pcm)))], 0
-    except TranscriptionError as err:
-        if not getattr(err, "runaway", False):
-            raise
-    if audio.pcm_duration_ms(pcm) <= RUNAWAY_MIN_MS:
-        logger.error("a stretch of %d ms was dropped: the model repeated itself", audio.pcm_duration_ms(pcm))
-        return [], 1
-    half = len(pcm) // 4 * 2   # whole 16-bit samples
-    left, lost_left = transcribe_pieces(pcm[:half], offset_ms)
-    right, lost_right = transcribe_pieces(pcm[half:], offset_ms + audio.pcm_duration_ms(pcm[:half]))
-    return left + right, lost_left + lost_right
+def transcribe_pieces(pcm: bytes, offset_ms: int) -> tuple[list[tuple[int, int, str]], int]:
+    """([(offset_ms, duration_ms, text)], lost stretches). When the model repeats itself (P1907) the same audio gives the
+    same answer again, so the piece is halved until only a short stretch around the repetition is lost."""
+    texts, lost, todo = [], 0, [(0, len(pcm))]
+    while todo:
+        start, end = todo.pop()
+        duration_ms = audio.pcm_duration_ms(pcm[start:end])
+        try:
+            text = transcribe_segment(audio.encode_wav(pcm[start:end]))
+        except TranscriptionError as err:
+            if not getattr(err, "runaway", False):
+                raise
+            if duration_ms <= RUNAWAY_MIN_MS:
+                logger.error("a stretch of %d ms was dropped: the model repeated itself", duration_ms)
+                lost += 1
+            else:
+                middle = start + (end - start) // 4 * 2   # whole 16-bit samples
+                todo += [(middle, end), (start, middle)]   # the earlier half is taken first
+            continue
+        texts.append((offset_ms + audio.pcm_duration_ms(pcm[:start]), duration_ms, text))
+    return texts, lost
 
 
 def transcribe_member(room_code: str, member_id: str) -> tuple[list[Entry], bool, dict]:
@@ -84,7 +90,7 @@ def transcribe_member(room_code: str, member_id: str) -> tuple[list[Entry], bool
     objects = audio.list_room_objects(GCS_BUCKET, room_code)
     refs = audio.select_member_chunks(objects, room_code, member_id)
     if not refs:
-        return [], True, {"chunks": 0, "missing": 0, "orphaned": 0, "runs": 0, "segments": 0}
+        return [], True, {"chunks": 0, "missing": 0, "orphaned": 0, "runs": 0, "segments": 0, "runaway": 0}
     missing = audio.missing_chunk_numbers([r.number for r in refs])
     chunks = audio.download_objects(GCS_BUCKET, refs)
     runs, orphaned = audio.split_into_runs(chunks)
@@ -98,9 +104,9 @@ def transcribe_member(room_code: str, member_id: str) -> tuple[list[Entry], bool
                 segment_count += 1
                 texts, lost = transcribe_pieces(piece, offset_ms)
                 runaway += lost
-                for at_ms, part, text in texts:
+                for at_ms, duration_ms, text in texts:
                     entries.extend(sentences_with_times(
-                        member_id, text, start_ms + piece_offset_ms + at_ms, audio.pcm_duration_ms(part)))
+                        member_id, text, start_ms + piece_offset_ms + at_ms, duration_ms))
             del pcm
 
     stats = {"chunks": len(refs), "missing": len(missing), "orphaned": orphaned, "runs": len(runs), "segments": segment_count, "runaway": runaway}
