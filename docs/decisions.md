@@ -55,6 +55,13 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Alternatives rejected:** The menu row straight to Google Play on Android: one tap less, but a different row per device, and a person at a computer never learns there is an Android app.
 **Consequences:** Reverses part of P1593 (the row's own install prompt and written steps) and two details of P1738 D12: no "or install the web version" link, and the strip hides instead of saying "Open the app". Android phones without Google Play, and computers whose browser hands us no install prompt (Safari, Firefox), get no install help from us; only what the browser's own menu has. Would change this: people reaching `/app` from the menu and not going on to install.
 **References:** [p1901](../features/p1901_menu_get_the_app.md) · `src/lib/android-app.ts` · `src/hooks/use-pwa-install.tsx`
+## 2026-12-23 [product]: Whoever starts AI transcription in a call is asked first, and the others are told (P1857 round 12). Decided, not built yet
+
+**Context:** Round 9 made Clarify one press: with nobody transcribing, the press started transcription for everyone (founder complaint then: "two presses"). Testing it with a second person, the founder found that wrong: it "should be offered to start", the way video recording is.
+**Decision:** (founder) A press that would start transcription while nobody transcribes first asks the person who pressed, like recording's "Make sure everyone is ready". The others get a notice with the starter's name and are not asked. While transcription runs, Clarify stays one press.
+**Alternatives rejected:** One press with no question (it starts something for other people that they did not see coming). Everyone confirms (rejected on 2026-11-28, P1711: one absent or slow person leaves the call half transcribed).
+**Consequences:** Narrows D114 of P1857's round 9 only; 2026-11-28 (P1711) stands, everyone still joins by themselves. A new way to start transcription on the call screen asks too, unless its own question already covered it (recording's does). A chat's header microphone still starts at once (P1722). In the same round Admit is always filled and does not count for the one filled button, because someone is waiting outside. **UNTESTED. Falsifier:** people press Clarify, meet the question and cancel, or the others are still surprised that the call is transcribed.
+**References:** [P1857](../features/p1857_calm_call_screen_phone_and_desktop.md) (Round 12) · 2026-11-28 (P1711)
 
 ## 2026-12-22 [product]: A short video says why the introduction is asked, in place of the long texts (P1900)
 
@@ -66,6 +73,8 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **References:** `features/p1900_why_the_introduction_video.md` (moves to `features/done/` at ship)
 
 ## 2026-12-22 [product]: In a call a button keeps the look it arrived with, and everything someone else did is said in one place for at least 8 seconds (P1857 rounds 8 to 10). Built on its branch, words and time wait for the founder
+
+**Reversed in part 2026-12-23, see "Whoever starts AI transcription in a call is asked first, and the others are told (P1857 round 12)". Still in force: everything except Admit, which is always filled.**
 
 **Context:** The founder used the call on a phone and a desktop on 2026-12-22. "Submit" changed colour while they looked at it, because a guest knocked. Notices came in four places and stayed between 3 and 8 seconds. On their phone the point being rated and "Submit" were cut off.
 **Decision:** At most one filled button still holds, but it is decided when a button arrives and never changed while it shows: what comes later arrives blue-bordered. What someone else did (joined, left, "Not now", a reminder, the round's end) shows at the top, in one look, for at least 8 seconds, longer while the pointer rests on it. A round's one action always stands whole at the bottom of the sheet. The third person is always visible to the pair. Something that is only there to help ("Remind roles") is blue text in the round's header, not a bordered button (founder: "such a huge and possibly distracting button?!").

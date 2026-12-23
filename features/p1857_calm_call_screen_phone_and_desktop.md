@@ -12,7 +12,7 @@ drafted_by: opus
 exec_model: opus
 exec_effort: high
 driver: heuristic
-spec_review_hash: a811e8bea596e7ada42ff2ec47a6d316ab1774dcf5ca18a122c18525f9b54579
+spec_review_hash: 0cfbcfdbcb80e9229963f13e9d95fc9469d0076e38454b27308a44033a677569
 spec_review_vendors: [gemini, openrouter]
 ---
 
@@ -33,6 +33,44 @@ spec_review_vendors: [gemini, openrouter]
 ## Appetite
 
 Blast radius: **high**. Every call uses this screen: one-on-one, group, meeting link and event. Reversibility: medium. The screen goes back with a git revert; the database change must be one that the old and the new screen both work with. Decision density: low. The design is settled; see "Decisions already made".
+
+## Round 12 (approved 2026-12-23, to build)
+
+The founder's own test of round 11 on :5800 with a second person and a watcher, on phone sizes. The last round before the phone session and `/ship`; anything larger goes to P1902. Where an older row disagrees, this section wins. Words marked *draft* are the agent's.
+
+> "when the person opens, clicks on Clarify, transcription automatically starts. But instead, it should be offered to start. and then the person acknowledges that he can start, and everybody's notified. Similarly, like we do the video recording." (founder, 2026-12-23)
+
+| # | What the founder saw | What to build | It replaces |
+|---|---|---|---|
+| D128 | One press on Clarify starts AI transcription for everyone, with no question. "Clicking on Clarify by itself and starting it is a bit weird." | **The person who would start it is asked first, as with video recording; the others are told, not asked.** The question: "Start AI transcription for everyone?", under it "Everyone in the call is told. Ask them before you start." *(draft, after recording's line)*, Cancel and Start, in a dialog over the call as recording's is. After Start it goes on as D114 says. Everyone else already in the call sees a notice, "{first name} started AI transcription". Exactly when it asks is in the table below. | D114's one press, only while nobody transcribes |
+| D129 | "Only you see this" takes a whole fixed row on a phone: "needed?" | The words are the first thing inside the part that scrolls, above "Today" in the list and above the first message in an open thread, and scroll away with it. A fixed bar over the list (Clarify on a phone, or what a press has begun) stays where it is. With nothing to list yet, the words stand at the top of the explanation. The fixed row is gone, except in a thread where the tabs leave no room for the way back (D96): there it holds the arrow alone. | D96's fixed line |
+| D130 | Admit was outlined while no other filled button was in sight: "should it be main?!" | Admit is always filled: someone is waiting outside. (Today it is drawn outlined whenever a round runs, filled button or not: `MeetingWaitingPopup.tsx`.) It does not count for the one filled button: whatever else is on screen gets the look it would have without Admit, and nothing changes colour while it is shown. So Admit and one other filled button, for example Submit, can be up together. Request to listen still steps aside while a guest waits (D110, reading 1). | For Admit only: D19, D72's "blue-bordered", D110 and its reading (2) |
+| D131 | On a phone, "You" and the "?" cover your own small picture in the row of other people: "should it be so big?" | Your own picture in that row (the strip under the pair's pictures, 56 x 64 px, while you watch their round) has no name and no opt-in mark; a muted microphone and a weak connection still show, as in D122. More gets a row "Review principle", on a phone and a desktop, wherever the call offers listening; it opens what your mark opens. Other people's small pictures keep their name and mark. Everywhere else your picture stays as it is: the corner picture of a one-to-one call keeps its mark (D121), a desktop's strip and the pair's own pictures keep theirs. | - |
+| D132 | A third person who opens "See the round" on a phone has no Mute, Camera, Chat, More or Leave: "no action buttons at bottom?" | The watcher's sheet stands above the call's buttons, as the pair's round does, and all five stay whole and can be pressed. The pair's pictures keep D102's least height (4.5rem each) and the sheet's middle scrolls; only where that leaves the sheet less than its header and what must be pressed (11.75rem, as the pair's own sheet, D115; for a host the end question too) do the pictures give way. The tightest case is 320x568 with the Join line up. A phone held sideways (up to 500 px high) stays as it is: every sheet covers the buttons there. | The watcher's sheet of D102, which reaches the bottom edge |
+
+**D128: when it asks.** The rule: the question comes before a press on the call screen that would start transcription while nobody in the call is transcribing.
+
+| Press | Nobody transcribes | Someone else does, you are not in it | You are in it, or it is starting |
+|---|---|---|---|
+| Clarify, phone and desktop | Asks. Cancel: nothing starts and nothing opens. Start: starts it and opens Your Mirror (D114) | No question: joins, as today | No question, as today |
+| "AI transcribe" (where Clarify is not offered) | Asks. Cancel leaves you where you were | No question: joins | Not shown |
+| More > Transcription | Asks. Cancel leaves you where you were | No question: joins | Stops it, with its own question, as today |
+| Your Mirror > "Start AI transcription for everyone" | Asks | No question: joins | Not shown |
+| Your Mirror > "Try again" after a failed start | No second question: this person has just confirmed it | No question: joins | Not shown |
+| Record panel with "Also AI transcribe" ticked | No second question: "Make sure everyone is ready" was the question | Joins, as today | Nothing to start |
+| Join, or joining by itself | - | No question (2026-11-28, P1711: everyone joins; a confirm for each person leaves half the call missing) | - |
+
+- Muted or not makes no difference to the question.
+- The press counts from Start, not from Clarify: reading the question for longer than the 10 s after which a start counts as failed (`usePressOutcome`) shows no "did not start".
+- If transcription starts in the call while the question is open, or the call ends, the question closes by itself; it starts nothing and opens nothing.
+- The notice is one of the call's notices (D113: same place, same look, same time). The person who started does not get it. Someone who enters the call later does not get it either: the "Transcribing everyone · started by" label tells them. It names the person who started, and only someone in this call: the call's read can also name a chat member outside it (`joinTarget` in `call-auto-transcribe.ts` tells them apart). With no name yet it says "Someone", as the label does. It uses what the call already reads and adds no request, so it can come up to 15 s later.
+- When recording starts it, the notice comes beside recording's own "{name} started recording" label.
+- There is no older explanation box to replace: P1722 removed it. The comment at the top of `use-call-transcribe.ts` that still names one is out of date.
+
+**Not in this round.**
+- **Stopping.** The founder, 2026-12-23: "I was only referring to how it started." How a Stop ends and how long its question stays open are not touched here.
+- **The microphone in a chat's header** (outside the call screen) starts at once, as P1722 decided. **(F)** Say so if it should ask too while that chat's call runs.
+- **To P1902:** faces beside the names in the result, reading a story over the whole sheet, and whether the "Listening round" header can go.
 
 ## Round 11 (approved 2026-12-22, built)
 
@@ -790,6 +828,17 @@ Unit tests are in `src/tests`; `call-layout` is `e2e/p1857-call-layout.spec.ts` 
 - [x] D126: both labels stand under the slider and over Submit at 375x667, 375x812, 320x700 and 1280x720. *Evidence: `call-layout` "D126"; unit `p1857-round11`.*
 - [x] D127: at 370x674, transcribing, both role cards show their whole text; so does every size from 156 to 163.5 px wide in half-pixel steps; at 320x568 the cards keep their instruction in every step. *Evidence: `call-layout` "D127", which fails on the old measuring with 14 cut cards, and "the role card's words keep D62's sizes".*
 - [x] A separate reviewer who has not seen the code compares pictures at 320, 370, 375 and 1280 px with D121 to D127. *Evidence: the reviewer opened 44 of 44 pictures, then 56 of 56 after the fixes. The first look found the lost instruction at 320x568 (fixed); the second found every row matching, and one state the rows of rounds 5 and 6 decide, below. Pictures of the Members box: the walk's own, 3 of 3, title and layout as the row says.*
+
+### Round 12 (approved 2026-12-23)
+
+- [ ] D128: in a real call of two where nobody transcribes, Clarify at 375 px and at 1280 px asks first. Cancel: the server has no new transcript and Your Mirror did not open. Start: transcription runs for both, Your Mirror is open for the one who pressed, and the other person sees "{first name} started AI transcription" while the one who pressed does not. With transcription running, Clarify asks nothing.
+- [ ] D128: every other row of its table has a test: More, "AI transcribe", Your Mirror's Start and Try again, the Record panel, Join, joining without a question, and the question closing when someone else starts or the call ends. Someone who enters a call that is already transcribed gets no notice, and a chat member outside the call who starts transcribing causes none. A question left open for more than 10 s and then cancelled leaves no "did not start".
+- [ ] D129: at 320, 375 and 1280 px, with enough to scroll, "Only you see this" is above "Today" in the list and above the first message in a thread, and out of sight after scrolling down in both; in a thread at 320 px the way back can still be pressed then. With nothing in Your Mirror the words are there.
+- [ ] D130: with a round running and Submit filled, a guest's Admit arrives filled and Submit stays filled; with Admit up first, Submit arrives filled; neither changes while shown. Every other pair of buttons still follows D110.
+- [ ] D131: at 375x812 with three people in a round, a watcher's own picture has no name and no mark, a muted one shows the microphone, and the other small pictures have their names and marks. In a one-to-one call the corner picture still has its mark. "Review principle" in More opens the principle at 375 and 1280 px, and is absent where the call offers no listening.
+- [ ] D132: at 320x568, 370x674, 375x667 and 390x844, with "See the round" open, a press at the middle of each of the five call buttons reaches it, in every step a watcher can see (waiting for a number, both answered, 10/10, a host's end question). Both of the pair's pictures stay in view, at 320x568 with the Join line up too.
+- [ ] The call suites that touch these rows pass; a test changed for a row names it and was seen to fail with that row broken in the real code. The review receipt is current.
+- [ ] A separate reviewer who has not seen the code compares pictures at 320, 375 and 1280 px with D128 to D132.
 
 ### Round 2 measurements
 
