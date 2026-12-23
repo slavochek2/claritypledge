@@ -11,8 +11,8 @@ resolution: "A limit of 100 + 30 tokens per second of audio; an answer that hits
 created_date: '2026-12-23'
 tags: [calls, transcription, cost, metered-services]
 disclosure: public
-delivery_stage: fix
-pipeline_ran: [create-bug, reproduce, fix]
+delivery_stage: ship
+pipeline_ran: [create-bug, reproduce, fix, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: medium
