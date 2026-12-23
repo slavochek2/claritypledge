@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: comment
 rank: 331
 workstream: calls
@@ -201,6 +201,18 @@ from separate places. If the estimated saving below is worth a build, a follow-u
 records one real remote call both ways on the founder's devices, and turns it on only if both rules pass there.
 The reason not to: one-on-ones save about a quarter, and people sharing a room save little.
 
+### Decision (2026-12-23)
+
+The founder left the choice to the agent ("up to you"). Chosen: **trim, in its own spec, switched off.** It is turned on only
+after one real remote call, recorded both ways on the founder's devices, passes both rules (at least 60% of audio
+removed, at most 1 in 50 first words lost). If it fails either, sending stays as it is today.
+
+- Why trim: transcription is the largest cost behind every plan (P1892), and trim is the only option here that could halve it.
+- Not skip: about a fifth saved on four-person calls and 8% on one-on-ones. It is the fallback if trim loses words.
+- Not a cheaper model: 10 to 15 points more errors, and one invents sentences in silence.
+- Not a size cap: it saves by not transcribing people, which is a product change nobody asked for.
+- First of all: the missing output limit (INBOX-617), which is live today.
+
 ## Risks / Non-Goals
 
 | Risk | Label | Note |
@@ -215,10 +227,10 @@ The reason not to: one-on-ones save about a quarter, and people sharing a room s
 
 ## Done-When
 
-- [ ] Research Questions 1-3 answered with measurements, written into this spec (1 and 2 done; 3 done with a recorded clip on the founder's Android phone, open for a live microphone)
+- [x] Research Questions 1-3 answered with measurements, written into this spec. Question 3 was measured with a recorded clip on the founder's Android phone; the live-microphone part moved to the trim build (Decision), which cannot be switched on without it
 - [x] At least one cheaper engine scored on the same sample as the current one, including invented sentences on silence
 - [x] A recommendation scored against the pre-registered Decision Criteria
-- [ ] Founder decision recorded: [FOUNDER DECISION: adopt gating, a cheaper engine, the size cap, a combination, or none]
+- [x] Founder decision recorded: trim, in its own spec, switched off until a real call passes (Decision, 2026-12-23)
 
 ## Cost Budget
 
