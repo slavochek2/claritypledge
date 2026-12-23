@@ -214,6 +214,16 @@
       "at": "77dea20e342e",
       "guide": "no change",
       "why": "About the store preview picture and the channel listing; the guide already links the current film."
+    },
+    "P1903": {
+      "at": "dd0666b59ea3",
+      "guide": "no change",
+      "why": "The public menu now has the row too; the guide already says to use 'Get the app' in the menu."
+    },
+    "2026-12-23 [product]: \"Get the app\" is in every public menu, not only the signed-in account menu": {
+      "at": "90a373ddfbe6",
+      "guide": "no change",
+      "why": "The public menu now has the row too; the guide already says to use 'Get the app' in the menu."
     }
   }
 }
