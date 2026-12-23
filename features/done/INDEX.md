@@ -328,6 +328,7 @@ Last updated: 2026-12-23
 - **P1903** (Dec 23) "Get the app" in the public menu — check each menu: logged out, signed in, phone, computer
 
 ## UI / Design System
+- **P1905** (Dec 23) Phone bottom sheets close by swipe — a drawn drag handle is not a gesture; dismissible sheets use vaul at every width
 
 - **P1863** (Dec 26) The call bar is full width and says "Return to call" — while minimised and transcribed one bar only; fold by the capture's own status, never a list of states
 - **P1881** (Dec 18) The Guided start card says what the buyer gets: a team habit, course material, text questions; "100% money-back guarantee" with its conditions in a † note. The refund rule lives in the note, the Terms and the Stripe product text

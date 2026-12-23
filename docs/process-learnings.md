@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 615
+**Next ID:** 616
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6889,5 +6889,16 @@ With 45 % simulated loss the call's own record measured 2.3 % in one run and 11.
 **due:** week
 
 Seen 2026-12-23 while fixing P1905, on self-hosted TEST: p1179-links-menu (4), p1179-links-navigation:203, p1323-links-menu-surfaces (:90, :255, :355) and p1351-header-contexts:246 fail on unchanged main, mostly "Links trigger not found" plus one desktop popover anchoring assertion. Done when they pass or the stale assertions are retired; drop if they pass on a rerun on an idle machine.
+
+---
+
+## decisions.md 2026-04-13 drawer overlay rule no longer matches the code
+
+**ID:** INBOX-615
+**Date:** 2026-12-23
+**Status:** proposed
+**due:** week
+
+The entry says drawer.tsx adds pointer-events-none to transparent overlays; commit 0641cf899 (2026-04-12) removed it. Seen during P1905, behavior on the live rating drawers unchanged. Done when the entry carries a reversal line or the code carries the rule again; drop if the rating drawers no longer use a transparent overlay.
 
 ---

@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-23 [technical]: A dismissible bottom sheet uses vaul at every width; never a hand-drawn handle
+
+**Context:** On phones the sheet drew a drag handle with no gesture handlers, so it could not be swiped closed (P1905). Phones took a separate hand-built panel.
+**Decision:** `Drawer` uses vaul for every dismissible sheet. Only `dismissible={false}` sheets (live rating) keep the plain panel on phones, and it draws no handle. `forceSheet` is gone.
+**Alternatives rejected:** Adding touch handlers to the hand-built panel: it would have to re-implement thresholds, velocity and scroll-versus-drag that vaul already has.
+**Consequences:** vaul needs a small jsdom shim in the unit test setup. Gesture checks use real touch events and a real phone; iOS Safari is UNTESTED, falsifier: on an iPhone, pulling the sheet down refreshes the page or does not close it.
+**References:** [drawer.tsx](../src/components/ui/drawer.tsx)
+
 ## 2026-12-23 [product]: "Get the app" is in every public menu, not only the signed-in account menu
 
 **Context:** P1901 put the row only in the signed-in account block and was reported done. The founder then looked at the logged-out phone menu and found no way to the app page.
