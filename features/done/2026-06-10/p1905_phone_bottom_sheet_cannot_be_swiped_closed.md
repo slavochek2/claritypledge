@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 444
 severity: medium
@@ -10,7 +10,6 @@ exec_model: opus
 exec_effort: high
 tags: [mobile, drawer, gesture]
 disclosure: public
-delivery_stage: ship
 date_resolved: 2026-12-23
 root_cause: "The phone branch of DrawerContent drew a drag handle but had no gesture handlers"
 resolution: "Dismissible drawers use vaul on phones; only dismissible={false} drawers keep the plain panel"
@@ -24,6 +23,7 @@ reproduce_artifact:
   reproduced_at: 2026-12-23
 spec_review_hash: 86510ef977a6fb61788c042f18ed1fc9a04a1e70cf4060e8c7e0db2aa98cabab
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-23
 ---
 
 # P1905: A phone bottom sheet cannot be swiped closed
