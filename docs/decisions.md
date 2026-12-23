@@ -6,6 +6,13 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-22 [product]: The Google Play trailer preview is a few big words on a flat background, and only one short film stays listed
+
+**Context:** When an app has a video, Google Play uses a small YouTube preview (about 480 pixels wide) as the page's large background and stretches it. A preview built from the film's faces and small numbers looked badly blurred on a large screen, even though 1280 pixels were uploaded.
+**Decision:** The preview reads "One yes. Two meanings." in large letters. The older "3 min" film is unlisted, so the channel shows the current 2:57 film; old links still play, and Support points to the new one once P1901 is deployed.
+**Alternatives rejected:** Faces and photos (soft when stretched); no trailer at all (loses the video); two large numbers alone (mean nothing without context).
+**Consequences:** Judge any new trailer preview at the stretched size on the live Play page, not from the uploaded file. After making a video public, press play on the Play page: embedding can be switched off by the change. Both are observations from one day on one listing; whether a trailer helps installs is UNTESTED, and the falsifier is store conversion staying flat or falling after it.
+
 ## 2026-12-22 [product]: The account menu says "Get the app" and opens /app; the Android phone strip opens Google Play (P1901)
 
 **Context:** The Android app went public and `/app` offered it, but nothing on the site linked there. The menu still said "Install as app" and installed the web version, on Android too.

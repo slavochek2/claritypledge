@@ -1,7 +1,7 @@
 # Done Features Index
 
 Quick reference for past completed work. Consult when starting work on a related topic.
-Last updated: 2026-12-22
+Last updated: 2026-12-23
 
 ---
 
@@ -324,6 +324,7 @@ Last updated: 2026-12-22
 - **P499** (Mar 13) Feed→Home + Share Story CTA — harmonize CTA text ("Share a Story" + PenLine icon) across feed, profile, /create; filter internal tags (`/^st\d+$/i`) from tag cloud only, keep on cards; share button copies permalink
 - **P491** (Mar 12) Hashtag Feed — tag pills between text and actions (not below); auth default redirect → /feed; tag ownership = entity's own tags only, no inheritance from linked content
 - **P602** (Mar 29) Feed Multi-Tag + Version Filter — fetch all then filter client-side (not server) when dataset is small; `isInternalTag()` must cover both `st\d+` and `v\d+`; tag cloud from ALL content not filtered subset (otherwise multi-select breaks); `searchParams.getAll()` for repeated URL params alongside comma-separated
+- **P1901** (Dec 22) The menu leads to the app page — a new page needs a way in; the PWA prompt is one-shot, clear it only after the answer
 
 ## UI / Design System
 
