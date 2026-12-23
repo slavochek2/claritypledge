@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: bug
 rank: 443
 severity: medium
@@ -11,8 +11,8 @@ exec_model: sonnet
 exec_effort: medium
 tags: [app, navigation, install]
 disclosure: public
-delivery_stage: fix
-pipeline_ran: [create-bug, reproduce, fix]
+delivery_stage: ship
+pipeline_ran: [create-bug, reproduce, fix, ship]
 related: [p1901]
 ---
 
@@ -68,8 +68,11 @@ The public menus draw the existing row whenever no account block is drawn. Canar
 
 ## Acceptance Criteria
 
-- [ ] Logged out, phone menu: "Get the app" is there and opens `/app`
-- [ ] Logged out, computer menu: the same
-- [ ] A signed-in member's menu on the public website has it exactly once
-- [ ] The signed-in account menus still show it exactly once
-- [ ] Inside the Android app and in the home-screen web app there is no row
+Seen 2026-12-23 on a local server: logged out and as a signed-in test member on `/manifesto`, at 370px and 1280px.
+Inside the Android app and the home-screen web app is covered by tests only.
+
+- [x] Logged out, phone menu: "Get the app" is there and opens `/app`
+- [x] Logged out, computer menu: the same
+- [x] A signed-in member's menu on the public website has it exactly once
+- [x] The signed-in account menus still show it exactly once
+- [x] Inside the Android app and in the home-screen web app there is no row
