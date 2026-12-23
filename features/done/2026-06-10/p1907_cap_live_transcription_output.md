@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 375
 workstream: calls
@@ -11,7 +11,6 @@ resolution: "A limit of 100 + 30 tokens per second of audio; an answer that hits
 created_date: '2026-12-23'
 tags: [calls, transcription, cost, metered-services]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-bug, reproduce, fix, ship]
 drafted_by: opus
 exec_model: opus
@@ -25,6 +24,7 @@ reproduce_artifact:
   surfaces_deferred: []
   reproduced_at: 2026-12-23
   fix_shape: decided
+completed_at: 2026-12-23
 ---
 
 # P1907: One 14-second piece of speech can cost $0.39 and post pages of repeated text
