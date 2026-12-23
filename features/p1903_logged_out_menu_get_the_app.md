@@ -1,5 +1,5 @@
 ---
-status: week
+status: in-progress
 type: bug
 rank: 443
 severity: medium
@@ -11,8 +11,8 @@ exec_model: sonnet
 exec_effort: medium
 tags: [app, navigation, install]
 disclosure: public
-delivery_stage: create-bug
-pipeline_ran: [create-bug]
+delivery_stage: fix
+pipeline_ran: [create-bug, reproduce, fix]
 related: [p1901]
 ---
 
@@ -60,6 +60,11 @@ No row. A visitor without an account cannot find the app from the menu.
 Render the existing row in the public menu when the account block is not drawn.
 
 Not in scope: showing the row in the home-screen web app (a separate founder call).
+
+## Resolution
+
+The public menus draw the existing row whenever no account block is drawn. Canary: `src/tests/p1903-public-menu-get-app.test.tsx`
+(4 of 10 failed before the fix, 10 pass after). Reported to analytics as `pwa_install_prompted`, `source: public_menu`.
 
 ## Acceptance Criteria
 

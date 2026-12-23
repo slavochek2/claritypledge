@@ -20,7 +20,7 @@
  * - 'dropdown' (default): desktop dropdown menus (uses DropdownMenuItem)
  * - 'mobile': mobile menu (plain Links with mobile styling)
  */
-import { forwardRef } from 'react';
+import { forwardRef, type ReactNode } from 'react';
 import { Link, useLocation, type LinkProps } from 'react-router-dom';
 import { analytics } from '@/lib/mixpanel';
 import {
@@ -95,29 +95,36 @@ const ActiveLink = forwardRef<HTMLAnchorElement, LinkProps & { to: string; class
   return <Link ref={ref} to={to} aria-current={active ? 'page' : undefined} className={`${className}${active ? ' font-semibold text-foreground' : ''}`} {...rest} />;
 });
 
-const trackGetApp = () => analytics.track('pwa_install_prompted', { source: 'avatar_menu', via: 'app_page' });
+type GetAppSource = 'avatar_menu' | 'public_menu';
+const trackGetApp = (source: GetAppSource) => analytics.track('pwa_install_prompted', { source, via: 'app_page' });
 
 /** P1901: "Get the app" opens /app. Renders nothing when there is nothing to offer. */
-function GetAppMobileRow({ className, iconClass, onDone }: { className: string; iconClass: string; onDone: () => void }) {
+function GetAppMobileRow({ className, iconClass, onDone, source = 'avatar_menu' }: { className: string; iconClass: string; onDone: () => void; source?: GetAppSource }) {
   if (!useGetAppRowVisible()) return null;
   return (
-    <ActiveLink to="/app" className={className} onClick={() => { trackGetApp(); onDone(); }}>
+    <ActiveLink to="/app" className={className} onClick={() => { trackGetApp(source); onDone(); }}>
       <DownloadIcon className={iconClass} />
       Get the app
     </ActiveLink>
   );
 }
 
-function GetAppDropdownItem() {
+function GetAppDropdownItem({ source = 'avatar_menu', onDone }: { source?: GetAppSource; onDone?: () => void }) {
   if (!useGetAppRowVisible()) return null;
   return (
     <DropdownMenuItem asChild>
-      <ActiveLink to="/app" className="cursor-pointer" onClick={trackGetApp}>
+      <ActiveLink to="/app" className="cursor-pointer" onClick={() => { trackGetApp(source); onDone?.(); }}>
         <DownloadIcon className="w-4 h-4 mr-2" />
         Get the app
       </ActiveLink>
     </DropdownMenuItem>
   );
+}
+
+/** P1903: menus that draw no account block (logged out, or a member reading the website) offer the app too. */
+function PublicGetApp({ omitAccountGroup, children }: { omitAccountGroup: boolean; children: ReactNode }) {
+  const { showUserMenu, showPublicCTAs } = useNavAuthState();
+  return showPublicCTAs || (showUserMenu && omitAccountGroup) ? <>{children}</> : null;
 }
 
 /** The signed-in account block, sheet/mobile rows. */
@@ -441,6 +448,10 @@ export function NavigationMenuItems({
 
         {shell && <ShellSectionsRows linkClass={mobileLinkClass} iconClass={iconClass} labelClass={groupLabelClass} onItemClick={handleItemClick} />}
 
+        <PublicGetApp omitAccountGroup={omitAccountGroup}>
+          <GetAppMobileRow className={mobileLinkClass} iconClass={iconClass} onDone={handleItemClick} source="public_menu" />
+        </PublicGetApp>
+
         {/* Signed-out account actions */}
         {showPublicCTAs && (
           <div className="mt-3 border-t border-border pt-3 flex flex-col">
@@ -533,6 +544,10 @@ export function NavigationMenuItems({
       ))}
 
       {shell && <ShellSectionsDropdown onItemClick={handleItemClick} />}
+
+      <PublicGetApp omitAccountGroup={omitAccountGroup}>
+        <GetAppDropdownItem source="public_menu" onDone={onItemClick} />
+      </PublicGetApp>
 
       {/* Signed-out account actions */}
       {showPublicCTAs && (
