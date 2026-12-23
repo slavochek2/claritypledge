@@ -194,6 +194,21 @@
       "at": "cdd312bba873",
       "guide": "no change",
       "why": "Same change as the P1704 decision: which demo cut the use-case landing pages play."
+    },
+    "2026-12-22 [product]: The account menu says \"Get the app\" and opens /app; the Android phone strip opens Google Play (P1901)": {
+      "at": "72854de60111",
+      "guide": "changed",
+      "why": "The menu row is now 'Get the app' and opens /app; the guide's home-screen line says so, and keeps the computer and iPhone steps."
+    },
+    "2026-10-29 [product]: Install offer lives in the avatar menu, always shown until installed; one return-visit nudge on mobile; no install asks on celebration screens (P1593)": {
+      "at": "1bb5fa266978",
+      "guide": "changed",
+      "why": "The menu row is now 'Get the app' and opens /app; the guide's home-screen line says so, and keeps the computer and iPhone steps."
+    },
+    "P1901": {
+      "at": "b93b0f7d3b5c",
+      "guide": "changed",
+      "why": "The menu row is now 'Get the app' and opens /app; the guide's home-screen line says so, and keeps the computer and iPhone steps."
     }
   }
 }
