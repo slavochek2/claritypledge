@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 443
 workstream: product
 created_date: '2026-12-22'
 tags: [android, app, pwa, install]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -15,6 +14,7 @@ driver: anomaly
 related: [p1593, p1738, p1761, p1816]
 spec_review_hash: ef357affb288030088391e027c7c2b98b1a260ac0f2df517867441eae50f8ccc
 spec_review_vendors: [codex, gemini, openrouter]
+completed_at: 2026-12-23
 ---
 
 # P1901: The menu leads to the app page, not to the old web install
