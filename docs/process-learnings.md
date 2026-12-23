@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 617
+**Next ID:** 618
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6893,5 +6893,16 @@ The entry says drawer.tsx adds pointer-events-none to transparent overlays; comm
 **due:** week
 
 P1905 was checked on Android Chrome only. After it is live, on an iPhone in Safari: open Tools, pull the sheet down; it should close and the page should not refresh. Done when someone has tried it; drop if no iPhone is available within a month.
+
+---
+
+## Cap the output of live transcription: one 14 s piece can bill 32,768 tokens and post them as text
+
+**ID:** INBOX-617
+**Date:** 2026-12-23
+**Status:** proposed
+**due:** week
+
+P1742 found audio on which `gemini-3.5-transcribe` repeats itself until its output limit: 32,768 tokens, about $0.39 for one 14 s piece (about two hours of one microphone), the same on every try; 2 of about 3,000 pieces. `transcribe-slice/index.ts` and `_shared/gemini-transcribe.ts` send no `maxOutputTokens`, and an unfinished answer's text is still shown. `maxOutputTokens: 400` stopped it at $0.005 for a 14 s piece; clips of up to 3 minutes need a larger, length-based limit. Fix through `/fix`. Done when both calls send a limit and a repeated, unfinished answer is not posted. Reproduce: `scripts/p1742-silence-gate-bench.py runaway`.
 
 ---
