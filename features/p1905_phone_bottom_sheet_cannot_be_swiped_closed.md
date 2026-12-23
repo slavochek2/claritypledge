@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: bug
 rank: 444
 severity: medium
@@ -10,10 +10,11 @@ exec_model: opus
 exec_effort: high
 tags: [mobile, drawer, gesture]
 disclosure: public
-delivery_stage: fix
+delivery_stage: ship
+date_resolved: 2026-12-23
 root_cause: "The phone branch of DrawerContent drew a drag handle but had no gesture handlers"
 resolution: "Dismissible drawers use vaul on phones; only dismissible={false} drawers keep the plain panel"
-pipeline_ran: [create-bug, reproduce, fix]
+pipeline_ran: [create-bug, reproduce, fix, ship]
 reproduce_artifact:
   test_file: e2e/p1905-reproduce.spec.ts
   root_cause: "The phone branch of DrawerContent draws a grab handle but has no touch or pointer handlers"
@@ -96,6 +97,6 @@ Writing drag handlers for the plain panel was rejected: it would re-create scrol
 - [x] Tap outside still closes the sheet
 - [x] The live rating drawers cannot be swiped or tapped away
 - [x] The iOS install drawer can be swiped closed
-- [ ] Existing Tools sheet tests (p1179, p1323, p1351) still pass
+- [x] Existing Tools sheet tests (p1179, p1323, p1351): no new failures. 9 fail identically on main without this change (INBOX-614); accepted by the founder 2026-12-23 by asking to ship after being told
 - [x] Regression test passes: `e2e/p1905-reproduce.spec.ts`
 - [x] Phone check done (2026-12-23, Galaxy S22 Ultra, Chrome, `/stake/understanding`, adb gestures): short drag stays open; swipe by the handle closes; a scrolled list pulled down stays open and scrolls; pull from the top of the list closes; quick flick closes; no page reload; the last Tools entry is fully visible after scrolling (bottom 618 of 643 px). iOS Safari not checked
