@@ -4,7 +4,7 @@
 // bound duration with. The header reader is the only defence against over-long audio (Gemini
 // accepts it, bills it, and silently truncates), so the fixture can emit headers that lie.
 import { assert, assertEquals, assertRejects } from 'https://deno.land/std@0.224.0/assert/mod.ts';
-import { canonicalWav, parseWavHeader, transcribeWav } from './gemini-transcribe.ts';
+import { canonicalWav, maxOutputTokens, parseWavHeader, transcribeWav } from './gemini-transcribe.ts';
 
 function makeWav(opts: {
   seconds?: number;
@@ -109,7 +109,8 @@ Deno.test('transcribeWav sends audio ONLY (no systemInstruction), keyed by heade
   assertEquals(headers['x-goog-api-key'], 'KEY');
   assert(!f.calls[0].url.includes('KEY'), 'the key never goes in the URL');
   const body = JSON.parse(String(f.calls[0].init.body));
-  assertEquals(Object.keys(body), ['contents']);
+  assertEquals(Object.keys(body).sort(), ['contents', 'generationConfig']);
+  assertEquals(Object.keys(body.generationConfig), ['maxOutputTokens']);
   assertEquals(body.contents[0].parts.length, 1);
   assertEquals(body.contents[0].parts[0].inlineData.mimeType, 'audio/wav');
   assert(body.contents[0].parts[0].inlineData.data.length > 0);
@@ -237,4 +238,35 @@ Deno.test('canonicalWav never forwards trailing bytes or a declared size beyond 
 Deno.test('canonicalWav returns null for anything parseWavHeader refuses', () => {
   assertEquals(canonicalWav(new Uint8Array(10)), null);
   assertEquals(canonicalWav(riff([['data', pcm(100)]])), null);
+});
+
+// P1907: on rare audio the model repeats one phrase until its own limit (32,768 tokens, $0.39 for 14 s).
+Deno.test('P1907: the output limit grows with the audio and stays far above real speech', () => {
+  assertEquals(maxOutputTokens(14_000), 520); // real 14 s pieces needed at most 87
+  assertEquals(maxOutputTokens(180_000), 5_500);
+  assertEquals(maxOutputTokens(500), 115);
+  assert(Number.isInteger(maxOutputTokens(13_337)));
+});
+
+Deno.test('P1907: transcribeWav sends the limit for the length of its clip', async () => {
+  for (const [seconds, limit] of [[1, 130], [120, 3_700]]) {
+    const f = fakeFetch(() => ok([{ text: 'x' }]));
+    await transcribeWav('K', makeWav({ seconds }), f.impl);
+    assertEquals(JSON.parse(String(f.calls[0].init.body)).generationConfig, { maxOutputTokens: limit });
+  }
+});
+
+Deno.test('P1907: an answer stopped at the limit is a failed attempt, never text', async () => {
+  const answer = (finishReason: string) => fakeFetch(() => new Response(JSON.stringify({
+    candidates: [{ finishReason, content: { parts: [{ audioTranscription: { text: 'global, top five in that meeting in ' } }] } }],
+  }), { status: 200 }));
+  const err = await assertRejects(() => transcribeWav('K', makeWav(), answer('MAX_TOKENS').impl), Error);
+  assert(!err.message.includes('meeting'), 'the message never carries what was said');
+  assertEquals(await transcribeWav('K', makeWav(), answer('STOP').impl), 'global, top five in that meeting in');
+});
+
+Deno.test('P1907: a file whose length cannot be read still gets a limit', async () => {
+  const f = fakeFetch(() => ok([{ text: 'x' }]));
+  await transcribeWav('K', new Uint8Array(100), f.impl);
+  assertEquals(JSON.parse(String(f.calls[0].init.body)).generationConfig, { maxOutputTokens: 5_500 });
 });

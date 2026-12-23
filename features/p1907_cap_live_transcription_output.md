@@ -5,11 +5,14 @@ rank: 375
 workstream: calls
 severity: high
 date_reported: '2026-12-23'
+date_resolved: 2026-12-23
+root_cause: "No output limit on either sender, and the text of an unfinished answer was used"
+resolution: "A limit of 100 + 30 tokens per second of audio; an answer that hits it is dropped"
 created_date: '2026-12-23'
 tags: [calls, transcription, cost, metered-services]
 disclosure: public
-delivery_stage: create-bug
-pipeline_ran: [create-bug, reproduce]
+delivery_stage: fix
+pipeline_ran: [create-bug, reproduce, fix]
 drafted_by: opus
 exec_model: opus
 exec_effort: medium
@@ -72,7 +75,7 @@ No new requests, retries, storage or log lines, except one error line for each s
 
 ## Acceptance Criteria
 
-- [ ] Both senders send an output limit that grows with the length of the audio
-- [ ] A live answer that hits the limit posts nothing and leaves no "silent" record
-- [ ] A voice note or clip that hits the limit counts as a failed attempt, never as text
-- [ ] The piece that ran to 32,768 tokens stops at the new limit on the live model
+- [x] Both senders send an output limit that grows with the length of the audio (`gemini-transcribe.test.ts`, `handler.test.ts`, P1907 tests)
+- [x] A live answer that hits the limit posts nothing and leaves no "silent" record (`handler.test.ts`)
+- [x] A voice note or clip that hits the limit counts as a failed attempt, never as text (`gemini-transcribe.test.ts`)
+- [x] The piece that ran to 32,768 tokens stops at the new limit on the live model: 520 tokens and refused through the fixed function; a normal 14 s piece returned its text in 20 tokens (2026-12-23)

@@ -121,7 +121,8 @@ export interface TranscriptAnswer {
  *
  * An empty text IS a legitimate result (silence: a candidate with STOP and no content, measured), never an error. But no
  * candidate, a finish other than STOP (a safety block, the token limit), or content in a shape this does not read is not
- * silence: the live text shows what there is and the piece is not complete.
+ * silence: the live text shows what there is and the piece is not complete. The exception is the token limit (P1907): ours
+ * is far above real speech, so that text is one phrase repeated. It is dropped, and the piece still reads as lost.
  */
 export function readTranscriptAnswer(payload: unknown): TranscriptAnswer {
   const candidate = (payload as {
@@ -131,6 +132,10 @@ export function readTranscriptAnswer(payload: unknown): TranscriptAnswer {
   const parts = Array.isArray(content?.parts) ? content.parts : [];
   // silence: no content at all, nothing in it but its role, or an empty list of parts
   const silent = parts.length === 0 && Object.entries(content ?? {}).every(([key, value]) => key === 'role' || (key === 'parts' && Array.isArray(value)));
+  if (candidate?.finishReason === 'MAX_TOKENS') {
+    console.error('[transcribe-slice] answer hit the output limit, text dropped');
+    return { text: '', complete: false };
+  }
   const text = parts[0]?.audioTranscription?.text ?? parts[0]?.text;
   return {
     text: typeof text === 'string' ? text.trim() : '',

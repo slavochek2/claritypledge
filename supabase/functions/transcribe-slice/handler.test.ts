@@ -846,7 +846,9 @@ Deno.test('P1861: reading the transcription answer: silence is complete, blocked
   for (const content of [{}, { role: 'model' }, { role: 'model', parts: [] }]) {
     assertEquals(readTranscriptAnswer({ candidates: [{ finishReason: 'STOP', content }] }), { text: '', complete: true });
   }
-  for (const reason of ['MAX_TOKENS', 'SAFETY', 'PROHIBITED_CONTENT', 'RECITATION', 'OTHER']) {
+  // P1907: our own limit is far above real speech, so an answer that hits it is one phrase repeated
+  assertEquals(readTranscriptAnswer({ candidates: [{ finishReason: 'MAX_TOKENS', ...said('top five, top five, top') }] }), { text: '', complete: false });
+  for (const reason of ['SAFETY', 'PROHIBITED_CONTENT', 'RECITATION', 'OTHER']) {
     assertEquals(readTranscriptAnswer({ candidates: [{ finishReason: reason, ...said('hi') }] }), { text: 'hi', complete: false });
   }
   assertEquals(readTranscriptAnswer({ promptFeedback: { blockReason: 'SAFETY' } }), { text: '', complete: false });
@@ -1077,4 +1079,21 @@ Deno.test('P1861: a warmup carrying any run field is refused', async () => {
     assertEquals(r.status, 400, JSON.stringify(extra));
     assertEquals(r.body.error, VERR.unknownField, JSON.stringify(extra));
   }
+});
+
+Deno.test('P1907: a runaway answer posts nothing and is not recorded as silence', async () => {
+  const runaway = { candidates: [{ finishReason: 'MAX_TOKENS', content: { parts: [{ audioTranscription: { text: 'top five in that meeting in global, '.repeat(40) } }] } }] };
+  let inserted = 0;
+  const { deps, rows } = withLedger({
+    transcribe: () => Promise.resolve(readTranscriptAnswer(runaway)),
+    insertMessage: () => { inserted++; return Promise.resolve('line'); },
+  });
+  const res = await call(deps, 'alice', { ...SLICE, ...PIECE });
+  assertEquals([res.status, res.body.text, inserted, rows.length], [200, '', 0, 0]);
+});
+
+Deno.test('P1907: the live request carries the limit for the length of its piece', async () => {
+  // index.ts starts a server on import, so its request is read as text
+  const src = await Deno.readTextFile(new URL('./index.ts', import.meta.url));
+  assert(/generationConfig: \{ maxOutputTokens: maxOutputTokens\(durationMs\) \}/.test(src));
 });

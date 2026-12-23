@@ -1,9 +1,11 @@
 import { createClient } from '@supabase/supabase-js';
 import { buildCorsHeaders } from '../_shared/cors.ts';
+import { maxOutputTokens } from '../_shared/gemini-transcribe.ts';
 import { activeRoomsQuery } from './active-rooms.ts';
 import { planChargeAllowed } from './plan-charge.ts';
 import { handleTranscribeSlice, ROOM_MAX_DURATION_MINUTES } from './handler.ts';
 import { readTranscriptAnswer } from './piece-ledger.ts';
+import { MAX_SLICE_DURATION_MS, parseWavHeader } from './validate.ts';
 
 // ── Entry point ──────────────────────────────────────────────────────────────
 // P1236 Decision 2: the live transcription path is an edge function, not the GCS
@@ -49,7 +51,7 @@ const GEMINI_ENDPOINT =
  * HTTP 400 `"Developer instruction is not enabled for this model"`. Measured against the
  * live API 2026-09-08, after every slice from a real phone came back a 502.
  *
- * So the request is **audio and nothing else**. That satisfies Decision 8 more strongly than
+ * So the request is **audio and an output limit (P1907), nothing else**. That satisfies Decision 8 more strongly than
  * the instruction ever did: there is no prompt for a participant's speech to be interpolated
  * into, because there is no prompt. `display_name`, prior `transcribe_messages.text` and
  * `transcribe_rooms.code` remain N/A by construction rather than by discipline.
@@ -178,6 +180,7 @@ Deno.serve((req: Request) =>
     },
 
     transcribe: async (audio) => {
+      const durationMs = parseWavHeader(audio)?.durationMs ?? MAX_SLICE_DURATION_MS;
       const response = await fetch(GEMINI_ENDPOINT, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_API_KEY },
@@ -185,6 +188,7 @@ Deno.serve((req: Request) =>
           // The API's native audio content part — never base64 embedded into a text
           // prompt (Security Review, AI Prompt Security). No systemInstruction: see above.
           contents: [{ parts: [{ inlineData: { mimeType: 'audio/wav', data: toBase64(audio) } }] }],
+          generationConfig: { maxOutputTokens: maxOutputTokens(durationMs) },
         }),
       });
       if (!response.ok) {
