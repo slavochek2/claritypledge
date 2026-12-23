@@ -18,10 +18,13 @@ enters this repository: tracks, voice probabilities and model answers live in --
   score            lost first words, word error rate, controls
   invented         words a model returns for pieces in which nobody speaks
   bill             tokens billed for speech, a quiet microphone and digital silence
+  channels         one upload with four people on four channels: what it bills and what comes back
+  selftest         checks of the simulation and the scoring, no model call
+  runaway          the pieces whose answer hit the output limit, asked again with and without a cap
 
 Keys: GEMINI_API_KEY from the environment. Use a tooling key, never the production ones.
 """
-import argparse, base64, concurrent.futures as cf, hashlib, json, os, re, struct, subprocess, sys, threading, time
+import argparse, base64, collections, concurrent.futures as cf, hashlib, json, os, random, re, struct, subprocess, sys, threading, time
 import urllib.error, urllib.request, wave, zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -33,8 +36,8 @@ DEV = ["TS3010c"]                      # settings are chosen here and never scor
 SR, FRAME = 16000, 512                 # Silero's frame: 32 ms
 TICK, LEAD = 13.0, 1.0                 # slice-recorder.ts SLICE_INTERVAL_MS / LEAD_IN_MS
 WINDOW = (600.0, 900.0)                # scored minutes 10 to 15
-FILLERS = {"um", "uh", "mm", "hmm", "er", "erm", "mmhmm", "uhhuh", "mmm", "uhm"}
-AUDIO_USD, OUT_USD, AUDIO_TPS = 2.0e-6, 12.0e-6, 25   # gemini-3.5-transcribe, metered-services.md
+FILLERS = {"um", "uh", "mm", "hmm", "er", "erm", "huh", "mmm", "uhm"}   # mm-hmm and uh-huh are split at the hyphen
+OUT_USD = 12.0e-6                      # gemini-3.5-transcribe, metered-services.md
 ANN = "https://groups.inf.ed.ac.uk/ami/AMICorpusAnnotations/ami_public_manual_1.6.2.zip"
 AUDIO = "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/{m}/audio/{m}.Headset-{h}.wav"
 PROMPT = ("Transcribe the speech in this audio verbatim. Output only the transcript, with no commentary, "
@@ -70,30 +73,34 @@ def agents(cache, m):
 
 
 def norm(text):
-    text = re.sub(r"<[^>]*>", " ", text.lower().replace("’", "'")).replace("-", "")
-    toks = (re.sub(r"[^\w]", "", x.replace("'", "")) for x in text.split())
+    text = re.sub(r"<[^>]*>", " ", text.lower()).replace("-", " ")
+    toks = (re.sub(r"[\W_]", "", x) for x in text.split())
     return [x for x in toks if x and x not in FILLERS]
 
 
+Word = collections.namedtuple("Word", "start end tok opens")   # opens: first real word of an utterance
+
+
 def words(cache, m, agent):
-    """(start, end, normalised token) of every spoken word of one person, fillers left out"""
-    out = []
-    for w in ET.parse(cache / f"ann/words/{m}.{agent}.words.xml").getroot().iter("w"):
-        if w.get("punc") == "true" or w.get("starttime") is None or w.get("endtime") is None:
-            continue
-        for tok in norm(w.text or ""):
-            out.append((float(w.get("starttime")), float(w.get("endtime")), tok))
-    return sorted(out)
-
-
-def first_words(ws):
-    """indexes of words that open an utterance: at least 1 s since the person's previous word"""
-    return [i for i, w in enumerate(ws) if i == 0 or w[0] - ws[i - 1][1] >= 1.0]
+    """one person's spoken words, fillers left out. An utterance starts after 1 s without any word of theirs, fillers
+    included, because a gate is already open while somebody says "um"."""
+    out, prev, fresh = [], -9.0, True
+    raw = [(float(w.get("starttime")), float(w.get("endtime")), w.text or "")
+           for w in ET.parse(cache / f"ann/words/{m}.{agent}.words.xml").getroot().iter("w")
+           if w.get("punc") != "true" and w.get("starttime") and w.get("endtime")]
+    for a, b, text in sorted(raw):
+        fresh = fresh or a - prev >= 1.0
+        for tok in norm(text):
+            out.append(Word(a, b, tok, fresh))
+            fresh = False
+        prev = max(prev, b)
+    return out
 
 
 # ---------- the gate ----------
-def spans(p, g):
-    """Causal: [(start_s, end_s, seen_s)]. seen_s is when the gate opened, i.e. when a device would know."""
+def bursts(p, g):
+    """[(start_s, end_s, seen_s)] of voice, with pre-roll and hold. seen_s is when a device knows the burst began.
+    Kept apart even when they touch: joining them here would tell an earlier tick about later speech."""
     f, out, i, n = FRAME / SR, [], 0, len(p)
     while i < n:
         if p[i] >= g["on"] and i + g["onset"] <= n and (p[i:i + g["onset"]] >= g["on"]).all():
@@ -102,11 +109,7 @@ def spans(p, g):
                 if p[j] >= g["off"]:
                     last = j
                 j += 1
-            s, e = max(0.0, i * f - g["pre"]), min(n * f, (last + 1) * f + g["hang"])
-            if out and s <= out[-1][1]:
-                out[-1] = (out[-1][0], e, out[-1][2])
-            else:
-                out.append((s, e, (i + g["onset"]) * f))
+            out.append((max(0.0, i * f - g["pre"]), min(n * f, (last + 1) * f + g["hang"]), (i + g["onset"]) * f))
             i = j
         else:
             i += 1
@@ -123,29 +126,32 @@ def pieces_shipped(dur, shift=0.0):
     return out
 
 
-def pieces_gated(sp, dur, g):
-    """same cadence; each tick sends only voiced audio not sent yet, or nothing"""
-    out, sent, t, k = [], 0.0, TICK, 0
+def pieces_gated(bs, dur, g):
+    """Same cadence; each tick sends the voiced audio it knows about and has not sent, or nothing. Speech running across a
+    cut starts the next piece 1 s earlier, as today. A piece shorter than min_piece is lengthened backwards with the
+    real sound before it, as far as the last audio sent; a continued one is not (its lead-in is already a repeat)."""
+    out, sent, last, t = [], 0.0, 0.0, TICK
     while True:
         now, parts, over = min(t, dur), [], False
-        for s, e, seen in sp:
-            if seen > now or e <= sent:
+        for s, e, seen in bs:
+            if seen > now or e <= sent or min(e, now) <= s:
                 continue
-            a, b = max(s, sent), min(e, now)
-            if b > a:
-                if s < sent and not parts:         # speech ran across the last cut
-                    a, over = max(0.0, a - LEAD), True
-                parts.append((a, b))
+            if seen <= last < e:                    # was still open at the previous cut
+                over = True
+                parts.append((max(0.0, last - LEAD), min(e, now)))
+            else:
+                parts.append((s, min(e, now)))
         if parts:
+            parts = merge(parts)
             short = g["min_piece"] - sum(b - a for a, b in parts)
             if short > 0 and not over:              # a clip under about 1 s makes the model invent words
                 a, b = parts[0]
-                parts[0] = (max(sent, a - short, 0.0), b)
+                parts[0] = (min(a, max(sent, a - short, 0.0)), b)
             sent = parts[-1][1]
             out.append((now, parts, over))
         if now >= dur:
             return out
-        t += TICK
+        last, t = now, t + TICK
 
 
 def build(p, dur, arm):
@@ -153,11 +159,16 @@ def build(p, dur, arm):
         return pieces_shipped(dur)
     if arm == "shifted":
         return pieces_shipped(dur, TICK / 2)
-    if arm == "skip":                      # today's pieces, untouched, minus those with no voice in them
-        sp = spans(p, GATE)
-        return [x for x in pieces_shipped(dur) if any(s < x[1][0][1] and e > x[1][0][0] for s, e, _ in sp)]
+    if arm == "skip":                       # today's pieces, untouched, minus those with no voice in them
+        out, prev = [], True
+        for now, [(s, e)], over in pieces_shipped(dur):
+            voice = bool((p[int(s * SR / FRAME):int(e * SR / FRAME)] >= GATE["on"]).any())
+            if voice:
+                out.append((now, [(s, e)], over and prev))
+            prev = voice
+        return out
     g = {**GATE, **VARIANTS[arm]}
-    return pieces_gated(spans(p, g), dur, g)
+    return pieces_gated(bursts(p, g), dur, g)
 
 
 def mark(cache, m, headsets, n, margin=0.3):
@@ -169,19 +180,24 @@ def mark(cache, m, headsets, n, margin=0.3):
     return keep
 
 
-def alone(cache, t, p, strict=True):
+def alone(cache, t, p, noise=True):
     """Estimate for a call, where each person sits alone: this track without the neighbours its headset also hears.
-    strict: only moments when somebody else speaks and this person does not are silenced, so breath, typing and other
-    false alarms still cost money. Not strict: voice counts only near this person's own sounds."""
+    While somebody else speaks and this person does not, their own room is unknown, so those moments are filled with the
+    detector's readings from the same track's moments when nobody speaks: breath, typing and other false alarms keep
+    costing money at their measured rate. noise=False fills with nothing, which is the best case."""
     m, h = t.split("_")
+    others = mark(cache, m, [k for k in agents(cache, m) if k != int(h)], len(p))
     own = mark(cache, m, [int(h)], len(p))
-    if not strict:
-        return np.where(own, p, 0)
-    return np.where(own | ~mark(cache, m, [k for k in agents(cache, m) if k != int(h)], len(p)), p, 0)
+    q, gap, room = p.copy(), others & ~own, p[~others & ~own]
+    if noise and len(room) * FRAME / SR < 30:
+        raise SystemExit(f"{t}: under 30 s with nobody speaking, no estimate possible")
+    q[gap] = np.resize(room, gap.sum()) if noise else 0
+    return q
 
 
 def pair(cache, m, hs):
-    """Estimate for a two-person call: two people of the meeting taken as one, so each side talks about half the time."""
+    """Stand-in for one side of a two-person call: two people of the meeting taken as one, so a side talks about half the
+    time. Not two real callers: moments when both talk count once."""
     ps = [alone(cache, f"{m}_{h}", np.load(cache / "prob" / f"{m}_{h}.npy")) for h in hs]
     n = min(map(len, ps))
     return np.maximum(ps[0][:n], ps[1][:n])
@@ -191,8 +207,10 @@ def seconds(pieces):
     return sum(b - a for _, parts, _ in pieces for a, b in parts)
 
 
-def covered(pieces, a, b):
-    return any(x <= a and b <= y for _, parts, _ in pieces for x, y in merge(parts))
+def covered(pieces):
+    """-> test: was all of [a, b] sent, in one piece or across several?"""
+    iv = merge([x for _, parts, _ in pieces for x in parts])
+    return lambda a, b: any(x <= a + 1e-6 and b <= y + 1e-6 for x, y in iv)
 
 
 def merge(parts):
@@ -206,23 +224,32 @@ def merge(parts):
 
 
 # ---------- models ----------
-def to_wav(pcm):
+def to_wav(pcm, ch=1):
     d = pcm.astype("<i2").tobytes()
     return (b"RIFF" + struct.pack("<I", 36 + len(d)) + b"WAVEfmt " +
-            struct.pack("<IHHIIHH", 16, 1, 1, SR, SR * 2, 2, 16) + b"data" + struct.pack("<I", len(d)) + d)
+            struct.pack("<IHHIIHH", 16, 1, ch, SR, SR * 2 * ch, 2 * ch, 16) + b"data" + struct.pack("<I", len(d)) + d)
 
 
-def ask(cache, model, pcm):
+CALLS, MAX_CALLS = [], 6000                 # paid calls of this run; more than this is a mistake, not a measurement
+
+
+def ask(cache, model, pcm, channels=1, cap=0, again=False):
     """-> {text, in, out, finish}; an empty answer is a result, a failed call raises"""
-    w = to_wav(pcm)
-    path = cache / "answers" / (hashlib.sha256(f"{model}|{PROMPT}|".encode() + w).hexdigest() + ".json")
+    w = to_wav(pcm, channels)
+    tag = f"{model}|{PROMPT}|" + (f"cap{cap}|" if cap else "") + ("again|" if again else "")
+    path = cache / "answers" / (hashlib.sha256(tag.encode() + w).hexdigest() + ".json")
     if path.exists():
         return json.loads(path.read_text())
     parts, body = [{"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(w).decode()}}], {}
     if "transcribe" not in model:          # gemini-3.5-transcribe takes audio and nothing else
         parts.append({"text": PROMPT})
         body["generationConfig"] = {"temperature": 0}
+    if cap:
+        body.setdefault("generationConfig", {})["maxOutputTokens"] = cap
     body["contents"] = [{"parts": parts}]
+    CALLS.append(1)
+    if len(CALLS) > MAX_CALLS:
+        raise SystemExit(f"over {MAX_CALLS} paid calls in one run, stopping")
     err = None
     for i in range(7):
         try:
@@ -238,10 +265,12 @@ def ask(cache, model, pcm):
                 raise RuntimeError(err)
         except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
             err = repr(e)
-        time.sleep(2 ** i)
+        time.sleep(2 ** i * random.uniform(0.5, 1.5))
     else:
         raise RuntimeError(f"gave up: {err}")
-    c = (j.get("candidates") or [{}])[0]
+    if not j.get("candidates"):
+        raise RuntimeError(f"no answer: {str(j)[:200]}")          # never read as silence
+    c = j["candidates"][0]
     ps = (c.get("content") or {}).get("parts") or []
     u = j.get("usageMetadata") or {}
     out = dict(text=" ".join((q.get("audioTranscription") or {}).get("text") or q.get("text") or "" for q in ps).strip(),
@@ -254,10 +283,11 @@ def ask(cache, model, pcm):
 
 
 def dedupe(chains):
-    """the shipped dedup.ts, run by node: chains of [(text, overlaps_previous)] -> stored text per piece, per chain"""
+    """the shipped dedup.ts, run by node, fed as piece-ledger.ts feeds it: only the text of the piece right before, and
+    nothing when the shared second is silent. chains of [(text, shares_a_second)] -> stored text per piece, per chain"""
     js = ("import {dedupeSliceText as d} from '%s';let s='';for await(const c of process.stdin)s+=c;"
-          "console.log(JSON.stringify(JSON.parse(s).map(ch=>{let prev='';const out=[];for(const [t,o] of ch){"
-          "const x=o?d(prev,t).text:t;out.push(x);if(x)prev=x;else if(!t)prev='';}return out})))"
+          "console.log(JSON.stringify(JSON.parse(s).map(ch=>{let prev=null;return ch.map(([t,o])=>{"
+          "const x=o?d(prev,t).text:t;prev=x||null;return x})})))"
           % (REPO / "supabase/functions/transcribe-slice/dedup.ts").as_uri())
     r = subprocess.run(["node", "--input-type=module", "-e", js], input=json.dumps(chains), capture_output=True, text=True)
     if r.returncode:
@@ -265,8 +295,14 @@ def dedupe(chains):
     return json.loads(r.stdout)
 
 
+def lead_in_silent(pcm):
+    """lead-in.ts leadInIsSilent: the shared second stays 20 dB under the loudest 50 ms of the piece"""
+    lv = [np.sqrt(np.mean(pcm[i:i + 800].astype(float) ** 2)) for i in range(0, len(pcm), 800)]
+    return max(lv[:20]) < max(lv) * 0.1
+
+
 def in_window(pieces):
-    return [x for x in pieces if WINDOW[0] < x[0] <= WINDOW[1] + TICK and x[1][0][0] < WINDOW[1]]
+    return [x for x in pieces if x[0] > WINDOW[0] and x[1][0][0] < WINDOW[1]]
 
 
 def cut(a, parts):
@@ -274,19 +310,21 @@ def cut(a, parts):
 
 
 def transcripts(cache, ts, arm, model, workers):
-    """track -> [(token, start, end of its piece)] for the scored window, plus token totals"""
+    """track -> [(token, spans of its piece)] for the scored window, plus token totals. An answer cut at the output limit
+    counts as no text: it is one phrase repeated thousands of times."""
     jobs, chains, when = [], {}, {}
     for t in ts:
         a, p = audio(cache, t), np.load(cache / "prob" / f"{t}.npy")
         for i, (_, parts, over) in enumerate(in_window(build(p, len(a) / SR, arm))):
-            jobs.append((t, i, over, cut(a, parts)))
-            when.setdefault(t, []).append((parts[0][0], parts[-1][1]))
+            x = cut(a, parts)
+            jobs.append((t, i, over and not lead_in_silent(x), x))
+            when.setdefault(t, []).append(tuple(parts))
     with cf.ThreadPoolExecutor(workers) as ex:
         res = list(ex.map(lambda j: ask(cache, model, j[3]), jobs))
     bad = [r["finish"] for r in res if r["finish"] != "STOP"]
     for (t, i, over, _), r in zip(jobs, res):
-        chains.setdefault(t, []).append([r["text"], over])
-    text = {t: [(tok, *span) for piece, span in zip(texts, when.get(t, [])) for tok in norm(piece)]
+        chains.setdefault(t, []).append([r["text"] if r["finish"] == "STOP" else "", over])
+    text = {t: [(tok, span) for piece, span in zip(texts, when.get(t, [])) for tok in norm(piece)]
             for t, texts in zip(ts, dedupe([chains.get(t, []) for t in ts]))}
     return text, dict(calls=len(jobs), audio_s=round(sum(len(j[3]) for j in jobs) / SR), tok_in=sum(r["in"] for r in res),
                       tok_out=sum(r["out"] for r in res), not_stop=bad)
@@ -294,49 +332,58 @@ def transcripts(cache, ts, arm, model, workers):
 
 # ---------- scoring ----------
 def align(ref, hyp):
-    """Levenshtein. -> (hit per ref word, substitutions, deletions, indexes of inserted hyp words)"""
-    n, m = len(ref), len(hyp)
+    """Levenshtein in which a returned word may only stand for a word spoken while its piece was recorded (0.5 s slack).
+    ref: Words, hyp: [(token, spans)]. -> (hit per ref word, error per ref word, indexes of inserted hyp words)"""
+    n, m, far = len(ref), len(hyp), 10 ** 6
+    tok = np.array([h[0] for h in hyp], dtype=object)
+    lo, hi = np.array([h[1][0][0] for h in hyp]), np.array([h[1][-1][1] for h in hyp])
+    cost = np.empty((n, m), np.int32)
+    for i, w in enumerate(ref):
+        cost[i] = np.where((w.start < hi + 0.5) & (w.end > lo - 0.5), (tok != w.tok).astype(np.int32), far)
     d = np.zeros((n + 1, m + 1), np.int32)
     d[:, 0], d[0] = np.arange(n + 1), np.arange(m + 1)
-    H = np.array(hyp, dtype=object)
     for i in range(1, n + 1):
-        base = np.minimum(d[i - 1, 1:] + 1, d[i - 1, :-1] + (H != ref[i - 1]) if m else 0)
-        row = d[i]
+        base = np.minimum(d[i - 1, 1:] + 1, d[i - 1, :-1] + cost[i - 1])
         for j in range(1, m + 1):
-            row[j] = min(base[j - 1], row[j - 1] + 1)
-    hit, s, x, ins, i, j = [False] * n, 0, 0, [], n, m
+            d[i, j] = min(base[j - 1], d[i, j - 1] + 1)
+    hit, err, ins, i, j = [False] * n, ["del"] * n, [], n, m
     while i or j:
-        if i and j and d[i, j] == d[i - 1, j - 1] + (ref[i - 1] != hyp[j - 1]):
-            hit[i - 1] = ref[i - 1] == hyp[j - 1]
-            s += not hit[i - 1]
+        if i and j and d[i, j] == d[i - 1, j - 1] + cost[i - 1, j - 1]:
             i, j = i - 1, j - 1
+            hit[i], err[i] = cost[i, j] == 0, "" if cost[i, j] == 0 else "sub"
         elif i and d[i, j] == d[i - 1, j] + 1:
-            x, i = x + 1, i - 1
+            i -= 1
         else:
             j -= 1
             ins.append(j)
-    return hit, s, x, ins
+    return hit, err, ins
 
 
 def scored_words(cache, t):
+    """words around the window, so speech sent at its edges has something to match, and which of them are scored"""
     m, h = t.split("_")
-    ws = words(cache, m, agents(cache, m)[int(h)])
-    firsts = set(first_words(ws))
-    keep = [i for i, w in enumerate(ws) if WINDOW[0] <= w[0] and w[1] <= WINDOW[1]]
-    return [ws[i] for i in keep], [k for k, i in enumerate(keep) if i in firsts]
+    ws = [w for w in words(cache, m, agents(cache, m)[int(h)]) if WINDOW[0] - 15 <= w.start and w.end <= WINDOW[1] + 15]
+    return ws, [WINDOW[0] <= w.start and w.end <= WINDOW[1] for w in ws]
 
 
 def split_inserted(cache, t, hyp, ins):
-    """Inserted words a neighbour said during that piece (their voice reached this headset) against words nobody said."""
+    """Extra words inside the window: those a neighbour said while the piece was recorded (their voice reached this
+    headset; each spoken word excuses one) and those nobody said."""
     m, h = t.split("_")
     other = [w for k, ag in agents(cache, m).items() if k != int(h) for w in words(cache, m, ag)]
-    near = {}
+    left, heard, none = {}, 0, 0
     for i in ins:
-        tok, a, b = hyp[i]
-        if (a, b) not in near:
-            near[a, b] = {w[2] for w in other if w[1] > a - 1 and w[0] < b + 1}
-    heard = sum(hyp[i][0] in near[hyp[i][1:]] for i in ins)
-    return heard, len(ins) - heard
+        tok, sp = hyp[i]
+        if not WINDOW[0] <= (sp[0][0] + sp[-1][1]) / 2 <= WINDOW[1]:
+            continue
+        if sp not in left:
+            left[sp] = collections.Counter(w.tok for w in other if any(w.end > a - 0.5 and w.start < b + 0.5 for a, b in sp))
+        if left[sp][tok] > 0:
+            left[sp][tok] -= 1
+            heard += 1
+        else:
+            none += 1
+    return heard, none
 
 
 def boot(pairs, n=4000):
@@ -415,7 +462,7 @@ def c_share(a):
         for t in [t for t in have(a) if t.startswith(m)]:
             p = np.load(a.cache / "prob" / f"{t}.npy")
             dur = len(p) * FRAME / SR
-            own = seconds([(0, merge([(s, e) for s, e, _ in words(a.cache, m, agents(a.cache, m)[int(t[-1])])]), 0)])
+            own = seconds([(0, merge([(w.start, w.end) for w in words(a.cache, m, agents(a.cache, m)[int(t[-1])])]), 0)])
             row += [dur, (p < 0.5).mean() * dur, own, seconds(pieces_shipped(dur)), *(seconds(build(p, dur, v)) for v in VARIANTS),
                     seconds(build(alone(a.cache, t, p), dur, "gated")), seconds(build(alone(a.cache, t, p, False), dur, "gated")), 0,
                     seconds(build(p, dur, "skip")), seconds(build(alone(a.cache, t, p), dur, "skip")), 0]
@@ -442,35 +489,38 @@ def c_arms(a):
 
 def c_score(a):
     ts = have(a)
-    base, _ = transcripts(a.cache, ts, "shipped", a.model, a.workers)
     ref = {t: scored_words(a.cache, t) for t in ts}
-    hits = {t: align([w[2] for w in ref[t][0]], [w[0] for w in base[t]])[0] for t in ts}
-    nf = sum(len(ref[t][1]) for t in ts)
-    print(f"{len(ts)} tracks, {sum(len(r[0]) for r in ref.values())} words, {nf} utterances; model {a.model}")
-    print(f"{'arm':9}{'own-word error':>15}{'sub':>6}{'del':>6}{'nobody said':>13}{'neighbour':>11}{'first ok':>10}{'lost':>12}{'gained':>8}{'lost 95%':>14}{'audio cut':>11}")
+    base, _ = transcripts(a.cache, ts, "shipped", a.model, a.workers)
+    hits = {t: align(ref[t][0], base[t])[0] for t in ts}
+    first = {t: [k for k, w in enumerate(ref[t][0]) if w.opens and ref[t][1][k]] for t in ts}
+    nf, N = sum(map(len, first.values())), sum(sum(r[1]) for r in ref.values())
+    print(f"{len(ts)} tracks, {N} words, {nf} utterances; model {a.model}")
+    print(f"{'arm':9}{'own-word error':>15}{'all errors':>12}{'sub':>6}{'del':>6}{'nobody said':>13}{'neighbour':>11}{'first ok':>10}"
+          f"{'lost':>12}{'gained':>8}{'lost 95%':>14}{'not sent':>11}{'cut answers':>13}")
     for arm in a.arms:
-        txt, _ = transcripts(a.cache, ts, arm, a.model, a.workers)
-        S = D = I = B = N = ok = gain = cutn = 0
-        pairs = []
+        txt, use = transcripts(a.cache, ts, arm, a.model, a.workers)
+        n, ok, gain, cutn, pairs = collections.Counter(), 0, 0, 0, []
         for t in ts:
-            ws, fi = ref[t]
-            h, s, d, ins = align([w[2] for w in ws], [w[0] for w in txt[t]])
+            ws, inside = ref[t]
+            h, err, ins = align(ws, txt[t])
+            n.update(e for e, x in zip(err, inside) if x)
             near, none = split_inserted(a.cache, t, txt[t], ins)
-            S, D, I, B, N = S + s, D + d, I + none, B + near, N + len(ws)
-            lost = [k for k in fi if hits[t][k] and not h[k]]
-            ok += sum(h[k] for k in fi)
-            gain += sum(h[k] and not hits[t][k] for k in fi)
-            pairs.append((len(lost), len(fi)))
+            n.update({"near": near, "none": none})
+            lost = [k for k in first[t] if hits[t][k] and not h[k]]
+            ok += sum(h[k] for k in first[t])
+            gain += sum(h[k] and not hits[t][k] for k in first[t])
+            pairs.append((len(lost), len(first[t])))
             p = np.load(a.cache / "prob" / f"{t}.npy")
-            pc = build(p, len(p) * FRAME / SR, arm)
-            cutn += sum(not covered(pc, *ws[k][:2]) for k in fi)
+            sent = covered(build(p, len(p) * FRAME / SR, arm))
+            cutn += sum(not sent(ws[k].start, ws[k].end) for k in first[t])
             if a.show:
                 for k in lost:
-                    print("   ", t, f"{ws[k][0]:.2f}", "AUDIO CUT" if not covered(pc, *ws[k][:2]) else "sent",
-                          " ".join(w[2] for w in ws[k:k + 5]))
-        L = sum(x for x, _ in pairs)
+                    print("   ", t, f"{ws[k].start:.2f}", "sent" if sent(ws[k].start, ws[k].end) else "NOT SENT",
+                          " ".join(w.tok for w in ws[k:k + 5]))
+        L, e = sum(x for x, _ in pairs), n["sub"] + n["del"] + n["none"]
         lo, hi = boot(pairs)
-        print(f"{arm:9}{(S + D + I) / N:15.1%}{S:6}{D:6}{I:13}{B:11}{ok:10}{L:5} {L / nf:6.1%}{gain:8}{lo:7.1%}-{hi:.1%}{cutn:5} {cutn / nf:5.1%}")
+        print(f"{arm:9}{e / N:15.1%}{(e + n['near']) / N:12.1%}{n['sub']:6}{n['del']:6}{n['none']:13}{n['near']:11}{ok:10}{L:5} {L / nf:6.1%}"
+              f"{gain:8}{lo:7.1%}-{hi:.1%}{cutn:5} {cutn / nf:5.1%}{len(use['not_stop']):13}")
 
 
 def c_invented(a):
@@ -512,9 +562,58 @@ def c_bill(a):
         print(f"{a.model} | {k:22} | in {r['in']:4} | out {r['out']:3} | {r['text'][:60]!r}")
 
 
+def c_selftest(a):
+    """no model call. Each check fails on the defect a review found in the first version."""
+    f = FRAME / SR
+    for t in have(a)[:6]:
+        p = np.load(a.cache / "prob" / f"{t}.npy")
+        for arm in ("gated", "skip"):
+            full = build(p, len(p) * f, arm)
+            for tick in range(13, 1300, 91):          # what was sent by a tick must not depend on what came later
+                cutp = p[:int(tick / f)]
+                early = [x for x in build(cutp, tick, arm) if x[0] <= tick - 13]
+                assert early == [x for x in full if x[0] <= tick - 13], (t, arm, tick)
+                q = p.copy()
+                q[int(tick / f) + 1:] = 1.0            # loud speech right after the tick
+                now = [x for x in build(q, len(q) * f, arm) if x[0] <= tick]
+                assert now == [x for x in full if x[0] <= tick], (t, arm, tick, "saw the future")
+        assert covered(pieces_shipped(100))(12.0, 14.5) and not covered([(13, [(0, 5)], False)])(4.9, 5.1)
+    go = [Word(10, 10.2, "go", True), Word(200, 200.2, "go", True)]
+    assert align(go, [("go", ((5.0, 19.0),))])[0] == [True, False] and align(go, [("go", ((190.0, 204.0),))])[0] == [False, True]
+    assert align(go, [])[1] == ["del", "del"]
+    assert dedupe([[["we reached the actual", False], ["the actual screen on", False]], [["a b c d", False], ["c d e", True], ["", False], ["e f", True]]]) \
+        == [["we reached the actual", "the actual screen on"], ["a b c d", "e", "", "e f"]]
+    assert norm("Uh-huh, twenty-five L_C_D_ mm-hmm") == ["twenty", "five", "lcd"]
+    print("selftest ok")
+
+
+def c_channels(a):
+    """four people, each at their own busiest 14 s, as four files and then as one file with four channels"""
+    m = a.meetings[0]
+    seg = []
+    for h, ag in sorted(agents(a.cache, m).items()):
+        x = [w.start for w in words(a.cache, m, ag)]
+        s = max(range(60, int(max(x)) - 14, 7), key=lambda v: sum(v <= y < v + 14 for y in x))
+        seg.append(audio(a.cache, f"{m}_{h}")[s * SR:(s + 14) * SR])
+    for name, x, ch in [*((f"person {i} alone", x, 1) for i, x in enumerate(seg)), ("all four, 4 channels", np.stack(seg, 1).ravel(), 4)]:
+        r = ask(a.cache, a.model, x, channels=ch)
+        print(f"{name:22} | in {r['in']:4} | {len(norm(r['text'])):3} words | {r['text'][:70]!r}")
+
+
+def c_runaway(a):
+    for t in have(a):
+        x, p = audio(a.cache, t), np.load(a.cache / "prob" / f"{t}.npy")
+        for now, parts, _ in in_window(build(p, len(x) / SR, "shifted")):
+            pcm = cut(x, parts)
+            if ask(a.cache, a.model, pcm)["finish"] != "STOP":
+                for cap, again in ((0, False), (0, True), (400, False)):
+                    r = ask(a.cache, a.model, pcm, cap=cap, again=again)
+                    print(f"{t} {parts[0][0]:.1f} s | cap {cap or 'none':>4} | out {r['out']:5} tokens ${r['out'] * OUT_USD:.3f} | {r['finish']}")
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["fetch", "vad", "share", "arms", "score", "invented", "bill"])
+    ap.add_argument("cmd", choices=["fetch", "vad", "share", "arms", "score", "invented", "bill", "channels", "runaway", "selftest"])
     ap.add_argument("--cache", type=Path, default=Path("~/.cache/cp-p1742-ami").expanduser())
     ap.add_argument("--dev", action="store_true", help="the settings meeting instead of the scored ones")
     ap.add_argument("--arms", nargs="+", default=["shipped", "gated", "shifted"], choices=["shipped", "shifted", "skip", *VARIANTS])
