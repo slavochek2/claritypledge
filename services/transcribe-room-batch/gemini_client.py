@@ -1,7 +1,7 @@
 """
 P1307 Decision 5: one ≤5-minute WAV in, its transcript out.
 
-The request is audio and nothing else — the same shape transcribe-slice sends (no
+The request is audio and an output limit (P1907), nothing else — the same shape transcribe-slice sends (no
 systemInstruction: gemini-3.5-transcribe rejects it; no text part: nothing a participant said,
 and no display name, room code or event title, can enter a prompt, because there is none).
 
@@ -12,9 +12,12 @@ whole recording: P1237 RQ5 measured a long file being billed in full and silentl
 from __future__ import annotations
 
 import base64
+import io
 import json
+import math
 import urllib.error
 import urllib.request
+import wave
 
 from config import GEMINI_API_KEY, GEMINI_MODEL, GEMINI_TIMEOUT_SECONDS
 
@@ -22,10 +25,18 @@ from config import GEMINI_API_KEY, GEMINI_MODEL, GEMINI_TIMEOUT_SECONDS
 class TranscriptionError(Exception):
     """Carries an HTTP status only. Never the response body, which can echo request details."""
 
-    def __init__(self, status: int | None, retryable: bool):
+    def __init__(self, status: int | None, retryable: bool, runaway: bool = False):
         super().__init__(f"Gemini request failed (status {status})")
         self.status = status
         self.retryable = retryable
+        self.runaway = runaway   # P1907: the answer hit max_output_tokens, so it is one phrase repeated
+
+
+def max_output_tokens(wav: bytes) -> int:
+    """P1907: on rare audio the model repeats one phrase until its own limit of 32,768 tokens ($0.39). Same limit as
+    maxOutputTokens in supabase/functions/_shared/gemini-transcribe.ts, where the numbers are explained."""
+    with wave.open(io.BytesIO(wav)) as source:
+        return 100 + math.ceil(source.getnframes() / source.getframerate() * 30)
 
 
 def transcribe_segment(wav: bytes) -> str:
@@ -34,6 +45,7 @@ def transcribe_segment(wav: bytes) -> str:
     endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
     body = json.dumps({
         "contents": [{"parts": [{"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(wav).decode("ascii")}}]}],
+        "generationConfig": {"maxOutputTokens": max_output_tokens(wav)},
     }).encode("utf-8")
     request = urllib.request.Request(
         endpoint,
@@ -48,6 +60,9 @@ def transcribe_segment(wav: bytes) -> str:
         raise TranscriptionError(err.code, retryable=err.code == 429 or err.code >= 500) from None
     except (urllib.error.URLError, TimeoutError):
         raise TranscriptionError(None, retryable=True) from None
+
+    if (payload.get("candidates") or [{}])[0].get("finishReason") == "MAX_TOKENS":
+        raise TranscriptionError(None, retryable=True, runaway=True)
 
     # The transcript is at parts[0].audioTranscription.text for a transcription model; `.text`
     # is the fallback. Reading the wrong field yields "" — indistinguishable from silence — so

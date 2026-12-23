@@ -59,6 +59,26 @@ def ended_by_staleness(member: dict) -> bool:
     return (ended - seen).total_seconds() >= STALE_MINUTES * 60
 
 
+RUNAWAY_MIN_MS = 20_000   # P1907: a repeating piece this short is dropped instead of halved again
+
+
+def transcribe_pieces(pcm: bytes, offset_ms: int) -> tuple[list[tuple[int, bytes, str]], int]:
+    """([(offset_ms, pcm, text)], lost stretches). When the model repeats itself (P1907) the same audio gives the same
+    answer again, so the piece is halved until only a short stretch around the repetition is lost."""
+    try:
+        return [(offset_ms, pcm, transcribe_segment(audio.encode_wav(pcm)))], 0
+    except TranscriptionError as err:
+        if not getattr(err, "runaway", False):
+            raise
+    if audio.pcm_duration_ms(pcm) <= RUNAWAY_MIN_MS:
+        logger.error("a stretch of %d ms was dropped: the model repeated itself", audio.pcm_duration_ms(pcm))
+        return [], 1
+    half = len(pcm) // 4 * 2   # whole 16-bit samples
+    left, lost_left = transcribe_pieces(pcm[:half], offset_ms)
+    right, lost_right = transcribe_pieces(pcm[half:], offset_ms + audio.pcm_duration_ms(pcm[:half]))
+    return left + right, lost_left + lost_right
+
+
 def transcribe_member(room_code: str, member_id: str) -> tuple[list[Entry], bool, dict]:
     """Returns (entries, incomplete, stats). Stats are counts only — safe to log."""
     objects = audio.list_room_objects(GCS_BUCKET, room_code)
@@ -70,19 +90,21 @@ def transcribe_member(room_code: str, member_id: str) -> tuple[list[Entry], bool
     runs, orphaned = audio.split_into_runs(chunks)
 
     entries: list[Entry] = []
-    segment_count = 0
+    segment_count = runaway = 0
     for run in runs:
         start_ms = audio.run_start_ms(run[0][0], CHUNK_SECONDS)
         for piece_offset_ms, pcm in audio.iter_run_pieces(run, chunk_s=CHUNK_SECONDS):   # <= 15 min in memory at a time
             for offset_ms, piece in audio.split_pcm(pcm, SEGMENT_SECONDS):
                 segment_count += 1
-                text = transcribe_segment(audio.encode_wav(piece))
-                entries.extend(sentences_with_times(
-                    member_id, text, start_ms + piece_offset_ms + offset_ms, audio.pcm_duration_ms(piece)))
+                texts, lost = transcribe_pieces(piece, offset_ms)
+                runaway += lost
+                for at_ms, part, text in texts:
+                    entries.extend(sentences_with_times(
+                        member_id, text, start_ms + piece_offset_ms + at_ms, audio.pcm_duration_ms(part)))
             del pcm
 
-    stats = {"chunks": len(refs), "missing": len(missing), "orphaned": orphaned, "runs": len(runs), "segments": segment_count}
-    return entries, bool(missing or orphaned), stats
+    stats = {"chunks": len(refs), "missing": len(missing), "orphaned": orphaned, "runs": len(runs), "segments": segment_count, "runaway": runaway}
+    return entries, bool(missing or orphaned or runaway), stats
 
 
 def write_member_into_room_transcript(room_id: str, member_id: str, display_name: str, entries: list[Entry], incomplete: bool) -> None:
