@@ -6896,14 +6896,16 @@ P1905 was checked on Android Chrome only. After it is live, on an iPhone in Safa
 
 ---
 
-## Cap the output of live transcription: one 14 s piece can bill 32,768 tokens and post them as text
+<!-- cleared by P1907 2026-12-23: "Cap the output of live transcription: one 14 s piece can bill 32,768 tokens and post them as text" (INBOX-617), resolved: all three senders carry an output limit; tests in gemini-transcribe.test.ts, handler.test.ts and test_p1907_output_limit.py -->
 
-**ID:** INBOX-617
+## Deploy the after-call transcription worker with the P1907 fix
+
+**ID:** INBOX-620
 **Date:** 2026-12-23
 **Status:** proposed
 **due:** week
 
-P1742 found audio on which `gemini-3.5-transcribe` repeats itself until its output limit: 32,768 tokens, about $0.39 for one 14 s piece (about two hours of one microphone), the same on every try; 2 of about 3,000 pieces. `transcribe-slice/index.ts` and `_shared/gemini-transcribe.ts` send no `maxOutputTokens`, and an unfinished answer's text is still shown. `maxOutputTokens: 400` stopped it at $0.005 for a 14 s piece; clips of up to 3 minutes need a larger, length-based limit. Fix through `/fix`. Done when both calls send a limit and a repeated, unfinished answer is not posted. Reproduce: `scripts/p1742-silence-gate-bench.py runaway`.
+`/push` updates the site and the edge functions, not the Cloud Run worker `transcribe-room-batch`. Until it is deployed, the after-call transcript can still save repeated text and pay for it. Build the image from `services/transcribe-room-batch/` on pushed main, then `gcloud run services update transcribe-room-batch --image …` as in `docs/technical/infrastructure.md` (Room whole-recording pass), and check that one finished call gets its transcript. Needs the founder's OK: it is a production deploy.
 
 ---
 

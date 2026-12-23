@@ -14,13 +14,13 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Consequences:** Estimated cost per hour: four people $0.96 to $0.49, two people $0.57 to $0.43. Trim has NOT passed its own rule yet: 60.2% (four people) and 37.8% (two people) are estimates, and 3.4% of first words were lost against a limit of 2%. **UNTESTED on a real remote call. Falsifier:** that call misses either number; then sending stays as it is.
 **References:** [P1742](../features/done/2026-06-10/p1742_cheaper_call_transcription.md) · `scripts/p1742-silence-gate-bench.py` · 2026-12-12 (P1822)
 
-## 2026-12-23 [technical]: Every transcription request carries an output limit, and an answer that reaches it is never text (P1907). On its branch, not live yet
+## 2026-12-23 [technical]: Every transcription request carries an output limit, and an answer that reaches it is never text (P1907)
 
 **Context:** On rare audio `gemini-3.5-transcribe` repeats one phrase until its own limit of 32,768 tokens: $0.39 for 14 seconds, and the repeated text was posted. It was seen on 2 of about 3,000 pieces, with the same result on every try.
 **Decision:** The limit is 100 + 30 tokens per second of audio. Real English needed at most 87 tokens for 14 s, and fast synthetic speech in six other languages 5.7 to 8.4 a second. An answer that reaches it is dropped: a live piece counts as lost, a voice note as a failed attempt. The after-call worker halves the piece until 20 s or less is lost and marks that person incomplete.
 **Alternatives rejected:** Keeping the text of a stopped answer (what P1861 did, when no limit of ours could cause it): it is one phrase repeated. Failing the worker's whole job: the same audio repeats again, so the person would never get a transcript.
 **Consequences:** A new sender of a paid model needs a limit from the start. The first audit searched `supabase/functions` only and missed the worker in `services/`; two reviewers found it. Search the whole repo by model name. The worker is deployed by hand, separately from the site and the functions. **Falsifier:** real speech is dropped at the limit.
-**References:** [P1907](../features/p1907_cap_live_transcription_output.md) · P1861
+**References:** [P1907](../features/done/2026-06-10/p1907_cap_live_transcription_output.md) · P1861
 
 ## 2026-12-23 [product]: Whoever starts AI transcription in a call is asked first, and the others are told (P1857 round 12). Built on its branch, not live yet
 
