@@ -50,6 +50,9 @@ import {
   endMyCapture as endMyCaptureRpc,
   prewarmSlicePath,
 } from '@/app/data/transcribe-service';
+import {
+  clearRefusedStart, refusedStart, sayIfNotCarriedOn, type CaptureRoomView, type CaptureStartResult, type StartCaptureOptions,
+} from './room-capture-start';
 import { createLiveRun } from './room-capture-live-run';
 import type { MovedTo, SliceDestination } from '@/app/data/transcribe-slice-destination';
 import { STOPPED_ELSEWHERE_NOTICE } from '@/app/components/session/capture-copy';
@@ -88,7 +91,6 @@ import {
   hasActiveLiveSession,
   shouldPauseForLocation,
   type CapturePhase,
-  type CaptureRoomInfo,
   viewOfCapture,
 } from './room-capture-core';
 
@@ -120,30 +122,7 @@ const MIC_SWITCHED_NOTICE_MS = 8_000;
 
 // ─── Context ─────────────────────────────────────────────────────────────────
 
-/** The room a capture is in, as the callers of startCapture see it. */
-export type CaptureRoomView = CaptureRoomInfo;
-
-export interface StartCaptureOptions {
-  eventId: string | null;
-  displayName: string;
-  /** P1604: start in THIS chat (its event room, or its own room). The server checks the caller may read it. */
-  conversationId?: string | null;
-  /** Join THIS room (a /transcribe/:code link) rather than the event's, the chat's or a new plain room. */
-  room?: CaptureRoomView;
-}
-
-/**
- * What startCapture did. A person can be JOINED without capture having STARTED: the join RPC
- * recorded consent, then the microphone could not be opened (denied, absent, busy). Nothing
- * is captured in that case, the server records the end, and the caller decides what to show —
- * the ready screen shows its could-not-start message, the room page still shows the room.
- */
-export interface CaptureStartResult {
-  started: boolean;
-  /** Set when the person joined, whether or not capture started. */
-  room?: CaptureRoomView;
-  reason?: 'join' | 'microphone';
-}
+export type { CaptureRoomView, CaptureStartResult, StartCaptureOptions } from './room-capture-start';
 
 export interface RoomCaptureContextValue {
   phase: CapturePhase;
@@ -491,6 +470,7 @@ export function RoomCaptureProvider({ children }: { children: ReactNode }) {
   hardStopRef.current = (reason: string) => {
     if (stateRef.current.phase === 'idle' || stateRef.current.phase === 'ending') return;
     console.warn(`[room-capture] hard stop: ${reason}`);
+    sayIfNotCarriedOn(stateRef.current);
     dispatch({ type: 'SLICE_REFUSED_410' });
     teardownLocal(true);
   };
@@ -582,6 +562,7 @@ export function RoomCaptureProvider({ children }: { children: ReactNode }) {
       if (current.roomId) await endMyCapture(current.roomId);
       toast(STOPPED_ELSEWHERE_NOTICE);
     }
+    clearRefusedStart();
     dispatch({ type: 'JOIN_REQUESTED', roomId: targetRoom?.id ?? null, eventId, conversationId });
     const gen = genRef.current;   // every stop bumps it; the state ref is not yet updated this early
     try {
@@ -604,7 +585,7 @@ export function RoomCaptureProvider({ children }: { children: ReactNode }) {
       console.error('[room-capture] join failed:', err);
       stopMedia();
       dispatch({ type: 'JOIN_FAILED', message: err instanceof Error ? err.message : 'join failed' });
-      return { started: false, reason: 'join' };
+      return refusedStart(err, user.id);
     }
   }, [user, endMyCapture, beginCapture, stopMedia]);
 

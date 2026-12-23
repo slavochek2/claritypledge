@@ -4,6 +4,7 @@
  * stays while the pointer rests on it or the keyboard is in it. A message opens the chat when its words are pressed.
  */
 import { MessageSquare } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import { usePageVisible } from '@/app/pages/chat/chat-hooks';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
@@ -19,6 +20,7 @@ const TEST_ID: Record<CallNoticeKind, string> = {
   people: 'call-people-notice',
   transcription: 'call-transcribing-notice',
   message: 'call-chat-notice',
+  hours: 'call-hours-notice',
 };
 
 export function CallNoticeCard({ notice, onOpenChat }: { notice: CallNotice; onOpenChat: () => void }) {
@@ -37,7 +39,14 @@ export function CallNoticeCard({ notice, onOpenChat }: { notice: CallNotice; onO
           <span className="line-clamp-2 min-w-0 break-words">{text}</span>
         </button>
       ) : (
-        <p data-testid={TEST_ID[kind]} className={words}>{text}</p>
+        <div data-testid={TEST_ID[kind]} role={kind === 'hours' ? 'status' : undefined} className={words}>
+          <p>{text}</p>
+          {notice.link && (
+            <Link to={notice.link.to} onClick={close} className="inline-flex min-h-10 items-center rounded-md text-blue-700 underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              {notice.link.label}
+            </Link>
+          )}
+        </div>
       )}
       <NoticeClose onClose={close} />
     </div>

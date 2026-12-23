@@ -1,0 +1,40 @@
+/**
+ * @file MeetingHoursUsed.tsx
+ * @description P1892: why a meeting could not start. The host reads their own limit, when it renews, and the way to Usage; Free
+ * is also offered Premium (never in the store app). Anyone else reads only that the host is out of hours. Both actions are
+ * blue-bordered: where this shows, the filled button is OK or Join.
+ */
+import { Link } from 'react-router-dom';
+import { useAuth } from '@/auth';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import { isStoreApp } from '@/lib/store-app';
+import { DARK_OUTLINE } from '@/app/components/calls/room/room-style';
+import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
+import { USAGE_LINK, USAGE_PATH, hoursUsedMessage, upgradeHelps } from './plan-usage-model';
+import { UPGRADE_LABEL, upgradeHref } from './upgrade-prompt-model';
+import { useMyPlan } from './use-my-plan';
+
+export type HoursRefusal = 'own' | 'host';
+
+export function MeetingHoursUsed(props: { who: HoursRefusal; dark?: boolean; onFollow?: () => void }) {
+  if (props.who === 'host') return <p role="alert" data-testid="meeting-hours-host">{ROOM_CALL_COPY.ends.host_hours_used}</p>;
+  return <OwnHours {...props} />;
+}
+
+function OwnHours({ dark = false, onFollow }: { dark?: boolean; onFollow?: () => void }) {
+  const { user } = useAuth();
+  const plan = useMyPlan(user?.id);
+  const look = cn('min-h-10', dark && DARK_OUTLINE);
+  return (
+    <div className="flex flex-col items-center gap-3 text-center">
+      <p role="alert" data-testid="meeting-hours-own" className="text-balance">{hoursUsedMessage(plan, new Date())}</p>
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        <Button asChild variant="outline" className={look}><Link to={USAGE_PATH} onClick={onFollow}>{USAGE_LINK}</Link></Button>
+        {upgradeHelps(plan, 'meeting') && !isStoreApp() && (
+          <Button asChild variant="outline" className={look}><Link to={upgradeHref()} onClick={onFollow} data-testid="meeting-hours-upgrade">{UPGRADE_LABEL}</Link></Button>
+        )}
+      </div>
+    </div>
+  );
+}

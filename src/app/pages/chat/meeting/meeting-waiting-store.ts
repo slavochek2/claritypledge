@@ -14,9 +14,11 @@
  *   asking again counts as new (spec Solution 3).
  * In memory only; nothing persists past the page.
  */
-import { useCallback, useEffect, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import { declineAsk, getWaiting, letIn, letInAll, type LetInResult, type WaitingPerson } from '@/app/data/meeting-service';
-import { MEETING_COPY, cantJoinText } from './meeting-copy';
+import { useRoomCall, type CallContextValue } from '@/app/contexts/call-context';
+import { CALL_PEOPLE_MAX } from '@/lib/calls/call-config';
+import { ALL_IN_CHAT_CALL_FULL, MEETING_COPY, cantJoinText, inChatCallFullText } from './meeting-copy';
 
 export const WAITING_POLL_MS = 4000;
 
@@ -147,7 +149,7 @@ function dropReader(id: string) {
 }
 
 /** One person's Admit (P1748's Let in). `onAdmitted` runs after an 'ok' (the meeting's derived title changes). */
-export async function admitPerson(id: string, person: WaitingPerson, onAdmitted?: () => void): Promise<PressResult> {
+export async function admitPerson(id: string, person: WaitingPerson, onAdmitted?: () => void, callFull: () => boolean = () => false): Promise<PressResult> {
   const e = entry(id);
   if (e.state.allBusy || e.state.busy.has(person.profileId)) return 'busy';
   e.action += 1;
@@ -162,14 +164,13 @@ export async function admitPerson(id: string, person: WaitingPerson, onAdmitted?
   if (entries.get(id) !== e) return result; // hosting ended meanwhile: nothing here to update
   if (result === 'ok') {
     drop(id, person.profileId);
+    if (callFull()) set(id, { notices: [inChatCallFullText(person.name)] });
     if (visibleNow()) onAdmitted?.(); // the chat list's refresh; a hidden tab's list refetches when it is shown
   } else if (result === 'blocked') {
     drop(id, person.profileId);
     // Added to the notices already shown: two overlapping refusals both stay visible (/finish round 5, Codex).
     const line = cantJoinText(person.name);
     set(id, { notices: [...e.state.notices.filter((n) => n !== line), line] });
-  } else if (result === 'full') {
-    set(id, { notices: [MEETING_COPY.full] });
   } else if (result === 'gone') {
     drop(id, person.profileId); // no longer waiting: cancelled, or let in or denied elsewhere
   } else {
@@ -204,11 +205,10 @@ export async function denyPerson(id: string, person: WaitingPerson): Promise<'ok
 }
 
 /**
- * Admit all: one server batch (`circle_let_in_all`) in list order, through the server's locks and cap. The server stops at
- * the first 'full' ("This meeting is full", once); a failed request rolls the batch back and says so once; every other
+ * Admit all: one server batch (`circle_let_in_all`) in list order, through the server's locks. A failed request rolls the batch back and says so once; every other
  * refusal is collected, one line each.
  */
-export async function admitEveryone(id: string, onAdmitted?: () => void): Promise<void> {
+export async function admitEveryone(id: string, onAdmitted?: () => void, callFull: () => boolean = () => false): Promise<void> {
   const e = entry(id);
   if (e.state.allBusy || e.state.busy.size > 0) return;
   e.action += 1;
@@ -216,6 +216,7 @@ export async function admitEveryone(id: string, onAdmitted?: () => void): Promis
   const people = [...e.state.people];
   const notices: string[] = [];
   let admitted = false;
+  let failed = false;
   try {
     const results = await letInAll(id, people.map((p) => p.profileId));
     if (entries.get(id) !== e) return;
@@ -229,10 +230,12 @@ export async function admitEveryone(id: string, onAdmitted?: () => void): Promis
         notices.push(cantJoinText(person?.name ?? null));
       } else if (result === 'gone') {
         drop(id, profile);
-      } else if (result === 'full') {
-        notices.push(MEETING_COPY.full);
+      } else {
+        failed = true;
       }
     }
+    if (failed) notices.push(MEETING_COPY.letInFailed);
+    if (admitted && callFull()) notices.unshift(ALL_IN_CHAT_CALL_FULL);
   } catch {
     if (entries.get(id) !== e) return;
     notices.push(MEETING_COPY.letInFailed);
@@ -277,12 +280,24 @@ const subscribe = (l: () => void) => {
   return () => void listeners.delete(l);
 };
 
+/** P1892: no free place in this chat's call: as this tab sees it when it is in the call, else as the server last counted. */
+export function callIsFull(ctx: CallContextValue | null, conversationId: string | null): boolean {
+  if (!ctx || !conversationId) return false;
+  const here = ctx.conversationId === conversationId && ctx.call.status === 'in-call';
+  const people = here ? ctx.call.tiles.length : ctx.running.get(conversationId)?.people ?? 0;
+  return people >= CALL_PEOPLE_MAX;
+}
+
 /**
  * The meeting's waiting list. `poll`: this reader wants the list kept current now (the caller has checked it is the host
  * and that it may read). Several readers with `poll` share one interval.
  */
 export function useMeetingWaiting(conversationId: string | null, poll: boolean) {
   const state = useSyncExternalStore(subscribe, () => (conversationId ? entries.get(conversationId)?.state ?? EMPTY : EMPTY), () => EMPTY);
+  // Asked once the press has been answered, not when it was made: people come and go meanwhile.
+  const call = useRef<CallContextValue | null>(null);
+  call.current = useRoomCall();
+  const callFull = useCallback(() => callIsFull(call.current, conversationId), [conversationId]);
   useEffect(() => {
     if (!conversationId) return;
     addReader(conversationId);
@@ -294,11 +309,11 @@ export function useMeetingWaiting(conversationId: string | null, poll: boolean) 
     return () => stopPolling(conversationId);
   }, [conversationId, poll]);
   const admit = useCallback(
-    (p: WaitingPerson, onAdmitted?: () => void) => (conversationId ? admitPerson(conversationId, p, onAdmitted) : Promise.resolve<PressResult>('busy')),
-    [conversationId],
+    (p: WaitingPerson, onAdmitted?: () => void) => (conversationId ? admitPerson(conversationId, p, onAdmitted, callFull) : Promise.resolve<PressResult>('busy')),
+    [conversationId, callFull],
   );
   const deny = useCallback((p: WaitingPerson) => (conversationId ? denyPerson(conversationId, p) : Promise.resolve('busy' as const)), [conversationId]);
-  const admitAll = useCallback((onAdmitted?: () => void) => (conversationId ? admitEveryone(conversationId, onAdmitted) : Promise.resolve()), [conversationId]);
+  const admitAll = useCallback((onAdmitted?: () => void) => (conversationId ? admitEveryone(conversationId, onAdmitted, callFull) : Promise.resolve()), [conversationId, callFull]);
   const clearNotices = useCallback(() => { if (conversationId) clearWaitingNotices(conversationId); }, [conversationId]);
   const refresh = useCallback(() => (conversationId ? refreshWaiting(conversationId) : Promise.resolve()), [conversationId]);
   return { ...state, admit, deny, admitAll, clearNotices, refresh };

@@ -18,6 +18,7 @@ import { UNDER_TOP_BAR } from './room-style';
 import { CallNoticeList } from './CallNoticeList';
 import { RequestNotice } from './RequestNotice';
 import { useMessageNotice, useReminderNotice } from './use-call-notice-sources';
+import { useHostHoursNotice } from './use-host-hours-notice';
 import { useNotNowNotice } from './use-not-now';
 import { usePeopleNotices } from './use-people-notices';
 import { useTranscribeNotice } from './use-transcribe-notice';
@@ -35,7 +36,7 @@ export function RoomNotices({ step, game, userId, knock, isDesktop, panelOpen, c
   knock: ReturnType<typeof useMeetingKnock>;
   isDesktop: boolean;
   panelOpen: boolean;
-  call: Pick<UseCall, 'tiles' | 'status'>;
+  call: Pick<UseCall, 'tiles' | 'status' | 'hostHoursLeft'>;
   live: CallContextValue['live'];
   model: Pick<ScreenModel, 'chat' | 'direct'>;
   /** While the chat is open, or a phone's sheet covers the call, a message that arrives is only counted. */
@@ -46,6 +47,7 @@ export function RoomNotices({ step, game, userId, knock, isDesktop, panelOpen, c
   useNotNowNotice(game.listening.rounds, userId, game.authorNames);
   usePeopleNotices(call.tiles, call.status === 'in-call' && !model.direct);
   useTranscribeNotice(live, call.tiles, call.status === 'in-call');
+  useHostHoursNotice(call);
   useMessageNotice(model.chat, chatOpen || (!isDesktop && panelOpen));
   return (
     <div data-testid="call-notices" className={cn('pointer-events-none absolute flex flex-col items-end gap-2 [&>*]:pointer-events-auto', isDesktop ? PLACE.desktop : cn(PLACE.phone, UNDER_TOP_BAR))}>

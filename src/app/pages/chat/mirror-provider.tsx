@@ -186,7 +186,7 @@ function MirrorEngine({ chat, onValue }: { chat: ChatContextValue; onValue: (v: 
           switch (state) {
             case 'done':
               setStatus(id, undefined);
-              void checkPlanUsage('mirror', userId);
+              void checkPlanUsage(userId);
               resync(); // the answer is stored; read it now in case its live copy was missed
               break;
             case 'running':
@@ -287,7 +287,7 @@ function MirrorEngine({ chat, onValue }: { chat: ChatContextValue; onValue: (v: 
         if (m.kind === 'agent' && m.replyToId) {
           answered.current.add(m.replyToId);
           setStatus(m.replyToId, undefined);
-          if (asked.current.has(m.replyToId)) void checkPlanUsage('mirror', userId); // P1845: an answer used one message
+          if (asked.current.has(m.replyToId)) void checkPlanUsage(userId); // P1845: an answer used one message
           return;
         }
         if (!isAskable(m, userId, mirrorIdRef.current) || asked.current.has(m.id) || isCanvasThread(m.threadRootId) || isClarifyThread(m.threadRootId) || isClarifyThread(m.id)) return;

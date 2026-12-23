@@ -164,7 +164,7 @@ export function RoomColumn(p: Props) {
               model={model}
               call={ctx.call}
               preview={ctx.direct.preview}
-              onOk={ctx.dismiss}
+              onOk={model.mode === 'refused' ? ctx.direct.closeOutgoing : ctx.dismiss}
               pinnedParticipantIds={game.pinnedIds}
               listening={listening.enabled ? listening : undefined}
               userId={userId}

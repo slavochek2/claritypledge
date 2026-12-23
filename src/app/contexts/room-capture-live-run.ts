@@ -22,8 +22,7 @@ import type { SlicePiece, SliceRecorder, createSerialSender } from '@/lib/audio/
 import type { CaptureAction } from './room-capture-core';
 import type { MediaHandles } from './room-capture-handles';
 import { callMuted } from './room-capture-mute';
-import { stoppedFor, thenCheckUsage } from './room-capture-plan-limit';
-import type { StoredCapture } from './room-capture-storage';
+import { isHardStopError, type StoredCapture } from './room-capture-storage';
 
 /** How long the "this device has finished" report waits for the final piece (or marker) to settle. */
 export const LIVE_TAIL_WAIT_MS = 20_000;
@@ -84,7 +83,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
       if (cancel.signal.aborted) return Promise.resolve(null);
       if (piece?.marker) return sendRunEnd(roomId, sequence, { runId, endMs: piece.endMs, cutAt: piece.cutAt }, cancel.signal).then(() => null);
       const live = piece && { runId, endMs: piece.endMs, last: piece.last, closing: stopped, cutAt: piece.cutAt };
-      return thenCheckUsage(sendAudioSlice(roomId, sequence, wav, live, cancel.signal), refs.stored.current?.userId);
+      return sendAudioSlice(roomId, sequence, wav, live, cancel.signal);
     },
     {
       onSuccess: (sequence, told) => {
@@ -103,8 +102,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
           void refs.move.current(err.movedTo);
           return;
         }
-        // A refusal, or (P1822) the month's transcription used up: stop, and say why.
-        if (stoppedFor(err, refs.hardStop.current)) return;
+        if (isHardStopError(err)) return refs.hardStop.current('slice refused');
         console.error(`[room-capture] slice ${sequence} failed:`, err);
         deps.dispatch({ type: 'SLICE_FAILED' });
       },

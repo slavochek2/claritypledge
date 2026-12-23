@@ -5,7 +5,7 @@
  * local camera/mic (denied mic joins muted with instructions; denied camera joins off),
  * offers inline "Prepare first", and writes `useEventRoomSelf` only after Join succeeds.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/auth';
@@ -14,13 +14,14 @@ import { isIOSDevice } from '@/lib/device/is-ios';
 import { acquireMic, announceCallStarting, setCallHoldsMic } from '@/lib/audio/mic-owner';
 import { useCall, type JoinOptions, type UseCall, type UseCallDeps } from '@/lib/calls/use-call';
 import { callBusy, useRoomCall } from '@/app/contexts/call-context';
+import { MeetingHoursUsed } from '@/app/components/plans/MeetingHoursUsed';
+import { ChatContext } from '@/app/pages/chat/chat-state';
 import type { ChatCall } from '@/app/data/chat-calls';
 import { CallStage } from '@/app/components/calls/CallStage';
 import { AloneCheckDialog } from '@/app/components/calls/AloneCheckDialog';
 import { formatTime } from '../utils';
 import { useEventRoomSelf } from './EventRoomAccess';
 import {
-  DEFAULT_MEETING_CAP,
   computeMeetingWindow,
   createSilentAudioStream,
   meetingRefusalMessage,
@@ -33,7 +34,6 @@ import {
 import { InlineMeetingPrep, MeetingLobbyView, MeetingStatusCard } from './MeetingRoomViews';
 
 export {
-  DEFAULT_MEETING_CAP,
   DESKTOP_PAGE_SIZE,
   MEETING_GRACE_AFTER_MS,
   MEETING_MAX_DURATION_MS,
@@ -143,7 +143,6 @@ export interface EventMeetingRoomProps {
   isIosOverride?: boolean;
   isDesktopOverride?: boolean;
   initialCallState?: ChatCall | null;
-  meetingCap?: number;
   callDeps?: Partial<UseCallDeps>;
   callOverride?: UseCall;
 }
@@ -191,7 +190,6 @@ export function EventMeetingRoom({
   isIosOverride,
   isDesktopOverride,
   initialCallState,
-  meetingCap = DEFAULT_MEETING_CAP,
   callDeps,
   callOverride,
 }: EventMeetingRoomProps) {
@@ -215,6 +213,7 @@ export function EventMeetingRoom({
     inThisConversation && (call.status === 'in-call' || call.status === 'reconnecting' || call.status === 'leaving');
   const joiningThisMeeting = inThisConversation && call.status === 'joining';
   const media = useLocalMediaCheck(win.state === 'open' && !isIos && !prepOpen && !inThisMeeting && !joiningThisMeeting && !serverEnded);
+  const canWrite = useContext(ChatContext)?.chats.some((c) => c.conversationId === conversationId) ?? false;
   const chatHref = conversationId ? `/chats/c/${conversationId}` : '/chats';
 
   const setPrepParam = useCallback(
@@ -279,8 +278,10 @@ export function EventMeetingRoom({
       </div>
     );
   }
-  const refusalText = failure
-    ? meetingRefusalMessage(failure, callState?.people ?? null, meetingCap)
+  const refusal = failure === 'share_used'
+    ? <MeetingHoursUsed who="own" />
+    : failure
+    ? meetingRefusalMessage(failure, canWrite)
     : conversationError
       ? 'Could not load the meeting room. Please refresh and try again.'
       : null;
@@ -290,7 +291,7 @@ export function EventMeetingRoom({
       callState={callState}
       media={media}
       joining={inThisConversation && call.status === 'joining'}
-      refusalText={refusalText}
+      refusal={refusal}
       onJoin={() => void handleJoin()}
     />
   );

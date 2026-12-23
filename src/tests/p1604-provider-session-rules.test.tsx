@@ -189,6 +189,20 @@ describe('rule 8: the roll moves the capture to Part 2 without releasing the mic
       await new Promise((r) => setTimeout(r, 10));
     });
     expect(ctx.phase).toBe('idle');
+    expect(toastFn, 'a room ended early is not the three-hour stop').not.toHaveBeenCalled();
+  });
+
+  it('P1892: a room that is not carried on at the three hours says that the transcription ended', async () => {
+    const long = roomFor(1, 'chat-1');
+    createRoom.mockResolvedValueOnce({ ...long, room: { ...long.room, createdAt: new Date(Date.now() - 176 * 60_000).toISOString() } });
+    render(tree());
+    await act(async () => { await ctx.startCapture({ eventId: null, conversationId: 'chat-1', displayName: 'A' }); });
+    await act(async () => {
+      sender.onError?.(new SliceRefusedError('transcribe-slice 410: This room has ended', 410, null), 5);
+      await new Promise((r) => setTimeout(r, 10));
+    });
+    expect(ctx.phase).toBe('idle');
+    expect(toastFn).toHaveBeenCalledWith(ROOM_ENDED_NOTICE);
   });
 });
 

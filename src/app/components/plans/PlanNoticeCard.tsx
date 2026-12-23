@@ -1,6 +1,6 @@
 /**
  * @file PlanNoticeCard.tsx
- * @description P1845: the floating card both allowance notices use. While the call screen is up the card is drawn inside it:
+ * @description P1845: the floating card of the Mirror's early warning and (P1892) of a transcription refused for the month's hours. While the call screen is up the card is drawn inside it:
  * that screen is a modal over the whole window, so a card outside it is hidden behind it and out of reach of the keyboard.
  */
 import type { ReactNode } from 'react';

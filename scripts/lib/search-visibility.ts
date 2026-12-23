@@ -129,6 +129,7 @@ export const ROUTE_VISIBILITY: Readonly<Record<string, Visibility>> = {
   '/offers': 'unchanged',
   // account-routes.tsx
   '/settings': 'private',
+  '/settings/usage': 'private',
   '/emails/stop': 'private', // P1815: carries a stop ticket; never indexed
   // code-routes.tsx
   '/connect/:token': 'private',

@@ -10,7 +10,7 @@ import { MemoryRouter } from 'react-router-dom';
 const store = vi.hoisted(() => ({ inApp: false }));
 vi.mock('@/lib/store-app', async (orig) => ({ ...(await orig<typeof import('@/lib/store-app')>()), isStoreApp: () => store.inApp }));
 const fetchCallPlanState = vi.fn();
-const FREE_USED_UP = { plan: 'free', enforced: true, mirror_used: 100, mirror_limit: 100, transcription_minutes_used: 240, transcription_minutes_limit: 240 };
+const FREE_USED_UP = { plan: 'free', enforced: true, mirror_used: 50, mirror_limit: 50, mirror_unlimited: false };
 vi.mock('@/app/data/plan-service', () => ({ fetchCallPlanState: (...a: unknown[]) => fetchCallPlanState(...a), fetchMyPlan: () => Promise.resolve(FREE_USED_UP) }));
 vi.mock('@/auth', () => ({ useAuth: () => ({ user: { id: 'a' } }) }));
 vi.mock('@/app/pages/chat/mirror-state', () => ({
@@ -18,9 +18,7 @@ vi.mock('@/app/pages/chat/mirror-state', () => ({
 }));
 
 import { CallPlanBanner } from '@/app/components/calls/CallPlanBanner';
-import { TranscriptionLimitNotice } from '@/app/components/plans/TranscriptionLimitNotice';
 import { MirrorReplyState } from '@/app/pages/chat/MirrorReplyState';
-import { dismissTranscriptionPlanLimit, signalTranscriptionPlanLimit } from '@/app/contexts/room-capture-plan-limit';
 
 const wrap = (ui: React.ReactElement) => render(<MemoryRouter>{ui}</MemoryRouter>);
 
@@ -47,12 +45,6 @@ const SURFACES: { name: string; show: () => Promise<void> | void; appText: strin
     browserText: 'This call ends in 9:00.',
   },
   {
-    name: 'transcription limit',
-    show: async () => { wrap(<TranscriptionLimitNotice />); await act(async () => signalTranscriptionPlanLimit()); },
-    appText: "This month's transcription time is used up.",
-    browserText: "This month's transcription time is used up.",
-  },
-  {
     name: 'Mirror monthly limit', show: async () => { await act(async () => { wrap(<MirrorReplyState messageId="m1" name="Mirror" />); }); },
     appText: "You've used this month's Mirror messages.",
     browserText: "You've used this month's Mirror messages.",
@@ -60,7 +52,7 @@ const SURFACES: { name: string; show: () => Promise<void> | void; appText: strin
 ];
 
 beforeEach(() => { vi.useFakeTimers(); fetchCallPlanState.mockReset(); });
-afterEach(() => { act(() => dismissTranscriptionPlanLimit()); vi.useRealTimers(); store.inApp = false; });
+afterEach(() => { vi.useRealTimers(); store.inApp = false; });
 
 describe('the call lines together, and the third person\'s own line', () => {
   it('host with both lines: no link or upgrade wording in the app, one button in a browser', async () => {

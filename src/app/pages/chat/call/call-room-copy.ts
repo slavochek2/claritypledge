@@ -62,7 +62,7 @@ export const ROOM_CALL_COPY = {
     sweep_down: 'Calls are paused for a moment. Try again in a few minutes.',
     call_full: 'This call is full.',
     busy: 'Calls are busy right now. Try again later.',
-    share_used: 'You have used your calls for this month.',
+    share_used: "You've used this month's meeting hours.",
     too_many: 'Too many tries. Wait a few minutes and try again.',
     call_over: 'This call has ended.',
     not_answered: 'The call has not been answered.', // [copy]
@@ -94,9 +94,13 @@ export const ROOM_CALL_COPY = {
   } satisfies Record<ChatCallEndReason, string>,
 } as const;
 
+/** P1892 D5: a full call. The second sentence only for someone who can write in the chat. */
+export const callFullText = (canWrite: boolean) => (canWrite ? `${ROOM_CALL_COPY.ends.call_full} You can still write in the chat.` : ROOM_CALL_COPY.ends.call_full); // [copy]
+
 /** The message for how the last call ended: the call row's reason when the server ended it and the row was read. The server
  *  ends a call by removing its people first, so a removal with a reason is that call's end (review round 74, Codex 1). */
-export function endMessage(failure: CallFailure, serverReason: ChatCallEndReason | null): string {
+export function endMessage(failure: CallFailure, serverReason: ChatCallEndReason | null, canWrite = false): string {
+  if (failure === 'call_full') return callFullText(canWrite);
   if ((failure === 'ended' || failure === 'removed') && serverReason) return ROOM_CALL_COPY.serverEnds[serverReason];
   return ROOM_CALL_COPY.ends[failure];
 }

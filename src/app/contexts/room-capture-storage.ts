@@ -67,7 +67,8 @@ export function clearStoredCapture(): void {
 
 export function isHardStopError(err: unknown): boolean {
   // transcribe-slice: "transcribe-slice 410: …"; gcs-signed-url via api.ts:
-  // "Failed to get signed URL: 410 …". A 403 means this person is no longer a consented member.
+  // "Failed to get signed URL: 410 …". A 403 means this person is no longer a consented member; a 402 is
+  // an older server whose monthly transcription limit was reached (P1892 took that limit away).
   const message = err instanceof Error ? err.message : String(err);
-  return /(?:transcribe-slice|signed URL:) (?:403|410)\b/.test(message);
+  return /(?:transcribe-slice|signed URL:) (?:402|403|410)\b/.test(message);
 }

@@ -179,22 +179,23 @@ test('the host sees B listed as graced, with Upgrade to Premium linking to /pric
   await shoot(pageH, 'host');
 });
 
-test('P1845: the early warning shows over the call screen and can be dismissed there', async () => {
+test('P1845, P1892: a card about the plan shows over the call screen and can be dismissed there', async () => {
+  // P1892 took the transcription allowance away; the Mirror's early warning uses the same card.
   await pageH.route('**/rest/v1/rpc/my_plan', (route) => route.request().method() === 'OPTIONS' ? route.fallback() : route.fulfill({
     status: 200,
     json: {
-      plan: 'free', enforced: true, mirror_used: 0, mirror_limit: 100, transcription_minutes_used: 200, transcription_minutes_limit: 240,
-      call_minutes_limit: 90, people_per_call_limit: 2,
+      plan: 'free', enforced: true, mirror_used: 45, mirror_limit: 50, mirror_unlimited: false, meeting_minutes_used: 300, meeting_minutes_limit: 300,
+      meeting_unlimited: false, renews_at: null, call_minutes_limit: 45, people_per_call_limit: 2,
     },
   }));
-  // The call in the app's own module that an accepted transcription slice makes; nothing is transcribed here.
+  // The call the app makes after an answer from the Mirror; nothing is sent here.
   await pageH.evaluate(async (userId) => {
     const path = '/src/app/components/plans/plan-usage-warning.ts';
-    const mod = await import(/* @vite-ignore */ path) as { checkPlanUsage: (kind: string, userId: string) => Promise<void> };
-    await mod.checkPlanUsage('transcription', userId);
+    const mod = await import(/* @vite-ignore */ path) as { checkPlanUsage: (userId: string) => Promise<void> };
+    await mod.checkPlanUsage(userId);
   }, H.user.id);
   const warning = pageH.getByTestId('plan-usage-warning');
-  await expect(warning).toContainText("You've used most of this month's transcription time.");
+  await expect(warning).toContainText("You've used most of this month's Mirror messages.");
   await shoot(pageH, 'host-warning');
   // By keyboard alone: the call screen keeps Tab inside itself, so the card has to be in it.
   const notNow = warning.getByRole('button', { name: 'Not now' });
@@ -203,18 +204,19 @@ test('P1845: the early warning shows over the call screen and can be dismissed t
   await pageH.keyboard.press('Enter');
   await expect(warning).toHaveCount(0);
   await expect(pageH.getByTestId('call-screen')).toBeVisible();
-  // The limit itself: on top of the call, not behind it (a real click needs it to be the topmost element).
-  await pageH.evaluate(async () => {
-    const path = '/src/app/contexts/room-capture-plan-limit.ts';
-    (await import(/* @vite-ignore */ path) as { signalTranscriptionPlanLimit: () => void }).signalTranscriptionPlanLimit();
-  });
-  const limit = pageH.getByTestId('transcription-limit-notice');
-  await expect(limit).toContainText("The host's transcription time for this month is used up.");
-  await shoot(pageH, 'host-limit');
-  const [card, banner] = [await limit.boundingBox(), await pageH.getByTestId('call-plan-banner').boundingBox()];
+  // P1892: a transcription refused for the month's hours, on top of the call (a real click needs it to be the topmost element).
+  await pageH.evaluate(async (userId) => {
+    const path = '/src/app/components/plans/hours-refused.ts';
+    (await import(/* @vite-ignore */ path) as { setHoursRefused: (r: { who: 'own' | 'host'; userId: string }) => void }).setHoursRefused({ who: 'own', userId });
+  }, H.user.id);
+  const refused = pageH.getByTestId('hours-refused-notice');
+  await expect(refused).toContainText("You've used this month's 5 hours of meetings.");
+  await expect(refused.getByTestId('meeting-hours-upgrade')).toHaveAttribute('href', '/pricing');
+  await shoot(pageH, 'host-hours-refused');
+  const [card, banner] = [await refused.boundingBox(), await pageH.getByTestId('call-plan-banner').boundingBox()];
   expect((card?.y ?? 0) + (card?.height ?? 0), "clear of the call's own plan notice and buttons").toBeLessThanOrEqual(banner?.y ?? 0);
-  await limit.getByRole('button', { name: 'OK' }).click();
-  await expect(limit).toHaveCount(0);
+  await refused.getByRole('button', { name: 'OK' }).click();
+  await expect(refused).toHaveCount(0);
   await pageH.unroute('**/rest/v1/rpc/my_plan');
 });
 

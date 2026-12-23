@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 import { NoticeClose } from '@/app/components/calls/room/NoticeClose';
 import { ALWAYS_FILLED_ATTR } from '@/app/components/calls/room/one-filled';
 import { NOTICE_CARD } from '@/app/components/calls/room/room-style';
-import { MEETING_COPY, wantsToJoinText } from './meeting-copy';
+import { MEETING_COPY, isInformation, wantsToJoinText } from './meeting-copy';
 import type { useWaitingPopup } from './use-waiting-popup';
 
 type PopupState = ReturnType<typeof useWaitingPopup>;
@@ -23,7 +23,7 @@ export function MeetingWaitingPopup({ state }: { state: PopupState }) {
         <p className="min-w-0 flex-1 break-words py-2.5 text-sm font-semibold">{wantsToJoinText(popup.people)}</p>
         <NoticeClose onClose={close} />
       </div>
-      {popup.line && <p role="alert" className="mb-2 text-sm text-red-700" data-testid="waiting-popup-line">{popup.line}</p>}
+      {popup.line && <p role="alert" className={cn('mb-2 text-sm', !isInformation(popup.line) && 'text-red-700')} data-testid="waiting-popup-line">{popup.line}</p>}
       <div className="flex gap-2 pr-2">
         {/* P1857 D130: always filled, whatever else is: someone is waiting outside (one-filled.ts leaves it out). */}
         {single && stillWaiting && <Button type="button" {...{ [ALWAYS_FILLED_ATTR]: '' }} className="min-h-10" onClick={() => void admitFirst()} disabled={busy} aria-busy={busy}>{MEETING_COPY.admit}</Button>}

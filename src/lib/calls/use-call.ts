@@ -25,7 +25,7 @@ import { useCallMic } from './use-call-mic';
 import { useCallShare } from './use-call-share';
 import { useCameraOnJoin } from './use-camera-on-join';
 import { useCallEnds } from './use-call-ends';
-import { EVEN_HIDDEN, requestCallPass } from './call-pass';
+import { EVEN_HIDDEN, hostHoursLeftOf, requestCallPass } from './call-pass';
 // P1749: this hook is in the app shell (ChatLayer -> CallProvider). It imports only call-config.ts, which needs no
 // engine value; the engine and everything that uses it load through call-runtime.ts when a call joins.
 import {
@@ -141,6 +141,7 @@ export function useCall(options: UseCallOptions): UseCall {
   const [deviceError, setDeviceError] = useState<UseCall['deviceError']>(null);
   const [tiles, setTiles] = useState<CallTile[]>([]);
   const [eventMeeting, setEventMeeting] = useState(false);
+  const [hostHoursLeft, setHostHoursLeft] = useState<UseCall['hostHoursLeft']>(null);
   const [remoteGone, setRemoteGone] = useState<RemoteGone | null>(null);
 
   const gen = useRef(0);
@@ -164,6 +165,7 @@ export function useCall(options: UseCallOptions): UseCall {
 
   const resetFlags = useCallback(() => {
     setTiles([]);
+    setHostHoursLeft(null);
     resetShare();
     setMuted(false);
     // P1802: at a join's start, and once an end has released the call (after a transcript that stops with the call has
@@ -270,6 +272,7 @@ export function useCall(options: UseCallOptions): UseCall {
       tellTapJoined(mine, clone); // P1799
 
       setEventMeeting(rt.startCallLimits(mine, endMine, limits, result.pass.meetingLatestEnd));
+      setHostHoursLeft(hostHoursLeftOf(result.pass));
 
       setTiles(rt.tilesOf(room, mine.muted));
       onJoined(room, mine);
@@ -348,7 +351,7 @@ export function useCall(options: UseCallOptions): UseCall {
 
   const joinWithCamera = useCameraOnJoin(join, status, toggleCamera, cameraOn, cameraPending); // P1825: JoinOptions.camera
   return {
-    status, failure, muted, cameraOn, cameraPending, cameraError, cameraSendFailed, micLost, audioBlocked, deviceError, tiles, eventMeeting, remoteGone,
+    status, failure, muted, cameraOn, cameraPending, cameraError, cameraSendFailed, micLost, audioBlocked, deviceError, tiles, eventMeeting, hostHoursLeft, remoteGone,
     ...shareState.view,
     join: joinWithCamera, leave, endedByServer, toggleMute, toggleCamera, reacquireMic, startAudio, switchMic, switchCamera, setSpeaker, deviceInUse,
     room,

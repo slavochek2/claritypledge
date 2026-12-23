@@ -8,16 +8,17 @@
  * It closes on View, on a successful Admit, on `gone` (the store re-reads) and after 8 s. A refusal or a failed request
  * stops that timer and keeps the popup with the line until it is dismissed.
  */
-import { useCallback, useContext, useEffect, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { playKnockTone } from '@/lib/calls/call-sounds';
 import type { WaitingPerson } from '@/app/data/meeting-service';
 import { requestPeopleOpen } from '@/app/components/calls/call-people-intent';
+import { useRoomCall, type CallContextValue } from '@/app/contexts/call-context';
 import { ChatContext } from '../chat-state';
 import { usePageVisible } from '../chat-hooks';
 import { AFTER_REST_MS, NOTICE_MS, noticeMs } from '@/app/components/calls/room/call-notices';
 import { useRestingOn } from '@/app/components/calls/room/use-resting-on';
-import { MEETING_COPY, cantJoinText, wantsToJoinText } from './meeting-copy';
-import { takeUnannounced } from './meeting-waiting-store';
+import { MEETING_COPY, cantJoinText, inChatCallFullText, wantsToJoinText } from './meeting-copy';
+import { callIsFull, takeUnannounced } from './meeting-waiting-store';
 import { useHostWaiting } from './use-host-waiting';
 
 /** As every notice at the top of the call (P1857 D113). */
@@ -90,6 +91,8 @@ export function useWaitingPopup(meeting: string | null, peopleOpen: boolean) {
     requestPeopleOpen();
   }, []);
   const { admit } = waiting;
+  const call = useRef<CallContextValue | null>(null);
+  call.current = useRoomCall();
   const admitFirst = useCallback(async () => {
     const person = popup?.people[0];
     if (!person) return;
@@ -98,12 +101,12 @@ export function useWaitingPopup(meeting: string | null, peopleOpen: boolean) {
     // A slow answer belongs to the person it was asked for: a newer popup for someone else is left alone.
     const forThem = (p: WaitingPopup | null) => p?.people[0]?.profileId === person.profileId;
     const withLine = (line: string) => setPopup((p) => (p && forThem(p) ? { ...p, line } : p));
-    if (result === 'ok' || result === 'gone') setPopup((p) => (forThem(p) ? null : p));
+    if (result === 'ok' && callIsFull(call.current, meeting)) withLine(inChatCallFullText(person.name));
+    else if (result === 'ok' || result === 'gone') setPopup((p) => (forThem(p) ? null : p));
     else if (result === 'blocked') withLine(cantJoinText(person.name));
-    else if (result === 'full') withLine(MEETING_COPY.full);
-    else if (result === 'failed') withLine(MEETING_COPY.letInFailed);
+    else if (result === 'failed' || result === 'full') withLine(MEETING_COPY.letInFailed);
     setAsking((a) => (a === person.profileId ? null : a)); // same batch as the line above, so the popup is never seen without it
-  }, [popup, admit, refreshChats]);
+  }, [popup, admit, refreshChats, meeting]);
 
   const stillWaiting = !!popup && popup.people.some((p) => waiting.people.some((w) => w.profileId === p.profileId));
 

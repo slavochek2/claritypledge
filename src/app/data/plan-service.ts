@@ -11,8 +11,14 @@ export interface MyPlan {
   enforced: boolean;
   mirror_used: number;
   mirror_limit: number;
-  transcription_minutes_used: number;
-  transcription_minutes_limit: number;
+  /** P1892: true when the Mirror limit does not apply to this account. */
+  mirror_unlimited: boolean;
+  /** P1892: hours of meetings hosted this month, transcription included, in whole minutes. */
+  meeting_minutes_used: number;
+  meeting_minutes_limit: number;
+  meeting_unlimited: boolean;
+  /** ISO timestamp: the 1st of the next UTC month. */
+  renews_at: string | null;
   /** null on Premium. */
   call_minutes_limit: number | null;
   /** null on Premium. */

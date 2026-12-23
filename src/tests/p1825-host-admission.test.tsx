@@ -175,7 +175,8 @@ describe('P1825 popup', () => {
     await seedHost([DANA]);
     await showScreen(circle);
     await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Admit' })); });
-    expect(screen.getByText('This meeting is full')).toBeTruthy();
+    // P1892: groups have no size limit; an old server's 'full' reads as a failed update.
+    expect(within(screen.getByTestId('meeting-waiting-popup')).getByText("Couldn't update the list. Please try again.")).toBeTruthy();
     await act(async () => { await vi.advanceTimersByTimeAsync(POPUP_MS + 2000); });
     expect(screen.getByTestId('meeting-waiting-popup')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Admit' }).hasAttribute('disabled')).toBe(false); // Admit works again
@@ -191,7 +192,7 @@ describe('P1825 popup', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(POPUP_MS + 2000); });
     expect(screen.getByTestId('meeting-waiting-popup')).toBeTruthy(); // the timer waits for the answer
     await act(async () => { answer('full'); });
-    expect(within(screen.getByTestId('meeting-waiting-popup')).getByText('This meeting is full')).toBeTruthy();
+    expect(within(screen.getByTestId('meeting-waiting-popup')).getByText("Couldn't update the list. Please try again.")).toBeTruthy();
   });
 
   /** Dana's Admit is in flight; Eli knocks and his popup replaces Dana's. Returns the way to answer Dana's Admit. */

@@ -142,6 +142,7 @@ export interface AutoJoinRoom {
  *  GLM 7; round 118, GLM 6); a microphone that would not open is always told. */
 export function startFailureMessage(auto: boolean, reason: string | undefined): string | null {
   if (reason === 'microphone') return 'The microphone could not be opened, so nothing is being transcribed.';
+  if (reason === 'hours') return null;   // P1892: HoursRefusedNotice says it
   return auto ? null : 'Could not start transcribing. Please try again.';
 }
 

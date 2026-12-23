@@ -9,6 +9,7 @@ import { Route } from 'react-router-dom';
 import { ClarityLandingLayout } from '@/app/layouts/clarity-landing-layout';
 
 const SettingsPage = lazy(() => import('@/app/pages/settings-page').then((m) => ({ default: m.SettingsPage })));
+const UsagePage = lazy(() => import('@/app/pages/usage-page').then((m) => ({ default: m.UsagePage })));
 const EmailStopPage = lazy(() => import('@/app/pages/email-stop-page').then((m) => ({ default: m.EmailStopPage })));
 const SupportPage = lazy(() => import('@/app/pages/support-page').then((m) => ({ default: m.SupportPage })));
 const AdminSupportPage = lazy(() => import('@/app/pages/admin-support-page').then((m) => ({ default: m.AdminSupportPage })));
@@ -28,6 +29,9 @@ export function accountRoutes(LazyRoute: LazyRouteComponent) {
           </ClarityLandingLayout>
         }
       />
+
+      {/* P1892: the plan and what is used of it this month */}
+      <Route path="/settings/usage" element={<ClarityLandingLayout surface="product"><LazyRoute><UsagePage /></LazyRoute></ClarityLandingLayout>} />
 
       {/* P1815: unsubscribe / choose emails, from the link in a notification email (public, no sign-in) */}
       <Route

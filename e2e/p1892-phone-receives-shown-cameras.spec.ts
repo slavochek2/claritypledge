@@ -44,17 +44,18 @@ async function openAs(browser: Browser, user: TestUser, viewport: { width: numbe
     const pcs: RTCPeerConnection[] = [];
     const Native = window.RTCPeerConnection;
     window.RTCPeerConnection = class extends Native { constructor(c?: RTCConfiguration) { super(c); pcs.push(this); } };
-    (window as unknown as { __videoIn: () => Promise<Record<string, number>> }).__videoIn = async () => {
+    const incoming = (kind: string) => async () => {
       const out: Record<string, number> = {};
       for (const pc of pcs) {
         if (pc.connectionState === 'closed') continue;
         // Keyed by the browser's track id, so an arriving camera can be matched to the picture that shows it.
         (await pc.getStats()).forEach((v: { type: string; kind?: string; trackIdentifier?: string; bytesReceived?: number }) => {
-          if (v.type === 'inbound-rtp' && v.kind === 'video' && v.trackIdentifier) out[v.trackIdentifier] = v.bytesReceived ?? 0;
+          if (v.type === 'inbound-rtp' && v.kind === kind && v.trackIdentifier) out[v.trackIdentifier] = v.bytesReceived ?? 0;
         });
       }
       return out;
     };
+    Object.assign(window, { __videoIn: incoming('video'), __audioIn: incoming('audio') });
   });
   const page = await context.newPage();
   await setTestSession(page, user.email);
@@ -83,9 +84,28 @@ async function arriving(p: Page, ms: number): Promise<Record<string, number>> {
 const live = (bytes: Record<string, number>, ms: number) =>
   Object.keys(bytes).filter((id) => bytes[id] > (LIVE_BYTES * ms) / WINDOW_MS).sort();
 
-/** The other people's cameras on screen now, as track ids: visible pictures with a camera attached, one's own left out. */
-const shown = (p: Page) => p.locator('[data-testid="call-tile"]:not([data-local]) video:visible').evaluateAll((els) =>
-  els.flatMap((el) => ((el as HTMLVideoElement).srcObject as MediaStream | null)?.getVideoTracks().map((t) => t.id) ?? []).sort());
+/**
+ * The other people's video on screen now, as track ids: every video really drawn in the page or in the floating window (a
+ * tile, a strip, a shared screen), one's own left out. Drawn = it has a size and overlaps the window it is in.
+ */
+const shown = (p: Page) => p.evaluate(() => {
+  const float = (window as unknown as { documentPictureInPicture?: { window: Window | null } }).documentPictureInPicture?.window;
+  const own = '[data-local], [data-testid="floating-call-self-view"]';
+  const ids = [window, ...(float ? [float] : [])].flatMap((w) => [...w.document.querySelectorAll('video')].filter((v) => {
+    const r = v.getBoundingClientRect();
+    return !v.closest(own) && r.width > 0 && r.height > 0 && r.right > 0 && r.bottom > 0 && r.left < w.innerWidth && r.top < w.innerHeight;
+  }).flatMap((v) => (v.srcObject as MediaStream | null)?.getVideoTracks().map((t) => t.id) ?? []));
+  return [...new Set(ids)].sort();
+});
+
+/** People whose sound brought data during `ms`. */
+async function heard(p: Page, ms: number): Promise<number> {
+  const read = () => p.evaluate(() => (window as unknown as { __audioIn: () => Promise<Record<string, number>> }).__audioIn());
+  const before = await read();
+  await p.waitForTimeout(ms);
+  const after = await read();
+  return Object.entries(after).filter(([id, n]) => n - (before[id] ?? 0) > 1_000).length;
+}
 
 /** Waits up to 30 s for what arrives to match what is shown, then measures over the full window either way. */
 async function measure(p: Page, label: string) {
@@ -135,14 +155,24 @@ test.afterAll(async () => {
   for (const u of people) await deleteTestUser(u.user.id).catch(() => undefined);
 });
 
+const senders: Page[] = [];
+let phone: Page;
+
+/** Waits for the expected number of pictures, then checks that exactly those arrive. */
+async function exactly(p: Page, label: string, count?: number) {
+  if (count !== undefined) await expect.poll(async () => (await shown(p)).length, { timeout: 45_000, message: label }).toBe(count);
+  const m = await measure(p, label);
+  expect(m.live, `${label}: what arrives is what is shown`).toEqual(m.shown);
+  return m;
+}
+
 test('six people, every camera on: a phone receives only the cameras it shows; the same window at desktop size receives all', async ({ browser }) => {
-  const senders: Page[] = [];
   for (const u of people.slice(0, PEOPLE - 1)) {
     const p = await openAs(browser, u, { width: 1280, height: 800 });
     await cameraOn(p);
     senders.push(p);
   }
-  const phone = await openAs(browser, people[PEOPLE - 1], { width: 375, height: 700 });
+  phone = await openAs(browser, people[PEOPLE - 1], { width: 375, height: 700 });
   await cameraOn(phone);
   // Settled before measuring: more than one page, and a stable number of pictures with a camera on this one.
   await expect(phone.getByTestId('meeting-page-indicator')).toBeVisible({ timeout: 60_000 });
@@ -160,4 +190,82 @@ test('six people, every camera on: a phone receives only the cameras it shows; t
 
   expect.soft(phoneAgain.live, 'a camera shown once and then hidden stops arriving').toEqual(phoneAgain.shown);
   expect(onPhone.live, 'the phone receives exactly the cameras it shows').toEqual(onPhone.shown);
+});
+
+test('sound of people who are not on screen keeps arriving', async () => {
+  expect((await shown(phone)).length).toBe(PHONE_OTHERS);
+  expect(await heard(phone, 8_000)).toBe(PEOPLE - 1);
+});
+
+test('on the next page exactly its cameras arrive, and back on the first page again', async () => {
+  const first = await shown(phone);
+  await phone.getByTestId('meeting-page-next').click();
+  const second = await exactly(phone, 'phone page 2', PEOPLE - 1 - PHONE_OTHERS);
+  expect(second.shown.filter((id) => first.includes(id)), 'other people than on page 1').toEqual([]);
+  await phone.getByTestId('meeting-page-prev').click();
+  await exactly(phone, 'phone page 1 again', PHONE_OTHERS);
+});
+
+test('minimised to the bar no camera arrives; the floating window receives the one it shows; back in the call they return', async () => {
+  await phone.getByTestId('call-minimise').click();
+  await exactly(phone, 'minimised', 0);
+  expect(await heard(phone, 8_000), 'everyone is still heard').toBe(PEOPLE - 1);
+  await phone.getByTestId('call-bar-return').click();
+  await exactly(phone, 'back from the bar', PHONE_OTHERS);
+
+  const desk = senders[0];
+  await desk.getByTestId('call-more').click();
+  await desk.getByTestId('call-pop-out').click();
+  await desk.getByTestId('call-minimise').click();
+  await exactly(desk, 'floating window', 1);
+  await desk.getByTestId('call-bar-return').click();
+  await exactly(desk, 'desktop back from the floating window', PEOPLE - 1);
+});
+
+test('a shared screen arrives on the phone', async () => {
+  // A drawn picture stands in for the shared screen, so the run never shows this computer's own.
+  await senders[1].evaluate(() => {
+    const c = document.createElement('canvas');
+    [c.width, c.height] = [1280, 720];
+    const g = c.getContext('2d')!;
+    setInterval(() => { for (let x = 0; x < 1280; x += 20) for (let y = 0; y < 720; y += 20) { g.fillStyle = `hsl(${Math.random() * 360} 80% 50%)`; g.fillRect(x, y, 20, 20); } }, 200);
+    navigator.mediaDevices.getDisplayMedia = () => Promise.resolve(c.captureStream(5));
+  });
+  await senders[1].getByTestId('chat-call-share').click();
+  await expect(phone.getByTestId('call-share')).toBeVisible({ timeout: 45_000 });
+  const share = await phone.getByTestId('call-share').locator('video').first().evaluate((v) => ((v as HTMLVideoElement).srcObject as MediaStream).getVideoTracks()[0].id);
+  const m = await exactly(phone, 'during a share');
+  expect(m.live, 'the shared screen is one of them').toContain(share);
+  await senders[1].getByTestId('chat-call-share').click();
+  await expect(phone.getByTestId('call-share')).toHaveCount(0, { timeout: 45_000 });
+  await exactly(phone, 'after the share', PHONE_OTHERS);
+});
+
+test('during a listening round exactly the cameras on screen arrive, for its Speaker and for a watcher', async () => {
+  const [listener, watcher] = [senders[0], senders[2]];
+  await phone.getByTestId('call-request-to-listen').click();
+  await phone.getByTestId('principle-opt-in-yes').click();
+  await phone.getByTestId('call-request-to-listen').click();
+  await phone.getByTestId('listening-draft-ask').click();
+  await listener.getByTestId('listening-accept').click({ timeout: 30_000 });
+  await listener.getByTestId('principle-opt-in-yes').click();
+  await expect(listener.getByTestId('listening-listener-rating-card')).toBeVisible({ timeout: 30_000 });
+  expect((await exactly(phone, 'round, the Speaker on a phone')).live.length, 'the Speaker sees at least the Listener').toBeGreaterThan(0);
+  await exactly(watcher, 'round, a watcher at desktop size', PEOPLE - 1);
+});
+
+test('after leaving and coming back exactly the cameras on screen arrive', async () => {
+  await phone.reload();
+  await phone.getByTestId('chat-call-control').click({ timeout: 45_000 });
+  await expect(phone.getByTestId('call-screen')).toHaveAttribute('data-mode', 'group', { timeout: 60_000 });
+  await cameraOn(phone);
+  const m = await exactly(phone, 'after coming back');
+  expect(m.shown.length, 'at least one other picture is on screen').toBeGreaterThan(0);
+});
+
+test('with two people left, the one other camera arrives, and none while minimised', async () => {
+  for (const p of senders.slice(1)) await p.getByTestId('chat-call-leave').click();
+  await exactly(phone, 'two people', 1);
+  await phone.getByTestId('call-minimise').click();
+  await exactly(phone, 'two people, minimised', 0);
 });

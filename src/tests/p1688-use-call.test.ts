@@ -309,6 +309,17 @@ describe('P1688 call hook: join and the engine contract', () => {
     expect(other.result.current.failure).toBe('unavailable');
   });
 
+  it("P1892: keeps what this join's pass said of the host's hours, and nothing from the call before", async () => {
+    const rig = makeRig();
+    rig.requestPass.mockResolvedValueOnce({ ok: true, pass: { ...PASS.pass, callId: 'call1', hostMinutesLeft: 30 } } as never);
+    const hook = await joined(rig);
+    expect(hook.result.current.hostHoursLeft).toEqual({ callId: 'call1', minutes: 30 });
+    await act(async () => { await hook.result.current.leave(); });
+    await act(async () => { await hook.result.current.join('chat-1'); });
+    expect(hook.result.current.status).toBe('in-call');
+    expect(hook.result.current.hostHoursLeft).toBeNull();
+  });
+
   it('goes idle -> joining -> in-call and shows the local tile', async () => {
     const rig = makeRig();
     const hook = mount(rig);

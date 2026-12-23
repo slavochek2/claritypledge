@@ -13,7 +13,7 @@ export function useStartRoomCapture(eventId: string, displayName: string, onFail
   const start = useCallback(() => {
     setStarting(true);
     void startCapture({ eventId, displayName })
-      .then(result => { if (!result.started) onFailed(); })
+      .then(result => { if (!result.started && result.reason !== 'hours') onFailed(); })
       .catch(() => onFailed())
       .finally(() => setStarting(false));
   }, [startCapture, eventId, displayName, onFailed]);

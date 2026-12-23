@@ -24,7 +24,7 @@ function WarningCard({ warnings }: { warnings: UsageWarning[] }) {
   const dismiss = () => dismissUsageWarning(warning);
   return (
     <PlanNoticeCard testId="plan-usage-warning" place="top" dismissLabel={offer ? 'Not now' : 'OK'} onDismiss={dismiss}>
-      <UpgradePrompt testId={`${warning.kind}-plan-near`} message={warningMessage(warning.kind, new Date())} showButton={offer} buttonVariant="outline" onUpgrade={dismiss} />
+      <UpgradePrompt testId="mirror-plan-near" message={warningMessage(new Date())} showButton={offer} buttonVariant="outline" onUpgrade={dismiss} />
     </PlanNoticeCard>
   );
 }

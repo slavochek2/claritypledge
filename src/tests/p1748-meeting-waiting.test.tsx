@@ -128,13 +128,15 @@ describe('P1748 waiting bar', () => {
     await waitFor(() => expect(h.refresh).toHaveBeenCalled());
   });
 
-  it('full says the meeting is full', async () => {
+  // P1892: groups have no size limit; only a server from before the change still answers 'full'.
+  it("an old server's full answer says the list could not be updated", async () => {
     h.svc.getMeetingInfo.mockResolvedValue(info(true));
     h.svc.letIn.mockResolvedValue('full');
     render(<MeetingWaitingBar conversationId="c1" />);
     await userEvent.click(await screen.findByText('1 waiting · Let in'));
     await userEvent.click(screen.getByRole('button', { name: 'Let in' }));
-    expect(await screen.findByText('This meeting is full')).toBeTruthy();
+    expect(await screen.findByText("Couldn't update the list. Please try again.")).toBeTruthy();
+    expect(screen.queryByText('This meeting is full')).toBeNull();
   });
 });
 

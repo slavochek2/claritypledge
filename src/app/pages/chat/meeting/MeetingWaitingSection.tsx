@@ -2,17 +2,18 @@
  * @file MeetingWaitingSection.tsx
  * @description P1825 §4: "Waiting to be admitted" at the top of the call's People panel, above the search (the search never
  * filters it). Each waiter: avatar, name, Admit, and a menu with Deny; Admit all at the head with two or more. Refusals and
- * failures are lines in the section ("{name} can't join", "This meeting is full", "Couldn't update the list. Please try
+ * failures are lines in the section ("{name} can't join", "Couldn't update the list. Please try
  * again.") that stay until the next action, even when nobody is left waiting. Its own scroll area, capped near 40% of the panel.
  */
 import { useContext } from 'react';
 import { MoreVertical } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { cn } from '@/lib/utils';
 import { GravatarAvatar } from '@/components/ui/gravatar-avatar';
 import type { WaitingPerson } from '@/app/data/meeting-service';
 import { ChatContext } from '../chat-state';
-import { GUEST_LABEL, MEETING_COPY, moreOptionsText } from './meeting-copy';
+import { GUEST_LABEL, MEETING_COPY, isInformation, moreOptionsText } from './meeting-copy';
 import { useHostWaiting } from './use-host-waiting';
 
 function WaiterRow({ person, disabled, onAdmit, onDeny }: { person: WaitingPerson; disabled: boolean; onAdmit: () => void; onDeny: () => void }) {
@@ -49,7 +50,7 @@ export function MeetingWaitingSection() {
           <Button type="button" variant="link" className="min-h-10 px-2 text-blue-700" disabled={allBusy || busy.size > 0} onClick={() => void admitAll(onAdmitted)}>{MEETING_COPY.admitAll}</Button>
         )}
       </div>
-      {notices.map((n, i) => <p key={`${i}-${n}`} role="alert" className="py-1 text-sm text-red-700" data-testid="waiting-notice">{n}</p>)}
+      {notices.map((n, i) => <p key={`${i}-${n}`} role="alert" className={cn('py-1 text-sm', !isInformation(n) && 'text-red-700')} data-testid="waiting-notice">{n}</p>)}
       {people.length > 0 && (
         <ul aria-label="Waiting to join">
           {people.map((p) => (

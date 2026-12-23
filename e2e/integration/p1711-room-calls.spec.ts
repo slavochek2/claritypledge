@@ -452,7 +452,7 @@ test('7. the scheduled sweep runs by itself, succeeds, and ends a call nobody jo
 const FAKE_CALL_MS = 5 * 60_000;
 
 // P1892: share_used (CC006) now means the host has no meeting hours left this month (plan_usage.meeting_seconds).
-// Above both plans' limits (7.5 and 30 hours).
+// Above both plans' limits (5 and 30 hours).
 const HOURS_SPENT_SECONDS = 1_000_000;
 const setHours = (uid: string, seconds: number) => supabaseAdmin.from('plan_usage')
   .upsert({ user_id: uid, month: month(), meeting_seconds: seconds }, { onConflict: 'user_id,month' });

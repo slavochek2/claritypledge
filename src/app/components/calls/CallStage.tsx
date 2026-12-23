@@ -28,11 +28,12 @@ import type { RoleCardSide } from '@/app/prototypes/events/prep/RoleCards';
 import { buildTileListeningProps, callRoleCardSide, tileCardSide, type StageListeningExtras } from './call-stage-listening';
 import { CallRoleCard } from './call-role-card';
 import { RoleCardPair } from './RoleCardPair';
+import { MeetingHoursUsed } from '@/app/components/plans/MeetingHoursUsed';
 import { ThinRow } from './ThinRow';
 import { SharedStage } from './CallShareStage';
 import { BELOW_TOP_BAR } from './room/room-style';
 
-function Portrait({ model, tile }: { model: ScreenModel; tile?: CallTile }) {
+function Portrait({ model, tile, onOk }: { model: ScreenModel; tile?: CallTile; onOk?: () => void }) {
   const other = model.chat?.kind === 'dm' ? model.chat.other : null;
   return (
     <div className="flex flex-col items-center gap-4 px-6 text-center">
@@ -43,7 +44,8 @@ function Portrait({ model, tile }: { model: ScreenModel; tile?: CallTile }) {
           className="!h-28 !w-28 !text-4xl"
         />
       </span>
-      {model.message && (
+      {model.ownHoursUsed && <div data-testid="call-screen-message" className="max-w-sm text-base text-white"><MeetingHoursUsed who="own" dark onFollow={onOk} /></div>}
+      {model.message && !model.ownHoursUsed && (
         // P1805 review: only the alert part is announced; a countdown sits beside it as a timer, which is not read out on
         // every tick (an assertive region re-announced each second for up to 15 minutes).
         <p data-testid="call-screen-message" className="max-w-sm text-base text-white">
@@ -314,7 +316,7 @@ export function CallStage(props: {
       {selfie && <div className="absolute inset-0" data-testid="call-ringing-self"><StreamVideo stream={selfie} /></div>}
       {/* my-auto, not items-center: in a low window the column scrolls from its top instead of being cut. */}
       <div className="relative my-auto flex w-full flex-col items-center gap-6 py-2">
-        {!selfie && <Portrait model={model} />}
+        {!selfie && <Portrait model={model} onOk={onOk} />}
         {model.mode === 'ended' && (
           <Button data-testid="call-screen-ok" className="min-h-11 min-w-24" onClick={onOk}>{ROOM_CALL_COPY.dismiss}</Button>
         )}

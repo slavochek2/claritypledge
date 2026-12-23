@@ -45,8 +45,8 @@ async function openMirror(browser: Browser, plan: 'free' | 'premium', used: numb
     return route.fulfill({
       status: 200,
       json: {
-        plan, enforced: true, mirror_used: used, mirror_limit: MIRROR[plan], transcription_minutes_used: 0, transcription_minutes_limit: 240,
-        call_minutes_limit: null, people_per_call_limit: null,
+        plan, enforced: true, mirror_used: used, mirror_limit: MIRROR[plan], mirror_unlimited: false, meeting_minutes_used: 0, meeting_minutes_limit: 300,
+        meeting_unlimited: false, renews_at: null, call_minutes_limit: null, people_per_call_limit: null,
       },
     });
   });

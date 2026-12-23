@@ -38,7 +38,7 @@ export function MirrorReplyState({ messageId, name }: { messageId: string; name:
     );
   }
   if (status === 'plan_limit') {
-    return <PlanLimitPrompt kind="mirror" align="start" className="mt-1" />;
+    return <PlanLimitPrompt align="start" className="mt-1" />;
   }
   if (status === 'capped') {
     return (

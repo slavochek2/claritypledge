@@ -1,10 +1,10 @@
-// P1822: upgrade prompt, the in-call grace banner, the Mirror plan_limit line and the transcription-limit notice.
+// P1822: upgrade prompt, the in-call grace banner and the Mirror plan_limit line.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
 const fetchCallPlanState = vi.fn();
-const FREE_USED_UP = { plan: 'free', enforced: true, mirror_used: 100, mirror_limit: 100, transcription_minutes_used: 240, transcription_minutes_limit: 240 };
+const FREE_USED_UP = { plan: 'free', enforced: true, mirror_used: 50, mirror_limit: 50, mirror_unlimited: false };
 vi.mock('@/app/data/plan-service', () => ({ fetchCallPlanState: (...a: unknown[]) => fetchCallPlanState(...a), fetchMyPlan: () => Promise.resolve(FREE_USED_UP) }));
 vi.mock('@/auth', () => ({ useAuth: () => ({ user: { id: 'a' } }) }));
 
@@ -17,8 +17,6 @@ import { UpgradePrompt } from '@/app/components/plans/upgrade-prompt';
 import { CallPlanBanner } from '@/app/components/calls/CallPlanBanner';
 import { formatCountdown, planBannerLines } from '@/app/components/calls/call-plan-banner-model';
 import { MirrorReplyState } from '@/app/pages/chat/MirrorReplyState';
-import { TranscriptionLimitNotice } from '@/app/components/plans/TranscriptionLimitNotice';
-import { isPlanLimitError, signalTranscriptionPlanLimit, dismissTranscriptionPlanLimit } from '@/app/contexts/room-capture-plan-limit';
 
 const wrap = (ui: React.ReactElement) => render(<MemoryRouter>{ui}</MemoryRouter>);
 
@@ -99,21 +97,5 @@ describe('Mirror plan_limit', () => {
     mirrorStatus = 'capped';
     wrap(<MirrorReplyState messageId="m1" name="Mirror" />);
     expect(screen.queryByRole('link', { name: 'Upgrade to Premium' })).toBeNull();
-  });
-});
-
-describe('transcription plan limit', () => {
-  it('recognises the 402 slice error only', () => {
-    expect(isPlanLimitError(new Error('transcribe-slice 402: plan_limit'))).toBe(true);
-    expect(isPlanLimitError(new Error('transcribe-slice 410: This room has ended'))).toBe(false);
-  });
-  it('notice appears on signal and goes on dismiss', async () => {
-    wrap(<TranscriptionLimitNotice />);
-    expect(screen.queryByText("This month's transcription time is used up.")).toBeNull();
-    act(() => signalTranscriptionPlanLimit());
-    expect(screen.getByText("This month's transcription time is used up.")).toBeTruthy();
-    expect(await screen.findByRole('link', { name: 'Upgrade to Premium' })).toBeTruthy();
-    act(() => dismissTranscriptionPlanLimit());
-    expect(screen.queryByText("This month's transcription time is used up.")).toBeNull();
   });
 });

@@ -132,6 +132,14 @@ function mapMessage(row: DbMessage): TranscribeMessage {
   };
 }
 
+/** P1892: the month's meeting hours are used up: this person's own, or the host's whose room it would be. */
+export class HoursUsedError extends Error {
+  constructor(readonly who: 'own' | 'host') {
+    super('meeting hours used');
+    this.name = 'HoursUsedError';
+  }
+}
+
 /** 6-char alphanumeric room code, same character set as clarity_sessions' generateRoomCode. */
 function generateTranscribeRoomCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no I, O, 0, 1 — 32 chars
@@ -311,6 +319,7 @@ export async function createRoom(profileId: string, displayName: string, consent
     if (error.code === '23505') continue;
 
     await discardSession();
+    if (error.code === 'CC006' || error.code === 'CC031') throw new HoursUsedError(error.code === 'CC006' ? 'own' : 'host');
     console.error('[transcribe] create_transcribe_room failed:', error.code, error.message);
     throw new Error('Could not start a room. Please try again.');
   }

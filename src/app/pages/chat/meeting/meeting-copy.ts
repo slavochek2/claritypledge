@@ -34,7 +34,6 @@ export const MEETING_COPY = {
   noOne: 'No one found. Type an email to invite someone new.',
   copy: 'Copy link',
   copied: 'Link copied',
-  full: 'This meeting is full',
   createFailed: "Couldn't create the meeting. Please try again.",
   leaveFailed: "Couldn't leave the meeting. Please try again.",
   letInFailed: "Couldn't update the list. Please try again.",
@@ -77,11 +76,17 @@ export const cantAddText = (name: string) => `${name} can't be added`;
 /** A request that never reached an answer (network, server error) is not a refusal: say so and offer the retry. */
 export const couldntAddText = (name: string) => `Couldn't add ${name}. Please try again.`;
 export const addedText = (name: string) => `${name} added`;
+/** P1892: admitted while the call had no free place. [FOUNDER DECISION: copy] drafts */
+const CALL_FULL = 'The call is full.';
+export const inChatCallFullText = (name: string | null) => `${name ?? 'Someone'} is in the chat. ${CALL_FULL}`;
+export const ALL_IN_CHAT_CALL_FULL = `They are in the chat. ${CALL_FULL}`;
+/** Said after a press that worked: information, never drawn as a failure. */
+export const isInformation = (line: string) => line.endsWith(CALL_FULL);
 export const cantJoinText = (name: string | null) => `${name ?? 'Someone'} can't join`;
 
 export const INVITE_MESSAGES: Record<Exclude<InviteSendResult, 'sent'>, string> = {
   too_many: "You've sent a lot of invites. Try again later.",
-  full: MEETING_COPY.full,
+  full: "Couldn't send the invite. Please try again.", // groups have no size limit since P1892; an old server's answer
   not_allowed: 'Only the host can invite people.',
   bad_email: "That doesn't look like an email address.",
   failed: "Couldn't send the invite. Please try again.",

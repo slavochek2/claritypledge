@@ -73,13 +73,14 @@ describe('P1825 waiting store', () => {
     expect(result.current.notices).toEqual(["Dana can't join"]);
   });
 
-  it('full keeps the person and says the meeting is full', async () => {
+  // P1892: groups have no size limit; only a server from before the change still answers 'full'.
+  it("an old server's full keeps the person and says the list could not be updated", async () => {
     h.letIn.mockResolvedValue('full');
     const result = state('c1');
     await act(async () => { await refreshWaiting('c1'); });
     await act(async () => { await admitPerson('c1', dana); });
     expect(result.current.people).toHaveLength(1);
-    expect(result.current.notices).toEqual(['This meeting is full']);
+    expect(result.current.notices).toEqual(["Couldn't update the list. Please try again."]);
   });
 
   it('a request that throws says the list could not be updated', async () => {
@@ -163,13 +164,13 @@ describe('P1825 waiting store', () => {
       expect(result.current.people).toHaveLength(0);
     });
 
-    it('stops at the first full and says so once', async () => {
-      h.letInAll.mockResolvedValue(res([dana, 'ok'], [eli, 'full']));
+    it("an old server's full answers say the list could not be updated, once, and keep those people", async () => {
+      h.letInAll.mockResolvedValue(res([dana, 'ok'], [eli, 'full'], [fay, 'full']));
       const result = state('c1');
       await act(async () => { await refreshWaiting('c1'); });
       h.getWaiting.mockResolvedValue([eli, fay]); // what the re-read after the batch sees
       await act(async () => { await admitEveryone('c1'); });
-      expect(result.current.notices).toEqual(['This meeting is full']);
+      expect(result.current.notices).toEqual(["Couldn't update the list. Please try again."]);
       expect(result.current.people.map((x) => x.profileId)).toEqual(['p2', 'p3']);
     });
 

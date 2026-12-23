@@ -337,7 +337,8 @@ describe('P1520 MirrorProvider', () => {
     expect(checkPlanUsage).toHaveBeenCalledTimes(1);
     fire({ type: 'message', event: { type: 'INSERT', message: msg({ id: 'answer-2', kind: 'agent', authorId: null, replyToId: 'use-2' }) } });
     expect(checkPlanUsage).toHaveBeenCalledTimes(2);
-    expect(checkPlanUsage.mock.calls[1]?.[0]).toBe('mirror');
+    // P1892: only the Mirror has an early warning, so the check takes the person alone.
+    expect(checkPlanUsage.mock.calls).toEqual([['user-id-me'], ['user-id-me']]);
   });
 
   it('never asks for someone else\'s message, a channel message, its own reply, or an edit', async () => {

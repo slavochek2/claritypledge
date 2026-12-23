@@ -10,13 +10,13 @@ import { exactConstraints, openWithWish, rememberDevice, trackDeviceId } from '@
 import { useRoomCall } from '@/app/contexts/call-context';
 import { getRunningCall, onChatCall, type ChatCall } from '@/app/data/chat-calls';
 import { getMyChats } from '@/app/data/chat-service';
+import { ROOM_CALL_COPY, callFullText } from '@/app/pages/chat/call/call-room-copy';
 import { ChatContext } from '@/app/pages/chat/chat-state';
 import { formatDateShort, formatTime } from '../utils';
 
 export const MOBILE_PAGE_SIZE = 4;
 export const DESKTOP_PAGE_SIZE = 9;
 export * from './meeting-window';
-export const DEFAULT_MEETING_CAP = 14; // P1892: the database caps every call at 14
 
 export type MeetingFailure = CallFailure | 'meeting_cancelled' | 'meeting_not_open';
 
@@ -34,8 +34,8 @@ const STATIC_REFUSALS: Partial<Record<MeetingFailure, string>> = {
   call_over: 'This meeting has ended.',
   ended: 'This meeting has ended.',
   time_limit: 'This meeting has ended.',
-  share_used: 'You have used your calls for this month.',
-  host_hours_used: "The host has used this month's meeting hours.",
+  share_used: ROOM_CALL_COPY.ends.share_used,
+  host_hours_used: ROOM_CALL_COPY.ends.host_hours_used,
   too_many: 'Too many tries. Wait a few minutes and try again.',
   signed_out: 'You are signed out.',
   taken_over: 'You joined this meeting on another device.',
@@ -43,11 +43,8 @@ const STATIC_REFUSALS: Partial<Record<MeetingFailure, string>> = {
   removed: 'You were removed from the meeting.',
 };
 
-export function meetingRefusalMessage(failure: MeetingFailure, peopleCount: number | null, cap = DEFAULT_MEETING_CAP): string {
-  if (failure === 'call_full') {
-    const n = peopleCount !== null && peopleCount > 0 ? peopleCount : cap;
-    return `This meeting is full (${n} in the meeting)`;
-  }
+export function meetingRefusalMessage(failure: MeetingFailure, canWrite = false): string {
+  if (failure === 'call_full') return callFullText(canWrite);
   return STATIC_REFUSALS[failure] ?? 'Could not join the meeting right now. Please try again.';
 }
 

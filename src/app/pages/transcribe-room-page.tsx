@@ -192,7 +192,7 @@ export function TranscribeRoomPage() {
       }
       if (!result.started) {
         // [FOUNDER DECISION: copy] — same placeholder wording the join path already used.
-        setJoinError('Could not start a room. Please try again.');
+        setJoinError(result.reason === 'hours' ? null : 'Could not start a room. Please try again.');
         setView('consent');
         return;
       }

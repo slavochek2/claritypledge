@@ -136,6 +136,11 @@ function isPass(data: unknown): data is CallPass {
   return typeof d?.token === 'string' && d.token !== '' && typeof d?.url === 'string' && d.url !== '';
 }
 
+/** P1892: what the host is told on joining, or null when the pass says nothing of it. */
+export function hostHoursLeftOf(pass: CallPass): { callId: string; minutes: number } | null {
+  return pass.callId && pass.hostMinutesLeft !== undefined ? { callId: pass.callId, minutes: pass.hostMinutesLeft } : null;
+}
+
 /** Delay before the retry that follows `failedAttempts` failed attempts. */
 export function callPassBackoffMs(failedAttempts: number, random: () => number): number {
   return CALL_PASS_BACKOFF_BASE_MS * 2 ** (failedAttempts - 1) + Math.floor(random() * CALL_PASS_BACKOFF_JITTER_MS);

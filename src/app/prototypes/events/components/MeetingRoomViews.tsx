@@ -7,6 +7,7 @@ import { Suspense, lazy, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Mic, MicOff, Users, Video, VideoOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/auth';
 import type { EventWithHost } from '@/app/types';
@@ -169,14 +170,15 @@ export function MeetingLobbyView({
   callState,
   media,
   joining,
-  refusalText,
+  refusal,
   onJoin,
 }: {
   event: EventWithHost;
   callState: ChatCall | null;
   media: LocalMediaState;
   joining: boolean;
-  refusalText: string | null;
+  /** Why the last try was refused. */
+  refusal: ReactNode;
   onJoin: () => void;
 }) {
   return (
@@ -192,10 +194,10 @@ export function MeetingLobbyView({
 
       <LobbyPreviewCard media={media} />
       {media.micDenied && <MicDeniedInstructions onRetry={() => void media.retryMic()} />}
-      {refusalText && (
-        <p role="alert" data-testid="meeting-refusal" className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-center text-sm font-medium text-destructive">
-          {refusalText}
-        </p>
+      {refusal && (
+        <div role={typeof refusal === 'string' ? 'alert' : undefined} data-testid="meeting-refusal" className={cn('rounded-lg border px-4 py-3 text-center text-sm font-medium', typeof refusal === 'string' ? 'border-destructive/40 bg-destructive/10 text-destructive' : 'bg-card')}>
+          {refusal}
+        </div>
       )}
 
       <Button type="button" size="lg" className="min-h-12 w-full" disabled={joining} aria-busy={joining || undefined} onClick={onJoin} data-testid="meeting-join">

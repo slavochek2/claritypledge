@@ -7,6 +7,7 @@ import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import { EmailsSection } from "@/app/components/settings/emails-section";
 import { useAuth } from "@/auth";
+import { USAGE_PATH } from "@/app/components/plans/plan-usage-model";
 import { updateProfile, setMyPledge, eraseMyAccount } from "@/app/data/api";
 import { recordingSegmentStore } from "@/lib/recording/segment-store";
 import { toast } from "sonner";
@@ -117,6 +118,10 @@ function OwnSections({ user }: { user: { id: string } | null }) {
   if (!user) return null;
   return (
     <>
+      <section className="mt-8 border-t pt-6">
+        <h2 className="text-sm font-semibold">Plan and usage</h2>
+        <Link to={USAGE_PATH} className="inline-flex min-h-10 items-center rounded-md text-sm text-blue-700 underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">See your plan and this month&apos;s usage</Link>
+      </section>
       <EmailsSection userId={user.id} />
       {hasReports && <YourReportsSection userId={user.id} />}
     </>

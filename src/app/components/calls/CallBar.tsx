@@ -149,13 +149,14 @@ export function CallBar() {
   const { call } = ctx;
   const lastChat = ctx.lastConversationId;
   if (call.status === 'failed' && call.failure && !ctx.dismissed && lastChat) {
-    const name = chatName(chat.chats.find((c) => c.conversationId === lastChat));
+    const found = chat.chats.find((c) => c.conversationId === lastChat);
+    const name = chatName(found);
     return (
       <div data-testid="call-bar">
         <div className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 border-b bg-muted/40 px-4 py-1 text-sm">
           <p role="alert" data-testid="call-bar-end-message" className="min-w-0 flex-1">
             <span className="font-medium">{name}: </span>
-            {endMessage(call.failure, ctx.endReason)}
+            {endMessage(call.failure, ctx.endReason, !!found && !ctx.held)}
           </p>
           <LostRejoin ctx={ctx} />
           <Button variant="ghost" className="min-h-10 shrink-0" onClick={() => { ctx.dismiss(); if (ctx.left?.lost) ctx.closeLeft(); }}>

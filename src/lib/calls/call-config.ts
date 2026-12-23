@@ -243,6 +243,11 @@ export interface CallUplink {
   cpuLimited: boolean;
 }
 
+/** P1892 D5: the most people in one call; the database enforces it. */
+export const CALL_PEOPLE_MAX = 14;
+
+export interface HostHoursLeft { callId: string; minutes: number }
+
 export interface UseCall {
   status: CallStatus;
   failure: CallFailure | null;
@@ -275,6 +280,8 @@ export interface UseCall {
   /** P1787: the call joined is an online event meeting (its pass said so): the alone check applies. Set by every join
    *  just before 'in-call' and not cleared at the end: read it only together with status 'in-call'. */
   eventMeeting: boolean;
+  /** P1892: this call's pass said the host (this person) has less of the month left than the call can last. */
+  hostHoursLeft: HostHoursLeft | null;
   /** P1793: the last other person who went from this call, and whether they left (pressed Leave, closed the page) or
    *  dropped (their connection was lost). Null while nobody has gone, and again once someone joins. */
   remoteGone: RemoteGone | null;

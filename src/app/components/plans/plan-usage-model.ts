@@ -1,27 +1,23 @@
 /**
  * @file plan-usage-model.ts
- * @description P1845: how close a person is to a monthly allowance, and what the notices say. Pure.
- * No text states a number: the enforced limits are still double the pricing page's (P1822, until P1823).
+ * @description P1845, P1892: how close a person is to a monthly allowance, and what the notices and the Usage page say. Pure.
+ * The numbers come from the server's answer; none is written here.
  */
 import type { MyPlan } from '@/app/data/plan-service';
 
-export type UsageKind = 'transcription' | 'mirror';
-
-/** The one early warning appears once this share of the allowance is used. */
+/** The one early Mirror warning appears once this share of the allowance is used. */
 export const WARN_SHARE = 0.8;
 
-const COPY: Record<UsageKind, { near: string; used: string }> = {
-  transcription: { near: "You've used most of this month's transcription time.", used: "This month's transcription time is used up." },
-  mirror: { near: "You've used most of this month's Mirror messages.", used: "You've used this month's Mirror messages." },
-};
-export const HOST_LIMIT_COPY = "The host's transcription time for this month is used up.";
+export const USAGE_PATH = '/settings/usage';
+export const USAGE_LINK = 'See usage'; // [FOUNDER DECISION: label] draft
 
-export function usageLevel(plan: MyPlan, kind: UsageKind): 'ok' | 'near' | 'used_up' {
-  const [used, limit] = kind === 'mirror'
-    ? [plan.mirror_used, plan.mirror_limit]
-    : [plan.transcription_minutes_used, plan.transcription_minutes_limit];
-  if (used >= limit) return 'used_up';
-  return used >= limit * WARN_SHARE ? 'near' : 'ok';
+const MIRROR_NEAR = "You've used most of this month's Mirror messages.";
+const MIRROR_USED = "You've used this month's Mirror messages.";
+
+export function mirrorLevel(plan: MyPlan): 'ok' | 'near' | 'used_up' {
+  if (plan.mirror_unlimited) return 'ok';
+  if (plan.mirror_used >= plan.mirror_limit) return 'used_up';
+  return plan.mirror_used >= plan.mirror_limit * WARN_SHARE ? 'near' : 'ok';
 }
 
 /** The month the server counts in (UTC), as `2026-12`. */
@@ -29,24 +25,54 @@ export function usageMonth(now: Date): string {
   return now.toISOString().slice(0, 7);
 }
 
-/** The counts restart on the 1st of the next UTC month. */
-function resetLine(now: Date): string {
+/** "January 1": the counts restart on the 1st of the next UTC month. */
+export function renewalDay(now: Date): string {
   const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
-  return `Your allowance starts again on ${next.toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' })}.`;
+  return next.toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' });
 }
 
-export function warningMessage(kind: UsageKind, now: Date): string {
-  return `${COPY[kind].near} ${resetLine(now)}`;
+/** The day the server says this person's counts restart; the device's own reckoning only while that is not known. */
+export function renewsOn(plan: Pick<MyPlan, 'renews_at'> | null, now: Date): string {
+  const at = plan?.renews_at ? new Date(plan.renews_at) : null;
+  return at && !Number.isNaN(at.getTime()) ? at.toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' }) : renewalDay(now);
 }
 
-/**
- * What the notice says once the server refused. `plan` null = still loading or unreadable: nobody is offered Premium
- * on a guess. Transcription is charged to the host, so a refusal while one's own allowance remains is the host's.
- */
-export function limitNotice(kind: UsageKind, plan: MyPlan | null, now: Date): { message: string; offerUpgrade: boolean } {
-  const { used } = COPY[kind];
-  if (!plan) return { message: used, offerUpgrade: false };
-  if (kind === 'transcription' && usageLevel(plan, kind) !== 'used_up') return { message: HOST_LIMIT_COPY, offerUpgrade: false };
-  if (plan.plan === 'premium') return { message: `${used} ${resetLine(now)}`, offerUpgrade: false };
-  return { message: used, offerUpgrade: true };
+const resetLine = (now: Date) => `Your allowance starts again on ${renewalDay(now)}.`;
+
+export function warningMessage(now: Date): string {
+  return `${MIRROR_NEAR} ${resetLine(now)}`;
+}
+
+/** Premium changes something for this person: they are on Free, and a limit it raises applies to them. */
+export function upgradeHelps(plan: MyPlan | null, limit: 'meeting' | 'mirror'): boolean {
+  return plan?.plan === 'free' && !(limit === 'meeting' ? plan.meeting_unlimited : plan.mirror_unlimited);
+}
+
+/** What the Mirror says once the server refused. `plan` null = still loading or unreadable: nobody is offered Premium on a guess. */
+export function limitNotice(plan: MyPlan | null, now: Date): { message: string; offerUpgrade: boolean } {
+  if (plan?.plan === 'premium') return { message: `${MIRROR_USED} ${resetLine(now)}`, offerUpgrade: false };
+  return { message: MIRROR_USED, offerUpgrade: upgradeHelps(plan, 'mirror') };
+}
+
+const count = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`;
+
+/** "45 minutes", "5 hours", "1 hour 20 minutes". */
+export function hoursText(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = Math.floor(minutes % 60);
+  if (h === 0) return count(m, 'minute');
+  return m === 0 ? count(h, 'hour') : `${count(h, 'hour')} ${count(m, 'minute')}`;
+}
+
+/** P1892: a host refused a new meeting. Without the plan's answer it names no number. */
+export function hoursUsedMessage(plan: MyPlan | null, now: Date): string {
+  const what = plan?.meeting_minutes_limit ? `${hoursText(plan.meeting_minutes_limit)} of meetings` : 'meeting hours';
+  return `You've used this month's ${what}. They renew on ${renewsOn(plan, now)}.`;
+}
+
+/** P1892: a host who joined a call that can outlast the hours left. `minutes` as the call pass gave it. */
+export function hoursLeftMessage(minutes: number): string {
+  if (minutes <= 0) return "This month's meeting hours are used up. You can still finish this call."; // [FOUNDER DECISION: copy] draft
+  const left = minutes >= 120 ? count(Math.floor(minutes / 60), 'hour') : count(minutes, 'minute');
+  return `About ${left} left this month. You can finish this call even if it runs longer.`;
 }

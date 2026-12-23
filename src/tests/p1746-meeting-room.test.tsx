@@ -11,6 +11,7 @@ import type { ChatCall } from '@/app/data/chat-calls';
 import { onChatCall } from '@/app/data/chat-calls';
 import { PASS_REFUSALS, refusalOf } from '@/lib/calls/call-pass';
 import type { CallTile, UseCall } from '@/lib/calls/use-call';
+import { ChatContext, type ChatContextValue } from '@/app/pages/chat/chat-state';
 
 const mocks = vi.hoisted(() => ({
   selfCalls: [] as Array<{ eventId: string | undefined; granted: boolean }>,
@@ -224,13 +225,14 @@ describe('P1746: schedule window and refusal copy helpers', () => {
   });
 
   it('formats full and capacity refusal messages', () => {
-    expect(meetingRefusalMessage('call_full', 90)).toBe('This meeting is full (90 in the meeting)');
-    expect(meetingRefusalMessage('call_full', 2, 3)).toBe('This meeting is full (2 in the meeting)');
-    // P1892: a call holds 14 people (was 30), so the default cap is 14.
-    expect(meetingRefusalMessage('call_full', null)).toBe('This meeting is full (14 in the meeting)');
-    expect(meetingRefusalMessage('month_used', null)).toBe('The call service is at capacity');
-    expect(meetingRefusalMessage('busy', null)).toBe('The call service is at capacity');
-    expect(meetingRefusalMessage('sweep_down', null)).toBe('The call service is at capacity');
+    // P1892: a full call says so without a head count; the chat is named only to someone who can write there.
+    expect(meetingRefusalMessage('call_full')).toBe('This call is full.');
+    expect(meetingRefusalMessage('call_full', false)).toBe('This call is full.');
+    expect(meetingRefusalMessage('call_full', true)).toBe('This call is full. You can still write in the chat.');
+    expect(meetingRefusalMessage('month_used')).toBe('The call service is at capacity');
+    expect(meetingRefusalMessage('busy')).toBe('The call service is at capacity');
+    expect(meetingRefusalMessage('sweep_down')).toBe('The call service is at capacity');
+    expect(meetingRefusalMessage('host_hours_used')).toBe("The host has used this month's meeting hours.");
   });
 
   it('recognizes meeting_cancelled and meeting_not_open as known pass refusals', async () => {
@@ -368,8 +370,30 @@ describe('P1746: Pre-join lobby, denied mic, refusal messages, and roster-write 
       />,
     );
     await waitFor(() => {
-      expect(screen.getByTestId('meeting-refusal').textContent).toBe('This meeting is full (89 in the meeting)');
+      expect(screen.getByTestId('meeting-refusal').textContent).toBe('This call is full.');
     });
+    await act(async () => {});
+  });
+
+  it('P1892: tells someone who can write in the chat that they still can, on call_full refusal', async () => {
+    const fullCall = makeFakeCall({ status: 'failed', failure: 'call_full' });
+    renderWithRouter(
+      <ChatContext.Provider value={{ chats: [{ conversationId: 'conv-1' }] } as unknown as ChatContextValue}>
+        <EventMeetingRoom
+          event={makeEvent()}
+          now={BASE_START}
+          conversationIdOverride="conv-1"
+          isIosOverride={false}
+          initialCallState={makeRunningCall(14)}
+          callOverride={fullCall}
+        />
+      </ChatContext.Provider>,
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId('meeting-refusal').textContent).toBe('This call is full. You can still write in the chat.');
+    });
+    // Join stays usable, so the person can try again once someone leaves.
+    expect((screen.getByTestId('meeting-join') as HTMLButtonElement).disabled).toBe(false);
     await act(async () => {});
   });
 

@@ -49,6 +49,8 @@ export interface ScreenModel {
   canCallAgain?: boolean;
   /** `refused` only (P1805 S4): the countdown after the message, shown as a timer (not announced each second). */
   messageTimer?: string;
+  /** `ended` and `refused` (P1892): the person's own hours are used up, said with the renewal date and the way to Usage. */
+  ownHoursUsed?: boolean;
 }
 
 /** D18 (review round 1, Codex 14): a direct call's timer counts from the first moment this tab saw the other person in
@@ -77,7 +79,7 @@ const OUTCOME_TEXT = {
 function outgoingModel(out: NonNullable<CallContextValue['direct']['outgoing']>, chats: readonly ChatSummary[], now: number): ScreenModel {
   const chat = chats.find((c) => c.conversationId === out.conversationId);
   const base = { conversationId: out.conversationId, chat, name: chatName(chat), direct: true, message: null };
-  if (out.phase === 'refused') return { ...base, mode: 'refused', status: '', ...refusedText(out, now) };
+  if (out.phase === 'refused') return { ...base, mode: 'refused', status: '', ...refusedText(out, now), ownHoursUsed: out.refusal === 'share_used' };
   if (out.phase === 'declined' || out.phase === 'busy' || out.phase === 'no_answer') {
     return { ...base, mode: 'outcome', status: OUTCOME_TEXT[out.phase] };
   }
@@ -125,7 +127,7 @@ export function screenModel(ctx: CallContextValue, chats: readonly ChatSummary[]
   const base = { conversationId: id, chat, name: chatName(chat), direct };
   if (!callBusy(call.status)) {
     if (call.status === 'failed' && call.failure && !ctx.dismissed) {
-      return { ...base, mode: 'ended', status: '', message: endMessage(call.failure, ctx.endReason) };
+      return { ...base, mode: 'ended', status: '', message: endMessage(call.failure, ctx.endReason, !!chat && !ctx.held), ownHoursUsed: call.failure === 'share_used' };
     }
     return null;
   }
