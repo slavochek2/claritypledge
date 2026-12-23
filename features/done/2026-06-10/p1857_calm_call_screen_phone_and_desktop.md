@@ -1,12 +1,11 @@
 ---
-status: in-progress
+status: all-done
 type: story
 rank: 417
 workstream: live
 created_date: '2026-12-16'
 tags: [calls, listening-round, phone, desktop]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, dev.2, dev.3, dev.4, dev.5, dev.6, dev.7, dev.8, dev.9, finish, dev.10, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: heuristic
 spec_review_hash: 0cfbcfdbcb80e9229963f13e9d95fc9469d0076e38454b27308a44033a677569
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-23
 ---
 
 # P1857: Build the approved meeting room design into the real call screen, on phones and desktop
@@ -291,7 +291,7 @@ Not in this round, agreed with the founder:
 | D88 | "Went black by itself just now." | A bug to reproduce first. See "The black picture" below. Fix it if this branch causes it; otherwise file it with what was found. | None |
 | D89 | Your Mirror's empty list: "what is this for?" | One short sentence: "Clarify tells you what it understood from what was just said." **Agent's draft; the founder approved "shorter", not these words.** | D70's sentence |
 
-Not in this round, agreed with the founder: typing to the Mirror without a Clarify ("can I not just talk to my mirror agent?") has its own spec, [P1889](p1889_talk_to_your_mirror_in_a_call_without_a_clarify.md). Help missing from the founder's menu on prod is not this branch's; the server decides who sees it (`use-support-access.ts`), and why this account does not is not checked.
+Not in this round, agreed with the founder: typing to the Mirror without a Clarify ("can I not just talk to my mirror agent?") has its own spec, [P1889](../../p1889_talk_to_your_mirror_in_a_call_without_a_clarify.md). Help missing from the founder's menu on prod is not this branch's; the server decides who sees it (`use-support-access.ts`), and why this account does not is not checked.
 
 ### How the rows are built
 
