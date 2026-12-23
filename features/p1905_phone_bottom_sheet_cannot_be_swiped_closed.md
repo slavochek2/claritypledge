@@ -11,6 +11,8 @@ exec_effort: high
 tags: [mobile, drawer, gesture]
 disclosure: public
 delivery_stage: fix
+root_cause: "The phone branch of DrawerContent drew a drag handle but had no gesture handlers"
+resolution: "Dismissible drawers use vaul on phones; only dismissible={false} drawers keep the plain panel"
 pipeline_ran: [create-bug, reproduce, fix]
 reproduce_artifact:
   test_file: e2e/p1905-reproduce.spec.ts
@@ -86,14 +88,14 @@ Writing drag handlers for the plain panel was rejected: it would re-create scrol
 
 ## Acceptance Criteria
 
-- [ ] On a phone, dragging the Tools sheet down by its handle closes it, and the sheet follows the finger
-- [ ] A short, slow drag (40px) snaps the sheet back and leaves it open
-- [ ] A short fast flick closes it
-- [ ] Scrolling a long tab inside the sheet on a 320x568 screen never closes it; with the list at the top, pulling down closes it
-- [ ] The same sheet closes by its handle at 800px width with touch
-- [ ] Tap outside still closes the sheet
-- [ ] The live rating drawers cannot be swiped or tapped away
-- [ ] The iOS install drawer can be swiped closed
+- [x] On a phone, dragging the Tools sheet down by its handle closes it, and the sheet follows the finger
+- [x] A short, slow drag (40px) snaps the sheet back and leaves it open
+- [x] A short fast flick closes it
+- [x] Scrolling a long tab inside the sheet on a 320x568 screen never closes it; with the list at the top, pulling down closes it
+- [x] The same sheet closes by its handle at 800px width with touch
+- [x] Tap outside still closes the sheet
+- [x] The live rating drawers cannot be swiped or tapped away
+- [x] The iOS install drawer can be swiped closed
 - [ ] Existing Tools sheet tests (p1179, p1323, p1351) still pass
-- [ ] Regression test passes: `e2e/p1905-reproduce.spec.ts`
-- [ ] Checked on a real phone or the iOS Simulator, including that pulling the sheet down does not refresh the page
+- [x] Regression test passes: `e2e/p1905-reproduce.spec.ts`
+- [ ] Browser check owed: Tools sheet on `/stake/understanding` on a real phone — swipe it down by the handle and from the top of the list; it closes, the page does not refresh, and the bottom entries clear the browser toolbar

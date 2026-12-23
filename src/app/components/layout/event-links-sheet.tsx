@@ -25,7 +25,7 @@ export interface EventLinksSheetProps {
 export default function EventLinksSheet({ open, onOpenChange, eventSlug, entries, go }: EventLinksSheetProps) {
   return (
   <Drawer open={open} onOpenChange={onOpenChange}>
-    {/* P1310: the sheet is `fixed bottom-0 h-auto` (drawer.tsx), so it grows UPWARD
+    {/* P1310: the sheet is bottom-anchored and `h-auto` (drawer.tsx), so it grows UPWARD
         with no cap — past the top of a short phone once the list is long enough.
         Measured at 320x568 with the 8th entry (Slides) added: the sheet ran to
         -83px, taking the "Links" title and cmp7 off-screen. The same page on prod,
