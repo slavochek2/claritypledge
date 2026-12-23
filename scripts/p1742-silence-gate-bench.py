@@ -140,6 +140,7 @@ def pieces_gated(bs, dur, g):
                 over = True
                 parts.append((max(0.0, last - LEAD), min(e, now)))
             else:
+                over = over or s < sent             # pre-roll reaching into the last piece is a repeat too
                 parts.append((s, min(e, now)))
         if parts:
             parts = merge(parts)
@@ -180,27 +181,28 @@ def mark(cache, m, headsets, n, margin=0.3):
     return keep
 
 
-def alone(cache, t, p, noise=True):
+def alone(cache, t, p, noise=True, turn=0.0):
     """Estimate for a call, where each person sits alone: this track without the neighbours its headset also hears.
     While somebody else speaks and this person does not, their own room is unknown, so those moments are filled with the
     detector's readings from the same track's moments when nobody speaks: breath, typing and other false alarms keep
-    costing money at their measured rate. noise=False fills with nothing, which is the best case."""
+    costing money at their measured rate. noise=False fills with nothing, which is the best case; turn starts the filling
+    elsewhere in those moments, to see how much the choice matters."""
     m, h = t.split("_")
     others = mark(cache, m, [k for k in agents(cache, m) if k != int(h)], len(p))
     own = mark(cache, m, [int(h)], len(p))
     q, gap, room = p.copy(), others & ~own, p[~others & ~own]
     if noise and len(room) * FRAME / SR < 30:
         raise SystemExit(f"{t}: under 30 s with nobody speaking, no estimate possible")
-    q[gap] = np.resize(room, gap.sum()) if noise else 0
+    q[gap] = np.resize(np.roll(room, -int(turn * len(room))), gap.sum()) if noise else 0
     return q
 
 
 def pair(cache, m, hs):
-    """Stand-in for one side of a two-person call: two people of the meeting taken as one, so a side talks about half the
-    time. Not two real callers: moments when both talk count once."""
-    ps = [alone(cache, f"{m}_{h}", np.load(cache / "prob" / f"{m}_{h}.npy")) for h in hs]
-    n = min(map(len, ps))
-    return np.maximum(ps[0][:n], ps[1][:n])
+    """Stand-in for one side of a two-person call: the first person's microphone, with the second person's speech added, so
+    a side talks about half the time and has one room's noise. Not a real caller: moments when both talk count once."""
+    a, b = (alone(cache, f"{m}_{h}", np.load(cache / "prob" / f"{m}_{h}.npy")) for h in hs)
+    n = min(len(a), len(b))
+    return np.where(mark(cache, m, [hs[1]], n), np.maximum(a[:n], b[:n]), a[:n])
 
 
 def seconds(pieces):
@@ -230,7 +232,7 @@ def to_wav(pcm, ch=1):
             struct.pack("<IHHIIHH", 16, 1, ch, SR, SR * 2 * ch, 2 * ch, 16) + b"data" + struct.pack("<I", len(d)) + d)
 
 
-CALLS, MAX_CALLS = [], 6000                 # paid calls of this run; more than this is a mistake, not a measurement
+CALLS, MAX_CALLS = [], 6000                 # requests of this run, retries included; more than this is a mistake, not a measurement
 
 
 def ask(cache, model, pcm, channels=1, cap=0, again=False):
@@ -247,11 +249,11 @@ def ask(cache, model, pcm, channels=1, cap=0, again=False):
     if cap:
         body.setdefault("generationConfig", {})["maxOutputTokens"] = cap
     body["contents"] = [{"parts": parts}]
-    CALLS.append(1)
-    if len(CALLS) > MAX_CALLS:
-        raise SystemExit(f"over {MAX_CALLS} paid calls in one run, stopping")
     err = None
     for i in range(7):
+        CALLS.append(1)
+        if len(CALLS) > MAX_CALLS:
+            raise SystemExit(f"over {MAX_CALLS} requests in one run, stopping")
         try:
             r = urllib.request.Request(
                 f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
@@ -331,15 +333,17 @@ def transcripts(cache, ts, arm, model, workers):
 
 
 # ---------- scoring ----------
-def align(ref, hyp):
-    """Levenshtein in which a returned word may only stand for a word spoken while its piece was recorded (0.5 s slack).
+def align(ref, hyp, late=False):
+    """Levenshtein in which a returned word may only stand for a word spoken in audio its piece contains (0.5 s slack).
+    Of equally short matchings it takes the one crediting the later of two repeated words, or the earlier with late=True.
     ref: Words, hyp: [(token, spans)]. -> (hit per ref word, error per ref word, indexes of inserted hyp words)"""
     n, m, far = len(ref), len(hyp), 10 ** 6
     tok = np.array([h[0] for h in hyp], dtype=object)
-    lo, hi = np.array([h[1][0][0] for h in hyp]), np.array([h[1][-1][1] for h in hyp])
+    k = max([len(h[1]) for h in hyp], default=1)            # spans per piece, padded with an empty one
+    lo, hi = (np.array([[x[e] for x in h[1]] + [pad] * (k - len(h[1])) for h in hyp]).reshape(m, k) for e, pad in ((0, 1e9), (1, -1e9)))
     cost = np.empty((n, m), np.int32)
     for i, w in enumerate(ref):
-        cost[i] = np.where((w.start < hi + 0.5) & (w.end > lo - 0.5), (tok != w.tok).astype(np.int32), far)
+        cost[i] = np.where(((w.start < hi + 0.5) & (w.end > lo - 0.5)).any(1), (tok != w.tok).astype(np.int32), far)
     d = np.zeros((n + 1, m + 1), np.int32)
     d[:, 0], d[0] = np.arange(n + 1), np.arange(m + 1)
     for i in range(1, n + 1):
@@ -348,7 +352,12 @@ def align(ref, hyp):
             d[i, j] = min(base[j - 1], d[i, j - 1] + 1)
     hit, err, ins, i, j = [False] * n, ["del"] * n, [], n, m
     while i or j:
-        if i and j and d[i, j] == d[i - 1, j - 1] + cost[i - 1, j - 1]:
+        if late and i and d[i, j] == d[i - 1, j] + 1:
+            i -= 1
+        elif late and j and d[i, j] == d[i, j - 1] + 1:
+            j -= 1
+            ins.append(j)
+        elif i and j and d[i, j] == d[i - 1, j - 1] + cost[i - 1, j - 1]:
             i, j = i - 1, j - 1
             hit[i], err[i] = cost[i, j] == 0, "" if cost[i, j] == 0 else "sub"
         elif i and d[i, j] == d[i - 1, j] + 1:
@@ -387,8 +396,11 @@ def split_inserted(cache, t, hyp, ins):
 
 
 def boot(pairs, n=4000):
-    """95% range of sum(a)/sum(b), resampling whole tracks"""
-    a = np.array(pairs, float)
+    """95% range of sum(a)/sum(b), resampling whole meetings (four microphones share a room)"""
+    by = {}
+    for m, x, y in pairs:
+        by[m] = by.get(m, 0) + np.array([x, y], float)
+    a = np.array(list(by.values()))
     r = np.random.default_rng(1742).integers(0, len(a), (n, len(a)))
     v = a[r, 0].sum(1) / np.maximum(1, a[r, 1].sum(1))
     return np.percentile(v, [2.5, 97.5])
@@ -466,7 +478,9 @@ def c_share(a):
             row += [dur, (p < 0.5).mean() * dur, own, seconds(pieces_shipped(dur)), *(seconds(build(p, dur, v)) for v in VARIANTS),
                     seconds(build(alone(a.cache, t, p), dur, "gated")), seconds(build(alone(a.cache, t, p, False), dur, "gated")), 0,
                     seconds(build(p, dur, "skip")), seconds(build(alone(a.cache, t, p), dur, "skip")), 0]
-        if len([t for t in have(a) if t.startswith(m)]) == 4:
+        if len([t for t in have(a) if t.startswith(m)]) != 4:
+            row[-4] = row[-1] = np.nan                                           # no pair without all four tracks
+        else:
             for hs in ((0, 1), (2, 3)):
                 q = pair(a.cache, m, hs)
                 row[-4] += 2 * seconds(build(q, len(q) * FRAME / SR, "gated"))   # two sides against four tracks
@@ -474,6 +488,10 @@ def c_share(a):
         tot += row
         show(m, row)
     show("ALL", tot)
+    probs = {t: np.load(a.cache / "prob" / f"{t}.npy") for t in have(a)}
+    base = sum(seconds(pieces_shipped(len(p) * FRAME / SR)) for p in probs.values())
+    v = [1 - sum(seconds(build(alone(a.cache, t, p, turn=k / 8), len(p) * FRAME / SR, "gated")) for t, p in probs.items()) / base for k in range(8)]
+    print(f"alone, filling started at 8 different points: {min(v):.1%} to {max(v):.1%}")
 
 
 def show(name, r):
@@ -492,14 +510,15 @@ def c_score(a):
     ref = {t: scored_words(a.cache, t) for t in ts}
     base, _ = transcripts(a.cache, ts, "shipped", a.model, a.workers)
     hits = {t: align(ref[t][0], base[t])[0] for t in ts}
+    hits2 = {t: align(ref[t][0], base[t], late=True)[0] for t in ts}
     first = {t: [k for k, w in enumerate(ref[t][0]) if w.opens and ref[t][1][k]] for t in ts}
     nf, N = sum(map(len, first.values())), sum(sum(r[1]) for r in ref.values())
     print(f"{len(ts)} tracks, {N} words, {nf} utterances; model {a.model}")
     print(f"{'arm':9}{'own-word error':>15}{'all errors':>12}{'sub':>6}{'del':>6}{'nobody said':>13}{'neighbour':>11}{'first ok':>10}"
-          f"{'lost':>12}{'gained':>8}{'lost 95%':>14}{'not sent':>11}{'cut answers':>13}")
+          f"{'lost':>12}{'other tie':>11}{'gained':>8}{'lost 95%':>14}{'not sent':>11}{'cut answers':>13}")
     for arm in a.arms:
         txt, use = transcripts(a.cache, ts, arm, a.model, a.workers)
-        n, ok, gain, cutn, pairs = collections.Counter(), 0, 0, 0, []
+        n, ok, gain, cutn, tie, pairs = collections.Counter(), 0, 0, 0, 0, []
         for t in ts:
             ws, inside = ref[t]
             h, err, ins = align(ws, txt[t])
@@ -507,9 +526,11 @@ def c_score(a):
             near, none = split_inserted(a.cache, t, txt[t], ins)
             n.update({"near": near, "none": none})
             lost = [k for k in first[t] if hits[t][k] and not h[k]]
+            h2 = align(ws, txt[t], late=True)[0]
+            tie += sum(hits2[t][k] and not h2[k] for k in first[t])
             ok += sum(h[k] for k in first[t])
             gain += sum(h[k] and not hits[t][k] for k in first[t])
-            pairs.append((len(lost), len(first[t])))
+            pairs.append((t.split('_')[0], len(lost), len(first[t])))
             p = np.load(a.cache / "prob" / f"{t}.npy")
             sent = covered(build(p, len(p) * FRAME / SR, arm))
             cutn += sum(not sent(ws[k].start, ws[k].end) for k in first[t])
@@ -517,10 +538,10 @@ def c_score(a):
                 for k in lost:
                     print("   ", t, f"{ws[k].start:.2f}", "sent" if sent(ws[k].start, ws[k].end) else "NOT SENT",
                           " ".join(w.tok for w in ws[k:k + 5]))
-        L, e = sum(x for x, _ in pairs), n["sub"] + n["del"] + n["none"]
+        L, e = sum(x for _, x, _ in pairs), n["sub"] + n["del"] + n["none"]
         lo, hi = boot(pairs)
         print(f"{arm:9}{e / N:15.1%}{(e + n['near']) / N:12.1%}{n['sub']:6}{n['del']:6}{n['none']:13}{n['near']:11}{ok:10}{L:5} {L / nf:6.1%}"
-              f"{gain:8}{lo:7.1%}-{hi:.1%}{cutn:5} {cutn / nf:5.1%}{len(use['not_stop']):13}")
+              f"{tie:11}{gain:8}{lo:7.1%}-{hi:.1%}{cutn:5} {cutn / nf:5.1%}{len(use['not_stop']):13}")
 
 
 def c_invented(a):
@@ -580,6 +601,11 @@ def c_selftest(a):
         assert covered(pieces_shipped(100))(12.0, 14.5) and not covered([(13, [(0, 5)], False)])(4.9, 5.1)
     go = [Word(10, 10.2, "go", True), Word(200, 200.2, "go", True)]
     assert align(go, [("go", ((5.0, 19.0),))])[0] == [True, False] and align(go, [("go", ((190.0, 204.0),))])[0] == [False, True]
+    yes = [Word(10, 10.2, "yes", True), Word(10.5, 10.7, "yes", False)]        # one answer, two readings
+    assert [align(yes, [("yes", ((5.0, 19.0),))], late=x)[0] for x in (False, True)] == [[False, True], [True, False]]
+    assert align([Word(615, 615.2, "yes", True)], [("yes", ((610, 611), (619, 620)))])[0] == [False]
+    late = pieces_gated([(1, 12.84, 1.5), (12.492, 20, 13.024)], 26, GATE)      # known just after a cut: a marked repeat
+    assert late[1][1][0][0] < late[0][1][-1][1] and late[1][2]
     assert align(go, [])[1] == ["del", "del"]
     assert dedupe([[["we reached the actual", False], ["the actual screen on", False]], [["a b c d", False], ["c d e", True], ["", False], ["e f", True]]]) \
         == [["we reached the actual", "the actual screen on"], ["a b c d", "e", "", "e f"]]
