@@ -247,7 +247,7 @@ removed. Text: 183 words a minute for the whole call (the sample's rate) x 14/13
 $0.18 an hour, the same for both sizes and all columns. The $1.20 in the Problem used the price page's speaking rate for every
 microphone. One runaway answer (Results) adds $0.39.
 
-The live key carries a spend cap (figures kept private). The research cost about $6: 4,646 answers
+The live key carries a spend cap (figures kept private). The research was a small one-off run: 4,646 answers
 at the live model's rates, on the tooling key.
 
 ## Related
