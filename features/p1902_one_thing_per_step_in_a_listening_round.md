@@ -63,6 +63,10 @@ Someone who watches the round sees the same steps without the slider: before the
 
 `[FOUNDER DECISION: on a desktop too, or on a phone only.]`
 
+**6. Reading a story over the whole sheet, on a phone.** Approved by the founder on 2026-12-23. Measured in P1857's round 11 at 370x674: an opened story scrolls to its end, but only 176 px of its 1,168 px show at a time, and its picture comes before its words. The prototype shows the opened story over the whole sheet, with a way back to the step it was opened from; the slider and what was set on it are unchanged after going back.
+
+The founder confirmed the faces of item 3 on the same day, from a round 11 screenshot ("small icon photos of people in listening round left of their name").
+
 ## Invariants
 
 - One filled button at a time (P1857 D19).
@@ -95,6 +99,7 @@ Someone who watches the round sees the same steps without the slider: before the
 - [ ] When both have answered and the result is under 10/10, the result is the largest text on the screen, with each person's picture beside their own number, and moving a slider changes that person's number.
 - [ ] In every step from your number to 10/10, "End round" and "Remind roles" can be pressed without scrolling at 320x568, 375x667 and 1280x720.
 - [ ] On a real Android phone your picture can be dragged to each corner, stays there until the call ends, and never covers the top bar or the call's buttons.
+- [ ] At 370x674 an opened story fills the round's sheet, scrolls to its last word by touch, and going back shows the same step with the slider where it was.
 - [ ] The call suites of P1857 pass; a test changed because the design changed names the decision.
 
 ## Open Questions
