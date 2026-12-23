@@ -12,6 +12,7 @@ drafted_by: opus
 exec_model: opus
 exec_effort: high
 driver: heuristic
+depends_on: [p1865, p1892]
 related: [p1688, p1711, p1746, p1787, p1822, p1825, p1827, p1865, p1337, p1742]
 ---
 
