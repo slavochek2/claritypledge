@@ -98,4 +98,4 @@ Writing drag handlers for the plain panel was rejected: it would re-create scrol
 - [x] The iOS install drawer can be swiped closed
 - [ ] Existing Tools sheet tests (p1179, p1323, p1351) still pass
 - [x] Regression test passes: `e2e/p1905-reproduce.spec.ts`
-- [ ] Browser check owed: Tools sheet on `/stake/understanding` on a real phone — swipe it down by the handle and from the top of the list; it closes, the page does not refresh, and the bottom entries clear the browser toolbar
+- [x] Phone check done (2026-12-23, Galaxy S22 Ultra, Chrome, `/stake/understanding`, adb gestures): short drag stays open; swipe by the handle closes; a scrolled list pulled down stays open and scrolls; pull from the top of the list closes; quick flick closes; no page reload; the last Tools entry is fully visible after scrolling (bottom 618 of 643 px). iOS Safari not checked
