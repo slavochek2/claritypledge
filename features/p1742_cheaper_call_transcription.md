@@ -160,7 +160,7 @@ resolve 1 in 50, as the Method foresaw. The error counts wrong, missing and inve
 neighbour said into this headset, which more than double it in every working arm; those are
 recognised by the transcripts, not by listening. When a repeated word came back once, either copy could be the lost one:
 counting it the other way gives trim 16 again and the control 25. Extra words in a piece that crosses the edge of the five minutes are
-kept or dropped with the whole piece, the same rule for every arm. It is higher than P1868's 11.6% because
+kept or dropped with the whole piece; placing them one by one instead moves no error rate by more than 0.1 point. It is higher than P1868's 11.6% because
 every microphone is scored, quiet ones included.
 
 **On the founder's phone** (Galaxy S22 Ultra, Chrome 159, the app's own audio tap, a recorded clip as the source):
@@ -168,7 +168,8 @@ every microphone is scored, quiet ones included.
 difference 0.000004). **Not measured:** a live microphone, where the phone's own noise and echo processing applies, any
 other device, and the load of a video call running at the same time. The detector adds about 6 MB to download.
 
-**Cheaper engines** (the same 768 pieces, plus 20 pieces from the whole meetings in which nobody speaks)
+**Cheaper engines** (the same 768 pieces, plus 20 pieces from the whole meetings in which nobody speaks:
+5 moments, each heard by 4 microphones)
 
 | Engine | Error on own words | Words nobody said | The 20 pieces with nobody speaking |
 |---|---|---|---|
