@@ -229,6 +229,86 @@
       "at": "f406a19628ac",
       "guide": "no change",
       "why": "A phone bottom sheet now closes when swiped down; the guide describes no sheet or gesture, and no step or fact changed."
+    },
+    "2026-12-23 [product]: Whoever starts AI transcription in a call is asked first, and the others are told (P1857 round 12). Built on its branch, not live yet": {
+      "at": "68cbca34f12a",
+      "guide": "changed",
+      "why": "Calls now says whoever would start transcription is asked first and the others are told who started it."
+    },
+    "2026-12-22 [product]: In a call a button keeps the look it arrived with, and everything someone else did is said in one place for at least 8 seconds (P1857 rounds 8 to 10). Built on its branch, words and time wait for the founder": {
+      "at": "8e59d48898d0",
+      "guide": "no change",
+      "why": "Button look and how long notices stay are visual details the guide does not describe."
+    },
+    "2026-12-19 [product]: On a phone a listening request offers the same choice of point or story as on a desktop; opting in opens nothing; a Not now closes the asker's panel (P1857 D79 to D83)": {
+      "at": "54a2d4921f58",
+      "guide": "changed",
+      "why": "Calls now describes Request to listen, Accept and Not now, which work the same on a phone."
+    },
+    "2026-12-18 [product]: A listening round can be about any public point you took a position on; a private one has to be shared first (P1857 D76, changes P1725)": {
+      "at": "674a28281f6b",
+      "guide": "changed",
+      "why": "Calls now says a round may name a point or story, optional; the guide never listed which points qualify."
+    },
+    "2026-12-18 [product]: In a call, read at the top and press at the bottom; Clarify keeps one place; a request is a small notice (P1857 round 5, approved, built on its branch)": {
+      "at": "003bd20c1aa2",
+      "guide": "changed",
+      "why": "Calls now names Request to listen, Accept, Not now, End round and Clarify in a call."
+    },
+    "2026-12-18 [product]: The listening round gets one home on a desktop, the side panel; both role cards read the same for everyone (P1857 round 4)": {
+      "at": "792b748b5ed6",
+      "guide": "no change",
+      "why": "Where the round panel sits is layout; the button names are now in Calls."
+    },
+    "2026-12-17 [product]: On a desktop call nothing moves because of someone else's press; your job is read off the other person's card (P1857 rounds 2 and 3)": {
+      "at": "a4893a6ce5e2",
+      "guide": "changed",
+      "why": "Calls now says only Accept opens the round for the other person."
+    },
+    "2026-12-16 [product]: The bar that leads back to a call is blue and says \"Return to call\" (P1863)": {
+      "at": "e5cc00a699ca",
+      "guide": "changed",
+      "why": "Calls now names the blue Return to call bar."
+    },
+    "2026-12-16 [product]: The call screen shows one next step; asking to listen is one tap and neither number shows first (P1857, changes P1776 and P1783)": {
+      "at": "b386618b6e2d",
+      "guide": "changed",
+      "why": "Calls now says the numbers show only after both answered and either can end the round."
+    },
+    "2026-12-16 [product]: The recording screens say less, and processing shows a predicted time left (P1853)": {
+      "at": "486e670447f2",
+      "guide": "no change",
+      "why": "The guide does not describe the recording panel or processing wording."
+    },
+    "2026-12-08 [product]: Signed in, Chats is first and where you land; Home becomes Feed, second (P1801)": {
+      "at": "5ec4092daa23",
+      "guide": "no change",
+      "why": "The guide's menu already lists Chats first and Feed second."
+    },
+    "2026-12-08 [product]: A canvas point can start a listening round only if both players can open the canvas, and a link never counts": {
+      "at": "58ab6d2c052c",
+      "guide": "no change",
+      "why": "The guide does not list which points can start a round."
+    },
+    "2026-12-04 [product]: Every Listening Game call is the meeting room, and the round must fit a phone (P1776)": {
+      "at": "ffacafeee02f",
+      "guide": "no change",
+      "why": "Layout of the game call; the guide's Listening Game line stays true."
+    },
+    "2026-12-04 [product]: In a call the Listener's card gives the Speaker the next step, not the 0 to 10 question (P1767)": {
+      "at": "464892c97206",
+      "guide": "no change",
+      "why": "Wording on a role card; the guide does not quote it."
+    },
+    "P1857": {
+      "at": "189ce753bb36",
+      "guide": "changed",
+      "why": "The calm call screen is live after this push; Calls now covers its round, Clarify and return bar."
+    },
+    "P1809": {
+      "at": "8a0aa76f9025",
+      "guide": "no change",
+      "why": "Only a guest rule carried onto the new screen; the guide's guest steps are unchanged."
     }
   }
 }
