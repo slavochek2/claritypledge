@@ -6,6 +6,16 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-23 [process]: The daily run remembers three answers it kept asking about again
+
+**Context:** Three daily cards returned after they were settled. Work closed unshipped came back the next day, because only `features/done/` counted as closed. "Keep it open two more weeks" was answered on 18, 22 and 23 December for work with no worktree, where nothing stored the date. A commit that wrote its own decision entry was reported as having none, since a commit cannot cite its own sha.
+**Decision:** The built-not-live list treats a spec in `features/archive/` on `main` as closed, unless an open spec for the same number is on `main`. It reads the founder's newest answer from the Day page and names kept work in one `KEPT` line for 14 days. The decision-record check counts a commit that adds a dated entry itself (`3784c3bb7`).
+**Alternatives rejected:** Recording an "accepted" verdict each time: cards that are the founder's to answer are never hidden by a verdict (P1860), so it had no effect.
+**Consequences:** An unrelated entry in the same commit also counts as its record. **Falsifier:** a kept or closed item is asked about again inside its 14 days.
+**References:** `scripts/built-not-live.py` · `scripts/day-kdd-capture.sh` · 2026-12-18 (P1806 closes unshipped)
+
+---
+
 ## 2026-12-22 [product]: The Google Play trailer preview is a few big words on a flat background, and only one short film stays listed
 
 **Context:** When an app has a video, Google Play uses a small YouTube preview (about 480 pixels wide) as the page's large background and stretches it. A preview built from the film's faces and small numbers looked badly blurred on a large screen, even though 1280 pixels were uploaded.
