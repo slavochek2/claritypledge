@@ -6914,6 +6914,17 @@ P1742 found audio on which `gemini-3.5-transcribe` repeats itself until its outp
 **Status:** proposed
 **due:** week
 
-Decided in P1742 on 2026-12-23: send only the voiced parts of each microphone, built switched off. Run `/create-spec` for it, after INBOX-617. Settings, numbers and limits are in P1742 (branch `feature/p1742-cheaper-transcription` until shipped). It must include a live-microphone test on the founder's phone during a real call, and one real remote call recorded both ways; it is switched on only if at least 60% of audio is removed and at most 1 in 50 first words is lost. Fallback: drop only fully silent pieces.
+Decided in P1742 on 2026-12-23: send only the voiced parts of each microphone, built switched off. Run `/create-spec` for it, after INBOX-617. Settings, numbers and limits are in P1742 (`features/done/2026-06-10/p1742_cheaper_call_transcription.md`). It must include a live-microphone test on the founder's phone during a real call, and one real remote call recorded both ways; it is switched on only if at least 60% of audio is removed and at most 1 in 50 first words is lost. Fallback: drop only fully silent pieces.
+
+---
+
+## Give the call clean-up model an output limit too
+
+**ID:** INBOX-619
+**Date:** 2026-12-23
+**Status:** proposed
+**due:** month
+
+`transcribe_verbatim_argon` in `services/transcribe-room-batch/gemini_client.py` sends no output limit. It already refuses an unfinished answer, so no repeated text is saved, but the job is retried and each try could be billed to the model's full limit. No repetition was ever seen on this model. Its thinking counts towards the limit, so measure real use first. Drop if a month of logs shows no unfinished answer. Found in the P1907 review.
 
 ---

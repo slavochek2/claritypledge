@@ -6,6 +6,22 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-23 [product]: Cheaper call transcription: leave the silence out, built switched off until one real call passes (P1742)
+
+**Context:** Transcription is the largest cost of a plan (P1892), and each person's microphone is paid for whether they speak or not. P1742 tested four ways to pay less on public meeting recordings. The founder left the choice to the agent.
+**Decision:** Trim: send only the voiced parts of each microphone. It gets its own spec (INBOX-618) and ships switched off. It is turned on only after one real remote call, recorded both ways, shows at least 60% less audio and at most 1 in 50 first words lost.
+**Alternatives rejected:** Skipping only fully silent pieces: loses no words, but saves about a fifth on four-person calls and 8% on one-on-ones; it is the fallback. Cheaper models: 10 to 15 points more word errors, and one invents sentences in silence. A cap on call size: saves by not transcribing people.
+**Consequences:** Estimated cost per hour: four people $0.96 to $0.49, two people $0.57 to $0.43. Trim has NOT passed its own rule yet: 60.2% (four people) and 37.8% (two people) are estimates, and 3.4% of first words were lost against a limit of 2%. **UNTESTED on a real remote call. Falsifier:** that call misses either number; then sending stays as it is.
+**References:** [P1742](../features/done/2026-06-10/p1742_cheaper_call_transcription.md) · `scripts/p1742-silence-gate-bench.py` · 2026-12-12 (P1822)
+
+## 2026-12-23 [technical]: Every transcription request carries an output limit, and an answer that reaches it is never text (P1907). On its branch, not live yet
+
+**Context:** On rare audio `gemini-3.5-transcribe` repeats one phrase until its own limit of 32,768 tokens: $0.39 for 14 seconds, and the repeated text was posted. It was seen on 2 of about 3,000 pieces, with the same result on every try.
+**Decision:** The limit is 100 + 30 tokens per second of audio. Real English needed at most 87 tokens for 14 s, and fast synthetic speech in six other languages 5.7 to 8.4 a second. An answer that reaches it is dropped: a live piece counts as lost, a voice note as a failed attempt. The after-call worker halves the piece until 20 s or less is lost and marks that person incomplete.
+**Alternatives rejected:** Keeping the text of a stopped answer (what P1861 did, when no limit of ours could cause it): it is one phrase repeated. Failing the worker's whole job: the same audio repeats again, so the person would never get a transcript.
+**Consequences:** A new sender of a paid model needs a limit from the start. The first audit searched `supabase/functions` only and missed the worker in `services/`; two reviewers found it. Search the whole repo by model name. The worker is deployed by hand, separately from the site and the functions. **Falsifier:** real speech is dropped at the limit.
+**References:** [P1907](../features/p1907_cap_live_transcription_output.md) · P1861
+
 ## 2026-12-23 [product]: Whoever starts AI transcription in a call is asked first, and the others are told (P1857 round 12). Built on its branch, not live yet
 
 **Context:** Round 9 made Clarify one press: with nobody transcribing, the press started transcription for everyone (founder complaint then: "two presses"). Testing it with a second person, the founder found that wrong: it "should be offered to start", the way video recording is.

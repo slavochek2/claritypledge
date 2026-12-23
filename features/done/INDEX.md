@@ -6,6 +6,7 @@ Last updated: 2026-12-23
 ---
 
 ## Live Session / Real-time
+- **P1742** (Dec 26) Cheaper call transcription, research — trim silence, switched off; benchmark on real pieces also exposed a runaway-cost bug (P1907)
 - **P1857** (Dec 26) Calm call screen on phones and desktop — a button keeps the look it arrived with; compare real pictures with the rows, the table of states missed most faults
 - **P1862** (Dec 26) Connection bars and a quality record for calls — start packet-loss emulation before the call connects, or no loss is applied
 - **P1864** (Dec 26) Slides for the online roundtable at /presi6 — copy the last deck whole; show it rendered before shipping, approved text can still fail as a slide
