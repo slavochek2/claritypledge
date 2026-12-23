@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 614
+**Next ID:** 615
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6878,5 +6878,16 @@ The first test waits for the draft card of the press (line 167) and never finds 
 **due:** month
 
 With 45 % simulated loss the call's own record measured 2.3 % in one run and 11.7 % in the next, and the test wants more than 5. Everything about the bars passed in both (2026-12-23). Keep the loss on until the record itself has seen more than 5 %, instead of a fixed sequence. Drop if it does not fail again in a month.
+
+---
+
+## Fix 9 Tools-menu and header e2e tests that fail on main
+
+**ID:** INBOX-614
+**Date:** 2026-12-23
+**Status:** proposed
+**due:** week
+
+Seen 2026-12-23 while fixing P1905, on self-hosted TEST: p1179-links-menu (4), p1179-links-navigation:203, p1323-links-menu-surfaces (:90, :255, :355) and p1351-header-contexts:246 fail on unchanged main, mostly "Links trigger not found" plus one desktop popover anchoring assertion. Done when they pass or the stale assertions are retired; drop if they pass on a rerun on an idle machine.
 
 ---
