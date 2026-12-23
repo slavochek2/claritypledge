@@ -16,6 +16,10 @@
 # shares the first 7 characters but then differs (another commit) does not. 7 is git's default
 # minimum abbreviation; a shorter token is too ambiguous to count.
 #
+# A commit naming no P-number is also captured when it adds a decision entry itself: a commit cannot
+# cite its own sha, so writing the reason in the same commit used to be reported as missing. The rule
+# reads that an entry was added, not that it covers everything in the commit.
+#
 # The decisions command is an executable path (never shell-split, so a path with spaces works), run as:
 #   <cmd> '<bounded ERE for Pnnnn>' 1      default: scripts/search-decisions.sh in the repo
 #   <cmd> '<bounded ERE for a sha>' 20     (P1712: candidates; each hit is then checked against the full sha)
@@ -95,6 +99,15 @@ sha_hit() {
   case $? in 0) return 0 ;; 1) return 1 ;; *) return 2 ;; esac
 }
 
+# own_entry <full sha>: 0 the commit adds a "## YYYY-MM-DD [type]" heading to docs/decisions.md, 1 not,
+# 2 git failed.
+own_entry() {
+  local diff
+  diff="$(cd "$REPO" && git show --format= --unified=0 --no-ext-diff --no-color "$1" -- docs/decisions.md </dev/null 2>/dev/null)" || return 2
+  grep -Eq '^\+## [0-9]{4}-[0-9]{2}-[0-9]{2} \[' <<<"$diff" && return 0
+  return 1
+}
+
 declare -a out_lines seen_items
 uncaptured=0
 seen() { local x; for x in "${seen_items[@]}"; do [ "$x" = "$1" ] && return 0; done; return 1; }
@@ -107,10 +120,11 @@ while IFS="$(printf '\t')" read -r sha full subject; do
     seen "$sha" && continue
     seen_items+=("$sha")
     sha_hit "$full"; r=$?
+    if [ "$r" -eq 1 ]; then own_entry "$full"; r=$?; fi
     case "$r" in
       0) out_lines+=("CAPTURED $sha") ;;
       1) out_lines+=("UNCAPTURED $sha $clean_subject"); uncaptured=$((uncaptured+1)) ;;
-      *) echo "day-kdd-capture: decisions search failed for $sha; refusing to guess" >&2; exit 2 ;;
+      *) echo "day-kdd-capture: decisions search or git show failed for $sha; refusing to guess" >&2; exit 2 ;;
     esac
     continue
   fi

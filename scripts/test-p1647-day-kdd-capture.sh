@@ -144,6 +144,19 @@ has "spaced path used" "$OUT" "CAPTURED p1001"
 # hasline: a whole output line starts with the string ("CAPTURED x" never matches inside "UNCAPTURED x")
 hasline() { if printf '%s\n' "$2" | awk -v w="$3" 'index($0, w) == 1 { f = 1 } END { exit !f }'; then ok "$1"; else no "$1 (no line starting: $3)"; printf '%s\n' "$2" | sed 's/^/    /'; fi; }
 
+echo "== a P-less commit that adds its own decision entry is captured =="
+mk_own() { # <name> <line added to docs/decisions.md>
+  local d; d="$(mkrepo "$1" docs/decisions.md="## 2026-01-01 [technical]: old entry")"
+  mkdir -p "$d/scripts"; echo x > "$d/scripts/a.sh"; printf '%s\n' "$2" >> "$d/docs/decisions.md"
+  git -C "$d" add -- scripts/a.sh docs/decisions.md && git -C "$d" commit -q -m "fix(day): infra and its reason"
+  echo "$d"
+}
+dec "## unrelated"
+RO="$(mk_own own "## 2026-12-22 [technical]: the reason")"; run "$RO"
+hasline "own entry captures the commit" "$OUT" "CAPTURED $(git -C "$RO" log --format=%h -1)"
+RT="$(mk_own ownbody "a sentence added to an older entry")"; run "$RT"
+hasline "editing an entry without adding one does not" "$OUT" "UNCAPTURED $(git -C "$RT" log --format=%h -1)"
+
 echo "== P1712: a P-less commit is captured by a decision entry citing a prefix of its sha (7+ chars) =="
 R9="$(mkrepo shas scripts/s.sh="chore: P-less infra commit")"
 git -C "$R9" config core.abbrev 9
