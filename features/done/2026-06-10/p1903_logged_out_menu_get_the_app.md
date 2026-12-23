@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 443
 severity: medium
@@ -11,9 +11,9 @@ exec_model: sonnet
 exec_effort: medium
 tags: [app, navigation, install]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-bug, reproduce, fix, ship]
 related: [p1901]
+completed_at: 2026-12-23
 ---
 
 # P1903: The public menu has no "Get the app"
