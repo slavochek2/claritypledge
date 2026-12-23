@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: comment
 rank: 331
 workstream: calls
 created_date: '2026-11-28'
 tags: [calls, transcription, cost, metered-services]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: heuristic
 spec_review_hash: 8a7707221dc74c3932e71dfb71060b9eeae90e33e6acbb0271e9402f6f439532
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-23
 ---
 
 # P1742: Cut the cost of call transcription without losing who said what
