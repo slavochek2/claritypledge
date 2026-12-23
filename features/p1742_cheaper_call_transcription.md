@@ -1,13 +1,13 @@
 ---
-status: week
+status: in-progress
 type: comment
 rank: 331
 workstream: calls
 created_date: '2026-11-28'
 tags: [calls, transcription, cost, metered-services]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -77,6 +77,34 @@ Investigate before building. The candidates, with what is already known about ea
    suggests yes. Verify on the pricing page and with one billed test.
 3. Does browser-side voice activity detection clip the first word? Measure on the founder's
    devices, Android included (decisions.md: Android recognizer starvation when the mic is shared).
+
+## Method (fixed 2026-12-23, before any gate result)
+
+**Audio.** No participant's call is used. The sample is the AMI Meeting Corpus (CC BY 4.0): one headset
+track per person and a human transcript with a time for every word. Eight 4-person meetings over 20 minutes:
+ES2004b, ES2011c, IS1009b, IS1009c, TS3003b (project meetings), EN2002a, EN2002b, EN2002d (a research
+group talking freely). TS3010c is used to choose the gate's settings and is never scored.
+
+**Gate simulated.** Silero VAD v6, 32 ms frames, on the device's own track, keeping today's 13 s cadence.
+Each tick sends the voiced parts of the window (with pre-roll and hangover), or nothing. Settings are
+chosen on TS3010c, then frozen.
+
+**Arms, same audio** (minutes 10 to 15 of every track): *shipped* (13 s pieces, 1 s lead-in, the real
+`dedup.ts`), *gated*, and *shipped shifted by 6.5 s*, which removes nothing and so shows how many first words
+change by chance. Two broken gates prove the instrument: one stuck open, one stuck closed. A third with
+no pre-roll must score worse than the real one.
+
+**Definitions.**
+- *Billed minutes*: all audio sent, lead-in and padding included, full length of every track.
+- *Utterance*: the person's own words after at least 1 s without one. *First word*: its first word that
+  is not a filler (um, uh, mm, hmm, er, erm, mm-hmm, uh-huh).
+- *Lost first word*: right in the shipped arm, not right in the gated arm (missing or changed). This is
+  the figure held against 1 in 50. If the shifted control alone passes 1 in 50, the text cannot resolve
+  the criterion, and the share of first words whose audio was not sent is reported beside it, both shown.
+- *Invented words*: words returned for shipped pieces in which no human transcript has anyone speaking.
+
+**Cheaper engines on the same pieces:** `gemini-3.5-flash-lite` and `gemini-3.1-flash-lite`. Voxtral 3.1 and
+Groq need new accounts, so they are not run.
 
 ## Decision Criteria
 
