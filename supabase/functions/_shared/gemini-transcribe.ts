@@ -2,7 +2,7 @@
  * P1576: the one Gemini call that turns a WAV clip into text, plus the WAV header reader
  * the clip functions bound duration with. Used by transcribe-clip and chat-voice.
  *
- * The request is audio and nothing else. `gemini-3.5-transcribe` rejects `systemInstruction`
+ * The request is audio and an output limit (P1907), nothing else. `gemini-3.5-transcribe` rejects `systemInstruction`
  * with HTTP 400 ("Developer instruction is not enabled for this model"), and an instruction
  * part would put instruction text in the same stream as untrusted speech. So there is no
  * prompt for the speaker's words to be interpolated into. (transcribe-slice, which this
