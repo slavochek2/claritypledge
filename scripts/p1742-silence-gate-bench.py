@@ -21,7 +21,7 @@ enters this repository: tracks, voice probabilities and model answers live in --
 
 Keys: GEMINI_API_KEY from the environment. Use a tooling key, never the production ones.
 """
-import argparse, base64, concurrent.futures as cf, hashlib, json, os, re, struct, subprocess, sys, time
+import argparse, base64, concurrent.futures as cf, hashlib, json, os, re, struct, subprocess, sys, threading, time
 import urllib.error, urllib.request, wave, zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -153,18 +153,38 @@ def build(p, dur, arm):
         return pieces_shipped(dur)
     if arm == "shifted":
         return pieces_shipped(dur, TICK / 2)
+    if arm == "skip":                      # today's pieces, untouched, minus those with no voice in them
+        sp = spans(p, GATE)
+        return [x for x in pieces_shipped(dur) if any(s < x[1][0][1] and e > x[1][0][0] for s, e, _ in sp)]
     g = {**GATE, **VARIANTS[arm]}
     return pieces_gated(spans(p, g), dur, g)
 
 
-def alone(cache, t, p):
-    """The voice track as if nobody else were in the room: voice counts only within 0.3 s of a sound this person
-    made. An estimate for calls, where each person sits alone; headsets in one room also hear the neighbours."""
+def mark(cache, m, headsets, n, margin=0.3):
+    """frames within `margin` of any sound these people made"""
+    keep, ag = np.zeros(n, bool), agents(cache, m)
+    for h in headsets:
+        for s, e in words_raw(cache, m, ag[h]):
+            keep[max(0, int((s - margin) * SR / FRAME)):int((e + margin) * SR / FRAME) + 1] = True
+    return keep
+
+
+def alone(cache, t, p, strict=True):
+    """Estimate for a call, where each person sits alone: this track without the neighbours its headset also hears.
+    strict: only moments when somebody else speaks and this person does not are silenced, so breath, typing and other
+    false alarms still cost money. Not strict: voice counts only near this person's own sounds."""
     m, h = t.split("_")
-    keep = np.zeros(len(p), bool)
-    for s, e in words_raw(cache, m, agents(cache, m)[int(h)]):
-        keep[max(0, int((s - 0.3) * SR / FRAME)):int((e + 0.3) * SR / FRAME) + 1] = True
-    return np.where(keep, p, 0)
+    own = mark(cache, m, [int(h)], len(p))
+    if not strict:
+        return np.where(own, p, 0)
+    return np.where(own | ~mark(cache, m, [k for k in agents(cache, m) if k != int(h)], len(p)), p, 0)
+
+
+def pair(cache, m, hs):
+    """Estimate for a two-person call: two people of the meeting taken as one, so each side talks about half the time."""
+    ps = [alone(cache, f"{m}_{h}", np.load(cache / "prob" / f"{m}_{h}.npy")) for h in hs]
+    n = min(map(len, ps))
+    return np.maximum(ps[0][:n], ps[1][:n])
 
 
 def seconds(pieces):
@@ -227,7 +247,9 @@ def ask(cache, model, pcm):
     out = dict(text=" ".join((q.get("audioTranscription") or {}).get("text") or q.get("text") or "" for q in ps).strip(),
                **{"in": u.get("promptTokenCount") or 0, "out": u.get("candidatesTokenCount") or 0}, finish=c.get("finishReason"))
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(out))
+    tmp = path.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")   # arms may run side by side
+    tmp.write_text(json.dumps(out))
+    os.replace(tmp, path)
     return out
 
 
@@ -386,16 +408,22 @@ def have(a):
 
 
 def c_share(a):
-    print(f"{'meeting':9}{'min':>6}{'silent':>8}{'own words':>11}" + "".join(f"{v:>9}" for v in [*VARIANTS, "alone"]) + "   billed minutes removed")
-    tot = np.zeros(5 + len(VARIANTS))
+    print(f"{'meeting':9}{'min':>6}{'silent':>8}{'own words':>11}" + "".join(f"{v:>9}" for v in [*VARIANTS, "alone", "own only", "2-person", "skip", "sk.alone", "sk.2-per"]) + "   billed minutes removed")
+    tot = np.zeros(10 + len(VARIANTS))
     for m in a.meetings:
-        row = np.zeros(5 + len(VARIANTS))
+        row = np.zeros(10 + len(VARIANTS))
         for t in [t for t in have(a) if t.startswith(m)]:
             p = np.load(a.cache / "prob" / f"{t}.npy")
             dur = len(p) * FRAME / SR
             own = seconds([(0, merge([(s, e) for s, e, _ in words(a.cache, m, agents(a.cache, m)[int(t[-1])])]), 0)])
             row += [dur, (p < 0.5).mean() * dur, own, seconds(pieces_shipped(dur)), *(seconds(build(p, dur, v)) for v in VARIANTS),
-                    seconds(build(alone(a.cache, t, p), dur, "gated"))]
+                    seconds(build(alone(a.cache, t, p), dur, "gated")), seconds(build(alone(a.cache, t, p, False), dur, "gated")), 0,
+                    seconds(build(p, dur, "skip")), seconds(build(alone(a.cache, t, p), dur, "skip")), 0]
+        if len([t for t in have(a) if t.startswith(m)]) == 4:
+            for hs in ((0, 1), (2, 3)):
+                q = pair(a.cache, m, hs)
+                row[-4] += 2 * seconds(build(q, len(q) * FRAME / SR, "gated"))   # two sides against four tracks
+                row[-1] += 2 * seconds(build(q, len(q) * FRAME / SR, "skip"))
         tot += row
         show(m, row)
     show("ALL", tot)
@@ -489,7 +517,7 @@ if __name__ == "__main__":
     ap.add_argument("cmd", choices=["fetch", "vad", "share", "arms", "score", "invented", "bill"])
     ap.add_argument("--cache", type=Path, default=Path("~/.cache/cp-p1742-ami").expanduser())
     ap.add_argument("--dev", action="store_true", help="the settings meeting instead of the scored ones")
-    ap.add_argument("--arms", nargs="+", default=["shipped", "gated", "shifted"], choices=["shipped", "shifted", *VARIANTS])
+    ap.add_argument("--arms", nargs="+", default=["shipped", "gated", "shifted"], choices=["shipped", "shifted", "skip", *VARIANTS])
     ap.add_argument("--model", default="gemini-3.5-transcribe")
     ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--set", nargs="*", default=[], help="override gate settings, e.g. pre=0.3 (settings meeting only)")

@@ -118,6 +118,82 @@ Groq need new accounts, so they are not run.
 - If none passes, keep per-device sending. The size cap (option 3) is a founder call, not a
   research verdict.
 
+## Results (2026-12-23)
+
+Harness: `scripts/p1742-silence-gate-bench.py`. 32 headset tracks, 8 meetings, 1,079 minutes for the silence share;
+160 minutes, 7,278 words and 521 utterances for the text. Settings frozen on TS3010c before the scored meetings ran
+(pre-roll 0.5 s, hold after speech 1.0 s, shortest piece 3 s).
+
+**1. How much is silence? 56% as recorded; people speak 23% of the time.** The gap is the neighbours: in one room every
+headset also hears the others (two meetings show only 23 to 27% silence for that reason).
+
+| Billed audio removed | One room, as recorded (the registered measure) | 4 people, each alone (estimate) | 2 people, each alone (estimate) |
+|---|---|---|---|
+| Trim: send only the voiced parts | **27.8%** | 62.9% (54 to 70% by meeting) | 39.1% |
+| Skip: drop only pieces with no voice at all | 6.7% | 32.7% | 14.6% |
+
+The estimates were added after the settings meeting showed the neighbour problem, and the two-person and skip columns
+after the scored savings were seen, so neither was registered. They silence a track only while somebody else speaks
+and its owner does not; noise that fools the detector still counts. In a two-person call each side talks about twice
+as much, so there is less silence to save.
+
+**2. Is silence billed like speech? Yes for audio, no for text.** 14 s of speech, of a quiet microphone and of digital zero
+all bill 350 audio tokens (25 a second). Silence returns no text tokens. So a silent minute costs about $0.0032, not
+$0.005, and removing audio saves less money than minutes (Cost Budget below). The price page does not mention silence.
+
+**3. Does the gate clip first words? Not proven either way by the text; rarely by the audio.**
+
+| Arm | Error on the person's own words | First words lost | First words won back | First word's audio not fully sent |
+|---|---|---|---|---|
+| Shipped | 23.2% | | | 4 of 521 (0.8%) |
+| **Trim** | 22.8% | **16 (3.1%, range 1.7 to 4.9%)** | 15 | 8 (1.5%) |
+| Skip | 23.1% | 1 (0.2%) | 0 | 4 (0.8%) |
+| Control: shipped, cut 6.5 s earlier | 24.0% | 36 (6.9%) | 36 | 2 (0.4%) |
+| Broken: opens late, no pre-roll | 27.5% | 189 (36.3%) | 14 | 267 (51.2%) |
+| Broken: stuck closed | 100% | 413 (all it could lose) | 0 | 521 (100%) |
+
+Stuck open removes 0.0%. Moving the cuts changes 6.9% of first words with nothing removed, so the text cannot resolve
+1 in 50, as the Method foresaw. Errors here are higher than P1868's 11.6% because every microphone is scored,
+quiet ones included. Neighbours' words are counted apart and are not in the error.
+
+**On the founder's phone** (Galaxy S22 Ultra, Chrome 159, the app's own audio tap, a recorded clip as the source):
+4.2 ms of work per 32 ms of sound, no sample dropped, and the same voice probabilities as the harness (largest
+difference 0.000004). **Not measured:** a live microphone, where the phone's own noise and echo processing applies, any
+other device, and the load of a video call running at the same time. The detector adds about 6 MB to download.
+
+**Cheaper engines, same 768 pieces**
+
+| Engine | Error on own words | Words nobody said | Pieces with nobody speaking (20) |
+|---|---|---|---|
+| `gemini-3.5-transcribe` (today) | 23.2% | 928 | 0 invented |
+| `gemini-3.5-flash-lite` | 33.2% | 1,417 | 1 invented ("My name is Michael Myers.") |
+| `gemini-3.1-flash-lite` | 36.5% | 1,877 | 20 of 20 invented ("I'm going to go to the store.") |
+
+**One sender for everyone: out on the facts too.** A 4-channel file bills as one channel, but the model mixes the
+channels. With one person speaking the text came back unlabelled; with all four speaking it returned nothing.
+
+**Found on the way, a live cost bug.** On one stretch of audio (heard by two microphones) the live model repeats itself until
+its output limit: 32,768 tokens, about $0.39 for a 14 s piece, the price of about two hours of one microphone.
+It did so on every try. 2 of 2,989 pieces here, none of them in the shipped arm. `maxOutputTokens: 400` stopped it at 400.
+`transcribe-slice` sends no such limit.
+
+### Verdict against the Decision Criteria
+
+| Option | Rule | Result |
+|---|---|---|
+| Gating | at least 60% of audio removed **and** at most 1 in 50 first words lost | **Not met.** 27.8% as registered. The 62.9% for remote four-person calls is an estimate, and first words read 3.1% by text, 1.5% by audio |
+| One sender | needs a policy change first | Not scored; also fails technically |
+| Cheaper engine | within 2 points of today's error | **Not met.** 10 and 13 points worse |
+| Size cap | founder call | Not a research verdict |
+
+By the rule written before the measurement, nothing is adopted and per-device sending stays.
+
+**Recommendation (a judgment, not the rule's result):** build the trim gate anyway, in its own spec, switched off until
+one real remote call has been recorded both ways on the founder's devices. Overall errors did not rise (22.8% against
+23.2%), first words lost and won back cancel out (16 against 15), and the estimated saving is about half the
+transcription bill of a remote 4-person call. The bar failed mostly because the public meetings share one room. The
+reason to say no: one-on-ones save only about a quarter, and people calling from the same room save little.
+
 ## Risks / Non-Goals
 
 | Risk | Label | Note |
@@ -132,16 +208,22 @@ Groq need new accounts, so they are not run.
 
 ## Done-When
 
-- [ ] Research Questions 1-3 answered with measurements, written into this spec
-- [ ] At least one cheaper engine scored on the same sample as the current one, including invented sentences on silence
-- [ ] A recommendation scored against the pre-registered Decision Criteria
+- [x] Research Questions 1-3 answered with measurements, written into this spec (question 3 on the founder's Android phone with a recorded clip; a live microphone is left to the follow-up build)
+- [x] At least one cheaper engine scored on the same sample as the current one, including invented sentences on silence
+- [x] A recommendation scored against the pre-registered Decision Criteria
 - [ ] Founder decision recorded: [FOUNDER DECISION: adopt gating, a cheaper engine, the size cap, a combination, or none]
 
 ## Cost Budget
 
-| Item | Today | With gating at 60% silence removed |
-|---|---|---|
-| 4-person call-hour | 4 x 60 x $0.005 = $1.20 | 0.4 x $1.20 = $0.48 |
+Corrected 2026-12-23: the first version removed 60% of the whole $0.005 a minute. Only the audio part ($0.003) shrinks
+with silence; the text part ($0.002 at the price page's speaking rate) follows the words spoken.
+
+| Remote call, one hour, everyone transcribed | Today | Trim | Skip |
+|---|---|---|---|
+| 4 people | $0.95 | $0.46 (-52%) | $0.69 (-27%) |
+| 2 people | $0.56 | $0.41 (-27%) | $0.50 (-10%) |
+
+Audio at 14 s sent per 13 s, text at the words per minute of the sample; savings are the estimates in Results.
 
 The live key carries a spend cap (figures kept private). The research itself costs a few
 dollars of test calls.
