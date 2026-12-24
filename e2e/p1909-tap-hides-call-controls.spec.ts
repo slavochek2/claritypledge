@@ -390,10 +390,12 @@ for (const [width, height] of PHONES) {
       await page.touchscreen.tap(...spot);
       await expectShown(page);
       await page.waitForTimeout(400);
-      await expect(page.getByTestId('call-request-to-listen')).toBeVisible();
+      const button = page.getByTestId('call-request-to-listen');
+      await expect(button).toBeVisible();
+      await expect(button).not.toBeFocused(); // a press of it takes the focus (RoomAskPair.tsx)
       // The same spot, now that the button is there, does press it.
       await page.touchscreen.tap(...spot);
-      await expect(page.getByTestId('call-request-to-listen')).toBeHidden();
+      await expect(button).toBeFocused();
     });
 
     test('keyboard and screen reader: one button, no hidden control within reach, the focus never lost', async ({ page }) => {
