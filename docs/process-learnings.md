@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 623
+**Next ID:** 625
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6950,5 +6950,27 @@ Decided in P1742 on 2026-12-23: send only the voiced parts of each microphone, b
 **due:** week
 
 `src/tests/p1809-kept-chat.test.tsx` renders a chat without replacing `getMeetingInfo`, so `use-meeting-info.ts` starts a real read. On a busy machine that read fails after the test's page is gone ("window is not defined"), and the unit step is marked failed with all 13,323 tests passed (2026-12-24, load above 20; the file alone passed 3 of 3). Done when the test replaces that read, or droppable if it does not come back within a month.
+
+---
+
+## Check the LiveKit allowance on 12 January, before the online event
+
+**ID:** INBOX-623
+**Date:** 2026-12-24
+**Status:** proposed
+**due:** week
+
+The free LiveKit plan resets on 1 January and gives 5,000 participant-minutes and 50 GB. The event on 13 January (about 12 people, one hour) needs about 720 minutes and, with every camera on, up to about 34 GB by our own estimate, which stops NEW calls at 45 GB. Read the daily LiveKit line on 12 January: under about 1,500 minutes and 8 GB used, nothing to do; above that, buy the $50 plan. Droppable after the event.
+
+---
+
+## Before the first paid subscription: LiveKit's paid plan, and raise the app-wide call limits with it
+
+**ID:** INBOX-624
+**Date:** 2026-12-24
+**Status:** proposed
+**due:** month
+
+Moved here from P1892's checklist (it was marked "not before this ships"). A Premium host may hold 30 hours of meetings a month, more than the free LiveKit plan carries for a group. Before P1894 sells the first plan: switch LiveKit to the paid plan and raise `month_minutes` and `month_mb` in `_chat_call_limits()`. Done when both are live.
 
 ---
