@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 440
 workstream: growth
 created_date: '2026-12-22'
 tags: [calls, limits, usage, pricing]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: anomaly
 spec_review_hash: a97e40e4a81ed74077a56a7e9ad93d063c90ee4d54ed162a46c7ca497ef2f25e
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-24
 ---
 
 # P1892: One meeting-hours limit per host, no running call cut for it, and a page that shows it
@@ -167,7 +167,7 @@ Counting and refusal rules are proven by database tests that call the functions 
 - [x] With 13 others in a call a person gets in; with 14 others they are refused as full. For an event whose host is absent one place stays held for the host. A group chat takes its 31st member by each of the five paths in Solution 8, and that person, refused at a full call, can still write in the chat. *Evidence: Same script, section 13 (13 others in, 14 refused, the event host's held place, 36 members and each way in); `e2e/integration/p1748-meeting-chats.spec.ts`, `p1800-new-groups.spec.ts` and `p1809-held-accounts.spec.ts` for the same paths through the API.*
 - [x] With 14 connected, a waiting person who is admitted becomes a member, reads that the call is full and can write in the chat, and the host reads it too. After one person leaves, that person's Join call works. *Evidence: Same browser file, test 4 (12 of the 14 are stand-in rows, not browsers); same script, section 14.*
 - [x] A Free call already running at the migration keeps its old end. One started after it ends at 45 minutes with the countdown, whose text says 45. *Evidence: Same script, section 15 (one begun before the change keeps 90, one after it lasts 45 and the sweep ends it); the countdown in the browser: `e2e/p1822-call-prompts.spec.ts` on TEST, 6 of 6, 2026-12-24 ("Free calls end after 45 minutes.").*
-- Moved to [P1894](p1894_team_plan_per_host_and_price_display.md) D9, which builds the pricing rows: every number on the page equals the enforced one.
+- Moved to [P1894](../../p1894_team_plan_per_host_and_price_display.md) D9, which builds the pricing rows: every number on the page equals the enforced one.
 - [x] Upgrade is offered to a Free host out of hours, to nobody whose plan would not change, and never in the store app. *Evidence: `p1892-usage-ui.test.tsx` and `p1892-usage-model.test.ts` (Free yes; Premium, exempt, unknown plan and store app no); in the browser the refused Free host sees it and the exempt account does not (`e2e/p1892-meeting-hours.spec.ts`, tests 3 and 5).*
 - [x] Five minutes before a call stops, everyone in it reads the countdown: a Free host's guests, a Premium host and their guests; Upgrade is offered only to the Free host. *Evidence: `e2e/p1822-call-prompts.spec.ts` on TEST, 9 of 9, 2026-12-24 (tests 6, 7 and 9; the end was moved closer, nobody waited 3 hours); `p1822-plan-prompts.test.tsx`. An event's end uses the same value and was not run separately. Pictures at 320, 375 and 1280 px.*
 - [x] A third person whose 5 minutes in a Free host's call are over reads why. Any other removal keeps its message. *Evidence: same browser file, test 8 (rejoined with 75 seconds left, the server took them out, the other two stayed in the call); `p1892-own-time-over.test.tsx`; `p1688-use-call.test.ts`.*
@@ -199,9 +199,9 @@ Not part of this release: the paid provider plan, with `month_minutes` and `mont
 
 ## Related
 
-- [P1787](done/2026-06-10/p1787_calls_and_event_meetings_long_enough.md): the per-person share this replaces, and the exemption
-- [P1845](done/2026-06-10/p1845_plan_limit_notices.md): the usage warnings and the notice pattern
-- [P1822](done/2026-06-10/p1822_plan_record_limits_and_upgrade_prompts.md): plans, `my_plan()`, who is charged
-- [P1742](done/2026-06-10/p1742_cheaper_call_transcription.md): cheaper transcription
-- [P1865](p1865_host_mutes_and_removes_people_in_a_call.md): host removals
-- [P1857](done/2026-06-10/p1857_calm_call_screen_phone_and_desktop.md): the call screen's notice rules; ships first, this rebases onto it
+- [P1787](p1787_calls_and_event_meetings_long_enough.md): the per-person share this replaces, and the exemption
+- [P1845](p1845_plan_limit_notices.md): the usage warnings and the notice pattern
+- [P1822](p1822_plan_record_limits_and_upgrade_prompts.md): plans, `my_plan()`, who is charged
+- [P1742](p1742_cheaper_call_transcription.md): cheaper transcription
+- [P1865](../../p1865_host_mutes_and_removes_people_in_a_call.md): host removals
+- [P1857](p1857_calm_call_screen_phone_and_desktop.md): the call screen's notice rules; ships first, this rebases onto it
