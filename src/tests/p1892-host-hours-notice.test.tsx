@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { CallStatus, HostHoursLeft } from '@/lib/calls/call-config';
 
 import { CallNoticeCard } from '@/app/components/calls/room/CallNoticeCard';
-import { clearCallNotices, useCallNotices } from '@/app/components/calls/room/call-notices';
+import { MAX_NOTICES, clearCallNotices, sayInCall, useCallNotices } from '@/app/components/calls/room/call-notices';
 import { __resetHoursToldForTests, useHostHoursNotice } from '@/app/components/calls/room/use-host-hours-notice';
 
 interface Props { status?: CallStatus; left: HostHoursLeft | null }
@@ -97,6 +97,15 @@ describe('the host hours notice', () => {
     expect(notices()).toHaveLength(0);
     view.rerender(tree({ status: 'in-call', left: A }));
     expect(notices()).toHaveLength(1);
+  });
+
+  it('people joining do not push it out: it is said only once, so the oldest of the others goes', () => {
+    render(tree({ left: A }));
+    for (let i = 0; i < MAX_NOTICES + 1; i++) act(() => sayInCall({ id: `joined-${i}`, kind: 'people', text: `P${i} joined` }));
+    expect(words()).toEqual([TOLD]);
+    expect(screen.queryByText('P1 joined')).toBeNull();
+    expect(screen.getByText('P2 joined')).toBeTruthy();
+    expect(screen.getByText(`P${MAX_NOTICES} joined`)).toBeTruthy();
   });
 
   it('waits for the page to be shown', () => {

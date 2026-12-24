@@ -18,6 +18,7 @@ import { isTestProjectUrl } from './helpers/e2e-namespace';
 import { createTestOrganization, createTestMembership, type TestOrganization } from './helpers/test-organization';
 import { RUN, adminConversation, signIn } from './helpers/test-chat';
 import { ROOM_CALL_COPY } from '../src/app/pages/chat/call/call-room-copy';
+import { LISTENING_GAME_UI } from '../src/app/pages/chat/call/call-listening-copy';
 
 const PEOPLE = 6;
 /** A phone page holds four pictures: one's own and three others. */
@@ -245,7 +246,11 @@ test('during a listening round exactly the cameras on screen arrive, for its Spe
   const [listener, watcher] = [senders[0], senders[2]];
   await phone.getByTestId('call-request-to-listen').click();
   await phone.getByTestId('principle-opt-in-yes').click();
+  // The yes only opts in (P1857 D79); a press before it is saved would open the principle again.
+  await expect(phone.getByTestId('in-call-principle-overlay')).toHaveCount(0, { timeout: 30_000 });
+  await expect(phone.getByTestId('call-request-to-listen')).toHaveText(LISTENING_GAME_UI.pullUpToSpeak, { timeout: 30_000 });
   await phone.getByTestId('call-request-to-listen').click();
+  await phone.getByTestId(`listening-partner-chip-${people[0].user.id}`).click(); // with several people, who should listen comes first
   await phone.getByTestId('listening-draft-ask').click();
   await listener.getByTestId('listening-accept').click({ timeout: 30_000 });
   await listener.getByTestId('principle-opt-in-yes').click();

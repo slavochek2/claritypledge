@@ -16,7 +16,7 @@ import { useChat } from '../chat-state';
 import { useMeetingWaiting } from './meeting-waiting-store';
 import { useHostRecheck } from './use-host-waiting';
 import { useMeetingInfo } from './use-meeting-info';
-import { GUEST_LABEL } from './meeting-copy';
+import { GUEST_LABEL, isInformation } from './meeting-copy';
 
 function Row({ person, busy, onLetIn, onDecline }: { person: WaitingPerson; busy: boolean; onLetIn: () => void; onDecline: () => void }) {
   return (
@@ -58,7 +58,7 @@ export function MeetingWaitingBar({ conversationId, className }: { conversationI
           ))}
         </ul>
       )}
-      {notices.map((n, i) => <p key={`${i}-${n}`} role="alert" className="py-1 text-sm text-red-700" data-testid="waiting-notice">{n}</p>)}
+      {notices.map((n, i) => <p key={`${i}-${n}`} role="alert" className={cn('py-1 text-sm', !isInformation(n) && 'text-red-700')} data-testid="waiting-notice">{n}</p>)}
     </div>
   );
 }

@@ -131,6 +131,15 @@ BEGIN
   c := pg_temp.event(8, ARRAY[5,6], now() + interval '30 minutes', 60);
   j := pg_temp.pass(8, c); PERFORM pg_temp.minutes(c, 4, ARRAY[8,5]);
   PERFORM pg_temp.is('2 counts early once the host has joined (first sweep saw them join)', (pg_temp.used(8) BETWEEN 180 AND 240)::text, 'true');
+  -- The notice looks at the time from now on, as the counting does: the host is here, so the minutes before the start count.
+  t := (pg_temp.running(c)).ends_at;
+  n := ceil(extract(epoch FROM t - now()) / 60)::int; -- how long the call can still last
+  m := ceil(extract(epoch FROM t - (SELECT e.datetime FROM public.events e JOIN public.chat_conversations v ON v.event_id = e.id WHERE v.id = c)) / 60);
+  PERFORM pg_temp.is('2 control: the start is still ahead', (n > m + 10)::text, 'true');
+  PERFORM pg_temp.set_used(8, 108000 - (m::int + 5) * 60); -- enough from the scheduled start on, not from now on
+  j := pg_temp.pass(8, c); PERFORM pg_temp.is('2 a host who opens early is told the hours can run out', j ->> 'host_minutes_left', (m::int + 5)::text);
+  PERFORM pg_temp.set_used(8, 108000 - (n + 5) * 60);
+  j := pg_temp.pass(8, c); PERFORM pg_temp.is('2 and not told when they last from now on', j ->> 'host_minutes_left', NULL);
 
   -- 3. Hours run out during a call; group chat.
   c := pg_temp.circle(10, ARRAY[11,12]);
@@ -373,7 +382,7 @@ import json, sys
 res = json.loads(sys.argv[1])[0]['res']
 for n in res['names']: print('  ', n)
 for b in res['bad']: print('FAIL', b)
-want = 99
+want = 102
 if res['n'] < want: print(f"FAIL only {res['n']} checks ran, at least {want} expected"); sys.exit(1)
 if res['bad']: sys.exit(1)
 print(f"PASS: {res['n']} checks")

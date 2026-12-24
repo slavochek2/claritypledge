@@ -110,6 +110,7 @@ export function useEventConversation(
         if (cancelled) return;
         const match = list.find((c) => c.kind === 'event' && c.event?.id === eventId);
         if (match) setFetched(match.conversationId);
+        else setError(true); // the read makes the event's chat for everyone who may join, so there is none to join
       })
       .catch(() => {
         if (!cancelled) setError(true);

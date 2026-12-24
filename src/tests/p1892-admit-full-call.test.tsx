@@ -34,6 +34,7 @@ import { CallScreen } from '@/app/components/calls/CallScreen';
 import { consumePeopleOpen } from '@/app/components/calls/call-people-intent';
 import { ChatContext, type ChatContextValue } from '@/app/pages/chat/chat-state';
 import { callIsFull, refreshWaiting, resetMeetingWaitingStore, useMeetingWaiting } from '@/app/pages/chat/meeting/meeting-waiting-store';
+import { MeetingWaitingBar } from '@/app/pages/chat/meeting/MeetingWaitingBar';
 import { setHostCall } from '@/app/pages/chat/meeting/use-host-waiting';
 import { POPUP_MS } from '@/app/pages/chat/meeting/use-waiting-popup';
 import { fakeCall, fakeCtx } from './helpers/p1711-call-fakes';
@@ -163,5 +164,27 @@ describe('the popup in the call', () => {
     await popup(13);
     expect(screen.queryByTestId('meeting-waiting-popup')).toBeNull();
     expect(screen.queryByText(LINE)).toBeNull();
+  });
+});
+
+describe("the chat's waiting bar, the host not in the call", () => {
+  const letIn = async (answer: string) => {
+    h.svc.getWaiting.mockResolvedValue([DANA]);
+    h.svc.letIn.mockResolvedValue(answer);
+    h.ctx.value = fakeCtx({ running: running(14) });
+    render(<MemoryRouter><ChatContext.Provider value={{ refresh: vi.fn() } as unknown as ChatContextValue}><MeetingWaitingBar conversationId="c1" /></ChatContext.Provider></MemoryRouter>);
+    fireEvent.click(await screen.findByText('1 waiting · Let in'));
+    fireEvent.click(screen.getByRole('button', { name: 'Let in' }));
+    return screen.findByTestId('waiting-notice');
+  };
+  it('says the call is full as information, not in red', async () => {
+    const line = await letIn('ok');
+    expect(line.textContent).toBe(LINE);
+    expect(line.className).not.toContain('text-red-700');
+  });
+  it('a refusal stays red', async () => {
+    const line = await letIn('blocked');
+    expect(line.textContent).toBe("Dana can't join");
+    expect(line.className).toContain('text-red-700');
   });
 });

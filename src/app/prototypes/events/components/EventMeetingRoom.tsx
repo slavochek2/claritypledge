@@ -228,8 +228,13 @@ export function EventMeetingRoom({
     [media, searchParams, setSearchParams],
   );
 
+  // P1892: Join pressed before the event's chat is known waits for it; it used to do nothing, without a word.
+  const [joinWaits, setJoinWaits] = useState(false);
   const handleJoin = useCallback(async () => {
-    if (!conversationId) return;
+    if (!conversationId) {
+      setJoinWaits(!conversationError);
+      return;
+    }
     wantCameraOnJoin.current = media.cameraOn;
     media.stopPreview();
     const opts: JoinOptions = { muted: media.micMuted || media.micDenied };
@@ -239,7 +244,12 @@ export function EventMeetingRoom({
     }
     announceCallStarting();
     await call.join(conversationId, opts);
-  }, [conversationId, media, useCtxCall, roomCallCtx, call, wantCameraOnJoin]);
+  }, [conversationId, conversationError, media, useCtxCall, roomCallCtx, call, wantCameraOnJoin]);
+  useEffect(() => {
+    if (!joinWaits || (!conversationId && !conversationError)) return;
+    setJoinWaits(false);
+    if (conversationId) void handleJoin();
+  }, [joinWaits, conversationId, conversationError, handleJoin]);
 
   const failure = inThisConversation && call.status === 'failed' ? (call.failure as MeetingFailure | null) : null;
   const gated = renderMeetingGate({ event, win, failure, serverEnded, isIos, prepOpen, chatHref, onSetPrep: setPrepParam });
@@ -290,7 +300,7 @@ export function EventMeetingRoom({
       event={event}
       callState={callState}
       media={media}
-      joining={inThisConversation && call.status === 'joining'}
+      joining={(joinWaits && !conversationError) || (inThisConversation && call.status === 'joining')}
       refusal={refusal}
       onJoin={() => void handleJoin()}
     />

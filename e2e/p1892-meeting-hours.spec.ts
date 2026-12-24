@@ -47,9 +47,11 @@ const endCalls = (chat: string) => must('end calls', supabaseAdmin.from('chat_ca
   .update({ ended_at: new Date().toISOString(), end_reason: 'empty' }).eq('conversation_id', chat).is('ended_at', null));
 
 async function open(browser: Browser, user: TestUser, path = `/chats/c/${conv}`): Promise<Page> {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['microphone', 'camera'] });
   contexts.push(context);
   const page = await context.newPage();
+  // What the server answered to each press on Join, for a failed run.
+  page.on('response', (r) => { if (r.url().includes('/functions/v1/call-pass')) console.log(`P1892 call-pass ${user.user.id === H.user.id ? 'host' : 'guest'}: ${r.status()}`); });
   await setTestSession(page, user.email);
   await page.goto(path);
   return page;
@@ -118,6 +120,12 @@ test.afterAll(async () => {
   }
 });
 
+// eslint-disable-next-line no-empty-pattern -- Playwright requires the first argument to be a pattern
+test.afterEach(async ({}, info) => {
+  if (info.status === info.expectedStatus) return;
+  for (const [who, p] of [['host', pageH], ['guest', pageA]] as const) await p?.screenshot({ path: `${SHOTS}/failed-${who}.png` }).catch(() => undefined);
+});
+
 test('in an event a guest opened first, the host is told once, also over a reload; the guest never', async ({ browser }) => {
   await setMinutes(H, 270);
   pageA = await open(browser, A, `/events/${slug}/room`);
@@ -183,7 +191,8 @@ test('once that call is over: the host reads their own limit and when it renews,
 
   await pageA.goto(`/events/${slug}/room`);
   await joinEvent(pageA);
-  await expect(pageA.getByTestId('meeting-refusal')).toHaveText("The host has used this month's meeting hours.", { timeout: 30_000 });
+  const refused = pageA.getByTestId('call-screen').getByTestId('call-screen-message');
+  await expect(refused).toHaveText("The host has used this month's meeting hours.", { timeout: 30_000 });
   await expect(pageA.getByTestId('meeting-hours-own')).toHaveCount(0);
   await expect(pageA.getByRole('link', { name: /upgrade/i })).toHaveCount(0);
   await shoot(pageA, 'guest-refused-event');
@@ -200,15 +209,17 @@ test('once that call is over: the host reads their own limit and when it renews,
 
 test('admitted into a full call: the person is in the chat and reads that the call is full, the host reads it too, and a freed place works', async ({ browser }) => {
   await setMinutes(H, 0);
-  await must('running call', supabaseAdmin.from('chat_calls').insert({ conversation_id: conv, started_by: H.user.id, ends_at: new Date(Date.now() + 40 * 60_000).toISOString() }));
+  await must('running call', supabaseAdmin.from('chat_calls').insert({ conversation_id: conv, started_by: H.user.id, people: 14, ends_at: new Date(Date.now() + 40 * 60_000).toISOString() }));
   const { data: call, error } = await supabaseAdmin.from('chat_calls').select('id').eq('conversation_id', conv).is('ended_at', null).single();
   if (error) throw new Error(error.message);
   // The sweep marks connections it cannot find in the engine as gone, so the stand-ins are renewed every few seconds.
   let seats = 14;
   const ids = Array.from({ length: seats }, () => crypto.randomUUID());
-  const fill = () => {
+  // The host is not in the call here, so their page reads the count on the call's row, which the sweep keeps from the engine.
+  const fill = async () => {
     const now = new Date().toISOString();
-    return must('fill', supabaseAdmin.from('chat_call_seen').upsert(ids.slice(0, seats).map((user_id, i) => ({
+    await must('count', supabaseAdmin.from('chat_calls').update({ people: seats }).eq('id', call.id));
+    await must('fill', supabaseAdmin.from('chat_call_seen').upsert(ids.slice(0, seats).map((user_id, i) => ({
       call_id: call.id, sid: `PA_p1892_${i}`, user_id, joined_at: now, last_seen: now, gone_at: null,
     })), { onConflict: 'call_id,sid' }));
   };
@@ -218,10 +229,11 @@ test('admitted into a full call: the person is in the chat and reads that the ca
     await pageH.goto(`/chats/c/${conv}`);
     const pageB = await open(browser, B, `/m/${code}`);
     await pageB.getByRole('button', { name: 'Ask to join' }).click({ timeout: 45_000 });
-    const admit = pageH.getByRole('button', { name: 'Admit', exact: true });
-    await expect(admit).toBeVisible({ timeout: 45_000 });
-    await admit.click();
-    await expect(pageH.getByText(/ is in the chat\. The call is full\.$/)).toBeVisible({ timeout: 30_000 });
+    // The host reads the chat and is not in the call: they let people in from the bar at its top.
+    const bar = pageH.getByTestId('meeting-waiting-bar');
+    await bar.getByRole('button', { name: '1 waiting · Let in' }).click({ timeout: 45_000 });
+    await bar.getByRole('button', { name: 'Let in', exact: true }).click();
+    await expect(bar.getByTestId('waiting-notice')).toHaveText(/ is in the chat\. The call is full\.$/, { timeout: 30_000 });
     await shoot(pageH, 'host-admitted-into-full');
     await expect(pageB).toHaveURL(new RegExp(`/chats/c/${conv}`), { timeout: 45_000 });
     await expect(pageB.getByText('This call is full. You can still write in the chat.')).toBeVisible({ timeout: 45_000 });
@@ -233,12 +245,12 @@ test('admitted into a full call: the person is in the chat and reads that the ca
     await expect(pageH.getByText(`Still here ${RUN}`).first()).toBeVisible({ timeout: 30_000 });
 
     seats = 13;
-    await must('one leaves', supabaseAdmin.from('chat_call_seen').delete().eq('call_id', call.id).eq('sid', 'PA_p1892_13'));
+    await must('one leaves', supabaseAdmin.from('chat_call_seen').update({ gone_at: new Date().toISOString() }).eq('call_id', call.id).eq('sid', 'PA_p1892_13'));
     await join(pageB);
     await inCall(pageB);
   } finally {
     clearInterval(renew);
-    await must('empty', supabaseAdmin.from('chat_call_seen').delete().eq('call_id', call.id).like('sid', 'PA_p1892_%'));
+    await must('empty', supabaseAdmin.from('chat_call_seen').update({ gone_at: new Date().toISOString() }).eq('call_id', call.id).like('sid', 'PA_p1892_%'));
   }
 });
 

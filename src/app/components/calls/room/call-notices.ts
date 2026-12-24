@@ -46,7 +46,10 @@ const ONE_OF_A_KIND: ReadonlySet<CallNoticeKind> = new Set(['reminder', 'message
 export function sayInCall(notice: CallNotice): void {
   if (rewordNotice(notice.id, notice.text)) return;
   const others = ONE_OF_A_KIND.has(notice.kind) ? notices.filter((n) => n.kind !== notice.kind) : notices;
-  keep([...others, notice].slice(-MAX_NOTICES));
+  const all = [...others, notice];
+  // P1892: with too many the oldest goes, but never the hours: they are said once per call, and in a busy one people join by the second.
+  const out = all.length > MAX_NOTICES ? all.find((n) => n.kind !== 'hours') : undefined;
+  keep(all.filter((n) => n !== out));
 }
 
 /** New words for one that is still shown (a name that loaded later). False when it is not. */
