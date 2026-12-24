@@ -1,11 +1,12 @@
 # Done Features Index
 
 Quick reference for past completed work. Consult when starting work on a related topic.
-Last updated: 2026-12-23
+Last updated: 2026-12-24
 
 ---
 
 ## Live Session / Real-time
+- **P1892** (Dec 26) Monthly meeting hours per host, call-end warnings, Usage page, hidden cameras not received — decide why someone left once, from their own join; never guess it later from a countdown
 - **P1907** (Dec 26) Output limit on every transcription request — search the whole repo by model name; the first audit missed the worker in services/
 - **P1742** (Dec 26) Cheaper call transcription, research — trim silence, switched off; benchmark on real pieces also exposed a runaway-cost bug (P1907)
 - **P1857** (Dec 26) Calm call screen on phones and desktop — a button keeps the look it arrived with; compare real pictures with the rows, the table of states missed most faults
