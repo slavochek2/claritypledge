@@ -3,7 +3,7 @@
     "functions": {
       "_shared": "",
       "canvas-draft": "5a6cbc307322040b478d24da31d7b7c2a084560a88be7004c7f6fbca3eb49637",
-      "chat-voice": "77af7b4df2ffa0d9fe6542ba47b8e26298469a6e88abf80ecee62ad40e63a4da",
+      "chat-voice": "f8960e231af9d884b6fe795a795f834528e4ce23b2b746980b3c5c98549c1915",
       "check-login-email": "db560edea5088ec79d61736d20c74d2c71ba7113dd9842c9410d4d7caf2e0f4d",
       "confirm-letter-response": "f58d15320921fddd8372678371cf89b39a05a18b6d99c506a7f7712361fdaee9",
       "create-and-open-letter": "c98ea0400adcb8fb8f80e41fab802fe825d4a1805492c7bdec48b7435790a17b",
@@ -23,8 +23,8 @@
       "send-agreement-emails": "11e35feffb815fa44d0c66ea2bf2ba891696461fae0b0689865769b12bbe1d45",
       "send-event-emails": "54b058ec2bb34f34c52f3b64012b6d089ef92643d3fd180105c5388363708c9c",
       "send-letter-emails": "2e84bd092fe9c700264541698df1495c31e1e02ad29e9b63a60918cbb57ad097",
-      "transcribe-clip": "e05d2dbfacd14569f013b1a73dd6c4e96a0fda4b24da7844de29377532676aa6",
-      "transcribe-slice": "cf93187945028eb143448c39f571ecce171a4459f675837639cccf65a9ea0fa3",
+      "transcribe-clip": "ac58af1031c32f7c5f923bb48e4ed03bede27ea3a15e0252d5f1b47e84476d21",
+      "transcribe-slice": "8d393079a1429571ad2e2a1dcc3863a557758d5cebf0c240f89b025528d617d3",
       "clarify-draft": "fcb6683ca749e488ffe7c99a92496a841aa3122500b636cbc9b180f6a35cbb01",
       "call-pass": "e6ca45a6f5eeb30b6399b6382cddb90605671e666aad426cc8feb176fde67b44",
       "demo-login": "5e660a53360b2515ae8ab10b9fd409d5e9685466cf0c65baa81ce7f24d7809b4",
@@ -41,7 +41,7 @@
       "mail-counts": "d517d5f3d84c0db758663caf15947a1d5605e3d5f2150514649ea009f638572f",
       "support-agent": "358c89bf938a4b1acc11a0cdfb00c3ba684af86cdd1020f4bf524b7cf74bea01"
     },
-    "functions_deployed_at": "2026-12-23T16:12:17Z",
+    "functions_deployed_at": "2026-12-24T02:00:04Z",
     "migrations": [
       "20250101",
       "20250117",
