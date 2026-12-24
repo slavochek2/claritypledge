@@ -24,6 +24,17 @@ export const TYPE_LABEL: Record<LeadType, string> = {
   notnow: 'Not now',
 }
 
+/** P1911: the Campaigns page's columns, in order. The command maps its own words to these. */
+export const STAGES = ['draft', 'ready', 'running', 'paused', 'done'] as const
+export type Stage = (typeof STAGES)[number]
+export const STAGE_LABEL: Record<Stage, string> = {
+  draft: 'Draft',
+  ready: 'Ready',
+  running: 'Running',
+  paused: 'Paused',
+  done: 'Done',
+}
+
 export const CAMPAIGN_ID = /^[a-z0-9][a-z0-9-]{0,63}$/
 export const LEAD_ID = /^[0-9]{1,12}$/
 export const MAX_TEXT = 5000
@@ -130,12 +141,23 @@ export interface Campaign {
   direct: boolean
 }
 
+/** P1911: one campaign on the Campaigns page, whatever it is sent with. */
+export interface BoardEntry {
+  campaign: string
+  title: string
+  /** null = the command does not know the status */
+  stage: Stage | null
+  target_list_url: string | null
+}
+
 export interface RepliesView {
   version: 1
   capabilities: { send: boolean }
   /** P1883, optional: the very first answer waits for the founder to see it in LinkedIn */
   first_send: { campaign: string; lead: string } | null
   campaigns: Campaign[]
+  /** P1911, optional: every campaign. Only the Campaigns page reads it, never the Inbox. */
+  board: BoardEntry[]
 }
 
 // ---------------------------------------------------------------- shape check
@@ -277,6 +299,18 @@ function parseCampaign(v: unknown): Campaign {
   }
 }
 
+/** P1911: optional, so nothing here throws. An entry without a valid id is skipped; the first of two with one id wins. */
+function parseBoard(v: unknown): BoardEntry[] {
+  const entries = new Map<string, BoardEntry>()
+  for (const raw of Array.isArray(v) ? v : []) {
+    const e = softObj(raw)
+    const id = e.campaign
+    if (typeof id !== 'string' || !CAMPAIGN_ID.test(id) || entries.has(id)) continue
+    entries.set(id, { campaign: id, title: softText(e.title) ?? id, stage: softOneOf(STAGES, e.stage), target_list_url: softText(e.target_list_url) })
+  }
+  return [...entries.values()]
+}
+
 /** The command's `view` output, checked field by field. null = not the shape this page reads. */
 export function parseView(v: unknown): RepliesView | null {
   try {
@@ -289,6 +323,7 @@ export function parseView(v: unknown): RepliesView | null {
       capabilities: { send: caps.send === true },
       first_send: typeof first.campaign === 'string' && typeof first.lead === 'string' ? { campaign: first.campaign, lead: first.lead } : null,
       campaigns: arr(o.campaigns, 'campaigns').map(parseCampaign),
+      board: parseBoard(o.board),
     }
   } catch (e) {
     if (e instanceof Shape) return null
@@ -327,6 +362,7 @@ export function safeLink(raw: string | null | undefined): string | null {
     return u.pathname.startsWith('/in/') || u.pathname.startsWith('/messaging/') ? u.toString() : null
   }
   if (host === 'docs.google.com') return u.toString()
+  if (host === 'claude.ai') return /^\/artifact\/[A-Za-z0-9_-]+\/?$/.test(u.pathname) ? u.toString() : null // P1911
   return null
 }
 

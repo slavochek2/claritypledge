@@ -115,6 +115,8 @@
 
 /* board */
 .rp-board { flex: 1; min-height: 0; display: grid; gap: 12px; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow-x: auto; }
+/* P1911: the Campaigns page. All five fit from 1024 px up; below that the board itself scrolls sideways, never the page. */
+.rp-board-5 { grid-template-columns: repeat(5, minmax(144px, 1fr)); }
 .rp-col { min-height: 0; overflow-y: auto; background: var(--cp-soft); border-radius: var(--cp-r-lg); padding: 10px; display: flex; flex-direction: column; gap: 8px; }
 .rp-col[data-over="true"] { box-shadow: inset 0 0 0 2px var(--cp-blue); }
 .rp-col-h { font-size: 14px; font-weight: 700; padding: 2px 4px; margin: 0; position: sticky; top: -10px; z-index: 1; background: var(--cp-soft); margin: -10px -10px 0; padding: 12px 14px 6px; border-radius: var(--cp-r-lg) var(--cp-r-lg) 0 0; }
@@ -134,11 +136,12 @@
 
 /* campaigns */
 .rp-page { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
-.rp-cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
-.rp-ccard { display: grid; gap: 10px; text-align: left; background: var(--cp-card); border: 0; border-radius: var(--cp-r-lg); box-shadow: var(--shadow-card); padding: 16px 18px; cursor: pointer; min-height: 48px; }
-.rp-ccard:hover { box-shadow: 0 0 0 1px var(--cp-line2), 0 2px 8px rgb(15 23 42 / .08); }
-.rp-cc-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
-.rp-cc-h b { font-size: 17px; }
+.rp-ccard { display: grid; gap: 10px; text-align: left; background: var(--cp-card); border: 0; border-radius: var(--cp-r-lg); box-shadow: var(--shadow-card); padding: 12px 14px; cursor: pointer; min-height: 48px; flex: none; min-width: 0; overflow-wrap: anywhere; color: inherit; text-decoration: none; }
+.rp-ccard b { font-size: 15px; }
+.rp-ccard-still { cursor: default; background: none; box-shadow: inset 0 0 0 1px var(--cp-line2); }
+.rp-ccard-go { font-size: 13px; font-weight: 600; color: var(--cp-blue-800); }
+.rp-ccard-odd { justify-self: start; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 99px; background: var(--cp-amber-50); color: var(--cp-amber-800); }
+.rp-ccard:not(.rp-ccard-still):hover { box-shadow: 0 0 0 1px var(--cp-line2), 0 2px 8px rgb(15 23 42 / .08); }
 .rp-tiles { flex-shrink: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
 .rp-tile { display: grid; gap: 2px; background: var(--cp-card); border-radius: var(--cp-r-lg); box-shadow: var(--shadow-card); padding: 12px 14px; }
 .rp-tn { font-size: 13px; font-weight: 600; color: var(--cp-fg2); }
@@ -172,6 +175,7 @@
   .rp[data-detail="true"] .rp-back { display: inline-block; }
   /* one column under another: nothing scrolls sideways on a phone */
   .rp-board { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; overflow-x: visible; overflow-y: auto; }
+  .rp-board-5 { grid-template-columns: minmax(0, 1fr); }
   .rp-col { overflow-y: visible; min-height: auto; }
   /* a small screen: the two menus stay side by side under a long name, and the chat keeps more room */
   .rp-chat-head .rp-spacer { display: none; }

@@ -309,10 +309,11 @@ describe('P1873 restyle helpers', () => {
     const out = renderToStaticMarkup(<CampaignsView view={view} openId={id} onOpen={noop} onOpenInbox={noop} />)
     expect(out).not.toContain('rp-links')
   })
+  // P1911: on the board the column says the status, so the pill is on the detail view only
   it('a running campaign reads green, any other status grey, none shows no pill', () => {
     const render = (status: string | null) => {
       const view = viewOf((raw) => (raw.campaigns[0].meta.status = status))
-      return renderToStaticMarkup(<CampaignsView view={view} openId={null} onOpen={noop} onOpenInbox={noop} />)
+      return renderToStaticMarkup(<CampaignsView view={view} openId="test-campaign" onOpen={noop} onOpenInbox={noop} />)
     }
     expect(render('running')).toContain('rp-pill rp-pill-run')
     expect(render('finished')).toContain('rp-pill rp-pill-fin')

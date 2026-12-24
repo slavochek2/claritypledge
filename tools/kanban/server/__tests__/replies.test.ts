@@ -279,11 +279,19 @@ describe('contract helpers', () => {
     expect(parseView(bad)).toBeNull()
   })
 
-  it('safeLink allows only https LinkedIn profile/chat and Google Docs links', () => {
+  it('safeLink allows only https LinkedIn profile/chat, Google Docs and Claude artifact links', () => {
     expect(safeLink('https://www.linkedin.com/in/ada-example/')).toBe('https://www.linkedin.com/in/ada-example/')
     expect(safeLink('https://linkedin.com/messaging/thread/123/')).not.toBeNull()
     expect(safeLink('https://docs.google.com/spreadsheets/d/x/edit')).not.toBeNull()
+    expect(safeLink('https://claude.ai/artifact/Ab12_x-9')).toBe('https://claude.ai/artifact/Ab12_x-9') // P1911
     for (const bad of [
+      'https://claude.ai/artifact/',
+      'https://claude.ai/chat/x',
+      'https://claude.ai/artifact/../chat/x',
+      'https://claude.ai/artifact/x/y',
+      'https://www.claude.ai/artifact/x',
+      'https://claude.ai.evil.example/artifact/x',
+      'http://claude.ai/artifact/x',
       'https://www.linkedin.com.evil.example/in/x',
       'javascript:alert(1)',
       'http://www.linkedin.com/in/x',

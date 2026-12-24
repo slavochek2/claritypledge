@@ -1,11 +1,11 @@
-// P1873: the Campaigns page — numbers and links only. No message text is shown here, and the page
+// P1873, P1911: the Campaigns page — every campaign as a board by status; numbers and links only. No message text is shown here, and the page
 // never writes anything.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { safeLink, type Campaign, type RepliesView } from '../../lib/replies'
+import { safeLink, STAGE_LABEL, STAGES, type Campaign, type RepliesView } from '../../lib/replies'
 import * as api from './api'
 import { ExtLink } from './Side'
-import { COULD_NOT_READ } from './util'
+import { boardCards, COULD_NOT_READ, type BoardCard } from './util'
 import './replies.css'
 
 /** running reads green, anything else grey; the text is the command's own status */
@@ -87,32 +87,54 @@ export function CampaignDetail({ campaign: c, onBack, onOpenInbox }: { campaign:
   )
 }
 
+function CampaignCard({ card, onOpen }: { card: BoardCard; onOpen: (id: string) => void }) {
+  const { tracked, link } = card
+  const body = (
+    <>
+      <b>{card.title}</b>
+      {tracked && (
+        <div className="rp-muted">
+          Written to {tracked.numbers.written_to} · Replied {tracked.numbers.replied}
+        </div>
+      )}
+      {tracked && <Mismatches {...tracked.numbers.mismatches} />}
+      {!tracked && (link ? <div className="rp-ccard-go">Target list ↗</div> : <div className="rp-muted">No target list link</div>)}
+      {!card.stage && <div className="rp-ccard-odd">Status not recognised</div>}
+    </>
+  )
+  if (tracked) return <button type="button" className="rp-ccard" onClick={() => onOpen(card.id)}>{body}</button>
+  if (link) return <a className="rp-ccard" href={link} target="_blank" rel="noopener noreferrer">{body}</a>
+  return <div className="rp-ccard rp-ccard-still">{body}</div>
+}
+
 export function CampaignsView({ view, openId, onOpen, onOpenInbox }: { view: RepliesView; openId: string | null; onOpen: (id: string | null) => void; onOpenInbox: (id: string) => void }) {
-  const campaigns = view.campaigns.filter((c) => !c.direct) // P1883: people invited by hand have no campaign numbers
-  const open = campaigns.find((c) => c.campaign === openId)
+  const cards = boardCards(view)
+  const open = cards.find((c) => c.id === openId)?.tracked
   if (open) return <div className="rp" style={{ overflow: 'hidden' }}><CampaignDetail campaign={open} onBack={() => onOpen(null)} onOpenInbox={onOpenInbox} /></div>
   return (
     <div className="rp" style={{ overflow: 'hidden' }}>
       <div className="rp-head">
         <h2>Campaigns</h2>
       </div>
-      <div className="rp-page">
-        {campaigns.length === 0 && <div className="rp-empty">No campaigns yet</div>}
-        <div className="rp-cards">
-          {campaigns.map((c) => (
-            <button type="button" key={c.campaign} className="rp-ccard" onClick={() => onOpen(c.campaign)}>
-              <span className="rp-cc-h">
-                <b>{c.meta.title}</b>
-                <StatePill status={c.meta.status} />
-              </span>
-              <div className="rp-muted">
-                Written to {c.numbers.written_to} · Replied {c.numbers.replied}
-              </div>
-              <Mismatches {...c.numbers.mismatches} />
-            </button>
-          ))}
+      {cards.length === 0 ? (
+        <div className="rp-empty">No campaigns yet</div>
+      ) : (
+        <div className="rp-board rp-board-5">
+          {STAGES.map((stage) => {
+            const here = cards.filter((c) => (c.stage ?? 'draft') === stage)
+            return (
+              <section className="rp-col" key={stage} aria-label={STAGE_LABEL[stage]}>
+                <h3 className="rp-col-h">
+                  {STAGE_LABEL[stage]} <span>{here.length}</span>
+                </h3>
+                {here.map((c) => (
+                  <CampaignCard key={c.id} card={c} onOpen={onOpen} />
+                ))}
+              </section>
+            )
+          })}
         </div>
-      </div>
+      )}
     </div>
   )
 }

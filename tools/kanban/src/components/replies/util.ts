@@ -1,6 +1,7 @@
 // P1873: small pure helpers shared by the Inbox and Campaigns pages.
 
-import type { Campaign, Delivery, Lead, RepliesView } from '../../lib/replies'
+import type { Campaign, Delivery, Lead, RepliesView, Stage } from '../../lib/replies'
+import { safeLink, STAGES } from '../../lib/replies'
 
 export const leadKey = (l: { campaign: string; id: string }) => `${l.campaign}/${l.id}`
 
@@ -202,4 +203,25 @@ export function initials(name: string): string {
   // by code point, so a name that starts with an emoji never yields half a character
   const first = (x: string) => Array.from(x)[0] ?? ''
   return (first(w[0]) + (w.length > 1 ? first(w[w.length - 1]) : '')).toUpperCase()
+}
+
+export interface BoardCard {
+  id: string
+  title: string
+  stage: Stage | null
+  link: string | null
+  /** set when the campaign has replies and numbers: the card then opens its detail view */
+  tracked: Campaign | null
+}
+
+/** P1911: every campaign once. One the command left off its board still gets a card, so none disappears. */
+export function boardCards(view: RepliesView): BoardCard[] {
+  const tracked = new Map(view.campaigns.map((c) => [c.campaign, c]))
+  const listed = new Set(view.board.map((b) => b.campaign))
+  return [
+    ...view.board.map((b) => ({ id: b.campaign, title: b.title, stage: b.stage, link: safeLink(b.target_list_url), tracked: tracked.get(b.campaign) ?? null })),
+    ...view.campaigns
+      .filter((c) => !listed.has(c.campaign))
+      .map((c) => ({ id: c.campaign, title: c.meta.title, stage: STAGES.find((s) => s === c.meta.status?.toLowerCase()) ?? null, link: null, tracked: c })),
+  ].filter((c) => !c.tracked?.direct) // P1883: people invited by hand have no campaign numbers
 }
