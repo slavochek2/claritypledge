@@ -40,8 +40,8 @@ function keep(next: readonly CallNotice[]) {
   for (const n of gone) n.onGone?.();
 }
 
-/** One reminder and one message at a time: a newer one takes its place. */
-const ONE_OF_A_KIND: ReadonlySet<CallNoticeKind> = new Set(['reminder', 'message']);
+/** One reminder, one message and one hours notice at a time: a newer one takes its place. */
+const ONE_OF_A_KIND: ReadonlySet<CallNoticeKind> = new Set(['reminder', 'message', 'hours']);
 
 export function sayInCall(notice: CallNotice): void {
   if (rewordNotice(notice.id, notice.text)) return;

@@ -18,6 +18,7 @@ function SmallPicture({ tile, author }: { tile: CallTile; author?: ChatAuthor })
       aria-label={tile.name}
       title={tile.name}
       data-testid="call-thin-person"
+      data-local={tile.isLocal || undefined}
       className={cn('flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-neutral-800', tile.isSpeaking && 'ring-2 ring-blue-500')}
     >
       {tile.video

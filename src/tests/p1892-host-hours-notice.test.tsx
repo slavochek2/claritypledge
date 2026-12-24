@@ -108,6 +108,14 @@ describe('the host hours notice', () => {
     expect(screen.getByText(`P${MAX_NOTICES} joined`)).toBeTruthy();
   });
 
+  it('one at a time: another call\'s takes its place, so newer notices always find room', () => {
+    for (const id of ['a', 'b', 'c', 'd']) act(() => sayInCall({ id: `hours:${id}`, kind: 'hours', text: id }));
+    render(tree({ left: null }));
+    expect(words()).toEqual(['d']);
+    act(() => sayInCall({ id: 'joined', kind: 'people', text: 'P joined' }));
+    expect(screen.getByText('P joined')).toBeTruthy();
+  });
+
   it('waits for the page to be shown', () => {
     setVisibility('hidden');
     render(tree({ left: A }));

@@ -257,6 +257,11 @@ test('during a listening round exactly the cameras on screen arrive, for its Spe
   await expect(listener.getByTestId('listening-listener-rating-card')).toBeVisible({ timeout: 30_000 });
   expect((await exactly(phone, 'round, the Speaker on a phone')).live.length, 'the Speaker sees at least the Listener').toBeGreaterThan(0);
   await exactly(watcher, 'round, a watcher at desktop size', PEOPLE - 1);
+  await watcher.setViewportSize({ width: 375, height: 700 });
+  await exactly(watcher, 'round, a watcher on a low phone, everyone else in the thin row');
+  await watcher.setViewportSize({ width: 375, height: 800 });
+  await exactly(watcher, 'round, a watcher on a tall phone');
+  await watcher.setViewportSize({ width: 1280, height: 800 });
 });
 
 test('after leaving and coming back exactly the cameras on screen arrive', async () => {
