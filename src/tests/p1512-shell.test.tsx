@@ -455,7 +455,7 @@ describe('P1512 shell — menus do not repeat the nav beside them', () => {
     for (const heading of ['About ClarityPledge', 'Your account']) expect(within(sheet).getByText(heading)).toBeInTheDocument();
     const rows = Array.from(sheet.querySelectorAll('nav[aria-label="Account"] a, nav[aria-label="Account"] button')).filter(el => !el.hasAttribute('data-badge'));
     const names = rows.map(el => (el.getAttribute('aria-label') ?? el.textContent ?? '').trim());
-    expect(names).toEqual(['My Profile', 'Partners', 'Tools', 'Groups', 'Session History', 'Use cases', 'Blog', 'Manifesto', 'About', 'Pricing', 'Settings', 'Log Out']);
+    expect(names).toEqual(['My Profile', 'Partners', 'Tools', 'Groups', 'Session History', 'Use cases', 'Blog', 'Manifesto', 'About', 'Pricing', 'Usage', 'Settings', 'Log Out']); // P1892: Usage has its own row (founder 2026-12-24)
   });
 
   it('the Me sheet derives what it omits from the bottom bar: no destination appears in both', () => {
@@ -530,7 +530,7 @@ describe('P1512 shell — menus do not repeat the nav beside them', () => {
     await user.click(within(sidebar(container) as HTMLElement).getByRole('button', { name: 'Menu' }));
     const menu = await screen.findByRole('menu');
     const items = Array.from(menu.querySelectorAll('[role="menuitem"]')).map(el => el.textContent?.trim());
-    expect(items).toEqual(['Partners', 'Groups', 'Session History', 'Use cases', 'Blog', 'Manifesto', 'About', 'Pricing', 'Settings', 'Log Out']);
+    expect(items).toEqual(['Partners', 'Groups', 'Session History', 'Use cases', 'Blog', 'Manifesto', 'About', 'Pricing', 'Usage', 'Settings', 'Log Out']); // P1892: Usage has its own row (founder 2026-12-24)
     const about = within(menu).getByText('About ClarityPledge');
     const useCases = within(menu).getByRole('menuitem', { name: 'Use cases' });
     const account = within(menu).getByText('Your account');

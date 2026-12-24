@@ -38,11 +38,15 @@ import {
   HistoryIcon,
   DownloadIcon,
   CircleHelpIcon,
+  GaugeIcon,
 } from 'lucide-react';
 import { useNavAuthState } from '@/hooks/use-nav-auth-state';
 import { useGetAppRowVisible } from '@/hooks/use-pwa-install';
 import { UseCasesDropdownEntry, UseCasesMobileEntry } from './use-cases-entry';
 import { isStoreApp } from '@/lib/store-app';
+import { useAuth } from '@/auth';
+import { useMyPlan } from '@/app/components/plans/use-my-plan';
+import { USAGE_PATH, usageSummary } from '@/app/components/plans/plan-usage-model';
 import { EVENTS_NAV_TO, PRICING_PATHS, PUBLIC_NAV_GROUPS, isEventsNavActive } from './nav-links';
 import { useHelpVisible } from './app-shell/help-entry';
 
@@ -129,6 +133,22 @@ function PublicGetApp({ omitAccountGroup, children }: { omitAccountGroup: boolea
   return offered && (showPublicCTAs || (showUserMenu && omitAccountGroup)) ? <>{children}</> : null;
 }
 
+/** P1892 (founder, 2026-12-24): Usage is its own row, with how much is used and when it renews. The menu's content exists only
+ *  while it is open, so this is one read per opening. Until the answer is there, or without one, the row is only its name. */
+function UsageRow({ variant, className, iconClass, onItemClick }: { variant: 'dropdown' | 'rows'; className: string; iconClass: string; onItemClick?: () => void }) {
+  const { user } = useAuth();
+  const plan = useMyPlan(user?.id);
+  const summary = plan && usageSummary(plan, new Date());
+  const link = (
+    <ActiveLink to={USAGE_PATH} className={className} onClick={onItemClick} data-testid="menu-usage">
+      <GaugeIcon className={iconClass} />
+      Usage
+      {summary && <span className="ml-auto whitespace-nowrap pl-3 text-xs font-normal text-muted-foreground">{summary}</span>}
+    </ActiveLink>
+  );
+  return variant === 'dropdown' ? <DropdownMenuItem asChild>{link}</DropdownMenuItem> : link;
+}
+
 /** The signed-in account block, sheet/mobile rows. */
 function AccountGroupMobile({ className, iconClass, labelClass, testIds, onItemClick, onSignOut, shell = false }: {
   className: string; iconClass: string; labelClass: string; testIds: boolean; onItemClick: () => void; onSignOut: () => void; shell?: boolean;
@@ -148,6 +168,7 @@ function AccountGroupMobile({ className, iconClass, labelClass, testIds, onItemC
         {PRICING_ITEM.label}
       </ActiveLink>
     )}
+    {shell && <UsageRow variant="rows" className={className} iconClass={iconClass} onItemClick={onItemClick} />}
     {!shell && <GetAppMobileRow className={className} iconClass={iconClass} onDone={onItemClick} />}
     {!shell && (
       <Link
@@ -197,6 +218,7 @@ function AccountGroupDropdown({ testIds, onSignOut, shell = false }: { testIds: 
         </ActiveLink>
       </DropdownMenuItem>
     )}
+    {shell && <UsageRow variant="dropdown" className="cursor-pointer" iconClass="w-4 h-4 mr-2" />}
     {!shell && <GetAppDropdownItem />}
     {!shell && (
       <DropdownMenuItem asChild>

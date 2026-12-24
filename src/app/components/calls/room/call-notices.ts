@@ -47,7 +47,7 @@ export function sayInCall(notice: CallNotice): void {
   if (rewordNotice(notice.id, notice.text)) return;
   const others = ONE_OF_A_KIND.has(notice.kind) ? notices.filter((n) => n.kind !== notice.kind) : notices;
   const all = [...others, notice];
-  // P1892: with too many the oldest goes, but never the hours: they are said once per call, and in a busy one people join by the second.
+  // P1892: with too many the oldest goes, but never the hours: they are said once per join, and in a busy call people join by the second.
   const out = all.length > MAX_NOTICES ? all.find((n) => n.kind !== 'hours') : undefined;
   keep(all.filter((n) => n !== out));
 }

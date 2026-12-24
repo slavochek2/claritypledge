@@ -1,7 +1,7 @@
 /**
  * @file usage-page.tsx
  * @description P1892: this person's plan and what they used of it this month: hours of meetings they hosted, and Mirror
- * messages. Opened from Settings and from the notices about hours. One read per visit; the server decides every number.
+ * messages. Opened from the account menu and from the notices about hours. One read per visit; the server decides every number.
  */
 import { useCallback, useEffect, useId, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
@@ -13,19 +13,19 @@ import { ClarityPageLoader } from '@/components/ui/clarity-loader';
 import { isStoreApp } from '@/lib/store-app';
 import { FocusHeader } from '@/app/components/layout/focus-header';
 import { PageFrame, PageHeader } from '@/app/components/layout/page-header';
-import { hoursText, renewsOn, upgradeHelps } from '@/app/components/plans/plan-usage-model';
+import { hoursText, renewsOn, upgradeHelps, usedPercent } from '@/app/components/plans/plan-usage-model';
 import { UPGRADE_LABEL, upgradeHref } from '@/app/components/plans/upgrade-prompt-model';
 import { fetchMyPlan, type MyPlan } from '@/app/data/plan-service';
 
-// [FOUNDER DECISION: copy] drafts, the counting rule in the pricing page's words
+// [FOUNDER DECISION: copy] drafts. The label says whose meetings count, so the line under it adds only what it does not say.
 const NO_LIMIT = 'No monthly limit';
-const COUNTING_RULE = "An hour is an hour, however many people join. Only the host's hours are used, and transcription is included.";
+const MEETINGS_NOTE = 'Transcription included';
 
 function UsageRow({ testId, label, used, limit, text, unlimited, note }: {
   testId: string; label: string; used: number; limit: number; text: (n: number) => string; unlimited: boolean; note?: string;
 }) {
   const id = useId();
-  const share = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 100;
+  const share = usedPercent(used, limit);
   const words = unlimited ? `${text(used)} used` : `${text(used)} of ${text(limit)} used`;
   return (
     <section data-testid={testId} className="space-y-2">
@@ -48,16 +48,11 @@ function Usage({ plan }: { plan: MyPlan }) {
   return (
     <div className="space-y-8" data-testid="usage">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4">
-        <div>
-          <p className="text-sm text-muted-foreground">Your plan</p>
-          <p className="text-lg font-semibold" data-testid="usage-plan">{plan.plan === 'premium' ? 'Premium' : 'Free'}</p>
-        </div>
+        <p className="text-lg font-semibold" data-testid="usage-plan">{plan.plan === 'premium' ? 'Premium' : 'Free'} plan</p>
         {offer && <Button asChild className="min-h-10"><Link to={upgradeHref()} data-testid="usage-upgrade">{UPGRADE_LABEL}</Link></Button>}
       </div>
-      <UsageRow testId="usage-meetings" label="Meetings you host" used={plan.meeting_minutes_used} limit={plan.meeting_minutes_limit} text={hoursText} unlimited={plan.meeting_unlimited} note={COUNTING_RULE} />
+      <UsageRow testId="usage-meetings" label="Meetings you host" used={plan.meeting_minutes_used} limit={plan.meeting_minutes_limit} text={hoursText} unlimited={plan.meeting_unlimited} note={MEETINGS_NOTE} />
       <UsageRow testId="usage-mirror" label="Mirror messages" used={plan.mirror_used} limit={plan.mirror_limit} text={(n) => n.toLocaleString('en-US')} unlimited={plan.mirror_unlimited} />
-      {/* The counts start again for everyone, also where no limit applies. */}
-      <p className="text-sm" data-testid="usage-renews">{plan.meeting_unlimited && plan.mirror_unlimited ? 'Counting starts again' : 'Renews'} on {renewsOn(plan, new Date())}.</p>
     </div>
   );
 }
@@ -86,7 +81,7 @@ export function UsagePage() {
   return (
     <PageFrame size="reading">
       <FocusHeader fallback="/settings" parentName="Settings" />
-      <PageHeader title="Usage" description="What you used of your plan this month" />
+      <PageHeader title="Usage" description={<span data-testid="usage-renews">Renews {renewsOn(known?.plan ?? null, new Date())}</span>} />
       {!known && (
         <div role="status" aria-label="Loading your usage" className="space-y-3">
           <Skeleton className="h-6 w-40" />

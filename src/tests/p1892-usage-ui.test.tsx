@@ -115,16 +115,16 @@ const mirror = () => within(screen.getByTestId('usage-mirror'));
 const bar = (row: ReturnType<typeof meetings>) => row.getByRole('progressbar').getAttribute('aria-valuenow');
 
 describe('UsagePage', () => {
-  it('Free: plan, both rows with their bars, the counting rule, the renewal date and Upgrade', async () => {
+  it('Free: plan, both rows with their bars, transcription included, the renewal date and Upgrade', async () => {
     h.fetchMyPlan.mockResolvedValue(plan());
     await openUsage();
-    expect(screen.getByTestId('usage-plan').textContent).toBe('Free');
+    expect(screen.getByTestId('usage-plan').textContent).toBe('Free plan');
     expect(meetings().getByText('1 hour 20 minutes of 5 hours used')).toBeTruthy();
-    expect(bar(meetings())).toBe('27');
+    expect(bar(meetings())).toBe('26');
     expect(mirror().getByText('12 of 50 used')).toBeTruthy();
     expect(bar(mirror())).toBe('24');
-    expect(meetings().getByText("An hour is an hour, however many people join. Only the host's hours are used, and transcription is included.")).toBeTruthy();
-    expect(screen.getByTestId('usage-renews').textContent).toBe('Renews on January 1.');
+    expect(meetings().getByText('Transcription included')).toBeTruthy();
+    expect(screen.getByTestId('usage-renews').textContent).toBe('Renews January 1');
     expect(screen.getByTestId('usage-upgrade').getAttribute('href')).toBe('/pricing');
     expect(screen.queryByText('No monthly limit')).toBeNull();
     expect(h.fetchMyPlan).toHaveBeenCalledTimes(1);
@@ -133,7 +133,7 @@ describe('UsagePage', () => {
   it('Premium: its own limits and no Upgrade', async () => {
     h.fetchMyPlan.mockResolvedValue(premium());
     await openUsage();
-    expect(screen.getByTestId('usage-plan').textContent).toBe('Premium');
+    expect(screen.getByTestId('usage-plan').textContent).toBe('Premium plan');
     expect(meetings().getByText('1 hour 30 minutes of 30 hours used')).toBeTruthy();
     expect(bar(meetings())).toBe('5');
     expect(mirror().getByText('250 of 500 used')).toBeTruthy();
@@ -156,7 +156,7 @@ describe('UsagePage', () => {
     expect(meetings().queryByRole('progressbar')).toBeNull();
     expect(mirror().queryByText('No monthly limit')).toBeNull();
     expect(bar(mirror())).toBe('24');
-    expect(screen.getByTestId('usage-renews').textContent).toBe('Renews on January 1.');
+    expect(screen.getByTestId('usage-renews').textContent).toBe('Renews January 1');
     expect(screen.getByTestId('usage-upgrade')).toBeTruthy(); // Premium still raises the Mirror's limit
   });
 
@@ -167,24 +167,24 @@ describe('UsagePage', () => {
     expect(mirror().getByText('12 used')).toBeTruthy();
     expect(mirror().queryByRole('progressbar')).toBeNull();
     expect(meetings().queryByText('No monthly limit')).toBeNull();
-    expect(bar(meetings())).toBe('27');
+    expect(bar(meetings())).toBe('26');
     expect(screen.getByTestId('usage-upgrade')).toBeTruthy(); // Premium still raises the hours
   });
 
-  it('exempt from everything: no limit on both rows, no Upgrade, and nothing "renews"', async () => {
+  it('exempt from everything: no limit on both rows, no Upgrade', async () => {
     h.fetchMyPlan.mockResolvedValue(plan({ meeting_unlimited: true, mirror_unlimited: true }));
     await openUsage();
     expect(screen.getAllByText('No monthly limit')).toHaveLength(2);
     expect(screen.queryByRole('progressbar')).toBeNull();
     expect(screen.queryByTestId('usage-upgrade')).toBeNull();
-    expect(screen.getByTestId('usage-renews').textContent).toBe('Counting starts again on January 1.');
+    expect(screen.getByTestId('usage-renews').textContent).toBe('Renews January 1');
   });
 
   it('the store app: no Upgrade, the usage as anywhere', async () => {
     h.inApp = true;
     h.fetchMyPlan.mockResolvedValue(plan());
     await openUsage();
-    expect(bar(meetings())).toBe('27');
+    expect(bar(meetings())).toBe('26');
     expect(screen.queryByTestId('usage-upgrade')).toBeNull();
     expect(screen.queryByRole('link', UPGRADE)).toBeNull();
   });
@@ -199,7 +199,7 @@ describe('UsagePage', () => {
     expect(screen.getByRole('alert').textContent).toContain("Couldn't load your usage.");
     expect(screen.queryByTestId('usage')).toBeNull();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Try again' })); });
-    expect(screen.getByTestId('usage-plan').textContent).toBe('Free');
+    expect(screen.getByTestId('usage-plan').textContent).toBe('Free plan');
     expect(screen.queryByRole('alert')).toBeNull();
     expect(h.fetchMyPlan).toHaveBeenCalledTimes(2);
   });
@@ -208,7 +208,7 @@ describe('UsagePage', () => {
     h.auth = { user: null, session: { user: { id: 'u1' } }, isLoading: false };
     h.fetchMyPlan.mockResolvedValue(plan());
     await openUsage();
-    expect(screen.getByTestId('usage-plan').textContent).toBe('Free');
+    expect(screen.getByTestId('usage-plan').textContent).toBe('Free plan');
   });
 
   it('signed out: goes to sign-in and comes back here', async () => {

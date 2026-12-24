@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MyPlan } from '@/app/data/plan-service';
 import {
-  hoursLeftMessage, hoursText, hoursUsedMessage, limitNotice, mirrorLevel, renewsOn, upgradeHelps,
+  hoursLeftMessage, hoursText, hoursUsedMessage, limitNotice, mirrorLevel, renewsOn, upgradeHelps, usageSummary, usedPercent,
 } from '@/app/components/plans/plan-usage-model';
 
 const plan = (over: Partial<MyPlan> = {}): MyPlan => ({
@@ -88,5 +88,23 @@ describe('upgradeHelps', () => {
   it('the Mirror refusal offers no upgrade to a Free account it would not change', () => {
     expect(limitNotice(plan({ mirror_unlimited: true }), DECEMBER).offerUpgrade).toBe(false);
     expect(limitNotice(plan(), DECEMBER).offerUpgrade).toBe(true);
+  });
+});
+
+describe('the menu\'s Usage row', () => {
+  const at = { renews_at: '2027-01-01T00:00:00Z' };
+  it('names the limit closest to its end, and when both renew', () => {
+    expect(usageSummary(plan({ ...at, meeting_minutes_used: 290, meeting_minutes_limit: 300, mirror_used: 5, mirror_limit: 50 }), DECEMBER)).toBe('96% · renews Jan 1');
+    expect(usageSummary(plan({ ...at, meeting_minutes_used: 0, meeting_minutes_limit: 300, mirror_used: 40, mirror_limit: 50 }), DECEMBER)).toBe('80% · renews Jan 1');
+  });
+  it('counts only the limits that apply to this account, and says nothing when none does', () => {
+    const used = { ...at, meeting_minutes_used: 290, meeting_minutes_limit: 300, mirror_used: 5, mirror_limit: 50 };
+    expect(usageSummary(plan({ ...used, meeting_unlimited: true }), DECEMBER)).toBe('10% · renews Jan 1');
+    expect(usageSummary(plan({ ...used, meeting_unlimited: true, mirror_unlimited: true }), DECEMBER)).toBeNull();
+  });
+  it('reads 100% only once the limit is used up', () => {
+    expect(usedPercent(299.9, 300)).toBe(99);
+    expect(usedPercent(300, 300)).toBe(100);
+    expect(usedPercent(345, 300)).toBe(100);
   });
 });

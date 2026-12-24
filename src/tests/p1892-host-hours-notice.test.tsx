@@ -1,6 +1,6 @@
 /**
  * @file p1892-host-hours-notice.test.tsx
- * @description P1892: the host is told once per call how much of the month is left (useHostHoursNotice), in the call's own
+ * @description P1892: the host is told on every join how much of the month is left (useHostHoursNotice), in the call's own
  * notice with the way to Usage.
  */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -10,7 +10,7 @@ import type { CallStatus, HostHoursLeft } from '@/lib/calls/call-config';
 
 import { CallNoticeCard } from '@/app/components/calls/room/CallNoticeCard';
 import { MAX_NOTICES, clearCallNotices, sayInCall, useCallNotices } from '@/app/components/calls/room/call-notices';
-import { __resetHoursToldForTests, useHostHoursNotice } from '@/app/components/calls/room/use-host-hours-notice';
+import { useHostHoursNotice } from '@/app/components/calls/room/use-host-hours-notice';
 
 interface Props { status?: CallStatus; left: HostHoursLeft | null }
 
@@ -19,7 +19,8 @@ function Notices({ status = 'in-call', left }: Props) {
   return <>{useCallNotices().map((n) => <CallNoticeCard key={n.id} notice={n} onOpenChat={() => undefined} />)}</>;
 }
 const tree = (props: Props) => <MemoryRouter><Notices {...props} /></MemoryRouter>;
-const A = { callId: 'call-a', minutes: 30 };
+/** One join's answer: a new object per test, as every join gets its own. */
+let A: HostHoursLeft;
 const TOLD = 'About 30 minutes left this month. You can finish this call even if it runs longer.';
 const notices = () => screen.queryAllByTestId('call-hours-notice');
 const words = () => notices().map((n) => n.querySelector('p')?.textContent);
@@ -29,8 +30,7 @@ const setVisibility = (v: 'visible' | 'hidden') => {
 };
 
 beforeEach(() => {
-  localStorage.clear();
-  __resetHoursToldForTests();
+  A = { callId: 'call-a', minutes: 30 };
   clearCallNotices();
   setVisibility('visible');
 });
@@ -41,7 +41,7 @@ afterEach(() => {
 });
 
 describe('the host hours notice', () => {
-  it('is said once, with the link to Usage; following it closes it', () => {
+  it('is said with the link to Usage; following it closes it', () => {
     render(tree({ left: A }));
     expect(notices()).toHaveLength(1);
     expect(words()[0]).toBe(TOLD);
@@ -52,30 +52,30 @@ describe('the host hours notice', () => {
     expect(notices()).toHaveLength(0);
   });
 
-  it('a second pass for the same call says nothing more, shown or read', () => {
+  // Founder, 2026-12-24: it was said once per call, so a host who left and came back to a running call saw it only sometimes.
+  it('is said again each time the host joins, also the same call, with the hours left by then', () => {
+    const view = render(tree({ left: A }));
+    act(() => clearCallNotices());
+    view.rerender(tree({ status: 'idle', left: A }));
+    view.rerender(tree({ status: 'joining', left: A }));
+    expect(notices()).toHaveLength(0);
+    view.rerender(tree({ left: { callId: 'call-a', minutes: 20 } }));
+    expect(words()).toEqual(['About 20 minutes left this month. You can finish this call even if it runs longer.']);
+  });
+
+  it('back in the same call while it is still shown: one notice, with the new number', () => {
     const view = render(tree({ left: A }));
     view.rerender(tree({ left: { callId: 'call-a', minutes: 20 } }));
-    expect(words()).toEqual([TOLD]); // not reworded either
-    act(() => clearCallNotices());
-    view.rerender(tree({ left: { callId: 'call-a', minutes: 10 } }));
-    expect(notices()).toHaveLength(0);
+    expect(words()).toEqual(['About 20 minutes left this month. You can finish this call even if it runs longer.']);
   });
 
-  it('is not said again after the call screen goes and comes back', () => {
+  it('is not said again after a lost connection came back, or after the call screen goes and comes back', () => {
     const view = render(tree({ left: A }));
-    expect(notices()).toHaveLength(1);
-    view.unmount();
     act(() => clearCallNotices());
-    render(tree({ left: A }));
+    view.rerender(tree({ status: 'reconnecting', left: A }));
+    view.rerender(tree({ left: A }));
     expect(notices()).toHaveLength(0);
-  });
-
-  it('is not said again after a reload: the page memory is gone, the stored call stays', () => {
-    const view = render(tree({ left: A }));
-    expect(notices()).toHaveLength(1);
     view.unmount();
-    act(() => clearCallNotices());
-    __resetHoursToldForTests();
     render(tree({ left: A }));
     expect(notices()).toHaveLength(0);
   });
@@ -99,7 +99,7 @@ describe('the host hours notice', () => {
     expect(notices()).toHaveLength(1);
   });
 
-  it('people joining do not push it out: it is said only once, so the oldest of the others goes', () => {
+  it('people joining do not push it out: it is said once per join, so the oldest of the others goes', () => {
     render(tree({ left: A }));
     for (let i = 0; i < MAX_NOTICES + 1; i++) act(() => sayInCall({ id: `joined-${i}`, kind: 'people', text: `P${i} joined` }));
     expect(words()).toEqual([TOLD]);

@@ -1,7 +1,7 @@
 /**
  * @file p1892-meeting-hours.spec.ts
  * @description P1892 in real browsers on TEST, a Free host and two guests. In an event a guest opened first, the host is
- * told once that the hours can run out during this call (not after a reload), the guest never; with the hours used up nobody is
+ * told on every join that the hours can run out during this call, the guest never; with the hours used up nobody is
  * thrown out and people can come back; afterwards the host is refused with the reason, and the guest reads that it is the
  * host's. In a meeting chat a full call says so to the person admitted and to the host. The Usage page shows the seeded
  * numbers and exemptions. Screenshots: test-results/p1892 (git-ignored).
@@ -126,7 +126,7 @@ test.afterEach(async ({}, info) => {
   for (const [who, p] of [['host', pageH], ['guest', pageA]] as const) await p?.screenshot({ path: `${SHOTS}/failed-${who}.png` }).catch(() => undefined);
 });
 
-test('in an event a guest opened first, the host is told once, also over a reload; the guest never', async ({ browser }) => {
+test('in an event a guest opened first, the host is told on every join, the guest never', async ({ browser }) => {
   await setMinutes(H, 270);
   pageA = await open(browser, A, `/events/${slug}/room`);
   await joinEvent(pageA);
@@ -153,8 +153,7 @@ test('in an event a guest opened first, the host is told once, also over a reloa
   await pageH.reload();
   await joinEvent(pageH);
   await inCall(pageH);
-  await pageH.waitForTimeout(6_000);
-  await expect(notice, 'not said again after a reload').toHaveCount(0);
+  await expect(notice, 'every join says it').toContainText(/^About \d+ minutes left this month\./, { timeout: 30_000 });
   await expect(pageA.getByTestId('call-hours-notice')).toHaveCount(0);
 });
 
@@ -259,10 +258,10 @@ test('the Usage page shows the seeded numbers, and "No monthly limit" on exactly
   const page = await open(browser, A, '/settings/usage');
   const meetings = page.getByTestId('usage-meetings');
   const mirror = page.getByTestId('usage-mirror');
-  await expect(page.getByTestId('usage-plan')).toHaveText('Free', { timeout: 30_000 });
+  await expect(page.getByTestId('usage-plan')).toHaveText('Free plan', { timeout: 30_000 });
   await expect(meetings).toContainText('1 hour 30 minutes of 5 hours used');
   await expect(mirror).toContainText('0 of 50 used');
-  await expect(page.getByTestId('usage-renews')).toHaveText(`Renews on ${renewal()}.`);
+  await expect(page.getByTestId('usage-renews')).toHaveText(`Renews ${renewal()}`);
   await expect(page.getByTestId('usage-upgrade')).toBeVisible();
   await shoot(page, 'usage-free');
 

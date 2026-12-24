@@ -35,7 +35,6 @@ vi.mock('@/app/pages/chat/ChatTranscribe', () => ({ ChatTranscribeAction: () => 
 import { CallScreen } from '@/app/components/calls/CallScreen';
 import { screenModel } from '@/app/components/calls/call-screen-model';
 import { clearCallNotices } from '@/app/components/calls/room/call-notices';
-import { __resetHoursToldForTests } from '@/app/components/calls/room/use-host-hours-notice';
 import { ChatContext, type ChatContextValue } from '@/app/pages/chat/chat-state';
 import { fakeCall, fakeCtx, fakeDirect } from './helpers/p1711-call-fakes';
 
@@ -57,7 +56,6 @@ async function show(ctx: CallContextValue) {
 
 beforeEach(() => {
   localStorage.clear();
-  __resetHoursToldForTests();
   clearCallNotices();
   h.ctx.value = null;
 });

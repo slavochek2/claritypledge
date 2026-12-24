@@ -20,21 +20,35 @@ export function mirrorLevel(plan: MyPlan): 'ok' | 'near' | 'used_up' {
   return plan.mirror_used >= plan.mirror_limit * WARN_SHARE ? 'near' : 'ok';
 }
 
+/** How much of a limit is used, in whole percent: 100 only once it is used up. */
+export function usedPercent(used: number, limit: number): number {
+  return limit > 0 ? Math.min(100, Math.floor((used / limit) * 100)) : 100;
+}
+
+/** The menu's "96% · renews Jan 1": the limit closest to its end. Null when none applies to this account. */
+export function usageSummary(plan: MyPlan, now: Date): string | null {
+  const used = [
+    ...(plan.meeting_unlimited ? [] : [usedPercent(plan.meeting_minutes_used, plan.meeting_minutes_limit)]),
+    ...(plan.mirror_unlimited ? [] : [usedPercent(plan.mirror_used, plan.mirror_limit)]),
+  ];
+  return used.length ? `${Math.max(...used)}% · renews ${renewsOn(plan, now, 'short')}` : null;
+}
+
 /** The month the server counts in (UTC), as `2026-12`. */
 export function usageMonth(now: Date): string {
   return now.toISOString().slice(0, 7);
 }
 
 /** "January 1": the counts restart on the 1st of the next UTC month. */
-export function renewalDay(now: Date): string {
+export function renewalDay(now: Date, month: 'long' | 'short' = 'long'): string {
   const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
-  return next.toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' });
+  return next.toLocaleDateString('en-US', { month, day: 'numeric', timeZone: 'UTC' });
 }
 
 /** The day the server says this person's counts restart; the device's own reckoning only while that is not known. */
-export function renewsOn(plan: Pick<MyPlan, 'renews_at'> | null, now: Date): string {
+export function renewsOn(plan: Pick<MyPlan, 'renews_at'> | null, now: Date, month: 'long' | 'short' = 'long'): string {
   const at = plan?.renews_at ? new Date(plan.renews_at) : null;
-  return at && !Number.isNaN(at.getTime()) ? at.toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' }) : renewalDay(now);
+  return at && !Number.isNaN(at.getTime()) ? at.toLocaleDateString('en-US', { month, day: 'numeric', timeZone: 'UTC' }) : renewalDay(now, month);
 }
 
 const resetLine = (now: Date) => `Your allowance starts again on ${renewalDay(now)}.`;

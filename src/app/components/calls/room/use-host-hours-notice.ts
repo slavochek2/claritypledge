@@ -1,48 +1,25 @@
 /**
  * @file use-host-hours-notice.ts
- * @description P1892: "About 30 minutes left this month…", said once per call to the host whose hours can run out during it.
- * Remembered by call once it was said, not by passes: a reload, a rejoin or a second pass for the same call says nothing more.
+ * @description P1892: "About 30 minutes left this month…", said to the host whose hours can run out during this call, each time
+ * they enter it (founder, 2026-12-24: said on some joins and not on others, it looked broken). Every join gets its own answer
+ * from the server; a reconnect, or the call screen going and coming back, keeps the same one and says nothing more.
  */
 import { useEffect } from 'react';
+import type { HostHoursLeft } from '@/lib/calls/call-config';
 import type { UseCall } from '@/lib/calls/use-call';
 import { usePageVisible } from '@/app/pages/chat/chat-hooks';
 import { USAGE_LINK, USAGE_PATH, hoursLeftMessage } from '@/app/components/plans/plan-usage-model';
 import { sayInCall } from './call-notices';
 
-const KEY = 'cp_hours_told';
-const KEEP = 10;
-/** Holds the "once" when the browser blocks localStorage. */
-const toldHere = new Set<string>();
-
-function told(): string[] {
-  try {
-    const ids: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]');
-    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
-function remember(callId: string): void {
-  toldHere.add(callId);
-  try {
-    localStorage.setItem(KEY, JSON.stringify([...told(), callId].slice(-KEEP)));
-  } catch {
-    /* storage blocked: toldHere still holds it for this page */
-  }
-}
+/** The answers already said. Outside the hook: a minimised call takes its screen away. */
+const told = new WeakSet<HostHoursLeft>();
 
 export function useHostHoursNotice(call: Pick<UseCall, 'status' | 'hostHoursLeft'>): void {
   const visible = usePageVisible();
-  const callId = call.status === 'in-call' ? call.hostHoursLeft?.callId : undefined;
-  const minutes = call.hostHoursLeft?.minutes ?? 0;
+  const left = call.status === 'in-call' ? call.hostHoursLeft : null;
   useEffect(() => {
-    if (!callId || !visible || toldHere.has(callId) || told().includes(callId)) return;
-    remember(callId);
-    sayInCall({ id: `hours:${callId}`, kind: 'hours', text: hoursLeftMessage(minutes), link: { to: USAGE_PATH, label: USAGE_LINK } });
-  }, [callId, minutes, visible]);
-}
-
-export function __resetHoursToldForTests(): void {
-  toldHere.clear();
+    if (!left || !visible || told.has(left)) return;
+    told.add(left);
+    sayInCall({ id: `hours:${left.callId}`, kind: 'hours', text: hoursLeftMessage(left.minutes), link: { to: USAGE_PATH, label: USAGE_LINK } });
+  }, [left, visible]);
 }
