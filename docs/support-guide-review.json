@@ -81,9 +81,9 @@
       "why": "Not live yet: the page and the code at the pushed commit still show the old plans; the guide describes only what is live."
     },
     "2026-12-22 [product]: A plan is hours of meetings per host, transcription included, and a running call is never cut for them (P1892). Founder decision, UNTESTED": {
-      "at": "c05e5f6f066d",
+      "at": "3ea351ab4790",
       "guide": "no change",
-      "why": "Not live yet: the page and the code at the pushed commit still show the old plans; the guide describes only what is live."
+      "why": "The guide's Calls line already says hours are per host, transcription is included, they are checked only when a call starts and nobody is cut off; it is live with this push."
     },
     "2026-12-22 [product]: The paid plan becomes \"Team\", $99 per host a month on yearly payment, and Guided start is shown per month (P1894). Founder decision, UNTESTED": {
       "at": "4ca522e606e6",
@@ -334,6 +334,31 @@
       "at": "55ccbf73f654",
       "guide": "no change",
       "why": "Only a reversal note was added; the guide describes no round format for events, and online events are not run yet."
+    },
+    "2026-12-24 [product]: Everyone is told before a call stops, and a third person is told why they were taken out (P1892). Founder decision, UNTESTED": {
+      "at": "b89d1d95f780",
+      "guide": "changed",
+      "why": "Calls now says everyone reads the 5-minute countdown, the Free host's earlier warning, and the reason a third person is given."
+    },
+    "2026-12-24 [product]: Usage is a row in the account menu, and the low-hours notice comes on every join (P1892). Founder decision, UNTESTED": {
+      "at": "40e407bb1de9",
+      "guide": "changed",
+      "why": "The menu line already lists Usage; Calls now says the low-hours notice comes each time the host joins."
+    },
+    "2026-12-24 [product]: A host who opens an event early is warned about low hours, even when they would just have lasted (P1892). Founder decision, UNTESTED": {
+      "at": "f4f45fc3c669",
+      "guide": "changed",
+      "why": "Calls now says the low-hours notice also comes when a host opens an event early."
+    },
+    "2026-12-22 [product]: Free is 5 hours of meetings a month, not 7.5 (P1892). Founder decision, UNTESTED": {
+      "at": "1272d54bdeaa",
+      "guide": "no change",
+      "why": "The guide quotes no hour numbers and sends exact allowances to the plans page."
+    },
+    "P1892": {
+      "at": "0009d756001f",
+      "guide": "changed",
+      "why": "Calls now covers the countdown, the low-hours notice and the reason for a removal; Usage was already in the menu line."
     }
   }
 }
