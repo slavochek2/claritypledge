@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-24 [product]: Breakout rooms come to meetings, organisation calls and online events, each room a chat thread (P1908)
+
+**Context:** The founder tried Google Meet's breakout rooms and asked for the same thing, Premium only. Online events had been ruled fishbowl only, with no breakouts (2026-09-28, repeated 2026-11-17). The founder now wants online breakout rooms to stand in for event tables later.
+**Decision:** (founder) Breakout rooms in meeting, organisation-chat and event calls, copied from Meet for host and participant on desktop and phone, with full setup on a phone and the host able to set up alone. Premium is checked on the call's plan host. Unlike Meet, each room is a thread of the call's chat: its transcript and its chat land there and stay after the room closes. In an organisation chat, whoever started the call is its host, widening P1865 D3; P1908 makes that change after P1865 lands. Linking rooms to event round tables is a later spec.
+**Alternatives rejected:** Desktop-only setup (Meet allows phones). No room chat or transcript (founder: a room is "just a thread"). Leaving organisation chats out (option B), which kept P1865 D3 unchanged. Connecting rooms to event tables now (puts every round rule on the call path before either is used online).
+**Consequences:** Reverses the online-events part of 2026-09-28 and 2026-11-17 item 2. A breakout room needs a new transcript destination, because today's routing (`_transcribe_decide_destination`) handles events only and lines are stamped when stored, not spoken. The server gains a leave action, since it currently cannot tell that a host left. UNTESTED: falsified if hosts rarely open rooms in the first month of Premium calls.
+**References:** [P1908](../features/p1908_breakout_rooms_in_calls.md) · [P1865](../features/p1865_host_mutes_and_removes_people_in_a_call.md)
+
 ## 2026-12-23 [product]: Cheaper call transcription: leave the silence out, built switched off until one real call passes (P1742)
 
 **Context:** Transcription is the largest cost of a plan (P1892), and each person's microphone is paid for whether they speak or not. P1742 tested four ways to pay less on public meeting recordings. The founder left the choice to the agent.
@@ -3050,6 +3058,8 @@ The withdrawal of the film's claim from public writing stands.
 **References:** `~/.agents/bin/codex-review`, `.claude/commands/slava/build/finish/SKILL.md` Step 4b
 
 ## 2026-11-17 [product]: The change-lead session is the product demo, and it waits for our own call with the Listening Game inside it. Founder decision, UNTESTED
+
+**Reversed in part 2026-12-24, see "Breakout rooms come to meetings, organisation calls and online events". Still in force: everything except "online events have no breakouts".**
 
 **Context:** Reopening outreach to warm change leads (2026-11-02; shelved 2026-11-06 until sales mastermind session 1) hit the objection "what is the product?". The site has had no how-it-works section since P1671 took the five-moves block off /builders on 2026-11-13, and no product demo exists. Working out what the change-lead session would show then exposed a harder gap: its online version cannot run the Listening Game, because the physical lanyard card (two worded sides and a pause band, 2026-11-09) has no online equivalent.
 **Decision:**
@@ -7151,6 +7161,8 @@ No "don't show again" checkbox: it hands the stop decision to the reader and kee
 **References:** [docs/events/badges/single.html](events/badges/single.html), [definitions.md](definitions.md)
 
 ## 2026-09-28 [product]: In-person Clarity Nights run trios; online events will run a fishbowl with an observer; /meet is linked once
+
+**Reversed in part 2026-12-24, see "Breakout rooms come to meetings, organisation calls and online events". Still in force: everything except "online events have no breakouts".**
 
 **Context:** The Clarity Night #2 page (TEST) was rewritten line by line by the founder on 2026-09-28. The room format was recorded five different ways: pairs in 2026-09-16 and 2026-09-17 [product], fishbowl in `docs/events/clarity-practice-event.md`, pairs in the P1337/P1338 specs, trios on the page.
 **Decision:**
