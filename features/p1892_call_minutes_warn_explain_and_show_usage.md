@@ -1,13 +1,13 @@
 ---
-status: in-progress
+status: qa
 type: story
 rank: 440
 workstream: growth
 created_date: '2026-12-22'
 tags: [calls, limits, usage, pricing]
 disclosure: public
-delivery_stage: dev
-pipeline_ran: [create-spec, dev]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -171,7 +171,8 @@ Counting and refusal rules are proven by database tests that call the functions 
 - [x] Upgrade is offered to a Free host out of hours, to nobody whose plan would not change, and never in the store app. *Evidence: `p1892-usage-ui.test.tsx` and `p1892-usage-model.test.ts` (Free yes; Premium, exempt, unknown plan and store app no); in the browser the refused Free host sees it and the exempt account does not (`e2e/p1892-meeting-hours.spec.ts`, tests 3 and 5).*
 - [x] Five minutes before a call stops, everyone in it reads the countdown: a Free host's guests, a Premium host and their guests; Upgrade is offered only to the Free host. *Evidence: `e2e/p1822-call-prompts.spec.ts` on TEST, 9 of 9, 2026-12-24 (tests 6, 7 and 9; the end was moved closer, nobody waited 3 hours); `p1822-plan-prompts.test.tsx`. An event's end uses the same value and was not run separately. Pictures at 320, 375 and 1280 px.*
 - [x] A third person whose 5 minutes in a Free host's call are over reads why. Any other removal keeps its message. *Evidence: same browser file, test 8 (rejoined with 75 seconds left, the server took them out, the other two stayed in the call); `p1892-own-time-over.test.tsx`; `p1688-use-call.test.ts`.*
-- [ ] Browser check owed: `/settings/usage` and a call in a group chat on a real Android phone, signed in as a host with 10 minutes left: the notice and its link are readable, every call button is above the browser's own bar, and in a call of six the phone receives only the cameras it shows.
+
+Moved out of this list by the founder on 2026-12-24 ("ok yes" to doing it once this is live; it has not been done yet), INBOX-625: `/settings/usage` and a call in a group chat on a real Android phone, as a host who is low on hours: the notice and its link are readable, every call button is above the browser's own bar, and in a call of six the phone receives only the cameras it shows. Proven in a browser only: the camera counts on TEST (8 of 8) and the layout at 320, 375 and 1280 px, which cannot show a phone browser's own bar.
 
 ## Cost Budget
 
@@ -190,7 +191,7 @@ Counting and refusal rules are proven by database tests that call the functions 
 ## Pre-deploy Checklist
 
 - [x] Migrations applied on TEST with main's tooling before the browser tests (all four, the last on 2026-12-24); production through `/push`.
-- [ ] `call-pass` and the web app understand the new refusal reasons before the migration starts raising them, otherwise people see a generic error in between. `/push` applies migrations before it deploys functions, so deploy `call-pass` by hand first (the new function works on the old database). Tabs left open keep a sensible message.
+- [x] `call-pass` and the web app understand the new refusal reasons before the migration starts raising them, otherwise people see a generic error in between. `/push` applies migrations before it deploys functions, so deploy `call-pass` by hand first (the new function works on the old database). Tabs left open keep a sensible message. *`call-pass` deployed to production by hand on 2026-12-24, founder's OK; it answers its health check. The migrations follow with the push.*
 - [x] Terms, help texts, code and `docs/technical/database.md` searched for the old numbers: 30 people, 90 minutes, 20 hours, per microphone. *Searched 2026-12-24: only the two pricing rows are left, which P1894 replaces. The support guide was brought up to date.*
 - [x] Tests that state the old values are updated with a reason each: `e2e/integration/p1711-room-calls.spec.ts`, `e2e/p1822-call-prompts.spec.ts`, `e2e/p1845-plan-usage-warning.spec.ts`, the group-size tests of P1748, P1800 and P1809, and the unit tests of P1794, P1822, P1840, P1841, P1845 and P1866. *Done. The reason stands beside the change in the browser and API tests and in P1845's; the unit tests of P1822 and P1840 only follow the new number and the removed warning, without a note; P1794, P1841 and P1866 test only the pricing page and move with P1894.*
 
