@@ -1,0 +1,170 @@
+---
+status: week
+type: story
+rank: 445
+workstream: live
+created_date: '2026-12-24'
+tags: [calls, phone, call-screen]
+disclosure: public
+delivery_stage: create-spec
+pipeline_ran: [create-spec]
+drafted_by: opus
+exec_model: opus
+exec_effort: medium
+driver: heuristic
+spec_review_hash: 7b2fefb895156aff2342bf4a2a2f756a775306338179ffd32a60bd3d9e542a3a
+spec_review_vendors: [codex, gemini, openrouter]
+---
+
+# P1909: On a phone, tap the picture in a call to hide the controls
+
+## Problem
+
+On a phone, the call's top bar, the white card (Request to listen, Clarify) and the call buttons stay over or under the other person's picture for the whole call. Tapping the picture does nothing. WhatsApp and Telegram hide their controls on a tap, so people arrive expecting it, and the face gets the whole screen.
+
+> Founder, 2026-12-24: "full screen is activated just by clicking in the middle … and then everything goes big and then I click again in the middle and … you can see action buttons."
+
+Seen on the founder's Telegram screenshots (Galaxy S25 Ultra, 2026-12-24): with the controls hidden, the buttons, name, timer and Android's status bar are gone; the person's own small picture and the two "microphone is off" labels stay. With the controls shown, the small picture stands higher, above the buttons.
+
+## Appetite
+
+- **Blast radius:** normal. One screen, phones only, but every phone call uses it.
+- **Reversibility:** high. Website code only; a revert restores today's screen.
+- **Decision density:** low. The behaviour was agreed in conversation; one look on the phone is left (Android's status bar in Chrome).
+
+## Solution
+
+**Phone** here means the call screen's phone layout (under 1024 px wide) on a touch device. **Picture** means a person's camera or someone else's shared screen that is showing on the stage now. A profile picture, a shared screen that is still loading and the notice about your own sharing are not pictures.
+
+### 1. Tap to hide, tap to show
+
+While nothing on the call needs you (section 4), a tap on the pictures hides:
+
+- the top bar: Minimise, people and time, meeting details, the waiting chip,
+- the white card with Request to listen and Clarify, if it is there,
+- the row of call buttons.
+
+The pictures take all the freed space, at the top too. In a call of two, your own small picture moves down with the edge of the stage and stays clear of the phone's own bottom bar. In a group and beside a shared screen your picture keeps its place in the grid or row. An upright phone shows a wide shared screen at the same size; only the space around it is freed. The next tap brings everything back where it was.
+
+**A tap** is one finger, down and up again within half a second, moved less than 10 px. A second finger, a swipe between pages, even one that turns no page, and a pinch are not taps. A tap on anything that can be pressed does only what it does today, with one exception in section 2.
+
+**Only a tap hides.** There is no timer.
+
+### 2. What always stays visible
+
+- **You are muted:** a muted mark for you is always on the screen while the controls are hidden. If your picture is not on the page shown, or you have none, the mark stands at the top, beside the transcribing mark. The other people's muted marks stay on their pictures; a one-on-one call without listening draws none today, and gets them.
+- **You are being transcribed:** the small mark that stands beside the time today, at the top right. While the controls are hidden, a tap on it brings the controls back; that is the one exception.
+- **Someone else transcribes:** the line "{name} is transcribing" with its Join, right under the top edge. For a person who joined muted it is the only sign.
+- **The call is recorded:** the label "Recording" with "This phone is not recorded" and its Stop, on its own line, as today for the whole recording.
+- **Everything the call has to say:** the notices at the top (`RoomNotices`), the lines and card under the pictures (`RoomSaid`), and the notice about your own shared screen. They keep their buttons. A screen reader still hears what it hears today.
+- Names and marks on the pictures stay as they are.
+
+### 3. When the controls come back by themselves
+
+Once, when it begins:
+
+- a line about a problem appears: weak connection, microphone lost, sound blocked, camera or shared screen failed, or a warning about the transcript;
+- a line about a plan limit appears;
+- recording starts, or someone else starts transcribing;
+- the other person of a one-on-one leaves or drops.
+
+After that the person may tap to hide the controls again, and the line stays.
+
+They also come back when anything in section 4 begins, and are shown each time the call screen opens. A short notice that needs no answer (someone joined, a new message) shows at the top as today and brings nothing back.
+
+### 4. When hiding is not offered
+
+A tap on the pictures does nothing while something needs the person or there is nothing to look at:
+
+- a listening round or a request to listen is open for anyone in the call, a finished round's result is still on the screen, or the choice before a request is open;
+- someone waits to be let in (host);
+- the call is reconnecting (its only words are in the top bar);
+- a sheet, dialog, question, the principle screen or the Call activity list is open, another call rings, or "Are you still there?" shows. A tap that closes one of these only closes it;
+- no picture is on the stage;
+- the call rings, connects, has ended, or you left it;
+- on a desktop, and in a narrow window used with a mouse.
+
+The shared screen's own full view (its Maximise button) stays as it is.
+
+### 5. The phone's own status bar
+
+- **Android, in a browser:** hiding the controls also asks for full screen for the whole page, never for the call's part of it alone, because an incoming call and every dialog are drawn outside the call screen. This hides the clock and, in a browser tab, the address bar. Whenever the controls come back, for any reason, or the call screen closes, full screen ends. Leaving full screen with Android's Back brings the controls back and does not leave the call. If the browser refuses, only our controls hide, with no message, and Back does what it does today.
+- **iPhone and iPad:** full screen is not asked for. iPhone's Safari offers it only for a plain video, not for a page ([WebKit bug 206854](https://bugs.webkit.org/show_bug.cgi?id=206854), read 2026-12-24).
+- **The Android app from Google Play:** full screen is not asked for (`isStoreApp()`). The app's shell, Capacitor 8.6.3, answers such a request by ending full screen at once (`onShowCustomView` in its `BridgeWebChromeClient`, read 2026-12-24), which would look like Back and undo every hide. Only our controls hide until the app itself is changed, in [P1910](p1910_android_floating_call_window.md).
+
+The full-screen part is one switch in the code. `[FOUNDER DECISION: keep it in the browser? Chrome may show its own "how to exit" message each time (UNVERIFIED). Decided on the founder's phone at the build's look; nothing else here depends on it.]`
+
+### 6. Without seeing or touching the screen
+
+The stage gets one more button, for screen readers and keyboards: "Hide controls", or "Show controls" while they are hidden. It is there only when it would do something. While the controls are hidden, Tab moves among what is still visible, this button included, and never reaches a hidden control. The button, or Escape, brings the controls back and keeps the focus on the button; Escape does not minimise the call from the hidden state. An open dialog takes Escape first. If the focus was on a control that hides, it moves to this button.
+
+`[FOUNDER DECISION: the words "Hide controls" and "Show controls"; heard by screen readers, not shown.]`
+
+## Invariants
+
+- This feature never takes away the last sign that you are muted, transcribed or recorded.
+- This feature never hides anything that needs an answer.
+- Hiding changes only what is drawn. The call, the transcript, a typed draft and an open question go on unchanged; hidden parts stay mounted (P1857: "A panel holding unfinished work is hidden under an overlay, never unmounted"). They are not drawn at all rather than moved off the screen, which our own check for lost buttons would report (`offscreen-action-detector.ts`).
+- Every Stop asks, or does not ask, exactly as it does today (2026-12-04, P1783).
+- While the controls are shown, the call buttons keep their full height and never leave the screen (2026-12-14, P1845).
+
+**Reversed on purpose, narrowly.** P1857's invariant "the call buttons never shrink or leave [the call screen]" (from P1845) gets one exception: on a phone, by the person's own tap. P1845's reason was buttons pushed off the screen by notices, which stays forbidden. Record it in `docs/decisions.md` when this ships.
+
+## Risks / Non-Goals
+
+| Risk | Label | Note |
+|---|---|---|
+| A first-time user hides the controls by accident and cannot find Leave | MITIGATE | Only a still tap on a picture hides, and any tap on a picture brings everything back |
+| Muting quickly takes two taps while hidden | ACCEPT | Same as WhatsApp and Telegram; the person chose it |
+| Taps meant for the marks, links or pager on the pictures hide the controls | MITIGATE | Those keep their own press; tested for each |
+| [P1902](p1902_one_thing_per_step_in_a_listening_round.md) item 5 makes the small picture draggable to four corners | MITIGATE | A drag is not a tap; whichever ships second keeps both, and a picture keeps the corner it was dragged to and moves only with the stage's edge |
+| Full screen changes the visible height in the middle of a call | MITIGATE | Checked on the real phone, not only in emulation (P1830) |
+| P1865 and P1908 add things this must react to | MITIGATE | Whichever ships second adds them to section 3 or 4: the host muted you (P1865); a room invitation, a request for help to the host, the last 30 seconds of a room (P1908) |
+
+**Non-Goals**
+
+- Do NOT hide anything on a timer.
+- Do NOT add a full-screen button or a row in More.
+- Do NOT change the desktop call screen.
+- Do NOT change Minimise or the "Return to call" bar (founder, 2026-12-24).
+- Do NOT add an "end-to-end encrypted" label: calls are not (founder conversation, 2026-12-24; `src/app/content/tos.md`).
+- Do NOT make the small picture draggable here (P1902).
+- Do NOT touch the Android app's code (P1910).
+
+## Acceptance Criteria
+
+- [ ] On a phone, in a call of two with cameras on, one tap on the picture hides the top bar, the white card and the call buttons, and the other person's picture uses the space; a second tap brings all of it back in the same places.
+- [ ] The person's own small picture moves down when the controls hide and is never under the phone's bottom bar or the call buttons.
+- [ ] With nothing happening in the call, two minutes in either state neither hide nor show the controls.
+- [ ] With the controls hidden, the person can see that they are muted, also on page 2 of a group of five and with a shared screen; that they are being transcribed; that someone else transcribes, having joined muted; and that the call is recorded.
+- [ ] With the controls hidden, each item of section 3, and each item of section 4 that can begin during a call, brings them back within 2 seconds.
+- [ ] After a line from section 3 brought them back, a tap hides them again and the line stays.
+- [ ] While any item of section 4 lasts, a tap on the pictures hides nothing; a finished round's result stays until it is closed.
+- [ ] In a group, swiping between pages, a short swipe that turns no page included, does not hide the controls; a tap does.
+- [ ] With a shared screen and all cameras off, a tap hides the controls and a pinch does not. With no picture at all, a tap hides nothing.
+- [ ] Minimising and returning shows the controls.
+- [ ] On a desktop, a click on the picture does nothing, as today.
+
+## Done-When
+
+- [ ] The phone criteria have browser tests at 360x643 and 320x568 with touch, one test per item of sections 3 and 4; the desktop criterion is tested at 1280x720; the two-minute wait uses a fake clock.
+- [ ] Those tests were seen to fail: the gesture tests with the tap rule loosened to any touch, and each "hides nothing" test with its own condition removed.
+- [ ] Keyboard and screen reader: while hidden, no hidden control is reachable or announced, the button is, and the focus is not lost. Tested in the browser.
+- [ ] On the founder's S25 in Chrome, with the Mac as the second person: hide, show, turning the phone sideways, and the bottom button row whole after returning; with full screen kept, also Android's Back and an incoming call while hidden. Screenshots attached.
+- [ ] In an Android app build without P1910's change, hiding works, the controls stay hidden, and the status bar stays. The store app loads only the live site, so this runs in the test build, or is ticked with a `[post-deploy]` clause.
+- [ ] iPhone: hide and show in the iOS Simulator's Safari, screenshots attached. The simulator has no camera, so your own small picture is not checked there.
+- [ ] These suites pass: P1711, P1799, P1822, P1825, P1845, P1857, P1862 in `e2e/`, and the P1780 and P1863 unit tests.
+- [ ] An independent look at the screenshots against `.claude/rules/visual-qa.md`.
+
+## Alternatives Considered
+
+- **A minimise/maximise button, or a row in More** (the founder's first idea): one more control on a screen that was just made calm, for something people already do by tapping.
+- **Hide after a few seconds, as video players do:** a first-time user would see Leave and Mute vanish.
+- **Hide the small picture too:** the founder's Telegram screenshot keeps it, and seeing yourself is part of the call.
+
+## Related
+
+- [P1857](done/2026-06-10/p1857_calm_call_screen_phone_and_desktop.md): the call screen this changes; D2, D73, D102, D103, D110.
+- [P1902](p1902_one_thing_per_step_in_a_listening_round.md): draggable small picture.
+- [P1910](p1910_android_floating_call_window.md): the floating window, and the status bar in the Android app.
+- [P1845](done/2026-06-10/p1845_plan_limit_notices.md), P1830: notices, button row and real-phone height.
