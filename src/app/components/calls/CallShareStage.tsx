@@ -198,8 +198,9 @@ export function ShareViewerStage({ call, share, phone, pinnedIds, listening, use
   const picture = (
     <div className="relative min-h-0 min-w-0 flex-1">
       <SharePicture share={share} className="rounded-lg" />
+      {/* Sideways the picture reaches the top edge, where the recording label and its Stop would lie over the button (P1909). */}
       {phone && (
-        <Button type="button" size="icon" variant="outline" aria-label={ROOM_CALL_COPY.openShare} data-testid="call-share-open" className="absolute right-2 top-2 h-10 w-10 landscape:top-[calc(0.5rem+var(--top-marks,0px))]" onClick={() => setFull(true)}>
+        <Button type="button" size="icon" variant="outline" aria-label={ROOM_CALL_COPY.openShare} data-testid="call-share-open" className="absolute right-2 top-2 h-10 w-10 landscape:bottom-2 landscape:top-auto" onClick={() => setFull(true)}>
           <Maximize2 className="h-4 w-4" aria-hidden="true" />
         </Button>
       )}

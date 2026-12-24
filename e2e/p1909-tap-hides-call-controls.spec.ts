@@ -446,6 +446,23 @@ for (const [width, height] of PHONES) {
   });
 }
 
+test.describe('held sideways', () => {
+  test.use({ viewport: { width: 740, height: 340 }, hasTouch: true, isMobile: true });
+  for (const mark of ['', '&mark=1']) {
+    test(`the shared screen's full view opens with a recording on${mark && ' and the transcribing mark'}, hidden and shown`, async ({ page }) => {
+      await open(page, `phase=cards-down&tiles=3&share=screen&recording=1${mark}`);
+      for (const state of ['shown', 'hidden']) {
+        if (state === 'hidden') { await tap(page); await expect(column(page)).toHaveAttribute('data-controls', 'hidden'); }
+        const at = (await page.getByTestId('call-share-open').boundingBox())!;
+        await page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2);
+        await expect(page.getByTestId('call-share-fullscreen'), state).toBeVisible();
+        await page.getByTestId('call-share-back').tap();
+        await expect(page.getByTestId('call-share-fullscreen')).toHaveCount(0);
+      }
+    });
+  }
+});
+
 test.describe('the page\'s full screen on Android', () => {
   const ANDROID = 'Mozilla/5.0 (Linux; Android 15; SM-S938B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36';
   const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';

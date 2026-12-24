@@ -137,26 +137,26 @@ The words "Hide controls" and "Show controls" are the founder's (2026-12-24); th
 
 - [ ] On a phone, in a call of two with cameras on, one tap on the picture hides the top bar, the white card and the call buttons, and the other person's picture uses the space; a second tap brings all of it back in the same places.
 - [ ] The person's own small picture moves down when the controls hide and is never under the phone's bottom bar or the call buttons.
-- [ ] With nothing happening in the call, two minutes in either state neither hide nor show the controls.
-- [ ] With the controls hidden, the person can see that they are muted, also on page 2 of a group of five and with a shared screen; that they are being transcribed; that someone else transcribes, having joined muted; and that the call is recorded.
-- [ ] With the controls hidden, each item of section 3, and each item of section 4 that can begin during a call, brings them back within 2 seconds.
-- [ ] After a line from section 3 brought them back, a tap hides them again and the line stays.
-- [ ] While any item of section 4 lasts, a tap on the pictures hides nothing; a finished round's result stays until it is closed.
-- [ ] In a group, swiping between pages, a short swipe that turns no page included, does not hide the controls; a tap does.
-- [ ] With a shared screen and all cameras off, a tap hides the controls and a pinch does not. With no picture at all, a tap hides nothing.
+- [x] With nothing happening in the call, two minutes in either state neither hide nor show the controls. Evidence: `e2e/p1909-tap-hides-call-controls.spec.ts`, both sizes, fake clock.
+- [x] With the controls hidden, the person can see that they are muted, also on page 2 of a group of five and with a shared screen; that they are being transcribed; that someone else transcribes, having joined muted; and that the call is recorded. Evidence: `e2e/p1909-tap-hides-call-controls.spec.ts`, one step per sign, both sizes.
+- [x] With the controls hidden, each item of section 3, and each item of section 4 that can begin during a call, brings them back within 2 seconds. Evidence: `e2e/p1909-tap-hides-call-controls.spec.ts`, one test per item, 2 s limit.
+- [x] After a line from section 3 brought them back, a tap hides them again and the line stays. Evidence: `e2e/p1909-tap-hides-call-controls.spec.ts`; the month's warning card is drawn by the app over the call, so only its return of the controls is checked there.
+- [x] While any item of section 4 lasts, a tap on the pictures hides nothing; a finished round's result stays until it is closed. Evidence: `e2e/p1909-tap-hides-call-controls.spec.ts`, one test per item; the finished round is closed and a tap hides again.
+- [x] In a group, swiping between pages, a short swipe that turns no page included, does not hide the controls; a tap does. Evidence: `e2e/p1909-tap-hides-call-controls.spec.ts`, and a real swipe in the iOS Simulator.
+- [x] With a shared screen and all cameras off, a tap hides the controls and a pinch does not. With no picture at all, a tap hides nothing. Evidence: `e2e/p1909-tap-hides-call-controls.spec.ts`.
 - [ ] Minimising and returning shows the controls.
-- [ ] On a desktop, a click on the picture does nothing, as today.
+- [x] On a desktop, a click on the picture does nothing, as today. Evidence: `e2e/p1909-tap-hides-call-controls.spec.ts` at 1280x720.
 
 ## Done-When
 
-- [ ] The phone criteria have browser tests at 360x643 and 320x568 with touch, one test per condition named in sections 3 and 4 that can hold or begin during a call, and one in a narrow window with a mouse; the desktop criterion is tested at 1280x720; the two-minute wait uses a fake clock.
-- [ ] Those tests were seen to fail: the gesture tests with the tap rule loosened to any touch, and each "hides nothing" test with its own condition removed.
-- [ ] Keyboard and screen reader: while hidden, no hidden control is reachable by Tab or present in the browser's accessibility tree, the button is, and the focus is not lost. Tested in the browser.
+- [x] The phone criteria have browser tests at 360x643 and 320x568 with touch, one test per condition named in sections 3 and 4 that can hold or begin during a call, and one in a narrow window with a mouse; the desktop criterion is tested at 1280x720; the two-minute wait uses a fake clock. Evidence: `e2e/p1909-tap-hides-call-controls.spec.ts`: with `e2e/p1857-call-layout.spec.ts` 228 of 228 passed.
+- [x] Those tests were seen to fail: the gesture tests with the tap rule loosened to any touch, and each "hides nothing" test with its own condition removed. Evidence: 41 tests each run with its own rule removed, each failed on the right check (360x643); the late full-screen answer and the tap-through test were seen to fail the same way.
+- [x] Keyboard and screen reader: while hidden, no hidden control is reachable by Tab or present in the browser's accessibility tree, the button is, and the focus is not lost. Tested in the browser. Evidence: `e2e/p1909-tap-hides-call-controls.spec.ts`, the browser's accessibility tree included; in the iOS Simulator Leave is out of reach while hidden.
 - [ ] On the founder's S25 in Chrome, with the Mac as the second person: hide, show, turning the phone sideways, and the bottom button row whole after returning; with full screen kept, also Android's Back and an incoming call while hidden. Screenshots attached.
 - [ ] In an Android app build without P1910's change, hiding works, the controls stay hidden, and the status bar stays. The store app loads only the live site, so this runs in the test build, or is ticked with a `[post-deploy]` clause.
-- [ ] iPhone: hide and show in the iOS Simulator's Safari, screenshots attached. The simulator has no camera, so your own small picture is not checked there.
-- [ ] These suites pass: P1711, P1799, P1822, P1825, P1845, P1857, P1862 in `e2e/`, and the P1780 and P1863 unit tests.
-- [ ] An independent look at the screenshots against `.claude/rules/visual-qa.md`.
+- [x] iPhone: hide and show in the iOS Simulator's Safari, screenshots attached. The simulator has no camera, so your own small picture is not checked there. Evidence: iPhone 17, iOS 27.2, real presses by an Xcode UI test, a call of two and a group of five; screenshots in `.private/docs/reviews/p1909/`.
+- [x] These suites pass: P1711, P1799, P1822, P1825, P1845, P1857, P1862 in `e2e/`, and the P1780 and P1863 unit tests. Evidence: all pass, P1825 run by hand (`P1825_LIVE=1`) and P1799's label check included; P1711 18 of 18 with one leftover test event of a stopped run ignored, whose "Today's event" strip covered the page it measures.
+- [x] An independent look at the screenshots against `.claude/rules/visual-qa.md`. Evidence: two looks, reports in `.private/docs/reviews/p1909/`. Faults it found in this change were fixed. Left for the founder's look: the wave mark touches one "Opted in" mark at 320 px in a group, and the third person's small picture beside a shared screen.
 
 ## Alternatives Considered
 
