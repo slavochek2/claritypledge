@@ -6,6 +6,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import { EmailsSection } from "@/app/components/settings/emails-section";
+import { LogOutEverywhere } from "@/app/components/settings/log-out-everywhere";
 import { useAuth } from "@/auth";
 import { updateProfile, setMyPledge, eraseMyAccount } from "@/app/data/api";
 import { recordingSegmentStore } from "@/lib/recording/segment-store";
@@ -119,6 +120,7 @@ function OwnSections({ user }: { user: { id: string } | null }) {
     <>
       <EmailsSection userId={user.id} />
       {hasReports && <YourReportsSection userId={user.id} />}
+      <LogOutEverywhere userId={user.id} />
     </>
   );
 }

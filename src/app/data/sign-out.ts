@@ -6,6 +6,7 @@
 import { supabase } from '@/lib/supabase';
 import { clearLinkTokens } from '@/lib/canvas-link-token';
 import { clearOfflineReadCacheWithin } from '@/lib/offline-read-cache';
+import { authStorageKey, storedLoginUserId } from '@/auth/stored-session';
 import { runBeforeSignOut, whileSigningOut } from './before-sign-out';
 
 /** P1369: longest a sign-out waits for the offline read cache to clear. */
@@ -17,8 +18,20 @@ const SIGN_OUT_CALLS_BOUND_MS = 2_000;
 export const SIGN_OUT_ANSWER_BOUND_MS = 5_000;
 
 export interface SignOutOptions {
-  scope?: 'global' | 'local';
+  /** P1912: always this device only; ending the other sessions is `endOtherSessions`. */
+  scope?: 'local';
   whileVisible?: AbortSignal;
+  /** P1912: the before-sign-out questions were already asked and agreed to; do not ask again. */
+  agreed?: boolean;
+}
+
+/** The login stored on this device. auth-js discards a refresh still under way once its stored session is gone. */
+function dropStoredLogin(): void {
+  const key = authStorageKey();
+  if (!key) return;
+  try {
+    localStorage.removeItem(key);
+  } catch { /* storage blocked: nothing is stored either */ }
 }
 
 async function answeredWithin(request: Promise<{ error: unknown }>): Promise<boolean> {
@@ -34,12 +47,12 @@ async function answeredWithin(request: Promise<{ error: unknown }>): Promise<boo
 }
 
 /**
- * Signs the current user out of the application.
+ * Signs the current user out on this device; their other devices stay signed in (P1912).
  * `whileVisible` (P1809) is for a sign-out nobody pressed: aborted before the request is sent, nothing is sent and nobody is signed
  * out (metered-services rule 3).
  * @returns {Promise<boolean>} false only when `whileVisible` stopped it.
  */
-export async function signOut({ whileVisible, ...options }: SignOutOptions = {}): Promise<boolean> {
+export async function signOut({ whileVisible }: SignOutOptions = {}): Promise<boolean> {
   // P1515: a canvas link token held in this tab must not outlive the person; first, like the offline cache below, so no
   // path out of here (nav menu, account erasure with scope 'local') leaves it for the next person on this device.
   clearLinkTokens();
@@ -53,11 +66,36 @@ export async function signOut({ whileVisible, ...options }: SignOutOptions = {})
   return whileSigningOut(async () => {
     await Promise.all([clearOfflineReadCacheWithin(SIGN_OUT_CACHE_CLEAR_BOUND_MS), runBeforeSignOut(SIGN_OUT_CALLS_BOUND_MS)]);
     if (whileVisible?.aborted) return false;
-    // P1848: without an answer from the server auth-js keeps the stored session, and the next load on this device would be
-    // signed in again. Sign out here at least; the other devices could not be reached. `local` removes the session
-    // before it sends anything, so its own request may go unanswered too.
-    const ended = await answeredWithin(supabase.auth.signOut(options.scope ? { scope: options.scope } : undefined));
-    if (!ended && options.scope !== 'local') await answeredWithin(supabase.auth.signOut({ scope: 'local' }));
+    // P1912: named on purpose: auth-js's own default is 'global', which signs the person out on every device.
+    // P1848: `local` removes the stored session before it asks the server, but with a token about to expire auth-js first
+    // waits for a refresh. Unanswered in time, the login is removed here, or the next load would be signed in again.
+    // Not a login someone else made in another tab meanwhile.
+    const whose = storedLoginUserId();
+    if (!(await answeredWithin(supabase.auth.signOut({ scope: 'local' }))) && storedLoginUserId() === whose) dropStoredLogin();
     return true;
   });
+}
+
+/**
+ * P1912: ends this person's sessions on every other device (a lost phone). This one stays signed in. Another device
+ * notices at its next token refresh, within the hour an access token lives.
+ * @returns {Promise<boolean>} true only when the server confirmed it. `auth.signOut({ scope: 'others' })` is not used: it
+ * reports success for a 401, 403 or 404, when nothing was ended.
+ */
+export async function endOtherSessions(userId: string): Promise<boolean> {
+  let gaveUp = false;
+  try {
+    const confirmed = await answeredWithin((async () => {
+      const { data, error } = await supabase.auth.getSession();
+      // Another account signed in from another tab since the button was pressed is not this person's to log out.
+      if (error || data.session?.user.id !== userId) return { error: error ?? new Error('no session') };
+      // The person was already told it could not be confirmed: a request sent now could end a device they sign in later.
+      if (gaveUp) return { error: new Error('too late') };
+      return supabase.auth.admin.signOut(data.session.access_token, 'others');
+    })());
+    gaveUp = !confirmed;
+    return confirmed;
+  } catch {
+    return false;
+  }
 }

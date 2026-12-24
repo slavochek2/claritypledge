@@ -13,9 +13,9 @@
 import { noteAuthSettled } from '@/lib/app-open';
 import { noteSignIn } from '@/lib/sent-as-nobody';
 import { createContext, useContext, useState, useEffect, useRef, useCallback, useMemo, ReactNode } from 'react';
-import { Session } from '@supabase/supabase-js';
+import type { AuthChangeEvent, Session } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
-import { signOut as apiSignOut, patchClaritySessionLiveState, clearSessionJoiner } from '@/app/data/api';
+import { signOut as apiSignOut } from '@/app/data/api';
 import type { SignOutOptions } from '@/app/data/sign-out';
 import { signOutAgreed } from '@/app/data/before-sign-out';
 import { analytics } from '@/lib/mixpanel';
@@ -23,19 +23,20 @@ import { clearActiveSessionFromStorage } from '@/app/contexts/live-session-conte
 import type { Profile } from '@/app/types';
 import { noteAppSession, isRetryableAuthError } from '@/lib/session-guard';
 import {
+  authStorageKey,
   hasStoredAuthToken,
-  authTokenStoredAtBoot,
-  setSessionExpiredNotice,
   clearSessionExpiredNotice,
   markDeliberateSignOut,
   clearDeliberateSignOut,
-  recentDeliberateSignOut,
+  signOutWasChosen,
   unconfirmedRetryDelayMs,
   waitForRetry,
   whenVisible,
   withJitter,
 } from './stored-session';
-import { trackUnexplainedSessionLoss, clearSessionScopedState, isUnchosenSessionEnd } from './session-end';
+import { noteSessionEnd, noteSessionLostBeforeBoot, clearSessionScopedState } from './session-end';
+import { forgetRefreshRefusal } from '@/lib/auth-refresh-limit';
+import { leaveLiveRoom } from './leave-live-room';
 import { fetchProfileRound, restoreProfile } from './profile-restore';
 
 interface AuthState {
@@ -109,6 +110,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
   // at all. This is the measurement, not a fix.
   const deliberateSignOutRef = useRef(false);
   const hadSessionRef = useRef(false);
+  /** P1912: when this tab last saw a session. */
+  const sessionSeenAtRef = useRef(0);
   // P1515: true once this subscriber has had its INITIAL_SESSION. auth-js recovers the stored session first (an expired one
   // that cannot be refreshed is removed and reported as SIGNED_OUT), and only then emits INITIAL_SESSION to each subscriber
   // (GoTrueClient _initialize -> _recoverAndRefresh -> _removeSession -> SIGNED_OUT, then onAuthStateChange awaits
@@ -135,12 +138,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         const { data: { session: initialSession }, error } = await supabase.auth.getSession();
         if (initAbort.signal.aborted) return;
 
-        // P1297: a token was stored at boot and auth-js has since dropped it (its refresh was
-        // refused, possibly inside this very getSession(), which then returns an error). That is an
-        // expired session, not a person who never signed in — say so on /login.
-        if (!initialSession && authTokenStoredAtBoot && !hasStoredAuthToken() && !recentDeliberateSignOut()) {
-          setSessionExpiredNotice();
-        }
+        if (!initialSession) noteSessionLostBeforeBoot();
 
         if (error && isRetryableAuthError(error) && hasStoredAuthToken()) {
           // An auth event may already have delivered the session (auth-js's own INITIAL_SESSION
@@ -166,6 +164,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
           noteAppSession(initialSession); // P1441: the guard's re-sync source
           hadSessionRef.current = !!initialSession;  // P1240: seed, so the first
           // transition after mount is classified against a real prior state
+          if (initialSession) sessionSeenAtRef.current = Date.now();
         }
         setSessionChecked(true);
 
@@ -201,32 +200,24 @@ export function AuthProvider({ children }: AuthProviderProps) {
     };
 
     // Listen for auth changes - ONLY update session, don't fetch profile here
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (event, newSession) => {
+    const onAuthEvent = (event: AuthChangeEvent, newSession: Session | null) => {
         const hadSessionBefore = hadSessionRef.current;
-        // P1297: checked first — the P1240 block below resets deliberateSignOutRef. Tell them on
-        // /login instead of showing a bare form.
-        if (isUnchosenSessionEnd({
+        // Before the state updates: the only moment where the previous session and the new absence are both observable.
+        noteSessionEnd({
           event,
           hadSession: hadSessionBefore,
+          hasSession: !!newSession,
           restorePending: restorePendingRef.current,
-          deliberate: deliberateSignOutRef.current,
-          recentDeliberate: recentDeliberateSignOut(),
-        })) {
-          setSessionExpiredNotice();
-        }
-        // P1240: fire BEFORE state updates — this is the only moment where the
-        // previous session and the new absence are both observable.
-        if (hadSessionBefore && !newSession) {
-          if (deliberateSignOutRef.current) deliberateSignOutRef.current = false;
-          else trackUnexplainedSessionLoss(event);
-        }
+          chosen: deliberateSignOutRef.current || signOutWasChosen(sessionSeenAtRef.current),
+        });
+        if (hadSessionBefore && !newSession) deliberateSignOutRef.current = false;
         // P1369/P1515: every session end clears per-person state. Not on INITIAL_SESSION with no
         // session: that is an anonymous boot, and its cached reads are the anonymous reader's.
         if (event === 'SIGNED_OUT' || (hadSessionBefore && !newSession)) {
           clearSessionScopedState(!authInitializedRef.current && !hadSessionBefore);
         }
         hadSessionRef.current = !!newSession;
+        if (newSession) sessionSeenAtRef.current = Date.now();
         if (event === 'INITIAL_SESSION') authInitializedRef.current = true;
         // P1297: INITIAL_SESSION replays what getSession() reads; anything else is a newer state.
         else authEventGenRef.current += 1;
@@ -237,7 +228,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
         currentUserIdRef.current = newSession?.user?.id;
         // P1297: a new sign-in ends the deliberate-sign-out window — a later loss is not that sign-out.
         // Not on the SIGNED_IN auth-js replays (to every tab) whenever a tab holding a session is shown.
-        if (event === 'SIGNED_IN' && newSession && !hadSessionBefore) clearDeliberateSignOut();
+        if (event === 'SIGNED_IN' && newSession && !hadSessionBefore) {
+          clearDeliberateSignOut();
+          forgetRefreshRefusal();
+        }
         // P1297 (B): auth-js has given its verdict on a restore getSession() could not settle — a
         // session (any event), or a definite end (any event but the INITIAL_SESSION replay, which
         // in this state is the same failed read reported again).
@@ -250,13 +244,22 @@ export function AuthProvider({ children }: AuthProviderProps) {
         noteAppSession(newSession);
         noteSignIn(!!newSession); // P1848: reads answered as if nobody were signed in are read again
         dropProfileNotOwnedBy(newSession);
-      }
-    );
+    };
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(onAuthEvent);
+
+    // P1912: a log-out the server never answered removes the stored login itself, and auth-js tells no other tab. The
+    // browser does. After an ordinary log-out both arrive, and the second finds no session to end.
+    const onStoredLoginChange = (e: StorageEvent) => {
+      if (e.key !== null && e.key !== authStorageKey()) return;
+      if ((hadSessionRef.current || restorePendingRef.current) && !hasStoredAuthToken()) onAuthEvent('SIGNED_OUT', null);
+    };
+    window.addEventListener('storage', onStoredLoginChange);
 
     return () => {
       clearTimeout(initFallbackTimer);
       initAbort.abort();
       subscription.unsubscribe();
+      window.removeEventListener('storage', onStoredLoginChange);
     };
   }, []);
 
@@ -369,29 +372,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const signOut = useCallback(async (options: SignOutOptions = {}) => {
     // P1799 §6: a recording still sending from this tab asks first. Declined, nothing happens: the person stays signed in
     // and the call sites carry on as after a sign-out that failed quietly (none of them needs to know).
-    if (!(await signOutAgreed())) return;
-    // Fix B: Clean up active live session before signing out
-    const sessionId = sessionStorage.getItem('clarity_live_session_id');
-    // P1058: release_joiner_seat needs the room code to authorize an ANONYMOUS release. This
-    // path only runs while signing OUT, so the caller is signed in and is authorized on
-    // auth.uid() alone — the code is read for symmetry with the other two call sites and is
-    // harmless when absent. clarity-live-page.tsx writes both keys to the same sessionStorage.
-    const sessionCode = sessionStorage.getItem('clarity_live_session_code');
-    const isCreator = sessionStorage.getItem('clarity_live_is_creator') === 'true';
-    if (sessionId) {
-      try {
-        if (isCreator) {
-          await patchClaritySessionLiveState(sessionId, {
-            sessionEnded: true,
-            sessionEndedAt: new Date().toISOString(),
-          });
-        } else {
-          await clearSessionJoiner(sessionId, sessionCode);
-        }
-      } catch {
-        // Session cleanup is best-effort — proceed with sign-out regardless
-      }
-    }
+    if (!options.agreed && !(await signOutAgreed())) return;
+    if (options.whileVisible?.aborted) return; // P1809: stopped before anything ended
+    await leaveLiveRoom();
     deliberateSignOutRef.current = true;  // P1240: this one is expected — don't record it
     clearSessionExpiredNotice();           // P1297: and it is not an expiry,
     markDeliberateSignOut();               // in this tab or in any other
@@ -399,6 +382,14 @@ export function AuthProvider({ children }: AuthProviderProps) {
       deliberateSignOutRef.current = false; // stopped: nobody was signed out
       clearDeliberateSignOut();
       return;
+    }
+    // P1912: the server never answered, so no SIGNED_OUT came to clear what this session left in the tab.
+    if (hadSessionRef.current) {
+      hadSessionRef.current = false;
+      deliberateSignOutRef.current = false;
+      clearSessionScopedState(false);
+      currentUserIdRef.current = undefined; // a profile answer still on its way is nobody's now
+      noteSignIn(false);
     }
     // Clear localStorage session info so the banner doesn't show stale data after sign-out
     clearActiveSessionFromStorage();

@@ -1,5 +1,5 @@
 ---
-status: week
+status: qa
 type: bug
 rank: 448
 severity: high
@@ -11,8 +11,14 @@ exec_model: opus
 exec_effort: medium
 tags: [auth, mobile, sign-out, analytics]
 disclosure: public
-delivery_stage: create-bug
-pipeline_ran: [create-bug]
+delivery_stage: fix
+pipeline_ran: [create-bug, reproduce, fix]
+reproduce_artifact:
+  test_file: src/tests/p1912-reproduce.test.tsx
+  root_cause: "sign-out.ts passes no scope; auth-js defaults to global and revokes every session"
+  confidence: high
+  surfaces_in_scope: [shell-nav, simple-navigation, terms-acceptance-gate, live-session-banner, letter-reading-page]
+  reproduced_at: 2026-12-24
 ---
 
 # P1912: Signing out on one device signs the person out on every device
@@ -47,7 +53,7 @@ Founder, 2026-12-24: "I'm not sure if on mobile I sometimes can be logged out. I
 3. In B, wait for the next token refresh (up to an hour) or force one.
 4. Observe: B is signed out.
 
-**Reproduction rate:** expected 100% from the library code; to be confirmed by `/reproduce`.
+**Reproduction rate:** confirmed 2026-12-24 on TEST. After a sign-out with no scope, a second session's refresh was refused (400 `refresh_token_not_found`); after `local` it succeeded.
 
 ## Expected Behavior
 
@@ -74,13 +80,21 @@ Push registrations check that their own session still exists in `auth.sessions`,
 
 Default the scope to `local` in `sign-out.ts`. Add a Settings action that passes `global`; if the server does not confirm, say that the other devices may still be signed in instead of reporting success. In the recorder, skip a loss that follows a recent deliberate sign-out in another tab, and record the refresh refusal's status and code as the reason.
 
-Copy: `[FOUNDER DECISION: draft wording "Sign out everywhere"]`
+As built: Settings asks about an unsent recording first, then ends the other sessions, then this one. `auth.signOut({ scope: 'others' })` is not used, because auth-js reports success for a 401, 403 or 404. If the server never answers a log-out, the stored login is removed anyway.
+
+Known and accepted: a phone ended by "Log out everywhere" records a `refresh_refused` loss, because it cannot tell why the server refused.
+
+Copy: `[FOUNDER DECISION: draft wording in src/app/components/settings/log-out-everywhere.tsx; the app says "Log out", so the button is "Log out everywhere"]`
+
+## Cost Budget
+
+No new request on page load. A log-out sends one request, as before. "Log out everywhere" sends two, only on a press. Either sends one more when the login is about to expire and must be refreshed first. `e2e/p1912-log-out-devices.spec.ts` runs on the self-hosted TEST server only: 1 user created and deleted, 7 password sign-ins and 2 token refreshes a run. The session-loss recorder sends one Mixpanel event per loss, as before (39 in 90 days); it now also counts losses at app start. Even ten times as many would be about 130 a month.
 
 ## Acceptance Criteria
 
-- [ ] After "Sign out" in browser A, browser B is still signed in after a token refresh
-- [ ] After "Sign out everywhere" in browser A, browser B is signed out at its next token refresh
-- [ ] When the server does not confirm "Sign out everywhere", the person is told other devices may still be signed in
-- [ ] An ordinary sign-out with a second tab open records no `session_lost_unexplained`
-- [ ] A refused refresh records its reason (status and code), distinct from cleared storage
-- [ ] P1240 states that its earlier counts and `stored_token_present` cannot be relied on
+- [x] After "Sign out" in browser A, browser B is still signed in after a token refresh (`e2e/p1912-log-out-devices.spec.ts`, two browsers on TEST)
+- [x] After "Log out everywhere" in browser A, browser B is signed out at its next token refresh (same file, two browsers on TEST)
+- [x] When the server does not confirm "Log out everywhere", the person is told they are still logged in here and maybe on other devices (same file; a session the server had already ended gets its own message. Seen at 320, 375 and 1280 px)
+- [x] An ordinary sign-out with a second tab open records no `session_lost_unexplained` (`src/tests/p1912-reproduce.test.tsx`)
+- [x] A refused refresh records its reason (status and code), distinct from cleared storage (`src/tests/p1912-reproduce.test.tsx`)
+- [x] P1240 states that its earlier counts and `stored_token_present` cannot be relied on (correction note at the top of P1240)

@@ -9,12 +9,18 @@ import { clearOfflineReadCache } from '@/lib/offline-read-cache';
 import { clearLinkTokens, clearLinkTokensExceptThisLoad } from '@/lib/canvas-link-token';
 import { clearArtifactAttachmentCache } from '@/app/pages/chat/artifact-attachment-cache';
 import { clearAllNavVerifiedHints } from '@/lib/nav-verified-hint';
-import { readStoredAuthTokenOrThrow } from './stored-session';
+import { lastRefreshRefusal } from '@/lib/auth-refresh-limit';
+import {
+  authTokenStoredAtBoot, hasStoredAuthToken, readStoredAuthTokenOrThrow, recentDeliberateSignOut, setSessionExpiredNotice,
+} from './stored-session';
 
 /**
- * P1240: a session vanished that the person did not end. Recorded so the cause can be told apart:
- * a token still on disk means the client dropped it; gone means storage was cleared underneath us
- * (eviction, WebView spawn, browser setting); threw means storage is unreadable.
+ * P1240: a session vanished that the person did not end. `reason` (P1912) tells the causes apart:
+ * - refresh_refused: the server refused this tab's refresh; `refresh_status` and `refresh_code` say why.
+ * - token_gone: no refusal seen here. Storage was cleared, or another tab of this browser met the refusal.
+ * - token_kept: the token is still on disk, so the client dropped the session.
+ * - storage_unreadable: private mode, blocked site data.
+ * `stored_token_present` alone cannot: auth-js removes the token before it reports a refused refresh.
  */
 export function trackUnexplainedSessionLoss(authEvent: string): void {
   let storedToken: string | null = null;
@@ -28,15 +34,33 @@ export function trackUnexplainedSessionLoss(authEvent: string): void {
     // so record it rather than swallowing it.
     storedToken = '__storage_threw__';
   }
+  const refusal = storedToken ? null : lastRefreshRefusal();
+  const reason = storedToken === '__storage_threw__' ? 'storage_unreadable'
+    : storedToken ? 'token_kept'
+      : refusal ? 'refresh_refused' : 'token_gone';
   const hasDocument = typeof document !== 'undefined';
   analytics.track('session_lost_unexplained', {
     auth_event: authEvent,
+    reason,
+    refresh_status: refusal?.status ?? null,
+    refresh_code: refusal?.code ?? null,
     stored_token_present: storedToken === '__storage_threw__' ? 'threw' : !!storedToken,
     visibility: hasDocument ? document.visibilityState : 'unknown',
     was_hidden: hasDocument ? document.hidden : null,
     online: typeof navigator !== 'undefined' ? navigator.onLine : null,
     path: typeof window !== 'undefined' ? window.location.pathname : null,
   });
+}
+
+/**
+ * P1297: a token was stored at boot and auth-js has since dropped it (its refresh was refused, possibly inside the boot
+ * getSession(), which then returns an error). That is an expired session, not a person who never signed in: say so on /login.
+ * P1912: and count it. This is the usual phone case, and the auth listener sees no session disappear.
+ */
+export function noteSessionLostBeforeBoot(): void {
+  if (!authTokenStoredAtBoot || hasStoredAuthToken() || recentDeliberateSignOut()) return;
+  setSessionExpiredNotice();
+  trackUnexplainedSessionLoss('BOOT');
 }
 
 /**
@@ -62,16 +86,19 @@ export function clearSessionScopedState(keepThisLoadsLinkToken: boolean): void {
 }
 
 /**
- * P1297: a session ended that the person did not end — the server refused a refresh, or storage
- * was cleared underneath us — while this tab held one or was waiting on a restore. A sign-out they
- * chose (here, or in another tab via the shared marker) is not that.
+ * P1297: a session ended that the person did not end — the server refused a refresh, or storage was cleared underneath us —
+ * while this tab held one or was waiting on a restore: tell them on /login instead of showing a bare form, and (P1240) count
+ * it. `chosen`: a sign-out they chose, here or in any other tab of this browser (P1912), is not that.
  */
-export function isUnchosenSessionEnd(e: {
+export function noteSessionEnd(e: {
   event: string;
   hadSession: boolean;
+  hasSession: boolean;
   restorePending: boolean;
-  deliberate: boolean;
-  recentDeliberate: boolean;
-}): boolean {
-  return e.event === 'SIGNED_OUT' && (e.hadSession || e.restorePending) && !e.deliberate && !e.recentDeliberate;
+  chosen: boolean;
+}): void {
+  if (e.chosen) return;
+  const signedOut = e.event === 'SIGNED_OUT' && (e.hadSession || e.restorePending);
+  if (signedOut) setSessionExpiredNotice();
+  if (signedOut || (e.hadSession && !e.hasSession)) trackUnexplainedSessionLoss(e.event);
 }

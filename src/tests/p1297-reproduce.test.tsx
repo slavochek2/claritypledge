@@ -564,6 +564,11 @@ describe('P1297 — the retry loop', () => {
     const m = mount();
     await waitFor(() => expect(m.redirected()).toBe(true));
     expect(sessionStorage.getItem('p1297-session-expired')).toBe('1');
+    // P1912: and it is counted, once: this is how a phone usually loses a session.
+    const { analytics: tracked } = await import('@/lib/mixpanel');
+    const losses = vi.mocked(tracked.track).mock.calls.filter(([e]) => e === 'session_lost_unexplained');
+    expect(losses).toHaveLength(1);
+    expect(losses[0][1]).toMatchObject({ auth_event: 'BOOT' });
   });
 
   it('boot control: no token at load, no notice', async () => {

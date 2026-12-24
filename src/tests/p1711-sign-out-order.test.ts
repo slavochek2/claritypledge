@@ -65,14 +65,14 @@ describe('P1711 sign-out ends the calls first (review round 5h, Opus F3)', () =>
   it('P1848: a sign-out the server did not answer still ends the session on this device', async () => {
     h.signOut.mockResolvedValueOnce({ error: new Error('offline') });
     await signOut();
-    expect(h.signOut.mock.calls).toEqual([[undefined], [{ scope: 'local' }]]);
+    expect(h.signOut.mock.calls).toEqual([[{ scope: 'local' }]]); // P1912: this device only
   });
   it('P1848: a server that never answers holds the sign-out for a bounded time, then this device is signed out', async () => {
     vi.useFakeTimers();
     h.signOut.mockImplementation(() => new Promise(() => {}));
     const done = signOut();
     await vi.advanceTimersByTimeAsync(SIGN_OUT_ANSWER_BOUND_MS);
-    expect(h.signOut.mock.calls).toEqual([[undefined], [{ scope: 'local' }]]);
+    expect(h.signOut.mock.calls).toEqual([[{ scope: 'local' }]]); // P1912: this device only
     await vi.advanceTimersByTimeAsync(SIGN_OUT_ANSWER_BOUND_MS);
     await done;
   });

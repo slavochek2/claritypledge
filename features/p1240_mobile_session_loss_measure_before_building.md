@@ -23,6 +23,13 @@ driver: anomaly
 
 > **Backlog 2026-09-21 (/prioritize).** 3 of 6 criteria done. The rest need the session-loss recorder live on prod for about 2 weeks, which nothing shows has happened. P1297 carries the attendee-facing login symptom meanwhile.
 
+> **Correction 2026-12-24 (P1912).** Do not read the counts recorded before P1912, and do not use the
+> `stored_token_present` table under Solution. The recorder also fired for an ordinary log-out when another tab of the
+> same browser was open, and auth-js removes the token before it reports a refused refresh, so `false` never meant
+> "storage was cleared". It also missed a session refused at app start, the usual phone case. From P1912 on, read
+> `reason`, `refresh_status` and `refresh_code`. A device ended by "Log out everywhere" still counts as `refresh_refused`.
+> P1912 also found one real cause: "Log out" ended every device.
+
 ## Problem
 
 **Situation:** People on phones lose their session. The founder's description, 2026-09-01:

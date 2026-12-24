@@ -231,6 +231,10 @@ This is the one exception to "two user states" above.
 - **Emergency off switch:** turn anonymous sign-in off in the Auth settings. To remove only the request check:
   `ALTER ROLE authenticator RESET pgrst.db_pre_request; NOTIFY pgrst, 'reload config';` (the policies stay).
 
+## Which sessions a log-out ends (P1912)
+
+`signOut()` ends this device's session only. Never call `supabase.auth.signOut()` without a scope: auth-js defaults to `global`, which ends the session on every device. Settings has "Log out everywhere", which uses `endOtherSessions()` in `src/app/data/sign-out.ts`. Another device notices at its next token refresh, within an hour.
+
 ## Live Session Cleanup on Sign-Out
 
 `AuthContext.signOut()` cleans up an active live session before calling `supabase.auth.signOut()`.

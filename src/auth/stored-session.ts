@@ -174,6 +174,32 @@ export function clearDeliberateSignOut(): void {
   }
 }
 
+/** P1912: whose login is stored on this device, or null. */
+export function storedLoginUserId(): string | null {
+  try {
+    const entry = JSON.parse(localStorage.getItem(authStorageKey() ?? '') ?? 'null') as { user?: { id?: unknown } } | null;
+    return typeof entry?.user?.id === 'string' ? entry.user.id : null;
+  } catch {
+    return null;
+  }
+}
+
+/** `time` 0: no session was seen here yet, so an old mark says nothing about it. */
+function deliberateSignOutSince(time: number): boolean {
+  try {
+    const at = Number(localStorage.getItem(DELIBERATE_SIGN_OUT_KEY));
+    return time > 0 && at >= time;
+  } catch {
+    return false;
+  }
+}
+
+/** P1912: the end of a session last seen at `sessionSeenAt` was chosen, in any tab of this browser, however late a frozen
+ *  tab hears of it. */
+export function signOutWasChosen(sessionSeenAt: number): boolean {
+  return recentDeliberateSignOut() || deliberateSignOutSince(sessionSeenAt);
+}
+
 export function recentDeliberateSignOut(): boolean {
   try {
     const at = Number(localStorage.getItem(DELIBERATE_SIGN_OUT_KEY));
