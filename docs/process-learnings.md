@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 625
+**Next ID:** 626
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6972,5 +6972,16 @@ The free LiveKit plan resets on 1 January and gives 5,000 participant-minutes an
 **due:** month
 
 Moved here from P1892's checklist (it was marked "not before this ships"). A Premium host may hold 30 hours of meetings a month, more than the free LiveKit plan carries for a group. Before P1894 sells the first plan: switch LiveKit to the paid plan and raise `month_minutes` and `month_mb` in `_chat_call_limits()`. Done when both are live.
+
+---
+
+## P1892 on a real phone, once it is live
+
+**ID:** INBOX-625
+**Date:** 2026-12-24
+**Status:** proposed
+**due:** week
+
+Founder decided on 2026-12-24 to do this after the release. On a real Android phone: `/settings/usage`, and a call in a group chat as a host who is low on hours: the notice and its link are readable, every call button is above the browser's own bar, and in a call of six the phone receives only the cameras it shows. Do it before the online event on 13 January. Done when looked at; anything wrong becomes a bug.
 
 ---
