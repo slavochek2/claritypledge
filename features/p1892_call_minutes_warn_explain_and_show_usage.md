@@ -193,7 +193,8 @@ Counting and refusal rules are proven by database tests that call the functions 
 - [ ] `call-pass` and the web app understand the new refusal reasons before the migration starts raising them, otherwise people see a generic error in between. `/push` applies migrations before it deploys functions, so deploy `call-pass` by hand first (the new function works on the old database). Tabs left open keep a sensible message.
 - [x] Terms, help texts, code and `docs/technical/database.md` searched for the old numbers: 30 people, 90 minutes, 20 hours, per microphone. *Searched 2026-12-24: only the two pricing rows are left, which P1894 replaces. The support guide was brought up to date.*
 - [x] Tests that state the old values are updated with a reason each: `e2e/integration/p1711-room-calls.spec.ts`, `e2e/p1822-call-prompts.spec.ts`, `e2e/p1845-plan-usage-warning.spec.ts`, the group-size tests of P1748, P1800 and P1809, and the unit tests of P1794, P1822, P1840, P1841, P1845 and P1866. *Done. The reason stands beside the change in the browser and API tests and in P1845's; the unit tests of P1822 and P1840 only follow the new number and the removed warning, without a note; P1794, P1841 and P1866 test only the pricing page and move with P1894.*
-- [ ] Before the first sale, not before this ships: the paid provider plan is on and `month_minutes` and `month_mb` are raised with it.
+
+Not part of this release: the paid provider plan, with `month_minutes` and `month_mb` raised, comes before the first sale (INBOX-624, before P1894 sells a plan).
 
 ## Related
 
