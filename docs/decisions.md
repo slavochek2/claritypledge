@@ -6,6 +6,15 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-24 [product]: The Campaigns page is a board of every campaign, and its one write is the status (P1911). Founder decision
+
+**Context:** The page showed only campaigns that run in Linked Helper, so drafts and paused ones were invisible. The first build followed the request to the letter: cards were links to the target list, and a campaign without a link could not be opened.
+**Decision:** (founder, after seeing it) Every card opens its own page, without exception: status menu, then numbers, then links. A card moves between Draft, Ready, Running, Paused and Done by drag or with the menu. The move writes the status word in the campaign's config file and nothing else.
+**Alternatives rejected:** Cards that jump to a link, or cannot be opened: "if a card exists it can be opened" (founder). Pausing or starting Linked Helper from the board: a label and a sending switch in one gesture would let a slip of the mouse start messages. Putting the new list into `campaigns`: the Inbox reads that for its filter and Send rules.
+**Consequences:** A status can say Paused while Linked Helper sends, so the page names the campaign and says so at that moment. The email engine has its own file (`email.yml`) and never reads this status. Falsifier: a campaign is taken for stopped because of its column while messages still go out.
+**Known and left:** a move made, left and repeated within one save (0.2 s) could be saved in the wrong order; a failed save can replace the sending warning of another campaign; dropping selected text that equals a campaign id moves that campaign.
+**References:** `tools/kanban/src/components/replies/CampaignsPage.tsx` · `tools/kanban/server/replies.ts` · [P1911](../features/done/2026-06-10/p1911_kanban_campaigns_board.md)
+
 ## 2026-12-24 [technical]: The `glm` reviewer slot in /finish runs DeepSeek V4.1 Flash, and reports name the served model
 
 **Context:** The extra OpenRouter reviewer was GLM-5.3 (P1630). Our own 15-case reviewer benchmark was rerun with newer models on 2026-12-23. Commit 188b483e5 changed /finish without an entry here.

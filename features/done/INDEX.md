@@ -549,6 +549,7 @@ Last updated: 2026-12-24
 - **P1898** (Dec 26) LiveKit usage check reads split amounts — A test can pass through an earlier guard; assert the reason, not only not-run- **P1882** (Dec 19) TEST calls run on our own LiveKit server — LiveKit Cloud's room list is about 3.5 s late, ours is instant; keep one release check on LiveKit Cloud
 - **P1884** (Dec 26) What gets an AI review, by which model, with how much text — state how repeated runs are counted before fixing a pass mark
 - **P1885** (Dec 18) The promote to main waits on Vercel's build of the same commit — gate on the signal that decides prod, not a check beside it.
+- **P1911** (Dec 26) Campaigns page as a board of every campaign — show the founder the page before the review rounds; they changed what a card does on first look.
 - **P1883** (Dec 26) Kanban Inbox round three — actions carry what the page showed; real data exposed a wrong reason order that tests missed.
 - **P1873** (Dec 26) Kanban Inbox and Campaigns for campaign replies — side-by-side QA against the approved prototype caught a plain build; a `.rp button` reset outranked component colours, so resets go in `:where()`.
 - **P1875** (Dec 17) CI red with every test passing: a store's 300 ms timer hit test mocks without realtime — force the delay to 0 to reproduce; shared setup gives those mocks an inert channel
