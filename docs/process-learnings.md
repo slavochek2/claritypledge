@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 622
+**Next ID:** 623
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6939,5 +6939,16 @@ Decided in P1742 on 2026-12-23: send only the voiced parts of each microphone, b
 **due:** month
 
 `meeting_cancelled` and `meeting_not_open` have no text in `ROOM_CALL_COPY.ends` (`src/app/pages/chat/call/call-room-copy.ts`), so someone refused for either reason on the call screen reads the general line. The event page has both texts already. Found while building P1892, older than it. Done when both have a line there and a test that every refusal reason has one.
+
+---
+
+## Give p1809-kept-chat.test.tsx a fake meeting read, it can fail a whole commit
+
+**ID:** INBOX-622
+**Date:** 2026-12-24
+**Status:** proposed
+**due:** week
+
+`src/tests/p1809-kept-chat.test.tsx` renders a chat without replacing `getMeetingInfo`, so `use-meeting-info.ts` starts a real read. On a busy machine that read fails after the test's page is gone ("window is not defined"), and the unit step is marked failed with all 13,323 tests passed (2026-12-24, load above 20; the file alone passed 3 of 3). Done when the test replaces that read, or droppable if it does not come back within a month.
 
 ---
