@@ -14,8 +14,9 @@ or the wrong page). The percentage is computed here from used and limit; the pri
 """
 import argparse, os, re, sys
 
+# The page prints "(<1%)" for a small share, so the ignored percentage may carry a "<".
 # A unit may follow either side ("900 MB / 1 GB"); sizes are normalised to bytes before dividing.
-ROW_RE = re.compile(r"^([\d,]*\.?\d+)\s*([A-Za-z]+)?\s*/\s*([\d,]*\.?\d+)(?:\s*([A-Za-z]+))?(?:\s*\(\d+%\))?$")
+ROW_RE = re.compile(r"^([\d,]*\.?\d+)\s*([A-Za-z]+)?\s*/\s*([\d,]*\.?\d+)(?:\s*([A-Za-z]+))?(?:\s*\(<?\s*\d+(?:\.\d+)?%\))?$")
 SIZE = {"B": 1, "KB": 1e3, "MB": 1e6, "GB": 1e9, "TB": 1e12}
 BANNER_RE = re.compile(r"grace period has started|over its quota", re.I)
 

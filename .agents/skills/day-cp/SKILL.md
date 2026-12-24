@@ -584,8 +584,9 @@ echo -e "\n=== UNCONFIRMED SIGN-UPS (P1257 window: older than 24h, newer than 7 
 # addresses; the same file check-stranded-signups.sh reads) and are left out, so this check stops
 # re-raising someone who has been dealt with. Only UUID-shaped lines are used.
 ACK_IDS=$(sed 's/#.*//' "$(git rev-parse --show-toplevel)/scripts/stranded-signups-ack.txt" 2>/dev/null | tr -d '[:blank:]\r' | tr 'A-F' 'a-f' | grep -E '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' | sed "s/.*/'&'/" | paste -sd, - || true)
+# A plain meeting guest (P1809: anonymous, no email) has nothing to confirm; one who typed an email counts (same rule as check-stranded-signups.sh).
 ACK_SQL=""; [ -n "$ACK_IDS" ] && ACK_SQL=" AND id NOT IN ($ACK_IDS)"
-UNCONF=$(ro "SELECT count(*) AS n FROM auth.users WHERE email_confirmed_at IS NULL AND created_at < now() - interval '24 hours' AND created_at > now() - interval '7 days'$ACK_SQL" | python3 -c "import json,sys;r=json.load(sys.stdin);print(r[0]['n'] if isinstance(r,list) else '?')" 2>/dev/null || echo "?")
+UNCONF=$(ro "SELECT count(*) AS n FROM auth.users WHERE email_confirmed_at IS NULL AND (NOT coalesce(is_anonymous, false) OR coalesce(email_change, '') <> '') AND CASE WHEN is_anonymous THEN coalesce(email_change_sent_at, created_at) ELSE created_at END BETWEEN now() - interval '7 days' AND now() - interval '24 hours'$ACK_SQL" | python3 -c "import json,sys;r=json.load(sys.stdin);print(r[0]['n'] if isinstance(r,list) else '?')" 2>/dev/null || echo "?")
 echo "unconfirmed_signups=$UNCONF"
 case "$UNCONF" in
   0) echo "CHECK cp.signups ok every sign-up of the last week confirmed their email" | tee -a "${DAY_CHECK_FILE:-/dev/null}" ;;

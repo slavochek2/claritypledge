@@ -70,6 +70,11 @@ printf '%s' "$P7" | python3 $P >/dev/null; [ $? = 1 ] && ok "default threshold i
 echo "== parsing details"
 expect "printed percentage is not trusted" 1 problem - < <(page "Egress" "9 / 10 GB (5%)")
 has   "pct computed from used and limit" "ROW Egress 9 10 90"
+SMALL=$(printf 'Usage Summary\n\nEgress\n\n1 / 10 GB (10%%)\n\nCached Egress\n\n0.02 / 5 GB (<1%%)\n\nEdge Function Invocations\n\n2,310 / 500,000 (<1%%)\n')
+expect "metrics the page prints as under 1 percent are read" 0 ok - < <(printf '%s' "$SMALL")
+has   "an under-1-percent size row" "ROW Cached_Egress 0.02 5 0 under"
+has   "an under-1-percent count row" "ROW Edge_Function_Invocations 2,310 500,000 0 under"
+has   "all three metrics counted" "all 3 metrics"
 expect "zero used is ok" 0 ok - < <(page "Egress" "0 / 100 GB")
 expect "commas in used and limit" 1 problem - < <(page "Monthly Active Users" "45,000 / 50,000 MAU (90%)")
 has   "comma row" "ROW Monthly_Active_Users 45,000 50,000 90"

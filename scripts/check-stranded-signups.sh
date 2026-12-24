@@ -117,8 +117,10 @@ if [ -n "$RO_TOKEN" ]; then
   sql="SELECT (SELECT rolbypassrls FROM pg_roles WHERE rolname = current_user) AS bypass,
     json_build_object('users', coalesce(json_agg(json_build_object(
       'id', id,
-      'email', email,
-      'created_at', to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'),
+      'email', coalesce(nullif(email, ''), nullif(email_change, '')),
+      'is_anonymous', coalesce(is_anonymous, false),
+      'pending_email', coalesce(email_change, '') <> '',
+      'created_at', to_char(CASE WHEN is_anonymous THEN coalesce(email_change_sent_at, created_at) ELSE created_at END AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'),
       'email_confirmed_at', email_confirmed_at)), '[]'::json)) AS r
     FROM auth.users"
   # The token goes in a header read from a process substitution, never in argv (ps).
@@ -146,6 +148,9 @@ fi
 
 # A signup is "stranded" when all of:
 #   - email_confirmed_at is null   (never got in)
+#   - not a plain meeting guest: a held account (P1809) is an anonymous user with no email,
+#     so it has nothing to confirm. A guest who typed an email has it in email_change until
+#     the link is opened; that person counts, timed from when the link was sent.
 #   - created_at older than GRACE_HOURS (not simply mid-signup right now)
 #   - created_at within WINDOW_DAYS (recent enough to still act on; without this
 #     the count would include every historical abandonment and alert forever)
@@ -161,6 +166,7 @@ filter='
   def ts: sub("\\.[0-9]+";"") | fromdateiso8601;
   [ .users[]
     | select(.email_confirmed_at == null)
+    | select((.is_anonymous // false | not) or (.pending_email // false))
     | select(.id as $i | ($ack | index($i)) | not)
     | select((.created_at | ts) < (now - ($grace | tonumber) * 3600))
     | select((.created_at | ts) > (now - ($window | tonumber) * 86400))

@@ -19,6 +19,12 @@ run(){ printf '%s' "$resp" | jq --arg grace 24 --arg window 7 --argjson ack "$1"
 [ "$(run "[\"$A\",\"$B\"]")" = 0 ] && ok "both acknowledged leaves none" || bad "ack of both should leave 0"
 [ "$(run '["not-an-id"]')" = 2 ] && ok "an unrelated id changes nothing" || bad "unrelated id must not hide anyone"
 
+# Meeting guests (P1809): a plain guest never counts; one who typed an email and did not confirm does.
+G=cccccccc-cccc-cccc-cccc-cccccccccccc
+guest(){ printf '{"users":[{"id":"%s","email_confirmed_at":null,"is_anonymous":true,"pending_email":%s,"created_at":"%s"}]}' "$G" "$1" "$old"; }
+resp="$(guest false)"; [ "$(run '[]')" = 0 ] && ok "a plain guest is not a stranded sign-up" || bad "a plain guest must not count"
+resp="$(guest true)"; [ "$(run '[]')" = 1 ] && ok "a guest with an unconfirmed email still counts" || bad "a guest with an unconfirmed email must count"
+
 # the REAL parsing lines, extracted from both files (not hand copies), run on a file that has a
 # comment, an uppercase id, a CRLF line and a pasted address. A deleted or broken line fails here.
 f="$(mktemp)"; trap 'rm -f "$f"' EXIT

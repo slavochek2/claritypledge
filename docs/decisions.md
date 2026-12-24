@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-24 [technical]: The `glm` reviewer slot in /finish runs DeepSeek V4.1 Flash, and reports name the served model
+
+**Context:** The extra OpenRouter reviewer was GLM-5.3 (P1630). Our own 15-case reviewer benchmark was rerun with newer models on 2026-12-23. Commit 188b483e5 changed /finish without an entry here.
+**Decision:** (founder) DeepSeek V4.1 Flash replaces GLM-5.3 in the slot; it is not an added reviewer. The key stays `glm`, because scripts and past receipts use it, so a /finish report adds a line with the model that really answered.
+**Alternatives rejected:** GLM-5.4: found fewer known bugs at a higher price. Running both: one more set of findings to verify on every review. Renaming the key: breaks past receipts.
+**Consequences:** About as many known bugs found, fewer false alarms and a lower price per large review, but slower. Small sample, one AI judge. Falsifier: its reviews time out or its false alarms climb; then `OPENROUTER_MODEL` goes back to GLM-5.3.
+**References:** 188b483e5 · `docs/technical/metered-services.md` · `.claude/commands/slava/build/finish/SKILL.md` § GLM
+
 ## 2026-12-24 [product]: Everyone is told before a call stops, and a third person is told why they were taken out (P1892). Founder decision, UNTESTED
 
 **Context:** The founder asked which limits warn. Only a Free host was told that a call was about to end. A Premium call at 3 hours and an event at its end stopped without a word, and a third person taken out of a Free host's call read only "You were removed from the call.", the sentence that started P1892.
