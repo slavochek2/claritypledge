@@ -331,6 +331,10 @@ test('P1892: the third person whose 5 minutes are over reads why, and the others
   const why = pageB.getByTestId('call-screen-message');
   await expect(why).toHaveText("Your time in this call ended. The host's free plan allows one-on-one calls.", { timeout: 200_000 });
   await shoot(pageB, 'person-b-time-over');
+  // Theirs alone: the same call goes on for the others.
+  await pageA.waitForTimeout(5_000);
+  const { data: open } = await supabaseAdmin.from('chat_calls').select('id').eq('conversation_id', conv).is('ended_at', null);
+  expect(open ?? []).toHaveLength(1);
   await expect(pageH.getByTestId('call-screen')).toHaveAttribute('data-mode', 'group');
   await expect(pageA.getByTestId('call-screen')).toHaveAttribute('data-mode', 'group');
 });
@@ -341,7 +345,8 @@ test('P1892: a host without the Free limits reads the end too, 5 minutes before 
   const h = pageH.getByTestId('call-plan-call-end');
   // At 8 minutes a Free host reads a notice, this one does not: checked on an answer the page itself got with that end.
   await endsIn(8, async () => {
-    const answer = await pageH.waitForResponse((r) => r.url().includes('chat_call_plan_state'), { timeout: 20_000 });
+    const answer = await pageH.waitForResponse((r) => r.url().includes('chat_call_plan_state'), { timeout: 20_000 }).catch(() => null);
+    if (!answer) return false;
     const { ends_at, host_limited } = await answer.json() as { ends_at: string; host_limited: boolean };
     const left = Date.parse(ends_at) - Date.now();
     await pageH.waitForTimeout(1_500); // drawn

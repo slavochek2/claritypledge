@@ -27,11 +27,10 @@ describe('taken out of the call', () => {
     expect(endFromDisconnect(DisconnectReason.ROOM_DELETED, ENDS, ENDS)).toBe('ended');
     expect(endFromDisconnect(undefined, ENDS, ENDS)).toBe('connection_lost');
   });
-  it('says so, unless the whole call reached its limit at the same time', () => {
+  it('says so, whatever the call ended of later', () => {
     const why = "Your time in this call ended. The host's free plan allows one-on-one calls.";
     expect(endMessage('own_time_over', null)).toBe(why);
-    expect(endMessage('own_time_over', 'hour')).toBe(ROOM_CALL_COPY.serverEnds.hour);
-    expect(endMessage('own_time_over', 'alone')).toBe(why); // the others went on, and ended later
+    for (const later of ['hour', 'alone'] as const) expect(endMessage('own_time_over', later)).toBe(why);
     expect(endMessage('removed', null)).toBe(ROOM_CALL_COPY.ends.removed);
   });
 });

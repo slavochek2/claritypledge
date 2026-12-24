@@ -141,7 +141,7 @@ function isPass(data: unknown): data is CallPass {
  *  person's own time in a Free host's call is over. */
 export function keepPassTerms(mine: Pick<Session, 'shareAllowed' | 'ownTimeEndsMs'>, pass: CallPass): void {
   mine.shareAllowed = pass.share === true;
-  mine.ownTimeEndsMs = pass.graceUntil === undefined ? null : pass.graceUntil * 1000;
+  mine.ownTimeEndsMs = pass.graceUntil ? pass.graceUntil * 1000 : null;
 }
 
 /** P1892: what the host is told on joining, or null when the pass says nothing of it. */

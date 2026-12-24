@@ -107,4 +107,7 @@ describe('the menu\'s Usage row', () => {
     expect(usedPercent(300, 300)).toBe(100);
     expect(usedPercent(345, 300)).toBe(100);
   });
+  it('an exact share is that share: 29 of 50 is 58%', () => {
+    for (let used = 0; used <= 50; used++) expect(usedPercent(used, 50)).toBe(used * 2);
+  });
 });

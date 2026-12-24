@@ -842,19 +842,19 @@ describe('P1711 call provider: server end', () => {
 
   // New (review round 74, Codex 1): the server ends a group or event call by removing its people before deleting its
   // room, so the engine lands on 'removed'; the row is read and its reason shown. Control: a takeover reads nothing.
-  it.each(['removed', 'own_time_over'])('a removal (%s) from a call the server ended reads its reason', async (kind) => {
+  it('a removal from a call the server ended reads its reason', async () => {
     h.getCall.mockResolvedValue(endedAtHour());
     const view = await joinCall7();
-    engineTo(view, 'failed', kind);
+    engineTo(view, 'failed', 'removed');
     await flush();
     expect(h.getCall).toHaveBeenCalledWith('call-7', expect.any(AbortSignal));
     expect(ctx?.endReason).toBe('hour');
     expect(endMessage('removed', 'hour')).toBe(ROOM_CALL_COPY.serverEnds.hour);
     expect(endMessage('removed', null)).toBe(ROOM_CALL_COPY.ends.removed);
   });
-  it('control: a takeover reads no row', async () => {
+  it.each(['taken_over', 'own_time_over'])('control: %s reads no row', async (kind) => {
     const view = await joinCall7();
-    engineTo(view, 'failed', 'taken_over');
+    engineTo(view, 'failed', kind);
     await flush();
     expect(h.getCall).not.toHaveBeenCalled();
   });

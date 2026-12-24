@@ -22,7 +22,7 @@ export function mirrorLevel(plan: MyPlan): 'ok' | 'near' | 'used_up' {
 
 /** How much of a limit is used, in whole percent: 100 only once it is used up. */
 export function usedPercent(used: number, limit: number): number {
-  return limit > 0 ? Math.min(100, Math.floor((used / limit) * 100)) : 100;
+  return limit > 0 ? Math.min(100, Math.floor((used * 100) / limit)) : 100;
 }
 
 /** The menu's "96% · renews Jan 1": the limit closest to its end. Null when none applies to this account. */

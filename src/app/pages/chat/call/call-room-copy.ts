@@ -103,7 +103,5 @@ export const callFullText = (canWrite: boolean) => (canWrite ? `${ROOM_CALL_COPY
 export function endMessage(failure: CallFailure, serverReason: ChatCallEndReason | null, canWrite = false): string {
   if (failure === 'call_full') return callFullText(canWrite);
   if ((failure === 'ended' || failure === 'removed') && serverReason) return ROOM_CALL_COPY.serverEnds[serverReason];
-  // P1892: their own time ended as the whole call reached its limit: the call's reason. Any later end of it is not theirs.
-  if (failure === 'own_time_over' && (serverReason === 'hour' || serverReason === 'budget')) return ROOM_CALL_COPY.serverEnds[serverReason];
   return ROOM_CALL_COPY.ends[failure];
 }

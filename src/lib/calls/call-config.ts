@@ -156,15 +156,11 @@ export type CallFailure =
   | 'taken_over'
   /** P1711 D8: the server removed this person from the call (access, a block, signed out, the switch). */
   | 'removed'
-  /** P1892: that removal, because this person's 5 minutes in a Free host's call were over. */
+  /** P1892: that removal, because this person's 5 minutes in a Free host's call were over. Complete in itself: the call row is
+   *  not read after it, as the call goes on without them and its own end, later, is not why they left. */
   | 'own_time_over'
   /** P1711 D8: the server ended the call; the call row says why. */
   | 'ended';
-
-/** The server took this person's connection out. It ends a whole call that way too, so the call row is read after it. */
-export function takenOut(f: CallFailure | string | null): boolean {
-  return f === 'removed' || f === 'own_time_over';
-}
 
 /** P1711 D8: every end except a lost connection is final on that device: it never rejoins by itself. */
 export function isFinalEnd(f: CallFailure | null): boolean {
