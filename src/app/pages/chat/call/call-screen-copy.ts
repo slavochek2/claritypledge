@@ -49,6 +49,8 @@ export const CALL_SCREEN_COPY = {
   close: 'Close', // [copy]
   cancel: 'Cancel', // [copy]
   minimise: 'Minimise', // [copy]
+  hideControls: 'Hide controls', // founder, P1909: screen readers and keyboards only
+  showControls: 'Show controls', // founder, P1909
   /** P1796: opens the floating call window that stays on top of other tabs and apps. */
   popOut: 'Pop out', // [copy]
   /** P1796: the floating window while nobody else is in the call (founder, 2026-12-08). */

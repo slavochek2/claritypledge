@@ -72,11 +72,23 @@ export const joinLineVar = (someoneElseTranscribes: boolean, isDesktop: boolean)
  *  (`--shared-line`). RoomColumn sets both, on a phone only. P1857 round 7, D99: `--round-line` is the line about two
  *  others' round (RoundLine.tsx), right under the bar (and the Join line), on a phone and a desktop; everything else under
  *  the bar stands below it. */
-export const BELOW_TOP_BAR = 'pt-[calc(max(0.5rem,env(safe-area-inset-top))+3rem+var(--join-line,0px)+var(--round-line,0px)+var(--share-line,0px))] lg:pt-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem+var(--round-line,0px)+var(--share-line,0px))]';
+export const BELOW_TOP_BAR = 'pt-[calc(max(0.5rem,env(safe-area-inset-top))+var(--top-bar,3rem)+var(--join-line,0px)+var(--round-line,0px)+var(--share-line,0px))] lg:pt-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem+var(--round-line,0px)+var(--share-line,0px))]';
+/**
+ * P1909: a phone's column while its controls are hidden. The stage starts at the top edge (`--top-bar`), and what stands
+ * under the bar follows it. `--top-marks`: the row the marks at the top right take from what stands under them (the notices,
+ * the recording's label); beside someone else's Join line they share its row. `--edge-bottom`: the phone's own bottom bar,
+ * which the stage reaches when nothing is said under the pictures.
+ * One line said is already enough to be under it, so its height counts ten times: all of the space or none.
+ */
+export const BARE_COLUMN = '[--top-bar:0px] [--edge-bottom:max(0px,calc(env(safe-area-inset-bottom)-10*var(--said-line,0px)))]';
+export const BARE_MARKS = 'has-[[data-top-mark]]:[--top-marks:3rem]';
+/** Under it, what is said keeps clear of the screen's edge and of the phone's own bottom bar; with nothing said, no space. */
+export const BARE_SAID = 'pb-[min(calc(env(safe-area-inset-bottom)+0.5rem),calc(10*var(--said-line,0px)))]';
+
 /** Where the round line stands: right under the bar, under the Join line on a phone. */
 export const ROUND_LINE_TOP = 'top-[calc(max(0.5rem,env(safe-area-inset-top))+3rem+var(--join-line,0px))] lg:top-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem)]';
-export const UNDER_TOP_BAR = 'top-[calc(max(0.5rem,env(safe-area-inset-top))+3rem+var(--join-line,0px)+var(--round-line,0px))] lg:top-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem+var(--round-line,0px))]';
+export const UNDER_TOP_BAR = 'top-[calc(max(0.5rem,env(safe-area-inset-top))+var(--top-bar,3rem)+var(--top-marks,0px)+var(--join-line,0px)+var(--round-line,0px))] lg:top-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem+var(--round-line,0px))]';
 /** The top left corner of a phone's large picture, which runs on under the top bar (D61). */
-export const CORNER_UNDER_BAR = 'left-3 top-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem+var(--join-line,0px)+var(--round-line,0px)+var(--share-line,0px))]';
+export const CORNER_UNDER_BAR = 'left-3 top-[calc(max(0.5rem,env(safe-area-inset-top))+0.25rem+var(--top-bar,3rem)+var(--join-line,0px)+var(--round-line,0px)+var(--share-line,0px))]';
 /** A phone held sideways has no height for a card under the people, so it stands beside them (CallScreen.tsx). */
 export const PHONE_CARD = 'relative flex shrink-0 flex-col overflow-hidden rounded-t-2xl bg-white text-foreground [@media(max-height:500px)]:w-[46%] [@media(max-height:500px)]:self-stretch [@media(max-height:500px)]:rounded-l-2xl [@media(max-height:500px)]:rounded-tr-none';

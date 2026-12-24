@@ -11,6 +11,8 @@
  * P1857 round 7, D103: on a phone (`markOnly`) the transcription is only ever the small mark beside the time, never a label
  * over the pictures: a warning ("Live text stalled", "Mic lost") colours the mark and is read out, and pressing the mark
  * opens the list with Stop, Open room and Reconnect mic. The recording's countdown and note still show in full there.
+ *
+ * P1909: while a phone's controls are hidden (`onShowControls`) all of this stays, and pressing the mark brings them back.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
@@ -24,6 +26,8 @@ import { CallWave } from './CallWave';
 import { RECORDING_COPY } from './recording-copy';
 import { recordingNeedsFull, recordingShown } from './recording-actions';
 import { HOVER_CLOSE_MS, useShrinkAfter } from './use-shrink-after';
+import { useDrawn } from './room/hidden-controls-context';
+import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 
 const OPEN_DIALOG = '[role="dialog"][data-state="open"],[role="alertdialog"][data-state="open"]';
 
@@ -57,8 +61,9 @@ function useCloseOutside(open: boolean, root: React.RefObject<HTMLDivElement | n
 const HELD: ReadonlySet<CaptureStatusKind> = new Set<CaptureStatusKind>(['paused', 'autoPaused', 'muted', 'stopping']);
 
 /** P1853: one gray wave for whatever runs, transcription or recording; the button's name says which, in the labels' own words. */
-function ShrunkToggle({ transcription, recording, open, onToggle, warn = false }: { transcription: CaptureStatusKind | null; recording: boolean; open: boolean; onToggle: () => void; warn?: boolean }) {
-  const name = RECORDING_COPY.showActivity([...(transcription ? [SHORT[transcription]] : []), ...(recording ? [RECORDING_COPY.recording] : [])]);
+function ShrunkToggle({ transcription, recording, open, onToggle, warn = false, onShowControls }: { transcription: CaptureStatusKind | null; recording: boolean; open: boolean; onToggle: () => void; warn?: boolean; onShowControls?: () => void }) {
+  const running = [...(transcription ? [SHORT[transcription]] : []), ...(recording ? [RECORDING_COPY.recording] : [])];
+  const name = onShowControls ? `${running.join(', ')}. ${CALL_SCREEN_COPY.showControls}` : RECORDING_COPY.showActivity(running);
   const moving = recording || (transcription !== null && !HELD.has(transcription));
   return (
     <button
@@ -66,8 +71,9 @@ function ShrunkToggle({ transcription, recording, open, onToggle, warn = false }
       data-testid="call-activity-toggle"
       aria-label={name}
       title={name}
-      aria-expanded={open}
-      onClick={onToggle}
+      aria-expanded={onShowControls ? undefined : open}
+      onClick={onShowControls ?? onToggle}
+      data-top-mark
       data-warn={warn || undefined}
       className={`pointer-events-auto inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-white backdrop-blur transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${warn ? 'bg-amber-600 hover:bg-amber-700' : 'bg-black/40 hover:bg-black/55'}`}
     >
@@ -80,7 +86,14 @@ function ShrunkToggle({ transcription, recording, open, onToggle, warn = false }
 const LIST = 'pointer-events-auto absolute right-0 top-full z-40 mt-2 flex w-max max-w-[calc(100vw-1rem)] flex-col items-stretch gap-2 rounded-2xl bg-neutral-800 p-3 shadow-xl ring-1 ring-white/10';
 
 /** What the full-size labels stand under: the top bar, or the line about someone else's transcription with its Join. */
-type LabelsBelow = 'bar' | 'join-line' | undefined;
+type LabelsBelow = 'bar' | 'join-line' | 'edge' | undefined;
+
+const LABELS_TOP = {
+  bar: 'top-[calc(26px+var(--round-line,0px)+var(--shared-line,0px))]',
+  'join-line': 'top-[calc(78px+var(--round-line,0px)+var(--shared-line,0px))]',
+  /** The controls are hidden: right under the top edge, below the marks and the lines that stay (P1909). */
+  edge: 'top-[calc(0.25rem+var(--join-line,0px)+var(--top-marks,0px)+var(--shared-line,0px))]',
+} as const;
 
 /** One element in both states, the title's slot always there, so the labels are never remounted by a shrink. */
 /** Review round 8: on a phone with someone else's recording note standing apart under the bar (26px, or 78px under the Join line, 44px
@@ -95,7 +108,7 @@ function Labels({ shrunk, open, below, underNote = false, children }: { shrunk: 
       data-testid={shrunk ? 'call-activity-list' : 'call-activity-labels'}
       role="group"
       aria-label={RECORDING_COPY.callActivity}
-      className={!shrunk ? below ? `absolute right-0 ${below === 'join-line' ? 'top-[calc(78px+var(--round-line,0px)+var(--shared-line,0px))]' : 'top-[calc(26px+var(--round-line,0px)+var(--shared-line,0px))]'} flex w-max max-w-[calc(100vw-1rem)] flex-col items-end gap-1` : 'flex min-w-0 flex-wrap items-center justify-end gap-1' : open ? underNote ? listUnderNote(below) : LIST : 'hidden'}
+      className={!shrunk ? below ? `absolute right-0 ${LABELS_TOP[below]} flex w-max max-w-[calc(100vw-1rem)] flex-col items-end gap-1` : 'flex min-w-0 flex-wrap items-center justify-end gap-1' : open ? underNote ? listUnderNote(below) : LIST : 'hidden'}
     >
       {shrunk && <p className="px-1 text-sm font-semibold text-white">{RECORDING_COPY.callActivity}</p>}
       {children}
@@ -149,7 +162,7 @@ function useActivityShape(recording: CallRecording | undefined, barVisible: bool
   return { recShown, shrunk, recApart, warn: markOnly && barVisible && status.warn };
 }
 
-export function CallActivityLabels({ recording, transcribe, barVisible, onOpenRoom, onStopTranscribing, below, markOnly = false }: {
+export function CallActivityLabels({ recording, transcribe, barVisible, onOpenRoom, onStopTranscribing, below, markOnly = false, onShowControls }: {
   recording: CallRecording | undefined;
   transcribe: TranscribeAction | null;
   /** The transcription label is on show (this call's, or one running in another chat). */
@@ -161,24 +174,28 @@ export function CallActivityLabels({ recording, transcribe, barVisible, onOpenRo
   below?: LabelsBelow;
   /** A phone (round 7, D103): the transcription is only the mark, also with a warning. */
   markOnly?: boolean;
+  /** The controls are hidden (P1909): pressing the mark brings them back. */
+  onShowControls?: () => void;
 }) {
   const status = useCaptureStatus();
   const root = useRef<HTMLDivElement>(null);
   const { recShown, shrunk, recApart, warn } = useActivityShape(recording, barVisible, markOnly, status);
   const { open, hover, toggle } = useActivityList(shrunk, root);
+  const place = onShowControls ? 'edge' : below;
+  useDrawn('list', open && shrunk);
   const asking = useStopAsking(recording); // review round 10: the pill moves when the labels change shape; its open question stays
   if (!barVisible && !recShown) return null;
   return (
     <div ref={root} className="pointer-events-auto relative flex min-w-0 justify-end" data-testid="call-activity" data-shrunk={shrunk}
       onPointerEnter={(e) => hover(e, true)} onPointerLeave={(e) => hover(e, false)}>
-      {shrunk && <ShrunkToggle transcription={barVisible ? status.kind : null} recording={recShown} open={open} onToggle={toggle} warn={warn} />}
+      {shrunk && <ShrunkToggle transcription={barVisible ? status.kind : null} recording={recShown} open={open} onToggle={toggle} warn={warn} onShowControls={onShowControls} />}
       {markOnly && <span role="status" data-testid="call-activity-said" className="sr-only">{warn ? status.text : ''}</span>}
-      <Labels shrunk={shrunk} open={open} below={below} underNote={recApart}>
+      <Labels shrunk={shrunk} open={open} below={place} underNote={recApart}>
         {barVisible && <CallTranscribePill onOpenRoom={onOpenRoom} onStop={onStopTranscribing} named={shrunk} />}
         {!recApart && <CallRecordingPill recording={recording} transcribe={transcribe} underTranscribing={shrunk && barVisible} asking={asking} />}
       </Labels>
       {recApart && (
-        <Labels shrunk={false} open={false} below={below}>
+        <Labels shrunk={false} open={false} below={place}>
           <CallRecordingPill recording={recording} transcribe={transcribe} underTranscribing={false} asking={asking} />
         </Labels>
       )}

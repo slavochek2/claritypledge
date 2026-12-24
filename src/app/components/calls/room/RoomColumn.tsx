@@ -2,7 +2,8 @@
  * @file RoomColumn.tsx
  * @description P1857 (D1 to D4, D14, D17): the call itself, the same for every kind of call. The people, the top bar and the
  * call's notices over them (D72), what has to be said, the one next step, and the call's buttons. On a phone held sideways the step stands beside the
- * people instead of under them.
+ * people instead of under them. P1909: on a phone a tap on the pictures hides the top bar's buttons, the step and the call's
+ * buttons (use-hidden-controls.ts).
  */
 import { useRef, type ReactNode, type RefObject } from 'react';
 import { cn } from '@/lib/utils';
@@ -22,6 +23,8 @@ import { AfterEndOffer, AfterLeaveActions } from '../AfterLeaveActions';
 import type { ScreenModel } from '../call-screen-model';
 import type { RoomGame } from '../use-call-listening-wiring';
 import type { useCallTranscribe } from '../use-call-transcribe';
+import { HiddenControlsContext } from './hidden-controls-context';
+import { HideControlsButton } from './HideControlsButton';
 import { useOneFilled } from './one-filled';
 import { RoomAskPair, type AskSlot } from './RoomAskPair';
 import { RoomNotices } from './RoomNotices';
@@ -29,9 +32,10 @@ import { RoomStepCard } from './RoomStepCard';
 import { RoomTopBar } from './RoomTopBar';
 import { RoundLine } from './RoundLine';
 import { ROUND_LINE_SPACE, roundLineRound } from './round-line';
-import { PAIR_ROOM, joinLineVar } from './room-style';
+import { BARE_COLUMN, BARE_MARKS, BARE_SAID, PAIR_ROOM, joinLineVar } from './room-style';
 import { roomStep, roundStateWord, type RoomStep } from './room-step';
 import type { RoomPanels } from './use-room-sheets';
+import { useHiddenControls } from './use-hidden-controls';
 import { useSaidHeight } from './use-said-height';
 import { askedToOptIn } from '@/app/hooks/listening-partners';
 
@@ -129,9 +133,14 @@ function RoomSaid({ box, ctx, model, userId, inCall, knocking, aside }: { box: R
 
 /** The column's lines under the top bar (D99's round line among them); on a phone, the room the pair's pictures keep over a
  *  round's sheet, more in a group (round 7, D102). */
-function columnClass(topLines: string | undefined, roundLine: boolean, isDesktop: boolean, people: number) {
+function columnClass(topLines: string | undefined, roundLine: boolean, isDesktop: boolean, people: number, bare: boolean, joinLine: boolean) {
   const pairRoom = isDesktop ? undefined : people > 2 ? PAIR_ROOM.group : PAIR_ROOM.pair;
-  return cn('relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden', topLines, roundLine && ROUND_LINE_SPACE, pairRoom);
+  return cn('relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden', topLines, roundLine && ROUND_LINE_SPACE, pairRoom, bare && cn(BARE_COLUMN, !joinLine && BARE_MARKS));
+}
+
+/** P1909: what hides with a phone's controls. Not drawn, never unmounted; shown, the box is not there for the layout. */
+function Hides({ away, children }: { away: boolean; children: ReactNode }) {
+  return <div className={away ? 'hidden' : 'contents'}>{children}</div>;
 }
 
 export function RoomColumn(p: Props) {
@@ -144,61 +153,73 @@ export function RoomColumn(p: Props) {
   const covered = !isDesktop && panelOpen;
   const asked = step.kind === 'asked';
   const knock = useMeetingKnock(ctx.conversationId, model.chat, inCall, panels.people.open);
-  const askAway = asked || knock.shown || p.chat.choiceShown === true;
+  const choiceShown = p.chat.choiceShown === true;
+  const askAway = asked || knock.shown || choiceShown;
   const column = useRef<HTMLDivElement>(null);
   useOneFilled(column);
   const saidBox = useRef<HTMLDivElement>(null);
   useSaidHeight(column, saidBox, !isDesktop);
+  const stage = useRef<HTMLElement>(null);
+  const hideButton = useRef<HTMLButtonElement>(null);
+  const controls = useHiddenControls({ ctx, model, game, userId, isDesktop, panelOpen, choiceShown, knocking: knock.shown, column, stage, button: hideButton });
+  const { hidden: bare } = controls;
   // D99: two others' round, as one line under the top bar that the pictures make room for.
   const lineRound = inCall ? roundLineRound(game, userId, panelOpen) : null;
   const said = <RoomSaid box={saidBox} ctx={ctx} model={model} userId={userId} inCall={inCall} knocking={knock.shown} aside={phoneSheetUp(covered, isDesktop, phoneStepOf(step, game))} />;
   return (
-    <div ref={column} data-testid="call-column" className={columnClass(topLines, lineRound !== null, isDesktop, participantIds.length)}>
-      <div className="flex min-h-0 flex-1 flex-col [@media(max-height:500px)]:flex-row">
-        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-          <RoomTopBar model={model} header={p.topHeader} tr={tr} barVisible={barVisible && !p.pillGone} minimise={p.minimise} people={panels.people} tiles={ctx.call.tiles} recording={ctx.recording} isDesktop={isDesktop} inCall={inCall} />
-          {lineRound && <RoundLine round={lineRound} game={game} userId={userId} />}
-          {/* A phone's top bar lies over the pictures: they keep its height, so the meeting card scrolls below it and can be closed. */}
-          <main className="relative min-h-[3.75rem] flex-1 overflow-hidden lg:min-h-0 [@media(max-height:500px)]:min-h-0">
-            <CallStage
-              model={model}
-              call={ctx.call}
-              preview={ctx.direct.preview}
-              onOk={model.mode === 'refused' ? ctx.direct.closeOutgoing : ctx.dismiss}
-              pinnedParticipantIds={game.pinnedIds}
-              listening={listening.enabled ? listening : undefined}
-              userId={userId}
-              authors={p.authors}
-              afterEnd={<AfterEndOffer ctx={ctx} />}
-              afterLeave={<AfterLeaveActions ctx={ctx} model={model} goToChat={p.goToChat} />}
-              listeningExtras={listening.enabled ? { onReviewPrinciple: game.ask.reviewPrinciple, notices: game.tileNotices } : undefined}
-            />
-          </main>
-          {said}
-        </div>
-        {inCall && !isDesktop && <PhoneStep step={phoneStepOf(step, game)} hidden={covered} askAway={askAway} game={game} userId={userId} authors={p.authors} model={model} tr={tr} onMirror={p.onMirror} />}
-      </div>
-      <div className={cn('shrink-0', isDesktop && 'pt-2')}>
-        {/* D39, D43: the row keeps its height when it is empty (a call without Clarify), so the stage never resizes because a
-            round started or ended. */}
-        {isDesktop && inCall && (
-          <div data-testid="call-above-tray" className="min-h-[3.25rem]">
-            <RoomAskPair slot={slotOf(step, p, askAway)} transcribe={tr.transcribe ?? null} onClarify={clarifyFirst(tr, p.onMirror)} solo={nobodyToAsk(step)} />
+    <HiddenControlsContext.Provider value={controls.link}>
+      <div ref={column} data-testid="call-column" data-controls={bare ? 'hidden' : 'shown'} className={columnClass(topLines, lineRound !== null, isDesktop, participantIds.length, bare, tr.otherName !== null)}>
+        <div className="flex min-h-0 flex-1 flex-col [@media(max-height:500px)]:flex-row">
+          <div className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col', bare && BARE_SAID)}>
+            <RoomTopBar model={model} header={p.topHeader} tr={tr} barVisible={barVisible && !p.pillGone} minimise={p.minimise} people={panels.people} tiles={ctx.call.tiles} recording={ctx.recording} isDesktop={isDesktop} inCall={inCall} bare={controls.bar} />
+            {lineRound && <RoundLine round={lineRound} game={game} userId={userId} />}
+            {/* A phone's top bar lies over the pictures: they keep its height, so the meeting card scrolls below it and can be closed. */}
+            <main ref={stage} className="relative min-h-[3.75rem] flex-1 overflow-hidden lg:min-h-0 [@media(max-height:500px)]:min-h-0">
+              <CallStage
+                model={model}
+                call={ctx.call}
+                preview={ctx.direct.preview}
+                onOk={model.mode === 'refused' ? ctx.direct.closeOutgoing : ctx.dismiss}
+                pinnedParticipantIds={game.pinnedIds}
+                listening={listening.enabled ? listening : undefined}
+                userId={userId}
+                authors={p.authors}
+                afterEnd={<AfterEndOffer ctx={ctx} />}
+                afterLeave={<AfterLeaveActions ctx={ctx} model={model} goToChat={p.goToChat} />}
+                listeningExtras={listening.enabled ? { onReviewPrinciple: game.ask.reviewPrinciple, notices: game.tileNotices } : undefined}
+              />
+              <HideControlsButton button={hideButton} controls={controls} />
+            </main>
+            {said}
           </div>
-        )}
-        <CallControls
-          model={model}
-          ctx={ctx}
-          chatOpen={p.chat.shown}
-          chatDot={(model.chat?.unreadCount ?? 0) > 0}
-          onChat={p.chat.press}
-          onEnd={p.onEnd}
-          isDesktop={isDesktop}
-          moreOpen={panels.sheets.open !== null}
-          onMore={() => (panels.sheets.open ? panels.sheets.close() : panels.sheets.show('more'))}
-        />
+          <Hides away={bare}>
+            {inCall && !isDesktop && <PhoneStep step={phoneStepOf(step, game)} hidden={covered} askAway={askAway} game={game} userId={userId} authors={p.authors} model={model} tr={tr} onMirror={p.onMirror} />}
+          </Hides>
+        </div>
+        <Hides away={bare}>
+          <div className={cn('shrink-0', isDesktop && 'pt-2')}>
+            {/* D39, D43: the row keeps its height when it is empty (a call without Clarify), so the stage never resizes because a
+                round started or ended. */}
+            {isDesktop && inCall && (
+              <div data-testid="call-above-tray" className="min-h-[3.25rem]">
+                <RoomAskPair slot={slotOf(step, p, askAway)} transcribe={tr.transcribe ?? null} onClarify={clarifyFirst(tr, p.onMirror)} solo={nobodyToAsk(step)} />
+              </div>
+            )}
+            <CallControls
+              model={model}
+              ctx={ctx}
+              chatOpen={p.chat.shown}
+              chatDot={(model.chat?.unreadCount ?? 0) > 0}
+              onChat={p.chat.press}
+              onEnd={p.onEnd}
+              isDesktop={isDesktop}
+              moreOpen={panels.sheets.open !== null}
+              onMore={() => (panels.sheets.open ? panels.sheets.close() : panels.sheets.show('more'))}
+            />
+          </div>
+        </Hides>
+        {inCall && <RoomNotices key={model.conversationId} step={step} game={game} userId={userId} knock={knock} isDesktop={isDesktop} panelOpen={panelOpen} call={ctx.call} live={ctx.live} model={model} chatOpen={p.chat.shown} onChat={p.chat.press} />}
       </div>
-      {inCall && <RoomNotices key={model.conversationId} step={step} game={game} userId={userId} knock={knock} isDesktop={isDesktop} panelOpen={panelOpen} call={ctx.call} live={ctx.live} model={model} chatOpen={p.chat.shown} onChat={p.chat.press} />}
-    </div>
+    </HiddenControlsContext.Provider>
   );
 }

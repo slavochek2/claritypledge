@@ -1,19 +1,19 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 445
 workstream: live
 created_date: '2026-12-24'
 tags: [calls, phone, call-screen]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: medium
 driver: heuristic
-spec_review_hash: 7b2fefb895156aff2342bf4a2a2f756a775306338179ffd32a60bd3d9e542a3a
-spec_review_vendors: [codex, gemini, openrouter]
+spec_review_hash: 5540b5ed035196b64b391c4684aa0366fb423098a86d41d65c6ed858b39a5342
+spec_review_vendors: [gemini, openrouter]
 ---
 
 # P1909: On a phone, tap the picture in a call to hide the controls
@@ -40,22 +40,24 @@ Seen on the founder's Telegram screenshots (Galaxy S25 Ultra, 2026-12-24): with 
 
 While nothing on the call needs you (section 4), a tap on the pictures hides:
 
-- the top bar: Minimise, people and time, meeting details, the waiting chip,
+- the top bar's buttons: Minimise, people and time, meeting details (what section 2 names stays; the waiting chip is never there then, section 4),
 - the white card with Request to listen and Clarify, if it is there,
 - the row of call buttons.
 
 The pictures take all the freed space, at the top too. In a call of two, your own small picture moves down with the edge of the stage and stays clear of the phone's own bottom bar. In a group and beside a shared screen your picture keeps its place in the grid or row. An upright phone shows a wide shared screen at the same size; only the space around it is freed. The next tap brings everything back where it was.
 
-**A tap** is one finger, down and up again within half a second, moved less than 10 px. A second finger, a swipe between pages, even one that turns no page, and a pinch are not taps. A tap on anything that can be pressed does only what it does today, with one exception in section 2.
+**A tap** is one finger, down and up again within half a second, moved less than 10 px. A second finger, a swipe between pages, even one that turns no page, and a pinch are not taps. A tap on anything that can be pressed does only what it does today, with one exception in section 2; a pager arrow that has no further page does nothing. A mark that is not a button (muted, the connection bars) is part of the picture.
+
+**Where a tap counts:** anywhere on the stage that is not itself a control, also on the empty space around a picture or on the tile of someone whose camera is off, as long as at least one picture is showing (section 4).
 
 **Only a tap hides.** There is no timer.
 
 ### 2. What always stays visible
 
-- **You are muted:** a muted mark for you is always on the screen while the controls are hidden. If your picture is not on the page shown, or you have none, the mark stands at the top, beside the transcribing mark. The other people's muted marks stay on their pictures; a one-on-one call without listening draws none today, and gets them.
-- **You are being transcribed:** the small mark that stands beside the time today, at the top right. While the controls are hidden, a tap on it brings the controls back; that is the one exception.
+- **You are muted:** a muted mark for you is always on the screen while the controls are hidden. If your picture is not on the page shown, or you have none, the mark stands at the top right, beside the transcribing mark when there is one. The other people's muted marks stay on their pictures; a one-on-one call without listening draws none today, for either person, and gets them for both.
+- **You are being transcribed, or this phone records the call:** the small mark that stands beside the time today, at the top right, in its warning colour when the transcript has a problem. While the controls are hidden, a tap on it brings the controls back; that is the one exception.
 - **Someone else transcribes:** the line "{name} is transcribing" with its Join, right under the top edge. For a person who joined muted it is the only sign.
-- **The call is recorded:** the label "Recording" with "This phone is not recorded" and its Stop, on its own line, as today for the whole recording.
+- **The call is recorded, and this phone is not:** the label "Recording" with that note and its Stop, on its own line, as today for the whole recording.
 - **Everything the call has to say:** the notices at the top (`RoomNotices`), the lines and card under the pictures (`RoomSaid`), and the notice about your own shared screen. They keep their buttons. A screen reader still hears what it hears today.
 - Names and marks on the pictures stay as they are.
 
@@ -63,7 +65,7 @@ The pictures take all the freed space, at the top too. In a call of two, your ow
 
 Once, when it begins:
 
-- a line about a problem appears: weak connection, microphone lost, sound blocked, camera or shared screen failed, or a warning about the transcript;
+- a line about a problem appears: weak connection, microphone lost, sound blocked, camera or shared screen failed; or the transcribing mark turns to its warning colour (on a phone that warning is the mark, not a line);
 - a line about a plan limit appears;
 - recording starts, or someone else starts transcribing;
 - the other person of a one-on-one leaves or drops.
@@ -84,11 +86,11 @@ A tap on the pictures does nothing while something needs the person or there is 
 - the call rings, connects, has ended, or you left it;
 - on a desktop, and in a narrow window used with a mouse.
 
-The shared screen's own full view (its Maximise button) stays as it is.
+The shared screen's own full view (its Maximise button) stays as it is; it is a dialog, so opening it brings the controls back and a tap inside it hides nothing.
 
 ### 5. The phone's own status bar
 
-- **Android, in a browser:** hiding the controls also asks for full screen for the whole page, never for the call's part of it alone, because an incoming call and every dialog are drawn outside the call screen. This hides the clock and, in a browser tab, the address bar. Whenever the controls come back, for any reason, or the call screen closes, full screen ends. Leaving full screen with Android's Back brings the controls back and does not leave the call. If the browser refuses, only our controls hide, with no message, and Back does what it does today.
+- **Android, in a browser:** hiding the controls also asks for full screen for the whole page, never for the call's part of it alone, because an incoming call and every dialog are drawn outside the call screen. This hides the clock and, in a browser tab, the address bar. Whenever the controls come back, for any reason, or the call screen closes, full screen ends. Full screen ending in any other way (Android's Back, a system screen) brings the controls back and does not leave the call. If the browser refuses, only our controls hide, with no message, and Back does what it does today.
 - **iPhone and iPad:** full screen is not asked for. iPhone's Safari offers it only for a plain video, not for a page ([WebKit bug 206854](https://bugs.webkit.org/show_bug.cgi?id=206854), read 2026-12-24).
 - **The Android app from Google Play:** full screen is not asked for (`isStoreApp()`). The app's shell, Capacitor 8.6.3, answers such a request by ending full screen at once (`onShowCustomView` in its `BridgeWebChromeClient`, read 2026-12-24), which would look like Back and undo every hide. Only our controls hide until the app itself is changed, in [P1910](p1910_android_floating_call_window.md).
 
@@ -98,7 +100,7 @@ The full-screen part is one switch in the code. `[FOUNDER DECISION: keep it in t
 
 The stage gets one more button, for screen readers and keyboards: "Hide controls", or "Show controls" while they are hidden. It is there only when it would do something. While the controls are hidden, Tab moves among what is still visible, this button included, and never reaches a hidden control. The button, or Escape, brings the controls back and keeps the focus on the button; Escape does not minimise the call from the hidden state. An open dialog takes Escape first. If the focus was on a control that hides, it moves to this button.
 
-`[FOUNDER DECISION: the words "Hide controls" and "Show controls"; heard by screen readers, not shown.]`
+The words "Hide controls" and "Show controls" are the founder's (2026-12-24); they are for screen readers and keyboards. A screen reader finds the button whenever it is there; it becomes visible only while it holds the keyboard's focus, so a sighted keyboard user can see where they are.
 
 ## Invariants
 
@@ -147,9 +149,9 @@ The stage gets one more button, for screen readers and keyboards: "Hide controls
 
 ## Done-When
 
-- [ ] The phone criteria have browser tests at 360x643 and 320x568 with touch, one test per item of sections 3 and 4; the desktop criterion is tested at 1280x720; the two-minute wait uses a fake clock.
+- [ ] The phone criteria have browser tests at 360x643 and 320x568 with touch, one test per condition named in sections 3 and 4 that can hold or begin during a call, and one in a narrow window with a mouse; the desktop criterion is tested at 1280x720; the two-minute wait uses a fake clock.
 - [ ] Those tests were seen to fail: the gesture tests with the tap rule loosened to any touch, and each "hides nothing" test with its own condition removed.
-- [ ] Keyboard and screen reader: while hidden, no hidden control is reachable or announced, the button is, and the focus is not lost. Tested in the browser.
+- [ ] Keyboard and screen reader: while hidden, no hidden control is reachable by Tab or present in the browser's accessibility tree, the button is, and the focus is not lost. Tested in the browser.
 - [ ] On the founder's S25 in Chrome, with the Mac as the second person: hide, show, turning the phone sideways, and the bottom button row whole after returning; with full screen kept, also Android's Back and an incoming call while hidden. Screenshots attached.
 - [ ] In an Android app build without P1910's change, hiding works, the controls stay hidden, and the status bar stays. The store app loads only the live site, so this runs in the test build, or is ticked with a `[post-deploy]` clause.
 - [ ] iPhone: hide and show in the iOS Simulator's Safari, screenshots attached. The simulator has no camera, so your own small picture is not checked there.

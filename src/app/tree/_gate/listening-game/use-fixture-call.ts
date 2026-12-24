@@ -63,7 +63,7 @@ export function useFixtureWiring(listening: ListeningGameState, userId: string, 
 const none = () => undefined;
 
 /** `recording`: a live recording another device makes, so the top bar's label is the real one. */
-export function useFixtureContext(tiles: CallTile[], withRecording: boolean, sharer?: 'me' | 'them'): CallContextValue {
+export function useFixtureContext(tiles: CallTile[], withRecording: boolean, sharer?: 'me' | 'them' | 'screen'): CallContextValue {
   return useMemo(() => ({
     call: makeFakeCall(tiles, sharer),
     conversationId: null,

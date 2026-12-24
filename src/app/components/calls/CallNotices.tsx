@@ -12,6 +12,7 @@ import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
 import { cn } from '@/lib/utils';
 import { DEVICE_MENU_COPY } from './device-menu-model';
 import { ON_DARK } from './room/room-style';
+import { useBringsControlsBack } from './room/hidden-controls-context';
 
 function MicAgain({ call }: { call: UseCall }) {
   const [asking, setAsking] = useState(false);
@@ -45,10 +46,16 @@ export function CallNotices({ call, extra, planConversationId, planUserId = null
   );
 }
 
+/** Each line by its name; a camera that fails in another way is another line. */
+const linesOf = (call: UseCall, camera: string | null, extra?: string | null) =>
+  [call.micLost && 'mic', camera, call.shareRefused && 'share', extra, call.audioBlocked && 'sound'].filter((l): l is string => Boolean(l));
+
 function CallDeviceNotices({ call, extra }: { call: UseCall; extra?: string | null }) {
   // P1777: a device chosen by hand that could not be used says so here; the old one stays on.
   const camera = call.cameraError ? (call.cameraSendFailed ? ROOM_CALL_COPY.cameraSendFailed : ROOM_CALL_COPY.cameraError) : call.deviceError === 'mic-off' ? ROOM_CALL_COPY.micOff : call.deviceError ? DEVICE_MENU_COPY.failed : null;
-  if (!call.micLost && !camera && !call.shareRefused && !call.audioBlocked && !extra) return null;
+  const lines = linesOf(call, camera, extra);
+  useBringsControlsBack(lines);
+  if (lines.length === 0) return null;
   return (
     <div className="flex flex-col items-center gap-2 px-4 text-center text-sm text-white">
       {call.micLost && <MicAgain call={call} />}

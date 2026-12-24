@@ -7,11 +7,13 @@ import { useEffect, useRef } from 'react';
 import type { VideoTrack } from 'livekit-client';
 import { cn } from '@/lib/utils';
 import { useVideoRatio } from './picture-fit';
+import { useDrawn } from './room/hidden-controls-context';
 
 export function TrackVideo({ track, mirror = false, className, onRatio }: { track: VideoTrack; mirror?: boolean; className?: string; onRatio?: (ratio: number | null) => void }) {
   const ref = useRef<HTMLVideoElement>(null);
   const ratio = useVideoRatio(ref, track, null);
   useEffect(() => onRatio?.(ratio), [ratio, onRatio]);
+  useDrawn('picture', true);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;

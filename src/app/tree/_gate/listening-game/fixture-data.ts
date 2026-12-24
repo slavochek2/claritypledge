@@ -30,10 +30,40 @@ function tileIds(count: number): string[] {
   return Array.from({ length: count }, (_, i) => `user-id-${i + 1}`);
 }
 
+/** P1909 (`video=faces`): a drawn camera picture in a phone camera's shape, so a screenshot shows what a picture covers. */
+function drawnCamera(id: string): NonNullable<CallTile['video']> {
+  let stream: MediaStream | null = null;
+  const draw = () => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 360, height: 640 });
+    const g = canvas.getContext('2d');
+    if (!g) return new MediaStream();
+    const hue = (Number(id.replace(/\D/g, '')) * 67) % 360;
+    const disc = (x: number, y: number, r: number, colour: string) => { g.fillStyle = colour; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); };
+    const paint = () => {
+      g.fillStyle = `hsl(${hue} 45% 62%)`;
+      g.fillRect(0, 0, 360, 640);
+      disc(180, 620, 170, `hsl(${hue} 40% 35%)`);
+      disc(180, 300, 95, '#e8c39e');
+      disc(148, 285, 9, '#333');
+      disc(212, 285, 9, '#333');
+      g.fillRect(150, 345, 60, 6);
+    };
+    paint();
+    setInterval(paint, 500);
+    return canvas.captureStream(2);
+  };
+  return {
+    attach: (el: HTMLVideoElement) => { stream ??= draw(); el.srcObject = stream; return el; },
+    detach: (el: HTMLVideoElement) => { el.srcObject = null; return []; },
+  } as unknown as NonNullable<CallTile['video']>;
+}
+const cameras = new Map<string, NonNullable<CallTile['video']>>();
+const cameraOf = (id: string) => { const c = cameras.get(id) ?? drawnCamera(id); cameras.set(id, c); return c; };
+
 /** P1776: a stand-in camera track (a blank video element), so the one-on-one stage shows its small self view. */
 const FAKE_VIDEO_TRACK = { attach: (el: HTMLElement) => el, detach: () => [] } as unknown as NonNullable<CallTile['video']>;
 
-export function makeTiles(count: number, localId: string, speakingId?: string, withVideo = false): CallTile[] {
+export function makeTiles(count: number, localId: string, speakingId?: string, withVideo: boolean | 'faces' = false): CallTile[] {
   return tileIds(count)
     .map((id, idx) => ({
       identity: id,
@@ -41,12 +71,12 @@ export function makeTiles(count: number, localId: string, speakingId?: string, w
       isLocal: id === localId,
       isSpeaking: id === speakingId,
       micMuted: idx === 3,
-      video: withVideo ? FAKE_VIDEO_TRACK : null,
+      video: withVideo === 'faces' ? cameraOf(id) : withVideo ? FAKE_VIDEO_TRACK : null,
     }));
 }
 
 /** The parts of a call the screen reads. */
-export function makeFakeCall(tiles: CallTile[], sharer?: 'me' | 'them'): UseCall {
+export function makeFakeCall(tiles: CallTile[], sharer?: 'me' | 'them' | 'screen'): UseCall {
   const noop = async () => {};
   const from = sharer && tiles.find((t) => t.isLocal === (sharer === 'me'));
   return {
@@ -55,7 +85,7 @@ export function makeFakeCall(tiles: CallTile[], sharer?: 'me' | 'them'): UseCall
     sharing: sharer === 'me',
     sharePending: false,
     shareRefused: false,
-    share: from ? { identity: from.identity, name: from.name, isLocal: from.isLocal, video: null } : null,
+    share: from ? { identity: from.identity, name: from.name, isLocal: from.isLocal, video: sharer === 'screen' ? FAKE_VIDEO_TRACK : null } : null,
     toggleShare: noop,
     failure: null,
     muted: false,

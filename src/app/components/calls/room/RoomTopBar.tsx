@@ -6,15 +6,18 @@
  * - Desktop: minimise, time, name and the host's (i) on the left; faces and the count on the right.
  * The call's labels (Transcribing, Recording) sit at the right on a desktop. On a phone the transcription is a small mark
  * right beside the time, never a label over the pictures (round 7, D103); a recording's countdown still takes a line below.
+ * P1909: while a phone's controls are hidden (`bare`) the buttons are not drawn; the marks and the Join line move to the top
+ * edge, in one row.
  */
 import type { ReactNode } from 'react';
-import { ChevronDown, Users } from 'lucide-react';
+import { ChevronDown, MicOff, Users } from 'lucide-react';
 import { PersonAvatar } from '@/components/ui/person-avatar';
 import { cn } from '@/lib/utils';
 import type { CallContextValue } from '@/app/contexts/call-context';
 import { useRoomCapture } from '@/app/contexts/room-capture-context';
 import { LiveSessionAnnouncer } from '@/app/components/session/LiveSessionText';
 import { CALL_SCREEN_COPY, transcribingEveryoneLine } from '@/app/pages/chat/call/call-screen-copy';
+import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
 import { MeetingDetailsButton } from '@/app/pages/chat/meeting/MeetingCallExtras';
 import { MeetingWaitingChip } from '@/app/pages/chat/meeting/MeetingWaitingChip';
 import { CallActivityLabels } from '../CallActivityLabels';
@@ -26,11 +29,11 @@ import type { PeopleWiring } from '../use-call-screen-actions';
 const ROUND = 'pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-black/45 text-white hover:bg-black/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white';
 const PILL = 'pointer-events-auto flex h-11 min-w-0 items-center gap-1.5 rounded-full text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white';
 
-function PeoplePill({ model, people, isDesktop, faces }: { model: ScreenModel; people: PeopleWiring; isDesktop: boolean; faces: CallContextValue['call']['tiles'] }) {
+function PeoplePill({ model, people, isDesktop, faces, bare = false }: { model: ScreenModel; people: PeopleWiring; isDesktop: boolean; faces: CallContextValue['call']['tiles']; bare?: boolean }) {
   const count = people.list.length;
   const label = people.open ? CALL_SCREEN_COPY.closePeople : CALL_SCREEN_COPY.peopleInCall(count);
   return (
-    <button type="button" data-testid="call-people" aria-label={label} aria-expanded={people.open} title={label} onClick={people.toggle} className={cn(PILL, 'bg-black/45 text-white hover:bg-black/60', isDesktop ? 'shrink-0 pl-1.5 pr-3' : 'flex-1 justify-center px-3')}>
+    <button type="button" data-testid="call-people" aria-label={label} aria-expanded={people.open} title={label} onClick={people.toggle} className={cn(PILL, 'bg-black/45 text-white hover:bg-black/60', isDesktop ? 'shrink-0 pl-1.5 pr-3' : 'flex-1 justify-center px-3', bare && 'hidden')}>
       {isDesktop
         ? <span className="flex -space-x-2" aria-hidden="true">{faces.slice(0, 3).map((t) => <span key={t.identity} className="rounded-full ring-2 ring-neutral-900"><PersonAvatar person={{ name: t.name, hasPledged: false }} size="sm" /></span>)}</span>
         : <Users size={14} className="shrink-0" aria-hidden="true" />}
@@ -61,15 +64,41 @@ function MinimiseRound({ onClick }: { onClick: (() => void) | null }) {
 }
 
 /** On a phone, the people and the time. */
-function Middle({ model, people, tiles, isDesktop, inCall }: {
-  model: ScreenModel; people: PeopleWiring; tiles: CallContextValue['call']['tiles']; isDesktop: boolean; inCall: boolean;
+function Middle({ model, people, tiles, isDesktop, inCall, bare }: {
+  model: ScreenModel; people: PeopleWiring; tiles: CallContextValue['call']['tiles']; isDesktop: boolean; inCall: boolean; bare: boolean;
 }) {
   if (isDesktop) return null;
-  if (inCall) return <PeoplePill model={model} people={people} isDesktop={false} faces={tiles} />;
+  if (inCall) return <PeoplePill model={model} people={people} isDesktop={false} faces={tiles} bare={bare} />;
   return <span data-testid="call-screen-status" className={cn(PILL, 'flex-1 justify-center bg-black/45 px-3 text-white')}><span className="truncate">{[model.name, model.status].filter(Boolean).join(' · ')}</span></span>;
 }
 
-export function RoomTopBar({ model, header, tr, barVisible, minimise, people, tiles, recording, isDesktop, inCall }: {
+/** While the controls are hidden (P1909). `show` brings them back; `ownMuted`: your muted mark stands here. */
+export interface BareBar { show: () => void; ownMuted: boolean }
+
+/** Your muted mark at the top, when the pictures on the screen carry none (P1909). Not a button: a tap on it is a tap on the
+ *  picture under it. */
+function OwnMutedMark({ bare }: { bare?: BareBar }) {
+  if (!bare?.ownMuted) return null;
+  return (
+    <span role="img" data-testid="call-own-muted" data-top-mark aria-label={ROOM_CALL_COPY.mutedMark} title={ROOM_CALL_COPY.mutedMark} className="flex h-11 shrink-0 items-center">
+      <span className="rounded-md bg-black/55 p-1.5 text-white"><MicOff size={16} aria-hidden="true" /></span>
+    </span>
+  );
+}
+
+/** The row, and the box of the parts that hide: never unmounted, and with the controls shown they stand in the row themselves. */
+const BAR = {
+  shown: { frame: '', row: 'items-center', hides: 'contents' },
+  bare: { frame: 'flex flex-row-reverse items-start justify-between gap-2', row: 'shrink-0 items-start', hides: 'hidden' },
+};
+
+/** On a phone, who else transcribes, and Join: its own line, or beside the marks while the controls are hidden. */
+function PhoneJoinLine({ tr, bare }: { tr: ReturnType<typeof useCallTranscribe>; bare: boolean }) {
+  if (!tr.otherName) return null;
+  return <div className={cn('pointer-events-auto w-fit max-w-full rounded-full bg-black/60 px-3', bare ? 'min-w-0' : 'mt-1')}><LiveLine name={tr.otherName} onJoin={tr.onJoin} starting={tr.transcribe?.starting} /></div>;
+}
+
+export function RoomTopBar({ model, header, tr, barVisible, minimise, people, tiles, recording, isDesktop, inCall, bare }: {
   model: ScreenModel;
   /** Safe-area padding at the top, from the screen. */
   header: string;
@@ -82,31 +111,38 @@ export function RoomTopBar({ model, header, tr, barVisible, minimise, people, ti
   recording: CallContextValue['recording'];
   isDesktop: boolean;
   inCall: boolean;
+  bare?: BareBar;
 }) {
   const { roomId, endMyCapture } = useRoomCapture();
   const stopOther = roomId ? () => endMyCapture(roomId, { stop: true }) : undefined;
   const labels: ReactNode = (
-    <CallActivityLabels recording={recording} transcribe={tr.transcribe ?? null} barVisible={barVisible} onOpenRoom={minimise} onStopTranscribing={tr.transcribe?.on ? tr.transcribe.stop : stopOther} below={isDesktop ? undefined : tr.otherName ? 'join-line' : 'bar'} markOnly={!isDesktop} />
+    <CallActivityLabels recording={recording} transcribe={tr.transcribe ?? null} barVisible={barVisible} onOpenRoom={minimise} onStopTranscribing={tr.transcribe?.on ? tr.transcribe.stop : stopOther} below={isDesktop ? undefined : tr.otherName ? 'join-line' : 'bar'} markOnly={!isDesktop} onShowControls={bare?.show} />
   );
   const details = <MeetingDetailsButton conversationId={model.conversationId} chat={model.chat} />;
+  const bar = bare ? BAR.bare : BAR.shown;
   return (
-    <div data-testid="call-top-row" className={cn('pointer-events-none absolute inset-x-0 top-0 z-30 px-2', header)}>
+    <div data-testid="call-top-row" className={cn('pointer-events-none absolute inset-x-0 top-0 z-30 px-2', header, bar.frame)}>
       <LiveSessionAnnouncer name={tr.otherName} line={transcribingEveryoneLine} />
-      <div className="flex items-center gap-2">
-        <MinimiseRound onClick={minimise} />
-        {isDesktop && <Title model={model} />}
+      <div className={cn('flex gap-2', bar.row)}>
+        <div className={bar.hides}>
+          <MinimiseRound onClick={minimise} />
+          {isDesktop && <Title model={model} />}
+        </div>
         {!isDesktop && <h2 className="sr-only" data-testid="call-screen-name">{model.name}</h2>}
-        <Middle model={model} people={people} tiles={tiles} isDesktop={isDesktop} inCall={inCall} />
+        <Middle model={model} people={people} tiles={tiles} isDesktop={isDesktop} inCall={inCall} bare={bare !== undefined} />
+        <OwnMutedMark bare={bare} />
         {!isDesktop && labels}
-        <span className="pointer-events-auto empty:hidden">{details}</span>
-        {isDesktop && tr.otherName && <div className="pointer-events-auto ml-auto min-w-0 shrink rounded-full bg-black/45 px-3"><LiveLine name={tr.otherName} onJoin={tr.onJoin} starting={tr.transcribe?.starting} /></div>}
-        <div className={cn('flex shrink-0 items-center gap-2', !tr.otherName && 'ml-auto')}>
-          {isDesktop && labels}
-          <span className="pointer-events-auto empty:hidden"><MeetingWaitingChip /></span>
-          {isDesktop && inCall && <PeoplePill model={model} people={people} isDesktop faces={tiles} />}
+        <div className={bar.hides}>
+          <span className="pointer-events-auto empty:hidden">{details}</span>
+          {isDesktop && tr.otherName && <div className="pointer-events-auto ml-auto min-w-0 shrink rounded-full bg-black/45 px-3"><LiveLine name={tr.otherName} onJoin={tr.onJoin} starting={tr.transcribe?.starting} /></div>}
+          <div className={cn('flex shrink-0 items-center gap-2', !tr.otherName && 'ml-auto')}>
+            {isDesktop && labels}
+            <span className="pointer-events-auto empty:hidden"><MeetingWaitingChip /></span>
+            {isDesktop && inCall && <PeoplePill model={model} people={people} isDesktop faces={tiles} />}
+          </div>
         </div>
       </div>
-      {!isDesktop && tr.otherName && <div className="pointer-events-auto mt-1 w-fit max-w-full rounded-full bg-black/60 px-3"><LiveLine name={tr.otherName} onJoin={tr.onJoin} starting={tr.transcribe?.starting} /></div>}
+      {!isDesktop && <PhoneJoinLine tr={tr} bare={bare !== undefined} />}
     </div>
   );
 }

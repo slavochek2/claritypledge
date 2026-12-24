@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { fetchCallPlanState, type CallPlanState } from '@/app/data/plan-service';
 import { CallPlanLines } from './CallPlanLines';
 import { CALL_PLAN_POLL_MS, planBannerLines } from './call-plan-banner-model';
+import { useBringsControlsBack } from './room/hidden-controls-context';
 
 export type CallPlanBannerProps = { conversationId: string | null; userId: string | null; active: boolean };
 
@@ -48,6 +49,7 @@ export function CallPlanBanner({ conversationId, userId, active }: CallPlanBanne
   }, [active, conversationId, userId]);
 
   const lines = state ? planBannerLines(state, userId, now) : [];
+  useBringsControlsBack(lines.map((l) => l.key));
   // Tick whenever there is a plan state, so a line appears the moment its threshold is crossed (the 10-minute warning).
   const ticking = state !== null;
   useEffect(() => {

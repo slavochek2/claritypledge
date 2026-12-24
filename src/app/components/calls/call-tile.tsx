@@ -6,7 +6,7 @@
  * the picture's top left (D61), and on a desktop the box takes the video's shape where filling it would cut much (D60).
  */
 import { useEffect, useRef, useState } from 'react';
-import { Bell, MicOff } from 'lucide-react';
+import { Bell } from 'lucide-react';
 import { getFirstName } from '@/app/components/partners/utils';
 import { PersonAvatar } from '@/components/ui/person-avatar';
 import { cn } from '@/lib/utils';
@@ -20,6 +20,8 @@ import { ConnectionBars, CornerBars } from './ConnectionBars';
 import { phoneCameraRatio, useVideoRatio } from './picture-fit';
 import { PictureRoom } from './PictureRoom';
 import { CORNER_UNDER_BAR } from './room/room-style';
+import { MutedMark } from './MutedMark';
+import { useDrawn } from './room/hidden-controls-context';
 
 interface CallTileViewProps {
   tile: CallTile;
@@ -87,6 +89,7 @@ function Picture({ tile, small, inCorner, ownOnPhone, author, onRatio }: { tile:
   const ref = useRef<HTMLVideoElement>(null);
   const ratio = useVideoRatio(ref, tile.video ?? null, ownOnPhone ? phoneCameraRatio() : inCorner ? null : undefined);
   useEffect(() => onRatio(ratio), [ratio, onRatio]);
+  useDrawn('picture', Boolean(tile.video));
   useEffect(() => {
     const el = ref.current;
     const track = tile.video;
@@ -113,31 +116,29 @@ function OwnMarks({ tile, mutedLabel, speakingLabel }: { tile: CallTile; mutedLa
   return (
     <>
       <CornerBars quality={tile.quality} name={tile.name} onlyWhenWeak />
-      {tile.micMuted && <span className="absolute bottom-1.5 right-1.5 z-10 flex"><MutedMark label={mutedLabel} /></span>}
+      {tile.micMuted && <span className="absolute bottom-1.5 right-1.5 z-10 flex"><MutedMark label={mutedLabel} own /></span>}
       {tile.isSpeaking && <span data-testid="call-tile-speaking" className="sr-only">{speakingLabel}</span>}
     </>
   );
 }
 
-function MutedMark({ label }: { label: string }) {
-  return <span data-testid="call-tile-muted" role="img" aria-label={label} title={label} className="shrink-0 rounded-md bg-black/55 p-1 text-white"><MicOff size={12} aria-hidden="true" /></span>;
-}
-
 /** The name row stops short of what stands in the corner: the role card, or your own small picture. */
-function NameRow({ tile, small, mutedLabel, speakingLabel, besideCard, cardBeside, duringRound }: {
+function NameRow({ tile, small, mutedLabel, speakingLabel, besideCard, cardBeside, duringRound, toTheEdge }: {
   tile: CallTile; small: boolean; mutedLabel: string; speakingLabel: string; besideCard: boolean; cardBeside: boolean; duringRound: boolean;
+  /** The picture runs on under the phone's own bottom bar while the controls are hidden (P1909); its name does not. */
+  toTheEdge: boolean;
 }) {
   const you = duringRound && tile.isLocal;
   return (
     // The one card is 56% of the picture (300 px at most), whoever reads it, so the name stops short of it; your own small
     // picture takes less (on a phone up to 144 px and its margins, D122).
-    <span className={cn('absolute bottom-1.5 left-1.5 z-10 flex items-center gap-1', !besideCard ? 'max-w-[calc(100%-0.75rem)]' : cardBeside ? 'max-w-[calc(44%-1rem)]' : 'max-w-[calc(70%-1rem)] max-lg:max-w-[min(calc(70%-1rem),calc(100%-10.25rem))]')}>
+    <span className={cn('absolute left-1.5 z-10 flex items-center gap-1', toTheEdge ? 'bottom-[calc(0.375rem+var(--edge-bottom,0px))]' : 'bottom-1.5', !besideCard ? 'max-w-[calc(100%-0.75rem)]' : cardBeside ? 'max-w-[calc(44%-1rem)]' : 'max-w-[calc(70%-1rem)] max-lg:max-w-[min(calc(70%-1rem),calc(100%-10.25rem))]')}>
       <span className={cn('flex min-w-0 items-center rounded-md bg-black/55 px-1.5 py-0.5 font-medium text-white', small ? 'text-[11px]' : 'text-xs')}>
         <ConnectionBars quality={tile.quality} className="mr-1" onlyWhenWeak={duringRound} />
         <span data-testid="call-tile-name" className="truncate">{you ? LISTENING_GAME_UI.you : small ? getFirstName(tile.name) : tile.name}</span>
         {tile.isLocal && !small && !you && <span className="shrink-0 whitespace-pre"> {LISTENING_GAME_UI.youSuffix}</span>}
       </span>
-      {tile.micMuted && <MutedMark label={mutedLabel} />}
+      {tile.micMuted && <MutedMark label={mutedLabel} own={tile.isLocal} />}
       {tile.isSpeaking && <span data-testid="call-tile-speaking" className="sr-only">{speakingLabel}</span>}
     </span>
   );
@@ -173,7 +174,7 @@ export function CallTileView({ tile, speakingLabel, mutedLabel, listening, small
       className={cn('relative h-full w-full overflow-hidden rounded-xl bg-neutral-800 lg:rounded-2xl', tile.isSpeaking && 'ring-2 ring-white/70', className, ownShape && 'aspect-auto h-full max-h-none')}
     >
       <Picture tile={tile} small={small} inCorner={fit === 'corner'} ownOnPhone={ownOnPhone} author={author} onRatio={setRatio} />
-      {ownOnPhone ? <OwnMarks tile={tile} mutedLabel={mutedLabel} speakingLabel={speakingLabel} /> : <NameRow tile={tile} small={small} mutedLabel={mutedLabel} speakingLabel={speakingLabel} besideCard={corner || clearCorner} cardBeside={corner} duringRound={duringRound} />}
+      {ownOnPhone ? <OwnMarks tile={tile} mutedLabel={mutedLabel} speakingLabel={speakingLabel} /> : <NameRow tile={tile} small={small} mutedLabel={mutedLabel} speakingLabel={speakingLabel} besideCard={corner || clearCorner} cardBeside={corner} duringRound={duringRound} toTheEdge={underBar} />}
       {listening && <TileListeningMarks listening={listening} small={small} underBar={underBar} checkOnly={duringRound} noMark={noMark} />}
       {corner && side && <CallRoleCard side={side} place="corner" />}
     </div>

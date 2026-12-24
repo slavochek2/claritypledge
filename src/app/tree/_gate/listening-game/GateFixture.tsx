@@ -8,7 +8,9 @@
  *   host-watcher | others (a round you are not watching) | mobile-drawer (as active-round) | two-idle | before-yes (you have not opted in) | alone
  * `kind=dm`: a one-on-one call. `tiles=N` up to 90. `video=1`: pictures. `point=1` or `story=1`: what the round is about.
  * `unread=N`: N messages arrive. `recording=1`: the call is recorded. `transcribe=0`: transcribing is not offered; `transcribe=on`: you are transcribing.
- * `share=them` or `share=me`: a screen is shared.
+ * `share=them` (still loading), `share=screen` (its picture is there) or `share=me`: a screen is shared.
+ * P1909: `video=faces`: drawn pictures. `viewer=user-id-2`: who you are. `game=off`: a call without listening. `muted=1`: you are muted. `mark=1`: you are
+ * being transcribed. What happens after it opened: use-fixture-events.ts.
  * P1862: `bars=1` rates everyone's connection, one of each kind in turn, and mutes every second person.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -29,6 +31,9 @@ import { ListeningGameContext } from '@/app/pages/chat/call/ListeningGameContext
 import { ListeningRoundThreadView } from '@/app/pages/chat/call/ListeningRoundThreadView';
 import { AUTHOR_NAMES, FAKE_AUTHORS, FIXTURE_POINT_ID, MAX_TILES, buildFixtureChecks, buildFixtureGame, buildFixtureRound, makeFakeChat, makeTiles, viewerFor } from './fixture-data';
 import { useFixtureContext, useFixtureWiring } from './use-fixture-call';
+import { useFixtureCapture, useFixtureEvents, useFixtureHappenings, useFixturePeople, type FixtureEvents } from './use-fixture-events';
+import { RoomCaptureContext } from '@/app/contexts/room-capture-context';
+import { AloneCheckDialog } from '@/app/components/calls/AloneCheckDialog';
 import { seedClarifyAvailability } from '@/app/pages/chat/use-clarify-availability';
 import { cn } from '@/lib/utils';
 
@@ -108,6 +113,12 @@ function panelOf(game: ReturnType<typeof useFixtureWiring>, { viewerId, isDeskto
   return <ListeningRoundThreadView conversationId="conv-id-1" rootId="root-msg-1" viewerId={viewerId} authors={FAKE_AUTHORS} onBackToChat={() => game.setActiveThreadId(null)} closePanel={() => game.setActiveThreadId(null)} />;
 }
 
+/** The app's own "Are you still there?" dialog, drawn as after 20 minutes alone. */
+const ALONE = { status: 'in-call', eventMeeting: true, tiles: [] } as never;
+function FixtureStillThere() {
+  return <AloneCheckDialog call={ALONE} conversationId="conv-id-1" meetingChat onLeave={async () => undefined} stillHereOverride={async () => true} />;
+}
+
 const RATINGS = ['poor', 'excellent', 'good', 'lost'] as const;
 
 /** The side panel's frame. A watcher's round on a phone is the round sheet, which tells the stage how far it reaches over it
@@ -119,40 +130,71 @@ function useFixtureSheet(phase: string, isDesktop: boolean, open: boolean) {
   return { ref, className: isDesktop ? SHEET_FRAME.desktop : watching ? SHEET_FRAME.phoneRound : phase === 'drafting' ? SHEET_FRAME.phoneAboveTray : SHEET_FRAME.phone };
 }
 
+/** The people: how many, with which pictures and marks, and what changed on them since. */
+function useFixtureTiles(params: URLSearchParams, tileCount: number, viewerId: string, people: FixtureEvents['people']) {
+  const video = params.get('video');
+  const withBars = params.get('bars') === '1';
+  const muted = params.get('muted') === '1';
+  const tiles = useMemo(() => {
+    const made = makeTiles(tileCount, viewerId, 'user-id-2', video === 'faces' ? 'faces' : video === '1');
+    const rated = withBars ? made.map((t, i) => ({ ...t, quality: RATINGS[i % RATINGS.length], micMuted: i % 2 === 1 })) : made;
+    return muted ? rated.map((t) => (t.isLocal ? { ...t, micMuted: true } : t)) : rated;
+  }, [tileCount, viewerId, video, withBars, muted]);
+  return useFixturePeople(tiles, people);
+}
+
+/** The finished round's result stays on the sheet until it is closed. */
+function useFixtureOver(wired: ReturnType<typeof useFixtureWiring>, over: boolean) {
+  const [closed, setClosed] = useState(false);
+  return useMemo(() => {
+    const round = over && !closed ? buildFixtureRound('verified-10') : null;
+    return round ? { ...wired, over: { round, close: () => setClosed(true) } } : wired;
+  }, [wired, over, closed]);
+}
+
+/** `message`: the one-on-one's line after the other person left. */
+const modelOf = (isDm: boolean, message: string | undefined, chat: unknown) =>
+  ({ mode: isDm ? 'direct' : 'group', conversationId: 'conv-id-1', name: isDm ? 'Test Listener' : 'Event Meeting', status: '04:12', direct: isDm, message: message ?? null, chat }) as unknown as ScreenModel;
+
+/** Who else transcribes the call (`other=1`, or an event of it), and what a press on Join does. */
+const otherOf = (on: boolean) => (on ? { otherName: 'Test Listener', onJoin: nothing } : { otherName: null, onJoin: undefined });
+
 export function GateFixture() {
   const [params] = useSearchParams();
-  const phase = params.get('phase') ?? 'active-round';
+  const events = useFixtureEvents();
+  const opened = params.get('phase') ?? 'active-round';
+  const phase = events.phase ?? opened;
   const isDm = params.get('kind') === 'dm';
-  const withVideo = params.get('video') === '1';
   const tileCount = phase === 'alone' ? 1 : isDm ? 2 : Math.max(1, Math.min(MAX_TILES, Number(params.get('tiles') ?? '6')));
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
   const root = useRef<HTMLDivElement>(null);
-  const viewerId = viewerFor(phase);
-  const withBars = params.get('bars') === '1';
+  const viewerId = params.get('viewer') ?? viewerFor(phase);
   // ?clarify=1: the server has said Clarify drafting is on, so a phone's card shows Clarify beside the ask (D20 at 320 px).
   useState(() => { if (params.get('clarify') === '1') seedClarifyAvailability(true); });
-  const tiles = useMemo(() => {
-    const made = makeTiles(tileCount, viewerId, 'user-id-2', withVideo);
-    return withBars ? made.map((t, i) => ({ ...t, quality: RATINGS[i % RATINGS.length], micMuted: i % 2 === 1 })) : made;
-  }, [tileCount, viewerId, withVideo, withBars]);
-  const ctx = useFixtureContext(tiles, params.get('recording') === '1', (params.get('share') ?? undefined) as 'me' | 'them' | undefined);
+  const tiles = useFixtureTiles(params, tileCount, viewerId, events.people);
+  const called = useFixtureContext(tiles, params.get('recording') === '1', (params.get('share') ?? undefined) as 'me' | 'them' | 'screen' | undefined);
+  const ctx = useFixtureHappenings(called, events, viewerId);
+  const capture = useFixtureCapture(params.get('mark') === '1', events.capture);
   const listening = useFixtureGame(params, phase, isDm);
-  const game = useFixtureWiring(listening, viewerId, tiles, phase === 'watcher-thread' || phase === 'host-watcher');
+  const wired = useFixtureWiring(params.get('game') === 'off' ? { ...listening, enabled: false } : listening, viewerId, tiles, phase === 'watcher-thread' || phase === 'host-watcher');
+  const game = useFixtureOver(wired, events.over === true);
   const { people, record } = useSidePanels(isDesktop, usePeopleWiring(tiles, true, FAKE_AUTHORS, root), root);
   const panels = useRoomPanels({ sheets: useRoomSheets(true, root), people, record, ask: game.ask, isDesktop, root });
-  const chat = useArrivingChat(Number(params.get('unread') ?? '0'));
-  const model: ScreenModel = { mode: isDm ? 'direct' : 'group', conversationId: 'conv-id-1', name: isDm ? 'Test Listener' : 'Event Meeting', status: '04:12', direct: isDm, message: null, chat } as unknown as ScreenModel;
+  const chat = useArrivingChat(events.unread ?? Number(params.get('unread') ?? '0'));
+  const model = modelOf(isDm, events.message, chat);
 
+  const other = params.get('other') === '1' || events.recordingIds !== undefined;
   const panel = panelOf(game, { viewerId, isDesktop, tiles });
   const sheet = useFixtureSheet(phase, isDesktop, panel !== null && !panels.covering);
   const sideGame = useMemo(() => ({ ...game, round: { ...game.round, rootId: null }, listening: { ...game.listening, drafting: false } }), [game]);
 
   return (
+    <RoomCaptureContext.Provider value={capture}>
     <ListeningGameContext.Provider value={game.listeningCtxValue}>
-      <div ref={root} data-testid="p1725-gate-fixture" data-phase={phase} className={cn('fixed inset-0 flex overflow-hidden bg-neutral-900 text-white', joinLineVar(params.get('other') === '1', isDesktop))}>
+      <div ref={root} data-testid="p1725-gate-fixture" data-phase={phase} className={cn('fixed inset-0 flex overflow-hidden bg-neutral-900 text-white', joinLineVar(other, isDesktop))}>
         <RoomColumn
           ctx={ctx} model={model} userId={viewerId} authors={FAKE_AUTHORS} game={game}
-          tr={{ transcribe: transcribeOf(params.get('transcribe')), otherName: params.get('other') === '1' ? 'Test Listener' : null, onJoin: params.get('other') === '1' ? nothing : undefined, onAction: nothing, question: NOT_ASKED }}
+          tr={{ transcribe: transcribeOf(params.get('transcribe')), ...otherOf(other), onAction: nothing, question: NOT_ASKED }}
           panels={panels} isDesktop={isDesktop} inCall panelOpen={panel !== null || panels.covering} topHeader="pt-2"
           chat={{ press: nothing, shown: false, roundAway: panels.covering, choiceShown: game.listening.drafting && !panels.covering }} minimise={nothing} pillGone={false} onEnd={nothing} onMirror={nothing}
           onReturnToRound={() => { panels.uncover(); game.round.unfold(); }} goToChat={nothing}
@@ -168,7 +210,9 @@ export function GateFixture() {
           open={game.principleOpen} eventId={null} chatConversationId="conv-id-1" selfOptedIn={game.listening.selfOptedIn} optedInIds={game.listening.optedInIds}
           rosterLoaded callName={model.name} onClose={() => game.setPrincipleOpen(false)} onSelectChoice={game.ask.choosePrinciple}
         />
+        {events.stillThere && <FixtureStillThere />}
       </div>
     </ListeningGameContext.Provider>
+    </RoomCaptureContext.Provider>
   );
 }

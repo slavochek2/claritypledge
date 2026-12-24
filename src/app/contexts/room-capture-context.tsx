@@ -182,7 +182,8 @@ export interface RoomCaptureContextValue {
 
 const noop = () => {};
 
-const RoomCaptureContext = createContext<RoomCaptureContextValue>(ROOM_CAPTURE_IDLE);
+// eslint-disable-next-line react-refresh/only-export-components -- the call screen's gate fixture stands in for a capture
+export const RoomCaptureContext = createContext<RoomCaptureContextValue>(ROOM_CAPTURE_IDLE);
 
 // eslint-disable-next-line react-refresh/only-export-components
 export function useRoomCapture(): RoomCaptureContextValue {

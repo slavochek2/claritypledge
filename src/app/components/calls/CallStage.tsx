@@ -20,6 +20,7 @@ import { PictureRoom } from './PictureRoom';
 import { evenGrid } from './even-grid';
 import { phoneCameraRatio, useRoom } from './picture-fit';
 import { CornerBars } from './ConnectionBars';
+import { MutedMark } from './MutedMark';
 import type { ScreenModel } from './call-screen-model';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
 import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
@@ -60,7 +61,8 @@ function Portrait({ model, tile, onOk }: { model: ScreenModel; tile?: CallTile; 
 /** R3: the room your own small picture has on a phone. Your whole picture shows in its own shape, 144 px on its longer side
  *  (round 11, D122: a wide camera stood in the room of an upright one, about 80 x 45 px). */
 const SELF_ROOM = 'h-36 w-36 landscape:h-20';
-const SELF_VIEW = { phone: cn('absolute bottom-2 right-2 max-h-[62%]', SELF_ROOM), phoneOff: 'absolute bottom-2 right-2 h-28 max-h-[62%] w-20', desktop: 'absolute bottom-3 right-3 aspect-video w-[22%] min-w-44 max-w-72' };
+/** P1909: it stands clear of the phone's own bottom bar, which the stage reaches while the controls are hidden. */
+const SELF_VIEW = { phone: cn('absolute bottom-[calc(0.5rem+var(--edge-bottom,0px))] right-2 max-h-[62%]', SELF_ROOM), phoneOff: 'absolute bottom-[calc(0.5rem+var(--edge-bottom,0px))] right-2 h-28 max-h-[62%] w-20', desktop: 'absolute bottom-3 right-3 aspect-video w-[22%] min-w-44 max-w-72' };
 
 function SelfPicture({ self, video, onPhone }: { self: CallTile; video: NonNullable<CallTile['video']>; onPhone: boolean }) {
   const [ratio, setRatio] = useState<number | null>(null);
@@ -70,6 +72,7 @@ function SelfPicture({ self, video, onPhone }: { self: CallTile; video: NonNulla
         <div style={box} className={cn('relative overflow-hidden rounded-xl border border-white/20 bg-black shadow-lg', !box && 'h-full w-full')}>
           <TrackVideo track={video} mirror onRatio={setRatio} />
           <CornerBars quality={self.quality} name={self.name} onlyWhenWeak={onPhone} />
+          {onPhone && self.micMuted && <span className="absolute bottom-1.5 right-1.5 z-10 flex"><MutedMark label={ROOM_CALL_COPY.mutedMark} own /></span>}
         </div>
       )}
     </PictureRoom>
@@ -88,9 +91,14 @@ function DirectStage({ model, call, isDesktop }: { model: ScreenModel; call: Use
       ) : (
         <Portrait model={model} tile={remote} />
       )}
-      {remote && <CornerBars quality={remote.quality} name={remote.name} />}
+      {remote && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-[var(--edge-bottom,0px)] top-0">
+          <CornerBars quality={remote.quality} name={remote.name} />
+          {!isDesktop && remote.micMuted && <span className={cn('absolute bottom-1.5 z-10 flex', remote.quality && remote.quality !== 'unknown' ? 'left-10' : 'left-1.5')}><MutedMark label={ROOM_CALL_COPY.mutedMark} /></span>}
+        </div>
+      )}
       {self?.video && (
-        <div data-testid="call-self-view" className={isDesktop ? SELF_VIEW.desktop : cn('absolute bottom-3 right-3', SELF_ROOM)}><SelfPicture self={self} video={self.video} onPhone={!isDesktop} /></div>
+        <div data-testid="call-self-view" className={isDesktop ? SELF_VIEW.desktop : cn('absolute bottom-[calc(0.75rem+var(--edge-bottom,0px))] right-3', SELF_ROOM)}><SelfPicture self={self} video={self.video} onPhone={!isDesktop} /></div>
       )}
     </div>
   );
@@ -269,7 +277,7 @@ function RoomStage({ call, pinnedParticipantIds = [], isDesktop, listening, user
   // pictures keep their size under it instead of making room for it (they would shrink to nothing).
   const clearsBar = isDesktop || inRound || tiles.length > 2;
   return (
-    <div data-testid="call-stage-viewport" className={cn('relative h-full w-full overflow-hidden p-1.5 max-lg:pb-[calc(0.375rem+var(--sheet-over,0px))] lg:p-2 max-lg:[@media(max-height:500px)]:!pb-1.5', clearsBar && BELOW_TOP_BAR)}>
+    <div data-testid="call-stage-viewport" className={cn('relative h-full w-full overflow-hidden p-1.5 max-lg:pb-[calc(0.375rem+var(--sheet-over,0px)+var(--stage-edge,0px))] lg:p-2 max-lg:[@media(max-height:500px)]:!pb-[calc(0.375rem+var(--stage-edge,0px))]', clearsBar && cn(BELOW_TOP_BAR, '[--stage-edge:var(--edge-bottom,0px)]'))}>
       {notice && <StageNotice message={notice} />}
       {inRound
         ? <PairAndStrip tiles={tiles} pairIds={pinnedParticipantIds} isDesktop={isDesktop} listening={listening} tileOf={tileOf} authors={authors} />
