@@ -50,13 +50,26 @@ describe('call plan banner text', () => {
     expect(planBannerLines(state, 'b', NOW)).toEqual([{ key: 'grace-b', showUpgrade: false, message: 'Your time in this call ends in 2:05.', detail: "The host's free plan allows one-on-one calls." }]);
     expect(planBannerLines(state, 'c', NOW)).toEqual([]);
   });
-  it('host sees the 45-minute notice only within 10 minutes of the end; nothing when the host is not limited', () => {
+  it('a Free host sees the 45-minute notice within 10 minutes of the end, with Upgrade', () => {
     const near = planBannerLines({ is_host: true, host_limited: true, ends_at: iso(540_000), grace: [] }, 'a', NOW);
     expect(near[0].message).toBe('This call ends in 9:00.');
     expect(near[0].detail).toBe('Free calls end after 45\u00a0minutes.');
     expect(near[0].showUpgrade).toBe(true);
     expect(planBannerLines({ is_host: true, host_limited: true, ends_at: iso(700_000), grace: [] }, 'a', NOW)).toEqual([]);
-    expect(planBannerLines({ is_host: true, host_limited: false, ends_at: iso(60_000), grace: [] }, 'a', NOW)).toEqual([]);
+  });
+  // P1892 (founder, 2026-12-24): before, nobody but a Free host was told that a call was about to stop.
+  it.each([
+    ['a guest of a Free host', { is_host: false, host_limited: true }],
+    ['a Premium host', { is_host: true, host_limited: false }],
+    ['a guest of a Premium host', { is_host: false, host_limited: false }],
+  ])('%s sees the end 5 minutes before it, with no plan and no Upgrade', (_who, who) => {
+    const at = (ms: number) => planBannerLines({ ...who, ends_at: iso(ms), grace: [] }, 'x', NOW);
+    expect(at(300_000)).toEqual([{ key: 'call-end', message: 'This call ends in 5:00.', showUpgrade: false }]);
+    expect(at(301_000)).toEqual([]);
+    expect(at(0)).toEqual([]);
+  });
+  it('someone no longer in the call sees nothing', () => {
+    expect(planBannerLines({}, 'a', NOW)).toEqual([]);
   });
 });
 

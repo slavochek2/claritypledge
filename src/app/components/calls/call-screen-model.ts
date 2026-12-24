@@ -16,9 +16,11 @@
 import type { CallContextValue } from '@/app/contexts/call-context';
 import { callBusy } from '@/app/contexts/call-context';
 import type { ChatSummary } from '@/app/data/chat-service';
+import type { CallFailure } from '@/lib/calls/use-call';
 import { CALL_SCREEN_COPY, formatCallTimer, formatWaitLeft } from '@/app/pages/chat/call/call-screen-copy';
 import { ROOM_CALL_COPY, endMessage } from '@/app/pages/chat/call/call-room-copy';
 import { chatName, refusalMessage } from './call-ui-kit';
+import { ownTimeWasOver } from './own-time-over';
 
 /** P1777 D3 copy (founder, 2026-12-04: "yes, say 'You left the call'"; the meeting form for events, as recommended). */
 export const AFTER_LEAVE_COPY = {
@@ -113,6 +115,12 @@ function leftModel(left: NonNullable<CallContextValue['left']>, chats: readonly 
   return { conversationId: left.conversationId, chat, name: chatName(chat), direct: false, mode: 'left', status: '', message };
 }
 
+/** Why the call failed or ended for this person, on the call screen and in the minimised call's bar. */
+export function failureText(ctx: CallContextValue, failure: CallFailure, conversationId: string, canWrite: boolean, now: number): string {
+  if (failure === 'removed' && !ctx.endReason && ownTimeWasOver(conversationId, now)) return ROOM_CALL_COPY.ownTimeOver;
+  return endMessage(failure, ctx.endReason, canWrite);
+}
+
 export function screenModel(ctx: CallContextValue, chats: readonly ChatSummary[], now: number): ScreenModel | null {
   const out = ctx.direct.outgoing;
   // Review round 4 (quality ratchet): the outgoing branch is its own helper.
@@ -127,7 +135,7 @@ export function screenModel(ctx: CallContextValue, chats: readonly ChatSummary[]
   const base = { conversationId: id, chat, name: chatName(chat), direct };
   if (!callBusy(call.status)) {
     if (call.status === 'failed' && call.failure && !ctx.dismissed) {
-      return { ...base, mode: 'ended', status: '', message: endMessage(call.failure, ctx.endReason, !!chat && !ctx.held), ownHoursUsed: call.failure === 'share_used' };
+      return { ...base, mode: 'ended', status: '', message: failureText(ctx, call.failure, id, !!chat && !ctx.held, now), ownHoursUsed: call.failure === 'share_used' };
     }
     return null;
   }

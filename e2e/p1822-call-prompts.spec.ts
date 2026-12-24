@@ -3,8 +3,9 @@
  * @description P1822 item 6, browser half, in real Chromium against TEST: a Free host (no plan row, not exempt, enforce on) is in
  * a circle call with person A; person B joins as the third person and is admitted (not refused). B sees their own grace line
  * counting down; the host sees B listed as graced with an Upgrade link to /pricing; A sees no grace line. Optionally the host's
- * 45-minute notice appears once the call's ends_at is within 10 minutes. The 5-minute removal is proven by
- * scripts/test-p1822-grace.sh (server half); nothing here waits for it. Screenshots: test-results/p1822-call-shots (git-ignored).
+ * 45-minute notice appears once the call's ends_at is within 10 minutes. P1892: everyone else reads the end 5 minutes before it, a
+ * Premium host included, and the third person is told why they were taken out (their start is moved back, so nobody waits
+ * 5 minutes; the rule itself is proven by scripts/test-p1822-grace.sh). Screenshots: test-results/p1822-call-shots (git-ignored).
  *
  * Run: npx playwright test e2e/p1822-call-prompts.spec.ts --project=chromium --retries=0
  */
@@ -281,10 +282,57 @@ test('the host sees the 45-minute notice once the call ends within 10 minutes', 
     await expect(pageH.getByTestId('chat-call-leave')).toBeInViewport({ ratio: 1 });
   }
   await pageH.setViewportSize({ width: 1280, height: 800 });
-  // The notice is the host's: neither guest sees it.
+  // At 9 minutes the notice is the Free host's, who can still do something about it: neither guest sees it.
   // Each guest polls every 15 s: wait one full period after the deadline moved, so their fetch has happened.
   await pageA.waitForTimeout(20_000);
   await expect(pageA.getByTestId('call-plan-call-end')).toHaveCount(0);
   await expect(pageB.getByTestId('call-plan-call-end')).toHaveCount(0);
   await expect(up).toHaveAttribute('href', '/pricing');
+});
+
+/** Moves the running call's end; the sweep may move it back, so again on every pass until `seen`. */
+async function endsIn(minutes: number, seen: () => Promise<boolean>) {
+  await expect.poll(async () => {
+    const { data, error } = await supabaseAdmin.from('chat_calls').update({ ends_at: new Date(Date.now() + minutes * 60_000).toISOString() })
+      .eq('conversation_id', conv).is('ended_at', null).select('id');
+    expect(error).toBeNull();
+    expect(data ?? []).toHaveLength(1);
+    return seen();
+  }, { timeout: 60_000, intervals: [2_000, 5_000] }).toBe(true);
+}
+
+test('P1892: 5 minutes before the end the guests read it too, with no plan and no Upgrade', async () => {
+  const [a, b] = [pageA, pageB].map((p) => p.getByTestId('call-plan-call-end'));
+  await endsIn(4, async () => (await a.isVisible()) && (await b.isVisible()));
+  await expect(a).toHaveText(/^\s*This call ends in [0-4]:\d{2}\.\s*$/);
+  await expect(pageA.getByTestId('call-plan-upgrade')).toHaveCount(0);
+  await expect(pageB.getByTestId('call-plan-upgrade')).toHaveCount(0);
+  for (const [w, h] of WIDTHS) {
+    await pageA.setViewportSize({ width: w, height: h });
+    await expect(pageA.getByTestId('chat-call-leave'), `Leave at ${w}x${h}`).toBeInViewport({ ratio: 1 });
+  }
+  await shoot(pageA, 'guest-call-ends');
+});
+
+test('P1892: the third person whose 5 minutes are over reads why, and the others stay', async () => {
+  const { data, error } = await supabaseAdmin.from('plan_call_grace').update({ started_at: new Date(Date.now() - 6 * 60_000).toISOString() })
+    .eq('user_id', B.user.id).select('user_id');
+  expect(error).toBeNull();
+  expect(data ?? []).toHaveLength(1);
+  const why = pageB.getByTestId('call-screen-message');
+  await expect(why).toHaveText("Your time in this call ended. The host's free plan allows one-on-one calls.", { timeout: 200_000 });
+  await shoot(pageB, 'person-b-time-over');
+  await expect(pageH.getByTestId('call-screen')).toHaveAttribute('data-mode', 'group');
+  await expect(pageA.getByTestId('call-screen')).toHaveAttribute('data-mode', 'group');
+});
+
+test('P1892: a host without the Free limits reads the end too, 5 minutes before it, with no Upgrade', async () => {
+  const { error } = await supabaseAdmin.from('plan_exempt').insert({ user_id: H.user.id }); // counts as Premium; goes with the user
+  expect(error).toBeNull();
+  const h = pageH.getByTestId('call-plan-call-end');
+  await endsIn(8, async () => !(await h.isVisible())); // at 8 minutes a Free host's notice goes: nothing for them to do
+  await endsIn(4, async () => (await h.isVisible()) && (await pageA.getByTestId('call-plan-call-end').isVisible()));
+  await expect(h).toHaveText(/^\s*This call ends in [0-4]:\d{2}\.\s*$/);
+  await expect(pageH.getByTestId('call-plan-upgrade')).toHaveCount(0);
+  await shoot(pageH, 'premium-host-call-ends');
 });

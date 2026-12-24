@@ -9,8 +9,10 @@ import { isStoreApp } from '@/lib/store-app';
 
 /** How often the plan state is read while in a call. */
 export const CALL_PLAN_POLL_MS = 15_000;
-/** The free call-length notice appears this long before the call ends. */
+/** A Free host reads that the call ends this long before it does: time to upgrade, which keeps it going. */
 export const CALL_END_NOTICE_MS = 10 * 60_000;
+/** P1892 (founder, 2026-12-24): everyone else, in any call: a guest, a Premium host's 3 hours, an event's end. */
+export const CALL_END_ALL_MS = 5 * 60_000;
 
 export interface PlanBannerLine {
   key: string;
@@ -35,20 +37,19 @@ export function planBannerLines(
   nowMs: number,
   storeApp: boolean = isStoreApp(),
 ): PlanBannerLine[] {
-  if (!state.host_limited) return [];
   const lines: PlanBannerLine[] = [];
   // First, because it is about everyone, and a long list scrolls on a short phone.
-  if (state.is_host && state.ends_at) {
+  if (state.ends_at) {
+    const freeHost = state.is_host === true && state.host_limited === true;
     const left = Date.parse(state.ends_at) - nowMs;
-    if (Number.isFinite(left) && left > 0 && left <= CALL_END_NOTICE_MS) {
-      lines.push({
-        key: 'call-end',
-        message: `This call ends in ${formatCountdown(left)}.`,
-        detail: 'Free calls end after 45\u00a0minutes.',
-        showUpgrade: true,
-      });
+    if (Number.isFinite(left) && left > 0 && left <= (freeHost ? CALL_END_NOTICE_MS : CALL_END_ALL_MS)) {
+      const message = `This call ends in ${formatCountdown(left)}.`;
+      lines.push(freeHost
+        ? { key: 'call-end', message, detail: 'Free calls end after 45\u00a0minutes.', showUpgrade: true }
+        : { key: 'call-end', message, showUpgrade: false });
     }
   }
+  if (!state.host_limited) return lines;
   for (const g of state.grace ?? []) {
     const left = Date.parse(g.until) - nowMs;
     if (!Number.isFinite(left) || left <= 0) continue;

@@ -79,6 +79,8 @@ export const ROOM_CALL_COPY = {
     removed: 'You were removed from the call.',
     ended: 'The call ended.',
   } satisfies Record<CallFailure, string>,
+  /** P1892: taken out because the 5 minutes of a third person in a Free host's call were over. */
+  ownTimeOver: "Your time in this call ended. The host's free plan allows one-on-one calls.", // [copy] draft
   /** A server end, read from the call row (D8). */
   serverEnds: {
     hour: 'The call ended: it reached its time limit.',

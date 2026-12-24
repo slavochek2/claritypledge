@@ -1,12 +1,13 @@
 /**
  * @file CallPlanBanner.tsx
  * @description P1822 D6: while in a call, reads the plan state every 15 seconds and shows the countdown lines
- * (a graced third person, the host's free call length). A failed read shows nothing and tries again at the next poll.
+ * (a graced third person; the call's end, for everyone in it since P1892). A failed read shows nothing and tries again at the next poll.
  */
 import { useEffect, useState } from 'react';
 import { fetchCallPlanState, type CallPlanState } from '@/app/data/plan-service';
 import { CallPlanLines } from './CallPlanLines';
 import { CALL_PLAN_POLL_MS, planBannerLines } from './call-plan-banner-model';
+import { noteOwnTime } from './own-time-over';
 
 export type CallPlanBannerProps = { conversationId: string | null; userId: string | null; active: boolean };
 
@@ -32,6 +33,7 @@ export function CallPlanBanner({ conversationId, userId, active }: CallPlanBanne
       const land = (s: CallPlanState | null) => {
         if (cancelled || seq <= applied) return;
         applied = seq;
+        if (s) noteOwnTime(conversationId, userId, s);
         setState(s);
       };
       fetchCallPlanState(conversationId).then(land, () => land(null));
@@ -45,7 +47,7 @@ export function CallPlanBanner({ conversationId, userId, active }: CallPlanBanne
       clearInterval(id);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [active, conversationId]);
+  }, [active, conversationId, userId]);
 
   const lines = state ? planBannerLines(state, userId, now) : [];
   // Tick whenever there is a plan state, so a line appears the moment its threshold is crossed (the 10-minute warning).
