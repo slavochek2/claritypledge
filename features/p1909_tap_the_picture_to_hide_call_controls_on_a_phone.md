@@ -94,7 +94,7 @@ The shared screen's own full view (its Maximise button) stays as it is; it is a 
 - **iPhone and iPad:** full screen is not asked for. iPhone's Safari offers it only for a plain video, not for a page ([WebKit bug 206854](https://bugs.webkit.org/show_bug.cgi?id=206854), read 2026-12-24).
 - **The Android app from Google Play:** full screen is not asked for (`isStoreApp()`). The app's shell, Capacitor 8.6.3, answers such a request by ending full screen at once (`onShowCustomView` in its `BridgeWebChromeClient`, read 2026-12-24), which would look like Back and undo every hide. Only our controls hide until the app itself is changed, in [P1910](p1910_android_floating_call_window.md).
 
-The full-screen part is one switch in the code. `[FOUNDER DECISION: keep it in the browser? Chrome shows its own "to exit full screen, drag from the top and touch the back button" at every hide, for 9 to 13 seconds, over the bottom of the picture and most of your own small one (seen on the S22 Ultra, Chrome 159). Decided on the founder's phone at the build's look; nothing else here depends on it.]`
+The full-screen part is one switch in the code. **Decided by the founder, 2026-12-24: keep it on,** after comparing both on the real phone's screens. Known cost: Chrome shows its own "to exit full screen, drag from the top and touch the back button" at every hide, for 9 to 13 seconds, over the bottom of the picture and most of your own small one (seen on the S22 Ultra, Chrome 159).
 
 ### 6. Without seeing or touching the screen
 
