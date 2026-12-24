@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 619
+**Next ID:** 622
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6928,5 +6928,16 @@ Decided in P1742 on 2026-12-23: send only the voiced parts of each microphone, b
 **due:** month
 
 `transcribe_verbatim_argon` in `services/transcribe-room-batch/gemini_client.py` sends no output limit. It already refuses an unfinished answer, so no repeated text is saved, but the job is retried and each try could be billed to the model's full limit. No repetition was ever seen on this model. Its thinking counts towards the limit, so measure real use first. Drop if a month of logs shows no unfinished answer. Found in the P1907 review.
+
+---
+
+## Give two refusals of an event call their own words on the call screen
+
+**ID:** INBOX-621
+**Date:** 2026-12-24
+**Status:** proposed
+**due:** month
+
+`meeting_cancelled` and `meeting_not_open` have no text in `ROOM_CALL_COPY.ends` (`src/app/pages/chat/call/call-room-copy.ts`), so someone refused for either reason on the call screen reads the general line. The event page has both texts already. Found while building P1892, older than it. Done when both have a line there and a test that every refusal reason has one.
 
 ---
