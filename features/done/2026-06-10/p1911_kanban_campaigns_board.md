@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 447
 workstream: infrastructure
 created_date: '2026-12-24'
 tags: [kanban, outreach]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: medium
 driver: heuristic
 spec_review_hash: d597ec46184368d57f768db02252fe6a3afd25cb835752e46f0eed20358ef6bd
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-24
 ---
 
 # P1911: The Campaigns page shows every campaign as a board, by status
