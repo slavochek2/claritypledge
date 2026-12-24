@@ -20,7 +20,7 @@ import { spawn } from 'child_process'
 import { accessSync, constants, statSync } from 'fs'
 import { isAbsolute } from 'path'
 import { KANBAN_CONFIG } from '../config'
-import { CAMPAIGN_ID, LEAD_ID, MAX_TEXT, OUTCOMES, REPLY_VERSION, STATUSES, TYPES, parseEntries, parseView } from '../src/lib/replies'
+import { CAMPAIGN_ID, LEAD_ID, MAX_TEXT, OUTCOMES, REPLY_VERSION, STAGES, STATUSES, TYPES, parseEntries, parseView } from '../src/lib/replies'
 
 const MAX_OUTPUT = 16 * 1024 * 1024
 const TIMEOUT_MS: Record<string, number> = { fetch: 240_000, send: 120_000 }
@@ -212,6 +212,19 @@ export function registerRepliesRoutes(app: Express) {
     })
   setter('status', 'set-status', STATUSES)
   setter('type', 'set-type', TYPES)
+
+  // P1911: a campaign's column on the Campaigns page. The command keeps it in the campaign's own file; no sending starts or stops.
+  app.post('/api/replies/:campaign/stage', async (req, res) => {
+    const cmd = guard(req, res)
+    if (!cmd) return
+    const { campaign } = req.params
+    if (!CAMPAIGN_ID.test(campaign)) return res.status(400).json({ error: 'Invalid campaign' })
+    const stage = (req.body as { stage?: unknown } | undefined)?.stage
+    if (typeof stage !== 'string' || !(STAGES as readonly string[]).includes(stage)) return res.status(400).json({ error: 'Invalid stage' })
+    const r = await run(cmd, 'set-stage', [campaign, stage], null)
+    if (r.kind !== 'ok') return sendFailure(res, r)
+    res.json({ ok: true })
+  })
 
   // P1883: a dropped card — status and place in one write
   app.post('/api/replies/:campaign/:lead/move', async (req, res) => {

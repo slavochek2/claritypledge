@@ -1,6 +1,6 @@
 // P1873: fetch helpers for the Inbox and Campaigns pages. Nothing received is logged or stored.
 
-import { parseEntries, parseView, type AssistantEntry, type LeadStatus, type LeadType, type Outcome, type RepliesView } from '../../lib/replies'
+import { parseEntries, parseView, type AssistantEntry, type LeadStatus, type LeadType, type Outcome, type RepliesView, type Stage } from '../../lib/replies'
 
 export type ViewResult = { kind: 'ok'; view: RepliesView } | { kind: 'unreadable' } | { kind: 'busy' } | { kind: 'error' }
 
@@ -61,6 +61,16 @@ export const setType = (campaign: string, lead: string, type: LeadType) => postO
 export const saveDraft = (campaign: string, lead: string, text: string) => postOk(campaign, lead, 'draft', { text })
 
 export const move = (campaign: string, lead: string, from: LeadStatus, status: LeadStatus, order: number) => postOk(campaign, lead, 'move', { from, status, order })
+
+/** P1911: a campaign dropped in another column, or given another status on its page. */
+export async function setStage(campaign: string, stage: Stage): Promise<boolean> {
+  try {
+    const res = await fetch(`/api/replies/${encodeURIComponent(campaign)}/stage`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ stage }) })
+    return res.ok
+  } catch {
+    return false
+  }
+}
 
 /** True only when the command says it settled an answer. */
 export async function resolveSend(campaign: string, lead: string, outcome: Outcome): Promise<boolean> {

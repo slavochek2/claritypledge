@@ -7,7 +7,7 @@ import { join } from 'path'
 import { tmpdir } from 'os'
 import type { AddressInfo } from 'net'
 import type { Server } from 'http'
-import { parseView, safeLink } from '../../src/lib/replies'
+import { chatLink, parseView, profileLink, safeLink } from '../../src/lib/replies'
 import { fakeView } from './fixtures/p1873/fake-view.mjs'
 
 /**
@@ -108,6 +108,17 @@ describe('view', () => {
   it('the page can read what the route returns (view and check)', async () => {
     expect(parseView(await (await fetch(`${API}/api/replies`)).json())).not.toBeNull()
     expect(parseView(await (await post('/api/replies/check', {})).json())).not.toBeNull()
+  })
+
+  it('P1911: both routes pass the campaigns board on, without what they cannot read', async () => {
+    const good = { campaign: 'a', title: 'A campaign', stage: 'paused', target_list_url: null, copy_doc_url: null }
+    process.env.FAKE_CMD_BOARD = JSON.stringify([good, 'nope', { campaign: '--help' }])
+    try {
+      expect((await (await fetch(`${API}/api/replies`)).json()).board).toEqual([good])
+      expect((await (await post('/api/replies/check', {})).json()).board).toEqual([good])
+    } finally {
+      delete process.env.FAKE_CMD_BOARD
+    }
   })
 
   it('a response of the wrong shape is "Could not read replies", never an empty inbox', async () => {
@@ -211,6 +222,29 @@ describe('P1883 routes', () => {
   })
 })
 
+describe('P1911 a campaign moves', () => {
+  it('passes the campaign and the stage, and nothing else', async () => {
+    const r = await post('/api/replies/change-lead/stage', { stage: 'paused', extra: '--help' })
+    expect(r.status).toBe(200)
+    expect(await runs()).toEqual([{ verb: 'set-stage', args: ['change-lead', 'paused'], stdin: '' }])
+  })
+
+  it('a bad campaign, a bad stage or a foreign page changes nothing', async () => {
+    for (const [path, body] of [['--help', { stage: 'paused' }], ['a;b', { stage: 'paused' }], ['a', { stage: 'active' }], ['a', { stage: '--help' }], ['a', { stage: ['paused'] }], ['a', {}]] as const) {
+      expect((await post(`/api/replies/${encodeURIComponent(path)}/stage`, body)).status).toBe(400)
+    }
+    expect((await post('/api/replies/a/stage', { stage: 'paused' }, { ...JSON_HEADERS, Origin: 'https://evil.example' })).status).toBe(403)
+    expect(await runs()).toEqual([])
+  })
+
+  it('a refusal by the command is an error, not a silent success', async () => {
+    process.env.FAKE_CMD_MODE = 'fail'
+    const r = await post('/api/replies/a/stage', { stage: 'paused' })
+    expect(r.ok).toBe(false)
+    expect(await r.text()).not.toContain('SECRET')
+  })
+})
+
 describe('failures never leak content', () => {
   it('a failing command returns the fixed error; none of its output reaches the response or the log', async () => {
     process.env.FAKE_CMD_MODE = 'fail'
@@ -284,6 +318,9 @@ describe('contract helpers', () => {
     expect(safeLink('https://linkedin.com/messaging/thread/123/')).not.toBeNull()
     expect(safeLink('https://docs.google.com/spreadsheets/d/x/edit')).not.toBeNull()
     expect(safeLink('https://claude.ai/artifact/Ab12_x-9')).toBe('https://claude.ai/artifact/Ab12_x-9') // P1911
+    // a person's links stay LinkedIn only
+    expect(profileLink('https://claude.ai/artifact/Ab12_x-9')).toBeNull()
+    expect(chatLink('https://claude.ai/artifact/Ab12_x-9')).toBeNull()
     for (const bad of [
       'https://claude.ai/artifact/',
       'https://claude.ai/chat/x',

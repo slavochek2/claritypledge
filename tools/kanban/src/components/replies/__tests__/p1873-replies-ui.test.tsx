@@ -9,7 +9,7 @@ import { InboxView, type InboxViewProps } from '../InboxView'
 import { PAGE_BOUND_STYLE } from '../util'
 import { CampaignDetail, CampaignsView } from '../CampaignsPage'
 import { Assistant } from '../Side'
-import { afterSend, checkedAt, DRAFT_NOT_SAVED, initials, SEND_GENERAL, sendReason, withDraft } from '../util'
+import { boardCards, afterSend, checkedAt, DRAFT_NOT_SAVED, initials, SEND_GENERAL, sendReason, withDraft } from '../util'
 import { ChatPane } from '../ChatPane'
 import type { LeadActions } from '../LeadPanel'
 
@@ -173,7 +173,7 @@ describe('P1873 Inbox page', () => {
 describe('P1873 Campaigns detail', () => {
   const html = (mutate?: (raw: any) => void) => {
     const view = viewOf(mutate)
-    return renderToStaticMarkup(<CampaignDetail campaign={view.campaigns[0]} onBack={noop} onOpenInbox={noop} />)
+    return renderToStaticMarkup(<CampaignDetail onMove={noop} card={boardCards(view)[0]} onBack={noop} onOpenInbox={noop} />)
   }
 
   it('shows the four tiles, the results table and the link, and no message texts', () => {
@@ -241,7 +241,7 @@ describe('review fixes (round 1)', () => {
 
   it('an empty campaign list says so', () => {
     const view = viewOf((raw) => (raw.campaigns = []))
-    const out = renderToStaticMarkup(<CampaignsView view={view} openId={null} onOpen={noop} onOpenInbox={noop} />)
+    const out = renderToStaticMarkup(<CampaignsView onMove={noop} view={view} openId={null} onOpen={noop} onOpenInbox={noop} />)
     expect(out).toContain('No campaigns yet')
   })
 
@@ -300,24 +300,15 @@ describe('P1873 restyle helpers', () => {
     expect(initials('🚀 Ada')).toBe('🚀A')
   })
 
-  it('a campaign with no links shows no empty links card', () => {
+  it('a campaign with no links says so', () => {
     const view = viewOf((raw) => {
       raw.campaigns[0].meta.target_list_url = null
       raw.campaigns[0].meta.copy_doc_url = null
     })
     const id = view.campaigns[0].campaign
-    const out = renderToStaticMarkup(<CampaignsView view={view} openId={id} onOpen={noop} onOpenInbox={noop} />)
+    const out = renderToStaticMarkup(<CampaignsView onMove={noop} view={view} openId={id} onOpen={noop} onOpenInbox={noop} />)
     expect(out).not.toContain('rp-links')
-  })
-  // P1911: on the board the column says the status, so the pill is on the detail view only
-  it('a running campaign reads green, any other status grey, none shows no pill', () => {
-    const render = (status: string | null) => {
-      const view = viewOf((raw) => (raw.campaigns[0].meta.status = status))
-      return renderToStaticMarkup(<CampaignsView view={view} openId="test-campaign" onOpen={noop} onOpenInbox={noop} />)
-    }
-    expect(render('running')).toContain('rp-pill rp-pill-run')
-    expect(render('finished')).toContain('rp-pill rp-pill-fin')
-    expect(render(null)).not.toContain('rp-pill')
+    expect(out).toContain('No links yet')
   })
 
   it('list rows carry the type pill and the campaign tag', () => {

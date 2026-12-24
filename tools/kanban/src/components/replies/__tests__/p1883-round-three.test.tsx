@@ -153,7 +153,7 @@ describe('the order of cards', () => {
 })
 
 describe('the Campaigns page', () => {
-  const page = (view: RepliesView, openId: string | null = null) => renderToStaticMarkup(<CampaignsView view={view} openId={openId} onOpen={noop} onOpenInbox={noop} />)
+  const page = (view: RepliesView, openId: string | null = null) => renderToStaticMarkup(<CampaignsView onMove={noop} view={view} openId={openId} onOpen={noop} onOpenInbox={noop} />)
 
   it('leaves out people invited by hand, also when nothing else is there', () => {
     const view = viewOf((raw) => {

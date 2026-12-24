@@ -39,6 +39,14 @@ process.stdin.on('end', () => {
     save()
     return print({ ok: true, changed: stuck.length })
   }
+  if (verb === 'set-stage') {
+    if (view.refuse_stage) {
+      print({ ok: false, error: 'status not saved' })
+      process.exitCode = 1
+      return
+    }
+    view.board.find((c) => c.campaign === args[0]).stage = args[1]
+  }
   if (verb === 'move') Object.assign(lead, { status: args[2] === args[5] ? lead.status : args[2], card_order: Number(args[3]) })
   const version = args.indexOf('--version')
   if (verb === 'send' && version >= 0 && lead.next_reply) {

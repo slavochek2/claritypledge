@@ -148,6 +148,7 @@ export interface BoardEntry {
   /** null = the command does not know the status */
   stage: Stage | null
   target_list_url: string | null
+  copy_doc_url: string | null
 }
 
 export interface RepliesView {
@@ -306,7 +307,7 @@ function parseBoard(v: unknown): BoardEntry[] {
     const e = softObj(raw)
     const id = e.campaign
     if (typeof id !== 'string' || !CAMPAIGN_ID.test(id) || entries.has(id)) continue
-    entries.set(id, { campaign: id, title: softText(e.title) ?? id, stage: softOneOf(STAGES, e.stage), target_list_url: softText(e.target_list_url) })
+    entries.set(id, { campaign: id, title: softText(e.title) ?? id, stage: softOneOf(STAGES, e.stage), target_list_url: softText(e.target_list_url), copy_doc_url: softText(e.copy_doc_url) })
   }
   return [...entries.values()]
 }

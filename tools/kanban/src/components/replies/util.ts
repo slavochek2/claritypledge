@@ -209,19 +209,30 @@ export interface BoardCard {
   id: string
   title: string
   stage: Stage | null
-  link: string | null
-  /** set when the campaign has replies and numbers: the card then opens its detail view */
+  links: { target: string | null; copy: string | null }
+  /** set when the campaign has replies and numbers */
   tracked: Campaign | null
 }
+
+const links = (x: { target_list_url: string | null; copy_doc_url: string | null }) => ({ target: safeLink(x.target_list_url), copy: safeLink(x.copy_doc_url) })
 
 /** P1911: every campaign once. One the command left off its board still gets a card, so none disappears. */
 export function boardCards(view: RepliesView): BoardCard[] {
   const tracked = new Map(view.campaigns.map((c) => [c.campaign, c]))
   const listed = new Set(view.board.map((b) => b.campaign))
   return [
-    ...view.board.map((b) => ({ id: b.campaign, title: b.title, stage: b.stage, link: safeLink(b.target_list_url), tracked: tracked.get(b.campaign) ?? null })),
+    ...view.board.map((b) => ({ id: b.campaign, title: b.title, stage: b.stage, links: links(b), tracked: tracked.get(b.campaign) ?? null })),
     ...view.campaigns
       .filter((c) => !listed.has(c.campaign))
-      .map((c) => ({ id: c.campaign, title: c.meta.title, stage: STAGES.find((s) => s === c.meta.status?.toLowerCase()) ?? null, link: null, tracked: c })),
+      .map((c) => ({ id: c.campaign, title: c.meta.title, stage: STAGES.find((s) => s === c.meta.status?.toLowerCase()) ?? null, links: links(c.meta), tracked: c })),
   ].filter((c) => !c.tracked?.direct) // P1883: people invited by hand have no campaign numbers
+}
+
+/** The view with one campaign in another column. One the command left off its board gets an entry, so it can move too. */
+export function withStage(view: RepliesView, id: string, stage: Stage | null): RepliesView {
+  if (view.board.some((b) => b.campaign === id)) return { ...view, board: view.board.map((b) => (b.campaign === id ? { ...b, stage } : b)) }
+  const c = view.campaigns.find((x) => x.campaign === id)
+  if (!c) return view
+  const { title, target_list_url, copy_doc_url } = c.meta
+  return { ...view, board: [...view.board, { campaign: id, title, stage, target_list_url, copy_doc_url }] }
 }
