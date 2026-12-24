@@ -6898,14 +6898,14 @@ P1905 was checked on Android Chrome only. After it is live, on an iPhone in Safa
 
 <!-- cleared by P1907 2026-12-23: "Cap the output of live transcription: one 14 s piece can bill 32,768 tokens and post them as text" (INBOX-617), resolved: all three senders carry an output limit; tests in gemini-transcribe.test.ts, handler.test.ts and test_p1907_output_limit.py -->
 
-## Deploy the after-call transcription worker with the P1907 fix
+## Check that the first real call after the P1907 worker deploy gets its transcript
 
 **ID:** INBOX-620
-**Date:** 2026-12-23
+**Date:** 2026-12-24
 **Status:** proposed
 **due:** week
 
-`/push` updates the site and the edge functions, not the Cloud Run worker `transcribe-room-batch`. Until it is deployed, the after-call transcript can still save repeated text and pay for it. Build the image from `services/transcribe-room-batch/` on pushed main, then `gcloud run services update transcribe-room-batch --image …` as in `docs/technical/infrastructure.md` (Room whole-recording pass), and check that one finished call gets its transcript. Needs the founder's OK: it is a production deploy.
+The worker with the P1907 output limit went live on 2026-12-24 (revision `00007-7jp`). It starts and answers its hourly sweep, but no call had ended since. After the next real call: its transcription job is completed and the transcript is there. If not, go back to image `p1867-2a16cd8b9`.
 
 ---
 
