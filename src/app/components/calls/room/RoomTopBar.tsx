@@ -95,7 +95,7 @@ const BAR = {
 /** On a phone, who else transcribes, and Join: its own line, or beside the marks while the controls are hidden. */
 function PhoneJoinLine({ tr, bare }: { tr: ReturnType<typeof useCallTranscribe>; bare: boolean }) {
   if (!tr.otherName) return null;
-  return <div className={cn('pointer-events-auto w-fit max-w-full rounded-full bg-black/60 px-3', bare ? 'min-w-0' : 'mt-1')}><LiveLine name={tr.otherName} onJoin={tr.onJoin} starting={tr.transcribe?.starting} /></div>;
+  return <div className={cn('pointer-events-auto w-fit max-w-full rounded-full bg-black/60 px-3', bare ? 'min-w-0 [&>*]:mt-0' : 'mt-1')}><LiveLine name={tr.otherName} onJoin={tr.onJoin} starting={tr.transcribe?.starting} /></div>;
 }
 
 export function RoomTopBar({ model, header, tr, barVisible, minimise, people, tiles, recording, isDesktop, inCall, bare }: {

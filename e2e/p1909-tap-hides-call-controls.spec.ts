@@ -169,7 +169,7 @@ for (const [width, height] of PHONES) {
         await expect(label.getByRole('button')).toBeInViewport({ ratio: 1 });
         const [a, b] = [(await line.boundingBox())!, (await label.boundingBox())!];
         expect(a.y).toBeLessThanOrEqual(12);
-        expect(b.y).toBeGreaterThanOrEqual(a.y + a.height + 3);
+        expect(b.y - (a.y + a.height)).toBeGreaterThanOrEqual(7);
       });
       await test.step('transcribed and recorded: the label stands under the mark', async () => {
         await open(page, `${TWO}&mark=1&recording=1`);
@@ -231,6 +231,8 @@ for (const [width, height] of PHONES) {
       await happens(page, { unread: 1 });
       await expect(page.getByTestId('call-chat-notice')).toBeVisible();
       await expectHidden(page);
+      // Who is there when you come in is not news: the call notes it two seconds in (use-people-notices.ts), and only then says who left.
+      await page.waitForTimeout(2_200);
       await happens(page, { people: { 'user-id-3': { gone: true } } });
       await expect(page.getByTestId('call-people-notice')).toBeVisible();
       await expectHidden(page);
@@ -381,14 +383,17 @@ for (const [width, height] of PHONES) {
     });
 
     test('the tap that brings the buttons back never presses the one that comes under the finger', async ({ page }) => {
-      await open(page, TWO);
-      const more = (await page.getByTestId('call-more').boundingBox())!;
+      await open(page, 'phase=cards-down&kind=dm&video=1');
+      const ask = (await page.getByTestId('call-request-to-listen').boundingBox())!;
+      const spot = [ask.x + ask.width / 2, ask.y + ask.height / 2] as const;
       await hide(page);
-      await page.touchscreen.tap(more.x + more.width / 2 - 90, more.y + more.height / 2);
+      await page.touchscreen.tap(...spot);
       await expectShown(page);
       await page.waitForTimeout(400);
-      await expect(page.getByRole('dialog')).toHaveCount(0);
-      await expectShown(page);
+      await expect(page.getByTestId('call-request-to-listen')).toBeVisible();
+      // The same spot, now that the button is there, does press it.
+      await page.touchscreen.tap(...spot);
+      await expect(page.getByTestId('call-request-to-listen')).toBeHidden();
     });
 
     test('keyboard and screen reader: one button, no hidden control within reach, the focus never lost', async ({ page }) => {
