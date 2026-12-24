@@ -6,6 +6,30 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-24 [product]: Everyone is told before a call stops, and a third person is told why they were taken out (P1892). Founder decision, UNTESTED
+
+**Context:** The founder asked which limits warn. Only a Free host was told that a call was about to end. A Premium call at 3 hours and an event at its end stopped without a word, and a third person taken out of a Free host's call read only "You were removed from the call.", the sentence that started P1892.
+**Decision:** (founder) Everyone in any call reads "This call ends in 5:00" for its last 5 minutes. A Free host keeps their notice from 10 minutes before, with Upgrade. The third person reads that their time ended and that the host's plan allows one-on-one calls.
+**Alternatives rejected:** A separate spec later: the event on 13 January 2027 could end without a warning. Ten minutes for everyone: a long time to look at a countdown one can do nothing about.
+**Consequences:** No database change: the server already told everyone in the call when it ends. A minimised call does not show the countdown. The reason comes from the end time in the person's own join, and holds from a minute before that time until 3 minutes after it; a removal by the host (P1865) in those minutes needs its own signal. Falsifier: people still ask why a call stopped.
+**References:** [P1892](../features/p1892_call_minutes_warn_explain_and_show_usage.md) · `src/app/components/calls/call-plan-banner-model.ts` · `src/lib/calls/call-join.ts` (`ownTimeOver`)
+
+## 2026-12-24 [product]: Usage is a row in the account menu, and the low-hours notice comes on every join (P1892). Founder decision, UNTESTED
+
+**Context:** Trying P1892 on TEST, the founder found Usage hidden behind Settings, a sentence on the page they had already rejected on the pricing page ("An hour is an hour, however many people join"), and a low-hours notice that came on one join and not on the next. The notice was said once per call, and leaving and coming back to a call that is still running is the same call.
+**Decision:** (founder) Usage is its own menu row beside Pricing and Settings, with the share used and the renewal day, as in Claude's menu; the link in Settings goes. The notice comes each time the host joins. Copy says what is included, never what is not or what nobody asked. The percentage is that of the limit closest to its end.
+**Alternatives rejected:** Keeping the Settings link as well (two ways to one page). Once per call with a longer notice: a person cannot tell "the same call" from a new one, so it still looks random.
+**Consequences:** One plan read each time the account menu opens (own database, unbilled). A host who drops out often reads the notice often. Falsifier: hosts close it at once or ask how to turn it off.
+**References:** [P1892](../features/p1892_call_minutes_warn_explain_and_show_usage.md)
+
+## 2026-12-24 [product]: A host who opens an event early is warned about low hours, even when they would just have lasted (P1892). Founder decision, UNTESTED
+
+**Context:** The notice "About 30 minutes left this month" compared the host's hours with the call's length from the scheduled start. A host who opens the room 45 minutes early also uses those minutes, so the hours could run out without any notice.
+**Decision:** (founder) Warn them. The hours left are compared with the time from now to the call's end, whenever the host joins.
+**Alternatives rejected:** Counting an event only from its scheduled start for the host as well: opening early would then be free, and the count would differ from every other call. No notice in that case (as built before): the month is used up without a word.
+**Consequences:** Some hosts read the notice although the hours would just have lasted. Only the notice changes, never what is counted, and a running call is still never cut. Falsifier: hosts who open early shorten meetings they had hours for.
+**References:** [P1892](../features/p1892_call_minutes_warn_explain_and_show_usage.md) · `supabase/migrations/20261224020810_p1892_early_host_notice.sql`
+
 ## 2026-12-24 [product]: Breakout rooms come to meetings, organisation calls and online events, each room a chat thread (P1908)
 
 **Context:** The founder tried Google Meet's breakout rooms and asked for the same thing, Premium only. Online events had been ruled fishbowl only, with no breakouts (2026-09-28, repeated 2026-11-17). The founder now wants online breakout rooms to stand in for event tables later.
@@ -115,6 +139,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Consequences:** `e2e/p1857-call-layout.spec.ts` holds this for every round step at seven sizes. Falsifier: a picture shows a cut action while that suite passes.
 **References:** [P1857](../features/p1857_calm_call_screen_phone_and_desktop.md) (D109, D115) · `e2e/p1857-call-layout.spec.ts`
 
+## 2026-12-22 [product]: Free is 5 hours of meetings a month, not 7.5 (P1892). Founder decision, UNTESTED
+
+**Context:** On the pricing page "7.5 hours" read oddly beside "30 hours" (founder: "it's weird to say 7.5 hours").
+**Decision:** Free is 5 hours of meetings a month per host. Premium stays at 30. The server enforces the number the page shows.
+**Alternatives rejected:** 3 hours (mentioned by the founder; 5 leaves room for six full 45-minute calls a month). A number of calls (rejected with the original decision).
+**Consequences:** Only the number changes: the host's hours alone count, and they are checked only when a call starts. P1892 enforces the limit and P1894 shows it, so P1892 goes live first. Falsifier: Free hosts who hold useful calls stop at the limit and leave instead of upgrading.
+**References:** [P1892](../features/p1892_call_minutes_warn_explain_and_show_usage.md) · [P1894](../features/p1894_team_plan_per_host_and_price_display.md) · `supabase/migrations/20261222102159_p1892_free_five_hours.sql`
+
 ## 2026-12-22 [product]: The Android app answers every plan question with one plain sentence (P1897)
 
 **Context:** The app sells nothing, but Support inside it still explained how to buy Guided start and where the plans are. P1840 had ruled that nothing in the app suggests a payment on the website, which also left people without any answer.
@@ -206,6 +238,8 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **References:** [P1892](../features/p1892_call_minutes_warn_explain_and_show_usage.md) · [P1894](../features/p1894_team_plan_per_host_and_price_display.md)
 
 ## 2026-12-22 [product]: A plan is hours of meetings per host, transcription included, and a running call is never cut for them (P1892). Founder decision, UNTESTED
+
+**Reversed in part 2026-12-22, see "Free is 5 hours of meetings a month, not 7.5 (P1892)". Still in force: everything except the Free number.**
 
 **Context:** The founder was removed from their own test call when a hidden monthly share ran out. Working it through showed that a paid host got no more call time than a free one, that guests spent their own share in someone else's meeting, and that "20 hours of transcription", counted per microphone, lasts ten people two hours.
 **Decision:** The limit is hours of meetings a month per host: 7.5 on Free, 30 on the paid plan. One hour is one hour however many people join; only the host's hours are used. Transcription is part of those hours, with one footnote explaining the counting and no row of its own. Limits are checked when a call starts, never during it, so the last call runs its full length (45 minutes on Free, 3 hours paid). A call holds at most 14 people (was 30); group chats keep 30. Usage gets its own page.
