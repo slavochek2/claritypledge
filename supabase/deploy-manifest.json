@@ -26,7 +26,7 @@
       "transcribe-clip": "ac58af1031c32f7c5f923bb48e4ed03bede27ea3a15e0252d5f1b47e84476d21",
       "transcribe-slice": "8d393079a1429571ad2e2a1dcc3863a557758d5cebf0c240f89b025528d617d3",
       "clarify-draft": "fcb6683ca749e488ffe7c99a92496a841aa3122500b636cbc9b180f6a35cbb01",
-      "call-pass": "e6ca45a6f5eeb30b6399b6382cddb90605671e666aad426cc8feb176fde67b44",
+      "call-pass": "d857ca7023d8f460769c74d5accd0e49658f14fdf4acc8494d879f6c9b529c00",
       "demo-login": "5e660a53360b2515ae8ab10b9fd409d5e9685466cf0c65baa81ce7f24d7809b4",
       "chat-media": "6698486a230875511947eabc2e5e5256cc0089ae2018737af31b374b05c0103d",
       "meeting-invite": "625324808b81616b15287c98a9185bcfb2ccb4512290092f512545de9f4a076d",
@@ -39,9 +39,9 @@
       "stripe-webhook": "b408736500c11c98d8c3affb92f0411cab3ea1469e4e058f602e5db83e242d9d",
       "call-recording": "8c4468b28fcec7dc4be66b6bdcd5e592443ace282eeaf66c6acd7559f9e74f58",
       "mail-counts": "d517d5f3d84c0db758663caf15947a1d5605e3d5f2150514649ea009f638572f",
-      "support-agent": "358c89bf938a4b1acc11a0cdfb00c3ba684af86cdd1020f4bf524b7cf74bea01"
+      "support-agent": "185c18e9d26a0570cdd2a0e72b8ddc701d737d94c1c8b5198c102a26faead258"
     },
-    "functions_deployed_at": "2026-12-24T02:00:04Z",
+    "functions_deployed_at": "2026-12-24T10:52:28Z",
     "migrations": [
       "20250101",
       "20250117",
