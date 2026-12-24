@@ -14,6 +14,8 @@ exec_effort: high
 driver: heuristic
 depends_on: [p1865, p1892]
 related: [p1688, p1711, p1746, p1748, p1787, p1822, p1825, p1827, p1865, p1337, p1592, p1742]
+spec_review_hash: b9f01caa585b60d7f49ce48c054d60a536e77ccde4aba8a728c81ff9a1b5541b
+spec_review_vendors: [codex, gemini, openrouter]
 ---
 
 # P1908: Breakout rooms in calls, the way Google Meet does them
@@ -61,8 +63,8 @@ that a Premium host can run inside our own call, where each room is a thread of 
 Blast radius: high. It changes `call-pass` (which engine room a pass is for), the call sweep, the
 call screen for every person in a group call, the transcript destination and the plan check.
 Reversibility: medium. The screen is a git revert, but the server change adds tables and a pass
-path that must be rolled back together. Decision density: one open founder call (organisation
-group chats) plus copy approval at UAT; the flow itself is decided by reference: copy Meet.
+path that must be rolled back together. Decision density: copy approval at UAT is the only open
+founder call; the flow itself is decided by reference: copy Meet.
 
 ## Reference: how Google Meet does it
 
@@ -139,7 +141,7 @@ fills gaps, marked *(help)*. Quoted strings are Meet's, verbatim.
   back in the main call sees the grey *"Breakout rooms are ending in 15 seconds"* with no action.
 - At zero everyone is moved and sees a dialog **"You're back in the main room"** · *"Your breakout
   room has closed and you've been moved to the main room. Your microphone and camera are turned
-  off."* · **Got it**. The host gets it too.
+  off."* · **Got it**. The host, who was in a room at that moment, got it too.
 - Afterwards the panel still lists the rooms with Join greyed, and **Set up breakout rooms** again.
   Setup reopens with the names kept, each person placed where they last were, and no timer.
 
@@ -151,19 +153,31 @@ land in the main call), Shuffle with several people, and co-hosts.
 
 ### Where it is offered
 
-- **Who is the host:** P1865 D3's host. In a meeting made by people (`circle`), the member the
-  server already treats as host; in an event's call, the event's host.
-- **Which calls:** meetings (`circle`) and event calls, whenever more than one other person can
-  arrive. A one-on-one chat (`dm`) is always exactly two people (`chat_conversations_dm_pair`),
-  so it gets none.
-  [FOUNDER DECISION: organisation group chats (`group`, the one automatic chat per organisation,
-  all its members). They have no host under P1865 D3. (A) whoever starts that chat's call is its
-  host for the call, which changes P1865 D3 and must be told to the P1865 session, recommended,
-  because an organisation's own all-hands is where breakouts get used; or (B) no breakout rooms in
-  organisation chats for now, and P1865 stays as it is.]
-- **Plan:** rooms open only when `_plan_limited(host)` is false, the same gate as recording, which
-  honours the plan-enforcement switch. Anyone in the call can be sent into a room. A Free host who
-  opens Breakout rooms gets the P1822 upgrade prompt instead of the panel.
+- **Who is the host:** P1865 D3's host, widened by this spec for organisation chats. In a
+  meeting made by people (`circle`), the member the server already treats as host; in an event's
+  call, the event's host; in an organisation group chat (`group`, the one automatic chat per
+  organisation), whoever started that call (`chat_calls.started_by`), for that call only, and never
+  a restricted account (P1865's rule). The widening lives in the one place P1865 decides the host,
+  so P1865's mute and remove controls follow it into organisation calls. Today that function is a
+  CASE on chat kind (`circle`, `event`, else none) in P1865's migration `20261223162415`, so this is
+  one added arm. Three things carry over from P1865, confirmed by its session on 2026-12-24: a
+  restricted starter is no host; every host action still re-checks, at the press, that the host can
+  use the chat; and the host never changes during a call. If the starter leaves the call, the rooms
+  close as in decision 7 below. If the starter is removed from the organisation chat mid-call, the
+  removal itself records on the call that its host is gone (`host_revoked_at`), so getting access
+  back later does not restore it; the call has no host from then on, the rooms close as in decision
+  7, and nobody takes over.
+- **Which calls:** meetings (`circle`), organisation group chats (`group`) and event calls, whenever
+  more than one other person can arrive. A one-on-one chat (`dm`) is always exactly two people
+  (`chat_conversations_dm_pair`), so it gets none.
+- **Plan:** rooms open only when the call itself is not plan-limited: `_plan_limited` is false for
+  the call's plan host (`_plan_call_host`, the same person recording checks), and the person pressing
+  is the host above. The two are the same person in event and organisation calls. In a meeting they
+  can differ, when a member other than the meeting's host started the call; that call is then held
+  to the starter's plan, so a Free starter's call (two people under P1822) offers no rooms. With plan
+  enforcement off, `_plan_limited` is false for everyone and nobody sees an upgrade prompt; with it
+  on, a host whose call is limited gets the P1822 upgrade prompt instead of the panel. Anyone in the
+  call can be sent into a room.
 - **Alone is fine:** the host can set up and open rooms with nobody else in the call. People who
   arrive later land in the main call and appear under Main call for the host to place.
 
@@ -177,24 +191,48 @@ The screens and words copy Meet as recorded above, with these differences only:
    shows that room's thread and does not say messages will be lost.
 4. **The prompt's buttons are Join and Not now.** Not now does what Meet's Cancel does.
 5. **Touch:** on a phone, setup works as in Meet (type a name into a room), and tapping a chip
-   opens a **Move to** list of the rooms, because drag on touch was not observed working.
-6. **Shuffle** spreads everyone except the host evenly across the rooms; opening setup does a
-   Shuffle once. Shuffle and Clear grey out when they would change nothing.
+   opens a **Move to** list of Main call and every room, because drag on touch was not observed
+   working. Moving someone to Main call unassigns them and leaves everyone else as they are.
+6. **Shuffle** spreads everyone except the host evenly across the rooms. It is available when at
+   least two people besides the host are in the call; Clear is available when anyone is in a room.
+   The first setup in a call does a Shuffle once. Every later setup, and Edit rooms, shows the
+   current assignments and does not shuffle.
+7. **Each room has a delete icon** (seen in the founder's 25-room captures; the 2-room walkthrough
+   could not show it, since 2 is the minimum).
 
 Desktop and phone get every host and participant action. There is no desktop-only step.
 
 ### Each breakout room is a thread
 
-- **Opening rooms posts one thread root per room** in the call's chat (room name and opening time),
-  written by the server. Renaming a room while it is open retitles its root.
-- **Speech in a room goes to that room's thread.** The transcript destination already sends an
-  event's speech into its round and table threads (`_transcribe_decide_destination`, P1592); a
-  breakout room is one more place it can choose. Speech in the main call goes where it goes today.
-  Cost does not change: transcription is microphones × minutes (P1742).
-- **Chat typed in a room goes to that room's thread.** While in a room the chat panel opens on the
-  thread, with Back to the call's chat.
-- **Threads stay after the rooms close**, readable by everyone in the chat, like any thread. Each
-  opening of rooms makes new threads; a second round does not reuse the first round's.
+- **Each room has a stable id and one thread root**, a server-written system message in the call's
+  chat (room name and opening time), the way a transcription session's root is (`system_kind`,
+  `transcribe_session_threads`). A room added while rooms are open gets its root when it is added.
+  Renaming retitles the root through one title function. Deleting a room keeps its thread and what
+  was said there; deleting and re-adding makes a new room with a new thread. Each opening of rooms
+  makes new rooms and threads; a second round does not reuse the first round's.
+- **Speech in a room goes to that room's thread. This is new transcript routing, not a branch of
+  an existing one.** Today a chat call's speech goes into its transcription session's thread, and
+  only an event's speech can be routed further, by `_transcribe_decide_destination` (P1592), which
+  returns nothing outside events. Its stored destination allows only `channel`, `round` and `none`,
+  and the poster and its retry read those kinds. This spec adds a breakout-room destination
+  (conversation, breakout room id, thread root) through the destination check, the poster and the
+  retry.
+- **A line belongs to the room it was recorded in.** A line's `spoken_at` is the time it was stored,
+  not spoken, so it cannot decide the room. Instead a room move ends the current audio slice early,
+  so no slice spans two rooms, and each slice carries the engine room it was recorded in. The server
+  accepts that room only if the speaker's room history (decision 3) shows them there during the
+  slice, and otherwise posts to the session thread.
+- **In an event call** while rooms are open, a speaker in a breakout room posts to that room's thread
+  instead of a round or table thread. A speaker in the main room is routed as today.
+- **Posting follows the existing switches.** If posting or capture is off, nothing is posted, as
+  today, and lines held while it was off follow today's rules when it comes back. Cost does not
+  change: transcription is microphones × minutes (P1742).
+- **Chat in a room.** While in a room the chat panel opens on the room's thread, and its composer
+  posts there. Back shows the call's chat, whose composer posts to the call's chat. An unsent draft
+  stays with its thread when the person is moved; a send already in flight lands in the thread it
+  was sent to.
+- **Who reads the threads:** everyone who can read the call's chat, during the rooms and after,
+  like the session thread today.
 
 ### How it works underneath (architectural decisions)
 
@@ -209,10 +247,14 @@ Desktop and phone get every host and participant action. There is no desktop-onl
    otherwise (not a 500). A request for a room never starts a call: if the parent has ended, it is
    refused. The 30-person cap is checked across every room of the parent at the moment of the pass,
    since an engine room's `max_participants` limits one room only.
-3. **Two places for a person: assigned and current.** The host's plan is the *assignment*. The
-   *current room* is written by the server when it grants a pass. A refresh or a reconnect rejoins
-   the current room, so pressing Return to main call is never undone. A pending prompt, and the
-   yellow dot, are just assigned ≠ current.
+3. **Assigned, current, and a history.** The host's plan is the *assignment*. The *current room*
+   is written by the server when it grants a pass, and each stay is kept with its start and end
+   times (the history transcript routing reads). A refresh or a reconnect rejoins the current room,
+   so pressing Return to main call is never undone. A person's own Join, Leave or Return also sets
+   their assignment to where they went, so the host sees them there. The yellow dot is assignment
+   ≠ current. The prompt is a separate state per person: it shows when the host gives them a new
+   room, Not now dismisses it until the host changes their room again (the banner's Join stays),
+   and Join clears it.
 4. **The sweep owns every room of the call.** Breakout engine rooms get a name the sweep resolves
    to their parent call, and the orphan pass deletes them only when the parent is not running or
    the room is not in an open session. The empty and alone rules count distinct people across the
@@ -225,15 +267,23 @@ Desktop and phone get every host and participant action. There is no desktop-onl
    Return, a host move, the automatic return at close) does not count against the 6-per-5-minutes
    pass rule or the 12-pass backstop. It is bounded by its own per-person limit, sized for a host
    visiting every room twice in 5 minutes.
-6. **Closing has two times.** An optional `timer ends at` and a `closes at`. Close rooms sets
-   `closes at` to the earlier of now + 30 s and any time already set. Close rooms now sets it to now.
-   A timer makes `closes at` its own end, and the red countdown shows over its last 30 seconds. A
-   repeated request changes nothing. At `closes at` the server stops granting room passes, and each
-   client moves itself to the main room with mic and camera off. Within one sweep run, the server
-   removes anyone still connected to a breakout engine room. A hidden tab or a sleeping phone is
-   moved back when it next becomes visible, because its current room is then the main room.
-7. **The host leaving closes the rooms.** If the host leaves the call (not a room), `closes at` is
-   set to now + 30 s. A host who refreshes inside 30 seconds and returns keeps the rooms open.
+6. **Closing has three deadlines and closes at the earliest.** A timer's end, an explicit close,
+   and a host departure (decision 7) are kept apart. Close rooms sets the explicit close to now +
+   30 s, or to the timer's end if that is sooner, and the dialog names the real number of seconds.
+   Close rooms now sets it to now. A repeated request changes nothing. The red countdown shows over
+   the last 30 seconds before the earliest deadline. At that moment the server stops granting room
+   passes and sets everyone's current room to the main room. Each client that is in a breakout room
+   moves itself there with its mic muted and camera off (the devices stay open, decision 8) and shows
+   the back-in-the-main-room dialog. Anyone already in the main room sees only the ending banner: no
+   mute, no dialog. Within one sweep run the server removes anyone still connected to a breakout
+   engine room. A hidden tab or a sleeping phone is in the main room when it next becomes visible.
+7. **The host leaving closes the rooms, and the server has to be told.** No server leave path
+   exists today (`call-pass` has none, and leaving only disconnects). This spec adds one: the call's
+   leave button tells the server, which sets the host-departure deadline to now + 30 s. A lost
+   connection is caught by the sweep: a host found in no room of the call on one run, and still in
+   none on the next, gets the same deadline. A host who comes back before it passes clears only the
+   departure deadline; a timer or an explicit close still stands. A host move between rooms never
+   counts, because the server sees the move's pass.
 8. **A move is not a leave.** Today's leave path stops the mic stream and its copy, the camera, any
    share and the person's recording (`call-session.ts:123-127`). A room move is its own path: it
    disconnects from one engine room and connects to the next, keeping the mic owner's device open and
@@ -245,11 +295,20 @@ Desktop and phone get every host and participant action. There is no desktop-onl
    polls"). Presence dots come from the server's current-room record, corrected by each sweep
    run's room listing, so they can be up to one sweep run out of date.
 10. Default names are "Breakout 1…N", renamable. Deleting an occupied room while open moves its
-    people to Main call. Setup after a close keeps names and last places, without the timer.
+    people to Main call. Setup after a close keeps the names and puts each person where they were
+    when the rooms closed (main or room), without the timer.
     Screen-share size (≤10 people, decisions.md P1780 entry) is still counted on the whole call.
 11. **Recording:** none inside breakout rooms (Meet does the same). Opening rooms stops a running
     recording through its normal Stop, and Start recording is unavailable while rooms are open.
-12. **Older clients.** A client without this release ignores the session and stays in the main
+12. **P1865's controls act on the room a person is in.** P1908 lands after P1865, so it owns this:
+    mute and remove target the engine room of the person's current room, and Mute all covers every
+    room of the call. A person moving between rooms when a mute or remove arrives gets it on arrival
+    (the server keeps the state until it lands).
+13. **Server actions** (names provisional; `/dev` may rename them and update this spec):
+    `chat_call_breakout_open`, `chat_call_breakout_edit`, `chat_call_breakout_close` (with `now`),
+    `chat_call_breakout_prompt` (Not now), and `call-pass` requests `{ conversationId, room }`,
+    where a missing `room` means the main room. Refusals return named reason codes.
+14. **Older clients.** A client without this release ignores the session and stays in the main
     room. The host sees them in Main call. Nothing breaks for them.
 
 ### Event tables
@@ -269,6 +328,9 @@ Founder, 2026-12-23. *"ok rest"* accepted the recommendations below; the founder
 any of them.
 
 - **Premium host only.** The host's plan decides; anyone in the call can be sent into a room.
+- **Organisation group chats have a host: whoever starts the call** (founder, 2026-12-24, *"yes
+  agreed"* to option A). This widens P1865 D3, which said they have none. P1865 ships as specified;
+  this spec makes the change after it lands, and the P1865 session was told on 2026-12-24.
 - **Event calls get breakout rooms now.** This reverses the 2026-09-28 and 2026-11-17 rulings that
   online events run as a fishbowl with no breakouts; record it in decisions.md at `/kdd`. Linking
   them to tables is later.
@@ -280,17 +342,20 @@ any of them.
 
 ## Invariants
 
-- Opening rooms is checked on the server, by `_plan_limited(host)`. A client-only check is not a
-  gate.
-- Only the host (P1865 D3) may open, edit or close rooms, and only in a chat kind that has one.
+- Opening rooms is checked on the server, by `_plan_limited` of the call's plan host. A client-only
+  check is not a gate.
+- Only the host (P1865 D3, widened above for `group`) may open, edit or close rooms, and only in a
+  chat kind that has one.
 - No breakout room outlives its parent call. Ending the parent call, its 180-minute cap (P1787) or
-  a sweep end closes every room within one sweep run.
+  a sweep end closes every room, within two sweep runs at most (decision 4).
 - While rooms are open, the parent call is never ended as empty or alone because its main room is
   empty.
 - One microphone opening per tab, through every room move (decisions.md 2026-11-17 [technical]).
 - A pass for a breakout room goes only to the people assigned to it and the host, and a room pass
   never starts a call.
-- Speech and chat from a room land only in that room's thread, never in another room's.
+- Speech recorded in a room lands only in that room's thread, never in another room's. Chat lands in
+  the thread whose composer sent it.
+- A host removed from the chat stays removed as host for the rest of that call.
 - A knock to be let in (P1825) and an Ask for help reach the host in whichever room the host is in.
 
 ## Risks / Non-Goals
@@ -299,13 +364,13 @@ any of them.
 |---|---|---|
 | A person stays connected to two engine rooms after a move | MITIGATE | Leave before join; e2e counts connections from the engine's own participant listing, not from audio |
 | Audio leaks between rooms | MITIGATE | e2e plays a known tone in room 1 and checks room 2 receives none, with a positive control in room 1 |
-| A move drops the mic on Android (the P1688 failure class) | MITIGATE | Real-phone move check: `scripts/phone-check-android.mjs`, plus the capture lifecycle (no second mic opening) |
-| A transcript line lands in the wrong room's thread around a move | MITIGATE | The destination is the speaker's current room at the line's time; e2e speaks across a move and checks both threads |
+| A move drops the mic on Android (the P1688 failure class) | MITIGATE | e2e counts microphone openings across moves with the P1688 harness, which already wraps `getUserMedia`; on a real Android phone a person is heard before and after a move |
+| A transcript line lands in the wrong room's thread around a move | MITIGATE | A move ends the slice; each slice carries its room, checked against room history; e2e speaks right up to a move and checks both threads |
 | The sweep's time budget cannot cover 16 rooms on a busy minute | MITIGATE | At most 16 rooms per call per run; unreached rooms wait for the next run; a test with 15 open rooms holds the budget |
-| Bottom banner and footer hidden under a phone's toolbar | MITIGATE | Real-device check per `visual-qa.md` (P1830), not emulation |
+| Bottom banner and footer hidden under a phone's toolbar | MITIGATE | `scripts/phone-check-android.mjs` on a real device per `visual-qa.md` (P1830), not emulation |
 | 30 return passes at once queue on one lock | ACCEPT | 30 passes inside the 30-second close window; measure in e2e before tuning |
 | Presence dots lag by up to one sweep run | ACCEPT | Prompts and moves do not depend on them |
-| P1865 controls (mute, remove) act on one engine room | ACCEPT | When both are in, those controls must act on the room the person is in; noted for whichever lands second |
+| Giving organisation calls a host also gives their starter P1865's mute and remove | ACCEPT | Founder chose it; the host rule stays in P1865's single function, so the two never disagree |
 | iPhone calls | ACCEPT | Breakouts follow whatever the call path allows on iPhone today; no new iPhone work |
 | Screen share counted on the whole call (30 people, so no share in a room of 5) | DEFER | Revisit once rooms are used; it is a database and call-pass change (decisions.md P1780 entry) |
 
@@ -347,15 +412,16 @@ Draft copy, Meet's wording adapted; `'<room>'` is the room's current name.
 | Assign heading / hint | Assign rooms / Type a name or drag it to move it between breakout rooms |
 | Empty list | Type a name or drag it here |
 | Empty room (open) | No one is in the room |
-| Buttons | Shuffle · Clear · Cancel · Open rooms · Join · Leave · Edit rooms · Save changes · Close rooms · Close rooms now · Move to |
+| Buttons | Shuffle · Clear · Cancel · Open rooms · Join · Leave · Edit rooms · Save changes · Close rooms · Close rooms now · Move to · Main call |
+| Room delete icon (screen-reader label) | Delete '<room>' |
 | Host banner | Breakout rooms are in session · Ending in N minutes / Breakout rooms are ending in N seconds |
 | Invite banner + dialog | You're invited to '<room>' · Join / Join a breakout room · You've been invited to join '<room>'. You can return to the main call at any time. · Not now · Join |
 | Joining screen | Joining '<room>' |
 | In-room banner | In '<room>' · Ending in N minutes · Ask for help · Return to main call |
 | Help states | Asked for help · Cancel / Cancel request for help / The host is here |
 | Host help toast / row | '<room>' asked for help · Requested by <name> · Later · Join / Asked for help · Just now |
-| Close dialog | Close all breakout rooms? · Everyone will be returned to the main room in 30 seconds · Cancel · Close all rooms |
-| Last 30 s banner | In '<room>' · N · When the timer ends, you'll move to the main room and your mic and camera will be turned off · Return to main call |
+| Close dialog | Close all breakout rooms? · Everyone will be returned to the main room in N seconds (N = 30, or the timer's remaining seconds if fewer) · Cancel · Close all rooms |
+| Last 30 s banner | In '<room>' · N · When the rooms close, you'll move to the main room and your mic and camera will be turned off · Return to main call |
 | Back dialog | You're back in the main room · Your breakout room has closed and you've been moved to the main room. Your microphone and camera are turned off. · Got it |
 | Thread root | '<room>' · breakout room, opened HH:MM |
 
@@ -367,48 +433,72 @@ blue in a room without one, red in the last 30 seconds, using our design-system 
 - [ ] A Premium host alone in a meeting opens Breakout rooms on desktop, sets 3 rooms and a timer,
       renames one, and opens the rooms. A person who joins afterwards is in the main call and shows
       under Main call.
-- [ ] With several people present, setup has spread everyone but the host across the rooms. Shuffle
-      re-spreads them, Clear puts everyone in Main call, and the host places people by drag, by
-      typing a name, and (on a phone) by Move to.
+- [ ] With several people present, the first setup has spread everyone but the host across the
+      rooms. Shuffle re-spreads them, Clear puts everyone in Main call, and the host places people by
+      drag, by typing a name, and (on a phone) by Move to, including Move to Main call for one person.
+      With one person besides the host, Shuffle is unavailable.
 - [ ] The same setup, open, edit and close work on a phone, checked on a real Android device.
 - [ ] Each assigned participant gets the invite banner and dialog naming their room. Not now keeps them
-      in the main call with the banner's Join. Join takes them in. The engine's participant listing
+      in the main call with the banner's Join, and a refresh does not bring the dialog back until the
+      host gives them another room. Join takes them in. The engine's participant listing
       shows each person in exactly one room. A tone played in room 1 is received in room 1 and not in
       room 2.
 - [ ] Banners show the strings in the UI Contract for host and participant, with and without a timer.
 - [ ] The host's panel shows a green dot for people where they are and a yellow dot for people assigned
-      elsewhere, matching the engine's listing within one sweep run.
+      elsewhere, matching the engine's listing within one sweep run. A person who pressed Return to
+      main call shows green under Main call, with no yellow dot and no new dialog.
 - [ ] With everyone in breakout rooms and the main room empty for 15 minutes, the parent call is
       still running, and the rooms close on the timer.
 - [ ] The host visits every one of 6 rooms and returns to the main call after each, inside 5 minutes,
       and no pass is refused.
-- [ ] The host edits rooms while they are open. A moved person gets a new prompt and moves. Deleting
-      an occupied room moves its people to Main call.
-- [ ] Close rooms shows the 30-second dialog. The banners count down and turn red over the last 30
-      seconds. Everyone is back in the main call 30 seconds later plus connect time, without pressing
-      anything, with mic and camera off and the Got it dialog. Close rooms now ends it at once. A timer
-      closes the rooms the same way.
-- [ ] After a close, Set up breakout rooms reopens with the names kept and each person where they last
-      were, and no timer.
+- [ ] The host edits rooms while they are open. A moved person gets a new prompt and moves. A room
+      added while open gets its own thread. Deleting an occupied room moves its people to Main call,
+      and its thread keeps what was said.
+- [ ] Close rooms shows the dialog with 30 seconds (or the timer's remaining seconds when fewer). The
+      banners count down and turn red over the last 30 seconds. At the deadline the server refuses
+      room passes, and within 10 seconds of it everyone who was in a room is connected to the main
+      room without pressing anything, mic muted and camera off, with the Got it dialog. People already
+      in the main room keep their mic and camera and see no dialog. Close rooms now sets the deadline
+      to the press. A timer closes the rooms the same way.
+- [ ] After a close, Set up breakout rooms reopens with the names kept, each person where they were
+      when the rooms closed, no shuffle, and no timer.
 - [ ] A participant whose tab is hidden when the rooms close is in the main call when the tab is shown
       again. They are not shown as removed or as the call having ended.
 - [ ] A participant presses Return to main call, refreshes, and is still in the main call.
 - [ ] A participant presses Ask for help. The host, inside another room, sees the toast with Later and
       Join and the row on that room. When the host joins, the participant's banner says The host is
       here. A knock to join the call also reaches the host in a room.
-- [ ] Opening rooms posts one thread per room in the call's chat. Words spoken in a room appear in that
-      room's thread and in no other place. A message typed in a room appears in that room's thread.
-      After the rooms close, the threads are still there and readable.
-- [ ] Mic, camera and capture keep working across a move. A screen share ends on a move. A running
-      recording stops when the rooms open.
-- [ ] The host leaving the call closes the rooms after 30 seconds.
-- [ ] Server refusals, each shown by a direct call to the server action: a Free host opening rooms; a
-      person who is not the host opening, editing or closing rooms; a person not assigned asking
-      for a pass to a room; a pass to a room after the parent call ended (refused, and no call starts).
-- [ ] Ending the parent call removes every breakout engine room within one sweep run.
-- [ ] An event host opens rooms in an event call the same way.
-- [ ] On a real Android phone, a participant joins a room, speaks and is heard, returns, and the mic
-      keeps working throughout (`phone-check-android.mjs`), with no second microphone opening.
+- [ ] With transcript posting on, opening rooms posts one thread per room in the call's chat. Words
+      spoken in a room appear in that room's thread and in no other place, including words spoken in
+      the second before a move. A message typed in a room appears in that room's thread; a draft left
+      at a forced return is still in that thread's composer. After the rooms close, the threads are
+      still there, readable by everyone in the chat. With posting off, nothing is posted, as today.
+- [ ] In an event call with a round running, a speaker in a breakout room posts to the room's thread,
+      not the round's, and a speaker in the main room posts as today.
+- [ ] Mic, camera and capture keep working across a move, and the e2e microphone counter (the P1688
+      harness's `getUserMedia` wrapper) shows no second opening across five moves, with a positive
+      control that does open twice. A screen share ends on a move. A running recording stops when the
+      rooms open.
+- [ ] The host mutes and removes a person inside a breakout room, from the main room and from another
+      room, and it takes effect on that person. Mute all mutes people in every room.
+- [ ] The host pressing leave closes the rooms 30 seconds later. A host whose connection drops closes
+      them within two sweep runs plus 30 seconds; one who reconnects before then keeps them open, and
+      a timer set earlier still applies. In an organisation chat, removing the starter from the chat
+      mid-call closes them the same way, no other member becomes host, and giving the starter access
+      back does not make them host again in that call.
+- [ ] Server refusals, each by a direct call to the actions in decision 13, with plan enforcement on:
+      opening rooms in a call whose plan host is Free (including a meeting whose Premium host joined a
+      call a Free member started); a person who is not the host opening, editing or closing rooms; a
+      person not assigned asking for a pass to a room; a pass to a room after the parent call ended
+      (refused, and no call starts). With enforcement off, the Free case opens rooms.
+- [ ] Ending the parent call removes every breakout engine room within two sweep runs, with 15 rooms
+      open.
+- [ ] An event host opens rooms in an event call the same way, and the person who started an
+      organisation chat's call opens them there. Any other member of that organisation chat is
+      refused by the server.
+- [ ] On a real Android phone, a participant joins a room, speaks and is heard, returns, and is heard
+      in the main room. `phone-check-android.mjs` shows the room banner and the panel footer above the
+      browser toolbar.
 
 The acceptance criteria above are what ships. Meet is the reference for look and wording, not an
 extra test.
@@ -417,19 +507,23 @@ extra test.
 
 Registry rows: LiveKit Cloud Build / Ship plan, Supabase Free plan, Gemini `gemini-3.5-transcribe`
 (`docs/technical/metered-services.md`). Account figures are kept private. The figures are a happy-path
-estimate for one session: 30 people, 6 rooms of 5, 15 minutes, the host visiting every room once.
+estimate for one session: 30 people (the host and 29 spread as 5, 5, 5, 5, 5, 4 across 6 rooms),
+15 minutes, the host visiting every room once.
 
 | Measure | Per session | Note |
 |---|---|---|
 | LiveKit participant-minutes | 30 × 15 = 450, the same as one room | A double connection during a move would add minutes; it is tested |
-| LiveKit downstream data | Each person receives 4 streams instead of 29 (ratio ≈ 0.14 of one-room video) | Lower than staying in one room |
-| Supabase function calls | Open: 30 room passes; host visits: 6 × 2 = 12; close: 30 main passes; total ≈ 72, plus one renewal pass per person per 5 minutes as today | Moves and retries add to this; no polling |
-| Realtime messages | One session update, 6 thread roots and one assignment row per person on open (≈ 37), and the same order on close and on each edit | Rides the chat channel already subscribed |
+| LiveKit downstream data | Each person receives at most 4 streams instead of 29 (ratio ≈ 0.14 of one-room video) | Lower than staying in one room |
+| Supabase function calls | Open: 29 room passes; host visits: 6 × 2 = 12; close: 29 main passes; total = 70, plus one renewal pass per person per 5 minutes as today | Moves and retries add to this; no polling |
+| Realtime messages | One session update, 6 thread roots and one assignment row per person on open (1 + 6 + 29 = 36), and the same order on close and on each edit | Rides the chat channel already subscribed |
 | Engine reads (sweep) | Up to 7 room listings per call per sweep run instead of 1, which is 6 × 15 ≈ 90 extra listings per session at one run per minute | Server-to-engine requests, unmetered on LiveKit's plans as read |
 | Transcription | Unchanged: microphones × minutes (P1742); rooms change where lines are posted, not how many | — |
 
 ## Pre-deploy Checklist
 
-- [ ] Migration (breakout session, rooms and thread roots, assignments, current room, close times,
-      transcript destination, sweep and pass changes) applied before the `call-pass` deploy, by `/push`.
+- [ ] P1865's migration is on prod first. P1908's own migration, applied by `/push` before the
+      `call-pass` deploy, redefines `_chat_call_host_of` from P1865's latest body with the `group` arm
+      and `host_revoked_at`, and adds the breakout session, rooms and thread roots, assignments, room
+      history, the three deadlines, the leave action, the breakout transcript destination (check,
+      poster and retry), and the sweep and pass changes.
 - [ ] `call-pass` redeployed with the target-room pass path and the sweep's room handling.
