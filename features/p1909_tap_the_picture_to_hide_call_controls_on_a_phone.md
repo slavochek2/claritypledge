@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: story
 rank: 445
 workstream: live
@@ -94,7 +94,7 @@ The shared screen's own full view (its Maximise button) stays as it is; it is a 
 - **iPhone and iPad:** full screen is not asked for. iPhone's Safari offers it only for a plain video, not for a page ([WebKit bug 206854](https://bugs.webkit.org/show_bug.cgi?id=206854), read 2026-12-24).
 - **The Android app from Google Play:** full screen is not asked for (`isStoreApp()`). The app's shell, Capacitor 8.6.3, answers such a request by ending full screen at once (`onShowCustomView` in its `BridgeWebChromeClient`, read 2026-12-24), which would look like Back and undo every hide. Only our controls hide until the app itself is changed, in [P1910](p1910_android_floating_call_window.md).
 
-The full-screen part is one switch in the code. `[FOUNDER DECISION: keep it in the browser? Chrome may show its own "how to exit" message each time (UNVERIFIED). Decided on the founder's phone at the build's look; nothing else here depends on it.]`
+The full-screen part is one switch in the code. `[FOUNDER DECISION: keep it in the browser? Chrome shows its own "to exit full screen, drag from the top and touch the back button" at every hide, for 9 to 13 seconds, over the bottom of the picture and most of your own small one (seen on the S22 Ultra, Chrome 159). Decided on the founder's phone at the build's look; nothing else here depends on it.]`
 
 ### 6. Without seeing or touching the screen
 
@@ -135,8 +135,8 @@ The words "Hide controls" and "Show controls" are the founder's (2026-12-24); th
 
 ## Acceptance Criteria
 
-- [ ] On a phone, in a call of two with cameras on, one tap on the picture hides the top bar, the white card and the call buttons, and the other person's picture uses the space; a second tap brings all of it back in the same places.
-- [ ] The person's own small picture moves down when the controls hide and is never under the phone's bottom bar or the call buttons.
+- [x] On a phone, in a call of two with cameras on, one tap on the picture hides the top bar, the white card and the call buttons, and the other person's picture uses the space; a second tap brings all of it back in the same places. Evidence: a real call between Chrome on the founder's S22 Ultra (Android 16) and the Mac, cameras on, TEST server; screenshots `real-*.png` in `.private/docs/reviews/p1909/`; every button returned to the same place, to the pixel.
+- [x] The person's own small picture moves down when the controls hide and is never under the phone's bottom bar or the call buttons. Evidence: the same call: its bottom edge goes from 475 of 643 px to 758 of 772 px, and stands above the white card when the controls are shown.
 - [x] With nothing happening in the call, two minutes in either state neither hide nor show the controls. Evidence: `e2e/p1909-tap-hides-call-controls.spec.ts`, both sizes, fake clock.
 - [x] With the controls hidden, the person can see that they are muted, also on page 2 of a group of five and with a shared screen; that they are being transcribed; that someone else transcribes, having joined muted; and that the call is recorded. Evidence: `e2e/p1909-tap-hides-call-controls.spec.ts`, one step per sign, both sizes.
 - [x] With the controls hidden, each item of section 3, and each item of section 4 that can begin during a call, brings them back within 2 seconds. Evidence: `e2e/p1909-tap-hides-call-controls.spec.ts`, one test per item, 2 s limit.
@@ -144,7 +144,7 @@ The words "Hide controls" and "Show controls" are the founder's (2026-12-24); th
 - [x] While any item of section 4 lasts, a tap on the pictures hides nothing; a finished round's result stays until it is closed. Evidence: `e2e/p1909-tap-hides-call-controls.spec.ts`, one test per item; the finished round is closed and a tap hides again.
 - [x] In a group, swiping between pages, a short swipe that turns no page included, does not hide the controls; a tap does. Evidence: `e2e/p1909-tap-hides-call-controls.spec.ts`, and a real swipe in the iOS Simulator.
 - [x] With a shared screen and all cameras off, a tap hides the controls and a pinch does not. With no picture at all, a tap hides nothing. Evidence: `e2e/p1909-tap-hides-call-controls.spec.ts`.
-- [ ] Minimising and returning shows the controls.
+- [x] Minimising and returning shows the controls. Evidence: the same call, `real-12` and `real-13`.
 - [x] On a desktop, a click on the picture does nothing, as today. Evidence: `e2e/p1909-tap-hides-call-controls.spec.ts` at 1280x720.
 
 ## Done-When
@@ -152,8 +152,8 @@ The words "Hide controls" and "Show controls" are the founder's (2026-12-24); th
 - [x] The phone criteria have browser tests at 360x643 and 320x568 with touch, one test per condition named in sections 3 and 4 that can hold or begin during a call, and one in a narrow window with a mouse; the desktop criterion is tested at 1280x720; the two-minute wait uses a fake clock. Evidence: `e2e/p1909-tap-hides-call-controls.spec.ts`: with `e2e/p1857-call-layout.spec.ts` 228 of 228 passed.
 - [x] Those tests were seen to fail: the gesture tests with the tap rule loosened to any touch, and each "hides nothing" test with its own condition removed. Evidence: 41 tests each run with its own rule removed, each failed on the right check (360x643); the late full-screen answer and the tap-through test were seen to fail the same way.
 - [x] Keyboard and screen reader: while hidden, no hidden control is reachable by Tab or present in the browser's accessibility tree, the button is, and the focus is not lost. Tested in the browser. Evidence: `e2e/p1909-tap-hides-call-controls.spec.ts`, the browser's accessibility tree included; in the iOS Simulator Leave is out of reach while hidden.
-- [ ] On the founder's S25 in Chrome, with the Mac as the second person: hide, show, turning the phone sideways, and the bottom button row whole after returning; with full screen kept, also Android's Back and an incoming call while hidden. Screenshots attached.
-- [ ] In an Android app build without P1910's change, hiding works, the controls stay hidden, and the status bar stays. The store app loads only the live site, so this runs in the test build, or is ticked with a `[post-deploy]` clause.
+- [x] On the founder's S25 in Chrome, with the Mac as the second person: hide, show, turning the phone sideways, and the bottom button row whole after returning; with full screen kept, also Android's Back and an incoming call while hidden. Screenshots attached. Evidence: a real call between Chrome on the founder's S22 Ultra (Android 16) and the Mac, cameras on, TEST server; screenshots `real-*.png` in `.private/docs/reviews/p1909/`. The founder connected the S22 Ultra in place of the S25. Hide, show, sideways, the bottom row whole at 613 of 643 px, Android's Back (controls back, still in the call) and a third person's incoming call while hidden all passed. One earlier run on the test page, straight after a test tool had been attached to Chrome, did not bring the controls back after Back; it did not recur in the 4 runs that followed or in the real call, and its cause is unknown.
+- [x] In an Android app build without P1910's change, hiding works, the controls stay hidden, and the status bar stays. The store app loads only the live site, so this runs in the test build, or is ticked with a `[post-deploy]` clause. Evidence: the test app already on the S22 Ultra, showing this branch's page: hidden after 6 s still, status bar visible throughout; `app-*.png` in the same folder. The app's own Terms sheet covers the lower part of those pictures.
 - [x] iPhone: hide and show in the iOS Simulator's Safari, screenshots attached. The simulator has no camera, so your own small picture is not checked there. Evidence: iPhone 17, iOS 27.2, real presses by an Xcode UI test, a call of two and a group of five; screenshots in `.private/docs/reviews/p1909/`.
 - [x] These suites pass: P1711, P1799, P1822, P1825, P1845, P1857, P1862 in `e2e/`, and the P1780 and P1863 unit tests. Evidence: all pass, P1825 run by hand (`P1825_LIVE=1`) and P1799's label check included; P1711 18 of 18 with one leftover test event of a stopped run ignored, whose "Today's event" strip covered the page it measures.
 - [x] An independent look at the screenshots against `.claude/rules/visual-qa.md`. Evidence: two looks, reports in `.private/docs/reviews/p1909/`. Faults it found in this change were fixed. Left for the founder's look: the wave mark touches one "Opted in" mark at 320 px in a group, and the third person's small picture beside a shared screen.
