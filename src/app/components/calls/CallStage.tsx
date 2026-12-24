@@ -48,7 +48,7 @@ function Portrait({ model, tile, onOk }: { model: ScreenModel; tile?: CallTile; 
       {model.message && !model.ownHoursUsed && (
         // P1805 review: only the alert part is announced; a countdown sits beside it as a timer, which is not read out on
         // every tick (an assertive region re-announced each second for up to 15 minutes).
-        <p data-testid="call-screen-message" className="max-w-sm text-base text-white">
+        <p data-testid="call-screen-message" className="max-w-sm text-balance text-base text-white">
           <span role="alert">{model.message}</span>
           {model.messageTimer && <> <span role="timer" data-testid="call-screen-timer" className="tabular-nums">{model.messageTimer}</span></>}
         </p>

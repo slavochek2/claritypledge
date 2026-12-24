@@ -29,7 +29,7 @@ function UsageRow({ testId, label, used, limit, text, unlimited, note }: {
   const words = unlimited ? `${text(used)} used` : `${text(used)} of ${text(limit)} used`;
   return (
     <section data-testid={testId} className="space-y-2">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+      <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
         <h2 id={id} className="text-sm font-semibold">{label}</h2>
         <p className="text-sm text-muted-foreground">{words}</p>
       </div>
