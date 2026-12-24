@@ -359,6 +359,11 @@
       "at": "0009d756001f",
       "guide": "changed",
       "why": "Calls now covers the countdown, the low-hours notice and the reason for a removal; Usage was already in the menu line."
+    },
+    "2026-12-24 [product]: The Campaigns page is a board of every campaign, and its one write is the status (P1911). Founder decision": {
+      "at": "39b50be0c096",
+      "guide": "no change",
+      "why": "About the team own kanban tool Campaigns page, which members do not see; the guide says nothing about it."
     }
   }
 }
