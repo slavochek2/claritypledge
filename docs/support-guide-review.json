@@ -319,6 +319,21 @@
       "at": "c000aae078b5",
       "guide": "no change",
       "why": "Caps runaway output of live transcription and voice notes; no step, limit or wording a member sees changed."
+    },
+    "2026-12-24 [product]: Breakout rooms come to meetings, organisation calls and online events, each room a chat thread (P1908)": {
+      "at": "f0c20a0b12c7",
+      "guide": "no change",
+      "why": "Not live: P1908 is a spec only, no breakout code is on main, and the guide describes only what is live."
+    },
+    "2026-11-17 [product]: The change-lead session is the product demo, and it waits for our own call with the Listening Game inside it. Founder decision, UNTESTED": {
+      "at": "fe766b2ac6cd",
+      "guide": "no change",
+      "why": "Only a reversal note was added to an internal sales-session decision; the guide says nothing about the change-lead session or online event format."
+    },
+    "2026-09-28 [product]: In-person Clarity Nights run trios; online events will run a fishbowl with an observer; /meet is linked once": {
+      "at": "55ccbf73f654",
+      "guide": "no change",
+      "why": "Only a reversal note was added; the guide describes no round format for events, and online events are not run yet."
     }
   }
 }
