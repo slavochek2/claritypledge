@@ -13,6 +13,8 @@ import { sayInCall } from './call-notices';
 
 /** The answers already said. Outside the hook: a minimised call takes its screen away. */
 const told = new WeakSet<HostHoursLeft>();
+/** One id per join: said again in the same words, it is a new notice with its full time, not the old one left as it was. */
+let joins = 0;
 
 export function useHostHoursNotice(call: Pick<UseCall, 'status' | 'hostHoursLeft'>): void {
   const visible = usePageVisible();
@@ -20,6 +22,6 @@ export function useHostHoursNotice(call: Pick<UseCall, 'status' | 'hostHoursLeft
   useEffect(() => {
     if (!left || !visible || told.has(left)) return;
     told.add(left);
-    sayInCall({ id: `hours:${left.callId}`, kind: 'hours', text: hoursLeftMessage(left.minutes), link: { to: USAGE_PATH, label: USAGE_LINK } });
+    sayInCall({ id: `hours:${left.callId}:${++joins}`, kind: 'hours', text: hoursLeftMessage(left.minutes), link: { to: USAGE_PATH, label: USAGE_LINK } });
   }, [left, visible]);
 }

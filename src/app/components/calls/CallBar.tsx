@@ -11,7 +11,7 @@ import { useContext, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { callBusy, useRoomCall, type CallContextValue } from '@/app/contexts/call-context';
 import { ChatContext } from '@/app/pages/chat/chat-state';
-import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
+import { ROOM_CALL_COPY, endMessage } from '@/app/pages/chat/call/call-room-copy';
 import { CALL_HEADER_COPY, CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { SHORT } from '@/app/components/session/capture-status';
 import { LiveSessionAnnouncer } from '@/app/components/session/LiveSessionText';
@@ -22,7 +22,7 @@ import { chatOffersListeningGame } from '@/app/data/call-listening-chat';
 import { pillWaitingText } from '@/app/pages/chat/meeting/meeting-copy';
 import { useHostWaiting } from '@/app/pages/chat/meeting/use-host-waiting';
 import { requestPeopleOpen } from './call-people-intent';
-import { AFTER_LEAVE_COPY, failureText, screenModel } from './call-screen-model';
+import { AFTER_LEAVE_COPY, screenModel } from './call-screen-model';
 import { chatName, useNow } from './call-ui-kit';
 import { useCallBarTranscribing } from './use-capture-in-call-bar';
 import { stripDraws } from './use-return-bar-shown';
@@ -156,7 +156,7 @@ export function CallBar() {
         <div className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 border-b bg-muted/40 px-4 py-1 text-sm">
           <p role="alert" data-testid="call-bar-end-message" className="min-w-0 flex-1">
             <span className="font-medium">{name}: </span>
-            {failureText(ctx, call.failure, lastChat, !!found && !ctx.held, Date.now())}
+            {endMessage(call.failure, ctx.endReason, !!found && !ctx.held)}
           </p>
           <LostRejoin ctx={ctx} />
           <Button variant="ghost" className="min-h-10 shrink-0" onClick={() => { ctx.dismiss(); if (ctx.left?.lost) ctx.closeLeft(); }}>

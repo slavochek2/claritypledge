@@ -313,7 +313,13 @@ describe('P1688 call hook: join and the engine contract', () => {
     const rig = makeRig();
     rig.requestPass.mockResolvedValueOnce({ ok: true, pass: { ...PASS.pass, callId: 'call1', hostMinutesLeft: 30 } } as never);
     const hook = await joined(rig);
-    expect(hook.result.current.hostHoursLeft).toEqual({ callId: 'call1', minutes: 30 });
+    const said = hook.result.current.hostHoursLeft;
+    expect(said).toEqual({ callId: 'call1', minutes: 30 });
+    // The same object through a reconnect: the notice is said once per answer.
+    await act(async () => rig.fake.emit(RoomEvent.Reconnecting));
+    expect(hook.result.current.status).toBe('reconnecting');
+    await act(async () => rig.fake.emit(RoomEvent.Reconnected));
+    expect(hook.result.current.hostHoursLeft).toBe(said);
     await act(async () => { await hook.result.current.leave(); });
     await act(async () => { await hook.result.current.join('chat-1'); });
     expect(hook.result.current.status).toBe('in-call');
@@ -2358,6 +2364,19 @@ describe('P1711 room calls: the call library', () => {
     expect(hook.result.current.status).toBe('failed');
     expect(hook.result.current.failure).toBe('taken_over');
     expect(rig.mic.readyState).toBe('ended');
+  });
+
+  it("P1892: a removal at the end of this person's own time says so, from this join's pass and not the one before", async () => {
+    const rig = makeRig();
+    const over = Math.floor(Date.now() / 1000);
+    rig.requestPass.mockResolvedValueOnce({ ok: true, pass: { ...PASS.pass, graceUntil: over } } as never);
+    const hook = await joined(rig);
+    await act(async () => rig.fake.emit(RoomEvent.Disconnected, DisconnectReason.PARTICIPANT_REMOVED));
+    expect(hook.result.current.failure).toBe('own_time_over');
+    await act(async () => { await hook.result.current.join('chat-1'); });
+    expect(hook.result.current.status).toBe('in-call');
+    await act(async () => rig.fake.emit(RoomEvent.Disconnected, DisconnectReason.PARTICIPANT_REMOVED));
+    expect(hook.result.current.failure).toBe('removed');
   });
 
   it('D8: a call the server ended reads as ended, not as a lost connection', async () => {

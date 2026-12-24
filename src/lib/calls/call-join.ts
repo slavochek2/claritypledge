@@ -49,13 +49,25 @@ export interface LimitsRef {
   readonly current: { maxCallMs: number; hiddenMaxMs: number | null; forceRelay: boolean };
 }
 
+/** The server's clock decides when the time is over; this device's may be a little behind it. */
+const OWN_TIME_SLACK_MS = 60_000;
+/** The server looks once a minute. Someone still in the call well after their time was let stay (a seat came free, the host
+ *  upgraded), so a removal later than this has another reason. */
+const OWN_TIME_REMOVAL_MS = 3 * 60_000;
+
+/** P1892: a removal at the end of this person's own time in a Free host's call, which the pass named when they joined. The
+ *  engine reports every removal alike. Decided once, when it arrives: a reason worked out later would change on the screen. */
+function ownTimeOver(endsMs: number | null, nowMs: number): boolean {
+  return endsMs !== null && nowMs >= endsMs - OWN_TIME_SLACK_MS && nowMs <= endsMs + OWN_TIME_REMOVAL_MS;
+}
+
 /** P1711 D8: what the engine's own disconnect reason means for this person. Anything else is a lost connection. */
-export function endFromDisconnect(reason: DisconnectReason | undefined): CallFailure {
+export function endFromDisconnect(reason: DisconnectReason | undefined, ownTimeEndsMs: number | null = null, nowMs = Date.now()): CallFailure {
   switch (reason) {
     case DisconnectReason.DUPLICATE_IDENTITY:
       return 'taken_over';
     case DisconnectReason.PARTICIPANT_REMOVED:
-      return 'removed';
+      return ownTimeOver(ownTimeEndsMs, nowMs) ? 'own_time_over' : 'removed';
     case DisconnectReason.ROOM_DELETED:
       return 'ended';
     default:
@@ -146,7 +158,7 @@ export function wireRoomEvents(room: CallRoom, h: JoinHooks): () => void {
     if (!stale()) move('in-call');
   };
   const onDisconnected = (reason?: DisconnectReason) => {
-    if (!stale()) endMine(endFromDisconnect(reason));
+    if (!stale()) endMine(endFromDisconnect(reason, mine.ownTimeEndsMs));
   };
   const onPersonGone = (p: { identity: string }, reason?: DisconnectReason) => {
     if (!stale()) setRemoteGone(remoteGoneOf(p.identity, reason));

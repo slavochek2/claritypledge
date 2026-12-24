@@ -143,7 +143,7 @@ function UsageRow({ variant, className, iconClass, onItemClick }: { variant: 'dr
     <ActiveLink to={USAGE_PATH} className={className} onClick={onItemClick} data-testid="menu-usage">
       <GaugeIcon className={iconClass} />
       Usage
-      {summary && <span className="ml-auto whitespace-nowrap pl-3 text-xs font-normal text-muted-foreground">{summary}</span>}
+      {summary && <>{' '}<span className="ml-auto whitespace-nowrap pl-3 text-xs font-normal text-muted-foreground">{summary}</span></>}
     </ActiveLink>
   );
   return variant === 'dropdown' ? <DropdownMenuItem asChild>{link}</DropdownMenuItem> : link;

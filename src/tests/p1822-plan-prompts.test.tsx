@@ -83,9 +83,9 @@ describe('CallPlanBanner (polling and countdown)', () => {
     wrap(<CallPlanBanner conversationId="conv" userId="a" active />);
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(fetchCallPlanState).toHaveBeenCalledTimes(1);
-    expect(screen.getByText(/The call will end for Ben in 5:00/)).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain('The call will end for Ben in 5:00.'); // the clock is its own element (P1892)
     await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
-    expect(screen.getByText(/The call will end for Ben in 4:57/)).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain('The call will end for Ben in 4:57.');
     await act(async () => { await vi.advanceTimersByTimeAsync(12_000); });
     expect(fetchCallPlanState).toHaveBeenCalledTimes(2);
     // Blue-bordered in a call: the one filled button is the round's own step (P1857 D19).

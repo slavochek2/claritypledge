@@ -15,6 +15,7 @@ vi.mock('@/app/hooks/use-support-access', () => ({
   useSupportAccess: () => ({ visible: mockSupportVisible(), aiEnabled: true, loaded: true }),
 }));
 vi.mock('@/auth', () => ({ useAuth: () => mockUseAuth() }));
+vi.mock('@/app/components/plans/use-my-plan', () => ({ useMyPlan: () => null })); // P1892: the Usage row's number has its own test
 vi.mock('@/lib/mixpanel', () => ({ analytics: { track: vi.fn() } }));
 vi.mock('@/app/data/events-service', () => ({
   eventsService: { getEventBySlug: vi.fn(async () => ({ links: [] })), getUpcomingEvents: vi.fn(async () => []) },

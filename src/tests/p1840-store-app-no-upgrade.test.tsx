@@ -54,6 +54,9 @@ const SURFACES: { name: string; show: () => Promise<void> | void; appText: strin
 beforeEach(() => { vi.useFakeTimers(); fetchCallPlanState.mockReset(); });
 afterEach(() => { vi.useRealTimers(); store.inApp = false; });
 
+/** The countdown's clock is an element of its own (P1892), so a line is found by the whole text of its paragraph. */
+const says = (text: string) => (_: string, el: Element | null) => el?.tagName === 'P' && el.textContent === text;
+
 describe('the call lines together, and the third person\'s own line', () => {
   it('host with both lines: no link or upgrade wording in the app, one button in a browser', async () => {
     store.inApp = true;
@@ -76,13 +79,13 @@ describe.each(SURFACES)('$name', ({ show, appText, browserText }) => {
   it('store app: says the limit, with no link and no upgrade or Premium wording', async () => {
     store.inApp = true;
     await show();
-    expect(screen.getByText(appText)).toBeTruthy();
+    expect(screen.getByText(says(appText))).toBeTruthy();
     expect(screen.queryAllByRole('link')).toEqual([]);
     expect(document.body.textContent).not.toMatch(/upgrad|premium/i);
   });
   it('browser: unchanged, with the Upgrade button', async () => {
     await show();
-    expect(screen.getByText(browserText)).toBeTruthy();
+    expect(screen.getByText(says(browserText))).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Upgrade to Premium' }).getAttribute('href')).toBe('/pricing');
   });
 });

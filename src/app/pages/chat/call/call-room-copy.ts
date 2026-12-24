@@ -77,10 +77,9 @@ export const ROOM_CALL_COPY = {
     hidden_limit: '[copy] You left the call: the page was hidden too long.',
     taken_over: 'You joined this call on another device.',
     removed: 'You were removed from the call.',
+    own_time_over: "Your time in this call ended. The host's free plan allows one-on-one calls.", // [copy] draft
     ended: 'The call ended.',
   } satisfies Record<CallFailure, string>,
-  /** P1892: taken out because the 5 minutes of a third person in a Free host's call were over. */
-  ownTimeOver: "Your time in this call ended. The host's free plan allows one-on-one calls.", // [copy] draft
   /** A server end, read from the call row (D8). */
   serverEnds: {
     hour: 'The call ended: it reached its time limit.',
@@ -104,5 +103,7 @@ export const callFullText = (canWrite: boolean) => (canWrite ? `${ROOM_CALL_COPY
 export function endMessage(failure: CallFailure, serverReason: ChatCallEndReason | null, canWrite = false): string {
   if (failure === 'call_full') return callFullText(canWrite);
   if ((failure === 'ended' || failure === 'removed') && serverReason) return ROOM_CALL_COPY.serverEnds[serverReason];
+  // P1892: their own time ended as the whole call reached its limit: the call's reason. Any later end of it is not theirs.
+  if (failure === 'own_time_over' && (serverReason === 'hour' || serverReason === 'budget')) return ROOM_CALL_COPY.serverEnds[serverReason];
   return ROOM_CALL_COPY.ends[failure];
 }

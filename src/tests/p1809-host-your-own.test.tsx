@@ -170,7 +170,7 @@ describe('after the call', () => {
     await waitFor(() => expect(entry.linkGoogleToHeld).toHaveBeenCalledWith('/chats'));
   });
 
-  it.each([['ended', true, true], ['removed', true, true], ['time_limit', true, true], ['mic_refused', true, false], ['connection_lost', true, false], ['ended', false, false]])('the call stopped by itself (%s, guest %s): offered %s', (failure, held, offered) => {
+  it.each([['ended', true, true], ['removed', true, true], ['own_time_over', true, true], ['time_limit', true, true], ['mic_refused', true, false], ['connection_lost', true, false], ['ended', false, false]])('the call stopped by itself (%s, guest %s): offered %s', (failure, held, offered) => {
     at(<AfterEndOffer ctx={ctx({ held, call: { status: 'failed', failure } })} />);
     expect(screen.queryByText('Host your own meetings') !== null).toBe(offered);
   });

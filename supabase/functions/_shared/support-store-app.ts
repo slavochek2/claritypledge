@@ -56,7 +56,7 @@ export function appGuide(guide: string): string {
     .filter((line) => !/^Plans \[pricing\]/.test(line) && !/^pricing:/.test(line))
     .map((line) => line.split(/(?<=[.?!]) /).filter((s) => !/\[pricing\]|\bguided start\b/i.test(s)).join(' '))
     .join('\n')
-    .replace('then Pricing, Settings', 'then Settings') // the app's menu has no Pricing
+    .replace('then Pricing, Usage', 'then Usage') // the app's menu has no Pricing
     .replace(/\bPremium\b/g, 'a paid plan');
 }
 

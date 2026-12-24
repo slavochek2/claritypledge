@@ -81,7 +81,7 @@ export function UsagePage() {
   return (
     <PageFrame size="reading">
       <FocusHeader fallback="/settings" parentName="Settings" />
-      <PageHeader title="Usage" description={<span data-testid="usage-renews">Renews {renewsOn(known?.plan ?? null, new Date())}</span>} />
+      <PageHeader title="Usage" description={known?.plan && <span data-testid="usage-renews">Renews {renewsOn(known.plan, new Date())}</span>} />
       {!known && (
         <div role="status" aria-label="Loading your usage" className="space-y-3">
           <Skeleton className="h-6 w-40" />

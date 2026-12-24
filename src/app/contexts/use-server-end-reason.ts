@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { whenVisible } from '@/lib/visible-poll';
 import { withDeadline } from '@/lib/with-deadline';
+import { takenOut } from '@/lib/calls/call-config';
 import { getCall, type ChatCall, type ChatCallEndReason } from '@/app/data/chat-calls';
 import { announceOtherEnded } from './use-call-end-notices';
 
@@ -33,7 +34,7 @@ export const READ_DEADLINE_MS = 8000;
 /** The engine ending on the server's side (the row read below follows it), or on its way out. The server ends a group or
  *  event call by removing its people, so 'removed' is a server end too (review round 75, Gemini 1, Codex 1). */
 function serverEnding(status: string, failure: string | null): boolean {
-  return status === 'leaving' || (status === 'failed' && (failure === 'ended' || failure === 'removed'));
+  return status === 'leaving' || (status === 'failed' && (failure === 'ended' || takenOut(failure)));
 }
 
 /** Returns the flow's `endedByServer` (records the reason, then leaves the engine call as ended) and its `quietEnd`, and
@@ -176,7 +177,7 @@ export function useServerEndReason({ call, callIdRef, targetCallRef, account, se
   // the call ended (its reason is then shown) or this person alone was removed from a call that goes on (no reason).
   useEffect(() => {
     const callId = callIdRef.current;
-    if (status !== 'failed' || (failure !== 'ended' && failure !== 'removed') || !callId) return;
+    if (status !== 'failed' || (failure !== 'ended' && !takenOut(failure)) || !callId) return;
     const known = knownEnd.current;
     if (known?.callId === callId) {
       setEndReason(known.reason);

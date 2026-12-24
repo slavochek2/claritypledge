@@ -15,6 +15,7 @@
  *
  * The pass is a credential: it is returned to the caller and never logged, never stored here.
  */
+import type { Session } from './call-config';
 import { supabase } from '@/lib/supabase';
 
 /** Total attempts, the first included: one try plus at most two retries (spec Cost Budget: 3 x 2 = 6). */
@@ -134,6 +135,13 @@ function statusOf(error: { context?: unknown }): number | null {
 function isPass(data: unknown): data is CallPass {
   const d = data as Partial<CallPass> | null;
   return typeof d?.token === 'string' && d.token !== '' && typeof d?.url === 'string' && d.url !== '';
+}
+
+/** What the pass said that this connection goes by until it ends: P1780, whether it may share a screen; P1892, when this
+ *  person's own time in a Free host's call is over. */
+export function keepPassTerms(mine: Pick<Session, 'shareAllowed' | 'ownTimeEndsMs'>, pass: CallPass): void {
+  mine.shareAllowed = pass.share === true;
+  mine.ownTimeEndsMs = pass.graceUntil === undefined ? null : pass.graceUntil * 1000;
 }
 
 /** P1892: what the host is told on joining, or null when the pass says nothing of it. */

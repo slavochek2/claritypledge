@@ -7,7 +7,6 @@ import { useEffect, useState } from 'react';
 import { fetchCallPlanState, type CallPlanState } from '@/app/data/plan-service';
 import { CallPlanLines } from './CallPlanLines';
 import { CALL_PLAN_POLL_MS, planBannerLines } from './call-plan-banner-model';
-import { noteOwnTime } from './own-time-over';
 
 export type CallPlanBannerProps = { conversationId: string | null; userId: string | null; active: boolean };
 
@@ -33,7 +32,6 @@ export function CallPlanBanner({ conversationId, userId, active }: CallPlanBanne
       const land = (s: CallPlanState | null) => {
         if (cancelled || seq <= applied) return;
         applied = seq;
-        if (s) noteOwnTime(conversationId, userId, s);
         setState(s);
       };
       fetchCallPlanState(conversationId).then(land, () => land(null));

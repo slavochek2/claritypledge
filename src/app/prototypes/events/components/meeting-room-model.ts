@@ -41,6 +41,7 @@ const STATIC_REFUSALS: Partial<Record<MeetingFailure, string>> = {
   taken_over: 'You joined this meeting on another device.',
   connection_lost: 'The meeting connection was lost. Press Join meeting to reconnect.',
   removed: 'You were removed from the meeting.',
+  own_time_over: ROOM_CALL_COPY.ends.own_time_over,
 };
 
 export function meetingRefusalMessage(failure: MeetingFailure, canWrite = false): string {

@@ -85,7 +85,7 @@ To withdraw: Settings, "Withdraw my pledge" [settings]. Your account and content
 
 # How each part works
 
-Menu. On a computer the menu is on the left: Chats, Feed, Events, Artifacts, My Profile. Your picture at the bottom opens the rest: Partners, Groups, Session History, Help (this chat), "About ClarityPledge" with the use cases, blog and manifesto, then Pricing, Settings and Log Out; the grid icon next to it is Tools. On a phone the same is in the bar at the bottom; the last button, "You", opens the rest, Help included.
+Menu. On a computer the menu is on the left: Chats, Feed, Events, Artifacts, My Profile. Your picture at the bottom opens the rest: Partners, Groups, Session History, Help (this chat), "About ClarityPledge" with the use cases, blog and manifesto, then Pricing, Usage, Settings and Log Out; the grid icon next to it is Tools. On a phone the same is in the bar at the bottom; the last button, "You", opens the rest, Help included.
 
 Feed [feed]. Public stories and points from members, in two tabs, Stories and Points. Filter by a tag or search. Press "Share a Story" to post your own. You can open it without an account.
 My Profile. Your public page: your name, picture, and what you published. Change your name and photo in Settings, then press "Save Changes".

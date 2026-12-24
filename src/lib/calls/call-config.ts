@@ -156,8 +156,15 @@ export type CallFailure =
   | 'taken_over'
   /** P1711 D8: the server removed this person from the call (access, a block, signed out, the switch). */
   | 'removed'
+  /** P1892: that removal, because this person's 5 minutes in a Free host's call were over. */
+  | 'own_time_over'
   /** P1711 D8: the server ended the call; the call row says why. */
   | 'ended';
+
+/** The server took this person's connection out. It ends a whole call that way too, so the call row is read after it. */
+export function takenOut(f: CallFailure | string | null): boolean {
+  return f === 'removed' || f === 'own_time_over';
+}
 
 /** P1711 D8: every end except a lost connection is final on that device: it never rejoins by itself. */
 export function isFinalEnd(f: CallFailure | null): boolean {
@@ -345,6 +352,8 @@ export interface Session {
   shareAllowed: boolean;
   /** P1787: the pass's event-meeting latest end (ms), or null for any other call. */
   meetingLatestEndMs: number | null;
+  /** P1892: the pass's end of this person's own time in a Free host's call (ms); null when none applies. */
+  ownTimeEndsMs: number | null;
   /**
    * P1799: the camera's one opening. The call publishes a copy of it held at the call's size; a recording raises the
    * source and takes its own copy. Both the source and the call's copy are in `videoTracks`, so every release stops both.
@@ -364,7 +373,7 @@ export function emptySession(): Session {
     room: null, micStream: null, clone: null, videoTracks: [], timers: [], detach: [], audio: new Map(),
     abort: new AbortController(), release: null, ending: null, target: 'idle', cameraBusy: false, micBusy: false, muted: false, spare: null,
     shareTracks: [], shareStartedAt: null, shareSeen: new Map(), shareBusy: false, shareAllowed: false,
-    meetingLatestEndMs: null,
+    meetingLatestEndMs: null, ownTimeEndsMs: null,
     cameraSource: null, cameraChange: Promise.resolve(), cameraLost: null, tap: null,
   };
 }

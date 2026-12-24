@@ -12,6 +12,12 @@ import { UPGRADE_LABEL, upgradeHref } from '@/app/components/plans/upgrade-promp
 import type { PlanBannerLine } from './call-plan-banner-model';
 import { DARK_OUTLINE } from './room/room-style';
 
+/** "This call ends in 3:49.": the sentence is announced when it appears; the clock in it is a timer, not read out every second. */
+function Message({ text }: { text: string }) {
+  const [, before, clock] = /^(.* )(\d+:\d{2})\.$/.exec(text) ?? [];
+  return clock ? <>{before}<span role="timer" aria-live="off">{clock}</span>.</> : <>{text}</>;
+}
+
 export function CallPlanLines({ lines }: { lines: PlanBannerLine[] }) {
   const offer = lines.some((l) => l.showUpgrade) && !isStoreApp();
   return (
@@ -24,7 +30,7 @@ export function CallPlanLines({ lines }: { lines: PlanBannerLine[] }) {
         <div className="flex max-h-[40dvh] min-w-0 flex-col gap-2 overflow-y-auto">
           {lines.map((l) => (
             <div key={l.key} role="status" data-testid={`call-plan-${l.key}`}>
-              <p className="text-balance break-words text-sm font-semibold tabular-nums">{l.message}</p>{' '}
+              <p className="text-balance break-words text-sm font-semibold tabular-nums"><Message text={l.message} /></p>{' '}
               {l.detail && <p className="text-sm text-neutral-300">{l.detail}</p>}
             </div>
           ))}

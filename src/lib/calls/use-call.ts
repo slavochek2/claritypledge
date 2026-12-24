@@ -25,7 +25,7 @@ import { useCallMic } from './use-call-mic';
 import { useCallShare } from './use-call-share';
 import { useCameraOnJoin } from './use-camera-on-join';
 import { useCallEnds } from './use-call-ends';
-import { EVEN_HIDDEN, hostHoursLeftOf, requestCallPass } from './call-pass';
+import { EVEN_HIDDEN, hostHoursLeftOf, keepPassTerms, requestCallPass } from './call-pass';
 // P1749: this hook is in the app shell (ChatLayer -> CallProvider). It imports only call-config.ts, which needs no
 // engine value; the engine and everything that uses it load through call-runtime.ts when a call joins.
 import {
@@ -261,7 +261,7 @@ export function useCall(options: UseCallOptions): UseCall {
       if (pageHiddenFor(opts)) return await end('unavailable');
       const room = deps.createRoom(CALL_ROOM_OPTIONS);
       mine.room = room;
-      mine.shareAllowed = result.pass.share === true;
+      keepPassTerms(mine, result.pass);
       const onPlayback = rt.wireRoomEvents(room, { mine, stale, move, endMine, setTiles, setAudioBlocked, setShare, setRemoteGone });
 
       await room.connect(result.pass.url, result.pass.token, callConnectOptions(limits.current.forceRelay));

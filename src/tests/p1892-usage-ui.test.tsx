@@ -197,6 +197,7 @@ describe('UsagePage', () => {
     h.fetchMyPlan.mockResolvedValueOnce(plan());
     await openUsage();
     expect(screen.getByRole('alert').textContent).toContain("Couldn't load your usage.");
+    expect(screen.queryByTestId('usage-renews')).toBeNull(); // no day without the server's answer
     expect(screen.queryByTestId('usage')).toBeNull();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Try again' })); });
     expect(screen.getByTestId('usage-plan').textContent).toBe('Free plan');

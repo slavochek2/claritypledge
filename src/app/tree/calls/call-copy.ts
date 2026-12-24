@@ -54,6 +54,7 @@ export const CALL_COPY = {
     upgrade_needed: "[copy] This call is one-on-one on the host's free plan.",
     taken_over: '[copy] You joined this call from another device.',
     removed: '[copy] You were removed from the call.',
+    own_time_over: '[copy] Your time in this call ended.',
     ended: '[copy] The call ended.',
   } satisfies Record<CallFailure, string>,
 } as const;

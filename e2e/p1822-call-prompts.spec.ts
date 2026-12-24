@@ -315,10 +315,19 @@ test('P1892: 5 minutes before the end the guests read it too, with no plan and n
 });
 
 test('P1892: the third person whose 5 minutes are over reads why, and the others stay', async () => {
-  const { data, error } = await supabaseAdmin.from('plan_call_grace').update({ started_at: new Date(Date.now() - 6 * 60_000).toISOString() })
+  // The call itself does not end meanwhile: the notice above it goes.
+  await endsIn(40, async () => !(await pageB.getByTestId('call-plan-call-end').isVisible()));
+  // Out and in again with 75 of their 300 seconds left, so the join is told the real end of their time.
+  await pageB.getByTestId('chat-call-leave').click();
+  const rejoin = pageB.getByRole('button', { name: 'Rejoin' });
+  await expect(rejoin).toBeVisible();
+  const { data, error } = await supabaseAdmin.from('plan_call_grace').update({ started_at: new Date(Date.now() - 225_000).toISOString() })
     .eq('user_id', B.user.id).select('user_id');
   expect(error).toBeNull();
   expect(data ?? []).toHaveLength(1);
+  await rejoin.click();
+  await expect(pageB.getByTestId('call-screen')).toHaveAttribute('data-mode', 'group', { timeout: 60_000 });
+  await expect(pageB.getByTestId(`call-plan-grace-${B.user.id}`)).toHaveText(/^Your time in this call ends in [01]:\d{2}\./, { timeout: 45_000 });
   const why = pageB.getByTestId('call-screen-message');
   await expect(why).toHaveText("Your time in this call ended. The host's free plan allows one-on-one calls.", { timeout: 200_000 });
   await shoot(pageB, 'person-b-time-over');
@@ -330,7 +339,14 @@ test('P1892: a host without the Free limits reads the end too, 5 minutes before 
   const { error } = await supabaseAdmin.from('plan_exempt').insert({ user_id: H.user.id }); // counts as Premium; goes with the user
   expect(error).toBeNull();
   const h = pageH.getByTestId('call-plan-call-end');
-  await endsIn(8, async () => !(await h.isVisible())); // at 8 minutes a Free host's notice goes: nothing for them to do
+  // At 8 minutes a Free host reads a notice, this one does not: checked on an answer the page itself got with that end.
+  await endsIn(8, async () => {
+    const answer = await pageH.waitForResponse((r) => r.url().includes('chat_call_plan_state'), { timeout: 20_000 });
+    const { ends_at, host_limited } = await answer.json() as { ends_at: string; host_limited: boolean };
+    const left = Date.parse(ends_at) - Date.now();
+    await pageH.waitForTimeout(1_500); // drawn
+    return host_limited === false && left > 7 * 60_000 && left <= 8 * 60_000 && !(await h.isVisible());
+  });
   await endsIn(4, async () => (await h.isVisible()) && (await pageA.getByTestId('call-plan-call-end').isVisible()));
   await expect(h).toHaveText(/^\s*This call ends in [0-4]:\d{2}\.\s*$/);
   await expect(pageH.getByTestId('call-plan-upgrade')).toHaveCount(0);

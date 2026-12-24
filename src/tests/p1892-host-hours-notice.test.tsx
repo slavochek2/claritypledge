@@ -69,6 +69,14 @@ describe('the host hours notice', () => {
     expect(words()).toEqual(['About 20 minutes left this month. You can finish this call even if it runs longer.']);
   });
 
+  it('back in the same call with the same minutes left: a new notice, so its time starts again', () => {
+    const view = render(tree({ left: A }));
+    const before = notices()[0];
+    view.rerender(tree({ left: { ...A } }));
+    expect(words()).toEqual([TOLD]);
+    expect(notices()[0]).not.toBe(before);
+  });
+
   it('is not said again after a lost connection came back, or after the call screen goes and comes back', () => {
     const view = render(tree({ left: A }));
     act(() => clearCallNotices());

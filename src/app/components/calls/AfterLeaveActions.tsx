@@ -65,7 +65,7 @@ function HostYourOwn() {
 
 /** The call ended by itself (its time limit, the month's limit) or took the guest out of it. A failure of their own connection or
  *  microphone is no end of the meeting. */
-const ENDED_BY_ITSELF: ReadonlySet<string | null> = new Set(['ended', 'removed', 'time_limit']);
+const ENDED_BY_ITSELF: ReadonlySet<string | null> = new Set(['ended', 'removed', 'own_time_over', 'time_limit']);
 
 /** The same offer when the call ended by itself. */
 export function AfterEndOffer({ ctx }: { ctx: CallContextValue }) {
