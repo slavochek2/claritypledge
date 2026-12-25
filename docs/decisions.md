@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-26 [product]: A host's Remove takes a person out of this call only; the registration and the chat stay, and only the host lets them back in (P1865)
+
+**Context:** P1865 gives a meeting or event host three call controls: mute one person, mute all, remove from the call. Removing someone from an event already existed on the event page (P1700, P1703), where it cancels the registration. The founder questioned whether a call removal should do the same.
+**Decision:** Remove applies to the running call only. A member keeps their event registration and their place in the meeting's chat. They cannot rejoin this call on their own; Rejoin and Join answer "Only the host can let you back in." The host lets them back in from a "Removed from this call" list. The next call in the same chat starts clean. A guest without an account is the exception: for a guest the call is the meeting (P1809), so removing them takes them out of the meeting and they may ask to join again through the link. The host can mute but never unmute anyone; a muted person can always unmute themselves. The server checks every press, and a removed person's track leaves the recording.
+**Alternatives rejected:** Remove also cancels the registration, as on the event page (one wrong tap would cost a person their place). Remove also takes a member out of the chat (a call action should not change membership). The host can unmute (nobody's microphone is turned on by someone else).
+**Consequences:** Two removals now exist with different reach: the event page's Remove (registration) and the call's Remove (this call). Copy says which: the call's confirm reads "Their event registration stays." A Join racing a host Remove can still get a pass until the one-minute sweep; that fix is filed as INBOX-651.
+**References:** [features/done/2026-06-10/p1865_host_mutes_and_removes_people_in_a_call.md](../features/done/2026-06-10/p1865_host_mutes_and_removes_people_in_a_call.md)
+
 ## 2026-12-25 [technical]: An app release is owed until Google itself says it is published; the tool can upload for testing but cannot release (P1925)
 
 **Context:** The fix for Back after Google sign-in (P1913) was on main while the Google Play app was still the version before it, and nothing said so. Website changes reach the app at once, so only changes to the app's own files need a release.

@@ -1,11 +1,12 @@
 # Done Features Index
 
 Quick reference for past completed work. Consult when starting work on a related topic.
-Last updated: 2026-12-25
+Last updated: 2026-12-26
 
 ---
 
 ## Live Session / Real-time
+- **P1865** (Dec 26) Host mutes one, mutes all, removes and lets back in — a call's Remove is per call, never the registration; prove a mute by measuring the recorded track, not the UI
 - **P1918** (Dec 25) One call dock from ringing to the call, audible call sounds — a gap between two screens is caught by counting frames, not by waiting for the second
 - **P1909** (Dec 26) On a phone, tap the picture in a call to hide the controls — test real full screen with nothing attached to Chrome; hidden parts stay mounted
 - **P1892** (Dec 26) Monthly meeting hours per host, call-end warnings, Usage page, hidden cameras not received — decide why someone left once, from their own join; never guess it later from a countdown
