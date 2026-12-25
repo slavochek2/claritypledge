@@ -63,12 +63,14 @@ export type PassRefusal =
   // P1822 (CC030): the host's free plan holds two people; this person's grace has run out.
   | 'upgrade_needed'
   // P1892 (CC031): the host has no meeting hours left. The host's own refusal is `share_used` (CC006).
-  | 'host_hours_used';
+  | 'host_hours_used'
+  // P1865: the host removed this person from this call; only the host can let them back in.
+  | 'removed';
 
 export const PASS_REFUSALS: readonly PassRefusal[] = [
   'refused', 'not_open', 'month_used', 'sweep_down', 'call_full', 'busy', 'share_used', 'too_many', 'call_over',
   'not_answered', 'answered_elsewhere', 'meeting_cancelled', 'meeting_not_open',
-  'upgrade_needed', 'host_hours_used',
+  'upgrade_needed', 'host_hours_used', 'removed',
 ];
 
 /** signed_out: 401 or no session. A PassRefusal: 403. unavailable: 503, a hidden page or an abort. failed: anything else. */

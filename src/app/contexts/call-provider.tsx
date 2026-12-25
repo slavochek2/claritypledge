@@ -19,6 +19,7 @@ import { isIOSDevice } from '@/lib/device/is-ios';
 import { CallContext, callBusy, type CallContextValue } from './call-context';
 import { useReportCallPresent } from './call-presence';
 import { useServerEndReason } from './use-server-end-reason';
+import { useConfirmRemoval } from './use-removed-by-host';
 import { ringLive } from './direct-call-shared';
 import { useCallSignals, useDirectWiring } from './use-direct-wiring';
 import { useAfterLeave } from './use-after-leave';
@@ -237,13 +238,15 @@ function useBarLive(conversationId: string | null, up: boolean, panelShown: stri
 }
 
 /** The call pass request, noting the call each pass is for (the server's end reason is read for it). */
-function usePassRequest() {
+function usePassRequest(onRemoved: () => void) {
   const callIdRef = useRef<string | null>(null);
   const requestPass = useCallback<UseCallDeps['requestPass']>(async (id, signal, evenHidden) => {
     const result = await requestCallPass(id, { signal, ...(evenHidden && EVEN_HIDDEN) });
+    if (signal?.aborted) return result; // an abandoned attempt names no call and marks no removal for the next one
     if (result.ok) callIdRef.current = result.pass.callId ?? null;
+    else if (result.reason === 'removed') onRemoved(); // P1865: the server itself says the host removed this person
     return result;
-  }, []);
+  }, [onRemoved]);
   return { callIdRef, requestPass };
 }
 
@@ -265,7 +268,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const { session } = useAuth();
   const account = session?.user?.id ?? null;
   const [signedIn, held] = [account !== null, isHeldSession(session)];
-  const { callIdRef, requestPass } = usePassRequest();
+  const [removedByHost, setRemovedByHost] = useState(false); // P1865
+  const { callIdRef, requestPass } = usePassRequest(useCallback(() => setRemovedByHost(true), []));
   /** The direct call the last start was for (null for a group or event call): told apart from a new call in the same chat. */
   const targetCallRef = useRef<string | null>(null);
   // P1799: the recording tap is this device's recording controller while a call has one (useCallRecording sets it).
@@ -307,6 +311,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     callIdRef.current = null;
     setEndReason(null);
     setDismissed(false);
+    setRemovedByHost(false);
   });
   const start = useCallback(async (id: string, opts?: JoinOptions) => {
     if (!account) return; // review round 15 (Gemini 2): nobody signed in has no call to start
@@ -321,6 +326,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     // Review round 14 (Gemini 1): only a switch that goes ahead clears the last end message and its dismissal.
     setEndReason(null);
     setDismissed(false);
+    setRemovedByHost(false);
     callIdRef.current = null;
     targetCallRef.current = want;
     setTarget(id);
@@ -328,6 +334,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     await join(id, opts);
   }, [account, busy, call.status, conversationId, join, leaveCall, callIdRef, setTarget]);
 
+  useConfirmRemoval(call.status, call.failure, callIdRef, setRemovedByHost); // P1865
   // D8: why the server ended the call, for the end message, and its dismissal (review rounds 67 and 69).
   const { endedByServer, quietEnd, dismiss } = useServerEndReason({ call, callIdRef, targetCallRef, account, setEndReason, setDismissed, put });
 
@@ -363,9 +370,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const live = useBarLive(conversationId, call.status === 'in-call' || call.status === 'reconnecting', panelShown);
 
   const upload = useUploadView(uploads.progress, busy, recording.snapshot.mine.kind === 'recording');
+  const callId = busy ? callIdRef.current : null; // P1865: read at render (a status change re-renders this); null out of a call
   const value = useMemo<CallContextValue>(
-    () => ({ call: shownCall, account, held, conversationId, lastConversationId: target, endReason, running, readChat, start: startRoom, leave, left: leftCall, rejoin, closeLeft, panelShown, showPanel, barSlots, registerBarSlot, dismissed, dismiss, live, direct, ring, screenOpen: screenOpen || opening !== null, opening, setScreenOpen, recording, uploads: uploads.progress, upload }),
-    [shownCall, account, held, conversationId, target, endReason, running, readChat, startRoom, leave, leftCall, rejoin, closeLeft, panelShown, showPanel, barSlots, registerBarSlot, dismissed, dismiss, live, direct, ring, screenOpen, opening, recording, uploads.progress, upload],
+    () => ({ call: shownCall, account, held, conversationId, lastConversationId: target, endReason, callId, removedByHost, running, readChat, start: startRoom, leave, left: leftCall, rejoin, closeLeft, panelShown, showPanel, barSlots, registerBarSlot, dismissed, dismiss, live, direct, ring, screenOpen: screenOpen || opening !== null, opening, setScreenOpen, recording, uploads: uploads.progress, upload }),
+    [shownCall, account, held, conversationId, target, endReason, callId, removedByHost, running, readChat, startRoom, leave, leftCall, rejoin, closeLeft, panelShown, showPanel, barSlots, registerBarSlot, dismissed, dismiss, live, direct, ring, screenOpen, opening, recording, uploads.progress, upload],
   );
   return (
     <CallContext.Provider value={value}>

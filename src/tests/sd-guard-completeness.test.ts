@@ -63,6 +63,10 @@ const CRITICAL_TOKENS: ReadonlyArray<string> = ['p878_relationship_scope'];
  *             "<functionName>:token:<tokenString>" for token guards.
  */
 const KNOWN_INTENTIONAL_REMOVALS = new Set<string>([
+  // P1865 (20261223162415_p1865_host_call_controls.sql): the whole of chat_call_check_join's old body moved, unchanged, into
+  // _chat_call_check_access (tracked by this test from now on), which chat_call_check_join PERFORMs as its first statement
+  // and chat_call_offered / _chat_call_may call directly. Not a removal. Pinned by src/tests/p1865-access-rule-moved.test.ts.
+  'chat_call_check_join:chat: calls are not available',
   // P1858 (20261216062359_p1858_high_stakes_questions_own_meetings.sql), founder 2026-12-16: the form asks about high-stakes
   // meetings with no limit of three. Both refusals stay, reworded, with the same 22023 code and hints; answers to the earlier
   // question still need one to three meetings (_meeting_answers_fit). Pinned by e2e/p1858-meeting-registration-form.spec.ts.

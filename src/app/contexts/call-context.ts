@@ -27,6 +27,10 @@ export interface CallContextValue {
   lastConversationId: string | null;
   /** Why the server ended this tab's last call, when the engine said the room was deleted and the row could be read. */
   endReason: ChatCallEndReason | null;
+  /** P1865: the call this tab joined, from its pass (null before and after). The host's controls name the call, not the chat. */
+  callId?: string | null;
+  /** P1865: the server confirmed that the host removed this person from the call just ended (or refused their pass for it). */
+  removedByHost?: boolean;
   /** Running calls this tab knows of, by chat (rows read on open and delivered live). Ended ones are removed. */
   running: ReadonlyMap<string, ChatCall>;
   /** Re-reads one chat's running call now (a chat was opened). */

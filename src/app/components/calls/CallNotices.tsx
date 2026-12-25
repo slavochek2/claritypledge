@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils';
 import { DEVICE_MENU_COPY } from './device-menu-model';
 import { ON_DARK } from './room/room-style';
 import { useBringsControlsBack } from './room/hidden-controls-context';
+export { HostMutedLine } from './HostMutedLine';
 
 function MicAgain({ call }: { call: UseCall }) {
   const [asking, setAsking] = useState(false);
@@ -48,7 +49,7 @@ export function CallNotices({ call, extra, planConversationId, planUserId = null
 
 /** Each line by its name; a camera that fails in another way is another line. */
 const linesOf = (call: UseCall, camera: string | null, extra?: string | null) =>
-  [call.micLost && 'mic', camera, call.shareRefused && 'share', extra, call.audioBlocked && 'sound'].filter((l): l is string => Boolean(l));
+  [call.hostMuted === true && call.muted && 'host-muted', call.micLost && 'mic', camera, call.shareRefused && 'share', extra, call.audioBlocked && 'sound'].filter((l): l is string => Boolean(l));
 
 function CallDeviceNotices({ call, extra }: { call: UseCall; extra?: string | null }) {
   // P1777: a device chosen by hand that could not be used says so here; the old one stays on.
@@ -56,8 +57,10 @@ function CallDeviceNotices({ call, extra }: { call: UseCall; extra?: string | nu
   const lines = linesOf(call, camera, extra);
   useBringsControlsBack(lines);
   if (lines.length === 0) return null;
+  const hostMuted = call.hostMuted === true && call.muted;
   return (
     <div className="flex flex-col items-center gap-2 px-4 text-center text-sm text-white">
+      {hostMuted && <p role="status" data-testid="call-host-muted">{ROOM_CALL_COPY.hostMuted}</p>}
       {call.micLost && <MicAgain call={call} />}
       {camera && <p role="alert">{camera}</p>}
       {call.shareRefused && <p role="alert" data-testid="call-share-refused">{ROOM_CALL_COPY.shareRefused}</p>}

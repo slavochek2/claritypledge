@@ -129,6 +129,13 @@ function mutedWithoutMic(mine: Session, setMuted: (m: boolean) => void, muteKey:
   return true;
 }
 
+/** P1865: whether the host muted this person. The notice goes once they are unmuted (by their own press); a later host mute raises it again. */
+function useHostMuted(muted: boolean) {
+  const [hostMuted, setHostMuted] = useState(false);
+  useEffect(() => { if (!muted) setHostMuted(false); }, [muted]);
+  return [hostMuted, setHostMuted] as const;
+}
+
 export function useCall(options: UseCallOptions): UseCall {
   const { signedIn } = options;
   const depsRef = useRef<UseCallDeps>({ ...defaultDeps });
@@ -143,6 +150,7 @@ export function useCall(options: UseCallOptions): UseCall {
   const [eventMeeting, setEventMeeting] = useState(false);
   const [hostHoursLeft, setHostHoursLeft] = useState<UseCall['hostHoursLeft']>(null);
   const [remoteGone, setRemoteGone] = useState<RemoteGone | null>(null);
+  const [hostMuted, setHostMuted] = useHostMuted(muted);
 
   const gen = useRef(0);
   /** P1802: this call's voice in the mute signal every room capture in the browser reads. */
@@ -168,6 +176,7 @@ export function useCall(options: UseCallOptions): UseCall {
     setHostHoursLeft(null);
     resetShare();
     setMuted(false);
+    setHostMuted(false);
     // P1802: at a join's start, and once an end has released the call (after a transcript that stops with the call has
     // stopped, on the way out): a capture that runs on after the call resumes.
     setCallMuted(muteKey, false);
@@ -178,7 +187,7 @@ export function useCall(options: UseCallOptions): UseCall {
     setAudioBlocked(false);
     setDeviceError(null);
     setLost(false);
-  }, [resetShare, setLost, muteKey, setCameraOn, setCameraPending, setCameraError, setCameraSendFailed]);
+  }, [resetShare, setLost, muteKey, setCameraOn, setCameraPending, setCameraError, setCameraSendFailed, setHostMuted]);
 
   /**
    * Ends the current attempt and lands on `to`. Reads `leaving` for every kind of end while the
@@ -262,7 +271,10 @@ export function useCall(options: UseCallOptions): UseCall {
       const room = deps.createRoom(CALL_ROOM_OPTIONS);
       mine.room = room;
       keepPassTerms(mine, result.pass);
-      const onPlayback = rt.wireRoomEvents(room, { mine, stale, move, endMine, setTiles, setAudioBlocked, setShare, setRemoteGone });
+      const onPlayback = rt.wireRoomEvents(room, {
+        mine, stale, move, endMine, setTiles, setAudioBlocked, setShare, setRemoteGone,
+        onHostMuted: () => rt.hostMuteSteps(mine, muteKey, setMuted, setTiles, () => setHostMuted(true)),
+      });
 
       await room.connect(result.pass.url, result.pass.token, callConnectOptions(limits.current.forceRelay));
       if (stale()) return await rt.releaseLate(mine);
@@ -285,7 +297,7 @@ export function useCall(options: UseCallOptions): UseCall {
       if (stale()) return await releaseLateAny(mine);
       await end('failed');
     }
-  }, [end, move, onJoined, resetFlags, setShare, watchMic, muteKey, alive, tapRef, micOn, limits]);
+  }, [end, move, onJoined, resetFlags, setShare, watchMic, muteKey, alive, tapRef, micOn, limits, setHostMuted]);
 
   const { leave, endedByServer } = useCallEnds(session, statusRef, end);
 
@@ -351,7 +363,7 @@ export function useCall(options: UseCallOptions): UseCall {
 
   const joinWithCamera = useCameraOnJoin(join, status, toggleCamera, cameraOn, cameraPending); // P1825: JoinOptions.camera
   return {
-    status, failure, muted, cameraOn, cameraPending, cameraError, cameraSendFailed, micLost, audioBlocked, deviceError, tiles, eventMeeting, hostHoursLeft, remoteGone,
+    status, failure, muted, cameraOn, cameraPending, cameraError, cameraSendFailed, micLost, audioBlocked, deviceError, tiles, eventMeeting, hostHoursLeft, remoteGone, hostMuted,
     ...shareState.view,
     join: joinWithCamera, leave, endedByServer, toggleMute, toggleCamera, reacquireMic, startAudio, switchMic, switchCamera, setSpeaker, deviceInUse,
     room,

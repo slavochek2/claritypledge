@@ -39,6 +39,10 @@ export const ROOM_CALL_COPY = {
   leave: 'Leave',
   micLost: 'Your microphone was lost.',
   micOff: 'Your microphone could not be turned on. Allow it in your browser, then press Unmute again.', // [copy] P1857 D84
+  /** P1865 §2: the host muted this person's microphone. */
+  hostMuted: 'The host muted you. You can unmute yourself.',
+  /** P1865 §3: the host removed this person (confirmed by the server). Two sentences, with today's Rejoin button. */
+  removedByHost: 'You were removed from the call. Only the host can let you back in.',
   micAskAgain: 'Ask for the microphone again',
   micAsking: 'Asking...',
   cameraError: 'The camera could not be opened.',
@@ -100,7 +104,10 @@ export const callFullText = (canWrite: boolean) => (canWrite ? `${ROOM_CALL_COPY
 
 /** The message for how the last call ended: the call row's reason when the server ended it and the row was read. The server
  *  ends a call by removing its people first, so a removal with a reason is that call's end (review round 74, Codex 1). */
-export function endMessage(failure: CallFailure, serverReason: ChatCallEndReason | null, canWrite = false): string {
+export function endMessage(failure: CallFailure, serverReason: ChatCallEndReason | null, canWrite = false, removedByHost = false): string {
+  // P1865: only when the server confirmed that the host removed this person. P1892 reads a removal near this person's own
+  // end as `own_time_over`, so a host removal there is still the host's.
+  if ((failure === 'removed' || failure === 'own_time_over') && removedByHost) return ROOM_CALL_COPY.removedByHost;
   if (failure === 'call_full') return callFullText(canWrite);
   if ((failure === 'ended' || failure === 'removed') && serverReason) return ROOM_CALL_COPY.serverEnds[serverReason];
   return ROOM_CALL_COPY.ends[failure];

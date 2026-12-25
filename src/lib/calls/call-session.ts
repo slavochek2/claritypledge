@@ -4,7 +4,8 @@
  * Every attempt owns exactly one teardown, so a late finisher can only ever touch its own attempt.
  */
 import { Track } from 'livekit-client';
-import { CAMERA_PUBLISH_ATTEMPTS, RELEASE_TIMEOUT_MS, isPublishTimeout, type CallRoom } from './call-engine';
+import { setCallMuted } from '@/lib/audio/call-mute-signal';
+import { CAMERA_PUBLISH_ATTEMPTS, RELEASE_TIMEOUT_MS, isPublishTimeout, tilesOf, type CallRoom, type CallTile } from './call-engine';
 import type { Session } from './call-config';
 import { stopShare } from './call-share';
 
@@ -19,6 +20,26 @@ export function tellTap(s: Session, fn: (tap: NonNullable<Session['tap']>) => vo
   } catch {
     // the recording handles its own failures; the call goes on
   }
+}
+
+/**
+ * P1865 §2: the server muted this person's microphone (the host pressed Mute). It counts as the person's own mute, by the
+ * same state steps as a press: the session, the shared signal (transcript), the recording, the copies of the microphone
+ * (including a replacement being published, whose wrapper the engine holds), the button and the tiles. Because it is the
+ * session's choice, a publish, a switch or an ask-again still pending reads it and does not turn the sound back on.
+ */
+export function hostMuteSteps(s: Session, muteKey: symbol, setMuted: (m: boolean) => void, setTiles: (t: CallTile[]) => void, notify: () => void): void {
+  s.muted = true;
+  setCallMuted(muteKey, true);
+  tellTap(s, (t) => t.muted(true));
+  if (s.clone) s.clone.enabled = false;
+  if (s.spare) {
+    s.spare.clone.enabled = false;
+    void attempt(() => s.spare?.engineTrack?.mute()).catch(() => undefined);
+  }
+  setMuted(true);
+  if (s.room) setTiles(tilesOf(s.room, true));
+  notify();
 }
 
 /** Runs `fn`, turning a throw into a rejection, so a step that throws cannot stop the steps after it. */

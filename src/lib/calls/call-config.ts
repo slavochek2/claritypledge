@@ -288,6 +288,8 @@ export interface UseCall {
   /** P1793: the last other person who went from this call, and whether they left (pressed Leave, closed the page) or
    *  dropped (their connection was lost). Null while nobody has gone, and again once someone joins. */
   remoteGone: RemoteGone | null;
+  /** P1865: the host muted this person's microphone (shown with "muted" until they unmute themselves). */
+  hostMuted: boolean;
   /** `muted`: the microphone goes out muted from its first publish (P1711 review: a mute chosen while ringing). */
   join: (conversationId: string, opts?: JoinOptions) => Promise<void>;
   leave: () => Promise<void>;

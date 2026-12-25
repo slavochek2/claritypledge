@@ -23,6 +23,8 @@ import { pillWaitingText } from '@/app/pages/chat/meeting/meeting-copy';
 import { useHostWaiting } from '@/app/pages/chat/meeting/use-host-waiting';
 import { requestPeopleOpen } from './call-people-intent';
 import { AFTER_LEAVE_COPY, screenModel } from './call-screen-model';
+import { RemovedRejoin } from './RemovedRejoin';
+import { HostMutedLine } from './HostMutedLine';
 import { chatName, useNow } from './call-ui-kit';
 import { useCallBarTranscribing } from './use-capture-in-call-bar';
 import { stripDraws } from './use-return-bar-shown';
@@ -121,6 +123,7 @@ function Strip({ ctx, chats, onReturn, fallback = null }: { ctx: CallContextValu
         </ReturnButton>
         <StripControls ctx={ctx} model={model} ringing={ringing} />
       </div>
+      <HostMutedLine call={ringing ? { hostMuted: false, muted: false } : ctx.call} testId="call-bar-host-muted" className="px-4 pb-2 text-xs sm:text-sm" />
       {/* Stays mounted, so someone starting to transcribe is said, with their name (review round 15, Codex 5). */}
       <LiveSessionAnnouncer name={!ringing ? ctx.live?.starterName ?? null : null} />
     </div>
@@ -156,9 +159,10 @@ export function CallBar() {
         <div className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 border-b bg-muted/40 px-4 py-1 text-sm">
           <p role="alert" data-testid="call-bar-end-message" className="min-w-0 flex-1">
             <span className="font-medium">{name}: </span>
-            {endMessage(call.failure, ctx.endReason, !!found && !ctx.held)}
+            {endMessage(call.failure, ctx.endReason, !!found && !ctx.held, ctx.removedByHost === true)}
           </p>
           <LostRejoin ctx={ctx} />
+          <RemovedRejoin ctx={ctx} testId="call-bar-removed-rejoin" />
           <Button variant="ghost" className="min-h-10 shrink-0" onClick={() => { ctx.dismiss(); if (ctx.left?.lost) ctx.closeLeft(); }}>
             {ROOM_CALL_COPY.dismiss}
           </Button>

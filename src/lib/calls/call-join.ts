@@ -36,6 +36,8 @@ export interface JoinHooks {
   setShare: (share: CallShare | null, sharing: boolean) => void;
   /** P1793: who else went from the call last and how (null once someone joins). */
   setRemoteGone: (gone: RemoteGone | null) => void;
+  /** P1865: the server muted this person's microphone and the person had not (a press sets `mine.muted` first). */
+  onHostMuted: () => void;
 }
 
 /** P1793: a person who pressed Leave or closed their page is reported as the client's own disconnect; anything else
@@ -102,7 +104,7 @@ export function cameraWaitsForScreen(track: RemoteCamera): void {
  * returns the playback-status reader, which the caller also runs once when the call is up.
  */
 export function wireRoomEvents(room: CallRoom, h: JoinHooks): () => void {
-  const { mine, stale, move, endMine, setTiles, setAudioBlocked, setShare, setRemoteGone } = h;
+  const { mine, stale, move, endMine, setTiles, setAudioBlocked, setShare, setRemoteGone, onHostMuted } = h;
   setRemoteGone(null); // P1793: a new attempt starts with nobody gone (read only while in a call)
   // Read after the engine finishes handling the event: it can drop a publication just after emitting
   // (a remote camera that was turned off was still drawn when the tiles were read inside the event).
@@ -166,7 +168,13 @@ export function wireRoomEvents(room: CallRoom, h: JoinHooks): () => void {
   const onPersonIn = () => {
     if (!stale()) setRemoteGone(null);
   };
+  // P1865: our own press sets `mine.muted` before the engine says so, so only a mute the person did not press gets through.
+  const onTrackMuted = (pub: { source?: string }, who: unknown) => {
+    if (stale() || who !== room.localParticipant || pub.source !== Track.Source.Microphone || mine.muted || mine.ending) return;
+    onHostMuted();
+  };
   const handlers: [string, (...args: never[]) => void][] = [
+    [RoomEvent.TrackMuted, onTrackMuted as never],
     [RoomEvent.TrackSubscribed, onAudioIn as never],
     [RoomEvent.TrackSubscribed, onCameraIn as never],
     [RoomEvent.TrackUnsubscribed, onAudioOut as never],

@@ -19,7 +19,10 @@ function latest(name: string): string {
 
 describe('signing up keeps the meeting', () => {
   it('a host\'s removal is told apart from a leave', () => {
-    expect(latest('circle_remove')).toMatch(/left_at = now\(\), removed_at = now\(\)/);
+    // P1865 D5: circle_remove's steps live in _circle_remove_member, shared with a call's guest removal; the rule must
+    // hold through that one copy, so both halves are read.
+    expect(latest('circle_remove')).toMatch(/RETURN public\._circle_remove_member\(p_conversation, v_uid, p_profile\);/);
+    expect(latest('_circle_remove_member')).toMatch(/left_at = now\(\), removed_at = now\(\)/);
     const leave = latest('circle_leave');
     expect(leave).toMatch(/left_at = now\(\)/); // control: the reader finds the other function
     expect(leave).not.toMatch(/removed_at/);

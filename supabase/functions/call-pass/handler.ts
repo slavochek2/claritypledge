@@ -14,6 +14,8 @@
 import { mintCallToken } from './token.ts';
 import { runSweep, type SweepDeps } from './sweep.ts';
 import { secretMatches } from '../_shared/secret-matches.ts';
+import { isHostBody, parseHostRequest, runHostAction, type HostActFn, type HostEngineDeps } from './host-actions.ts';
+export type { HostActResult, HostAction } from './host-actions.ts';
 export { secretMatches };   // the equal-time check lives in _shared; kept here for this function's callers and tests
 
 export type CallEnv = 'test' | 'live';
@@ -47,7 +49,9 @@ export type PassRefusal =
   // P1822: a Free host's call holds two; the third person's grace has run out.
   | 'upgrade_needed'
   // P1892: the host has no meeting hours left. `share_used` is the same limit told to the host.
-  | 'host_hours_used';
+  | 'host_hours_used'
+  // P1865: the host removed this person from the call.
+  | 'removed';
 
 export type IssuedPass =
   /** `meetingLatestEnd` (P1787, unix seconds): an event meeting's latest possible end; absent for any other call. */
@@ -79,6 +83,11 @@ export interface HandlerDeps {
   now: () => number;
   /** The sweep's database and engine calls. Absent: the sweep mode answers 503. */
   sweep?: Omit<SweepDeps, 'roomPrefix'>;
+  /** P1865: the database decides whether this user is the host of that running call, and writes a removal. THROW for
+   *  anything but a refusal (42501) or a malformed request (22023). */
+  hostAct?: HostActFn;
+  /** P1865: the engine steps of the host controls. */
+  hostEngine?: HostEngineDeps;
 }
 
 const REFUSALS: Record<string, PassRefusal> = {
@@ -104,7 +113,8 @@ const REFUSALS: Record<string, PassRefusal> = {
  * Turns the pass function's error into a refusal. Only the known codes are refusals; everything else, an error with no
  * code included, throws, so the handler fails closed with a 500.
  */
-export function refusalFromError(error: { code?: string }): PassRefusal {
+export function refusalFromError(error: { code?: string; hint?: string | null }): PassRefusal {
+  if (error.code === '42501' && error.hint === 'p1865_removed') return 'removed';
   const reason = error.code ? REFUSALS[error.code] : undefined;
   if (!reason) throw named('PassIssueError');
   return reason;
@@ -186,17 +196,29 @@ async function handleSweep(req: Request, deps: HandlerDeps, config: CallConfig, 
   return reply(200, result as unknown as Record<string, unknown>);
 }
 
-/** The conversation id from a pass body, lowercased; null for any body that is not exactly that shape. */
-async function readConversationId(req: Request): Promise<string | null> {
+/** The request body as JSON; undefined when it is too large or not JSON. */
+async function readJsonBody(req: Request): Promise<unknown> {
   const raw = await readCapped(req, MAX_BODY_BYTES);
-  if (raw === null) return null;
-  let body: unknown;
+  if (raw === null) return undefined;
   try {
-    body = JSON.parse(raw);
+    return JSON.parse(raw);
   } catch {
-    return null;
+    return undefined;
   }
-  const conversationId = (body as { conversationId?: unknown } | null)?.conversationId;
+}
+
+/** P1865: a host control from the verified user; the body must be exactly that shape. */
+async function handleHost(body: unknown, userId: string, deps: HandlerDeps, config: CallConfig, reply: Reply): Promise<Response> {
+  const hostReq = parseHostRequest(body);
+  if (!hostReq) return reply(400, { error: 'bad_request' });
+  if (!deps.hostAct || !deps.hostEngine) return reply(503, { error: 'unavailable' });
+  const out = await runHostAction(userId, hostReq, deps.hostAct, deps.hostEngine, (id) => callRoomName(config.callEnv, id));
+  return reply(out.status, out.body);
+}
+
+/** The conversation id from a pass body, lowercased; null for any body that is not exactly that shape. */
+function readConversationId(body: unknown): string | null {
+  const conversationId = (body as { conversationId?: unknown } | null | undefined)?.conversationId;
   return typeof conversationId === 'string' && UUID_RE.test(conversationId) ? conversationId.toLowerCase() : null;
 }
 
@@ -209,17 +231,27 @@ function onlyWhenSet({ meetingLatestEnd, graceUntil, hostMinutesLeft }: Extract<
   };
 }
 
-/** A pass request: signed in with a login session, a conversation id, then the database decides. */
-async function handlePass(req: Request, deps: HandlerDeps, config: CallConfig, reply: Reply): Promise<Response> {
+/** The verified user and their login session, or null (401). The session is read only after the token is verified; the
+ *  sweep removes a connection whose login session is gone (D4). */
+async function signedIn(req: Request, deps: HandlerDeps): Promise<{ userId: string; sessionId: string } | null> {
   const auth = req.headers.get('Authorization');
   const jwt = auth?.startsWith('Bearer ') ? auth.slice('Bearer '.length) : null;
   const userId = jwt ? await deps.getUserId(jwt) : null;
-  if (!userId || !jwt) return reply(401, { error: 'signed_out' });
-  // Checked after the token is verified; the sweep removes a connection whose login session is gone (D4).
-  const sessionId = sessionIdFromJwt(jwt);
-  if (!sessionId) return reply(401, { error: 'signed_out' });
+  const sessionId = userId && jwt ? sessionIdFromJwt(jwt) : null;
+  return userId && sessionId ? { userId, sessionId } : null;
+}
 
-  const conversationId = await readConversationId(req);
+/** A pass request: signed in with a login session, a conversation id, then the database decides. */
+async function handlePass(req: Request, deps: HandlerDeps, config: CallConfig, reply: Reply): Promise<Response> {
+  const who = await signedIn(req, deps);
+  if (!who) return reply(401, { error: 'signed_out' });
+  const { userId, sessionId } = who;
+
+  const body = await readJsonBody(req);
+  // P1865: a body with `action` is a host control, never a pass. The person acting is only the verified user.
+  if (isHostBody(body)) return await handleHost(body, userId, deps, config, reply);
+
+  const conversationId = readConversationId(body);
   if (!conversationId) return reply(400, { error: 'bad_request' });
 
   let pass: IssuedPass;

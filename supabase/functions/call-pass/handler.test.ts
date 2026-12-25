@@ -676,3 +676,256 @@ Deno.test('P1892: CC031 is the host out of hours, told apart from the caller\'s 
   assertEquals(refusalFromError({ code: 'CC031' }), 'host_hours_used');
   assertEquals(refusalFromError({ code: 'CC006' }), 'share_used');
 });
+
+// ── P1865: host call controls ────────────────────────────────────────────────
+import type { HostAction, HostActResult } from './handler.ts';
+import type { EngineParticipant } from './engine.ts';
+
+const TARGET = '22222222-2222-4222-8222-222222222222';
+const THIRD = '33333333-3333-4333-8333-333333333333';
+const ROOM = `test-call-${CALL}`;
+
+function person(identity: string, mics: string[]): EngineParticipant {
+  return { sid: `PA_${identity.slice(0, 2)}`, identity, joinedAt: 1, camera: false, session: null, screen: null, mics };
+}
+
+function hostWorld(opts: {
+  result?: HostActResult;
+  people?: EngineParticipant[] | null;
+  listThrows?: boolean;
+  muteFails?: string[];
+  removeFails?: boolean;
+  hostActThrows?: boolean;
+  gate?: boolean; // muteTrack waits on a deferred, so in-flight can be measured
+} = {}) {
+  const log: string[] = [];
+  const muted: Array<{ room: string; identity: string; track: string }> = [];
+  const asked: Array<{ userId: string; callId: string; action: HostAction; target: string | null }> = [];
+  let issued = 0, inFlight = 0, maxInFlight = 0;
+  const waiters: Array<() => void> = [];
+  const over: Partial<HandlerDeps> = {
+    issuePass: () => { issued++; return Promise.resolve({ kind: 'ok', passId: 1, callId: CALL, endsAt: ENDS_AT }); },
+    hostAct: (userId, callId, action, target) => {
+      log.push('hostAct');
+      asked.push({ userId, callId, action, target });
+      if (opts.hostActThrows) return Promise.reject(named('HostActError'));
+      return Promise.resolve(opts.result ?? { kind: 'ok' });
+    },
+    hostEngine: {
+      listParticipants: (room) => {
+        log.push(`list ${room}`);
+        if (opts.listThrows) return Promise.reject(named('ListError'));
+        return Promise.resolve(opts.people === undefined ? [] : opts.people);
+      },
+      removeParticipant: (room, identity) => {
+        log.push(`remove ${room} ${identity}`);
+        return opts.removeFails ? Promise.reject(new Error('engine down')) : Promise.resolve();
+      },
+      muteTrack: async (room, identity, track) => {
+        log.push('mute');
+        inFlight++;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        if (opts.gate) await new Promise<void>((r) => waiters.push(r));
+        inFlight--;
+        if (opts.muteFails?.includes(track)) throw new Error('mute failed');
+        muted.push({ room, identity, track });
+      },
+    },
+  };
+  return { over, log, muted, asked, waiters, get issued() { return issued; }, get maxInFlight() { return maxInFlight; } };
+}
+
+const act = (body: unknown, w: ReturnType<typeof hostWorld>, token: string | null = JWT) =>
+  handleCallPass(post(body, token), deps(w.over));
+
+for (const action of ['mute', 'remove', 'let_in'] as const) {
+  Deno.test(`P1865 ${action}: refused 403 not_host when the database refuses, engine never called; the host passes`, async () => {
+    const refused = hostWorld({ result: { kind: 'refused' }, people: [person(TARGET, ['TR_1'])] });
+    const res = await act({ action, callId: CALL, target: TARGET }, refused);
+    assertEquals(res.status, 403);
+    assertEquals(await res.json(), { error: 'refused', reason: 'not_host' });
+    assertEquals(refused.log, ['hostAct']);
+    assertEquals(refused.issued, 0);
+    // control
+    const ok = hostWorld({ people: [person(TARGET, ['TR_1'])] });
+    assertEquals((await act({ action, callId: CALL, target: TARGET }, ok)).status, 200);
+    assertEquals(ok.issued, 0);
+    assertEquals(ok.asked, [{ userId: ALICE, callId: CALL, action, target: TARGET }]);
+  });
+}
+
+Deno.test('P1865 mute_all: refused 403 not_host, engine never called; the host passes (control)', async () => {
+  const refused = hostWorld({ result: { kind: 'refused' }, people: [person(TARGET, ['TR_1'])] });
+  const res = await act({ action: 'mute_all', callId: CALL }, refused);
+  assertEquals(res.status, 403);
+  assertEquals(refused.log, ['hostAct']);
+  assertEquals(refused.issued, 0);
+  const ok = hostWorld({ people: [person(TARGET, ['TR_1'])] });
+  assertEquals((await act({ action: 'mute_all', callId: CALL }, ok)).status, 200);
+  assertEquals(ok.asked[0].target, null);
+});
+
+Deno.test('P1865: the person acting is the verified user, never a body field', async () => {
+  const w = hostWorld();
+  await act({ action: 'mute', callId: CALL, target: TARGET, userId: THIRD, uid: THIRD }, w);
+  assertEquals(w.asked[0].userId, ALICE);
+  assertEquals((await act({ action: 'mute', callId: CALL, target: TARGET }, hostWorld(), null)).status, 401);
+  assertEquals((await act({ action: 'mute', callId: CALL, target: TARGET }, hostWorld(), JWT_NO_SESSION)).status, 401);
+});
+
+Deno.test('P1865: malformed bodies are 400 with no database or engine call; a good body passes (control)', async () => {
+  const bad: unknown[] = [
+    { action: 'mute', callId: CALL },
+    { action: 'remove', callId: CALL },
+    { action: 'let_in', callId: CALL, target: null },
+    { action: 'mute_all', callId: CALL, target: TARGET },
+    { action: 'mute', callId: 'nope', target: TARGET },
+    { action: 'mute', callId: CALL, target: 'nope' },
+    { action: 'mute', target: TARGET },
+    { action: 'unmute', callId: CALL, target: TARGET },
+    { action: 'mute', callId: CALL, target: TARGET, conversationId: CONV },
+    { action: 'mute_all', callId: CALL, conversationId: CONV },
+    { action: null, callId: CALL, target: TARGET },
+    { action: 5, callId: CALL, target: TARGET },
+  ];
+  for (const body of bad) {
+    const w = hostWorld();
+    const res = await act(body, w);
+    assertEquals(res.status, 400, JSON.stringify(body));
+    assertEquals(w.log, []);
+    assertEquals(w.issued, 0);
+  }
+  assertEquals((await act({ action: 'mute_all', callId: CALL, target: null }, hostWorld())).status, 200);
+  assertEquals((await act({ action: 'mute', callId: CALL, target: TARGET }, hostWorld())).status, 200);
+});
+
+Deno.test('P1865: the database saying 22023 is 400; any other database failure is 500 with no engine call', async () => {
+  const malformed = hostWorld({ result: { kind: 'malformed' } });
+  assertEquals((await act({ action: 'mute', callId: CALL, target: TARGET }, malformed)).status, 400);
+  assertEquals(malformed.log, ['hostAct']);
+  const down = hostWorld({ hostActThrows: true });
+  const res = await act({ action: 'remove', callId: CALL, target: TARGET }, down);
+  assertEquals(res.status, 500);
+  assertEquals(down.log, ['hostAct']);
+});
+
+Deno.test('P1865 remove: the database call comes BEFORE the engine removal, in the call room; guest flag passes through', async () => {
+  const w = hostWorld({ result: { kind: 'ok', guest: true } });
+  const res = await act({ action: 'remove', callId: CALL, target: TARGET }, w);
+  assertEquals(res.status, 200);
+  assertEquals(await res.json(), { ok: true, guest: true });
+  assertEquals(w.log, ['hostAct', `remove ${ROOM} ${TARGET}`]);
+  const member = hostWorld({ result: { kind: 'ok', guest: false } });
+  assertEquals(await (await act({ action: 'remove', callId: CALL, target: TARGET }, member)).json(), { ok: true, guest: false });
+});
+
+Deno.test('P1865 remove: an engine failure after the database said ok still answers 200', async () => {
+  const w = hostWorld({ removeFails: true });
+  const res = await act({ action: 'remove', callId: CALL, target: TARGET }, w);
+  assertEquals(res.status, 200);
+  assertEquals(w.log, ['hostAct', `remove ${ROOM} ${TARGET}`]);
+});
+
+Deno.test('P1865 let_in: database only, no engine step', async () => {
+  const w = hostWorld();
+  assertEquals((await act({ action: 'let_in', callId: CALL, target: TARGET }, w)).status, 200);
+  assertEquals(w.log, ['hostAct']);
+});
+
+Deno.test('P1865 mute: only the target\'s unmuted mics are muted; none, or not in the room, is 200 and mutes nothing', async () => {
+  const w = hostWorld({ people: [person(TARGET, ['TR_1', 'TR_2']), person(THIRD, ['TR_3']), person(ALICE, ['TR_4'])] });
+  const res = await act({ action: 'mute', callId: CALL, target: TARGET }, w);
+  assertEquals(res.status, 200);
+  assertEquals(w.muted, [{ room: ROOM, identity: TARGET, track: 'TR_1' }, { room: ROOM, identity: TARGET, track: 'TR_2' }]);
+  assertEquals(w.log.filter((l) => l.startsWith('list')).length, 1);
+  const noMic = hostWorld({ people: [person(TARGET, []), person(THIRD, ['TR_3'])] });
+  assertEquals((await act({ action: 'mute', callId: CALL, target: TARGET }, noMic)).status, 200);
+  assertEquals(noMic.muted, []);
+  const gone = hostWorld({ people: [person(THIRD, ['TR_3'])] });
+  assertEquals((await act({ action: 'mute', callId: CALL, target: TARGET }, gone)).status, 200);
+  assertEquals(gone.muted, []);
+  const noRoom = hostWorld({ people: null });
+  assertEquals((await act({ action: 'mute', callId: CALL, target: TARGET }, noRoom)).status, 200);
+  assertEquals(noRoom.muted, []);
+});
+
+Deno.test('P1865 mute: a failing engine mute is 500', async () => {
+  const w = hostWorld({ people: [person(TARGET, ['TR_1'])], muteFails: ['TR_1'] });
+  assertEquals((await act({ action: 'mute', callId: CALL, target: TARGET }, w)).status, 500);
+});
+
+Deno.test('P1865 mute_all: everyone else\'s unmuted mics, never the host\'s own', async () => {
+  const w = hostWorld({ people: [person(ALICE, ['TR_host']), person(TARGET, ['TR_1']), person(THIRD, ['TR_3', 'TR_4'])] });
+  const res = await act({ action: 'mute_all', callId: CALL }, w);
+  assertEquals(res.status, 200);
+  assertEquals(w.muted.map((m) => m.track).sort(), ['TR_1', 'TR_3', 'TR_4']);
+  assert(!w.muted.some((m) => m.identity === ALICE));
+});
+
+Deno.test('P1865 mute_all: never more than 8 in flight; all 20 are muted', async () => {
+  const people = Array.from({ length: 20 }, (_, i) => person(`00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, [`TR_${i}`]));
+  const w = hostWorld({ people, gate: true });
+  const pending = act({ action: 'mute_all', callId: CALL }, w);
+  for (let spins = 0; spins < 200 && w.muted.length < 20; spins++) {
+    await new Promise((r) => setTimeout(r, 0));
+    while (w.waiters.length) w.waiters.shift()!();
+  }
+  const res = await pending;
+  assertEquals(res.status, 200);
+  assertEquals(w.muted.length, 20);
+  assertEquals(w.maxInFlight, 8);
+});
+
+Deno.test('P1865 mute_all: one failure is 502 partial and the others are still muted', async () => {
+  const w = hostWorld({ people: [person(TARGET, ['TR_1']), person(THIRD, ['TR_3'])], muteFails: ['TR_1'] });
+  const res = await act({ action: 'mute_all', callId: CALL }, w);
+  assertEquals(res.status, 502);
+  assertEquals(await res.json(), { error: 'partial' });
+  assertEquals(w.muted.map((m) => m.track), ['TR_3']);
+});
+
+Deno.test('P1865 mute_all: many failed track mutes log ONE line per press (spec cost budget)', async () => {
+  const people = Array.from({ length: 12 }, (_, i) => person(`00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, [`TR_${i}`]));
+  const w = hostWorld({ people, muteFails: people.map((_, i) => `TR_${i}`) });
+  const lines: unknown[][] = [];
+  const saved = console.error;
+  console.error = (...args: unknown[]) => { lines.push(args); };
+  try {
+    assertEquals((await act({ action: 'mute_all', callId: CALL }, w)).status, 502);
+  } finally {
+    console.error = saved;
+  }
+  assertEquals(lines.length, 1);
+  assert(String(lines[0].join(' ')).includes('12 of 12'));
+});
+
+Deno.test('P1865 mute and mute_all: the engine failing to list the room is 500 with one log line, no mute sent', async () => {
+  for (const body of [{ action: 'mute', callId: CALL, target: TARGET }, { action: 'mute_all', callId: CALL }]) {
+    const w = hostWorld({ listThrows: true });
+    const lines: unknown[][] = [];
+    const saved = console.error;
+    console.error = (...args: unknown[]) => { lines.push(args); };
+    try {
+      const res = await act(body, w);
+      assertEquals(res.status, 500);
+      assertEquals(await res.json(), { error: 'failed' });
+    } finally {
+      console.error = saved;
+    }
+    assertEquals(lines.length, 1);
+    assertEquals(w.muted, []);
+  }
+});
+
+Deno.test('P1865: host actions answer 503 when config is missing (control: pass path unchanged)', async () => {
+  const res = await handleCallPass(post({ action: 'mute_all', callId: CALL }), deps({ ...hostWorld().over, config: null }));
+  assertEquals(res.status, 503);
+});
+
+Deno.test('P1865 refusalFromError: 42501 with hint p1865_removed is removed; plain 42501 stays refused', () => {
+  assertEquals(refusalFromError({ code: '42501', hint: 'p1865_removed' }), 'removed');
+  assertEquals(refusalFromError({ code: '42501' }), 'refused');
+  assertEquals(refusalFromError({ code: '42501', hint: 'something_else' }), 'refused');
+  assertEquals(refusalFromError({ code: '42501', hint: null }), 'refused');
+  assertEquals(refusalFromError({ code: 'CC004', hint: 'p1865_removed' }), 'call_full');
+});

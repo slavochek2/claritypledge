@@ -19,6 +19,9 @@ import { lastGuestCode, meetingCodeOfPath } from '@/app/data/guest-scope';
 import { leaveMeeting } from '@/app/data/meeting-service';
 import { CHATS_PATH } from '@/app/components/layout/app-shell/shell-nav';
 import { AFTER_LEAVE_COPY, leftIsOver, type ScreenModel } from './call-screen-model';
+import { RemovedRejoin } from './RemovedRejoin';
+
+export { RemovedRejoin };
 
 const BACK = 'min-h-11 min-w-32'; // colour from the outline variant (P1568)
 
@@ -70,7 +73,8 @@ const ENDED_BY_ITSELF: ReadonlySet<string | null> = new Set(['ended', 'removed',
 /** The same offer when the call ended by itself. */
 export function AfterEndOffer({ ctx }: { ctx: CallContextValue }) {
   const { status, failure } = ctx.call;
-  return ctx.held === true && status === 'failed' && ENDED_BY_ITSELF.has(failure) ? <HostYourOwn /> : null;
+  if (ctx.held === true && status === 'failed' && ENDED_BY_ITSELF.has(failure)) return <HostYourOwn />;
+  return <RemovedRejoin ctx={ctx} testId="call-removed-rejoin" />;
 }
 
 export function AfterLeaveActions({ ctx, model, goToChat }: {

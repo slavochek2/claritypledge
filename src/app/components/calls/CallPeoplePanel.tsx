@@ -11,11 +11,14 @@ import { Input } from '@/components/ui/input';
 import { MicOff, X } from 'lucide-react';
 import { GravatarAvatar } from '@/components/ui/gravatar-avatar';
 import { filterPeople, type CallPerson } from './use-call-people';
+import { HostRowControls, MuteAllButton, RemovedSection } from './HostPeopleControls';
+import type { HostPeople } from './use-host-controls';
 
 const HEAD_BTN = 'flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 const ROW = 'flex min-h-11 items-center gap-3 rounded-md px-3 py-1.5';
 
-function PersonRow({ person, isGuest, linkable }: { person: CallPerson; isGuest: boolean; linkable: boolean }) {
+/** P1865: the host's controls sit to the right of the name, outside the profile link, so the link area shrinks to leave room. */
+function PersonRow({ person, isGuest, linkable, trailing }: { person: CallPerson; isGuest: boolean; linkable: boolean; trailing?: ReactNode }) {
   const content = (
     <>
       <GravatarAvatar
@@ -37,20 +40,21 @@ function PersonRow({ person, isGuest, linkable }: { person: CallPerson; isGuest:
     </>
   );
   return (
-    <li data-testid="call-people-row" data-identity={person.identity}>
+    <li data-testid="call-people-row" data-identity={person.identity} className={trailing ? 'flex items-center' : undefined}>
       {person.slug && linkable ? (
         <a
           href={profilePath(person.slug)}
           target="_blank"
           rel="noopener noreferrer"
           aria-label={`Open ${person.name}'s profile in a new tab`}
-          className={`${ROW} group hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
+          className={`${ROW} group hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${trailing ? 'min-w-0 flex-1' : ''}`}
         >
           {content}
         </a>
       ) : (
-        <div className={ROW}>{content}</div>
+        <div className={`${ROW} ${trailing ? 'min-w-0 flex-1' : ''}`}>{content}</div>
       )}
+      {trailing}
     </li>
   );
 }
@@ -60,7 +64,7 @@ function PersonRow({ person, isGuest, linkable }: { person: CallPerson; isGuest:
  * `waiting`: P1825, the host's "Waiting to be admitted" section, above the search and outside its filter. While `waitingShown`
  * the heading reads "People" without a count and the in-call list gets its own "In the meeting (n)" subheading.
  */
-export function CallPeoplePanel({ people, onClose, mobileDrawer, action, waiting, waitingShown = false, guestIds, profileLinks = true }: { people: CallPerson[]; onClose: () => void; mobileDrawer?: boolean; action?: ReactNode; waiting?: ReactNode; waitingShown?: boolean; guestIds?: ReadonlySet<string>; profileLinks?: boolean }) {
+export function CallPeoplePanel({ people, onClose, mobileDrawer, action, waiting, waitingShown = false, guestIds, profileLinks = true, host = null }: { people: CallPerson[]; onClose: () => void; mobileDrawer?: boolean; action?: ReactNode; waiting?: ReactNode; waitingShown?: boolean; guestIds?: ReadonlySet<string>; profileLinks?: boolean; host?: HostPeople | null }) {
   const [query, setQuery] = useState('');
   // P1809 D4: a guest's held account has nowhere to go outside its meeting, so its panel is given no profile links.
   const linkable = profileLinks;
@@ -89,6 +93,7 @@ export function CallPeoplePanel({ people, onClose, mobileDrawer, action, waiting
     >
       <div className="flex h-12 shrink-0 items-center gap-1.5 border-b px-3">
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{waitingShown ? 'People' : `People (${people.length})`}</h2>
+        {host && <MuteAllButton people={people} host={host} />}
         <button type="button" aria-label="Close people" title="Close people" data-testid="call-people-close" onClick={onClose} className={HEAD_BTN}>
           <X className="h-5 w-5" aria-hidden="true" />
         </button>
@@ -112,9 +117,13 @@ export function CallPeoplePanel({ people, onClose, mobileDrawer, action, waiting
           <p className="px-3 py-2 text-sm text-muted-foreground">Nobody by that name</p>
         ) : (
           <ul className="flex flex-col gap-0.5">
-            {shown.map((p) => <PersonRow key={p.identity} person={p} isGuest={guestIds?.has(p.identity) === true} linkable={linkable} />)}
+            {shown.map((p) => {
+              const guest = guestIds?.has(p.identity) === true;
+              return <PersonRow key={p.identity} person={p} isGuest={guest} linkable={linkable} trailing={host && !p.isLocal ? <HostRowControls person={p} host={host} guest={guest} /> : undefined} />;
+            })}
           </ul>
         )}
+        {host && <RemovedSection host={host} />}
       </div>
     </aside>
   );

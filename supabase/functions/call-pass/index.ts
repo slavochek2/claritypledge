@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { buildCorsHeaders } from '../_shared/cors.ts';
-import { handleCallPass, named, refusalFromError, type CallConfig, type CallEnv, type IssuedPass } from './handler.ts';
+import { handleCallPass, named, refusalFromError, type CallConfig, type CallEnv, type HostActResult, type IssuedPass } from './handler.ts';
 import { makeEngine } from './engine.ts';
 import { passFrom } from './pass-row.ts';
 import type { SweepBegin, SweepCallOutcome } from './sweep.ts';
@@ -86,6 +86,24 @@ Deno.serve((req: Request) =>
       if (!engine) throw named('EngineMissing');
       await engine.createRoom(room, roomCap ?? ROOM_CAP, ROOM_EMPTY_TIMEOUT_SECONDS);
     },
+
+    // P1865: the database decides who is the host and writes a removal. 42501 and 22023 are answers; anything else throws.
+    hostAct: async (userId, callId, action, target): Promise<HostActResult> => {
+      const { data, error } = await service().rpc('chat_call_host_act', {
+        p_uid: userId,
+        p_call: callId,
+        p_action: action,
+        p_target: target,
+      });
+      if (error) {
+        if (error.code === '42501') return { kind: 'refused' };
+        if (error.code === '22023') return { kind: 'malformed' };
+        throw named('HostActError');
+      }
+      return { kind: 'ok', guest: (data as { guest?: unknown } | null)?.guest === true };
+    },
+
+    hostEngine: engine ?? undefined,
 
     shareAllowed: async (callId, userId) =>
       (await rpc<boolean | null>('chat_call_share_allowed', { p_call: callId, p_uid: userId }, 'ShareCheckError')) === true,

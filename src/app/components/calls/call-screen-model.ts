@@ -132,7 +132,7 @@ export function screenModel(ctx: CallContextValue, chats: readonly ChatSummary[]
   const base = { conversationId: id, chat, name: chatName(chat), direct };
   if (!callBusy(call.status)) {
     if (call.status === 'failed' && call.failure && !ctx.dismissed) {
-      return { ...base, mode: 'ended', status: '', message: endMessage(call.failure, ctx.endReason, !!chat && !ctx.held), ownHoursUsed: call.failure === 'share_used' };
+      return { ...base, mode: 'ended', status: '', message: endMessage(call.failure, ctx.endReason, !!chat && !ctx.held, ctx.removedByHost === true), ownHoursUsed: call.failure === 'share_used' };
     }
     return null;
   }

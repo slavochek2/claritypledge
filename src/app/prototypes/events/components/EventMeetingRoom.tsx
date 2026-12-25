@@ -251,7 +251,13 @@ export function EventMeetingRoom({
     if (conversationId) void handleJoin();
   }, [joinWaits, conversationId, conversationError, handleJoin]);
 
-  const failure = inThisConversation && call.status === 'failed' ? (call.failure as MeetingFailure | null) : null;
+  // P1865: the provider lets go of a call's chat once it has ended, so a removal from this meeting is matched on the chat the
+  // last call was for. Only a removal the server confirmed was the host's: any other end keeps today's page (review rounds
+  // 8 and 9, Codex).
+  const removedHere = useCtxCall && call.status === 'failed' && (call.failure === 'removed' || call.failure === 'own_time_over')
+    && roomCallCtx?.removedByHost === true && roomCallCtx.lastConversationId === conversationId;
+  // Review round 10: no end is this page's until its chat is known; a call that ended elsewhere also has no chat (null).
+  const failure = conversationId !== null && (inThisConversation || removedHere) && call.status === 'failed' ? (call.failure as MeetingFailure | null) : null;
   const gated = renderMeetingGate({ event, win, failure, serverEnded, isIos, prepOpen, chatHref, onSetPrep: setPrepParam });
   if (gated) return gated;
   if (inThisMeeting) {
@@ -291,7 +297,7 @@ export function EventMeetingRoom({
   const refusal = failure === 'share_used'
     ? <MeetingHoursUsed who="own" />
     : failure
-    ? meetingRefusalMessage(failure, canWrite)
+    ? meetingRefusalMessage(failure, canWrite, roomCallCtx?.removedByHost === true)
     : conversationError
       ? 'Could not load the meeting room. Please refresh and try again.'
       : null;

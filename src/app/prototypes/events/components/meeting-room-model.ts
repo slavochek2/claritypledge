@@ -44,7 +44,10 @@ const STATIC_REFUSALS: Partial<Record<MeetingFailure, string>> = {
   own_time_over: ROOM_CALL_COPY.ends.own_time_over,
 };
 
-export function meetingRefusalMessage(failure: MeetingFailure, canWrite = false): string {
+/** `removedByHost` (P1865 §3): the server confirmed the host removed this person, so the page adds who can let them back in.
+ *  P1892 reads a removal near this person's own end as `own_time_over`, so a host removal there is still the host's. */
+export function meetingRefusalMessage(failure: MeetingFailure, canWrite = false, removedByHost = false): string {
+  if ((failure === 'removed' || failure === 'own_time_over') && removedByHost) return ROOM_CALL_COPY.removedByHost;
   if (failure === 'call_full') return callFullText(canWrite);
   return STATIC_REFUSALS[failure] ?? 'Could not join the meeting right now. Please try again.';
 }

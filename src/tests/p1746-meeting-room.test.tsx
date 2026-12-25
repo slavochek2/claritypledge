@@ -14,6 +14,7 @@ import type { CallTile, UseCall } from '@/lib/calls/use-call';
 import { ChatContext, type ChatContextValue } from '@/app/pages/chat/chat-state';
 
 const mocks = vi.hoisted(() => ({
+  roomCall: null as unknown,
   selfCalls: [] as Array<{ eventId: string | undefined; granted: boolean }>,
   accessState: {
     slug: 'online-fishbowl',
@@ -44,7 +45,7 @@ vi.mock('@/app/contexts/room-capture-context', () => ({
 }));
 
 vi.mock('@/app/contexts/call-context', () => ({
-  useRoomCall: () => null,
+  useRoomCall: () => mocks.roomCall,
   callBusy: (s: string) => s === 'joining' || s === 'in-call' || s === 'reconnecting' || s === 'leaving',
 }));
 
@@ -715,5 +716,68 @@ describe('P1746: EventRoomGate, EventRoomReady, and EventRoomMeet online routing
     expect(meetingGridRows(2, false)).toEqual([1, 1]);
     expect(meetingGridRows(3, false)).toEqual([2, 1]);
     expect(meetingGridRows(4, false)).toEqual([2, 2]);
+  });
+});
+
+describe('P1865: the event page after the host removed this person (provider-backed call)', () => {
+  afterEach(() => { mocks.roomCall = null; });
+
+  // The provider lets go of the call's chat once the call has ended: conversationId is null, lastConversationId remains.
+  const ended = (failure: string, lastConversationId: string | null) => ({
+    call: makeFakeCall({ status: 'failed', failure: failure as UseCall['failure'] }),
+    conversationId: null,
+    lastConversationId,
+    removedByHost: true,
+    held: false,
+    start: vi.fn(),
+    running: new Map([['conv-1', makeRunningCall(4)]]),
+  });
+
+  for (const failure of ['removed', 'own_time_over']) {
+    it(`says the host removed them (${failure}) for this meeting's chat`, async () => {
+      mocks.roomCall = ended(failure, 'conv-1');
+      renderWithRouter(
+        <EventMeetingRoom event={makeEvent()} now={BASE_START} conversationIdOverride="conv-1" isIosOverride={false} initialCallState={makeRunningCall(4)} />,
+      );
+      await waitFor(() => {
+        expect(screen.getByTestId('meeting-refusal').textContent).toBe('You were removed from the call. Only the host can let you back in.');
+      });
+    });
+  }
+
+  it('says nothing for a removal from another chat, one the server did not confirm, or any other end', async () => {
+    mocks.roomCall = ended('removed', 'conv-other');
+    renderWithRouter(
+      <EventMeetingRoom event={makeEvent()} now={BASE_START} conversationIdOverride="conv-1" isIosOverride={false} initialCallState={makeRunningCall(4)} />,
+    );
+    await act(async () => {});
+    expect(screen.queryByTestId('meeting-refusal')).toBeNull();
+    cleanup();
+    for (const failure of ['removed', 'own_time_over']) {
+      cleanup();
+      mocks.roomCall = { ...ended(failure, 'conv-1'), removedByHost: false };
+      renderWithRouter(
+        <EventMeetingRoom event={makeEvent()} now={BASE_START} conversationIdOverride="conv-1" isIosOverride={false} initialCallState={makeRunningCall(4)} />,
+      );
+      await act(async () => {});
+      expect(screen.queryByTestId('meeting-refusal'), `${failure} not confirmed as the host's`).toBeNull();
+    }
+    cleanup();
+    mocks.roomCall = ended('connection_lost', 'conv-1');
+    renderWithRouter(
+      <EventMeetingRoom event={makeEvent()} now={BASE_START} conversationIdOverride="conv-1" isIosOverride={false} initialCallState={makeRunningCall(4)} />,
+    );
+    await act(async () => {});
+    expect(screen.queryByTestId('meeting-refusal')).toBeNull();
+  });
+
+  it('shows no end while this page does not know its chat yet, whatever ended elsewhere (review round 10)', async () => {
+    for (const lastConversationId of [null, 'conv-other']) {
+      cleanup();
+      mocks.roomCall = ended('removed', lastConversationId);
+      renderWithRouter(<EventMeetingRoom event={makeEvent()} now={BASE_START} isIosOverride={false} initialCallState={makeRunningCall(4)} />);
+      await act(async () => {});
+      expect(screen.queryByTestId('meeting-refusal')?.textContent ?? '', `last chat ${lastConversationId}`).not.toMatch(/removed/i);
+    }
   });
 });

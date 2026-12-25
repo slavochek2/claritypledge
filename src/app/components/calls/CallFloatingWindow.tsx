@@ -20,6 +20,7 @@ import { EMPTY_SPEAKER_MEMORY, pickShownTile, rememberSpeakers } from './floatin
 import { useFloatingWindow } from './use-floating-window';
 import { setFloatingWindowOpen } from './floating-window-store';
 import { WaitingChip } from './WaitingChip';
+import { HostMutedLine } from './HostMutedLine';
 
 const ICON = 'h-5 w-5';
 
@@ -113,6 +114,7 @@ export function FloatingCallView({ call, onEnd, shown, notice, waiting = 0, onOp
     <div data-testid="floating-call-window" className="relative flex h-screen w-screen flex-col overflow-hidden bg-neutral-900 text-white">
       {onOpenPeople && <WaitingChip count={waiting} onClick={onOpenPeople} fullText className="absolute right-1.5 top-1.5 z-10" />}
       <FloatingStage call={call} shown={shown} notice={notice} />
+      <HostMutedLine call={call} testId="floating-call-host-muted" className="shrink-0 px-2 pt-1 text-center text-xs" />
       <FloatingControls call={call} onEnd={onEnd} />
     </div>
   );

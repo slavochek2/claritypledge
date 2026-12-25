@@ -253,3 +253,34 @@ Deno.test('P1780 parseParticipant: screen share read by name or number, muted an
   ] })?.screen;
   assertEquals(two, { track: 'TR_1', width: null, height: null, count: 2, tracks: ['TR_1', 'TR_2'] });
 });
+
+Deno.test('P1865 parseParticipant: mics are the unmuted MICROPHONE tracks, by name or number, sids only', () => {
+  const mics = (tracks: unknown) => parseParticipant({ sid: 's', identity: 'i', tracks })?.mics;
+  assertEquals(mics([{ source: 'MICROPHONE', sid: 'TR_a' }]), ['TR_a']);
+  assertEquals(mics([{ source: 2, sid: 'TR_b' }]), ['TR_b']);
+  assertEquals(mics([{ source: 'MICROPHONE', sid: 'TR_a', muted: true }, { source: 2, sid: 'TR_b', muted: true }]), []);
+  assertEquals(mics([{ source: 'CAMERA', sid: 'TR_c' }, { source: 'SCREEN_SHARE', sid: 'TR_d' }]), []);
+  assertEquals(mics([{ source: 'MICROPHONE' }]), []);
+  assertEquals(mics([{ source: 'MICROPHONE', sid: 'TR_a' }, { source: 2, sid: 'TR_b' }, { source: 'MICROPHONE', sid: 'TR_m', muted: true }]), ['TR_a', 'TR_b']);
+  assertEquals(mics(undefined), []);
+});
+
+Deno.test('P1865 muteTrack: MutePublishedTrack with muted: true only; not-found is done; other errors throw', async () => {
+  const { calls, engine } = setup();
+  await engine.muteTrack('test-call-a', 'u1', 'TR_m');
+  assertEquals(calls[0].url, `${BASE}/MutePublishedTrack`);
+  assertEquals(calls[0].claims.video, { roomAdmin: true, room: 'test-call-a' });
+  assertEquals(calls[0].body, { room: 'test-call-a', identity: 'u1', track_sid: 'TR_m', muted: true });
+  await setup({ status: 404, body: { code: 'not_found' } }).engine.muteTrack('r', 'u', 't');
+  await assertRejects(() => setup({ status: 500 }).engine.muteTrack('r', 'u', 't'), EngineError);
+});
+
+Deno.test('P1865: no engine request ever sends muted: false', async () => {
+  const { calls, engine } = setup({ body: { participants: [] } });
+  await engine.muteTrack('r', 'u', 't');
+  await engine.endShare('r', 'u', 't');
+  await engine.removeParticipant('r', 'u');
+  await engine.stopShare('r', 'u');
+  await engine.listParticipants('r');
+  for (const c of calls) assert((c.body as { muted?: unknown }).muted !== false, 'muted: false must never be sent');
+});

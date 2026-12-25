@@ -18,6 +18,6 @@ export { startCallLimits, wireRoomEvents } from './call-join';
 export { openJoinMic } from './call-join-mic';
 export { cameraOnSteps, muteSteps, publishMic, reacquireMicSteps, switchCameraAlone, switchCameraSteps, switchMicSteps } from './call-mic';
 export { resizeCamera } from './call-camera-size';
-export { publishCamera, releaseCamera, releaseLate, releaseSession } from './call-session';
+export { hostMuteSteps, publishCamera, releaseCamera, releaseLate, releaseSession } from './call-session';
 export { tilesOf } from './call-engine';
 export { shareOf, startShare, stopShare } from './call-share';
