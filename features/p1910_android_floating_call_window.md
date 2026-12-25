@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: story
 rank: 446
 workstream: live
@@ -215,7 +215,7 @@ Tested on the Galaxy S22 Ultra (founder, 2026-12-25); the S25 check comes before
 - [x] Each acceptance criterion that was built is evidenced on the S22 Ultra (screenshots and measurements; the results are in the table above).
 - [x] Old app with new website, and new app with old website: calls work as today in both.
 - [x] With the off switch off, a page loaded after that never opens the window.
-- [ ] The Android unit tests and the existing call suites pass.
+- [x] The Android unit tests and the existing call suites pass, but for one test that fails the same way without this change: of 287 call tests 285 passed; one was flaky and its whole file then passed 107 of 107; `p1847-hidden-window-call.spec.ts` "A calls B, A's window minimised while it rings" fails 3 of 3 on `main` and 3 of 3 here with the same three extra requests (in the task inbox since 2026-12-18).
 
 ## Cost Budget
 
@@ -234,6 +234,7 @@ These are upper bounds: 5.6 MB per minute is the metered-services registry's fig
 
 - [ ] Founder approves the production release on Google Play in the session that sends it.
 - [ ] The website half is live before the app's release is sent.
+- [ ] Version 3 is published on Google Play, and the forced-update work, which gives each build its own version name, is on `main`, before version 4 is built (founder's request, 2026-12-25). `/push` then builds and uploads it (P1925).
 - [ ] The new version runs on the S25 from Google Play's internal track: Home during a video call, the enlarge button, the cross, and lock and unlock.
 - [ ] After the production release, the same version runs from Google Play.
 
