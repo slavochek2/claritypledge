@@ -83,7 +83,7 @@ An ask appears only at a moment where its reason is true, and the copy says that
 
 | Device | What Alerts asks for |
 |---|---|
-| Android, Android app installed | Nothing: the app handles alerts (P1738) |
+| Android, Android app installed | Nothing: the app handles calls (P1738) and, from the version that carries P1930, messages. Older versions get messages by email only |
 | Android with Google Play, app public, not installed | "Install the app to get calls and replies" → Google Play; the web alerts permission is offered as a secondary "Not now, just this browser" |
 | Android otherwise, computer | The browser's notification permission, then P1812's subscription |
 | iPhone, not on Home Screen | "Add Clarity to your Home Screen to get notifications" → the iPhone instructions drawer, then the alerts ask on the first open from the Home Screen |
@@ -134,7 +134,8 @@ ask (computers can receive web alerts).
 
 - Can ship before P1812: the install and Android rows work alone.
 - **Its Alerts rows go live with P1812** (until then they keep P1770's call-only behaviour).
-- Its Android app row goes live when P1738 is public.
+- Its Android app row goes live when P1738 is public **and the app version with message notifications (P1930) is live in
+  Google Play**: before that, moving someone from the browser to the app costs them their message notifications.
 
 ## UX Notes
 
