@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 442
 workstream: growth
 created_date: '2026-12-22'
 tags: [pricing, plans, stripe]
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: medium
 driver: heuristic
 spec_review_hash: f9d8bfdc0e8cf19ffdc405576e01773ab4215b19aaad61c8345ed3774c3e4492
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-25
 ---
 
 # P1894: Premium priced per host, yearly price shown per month, Guided start shown per month
@@ -155,7 +155,7 @@ Where the text below still says "Team", "$400" or "$1,200" or shows the longer p
 
 ## Related
 
-- [P1892](done/2026-06-10/p1892_call_minutes_warn_explain_and_show_usage.md): the limits this page shows; ships first
-- [P1742](done/2026-06-10/p1742_cheaper_call_transcription.md): lowers the biggest cost behind the price
-- [P1866](done/2026-06-10/p1866_pricing_page_leads_with_guided_start.md): Guided start in the middle, and the rejected page-wide switch
-- [P1822](done/2026-06-10/p1822_plan_record_limits_and_upgrade_prompts.md): checkout and who is on the plan
+- [P1892](p1892_call_minutes_warn_explain_and_show_usage.md): the limits this page shows; ships first
+- [P1742](p1742_cheaper_call_transcription.md): lowers the biggest cost behind the price
+- [P1866](p1866_pricing_page_leads_with_guided_start.md): Guided start in the middle, and the rejected page-wide switch
+- [P1822](p1822_plan_record_limits_and_upgrade_prompts.md): checkout and who is on the plan
