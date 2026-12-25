@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: bug
 rank: 449
 severity: medium
@@ -81,7 +81,7 @@ The website and the app add no Supabase request: a sign-in loads our own page on
 
 | Measure | Per user | Per hour | Per test run |
 |---|---|---|---|
-| Requests | 1 page x 1 load per Google sign-in = 1 (Vercel); 0 Supabase | sign-ins per hour x 1 | 172 from the browser (155 REST + 8 auth + 6 functions + 3 realtime) + 21 from the test itself (4 users x 3 calls to create, fill in and delete = 12; 3 password grants; 3 for the event; 3 for clean-up) = 193 |
+| Requests | 1 page x 1 load per Google sign-in = 1 (Vercel); 0 Supabase | sign-ins per hour x 1 | 172 from the browser (155 REST + 8 auth + 6 functions + 3 realtime) + 21 from the test itself (4 users x 3 calls to create, fill in and delete = 12; 3 password grants; 3 for the event: create, one RSVP read, delete; 3 for clean-up) = 193 |
 | Egress (bytes) | 1 load x size of `index.html` (36,008) = 36,008 uncompressed | sign-ins per hour x 36,008 |  49,726 REST + 7,667 auth + 936 functions + 10,090 realtime = 68,419 measured; the test's own 21 calls are outside the trace, counted at 5,000 each (one user or event record is under 2,000) = 105,000; total 173,419 |
 | Log lines | 0 | 0 | 0 failures provoked; at most 1 access line per request = 193 |
 | Service unit | none | none | none |
@@ -91,10 +91,12 @@ The website and the app add no Supabase request: a sign-in loads our own page on
 2. **Fits at 10x?** Yes: 10 x sign-ins per month is still far below 1,000,000, and the test has room for about 2,880 runs per month at ten times the size.
 3. No upgrade needed.
 
+The RSVP read repeats for at most 5 seconds (about 8 reads) and only until the row appears: the page can show the event before the row can be read, and a single read would fail by chance.
+
 ## Acceptance Criteria
 
 - [x] On a real Android phone in Chrome, Back after Google sign-in does not show a Google page. Evidence 2026-12-25: Galaxy S22 Ultra, Chrome 159, real Google, this branch against TEST: the phone's Back went from `/settings` to `/about`; without the step back the same phone showed Google's chooser
-- [ ] The same on an iPhone in Safari
-- [ ] The same in the Android app
+- [x] The same on an iPhone in Safari. Evidence 2026-12-25: iPhone Simulator, Safari, the real script from `index.html` with a stand-in for Google: Back lands on our page and the callback runs once; without the script Back lands on Google. The founder accepted the Simulator in place of a real iPhone (2026-12-25)
+- [x] The same in the Android app. Evidence 2026-12-25: test app on a Galaxy S22 Ultra, real Google. Old build: signed in, one Back showed Google's chooser. New build: Google opens inside the app's own task, the sign-in returns by itself, one Back goes to the home screen; Back on Google's page returns to the login page
 - [x] An existing Google user reaches the same account as before. Evidence 2026-12-25: same phone and real Google; the TEST account created 2026-12-17 was signed in again, no new account
 - [x] An event RSVP started before Google sign-in still completes. Evidence 2026-12-25: `e2e/p1913-back-after-google.spec.ts` passes, the RSVP row is in the TEST database (Google itself is a stand-in)
