@@ -35,6 +35,7 @@ import {
   targetLimitKey,
 } from '../_shared/mail-rate-limit.ts';
 import { jsonResponse, positionsToStore, ratingsToStore, refuseUnlessLetterFits, validationError } from './letter-check.ts';
+import { UUID_REGEX, isValidPositionsArray } from './positions-shape.ts';
 
 const FUNCTION_NAME = 'request-letter-response-signin';
 
@@ -47,7 +48,6 @@ function isAcceptedTermsVersion(v: unknown): v is AcceptedTermsVersion {
   return typeof v === 'string' && (ACCEPTED_TERMS_VERSIONS as readonly string[]).includes(v);
 }
 
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const AVATAR_COLORS = ['#0044CC', '#002B5C', '#FFD700', '#FF6B6B', '#4ECDC4'];
@@ -128,11 +128,6 @@ interface RatingEntry {
   rating: number;
 }
 
-interface PositionEntry {
-  pointId: string;
-  position: number;
-}
-
 interface RequestBody {
   letterId?: unknown;
   name?: unknown;
@@ -157,18 +152,6 @@ function isValidRatingsArray(arr: unknown): arr is RatingEntry[] {
       Number.isInteger(item.rating) &&
       item.rating >= 0 &&
       item.rating <= 10,
-  );
-}
-
-function isValidPositionsArray(arr: unknown): arr is PositionEntry[] {
-  if (!Array.isArray(arr)) return false;
-  return arr.every(
-    (item) =>
-      item !== null &&
-      typeof item === 'object' &&
-      typeof item.pointId === 'string' &&
-      UUID_REGEX.test(item.pointId) &&
-      typeof item.position === 'number',
   );
 }
 

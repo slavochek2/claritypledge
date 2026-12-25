@@ -156,6 +156,7 @@ vi.mock('@/lib/chunk-upload-queue', () => {
 
 // ── Component (import AFTER all vi.mock calls) ────────────────────────────────
 import { ClarityLivePage } from '@/app/pages/clarity-live-page';
+import { analytics } from '@/lib/mixpanel';
 
 // ── Session fixture ───────────────────────────────────────────────────────────
 const CREATOR_SESSION = {
@@ -222,3 +223,85 @@ describe('P754: handleCancelWaiting navigation', () => {
     expect(mockNavigate).toHaveBeenLastCalledWith('/letters?tab=inbox', { replace: true });
   });
 });
+
+// P1916: the same Cancel also reports how long the host waited. The session's creation time is read
+// from the mapped session (`createdAt`); a field the session does not have gives NaN.
+describe('P1916: the abandoned-session event carries how long the host waited', () => {
+  const NOW = Date.parse('2026-03-01T12:00:00.000Z');
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetClaritySession.mockResolvedValue({
+      ...CREATOR_SESSION,
+      createdAt: new Date(NOW - 90_000).toISOString(),
+    });
+  });
+
+  it('reports 90 seconds for a room created 90 seconds before Cancel', async () => {
+    const user = userEvent.setup();
+    renderAtJoinLink();
+
+    const cancelButton = await waitFor(
+      () => screen.getByRole('button', { name: /cancel/i }),
+      { timeout: 3000 }
+    );
+
+    // The clock is held only around the click, so finding the button still runs on real time.
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(NOW);
+    try {
+      await user.click(cancelButton);
+    } finally {
+      clock.mockRestore();
+    }
+
+    expect(analytics.track).toHaveBeenCalledWith('live_session_abandoned', {
+      session_id: 'session-id-1',
+      waited_seconds: 90,
+    });
+  });
+
+  // Renders the room with the given creation time, clicks Cancel with the clock held at NOW, and
+  // returns the properties the abandoned-session event was sent with.
+  async function abandonedEventFor(createdAt: string | null) {
+    mockGetClaritySession.mockResolvedValue({ ...CREATOR_SESSION, createdAt });
+    const user = userEvent.setup();
+    renderAtJoinLink();
+    const cancelButton = await waitFor(
+      () => screen.getByRole('button', { name: /cancel/i }),
+      { timeout: 3000 }
+    );
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(NOW);
+    try {
+      await user.click(cancelButton);
+    } finally {
+      clock.mockRestore();
+    }
+    const sent = vi.mocked(analytics.track).mock.calls.filter(([name]) => name === 'live_session_abandoned');
+    expect(sent).toHaveLength(1);
+    return sent[0]?.[1] as Record<string, unknown>;
+  }
+
+  // The session-by-code read gives no creation time to a caller who is not yet a participant.
+  // `new Date(null)` is 1970, so without a check the event would report about 1.8 billion seconds.
+  it('leaves waited_seconds out when the session has no creation time', async () => {
+    const props = await abandonedEventFor(null);
+    expect(props).toEqual({ session_id: 'session-id-1' });
+    expect('waited_seconds' in props).toBe(false);
+  });
+
+  // A creation time that is present and cannot be read as a date must not become NaN seconds.
+  it('leaves waited_seconds out when the creation time cannot be read as a date', async () => {
+    const props = await abandonedEventFor('not-a-date');
+    expect(props).toEqual({ session_id: 'session-id-1' });
+    expect('waited_seconds' in props).toBe(false);
+  });
+
+  // A device clock a little behind the server puts the creation time in the future.
+  it('reports 0, not a negative number, when the room was created 5 seconds in the future', async () => {
+    const props = await abandonedEventFor(new Date(NOW + 5_000).toISOString());
+    expect(props).toEqual({ session_id: 'session-id-1', waited_seconds: 0 });
+  });
+});
+
+// The row's `created_at` reaching the page as `createdAt` is checked on the mapper itself, in
+// src/tests/api-coverage.test.ts ("mapSessionFromDb via getClaritySession").

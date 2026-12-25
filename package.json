@@ -9,6 +9,7 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint . --max-warnings 0",
+    "typecheck": "bash scripts/typecheck-gate.sh",
     "preview": "vite preview",
     "test": "vitest",
     "test:integration": "vitest run --config src/tests/integration/vitest.config.ts",

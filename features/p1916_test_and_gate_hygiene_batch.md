@@ -1,5 +1,5 @@
 ---
-status: week
+status: qa
 type: task
 rank: 450
 workstream: infrastructure
@@ -7,8 +7,8 @@ created_date: '2026-12-25'
 tags: [tests, typecheck, analytics, hygiene]
 disclosure: public
 intent: cold-start
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 exec_model: opus
 exec_effort: high
 driver: anomaly
@@ -62,7 +62,10 @@ One branch, six independent changes, each with its own proof.
 | E's move breaks the letter-response sign-in function, and the next `/push` deploys it without anyone choosing to | MITIGATE | The moved body is identical. `deno check` and the function's own Deno test file (it drives the real `index.ts` in memory, including "the checks that already refuse a request still do") must pass before staging. |
 | B is "fixed" only because the machine was quiet | MITIGATE | The proof is by construction, not a rerun: the fake is shown to be called, it answers at once, and the real read's log line is gone. |
 | The late-answer crash stays possible for other tests that mount the same hook without a fake | ACCEPT | decisions.md 2026-04-18 [technical] names two layers: the fake in the test (the minimum correct fix) and an unmount guard in the hook. This batch does the first only. The guard changes a hook the call screen uses and no browser is available in this session; it is listed under Follow-ups. |
-| Two of C's tests pass without checking anything | ACCEPT | They are enabled as written and the file says so. Making them bind needs a signed-in fixture; listed under Follow-ups. |
+| Two of C's tests pass without checking anything | MITIGATE | Changed after the code review: the `user` and `session` tests now run signed in and fail when the provider hands out a copy on every render (output under Done-When C). |
+| `waited_seconds` is the room's age, not the time spent waiting, when a host reopens an old room link | ACCEPT | Known and not changed. The event has always measured from the room's creation. A missing creation time (no `waited_seconds` sent) and a device clock behind the server (0, never negative) are handled. |
+| The positions predicate accepts fractions and numbers that are not finite | ACCEPT | Known and not changed. It was so before this batch; P841 proposed a bound and was declined. E moves the predicate and does not tighten it. |
+| The microphone-permission Cancel goes through the same handler and no test checks the event on that path | ACCEPT | Known and not changed. The three tests added here click the waiting room's Cancel button; the handler and the event code are shared. |
 | A's test renders a very large page component and is slow | ACCEPT | An existing test already renders the same page for the same action. |
 | Another branch edits the same edge-function folder at the same time | ACCEPT | E is a few moved lines; a conflict is resolved at ship. |
 | `npm run typecheck` reads as "the code has no type errors" | ACCEPT | It runs the same narrow gate CI runs. Widening the gate is a non-goal here. |
@@ -77,11 +80,11 @@ One branch, six independent changes, each with its own proof.
 - Do NOT add a hook that blocks `tsc --noEmit -p .`; hooks need founder approval.
 - Do NOT edit `CLAUDE.md`, `.claude/rules/` or the task inbox (`docs/process-learnings.md`) on this branch.
 - Do NOT touch e2e/Playwright specs, the shell tests no gate runs, the kanban tests, or anything that needs the shared test database.
-- Do NOT rename the event or its properties. `docs/technical/analytics.md` lists `session_code` for this event while the code sends `session_id`; that mismatch is noted here and left alone.
+- Do NOT rename the event or its properties. `docs/technical/analytics.md` listed `session_code` for this event while the code sends `session_id`; the doc's two rows for this event were corrected to match the code when the code review changed what `waited_seconds` can be.
 
 ## Invariants
 
-- **No existing expectation is edited in this batch.** `.claude/rules/tests.md` allows an assertion to change with proof (decisions.md 2026-12-04 [process]); this batch does not use that allowance. Only test setup, comments and skip markers change.
+- **No existing expectation is edited in this batch.** `.claude/rules/tests.md` allows an assertion to change with proof (decisions.md 2026-12-04 [process]); this batch does not use that allowance. Only test setup, comments and skip markers change; the code review added new assertions and changed none.
 - **The positions validator keeps accepting exactly what it accepts today.** decisions.md 2026-05-15 [process] ("N=1 incidents do not justify permanent process rules") rejected P841's bound and kept the canaries. E may move the predicate; it may not tighten it.
 - **The function and the test use one predicate.** After E there is exactly one definition of `isValidPositionsArray` and of the id pattern it uses, and `index.ts` calls the imported one.
 - **A test that renders a page replaces the reads that can answer after it ends** (decisions.md 2026-04-16 [process] and 2026-04-18 [technical]).
@@ -89,13 +92,26 @@ One branch, six independent changes, each with its own proof.
 
 ## Done-When
 
-- [ ] **A.** With the clock held at a fixed instant, cancelling a waiting room whose session was created exactly 90 seconds earlier tracks `live_session_abandoned` with `waited_seconds: 90`. Evidence: the new unit test's output pasted twice, failing on the old line (received `NaN`) and passing after the fix; and the canonical compile (`npx tsc -p tsconfig.app.json --noEmit`) no longer lists `TS2551` for `clarity-live-page.tsx`. `[post-deploy]` the next real event in Mixpanel carries a whole number of seconds.
-- [ ] **B.** `npx vitest run src/tests/p1809-kept-chat.test.tsx` passes 2 of 2 and prints no `meeting-service.circle_info` line (before: two, pasted). Evidence that the fake is what answered: its call count is at least 1 in each test (pasted from a temporary check or a kept assertion). `git diff` for the file shows no changed or removed `expect`, `findByRole`, `getByRole` or `queryByText` line.
-- [ ] **C.** `grep -c "\.skip" src/tests/p537-useauth-reference-stability.test.tsx` prints 0 and the file passes 4 of 4 (output pasted). Evidence that it binds: with `refreshProfile` and `signOut` made fresh on every render in `AuthContext.tsx`, the run shows exactly those two tests failing; restored, 4 of 4 again; `git diff` shows `AuthContext.tsx` unchanged. The file carries a note that the `user` and `session` tests compare `null` with `null` under this fixture. No `expect` line differs.
-- [ ] **D.** `src/tests/viewer-story-count.test.ts` no longer contains "remove .skip when implementation lands" and its header no longer says P465 adds the two methods. Each of the three blocks carries a true one-line reason for its skip: two name a method that does not exist; the third says its fake query ends in `.single()` while the method awaits `.limit(1)`, and names `src/tests/getStoryByUserAndPoint.test.ts` as the cover. `npx vitest run src/tests/viewer-story-count.test.ts` still reports 14 skipped. No `it(` or `expect` line differs. The file is listed under "Needs founder".
-- [ ] **E.** `grep -c "function isValidPositionsArray" supabase/functions/request-letter-response-signin/index.ts` prints 0, `index.ts` imports and calls the exported predicate, and `src/tests/p839-parity-positions.test.ts` imports the same export and defines no predicate of its own (no `function isValid` in the file). The removed and the added function bodies are identical in the diff. Evidence pasted: the test file's result is the same as before (2 passed, 2 expected fail); with a temporary `Number.isInteger` and -3 to 3 bound added to the exported predicate both `it.fails` report as failures, and with it removed the result returns; `deno check` on the function exits 0; and `deno test --config supabase/functions/deno.json --allow-env supabase/functions/request-letter-response-signin/index.test.ts` passes. `[post-deploy]` after the next `/push` deploys this function, that push's own smoke of the function passes.
-- [ ] **F.** `npm run typecheck` exists and runs `scripts/typecheck-gate.sh`: it exits 0 on the branch, and exits 1 when a use of an undeclared identifier is added to an app file under `src/app/` that is not a test (then removed). Both exit codes pasted.
-- [ ] `bash scripts/typecheck-gate.sh` exits 0 and `npx eslint --max-warnings 0` on the changed `.ts`/`.tsx` files exits 0. The full unit suite is not part of this box; the touched test files are run by name.
+- [x] **A.** With the clock held at a fixed instant, cancelling a waiting room whose session was created exactly 90 seconds earlier tracks `live_session_abandoned` with `waited_seconds: 90`. A session with no creation time gives an event without `waited_seconds`, and a creation time 5 seconds in the future gives 0 (added after the code review). Evidence: the new unit test's output pasted twice, failing on the old line (received `NaN`) and passing after the fix; and the canonical compile (`npx tsc -p tsconfig.app.json --noEmit`) no longer lists `TS2551` for `clarity-live-page.tsx`. `[post-deploy]` the next real event in Mixpanel carries a whole number of seconds.
+  - Before, `src/tests/p754-cancel-waiting-room-navigate.test.tsx`: `-  "waited_seconds": 90,` / `+  "waited_seconds": NaN,` and `Tests  1 failed | 2 passed (3)`. After: `Tests  3 passed (3)`.
+  - Review cases, before: `+   "waited_seconds": 1772366400,` (no creation time) and `+   "waited_seconds": -5,` (created 5 seconds ahead), `Tests  2 failed | 3 passed (5)`. After: `Tests  5 passed (5)`.
+  - Canonical compile: 2204 error lines before, 2203 after; the one that left is `clarity-live-page.tsx: error TS2551: Property 'created_at' does not exist on type 'ClaritySession'`.
+  - The row's `created_at` arriving as `createdAt` was already checked on the mapper: `src/tests/api-coverage.test.ts`, "mapSessionFromDb via getClaritySession".
+- [x] **B.** `npx vitest run src/tests/p1809-kept-chat.test.tsx` passes 2 of 2 and prints no `meeting-service.circle_info` line (before: two, pasted). Evidence that the fake is what answered: its call count is at least 1 in each test (pasted from a temporary check or a kept assertion). `git diff` for the file shows no changed or removed `expect`, `findByRole`, `getByRole` or `queryByText` line.
+  - Before: two `[db-error] meeting-service.circle_info:` blocks ending in `fetch failed`, `Tests  2 passed (2)`. After: no such line, `Tests  2 passed (2)`.
+  - Kept assertion (added after the code review): each test ends with `expect(meetingRead.fn).toHaveBeenCalled()`, and the fake is cleared before each test. With the fake taken out of the mock, both tests fail on that line: `Tests  2 failed (2)`.
+- [x] **C.** `grep -c "\.skip" src/tests/p537-useauth-reference-stability.test.tsx` prints 0 and the file passes 4 of 4 (output pasted). Evidence that it binds: with `refreshProfile` and `signOut` made fresh on every render in `AuthContext.tsx`, the run shows exactly those two tests failing; restored, 4 of 4 again; `git diff` shows `AuthContext.tsx` unchanged. The `user` and `session` tests run signed in, so they compare real objects (changed after the code review; signed out they compared `null` with `null` and could not fail). No existing `expect` line is changed or removed; two were added (`not.toBeNull()` on the signed-in fixture).
+  - `Tests  4 passed (4)`. With `refreshProfile` and `signOut` made fresh on every render: `× refreshProfile should be the same reference across re-renders`, `× signOut should be the same reference across re-renders`, `Tests  2 failed | 2 passed (4)`.
+  - With `user` and `session` copied on every render: `× user should remain the same reference when value unchanged`, `× session should remain the same reference when value unchanged`, `AssertionError: expected { id: 'user-id-1234', …(2) } to be { id: 'user-id-1234', …(2) } // Object.is equality`, `Tests  2 failed | 2 passed (4)`. Restored: `Tests  4 passed (4)`.
+- [x] **D.** `src/tests/viewer-story-count.test.ts` no longer contains "remove .skip when implementation lands" and its header no longer says P465 adds the two methods. Each of the three blocks carries a true one-line reason for its skip: two name a method that does not exist; the third says its fake query ends in `.single()` while the method awaits `.limit(1)`, and names `src/tests/getStoryByUserAndPoint.test.ts` as the cover. `npx vitest run src/tests/viewer-story-count.test.ts` still reports 14 skipped. No `it(` or `expect` line differs. The file is listed under "Needs founder".
+  - Run together with its cover file: `Test Files  1 passed | 1 skipped (2)`, `Tests  5 passed | 14 skipped (19)`.
+- [x] **E.** `grep -c "function isValidPositionsArray" supabase/functions/request-letter-response-signin/index.ts` prints 0, `index.ts` imports and calls the exported predicate, and `src/tests/p839-parity-positions.test.ts` imports the same export and defines no predicate of its own (no `function isValid` in the file). The removed and the added function bodies are identical in the diff. Evidence pasted: the test file's result is the same as before (2 passed, 2 expected fail); with a temporary `Number.isInteger` and -3 to 3 bound added to the exported predicate both `it.fails` report as failures, and with it removed the result returns; `deno check` on the function exits 0; and `deno test --config supabase/functions/deno.json --allow-env supabase/functions/request-letter-response-signin/index.test.ts` passes. `[post-deploy]` after the next `/push` deploys this function, that push's own smoke of the function passes.
+  - The predicate and the id pattern live in a new file with no imports, `positions-shape.ts`, in the function's folder.
+  - Before and after the move: `Tests  2 passed | 2 expected fail (4)`. With the temporary bound: `× server should reject position=999 (out of any reasonable range)` and `× server should reject non-integer position (e.g. 1.5)`, each `→ Expect test to fail`, `Tests  2 failed | 2 passed (4)`.
+  - `deno check --frozen` on the function: exit 0. Its Deno test: `ok | 15 passed | 0 failed`.
+- [x] **F.** `npm run typecheck` exists and runs `scripts/typecheck-gate.sh`: it exits 0 on the branch, and exits 1 when a use of an undeclared identifier is added to an app file under `src/app/` that is not a test (then removed). Both exit codes pasted.
+  - Clean branch: `> bash scripts/typecheck-gate.sh`, `exit=0`. With the temporary line: `src/app/utils/format-time.ts(114,31): error TS2304: Cannot find name 'undeclaredP1916Identifier'.`, `exit=1`.
+- [x] `bash scripts/typecheck-gate.sh` exits 0 and `npx eslint --max-warnings 0` on the changed `.ts`/`.tsx` files exits 0. The full unit suite is not part of this box; the touched test files are run by name.
 
 ## Needs founder
 
@@ -106,7 +122,7 @@ One branch, six independent changes, each with its own proof.
 ## Follow-ups (engineering, no founder decision)
 
 - An unmount guard in `use-meeting-info.ts`, the second layer of decisions.md 2026-04-18, with a browser check of the call screen. Until then any other test that mounts that hook without a fake can fail the same way B did.
-- A signed-in fixture for the `user` and `session` tests in C, so they compare real objects, and a test that notices the context value's `useMemo` being removed.
+- A test that notices the context value's `useMemo` being removed in `AuthContext.tsx` (none of C's four does).
 
 ## Related
 
@@ -119,3 +135,5 @@ One branch, six independent changes, each with its own proof.
 ## Review note
 
 Spec review, round 1, 2026-12-25, run unattended: Gemini, GLM slot, Codex and one Opus reviewer, 4 of 4 received. Findings were checked by command before folding. Folded: C's two hollow tests and the limits of its break proof; B's late-answer proof dropped (it cannot pass without a hook guard, which is out of scope); D's outcome stated instead of left open; E's proof tightened and the automatic deploy named; A's clock fixed; three wrong counts or citations corrected. No finding needed a founder answer.
+
+Code review, round 1, 2026-12-25: four reviewers. Fixed: the kept-chat test now asserts its stand-in was called; C's `user` and `session` tests run signed in; the abandoned-session event leaves `waited_seconds` out when the room has no creation time and never sends a negative number (the arithmetic moved to `src/app/pages/live/session-abandoned.ts`, since the page file may not grow); before and after output added under each Done-When item. Written down and not changed: the three "Known and not changed" rows under Risks.

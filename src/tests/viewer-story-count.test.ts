@@ -1,12 +1,15 @@
 /**
  * @file viewer-story-count.test.ts
- * @description Unit tests for P465: getViewerStoryCountsForPoints — the secondary
- * batch query that fetches how many stories the viewer has linked to each point
- * on another person's profile.
+ * @description Tests written ahead of P465 for a batch query that was never built:
+ * how many stories the viewer has linked to each point on another person's profile.
  *
- * P465 adds `getViewerStoryCountsForPoints(viewerId, pointIds)` (and a parallel
- * `getViewerStoryIdsForPoints`) to `StoriesService`. This resolves the bug where
- * `viewerStoryCount` was always 0 on other-profile surfaces because the viewer's
+ * STATE OF THIS FILE (P1916): all three blocks are turned off, each for the reason written above it.
+ * P465 shipped without `getViewerStoryCountsForPoints(viewerId, pointIds)` and without
+ * `getViewerStoryIdsForPoints`; neither exists in `StoriesService`. The text below is the contract
+ * those two were planned to meet, kept as written. Whether to build them or delete this file is an
+ * open product question recorded on P1916.
+ *
+ * The planned reason: `viewerStoryCount` was always 0 on other-profile surfaces because the viewer's
  * stories were never fetched (P134/P151 upstream pre-filters to profile-owner stories only).
  *
  * CONTRACT for `getViewerStoryCountsForPoints`:
@@ -64,7 +67,7 @@ function makeChainMock(resolvedValue: { data: unknown; error: unknown }) {
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
 
-// TODO P465: remove .skip when implementation lands in StoriesService
+// Off: `getViewerStoryCountsForPoints` does not exist in StoriesService (P465 shipped without it).
 describe.skip('getViewerStoryCountsForPoints', () => {
   let storiesService: StoriesService;
 
@@ -197,6 +200,7 @@ describe.skip('getViewerStoryCountsForPoints', () => {
 
 // ─── getViewerStoryIdsForPoints ───────────────────────────────────────────────
 
+// Off: `getViewerStoryIdsForPoints` does not exist in StoriesService (P465 shipped without it).
 describe.skip('getViewerStoryIdsForPoints', () => {
   let storiesService: StoriesService;
 
@@ -272,6 +276,9 @@ describe.skip('getViewerStoryIdsForPoints', () => {
 
 // ─── getStoryByUserAndPoint ────────────────────────────────────────────────────
 
+// Off: the method exists, but the fake query here ends in `.single()` while the method awaits `.limit(1)`,
+// so the first test fails and the other two pass without checking anything. The same three cases
+// (found, not found, database error) are covered by src/tests/getStoryByUserAndPoint.test.ts.
 describe.skip('getStoryByUserAndPoint', () => {
   let storiesService: StoriesService;
 

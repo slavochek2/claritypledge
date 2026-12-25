@@ -48,6 +48,7 @@ import {
 import { TermsUpdateDialog } from '@/app/components/live-meeting/terms-update-dialog';
 import { blockingTermsPrompt, useJoinTermsPopup } from '@/app/data/terms-accepted';
 import { analytics } from '@/lib/mixpanel';
+import { trackSessionAbandoned } from './live/session-abandoned';
 import { useAuth } from '@/auth';
 import {
   type LiveSessionState,
@@ -3397,10 +3398,7 @@ export function ClarityLivePage() {
   const handleCancelWaiting = async () => {
     // P106: Track session abandoned before partner joined
     if (session) {
-      analytics.track('live_session_abandoned', {
-        session_id: session.id,
-        waited_seconds: Math.floor((Date.now() - new Date(session.created_at).getTime()) / 1000),
-      });
+      trackSessionAbandoned(session);
       // P703: Close the letter-sourced invite so the author's Start button re-enables
       if (session.targetListenerId) {
         try {

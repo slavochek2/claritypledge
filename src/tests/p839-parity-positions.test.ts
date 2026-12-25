@@ -2,7 +2,7 @@
  * @file p839-parity-positions.test.ts
  * @description P839 parity canary for the POSITIONS payload between
  * `letter-reading-page → signup-page` (client) and
- * `request-letter-response-signin/index.ts:isValidPositionsArray` (server).
+ * `request-letter-response-signin/positions-shape.ts:isValidPositionsArray` (server).
  *
  * Surface state at write time:
  *   - Client emits POSITION_VALUES values in the integer range [-3, +3].
@@ -24,28 +24,16 @@
  *       `it()` after the server adds a `>=-3 && <=3 && Number.isInteger`
  *       guard is the closure signal.
  *
- * SOURCE — keep verbatim copy in sync if this file is touched:
- *   supabase/functions/request-letter-response-signin/index.ts:214-225
+ * SOURCE — imported, not copied (P1916):
+ *   supabase/functions/request-letter-response-signin/positions-shape.ts (isValidPositionsArray)
  */
 
 import { describe, it, expect } from 'vitest';
 import { POSITION_VALUES } from '@/app/types';
+// The predicate the edge function itself calls (P1916); this file used to hold a hand copy of it.
+import { isValidPositionsArray as isValidPositionsArrayEdge } from '../../supabase/functions/request-letter-response-signin/positions-shape';
 
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const STORY_ID = '11111111-1111-1111-1111-111111111111';
-
-// Verbatim copy of edge function predicate (request-letter-response-signin/index.ts:214-225).
-function isValidPositionsArrayEdge(arr: unknown): boolean {
-  if (!Array.isArray(arr)) return false;
-  return arr.every(
-    (item) =>
-      item !== null &&
-      typeof item === 'object' &&
-      typeof (item as { pointId: unknown }).pointId === 'string' &&
-      UUID_REGEX.test((item as { pointId: string }).pointId) &&
-      typeof (item as { position: unknown }).position === 'number',
-  );
-}
 
 describe('P839 parity: POSITIONS — client values round-trip through server predicate', () => {
   it('every POSITION_VALUES value is accepted by isValidPositionsArray', () => {

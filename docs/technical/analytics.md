@@ -589,8 +589,8 @@ Host left waiting room before partner joined (P106 - tracks join funnel).
 
 | Property | Type | Description |
 |----------|------|-------------|
-| `session_code` | string | Room code |
-| `waited_seconds` | number | How long host waited before abandoning |
+| `session_id` | string | The session's id |
+| `waited_seconds` | number | Whole seconds from the room's creation to Cancel, never negative. Left out when the room's creation time is not known. It is the room's age: for a host who reopens an old room link it is longer than the time spent waiting. |
 
 ### Understanding Flow
 
