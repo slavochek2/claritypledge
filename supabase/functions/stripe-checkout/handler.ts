@@ -11,7 +11,7 @@
  * With manage: true it sells nothing: it returns the caller's own subscription page at Stripe, so a signed-in member
  * is not asked for their email and a code again (P1894 D14).
  * Promotion codes are allowed on Guided start and on monthly, not on yearly: the Guided start code is a fixed amount off three monthly invoices, and
- * Stripe limits a code to a product, not to a period (P1894). Return URLs are built from the allowed origin only.
+ * Stripe limits a code to a product, not to a period (P1894). Return URLs are built from an exact origin of ours only (resolveExactOrigin).
  */
 
 import type { StripeApi, StripeObject } from '../_shared/stripe.ts';

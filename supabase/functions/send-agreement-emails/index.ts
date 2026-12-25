@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { buildCorsHeaders, stdServe as serve } from '../_shared/members-only-serve.ts'; // P1809: refuses a guest
 import { linkBaseFor } from '../_shared/link-base.ts';
+import { secretMatches } from '../_shared/secret-matches.ts';
 import { sendEmail } from '../_shared/email-helpers.ts';
 import {
   type BucketLimit,
@@ -397,8 +398,8 @@ serve(async (req: Request) => {
     //      holding INTERNAL_FN_SECRET. It acts for no user, so auth.getUser() can
     //      never authorize it: pre-P1178 it sent the service-role key in the Bearer
     //      position and got a silent 401, so the accepted-email never sent.
-    const internalSecretHeader = req.headers.get('x-internal-secret');
-    const isInternal = INTERNAL_FN_SECRET !== '' && internalSecretHeader === INTERNAL_FN_SECRET;
+    // Compared in equal time; an unset INTERNAL_FN_SECRET matches nothing (_shared/secret-matches.ts).
+    const isInternal = secretMatches(req.headers.get('x-internal-secret'), INTERNAL_FN_SECRET);
 
     let callerId: string | null = null;
     if (!isInternal) {

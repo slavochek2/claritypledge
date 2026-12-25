@@ -26,6 +26,10 @@ const corsHeaders = { 'Access-Control-Allow-Origin': ALLOWED_ORIGIN, ... };
 
 The helper (`supabase/functions/_shared/cors.ts`) accepts any recognized origin per-request: the dev ports of every worktree slot (generated into `_shared/dev-origins.ts`), Vercel preview URLs, and prod. The pre-commit check enforces this pattern — a function that declares a local `corsHeaders` object without importing `buildCorsHeaders` will be blocked.
 
+**An origin that becomes a link is a different question from CORS.** `resolveAllowedOrigin` is for CORS headers. Where the origin becomes an address a person is sent to (a return URL, a redirect), use `resolveExactOrigin` from the same file: prod, the test app host or the staging host on a test server, or a generated dev origin, otherwise prod. Other preview deployments are matched by name only and get prod. Links in mail take their base from `_shared/link-base.ts`.
+
+**A request value is compared with a configured secret only through `secretMatches`** (`_shared/secret-matches.ts`): equal-time, and an unset secret matches nothing. `src/tests/p1914-edge-secret-compare.test.ts` fails on a plain `===`/`!==` against a secret-named value.
+
 ## Shared modules
 
 Place shared utilities in `supabase/functions/_shared/`. Import via relative path:

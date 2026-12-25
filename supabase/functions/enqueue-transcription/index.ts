@@ -15,6 +15,7 @@
  * --no-verify-jwt (pg_net carries no user JWT).
  */
 import { SignJWT, importPKCS8 } from 'jose';
+import { secretMatches } from '../_shared/secret-matches.ts';
 
 const GCP_PROJECT = 'gen-lang-client-0869694595';
 const LOCATION = 'us-east4';
@@ -45,15 +46,20 @@ async function googleAccessToken(): Promise<string> {
       assertion,
     }),
   });
-  if (!res.ok) throw new Error(`token exchange failed: ${res.status} ${await res.text()}`);
+  if (!res.ok) {
+    // Status only: the token endpoint's error body can echo request details, and a thrown error is logged.
+    await res.body?.cancel();
+    throw new Error(`token exchange failed: ${res.status}`);
+  }
   return (await res.json()).access_token;
 }
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return new Response('method not allowed', { status: 405 });
 
-  const secret = Deno.env.get('WEBHOOK_SECRET');
-  if (!secret || req.headers.get('x-webhook-secret') !== secret) {
+  // Compared in equal time; an unset WEBHOOK_SECRET matches nothing (_shared/secret-matches.ts).
+  const WEBHOOK_SECRET = Deno.env.get('WEBHOOK_SECRET') ?? '';
+  if (!secretMatches(req.headers.get('x-webhook-secret'), WEBHOOK_SECRET)) {
     return new Response('unauthorized', { status: 401 });
   }
 

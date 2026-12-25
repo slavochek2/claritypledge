@@ -28,6 +28,11 @@ const STORY = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const DELIVERY = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const OTHER_DELIVERY = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const EXPLAIN_BACK = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+// A well-formed story id that is not one of the letter's stories.
+const STORY_NOT_IN_LETTER = '99999999-9999-4999-8999-999999999999';
+// A second letter with a story of its own: a real story, and not one of the first letter's.
+const OTHER_LETTER = 'abababab-abab-4bab-8bab-abababababab';
+const STORY_IN_OTHER_LETTER = '77777777-7777-4777-8777-777777777777';
 const TEXT_EXPLAIN_BACK = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
 
 const OWN_OBJECT = `${DELIVERY}/${STORY}.webm`;
@@ -42,10 +47,15 @@ const USERS: Record<string, string> = {
 
 function freshTables(): Record<string, Row[]> {
   return {
-    clarity_letters: [{ id: LETTER, sender_id: SENDER }],
+    clarity_letters: [{ id: LETTER, sender_id: SENDER }, { id: OTHER_LETTER, sender_id: SENDER }],
     letter_deliveries: [
       { id: DELIVERY, letter_id: LETTER, receiver_profile_id: RECEIVER },
       { id: OTHER_DELIVERY, letter_id: LETTER, receiver_profile_id: OTHER_RECEIVER },
+    ],
+    // The stories sealed into the letter: a letter that carries a story always has this row.
+    letter_story_snapshots: [
+      { letter_id: LETTER, story_id: STORY },
+      { letter_id: OTHER_LETTER, story_id: STORY_IN_OTHER_LETTER },
     ],
     story_explain_backs: [
       {
@@ -62,6 +72,8 @@ function freshTables(): Record<string, Row[]> {
 
 let tables = freshTables();
 let afterDeliveryLookup: (() => void) | null = null;
+// The story id each read of the letter's stories asked for, as the function spelled it.
+let storyLookups: string[] = [];
 
 function jsonRes(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -92,6 +104,7 @@ function backend(input: string | URL | Request, init?: RequestInit): Promise<Res
       if (key === 'select') {
         columns = value === '*' ? null : value.split(',').map((c) => c.trim());
       } else if (value.startsWith('eq.')) {
+        if (rest[1] === 'letter_story_snapshots' && key === 'story_id') storyLookups.push(value.slice(3));
         // Every filtered column here is a uuid, and the database matches a uuid in any letter case.
         rows = rows.filter((r) => String(r[key]).toLowerCase() === value.slice(3).toLowerCase());
       } else {
@@ -267,6 +280,55 @@ Deno.test('upload names the object in lower case whatever spelling the request u
   assertEquals(status, 200);
   assertEquals(signedObject(body.signedUrl), OWN_OBJECT);
   assertEquals(body.storagePath, `gs://${BUCKET}/${OWN_OBJECT}`);
+});
+
+// ── an upload is for one of the letter's own stories ──────────────────────────
+
+Deno.test('an upload for a story that is not part of the letter gets no link', opts, async () => {
+  tables = freshTables();
+  const { status, body } = await call('receiver-token', {
+    mode: 'upload', deliveryId: DELIVERY, storyId: STORY_NOT_IN_LETTER, contentType: 'audio/webm',
+  });
+  assertEquals(status, 404);
+  assertEquals(body.signedUrl, undefined);
+  assertEquals(body.storagePath, undefined);
+});
+
+Deno.test('an upload for a story that belongs to another letter gets no link', opts, async () => {
+  tables = freshTables();
+  // The story exists and is sealed into a letter, only not the letter this delivery carries.
+  assert(tables.letter_story_snapshots.some((r) => r.letter_id === OTHER_LETTER && r.story_id === STORY_IN_OTHER_LETTER));
+  for (const token of ['receiver-token', 'other-receiver-token']) {
+    const deliveryId = token === 'receiver-token' ? DELIVERY : OTHER_DELIVERY;
+    const { status, body } = await call(token, {
+      mode: 'upload', deliveryId, storyId: STORY_IN_OTHER_LETTER, contentType: 'audio/webm',
+    });
+    assertEquals(status, 404, token);
+    assertEquals(body.signedUrl, undefined, token);
+    assertEquals(body.storagePath, undefined, token);
+  }
+});
+
+Deno.test('a story of the letter asked for in upper case still gets its link, looked up in lower case', opts, async () => {
+  tables = freshTables();
+  storyLookups = [];
+  const { status, body } = await call('receiver-token', {
+    mode: 'upload', deliveryId: DELIVERY, storyId: STORY.toUpperCase(), contentType: 'audio/webm',
+  });
+  assertEquals(status, 200);
+  assertEquals(signedObject(body.signedUrl), OWN_OBJECT);
+  // The lookup and the object name use one spelling, so they cannot name two different stories.
+  assertEquals(storyLookups, [STORY]);
+});
+
+Deno.test('an upload gets no link when the letter\'s stories cannot be read', opts, async () => {
+  tables = freshTables();
+  delete tables.letter_story_snapshots; // the stand-in answers a read of a missing table with an error
+  const { status, body } = await call('receiver-token', {
+    mode: 'upload', deliveryId: DELIVERY, storyId: STORY, contentType: 'audio/webm',
+  });
+  assertEquals(status, 404);
+  assertEquals(body.signedUrl, undefined);
 });
 
 // ── the stored location is used only when it names the row's own object ───────

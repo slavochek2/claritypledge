@@ -10,6 +10,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { type SupabaseClient } from '../_shared/email-helpers.ts';
+import { secretMatches } from '../_shared/secret-matches.ts';
 import {
   DISPATCH_WINDOW_MS,
   dispatchRsvp,
@@ -154,11 +155,10 @@ serve(async (req: Request) => {
   // `Authorization` to satisfy the gateway, and the actual secret in `x-cron-secret`.
   // The `Authorization` form is still accepted so the existing authz regression test and
   // any manual `curl` keep working unchanged.
+  // Compared in equal time; an unset CRON_SECRET matches nothing (_shared/secret-matches.ts).
   const authHeader = req.headers.get('Authorization');
-  const cronHeader = req.headers.get('x-cron-secret');
-  const authorized = !!CRON_SECRET &&
-    (authHeader === `Bearer ${CRON_SECRET}` || cronHeader === CRON_SECRET);
-  if (!authorized) {
+  const bearer = authHeader?.startsWith('Bearer ') ? authHeader.slice('Bearer '.length) : null;
+  if (!secretMatches(req.headers.get('x-cron-secret'), CRON_SECRET) && !secretMatches(bearer, CRON_SECRET)) {
     return new Response(JSON.stringify({ error: 'Unauthorized' }), {
       status: 401,
       headers: { 'Content-Type': 'application/json' },

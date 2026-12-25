@@ -19,6 +19,10 @@ const PROD_ORIGIN = 'https://claritypledge.com';
 // Accepted only where this function knows its project address and it is not prod (an absent address refuses it), so a
 // test build wrongly pointed at prod still fails at CORS instead of talking to prod (review round 1).
 const APP_TEST_ORIGIN = 'https://app-test.claritypledge.com';
+// The staging deployment's one fixed address, which runs against TEST. Exact, and accepted as a return address
+// only on a test server, like the host above; every other preview deployment is matched by name pattern alone
+// and is not exact.
+const STAGING_ORIGIN = 'https://claritypledge-git-staging.vercel.app';
 
 /** True when this function knows its project address and it is not prod. Outside Deno (the site imports this file)
  *  there is no address, so false; an address that does not parse is false too. Deliberately not link-base.ts's check: importing it here would make every function
@@ -39,13 +43,25 @@ export function requestOrigin(req: Request): string {
   return req.headers.get('Origin') ?? '';
 }
 
-export function resolveAllowedOrigin(req: Request): string {
+/**
+ * The request's Origin when it is exactly one of our own addresses (prod; the store app's test host or the staging
+ * host, each on a test server only; a generated dev origin); otherwise prod. No name pattern: use this, not
+ * resolveAllowedOrigin, wherever the origin becomes an address a person is sent to.
+ */
+export function resolveExactOrigin(req: Request): string {
   const origin = req.headers.get('Origin') ?? '';
   if (origin === PROD_ORIGIN) return origin;
   if (origin === APP_TEST_ORIGIN && isTestServer()) return origin;
+  if (origin === STAGING_ORIGIN && isTestServer()) return origin;
   if (isDevOrigin(origin)) return origin;
-  if (VERCEL_PREVIEW_RE.test(origin)) return origin;
   return PROD_ORIGIN;
+}
+
+/** The origin to answer in CORS headers: the exact addresses above, plus preview deployments by name pattern. */
+export function resolveAllowedOrigin(req: Request): string {
+  const origin = req.headers.get('Origin') ?? '';
+  if (VERCEL_PREVIEW_RE.test(origin)) return origin;
+  return resolveExactOrigin(req);
 }
 
 export function buildCorsHeaders(req: Request): Record<string, string> {

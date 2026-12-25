@@ -26,7 +26,7 @@
  * the point is to land them signed in, in the room. A forwarded email works once, for whoever
  * presses first.
  */
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { buildCorsHeaders } from '../_shared/cors.ts';
 import { hashTicket, isLinkPurpose, purposePath, ticketExpiry } from '../_shared/event-links.ts';
@@ -47,6 +47,34 @@ type Row = {
     events: { slug: string | null; title: string; status: string; datetime: string; duration_minutes: number | null; host_id: string | null } | null;
   } | null;
 };
+
+interface SignInProfile {
+  name: string | null;
+  avatar_url: string | null;
+  avatar_color: string | null;
+  has_pledged: boolean | null;
+}
+
+/**
+ * The ticket owner's profile, or the reason nobody is signed in on it.
+ * 'unknown': the profile could not be read (a failed read, or no row). Unknown is never "may sign in this way";
+ * it is not answered as 'restricted', so an attendee is not told their account is restricted, and the ticket is
+ * still unspent and works on the next press. 'restricted': an admin account, which signs in the usual way.
+ */
+async function signInProfile(
+  supabase: SupabaseClient,
+  profileId: string,
+): Promise<SignInProfile | 'unknown' | 'restricted'> {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('is_admin, name, avatar_url, avatar_color, has_pledged')
+    .eq('id', profileId)
+    .maybeSingle();
+  if (error) console.error('event-email-link: profile read failed:', error.message);
+  if (error || !data) return 'unknown';
+  const row = data as unknown as SignInProfile & { is_admin: boolean | null };
+  return row.is_admin ? 'restricted' : row;
+}
 
 serve(async (req: Request) => {
   const cors = buildCorsHeaders(req);
@@ -94,12 +122,8 @@ serve(async (req: Request) => {
     const expiresAt = Math.min(new Date(row.expires_at).getTime(), ticketExpiry(event).getTime());
     if (expiresAt <= Date.now() || !rsvp?.profile_id) return toLogin(target, 'expired');
     if (rsvp.profile_id === event.host_id) return toLogin(target, 'restricted');
-    const { data: prof } = await supabase
-      .from('profiles')
-      .select('is_admin, name, avatar_url, avatar_color, has_pledged')
-      .eq('id', rsvp.profile_id)
-      .maybeSingle();
-    if (prof?.is_admin) return toLogin(target, 'restricted');
+    const prof = await signInProfile(supabase, rsvp.profile_id);
+    if (typeof prof === 'string') return toLogin(target, prof);
 
     // Peek: who this button is for, so the page can say "Continue as Anna" with her photo —
     // the way Google's account chooser does. Spends nothing; the holder of the email already
@@ -109,10 +133,10 @@ serve(async (req: Request) => {
       if (used?.last_used_at) return toLogin(target, 'used');
       return json({
         mode: 'continue',
-        name: prof?.name ?? null,
-        avatarUrl: prof?.avatar_url ?? null,
-        avatarColor: prof?.avatar_color ?? null,
-        hasPledged: !!prof?.has_pledged,
+        name: prof.name ?? null,
+        avatarUrl: prof.avatar_url ?? null,
+        avatarColor: prof.avatar_color ?? null,
+        hasPledged: !!prof.has_pledged,
         eventTitle: event.title,
       });
     }

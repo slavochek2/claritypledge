@@ -13,7 +13,8 @@
  * Security:
  *   - JWT validated via the Supabase anon client.
  *   - Pair-membership checked server-side (service-role lookup of letter_deliveries →
- *     clarity_letters): upload requires the caller be the delivery's RECEIVER; playback
+ *     clarity_letters): upload requires the caller be the delivery's RECEIVER and the story
+ *     be one of the letter's own (letter_story_snapshots); playback
  *     requires the caller be a PARTICIPANT (sender or receiver). The DB RLS is the real
  *     gate on the rows; this is the gate on the SIGNATURE — no membership, no URL.
  *   - Audio lives in a PRIVATE bucket (claritypledge-explain-backs), separate from the
@@ -237,6 +238,8 @@ async function playbackTarget(
 interface Membership {
   isReceiver: boolean;
   isSender: boolean;
+  /** The delivery's parent letter. */
+  letterId: string;
 }
 
 /** Resolve the caller's membership in a delivery's parent letter. */
@@ -266,7 +269,34 @@ async function resolveMembership(
   return {
     isReceiver: delivery.receiver_profile_id === userId,
     isSender: letter.sender_id === userId,
+    letterId: delivery.letter_id,
   };
+}
+
+/**
+ * Why this caller may not upload an explain-back for this story of this delivery, or null when they may:
+ * the caller must be the delivery's receiver, and the story must be one of the letter's own
+ * (letter_story_snapshots). A story lookup that fails refuses, like a story that is not there.
+ */
+async function uploadRefusal(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  serviceClient: ReturnType<typeof createClient<any>>,
+  deliveryId: string,
+  storyId: string,
+  userId: string,
+): Promise<{ status: number; error: string } | null> {
+  const membership = await resolveMembership(serviceClient, deliveryId, userId);
+  if (!membership) return { status: 404, error: 'Delivery not found' };
+  if (!membership.isReceiver) return { status: 403, error: 'Only the delivery receiver may upload an explain-back' };
+
+  const { data: snapshots, error: snapshotErr } = await serviceClient
+    .from('letter_story_snapshots')
+    .select('story_id')
+    .eq('letter_id', membership.letterId)
+    .eq('story_id', storyId.toLowerCase()); // the spelling ownObjectPath names the object with
+  if (snapshotErr) console.error('Explain-back upload: story lookup failed:', snapshotErr.message);
+  if (snapshotErr || !snapshots || snapshots.length !== 1) return { status: 404, error: 'Story not found in this letter' };
+  return null;
 }
 
 // ── Entry point ──────────────────────────────────────────────────────────────
@@ -330,12 +360,9 @@ serve(async (req: Request) => {
         return json({ error: `contentType must be one of: ${[...ALLOWED_MIME_TYPES].join(', ')}` }, 400, corsHeaders);
       }
 
-      const membership = await resolveMembership(serviceClient, deliveryId, userId);
-      if (!membership) {
-        return json({ error: 'Delivery not found' }, 404, corsHeaders);
-      }
-      if (!membership.isReceiver) {
-        return json({ error: 'Only the delivery receiver may upload an explain-back' }, 403, corsHeaders);
+      const refusal = await uploadRefusal(serviceClient, deliveryId, storyId, userId);
+      if (refusal) {
+        return json({ error: refusal.error }, refusal.status, corsHeaders);
       }
 
       const objectPath = ownObjectPath(deliveryId, storyId);

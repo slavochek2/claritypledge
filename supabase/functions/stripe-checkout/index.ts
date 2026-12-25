@@ -5,7 +5,7 @@
  */
 
 import { createClient } from '@supabase/supabase-js';
-import { buildCorsHeaders, resolveAllowedOrigin } from '../_shared/cors.ts';
+import { buildCorsHeaders, resolveExactOrigin } from '../_shared/cors.ts';
 import { denyHeldAccount } from '../_shared/guest.ts';
 import { stripeApi } from '../_shared/stripe.ts';
 import { handleStripeCheckout } from './handler.ts';
@@ -32,7 +32,8 @@ Deno.serve(async (req) =>
     priceYearly: STRIPE_PRICE_YEARLY,
     priceGuidedStart: STRIPE_PRICE_GUIDED_START,
     portalConfiguration: STRIPE_PORTAL_CONFIGURATION,
-    origin: resolveAllowedOrigin(req),
+    // The return addresses: an exact address of ours only, never one accepted by name pattern (CORS stays wider).
+    origin: resolveExactOrigin(req),
     now: () => new Date(),
     cors: buildCorsHeaders(req),
     getUser: async (token) => {
