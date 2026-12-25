@@ -42,10 +42,12 @@ muts={
  "R2-last-entry-wins":('if code not in out or FURTHEST.index(state) < FURTHEST.index(out[code]):','if True:'),
  "R2-old-version-taken":('if c > live and not changed','if not changed'),
  "R1-block-comment":('        elif text.startswith("/*", i):','        elif False:'),
- "R3-asks-too-often":('    rec = releases_known(None)\n','    rec = releases_known(ask_tracks()[0])\n'),
+ "R3-asks-too-often":('    rec = releases_known(None)\n    if live not in rec:  # R4','    rec = releases_known(ask_tracks()[0])\n    if live not in rec:  # R4'),
  "R5-asks-for-nothing":('    if not again and not read_json(PENDING) and cur','    if False and cur'),
  "R8-other-upload-ignored":('    if not lock and not mine:\n','    if False:\n'),
  "R9-extra-package":('    bad += [k for k in have','    [k for k in have'),
+ "R8-disk-copy-left-old":('    if untouched:\n','    if False:\n'),
+ "R5-raised-code-not-built":('    if version_code(tip) > max(rec):','    if False:'),
  "R8-sent-version-asked-again":('    if code in tracks[PRODUCTION]:\n','    if False:\n'),
  "R8-draft-left-open":('                self.call("DELETE", f"{app}/{edit}")\n','                pass\n'),
  "R8-note-kept-after-a-no":('if e.http and 400 <= e.http < 500:','if False:'),
@@ -86,7 +88,7 @@ has()   { case "$2" in *"$3"*) ok "$1" ;; *) bad "$1 (no '$3' in: $(printf '%s' 
 hasnt() { case "$2" in *"$3"*) bad "$1 (found '$3')" ;; *) ok "$1" ;; esac; }
 
 T="$(mktemp -d)"; trap 'kill $SRV 2>/dev/null; wait $SRV 2>/dev/null; rm -rf "$T"' EXIT
-export GIT_CONFIG_GLOBAL="$T/gitconfig" GIT_CONFIG_NOSYSTEM=1
+export PYTHONDONTWRITEBYTECODE=1 GIT_CONFIG_GLOBAL="$T/gitconfig" GIT_CONFIG_NOSYSTEM=1
 git config --global user.email t@t.t; git config --global user.name t; git config --global init.defaultBranch main
 git config --global commit.gpgsign false; git config --global core.hooksPath /dev/null
 
@@ -206,7 +208,10 @@ land "$RULES"; owed "a link rule the app is built with"
 reset; put "$G" 'firebase-bom:' 'firebase-bom:9'; land "$G"; owed "a library in build.gradle"
 
 reset; put "$G" 'apptest {' 'apptest { /* { */'; land "$G"; quiet "a block comment inside the test app's part"
-put "$G" 'firebase-bom:' 'firebase-bom:9'; land "$G"; owed "a library after that comment"
+printf '\nandroid.signingConfigs {\n    apptest { x = 1 }\n}\n' >> "$G"; land "$G"
+put "$G" 'apptest { x = 1 }' 'apptest { x = 2 }'; git add "$G"; git commit -q -m second; is "a second part for the test app" "[]" "$(python3 -c 'import sys; sys.path.insert(0,"scripts/lib"); import android_release as a; print(a.changed("HEAD^","HEAD"))')"
+has "outside a checkout it is unproven" "$(cd "$T" && "$R/scripts/android-release.sh" --check; echo "rc=$?")" "rc=2"
+reset; put "$G" 'apptest {' 'apptest { /* { */'; put "$G" 'firebase-bom:' 'firebase-bom:9'; land "$G"; owed "a library after that comment"
 
 echo "2. owed until Google has published it"
 reset; echo "// code" >> "$JAVA"; put "$G" 'versionCode 2' 'versionCode 3'; land "$G" "$JAVA"; B3=$(git rev-parse HEAD)
@@ -225,6 +230,7 @@ google '{"production":{"2":"PUBLISHED"},"internal":{"3":"PUBLISHED"},"quota":["p
 google '{"production":{"2":"PUBLISHED","3":"IN_REVIEW"},"internal":{"3":"PUBLISHED"},"quota":["production"]}'; owed "no more state reads, sent already" "on its way to everyone" unknown
 : > "$T/calls"; google '{"production":{"2":"PUBLISHED"},"internal":{"3":"PUBLISHED"}}'; push_says > /dev/null
 is "every draft is thrown away" "$(grep -c "^POST .*/edits$" "$T/calls")" "$(grep -c "^DELETE" "$T/calls")"
+google '{"production":{"2":"PUBLISHED","3":"DRAFT"}}'; owed "a draft nobody sent" "not sent to Google" prepared
 google '{"down":true}'; owed "Google unreadable after an upload" "Google not fully readable now" unknown
 google '{"production":{"3":"PUBLISHED"},"internal":{"3":"PUBLISHED"}}'; quiet "published"
 google '{"down":true}'; unproven "Google unreadable, nothing changed since" "last one seen live"
@@ -287,25 +293,32 @@ for _ in $(seq 50); do [ -s "$T/held" ] && break; sleep 0.1; done
 has "a check beside a running upload opens no draft" "$(: > "$T/calls"; push_says; grep -c "^POST" "$T/calls")" "another session is uploading"; is "none at all" 0 "$(grep -c "^POST" "$T/calls")"
 rm "$COMMON/refuse-commit"; bash "$T/push-prepare.sh" > /dev/null; is "another session's upload note is left alone" kept "$(note)"; kill "$HOLD"; wait "$HOLD" 2>/dev/null
 bash "$T/push-prepare.sh" > /dev/null; has "the next push finishes the record" "$(git show "HEAD:$REC")" "$UP"
+is "and leaves nothing behind to commit" "" "$(git status --porcelain)"
 is "and raises nothing" "3" "$(sed -nE 's/^ *versionCode ([0-9]+)$/\1/p' "$G")"
 git push -q origin main; owed "after not now, the next push" "waits for your yes" waiting; has "without a new build" "$(up "$UP")" "already used"
 OUT="$(./scripts/android-release.sh --prepare --again)"; has "after a refusal a fresh code can be raised" "$OUT" "raised the version code to 4"
+land "$G"; google '{"production":{"2":"PUBLISHED","3":"NOT_APPROVED"},"internal":{"3":"PUBLISHED"}}'; owed "and that one is built next" "no version with it has been built" "not-built"
 OUT="$(./scripts/android-release.sh --release 2>&1)"; has "there is no production command" "$OUT" "usage"
 
 echo "5. the build packages"
 pk() { python3 - "$R/scripts/lib" "$1" <<'E'
 import json,os,sys
 sys.path.insert(0,sys.argv[1]); import android_release as a
-want=json.loads(a.git("show","HEAD:android/app/package-lock.json"))["packages"]; have=dict(want); k=[x for x in want if x][0]
+want=json.loads(a.git("show","HEAD:android/app/package-lock.json"))["packages"]; want["node_modules/opt"]={"optional":True,"integrity":"sha512-o"}
+a.git=lambda *x: json.dumps({"packages":want}); have=dict(want); k=[x for x in want if x][0]
 if sys.argv[2]=="changed": have[k]={**have[k],"integrity":"sha512-other"}
 if sys.argv[2]=="missing": del have[k]
+o=["node_modules/opt"]
+if sys.argv[2]=="optional": have[o[0]]={**have[o[0]],"integrity":"sha512-other"}
+if sys.argv[2]=="no-optional": [have.pop(x) for x in o]
 if sys.argv[2]=="extra": have["node_modules/stray"]={"integrity":"sha512-x"}
 d=a.MAIN+"/android/app/node_modules"; os.makedirs(d,exist_ok=True); json.dump({"packages":have},open(d+"/.package-lock.json","w"))
 try: a.packages_match("HEAD"); print("match")
 except a.Refused as e: print("refused",e)
 E
 }
-is "the locked packages pass" "match" "$(pk same)"; has "a changed one is refused" "$(pk changed)" "do not match"; has "a missing one is refused" "$(pk missing)" "do not match"; has "an extra one is refused" "$(pk extra)" "do not match"
+is "the locked packages pass" "match" "$(pk same)"; has "a changed one is refused" "$(pk changed)" "do not match"; has "a missing one is refused" "$(pk missing)" "do not match"; has "a changed optional one is refused" "$(pk optional)" "do not match"; is "an absent optional one is fine" "match" "$(pk no-optional)"
+has "an extra one is refused" "$(pk extra)" "do not match"
 
 echo "6. the real record"
 if git -C "$SRC" cat-file -e 0fe92d5ef 2>/dev/null; then

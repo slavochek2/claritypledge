@@ -62,7 +62,11 @@ def last_line(text):
     return re.sub(r"[<>|]", "", lines[-1])[:160] if lines else "no message"
 
 
-COMMON = run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"]).stdout.strip()
+try:
+    COMMON = run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"]).stdout.strip()
+except Unproven:
+    print("cp.android: unproven (not in a git checkout)")
+    sys.exit(2)
 MAIN = os.path.dirname(COMMON)  # the main checkout: the record and the signing files live there
 CACHE = os.path.join(COMMON, "cp-android-live.json")
 PENDING = os.path.join(COMMON, "cp-android-pending.json")
@@ -86,7 +90,7 @@ def ships(path):
 
 
 def drop_block(text, name):
-    """Remove `name { ... }`, braces counted outside quotes."""
+    """Remove every `name { ... }`, braces counted outside quotes."""
     m = re.search(r"^[ \t]*" + name + r"[ \t]*\{", text, re.M)
     if not m:
         return text
@@ -112,7 +116,7 @@ def drop_block(text, name):
         i += 1
     if depth:
         raise Unproven(f"could not read the {name} block of build.gradle")
-    return text[: m.start()] + text[i:]
+    return drop_block(text[: m.start()] + text[i:], name)
 
 
 def normal_gradle(text):
@@ -182,7 +186,9 @@ def committed_record():
 
 
 def commit_to_main(message, path, content):
-    """Through the locked path, by content: the shared working file is not what gets committed."""
+    """Through the locked path, by content: the shared working file is not what gets committed. That file is
+    then brought up to the commit, or the next ordinary commit would undo it, but never over someone's edit."""
+    before = git("show", f"HEAD:{path}")
     blob = run(["git", "rev-parse", "-q", "--verify", f"HEAD:{path}"], cwd=MAIN, check=False).stdout.strip() or "none"
     with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as f:
         f.write(content)
@@ -195,6 +201,12 @@ def commit_to_main(message, path, content):
     sys.stderr.write(p.stderr)
     if p.returncode != 0 or git("show", f"HEAD:{path}") != content:
         raise Refused(f"the commit of {path} did not land (exit {p.returncode}); read the lines above")
+    disk = os.path.join(MAIN, path)
+    with open(disk) as f:
+        untouched = f.read() == before
+    if untouched:
+        with open(disk, "w") as f:
+            f.write(content)
 
 
 def save_release(code, commit):
@@ -371,6 +383,8 @@ def standing(tip, rec, states, tracks, live):
     """Where the newest upload with main's app code is. (state word, version code or 0, sentence)"""
     # Only versions above the live one: Google cannot go back, so reverted code needs a new version.
     same = [c for c in sorted(rec, reverse=True) if c > live and not changed(rec[c], tip)]
+    if version_code(tip) > max(rec):  # main carries a raised code: that one is to be built, whatever is older
+        same = []
     if not same and tracks is None:
         return "unknown", 0, "no version with it has been built"
     if not same:
@@ -384,7 +398,7 @@ def standing(tip, rec, states, tracks, live):
     if prod == "APPROVED_NOT_PUBLISHED":
         return "approved", code, f"version {code} is approved and waits to be published in Play Console"
     if prod in ("DRAFT", "NOT_SENT_FOR_REVIEW"):
-        return "waiting", code, f"version {code} is prepared in Play Console and not sent to Google"
+        return "prepared", code, f"version {code} is prepared in Play Console and not sent to Google"
     if tracks is None:
         return "unknown", code, f"version {code} was uploaded, where it stands is unknown"
     if code in tracks[PRODUCTION]:
@@ -433,7 +447,7 @@ def changes():
     """What a release of main would bring to people: the commits behind the owed line."""
     tip = tip_of_main()
     live = (read_json(CACHE) or {}).get("live")
-    rec = committed_record()
+    rec = releases_known(None)
     if live not in rec:
         raise Unproven("run --check first")
     diff = changed(rec[live], tip)
@@ -484,12 +498,6 @@ def prepare(again):
     if text == before:
         raise Refused("the versionCode line could not be changed")
     commit_to_main(f"chore(android): versionCode {new}, app code changed since {newest}", GRADLE, text)
-    disk = os.path.join(MAIN, GRADLE)
-    with open(disk) as f:
-        untouched = f.read() == before
-    if untouched:  # bring the committed line to disk, but never over an edit made meanwhile
-        with open(disk, "w") as f:
-            f.write(text)
     print(f"android prepare: raised the version code to {new}")
     if owed_record:
         raise owed_record
@@ -502,7 +510,7 @@ def packages_match(sha):
     if not have:
         raise Refused("the app's build packages are not installed (android/app: npm ci, after the founder's ok)")
     have = have["packages"]
-    bad = [k for k, v in want.items() if k and not v.get("optional") and (k not in have or have.get(k, {}).get("integrity") != v.get("integrity"))]
+    bad = [k for k, v in want.items() if k and (k in have or not v.get("optional")) and (k not in have or have[k].get("version") != v.get("version") or have.get(k, {}).get("integrity") != v.get("integrity"))]
     bad += [k for k in have if k and k not in want]
     if bad:
         raise Refused(f"the installed build packages do not match the lock file ({len(bad)}, first: {bad[0]}); ask before npm ci")
@@ -580,7 +588,7 @@ def upload(sha):
     settle(tracks)
     code = version_code(sha)
     if code in releases_known(tracks) or code in held(tracks):
-        raise Refused(f"version code {code} is already used; run --prepare, push, then upload")
+        raise Refused(f"version code {code} is already used; run --prepare (--again when the app code is unchanged), push, then upload")
     services = os.path.join(MAIN, ".private/android/google-services.json")
     app_id = firebase_app_id(services)
     aab, cleanup = build(sha, services)
