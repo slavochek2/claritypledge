@@ -6,6 +6,15 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-25 [product]: Log out ends this device only; "Log out everywhere" is a separate press in Settings (P1912)
+
+**Context:** The founder asked that a phone never needs a new log-in every day or two. Our log-out passed no scope, and auth-js then uses `global`, so logging out on a laptop also ended the phone's session within an hour. No entry here had chosen that; it was the library default. Production has no session time limit (checked 2026-12-24).
+**Decision:** The founder approved the direction: Log out ends this device's session, and Settings has "Log out everywhere". Details the founder left to the agent: one press with no "Are you sure?" (a mistake costs one log-in), and its messages stay 10 seconds, not the app's usual 3. The other sessions end first; this device logs out only when the server confirms.
+**Alternatives rejected:** `auth.signOut({ scope: 'others' })`: auth-js reports success for a 401, 403 or 404, so the page would claim what it does not know. Raising the token lifetime: it is not what ended sessions (P1240).
+**Consequences:** A person who logs out on a shared or lost device must know that the other button exists. A phone ended by it records a `refresh_refused` loss, because it cannot tell why the server refused. **Not proven:** that this caused the founder's own logouts. Falsifier: after release, `session_lost_unexplained` still shows phones losing sessions with a reason other than a refusal the person caused; then P1240 has a second cause to find.
+**Corrects P1240:** `stored_token_present` was read after auth-js had already removed the token, and other tabs counted an ordinary log-out as a loss, so counts from before this release prove nothing.
+**References:** [P1912](../features/done/2026-06-10/p1912_sign_out_ends_every_device.md) · `src/app/data/sign-out.ts` · `src/app/components/settings/log-out-everywhere.tsx` · [authentication.md](technical/authentication.md) § Which sessions a log-out ends
+
 ## 2026-12-24 [product]: The Campaigns page is a board of every campaign, and its one write is the status (P1911). Founder decision
 
 **Context:** The page showed only campaigns that run in Linked Helper, so drafts and paused ones were invisible. The first build followed the request to the letter: cards were links to the target list, and a campaign without a link could not be opened.
@@ -15219,6 +15228,8 @@ this and did not fire, because the reference was found and skimmed rather than r
 ---
 
 ## 2026-09-04 [technical]: P1240 — four proposed mechanisms for mobile session loss, four dead; the spec becomes a measurement
+
+**Reversed in part 2026-12-25, see "Log out ends this device only; "Log out everywhere" is a separate press in Settings (P1912)". Still in force: the four dead mechanisms and not raising `jwt_expiry`. No longer valid: reading a cause from `stored_token_present` in data from before P1912.**
 
 **Context:** P1240 was filed on a recurring founder report — a signed-in person on a phone taps a
 link or opens a tab and is signed out. The spec proposed three causes and a fallback-identity UI to

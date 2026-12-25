@@ -29,7 +29,7 @@ Founder, 2026-12-24: "I click on back button and then I see different Google acc
 
 In the Android store app, Google opens in full Chrome (P1738) and an intent link returns to the app. Chrome may stay behind the app, so Back out of the app can reveal it. **UNVERIFIED.**
 
-**Cheapest disproof:** on a phone, sign in with Google on the site, press Back, and note the page.
+**Start with the Android app**, where the founder believes it happened. **Cheapest disproof:** on an Android phone, sign in with Google in the app, press Back, and note which screen shows and whether it belongs to Chrome or to the app. Then the same on the site in Chrome.
 
 ## Invariants
 
@@ -39,12 +39,12 @@ In the Android store app, Google opens in full Chrome (P1738) and an intent link
 
 ## Reproduction Steps
 
-1. Signed out, on a phone in Chrome, open `/login`.
+1. Signed out, in the Android app (then also in Chrome on the phone), open `/login`.
 2. Press "Continue with Google" and choose an account.
 3. Once signed in, press Back.
 4. Observe: Google's account chooser.
 
-**Reproduction rate:** founder reports "sometimes". Where it was seen (site or Android app) is not known yet.
+**Reproduction rate:** founder reports "sometimes". Seen in the Android app (founder, 2026-12-25: "The pressing back was I believe in Android app").
 
 ## Expected Behavior
 

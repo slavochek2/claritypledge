@@ -1,7 +1,7 @@
 # Done Features Index
 
 Quick reference for past completed work. Consult when starting work on a related topic.
-Last updated: 2026-12-24
+Last updated: 2026-12-25
 
 ---
 
@@ -434,6 +434,7 @@ Last updated: 2026-12-24
 - **P1778** (Dec 26) Listening rounds earn badge points + show in Session History — badge row has one source (session or round); server awards on agree at 10/10; round card shows no nested stories
 
 ## Auth & Verification
+- **P1912** (Dec 26) Log out ends this device only — `auth.signOut()` without a scope ends every device; pass `local`
 - **P1086** (Dec 26) Email-link sign-in tests run again — open `/auth/verify`, never `generateLink`'s `action_link`; `REAL_MAIL=1` uses the sent email
 - **P1418** (Oct 26) Users upload their own profile picture — first browser-writable bucket (owner-folder RLS); `upload` provider survives Google sign-in
 
