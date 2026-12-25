@@ -120,7 +120,7 @@ Plans [pricing]. Free covers letters, canvas, groups, events and one-on-one call
 
 # Settings and your data
 
-In Settings [settings] you change your name, photo, role, bio and LinkedIn link, then press "Save Changes". Under email notifications you turn off emails about new messages and event reminders. Sign-in links, registration confirmations and changes to your events are always sent. Muting one chat is in that chat's menu.
+In Settings [settings] you change your name, photo, role, bio and LinkedIn link, then press "Save Changes". Under email notifications you turn off emails about new messages and event reminders. Sign-in links, registration confirmations and changes to your events are always sent. Muting one chat is in that chat's menu. Log Out in the menu ends this device only; your other devices stay signed in. To end every device, for instance after losing a phone, open Settings and press "Log out everywhere".
 There is no way yet to change your email address or to download your data yourself: write to the privacy address for both [privacy-email].
 Delete your account: Settings, "Danger zone", "Delete my account", then type your name. It happens at once and cannot be undone. Points others took a position on and events you hosted stay without your name. This support chat is deleted too.
 To object to something, or to have data deleted without deleting the account, write to the privacy address [privacy-email]. The policy has all details [privacy].

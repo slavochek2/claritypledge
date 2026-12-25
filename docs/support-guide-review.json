@@ -364,6 +364,16 @@
       "at": "39b50be0c096",
       "guide": "no change",
       "why": "About the team own kanban tool Campaigns page, which members do not see; the guide says nothing about it."
+    },
+    "2026-12-25 [product]: Log out ends this device only; \"Log out everywhere\" is a separate press in Settings (P1912)": {
+      "at": "e7d46a879606",
+      "guide": "changed",
+      "why": "Settings now has \"Log out everywhere\" and Log Out ends this device only; the guide says both."
+    },
+    "P1912": {
+      "at": "128bb1462ee1",
+      "guide": "changed",
+      "why": "Settings now has \"Log out everywhere\" and Log Out ends this device only; the guide says both."
     }
   }
 }
