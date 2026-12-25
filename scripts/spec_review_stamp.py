@@ -249,7 +249,7 @@ def cmd_write(a):
     if not vendors & FLOOR_VENDORS:
         print("spec_review_stamp: REFUSED - need a valid run from gemini or codex; saw: "
               + ("; ".join(seen) or "no evidence files")
-              + ". openrouter/GLM alone never earns a stamp. Nothing written.", file=sys.stderr)
+              + ". the OpenRouter reviewer alone never earns a stamp. Nothing written.", file=sys.stderr)
         return 1
     why = _tally_refusal(spec, snapshot, valid)  # P1734: checked last, after every older refusal
     if why:

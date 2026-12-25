@@ -2,7 +2,7 @@
 name: finish
 description: "The end-of-build review standard (P1505): classifies what changed, runs criteria reviewers plus external reviewers by stakes (Gemini review model, the OpenRouter `glm` slot unless skipped, Codex, Opus), and writes the review receipt. Called by /dev and /fix; run standalone after any ad-hoc build, or when the Stop-hook review gate asks for it."
 when_to_use: "Automatically inside /dev (step 9.5) and /fix (QA gate). Standalone: at the end of any build done outside /dev or /fix, and whenever the Stop-hook review gate (verify-before-stop.py) names files to review."
-version: 1.3.1
+version: 1.3.2
 ---
 
 # /finish
@@ -256,24 +256,24 @@ information only.
 | Reviewer | Runs when (`plan --json` `run` list) | How |
 |---|---|---|
 | Gemini (review model) | **every run** (Round 1 and freshness) | write a prompt file (`criteria/code.md` + diffs), then run `~/.agents/bin/delegate-gemini --model "$(sed -n 's/^REVIEW_GEMINI_MODEL=//p' ~/.agents/model-defaults.env)" --file <prompt file>` |
-| GLM (extra reviewer, advisory) | Round 1 on all tiers when disclosure is `allowed`; freshness only if in `--high-finders` and `allowed` | same prompt file as Gemini: `~/.agents/bin/ask-model openrouter --timeout 600 --prompt-file <prompt file>` (`OPENROUTER_MODEL` in `~/.agents/model-defaults.env`) |
-| Codex | Round 1 on Tier 2/3 (non-Codex builder), or promoted on Tier 1/2/3 when GLM is `skipped-embargo`/`skipped-unknown`; freshness only if in `--high-finders`; or Gemini-failure evidence fallback. Then the run budget may remove it (below) | `~/.agents/bin/codex-review --prompt-file <prompt file>` (same prompt; Codex also reads the repo) |
+| OpenRouter reviewer (key `glm`, advisory) | Round 1 on all tiers when disclosure is `allowed`; freshness only if in `--high-finders` and `allowed` | same prompt file as Gemini: `~/.agents/bin/ask-model openrouter --timeout 600 --prompt-file <prompt file>` (`OPENROUTER_MODEL` in `~/.agents/model-defaults.env`) |
+| Codex | Round 1 on Tier 2/3 (non-Codex builder), or promoted on Tier 1/2/3 when the OpenRouter reviewer is `skipped-embargo`/`skipped-unknown`; freshness only if in `--high-finders`; or Gemini-failure evidence fallback. Then the run budget may remove it (below) | `~/.agents/bin/codex-review --prompt-file <prompt file>` (same prompt; Codex also reads the repo) |
 | Opus adversary | Round 1 on Tier 3 (sensitive paths: migrations, functions, auth/session/RLS, hooks, settings, gates, receipt/stamp scripts); **never auto-re-runs on freshness** | Claude Code: `Agent(model="opus")` writing its report to a file. Non-Claude harnesses: `claude -p --model opus` if available and authenticated, else record `opus=missing (unavailable)` or `opus=failed (...)` without blocking |
 **Codex run budget (P1808).** `plan` applies it last, after the roster and the P1766 promotion, and
 reports it in its top-level `codex_budget` object (`verdict`, `reason`, and the run counts when it read
-the ledger). `day-full` removes Codex only on Tier 1 or 2, only when GLM also runs, and never when
+the ledger). `day-full` removes Codex only on Tier 1 or 2, only when the OpenRouter reviewer also runs, and never when
 `codex` is in `--high-finders` (Codex re-checking its own HIGH); outcome `skipped (codex daily budget)`.
 `week-full` removes it on every round; outcome `skipped (codex weekly budget)`. Pass the outcome to
 `tally` as `plan` gives it, like any other `skipped (...)`. The Gemini-failure fallback is not budgeted.
 
 The model ids live only in `~/.agents/model-defaults.env` (`REVIEW_GEMINI_MODEL`, watched by
-`model-watch`; `OPENROUTER_MODEL` for GLM). Never write one into this file.
+`model-watch`; `OPENROUTER_MODEL` for the OpenRouter reviewer). Never write one into this file.
 
-**`glm` / "GLM" is a slot name, not the model.** It means "the OpenRouter extra reviewer", whichever model
-`OPENROUTER_MODEL` names (not a GLM since 2026-12-24). Keep the key `glm` in `tally`, receipts and defects files:
-scripts and past records use it. The report line (below) says which model filled the slot.
+**`glm` is a key, not the model.** It is the OpenRouter reviewer, whichever model `OPENROUTER_MODEL` names (not a
+GLM since 2026-12-24). Keep the key in `tally`, receipts and defects files: scripts and past records use it. In
+anything a person reads, name the model that served the run, as the report line (below) does, never "GLM".
 
-**GLM skip conditions (P1630). GLM goes to a third-party host, so this check fails closed.** Skip GLM,
+**OpenRouter reviewer skip conditions (P1630). It goes to a third-party host, so this check fails closed.** Skip it,
 and report why, when any of these holds:
 - **Any file on a checkout other than `main`, detached HEAD included.** Resolve the branch from each file's own
   worktree, not the session's. Collect **every** P-number in the branch name, in `git log main..HEAD`, and in any
@@ -290,13 +290,13 @@ and report why, when any of these holds:
 
 **A skip for embargo or unknown disclosure means Codex runs whatever the size**, since an unknown value may be an
 embargo and the highest-stakes work must not get the smallest roster. A skip only for a `.private/` or private-repo
-path does not force Codex: that would send private content to one more vendor. Report it as `GLM skipped (embargo)`,
+path does not force Codex: that would send private content to one more vendor. Report it as `OpenRouter reviewer skipped (embargo)`,
 or name the other reason.
 
 Known limit: on `main` there is no spec to read, so code already shipped from an embargoed branch and awaiting
 `archive-spec` carries no marker. Do not run `/finish` on such code from `main`.
 
-**GLM triage happens before the founder sees anything.** About half of its extra findings do not
+**OpenRouter reviewer triage happens before the founder sees anything.** About half of its extra findings do not
 reproduce. Check each finding with what the claim calls for: a reproduction, a failing test, or a
 concrete counterexample in the source or schema (epistemic gate 9). A finding that fails the check is
 dropped and counted. One that matters but cannot be checked locally, such as a production-only race,
@@ -324,16 +324,16 @@ independent review of this content ran, not that the code is clean.
   - In Claude Code, if `delegate-gemini` exits 2 (its credential-shape scan refused the payload), or Gemini still has no valid
     output after that re-run, run `codex-review` as the evidence reviewer instead, whatever the size. Never edit the
     payload to get past the scan.
-  - If neither Gemini nor Codex produced a valid run, `write` will refuse, even with a good GLM run. Stop and tell the
+  - If neither Gemini nor Codex produced a valid run, `write` will refuse, even with a good OpenRouter run. Stop and tell the
     founder. Only the founder can decide to waive (`review_receipt.py waive`); never waive on your own.
-  - GLM has no second route. A non-zero exit, a MISMATCH, a 404 from zero-retention routing, an empty file or
+  - The OpenRouter reviewer has no second route. A non-zero exit, a MISMATCH, a 404 from zero-retention routing, an empty file or
     a credential-scan exit 2 all mean it did not run: no re-run, report it missing. It never blocks and never
     counts as clean. Never edit the payload to get past the scan.
   - Otherwise report it as missing. Never count it as clean.
   - A reviewer that still fails after its one re-run is recorded as failed and the work continues. How to record it is
     never a question for the founder: findings read from a failed run go in the defects file under that reviewer, and its outcome says `failed`.
 - **Count:** state `<received> of <spawned>`, naming any reviewer that is missing. Opus counts here but is not receipt
-  evidence, because the receipt needs a Gemini or Codex `ask-model` output (GLM alone is refused). A receipt written
+  evidence, because the receipt needs a Gemini or Codex `ask-model` output (OpenRouter alone is refused). A receipt written
   with a reviewer missing must say so in the report.
 - **Tally (P1734) — at triage, before any fix.** Once every finding has a state, record the round. This is
   what the yield report reads, and `write`, the `waive` CLI and the spec stamp refuse while this session's
@@ -347,7 +347,7 @@ independent review of this content ran, not that the code is clean.
   ```
   - One outcome per reviewer, always all four: `ok`, `failed (<reason>)` (it ran and errored),
     `missing (<reason>)` (it never ran or its output is gone: out of quota, not launched, output lost),
-    `skipped (<reason>)` or `not triggered`. Every `ok` Gemini, GLM or Codex needs its output as
+    `skipped (<reason>)` or `not triggered`. Every `ok` Gemini, OpenRouter or Codex needs its output as
     `--evidence`; Opus has no `ask-model` file, so its `ok` stands alone. A prompt file lost since is still
     named; its size is recorded as unknown.
   - `defects.json` is one array, one entry per **distinct** defect after merging duplicates across
@@ -381,15 +381,14 @@ independent review of this content ran, not that the code is clean.
     refused.
   - `tally --show --snapshot <path>` prints what was recorded.
 - **Report line:** the tally prints it; paste that line, so nobody has to ask:
-  `Reviewers: Gemini ok (2 findings, 1 verified, 0 unverified) · GLM ok (5 findings, 2 verified, 0 unverified) · Codex skipped (one file) · Opus not triggered · 2 of 2 received`.
+  `Reviewers: Gemini ok (2 findings, 1 verified, 0 unverified) · <served model> ok (5 findings, 2 verified, 0 unverified) · Codex skipped (one file) · Opus not triggered · 2 of 2 received`.
   Every `ok` reviewer carries `N findings, M verified, K unverified`; anything else was dropped. A failed run reads
-  `GLM failed (exit 3)`, a missing one `Codex missing (out of quota)`, a skip `GLM skipped (embargo)`. Whoever ran
+  `OpenRouter reviewer failed (exit 3)`, a missing one `Codex missing (out of quota)`, a skip `OpenRouter reviewer skipped (embargo)`. Whoever ran
   Step 4b prints it: a `/finish code` subagent does not know the outcomes.
-  Paste it unchanged. When GLM is `ok`, add one line under it with the id copied from the `served=` field of its
-  `ASK-MODEL:` header: `GLM slot: <served id>`. For any other GLM outcome, add nothing.
+  Paste it unchanged: the script names an `ok` OpenRouter run by the model that served it.
 - **Freshness (P1753 freshness-round diet):** a fix applied after the snapshot is unreviewed code, and `write` will refuse it.
   - Re-plan with `review_receipt.py plan --kind finish --round freshness --after <previous snapshot> --high-finders <comma-list of external HIGH finders> -- <changed files>` (pass `non_run_outcomes` from `plan` straight into `tally`), re-snapshot (on exit `3`, the HOLD row above), re-review, and tally with `--after` the previous reviewed snapshot.
-  - Only external finders of fixed **HIGH** defects re-run alongside Gemini Carbon (`opus` and `criteria` never auto-re-run; GLM disclosure rules still apply). `plan` also adds Codex on Tier 2 and 3 when the previous round had none, so two clean rounds are not one reviewer twice, unless the run budget then removes it (Codex run budget, above). Otherwise fixes of MEDIUM/LOW-only findings re-verify with Gemini Carbon alone (satisfying the P1630 receipt floor; if Gemini fails, `codex-review` runs once as the evidence-floor fallback).
+  - Only external finders of fixed **HIGH** defects re-run alongside Gemini Carbon (`opus` and `criteria` never auto-re-run; the OpenRouter disclosure rules still apply). `plan` also adds Codex on Tier 2 and 3 when the previous round had none, so two clean rounds are not one reviewer twice, unless the run budget then removes it (Codex run budget, above). Otherwise fixes of MEDIUM/LOW-only findings re-verify with Gemini Carbon alone (satisfying the P1630 receipt floor; if Gemini fails, `codex-review` runs once as the evidence-floor fallback).
   - When to stop is the verdict table above (P1766). Record an exotic shape this repo never produces as a "Known
     limitation" in the spec, with its `why`; do not fix it.
 
@@ -477,7 +476,7 @@ JSON-lines format — one line per review type, each carrying the `pn` it review
 
 ### Step 6b: Review receipt (P1505; written by whoever ran Step 4b)
 
-The `write` in the Step 6 block. Pass **every** `ask-model` output file from this review of these files, GLM's and any failed one included, and none from unrelated work: `write` checks the vendor, not what the run reviewed. `write` filters
+The `write` in the Step 6 block. Pass **every** `ask-model` output file from this review of these files, the OpenRouter reviewer's and any failed one included, and none from unrelated work: `write` checks the vendor, not what the run reviewed. `write` filters
 out failed and stale files itself and records the vendors of the valid ones in the receipt's `vendors` field.
 That field does not say who was attempted, skipped or failed, and never names Opus; the report line does that.
 

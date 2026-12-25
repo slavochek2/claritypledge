@@ -73,7 +73,9 @@ CONTENT_DIR = ".review-tally-content"
 SESSIONS_SUBDIR = "sessions"
 SESSION_ENV = "CLAUDE_CODE_SESSION_ID"
 SLOTS = ("gemini", "glm", "codex", "opus")
-SLOT_LABEL = {"gemini": "Gemini", "glm": "GLM", "codex": "Codex", "opus": "Opus"}
+# "glm" is the key of the OpenRouter extra reviewer, whichever model fills it (not a GLM since 2026-12-24).
+SLOT_LABEL = {"gemini": "Gemini", "glm": "OpenRouter reviewer", "codex": "Codex", "opus": "Opus"}
+MODEL_BRANDS = {"deepseek": "DeepSeek", "glm": "GLM", "gpt": "GPT"}
 # A /finish criteria subagent ran in the same round: a peer for uniqueness, never a verdict row.
 CRITERIA_PEER = "criteria"
 VENDOR_SLOT = {"gemini": "gemini", "openrouter": "glm", "codex": "codex", "local": "extra"}
@@ -1767,6 +1769,26 @@ def _refuse(msg):
     return 1
 
 
+def _model_name(model_id):
+    """'deepseek/deepseek-v4.1-flash-1214' -> 'DeepSeek V4.1 Flash' (vendor prefix, ':variant' tag and
+    date suffix, MMDD or YYYYMMDD, dropped; the record keeps the exact id)."""
+    base = model_id.rsplit("/", 1)[-1].split(":", 1)[0]
+    words = re.sub(r"-(20\d\d)?(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$", "", base).split("-")
+    return " ".join(MODEL_BRANDS.get(w.lower(), w[:1].upper() + w[1:]) for w in words if w)
+
+
+def _slot_label(rec, slot):
+    """The name people read. An ok OpenRouter run is named by the model that served it
+    (each one, if several did)."""
+    if slot == "glm" and rec["reviewers"][slot] == "ok":
+        served = [a["served"] for a in rec.get("attempts") or []
+                  if a.get("slot") == slot and a.get("ok") and a.get("served")]
+        names = list(dict.fromkeys(n for n in map(_model_name, served) if n))
+        if names:
+            return " + ".join(names)
+    return SLOT_LABEL[slot]
+
+
 def _reviewers_line(rec):
     parts, received, spawned = [], 0, 0
     for s in SLOTS:
@@ -1775,10 +1797,10 @@ def _reviewers_line(rec):
             mine = [d for d in rec["defects"] if s in d["raised_by"]]
             v = sum(d["state"] == "verified" for d in mine)
             u = sum(d["state"] == "unverified" for d in mine)
-            parts.append(f"{SLOT_LABEL[s]} ok ({len(mine)} findings, {v} verified, {u} unverified)")
+            parts.append(f"{_slot_label(rec, s)} ok ({len(mine)} findings, {v} verified, {u} unverified)")
             received += 1; spawned += 1
         else:
-            parts.append(f"{SLOT_LABEL[s]} {out}")
+            parts.append(f"{_slot_label(rec, s)} {out}")
             if out.startswith(("failed", "missing")):
                 spawned += 1
     return "Reviewers: " + " · ".join(parts) + f" · {received} of {spawned} received"

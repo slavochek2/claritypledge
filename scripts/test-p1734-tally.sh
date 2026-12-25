@@ -296,7 +296,42 @@ mkf c13; S="$(snap "$REPO/src/c13.ts")"; mk "$TMP/ev/c13" "$H_GEM"; mk "$TMP/ev/
 printf '[{"summary":"bug","file":"src/c13.ts","line":1,"state":"verified","why":"reproduced by this fixture","raised_by":{"gemini":"MEDIUM"}}]' > "$TMP/d13.json"
 setrev ok 'failed (exit 4)' 'skipped (one file)' 'not triggered'
 LINE="$(python3 "$RR" tally --snapshot "$S" --kind finish --prompt-file "$PROMPT" "${REVS[@]}" --evidence "$TMP/ev/c13" --failed-run "$TMP/ev/c8f" --defects "$TMP/d13.json" 2>/dev/null | grep '^Reviewers:')"
-check "tally prints the Reviewers line from the record" "Reviewers: Gemini ok (1 findings, 1 verified, 0 unverified) · GLM failed (exit 4) · Codex skipped (one file) · Opus not triggered · 1 of 2 received" "$LINE"
+check "tally prints the Reviewers line from the record" "Reviewers: Gemini ok (1 findings, 1 verified, 0 unverified) · OpenRouter reviewer failed (exit 4) · Codex skipped (one file) · Opus not triggered · 1 of 2 received" "$LINE"
+
+# An ok OpenRouter run is named by the model that served it, never by the slot key.
+# requested= differs from served= here, so a label read from the wrong field fails.
+H_DS="${H_GLM/served=z-ai\/glm-5/served=deepseek/deepseek-v4.1-flash-1214}"
+setrev ok ok 'skipped (one file)' 'not triggered'
+for c in "ds|$H_DS|DeepSeek V4.1 Flash" "old|$H_GLM|GLM 5"; do
+  n="${c%%|*}"; want="${c##*|}"; h="${c#*|}"; h="${h%|*}"
+  mkf "c13$n"; S="$(snap "$REPO/src/c13$n.ts")"; mk "$TMP/ev/c13${n}g" "$H_GEM"; mk "$TMP/ev/c13${n}o" "$h"
+  LINE="$(python3 "$RR" tally --snapshot "$S" --kind finish --prompt-file "$PROMPT" "${REVS[@]}" --evidence "$TMP/ev/c13${n}g" --evidence "$TMP/ev/c13${n}o" --no-defects 2>/dev/null | grep '^Reviewers:')"
+  check "ok OpenRouter run is named $want" "Reviewers: Gemini ok (0 findings, 0 verified, 0 unverified) · $want ok (0 findings, 0 verified, 0 unverified) · Codex skipped (one file) · Opus not triggered · 2 of 2 received" "$LINE"
+done
+LABELS="$(python3 - "$SCRIPT_DIR" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+import review_receipt as r
+def a(served, ok=True, slot="glm"): return {"slot": slot, "served": served, "ok": ok}
+def lab(out, *att): return r._slot_label({"reviewers": {"glm": out}, "attempts": list(att)}, "glm")
+DS, GLM, OR = "deepseek/deepseek-v4.1-flash-1214", "z-ai/glm-5.3", "OpenRouter reviewer"
+for name, want, got in [
+    ("two ok models are both named", "GLM 5.3 + DeepSeek V4.1 Flash", lab("ok", a(GLM), a(DS))),
+    ("the same model twice is named once", "DeepSeek V4.1 Flash", lab("ok", a(DS), a(DS))),
+    ("a failed attempt does not name the run", "DeepSeek V4.1 Flash", lab("ok", a(GLM, False), a(DS), a(GLM, False))),
+    ("another slot's model is ignored", "DeepSeek V4.1 Flash", lab("ok", a(DS), a("gemini-4-carbon", slot="gemini"))),
+    ("no served id falls back", OR, lab("ok", a(None))),
+    ("no attempts falls back", OR, r._slot_label({"reviewers": {"glm": "ok"}, "attempts": None}, "glm")),
+    ("a slot that is not ok is never named", OR, lab("failed (x)", a(DS))),
+    ("variant tag dropped", "DeepSeek V4.1 Flash", r._model_name(DS + ":free")),
+    ("long date dropped", "DeepSeek V4.1 Flash", r._model_name("deepseek/deepseek-v4.1-flash-20261214")),
+    ("a non-date ending stays", "Yi 2025", r._model_name("x/yi-2025")),
+]:
+    print(f"{name}|{want}|{got}")
+PY
+)"
+check "label cases ran" 10 "$(grep -c '|' <<< "$LABELS")"
+while IFS='|' read -r n w g; do check "label: $n" "$w" "$g"; done <<< "$LABELS"
 
 echo "[14] control: deleting the tally of a real round re-opens the refusal"
 sid 14
