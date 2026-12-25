@@ -15,6 +15,7 @@ import { useOnceEachBegins, type Drawn, type HiddenControlsLink } from './hidden
 import { mayHide, whatBegins, type CallNow } from './hidden-controls-model';
 import { dialogOpen, useWhenDialogOpens } from './open-dialog';
 import type { BareBar } from './RoomTopBar';
+import { useAppStatusBar } from './use-app-status-bar';
 import { usePageFullScreen } from './use-page-full-screen';
 import { useStageTap } from './use-stage-tap';
 
@@ -97,6 +98,7 @@ export function useHiddenControls({ isDesktop, knocking, column, stage, button, 
   useEscapeShows(hidden, focusAndShow);
   useKeepFocus(hidden, column, button);
   usePageFullScreen(hidden, show);
+  useAppStatusBar(hidden, show);
 
   const link = useMemo(() => ({ draw, show }), [draw, show]);
   const muted = call.ctx.call.muted || call.ctx.call.tiles.some((t) => t.isLocal && t.micMuted);

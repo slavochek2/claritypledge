@@ -13,6 +13,7 @@ import { getStoreAppInfo } from '@/lib/store-app';
 
 export type CallSettings = { receiveCalls: boolean; notificationsEnabled: boolean; fullScreenAllowed: boolean; canRing: boolean };
 type Listener = { remove: () => Promise<void> | void };
+type AppEvent = { held?: boolean; floating?: boolean };
 type Shell = {
   setAccount?: (o: { userId: string | null; anonKey?: string }) => Promise<CallSettings>;
   setReceiveCalls?: (o: { on: boolean }) => Promise<CallSettings>;
@@ -20,12 +21,15 @@ type Shell = {
   confirmAnswer?: (o: { callId: string }) => Promise<{ ok?: unknown }>;
   callState?: (o: { state: 'connected' | 'ended' | 'ringDone'; conversationId?: string }) => Promise<void>;
   getInfo?: (o: { token: boolean }) => Promise<Partial<CallSettings>>;
-  addListener?: (event: string, fn: (data: { held?: boolean }) => void) => Promise<Listener> | Listener;
+  /** P1910 (store-app-call-view.ts). */
+  setCallFloat?: (o: { on: boolean; wide: boolean }) => Promise<{ canFloat?: unknown }>;
+  setStatusBar?: (o: { hidden: boolean }) => Promise<void>;
+  addListener?: (event: string, fn: (data: AppEvent) => void) => Promise<Listener> | Listener;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-function shell(): Shell | null {
+export function shell(): Shell | null {
   if (getStoreAppInfo()?.shell !== 'capacitor') return null;
   return (window as unknown as { Capacitor?: { Plugins?: { StoreShell?: Shell } } }).Capacitor?.Plugins?.StoreShell ?? null;
 }
@@ -36,7 +40,7 @@ function settingsOf(v: unknown): CallSettings | null {
   return { receiveCalls: o.receiveCalls, notificationsEnabled: o.notificationsEnabled === true, fullScreenAllowed: o.fullScreenAllowed === true, canRing: o.canRing };
 }
 
-async function quietly<T>(fn: () => Promise<T> | undefined): Promise<T | null> {
+export async function quietly<T>(fn: () => Promise<T> | undefined): Promise<T | null> {
   try {
     return (await fn()) ?? null;
   } catch {
@@ -102,7 +106,7 @@ export function onCallEndedBySystem(fn: () => void): () => void {
   return listen('callEndedBySystem', () => fn());
 }
 
-function listen(event: string, fn: (data: { held?: boolean }) => void): () => void {
+export function listen(event: string, fn: (data: AppEvent) => void): () => void {
   const s = shell();
   if (!s?.addListener) return () => {};
   let handle: Listener | null = null;

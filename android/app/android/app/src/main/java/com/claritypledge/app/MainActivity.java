@@ -1,6 +1,7 @@
 package com.claritypledge.app;
 
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.LayoutInflater;
@@ -40,6 +41,8 @@ public class MainActivity extends BridgeActivity {
     private static volatile boolean onScreen;
 
     static boolean isOnScreen() { return onScreen; }
+    /** P1910: the call's floating window and the status bar while its controls are hidden. */
+    private CallView callView;
     private View unreachable;
     /** The trusted page whose load failed, so Retry reopens it (a sign-in link that never reached the site is still unused). */
     /** The page the main frame is loading or showing, to tell a page's own certificate error from its parts'. */
@@ -72,6 +75,7 @@ public class MainActivity extends BridgeActivity {
             creating = false;
         }
         removeFrameReachableInterfaces();
+        callView = new CallView(this);
         fitBetweenSystemBars();
         installRetryScreen();
         // Only on a fresh start: when Android recreates the activity, getIntent() is still the
@@ -125,6 +129,32 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         onScreen = true;
+        if (callView != null) callView.onResume();
+    }
+
+    @Override
+    public void onDestroy() {
+        if (callView != null) callView.destroyed();
+        super.onDestroy();
+    }
+
+    /** P1910: the page draws one picture while the window is small, and the call again after it. */
+    @Override
+    public void onPictureInPictureModeChanged(boolean floating, Configuration config) {
+        super.onPictureInPictureModeChanged(floating, config);
+        StoreShellPlugin.emitCallFloating(floating);
+    }
+
+    /** A screen the app opens for an answer (the photo picker) is not leaving the app: the call does not float over it. */
+    @Override
+    public void startActivityForResult(Intent intent, int requestCode, Bundle options) {
+        if (requestCode >= 0 && callView != null) callView.askingOutside();
+        try {
+            super.startActivityForResult(intent, requestCode, options);
+        } catch (RuntimeException e) {
+            if (callView != null) callView.notAskingAfterAll();
+            throw e;
+        }
     }
 
     @Override
@@ -188,7 +218,7 @@ public class MainActivity extends BridgeActivity {
         if (bridge == null || bridge.getWebView() == null) return;
         View page = bridge.getWebView();
         ViewCompat.setOnApplyWindowInsetsListener(page, (v, insets) -> {
-            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            Insets bars = callView.keepClear(insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()));
             ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) v.getLayoutParams();
             lp.setMargins(bars.left, bars.top, bars.right, bars.bottom);
             v.setLayoutParams(lp);
@@ -237,6 +267,7 @@ public class MainActivity extends BridgeActivity {
                     return;
                 }
                 pageUrl = url;
+                callView.forget(); // a new page has asked for nothing yet (P1910)
             }
 
             @Override
@@ -278,6 +309,7 @@ public class MainActivity extends BridgeActivity {
                 // As in showUnreachable: the home page failing never replaces a pending sign-in link.
                 boolean isHome = samePage(url, "https://" + HOST + "/");
                 if (failedUrl == null || !isHome) failedUrl = url;
+                callView.forget();
                 unreachable.setVisibility(View.VISIBLE);
             }
 
@@ -300,6 +332,7 @@ public class MainActivity extends BridgeActivity {
         // page now loading can raise the Retry screen or change what Retry opens (review rounds 15 and 16).
         if (url != null && pageUrl != null && !samePage(url, pageUrl)) return;
         if (failedUrl == null || !isHome) failedUrl = StoreShellPlugin.isTrustedOrigin(url) ? url : failedUrl;
+        callView.forget();
         unreachable.setVisibility(View.VISIBLE);
     }
 

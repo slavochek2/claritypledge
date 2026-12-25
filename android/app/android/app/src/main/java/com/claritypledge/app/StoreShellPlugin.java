@@ -143,6 +143,47 @@ public class StoreShellPlugin extends Plugin {
         });
     }
 
+    /**
+     * P1910: whether leaving the app now shrinks the call to Android's floating window, told ahead of time and at every
+     * change. `wide`: the picture is a shared screen. Answers whether this phone can do it at all.
+     */
+    @PluginMethod
+    public void setCallFloat(PluginCall call) {
+        whenTrusted(call, () -> {
+            CallView v = CallView.current();
+            if (v == null) { call.reject("closing"); return; }
+            v.setMayFloat(Boolean.TRUE.equals(call.getBoolean("on", false)), Boolean.TRUE.equals(call.getBoolean("wide", false)));
+            JSObject r = new JSObject();
+            r.put("canFloat", v.canFloat());
+            call.resolve(r);
+        });
+    }
+
+    /** P1910: hides the phone's status bar while a call's controls are hidden, and shows it again. */
+    @PluginMethod
+    public void setStatusBar(PluginCall call) {
+        whenTrusted(call, () -> {
+            CallView v = CallView.current();
+            if (v == null) { call.reject("closing"); return; }
+            v.setStatusBarHidden(Boolean.TRUE.equals(call.getBoolean("hidden", false)));
+            call.resolve();
+        });
+    }
+
+    static void emitCallFloating(boolean floating) {
+        StoreShellPlugin p = live;
+        if (p == null) return;
+        JSObject o = new JSObject();
+        o.put("floating", floating);
+        p.notifyListeners("callFloating", o);
+    }
+
+    /** Android's Back while the call's controls were hidden: the bar is back already, the page brings the controls. */
+    static void emitCallBack() {
+        StoreShellPlugin p = live;
+        if (p != null) p.notifyListeners("callBack", new JSObject());
+    }
+
     static void emitCallHold(boolean held) {
         StoreShellPlugin p = live;
         if (p == null) return;

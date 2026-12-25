@@ -51,6 +51,7 @@ public class OngoingCallService extends Service {
     static void stop(Context c, String conv) {
         if (conv != null && currentConv != null && !conv.equals(currentConv)) return; // another call's late end
         currentConv = null;
+        CallView.callStopped(); // P1910: no call, so nothing floats and the status bar is back
         CallConnection.endCurrent();
         c.stopService(new Intent(c, OngoingCallService.class));
     }
@@ -117,6 +118,7 @@ public class OngoingCallService extends Service {
     public void onDestroy() {
         running = false;
         CallConnection.endCurrent();
+        if (currentConv == null) CallView.callStopped(); // not when the next call has begun meanwhile
         super.onDestroy();
     }
 

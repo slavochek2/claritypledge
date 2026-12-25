@@ -36,6 +36,7 @@ gitignored. Without it the build works and the page's `getInfo` reports `tokenEr
 
 - The trusted host feeds the loaded address, the App Links host (sign-in paths `/auth/verify` and
   `/auth/event-link` only, never `/`) and the bridge origin check, so they cannot disagree.
-- The native plugin `StoreShell` has one method, `getInfo`, and refuses with `origin` unless the
-  WebView is at `https://<TRUSTED_HOST>`.
+- The native plugin `StoreShell` (its methods are listed in `StoreShellPlugin.java`) refuses with `origin`
+  unless the WebView is at `https://<TRUSTED_HOST>`. The page's side of the names is checked by
+  `src/tests/p1910-app-page-contract.test.ts` for the call window and the status bar.
 - Can't reach the site: a native "Can't reach Clarity Pledge" screen with Retry.

@@ -12,6 +12,7 @@ import { startTone } from '@/lib/calls/call-sounds';
 import { RING_PERIOD_MS } from '@/lib/calls/call-sound-notes';
 import { isStoreApp } from '@/lib/store-app';
 import { handedOverCall, subscribeHandover } from '@/lib/store-app-calls';
+import { appFloating, subscribeAppFloating } from '@/lib/store-app-call-view';
 import { closeCallNotice, showCallNotice } from '@/lib/calls/call-notify';
 import { CALL_SIGNAL_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import type { Incoming, Outgoing } from './use-direct-call-flow';
@@ -20,6 +21,10 @@ const VIBRATE = [400, 200, 400];
 /** P1918: the vibration repeats with the ring, from the ring's own period. */
 const VIBRATE_EVERY_MS = RING_PERIOD_MS;
 const TITLE_EVERY_MS = 1000;
+
+/** The page itself is in front. P1910: in the Android app's small floating window it is drawn but the app is put away, so
+ *  the phone rings by itself, as with the app in the background. */
+const inFront = () => document.visibilityState === 'visible' && !appFloating();
 
 export function useRingSignals(incoming: Incoming | null, outgoing: Outgoing | null): void {
   // A call already accepted on the phone's call screen does not ring again on the page while it is being answered.
@@ -39,7 +44,7 @@ export function useRingSignals(incoming: Incoming | null, outgoing: Outgoing | n
     if (!isStoreApp()) return startTone('ring');
     let stop: (() => void) | null = null;
     const sync = () => {
-      if (document.visibilityState === 'visible') {
+      if (inFront()) {
         if (!stop) stop = startTone('ring');
       } else if (stop) {
         stop();
@@ -48,8 +53,10 @@ export function useRingSignals(incoming: Incoming | null, outgoing: Outgoing | n
     };
     sync();
     document.addEventListener('visibilitychange', sync);
+    const unfollow = subscribeAppFloating(sync);
     return () => {
       document.removeEventListener('visibilitychange', sync);
+      unfollow();
       if (stop) stop();
     };
   }, [ringId]);
@@ -58,7 +65,7 @@ export function useRingSignals(incoming: Incoming | null, outgoing: Outgoing | n
   useEffect(() => {
     if (!ringId || typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
     const buzz = () => {
-      if (document.visibilityState === 'visible') {
+      if (inFront()) {
         try {
           navigator.vibrate(VIBRATE);
         } catch {

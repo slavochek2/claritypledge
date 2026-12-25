@@ -10,6 +10,7 @@
  */
 import { CallScreen } from '@/app/components/calls/CallScreen';
 import { CallFloatingWindowHost } from '@/app/components/calls/CallFloatingWindowHost';
+import { AppCallWindow } from '@/app/components/calls/AppCallWindow';
 import { CallAutoTranscribe } from '@/app/components/calls/CallAutoTranscribe';
 import { IncomingCall } from '@/app/components/calls/IncomingCall';
 import { MeetingWaitingWatcher } from '@/app/pages/chat/meeting/MeetingWaitingWatcher';
@@ -25,6 +26,8 @@ export default function CallLayerOverlays() {
       <CallScreen />
       {/* P1796: the floating call window, for the live call whether its screen is open or minimised. */}
       <CallFloatingWindowHost />
+      {/* P1910: the call in the Android app's own small window, after the person leaves the app. */}
+      <AppCallWindow />
       {/* P1825: the host's waiting list for the whole meeting call, screen open, minimised or popped out. */}
       <MeetingWaitingWatcher />
       <IncomingCall />
