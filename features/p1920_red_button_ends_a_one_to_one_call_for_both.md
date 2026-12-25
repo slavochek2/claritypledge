@@ -247,10 +247,10 @@ Added:
 |---|---|---|
 | A press by mistake ends the call for both; the way back is to call again. | ACCEPT | This is the founder's choice of 2026-12-25 and how a phone call works. P1793 was built to avoid it, so the founder has now seen both. |
 | `leaveDirect` and `leavesOnly` are shared with three other paths; a change to them silently changes a page reload or a switch to a meeting. | MITIGATE | Requirement 5: the reason for the departure is named at each call site, and each path in the Redesign table has its own test. |
-| P1865 (host mutes and removes people, open branch) changes `call-provider.tsx`. | MITIGATE | Read that branch's list of changed files before building; whichever ships second rebases. |
+| P1865 (host mutes and removes people, open branch) changes `call-provider.tsx`. | MITIGATE | Checked 2026-12-25 before building, and again at review (branch tip `59de117a0`): three files overlap. `CallBar.tsx` hunks are apart; `CallFloatingWindow.tsx` both change the `FloatingCallView` signature (P1865 adds a prop, this spec adds `direct`), and `call-provider.tsx` hunks sit about 20 lines apart. A textual conflict is possible in those two; whichever ships second rebases and keeps both props. No P1865 hunk touches `leaveDirect` or `declineJoin`. |
 | P1918 (the dock, open branch) changes the same red-button line in `CallControls.tsx` (it adds `showLabel={isDesktop}`) and `p1711-call-screen.test.tsx`. | MITIGATE | Checked 2026-12-25 before building: a one-line overlap; whichever ships second rebases and keeps both changes. |
 | About a dozen tests and several browser cases assert the Leave this spec removes. | MITIGATE | Each is rewritten to the new rule and names this spec; none is deleted. The lost-connection and reload cases stay as they are (D2). |
-| The person who stays may read "{name} left the call" for a moment before "The call has ended.": the presser's media leave can reach them before the server's end (spec review, Codex 8). | MITIGATE | Measured in the two-person browser test (an AC below). If it shows, the presser waits for the hang-up's answer, bounded, before leaving the media room. |
+| The person who stays may read "{name} left the call" for a moment before "The call has ended.": the presser's media leave can reach them before the server's end (spec review, Codex 8). | MITIGATE | The first AC forbids it, and the two-person browser test watches the other person's page with a MutationObserver from the press until the end, so a flash of any length fails it. If it fails, the presser waits for the hang-up's answer, bounded, before leaving the media room. |
 | End then Call at once: a Call that reaches the server before the hang-up joins the old call (spec review, Opus L3). | ACCEPT | The hang-up is sent at the press, before any Call is possible; the browser test presses Call only after the end shows. |
 | A press while this tab is offline: the hang-up is retried (`hangUpOwed`); if it never lands, the server's alone rule ends the call. | ACCEPT | As every hang-up today. |
 | The Android store app's system or headset hang-up still only leaves (it calls the engine's leave, not `leaveDirect`), and leaves the direct flow holding the call. | DEFER | Not the red button; the system may also end a call for reasons that are not the person's. Filed as a follow-up for the founder to decide. |
@@ -267,10 +267,12 @@ Added:
 
 - [ ] In an answered one-to-one call with both people connected, one person presses the red button: the
       call ends for both, the other person reading "The call has ended." within 10 seconds, and the end sound
-      plays on both sides. The other person never reads "{name} left the call" on the way.
+      plays on both sides. The other person never reads "{name} left the call" on the way (the browser test
+      watches their page for it from the press until the end), and a transcript running in the call stops.
 - [ ] The person who pressed is not offered Rejoin, and a new Call from the chat rings the other person
       (it does not join a call left running).
-- [ ] The same holds from the call bar and from the floating call window.
+- [ ] The same holds from the call bar and from the floating call window: the call ends for both, the presser
+      is offered no Rejoin, and the other person reads "The call has ended." within 10 seconds.
 - [ ] A press while this tab's own Rejoin is still connecting drops that join and sends one hang-up for the
       old call, with no leave screen. A press while a D8 takeover join is still connecting drops that join
       and sends none.
@@ -280,15 +282,26 @@ Added:
       connection dropped is offered Rejoin and it brings them back, as before.
 - [ ] Group chat calls, meeting links and events still leave with Rejoin (their tests stay green).
 - [ ] Ringing behaves as before.
-- [ ] D1, D2 and D3 are each built and tested: a one-to-one's red button is named "End call" on the call
-      screen, the call bar and the floating window, and every other call's "Leave"; a reload in the call with
-      the other person does not end it; starting or joining a group or event call ends the one-to-one for both,
-      a switch after a lost connection sends no hang-up, and declining the other call's notice keeps it.
+- [ ] D1: a one-to-one's red button is named "End call" on the call screen, the call bar and the floating
+      window, and every other call's "Leave" (unit-tested per surface, both branches).
+- [ ] D1: the caption under the call screen's red button reads "End call" in a one-to-one and "Leave" in a group
+      call (unit-tested).
+- [ ] D2: a reload in the call with the other person still there does not end it (the page-close tests stay
+      green untouched).
+- [ ] D3: starting or joining a group or event call from inside a one-to-one ends the one-to-one for both.
+- [ ] D3: a switch after a lost connection sends no hang-up, and declining the other call's recording notice
+      keeps the one-to-one.
 - [ ] Surfaces not in scope are unchanged: the group-call and ringing label tests pass untouched, and the
       call screen at 320 px with "End call" under the button has no horizontal overflow.
 - [ ] The P1793, P1711, P1777 and P1796 call suites pass; each test rewritten for this spec names it.
 - [ ] Regression check for the failure being corrected: a two-person browser test on TEST presses the red
       button in a one-to-one and finds no running call in that chat afterwards.
+
+## Done-When
+
+- [ ] Every Acceptance Criterion above is ticked with its evidence.
+- [ ] The two-person browser test passes on TEST.
+- [ ] The Android store app follow-up (system or headset hang-up only leaves) is filed in the task inbox.
 
 ## Related
 

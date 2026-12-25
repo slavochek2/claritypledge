@@ -73,16 +73,18 @@ export function useDirectLeave(d: DirectLeaveDeps) {
   /** P1920: the call this tab's own Rejoin is joining back into, until that join settles. `rejoined` alone cannot tell it
    *  from a join into a call answered on another device of mine (D8), which connectTo marks the same way. */
   const ownRejoin = useRef<string | null>(null);
+  // Review round 1 (Gemini 1, 2): forgotten once the join settles any way (in the call, failed, or back to idle), so a
+  // later takeover join into the same call is never mistaken for it.
   useEffect(() => {
-    if (engineStatus === 'in-call' || engineStatus === 'failed') ownRejoin.current = null;
+    if (engineStatus === 'in-call' || engineStatus === 'failed' || engineStatus === 'idle') ownRejoin.current = null;
   }, [engineStatus]);
 
   const leaveDirect = useCallback((departure: DirectDeparture): DirectLeave => {
     const id = directRef.current;
+    const own = id !== null && ownRejoin.current === id;
+    ownRejoin.current = null;
     if (!id) return 'none';
     const endsForBoth = departure !== 'decline';
-    const own = ownRejoin.current === id;
-    ownRejoin.current = null;
     if (rejoined.current === id && endsForBoth && own) {
       // P1920: the red button (or a switch) while this tab's own Rejoin still connects ends the call for both.
       rejoined.current = null;

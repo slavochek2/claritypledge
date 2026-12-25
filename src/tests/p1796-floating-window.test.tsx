@@ -82,7 +82,7 @@ describe('P1796 pickShownTile', () => {
 function view(over: Partial<UseCall> = {}, props: { onEnd?: () => void; notice?: string | null; direct?: boolean } = {}) {
   const call = fakeCall({ status: 'in-call', sharing: false, sharePending: false, toggleShare: vi.fn(), ...over } as Partial<UseCall>);
   const onEnd = props.onEnd ?? vi.fn();
-  render(<FloatingCallView call={call} direct={props.direct} onEnd={onEnd}shown={pickShownTile(call.tiles, EMPTY_SPEAKER_MEMORY)} notice={props.notice} />);
+  render(<FloatingCallView call={call} direct={props.direct} onEnd={onEnd} shown={pickShownTile(call.tiles, EMPTY_SPEAKER_MEMORY)} notice={props.notice} />);
   return { call, onEnd };
 }
 

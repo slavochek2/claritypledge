@@ -363,6 +363,17 @@ test('screenshots at 1280, 375 and 320 widths with no horizontal overflow', asyn
     }
     const overflow = await pageA.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.innerWidth }));
     expect(overflow.scroll, `page scrollWidth at ${width}`).toBeLessThanOrEqual(overflow.inner);
+    // New (P1920 D1, review round 1, Gemini 3 / GLM 2): the red button's caption reads End call in this one-on-one, and
+    // the caption itself, not only the button, sits inside the window and is not cut off.
+    const caption = await pageA.evaluate(() => {
+      const holder = document.querySelector('[data-testid="chat-call-leave"]')?.parentElement;
+      if (!holder) return null;
+      const r = holder.getBoundingClientRect();
+      return { text: holder.textContent, left: r.left, right: r.right, clipped: holder.scrollWidth > holder.clientWidth };
+    });
+    expect(caption, `the red button's caption at ${width}`).toEqual(expect.objectContaining({ text: CALL_SCREEN_COPY.endCall, clipped: false }));
+    expect(caption!.left, `caption left edge at ${width}`).toBeGreaterThanOrEqual(0);
+    expect(caption!.right, `caption right edge at ${width}`).toBeLessThanOrEqual(width + 0.5);
     const box = await screen(pageA).boundingBox();
     expect(box).not.toBeNull();
     expect(box!.x, 'screen left edge').toBeGreaterThanOrEqual(0);
@@ -904,6 +915,8 @@ test('P1863: minimised while transcribing, only the call bar ever shows, hang-up
   // P1920: End call on the bar ended the call for both: B reads the end, the transcript stopped with the call, and no call
   // is running. (Before, B stopped the transcript by hand in the call A had only left.)
   await expectLeftCall(pageB, 'B, after A ended the call from the bar');
+  // Review round 1 (GLM 3): the transcript B was running stops with the call (P1711 D23), with nobody pressing Stop.
+  await expect(pageB.getByTestId('call-transcribe-pill')).toHaveCount(0, { timeout: 45_000 });
   await expectNoRunningCall();
   // A goes back in from the chat: a new Call that rings B, who accepts, to give the next test two people in a call.
   await pageA.goto(`/chats/c/${conv}`);
@@ -950,24 +963,32 @@ test('P1920: A presses End call: the call ends for both, A gets no leave screen 
   await openScreen(pageA);
   await openScreen(pageB);
   await expect(pageA.getByTestId('chat-call-leave')).toHaveAccessibleName(CALL_SCREEN_COPY.endCall);
-  // B's page text is sampled from before the press until B reads the end: it must never say A left the call.
+  // B's page is watched from before the press until B reads the end: it must never say A left the call, not even for a
+  // moment. Review round 1 (GLM 1): a MutationObserver sees every change, where sampling every 100 ms could miss a flash.
+  // The end notice is recorded by the same observer, as its control: it proves the watch sees the text B does read.
   const otherLeft = CALL_SCREEN_COPY.otherLeft(A.name);
-  const endNoticeB = pageB.locator('[data-sonner-toast]').getByText(INCOMING_COPY.ended);
-  const seenByB: string[] = [];
-  let sawEnd = false;
-  const sample = (async () => {
-    const until = Date.now() + 40_000;
-    while (Date.now() < until && !sawEnd) {
-      seenByB.push(await pageB.evaluate(() => document.body.innerText).catch(() => ''));
-      sawEnd = (await endNoticeB.count().catch(() => 0)) > 0;
-      await pageB.waitForTimeout(100);
-    }
-  })();
+  await pageB.evaluate(([left, ended]) => {
+    const w = window as unknown as { __p1920Seen: Set<string>; __p1920Watch: MutationObserver };
+    w.__p1920Seen = new Set();
+    const look = () => {
+      const text = document.body.innerText;
+      if (text.includes(left)) w.__p1920Seen.add('left');
+      if (text.includes(ended)) w.__p1920Seen.add('ended');
+    };
+    w.__p1920Watch = new MutationObserver(look);
+    w.__p1920Watch.observe(document.body, { subtree: true, childList: true, characterData: true });
+    look();
+  }, [otherLeft, INCOMING_COPY.ended] as const);
   await pageA.getByTestId('chat-call-leave').click({ timeout: 15_000 });
-  await sample;
-  expect(sawEnd, `B read "${INCOMING_COPY.ended}"`).toBe(true);
-  expect(seenByB.length, 'B was sampled between the press and the end').toBeGreaterThan(0);
-  expect(seenByB.filter((t) => t.includes(otherLeft)), 'B never reads that A left').toEqual([]);
+  await expect.poll(() => pageB.evaluate(() => (window as unknown as { __p1920Seen: Set<string> }).__p1920Seen.has('ended')), {
+    message: `B read "${INCOMING_COPY.ended}"`, timeout: 40_000,
+  }).toBe(true);
+  const seenByB = await pageB.evaluate(() => {
+    const w = window as unknown as { __p1920Seen: Set<string>; __p1920Watch: MutationObserver };
+    w.__p1920Watch.disconnect();
+    return [...w.__p1920Seen];
+  });
+  expect(seenByB, 'B never reads that A left').not.toContain('left');
   // A: the screen closes, with no leave screen and no Rejoin; B: the call is over on its side too.
   await expect(screen(pageA)).toHaveCount(0, { timeout: 30_000 });
   await expect(pageA.getByTestId('call-rejoin')).toHaveCount(0);

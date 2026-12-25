@@ -12,7 +12,7 @@ vi.mock('@/app/data/chat-calls', async (orig) => ({ ...(await orig<object>()), g
 type Props = { call: ReturnType<typeof fakeCall>; screenOpen: boolean; directCallId: string | null; running: ReadonlyMap<string, ChatCall>; outgoing?: unknown; incoming?: unknown };
 
 /** The flow object as the provider passes it: the whole direct flow, a ring coming in included (the hook must ignore it). */
-const directOf = (p: Props, leaveDirect: (departure: DirectDeparture) => DirectLeave,rejoinDirect: (...a: [string, string, boolean]) => void): AfterLeaveDirect => {
+const directOf = (p: Props, leaveDirect: (departure: DirectDeparture) => DirectLeave, rejoinDirect: (...a: [string, string, boolean]) => void): AfterLeaveDirect => {
   const flow = { directCallId: p.directCallId, leaveDirect, rejoinDirect, outgoing: p.outgoing, incoming: p.incoming };
   return flow;
 };

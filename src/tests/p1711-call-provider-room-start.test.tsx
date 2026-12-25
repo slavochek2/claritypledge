@@ -109,8 +109,9 @@ describe('P1711 CallProvider: a group start ends the direct call first', () => {
     act(() => { done = ctx!.start('group-1'); });
     fireEvent.click(await screen.findByTestId('record-join-leave'));
     await act(async () => { await done; });
-    expect(h.direct?.leaveDirect).not.toHaveBeenCalledWith('switch');
-    expect(h.order).not.toContain('join');
+    // Review round 1 (GLM 4): nothing at all reaches the direct call, not a 'decline' either.
+    expect(h.direct?.leaveDirect).not.toHaveBeenCalled();
+    expect(h.order).toEqual([]);
   });
 
   // Review round 5n (Opus 3): a group or event Join pressed while a sign-out from this tab is under way does nothing, as

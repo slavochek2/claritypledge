@@ -282,6 +282,18 @@ describe('P1920 leaveDirect by departure', () => {
       expect(hook.result.current.leaveDirect('hang-up')).toBe('left');
       expect(deps.hangUpDirect).not.toHaveBeenCalled();
     });
+    // New (review round 1, Gemini 1, 2): a Rejoin whose join ends back at idle (never in the call, never failed) is
+    // forgotten too.
+    it('an own Rejoin that went back to idle is forgotten: a later takeover join is not mistaken for it', () => {
+      const { deps, hook } = own();
+      hook.result.current.rejoinDirect('d1', 'conv', false);
+      hook.rerender({ status: 'joining', failure: null, others: false });
+      hook.rerender({ status: 'idle', failure: null, others: false });
+      deps.rejoined.current = 'd1'; // a later takeover into the same call, with no rejoinDirect
+      deps.awaiting.current = 'started';
+      expect(hook.result.current.leaveDirect('hang-up')).toBe('left');
+      expect(deps.hangUpDirect).not.toHaveBeenCalled();
+    });
   });
 });
 

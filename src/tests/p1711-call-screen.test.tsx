@@ -260,6 +260,14 @@ describe('P1711 CallScreen', () => {
     fireEvent.click(screen.getByTestId('chat-call-leave'));
     expect(ctx.leave).toHaveBeenCalledTimes(1);
   });
+  // New (P1920 D1, review round 1, Gemini 4): the other branch: a group call's red button keeps Leave, name and caption.
+  it('connected group call: the red button is Leave', () => {
+    h.ctx.value = connected();
+    const group = { conversationId: 'c1', kind: 'group', org: { name: 'Book club' }, unreadCount: 0 } as unknown as ChatSummary;
+    render(tree([group]));
+    expect(screen.getByTestId('chat-call-leave').getAttribute('aria-label')).toBe(CALL_SCREEN_COPY.leave);
+    expect(screen.getByTestId('chat-call-leave').parentElement!.textContent).toBe(CALL_SCREEN_COPY.leave);
+  });
   // P1857 D17: the phone's bottom row shows each control's word at every width, so a hidden label no longer needs a tooltip.
   // Each control keeps its full name for screen readers and shows its word under the button.
   // Changed (P1918 D2): the word under each button shows on a desktop only. A phone's dock has no words (it had them
