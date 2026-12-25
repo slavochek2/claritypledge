@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 446
 workstream: live
 created_date: '2026-12-24'
 tags: [calls, android, picture-in-picture, google-play]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: heuristic
 spec_review_hash: d2d70022e4cee6c2124f5818b9fd48f28e8783f47c32ea6dc8d294a23adcb526
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-25
 ---
 
 # P1910: Leaving the Android app during a video call keeps the other person in a small floating window
@@ -253,6 +253,6 @@ Tracked in the task inbox (INBOX-648) and by the "Android release owed" check (P
 ## Related
 
 - [P1909](p1909_tap_the_picture_to_hide_call_controls_on_a_phone.md): tap to hide; ships first and does not wait for this.
-- [P1738](done/2026-06-10/p1738_android_app_with_ringing_calls.md), [P1849](done/2026-06-10/p1849_android_app_never_rings_in_background.md): the app, ringing, the call service.
-- [P1796](done/2026-06-10/p1796_call_share_floating_window.md): the computer's floating window.
-- [P1899](p1899_android_app_pricing_page_and_plan_notices.md): website text for the app; needs no app release.
+- [P1738](p1738_android_app_with_ringing_calls.md), [P1849](p1849_android_app_never_rings_in_background.md): the app, ringing, the call service.
+- [P1796](p1796_call_share_floating_window.md): the computer's floating window.
+- [P1899](../../p1899_android_app_pricing_page_and_plan_notices.md): website text for the app; needs no app release.
