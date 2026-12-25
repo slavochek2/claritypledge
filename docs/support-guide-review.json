@@ -356,9 +356,9 @@
       "why": "The guide quotes no hour numbers and sends exact allowances to the plans page."
     },
     "P1892": {
-      "at": "0009d756001f",
-      "guide": "changed",
-      "why": "Calls now covers the countdown, the low-hours notice and the reason for a removal; Usage was already in the menu line."
+      "at": "ed4f2372bd5c",
+      "guide": "no change",
+      "why": "The new commit only moves an OK handler's condition and a usage-warning check; no wording or behaviour a member sees changed."
     },
     "2026-12-24 [product]: The Campaigns page is a board of every campaign, and its one write is the status (P1911). Founder decision": {
       "at": "39b50be0c096",
@@ -374,6 +374,16 @@
       "at": "128bb1462ee1",
       "guide": "changed",
       "why": "Settings now has \"Log out everywhere\" and Log Out ends this device only; the guide says both."
+    },
+    "2026-12-25 [product]: On a phone, a tap on the picture hides the call's controls, and in Chrome on Android the page goes full screen with them (P1909). Founder decision": {
+      "at": "8187ad8a437e",
+      "guide": "changed",
+      "why": "Calls now says a tap on the picture hides and brings back the buttons on a phone, when they return by themselves, and the Chrome full screen."
+    },
+    "P1909": {
+      "at": "e05bfd112bc9",
+      "guide": "changed",
+      "why": "Same change: the Calls line now describes the tap that hides the call's buttons on a phone."
     }
   }
 }
