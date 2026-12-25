@@ -1062,6 +1062,41 @@ test('P1920: A presses End call: the call ends for both, A gets no leave screen 
   expect(unexpectedErrors()).toEqual([]);
 });
 
+// New (P1920, founder decision 2026-12-25 on review finding fb996832): End call pressed in the floating call window ends
+// the one-on-one for both, as the screen and the bar do. The window is opened with More, Pop out, as P1796's suite does.
+// This page stays shown (a test browser cannot hide it with the window open); that the press sends its hang-up from a
+// hidden tab too is pinned by p1920-end-call-for-both.test.tsx.
+test('P1920: A presses End call in the floating window: the call ends for both; a new Call rings B', async () => {
+  test.setTimeout(300_000);
+  await pageA.setViewportSize({ width: 1280, height: 720 });
+  await openScreen(pageA);
+  await openScreen(pageB);
+  await pageA.getByTestId('call-more').click({ timeout: 15_000 });
+  await pageA.getByTestId('call-pop-out').click();
+  const windowEnd = () => pageA.evaluate(() => {
+    const w = (window as unknown as { documentPictureInPicture?: { window: Window | null } }).documentPictureInPicture?.window;
+    return w?.document.querySelector('[data-testid="floating-call-end"]')?.getAttribute('aria-label') ?? null;
+  });
+  await expect.poll(windowEnd, { message: "the window's red button", timeout: 15_000 }).toBe(CALL_SCREEN_COPY.endCall);
+  await watchEndOnB();
+  const pressedAt = await pageA.evaluate(() => {
+    const w = (window as unknown as { documentPictureInPicture: { window: Window | null } }).documentPictureInPicture.window;
+    const b = w?.document.querySelector('[data-testid="floating-call-end"]') as HTMLElement | null;
+    if (!b) return null;
+    const at = Date.now();
+    b.click();
+    return at;
+  });
+  expect(pressedAt, 'the press in the floating window').not.toBeNull();
+  await expectEndOnB(pressedAt!, 'End call in the floating window');
+  await expect(pageA.getByTestId('call-rejoin')).toHaveCount(0);
+  await expectLeftCall(pageA, 'A, who pressed End call in the window');
+  await expectLeftCall(pageB, 'B, after A ended the call from the window');
+  await expectNoRunningCall();
+  await callAgainFromChat('after End call in the window');
+  expect(unexpectedErrors()).toEqual([]);
+});
+
 // P1793: a tab that drops without leaving (crashed here, as a closed laptop) is a dropped connection, not a hang-up. B is
 // told A's connection dropped and the call waits past the old 60-second alone end; Call in A's chat joins it again.
 test('P1793: A\'s tab drops: B is told A dropped and stays in the call past a minute; Call in the chat brings A back', async () => {

@@ -57,6 +57,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Consequences:** Google's releases list has a small undocumented quota, so each check reads it once, and an unreadable answer is reported as unproven, never as clear. Internal testing can only be read through a draft edit, which is opened under the upload lock and only when the review states leave the question open. A signed build and upload through the tool has not run yet: version 3 was uploaded by hand, so version 4 is its first real use. All versions so far carry the same version name, so the site's forced-update screen (P1738) cannot tell them apart; that needs its own spec.
 **References:** P1925 spec in `features/done/`, `scripts/android-release.sh`, `scripts/lib/android_release.py`
 
+## 2026-12-25 [product]: End call in the floating call window ends a one-on-one for both, even while the tab is hidden (P1920)
+
+**Context:** P1920 makes the red button end a one-on-one call for both people. The floating call window is open mostly while the main tab is hidden, and metered-services rule 3 (a hidden tab makes no requests) would stop its End call from sending the hang-up. Code review round 6 (Codex) raised it.
+**Decision:** Founder decision: the press sends its one `hang_up` at once from the hidden tab; the retry after a failed try still waits until the tab is shown. Rule 3 gains a sixth exception. A press is a person present, which the rule (written against background polling) does not aim at.
+**Alternatives rejected:** Waiting for the tab: the window's End call would only leave, and the other person would sit alone in the call until the tab came back or the server's alone rule ended it, which is the behaviour P1920 removes everywhere else.
+**Consequences:** One request per press, the cost the call screen and the call bar already have.
+**References:** [P1920](../features/p1920_red_button_ends_a_one_to_one_call_for_both.md), [metered-services.md](technical/metered-services.md) rule 3
+
 ## 2026-12-25 [product]: The call's buttons are one dock from ringing to the call, and the sounds are louder (P1918, founder-tested)
 
 **Context:** Ringing, the incoming screen and the call each drew their own buttons, the caller's tone was very quiet, and nothing sounded when a call connected. The design was approved from mockups; four points could not be built as drawn, and nobody had heard the sounds in a real call.

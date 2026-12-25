@@ -102,6 +102,21 @@ describe('P1920 reason per caller, through the real useDirectEnd', () => {
     expect(h.respondCall).toHaveBeenCalledWith('d1', 'hang_up');
     expect(vi.mocked(playEndTone)).toHaveBeenCalledTimes(1); // AC 1: the end sound on the presser's side too
   });
+  // New (P1920 founder decision, metered-services rule 3's sixth exception): End call pressed in the floating window,
+  // with the main tab hidden, sends its one hang-up at once rather than waiting for the tab.
+  it("'hang-up' while the tab is hidden: the hang-up is sent at once", async () => {
+    const was = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    try {
+      const { hook } = mount();
+      await act(async () => { hook.result.current.end.api.leaveDirect('hang-up'); });
+      expect(h.respondCall).toHaveBeenCalledTimes(1);
+      expect(h.respondCall).toHaveBeenCalledWith('d1', 'hang_up');
+    } finally {
+      if (was) Object.defineProperty(document, 'visibilityState', was);
+      else delete (document as unknown as Record<string, unknown>).visibilityState;
+    }
+  });
   it("'decline' with the other person here: this tab only leaves, no hang-up", async () => {
     const { hook, directRef } = mount();
     let r: string | undefined;

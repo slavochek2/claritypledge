@@ -168,6 +168,8 @@ export function useDirectEnd(
     // mine or an Accept holds are theirs.
     if (owned) releaseHeld();
     playEndTone();
+    // P1920 (founder decision, metered-services rule 3, sixth exception): sent at once even from a hidden tab, since End
+    // call in the floating window is pressed while the main tab is hidden; only the retry waits for the tab.
     void hangUpOwed(owed, id).then((r) => {
       if (r.ok) merge(r.state);
     });

@@ -150,6 +150,11 @@ switching into another one-to-one already ends the old one for both (P1711 D21).
   one-to-one for both, because it is a deliberate departure. Rejected: a Leave, as today. It ends only once
   the switch goes ahead (after the other call's recording notice, if any, and only while the press is still
   current), as the code already orders it; the one-to-one's end sound plays then.
+- **D4, the floating window while the tab is hidden (2026-12-25, after code review round 6, Codex 1):** End call
+  pressed in the floating call window sends its one hang-up at once, though the main tab is hidden then. A press is
+  a person at the keyboard, not background traffic; the retry after a failed try still waits until the tab is shown.
+  Recorded as the sixth exception to metered-services rule 3 and in docs/decisions.md. Rejected: waiting for the
+  tab, which leaves the other person alone in the call until the tab comes back.
 
 ## Predecessor Sections Superseded
 
@@ -286,14 +291,14 @@ Added at code review round 3 (Codex 1).
 | Starting or joining a group or event call from a one-to-one (D3) | +1 `hang_up` RPC, +1 retry when it fails (as above) | Before, the one-to-one was left with an alone tail. |
 | The held "left the call" line | 0 | A local wait; the screen already ticks once a second. |
 | The floating window's clock | 0 | A 1 s local re-render while a one-to-one departure is held (at most 5 s); no request. |
-| e2e: `expectNoRunningCall` (3 sites) | 1 REST read each when the call has ended; at most 34 over its 30 s poll (Playwright's 100, 250, 500, 1000 ms steps, then 1 s) | Per run: 3 typical, 102 at worst. |
+| e2e: `expectNoRunningCall` (4 sites) | 1 REST read each when the call has ended; at most 34 over its 30 s poll (Playwright's 100, 250, 500, 1000 ms steps, then 1 s) | Per run: 4 typical, 136 at worst. |
 | e2e: `expectNoLiveTranscript` (1 site) | 1 or 2 REST reads per poll, at most 49 polls over 45 s | Per run: 2 typical, 98 at worst. |
-| e2e: `callAgainFromChat` (2 sites) | 1 ring + 1 accept + 2 call passes, and about 1 minute of two people in the media room | Per run: 8 requests and about 4 participant-minutes. |
-| e2e: End call presses (3 sites) | 1 `hang_up` each, 2 when the first fails | Per run: 3 typical, 6 at worst. |
+| e2e: `callAgainFromChat` (3 sites) | 1 ring + 1 accept + 2 call passes, and about 1 minute of two people in the media room | Per run: 12 requests and about 6 participant-minutes. |
+| e2e: End call presses (4 sites) | 1 `hang_up` each, 2 when the first fails | Per run: 4 typical, 8 at worst. |
 | e2e: test users | 0 new | The suite's existing two users. |
 
-Verdict: fits; no new recurring request. Per e2e run: about 18 requests typical, about 216 at worst, and about
-4 participant-minutes.
+Verdict: fits; no new recurring request. Per e2e run: about 24 requests typical, about 256 at worst (the window site added 6 and 40), and about
+6 participant-minutes.
 
 ## Acceptance Criteria
 
@@ -307,8 +312,9 @@ Verdict: fits; no new recurring request. Per e2e run: about 18 requests typical,
       Evidence: e2e on TEST at 86c19cc88, rebased onto P1918 (29 of 30; the one failure is p1847:156, INBOX-589, not this change): the same test asserts no leave screen and no Rejoin on A, and `callAgainFromChat` shows B's incoming card.
 - [ ] The same holds from the call bar and from the floating call window: the call ends for both, the presser
       is offered no Rejoin, and the other person reads "The call has ended." within 10 seconds.
-      Open (code review round 6, Codex 1, fb996832): the floating window's press sends its hang-up while the main tab
-      is hidden, which metered-services rule 3 does not allow; founder decision pending. The bar: e2e P1863 case, 727 ms.
+      Evidence: the bar: e2e P1863 case, 727 ms. The window: e2e "A presses End call in the floating window" on
+      TEST (E2E_WINDOW_RESULT); its press sending the hang-up at once from a hidden tab (D4):
+      p1920-end-call-for-both.test.tsx, failing when the first send waits for the tab (exit 1).
 - [x] A press while this tab's own Rejoin is still connecting drops that join and sends one hang-up for the
       old call, with no leave screen. A press while a D8 takeover join is still connecting drops that join
       and sends none.

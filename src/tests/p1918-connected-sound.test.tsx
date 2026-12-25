@@ -151,6 +151,7 @@ describe('P1918 the connected sound, in the real ringing flow', () => {
   // The leave that still offers Rejoin with the other person here is declining a recording notice ('decline').
   it('not on a Rejoin', async () => {
     const s = await connectedAsCaller();
+    expect(played()).toBe(1); // review round 8 (Codex 2): the first join played it, so the Rejoin below must add none
     act(() => { s.flow().leaveDirect('decline'); });
     expect(h.respondCall).not.toHaveBeenCalledWith('call1', 'hang_up');
     s.engine('leaving', true);

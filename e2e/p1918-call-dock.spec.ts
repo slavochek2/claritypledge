@@ -354,13 +354,23 @@ test('a desktop in the call: the tray with words and arrows', async () => {
   await expect(tray.getByTestId('device-menu-mic')).toBeVisible({ timeout: STEP });
   await expect(tray).toContainText('Chat');
   await expect(pageA.getByTestId('call-dock')).toHaveCount(0);
+  // Changed (P1920 D1): this is a one-on-one call, whose red button reads End call. Review round 8 (Codex 1): the word
+  // read is the one drawn under the red button itself, visible and not cut off, at each desktop width shot here.
+  const endWord = () => pageA.evaluate(() => {
+    const button = document.querySelector('[data-testid="call-controls-bar"] [data-testid="chat-call-leave"]');
+    const span = button?.parentElement?.lastElementChild as HTMLElement | null | undefined;
+    if (!span || span === button) return null;
+    return { text: span.textContent, shown: span.offsetWidth > 0 && span.offsetHeight > 0, clipped: span.scrollWidth > span.clientWidth };
+  });
+  const endCall = { text: CALL_SCREEN_COPY.endCall, shown: true, clipped: false };
+  await expect.poll(endWord, { message: 'the red button at 1280', timeout: STEP }).toEqual(endCall);
   await shot(pageA, 'desktop-1280-in-call');
   await pageA.setViewportSize({ width: 1024, height: 768 });
+  await expect.poll(endWord, { message: 'the red button at 1024', timeout: STEP }).toEqual(endCall);
   await shot(pageA, 'desktop-1024-in-call');
   await pageA.setViewportSize({ width: 1440, height: 900 });
+  await expect.poll(endWord, { message: 'the red button at 1440', timeout: STEP }).toEqual(endCall);
   await shot(pageA, 'desktop-1440-in-call');
-  // Changed (P1920 D1): this is a one-on-one call, whose red button reads End call.
-  await expect(tray).toContainText(CALL_SCREEN_COPY.endCall);
   expect(crashes).toEqual([]);
 });
 
