@@ -54,6 +54,8 @@ describe('second race: join says not_full, the registration then says full', () 
     h.join.mockResolvedValueOnce('not_full');
     h.register.mockResolvedValueOnce('full');
     const { result, cb } = step();
+    act(() => result.current.ask());
+    expect(result.current.asking).toBe(true);
     let sent = false;
     await act(async () => { sent = await result.current.submit(MASTERMIND, { prep: 'now' }); });
     expect(h.join).toHaveBeenCalledTimes(1);
@@ -73,6 +75,8 @@ describe('second race: join says not_full, the registration then says full', () 
     h.joinList.mockResolvedValueOnce('not_full');
     h.hike.mockResolvedValueOnce('full');
     const { result, cb } = step();
+    act(() => result.current.askHike());
+    expect(result.current.asking).toBe(true);
     let sent = false;
     await act(async () => { sent = await result.current.submitHike(HIKE); });
     expect(h.joinList).toHaveBeenCalledTimes(1);
@@ -92,6 +96,8 @@ describe('second race: join says not_full, the registration then says full', () 
     h.meeting.mockResolvedValueOnce('full');
     const cb = { onRegistered: vi.fn(), onRefused: vi.fn(), onClosed: vi.fn(), onSessionLost: vi.fn(), onSignIn: vi.fn(), onListed: vi.fn() };
     const { result } = renderHook(() => useMeetingRegistration({ event: EVENT, userId: 'u1', full: true, ...cb }));
+    await act(async () => { await result.current.ask(); });
+    expect(result.current.asking).toBe(true);
     let sent = false;
     await act(async () => { sent = await result.current.submit(MEETING); });
     expect(h.joinList).toHaveBeenCalledTimes(1);
