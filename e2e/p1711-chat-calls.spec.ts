@@ -364,12 +364,14 @@ test('screenshots at 1280, 375 and 320 widths with no horizontal overflow', asyn
     const overflow = await pageA.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.innerWidth }));
     expect(overflow.scroll, `page scrollWidth at ${width}`).toBeLessThanOrEqual(overflow.inner);
     // New (P1920 D1, review round 1, Gemini 3 / GLM 2): the red button's caption reads End call in this one-on-one, and
-    // the caption itself, not only the button, sits inside the window and is not cut off.
+    // the caption itself, not only the button, sits inside the window and is not cut off. Review round 2 (Gemini 2): the
+    // caption span is the one that truncates (RoundButton: max-w-[6.5rem] truncate), so it is the one measured.
     const caption = await pageA.evaluate(() => {
-      const holder = document.querySelector('[data-testid="chat-call-leave"]')?.parentElement;
-      if (!holder) return null;
-      const r = holder.getBoundingClientRect();
-      return { text: holder.textContent, left: r.left, right: r.right, clipped: holder.scrollWidth > holder.clientWidth };
+      const button = document.querySelector('[data-testid="chat-call-leave"]');
+      const span = button?.parentElement?.lastElementChild;
+      if (!span || span === button) return null;
+      const r = span.getBoundingClientRect();
+      return { text: span.textContent, left: r.left, right: r.right, clipped: span.scrollWidth > span.clientWidth };
     });
     expect(caption, `the red button's caption at ${width}`).toEqual(expect.objectContaining({ text: CALL_SCREEN_COPY.endCall, clipped: false }));
     expect(caption!.left, `caption left edge at ${width}`).toBeGreaterThanOrEqual(0);
