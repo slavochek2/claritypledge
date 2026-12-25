@@ -434,6 +434,11 @@
       "at": "16fbe13b0ec6",
       "guide": "changed",
       "why": "The Calls section now describes a phone's button bar without words, the buttons while calling someone, and the four call sounds."
+    },
+    "2026-12-25 [product]: The call's buttons are one dock from ringing to the call, and the sounds are louder (P1918, founder-tested)": {
+      "at": "97261017c544",
+      "guide": "changed",
+      "why": "The same change as P1918: the Calls section describes the phone's button bar and the four sounds. Sharing a screen from a phone is not promised there."
     }
   }
 }
