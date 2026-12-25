@@ -14,6 +14,7 @@ driver: heuristic
 spec_review_hash: a658fcad4ab7aeff86a68a634a6933ad52fe05a36e7e79ab2b4a91aef2452e6f
 spec_review_vendors: [gemini, openrouter]
 completed_at: 2026-12-10
+superseded_by: p1920
 ---
 
 # P1793: The red call button means "leave" in every call
