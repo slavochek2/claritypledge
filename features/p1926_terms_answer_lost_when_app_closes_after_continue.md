@@ -20,7 +20,7 @@ reproduce_artifact:
   surfaces_in_scope: [gate-notice, gate-popup, letter-stale-terms, live-join]
   surfaces_deferred: []
   reproduced_at: 2026-12-25
-spec_review_hash: e3d7c88a6277dc4721c35b3b035aca958000faf2631c6517743c2b8a7331685e
+spec_review_hash: b1a4212b5869cf15307b110434d8108bde93b06f0b70ad83ca5cc3b32a87bf7c
 spec_review_vendors: [codex, gemini, openrouter]
 ---
 
@@ -132,7 +132,7 @@ This follows the P1781 pattern (decisions.md 2026-12-04: "Pressing a sign-up but
 
 **Untested, said plainly:**
 
-- The live page's own Agree handler (`clarity-live-page.tsx`, one line: `answerTerms` in place of `recordTermsAcceptance`). No test renders that page, so reverting the line would pass every test. Its check (`blockingTermsPrompt`) is tested; its new guard against a version saved in between is not (removing it passes every test, shown by mutation; with the current terms it changes nothing a person sees, because `termsPrompt` of the current version is a notice, `v2.3` having `requiresConsent: false`, and the live join does not block on a notice).
+- The live page's own Agree handler (`clarity-live-page.tsx`, one line: `answerTerms`, imported through `terms-accepted.ts`, in place of `recordTermsAcceptance`). Tests render that page, but none reaches its terms popup or presses Agree, so reverting the line would pass every test. Its check (`blockingTermsPrompt`) is tested; its new guard against a version saved in between is not (removing it passes every test, shown by mutation; with the current terms it changes nothing a person sees, because `termsPrompt` of the current version is a notice, `v2.3` having `requiresConsent: false`, and the live join does not block on a notice).
 - `saveSignupTick` itself: the test shows `recordTermsAcceptance` writes nothing to the device and `saveAnswerGivenHere` falls back to the sign-up line; that `saveSignupTick` calls the recorder and not `answerTerms` is read from the source.
 - Sign-out itself: case C is modelled as an update that changes no row, which is what a signed-out update does; the fake server has no sessions.
 

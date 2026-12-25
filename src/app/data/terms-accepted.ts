@@ -3,13 +3,13 @@ import type { TermsChangeSummary } from '@/app/content/terms-changes';
 import { supabase } from '@/lib/supabase';
 import { needsTermsAcceptance } from '@/app/data/api';
 import { saveAnswerGivenHere } from '@/app/data/terms-answer-given-here';
-
-// The live join's Agree (P1926): its tap, remembered so closing the app cannot lose it.
-export { answerTerms } from '@/app/data/terms-answer-given-here';
 import { reportUnlessBlip } from '@/lib/report-unless-blip';
 import { isTermsBehind } from '@/lib/terms-version';
 import type { TermsPrompt } from '@/app/content/terms-prompt';
 import { loadTermsPromptModule } from './load-on-demand';
+
+// The live join's Agree (P1926): its tap, remembered so closing the app cannot lose it.
+export { answerTerms } from '@/app/data/terms-answer-given-here';
 
 /** The version this person last accepted. Throws on a failed read: a blip must not look like a stale account. */
 export async function getAcceptedTermsVersion(userId: string): Promise<string | null> {
