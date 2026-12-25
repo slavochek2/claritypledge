@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 644
+**Next ID:** 645
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6147,5 +6147,16 @@ Seen 2026-12-25 on the P1865 branch, the commit after the p1512-shell one (INBOX
 **due:** week
 
 On the P1920 branch (two-person browser test on TEST, e2e/p1711-chat-calls.spec.ts, "P1793: A reloads the page"), one of four runs failed: B saw "A left the call", then within 15 s had no call screen, no call bar and no end notice, while B's chat list still said "Call in progress". The other three runs passed, and the failed run kept no trace. Re-run that test a few times with --trace retain-on-failure (on main and on the branch, after P1920 ships) to learn whether B's tab or its media connection dropped the call. Drop this if ten runs in a row pass.
+
+---
+
+## The line saying the other person left the call covers the Undecided mark on a phone
+
+**ID:** INBOX-644
+**Date:** 2026-12-25
+**Status:** proposed
+**due:** week
+
+On a phone, when the other person leaves a video call and your own camera is on, "{name} left the call. You're the only one here." is drawn over the Undecided mark at the top left of your own large picture, and both are unreadable where they cross. Seen on a Galaxy S22 Ultra (360 px wide, long name) on 2026-12-25 while reviewing P1910's photos; P1910 did not touch this code. Done when both can be read at 320 and 360 px. Droppable if P1920 or a later change removes that line or moves the mark.
 
 ---
