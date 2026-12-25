@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 445
 workstream: live
 created_date: '2026-12-24'
 tags: [calls, phone, call-screen]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: medium
 driver: heuristic
 spec_review_hash: 5540b5ed035196b64b391c4684aa0366fb423098a86d41d65c6ed858b39a5342
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-25
 ---
 
 # P1909: On a phone, tap the picture in a call to hide the controls
@@ -92,7 +92,7 @@ The shared screen's own full view (its Maximise button) stays as it is; it is a 
 
 - **Android, in a browser:** hiding the controls also asks for full screen for the whole page, never for the call's part of it alone, because an incoming call and every dialog are drawn outside the call screen. This hides the clock and, in a browser tab, the address bar. Whenever the controls come back, for any reason, or the call screen closes, full screen ends. Full screen ending in any other way (Android's Back, a system screen) brings the controls back and does not leave the call. If the browser refuses, only our controls hide, with no message, and Back does what it does today.
 - **iPhone and iPad:** full screen is not asked for. iPhone's Safari offers it only for a plain video, not for a page ([WebKit bug 206854](https://bugs.webkit.org/show_bug.cgi?id=206854), read 2026-12-24).
-- **The Android app from Google Play:** full screen is not asked for (`isStoreApp()`). The app's shell, Capacitor 8.6.3, answers such a request by ending full screen at once (`onShowCustomView` in its `BridgeWebChromeClient`, read 2026-12-24), which would look like Back and undo every hide. Only our controls hide until the app itself is changed, in [P1910](p1910_android_floating_call_window.md).
+- **The Android app from Google Play:** full screen is not asked for (`isStoreApp()`). The app's shell, Capacitor 8.6.3, answers such a request by ending full screen at once (`onShowCustomView` in its `BridgeWebChromeClient`, read 2026-12-24), which would look like Back and undo every hide. Only our controls hide until the app itself is changed, in [P1910](../../p1910_android_floating_call_window.md).
 
 The full-screen part is one switch in the code. **Decided by the founder, 2026-12-24: keep it on,** after comparing both on the real phone's screens. Known cost: Chrome shows its own "to exit full screen, drag from the top and touch the back button" at every hide, for 9 to 13 seconds, over the bottom of the picture and most of your own small one (seen on the S22 Ultra, Chrome 159).
 
@@ -119,7 +119,7 @@ The words "Hide controls" and "Show controls" are the founder's (2026-12-24); th
 | A first-time user hides the controls by accident and cannot find Leave | MITIGATE | Only a still tap on a picture hides, and any tap on a picture brings everything back |
 | Muting quickly takes two taps while hidden | ACCEPT | Same as WhatsApp and Telegram; the person chose it |
 | Taps meant for the marks, links or pager on the pictures hide the controls | MITIGATE | Those keep their own press; tested for each |
-| [P1902](p1902_one_thing_per_step_in_a_listening_round.md) item 5 makes the small picture draggable to four corners | MITIGATE | A drag is not a tap; whichever ships second keeps both, and a picture keeps the corner it was dragged to and moves only with the stage's edge |
+| [P1902](../../p1902_one_thing_per_step_in_a_listening_round.md) item 5 makes the small picture draggable to four corners | MITIGATE | A drag is not a tap; whichever ships second keeps both, and a picture keeps the corner it was dragged to and moves only with the stage's edge |
 | Full screen changes the visible height in the middle of a call | MITIGATE | Checked on the real phone, not only in emulation (P1830) |
 | P1865 and P1908 add things this must react to | MITIGATE | Whichever ships second adds them to section 3 or 4: the host muted you (P1865); a room invitation, a request for help to the host, the last 30 seconds of a room (P1908) |
 
@@ -166,7 +166,7 @@ The words "Hide controls" and "Show controls" are the founder's (2026-12-24); th
 
 ## Related
 
-- [P1857](done/2026-06-10/p1857_calm_call_screen_phone_and_desktop.md): the call screen this changes; D2, D73, D102, D103, D110.
-- [P1902](p1902_one_thing_per_step_in_a_listening_round.md): draggable small picture.
-- [P1910](p1910_android_floating_call_window.md): the floating window, and the status bar in the Android app.
-- [P1845](done/2026-06-10/p1845_plan_limit_notices.md), P1830: notices, button row and real-phone height.
+- [P1857](p1857_calm_call_screen_phone_and_desktop.md): the call screen this changes; D2, D73, D102, D103, D110.
+- [P1902](../../p1902_one_thing_per_step_in_a_listening_round.md): draggable small picture.
+- [P1910](../../p1910_android_floating_call_window.md): the floating window, and the status bar in the Android app.
+- [P1845](p1845_plan_limit_notices.md), P1830: notices, button row and real-phone height.
