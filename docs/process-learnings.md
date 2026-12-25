@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 637
+**Next ID:** 644
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6069,5 +6069,83 @@ Proposed: record the commit of each Play release; /push compares `android/app/` 
 **due:** week
 
 docs/lean-canvas.md does not name the plans sold since P1894 (2026-12-25): Premium at $83 a month paid yearly or $119 monthly, per host, and Guided start at $1,800 for three months, continuing as Premium. The decisions are in docs/decisions.md, 2026-12-22 and 2026-12-24 (P1894). Done when the revenue part of the canvas agrees with them, or the founder decides that prices live only in the decision log.
+
+---
+
+## p1512-shell desktop avatar menu test fails inside the full pre-commit run, passes alone
+
+**ID:** INBOX-637
+**Date:** 2026-12-25
+**Status:** proposed
+**due:** week
+
+Seen 2026-12-25 on the P1865 branch: src/tests/p1512-shell.test.tsx ("the desktop avatar menu lists Manifesto, Blog and About...") failed in pre-commit's full vitest run and passed alone twice (97/97). Likely a timing or shared-state dependency under the full suite. Done when the cause is found and fixed, or droppable if it does not recur in two weeks of pre-commit runs.
+
+---
+
+## Update the six p1549 browser tests that still expect a four-step group join
+
+**ID:** INBOX-638
+**Date:** 2026-12-25
+**Status:** proposed
+**due:** week
+
+`e2e/p1549-join-learning.spec.ts` lines 44, 60, 143, 159, 213 and 300 fail: they expect four steps, but the Listening Game
+became its own required step (aa74afb6e, P1685), a day after that file's last change. Update the expected steps; the pages are right.
+
+---
+
+## Look at the new call dock once in the installed Android app
+
+**ID:** INBOX-639
+**Date:** 2026-12-25
+**Status:** proposed
+**due:** week
+
+The app loads the live site, so P1918's dock could not be seen in it before release. On the next real call in the app: ringing, Accept and the call show the dock fully above the phone's own bar, and after Accept on the phone's own call screen the connected sound plays at once, not at the first tap. Done when someone has seen both.
+
+---
+
+## The Android phone check times out when Chrome has many tabs open
+
+**ID:** INBOX-640
+**Date:** 2026-12-25
+**Status:** proposed
+**due:** month
+
+`scripts/phone-check-android.mjs` attaches to every open tab; with 40 tabs on the phone it timed out (P1918). Attaching only to the tab it opened worked at once. Done when the check passes on a phone with 40 tabs.
+
+---
+
+## Small call-screen leftovers from the P1918 reviews
+
+**ID:** INBOX-641
+**Date:** 2026-12-25
+**Status:** proposed
+**due:** month
+
+None blocks anyone: Minimise does nothing in the second before the join starts; the top pill reads "0" people while connecting; keyboard focus is lost when a call is answered; the connected sound can be missed when a second press of Call crosses a last-second answer, and can play on a reconnect if the other person arrived meanwhile; Chat does not fade in for the person called; a camera turned on fades in inside the floating window too; sideways, "End and accept" with the blocked-microphone line needs a scroll to show the words.
+
+---
+
+## p1815-mail-health 'any number missing exits 2' fails inside the full pre-commit run, passes alone
+
+**ID:** INBOX-642
+**Date:** 2026-12-25
+**Status:** proposed
+**due:** week
+
+Seen 2026-12-25 on the P1865 branch, the commit after the p1512-shell one (INBOX-637): src/tests/p1815-mail-health.test.ts (P1850 case) failed in pre-commit's full vitest run and passed alone (20/20). Two unrelated suites failing only under the full run on a loaded machine suggests timeouts too tight for load. Done when the cause is found, or droppable if neither recurs in two weeks.
+
+---
+
+## P1793 reload e2e failed once on the P1920 branch: B left the call with no notice after A reloaded
+
+**ID:** INBOX-643
+**Date:** 2026-12-25
+**Status:** proposed
+**due:** week
+
+On the P1920 branch (two-person browser test on TEST, e2e/p1711-chat-calls.spec.ts, "P1793: A reloads the page"), one of four runs failed: B saw "A left the call", then within 15 s had no call screen, no call bar and no end notice, while B's chat list still said "Call in progress". The other three runs passed, and the failed run kept no trace. Re-run that test a few times with --trace retain-on-failure (on main and on the branch, after P1920 ships) to learn whether B's tab or its media connection dropped the call. Drop this if ten runs in a row pass.
 
 ---
