@@ -1,13 +1,13 @@
 ---
-status: week
+status: in-progress
 type: task
 rank: 454
 workstream: infrastructure
 created_date: '2026-12-25'
 tags: [android, google-play, push, day]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -58,7 +58,7 @@ spec_review_vendors: [codex, gemini, openrouter]
 - `--prepare`. Compares `HEAD` with the newest uploaded version, not the live one. If app code differs and the version code is already used, raises the code and commits that one line. Otherwise does nothing. `--prepare --again` raises it for unchanged app code, for the case that Google refused a build and a fresh one is needed.
 - `--upload --sha <sha>`. Refuses a version code that is already used, naming `--prepare`. Checks out that commit cleanly, links the installed build packages after checking them against the lock file (never installs), copies the Firebase settings, generates the app files, runs the app's unit tests, builds, signs, checks the finished bundle, uploads it to internal testing.
 
-**4. `/push`:** `--prepare` runs in step 1, before "nothing to push" is decided, so the raised version code travels in the same push; if it fails, the push goes on and says so. After the website is live, and also when there was nothing to push, a new last step runs `--check`:
+**4. `/push`:** `--prepare` runs after `/push` has made its commits (step 2.05), and with a clean tree before "nothing to push" is decided, so the raised version code travels in the same push; if it fails, the push goes on and says so. After the website is live, and also when there was nothing to push, a new last step runs `--check`:
 - owed and not built: announce the password dialog, `--upload`, then run `--check` again and go on with the next line in the same push;
 - owed and in internal testing: list the app changes since the live version and ask once. The question says "not tried on a phone" unless the founder said otherwise in this session. On yes, the release is promoted in Play Console. "Not now" leaves it owed, and the next `/push` asks again without building again;
 - in review: say so, nothing else;
@@ -67,7 +67,7 @@ spec_review_vendors: [codex, gemini, openrouter]
 
 **5. `/day`:** a new check, "Android app release", runs `--check`. "Android release owed: ..." stays until Google reports that version published.
 
-**Access.** Google's API can upload a bundle, put it on a track, and read each release's state (`IN_REVIEW`, `NOT_APPROVED`, `APPROVED_NOT_PUBLISHED`, `PUBLISHED` and others) without touching anything open in Play Console (checked against its published description, revision 20261216). It needs, all still to be created with the founder's ok:
+**Access.** Google's API can upload a bundle, put it on a track, and read each release's state (`IN_REVIEW`, `NOT_APPROVED`, `APPROVED_NOT_PUBLISHED`, `PUBLISHED` and others) (checked against its published description, revision 20261216, and the real service on 2026-12-25). Two limits found there: Google allows only few reads of release states, so `--check` asks once; and internal testing is read through a draft that is thrown away, which cancels an unsent draft of the same account, so it is opened only when the review states leave the question open. It needed, created on 2026-12-25 with the founder's ok:
 - the "Google Play Android Developer API" switched on in one of our Google Cloud projects;
 - a service account there, with no key file: the founder's own `gcloud` login borrows it for each run;
 - that account invited in Play Console, for this one app only.
@@ -104,22 +104,31 @@ Revert the skill edits and the script; releases go back to being made by hand. A
 
 ## Pre-deploy Checklist
 
-- [ ] Founder approved the access; API switched on, service account created without a key, invited in Play Console for this app only
-- [ ] `.private/docs/accounts.md` names the account, its rights and how to remove it
+- [x] Founder approved the access; API switched on, service account created without a key, invited in Play Console for this app only
+- [x] `.private/docs/accounts.md` names the account, its rights and how to remove it
 - [ ] The founder saw the changes to `/push` and `/day` before they were applied
 
 ## Done-When
 
-- [ ] The record holds only versions Google has, and each recorded commit holds that version code
-- [ ] With an unreleased app change, the block `/push` runs and the block `/day` runs (both taken from the real skill files) report it as owed
-- [ ] The same for a change to one of the four `handBack` lists in `src/lib/app-link-rules.json` alone
-- [ ] These trigger neither: a website-only change, any other part of that rules file, the README, the lock file, the test app's block, and the real version commit `0af6e790b` (version code and comment)
-- [ ] Waiting, in review, approved but not published, and refused each still read as owed; published reads as ok
-- [ ] Google unreadable right after an upload still reads as owed; with no earlier answer it reads as unproven; a live version missing from the record reads as unproven
+- [x] The record holds only versions Google has, and each recorded commit holds that version code (Google listed 2 on production and 3 on internal testing, 2026-12-25; commits checked by `scripts/test-p1925-android-release.sh`, section 6)
+- [x] With an unreleased app change, the block `/push` runs and the block `/day` runs (both taken from the real skill files) report it as owed
+- [x] The same for a change to one of the four `handBack` lists in `src/lib/app-link-rules.json` alone
+- [x] These trigger neither: a website-only change, any other part of that rules file, the README, the lock file, the test app's block, and the real version commit `0af6e790b` (version code and comment)
+- [x] Waiting, in review, approved but not published, and refused each still read as owed; published reads as ok
+- [x] Google unreadable right after an upload still reads as owed; with no earlier answer it reads as unproven; a live version missing from the record reads as unproven
 - [ ] After "not now", the next `/push` asks again and builds nothing; with nothing to push it still checks
-- [ ] A bundle without the production Firebase app id is refused before upload
-- [ ] Each rule the script enforces (app-code list, release states, unreadable Google, version bump, bundle check) was seen to fail its test when removed from the script
+- [x] A bundle without the production Firebase app id is refused before upload (also with the real build 3 bundle and a wrong id)
+- [x] Each rule the script enforces (app-code list, release states, unreadable Google, version bump, bundle check) was seen to fail its test when removed from the script (36 of 36, `--mutants`)
 - [ ] `--check` against the real Google Play names the same live version as Play Console
+
+## Known small gaps (review, 2026-12-25; not fixed)
+
+- If raising the version code failed, `/push` still announces a password dialog before the upload is refused.
+- A version Google refused, whose production release is then discarded by hand, is offered again as waiting.
+- After an upload, an error while recording it other than a refused commit reads as unproven; the next `/push` finishes the record.
+- Taking an app change back uses up one version code.
+
+Not tried for real yet: a signed build and upload through the script. The same build without signing ran on 2026-12-25 and its bundle passed the check.
 
 ## Related
 
