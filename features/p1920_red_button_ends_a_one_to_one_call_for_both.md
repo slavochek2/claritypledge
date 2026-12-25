@@ -100,28 +100,24 @@ below and not left to follow the red button by accident.
 | What the other person sees | "{name} left the call. You're the only one here." and a 5-minute wait | "The call has ended." with the end sound, at once (P1711 D23, unchanged wording) |
 | A connection lost by itself (the engine gave up reconnecting) | a Leave: "The call connection was lost." with Rejoin; the other waits up to 5 minutes | **unchanged** |
 | The same person joins from another tab or device | the old tab lets go | **unchanged** |
-| Page close or reload while in the call with the other person | leaves | `[FOUNDER DECISION: page close]` below |
-| Starting or joining a group or event call from inside a one-to-one | leaves | `[FOUNDER DECISION: another call]` below |
+| Page close or reload while in the call with the other person | leaves | **unchanged** (D2) |
+| Starting or joining a group or event call from inside a one-to-one | leaves | **ends the one-to-one for both** (D3) |
 | Red button while a Rejoin after a lost connection is still connecting | leaves, the other keeps the call | ends for both (it is the red button) |
 | Sign-out, switching account, "End and accept", a join that never connected | ends for both | unchanged |
 | Ringing (Cancel, Decline, timeouts) | as today | unchanged |
 | Group chat calls, meeting links, events | Leave with Rejoin | unchanged |
 
-`[FOUNDER DECISION: the word on the button]` The button reads "Leave" today in every call. In a one-to-one
-it will end the call for both. Options: (A) keep "Leave" everywhere, one word, and the behaviour differs by
-call kind; (B) a one-to-one reads "End call", P1711 D23's word, which no longer exists in the app's copy
-and would be added back. A phone shows no word under the button after P1918, so there this is the name a
-screen reader and the tooltip give. Not chosen here.
+**Founder decisions, 2026-12-25** (the founder accepted all three recommendations):
 
-`[FOUNDER DECISION: page close]` A browser cannot tell a closed tab from a reload. Options: (A) both stay a
-Leave as today: a reload does not end the call (P1793's own criterion), and after a closed tab the other
-person reads the "left the call" line and presses the red button themselves, or waits 5 minutes;
-(B) both end the call for both, as before P1793: a reload by mistake ends the call. Recommend A, because
-B makes an accidental reload cost the call and A costs the other person one press.
-
-`[FOUNDER DECISION: another call]` Starting or joining a group or event call while in a one-to-one.
-Options: (A) it ends the one-to-one for both, as before P1793 (it is a deliberate departure);
-(B) it stays a Leave as today. Recommend A, for the same reason as the red button.
+- **D1, the word on the button:** a one-to-one call reads **"End call"** (P1711 D23's word, added back to the
+  app's copy). Group calls, meeting links and events keep **"Leave"**. A phone shows no word under the button
+  after P1918, so there this is the name a screen reader and the tooltip give. Rejected: "Leave" everywhere.
+- **D2, page close:** a closed tab and a reload both stay a Leave, as today, because a browser cannot tell
+  them apart. A reload does not end the call. After a closed tab the other person reads the "left the call"
+  line and presses the red button, or waits 5 minutes. Rejected: ending for both, because an accidental
+  reload would cost the call.
+- **D3, another call:** starting or joining a group or event call from inside a one-to-one ends the
+  one-to-one for both, because it is a deliberate departure. Rejected: a Leave, as today.
 
 ## Predecessor Sections Superseded
 
@@ -130,13 +126,13 @@ Options: (A) it ends the one-to-one for both, as before P1793 (it is a deliberat
 | Founder decision in Problem | "one red button that means leave, everywhere. In a one-on-one the other person stays in the call and the person who left gets the same leave screen with Rejoin." | Superseded for a one-to-one | Redesign, first row |
 | Solution 1 | "Pressing it takes only you out." | Superseded | Redesign, first row |
 | Solution 2 | "The person who left from the call screen gets P1777's leave screen: \"You left the call\" and **Rejoin**" | Superseded after a red-button press; still valid after a lost connection | Redesign, rows 2 and 4 |
-| Solution 3 | the "left" line for the person who stays | Partly superseded: no longer shown after a red-button press; still shown after a page close if that stays a Leave | Founder decision "page close" |
+| Solution 3 | the "left" line for the person who stays | Partly superseded: no longer shown after a red-button press; still shown after a page close | D2 |
 | Solution 5 | "Leave with nobody else in the call, or before this tab's join has finished, ends the call for both" | Extended to every press | Redesign, first row |
 | Solution 7, row "Red button" | "leaves (Solution 5 for the last one out)" | Superseded | Redesign, first row |
-| Solution 7, rows "Page close or reload" and "Starting or joining a group or event call" | "leaves" | Open | The two founder decisions |
+| Solution 7, rows "Page close or reload" and "Starting or joining a group or event call" | "leaves" | Page close or reload: still valid. Another call: superseded | D2, D3 |
 | Solution 7, row "Leave while a Rejoin ... still connects" | "leaves" | Superseded | Redesign |
 | Acceptance Criteria 2 and 3 | "Pressing Leave in a one-on-one ... shows \"You left the call\" with Rejoin to the person who left; the other person stays in the call" and "Rejoin within the alone time brings the person back" | Superseded for a press; Rejoin after a lost connection stays | Acceptance Criteria below |
-| Acceptance Criterion 1 | "the red button reads **Leave**" | Open | Founder decision "the word on the button" |
+| Acceptance Criterion 1 | "the red button reads **Leave**" | Superseded for a one-to-one | D1 |
 
 Still valid and not touched: Solution 4 (5 minutes alone), Solution 6 (a lost connection is a Leave),
 Solution 8, the "dropped" line, and every non-goal except the one this spec is about.
@@ -148,8 +144,8 @@ Solution 8, the "dropped" line, and every non-goal except the one this spec is a
 2. The person who pressed is taken out as a hang-up does today (no leave screen, no Rejoin). The other
    person gets today's end: "The call has ended." and the end sound.
 3. A lost connection, a takeover from another tab, and the 5-minute alone rule behave as P1793 built them.
-4. Page close and reload, and starting another call, follow the founder's two decisions. Until they are
-   answered, those paths are not changed.
+4. Page close and reload stay a Leave (D2). Starting or joining another call ends the one-to-one for both
+   (D3). The button in a one-to-one reads "End call" (D1).
 5. The change is made where the red button's press is handled, or by giving the shared functions a named
    reason for the departure. It must not change a path this spec lists as unchanged.
 6. No server change: the hang-up call exists, and the sweep is not edited.
@@ -189,7 +185,7 @@ Added:
   press (`use-after-leave.ts`, the call bar and the floating window through the same end handler).
 - `src/app/contexts/use-start-room.ts`, `call-provider.tsx` (the join notice's decline) and
   `use-call-unload.ts`, only as far as the founder's decisions say.
-- The button's word in a one-to-one, only if the founder chooses B.
+- The button's word in a one-to-one: "End call" (D1).
 - Tests that describe the one-to-one Leave: `src/tests/p1793-direct-leave.test.tsx`,
   `p1793-after-leave-direct.test.tsx`, `p1711-call-bar-strip.test.tsx`, `p1711-call-screen.test.tsx`,
   `p1711-call-ui.test.tsx`, `p1711-call-provider-room-start.test.tsx`, `p1796-floating-window.test.tsx`,
@@ -208,7 +204,7 @@ Added:
 | A press by mistake ends the call for both; the way back is to call again. | ACCEPT | This is the founder's choice of 2026-12-25 and how a phone call works. P1793 was built to avoid it, so the founder has now seen both. |
 | `leaveDirect` and `leavesOnly` are shared with three other paths; a change to them silently changes a page reload or a switch to a meeting. | MITIGATE | Requirement 5: the reason for the departure is named at each call site, and each path in the Redesign table has its own test. |
 | P1865 (host mutes and removes people, open branch) changes `call-provider.tsx`. | MITIGATE | Read that branch's list of changed files before building; whichever ships second rebases. |
-| About a dozen tests and several browser cases assert the Leave this spec removes. | MITIGATE | Each is rewritten to the new rule and names this spec; none is deleted. The lost-connection and reload cases stay as they are until the founder decides. |
+| About a dozen tests and several browser cases assert the Leave this spec removes. | MITIGATE | Each is rewritten to the new rule and names this spec; none is deleted. The lost-connection and reload cases stay as they are (D2). |
 
 **Non-Goals**
 
@@ -229,8 +225,8 @@ Added:
       connection dropped is offered Rejoin and it brings them back, as before.
 - [ ] Group chat calls, meeting links and events still leave with Rejoin (their tests stay green).
 - [ ] Ringing behaves as before.
-- [ ] `[FOUNDER DECISION]` The founder's answers to "the word on the button", "page close" and "another
-      call" are recorded in this spec, and each is built and tested as answered.
+- [ ] D1, D2 and D3 are each built and tested: a one-to-one reads "End call" and every other call "Leave";
+      a reload does not end the call; starting or joining another call ends the one-to-one for both.
 - [ ] Surfaces not in scope are visually unchanged.
 - [ ] The P1793, P1711, P1777 and P1796 call suites pass; each test rewritten for this spec names it.
 - [ ] Regression check for the failure being corrected: a two-person browser test on TEST presses the red
@@ -238,8 +234,9 @@ Added:
 
 ## Next Steps
 
-The founder answers the three decisions above. Then the spec review (it runs on `/dev`'s entry when no
-stamp exists), then `/dev`.
+`/dev p1920`, in its own worktree. The spec review runs on its entry (no stamp exists yet). Not blocked by
+P1918: on 2026-12-25 the two shared only `src/tests/p1711-call-screen.test.tsx` and the support guide, and
+P1918 does not rename the button. Whichever ships second rebases.
 
 ## Related
 

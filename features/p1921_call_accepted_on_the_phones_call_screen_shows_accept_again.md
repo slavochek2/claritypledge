@@ -88,9 +88,8 @@ From the moment the app opens after Accept on the phone's call screen, the perso
 connecting: the caller's name once it is known and "Connecting…" (today's word on the call screen), with a
 way to cancel. No Accept button, no "is calling you...", and no ringing rings. The chat is not shown first.
 
-`[FOUNDER DECISION: what the connecting screen offers]` While it connects, the one action is to give up on
-the call. Options: (A) the call screen's own red button, as while a call is joining; (B) no button until
-connected. Not chosen here; A is what a call that is joining shows today.
+**Founder decision, 2026-12-25 (D1):** while it connects, the screen offers the call screen's own red button,
+to give up on the call, as a call that is joining shows today. Rejected: no button until connected.
 
 ## Actual Behavior
 
@@ -143,7 +142,7 @@ returned no ruling on what the page shows during a hand-over (both logs searched
       sees what happened and is not left on a connecting screen.
 - [ ] A call that rings in while the app is open and on screen still shows Decline and Accept as today.
 - [ ] In a browser (no app), an incoming call is unchanged, and a link with `#answer=` answers nothing.
-- [ ] `[FOUNDER DECISION]` The founder's answer on what the connecting screen offers is recorded here.
+- [ ] While the call connects, the red button is there and gives up on the call (D1).
 - [ ] Regression test passes for the page half (hand-over set: no Accept in the page).
 - [ ] No console errors during the flow.
 
