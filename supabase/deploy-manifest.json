@@ -35,13 +35,13 @@
       "call-push": "512d18b80fd9b002ce13b70bbe9725999497b4bc90295176254a8a99faea4dac",
       "send-message-alerts": "d2e039cf4110f9af78660e95f0e13ab306f15c6de52cebc9d1c52f06bf5a2710",
       "newsletter-subscription": "91595a5da44ba9046e2eae2955eeaaed0619f1312ead8746fb5d90385f0bd311",
-      "stripe-checkout": "9b79182ac9369a995c82f356d205e1487631175605749b36f8f5f9cd112cad61",
-      "stripe-webhook": "b408736500c11c98d8c3affb92f0411cab3ea1469e4e058f602e5db83e242d9d",
+      "stripe-checkout": "aac1ebb6c948d573e600ae6b96b3d25e8a77595029c5836f46192567939c5114",
+      "stripe-webhook": "bb809d5c62b3aac5385336e0f40aba57aaa1b7c96e895236df6e9c4a75160464",
       "call-recording": "8c4468b28fcec7dc4be66b6bdcd5e592443ace282eeaf66c6acd7559f9e74f58",
       "mail-counts": "d517d5f3d84c0db758663caf15947a1d5605e3d5f2150514649ea009f638572f",
       "support-agent": "db0acfb80b4f40e3afa327d83b17b14cc5ae35a184f1856a1d7a0994fe1f9af6"
     },
-    "functions_deployed_at": "2026-12-25T03:37:36Z",
+    "functions_deployed_at": "2026-12-25T07:09:22Z",
     "migrations": [
       "20250101",
       "20250117",
