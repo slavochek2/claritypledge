@@ -1,5 +1,5 @@
 ---
-status: week
+status: in-progress
 type: bug
 rank: 453
 severity: medium
@@ -11,8 +11,10 @@ exec_model: opus
 exec_effort: high
 tags: [calls, android-app, incoming-call, hand-over]
 disclosure: public
-delivery_stage: create-bug
-pipeline_ran: [create-bug]
+delivery_stage: dev
+pipeline_ran: [create-bug, dev]
+spec_review_hash: 4282859a8d6a4404e52b32b8aa50cc289393d85b1d2ad80bdb4de014ebd1aa5b
+spec_review_vendors: [gemini, openrouter]
 ---
 
 # P1921: A call accepted on the phone's call screen shows Accept again in the app
@@ -53,9 +55,17 @@ So the hand-over was built to stop a second **ringtone**, and to show the card a
 incoming card with Accept and Decline. P1738's own text says the person "never hears two ringtones or sees
 two Accept buttons" (Solution 5, "One ring inside the app"); the second Accept is what is seen here.
 
-UNVERIFIED: whether the pulsing rings the founder describes are the phone's own call screen still on top
-for a moment, or the page. On main the page's incoming card has no pulsing rings; P1918 (open branch) adds
-them to the phone's incoming screen, and they would show during a hand-over too unless this is fixed.
+The pulsing rings the founder describes are most likely the page's own: P1918 has shipped, and the page's
+incoming card draws `CallRings` around the caller on a phone (`IncomingCall.tsx`). Not ruled out: the
+phone's own call screen still on top for a moment.
+
+Two more parts of the gap, found by the spec review (2026-12-25):
+
+5. `endHandover` runs as soon as the app confirms the Accept, before the microphone and the server's accept.
+   From then on the card shows because the page's own Accept is under way (`answering`), not because of the
+   hand-over. A fix keyed to `handedOverCall()` alone leaves the card up for that whole wait.
+6. `direct.incoming` is the only trigger `useStoreAppCall` reads: the page's Accept runs when the incoming
+   call is the marker's call. The fix must keep building it and change only what is drawn.
 
 ## Invariants
 
@@ -101,12 +111,17 @@ Accept in its busy state, then the call. The ringtone does not play (that part o
 - `src/app/contexts/use-incoming-call.ts` — the hand-over is folded into `incoming.answering`, so the
   incoming card is still built.
 - `src/app/components/calls/IncomingCall.tsx` — renders Decline and Accept for any incoming call, busy or
-  not. P1918's branch changes this file (the incoming dock); build after it ships, or on top of it.
+  not (P1918's dock is on main).
 - `src/app/contexts/use-store-app-call.ts`, `src/lib/store-app-calls.ts` — the marker and the hand-over
-  state (`handedOverCall`, `subscribeHandover`) that a connecting screen can read from the first render,
-  before the call list has loaded.
-- The chat page's call layer (`src/app/contexts/call-layer-overlays.tsx`) — where a connecting screen for a
-  handed-over call would be shown in place of the chat.
+  state (`handedOverCall`, `subscribeHandover`) that a connecting screen can read before the call list has
+  loaded.
+- `src/app/contexts/direct-call-shared.ts` — the `Incoming` and `DirectFlow` types the connecting screen
+  reads.
+
+The incoming layer is drawn from `call-layer-overlays.tsx`, which loads just after the app opens
+(`chat-layer.tsx`, `now: true`) and is precached by the service worker. The connecting screen can therefore
+appear only once that chunk is in, a moment after the first paint. That gap is far shorter than the
+call-list load the founder saw, and AC 2 is checked on the phone.
 
 ## Severity
 
@@ -117,17 +132,43 @@ a moment of the wrong screen, on the surface where a first-time user meets the p
 
 Treat a handed-over call as a call that is joining, not as one that is ringing in:
 
-1. While `handedOverCall()` is set, the page shows the call's connecting screen (name when known,
-   "Connecting…") from the first render, over the chat, and builds no incoming card for that call.
-2. Accept's own steps do not change (confirm with the app, microphone, accept). When the hand-over ends
-   without a join (refused by the app, call gone, microphone refused, 20 seconds), fall back as the
-   invariants say.
-3. Tests: a unit test for the page half (hand-over set: no `incoming-accept`, the connecting screen shown;
-   hand-over refused: the ordinary card or the end message), and a look on a real Android phone.
+1. **Confirm at once.** The page asks the app to confirm the marker as soon as it reads it, not once the call
+   shows. A marker the app refuses (a link in a chat) ends the hand-over at once and shows nothing. Only a
+   confirmed hand-over is drawn as connecting, and only a confirmed one can decline anything (Invariant 1).
+2. **Keyed to the handed-over call, and lasts until the join.** For that call id, from the app's
+   confirmation until the page's Accept hands the call to the call screen (`connectTo`, after which P1918's
+   `opening` shows Connecting…), the incoming layer draws the connecting screen. The incoming call is still
+   built, so `useStoreAppCall` still answers it and still reports `ringDone`. The hand-over no longer ends
+   when the app confirms; it ends when the Accept resolves (joined or refused), or as below.
+3. **Before the call list has loaded,** the same screen shows from the marker alone, with the chat's name
+   when the chat list knows it.
+4. **What it draws.** The caller's picture and name (once known), "Connecting…" (`CALL_SCREEN_COPY.connecting`),
+   no rings, and one red button with the call screen's Leave (D1).
+5. **Endings.** The call ends, or is answered on another device, before the page's Accept starts: the
+   existing short note ("The call has ended." / "Answered on another device.") and the hand-over ends. The
+   microphone is refused: the hand-over ends and the ordinary card shows with its microphone help, so the
+   person can allow it and press Accept (Invariants 2 and 3). The call never shows within 20 seconds: the
+   hand-over ends with "The call has ended." unless the call is ringing, in which case the ordinary card shows.
+   A different call ringing in meanwhile gets its own ordinary card (AC 5).
+6. **The red button** declines the handed-over call (D2). It works before the call list has loaded, and
+   ending the hand-over disarms the marker, so the call can no longer answer itself afterwards.
+7. Tests: unit tests for the page half (each ending above, the red button before and after the list loads,
+   an unconfirmed marker shows nothing), and a look on a real Android phone.
 
-Surface spread: `handedOverCall` has two readers today (`use-incoming-call.ts`, `use-ring-signals.ts`);
-both were read for this report. The iPhone path (`noticeOnly`) has no call screen of its own and is not
-part of this bug.
+Surface spread: `handedOverCall` has two direct readers (`use-incoming-call.ts`, `use-ring-signals.ts`) and
+one indirect one: `useStoreAppCall` reads `incoming.answering`, which the hand-over sets, to report
+`ringDone` (review). All three were read. The iPhone path (`noticeOnly`) has no call screen of its own and
+is not part of this bug.
+
+**D2 (agent's call, 2026-12-25, from the existing decline path):** the red button sends the call's
+decline, which already hangs the call up when the server has taken an Accept meanwhile. The caller sees
+"Call declined". Rejected: hang up, which ends a call still ringing as missed ("No answer"), though the
+person did turn it down.
+
+**D3 (agent's call, 2026-12-25):** the connecting screen is drawn by the incoming layer, which already owns
+this call until `connectTo`, and not as a new state of the call screen. A new call-screen state would run
+the in-call screen's controls and panels (chat, transcribe) for a call nobody has joined. The hand-off to
+the call screen is the one P1918 made for an ordinary Accept.
 
 Rejected-alternatives check: `scripts/search-decisions.sh` for hand-over, `answer=`, "accept again"
 returned no ruling on what the page shows during a hand-over (both logs searched).
@@ -135,11 +176,12 @@ returned no ruling on what the page shows during a hand-over (both logs searched
 ## Acceptance Criteria
 
 - [ ] On a real Android phone with the app, a call accepted on the locked phone's call screen never shows
-      an Accept button or "is calling you..." in the app afterwards.
+      an Accept button or "is calling you..." in the app afterwards, unless the hand-over failed (AC 4).
 - [ ] From the first screen after unlocking, the app shows the call connecting, not the chat.
 - [ ] The call connects as before, with the microphone asked first when it was not yet allowed.
 - [ ] If the hand-over fails (the caller cancelled meanwhile, or the microphone is refused), the person
-      sees what happened and is not left on a connecting screen.
+      sees what happened and is not left on a connecting screen: the end note for a call that is gone or
+      was answered elsewhere, the ordinary card with its microphone help for a refused microphone.
 - [ ] A call that rings in while the app is open and on screen still shows Decline and Accept as today.
 - [ ] In a browser (no app), an incoming call is unchanged, and a link with `#answer=` answers nothing.
 - [ ] While the call connects, the red button is there and gives up on the call (D1).
