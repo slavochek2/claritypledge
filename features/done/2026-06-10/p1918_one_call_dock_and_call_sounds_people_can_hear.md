@@ -292,7 +292,7 @@ the sounds are made in the browser. What is new is one browser suite, `e2e/p1918
 - **Fits the plan limit today?** Yes. The target is the self-hosted TEST server, a fixed-price machine in the registry, so a
   run adds no per-request charge. Runs are by hand on changes to the call screen: `runs per month` x 180 requests, x 51 KB,
   x 2 users. At 25 runs a month that is 4,500 requests, 1.3 MB and 50 users.
-  Support answers stay under the support key's own limit of $3.00 a day in total, which this does not change.
+  Support answers stay under the support key's own daily limit in total, which this does not change.
 - **Fits at 10x?** Yes: ten times the answers still stops at that limit; 250 runs is 45,000 requests, 13 MB and 500 users. If TEST were switched back to hosted, 500 users is
   1% of the free plan's 50,000 and 13 MB is 0.3% of its 5 GB of egress.
 - **Upgrade:** none needed.
