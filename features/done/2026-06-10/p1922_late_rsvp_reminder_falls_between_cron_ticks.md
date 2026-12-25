@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 454
 severity: low
@@ -13,7 +13,6 @@ exec_model: opus
 exec_effort: high
 tags: [event-emails, reminder, cron, dispatch]
 disclosure: public
-delivery_stage: fix
 pipeline_ran: [create-bug, reproduce, fix]
 reproduce_artifact:
   test_file: supabase/functions/_shared/p1922-late-rsvp-reminder.test.ts
@@ -24,6 +23,7 @@ reproduce_artifact:
   reproduced_at: 2026-12-25
 spec_review_hash: 2a79dc2d0d8901d831b26c27f6ddba6d880c206be512d7d72d9433ead85bc67b
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-25
 ---
 
 # P1922: An RSVP made in the last half hour before the reminder time never gets its reminder
