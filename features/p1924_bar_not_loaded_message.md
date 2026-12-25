@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: bug
 rank: 455
 severity: low
@@ -9,7 +9,7 @@ created_date: '2026-12-25'
 tags: [transcription, copy]
 disclosure: public
 delivery_stage: fix
-pipeline_ran: [create-spec, reproduce, fix]
+pipeline_ran: [create-spec, reproduce, fix, finish, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -45,10 +45,12 @@ A failed bar has its own reason, `connection`, and says (founder): "Could not st
 
 ## Done-When
 
-- [ ] A bar that cannot download gives the reason `connection`, never asks for the microphone and ends the seat; the test fails without the change.
-- [ ] The call and the chat show the founder's sentence for it, also on an automatic join; a microphone failure keeps its own.
-- [ ] The /transcribe page says the same sentence for it, followed by its own "You can still read the chat."; a microphone failure keeps its line.
-- [ ] The commit's own test run passes.
+- [x] A bar that cannot download gives the reason `connection`, never asks for the microphone and ends the seat; the test fails without the change.
+- [x] The call and the chat show the founder's sentence for it, also on an automatic join; a microphone failure keeps its own.
+- [x] The /transcribe page says the same sentence for it, followed by its own "You can still read the chat."; a microphone failure keeps its line.
+- [x] The commit's own test run passes.
+
+Evidence: `p1604-provider-session-rules` fails with the old reason restored; `p1604-room-page` fails with either half of the page change removed; `p1711-auto-start-failure` and `p1711-call-auto-transcribe` hold the sentence. The commit's run passed. Not checked: a real dropped download on a phone.
 
 ## Related
 
