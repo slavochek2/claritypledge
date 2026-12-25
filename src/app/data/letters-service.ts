@@ -913,6 +913,15 @@ interface RequestLetterResponseSigninPayload {
   positions: Array<{ pointId: string; position: number }>;
 }
 
+/** What a function answered with its error; empty when that was not JSON. */
+async function errorBody(error: FunctionsHttpError): Promise<Record<string, unknown>> {
+  try {
+    return await (error.context as Response).clone().json();
+  } catch {
+    return {};
+  }
+}
+
 /**
  * P684 AD1: Request magic-link sign-in for one-to-many letter response submission.
  * Calls the `request-letter-response-signin` edge function which creates the auth user
@@ -931,10 +940,7 @@ export async function requestLetterResponseSignin(
   if (error) {
     // FunctionsHttpError: parse via fnError.context (IS the Response) — not fnError.context.response. See P683 KDD.
     if (error instanceof FunctionsHttpError) {
-      let body: Record<string, unknown> = {};
-      try {
-        body = await (error.context as Response).clone().json();
-      } catch { /* body not JSON — fall through */ }
+      const body = await errorBody(error);
       throw new Error((body?.message as string) ?? (body?.error as string) ?? error.message ?? 'Request failed');
     }
     throw error;
@@ -952,26 +958,27 @@ export async function requestLetterResponseSignin(
  * Called by the `/letter/:letterId/confirm` route after Supabase auth has established
  * a session. The user JWT is automatically included by the Supabase client.
  *
+ * P1923: `tokenHash` is the one-time token from the emailed link. The server saves a stored response only with it,
+ * and answers `expired` without it.
+ *
  * Returns `{ ok: true }` on success, or an error body so the caller can check
  * `{ error: 'expired' | 'hijack' | 'unauthenticated' | 'invalid' }`.
  *
  * FunctionsHttpError: parse via fnError.context (IS the Response) — not fnError.context.response. See P683 KDD.
  */
 export async function confirmLetterResponse(
-  letterId: string
+  letterId: string,
+  tokenHash: string | null,
 ): Promise<{ ok: true } | { error: string; message?: string }> {
   const { data, error } = await supabase.functions.invoke('confirm-letter-response', {
-    body: { letterId },
+    body: { letterId, tokenHash },
   });
   clearListReturnCache(); // P1364: an own write to a cached table — Back must not serve the pre-write list (it writes story_verifications and point_positions)
 
   if (error) {
     // FunctionsHttpError: parse via fnError.context (IS the Response) — not fnError.context.response. See P683 KDD.
     if (error instanceof FunctionsHttpError) {
-      let body: Record<string, unknown> = {};
-      try {
-        body = await (error.context as Response).clone().json();
-      } catch { /* body not JSON — fall through */ }
+      const body = await errorBody(error);
       // Return the error body so caller can branch on error type
       return {
         error: (body?.error as string) ?? 'unknown',

@@ -11,7 +11,7 @@
  * authenticated user and nothing is submitted → both assertions fail.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, waitFor } from '@testing-library/react';
+import { fireEvent, render, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
 // --- Mocks ---------------------------------------------------------------
@@ -148,5 +148,21 @@ describe('P935: authenticated user on letter-response signup gate', () => {
     expect(queryByText('Continue with Google')).not.toBeNull();
     expect(queryByText('Save my responses')).not.toBeNull();
     expect(mockSubmitAuthenticated).not.toHaveBeenCalled();
+  });
+
+  // P1923: only the letter's own email saves the reply, so Resend must send that one again.
+  it('Resend Link sends the letter email again, with the same answers', async () => {
+    const { signInWithEmail } = await import('@/app/data/api');
+    sessionStorage.setItem('letter-response-draft-L1', JSON.stringify({ ratings: [{ storyId: 's1', rating: 2 }], positions: [] }));
+    const { container, findByRole, findByText } = renderAt('?source=letter-response&letterId=L1');
+    fireEvent.change(container.querySelector('input[type="text"]')!, { target: { value: 'Rae Reader' } });
+    fireEvent.change(container.querySelector('input[type="email"]')!, { target: { value: 'rae@example.com' } });
+    fireEvent.submit(container.querySelector('form')!);
+    fireEvent.click(await findByRole('button', { name: /Resend Link/ }));
+    await findByText('New link sent!');
+    expect(mockRequestSignin).toHaveBeenCalledTimes(2);
+    expect(mockRequestSignin.mock.calls[1]).toEqual(mockRequestSignin.mock.calls[0]);
+    expect(mockRequestSignin.mock.calls[1]![0]).toMatchObject({ letterId: 'L1', email: 'rae@example.com', ratings: [{ storyId: 's1', rating: 2 }] });
+    expect(signInWithEmail).not.toHaveBeenCalled();
   });
 });

@@ -12,10 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CheckCircle2Icon, InfoIcon, RefreshCwIcon } from "lucide-react";
 import { signInWithEmail } from "@/app/data/api";
-import { requestLetterResponseSignin } from "@/app/data/letters-service";
-import { CURRENT_TERMS_VERSION } from "@/lib/constants";
 import { rememberSignupTick } from "@/app/data/signup-tick";
-import { POSITION_VALUES, type PositionType } from "@/app/types";
 import { analytics } from "@/lib/mixpanel";
 import { getPositionVerb } from "@/lib/auth-gate-utils";
 import { GoogleAuthButton } from "@/app/components/auth/google-auth-button";
@@ -24,6 +21,7 @@ import { isSafeReturnPath } from "@/auth/redirect-allowlist";
 import { profilePath } from "@/lib/profile-path";
 import { LetterReplySaving } from "./letter-reply-saving";
 import { useLetterReplySave } from "./use-letter-reply-save";
+import { isLetterReply, resendSignupLink, sendLetterReplyLink } from "./send-letter-reply-link";
 
 function readAuthGateParams(searchParams: URLSearchParams) {
   const found: Record<string, string> = {};
@@ -142,34 +140,9 @@ export function SignupPage() {
     setIsSubmitting(true);
     setError("");
 
-    // P684: Letter-response path uses the edge function (admin generateLink → OTP, cross-browser).
-    // Standard PKCE magic links fail when email opens in a different browser from the signup tab.
-    const isLetterResponse = searchParams.get('source') === 'letter-response';
-
     try {
-      if (isLetterResponse) {
-        const letterId = searchParams.get('letterId') ?? '';
-        const draftJson = sessionStorage.getItem(`letter-response-draft-${letterId}`);
-        const draft = draftJson
-          ? (JSON.parse(draftJson) as {
-              ratings: Array<{ storyId: string; rating: number }>;
-              positions: Array<{ pointId: string; position: string }>;
-            })
-          : { ratings: [], positions: [] };
-
-        await requestLetterResponseSignin({
-          letterId,
-          name: name.trim(),
-          email: email.trim(),
-          termsAccepted: true,
-          termsVersion: CURRENT_TERMS_VERSION,
-          ratings: draft.ratings,
-          positions: draft.positions.map((p) => ({
-            pointId: p.pointId,
-            position: POSITION_VALUES[p.position as PositionType] ?? 0,
-          })),
-        });
-
+      if (isLetterReply(searchParams)) {
+        await sendLetterReplyLink(searchParams, name, email);
         noteLinkSent(email, 'signup_magic_link_sent', { source: 'letter-response' });
         setIsSubmitted(true);
       } else {
@@ -200,7 +173,7 @@ export function SignupPage() {
     setResendError("");
     setResendSuccess(false);
     try {
-      const { error } = await signInWithEmail(email, 'signup', signupLinkOptions());
+      const { error } = await resendSignupLink(searchParams, name, email, signupLinkOptions());
       if (error) {
         setResendError("Failed to send. Please try again.");
       } else {

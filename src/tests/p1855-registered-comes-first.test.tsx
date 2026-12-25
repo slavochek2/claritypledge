@@ -162,6 +162,7 @@ vi.mock('@/app/components/shared/banner', () => ({
 }));
 
 import { AuthCallbackPage } from '@/auth/AuthCallbackPage';
+import { rememberEmailIntent } from '@/auth/sign-in-intent';
 import { EventDetail } from '@/app/prototypes/events/components/EventDetail';
 import { RsvpConfirm } from '@/app/prototypes/events/components/RsvpConfirm';
 import { learnCardCommunityKey } from '@/app/prototypes/events/prep/PrepRoom';
@@ -186,6 +187,7 @@ function SignUp() {
     const back = new URLSearchParams({ source: 'signup' });
     for (const k of ['redirect', 'action']) if (q.get(k)) back.set(k, q.get(k)!);
     db.signedIn = true;
+    rememberEmailIntent(back, 'user-id-1234'); // what /auth/verify does with the link (P1923)
     navigate(`/auth/callback?${back.toString()}`, { replace: true });
   }, [search, navigate]);
   return null;

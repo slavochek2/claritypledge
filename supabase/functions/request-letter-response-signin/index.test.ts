@@ -183,6 +183,23 @@ Deno.test('a complete response to the letter is stored and the reader is mailed 
   assertEquals(reservations(ctx, 'target'), 1);
 });
 
+Deno.test('P1923: the stored response is tied to the token in its own email, and a repeat request to the newer one', opts, async () => {
+  const ctx = setup();
+  const digests: unknown[] = [];
+  for (const n of [0, 1]) {
+    assertEquals((await ctx.send()).status, 200);
+    const link = linksIn(ctx.sent[n].text).find((l) => l.includes('/confirm?token_hash='))!;
+    const token = new URL(link).searchParams.get('token_hash')!;
+    const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))), (b) => b.toString(16).padStart(2, '0')).join('');
+    const rows = ctx.db.rows('letter_response_pending');
+    assertEquals(rows.length, 1);
+    assertEquals(rows[0].emailed_token_digest, digest);
+    assert(!JSON.stringify(rows[0]).includes(token), 'the token itself is not stored');
+    digests.push(digest);
+  }
+  assert(digests[0] !== digests[1]);
+});
+
 Deno.test('a response that answers only part of the letter, or nothing yet, is stored', opts, async () => {
   for (const partial of [
     { ratings: [{ storyId: STORY_2, rating: 3 }], positions: [] },

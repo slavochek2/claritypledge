@@ -82,7 +82,7 @@ This is the **critical transaction handler** that runs after both magic link ver
 9. **Trust columns are set server-side, not in the upsert (P880):** `markSelfVerified()` → `mark_self_verified()` RPC (flips `is_verified` only when `auth.users.email_confirmed_at` is set), then `setMyPledge(hasPledged)` → `set_my_pledge()` RPC (pledging requires the caller to already be verified). Both are non-fatal; a later login re-runs them.
 10. `replayLetterPositions()` → `replay_letter_positions()` RPC lifts any letter positions staged while unverified (P1093). Non-fatal.
 11. `refreshProfile()`, analytics identify/track, clear `pendingVerificationEmail` from `sessionStorage`
-12. **Post-auth actions**, in this order: `action=rsvp` (P61) · `action=join-org` (P1076/P1193) · batch-restore anonymous positions from `localStorage` (P502) · link anonymous letter completions from `sessionStorage` (P581) · `action=set-position` (P458) · `action=start-story` / `open-chat` (P458)
+12. **Post-auth actions**, in this order (the pledge, `rsvp`, `join-org` and `set-position` need a started sign-in, see [below](#a-started-sign-in-p1923)): `action=rsvp` (P61) · `action=join-org` (P1076/P1193) · batch-restore anonymous positions from `localStorage` (P502) · link anonymous letter completions from `sessionStorage` (P581) · `action=set-position` (P458) · `action=start-story` / `open-chat` (P458)
 13. Redirect to `redirect` param if it passes the allowlist, otherwise **`/feed`**
 
 **Email links do not arrive here directly (P1325).** They open `/auth/verify?token_hash=…`
@@ -97,7 +97,7 @@ resolves. Never send or open that one; build the `/auth/verify` address from `ha
 
 | `source` | Entry point | `has_pledged` for new users |
 |----------|------------|----------------------------|
-| `pledge` | `/sign-pledge` (`createProfile()` in `use-pledge-form.ts`) | `true` — overrides an existing `false` |
+| `pledge` | `/sign-pledge` (`createProfile()` in `use-pledge-form.ts`) | `true` — overrides an existing `false`; without a started sign-in (P1923) the pledge is left as it is |
 | `signup` | `/signup` | `false` |
 | `login` | `/login` (Google or magic link) | `false` — Google creates the account (Option B) |
 | `live` | **No caller sends this.** `signInWithEmail`/`signInWithGoogle` type `source` as `'signup' \| 'pledge' \| 'login'`. The branch (and the by-email profile migration it gates) is retained for any historical pre-P396 guest profile only. | `false` |
@@ -277,6 +277,17 @@ fixed by the ticket's purpose. Admin and event-host accounts are refused (normal
 | `set-position` | `pointId` (UUID), `position=agree\|disagree\|neutral`, `redirect` | Auto-saves position on the point (P458) |
 | `start-story` | `pointId` | Redirects to `/chat?from=position&pointId={id}` (P458) |
 | `open-chat` | `pointId` | Same as `start-story` (P458) |
+
+### A started sign-in (P1923)
+
+The address only says *what* to do. The pledge, `rsvp`, `join-org` and `set-position` are done only when a one-time record in this browser (`src/auth/sign-in-intent.ts`) says the person started the sign-in that asked for exactly this:
+
+- **Google:** `signInWithGoogle` writes the record when the button is pressed; it counts only for an `oauth` sign-in newer than the one the browser already had. Both times come from the server, so the device clock does not matter.
+- **Email:** `AuthVerifyPage` writes it once the server has accepted the link's token, for the account it signed in. Nothing is needed from the browser that asked for the email.
+
+Without a matching record the page still finishes the profile, terms and redirect, and opens the page the address names. **A new way to reach the callback with one of these actions must write a record**, and a test must arrive through `e2e/helpers/email-link.ts`, not by opening the callback with a session.
+
+A stored letter reply follows the same rule: `confirm-letter-response` saves it only with the one-time token from its own email (`email-proof.ts`).
 
 `parseAuthGateIntent` also recognises `join-session` (`roomId`) and `create-story`, but `AuthCallbackPage` has no handler for them — they fall through to the generic redirect.
 

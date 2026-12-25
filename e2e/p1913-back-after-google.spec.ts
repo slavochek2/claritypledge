@@ -4,6 +4,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { supabaseAdmin } from './helpers/supabase-admin';
+import { passwordAsGoogle } from './helpers/google-session';
 import { createTestEvent, deleteTestEvent } from './helpers/test-event';
 import { createTestUser, deleteTestUsers, TEST_PASSWORD, type TestUser } from './helpers/test-user';
 
@@ -17,6 +18,7 @@ test.afterAll(async () => { expect(await deleteTestUsers([user, host].filter(Boo
 
 /** Google's chooser, then a second Google page, then our callback. Counts how often the one-time code is used. */
 async function fakeGoogle(page: Page, answer = 'code=one-time') {
+  const asGoogle = await passwordAsGoogle(page);
   const seen = { exchanges: 0, returnTo: '', sent: {} as { auth_code?: string; code_verifier?: string } };
   await page.route('**/auth/v1/authorize?**', (route) => {
     seen.returnTo = new URL(route.request().url()).searchParams.get('redirect_to')!;
@@ -40,7 +42,7 @@ async function fakeGoogle(page: Page, answer = 'code=one-time') {
       headers: { apikey: apikey!, 'content-type': 'application/json' },
       body: JSON.stringify({ email: user.email, password: TEST_PASSWORD }),
     });
-    return route.fulfill({ status: res.status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: await res.text() });
+    return route.fulfill({ status: res.status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(asGoogle(await res.json())) });
   });
   return seen;
 }

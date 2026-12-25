@@ -114,13 +114,17 @@ vi.mock('@/lib/mixpanel', () => ({
   isInternalAccount: vi.fn(() => false),
 }));
 
+import { rememberEmailIntent } from '@/auth/sign-in-intent';
+
 const NEW_ID = 'new-user-id-1441';
 const newSession = {
   user: { id: NEW_ID, email: 'new1441@example.com', user_metadata: { name: 'New Person' } },
 };
 const newProfile = { id: NEW_ID, slug: 'new-person', name: 'New Person', hasPledged: false };
 
+/** The person arrives from their own emailed link: /auth/verify has just redeemed it (P1923). */
 function renderCallback(url: string) {
+  rememberEmailIntent(new URLSearchParams(url.split('?')[1]), NEW_ID);
   return render(
     <MemoryRouter initialEntries={[url]}>
       <AuthProvider>

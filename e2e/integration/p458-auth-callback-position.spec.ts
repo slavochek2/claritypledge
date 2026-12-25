@@ -316,17 +316,16 @@ test.describe('P458: AuthCallbackPage — position save and redirect', () => {
     if (user?.user?.id) await deleteTestUser(user.user.id);
   });
 
-  test('auth callback with valid set-position params redirects to /point/:id after save', async ({ page }) => {
-    const { setTestSession } = await import('../helpers/test-user');
-    await setTestSession(page, user.email);
-
+  test('auth callback with valid set-position params redirects to /point/:id after save', async ({ page, baseURL }) => {
     // Navigate to auth callback with set-position intent
-    const callbackUrl = `/auth/callback?action=set-position&pointId=${point.id}&position=agree&redirect=${encodeURIComponent(`/point/${point.id}`)}`;
-    await page.goto(callbackUrl);
+    const callbackUrl = `${baseURL}/auth/callback?action=set-position&pointId=${point.id}&position=agree&redirect=${encodeURIComponent(`/point/${point.id}`)}`;
+    await page.goto(await generateMagicLinkUrl(user.email, callbackUrl)); // P1923: from the emailed link
 
     // Must redirect to the point page (not /events, not /signup)
     await page.waitForURL(/\/point\//, { timeout: 15000 });
     expect(page.url()).toContain(`/point/${point.id}`);
+    const { data } = await supabaseAdmin.from('point_positions').select('position').eq('point_id', point.id).eq('user_id', user.user.id);
+    expect(data).toEqual([{ position: 'agree' }]);
   });
 
   test('auth callback with invalid pointId does not crash — graceful fallback', async ({ page }) => {

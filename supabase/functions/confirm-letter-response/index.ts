@@ -9,6 +9,8 @@
  *   all reads of letter_response_pending and all writes.
  * - Hijack check: pending.user_id must match auth.uid() — mismatches → 403 + console.error.
  * - Idempotency: if delivery row already exists → return { ok: true } immediately.
+ * - P1923: the stored response is saved only for a caller who holds the token emailed with it (email-proof.ts);
+ *   without it the answer is `expired`, the same as when nothing is stored.
  * - All response data comes from the server-side pending row (never from request body).
  * - Only what belongs to the letter is written: a rating must name a story of the letter and a
  *   position a point sealed into it (the letter's snapshot decides), each id once (own-entries.ts).
@@ -26,6 +28,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { buildCorsHeaders, stdServe as serve } from '../_shared/members-only-serve.ts'; // P1809: refuses a guest
 import { lettersOwnEntries } from './own-entries.ts';
+import { holdsTheEmail } from './email-proof.ts';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -59,6 +62,12 @@ interface PendingRow {
   ratings_json: RatingEntry[];
   positions_json: PositionEntry[];
   expires_at: string;
+  emailed_token_digest: string | null;
+}
+
+interface ConfirmBody {
+  letterId?: unknown;
+  tokenHash?: unknown;
 }
 
 // ── Main handler ──────────────────────────────────────────────────────────────
@@ -82,14 +91,14 @@ serve(async (req: Request) => {
     }
 
     // ── Step 1: Parse and validate body ───────────────────────────────────────
-    let body: { letterId?: unknown };
+    let body: ConfirmBody;
     try {
-      body = await req.json() as { letterId?: unknown };
+      body = await req.json() as ConfirmBody;
     } catch {
       return jsonResponse({ error: 'invalid' }, 400, corsHeaders);
     }
 
-    const { letterId } = body;
+    const { letterId, tokenHash } = body;
 
     if (typeof letterId !== 'string' || !UUID_REGEX.test(letterId)) {
       return jsonResponse({ error: 'invalid' }, 400, corsHeaders);
@@ -117,7 +126,7 @@ serve(async (req: Request) => {
     // ── Step 3: Look up pending row ────────────────────────────────────────────
     const { data: pending, error: pendingError } = await serviceClient
       .from('letter_response_pending')
-      .select('user_id, letter_id, name, ratings_json, positions_json, expires_at')
+      .select('user_id, letter_id, name, ratings_json, positions_json, expires_at, emailed_token_digest')
       .eq('user_id', user.id)
       .eq('letter_id', letterId)
       .maybeSingle();
@@ -133,8 +142,8 @@ serve(async (req: Request) => {
 
     const pendingRow = pending as PendingRow;
 
-    // Check expiry
-    if (new Date(pendingRow.expires_at) < new Date()) {
+    // Refuses a row past its expiry too
+    if (!await holdsTheEmail(pendingRow, tokenHash, authHeader.replace(/^Bearer\s+/i, ''))) {
       return jsonResponse({ error: 'expired' }, 410, corsHeaders);
     }
 

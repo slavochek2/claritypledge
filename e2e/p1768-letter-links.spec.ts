@@ -4,7 +4,7 @@
  * a running copy of it (the deployed one may be older), otherwise those two tests are skipped.
  */
 import { test, expect, type Page } from '@playwright/test';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { supabaseAdmin } from './helpers/supabase-admin';
 import { createTestUser, deleteTestUser, deleteTestUsers, generateTestEmail, type TestUser } from './helpers/test-user';
 import { createTestStory, deleteTestStory } from './helpers/test-story';
@@ -157,9 +157,10 @@ async function replyByEmail(page: Page) {
   const slug = `p1768-${randomBytes(5).toString('hex')}`;
   const { error: pErr } = await supabaseAdmin.from('profiles').insert({ id: u.id, email: u.email, name: 'Terms Tester', slug, avatar_color: '#0044CC', is_verified: true, has_pledged: false, accepted_terms_version: null, pledge_version: 2 });
   expect(pErr).toBeNull();
-  const { error } = await supabaseAdmin.from('letter_response_pending').insert({ user_id: u.id, letter_id: publicLetter, name: 'Terms Tester', ratings_json: [{ storyId, rating: 7 }], positions_json: [], terms_version: CURRENT_TERMS_VERSION });
+  const token = await tokenFor(u.email);
+  const { error } = await supabaseAdmin.from('letter_response_pending').insert({ emailed_token_digest: createHash('sha256').update(token).digest('hex'), user_id: u.id, letter_id: publicLetter, name: 'Terms Tester', ratings_json: [{ storyId, rating: 7 }], positions_json: [], terms_version: CURRENT_TERMS_VERSION });
   expect(error).toBeNull();
-  return u;
+  return { ...u, token };
 }
 
 /** Sends the page's confirm call to the copy named by P1768_CONFIRM_URL. */
@@ -182,7 +183,7 @@ test.describe('email reply to a public letter', () => {
     const calls = await useOwnConfirmServer(page);
     const u = await replyByEmail(page);
     expect(await saved(u.id)).toEqual(nothing);
-    await page.goto(`/letter/${publicLetter}/confirm?token_hash=${await tokenFor(u.email)}`);
+    await page.goto(`/letter/${publicLetter}/confirm?token_hash=${u.token}`);
     await expect.poll(() => saved(u.id), { timeout: 30_000 }).toEqual(accepted);
     await expect.poll(() => repliesOf(u.id), { timeout: 30_000 }).toEqual(['completed']);
     await expect.poll(() => ratingsOf(u.id), { timeout: 20_000 }).toEqual([7]);
@@ -194,7 +195,7 @@ test.describe('email reply to a public letter', () => {
     const u = await replyByEmail(page);
     const other = await (await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } })).newPage();
     const calls = await useOwnConfirmServer(other);
-    await other.goto(`/letter/${publicLetter}/confirm?token_hash=${await tokenFor(u.email)}`);
+    await other.goto(`/letter/${publicLetter}/confirm?token_hash=${u.token}`);
     await expect(sitePopup(other)).toBeVisible({ timeout: 30_000 });
     await expect.poll(() => repliesOf(u.id), { timeout: 30_000 }).toEqual(['completed']);
     await expect.poll(() => ratingsOf(u.id), { timeout: 20_000 }).toEqual([7]);

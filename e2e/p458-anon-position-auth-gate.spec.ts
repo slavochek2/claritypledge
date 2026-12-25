@@ -37,6 +37,8 @@ import {
   setTestSession,
   type TestUser,
 } from './helpers/test-user';
+import { supabaseAdmin } from './helpers/supabase-admin';
+import { generateMagicLinkUrl } from './helpers/email-link';
 import { createTestPoint, deleteTestPoint, createTestPosition, type TestPoint } from './helpers/test-point';
 
 // ---------------------------------------------------------------------------
@@ -259,28 +261,18 @@ test.describe('P458 — Logged-in user can take position without redirect', () =
 test.describe('P458 — Position auto-save after existing user login', () => {
   test.describe.configure({ timeout: 60000 });
 
-  test('existing user lands on the point page after login from position-gate redirect', async ({ page }) => {
-    // This test simulates an existing user going through the auth gate redirect flow.
-    // Full magic-link-to-callback round-trip is not feasible in E2E without email interception.
-    // Instead, we directly simulate what AuthCallbackPage receives by injecting a test session
-    // and navigating to the callback URL pattern with action=set-position.
-    //
-    // The integration test in e2e/integration/p458-auth-callback-position.spec.ts verifies
-    // the actual auto-save logic at the service level.
-
+  test('existing user lands on the point page after login from position-gate redirect', async ({ page, baseURL }) => {
     const f = await buildFixtures();
     try {
-      // Set session (simulate already-authenticated user)
-      await setTestSession(page, f.user.email);
-
-      // Navigate to the auth callback with set-position intent
-      // (simulates what happens when magic link is clicked in email)
-      const callbackUrl = `/auth/callback?action=set-position&pointId=${f.point.id}&position=agree&redirect=${encodeURIComponent(`/point/${f.point.id}`)}`;
-      await page.goto(callbackUrl);
+      // The link from the email: the callback saves the position only for a sign-in the person started (P1923)
+      const callbackUrl = `${baseURL}/auth/callback?action=set-position&pointId=${f.point.id}&position=agree&redirect=${encodeURIComponent(`/point/${f.point.id}`)}`;
+      await page.goto(await generateMagicLinkUrl(f.user.email, callbackUrl));
 
       // Wait for redirect — should end up on the point page
       await page.waitForURL(/\/point\//, { timeout: 15000 });
       expect(page.url()).toContain(`/point/${f.point.id}`);
+      const { data } = await supabaseAdmin.from('point_positions').select('position').eq('point_id', f.point.id).eq('user_id', f.user.user.id);
+      expect(data).toEqual([{ position: 'agree' }]);
     } finally {
       if (f.point?.id) await deleteTestPoint(f.point.id);
       if (f.user?.user?.id) await deleteTestUser(f.user.user.id);

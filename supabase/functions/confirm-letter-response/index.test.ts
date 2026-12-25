@@ -69,13 +69,24 @@ interface Extra {
   sharedPoint?: boolean;
   /** Replace the second story's sealed data with this value (a snapshot with no usable point list). */
   secondStoryConfig?: unknown;
+  /** P1923: the digest kept on the stored row; null for a row stored before the change. */
+  storedDigest?: string | null;
+  /** How the caller's session was started. */
+  signedInBy?: Array<{ method: string; timestamp: number }>;
 }
+
+const EMAILED = 'emailed-token';
+const EMAILED_DIGEST = Array.from(
+  new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(EMAILED))),
+  (b) => b.toString(16).padStart(2, '0'),
+).join('');
 
 function setup(stored: Stored | null, extra: Extra = {}) {
   const sealedPoint = (id: string) => ({ id, text: 'a point', authorPosition: 'agree' });
   const shared = extra.sharedPoint ? [sealedPoint(POINT_SHARED)] : [];
+  const readerToken = `h.${btoa(JSON.stringify({ sub: READER, amr: extra.signedInBy ?? [] }))}.s`;
   const db = new FakeSupabase({
-    tokens: { 'reader-token': READER },
+    tokens: { [readerToken]: READER },
     authUsers: [{ id: READER, email: 'rae@example.com' }],
     tables: {
       clarity_letters: [
@@ -103,6 +114,7 @@ function setup(stored: Stored | null, extra: Extra = {}) {
           user_id: READER, letter_id: LETTER, name: 'Rae Reader',
           ratings_json: stored.ratings, positions_json: stored.positions,
           terms_version: 'v1.8', expires_at: extra.expiresAt ?? '2099-01-01T00:00:00Z',
+          emailed_token_digest: extra.storedDigest === undefined ? EMAILED_DIGEST : extra.storedDigest,
         }]
         : [],
       letter_deliveries: extra.alreadyConfirmed
@@ -113,14 +125,14 @@ function setup(stored: Stored | null, extra: Extra = {}) {
   const backend = new HttpBackend(db);
 
   /** One request through index.ts. */
-  const send = (token: string | null = 'reader-token'): Promise<Response> => {
+  const send = (token: string | null = readerToken, proof: unknown = EMAILED): Promise<Response> => {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (token !== null) headers['Authorization'] = `Bearer ${token}`;
     return backend.during(() =>
       server.dispatch(new Request('https://fn.p1691.test/confirm-letter-response', {
         method: 'POST',
         headers,
-        body: JSON.stringify({ letterId: LETTER }),
+        body: JSON.stringify({ letterId: LETTER, tokenHash: proof }),
       }))
     );
   };
@@ -375,4 +387,35 @@ Deno.test('P1768: confirming a stored reply saves no terms record and no version
     assertEquals(ctx.db.writes.filter((w) => ['terms_acceptances', 'profiles'].includes(w.table)).length, 0);
     assertEquals(ctx.db.rows('profiles').find((r) => r.id === READER)?.accepted_terms_version, version);
   }
+});
+
+// ── P1923: only the email's own link saves a stored response ──────────────────
+
+async function assertRefused(ctx: ReturnType<typeof setup>, proof?: unknown) {
+  const res = await ctx.send(undefined, proof);
+  assertEquals(res.status, 410);
+  assertEquals((await res.json()).error, 'expired', 'the same answer as when nothing is stored');
+  assertEquals(ctx.db.writes.length, 0);
+  assertEquals(ctx.db.rows('letter_response_pending').length, 1, 'the stored response waits for its own link');
+}
+
+Deno.test('P1923: a signed-in visit without the emailed token writes nothing', opts, async () => {
+  for (const proof of [null, '', 'another-token', EMAILED_DIGEST, 7, { a: 1 }]) await assertRefused(setup(FULL_RESPONSE), proof);
+  const now = Math.floor(Date.now() / 1000);
+  await assertRefused(setup(FULL_RESPONSE, { signedInBy: [{ method: 'otp', timestamp: now }] }), null);
+});
+
+Deno.test('P1923: a response stored before the change needs a session an emailed link opened after it was stored', opts, async () => {
+  const storedAt = Math.floor(Date.now() / 1000) - 600;
+  const old = { storedDigest: null, expiresAt: new Date((storedAt + 86400) * 1000).toISOString() };
+
+  const linkOpened = setup(FULL_RESPONSE, { ...old, signedInBy: [{ method: 'otp', timestamp: storedAt + 60 }] });
+  assertEquals((await linkOpened.send(undefined, EMAILED)).status, 200);
+  assertEquals(linkOpened.db.written('story_verifications', 'insert').length, 2);
+
+  for (const signedInBy of [
+    [],
+    [{ method: 'otp', timestamp: storedAt - 60 }],
+    [{ method: 'oauth', timestamp: storedAt + 60 }],
+  ]) await assertRefused(setup(FULL_RESPONSE, { ...old, signedInBy }), EMAILED);
 });

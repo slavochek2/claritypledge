@@ -27,6 +27,7 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { buildCorsHeaders } from '../_shared/cors.ts';
 import { linkBaseFor } from '../_shared/link-base.ts';
 import { sendEmail } from '../_shared/email-helpers.ts';
+import { savedOnlyByEmail } from '../_shared/token-digest.ts';
 import {
   SIGNIN_MAIL_LIMITS,
   ipLimitKey,
@@ -476,8 +477,8 @@ serve(async (req: Request) => {
           ratings_json: ratingsToStore(ratings),
           positions_json: positionsToStore(positions),
           terms_version: termsVersion,
-          // Reset expires_at on re-submission so the 24h window is fresh
-          expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+          // P1923: an earlier email no longer saves anything. The 24h window is fresh on every re-submission.
+          ...await savedOnlyByEmail(hashedToken),
         },
         { onConflict: 'user_id,letter_id' },
       );

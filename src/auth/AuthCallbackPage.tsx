@@ -21,7 +21,7 @@
  */
 import { prepareOrgAutoJoin } from './org-auto-join';
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { useNavigate, useLocation, type NavigateFunction } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
 import { resolveAvatarFields } from "./resolve-avatar-fields";
 import { useAuth } from "./useAuth";
@@ -33,8 +33,10 @@ import { escapeLikePattern, escapeRegex, keptSlug } from "./callback-slug";
 import { CURRENT_PLEDGE_VERSION } from "@/app/content/pledge-version";
 import { CURRENT_COA_VERSION } from "@/app/content/coa-versions";
 import { analytics, isInternalAccount } from "@/lib/mixpanel";
-import { parseAuthGateIntent, fromAuthGatePosition, isValidPointId } from "@/lib/auth-gate-utils";
+import { isValidPointId } from "@/lib/auth-gate-utils";
 import { finishEventRsvp } from "./finish-event-rsvp";
+import { finishSetPosition } from "./finish-set-position";
+import { forgetStartedSignIn, startedByThisPerson } from "./sign-in-intent";
 import { getAllAnonPositions, clearAllAnonPositions } from "@/app/hooks/useAnonPosition";
 import { organizationsService } from "@/app/data/organizations-service";
 import { reportCallbackFailure } from "./callback-failure";
@@ -49,7 +51,7 @@ import { loadPointsService } from "@/app/data/load-on-demand";
 const MAX_SLUG_RETRIES = 3;
 
 export function AuthCallbackPage() {
-  const navigate = useNavigate();
+  const routerNavigate = useNavigate();
   const location = useLocation();
   const [status, setStatus] = useState("Finalizing authentication...");
   const { user, session, isLoading, sessionChecked, refreshProfile } = useAuth();
@@ -106,8 +108,14 @@ export function AuthCallbackPage() {
       // NOTE: Use location.search (from useLocation) for testability with MemoryRouter
       const urlParams = new URLSearchParams(location.search);
       const source = urlParams.get('source');
+      // P1923: anyone can write this address, so the pledge and the three actions below need a sign-in this person started.
+      // Without one, the page only goes where the address points.
+      const startedHere = startedByThisPerson(urlParams, session);
+      const navigate = ((...args: Parameters<NavigateFunction>) => {
+        if (startedHere) forgetStartedSignIn(urlParams); // on leaving, not earlier: a reload half way still finishes
+        return routerNavigate(...args);
+      }) as NavigateFunction;
       const isLiveRegistration = source === 'live';
-      const isLoginSource = source === 'login' || !source;
 
       // For returning users, the profile from useAuth might not be loaded yet.
       // Fetch directly to ensure we preserve existing slugs for returning users.
@@ -236,18 +244,14 @@ export function AuthCallbackPage() {
       }
 
       // P50/P64: Determine has_pledged status
-      // - source=pledge → ALWAYS true (user is explicitly pledging)
+      // - source=pledge → true for a sign-in this person started (P1923); otherwise the pledge is left as it is
       // - source=signup → ALWAYS false (user just wants an account)
       // - source=live → ALWAYS false (non-pledger)
-      // - no source (login) → preserve existing status for returning users, default true for legacy
+      // - anything else (login, no source, an unknown one) → preserve existing status, false for a new account
       // CRITICAL: source=pledge overrides existing false status (non-pledged user taking pledge)
-      const isSignupRegistration = source === 'signup';
       const isPledgeSource = source === 'pledge';
-      const hasPledged = isPledgeSource
-        ? true  // Pledging always sets has_pledged=true, even if they had an account with false
-        // For new users: only pledge source sets has_pledged=true. Login/signup/live all default false.
-        // For existing users: preserve whatever they had.
-        : (existingProfile?.hasPledged ?? (!isLiveRegistration && !isSignupRegistration && !isLoginSource));
+      const pledgeRefused = isPledgeSource && !startedHere;
+      const hasPledged = (isPledgeSource && startedHere) || (existingProfile?.hasPledged ?? false);
 
       // P63: Capture Google OAuth avatar if user authenticated via Google
       // Note: app_metadata.provider shows ORIGINAL signup method, not current login method
@@ -415,11 +419,11 @@ export function AuthCallbackPage() {
       // P1542 round 10 (speed): set_my_pledge and the replay each need only the verification above, not each other,
       // so they are sent together (one round trip, not two). Both still run strictly after mark_self_verified.
       const [{ applied: pledgeApplied, error: pledgeErr }, { error: replayErr }] = await Promise.all([
-        setMyPledge(hasPledged),
+        pledgeRefused ? { applied: false, error: null } : setMyPledge(hasPledged),
         replayLetterPositions(),
       ]);
       if (pledgeErr) console.warn('⚠️ set_my_pledge failed (non-fatal):', pledgeErr.message);
-      else if (hasPledged && !pledgeApplied) console.warn('⚠️ set_my_pledge(true) was rejected — caller not verified');
+      else if (hasPledged && !pledgeApplied && !pledgeRefused) console.warn('⚠️ set_my_pledge(true) was rejected — caller not verified');
       if (replayErr) console.warn('⚠️ replay_letter_positions failed (non-fatal):', replayErr.message);
 
       await consumeTermsNonce(urlParams.get('terms_nonce'));
@@ -474,7 +478,7 @@ export function AuthCallbackPage() {
       const action = urlParams.get('action');
       const redirectPath = urlParams.get('redirect');
 
-      if (action === 'rsvp' && redirectPath?.startsWith('/events/')) {
+      if (startedHere && action === 'rsvp' && redirectPath?.startsWith('/events/')) {
         setStatus("Confirming your RSVP...");
         if (await finishEventRsvp({ redirectPath, registrationSource, userId: authUser.id, navigate, signInAgain })) return;
         // Fall through to normal redirect if auto-RSVP failed
@@ -496,7 +500,7 @@ export function AuthCallbackPage() {
       // link, with no error anywhere. `split('/')[2]` reads the slug from either shape.
       // The anchors and the single [^/]+ segment are load-bearing: they are what stops
       // a crafted `/groups/cm?x=/join` from being treated as a join path.
-      if (action === 'join-org' && joinOrgPathPart && /^\/(org|groups)\/[^/]+\/join$/.test(joinOrgPathPart)) {
+      if (startedHere && action === 'join-org' && joinOrgPathPart && /^\/(org|groups)\/[^/]+\/join$/.test(joinOrgPathPart)) {
         const orgSlug = joinOrgPathPart.split('/')[2];
         if (orgSlug) {
           // eslint-disable-next-line no-console -- gated by import.meta.env.DEV; dev-only diagnostic (P1200)
@@ -612,36 +616,7 @@ export function AuthCallbackPage() {
       }
 
       // P458: Handle position auto-save after signup via position-gate redirect
-      // (The CTA link also carries set-position params for the specific point the user clicked.
-      // If that position was already batch-restored above, setPosition upserts — no duplicate.)
-      if (action === 'set-position') {
-        const intent = parseAuthGateIntent(urlParams);
-        if (intent && intent.action === 'set-position') {
-          // eslint-disable-next-line no-console -- gated by import.meta.env.DEV; dev-only diagnostic (P1200)
-          if (import.meta.env.DEV) console.log('📌 Auto-save position flow detected:', intent);
-          setStatus("Saving your position...");
-          try {
-            await (await loadPointsService()).setPosition(intent.pointId, authUser.id, fromAuthGatePosition(intent.position));
-            // eslint-disable-next-line no-console -- gated by import.meta.env.DEV; dev-only diagnostic (P1200)
-            if (import.meta.env.DEV) console.log('✅ Position auto-saved:', intent.position);
-            analytics.track('position_auto_saved', {
-              point_id: intent.pointId,
-              position: intent.position,
-              registration_source: registrationSource,
-            });
-            analytics.track('auth_gate_completed', { context: 'set-position', redirect_path: intent.redirect });
-            // Validate redirect against allowlist before navigating
-            const intentRedirect = intent.redirect;
-            navigate(isSafeRedirectPath(intentRedirect) ? intentRedirect : `/point/${intent.pointId}`, { replace: true });
-            return;
-          } catch (error) {
-            console.error('❌ Position auto-save failed:', error);
-            // Explicit fallback: navigate to the point page so user can click again
-            navigate(`/point/${intent.pointId}`, { replace: true });
-            return;
-          }
-        }
-      }
+      if (action === 'set-position' && await finishSetPosition({ urlParams, userId: authUser.id, startedHere, registrationSource, navigate, setStatus })) return;
 
       // P458 Scope B: Handle start-story and open-chat actions
       if (action === 'start-story' || action === 'open-chat') {
@@ -662,7 +637,7 @@ export function AuthCallbackPage() {
     };
 
     processAuth();
-  }, [isLoading, sessionChecked, session, user, navigate, location.search, refreshProfile, signInAgain]);
+  }, [isLoading, sessionChecked, session, user, routerNavigate, location.search, refreshProfile, signInAgain]);
 
   // Error state - show helpful recovery options
   if (status === "auth_error") return <SignInDidNotFinish search={location.search} />;

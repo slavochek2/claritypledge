@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const auth = vi.hoisted(() => ({ signInWithOAuth: vi.fn(), linkIdentity: vi.fn() }));
+const auth = vi.hoisted(() => ({ signInWithOAuth: vi.fn(), linkIdentity: vi.fn(), getSession: async () => ({ data: { session: null } }) }));
 vi.mock('@/lib/supabase', () => ({ supabase: { auth } }));
 
 import { signInWithGoogle } from '@/app/data/api';

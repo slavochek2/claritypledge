@@ -7,6 +7,7 @@ import { supabaseAdmin } from './helpers/supabase-admin';
 import { createTestUser, deleteTestUser, setTestSession, type TestUser } from './helpers/test-user';
 import { createTestOrganization, deleteTestOrganization, type TestOrganization } from './helpers/test-organization';
 import { seedLearned, seedLearnedInBrowser } from './helpers/prep-learned';
+import { generateMagicLinkUrl } from './helpers/email-link';
 
 const WHY = 'This community practises them together and shares them with others.';
 const users: TestUser[] = [];
@@ -151,7 +152,8 @@ test.describe('P1549 join learning', () => {
     await expect(page.getByRole('button', { name: 'Continue without video' })).toHaveCount(0);
   });
 
-  const callbackUrl = () => `/auth/callback?action=join-org&redirect=${encodeURIComponent(joinUrl())}`;
+  /** The link in the sign-up email: the callback joins only for a sign-in the person started (P1923). */
+  const emailedLink = (email: string, baseURL?: string) => generateMagicLinkUrl(email, `${baseURL}/auth/callback?action=join-org&redirect=${encodeURIComponent(joinUrl())}`);
   const partsOf = async (id: string) => ((await supabaseAdmin.from('person_prep_parts').select('part').eq('profile_id', id)).data ?? []).map((r) => r.part).sort();
 
   test('the whole walk: Part 1, the learning, Part 2, Accept; browser Back never returns to the flow', async ({ page }) => {
@@ -272,23 +274,23 @@ test.describe('P1549 join learning', () => {
     await expect(page).not.toHaveURL(/\/prepare/);
   });
 
-  test('sign-up callback moves this browser\'s parts to the account, then joins', async ({ page }) => {
+  test('sign-up callback moves this browser\'s parts to the account, then joins', async ({ page, baseURL }) => {
     const u = await user('P1549 Transfer');
     await setTestSession(page, u.email);
     await seedLearnedInBrowser(page);
-    await page.goto(callbackUrl());
+    await page.goto(await emailedLink(u.email, baseURL));
     await expect(page).toHaveURL(new RegExp(`/groups/${org.slug}$`), { timeout: 20000 });
     expect(await partsOf(u.user.id)).toEqual(['cmp7', 'cognitive_video']);
     const { data } = await supabaseAdmin.from('membership').select('user_id').eq('org_id', org.id).eq('user_id', u.user.id);
     expect(data).toHaveLength(1);
   });
 
-  test('a failed transfer still joins, and the parts stay in this browser', async ({ page }) => {
+  test('a failed transfer still joins, and the parts stay in this browser', async ({ page, baseURL }) => {
     const u = await user('P1549 Transfer Fail');
     await setTestSession(page, u.email);
     await seedLearnedInBrowser(page);
     await page.route('**/rest/v1/person_prep_parts*', (r) => (r.request().method() === 'GET' ? r.fallback() : r.fulfill({ status: 500, json: { message: 'nope' } })));
-    await page.goto(callbackUrl());
+    await page.goto(await emailedLink(u.email, baseURL));
     await expect(page).toHaveURL(new RegExp(`/groups/${org.slug}$`), { timeout: 20000 });
     const { data } = await supabaseAdmin.from('membership').select('user_id').eq('org_id', org.id).eq('user_id', u.user.id);
     expect(data).toHaveLength(1);

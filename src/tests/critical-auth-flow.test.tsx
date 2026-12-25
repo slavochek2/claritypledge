@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, waitFor } from '@testing-library/react';
 import { AuthCallbackPage, useAuth, AuthProvider } from '@/auth';
+import { rememberEmailIntent } from '@/auth/sign-in-intent';
 import { renderHook } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { ReactNode } from 'react';
@@ -256,6 +257,7 @@ describe('CRITICAL AUTH FLOW', () => {
       mockGetProfile.mockResolvedValue(null); // User does not exist yet
 
       // 2. Render - P64: Must include source=pledge to create profile (otherwise redirects to signup)
+      rememberEmailIntent(new URLSearchParams('source=pledge'), 'new-user-id'); // P1923: their emailed link was just redeemed
       render(
         <MemoryRouter initialEntries={['/auth/callback?source=pledge']}>
           <AuthProvider>

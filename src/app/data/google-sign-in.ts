@@ -3,6 +3,7 @@
  * @description "Continue with Google": the browser leaves for Google and comes back to /auth/callback.
  */
 import type { AuthError } from '@supabase/supabase-js';
+import { rememberGoogleIntent } from '@/auth/sign-in-intent';
 import { leaveForGoogle } from '@/lib/google-return';
 import { supabase } from '@/lib/supabase';
 
@@ -38,6 +39,10 @@ export async function signInWithGoogle(
       },
     },
   });
-  if (!error && data?.url) leaveForGoogle(data.url);
+  if (!error && data?.url) {
+    // P1923: the callback does what was asked only for a sign-in started here
+    rememberGoogleIntent(params, (await supabase.auth.getSession()).data.session);
+    leaveForGoogle(data.url);
+  }
   return { error };
 }

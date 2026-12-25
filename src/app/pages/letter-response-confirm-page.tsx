@@ -7,6 +7,9 @@
  * this page exchanges for a session via verifyOtp (same pattern as create-and-sign P527).
  * This avoids the implicit-grant #access_token race that caused "Sign in required" flashes.
  *
+ * P1923: the same token is sent with the save. A stored response is saved only for the person holding the email it
+ * went out with; being signed in is not enough. The token stays in this tab until the save succeeds, so a reload works.
+ *
  * AD4.1 anti-flash invariants (P692 + P693 KDDs):
  * - Gate on !!session, NOT !!currentUser. currentUser lags session by ~200ms
  *   during profile fetch — gating on currentUser causes a "Sign in" flash.
@@ -36,6 +39,41 @@ type PageState =
   | 'expired'               // State 9: Pending row missing or expired
   | 'unauthenticated'       // Unexpected: session never arrived
   | 'error';                // Generic error
+
+// ============================================================================
+// THE EMAILED TOKEN
+// ============================================================================
+
+const tokenKey = (letterId: string) => `letter-response-token-${letterId}`;
+
+/** The link's token, taken out of the address (so it stays out of history and logs) and kept for a reload. */
+function takeEmailedToken(letterId: string): string | null {
+  const fromLink = new URLSearchParams(window.location.search).get('token_hash');
+  if (fromLink) window.history.replaceState(null, '', window.location.pathname);
+  try {
+    if (fromLink) sessionStorage.setItem(tokenKey(letterId), fromLink);
+    return fromLink ?? sessionStorage.getItem(tokenKey(letterId));
+  } catch {
+    return fromLink;
+  }
+}
+
+const redeem = (tokenHash: string) => supabase.auth.verifyOtp({ token_hash: tokenHash, type: 'magiclink' });
+
+function drop(key: string) {
+  try { sessionStorage.removeItem(key); } catch { /* storage is off, so nothing is there */ }
+}
+
+async function hasCompletedDelivery(letterId: string, userId: string): Promise<boolean> {
+  const { data } = await supabase
+    .from('letter_deliveries')
+    .select('id')
+    .eq('letter_id', letterId)
+    .eq('receiver_profile_id', userId)
+    .eq('status', 'completed')
+    .maybeSingle();
+  return !!data;
+}
 
 // ============================================================================
 // COMPONENT
@@ -77,26 +115,23 @@ export function LetterResponseConfirmPage() {
     return () => clearTimeout(timer);
   }, [pageState, letterId, navigate]);
 
-  // Track whether verifyOtp is in flight to prevent duplicate calls
+  // Set once this page has tried to redeem the token: it works once
   const verifyingRef = useRef(false);
+  const tokenRef = useRef<string | null>(null);
 
   // Main confirm flow: wait for session, then call confirmLetterResponse once.
   useEffect(() => {
     if (!sessionChecked) return;         // Auth hasn't settled yet
     if (!letterId) return;
+    tokenRef.current ??= takeEmailedToken(letterId);
+    const tokenHash = tokenRef.current;
 
     // If arriving via magic link email, exchange token_hash for session first.
     // Same pattern as create-and-sign (P527) — no redirect race, works cross-browser.
     if (!session) {
-      const params = new URLSearchParams(window.location.search);
-      const tokenHash = params.get('token_hash');
-
       if (tokenHash && !verifyingRef.current) {
         verifyingRef.current = true;
-        // Clean token from URL (security: prevent leakage in history/logs)
-        window.history.replaceState(null, '', window.location.pathname);
-
-        supabase.auth.verifyOtp({ token_hash: tokenHash, type: 'magiclink' })
+        redeem(tokenHash)
           .then(({ error }) => {
             if (error) {
               console.error('[letter-response-confirm] verifyOtp failed:', error.message);
@@ -121,33 +156,41 @@ export function LetterResponseConfirmPage() {
     // Google readers have no stored reply: the server answers `expired` and the sign-up page
     // submits their draft (P714, P935).
     const run = async () => {
-      const result = await confirmLetterResponse(letterId);
-      if ('ok' in result && result.ok) sessionStorage.removeItem(`letter-response-draft-${letterId}`);
-      return result;
+      let result = await confirmLetterResponse(letterId, tokenHash);
+      let done = false;
+      if ('error' in result && result.error === 'expired') {
+        let readerId = session.user.id;
+        // P1923: signed in already, maybe as someone else, so the link may still be unused. Use it and ask once more.
+        // If it was used or is too old, the session stays as it is.
+        if (tokenHash && !verifyingRef.current) {
+          verifyingRef.current = true;
+          const { data, error } = await redeem(tokenHash);
+          if (!error && data.user) {
+            // Unsent answers in this tab belong to the reader who was signed in; they must never be saved as this one's.
+            if (data.user.id !== readerId) drop(`letter-response-draft-${letterId}`);
+            readerId = data.user.id;
+            result = await confirmLetterResponse(letterId, tokenHash);
+          }
+        }
+        // P696: a second click on a used link opens the results instead of asking again.
+        if ('error' in result) done = await hasCompletedDelivery(letterId, readerId);
+      }
+      if ('ok' in result && result.ok) {
+        drop(`letter-response-draft-${letterId}`);
+        drop(tokenKey(letterId));
+      }
+      return { result, done };
     };
 
     run()
-      .then(async (result) => {
+      .then(({ result, done }) => {
         if ('ok' in result && result.ok) {
           setPageState('complete');
+        } else if (done) {
+          navigate(`/letter/${letterId}`, { replace: true, state: { skipToComplete: true } });
         } else {
           const err = (result as { error: string; message?: string }).error;
           if (err === 'expired' || err === 'invalid' || err === 'not_found') {
-            // P696: Check if user already completed this letter (second email click).
-            // If so, redirect to results instead of showing "expired".
-            if (session) {
-              const { data: existingDelivery } = await supabase
-                .from('letter_deliveries')
-                .select('id')
-                .eq('letter_id', letterId)
-                .eq('receiver_profile_id', session.user.id)
-                .eq('status', 'completed')
-                .maybeSingle();
-              if (existingDelivery) {
-                navigate(`/letter/${letterId}`, { replace: true, state: { skipToComplete: true } });
-                return;
-              }
-            }
             setPageState('expired');
           } else if (err === 'unauthenticated') {
             setPageState('unauthenticated');

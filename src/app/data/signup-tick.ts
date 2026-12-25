@@ -4,6 +4,7 @@ import { announceTermsAccepted } from './terms-accepted-event';
 import { recordTermsAcceptance } from '@/app/data/api';
 import { CURRENT_TERMS_VERSION } from '@/lib/constants';
 import { hasStoredAuthToken } from '@/auth/stored-session';
+import { CLOCK_SLACK_MS, EMAIL_LINK_METHODS, GOOGLE_METHODS, signInMethods } from '@/lib/sign-in-methods';
 
 /**
  * P1768, P1781: somebody pressed a sign-up button under the terms line. This browser remembers it
@@ -13,15 +14,10 @@ import { hasStoredAuthToken } from '@/auth/stored-session';
  */
 const KEY = 'cp-signup-terms-tick';
 const MAX_AGE_MS = 60 * 60 * 1000; // as long as a sign-in link lives
-const EMAIL_LINK_METHODS = ['otp', 'magiclink', 'email/signup'];
-
-const GOOGLE_METHODS = ['oauth'];
 const FIRST_SIGN_IN_MS = 2 * 60 * 1000;
-const CLOCK_SLACK_MS = 5 * 60 * 1000; // this device's clock against the server's
 
 /** `email` is null when they pressed the Google button: the address is not known yet. */
 interface Tick { email: string | null; version: string; at: number }
-interface SignInMethod { method: string; timestamp: number }
 
 const normalize = (email: string) => email.trim().toLowerCase();
 
@@ -54,12 +50,6 @@ export function forgetSignupTick(only?: string): void {
   } catch {
     // Storage is off: there is no tick.
   }
-}
-
-/** How this session was started, as the auth server signed it into the token. */
-function signInMethods(accessToken: string): SignInMethod[] {
-  const payload = accessToken.split('.')[1] ?? '';
-  return JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))).amr ?? [];
 }
 
 function counts(raw: string, user: User, accessToken: string): boolean {

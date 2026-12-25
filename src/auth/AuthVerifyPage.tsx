@@ -44,6 +44,7 @@ import { ClarityPageLoader } from "@/components/ui/clarity-loader";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { isSafeRedirectPath } from "./redirect-allowlist";
 import { recoveryHref } from "./recovery-href";
+import { rememberEmailIntent } from "./sign-in-intent";
 
 /**
  * OTP types this route will redeem. Narrowed on purpose: `token_hash` arrives from the
@@ -183,7 +184,7 @@ export function AuthVerifyPage() {
 
     supabase.auth
       .verifyOtp({ token_hash: tokenHash, type: otpType })
-      .then(async ({ error }) => {
+      .then(async ({ data: verified, error }) => {
         if (error && isRetryableError(error)) {
           retryable(error);
           return;
@@ -210,6 +211,8 @@ export function AuthVerifyPage() {
           setFailed(true);
           return;
         }
+        // P1923: the token was accepted, so what this link asked for may be done, once, for this account.
+        rememberEmailIntent(forwardedParams, verified?.user?.id);
         // Session established. AuthCallbackPage owns the profile upsert and the
         // post-auth routing from here.
         navigate(callbackUrl, { replace: true });
