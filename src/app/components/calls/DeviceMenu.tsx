@@ -12,7 +12,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import * as PopoverPrimitive from '@radix-ui/react-popover';
-import { Check, ChevronUp, Settings2 } from 'lucide-react';
+import { Check, ChevronUp, MoreHorizontal, Settings2 } from 'lucide-react';
 import { acquireMic } from '@/lib/audio/mic-owner';
 import { levelFromTimeDomain } from '@/lib/audio/audio-level';
 import { selectedId, useDeviceLists, type DeviceKind, type DeviceLists, type DeviceOption } from '@/lib/calls/call-devices';
@@ -201,12 +201,13 @@ const TRIGGER_TONE = {
 
 /**
  * One menu. `variant`: 'arrow' sits beside a microphone or camera button (sm and up); 'sheet' is the phone's one control
- * for all three lists. Both are at least 40px.
+ * for all three lists. Both are at least 40px. 'more' (P1918) is 'sheet' inside the call's dock while it rings: the size of
+ * the dock's other buttons (44, 48, 56 px, as RoundButton's `narrow`) and More's three dots.
  */
 export function DeviceMenu({ sections, actions, variant, tone = 'dark', className }: {
   sections: Section[];
   actions: DeviceActions;
-  variant: 'arrow' | 'sheet';
+  variant: 'arrow' | 'sheet' | 'more';
   tone?: keyof typeof TRIGGER_TONE;
   className?: string;
 }) {
@@ -220,22 +221,26 @@ export function DeviceMenu({ sections, actions, variant, tone = 'dark', classNam
           type="button"
           aria-label={label}
           title={label}
-          data-testid={variant === 'sheet' ? 'device-menu-all' : `device-menu-${sections[0]}`}
+          data-testid={variant === 'arrow' ? `device-menu-${sections[0]}` : 'device-menu-all'}
           className={cn(
             'flex shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2',
             variant === 'arrow' ? 'h-10 w-10' : 'h-12 w-12 max-[359px]:h-11 max-[359px]:w-11',
+            variant === 'more' && 'sm:h-14 sm:w-14',
             TRIGGER_TONE[tone],
             className,
           )}
         >
-          {variant === 'arrow' ? <ChevronUp className="h-4 w-4" aria-hidden="true" /> : <Settings2 className="h-5 w-5" aria-hidden="true" />}
+          {variant === 'arrow' && <ChevronUp className="h-4 w-4" aria-hidden="true" />}
+          {variant === 'sheet' && <Settings2 className="h-5 w-5" aria-hidden="true" />}
+          {variant === 'more' && <MoreHorizontal className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />}
         </button>
       </PopoverPrimitive.Trigger>
       {/* Not portalled: drawn inside the call screen, so its focus trap and Escape handling see the menu as its own. */}
       <PopoverPrimitive.Content
         side="top"
         align="center"
-        sideOffset={8}
+        // More sits inside the dock's 10 px padding: its lists clear the dock by the gap an arrow's menu has above its button.
+        sideOffset={variant === 'more' ? 18 : 8}
         collisionPadding={8}
         role="dialog"
         aria-label={label}

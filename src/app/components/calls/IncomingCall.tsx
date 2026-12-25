@@ -16,6 +16,7 @@ import { useOfflineStripShown } from '@/app/contexts/offline-status-context';
 import type { Incoming, IncomingClosed } from '@/app/contexts/use-direct-call-flow';
 import { INCOMING_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { useRecordingOff } from '@/app/pages/chat/use-chat-home';
+import { CallRings } from './CallRings';
 import { RoundButton } from './RoundButton';
 import { usePrimaryActionWatch } from '@/lib/offscreen-action-detector';
 import { useAboveModal } from './use-above-modal';
@@ -23,8 +24,20 @@ import { useFocusTrap } from './use-focus-trap';
 
 // Full screen under 1024 px (D21, the call screen's breakpoint, DESKTOP_QUERY), a card at the top centre above it.
 // `pointer-events-auto`: an open modal dialog turns pointer events off on the body (see use-above-modal.ts).
+// P1918 D4: on a phone the two buttons stand in a dock 28 px above the bottom edge (12 px above the phone's own inset where
+// that is larger) and the caller is centred in the room above it. Held low (500 px), the screen is one centred column that
+// scrolls when it does not fit (`my-auto` on its ends, not `justify-center`, which would cut the top). Class names are
+// written out in full: Tailwind reads them from the source.
 const SHELL =
-  'pointer-events-auto fixed z-[80] flex flex-col outline-none items-center bg-neutral-900 text-white inset-0 justify-center gap-8 px-6 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] lg:inset-auto lg:left-1/2 lg:w-[22rem] lg:-translate-x-1/2 lg:justify-start lg:gap-4 lg:rounded-2xl lg:p-5 lg:shadow-2xl lg:ring-1 lg:ring-white/10';
+  'pointer-events-auto fixed z-[80] flex flex-col outline-none items-center bg-neutral-900 text-white inset-0 gap-8 px-6 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(1.75rem,calc(env(safe-area-inset-bottom)+0.75rem))] max-lg:[@media(max-height:500px)]:gap-4 max-lg:[@media(max-height:500px)]:overflow-y-auto max-lg:[@media(max-height:500px)]:pb-[max(0.5rem,env(safe-area-inset-bottom))] max-lg:[@media(max-height:500px)]:pt-[max(0.5rem,env(safe-area-inset-top))] lg:inset-auto lg:left-1/2 lg:w-[22rem] lg:-translate-x-1/2 lg:justify-start lg:gap-4 lg:rounded-2xl lg:p-5 lg:shadow-2xl lg:ring-1 lg:ring-white/10';
+/** The caller and the blocked-microphone line: the room above the dock on a phone, the card's first rows on a desktop. */
+const ABOVE = 'flex flex-1 flex-col items-center justify-center gap-8 max-lg:[@media(max-height:500px)]:mt-auto max-lg:[@media(max-height:500px)]:flex-none max-lg:[@media(max-height:500px)]:gap-4 lg:flex-none lg:gap-4';
+/** A phone's dock: 64 px buttons, each centred in a 104 px column (the width the longest word, "End and accept", is cut
+ *  to), 32 px between the columns: 272 px wide, inside 320 px. A desktop's card keeps its two loose buttons. */
+const BUTTONS =
+  'flex shrink-0 items-start justify-center gap-8 rounded-full bg-neutral-800 px-4 pb-3 pt-3.5 ring-1 ring-inset ring-white/[0.09] max-lg:[&_button:focus-visible]:ring-offset-neutral-800 max-lg:[@media(max-height:500px)]:mb-auto max-lg:[@media(max-height:500px)]:p-2 lg:items-end lg:gap-10 lg:rounded-none lg:bg-transparent lg:p-0 lg:ring-0';
+const COLUMN = 'flex w-[6.5rem] justify-center lg:w-auto';
+const CIRCLE = 'h-16 w-16 max-lg:[@media(max-height:500px)]:h-14 max-lg:[@media(max-height:500px)]:w-14 lg:h-14 lg:w-14';
 
 const INCOMING_ACTIONS = ['accept-call'] as const;
 
@@ -42,8 +55,12 @@ function useCardTop() {
 function Caller({ incoming }: { incoming: Incoming }) {
   const name = INCOMING_COPY.who(incoming.callerName);
   return (
-    <div className="flex flex-col items-center gap-3 text-center">
-      <PersonAvatar person={{ name, avatarUrl: incoming.callerAvatarUrl, hasPledged: false }} size="lg" className="!h-24 !w-24 !text-3xl lg:!h-16 lg:!w-16 lg:!text-xl" />
+    <div className="isolate flex flex-col items-center gap-3 text-center">
+      {/* P1918: a phone held upright draws the rings around the caller; a desktop's card does not. */}
+      <span className="relative flex rounded-full">
+        <CallRings className="lg:hidden" />
+        <PersonAvatar person={{ name, avatarUrl: incoming.callerAvatarUrl, hasPledged: false }} size="lg" className="!h-24 !w-24 !text-3xl lg:!h-16 lg:!w-16 lg:!text-xl" />
+      </span>
       <div className="min-w-0">
         <p id="incoming-call-name" className="max-w-[18rem] truncate text-xl font-semibold lg:text-lg">{name}</p>
         <p id="incoming-call-status" className="flex items-center justify-center gap-1.5 text-sm text-white/75">
@@ -87,20 +104,27 @@ function Ringing({ incoming, ctx }: { incoming: Incoming; ctx: CallContextValue 
   }, [incoming.callId, firstCall]);
   return (
     <div ref={ref} tabIndex={-1} role="alertdialog" aria-modal="true" aria-label={INCOMING_COPY.label(incoming.callerName)} aria-describedby="incoming-call-status" data-testid="incoming-call" className={`${SHELL} ${top.desktop}`}>
-      <Caller incoming={incoming} />
-      {incoming.micBlocked && <p role="alert" className="text-center text-sm text-white">{INCOMING_COPY.micBlocked}</p>}
-      <div className="flex items-end justify-center gap-12 lg:gap-10">
-        <RoundButton testId="incoming-decline" label={INCOMING_COPY.decline} tone="end" icon={<PhoneOff className="h-6 w-6" />} onClick={ctx.direct.decline} />
-        <RoundButton
-          testId="incoming-accept"
-          primaryAction="accept-call"
-          label={busy ? INCOMING_COPY.endAndAccept : INCOMING_COPY.accept}
-          tone="accept"
-          busy={incoming.answering}
-          autoFocus={typedOver === null}
-          icon={incoming.video ? <Video className="h-6 w-6" /> : <Phone className="h-6 w-6" />}
-          onClick={ctx.direct.accept}
-        />
+      <div className={ABOVE}>
+        <Caller incoming={incoming} />
+        {incoming.micBlocked && <p role="alert" className="text-center text-sm text-white">{INCOMING_COPY.micBlocked}</p>}
+      </div>
+      <div className={BUTTONS} data-testid="incoming-call-dock">
+        <div className={COLUMN}>
+          <RoundButton testId="incoming-decline" sizeClass={CIRCLE} label={INCOMING_COPY.decline} tone="end" icon={<PhoneOff className="h-6 w-6" />} onClick={ctx.direct.decline} />
+        </div>
+        <div className={COLUMN}>
+          <RoundButton
+            testId="incoming-accept"
+            primaryAction="accept-call"
+            sizeClass={CIRCLE}
+            label={busy ? INCOMING_COPY.endAndAccept : INCOMING_COPY.accept}
+            tone="accept"
+            busy={incoming.answering}
+            autoFocus={typedOver === null}
+            icon={incoming.video ? <Video className="h-6 w-6" /> : <Phone className="h-6 w-6" />}
+            onClick={ctx.direct.accept}
+          />
+        </div>
       </div>
     </div>
   );

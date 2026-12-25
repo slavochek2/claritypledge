@@ -261,9 +261,13 @@ describe('P1711 CallScreen', () => {
   });
   // P1857 D17: the phone's bottom row shows each control's word at every width, so a hidden label no longer needs a tooltip.
   // Each control keeps its full name for screen readers and shows its word under the button.
-  it('each in-call control shows its word under the button and keeps its full name', () => {
+  // Changed (P1918 D2): the word under each button shows on a desktop only. A phone's dock has no words (it had them
+  // since P1857 D17), so there each button carries its name as a tooltip instead.
+  it('each in-call control keeps its full name; a desktop shows its word under the button, a phone a tooltip instead', () => {
+    const ids = ['chat-call-mute', 'chat-call-camera', 'call-chat', 'call-more', 'chat-call-leave'];
+    h.desktop.value = true;
     show(connected());
-    for (const id of ['chat-call-mute', 'chat-call-camera', 'call-chat', 'call-more', 'chat-call-leave']) {
+    for (const id of ids) {
       const b = screen.getByTestId(id);
       expect(b.getAttribute('aria-label'), id).toBeTruthy();
       expect(b.getAttribute('title'), `${id}: its word always shows, so it needs no tooltip`).toBeNull();
@@ -272,6 +276,15 @@ describe('P1711 CallScreen', () => {
     expect(screen.getByTestId('chat-call-leave').parentElement!.textContent).toBe(CALL_SCREEN_COPY.leave);
     expect(screen.getByTestId('call-chat').parentElement!.textContent).toBe(CALL_SCREEN_COPY.chat);
     expect(screen.getByTestId('call-more').parentElement!.textContent).toBe(CALL_SCREEN_COPY.more);
+    cleanup();
+    h.desktop.value = false;
+    show(connected());
+    for (const id of ids) {
+      const b = screen.getByTestId(id);
+      expect(b.getAttribute('aria-label'), id).toBeTruthy();
+      expect(b.getAttribute('title'), `${id}: no word shows, so the name is the tooltip`).toBe(b.getAttribute('aria-label'));
+      expect(b.parentElement!.textContent, `${id}: no word under the button`).toBe('');
+    }
   });
   // New (review round 19, Gemini 2 and 1, Codex 4): the ringing row's controls too, and a dot's meaning in the tooltip.
   it('the ringing controls carry their names as tooltips, and the unread dot is named in the tooltip', () => {
@@ -553,7 +566,9 @@ describe('P1711 CallScreen', () => {
   // jsdom applies no Tailwind, so the class is what is checked; the hover itself is seen in the browser.
   // Changed (review round 20, Codex 4): "takes no pointer" also hid a busy control's tooltip under 640 px, where its label
   // is hidden. It now shows no hover change and keeps the pointer; a press still does nothing (the test above).
+  // Changed (P1918 D2): run at a desktop, where Leave shows its word; a phone's dock has no words.
   it('a busy control shows no hover change, keeps its word and keyboard focus; control: a control that is not busy changes on hover', () => {
+    h.desktop.value = true;
     show(connected({ call: fakeCall({ status: 'leaving', tiles: [remote] as never }) }));
     const end = screen.getByTestId('chat-call-leave');
     expect(end.className).not.toContain('hover:');

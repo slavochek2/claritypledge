@@ -1,13 +1,13 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 451
 workstream: calls
 created_date: '2026-12-25'
 tags: [calls, phone, desktop, sound]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: fable
 exec_model: opus
 exec_effort: high
@@ -205,28 +205,43 @@ The host's knock sound (P1825) and the listening bell stay as they are.
 
 ## Acceptance Criteria
 
-- [ ] On a phone, the ringing screen and the call show their buttons in one rounded dock near the bottom edge, with no words under them.
-- [ ] On a phone, while ringing there are four buttons of one size: Mute, Camera, More, Cancel. More opens the microphone, speaker and camera lists. The buttons are the same size as in the call.
-- [ ] When the call is answered the buttons stay in their row at the same size, and Chat appears among them. No sheet opens by itself.
-- [ ] On a desktop the ringing screen has the same tray as the call, with a word under each button and the arrows beside Mute and Camera.
-- [ ] On a phone other than an iPhone or iPad, an incoming call shows Decline and Accept in a dock near the bottom edge, each with its word.
+- [x] On a phone, the ringing screen and the call show their buttons in one rounded dock near the bottom edge, with no words under them.
+- [x] On a phone, while ringing there are four buttons of one size: Mute, Camera, More, Cancel. More opens the microphone, speaker and camera lists. The buttons are the same size as in the call.
+- [x] When the call is answered the buttons stay in their row at the same size, and Chat appears among them. No sheet opens by itself.
+- [x] On a desktop the ringing screen has the same tray as the call, with a word under each button and the arrows beside Mute and Camera.
+- [x] On a phone other than an iPhone or iPad, an incoming call shows Decline and Accept in a dock near the bottom edge, each with its word.
 - [ ] Where the browser plays the call's sounds: the person called hears the new ring, the caller hears the new ringback, each hears one short rising sound when their one-to-one call connects, and the new end sound plays where today's does.
-- [ ] A tap on the pictures in a connected call on a phone hides the dock with the other controls, and the next tap brings it back, as before.
-- [ ] With reduced motion set on the device, nothing fades or pulses.
+- [x] A tap on the pictures in a connected call on a phone hides the dock with the other controls, and the next tap brings it back, as before.
+- [x] With reduced motion set on the device, nothing fades or pulses.
 - [ ] `[FOUNDER DECISION]` The founder has tested a real call on their phone and a desktop, has answered D2 (no words), D5 (the sounds) and the four differences from the board, and whatever they asked to change is built and seen again.
 
 ## Done-When
 
-- [ ] One component draws the buttons for ringing, joining and the call. `OutcomeControls` keeps its own row.
+- [x] One component draws the buttons for ringing, joining and the call. `OutcomeControls` keeps its own row.
 - [ ] Pictures of: ringing with the camera on and off, More open while ringing, incoming, incoming with "End and accept" and the blocked-microphone line, joining, the call, the call with Chat's count, the microphone lost, More open, a watcher's round above the dock with the Join line up, the controls hidden. At 320 x 568, 360, 375, 384 x 643 and 390 px wide, a phone held sideways at 667 x 375, a tablet at 768 px, and a desktop at 1024 and 1440 px (ringing and the call). A separate reviewer who has not seen the code checks them against this spec and the visual checklist; every difference is fixed.
-- [ ] Measured in a real browser at each phone width above: the buttons' size is the same while ringing, joining and in the call and is 44, 48 or 56 px as the contract says; the dock keeps at least 12 px either side; the row's height equals today's.
-- [ ] At 320 x 568 with the Join line up, a watcher's round keeps its least height and the pair's pictures keep theirs, as before this change.
-- [ ] A test presses More while ringing and then has the call answered: the lists close and no sheet is open in the call.
-- [ ] Unit tests on the sounds: each sound's notes, lengths and levels as in the UI Contract; computed peaks at most 0.6 for the ring, 0.36 for the ringback and 0.3 for each short sound; the ring's loudest eighth of a second at least 4 dB above today's and the ringback's at least 6 dB, by the same arithmetic.
-- [ ] Tests on the connected sound: it plays once for the caller and once for the person called; not on a rejoin, a reconnect, the other person's return, or in a group call or a meeting.
-- [ ] The P1711, P1738, P1777, P1857 and P1909 call suites pass; each test changed for D1 to D4 names this spec.
+- [x] Measured in a real browser at each phone width above: the buttons' size is the same while ringing, joining and in the call and is 44, 48 or 56 px as the contract says; the dock keeps at least 12 px either side; the row's height equals today's.
+- [x] At 320 x 568 with the Join line up, a watcher's round keeps its least height and the pair's pictures keep theirs, as before this change.
+- [x] A test presses More while ringing and then has the call answered: the lists close and no sheet is open in the call.
+- [x] Unit tests on the sounds: each sound's notes, lengths and levels as in the UI Contract; computed peaks at most 0.6 for the ring, 0.36 for the ringback and 0.3 for each short sound; the ring's loudest eighth of a second at least 4 dB above today's and the ringback's at least 6 dB, by the same arithmetic.
+- [x] Tests on the connected sound: it plays once for the caller and once for the person called; not on a rejoin, a reconnect, the other person's return, or in a group call or a meeting.
+- [x] The P1711, P1738, P1777, P1857 and P1909 call suites pass; each test changed for D1 to D4 names this spec.
 - [ ] On a real Android phone in Chrome, with a second person ringing and then in the call, Leave and Accept are fully inside the visible area (`scripts/phone-check-android.mjs <path> --expect leave` and `--expect accept-call`, as P1857's check was done). The dock is also looked at once in the installed Android app, ringing and in a call.
-- [ ] The support guide's Calls section describes the buttons as they now are.
+- [x] The support guide's Calls section describes the buttons as they now are.
+- [ ] Browser check owed: an incoming call on a phone 320 px wide while already in a call ("End and accept"), and one with the microphone blocked — the long word fits its column and the blocked-microphone line does not push the dock off the screen.
+- [ ] Browser check owed: a call on a phone with the microphone lost — four buttons in the dock and nothing in Mute's place.
+- [ ] Browser check owed: a real call with the sound on, both sides — the ring, the ringback, the one connected sound each and the end sound are heard, and none is too loud.
+
+**Build notes (2026-12-25).** Pictures taken in a real browser and checked by a separate reviewer who did
+not see the code (two rounds, 34 pictures): ringing at 320 x 568, 360, 375, 384 x 643, 390, 768, sideways
+667 x 375 and a desktop at 1280 and 1440; ringing with the camera on (768 only); More open while ringing;
+incoming at 390, 320, sideways and a desktop; the call at every width above and a desktop at 1024, 1280 and
+1440; More open in the call; and, on the call fixture at 320 and 390, unread chat with its count, a
+six-person round above the dock, and the controls hidden. Not pictured: "End and accept", the
+blocked-microphone line, a lost microphone, and joining on a phone (measured in the browser test at the
+dock's first appearance on the callee's phone: five buttons of 48 px, row 86 px, the call still joining).
+The reviewer's two findings were not caused by this change and are for the real-phone check: a desktop
+browser at phone width shows the page's scrollbar beside the full-screen incoming card, and a name of 22
+letters pushes "Calling…" out of the top pill at 320 px.
 
 ## Related
 

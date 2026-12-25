@@ -9,6 +9,7 @@
  */
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { startTone } from '@/lib/calls/call-sounds';
+import { RING_PERIOD_MS } from '@/lib/calls/call-sound-notes';
 import { isStoreApp } from '@/lib/store-app';
 import { handedOverCall, subscribeHandover } from '@/lib/store-app-calls';
 import { closeCallNotice, showCallNotice } from '@/lib/calls/call-notify';
@@ -16,7 +17,8 @@ import { CALL_SIGNAL_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import type { Incoming, Outgoing } from './use-direct-call-flow';
 
 const VIBRATE = [400, 200, 400];
-const VIBRATE_EVERY_MS = 2600;
+/** P1918: the vibration repeats with the ring, from the ring's own period. */
+const VIBRATE_EVERY_MS = RING_PERIOD_MS;
 const TITLE_EVERY_MS = 1000;
 
 export function useRingSignals(incoming: Incoming | null, outgoing: Outgoing | null): void {

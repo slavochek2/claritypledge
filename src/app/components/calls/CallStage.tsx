@@ -14,6 +14,7 @@ import type { CallTile, UseCall } from '@/lib/calls/use-call';
 import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { CallTileView } from './call-tile';
+import { CallRings } from './CallRings';
 import { roomStageShows, useDuoLayout } from './duo-layout';
 import { StreamVideo, TrackVideo } from './CallVideo';
 import { PictureRoom } from './PictureRoom';
@@ -37,8 +38,11 @@ import { BELOW_TOP_BAR } from './room/room-style';
 function Portrait({ model, tile, onOk }: { model: ScreenModel; tile?: CallTile; onOk?: () => void }) {
   const other = model.chat?.kind === 'dm' ? model.chat.other : null;
   return (
-    <div className="flex flex-col items-center gap-4 px-6 text-center">
-      <span className={cn('rounded-full', tile?.isSpeaking && 'ring-4 ring-blue-500 ring-offset-4 ring-offset-neutral-900')}>
+    // P1918 D6: the picture fades in when its moment starts (ringing, then "Connecting…"); `isolate` keeps the rings above
+    // the screen's ground and behind what follows.
+    <div key={model.mode} className="call-fade-in isolate flex flex-col items-center gap-4 px-6 text-center">
+      <span className={cn('relative flex rounded-full', tile?.isSpeaking && 'ring-4 ring-blue-500 ring-offset-4 ring-offset-neutral-900')}>
+        {model.mode === 'ringing' && <CallRings />}
         <PersonAvatar
           person={{ name: model.name, avatarUrl: other?.avatarUrl ?? null, avatarColor: other?.avatarColor ?? undefined, hasPledged: false }}
           size="lg"
@@ -83,7 +87,7 @@ function DirectStage({ model, call, isDesktop }: { model: ScreenModel; call: Use
   const remote = call.tiles.find((t) => !t.isLocal);
   const self = call.tiles.find((t) => t.isLocal);
   return (
-    <div className="relative flex h-full w-full items-center justify-center">
+    <div className="call-fade-in relative flex h-full w-full items-center justify-center">
       {remote?.video ? (
         <div className="absolute inset-0" data-testid="call-remote">
           <TrackVideo track={remote.video} className="object-contain" />
@@ -277,7 +281,7 @@ function RoomStage({ call, pinnedParticipantIds = [], isDesktop, listening, user
   // pictures keep their size under it instead of making room for it (they would shrink to nothing).
   const clearsBar = isDesktop || inRound || tiles.length > 2;
   return (
-    <div data-testid="call-stage-viewport" className={cn('relative h-full w-full overflow-hidden p-1.5 max-lg:pb-[calc(0.375rem+var(--sheet-over,0px)+var(--stage-edge,0px))] lg:p-2 max-lg:[@media(max-height:500px)]:!pb-[calc(0.375rem+var(--stage-edge,0px))]', clearsBar && cn(BELOW_TOP_BAR, '[--stage-edge:var(--edge-bottom,0px)]'))}>
+    <div data-testid="call-stage-viewport" className={cn('call-fade-in relative h-full w-full overflow-hidden p-1.5 max-lg:pb-[calc(0.375rem+var(--sheet-over,0px)+var(--stage-edge,0px))] lg:p-2 max-lg:[@media(max-height:500px)]:!pb-[calc(0.375rem+var(--stage-edge,0px))]', clearsBar && cn(BELOW_TOP_BAR, '[--stage-edge:var(--edge-bottom,0px)]'))}>
       {notice && <StageNotice message={notice} />}
       {inRound
         ? <PairAndStrip tiles={tiles} pairIds={pinnedParticipantIds} isDesktop={isDesktop} listening={listening} tileOf={tileOf} authors={authors} />

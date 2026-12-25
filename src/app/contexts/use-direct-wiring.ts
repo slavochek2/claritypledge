@@ -8,6 +8,7 @@ import type { JoinOptions, UseCall } from '@/lib/calls/use-call';
 import { useDirectConnect } from './use-direct-connect';
 import { useDirectCallFlow } from './use-direct-call-flow';
 import { useRingSignals } from './use-ring-signals';
+import { useConnectedSound } from './use-connected-sound';
 import { useStoreAppCallFor } from './use-store-app-call';
 
 /**
@@ -22,6 +23,7 @@ export function useCallSignals(
   leaveCall: () => unknown,
 ) {
   useRingSignals(direct.incoming, direct.outgoing);
+  useConnectedSound(direct, call.status === 'in-call', call.tiles.some((t) => !t.isLocal));
   useStoreAppCallFor(direct, call, conversationId, leaveCall);
 }
 

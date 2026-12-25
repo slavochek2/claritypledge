@@ -30,7 +30,7 @@ function NewMark({ dot, count }: { dot: boolean; count: number }) {
       </span>
     );
   }
-  return dot ? <span aria-hidden="true" className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-blue-500 ring-2 ring-neutral-900" /> : null;
+  return dot ? <span aria-hidden="true" className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-blue-500 ring-2 ring-neutral-800" /> : null;
 }
 
 const nameWithNews = (label: string, news: string | undefined) => (news ? `${label} (${news})` : label);
@@ -38,6 +38,12 @@ const nameWithNews = (label: string, news: string | undefined) => (news ? `${lab
 /** A control that opens a menu is announced as one, with whether it is open. */
 function menuAria(menuOpen: boolean | undefined) {
   return menuOpen === undefined ? {} : { 'aria-haspopup': 'menu' as const, 'aria-expanded': menuOpen };
+}
+
+/** The circle's size: 44 px on the strip; in a call 48 px (44 px under 360 px wide, 56 px from 640 px); otherwise 56 px. */
+function circleSize(small: boolean, narrow: boolean): string {
+  if (small) return 'h-11 w-11';
+  return narrow ? 'h-12 w-12 sm:h-14 sm:w-14 max-[359px]:h-11 max-[359px]:w-11' : 'h-14 w-14';
 }
 
 /** A round call control: an icon in a 56 px circle (44 px on the strip), its label under it (or for screen readers only). */
@@ -58,6 +64,7 @@ export function RoundButton({
   primaryAction,
   menuOpen,
   caption = label,
+  sizeClass,
 }: {
   label: string;
   /** The word under the button, when the full name is too long for it. */
@@ -81,6 +88,8 @@ export function RoundButton({
   primaryAction?: string;
   /** The control opens a menu: announced as one, with whether it is open. */
   menuOpen?: boolean;
+  /** P1918: the circle's own size classes, where it is none of the sizes above (the incoming call's 64 px). */
+  sizeClass?: string;
 }) {
   const name = nameWithNews(label, dot || count > 0 ? dotLabel : undefined);
   return (
@@ -108,7 +117,7 @@ export function RoundButton({
         }}
         className={cn(
           'relative flex shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-900',
-          small ? 'h-11 w-11' : narrow ? 'h-12 w-12 sm:h-14 sm:w-14 max-[359px]:h-11 max-[359px]:w-11' : 'h-14 w-14',
+          sizeClass ?? circleSize(small, narrow),
           TONES[tone][0],
           // No hover change on a press that does nothing (review round 5, Gemini 5); it still takes keyboard focus, and the
           // pointer, so its tooltip still shows while it waits (review round 20, Codex 4).

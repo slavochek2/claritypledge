@@ -362,6 +362,39 @@ body {
   }
 }
 
+/* P1918: the call screen's own small motions. What arrives fades in (a picture over 300 ms, a button over 200 ms), and the
+ * rings around a ringing person's picture breathe. With reduced motion nothing fades and the rings stand still. */
+@keyframes call-appear {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes call-ring-breathe {
+  from { opacity: 0.07; }
+  to { opacity: 0.3; }
+}
+
+.call-fade-in {
+  animation: call-appear 300ms ease-out;
+}
+
+.call-fade-in-fast {
+  animation: call-appear 200ms ease-out;
+}
+
+.call-ring {
+  opacity: 0.18;
+  animation: call-ring-breathe 1.8s ease-in-out infinite alternate;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .call-fade-in,
+  .call-fade-in-fast,
+  .call-ring {
+    animation: none;
+  }
+}
+
 .rounded-sm {
   border-radius: calc(var(--radius) - 4px);
 }
