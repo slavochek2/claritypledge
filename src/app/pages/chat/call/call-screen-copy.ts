@@ -91,6 +91,8 @@ export const CALL_SCREEN_COPY = {
   meetingChat: 'Meeting chat',
   yourMirror: 'Your Mirror',
   leave: 'Leave', // [copy]
+  /** P1920 D1: the red button of an answered one-on-one, which ends it for both (P1711 D23's word). Other calls: leave. */
+  endCall: 'End call', // [copy]
   /** P1793: the person who stays in a one-on-one, after the other pressed Leave or closed their page. */
   otherLeft: (name: string) => `${name} left the call. You're the only one here.`, // [FOUNDER DECISION: copy, proposed]
   /** P1793: the person who stays in a one-on-one, after the other's connection dropped (founder's proposed wording). */

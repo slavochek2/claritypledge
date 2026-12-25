@@ -5,7 +5,8 @@
  * - Review round 1 (Codex 9): a group or event call started by the person leaves their own direct call and withdraws a
  *   ring still going out (the engine-only leave inside start would leave the direct flow holding the call, or ringing
  *   on). The direct flow's own connect goes through start, never through this.
- * - P1793: the direct call is left as Leave leaves it (it goes on for the other person, unless nobody else is in it).
+ * - P1920 D3: the direct call ends for both once the switch goes ahead (after the recording notice, while the press is
+ *   still current): a deliberate departure, as the red button.
  * - Review round 5n (Opus 3): nor during a sign-out from this tab, as Call and Accept: its pass would be issued in a
  *   login about to be deleted.
  * - P1799 (b): a call already recording asks Join / Leave first. Every press asks the server, also when this tab knows of
@@ -18,12 +19,13 @@ import { useCallback, useEffect, type MutableRefObject } from 'react';
 import { signOutUnderWay } from '@/app/data/before-sign-out';
 import type { JoinOptions } from '@/lib/calls/use-call';
 import { useRecordingJoinNotice, type RecordingJoinNoticeState } from './use-recording-join-notice';
+import type { DirectDeparture } from './use-direct-leave';
 
 export function useStartRoom(
   account: string | null,
   attempt: MutableRefObject<number>,
   closeOutgoing: () => void,
-  leaveDirect: () => void,
+  leaveDirect: (departure: DirectDeparture) => unknown,
   start: (id: string, opts?: JoinOptions) => Promise<void>,
 ): {
   startRoom: (id: string, opts?: JoinOptions) => Promise<void>;
@@ -40,7 +42,7 @@ export function useStartRoom(
     const current = () => attempt.current === mine && !signOutUnderWay();
     if (!(await confirm(id, current)) || !current()) return false;
     closeOutgoing();
-    leaveDirect();
+    leaveDirect('switch');
     await start(id, opts);
     return true;
   }, [account, attempt, closeOutgoing, confirm, leaveDirect, start]);

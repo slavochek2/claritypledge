@@ -47,7 +47,7 @@ import { CallPanel } from '@/app/pages/chat/call/CallPanel';
 import { CallBar } from '@/app/components/calls/CallBar';
 import { Composer } from '@/app/pages/chat/Composer';
 import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
-import { CALL_HEADER_COPY, GROUP_BAR_COPY } from '@/app/pages/chat/call/call-screen-copy';
+import { CALL_HEADER_COPY, CALL_SCREEN_COPY, GROUP_BAR_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { ChatContext, type ChatContextValue } from '@/app/pages/chat/chat-state';
 import { liveSessionLine } from '@/app/components/session/capture-copy';
 
@@ -780,6 +780,8 @@ describe('P1711 CallBar', () => {
   it('elsewhere: shows the chat name; Return opens the call screen; End call leaves', () => {
     bar('/feed');
     expect(screen.getByTestId('call-bar-label').textContent).toContain('Alex');
+    // P1920 D1: a one-on-one's end button is named End call
+    expect(screen.getByTestId('call-bar-end').getAttribute('aria-label')).toBe(CALL_SCREEN_COPY.endCall);
     fireEvent.click(screen.getByTestId('call-bar-return'));
     expect(h.ctx.setScreenOpen).toHaveBeenCalledWith(true);
     fireEvent.click(screen.getByTestId('call-bar-end'));

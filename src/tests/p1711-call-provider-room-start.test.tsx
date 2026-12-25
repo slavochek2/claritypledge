@@ -82,6 +82,35 @@ describe('P1711 CallProvider: a group start ends the direct call first', () => {
     render(<CallProvider><Probe /></CallProvider>);
     await act(async () => { await ctx?.start('group-1'); });
     expect(h.order).toEqual(['closeOutgoing', 'leaveDirect', 'join']);
+    // P1920 D3: the direct call is left by a switch, which ends it for both
+    expect(h.direct?.leaveDirect).toHaveBeenCalledTimes(1);
+    expect(h.direct?.leaveDirect).toHaveBeenCalledWith('switch');
+  });
+
+  // New (P1920 D3): the switch leaves the one-on-one only once the recording notice is passed.
+  it('a group call already recording: Join leaves the direct call by a switch after the notice; declining the notice keeps the one-on-one', async () => {
+    vi.mocked(getLiveRecording).mockResolvedValueOnce({ id: 'rec-1' } as never);
+    const view = render(<CallProvider><Probe /></CallProvider>);
+    let done: Promise<void> = Promise.resolve();
+    act(() => { done = ctx!.start('group-1'); });
+    await screen.findByTestId('record-join-notice');
+    expect(h.direct?.leaveDirect).not.toHaveBeenCalled(); // not before the notice is answered
+    fireEvent.click(screen.getByTestId('record-join-join'));
+    await act(async () => { await done; });
+    expect(h.direct?.leaveDirect).toHaveBeenCalledTimes(1);
+    expect(h.direct?.leaveDirect).toHaveBeenCalledWith('switch');
+    expect(h.order).toEqual(['closeOutgoing', 'leaveDirect', 'join']);
+    view.unmount();
+  });
+  it("a group call already recording: Leave in the notice neither switches nor leaves the direct call, and joins nothing", async () => {
+    vi.mocked(getLiveRecording).mockResolvedValueOnce({ id: 'rec-1' } as never);
+    render(<CallProvider><Probe /></CallProvider>);
+    let done: Promise<void> = Promise.resolve();
+    act(() => { done = ctx!.start('group-1'); });
+    fireEvent.click(await screen.findByTestId('record-join-leave'));
+    await act(async () => { await done; });
+    expect(h.direct?.leaveDirect).not.toHaveBeenCalledWith('switch');
+    expect(h.order).not.toContain('join');
   });
 
   // Review round 5n (Opus 3): a group or event Join pressed while a sign-out from this tab is under way does nothing, as
@@ -203,6 +232,8 @@ describe('P1799 x P1793: Leave in the recording notice of a direct call', () => 
     fireEvent.click(await screen.findByTestId('record-join-leave'));
     await act(async () => { await done; });
     expect(h.order).toEqual(['leaveDirect']);
+    // P1920: this Leave is a 'decline' (P1793's rule), never a hang-up or a switch
+    expect(h.direct?.leaveDirect).toHaveBeenCalledWith('decline');
     await waitFor(() => expect(screen.queryByTestId('record-join-notice')).toBeNull());
   });
 

@@ -1,11 +1,13 @@
 /**
  * @file use-direct-leave.ts
- * @description P1793: the red button means Leave in a one-on-one call too.
- * - Leave takes only this tab out while the other person is in the call: no `hang_up`, the call goes on, and the server
- *   ends it once one person has been alone for 5 minutes. With nobody else there, or before this tab's join finished, it
- *   ends the call for both as before (P1711 D23), so the last one out never leaves an empty call running.
- * - A lost connection (or a takeover by another tab) lets go of the call the same way, so Rejoin and Call in the chat can
- *   bring the person back. Leave while such a rejoin still connects drops it and leaves.
+ * @description How this tab leaves its one-on-one call, by the reason it goes (P1920, after P1793).
+ * - P1920: the red button ('hang-up') and starting a group, event or meeting call ('switch', D3) end the call for both,
+ *   as a phone call ends (P1711 D23 again). So does a press while this tab's own Rejoin still connects. A join back into a
+ *   call answered on another device of mine (D8) is that device's call: a press while it connects drops only the join.
+ * - Leave in a direct call's recording join notice ('decline') keeps P1793's rule: only this tab goes while the other
+ *   person is in the call; with nobody else there, or before this tab's first join finished, it ends for both.
+ * - A lost connection (or a takeover by another tab) lets go of the call without a hang-up, so Rejoin and Call in the chat
+ *   can bring the person back; a press or a switch in the render before that let-go sends none either.
  * - Rejoin connects to the same call as a takeover join (connectTo with `rejoin`), so a failed rejoin only leaves and its
  *   later end shows as any direct call's does.
  * - `leavesOnly` is also read by page close (use-call-unload.ts): a page in the call with the other person only leaves it.
@@ -21,7 +23,14 @@ import type { HeldMedia } from './use-held-media';
 /** What Leave did to the direct call: there was none, this tab left it (it goes on), or it ended for both. */
 export type DirectLeave = 'none' | 'left' | 'ended';
 
+/** P1920: why this tab leaves its direct call, named at each call site. `hang-up`: the red button (call screen, call bar,
+ *  floating window). `switch`: starting or joining a group, event or meeting call (D3). Both end the call for both.
+ *  `decline`: Leave in the recording join notice, or a connect overtaken while it asks; P1793's leave rule, unchanged. */
+export type DirectDeparture = 'hang-up' | 'switch' | 'decline';
+
 /** Whether leaving now keeps the call going for the other person. Read at the moment of leaving, never captured.
+ *  P1920: `endsForBoth` (a red-button press or a switch) keeps only the let-go of a lost or taken-over connection; page
+ *  close passes nothing and keeps P1793's whole rule (D2).
  *  Review round 1 (Opus 1): while this tab reconnects, the engine has unwound everyone else (a full reconnect removes
  *  them until it is back), so the people seen when it was last in the call decide: the other person is still connected
  *  to the server, and a Leave or a reload now must not end the call for them. */
@@ -30,12 +39,13 @@ export function useLeavesOnly(directRef: Ref<string | null>, awaiting: Ref<'no' 
   // Review round 2 (Gemini 4): outside a call the memory is cleared, so a later call never reads the last one's.
   const othersInCall = status === 'in-call' ? othersHere : status === 'reconnecting' && live.current.othersInCall;
   live.current = { status, othersHere, othersInCall, failure };
-  return useCallback(() => {
+  return useCallback((endsForBoth = false) => {
     const { status: st, othersHere: others, othersInCall, failure: fail } = live.current;
     if (directRef.current === null || awaiting.current !== 'no') return false;
     // Review round 7 (Gemini 1, 2): a lost or taken-over connection is let go without a hang-up (the effect below), and
     // a page close or a switch in the moment before that effect runs leaves it the same way.
     if (st === 'failed') return fail === 'connection_lost' || fail === 'taken_over';
+    if (endsForBoth) return false;
     return st === 'in-call' ? others : st === 'reconnecting' && othersInCall;
   }, [directRef, awaiting]);
 }
@@ -48,7 +58,7 @@ interface DirectLeaveDeps {
   dropJoin: () => boolean;
   releaseHeld: () => void;
   setDirectCallId: (id: string | null) => void;
-  leavesOnly: () => boolean;
+  leavesOnly: (endsForBoth?: boolean) => boolean;
   hangUpDirect: () => void;
   connectTo: (callId: string, conversationId: string, video?: boolean, rejoin?: boolean) => void;
   preMutedRef: Ref<boolean>;
@@ -60,11 +70,28 @@ interface DirectLeaveDeps {
 export function useDirectLeave(d: DirectLeaveDeps) {
   const { directRef, awaiting, rejoined, dropJoin, releaseHeld, setDirectCallId, leavesOnly, hangUpDirect, connectTo, preMutedRef, setPreMuted, engineStatus, engineFailure } = d;
 
-  const leaveDirect = useCallback((): DirectLeave => {
+  /** P1920: the call this tab's own Rejoin is joining back into, until that join settles. `rejoined` alone cannot tell it
+   *  from a join into a call answered on another device of mine (D8), which connectTo marks the same way. */
+  const ownRejoin = useRef<string | null>(null);
+  useEffect(() => {
+    if (engineStatus === 'in-call' || engineStatus === 'failed') ownRejoin.current = null;
+  }, [engineStatus]);
+
+  const leaveDirect = useCallback((departure: DirectDeparture): DirectLeave => {
     const id = directRef.current;
     if (!id) return 'none';
+    const endsForBoth = departure !== 'decline';
+    const own = ownRejoin.current === id;
+    ownRejoin.current = null;
+    if (rejoined.current === id && endsForBoth && own) {
+      // P1920: the red button (or a switch) while this tab's own Rejoin still connects ends the call for both.
+      rejoined.current = null;
+      hangUpDirect();
+      return 'ended';
+    }
     // Review round 1 (Opus 2): Leave while a Rejoin (or Call in the chat after leaving) still connects drops that join
     // and leaves; the person who stayed keeps the call, as a page close in that state already does (use-call-unload.ts).
+    // P1920: still so for a join into a call answered on another device of mine (D8), and for a declined notice.
     if (rejoined.current === id) {
       directRef.current = null;
       rejoined.current = null;
@@ -73,7 +100,7 @@ export function useDirectLeave(d: DirectLeaveDeps) {
       if (owned) releaseHeld();
       return 'left';
     }
-    if (!leavesOnly()) {
+    if (!leavesOnly(endsForBoth)) {
       hangUpDirect();
       return 'ended';
     }
@@ -102,13 +129,14 @@ export function useDirectLeave(d: DirectLeaveDeps) {
     preMutedRef.current = muted; // read at once by the join connectTo starts
     setPreMuted(muted);
     connectTo(callId, conversationId, false, true);
+    ownRejoin.current = callId; // P1920: after connectTo, which marks it `rejoined`
   }, [connectTo, preMutedRef, setPreMuted, directRef]);
 
   return { leaveDirect, rejoinDirect };
 }
 
-/** The direct flow's ways out of its call, in one place: the hang-up that ends it for both (D23), Leave and Rejoin
- *  (P1793), and whether leaving now keeps it going (read by page close). Split from useDirectCallFlow (quality ratchet).
+/** The direct flow's ways out of its call, in one place: the hang-up that ends it for both (D23), leaving by a named
+ *  reason (P1920) and Rejoin (P1793), and whether leaving now keeps it going (read by page close). Split from useDirectCallFlow (quality ratchet).
  *  Positional, as the flow's own values in this order. */
 export function useDirectEnd(
   d: DirectFlowDeps,

@@ -313,7 +313,7 @@ test('A presses Call and the screen rings; B sees the incoming card, accepts, an
   for (const p of [pageA, pageB]) {
     await expect(tiles(p)).toHaveCount(2);
     await expect(p.getByTestId('chat-call-mute')).toBeVisible();
-    await expect(p.getByTestId('chat-call-leave')).toHaveAccessibleName(CALL_SCREEN_COPY.leave); // P1793
+    await expect(p.getByTestId('chat-call-leave')).toHaveAccessibleName(CALL_SCREEN_COPY.endCall); // P1920 D1: End call in a one-on-one
   }
   expect(unexpectedErrors()).toEqual([]);
 });
@@ -514,7 +514,7 @@ test('the bar over the running and ended room: its control and the transcript bo
     expect(timer, `timer visible at ${width}`).toEqual({ shown: true });
     await expect(pageA.getByTestId('call-bar-return'), `return at ${width}`).toBeVisible();
     await expect(pageA.getByTestId('call-bar-end'), `end at ${width}`).toBeVisible();
-    await expect(pageA.getByTestId('call-bar-end')).toHaveAttribute('aria-label', CALL_SCREEN_COPY.leave); // P1793
+    await expect(pageA.getByTestId('call-bar-end')).toHaveAttribute('aria-label', CALL_SCREEN_COPY.endCall); // P1920 D1: End call in a one-on-one
     await expect(pageA.getByTestId('call-bar-mute')).toHaveAttribute('aria-label', new RegExp(`^(${ROOM_CALL_COPY.mute}|${ROOM_CALL_COPY.unmute})$`));
     expect(fit.label, `bar label width at ${width}`).toBeGreaterThanOrEqual(120);
     // Review round 13 (Codex 9): the room keeps an 8px gap below the bar while it shows (the gap applies only then).
@@ -901,29 +901,17 @@ test('P1863: minimised while transcribing, only the call bar ever shows, hang-up
     return [...new Set(w.__barSeen)];
   });
   expect(seen, 'the transcription bar showed beside the call bar or after hanging up').toEqual([]);
-  // Back to two people in the call with nothing transcribed, as the next test expects.
-  // B's labels have shrunk by now (P1853): open them when needed, then press Stop (as p1799's pressPillStop).
-  const stopB = pageB.getByTestId('call-transcribe-stop');
-  await expect(async () => {
-    if ((await pageB.getByTestId('call-activity').getAttribute('data-shrunk')) === 'true' && !(await stopB.isVisible())) {
-      await pageB.getByTestId('call-activity-toggle').click({ timeout: 2_000 });
-    }
-    await stopB.click({ timeout: 2_000 });
-  }).toPass({ timeout: 20_000 });
-  const confirm = pageB.getByTestId('stop-confirm-stop');
-  await confirm.or(pageB.getByTestId('call-transcribe')).first().waitFor({ timeout: 30_000 });
-  if (await confirm.isVisible()) await confirm.click();
-  await expect(pageB.getByTestId('call-transcribe-pill')).toHaveCount(0, { timeout: 45_000 });
-  // Left from the bar, so there is no leave screen with Rejoin: A goes back in from the chat.
+  // P1920: End call on the bar ended the call for both: B reads the end, the transcript stopped with the call, and no call
+  // is running. (Before, B stopped the transcript by hand in the call A had only left.)
+  await expectLeftCall(pageB, 'B, after A ended the call from the bar');
+  await expectNoRunningCall();
+  // A goes back in from the chat: a new Call that rings B, who accepts, to give the next test two people in a call.
   await pageA.goto(`/chats/c/${conv}`);
-  await control(pageA).click({ timeout: 30_000 });
-  await expectBothInCall('after the one-bar test');
+  await callAgainFromChat('after the one-bar test');
 });
 
-// P1793 (replaces D23's End call, which ended a one-on-one for both): the red button is Leave. A goes, B stays and is told
-// A left; Rejoin brings A back into the same call.
-const LEFT_CALL = 'You left the call'; // AFTER_LEAVE_COPY.leftCall (P1777 D3)
-const CALL_ENDED = 'This call has ended.'; // AFTER_LEAVE_COPY.callEnded
+// P1920 (after P1793, whose Leave kept a one-on-one going): the red button ends it for both again, as P1711 D23's End call.
+// A lost connection still lets go (the tests below), and Rejoin brings that person back into the same call.
 const stayerLine = (p: Page) => p.getByTestId('call-screen-message');
 async function expectBothInCall(label: string) {
   for (const p of [pageA, pageB]) {
@@ -940,38 +928,54 @@ async function expectBothInCall(label: string) {
   }
 }
 
-test('P1793: A presses Leave: A gets the leave screen with Rejoin, B stays and is told A left; Rejoin brings A back', async () => {
+/** The chat has no call running (the last call's row is ended), read from the database as p1847 does. */
+async function expectNoRunningCall() {
+  await expect.poll(async () => {
+    const { data } = await supabaseAdmin.from('chat_calls').select('id').eq('conversation_id', conv).is('ended_at', null);
+    return data?.length ?? -1;
+  }, { message: 'no call is running in the chat', timeout: 30_000 }).toBe(0);
+}
+
+/** A presses Call in the chat: it rings B (B's incoming card shows, so nothing was left running to join), B accepts. */
+async function callAgainFromChat(label: string) {
+  await expect(control(pageA)).toBeVisible({ timeout: 30_000 });
+  await control(pageA).click();
+  await expect(pageB.getByTestId('incoming-call'), `${label}: a new Call rings B`).toBeVisible({ timeout: RING_WAIT });
+  await pageB.getByTestId('incoming-accept').click();
+  await expectBothInCall(label);
+}
+
+test('P1920: A presses End call: the call ends for both, A gets no leave screen or Rejoin, B never reads that A left; a new Call rings B', async () => {
   test.setTimeout(300_000);
   await openScreen(pageA);
   await openScreen(pageB);
-  await expect(pageA.getByTestId('chat-call-leave')).toHaveAccessibleName(CALL_SCREEN_COPY.leave);
-  await pageA.getByTestId('chat-call-leave').click({ timeout: 15_000 });
-  await expect(screen(pageA)).toHaveAttribute('data-mode', 'left', { timeout: 30_000 });
-  await expect(stayerLine(pageA)).toHaveText(LEFT_CALL);
-  await expect(pageA.getByTestId('call-rejoin')).toBeVisible();
-  // B is still in the call, alone, with the timer running and the line saying A left (the engine reports a clean leave).
-  await expect(screen(pageB)).toHaveAttribute('data-mode', 'direct', { timeout: 30_000 });
-  await expect(tiles(pageB)).toHaveCount(1, { timeout: 60_000 });
-  await expect(stayerLine(pageB)).toContainText("left the call. You're the only one here.", { timeout: 30_000 });
-  await expect(statusOf(pageB)).toHaveText(TIMER);
-  await expect(pageB.locator('[data-sonner-toast]').getByText(INCOMING_COPY.ended), 'B is not told the call ended').toHaveCount(0);
-  // Visual QA (P1793): the stayer's line and the leave screen at each width, inside the window.
-  const shots = process.env.P1793_SHOTS_DIR ?? test.info().outputPath('p1793-shots');
-  fs.mkdirSync(shots, { recursive: true });
-  for (const [width, height] of [[1280, 800], [375, 700], [320, 700]] as const) {
-    for (const [who, p] of [['stayer', pageB], ['left', pageA]] as const) {
-      await p.setViewportSize({ width, height });
-      await expect.poll(() => p.evaluate(() => window.innerWidth)).toBe(width);
-      const box = await stayerLine(p).boundingBox();
-      expect(box && box.x >= 0 && box.x + box.width <= width + 0.5, `${who} line inside the window at ${width}`).toBe(true);
-      await p.screenshot({ path: `${shots}/${who}-${width}.png` });
+  await expect(pageA.getByTestId('chat-call-leave')).toHaveAccessibleName(CALL_SCREEN_COPY.endCall);
+  // B's page text is sampled from before the press until B reads the end: it must never say A left the call.
+  const otherLeft = CALL_SCREEN_COPY.otherLeft(A.name);
+  const endNoticeB = pageB.locator('[data-sonner-toast]').getByText(INCOMING_COPY.ended);
+  const seenByB: string[] = [];
+  let sawEnd = false;
+  const sample = (async () => {
+    const until = Date.now() + 40_000;
+    while (Date.now() < until && !sawEnd) {
+      seenByB.push(await pageB.evaluate(() => document.body.innerText).catch(() => ''));
+      sawEnd = (await endNoticeB.count().catch(() => 0)) > 0;
+      await pageB.waitForTimeout(100);
     }
-  }
-  for (const p of [pageA, pageB]) await p.setViewportSize({ width: 1280, height: 800 });
-
-  await pageA.getByTestId('call-rejoin').click({ timeout: 15_000 });
-  await expectBothInCall('after Rejoin');
-  await expect(stayerLine(pageB)).toHaveCount(0);
+  })();
+  await pageA.getByTestId('chat-call-leave').click({ timeout: 15_000 });
+  await sample;
+  expect(sawEnd, `B read "${INCOMING_COPY.ended}"`).toBe(true);
+  expect(seenByB.length, 'B was sampled between the press and the end').toBeGreaterThan(0);
+  expect(seenByB.filter((t) => t.includes(otherLeft)), 'B never reads that A left').toEqual([]);
+  // A: the screen closes, with no leave screen and no Rejoin; B: the call is over on its side too.
+  await expect(screen(pageA)).toHaveCount(0, { timeout: 30_000 });
+  await expect(pageA.getByTestId('call-rejoin')).toHaveCount(0);
+  await expectLeftCall(pageA, 'A, who pressed End call');
+  await expectLeftCall(pageB, 'B, after A ended the call');
+  await expectNoRunningCall();
+  // A new Call from A's chat rings B (B's incoming card shows) rather than going straight in.
+  await callAgainFromChat('after End call');
   expect(unexpectedErrors()).toEqual([]);
 });
 
@@ -1074,21 +1078,16 @@ test('P1793: A goes offline while minimised: the bar offers Rejoin, B stays; bac
   expect(unexpectedErrors()).toEqual([]);
 });
 
-// P1793: the last one out ends the call for both (Solution 5): B left alone presses Leave, and A's leave screen turns to
-// the end; each chat gets a call line.
-test('P1793: A leaves, then B leaves last: the call ends, A\'s leave screen says so, and a call line appears on both sides', async () => {
+// P1920 (was P1793's "A leaves, then B leaves last"): A's press ends the call for both, so there is no last one out; each
+// chat gets a call line.
+test('P1920: A presses End call: the call ends for both and a call line appears on both sides', async () => {
   test.setTimeout(300_000);
   await openScreen(pageA);
-  await pageA.getByTestId('chat-call-leave').click({ timeout: 15_000 });
-  await expect(screen(pageA)).toHaveAttribute('data-mode', 'left', { timeout: 30_000 });
   await openScreen(pageB);
-  await expect(tiles(pageB)).toHaveCount(1, { timeout: 60_000 });
-  await pageB.getByTestId('chat-call-leave').click({ timeout: 15_000 });
-  await expectLeftCall(pageB, 'B, the last one out, leaves');
-  await expect(stayerLine(pageA)).toHaveText(CALL_ENDED, { timeout: 60_000 });
-  await expect(pageA.getByTestId('call-rejoin')).toHaveCount(0);
-  await pageA.getByTestId('call-left-back').click({ timeout: 15_000 });
-  await expect(screen(pageA)).toHaveCount(0, { timeout: 15_000 });
+  await pageA.getByTestId('chat-call-leave').click({ timeout: 15_000 });
+  await expectLeftCall(pageA, 'A presses End call');
+  await expectLeftCall(pageB, 'B, after A ended the call');
+  await expectNoRunningCall();
   for (const p of [pageA, pageB]) {
     await inApp(p, `/chats/c/${conv}`);
     await expect(p.getByTestId('composer')).toBeVisible({ timeout: 30_000 });

@@ -350,14 +350,15 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
   usePrimeSoundOnFirstPress();
 
-  // Call, Join and Rejoin: leaves a direct call first (P1793), refuses during sign-out, asks before joining a recording (use-start-room.ts).
-  // Leave in the recording notice of a direct call (Accept, Call or Rejoin into a call already recording) leaves it as
-  // Leave does (P1793): the notice shows only for a call someone is recording, so it goes on for them.
+  // Call, Join and Rejoin of a group, event or meeting call: ends a direct call first (P1920 D3), refuses during sign-out,
+  // asks before joining a recording (use-start-room.ts). Leave in the recording notice of a direct call (Accept, Call or
+  // Rejoin into a call already recording) keeps P1793's leave: the notice shows only for a call someone is recording, so
+  // it goes on for them.
   const forgetWishRef = useRef<() => void>(() => {});
   const { startRoom, tryStartRoom, joinNotice } = useStartRoom(account, attempt, closeOutgoing, leaveDirect, start);
   useEffect(() => {
     askJoin.current = joinNotice.confirm;
-    declineJoin.current = () => { forgetWishRef.current(); leaveDirect(); };
+    declineJoin.current = () => { forgetWishRef.current(); leaveDirect('decline'); }; // P1920: P1793's leave, unchanged
   }, [joinNotice.confirm, leaveDirect, askJoin, declineJoin]);
 
   // P1777 D3: a Leave pressed on the call screen keeps the screen, with Rejoin (use-after-leave.ts).

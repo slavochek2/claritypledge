@@ -1,0 +1,115 @@
+/**
+ * P1920: the red button ends a one-to-one call for both.
+ * The REAL useDirectEnd (leaveDirect, hangUpDirect, useLeavesOnly) driven through the REAL useStartRoom (D3: starting a
+ * group, event or meeting call ends the one-on-one you are in), with only the network (respondCall), the recording read
+ * and the end tone mocked. Reason per caller: 'hang-up' and 'switch' send one hang_up while the other person is here,
+ * 'decline' sends none.
+ */
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const h = vi.hoisted(() => ({ respondCall: vi.fn(), getLiveRecording: vi.fn() }));
+vi.mock('@/app/data/chat-calls', async (orig) => ({ ...(await orig<object>()), respondCall: (...a: unknown[]) => h.respondCall(...a) }));
+vi.mock('@/app/data/call-recordings', async (orig) => ({ ...(await orig<object>()), getLiveRecording: (...a: unknown[]) => h.getLiveRecording(...a) }));
+vi.mock('@/app/data/chat-live-transcription', () => ({ getChatLiveTranscription: vi.fn().mockResolvedValue(null) }));
+vi.mock('@/lib/calls/call-sounds', async (orig) => ({ ...(await orig<object>()), playEndTone: vi.fn() }));
+
+import { useDirectEnd } from '@/app/contexts/use-direct-leave';
+import { useStartRoom } from '@/app/contexts/use-start-room';
+import type { DirectFlowDeps } from '@/app/contexts/direct-call-shared';
+import type { HeldMedia } from '@/app/contexts/use-held-media';
+import type { CallFailure, CallStatus } from '@/lib/calls/use-call';
+
+const ref = <T,>(current: T) => ({ current });
+
+function mount(o: { status?: CallStatus; failure?: CallFailure | null; others?: boolean } = {}) {
+  const directRef = ref<string | null>('d1');
+  const awaiting = ref<'no' | 'started' | 'joining'>('no');
+  const rejoined = ref<string | null>(null);
+  const closeOutgoing = vi.fn();
+  const start = vi.fn().mockResolvedValue(undefined);
+  const attempt = ref(0);
+  const hook = renderHook(() => {
+    const d = { engineStatus: o.status ?? 'in-call', othersHere: o.others ?? true, engineFailure: o.failure ?? null } as unknown as DirectFlowDeps;
+    const media = { releaseHeld: vi.fn(), preMutedRef: ref(false), setPreMuted: vi.fn() } as unknown as HeldMedia;
+    const end = useDirectEnd(d, directRef, awaiting, vi.fn(), media, new Map(), vi.fn(() => false), vi.fn(), vi.fn(), rejoined);
+    const room = useStartRoom('u1', attempt, closeOutgoing, end.api.leaveDirect, start);
+    return { end, room };
+  });
+  return { hook, directRef, start, closeOutgoing };
+}
+
+beforeEach(() => {
+  h.respondCall.mockReset().mockResolvedValue({ ok: true, state: { id: 'd1' } });
+  h.getLiveRecording.mockReset().mockResolvedValue(null);
+});
+
+describe('P1920 D3: starting another call ends the one-on-one for both', () => {
+  it('a confirmed start with the other person here sends exactly one hang-up, then starts the call', async () => {
+    const { hook, directRef, start } = mount();
+    await act(async () => { await hook.result.current.room.startRoom('group-1'); });
+    expect(h.respondCall).toHaveBeenCalledTimes(1);
+    expect(h.respondCall).toHaveBeenCalledWith('d1', 'hang_up');
+    expect(directRef.current).toBeNull();
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it('a recording notice answered Join: the hang-up goes only after the answer', async () => {
+    h.getLiveRecording.mockResolvedValue({ id: 'rec-1' });
+    const { hook, start } = mount();
+    let done: Promise<void> = Promise.resolve();
+    act(() => { done = hook.result.current.room.startRoom('group-1'); });
+    await waitFor(() => expect(hook.result.current.room.joinNotice.ask).not.toBeNull());
+    expect(h.respondCall).not.toHaveBeenCalled();
+    act(() => hook.result.current.room.joinNotice.answer(true));
+    await act(async () => { await done; });
+    expect(h.respondCall).toHaveBeenCalledTimes(1);
+    expect(h.respondCall).toHaveBeenCalledWith('d1', 'hang_up');
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it("a declined confirm sends no hang-up: declining the other call's notice keeps the one-on-one", async () => {
+    h.getLiveRecording.mockResolvedValue({ id: 'rec-1' });
+    const { hook, directRef, start, closeOutgoing } = mount();
+    let done: Promise<void> = Promise.resolve();
+    act(() => { done = hook.result.current.room.startRoom('group-1'); });
+    await waitFor(() => expect(hook.result.current.room.joinNotice.ask).not.toBeNull());
+    act(() => hook.result.current.room.joinNotice.answer(false));
+    await act(async () => { await done; });
+    expect(h.respondCall).not.toHaveBeenCalled();
+    expect(directRef.current).toBe('d1');
+    expect(closeOutgoing).not.toHaveBeenCalled();
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it('a lost connection (before the let-go effect) is not hung up by a switch', async () => {
+    const { hook, directRef } = mount({ status: 'failed', failure: 'connection_lost', others: false });
+    directRef.current = 'd1'; // the render before the let-go effect ran
+    await act(async () => { await hook.result.current.room.startRoom('group-1'); });
+    expect(h.respondCall).not.toHaveBeenCalled();
+  });
+});
+
+describe('P1920 reason per caller, through the real useDirectEnd', () => {
+  it("'hang-up' with the other person here: one hang-up, 'ended'", async () => {
+    const { hook } = mount();
+    let r: string | undefined;
+    await act(async () => { r = hook.result.current.end.api.leaveDirect('hang-up'); });
+    expect(r).toBe('ended');
+    expect(h.respondCall).toHaveBeenCalledTimes(1);
+    expect(h.respondCall).toHaveBeenCalledWith('d1', 'hang_up');
+  });
+  it("'decline' with the other person here: this tab only leaves, no hang-up", async () => {
+    const { hook, directRef } = mount();
+    let r: string | undefined;
+    await act(async () => { r = hook.result.current.end.api.leaveDirect('decline'); });
+    expect(r).toBe('left');
+    expect(h.respondCall).not.toHaveBeenCalled();
+    expect(directRef.current).toBeNull();
+  });
+  it("page close (leavesOnly with no argument) keeps P1793's rule: only leaves with the other person here (D2)", () => {
+    const { hook } = mount();
+    expect(hook.result.current.end.leavesOnly()).toBe(true);
+    expect(hook.result.current.end.leavesOnly(true)).toBe(false);
+  });
+});

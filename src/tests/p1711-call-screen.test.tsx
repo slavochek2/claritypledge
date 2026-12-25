@@ -250,12 +250,13 @@ describe('P1711 CallScreen', () => {
     fireEvent.click(screen.getByTestId('nav'));
     expect(opened.setScreenOpen).toHaveBeenCalledWith(false);
   });
-  // Test changed (P1793): a one-on-one's red button is Leave, as in groups.
-  it('connected direct call: the controls are Mute, Camera, Chat and Leave, and Leave leaves', () => {
+  // Test changed (P1920 D1): a one-on-one's red button is End call (it ends for both); groups keep Leave.
+  it('connected direct call: the controls are Mute, Camera, Chat and End call, and End call leaves', () => {
     const ctx = connected();
     show(ctx);
     for (const id of ['chat-call-mute', 'chat-call-camera', 'call-chat', 'chat-call-leave']) expect(screen.getByTestId(id)).toBeTruthy();
-    expect(screen.getByTestId('chat-call-leave').getAttribute('aria-label')).toBe(CALL_SCREEN_COPY.leave);
+    // P1920 D1: End call in a one-on-one
+    expect(screen.getByTestId('chat-call-leave').getAttribute('aria-label')).toBe(CALL_SCREEN_COPY.endCall);
     fireEvent.click(screen.getByTestId('chat-call-leave'));
     expect(ctx.leave).toHaveBeenCalledTimes(1);
   });
@@ -273,7 +274,8 @@ describe('P1711 CallScreen', () => {
       expect(b.getAttribute('title'), `${id}: its word always shows, so it needs no tooltip`).toBeNull();
       expect(b.parentElement!.textContent, `${id}: a word under the button`).toBeTruthy();
     }
-    expect(screen.getByTestId('chat-call-leave').parentElement!.textContent).toBe(CALL_SCREEN_COPY.leave);
+    // P1920 D1: End call in a one-on-one
+    expect(screen.getByTestId('chat-call-leave').parentElement!.textContent).toBe(CALL_SCREEN_COPY.endCall);
     expect(screen.getByTestId('call-chat').parentElement!.textContent).toBe(CALL_SCREEN_COPY.chat);
     expect(screen.getByTestId('call-more').parentElement!.textContent).toBe(CALL_SCREEN_COPY.more);
     cleanup();
@@ -574,8 +576,9 @@ describe('P1711 CallScreen', () => {
     expect(end.className).not.toContain('hover:');
     expect(end.className).not.toContain('pointer-events-none');
     // P1857 D17: Leave shows its word, so its name needs no tooltip; the word and the name are both there.
-    expect(end.getAttribute('aria-label')).toBe(CALL_SCREEN_COPY.leave);
-    expect(end.parentElement!.textContent).toBe(CALL_SCREEN_COPY.leave);
+    // P1920 D1: End call in a one-on-one
+    expect(end.getAttribute('aria-label')).toBe(CALL_SCREEN_COPY.endCall);
+    expect(end.parentElement!.textContent).toBe(CALL_SCREEN_COPY.endCall);
     end.focus();
     expect(document.activeElement).toBe(end);
     expect(screen.getByTestId('chat-call-mute').className).toContain('hover:');

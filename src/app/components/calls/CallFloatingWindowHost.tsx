@@ -45,11 +45,13 @@ export function CallFloatingWindowHost() {
     }
   }, [setScreenOpen]);
   if (!ctx || !live || !conversationId || !floatingWindowSupported()) return null;
-  const notice = screenModel(ctx, chat?.chats ?? [], Date.now())?.message ?? null;
+  const model = screenModel(ctx, chat?.chats ?? [], Date.now());
+  const notice = model?.message ?? null;
+  const direct = model?.direct ?? false; // P1920 D1: "End call" in a one-on-one
   return (
     <CallPartBoundary key={conversationId} part="call-floating-window">
       <Suspense fallback={null}>
-        <CallFloatingWindow call={ctx.call} onEnd={onEnd} notice={notice} waiting={waiting} onOpenPeople={onOpenPeople} />
+        <CallFloatingWindow call={ctx.call} direct={direct} onEnd={onEnd} notice={notice} waiting={waiting} onOpenPeople={onOpenPeople} />
       </Suspense>
     </CallPartBoundary>
   );

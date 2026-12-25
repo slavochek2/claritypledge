@@ -79,10 +79,10 @@ describe('P1796 pickShownTile', () => {
   });
 });
 
-function view(over: Partial<UseCall> = {}, props: { onEnd?: () => void; notice?: string | null } = {}) {
+function view(over: Partial<UseCall> = {}, props: { onEnd?: () => void; notice?: string | null; direct?: boolean } = {}) {
   const call = fakeCall({ status: 'in-call', sharing: false, sharePending: false, toggleShare: vi.fn(), ...over } as Partial<UseCall>);
   const onEnd = props.onEnd ?? vi.fn();
-  render(<FloatingCallView call={call} onEnd={onEnd} shown={pickShownTile(call.tiles, EMPTY_SPEAKER_MEMORY)} notice={props.notice} />);
+  render(<FloatingCallView call={call} direct={props.direct} onEnd={onEnd}shown={pickShownTile(call.tiles, EMPTY_SPEAKER_MEMORY)} notice={props.notice} />);
   return { call, onEnd };
 }
 
@@ -181,13 +181,25 @@ describe('P1796 FloatingCallView', () => {
     expect(buttons).toEqual(['floating-call-mute', 'floating-call-camera', 'floating-call-share', 'floating-call-end']);
   });
 
-  // Test changed (P1793): the end button is Leave in every call, one-on-one included.
-  it('end button: Leave in every call; press calls onEnd', () => {
+  // Test changed (P1920 D1): the end button is End call in a one-on-one and Leave otherwise (group, event, meeting).
+  it('end button: Leave when not a one-on-one; press calls onEnd', () => {
     const { onEnd } = view({ tiles: [tile('u1')] });
     const b = screen.getByTestId('floating-call-end');
     expect(b.getAttribute('aria-label')).toBe('Leave');
     fireEvent.click(b);
     expect(onEnd).toHaveBeenCalledTimes(1);
+  });
+  it('P1920 D1: end button is End call in a one-on-one; press calls onEnd', () => {
+    const { onEnd } = view({ tiles: [tile('u1')] }, { direct: true });
+    const b = screen.getByTestId('floating-call-end');
+    expect(b.getAttribute('aria-label')).toBe(CALL_SCREEN_COPY.endCall);
+    expect(CALL_SCREEN_COPY.endCall).toBe('End call');
+    fireEvent.click(b);
+    expect(onEnd).toHaveBeenCalledTimes(1);
+  });
+  it('P1920 D1: an explicit direct={false} (group, event, meeting) stays Leave', () => {
+    view({ tiles: [tile('u1')] }, { direct: false });
+    expect(screen.getByTestId('floating-call-end').getAttribute('aria-label')).toBe(CALL_SCREEN_COPY.leave);
   });
 
   it('leaving: end button is busy', () => {

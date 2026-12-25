@@ -6,7 +6,7 @@
  */
 import { useCallback, useRef, useState, type MutableRefObject } from 'react';
 import type { CallFailure, CallStatus, JoinOptions } from '@/lib/calls/use-call';
-import type { DirectLeave } from './use-direct-leave';
+import type { DirectDeparture, DirectLeave } from './use-direct-leave';
 import { respondCall, respondCallOnUnload, type CallState, type ChatCall, type RespondAction, type RespondResult, type RingRefusal, type RingResult } from '@/app/data/chat-calls';
 import { signOutsStarted, signOutUnderWay } from '@/app/data/before-sign-out';
 import { whenVisible } from '@/lib/visible-poll';
@@ -74,8 +74,9 @@ export interface DirectFlow {
   clearIncomingClosed: () => void;
   /** Ends the direct call for both (D23); a no-op when not in one. Returns once the request is sent. */
   hangUpDirect: () => void;
-  /** P1793: Leave. Only this tab goes while the other person is in the call; otherwise ends it for both (hangUpDirect). */
-  leaveDirect: () => DirectLeave;
+  /** Leaves the direct call by a named reason (P1920): a red-button press or a switch to another call ends it for both;
+   *  a declined join notice keeps P1793's leave (only this tab goes while the other person is in the call). */
+  leaveDirect: (departure: DirectDeparture) => DirectLeave;
   /** P1793: back into the direct call this tab left (by id), muted as it was. */
   rejoinDirect: (callId: string, conversationId: string, muted: boolean) => void;
   /** D24: Mute and Camera while ringing act on the held microphone and camera, and carry over to the call. */

@@ -45,7 +45,7 @@ export function useBoundedCallLeave(
   ctx: CallContextValue,
   originConvId: string,
   listening: ReturnType<typeof useCallListeningWiring>['listening'],
-  /** P1777 D3: a Leave keeps the screen with Rejoin (P1793: a one-on-one too, unless that Leave ended the call). */
+  /** P1777 D3: a Leave keeps the screen with Rejoin. A one-on-one's End call ends it for both, so none shows (P1920). */
   afterLeave: boolean,
 ) {
   const leavingRef = useRef(false);

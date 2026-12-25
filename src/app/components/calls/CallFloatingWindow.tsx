@@ -3,7 +3,7 @@
  * @description P1796: the floating call window, a second view of the same call drawn into a document picture-in-picture
  * window. Loaded only once a call is live (the host lazy-imports this file). It shows the other person (video, or name and
  * initial), this person's own camera small in a corner while it is on, and the call page's own Mute, camera, Share screen /
- * Stop sharing and Leave (founder, 2026-12-08, after Google Meet's window; Leave in every call since P1793); alone, "Waiting for others to join".
+ * Stop sharing and End call / Leave (founder, 2026-12-08, after Google Meet's window; End call in a one-on-one, P1920 D1); alone, "Waiting for others to join".
  * It adds no track of its own and only attaches tracks this page already receives or sends; the engine counts video
  * attached in a document picture-in-picture window as visible, so the adaptive stream keeps it moving while the tab is hidden.
  */
@@ -26,6 +26,8 @@ const ICON = 'h-5 w-5';
 
 interface Props {
   call: UseCall;
+  /** P1920 D1: a one-on-one call: the end button reads "End call"; otherwise "Leave". */
+  direct?: boolean;
   onEnd: () => void;
   /** P1793 (review round 10): the call screen's line for the person who stays ("{name} left the call…"), shown in place
    *  of the waiting line while nobody else is in the call. */
@@ -93,7 +95,7 @@ function FloatingShare({ call }: { call: UseCall }) {
   );
 }
 
-function FloatingControls({ call, onEnd }: Props) {
+function FloatingControls({ call, direct = false, onEnd }: Props) {
   const leaving = call.status === 'leaving';
   const cameraLabel = call.cameraOn ? ROOM_CALL_COPY.turnCameraOff : call.cameraPending ? ROOM_CALL_COPY.cameraStarting : ROOM_CALL_COPY.turnCameraOn;
   return (
@@ -103,19 +105,19 @@ function FloatingControls({ call, onEnd }: Props) {
       )}
       <RoundButton testId="floating-call-camera" small showLabel={false} label={cameraLabel} tone={call.cameraOn ? 'neutral' : 'active'} busy={call.cameraPending} icon={call.cameraOn ? <Video className={ICON} /> : <VideoOff className={ICON} />} onClick={() => void call.toggleCamera()} />
       <FloatingShare call={call} />
-      <RoundButton testId="floating-call-end" small showLabel={false} label={CALL_SCREEN_COPY.leave} tone="end" busy={leaving} icon={<PhoneOff className={ICON} />} onClick={onEnd} />
+      <RoundButton testId="floating-call-end" small showLabel={false} label={direct ? CALL_SCREEN_COPY.endCall : CALL_SCREEN_COPY.leave} tone="end" busy={leaving} icon={<PhoneOff className={ICON} />} onClick={onEnd} />
     </div>
   );
 }
 
 /** No ⋮ menu (founder, 2026-12-08): the window holds the stage and the four call buttons only. */
-export function FloatingCallView({ call, onEnd, shown, notice, waiting = 0, onOpenPeople }: Props & { shown: CallTile | null }) {
+export function FloatingCallView({ call, direct, onEnd, shown, notice, waiting = 0, onOpenPeople }: Props & { shown: CallTile | null }) {
   return (
     <div data-testid="floating-call-window" className="relative flex h-screen w-screen flex-col overflow-hidden bg-neutral-900 text-white">
       {onOpenPeople && <WaitingChip count={waiting} onClick={onOpenPeople} fullText className="absolute right-1.5 top-1.5 z-10" />}
       <FloatingStage call={call} shown={shown} notice={notice} />
       <HostMutedLine call={call} testId="floating-call-host-muted" className="shrink-0 px-2 pt-1 text-center text-xs" />
-      <FloatingControls call={call} onEnd={onEnd} />
+      <FloatingControls call={call} direct={direct} onEnd={onEnd} />
     </div>
   );
 }

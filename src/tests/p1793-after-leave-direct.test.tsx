@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { emitChatResync, type ChatCall } from '@/app/data/chat-calls';
 import { useAfterLeave, type AfterLeaveDirect } from '@/app/contexts/use-after-leave';
-import type { DirectLeave } from '@/app/contexts/use-direct-leave';
+import type { DirectDeparture, DirectLeave } from '@/app/contexts/use-direct-leave';
 import { chatCallRow, fakeCall } from './helpers/p1711-call-fakes';
 
 const getRunningCall = vi.fn();
@@ -12,7 +12,7 @@ vi.mock('@/app/data/chat-calls', async (orig) => ({ ...(await orig<object>()), g
 type Props = { call: ReturnType<typeof fakeCall>; screenOpen: boolean; directCallId: string | null; running: ReadonlyMap<string, ChatCall>; outgoing?: unknown; incoming?: unknown };
 
 /** The flow object as the provider passes it: the whole direct flow, a ring coming in included (the hook must ignore it). */
-const directOf = (p: Props, leaveDirect: () => DirectLeave, rejoinDirect: (...a: [string, string, boolean]) => void): AfterLeaveDirect => {
+const directOf = (p: Props, leaveDirect: (departure: DirectDeparture) => DirectLeave,rejoinDirect: (...a: [string, string, boolean]) => void): AfterLeaveDirect => {
   const flow = { directCallId: p.directCallId, leaveDirect, rejoinDirect, outgoing: p.outgoing, incoming: p.incoming };
   return flow;
 };
@@ -21,7 +21,7 @@ function mount(o: { leave?: DirectLeave; directCallId?: string | null; screenOpe
   const readChat = vi.fn();
   const startRoom = vi.fn().mockResolvedValue(undefined);
   const rejoinDirect = vi.fn();
-  const leaveDirect = vi.fn(() => o.leave ?? 'none');
+  const leaveDirect = vi.fn((_departure: DirectDeparture) => o.leave ?? 'none');
   const dismiss = vi.fn();
   const base: Props = {
     call: o.call ?? fakeCall(), screenOpen: o.screenOpen ?? true,
@@ -29,13 +29,25 @@ function mount(o: { leave?: DirectLeave; directCallId?: string | null; screenOpe
     running: new Map([['c1', chatCallRow({ id: 'X', conversationId: 'c1' })]]),
   };
   const hook = renderHook((p: Props) => useAfterLeave(p.call, p.running, readChat, startRoom, p.screenOpen, 'u1', 'c1', { current: 0 }, vi.fn(), directOf(p, leaveDirect, rejoinDirect), dismiss), { initialProps: base });
-  return { hook, base, readChat, startRoom, rejoinDirect, dismiss };
+  return { hook, base, readChat, startRoom, rejoinDirect, dismiss, leaveDirect };
 }
 const inCall = (over = {}) => fakeCall({ status: 'in-call', muted: true, cameraOn: true, leave: vi.fn().mockResolvedValue(undefined), ...over });
 
 describe('P1793 useAfterLeave: Leave in a one-on-one', () => {
   beforeEach(() => getRunningCall.mockReset().mockResolvedValue(chatCallRow({ id: 'X', conversationId: 'c1' })));
 
+  // New (P1920): every red-button leave is a 'hang-up': a one-on-one ends for both, so no leave screen follows.
+  it("P1920: leave({ afterLeave: true }) leaves the direct call by 'hang-up'; when that ended it there is no leave screen", async () => {
+    const m = mount({ leave: 'ended' });
+    m.hook.rerender({ ...m.base, call: inCall() });
+    await act(async () => { await m.hook.result.current.leave({ afterLeave: true }); });
+    expect(m.leaveDirect).toHaveBeenCalledTimes(1);
+    expect(m.leaveDirect).toHaveBeenCalledWith('hang-up');
+    expect(m.hook.result.current.left).toBeNull();
+  });
+
+  // Test context changed (P1920): 'left' now arises only for a join into a call answered on another device (D8), where the
+  // press drops that join; the leave screen with Rejoin that follows is unchanged.
   it('left (the call goes on): the leave screen holds the call id', async () => {
     const m = mount({ leave: 'left' });
     m.hook.rerender({ ...m.base, call: inCall() });

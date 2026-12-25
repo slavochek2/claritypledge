@@ -66,6 +66,25 @@ describe('P1793 useLeavesOnly', () => {
     expect(at('taken_over')).toBe(true);
     expect(at('removed')).toBe(false); // control: any other failure is not a let-go
   });
+  // New (P1920 D2/Requirement 3): a red-button press or a switch passes endsForBoth: only the let-go of a lost or
+  // taken-over connection keeps the call going; a plain call (page close, D2) keeps P1793's whole rule.
+  it('P1920: endsForBoth is true only for a failed lost or taken-over connection; no argument is unchanged', () => {
+    const d = ref<string | null>('d1');
+    const a = ref<'no' | 'started' | 'joining'>('no');
+    const inCallWithOthers = renderHook(() => useLeavesOnly(d, a, 'in-call', true)).result.current;
+    expect(inCallWithOthers()).toBe(true); // page close: unchanged
+    expect(inCallWithOthers(true)).toBe(false); // the red button ends it for both even with the other here
+    const reconnecting = renderHook((p: { status: CallStatus }) => useLeavesOnly(d, a, p.status, true), { initialProps: { status: 'in-call' as CallStatus } });
+    reconnecting.rerender({ status: 'reconnecting' });
+    expect(reconnecting.result.current()).toBe(true);
+    expect(reconnecting.result.current(true)).toBe(false);
+    const failed = (failure: CallFailure | null) => renderHook(() => useLeavesOnly(d, a, 'failed', false, failure)).result.current;
+    expect(failed('connection_lost')(true)).toBe(true);
+    expect(failed('taken_over')(true)).toBe(true);
+    expect(failed('removed')(true)).toBe(false); // control: any other failure is not a let-go
+    expect(failed('connection_lost')()).toBe(true); // no argument: unchanged
+    expect(failed('removed')()).toBe(false);
+  });
   it('false with no direct call', () => { expect(answer({ direct: null })).toBe(false); });
   it('false while the join is under way', () => {
     expect(answer({ awaiting: 'started' })).toBe(false);
@@ -103,17 +122,18 @@ describe('P1793 useDirectLeave', () => {
 
   it('no direct call: none, and nothing is hung up', () => {
     const { deps, hook } = mount({ direct: null });
-    expect(hook.result.current.leaveDirect()).toBe('none');
+    expect(hook.result.current.leaveDirect('hang-up')).toBe('none');
     expect(deps.hangUpDirect).not.toHaveBeenCalled();
   });
   it('alone in the call: the call ends for both with one hang-up', () => {
     const { deps, hook } = mount({ leavesOnly: false });
-    expect(hook.result.current.leaveDirect()).toBe('ended');
+    expect(hook.result.current.leaveDirect('hang-up')).toBe('ended');
     expect(deps.hangUpDirect).toHaveBeenCalledTimes(1);
   });
-  it('the other is here: only this tab leaves, no hang-up, the call is let go of', () => {
+  // Test changed (P1920): the 'decline' departure keeps P1793's rule: only this tab goes while the other is here.
+  it('decline with the other here: only this tab leaves, no hang-up, the call is let go of', () => {
     const { deps, hook } = mount({ leavesOnly: true });
-    expect(hook.result.current.leaveDirect()).toBe('left');
+    expect(hook.result.current.leaveDirect('decline')).toBe('left');
     expect(deps.hangUpDirect).not.toHaveBeenCalled();
     expect(deps.directRef.current).toBeNull();
     expect(deps.setDirectCallId).toHaveBeenCalledWith(null);
@@ -135,9 +155,11 @@ describe('P1793 useDirectLeave', () => {
     expect(deps.setDirectCallId).not.toHaveBeenCalled();
   });
 
-  it('Leave while a rejoin still connects drops that join and leaves, with no hang-up (review round 1, Opus 2)', () => {
+  // Test changed (P1920): `rejoined` set without rejoinDirect is a join into a call answered elsewhere (D8): the press
+  // drops only the join. (A press during this tab's own Rejoin ends the call: see the P1920 cases below.)
+  it('a press while a takeover join (D8) still connects drops that join and leaves, with no hang-up (review round 1, Opus 2)', () => {
     const { deps, hook } = mount({ rejoined: 'd1', awaiting: 'started' });
-    expect(hook.result.current.leaveDirect()).toBe('left');
+    expect(hook.result.current.leaveDirect('hang-up')).toBe('left');
     expect(deps.hangUpDirect).not.toHaveBeenCalled();
     expect(deps.dropJoin).toHaveBeenCalled();
     expect(deps.releaseHeld).toHaveBeenCalled();
@@ -165,6 +187,101 @@ describe('P1793 useDirectLeave', () => {
     hook.result.current.rejoinDirect('d1', 'c1', false);
     hook.result.current.rejoinDirect('d1', 'c1', false);
     expect(deps.connectTo).toHaveBeenCalledTimes(1);
+  });
+});
+
+// New (P1920): the departure rule with the REAL useLeavesOnly wired into useDirectLeave, as useDirectEnd wires them.
+describe('P1920 leaveDirect by departure', () => {
+  type P = { status: CallStatus; failure: CallFailure | null; others: boolean };
+  function wired(o: { status?: CallStatus; failure?: CallFailure | null; others?: boolean; direct?: string | null; awaiting?: 'no' | 'started' | 'joining'; rejoined?: string | null } = {}) {
+    const deps = {
+      directRef: ref<string | null>(o.direct === undefined ? 'd1' : o.direct),
+      awaiting: ref<'no' | 'started' | 'joining'>(o.awaiting ?? 'no'),
+      rejoined: ref<string | null>(o.rejoined ?? null), dropJoin: vi.fn(() => true), releaseHeld: vi.fn(),
+      setDirectCallId: vi.fn(), hangUpDirect: vi.fn(), connectTo: vi.fn(),
+      preMutedRef: ref(false), setPreMuted: vi.fn(),
+    };
+    const hook = renderHook((p: P) => {
+      const leavesOnly = useLeavesOnly(deps.directRef, deps.awaiting, p.status, p.others, p.failure);
+      return useDirectLeave({ ...deps, leavesOnly, engineStatus: p.status, engineFailure: p.failure });
+    }, { initialProps: { status: o.status ?? 'in-call', failure: o.failure ?? null, others: o.others ?? true } as P });
+    return { deps, hook };
+  }
+
+  it('hang-up with the other person here ends the call for both: one hang-up', () => {
+    const { deps, hook } = wired();
+    expect(hook.result.current.leaveDirect('hang-up')).toBe('ended');
+    expect(deps.hangUpDirect).toHaveBeenCalledTimes(1);
+  });
+  it('switch with the other person here ends the call for both: one hang-up', () => {
+    const { deps, hook } = wired();
+    expect(hook.result.current.leaveDirect('switch')).toBe('ended');
+    expect(deps.hangUpDirect).toHaveBeenCalledTimes(1);
+  });
+  it('decline with the other person here only leaves, no hang-up (P1793, unchanged)', () => {
+    const { deps, hook } = wired();
+    expect(hook.result.current.leaveDirect('decline')).toBe('left');
+    expect(deps.hangUpDirect).not.toHaveBeenCalled();
+    expect(deps.directRef.current).toBeNull();
+  });
+  it('decline with nobody else here ends the call for both (P1793, unchanged)', () => {
+    const { deps, hook } = wired({ others: false });
+    expect(hook.result.current.leaveDirect('decline')).toBe('ended');
+    expect(deps.hangUpDirect).toHaveBeenCalledTimes(1);
+  });
+  it.each(['hang-up', 'switch'] as const)('%s in the render before the let-go effect of a lost or taken-over connection sends no hang-up', (departure) => {
+    for (const failure of ['connection_lost', 'taken_over'] as const) {
+      const { deps, hook } = wired({ status: 'failed', failure, others: false });
+      deps.directRef.current = 'd1'; // the render before the effect ran
+      expect(hook.result.current.leaveDirect(departure), failure).toBe('left');
+      expect(deps.hangUpDirect, failure).not.toHaveBeenCalled();
+    }
+  });
+  it.each(['hang-up', 'switch'] as const)('control: %s after another failure (removed) hangs up', (departure) => {
+    const { deps, hook } = wired({ status: 'failed', failure: 'removed', others: false });
+    expect(hook.result.current.leaveDirect(departure)).toBe('ended');
+    expect(deps.hangUpDirect).toHaveBeenCalledTimes(1);
+  });
+
+  describe('a join under way', () => {
+    // Mimics the real connectTo: it marks the call joined and rejoined.
+    const own = () => {
+      const w = wired({ direct: null, status: 'joining', others: false });
+      w.deps.connectTo.mockImplementation((id: string) => { w.deps.directRef.current = id; w.deps.rejoined.current = id; w.deps.awaiting.current = 'started'; });
+      return w;
+    };
+    it('this tab\'s own Rejoin still connecting: hang-up ends the call for both', () => {
+      const { deps, hook } = own();
+      hook.result.current.rejoinDirect('d1', 'conv', false);
+      expect(hook.result.current.leaveDirect('hang-up')).toBe('ended');
+      expect(deps.hangUpDirect).toHaveBeenCalledTimes(1);
+      expect(deps.rejoined.current).toBeNull();
+    });
+    it('a takeover join started elsewhere (D8) still connecting: hang-up drops only the join', () => {
+      const { deps, hook } = wired({ rejoined: 'd1', awaiting: 'started', status: 'joining', others: false });
+      expect(hook.result.current.leaveDirect('hang-up')).toBe('left');
+      expect(deps.hangUpDirect).not.toHaveBeenCalled();
+      expect(deps.dropJoin).toHaveBeenCalled();
+    });
+    it('own Rejoin then decline: only the join is dropped, no hang-up', () => {
+      const { deps, hook } = own();
+      hook.result.current.rejoinDirect('d1', 'conv', false);
+      expect(hook.result.current.leaveDirect('decline')).toBe('left');
+      expect(deps.hangUpDirect).not.toHaveBeenCalled();
+      expect(deps.dropJoin).toHaveBeenCalled();
+    });
+    it('an own Rejoin that reached in-call is forgotten: a later takeover join is not mistaken for it', () => {
+      const { deps, hook } = own();
+      hook.result.current.rejoinDirect('d1', 'conv', false);
+      hook.rerender({ status: 'in-call', failure: null, others: false });
+      deps.awaiting.current = 'no';
+      deps.rejoined.current = null; // the join settled
+      // a later takeover marks the call joined again, with no rejoinDirect
+      deps.rejoined.current = 'd1';
+      deps.awaiting.current = 'started';
+      expect(hook.result.current.leaveDirect('hang-up')).toBe('left');
+      expect(deps.hangUpDirect).not.toHaveBeenCalled();
+    });
   });
 });
 

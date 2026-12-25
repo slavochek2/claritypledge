@@ -215,7 +215,7 @@ function InCallControls({ model, ctx, chatOpen, chatDot, onChat, onEnd, isDeskto
       {isDesktop && <ShareControl call={call} arrives={arrives} />}
       <Arrives on={arrives}><ChatControl model={model} chatOpen={chatOpen} chatDot={chatDot} onChat={onChat} isDesktop={isDesktop} /></Arrives>
       <RoundButton testId="call-more" narrow showLabel={isDesktop} label={CALL_SCREEN_COPY.more} tone={moreOpen ? 'active' : 'neutral'} menuOpen={moreOpen} icon={<MoreHorizontal className={ICON} />} onClick={onMore} />
-      <RoundButton testId="chat-call-leave" primaryAction="leave" narrow showLabel={isDesktop} label={CALL_SCREEN_COPY.leave} tone="end" busy={leaving} icon={<PhoneOff className={ICON} />} onClick={onEnd} />
+      <RoundButton testId="chat-call-leave" primaryAction="leave" narrow showLabel={isDesktop} label={model.direct ? CALL_SCREEN_COPY.endCall : CALL_SCREEN_COPY.leave} tone="end" busy={leaving} icon={<PhoneOff className={ICON} />} onClick={onEnd} />
     </Bar>
   );
 }

@@ -244,13 +244,13 @@ test('no answer: the caller is told, and nobody joins', async () => {
   await winB.click('call-close');
 });
 
-test('leaving a connected call: one leaves, then the other, and the call is over', async () => {
+// P1920: the red button ends a one-to-one call for both, so B needs no press of its own.
+test('P1920: one presses End call and the call is over for both', async () => {
   await ringUntilShown(winA, winB);
   await winB.click('incoming-accept');
-  await expectConnected('A to B, then both leave', winA, winB);
+  await expectConnected('A to B, then A ends it', winA, winB);
   await winA.click('chat-call-leave');
-  await winB.until('B alone', `document.querySelectorAll('[data-testid="call-tile"]').length === 1`, 20_000);
-  await winB.click('chat-call-leave');
+  await winB.until('the call screen gone on B', GONE('call-screen'), 20_000);
   await expect.poll(async () => (await lastCall()).ended_at, { timeout: 30_000 }).not.toBeNull();
 });
 
