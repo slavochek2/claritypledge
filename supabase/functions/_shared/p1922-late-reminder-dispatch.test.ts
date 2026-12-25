@@ -92,6 +92,11 @@ async function tick(sb: SupabaseClient, rsvpId: string) {
   return dispatchRsvp(sb, data[0] as unknown as RsvpRow, now);
 }
 
+async function reminderAt(sb: SupabaseClient, rsvpId: string): Promise<number> {
+  const { data } = await sb.from('event_rsvps').select('reminder_scheduled_at').eq('id', rsvpId).single();
+  return new Date(data!.reminder_scheduled_at).getTime();
+}
+
 async function storedReminder(sb: SupabaseClient, rsvpId: string): Promise<string | undefined> {
   const { data } = await sb.from('event_rsvps').select('mailgun_message_ids').eq('id', rsvpId).single();
   return ((data?.mailgun_message_ids ?? {}) as Record<string, string>).reminder;
@@ -199,7 +204,9 @@ live('live P1922: a reminder time 10 min ahead whose earlier queued reminder was
       await logSent(sb, rsvpId, '<withdrawn-earlier@stub>');
       assertEquals(await tick(sb, rsvpId), ['sent']);
       assertEquals(mg.sent.length, 1);
-      assert(mg.sent[0].deliverAt !== null, 'queued for the reminder time');
+      const at = await reminderAt(sb, rsvpId);
+      assert(mg.sent[0].deliverAt !== null && Math.abs(new Date(mg.sent[0].deliverAt).getTime() - at) < 1000,
+        `queued for the reminder time ${new Date(at).toISOString()}, got ${mg.sent[0].deliverAt}`);
     });
   } finally { mg.restore(); }
 });
@@ -217,13 +224,25 @@ live('live P1922: reminder already delivered, then a writer cleared its id (edit
   } finally { mg.restore(); }
 });
 
-live('live P1922: a reminder logged for a schedule moved since (logged over 72 h before this reminder time) does not block the late send', async () => {
+live('live P1922: a reminder logged 73 h before this reminder time (a schedule moved since) does not block the late send', async () => {
   const mg = stubMailgun();
   try {
     await withEvent(-3, {}, async (sb, rsvpId) => {
-      await logSent(sb, rsvpId, '<old-schedule@stub>', undefined, new Date(Date.now() - 73 * HOUR).toISOString());
+      await logSent(sb, rsvpId, '<old-schedule@stub>', undefined, new Date((await reminderAt(sb, rsvpId)) - 73 * HOUR).toISOString());
       assertEquals(await tick(sb, rsvpId), ['sent']);
       assertEquals(mg.sent.length, 1);
+    });
+  } finally { mg.restore(); }
+});
+
+live('live P1922: a reminder logged 72 h 10 min before this reminder time (inside the clock-skew slack) still blocks the late send', async () => {
+  const mg = stubMailgun();
+  try {
+    await withEvent(-3, {}, async (sb, rsvpId) => {
+      await logSent(sb, rsvpId, '<edge-of-window@stub>', undefined, new Date((await reminderAt(sb, rsvpId)) - 72 * HOUR - 10 * MIN).toISOString());
+      assertEquals(await tick(sb, rsvpId), ['skipped:already-sent']);
+      assertEquals(mg.sent.length, 0);
+      assertEquals(await storedReminder(sb, rsvpId), '<edge-of-window@stub>');
     });
   } finally { mg.restore(); }
 });
@@ -231,10 +250,15 @@ live('live P1922: a reminder logged for a schedule moved since (logged over 72 h
 live('live P1922: reminder time 4 s ahead with a reminder already logged → treated as late: not sent again, id restored', async () => {
   const mg = stubMailgun();
   try {
-    await withEvent(4 / 60, {}, async (sb, rsvpId) => {
+    await withEvent(0, {}, async (sb, rsvpId) => {
       await logSent(sb, rsvpId, '<delivered-earlier@stub>');
+      // Set after setup, so the time is still ahead when the guard runs (setup alone can take seconds).
+      const ahead = new Date(Date.now() + 4000).toISOString();
+      const { error } = await sb.from('event_rsvps').update({ reminder_scheduled_at: ahead }).eq('id', rsvpId);
+      if (error) throw error;
       assertEquals(await tick(sb, rsvpId), ['skipped:already-sent']);
       assertEquals(mg.sent.length, 0);
+      assertEquals(await storedReminder(sb, rsvpId), '<delivered-earlier@stub>');
     });
   } finally { mg.restore(); }
 });
