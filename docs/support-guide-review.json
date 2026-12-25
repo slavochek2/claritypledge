@@ -76,24 +76,24 @@
       "why": "The guide now says the code is open source and may be self-hosted and names the custom work we offer (be875bdd4)."
     },
     "2026-12-22 [product]: Group chats have no size limit, only calls do; Guided start reads \"$400 / month\", \"paid upfront for 3 months ($1,200 total)\" (P1892, P1894). Founder decision": {
-      "at": "d957d7a872fc",
+      "at": "9ab7397bf6d7",
       "guide": "no change",
-      "why": "Not live yet: the page and the code at the pushed commit still show the old plans; the guide describes only what is live."
+      "why": "The call limit of 14 and writing in the chat when it is full are already in Calls; the Guided start price in it was replaced, and the guide names no prices."
     },
     "2026-12-22 [product]: A plan is hours of meetings per host, transcription included, and a running call is never cut for them (P1892). Founder decision, UNTESTED": {
-      "at": "3ea351ab4790",
+      "at": "dbeba630b1e8",
       "guide": "no change",
-      "why": "The guide's Calls line already says hours are per host, transcription is included, they are checked only when a call starts and nobody is cut off; it is live with this push."
+      "why": "Calls already says how hours are counted; only the note about the replaced Free number was added to the decision."
     },
     "2026-12-22 [product]: The paid plan becomes \"Team\", $99 per host a month on yearly payment, and Guided start is shown per month (P1894). Founder decision, UNTESTED": {
-      "at": "4ca522e606e6",
-      "guide": "no change",
-      "why": "Not live yet: the page and the code at the pushed commit still show the old plans; the guide describes only what is live. The guide also names no prices."
+      "at": "755b231a9c64",
+      "guide": "changed",
+      "why": "The name Team was dropped again; what stayed, priced per host and guests free, is in Plans."
     },
     "2026-12-22 [product]: The pricing page leads with meetings that get stuck, then how, then the founder": {
-      "at": "c01b38b1bc25",
-      "guide": "changed",
-      "why": "Premium now lists priority support, as the page does; headline and row order are not in the guide."
+      "at": "d85377b2f5f4",
+      "guide": "no change",
+      "why": "The headline is not in the guide; Plans already lists priority support."
     },
     "2026-12-14 [product]: The pricing page says who each plan is for and marks the one you have (P1841)": {
       "at": "5284d9683267",
@@ -384,6 +384,31 @@
       "at": "e05bfd112bc9",
       "guide": "changed",
       "why": "Same change: the Calls line now describes the tap that hides the call's buttons on a phone."
+    },
+    "2026-12-25 [product]: A subscription's next day stands where its price is, and Manage subscription opens without an email (P1894). Founder decision": {
+      "at": "cc1152a9507b",
+      "guide": "changed",
+      "why": "Plans now says the plans page and the Usage page show the date, and to press \"Manage subscription\" to change or cancel."
+    },
+    "2026-12-24 [product]: Buying Guided start switches Premium on for three months, then it continues at $119 a month (P1894). Founder decision, UNTESTED": {
+      "at": "c9527a2a8b45",
+      "guide": "changed",
+      "why": "Plans now says Guided start includes the Premium plan for one host and that Premium continues monthly after three months until cancelled."
+    },
+    "2026-12-22 [product]: The paid plan stays \"Premium\" at $83 a month paid yearly, Free has 5 hours, Guided start is $1,800 and comes last (P1894). Founder decision, UNTESTED": {
+      "at": "40fa40a80280",
+      "guide": "changed",
+      "why": "Plans now says Premium is priced per host and for hosts of high-stakes meetings; prices and hours stay on the plans page."
+    },
+    "P1894": {
+      "at": "33ff29797837",
+      "guide": "changed",
+      "why": "Plans describes the new Premium and Guided start, how Premium continues, and how to manage a subscription."
+    },
+    "P1913": {
+      "at": "3364b643a182",
+      "guide": "no change",
+      "why": "Back after a Google sign-in now returns to the app instead of Google; the guide does not describe that step."
     }
   }
 }
