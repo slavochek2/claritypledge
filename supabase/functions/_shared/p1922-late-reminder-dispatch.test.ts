@@ -270,7 +270,7 @@ live('live P1922: reminder time 4 s ahead with a reminder already logged → tre
   } finally { mg.restore(); }
 });
 
-live('live P1922: reminder time 6 s ahead with a reminder already logged → outside the late margin: queued on time, log not consulted', async () => {
+live('live P1922: reminder time 6 s ahead with a reminder already logged → outside the late margin: queued for the reminder time', async () => {
   const mg = stubMailgun();
   try {
     await withEvent(0, {}, async (sb, rsvpId) => {
