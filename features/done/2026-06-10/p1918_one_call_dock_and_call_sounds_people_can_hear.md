@@ -1,12 +1,11 @@
 ---
-status: in-progress
+status: all-done
 type: story
 rank: 451
 workstream: calls
 created_date: '2026-12-25'
 tags: [calls, phone, desktop, sound]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: fable
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: heuristic
 spec_review_hash: 847097e09710e255d67909384f0b6d35dff44f17858a481292585b1eb6565311
 spec_review_vendors: [codex, gemini, openrouter]
+completed_at: 2026-12-25
 ---
 
 # P1918: One dock for the call's buttons from ringing to in-call, and call sounds people can hear
