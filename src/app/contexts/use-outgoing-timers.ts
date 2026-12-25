@@ -9,6 +9,7 @@ import type { CallState, ChatCall } from '@/app/data/chat-calls';
 import { msUntilDeadline, type KnownCall } from './use-direct-calls';
 import { owe, sendEnding, sendWithRetry, withdraw, withdrawStaleRing, type Ending, type LeftToRing, type Outgoing, type Owed, type Ref, type SetOutgoing } from './direct-call-shared';
 import type { HeldMedia } from './use-held-media';
+import { noteOwnCall } from './use-connected-sound';
 import { whenVisible } from '@/lib/visible-poll';
 
 const DECLINED_SHOW_MS = 3000;
@@ -131,6 +132,7 @@ export function useOutgoingTimers({ outgoing, calls, outRef, directRef, rejoined
           // Review round 5l (Codex 4): a new ring in this chat got this answered call first and joined it as another
           // device's. It is my own ring's answer, so a failed join hangs it up rather than leave the other person alone.
           rejoined.current = null;
+          noteOwnCall(id); // P1918 D5: and its connected sound plays here
         }
       });
     }, Math.max(0, outDeadline + 250));

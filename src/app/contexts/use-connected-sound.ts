@@ -17,14 +17,15 @@ const played = new Set<string>();
 
 /** The ringing flow joins a call this tab rang or answered (not a rejoin, not a call answered on another device). Said by
  *  the flow, because when both people press Call the joined call can be one that was never on this tab's screen. */
-export function noteOwnCall(callId: string): void {
-  own.add(callId);
+export function noteOwnCall(callId: string, isOwn = true): void {
+  if (isOwn) own.add(callId);
+  else own.delete(callId); // a rejoin: silent also when the first join never saw the other person
 }
 
 export function useConnectedSound(directCallId: string | null, inCall: boolean, othersHere: boolean): void {
   useEffect(() => {
     const id = directCallId;
-    if (!id || !own.has(id) || played.has(id)) return;
+    if (!id || played.has(id)) return;
     // A call that replaces another (End and accept, a call back while in one) becomes the direct call while the old
     // call's people are still on screen. So this call must first be seen not yet connected; only then is "in the call
     // with someone" about this call. An empty call is not that: it would play when someone comes back.
@@ -32,7 +33,7 @@ export function useConnectedSound(directCallId: string | null, inCall: boolean, 
       waited.add(id);
       return;
     }
-    if (!othersHere || !waited.has(id)) return;
+    if (!own.has(id) || !othersHere || !waited.has(id)) return;
     played.add(id);
     playConnectedTone();
   }, [directCallId, inCall, othersHere]);

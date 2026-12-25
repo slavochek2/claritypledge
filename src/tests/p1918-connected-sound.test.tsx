@@ -7,7 +7,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatCall } from '@/app/data/chat-calls';
-import type { CallStatus } from '@/lib/calls/use-call';
+import type { CallFailure, CallStatus } from '@/lib/calls/use-call';
 import { chatCallRow } from './helpers/p1711-call-fakes';
 
 const h = vi.hoisted(() => ({
@@ -50,7 +50,7 @@ interface Engine { status: CallStatus; others: boolean }
 function setup(first: Engine = { status: 'idle', others: false }) {
   const d = {
     account: 'u1', accessToken: 'token', busy: false, connect: vi.fn().mockResolvedValue(undefined), leaveEngine: vi.fn().mockResolvedValue(undefined),
-    endedByServer: vi.fn().mockResolvedValue(undefined), engineFailure: null, turnCameraOn: vi.fn().mockResolvedValue(undefined), cameraOn: false,
+    endedByServer: vi.fn().mockResolvedValue(undefined), engineFailure: null as CallFailure | null, turnCameraOn: vi.fn().mockResolvedValue(undefined), cameraOn: false,
     muted: false, toggleMute: vi.fn(), quietEnd: vi.fn(),
   };
   const view = renderHook((e: Engine) => {
@@ -157,6 +157,43 @@ describe('P1918 the connected sound, in the real ringing flow', () => {
     await flush();
     expect(s.flow().directCallId).toBe('call1');
     s.engine('joining');
+    s.engine('in-call', true);
+    expect(played()).toBe(1);
+  });
+
+  // Review round 2 (Codex 1): nobody was seen in the first join, so nothing had played; the Rejoin still stays silent.
+  it('not on a Rejoin after a connection lost before the other person came', async () => {
+    const s = setup();
+    await press(s, { ok: true, status: 'ringing', state: state(row()) });
+    await emit(row({ rangAt: iso(T0), answeredAt: iso(T0 + 1000) }));
+    s.engine('joining');
+    s.engine('in-call');
+    s.d.engineFailure = 'connection_lost';
+    s.engine('failed');
+    expect(s.flow().directCallId).toBeNull();
+    s.d.engineFailure = null;
+    act(() => { s.flow().rejoinDirect('call1', 'c1', false); });
+    await flush();
+    expect(s.flow().directCallId).toBe('call1');
+    s.engine('joining');
+    s.engine('in-call');
+    s.engine('in-call', true);
+    expect(played()).toBe(0);
+  });
+
+  // Review round 2 (Opus 4): Call pressed again while my first ring's expiry is out; the reply is that first call, answered.
+  it('my own ring, answered in its last moment and joined by a second press: once', async () => {
+    let expired: (reply: unknown) => void = () => {};
+    const s = setup();
+    await press(s, { ok: true, status: 'ringing', state: state(row({ rangAt: iso(T0) })) });
+    h.respondCall.mockImplementation(() => new Promise((resolve) => { expired = resolve; }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_300); });
+    expect(h.respondCall).toHaveBeenCalledWith('call1', 'expire');
+    const answered = state(row({ rangAt: iso(T0), answeredAt: iso(T0 + 30_000) }));
+    await press(s, { ok: true, status: 'answered', answeredHere: false, state: answered });
+    expect(s.flow().directCallId).toBe('call1');
+    s.engine('joining');
+    await act(async () => { expired({ ok: true, status: 'answered', state: answered }); await vi.advanceTimersByTimeAsync(0); });
     s.engine('in-call', true);
     expect(played()).toBe(1);
   });

@@ -35,12 +35,12 @@ import { ThinRow } from './ThinRow';
 import { SharedStage } from './CallShareStage';
 import { BELOW_TOP_BAR } from './room/room-style';
 
-function Portrait({ model, tile, onOk }: { model: ScreenModel; tile?: CallTile; onOk?: () => void }) {
+function Portrait({ model, tile, arrives = false, onOk }: { model: ScreenModel; tile?: CallTile; arrives?: boolean; onOk?: () => void }) {
   const other = model.chat?.kind === 'dm' ? model.chat.other : null;
   return (
-    // P1918 D6: the picture fades in when its moment starts (ringing, then "Connecting…"); `isolate` keeps the rings above
-    // the screen's ground and behind what follows.
-    <div key={model.mode} className="call-fade-in isolate flex flex-col items-center gap-4 px-6 text-center">
+    // P1918 D6: `arrives`, the picture was not on screen before, so it fades in; it stays as it is from ringing to
+    // "Connecting…" and to an outcome. `isolate` keeps the rings above the screen's ground and behind what follows.
+    <div data-testid="call-portrait" className={cn('isolate flex flex-col items-center gap-4 px-6 text-center', arrives && 'call-fade-in')}>
       <span className={cn('relative flex rounded-full', tile?.isSpeaking && 'ring-4 ring-blue-500 ring-offset-4 ring-offset-neutral-900')}>
         {model.mode === 'ringing' && <CallRings />}
         <PersonAvatar
@@ -87,7 +87,9 @@ function DirectStage({ model, call, isDesktop }: { model: ScreenModel; call: Use
   const remote = call.tiles.find((t) => !t.isLocal);
   const self = call.tiles.find((t) => t.isLocal);
   return (
-    <div className="call-fade-in relative flex h-full w-full items-center justify-center">
+    // P1918 D6: no fade of its own. Each video fades in at its first frame (use-picture-fade.ts); the picture of a person
+    // whose camera is off was on the "Connecting…" screen already.
+    <div className="relative flex h-full w-full items-center justify-center">
       {remote?.video ? (
         <div className="absolute inset-0" data-testid="call-remote">
           <TrackVideo track={remote.video} className="object-contain" />
@@ -259,7 +261,8 @@ function StageNotice({ message }: { message: string }) {
   );
 }
 
-function RoomStage({ call, pinnedParticipantIds = [], isDesktop, listening, userId, listeningExtras, notice, authors }: {
+function RoomStage({ call, pinnedParticipantIds = [], isDesktop, listening, userId, listeningExtras, notice, authors, arrives }: {
+  arrives: boolean;
   call: UseCall;
   pinnedParticipantIds?: string[];
   isDesktop: boolean;
@@ -281,7 +284,7 @@ function RoomStage({ call, pinnedParticipantIds = [], isDesktop, listening, user
   // pictures keep their size under it instead of making room for it (they would shrink to nothing).
   const clearsBar = isDesktop || inRound || tiles.length > 2;
   return (
-    <div data-testid="call-stage-viewport" className={cn('call-fade-in relative h-full w-full overflow-hidden p-1.5 max-lg:pb-[calc(0.375rem+var(--sheet-over,0px)+var(--stage-edge,0px))] lg:p-2 max-lg:[@media(max-height:500px)]:!pb-[calc(0.375rem+var(--stage-edge,0px))]', clearsBar && cn(BELOW_TOP_BAR, '[--stage-edge:var(--edge-bottom,0px)]'))}>
+    <div data-testid="call-stage-viewport" className={cn('relative h-full w-full overflow-hidden p-1.5 max-lg:pb-[calc(0.375rem+var(--sheet-over,0px)+var(--stage-edge,0px))] lg:p-2 max-lg:[@media(max-height:500px)]:!pb-[calc(0.375rem+var(--stage-edge,0px))]', clearsBar && cn(BELOW_TOP_BAR, '[--stage-edge:var(--edge-bottom,0px)]'), arrives && 'call-fade-in')}>
       {notice && <StageNotice message={notice} />}
       {inRound
         ? <PairAndStrip tiles={tiles} pairIds={pinnedParticipantIds} isDesktop={isDesktop} listening={listening} tileOf={tileOf} authors={authors} />
@@ -312,13 +315,16 @@ export function CallStage(props: {
   const { model, call, preview, onOk } = props;
   const wide = useMediaQuery(DESKTOP_QUERY);
   const isDesktop = props.isDesktopOverride ?? wide;
+  // P1918 D6: the stage fades in where the ringing or "Connecting…" screen turned into it, not on a call opened again.
+  const [arrives, setArrives] = useState(false);
+  if ((model.mode === 'ringing' || model.mode === 'connecting') && !arrives) setArrives(true);
   // P1776 (D4): a one-on-one call with the game on is the meeting room stage from the start; without it, today's layout.
   if (model.mode === 'direct' && !props.listening?.enabled) {
     // Always through SharedStage, so a share starting or stopping keeps the stage mounted (review round 7).
     return <SharedStage {...props} base={<DirectStage model={model} call={call} isDesktop={isDesktop} />} />;
   }
   if (roomStageShows(model.mode, Boolean(props.listening?.enabled))) {
-    return <SharedStage {...props} base={<RoomStage {...props} isDesktop={isDesktop} notice={model.message} />} />;
+    return <SharedStage {...props} base={<RoomStage {...props} isDesktop={isDesktop} notice={model.message} arrives={arrives} />} />;
   }
   // P1857 round 2, D38: while it rings, the caller's own camera fills the screen at full brightness, cropped to fill, as
   // WhatsApp does; the name and Calling…/Ringing… stay small in the top bar. Camera off: today's picture and name.
@@ -328,7 +334,7 @@ export function CallStage(props: {
       {selfie && <div className="absolute inset-0" data-testid="call-ringing-self"><StreamVideo stream={selfie} /></div>}
       {/* my-auto, not items-center: in a low window the column scrolls from its top instead of being cut. */}
       <div className="relative my-auto flex w-full flex-col items-center gap-6 py-2">
-        {!selfie && <Portrait model={model} onOk={onOk} />}
+        {!selfie && <Portrait model={model} arrives={arrives} onOk={onOk} />}
         {model.mode === 'ended' && (
           <Button data-testid="call-screen-ok" className="min-h-11 min-w-24" onClick={onOk}>{ROOM_CALL_COPY.dismiss}</Button>
         )}

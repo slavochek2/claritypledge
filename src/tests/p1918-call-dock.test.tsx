@@ -8,7 +8,7 @@
  * The connected sound has its own file (p1918-connected-sound.test.tsx).
  */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatSummary } from '@/app/data/chat-service';
 import type { Outgoing } from '@/app/contexts/use-direct-call-flow';
 import type { CallTile } from '@/lib/calls/use-call';
@@ -151,5 +151,46 @@ describe('P1918 the rings around the picture', () => {
     const model = stage(fakeCtx({ screenOpen: true, conversationId: 'c1', call: fakeCall({ status: 'joining' }) }));
     expect(model.mode).toBe('connecting');
     expect(screen.queryByTestId('call-rings')).toBeNull();
+  });
+});
+
+// Review round 2 (Opus 1 to 3): only what was not on screen before fades in, and once.
+describe('P1918 D6: what arrives fades in, what was there does not', () => {
+  const animate = vi.fn();
+  beforeEach(() => { animate.mockReset(); HTMLElement.prototype.animate = animate; });
+  afterEach(() => { delete (HTMLElement.prototype as Partial<HTMLElement>).animate; });
+  const stageOf = (ctx: ReturnType<typeof fakeCtx>) => <CallStage model={screenModel(ctx, [dm], NOW)!} call={ctx.call} preview={null} onOk={vi.fn()} isDesktopOverride={false} />;
+  const joining = () => fakeCtx({ screenOpen: true, conversationId: 'c1', call: fakeCall({ status: 'joining' }) });
+  const controls = (ctx: ReturnType<typeof fakeCtx>) => <CallControls model={screenModel(ctx, [dm], NOW)!} ctx={ctx} chatOpen={false} chatDot={false} onChat={vi.fn()} onEnd={vi.fn()} isDesktop={false} moreOpen={false} onMore={vi.fn()} />;
+
+  it('the other person\'s picture stays the same element from ringing to "Connecting…" and to an outcome', () => {
+    const { rerender } = render(stageOf(ringingCtx()));
+    const portrait = screen.getByTestId('call-portrait');
+    expect(portrait.className).toContain('call-fade-in');
+    rerender(stageOf(joining()));
+    expect(screen.getByTestId('call-portrait')).toBe(portrait);
+    rerender(stageOf(fakeCtx({ screenOpen: true, direct: fakeDirect({ outgoing: { ...ringing, phase: 'declined' } }) })));
+    expect(screen.getByTestId('call-portrait')).toBe(portrait);
+  });
+  it('in a call without the game it does not fade again', () => {
+    const { rerender } = render(stageOf(joining()));
+    rerender(stageOf(inCallCtx()));
+    expect(screen.getByTestId('call-portrait').className).not.toContain('call-fade-in');
+  });
+  it('Chat fades in once when the ringing row becomes the call\'s, and not again', () => {
+    const { rerender } = render(controls(ringingCtx()));
+    expect(animate).not.toHaveBeenCalled();
+    rerender(controls(joining()));
+    expect(animate).toHaveBeenCalledTimes(1);
+    expect(animate.mock.instances[0]).toBe(screen.getByTestId('call-chat').closest('[data-testid="call-dock"] > div'));
+    expect(animate.mock.calls[0][1]).toEqual({ duration: 200, easing: 'ease-out' });
+    rerender(controls(inCallCtx()));
+    expect(animate).toHaveBeenCalledTimes(1);
+  });
+  it('nothing fades on a call opened again from its strip', () => {
+    render(controls(inCallCtx()));
+    const { container } = render(stageOf(inCallCtx()));
+    expect(animate).not.toHaveBeenCalled();
+    expect(container.querySelector('.call-fade-in')).toBeNull();
   });
 });

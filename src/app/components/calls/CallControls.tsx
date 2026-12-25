@@ -9,11 +9,12 @@
  *   size at every moment.
  * - outcomes: Call again and Close; refusal: Close.
  */
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { MessageSquare, Mic, MicOff, MonitorUp, MonitorX, MoreHorizontal, PhoneOff, Video, VideoOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { switchMic } from '@/lib/audio/mic-owner';
 import { rememberDevice, type DeviceKind } from '@/lib/calls/call-devices';
+import { Arrives } from './Arrives';
 import { DeviceMenu } from './DeviceMenu';
 import { DevicePill } from './DevicePill';
 import type { DeviceActions } from './device-menu-model';
@@ -161,12 +162,12 @@ function ChatControl({ model, chatOpen, chatDot, onChat, isDesktop }: Pick<Props
 }
 
 /** P1780: only on a browser that can share, in a call the pass lets share. While sharing it is Stop. */
-function ShareControl({ call }: { call: CallContextValue['call'] }) {
+function ShareControl({ call, arrives }: { call: CallContextValue['call']; arrives: boolean }) {
   if (!call.canShare && !call.sharing) return null;
   const label = call.sharing ? ROOM_CALL_COPY.stopSharing : call.sharePending ? ROOM_CALL_COPY.shareStarting : ROOM_CALL_COPY.shareScreen;
   // P1918 D6: it arrives when the call is answered, so it fades in.
   return (
-    <div className="call-fade-in-fast">
+    <Arrives on={arrives}>
       <RoundButton
         testId="chat-call-share"
         narrow
@@ -177,11 +178,11 @@ function ShareControl({ call }: { call: CallContextValue['call'] }) {
         icon={call.sharing ? <MonitorX className={ICON} /> : <MonitorUp className={ICON} />}
         onClick={() => void call.toggleShare()}
       />
-    </div>
+    </Arrives>
   );
 }
 
-function InCallControls({ model, ctx, chatOpen, chatDot, onChat, onEnd, isDesktop, moreOpen, onMore }: Props) {
+function InCallControls({ model, ctx, chatOpen, chatDot, onChat, onEnd, isDesktop, moreOpen, onMore, arrives }: Props & { arrives: boolean }) {
   const { call } = ctx;
   const leaving = call.status === 'leaving';
   const actions = callDeviceActions(call);
@@ -211,8 +212,8 @@ function InCallControls({ model, ctx, chatOpen, chatDot, onChat, onEnd, isDeskto
           onClick={() => void call.toggleCamera()}
         />
       </DevicePill>
-      {isDesktop && <ShareControl call={call} />}
-      <div className="call-fade-in-fast"><ChatControl model={model} chatOpen={chatOpen} chatDot={chatDot} onChat={onChat} isDesktop={isDesktop} /></div>
+      {isDesktop && <ShareControl call={call} arrives={arrives} />}
+      <Arrives on={arrives}><ChatControl model={model} chatOpen={chatOpen} chatDot={chatDot} onChat={onChat} isDesktop={isDesktop} /></Arrives>
       <RoundButton testId="call-more" narrow showLabel={isDesktop} label={CALL_SCREEN_COPY.more} tone={moreOpen ? 'active' : 'neutral'} menuOpen={moreOpen} icon={<MoreHorizontal className={ICON} />} onClick={onMore} />
       <RoundButton testId="chat-call-leave" primaryAction="leave" narrow showLabel={isDesktop} label={CALL_SCREEN_COPY.leave} tone="end" busy={leaving} icon={<PhoneOff className={ICON} />} onClick={onEnd} />
     </Bar>
@@ -221,8 +222,11 @@ function InCallControls({ model, ctx, chatOpen, chatDot, onChat, onEnd, isDeskto
 
 export function CallControls(props: Props) {
   const { model, ctx } = props;
+  // P1918 D6: what the call adds to the ringing row fades in only here, where the ringing row was on screen before it.
+  const [rang, setRang] = useState(false);
+  if (model.mode === 'ringing' && !rang) setRang(true);
   if (model.mode === 'outcome' || model.mode === 'refused') return <OutcomeControls model={model} ctx={ctx} />;
   if (model.mode === 'ended' || model.mode === 'left') return null;
   if (model.mode === 'ringing') return <RingingControls direct={ctx.direct} isDesktop={props.isDesktop} />;
-  return <InCallControls {...props} />;
+  return <InCallControls {...props} arrives={rang} />;
 }

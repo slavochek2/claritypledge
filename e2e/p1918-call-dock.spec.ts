@@ -285,6 +285,7 @@ test('D6: answered, the buttons keep their size and their row, Chat arrives, and
   for (const p of [pageA, pageB]) {
     await expect(screen(p)).toHaveAttribute('data-mode', 'direct', { timeout: 60_000 });
     await expect(p.getByTestId('call-tile')).toHaveCount(2, { timeout: 60_000 });
+    await p.unroute('**/functions/v1/call-pass');
   }
   await expect(pageA.getByTestId('device-menu')).toHaveCount(0);
   await expect(pageA.getByTestId('call-sheet-more')).toHaveCount(0);
@@ -331,7 +332,7 @@ test('a desktop in the call: the tray with words and arrows', async () => {
 // The call's own column over fake people (the gate fixture): states a two-person run cannot reach on demand.
 test('the dock under the call\'s other states: camera on, unread messages, a watcher\'s round, controls hidden', async () => {
   const states = [
-    { name: 'camera-on', query: 'phase=cards-down&kind=dm&video=1&clarify=1' },
+    { name: 'camera-on', query: 'phase=cards-down&kind=dm&video=faces&clarify=1' },
     { name: 'chat-count', query: 'phase=cards-down&kind=dm&video=1&unread=3' },
     { name: 'watcher-round', query: 'phase=watcher-thread&video=1' },
   ];
@@ -355,6 +356,14 @@ test('the dock under the call\'s other states: camera on, unread messages, a wat
     await page.goto(`/tree/_gate/listening-game?${states[0].query}`);
     await expect(page.getByTestId('call-column')).toHaveAttribute('data-controls', 'shown', { timeout: 60_000 });
     const before = await measure(page, 'call-controls-bar');
+    // What was there before comes back at once: no fade starts again on Chat or anything else in the row.
+    await page.evaluate(() => {
+      const w = window as unknown as { fades: number };
+      w.fades = 0;
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (...a) { w.fades += 1; return animate.apply(this, a); };
+      document.addEventListener('animationstart', (e) => { if (e.animationName.startsWith('call-')) w.fades += 1; });
+    });
     const box = (await page.locator('main').boundingBox())!;
     await page.touchscreen.tap(box.x + box.width * 0.4, box.y + box.height * 0.55);
     await expect(page.getByTestId('call-column')).toHaveAttribute('data-controls', 'hidden', { timeout: STEP });
@@ -363,6 +372,8 @@ test('the dock under the call\'s other states: camera on, unread messages, a wat
     await page.touchscreen.tap(box.x + box.width * 0.4, box.y + box.height * 0.55);
     await expect(page.getByTestId('call-column')).toHaveAttribute('data-controls', 'shown', { timeout: STEP });
     expect(await measure(page, 'call-controls-bar')).toEqual(before);
+    await page.waitForTimeout(300); // a fade that starts again says so a frame later
+    expect(await page.evaluate(() => (window as unknown as { fades: number }).fades), `${phone.name} fades again`).toBe(0);
   }
   expect(crashes).toEqual([]);
 });

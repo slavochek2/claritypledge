@@ -6,6 +6,7 @@
  * browser that cannot animate, or never says the frame is there, still shows it. With reduced motion nothing fades.
  */
 import { useEffect, type RefObject } from 'react';
+import { fadeIn } from './fade-in';
 
 const shown = new WeakSet<object>();
 const HAVE_CURRENT_DATA = 2;
@@ -17,8 +18,7 @@ export function usePictureFade(ref: RefObject<HTMLVideoElement | null>, track: o
     const fade = () => {
       if (shown.has(track)) return;
       shown.add(track);
-      if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-      el.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: 'ease-out' });
+      fadeIn(el, 300);
     };
     if (el.readyState >= HAVE_CURRENT_DATA) {
       fade();
