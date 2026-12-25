@@ -18,6 +18,7 @@ import { stampHistoryBoot } from "@/app/hooks/use-go-back";
 import { retryPendingOfflineClear } from "@/lib/offline-read-cache";
 import { captureFirstAddress } from "@/lib/app-link-rules";
 import { removeInstalledLaunchParam } from "@/lib/installed-launch";
+import { installGoogleReturn } from "@/lib/google-return";
 import App from "./App";
 
 // P1738 Solution 11: the address the browser first opened, before any of the site's own forwarding.
@@ -112,6 +113,9 @@ installNavTrace();
 startEngagementTracking();
 // P1848: how long this open took to show content, and what it waited for (production only).
 startAppOpenTracking();
+
+// P1913: Back after a Google sign-in skips Google's pages, also when the browser restores this page from memory.
+installGoogleReturn();
 
 // P1364: record, before the router mounts, whether this tab held a page before the app's
 // first entry — the only moment `history.length` means that (see use-go-back.ts).

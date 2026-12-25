@@ -57,6 +57,12 @@ final class LinkRules {
         return Verdict.LOAD;
     }
 
+    /** P1913: the address "Continue with Google" leaves the app for (Supabase's authorize address, naming Google). */
+    static boolean isGoogleSignIn(String scheme, String encodedPath, String encodedQuery) {
+        return "https".equals(scheme) && "/auth/v1/authorize".equals(encodedPath) && encodedQuery != null
+            && Arrays.asList(encodedQuery.split("&")).contains("provider=google");
+    }
+
     /** True when the query names the parameter (any value; the name decoded, any letter case), as URLSearchParams reads it. */
     static boolean hasParam(String encodedQuery, String name) {
         if (encodedQuery == null) return false;

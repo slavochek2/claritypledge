@@ -22,6 +22,9 @@ vi.mock('@/lib/supabase', () => ({
   supabase: { auth: { linkIdentity: sb.linkIdentity, updateUser: sb.updateUser, signInWithOtp: sb.signInWithOtp, signUp: sb.signUp, signInWithOAuth: sb.signInWithOAuth }, rpc: sb.rpc },
 }));
 
+const leaveForGoogle = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/google-return', () => ({ leaveForGoogle }));
+
 import { HeldSignUpPanel } from '@/app/components/guest/HeldSignUpPanel';
 import { AfterLeaveActions } from '@/app/components/calls/AfterLeaveActions';
 import { CallPeoplePanel } from '@/app/components/calls/CallPeoplePanel';
@@ -56,7 +59,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   forgetGuestCode();
   auth.value = { session: held, user: { id: 'h' }, signOut };
-  sb.linkIdentity.mockResolvedValue({ data: {}, error: null });
+  sb.linkIdentity.mockResolvedValue({ data: { url: 'https://auth.example/link' }, error: null });
   sb.updateUser.mockResolvedValue({ data: {}, error: null });
 });
 
@@ -72,6 +75,9 @@ describe('Sign up from a held account', () => {
     expect(url.pathname).toBe('/auth/callback');
     expect(url.searchParams.get('source')).toBe('signup');
     expect(url.searchParams.get('redirect')).toBe('/chats/c/conv-1');
+    // P1913: our code opens Google itself, so the page must really leave, with no error shown.
+    await waitFor(() => expect(leaveForGoogle).toHaveBeenCalledWith('https://auth.example/link'));
+    expect(screen.queryByTestId('held-sign-up-error')).toBeNull();
     noSecondAccount();
   });
 

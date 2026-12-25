@@ -37,6 +37,50 @@
       })();
     </script>
     <!-- P1515-HEAD-END -->
+    <!-- P1913-BEGIN: Back after a Google sign-in must not show Google's pages. How it works: src/lib/google-return.ts.
+         Runs before any script that reads the address, because the callback's one-time code must be used only once. -->
+    <script>
+      (function () {
+        try {
+          var KEPT = 'cp_google_return';
+          var shared = window.localStorage;
+          var state = window.history.state;
+          // Taken on every load: a sign-in the person gave up on must not steer a later one.
+          var left = JSON.parse(window.sessionStorage.getItem('cp_google_departure') || 'null');
+          window.sessionStorage.removeItem('cp_google_departure');
+          var kept = JSON.parse(shared.getItem(KEPT) || 'null');
+          // All tabs see the kept address: only the entry with its id may use it. An old one is of no use to anyone.
+          var mine = !!kept && !!state && !!kept.id && state.cpGoogleId === kept.id;
+          if (kept && (mine || Date.now() - kept.at >= 60000)) shared.removeItem(KEPT);
+          if (mine) {
+            // Back on the entry that started the sign-in: it becomes the callback, in this same page load.
+            if (Date.now() - kept.at < 60000) {
+              window.history.replaceState(state && typeof state.idx === 'number' ? { idx: state.idx, key: state.key } : null, '', kept.url);
+            }
+            return;
+          }
+          if (state && state.cpGooglePad === true) { window.history.back(); return; }
+          if (!left || window.location.pathname !== '/auth/callback') return;
+          var length = window.history.length;
+          // Browsers stop counting at 50 entries; past that the distance is unknown, so the callback runs in place.
+          if (length >= 50 || length <= left.length || Date.now() - left.at > 1800000) return;
+          var url = window.location.pathname + window.location.search + window.location.hash;
+          shared.setItem(KEPT, JSON.stringify({ url: url, at: Date.now(), id: left.id }));
+          // Nobody is stranded on an empty page: if the step back does not happen, run the callback here.
+          var timer = setTimeout(function () {
+            shared.removeItem(KEPT);
+            window.location.replace(url);
+          }, 5000);
+          window.addEventListener('pagehide', function () { clearTimeout(timer); });
+          // This stopped page is empty: if the browser ever shows it again from memory, load it properly.
+          window.addEventListener('pageshow', function (e) { if (e.persisted) window.location.reload(); });
+          window.stop();
+          window.history.replaceState(null, '', '/');
+          window.history.go(left.length - length - 1);
+        } catch (e) { /* storage blocked: the callback runs in place */ }
+      })();
+    </script>
+    <!-- P1913-END -->
     <!-- P1587: the installed app opens /?pwa=1 (the manifest start_url) so the service worker answers with the installed
          version at once. Take the parameter out before anything else reads the address (first-address capture,
          analytics, a copied link), and record that this page is an installed launch (src/lib/installed-launch.ts). -->

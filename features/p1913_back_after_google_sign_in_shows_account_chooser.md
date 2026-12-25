@@ -1,5 +1,5 @@
 ---
-status: week
+status: in-progress
 type: bug
 rank: 449
 severity: medium
@@ -11,8 +11,8 @@ exec_model: opus
 exec_effort: high
 tags: [auth, mobile, google, back-navigation]
 disclosure: public
-delivery_stage: create-bug
-pipeline_ran: [create-bug]
+delivery_stage: dev
+pipeline_ran: [create-bug, dev]
 ---
 
 # P1913: Back after Google sign-in shows Google's account chooser
@@ -59,7 +59,7 @@ Back shows Google's account chooser.
 - `src/app/data/api.ts` — `signInWithGoogle`
 - `src/app/components/auth/google-auth-button.tsx`
 - `src/auth/AuthCallbackPage.tsx`, `src/auth/AppReturnPage.tsx`
-- `vercel.json` — the Content-Security-Policy does not allow Google's sign-in script today
+- `index.html`, `src/lib/google-return.ts`, `src/app/data/guest-account.ts`
 - `android/app/` — app part
 
 ## Severity
@@ -68,14 +68,33 @@ Back shows Google's account chooser.
 
 ## Fix Approach
 
-Sign in without leaving the page. Website: Google's own button, then `signInWithIdToken`. Android app: the phone's account picker, which needs an app release. Check first: current Google and Supabase docs, the CSP change, in-app browsers, and that `prompt: 'select_account'` (decisions.md 2026-03-12) keeps its purpose.
+Built 2026-12-25. Google's pages cannot be deleted from history, but they can be stepped over.
 
-Rejected: opening Google with `location.replace`. It removes our login page from history, not Google's.
+- **Website.** Leaving for Google notes the exact history position (`src/lib/google-return.ts`). On `/auth/callback`, a script at the top of `index.html` goes back to the page that started the sign-in, before anything uses the one-time code, and that entry becomes the callback. The address travels in `localStorage`, tied to that history entry: the first version used `sessionStorage` and lost the sign-in on a real phone. Google's pages are then forward entries. If any step cannot run, the callback runs in place, as before.
+- **Android app.** Google opens in a Custom Tab inside the app's own task, which closes on return (`MainActivity.java`). **Needs a new Google Play release;** the website deploy does not change the installed app.
+
+Rejected: opening Google with `location.replace` (removes our login page from history, not Google's). Google's own button with `signInWithIdToken` (new Google console settings, a wider Content-Security-Policy and a second sign-in path, for the same result).
+
+## Cost Budget
+
+The website and the app add no Supabase request: a sign-in loads our own page once more from the static hosting (the scripts are already cached). The browser test is the only new Supabase traffic. Measured from one run's network trace, 2026-12-25 (5 tests, all passed):
+
+| Measure | Per user | Per hour | Per test run |
+|---|---|---|---|
+| Requests | 1 page x 1 load per Google sign-in = 1 (Vercel); 0 Supabase | sign-ins per hour x 1 | 172 from the browser (155 REST + 8 auth + 6 functions + 3 realtime) + 21 from the test itself (4 users x 3 calls to create, fill in and delete = 12; 3 password grants; 3 for the event; 3 for clean-up) = 193 |
+| Egress (bytes) | 1 load x size of `index.html` (36,008) = 36,008 uncompressed | sign-ins per hour x 36,008 |  49,726 REST + 7,667 auth + 936 functions + 10,090 realtime = 68,419 measured; the test's own 21 calls are outside the trace, counted at 5,000 each (one user or event record is under 2,000) = 105,000; total 173,419 |
+| Log lines | 0 | 0 | 0 failures provoked; at most 1 access line per request = 193 |
+| Service unit | none | none | none |
+
+1. **Fits today?** Yes. TEST is our own server by default (registry row "Compute Engine"), which has no request cap; egress is 173,419 bytes x runs per month. Against the hosted plan's 5 GB: 5,000,000,000 / 173,419 = about 28,800 runs per month.
+   Vercel: Google sign-ins per month x 1 against 1,000,000 requests per month on Hobby. An ordinary visit already costs more requests than this adds.
+2. **Fits at 10x?** Yes: 10 x sign-ins per month is still far below 1,000,000, and the test has room for about 2,880 runs per month at ten times the size.
+3. No upgrade needed.
 
 ## Acceptance Criteria
 
-- [ ] On a real Android phone in Chrome, Back after Google sign-in does not show a Google page
+- [x] On a real Android phone in Chrome, Back after Google sign-in does not show a Google page. Evidence 2026-12-25: Galaxy S22 Ultra, Chrome 159, real Google, this branch against TEST: the phone's Back went from `/settings` to `/about`; without the step back the same phone showed Google's chooser
 - [ ] The same on an iPhone in Safari
 - [ ] The same in the Android app
-- [ ] An existing Google user reaches the same account as before
-- [ ] An event RSVP started before Google sign-in still completes
+- [x] An existing Google user reaches the same account as before. Evidence 2026-12-25: same phone and real Google; the TEST account created 2026-12-17 was signed in again, no new account
+- [x] An event RSVP started before Google sign-in still completes. Evidence 2026-12-25: `e2e/p1913-back-after-google.spec.ts` passes, the RSVP row is in the TEST database (Google itself is a stand-in)

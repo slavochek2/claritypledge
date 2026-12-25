@@ -249,7 +249,17 @@ public class MainActivity extends BridgeActivity {
                 String scheme = request.getUrl().getScheme();
                 if (!"https".equals(scheme) && !"http".equals(scheme)) return true;
                 try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, request.getUrl()).addCategory(Intent.CATEGORY_BROWSABLE));
+                    Intent out = new Intent(Intent.ACTION_VIEW, request.getUrl()).addCategory(Intent.CATEGORY_BROWSABLE);
+                    if (!OngoingCallService.isRunning() && LinkRules.isGoogleSignIn(request.getUrl().getScheme(), request.getUrl().getEncodedPath(), request.getUrl().getEncodedQuery())) {
+                        // P1913: a Custom Tab, which sits in this app's own task above this activity. The sign-in's return link
+                        // brings this activity (singleTask) back and Android closes the tab, so Back finds no Google page behind
+                        // the app. A null session is how a plain Custom Tab is asked for; a browser without them opens as before.
+                        // Not during a call: the return link is ignored then (loadAppLink), and the tab must stay to press it again.
+                        Bundle tab = new Bundle();
+                        tab.putBinder("android.support.customtabs.extra.SESSION", null);
+                        out.putExtras(tab);
+                    }
+                    startActivity(out);
                 } catch (Exception ignored) {
                     // no app for it: stay on the current page
                 }

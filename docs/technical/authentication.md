@@ -138,6 +138,10 @@ resolves. Never send or open that one; build the `/auth/verify` address from `ha
 4. AuthCallbackPage: profile exists? → upsert (login)
                      no profile?    → create account (Option B), redirect
 ```
+Every way out to Google goes through `leaveForGoogle(url)` (`src/lib/google-return.ts`, P1913). On the way back, a script at the
+top of `index.html` returns to the page that started the sign-in, and that entry becomes `/auth/callback`, so Back never shows Google.
+In the Android app Google opens in a Custom Tab (`MainActivity.java`), which closes on return.
+
 Google avatar (`user_metadata.picture`) is captured as `avatar_url` with `avatar_provider = 'google'` on every Google login (P63).
 
 ### Magic link login guard (login page only)

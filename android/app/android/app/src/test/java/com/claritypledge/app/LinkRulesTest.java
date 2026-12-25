@@ -69,4 +69,14 @@ public class LinkRulesTest {
         assertEquals("/events/x/", LinkRules.loadPath("/events/x/"));
         assertEquals("/", LinkRules.loadPath("/.."));
     }
+
+    /** P1913: only the Google sign-in opens above the app, in its own task; every other outside link opens as before. */
+    @Test
+    public void knowsTheGoogleSignIn() {
+        assertEquals(true, LinkRules.isGoogleSignIn("https", "/auth/v1/authorize", "provider=google&redirect_to=https%3A%2F%2Fclaritypledge.com"));
+        assertEquals(false, LinkRules.isGoogleSignIn("http", "/auth/v1/authorize", "provider=google"));
+        assertEquals(false, LinkRules.isGoogleSignIn("https", "/auth/v1/authorize", "provider=apple"));
+        assertEquals(false, LinkRules.isGoogleSignIn("https", "/auth/v1/authorize", null));
+        assertEquals(false, LinkRules.isGoogleSignIn("https", "/watch", "provider=google"));
+    }
 }

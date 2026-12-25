@@ -6,6 +6,7 @@
  * account id (`linkIdentity` for Google, `updateUser` for an email). `signInWithOtp`, `signUp` and `signInWithOAuth` are
  * never used from a held session: each of them makes a second account.
  */
+import { leaveForGoogle } from '@/lib/google-return';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { CURRENT_TERMS_VERSION } from '@/lib/constants';
@@ -83,12 +84,14 @@ export function heldSignUpCallback(returnTo: string, origin: string = window.loc
 
 /** Add Google to the held account. On success the browser leaves for Google; it comes back to the callback. */
 export async function linkGoogleToHeld(returnTo: string): Promise<HeldSignUpResult> {
-  const { error } = await supabase.auth.linkIdentity({
+  const { data, error } = await supabase.auth.linkIdentity({
     provider: 'google',
-    options: { redirectTo: heldSignUpCallback(returnTo), queryParams: { prompt: 'select_account' } },
+    options: { skipBrowserRedirect: true, redirectTo: heldSignUpCallback(returnTo), queryParams: { prompt: 'select_account' } },
   });
   if (isTaken(error)) return { kind: 'taken' };
-  return error ? { kind: 'error' } : { kind: 'redirecting' };
+  if (error || !data?.url) return { kind: 'error' };
+  leaveForGoogle(data.url); // P1913: Back after sign-in skips Google's pages
+  return { kind: 'redirecting' };
 }
 
 /** Add an email to the held account: a link is mailed; opening it confirms the address on the SAME account. */

@@ -485,39 +485,8 @@ export async function checkLoginEmail(email: string): Promise<LoginEmailCheck> {
   return result === 'found' || result === 'absent' || result === 'limited' ? result : 'unavailable';
 }
 
-/**
- * P63/P64: Initiates Google OAuth sign-in flow.
- * User will be redirected to Google's consent screen, then back to /auth/callback.
- * The AuthCallbackPage will handle profile creation/update with Google avatar.
- * @param source - The source of the auth request: 'login', 'signup', or 'pledge'
- * @returns A promise that resolves when the OAuth redirect is initiated.
- */
-export async function signInWithGoogle(
-  source?: 'login' | 'signup' | 'pledge',
-  options?: { redirect?: string; action?: string; extraParams?: Record<string, string>; to?: string }
-): Promise<{ error: AuthError | null }> {
-  const params = new URLSearchParams();
-  if (source) params.set('source', source);
-  if (options?.redirect) params.set('redirect', options.redirect);
-  if (options?.action) params.set('action', options.action);
-  // P458: Forward auth-gate params (pointId, position, pointTitle) through callback URL
-  for (const [key, value] of Object.entries(options?.extraParams ?? {})) params.set(key, value);
-
-  const queryString = params.toString();
-  const redirectUrl = `${window.location.origin}${options?.to ?? '/auth/callback'}${queryString ? `?${queryString}` : ''}`;
-
-  const { error } = await supabase.auth.signInWithOAuth({
-    provider: 'google',
-    options: {
-      redirectTo: redirectUrl,
-      queryParams: {
-        // Let user pick account but skip consent if already granted
-        prompt: 'select_account',
-      },
-    },
-  });
-  return { error };
-}
+// P1913: signInWithGoogle lives in its own module now; importers of api.ts are unchanged.
+export { signInWithGoogle } from './google-sign-in';
 
 /**
  * Fetches the profile of the currently authenticated user.
