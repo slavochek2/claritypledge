@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 449
 severity: medium
@@ -11,8 +11,8 @@ exec_model: opus
 exec_effort: high
 tags: [auth, mobile, google, back-navigation]
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [create-bug, dev]
+completed_at: 2026-12-25
 ---
 
 # P1913: Back after Google sign-in shows Google's account chooser
