@@ -10,7 +10,9 @@ version is live is only ever Google's answer.
 Rules that the canary (scripts/test-p1925-android-release.sh) removes one by one:
   R1 app-code list   R2 only PUBLISHED is live   R3 an unreadable Google is never "ok"
   R4 a live version missing from the record is unproven   R5 version bump against the newest upload
-  R6 the finished bundle carries the production Firebase app id   R7 only commits on origin/main
+  R6 the finished bundle carries the generated app files and the production Firebase app id
+  R7 only commits on origin/main, with its newest app code   R8 an upload note ends as Google says
+  R9 the build packages match the lock file
 Output contract (shell-safety.md): status lines carry no redirect or pipe tokens.
 """
 import fcntl
@@ -37,6 +39,10 @@ IN_REVIEW = ("IN_REVIEW", "QUEUED")
 
 class Unproven(Exception):
     """The question could not be answered. Exit 2, never read as fine."""
+
+    def __init__(self, message, http=None):
+        super().__init__(message)
+        self.http = http
 
 
 class Refused(Exception):
@@ -206,7 +212,7 @@ def releases_known(google):
 
 
 def settle(google):
-    """Finish the record commit of an upload that Google holds."""
+    """Finish the record commit of an upload that Google holds, or drop the note of one it does not."""
     pend = read_json(PENDING)
     if not pend:
         return
@@ -214,6 +220,8 @@ def settle(google):
         os.unlink(PENDING)
     elif google and any(pend["versionCode"] in g for g in google.values()):
         save_release(pend["versionCode"], pend["commit"])
+        os.unlink(PENDING)
+    elif google:  # Google answers and does not hold it: that upload never happened
         os.unlink(PENDING)
 
 
@@ -275,7 +283,7 @@ class Google:
                 why = json.loads(e.read())["error"]["message"]
             except (ValueError, KeyError, TypeError):
                 why = ""
-            raise Unproven(f"Google answered {e.code} {last_line(why) if why else ''}".strip())
+            raise Unproven(f"Google answered {e.code} {last_line(why) if why else ''}".strip(), http=e.code)
         except (urllib.error.URLError, OSError, ValueError):
             raise Unproven("Google Play could not be reached")
 
@@ -312,25 +320,29 @@ def tip_of_main():
 
 
 def standing(tip, rec, google):
-    """Where the newest upload with main's app code is. (state word, sentence)"""
+    """Where the newest upload with main's app code is. (state word, version code or 0, sentence)"""
     same = [c for c in sorted(rec, reverse=True) if not changed(rec[c], tip)]
+    if not same and google is None:
+        return "unknown", 0, "no version with it has been built"
     if not same:
-        return "not-built", "no version with it has been built; the next /push builds one"
+        return "not-built", 0, "no version with it has been built; the next /push builds one"
     code = same[0]
     if google is None:
-        return "unknown", f"version {code} was uploaded, where it stands is unknown"
+        return "unknown", code, f"version {code} was uploaded, where it stands is unknown"
     prod, internal = google[PRODUCTION].get(code), google[INTERNAL].get(code)
     if prod in IN_REVIEW:
-        return "in-review", f"version {code} is in review at Google"
+        return "in-review", code, f"version {code} is in review at Google"
     if prod == "NOT_APPROVED":
-        return "refused", f"Google refused version {code}; the reason is in Play Console"
+        return "refused", code, f"Google refused version {code}; the reason is in Play Console"
     if prod == "APPROVED_NOT_PUBLISHED":
-        return "approved", f"version {code} is approved and waits to be published in Play Console"
+        return "approved", code, f"version {code} is approved and waits to be published in Play Console"
     if prod in ("DRAFT", "NOT_SENT_FOR_REVIEW"):
-        return "waiting", f"version {code} is prepared in Play Console and not sent to Google"
+        return "waiting", code, f"version {code} is prepared in Play Console and not sent to Google"
     if internal == "PUBLISHED":
-        return "waiting", f"version {code} is in internal testing and waits for your yes"
-    return "unknown", f"version {code} was uploaded, but Google does not list it"
+        return "waiting", code, f"version {code} is in internal testing and waits for your yes"
+    if internal or prod:
+        return "unknown", code, f"Google shows version {code} as {(prod or internal).lower().replace('_', ' ')}; look in Play Console"
+    return "unknown", code, f"version {code} was uploaded, but Google does not list it"
 
 
 def check():
@@ -355,11 +367,11 @@ def check():
             raise Unproven(f"{why}; app code matches version {live}, the last one seen live")
         print(f"cp.android: ok version {live} is live and has all app code of {tip[:9]}")
         return 0
-    state, words = standing(tip, rec, google)
+    state, code, words = standing(tip, rec, google)
     n = len(diff)
     tail = f" (Google not readable now: {why})" if google is None else ""
     print(f"cp.android: Android release owed: {n} app file{'s' if n > 1 else ''} changed since live version {live}; {words}{tail}")
-    print(f"state={state} live={live} tip={tip}")
+    print(f"state={state} version={code} live={live} tip={tip}")
     return 1
 
 
@@ -372,8 +384,10 @@ def changes():
         raise Unproven("run --check first")
     diff = changed(rec[live], tip)
     print(f"App changes since live version {live}:")
-    for line in git("log", "--no-merges", "--format=%h %cs %s", f"{rec[live]}..{tip}", "--", *diff).splitlines() if diff else []:
-        print("  " + line)
+    for line in git("log", "--format=%h %cs %s", f"{rec[live]}..{tip}", "--", *diff).splitlines() if diff else []:
+        sha = line.split(" ", 1)[0]
+        if changed(f"{sha}^", sha):  # the shared files also change for the website only
+            print("  " + line)
     print("Files:")
     for p in diff:
         print("  " + p)
@@ -385,13 +399,14 @@ def prepare(again):
     settle(google)
     rec = releases_known(google)
     newest, cur = max(rec), version_code("HEAD")
-    if cur > newest:
+    used = max([newest] + [c for g in (google or {}).values() for c in g])  # Google may know one we never recorded
+    if cur > used and not again:
         print(f"android prepare: version {cur} is not used yet, nothing to raise")
         return 0
     if not changed(rec[newest], "HEAD") and not again:  # R5: the newest upload, never the live version
         print(f"android prepare: no app change since version {newest}, nothing to raise")
         return 0
-    new = max(newest, cur) + 1
+    new = max(used, cur) + 1
     if git("status", "--porcelain", "--", GRADLE).strip():
         raise Refused("build.gradle has uncommitted edits; the version code was not raised")
     before = git("show", f"HEAD:{GRADLE}")
@@ -413,7 +428,7 @@ def packages_match(sha):
     if not have:
         raise Refused("the app's build packages are not installed (android/app: npm ci, after the founder's ok)")
     have = have["packages"]
-    bad = [k for k, v in want.items() if k and not v.get("optional") and have.get(k, {}).get("integrity") != v.get("integrity")]
+    bad = [k for k, v in want.items() if k and not v.get("optional") and (k not in have or have.get(k, {}).get("integrity") != v.get("integrity"))]
     if bad:
         raise Refused(f"the installed build packages do not match the lock file ({len(bad)}, first: {bad[0]}); ask before npm ci")
 
@@ -484,6 +499,8 @@ def upload(sha):
     if run(["git", "merge-base", "--is-ancestor", sha, tip], cwd=MAIN, check=False).returncode != 0:  # R7
         raise Refused(f"{sha[:9]} is not on origin/main; only pushed code is released")
     sha = git("rev-parse", "--verify", f"{sha}^{{commit}}").strip()
+    if changed(sha, tip):
+        raise Refused(f"origin/main has newer app code than {sha[:9]}; run --check and use its tip")
     google, why = ask_google()
     if google is None:
         raise Unproven(why)
@@ -506,7 +523,13 @@ def upload(sha):
         g.call("PUT", f"{app}/edits/{edit}/tracks/{INTERNAL}",
                body={"track": INTERNAL, "releases": [{"versionCodes": [str(code)], "status": "completed"}]})
         write_json(PENDING, {"versionCode": code, "commit": sha})  # before the one call that cannot be undone
-        g.call("POST", f"{app}/edits/{edit}:commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW")
+        try:
+            g.call("POST", f"{app}/edits/{edit}:commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW")
+        except Unproven as e:
+            if e.http and 400 <= e.http < 500:  # a clear no; anything else may have gone through
+                os.unlink(PENDING)
+                raise Refused(f"{e}; nothing was released")
+            raise
     finally:
         cleanup()
     print(f"android upload: version {code} from {sha[:9]} is in internal testing")
