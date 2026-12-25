@@ -20,7 +20,7 @@ reproduce_artifact:
   surfaces_in_scope: [dispatch-event-emails reminder query (reminderCandidates), event-dispatch dueKinds and dispatchReminder; the writers (send-event-emails handlers, email-stop-apply clearStops) are where the band arises and are unchanged]
   surfaces_deferred: []
   reproduced_at: 2026-12-25
-spec_review_hash: aa6338c783b6f577e231e6418e0294d32a39188dd1d791c2cf67c38158152e40
+spec_review_hash: 2a79dc2d0d8901d831b26c27f6ddba6d880c206be512d7d72d9433ead85bc67b
 spec_review_vendors: [gemini, openrouter]
 ---
 
@@ -128,6 +128,6 @@ Not in scope: the one existing prod row (identified in the 2026-12-25 `/day` rep
 - [ ] A late reminder whose person already has a reminder logged as sent for the event (delivered, then an edit, uncancel or re-enable cleared its id) is not sent again; the logged id is restored and the row is no longer selected (live on TEST).
 - [ ] A claim stuck PENDING on the event day is repaired from the send log when its send was logged, and otherwise taken over, not sent, released, with its schedule cleared; it is not left PENDING unless the release itself fails, which counts as an error (live on TEST).
 - [ ] The cron query's 2 h floor and window end, in both branches, are checked without a database (a recording stub), so they hold even where the live lanes skip.
-- [ ] A send logged 73 h before this reminder time (a schedule moved since) does not block the late send, while one logged 72 h 10 min before (inside the clock-skew slack) does; a reminder time 4 s ahead with a reminder already logged is treated as late and not sent again; a reminder time 10 min ahead with an earlier withdrawn reminder logged is still queued for exactly that time (live on TEST).
-- [ ] Known-bad controls fail: the query's old `> now` bound, the send-log check removed, the event-day skip applied to stuck claims, the event-day re-check at the send removed, the 72 h log window removed, its 30 min slack removed, a zero late margin, a 15-minute late margin, and a delivery time an hour early.
-- [ ] The existing event-email Deno tests pass (P1425 dispatch, P1815 stops, P1380 emails) and the P1771 source contract passes with a mutation per check, with live lanes counted as run, not skipped; the three functions that import the dispatcher type-check.
+- [ ] A send logged 73 h before this reminder time (a schedule moved since) does not block the late send, while one logged 72 h 10 min before (inside the clock-skew slack) does; with the guard's clock pinned, a reminder time 4 s ahead with a reminder already logged is treated as late and not sent again, and one 6 s ahead is queued on time; a reminder time 10 min ahead with an earlier withdrawn reminder logged is still queued for exactly that time (live on TEST).
+- [ ] Known-bad controls fail: the query's old `> now` bound, the send-log check removed, the event-day skip applied to stuck claims, the event-day re-check at the send removed, the 72 h log window removed, its 30 min slack removed, a zero, 3 s, 7 s, 65 s and 15-minute late margin, and a delivery time an hour early.
+- [ ] The existing event-email Deno tests pass (P1425 dispatch, P1815 stops, P1380 emails) and the P1771 source contract passes with a mutation per check, with live lanes counted as run, not skipped; the function that imports the dispatcher (`dispatch-event-emails`) and `send-event-emails` type-check.

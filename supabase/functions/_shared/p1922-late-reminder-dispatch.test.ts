@@ -270,6 +270,26 @@ live('live P1922: reminder time 4 s ahead with a reminder already logged → tre
   } finally { mg.restore(); }
 });
 
+live('live P1922: reminder time 6 s ahead with a reminder already logged → outside the late margin: queued on time, log not consulted', async () => {
+  const mg = stubMailgun();
+  try {
+    await withEvent(0, {}, async (sb, rsvpId) => {
+      await logSent(sb, rsvpId, '<withdrawn-earlier@stub>');
+      const ahead = Date.now() + 60_000;
+      const { error } = await sb.from('event_rsvps').update({ reminder_scheduled_at: new Date(ahead).toISOString() }).eq('id', rsvpId);
+      if (error) throw error;
+      const realNow = Date.now;
+      Date.now = () => ahead - 6000; // the guard sees 6 s ahead: just past LATE_CHECK_MARGIN_MS
+      let outcome: string[];
+      try { outcome = await tick(sb, rsvpId); } finally { Date.now = realNow; }
+      assertEquals(outcome, ['sent']);
+      assertEquals(mg.sent.length, 1);
+      assert(mg.sent[0].deliverAt !== null && Math.abs(new Date(mg.sent[0].deliverAt).getTime() - ahead) < 1000,
+        `queued for the reminder time, got ${mg.sent[0].deliverAt}`);
+    });
+  } finally { mg.restore(); }
+});
+
 live('live P1922: a claim stuck PENDING on the event day whose send WAS logged → repaired from the log, not left PENDING', async () => {
   const mg = stubMailgun();
   try {
