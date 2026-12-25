@@ -1,7 +1,7 @@
 /**
  * @file ChatList.tsx
  * @description P1512/P1751/P1852: the chat list — search, a "+" for a new message, the Meeting button, the
- * Inbox / Unread / Partners / Channels tabs, the rows, and the collapsed Archived section.
+ * Inbox / Unread / Partners / Channels tabs, the collapsed Archived row (P1929: first), and the rows.
  * P1801: with no chat besides the mirror, Inbox shows ChatsEmptyState (the signed-in landing has to be worth landing on).
  *
  * Search looks across your own chats by title, exact @handle (findProfileByHandle), connected
@@ -10,10 +10,11 @@
 import { ChatListCallMark } from './call/ChatListCallMark';
 import { listPreview } from './chat-preview';
 import { useMemo, useRef, useState } from 'react';
-import { AtSign, ChevronRight, Plus, Search, X } from 'lucide-react';
+import { AtSign, Plus, Search, X } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { isChatUnread, type ChatSummary } from '@/app/data/chat-service';
+import { ArchivedChats } from './ArchivedChats';
 import { ChatRowMenu } from './ChatRowMenu';
 import { ChatListSearch } from './ChatListSearch';
 import { useClarifyChat } from './use-clarify-chat';
@@ -137,6 +138,7 @@ export function ChatList({ activeId }: { activeId: string | null }) {
   const [meetingOpen, setMeetingOpen] = useState(false);
   const newMessageButton = useRef<HTMLButtonElement>(null);
   const meetingButton = useRef<HTMLButtonElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
 
   const { chats } = chat;
   const split = useMemo(() => splitChats(chats, tab), [chats, tab]);
@@ -145,6 +147,12 @@ export function ChatList({ activeId }: { activeId: string | null }) {
   const hasOtherChat = chats.some((c) => c.kind !== 'mirror');
   const q = query.trim();
   const emptyScreen = !q && chat.status === 'ready' && tab === 'inbox' && !hasOtherChat;
+
+  const toggleArchived = () => {
+    // P1929: closed from part way down, the chats under the finger vanish; land on the row, not somewhere in the active chats.
+    if (archivedOpen && scroller.current) scroller.current.scrollTop = 0;
+    setArchivedOpen(!archivedOpen);
+  };
 
   // From the list a chat is pushed; with a chat already open beside it (desktop) the new one swaps in its place (chatNav).
   const open = (c: ChatSummary, messageId?: string) => {
@@ -216,7 +224,7 @@ export function ChatList({ activeId }: { activeId: string | null }) {
         )}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div ref={scroller} className={cn('min-h-0 flex-1 overflow-y-auto', archivedOpen && 'scroll-pt-11')} data-testid="chat-list-scroll">
         {q ? (
           <ChatListSearch query={q} chats={chats} onOpen={open} onClearSearch={() => setQuery('')} />
         ) : chat.status === 'loading' ? (
@@ -225,6 +233,13 @@ export function ChatList({ activeId }: { activeId: string | null }) {
           <InlineError what="your chats" onRetry={() => void chat.refresh()} />
         ) : (
           <>
+            {split.archived.length > 0 && (
+              <ArchivedChats count={split.archived.length} open={archivedOpen} onToggle={toggleArchived}>
+                {split.archived.map((c) => (
+                  <ChatRow key={c.conversationId} chat={c} active={c.conversationId === activeId} viewerId={chat.userId} onOpen={open} onClarify={clarifyChat} />
+                ))}
+              </ArchivedChats>
+            )}
             <ul aria-label="Chats">
               {split.active.map((c) => (
                 <ChatRow key={c.conversationId} chat={c} active={c.conversationId === activeId} viewerId={chat.userId} onOpen={open} onClarify={clarifyChat} />
@@ -239,26 +254,6 @@ export function ChatList({ activeId }: { activeId: string | null }) {
                   {tab === 'unread' ? 'You are all caught up.' : tab === 'partners' ? 'No chats with Clarity Partners yet.' : tab === 'channels' ? 'No channels yet.' : 'No chats yet.'}
                 </p>
               )
-            )}
-            {split.archived.length > 0 && (
-              <div className="mt-2 border-t">
-                <button
-                  type="button"
-                  aria-expanded={archivedOpen}
-                  onClick={() => setArchivedOpen((o) => !o)}
-                  className={cn('flex min-h-11 w-full items-center gap-1.5 px-3 text-sm font-medium text-muted-foreground', HOVER, FOCUS_RING)}
-                >
-                  <ChevronRight className={cn('h-4 w-4 transition-transform', archivedOpen && 'rotate-90')} aria-hidden="true" />
-                  Archived ({split.archived.length})
-                </button>
-                {archivedOpen && (
-                  <ul aria-label="Archived chats">
-                    {split.archived.map((c) => (
-                      <ChatRow key={c.conversationId} chat={c} active={c.conversationId === activeId} viewerId={chat.userId} onOpen={open} onClarify={clarifyChat} />
-                    ))}
-                  </ul>
-                )}
-              </div>
             )}
           </>
         )}
