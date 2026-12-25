@@ -6,6 +6,22 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-25 [product]: On a phone, a tap on the picture hides the call's controls, and in Chrome on Android the page goes full screen with them (P1909). Founder decision
+
+**Context:** On a phone the top bar, the Request to listen card and the call buttons covered the picture for the whole call, and a tap did nothing. The founder wanted what WhatsApp and Telegram do: "I click again in the middle and … you can see action buttons."
+**Decision:** (founder) One tap hides the controls, the next brings them back. There is no timer. They also come back by themselves when something needs the person: a request or round, someone waiting, a lost connection, a plan limit, recording. In Chrome on Android the clock and the address bar go too, chosen after comparing both on real phone screenshots. This is the one exception to the 2026-12-14 P1845 entry and P1857's rule that the call buttons never leave the call screen: only on a phone, only by the person's own tap.
+**Alternatives rejected:** A minimise or maximise button, or a row in More: one more thing on a full screen. Hiding on a timer: buttons leave while someone reaches for them. Leaving Chrome's bars in place (the agent's first recommendation): no message from Chrome, but a smaller picture.
+**Consequences:** Chrome shows its own "to exit full screen" message for 9 to 13 seconds at every hide, over most of your own small picture. One switch turns full screen off (`FULL_SCREEN_WITH_HIDDEN_CONTROLS`). A new line or notice on the call screen has to decide whether it brings the controls back (`useBringsControlsBack`) or is a short notice that does not. **UNTESTED with real users. Falsifier:** people hide the controls by accident and cannot find Leave, or the founder turns full screen off because of the message.
+**References:** [P1909](../features/done/2026-06-10/p1909_tap_the_picture_to_hide_call_controls_on_a_phone.md) · `src/app/components/calls/room/use-hidden-controls.ts` · 2026-12-14 (P1845)
+
+## 2026-12-25 [technical]: Real full screen on an Android phone is tested with nothing attached to Chrome (P1909)
+
+**Context:** With Playwright attached to Chrome on a Galaxy S22 Ultra, the page said it was full screen while the phone's bars stayed, and Back left the page. It looked like a fault in the feature.
+**Decision:** Read the page with one short DevTools call, disconnect, then tap with `adb` and take the picture with `adb`. Judge full screen by the phone's own screenshot, never by `document.fullscreenElement`.
+**Alternatives rejected:** Trusting the attached run (it reported a fault that is not there, and could as well hide a real one).
+**Consequences:** Checks of full screen, Back and the phone's bars need this way; ordinary page checks can stay attached. One early unattached run showed odd taps after Back; it did not return in four later runs or a real call, and its cause is unknown. Falsifier: an attached run and an unattached one agree on a later Chrome version.
+**References:** [P1909](../features/done/2026-06-10/p1909_tap_the_picture_to_hide_call_controls_on_a_phone.md) · `docs/technical/browser-tools.md`
+
 ## 2026-12-25 [product]: Log out ends this device only; "Log out everywhere" is a separate press in Settings (P1912)
 
 **Context:** The founder asked that a phone never needs a new log-in every day or two. Our log-out passed no scope, and auth-js then uses `global`, so logging out on a laptop also ended the phone's session within an hour. No entry here had chosen that; it was the library default. Production has no session time limit (checked 2026-12-24).
@@ -968,6 +984,8 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **References:** [P1846](../features/done/2026-06-10/p1846_clarify_in_a_call_shows_nothing.md) · P1711 · P1820 · P1631
 
 ## 2026-12-14 [technical]: Notices during a call are drawn inside the call screen, and the meeting card gives way before the call buttons do (P1845)
+
+**Reversed in part 2026-12-25, see "On a phone, a tap on the picture hides the call's controls, and in Chrome on Android the page goes full screen with them (P1909). Founder decision". Still in force: everything; while the controls are shown, no notice or card may shrink or push away the call buttons.**
 
 **Context:** The plan notices were mounted once for the whole app. During a call the limit notice sat behind the call screen, and the early warning could not be reached by keyboard, because the call screen keeps Tab inside itself. An earlier browser test clicked the warning and passed. Later, a check on a real Samsung phone found the call buttons cut off by about 9 px when the "Your meeting's ready" card and two plan notices were up together. The simulated screenshots had covered each state, but not that combination at the phone's visible height.
 **Decision:** A notice that can appear during a call is drawn inside the call screen (`useCallScreenElement` in `call-screen-layer.ts`). In the bottom area only the meeting cards shrink and scroll; the plan notice, Upgrade and the call buttons keep their full height. The browser test reaches the warning with Tab and Enter, and checks the Leave button is fully visible at 360x643, the phone's measured visible area.

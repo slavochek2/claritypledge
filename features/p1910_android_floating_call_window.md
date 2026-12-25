@@ -36,6 +36,8 @@ spec_review_vendors: [gemini, openrouter]
 
 ### Part 0: a test on the founder's S25, before anything is built
 
+**To start (2026-12-25, P1909 is on main):** the test may run on the S22 Ultra (Android 16) and is checked on the S25 before any release. The build needs one package, `@capacitor/android` 8.6.3, in `android/app/node_modules`, installed with scripts off. The founder allowed it "if you must" after a security check, which found nothing against it (published 2026-11-25, matches the lock file, signed, no install scripts). The rest of that lock file is not needed, and one tool in it has a known serious fault. Missing too: the files `npx cap sync android` normally writes (`assets/public`, `capacitor.plugins.json`, `res/xml/config.xml`, `capacitor-cordova-android-plugins/`). Test full screen and leaving the app with nothing attached to Chrome (decision log, 2026-12-25).
+
 A test build of the app (`apptest`, a separate app beside the real one, on the test site), with throwaway code that can do three things: let the main screen enter picture-in-picture, switch the page's camera off on leaving, and hide and show the system bars. The Mac is the second person. It answers the Research Questions below; the Decision Criteria say what happens next. Installing the test app on the founder's phone, and anything that rings or opens there, is announced first.
 
 ### Part 1: the floating window
@@ -46,7 +48,7 @@ A test build of the app (`apptest`, a separate app beside the real one, on the t
 - **Signs:** muted, transcribing and recording marks stay on the picture ([P1909](p1909_tap_the_picture_to_hide_call_controls_on_a_phone.md)'s invariant).
 - **Moving, resizing and enlarging** are Android's own; nothing is built for them.
 - **Coming back:** Android's enlarge button, the app's icon or the ongoing-call notification brings back what was on the screen before leaving, an open round, draft or sheet included; if the call was minimised inside Clarity, it still is.
-- **Closing the small window** (dragging it away) does not end the call: the sound goes on with the ongoing-call notification, as when leaving the app today. `[FOUNDER DECISION: confirm. Recommended, because a drag is easily an accident, and the notification still leads back.]`
+- **Closing the small window** (dragging it away) does not end the call: the sound goes on with the ongoing-call notification, as when leaving the app today. (Founder, 2026-12-24. A drag is easily an accident, and the notification still leads back.)
 - **If the call ends** while floating, the window closes, the app stays in the background, and the end message is there when the person returns. Android has no plain way to do this without closing the app's page; question 9 finds out. If it cannot be done, the window shows the end message instead and the person closes it.
 - **If the person switched picture-in-picture off** for Clarity in Android's settings, or the phone does not support it, leaving works as today. No message.
 

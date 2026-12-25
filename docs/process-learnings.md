@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 626
+**Next ID:** 628
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6983,5 +6983,27 @@ Moved here from P1892's checklist (it was marked "not before this ships"). A Pre
 **due:** week
 
 Founder decided on 2026-12-24 to do this after the release. On a real Android phone: `/settings/usage`, and a call in a group chat as a host who is low on hours: the notice and its link are readable, every call button is above the browser's own bar, and in a call of six the phone receives only the cameras it shows. Do it before the online event on 13 January. Done when looked at; anything wrong becomes a bug.
+
+---
+
+## Add to promote-email: Mailgun events log cannot confirm delivery or bounces right after a send
+
+**ID:** INBOX-626
+**Date:** 2026-12-24
+**Status:** proposed
+**due:** week
+
+On 23 Dec 2026 a hike email run got "Queued" for 48 sends (tag event_invitation). On 24 Dec, events queries (accepted and delivered, with and without the tag filter, from 23 Dec) showed none of them, while other mail from the same sending domain did show. The test mail was in Gmail and a recipient replied, so delivery worked; the event log was behind or incomplete, cause not found. Fix: add a line to the Conventions in promote-email.md that the events log is not a delivery oracle within about a day, check the test mail with a Gmail search over all mail plus any replies, and report "bounce check not available" rather than zero. Drop this if the skill already says so or the log is shown to be current within minutes.
+
+---
+
+## ship-check: list the type errors a branch adds to main, also when the trial merge is clean
+
+**ID:** INBOX-627
+**Date:** 2026-12-25
+**Status:** proposed
+**due:** week
+
+P1909 was rebased onto a main where P1892 had changed a type it used. Git merged it without a word; 24,171 unit tests, three outside reviews and pre-commit passed, and only P1909's own browser test failed. `tsc -p tsconfig.app.json` did show both errors, but the typecheck gate blocks only a few error codes. Compare the errors on main and on the updated branch without line numbers and list the new ones outside tests. Prove it on `9952cdac9~1`: it must list both. Drop this if the standing type errors get cleaned up and tsc becomes a full gate.
 
 ---
