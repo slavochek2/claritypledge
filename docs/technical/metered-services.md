@@ -129,7 +129,10 @@ Then three lines:
    Sixth (founder decision 2026-12-25, P1920): a person's own press of End call in a one-on-one call, made in the
    floating call window while the main tab is hidden, sends its one `hang_up` at once, so the call ends for the other
    person too. A press is a person at the keyboard, not background traffic. The single retry after a failed try still
-   waits until the tab is shown. Nothing else runs hidden.
+   waits until the tab is shown. A page close or a sign-out while that request is still out sends it once more, as it
+   does for every call it ends (P1793). This exception covers the press only: the older hang-ups that also go out
+   first try from a hidden tab (an answered join that failed, a switch to another one-on-one) predate it and are
+   filed for a decision (INBOX-647).
 4. **Retries are bounded, with backoff and jitter.** Retry and reconnect code carries a request-volume
    assertion (decisions.md 2026-10-01 [process]).
 5. **Error-driven control flow is counted:** a design that learns by provoking failures pays a log line,

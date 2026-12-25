@@ -1062,6 +1062,20 @@ test('P1920: A presses End call: the call ends for both, A gets no leave screen 
   expect(unexpectedErrors()).toEqual([]);
 });
 
+/** The floating call window as a Playwright page, for a real pointer click inside it (as in P1796's suite). */
+async function floatingWindowPage(p: Page): Promise<Page> {
+  const find = async () => {
+    for (const x of p.context().pages()) {
+      if (x === p || x.isClosed()) continue;
+      if (await x.locator('[data-testid="floating-call-window"]').count().catch(() => 0)) return x;
+    }
+    return null;
+  };
+  await expect.poll(async () => (await find()) !== null, { message: 'the floating window as a page', timeout: 10_000 }).toBe(true);
+  const found = await find();
+  if (!found) throw new Error('p1920: the floating window is not reachable as a page');
+  return found;
+}
 // New (P1920, founder decision 2026-12-25 on review finding fb996832): End call pressed in the floating call window ends
 // the one-on-one for both, as the screen and the bar do. The window is opened with More, Pop out, as P1796's suite does.
 // This page stays shown (a test browser cannot hide it with the window open); that the press sends its hang-up from a
@@ -1078,16 +1092,20 @@ test('P1920: A presses End call in the floating window: the call ends for both; 
     return w?.document.querySelector('[data-testid="floating-call-end"]')?.getAttribute('aria-label') ?? null;
   });
   await expect.poll(windowEnd, { message: "the window's red button", timeout: 15_000 }).toBe(CALL_SCREEN_COPY.endCall);
-  await watchEndOnB();
-  const pressedAt = await pageA.evaluate(() => {
-    const w = (window as unknown as { documentPictureInPicture: { window: Window | null } }).documentPictureInPicture.window;
-    const b = w?.document.querySelector('[data-testid="floating-call-end"]') as HTMLElement | null;
-    if (!b) return null;
-    const at = Date.now();
-    b.click();
-    return at;
+  // Review round 9 (Codex 4): a real pointer click on the window's own page (as P1796's share test does), so a covered
+  // or offscreen button fails; the press time is taken inside the window when the click lands.
+  const pip = await floatingWindowPage(pageA);
+  await pip.evaluate(() => {
+    const w = window as unknown as { __p1920PressedAt: number | null };
+    w.__p1920PressedAt = null;
+    document.addEventListener('click', (e) => {
+      if (w.__p1920PressedAt === null && (e.target as Element | null)?.closest?.('[data-testid="floating-call-end"]')) w.__p1920PressedAt = Date.now();
+    }, { capture: true, once: true });
   });
-  expect(pressedAt, 'the press in the floating window').not.toBeNull();
+  await watchEndOnB();
+  await pip.getByTestId('floating-call-end').click({ timeout: 15_000 });
+  const pressedAt = await pip.evaluate(() => (window as unknown as { __p1920PressedAt: number | null }).__p1920PressedAt).catch(() => null);
+  expect(pressedAt, 'the press in the floating window reached it').not.toBeNull();
   await expectEndOnB(pressedAt!, 'End call in the floating window');
   await expect(pageA.getByTestId('call-rejoin')).toHaveCount(0);
   await expectLeftCall(pageA, 'A, who pressed End call in the window');

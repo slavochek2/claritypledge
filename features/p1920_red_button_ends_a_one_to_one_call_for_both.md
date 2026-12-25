@@ -154,7 +154,8 @@ switching into another one-to-one already ends the old one for both (P1711 D21).
   pressed in the floating call window sends its one hang-up at once, though the main tab is hidden then. A press is
   a person at the keyboard, not background traffic; the retry after a failed try still waits until the tab is shown.
   Recorded as the sixth exception to metered-services rule 3 and in docs/decisions.md. Rejected: waiting for the
-  tab, which leaves the other person alone in the call until the tab comes back.
+  tab, which leaves the other person alone in the call until the tab comes back. Two older hang-ups that also go out
+  from a hidden tab (a failed join, a switch to another one-on-one) are not covered by it and are filed as INBOX-647.
 
 ## Predecessor Sections Superseded
 
@@ -287,7 +288,7 @@ Added at code review round 3 (Codex 1).
 
 | Path | Requests per occurrence | Note |
 |---|---|---|
-| End call in a one-to-one (screen, bar, window) | 1 `hang_up` RPC + 1 engine disconnect; when that try fails, 1 retry (after 1 to 2 s, and only once the tab is shown) and the failed try's server log line (rules 4 and 5, code review round 6, Codex 3) | Replaces P1793's leave (1 engine disconnect + 1 chat read). The other person no longer sits alone for up to 5 participant-minutes (P1793's alone tail), and a running transcript stops with the call: a saving. |
+| End call in a one-to-one (screen, bar, window) | 1 `hang_up` RPC + 1 engine disconnect; when that try fails, 1 retry (after 0.5 to 1.5 s, and only once the tab is shown; a page close or sign-out meanwhile sends it once more, as P1793 does for every call) and the failed try's server log line (rules 4 and 5, code review round 6, Codex 3) | Replaces P1793's leave (1 engine disconnect + 1 chat read). The other person no longer sits alone for up to 5 participant-minutes (P1793's alone tail), and a running transcript stops with the call: a saving. |
 | Starting or joining a group or event call from a one-to-one (D3) | +1 `hang_up` RPC, +1 retry when it fails (as above) | Before, the one-to-one was left with an alone tail. |
 | The held "left the call" line | 0 | A local wait; the screen already ticks once a second. |
 | The floating window's clock | 0 | A 1 s local re-render while a one-to-one departure is held (at most 5 s); no request. |
@@ -297,7 +298,7 @@ Added at code review round 3 (Codex 1).
 | e2e: End call presses (4 sites) | 1 `hang_up` each, 2 when the first fails | Per run: 4 typical, 8 at worst. |
 | e2e: test users | 0 new | The suite's existing two users. |
 
-Verdict: fits; no new recurring request. Per e2e run: about 24 requests typical, about 256 at worst (the window site added 6 and 40), and about
+Verdict: fits; no new recurring request. Per e2e run: about 22 requests typical, about 254 at worst, for the e2e rows above (the window site added 6 and 40), and about
 6 participant-minutes.
 
 ## Acceptance Criteria

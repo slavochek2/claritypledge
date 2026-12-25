@@ -117,6 +117,29 @@ describe('P1920 reason per caller, through the real useDirectEnd', () => {
       else delete (document as unknown as Record<string, unknown>).visibilityState;
     }
   });
+  // Review round 9 (Gemini 2): the exception covers one request per press. A failed first try while hidden is not tried
+  // again until the tab is shown.
+  it("'hang-up' while the tab is hidden: a failed try is retried only once the tab is shown", async () => {
+    const was = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+    let state = 'hidden';
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+    h.respondCall.mockReset()
+      .mockResolvedValueOnce({ ok: false, reason: 'failed' })
+      .mockResolvedValue({ ok: true, state: { id: 'd1' } });
+    try {
+      const { hook } = mount();
+      await act(async () => { hook.result.current.end.api.leaveDirect('hang-up'); });
+      await act(async () => { await new Promise((r) => setTimeout(r, 1800)); }); // past the longest retry wait (1.5 s)
+      expect(h.respondCall).toHaveBeenCalledTimes(1);
+      state = 'visible';
+      await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+      await waitFor(() => expect(h.respondCall).toHaveBeenCalledTimes(2));
+      expect(h.respondCall).toHaveBeenLastCalledWith('d1', 'hang_up');
+    } finally {
+      if (was) Object.defineProperty(document, 'visibilityState', was);
+      else delete (document as unknown as Record<string, unknown>).visibilityState;
+    }
+  });
   it("'decline' with the other person here: this tab only leaves, no hang-up", async () => {
     const { hook, directRef } = mount();
     let r: string | undefined;
