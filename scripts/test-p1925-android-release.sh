@@ -29,41 +29,53 @@ muts={
  "R1-version-code-counted":(' and not re.match(r"\\s*versionCode\\s+\\d+\\s*$", x)',''),
  "R1-comments-counted":(' and not x.strip().startswith("//")',''),
  "R2-any-state-is-live":('if s == "PUBLISHED"), default=None)','if s), default=None)'),
- "R3-unreadable-is-ok":('        if google is None:  # R3\n','        if False:\n'),
+ "R3-unreadable-is-ok":('        if why:  # R3\n','        if False:\n'),
  "R3-debt-forgotten":('        live = (read_json(CACHE) or {}).get("live")\n        if live is None:\n            raise Unproven(why)\n','        raise Unproven(why)\n'),
  "R4-unknown-live-version":('        raise Unproven(f"version {live} is live, but {RECORD} does not say which commit it is")\n','        live = max(rec)\n'),
- "R5-compared-with-live":('newest, cur = max(rec), version_code("HEAD")','newest, cur = min(rec), version_code("HEAD")'),
+ "R5-compared-with-live":('    newest = max(rec)\n','    newest = min(rec)\n'),
  "R5-never-raised":('    if cur > used and not again:\n','    if True:\n'),
  "R6-no-bundle-check":('        if app_id.encode() not in z.read("base/resources.pb"):\n','        if False:\n'),
  "R7-unpushed-commit":('cwd=MAIN, check=False).returncode != 0:  # R7','cwd=MAIN, check=False).returncode == 99:'),
  "R6-no-app-files-check":('            if need not in names:\n','            if False:\n'),
  "R7-older-commit":('    if changed(sha, tip):\n','    if False:\n'),
- "R8-note-never-dropped":('    elif google:  # Google answers','    elif False:  # Google answers'),
+ "R8-note-never-dropped":('        save_release(pend["versionCode"], pend["commit"])\n    os.unlink(PENDING)','        save_release(pend["versionCode"], pend["commit"])\n        os.unlink(PENDING)'),
+ "R2-last-entry-wins":('if code not in out or FURTHEST.index(state) < FURTHEST.index(out[code]):','if True:'),
+ "R2-old-version-taken":('if c > live and not changed','if not changed'),
+ "R1-block-comment":('        elif text.startswith("/*", i):','        elif False:'),
+ "R3-asks-too-often":('    rec = releases_known(None)\n','    rec = releases_known(ask_tracks()[0])\n'),
+ "R5-asks-for-nothing":('    if not again and not read_json(PENDING) and cur','    if False and cur'),
+ "R8-other-upload-ignored":('    if not lock and not mine:\n','    if False:\n'),
+ "R9-extra-package":('    bad += [k for k in have','    [k for k in have'),
+ "R8-sent-version-asked-again":('    if code in tracks[PRODUCTION]:\n','    if False:\n'),
+ "R8-draft-left-open":('                self.call("DELETE", f"{app}/{edit}")\n','                pass\n'),
  "R8-note-kept-after-a-no":('if e.http and 400 <= e.http < 500:','if False:'),
  "R8-note-dropped-when-unclear":('if e.http and 400 <= e.http < 500:','if True:'),
  "R9-packages-unchecked":('    if bad:\n        raise Refused(f"the installed','    if False:\n        raise Refused(f"the installed'),
  "R5-open-edits-overwritten":('    if git("status", "--porcelain", "--", GRADLE).strip():\n','    if False:\n'),
- "R5-google-codes-ignored":('used = max([newest] + [c for g in (google or {}).values() for c in g])','used = newest'),
+ "R5-google-codes-ignored":('used = max({newest} | held(tracks))','used = newest'),
  "changes-lists-website-edits":('        if changed(f"{sha}^", sha):','        if True:'),
  "review-cancelled":('?changesInReviewBehavior=ERROR_IF_IN_REVIEW',''),
 }
+for part in "ab": open(f"{sys.argv[2]}/control-{part}.py","w").write(src)  # untouched: must pass, or "caught" means nothing
 for n,(a,b) in muts.items():
     if src.count(a)!=1: print("no single match:",n); sys.exit(1)
     open(f"{sys.argv[2]}/{n}.py","w").write(src.replace(a,b))
 E
   for f in "$M"/*.py; do
-    case "$(basename "$f")" in R[1-4]-*|changes-*) part=a ;; *) part=b ;; esac
+    case "$(basename "$f")" in control-a.py|R[1-4]-*|changes-*|R8-sent*|R8-draft*) part=a ;; *) part=b ;; esac
     ( P1925_PART="$part" P1925_STOP_AT_FIRST=1 P1925_SCRIPT_UNDER_TEST="$f" bash "${BASH_SOURCE[0]}" > "$f.log" 2>&1; echo $? > "$f.rc" ) &
     while [ "$(jobs -rp | wc -l)" -ge 8 ]; do sleep 0.2; done
   done
   wait
   alive=0; n=0
   for f in "$M"/*.py; do
-    n=$((n+1)); name="$(basename "$f" .py)"
+    name="$(basename "$f" .py)"
+    case "$name" in control-*) [ "$(cat "$f.rc")" = 0 ] && echo "  OK   the untouched script passes ($name)" || { echo "  FAIL the untouched script does not pass ($name): the results below prove nothing"; alive=1000; }; continue ;; esac
+    n=$((n+1))
     if [ "$(cat "$f.rc")" = 1 ]; then echo "  OK   caught: $name, by:$(grep '^  FAIL' "$f.log" | head -1 | cut -c7-110)"
     else echo "  FAIL not caught: $name (exit $(cat "$f.rc"))"; alive=$((alive+1)); fi
   done
-  echo "mutants: $((n-alive)) of $n caught"; [ "$alive" = 0 ]; exit
+  if [ "$alive" -ge 1000 ]; then echo "mutants: no result"; else echo "mutants: $((n-alive)) of $n caught"; fi; [ "$alive" = 0 ]; exit
 fi
 
 PASS=0; FAIL=0
@@ -107,7 +119,11 @@ class H(http.server.BaseHTTPRequestHandler):
         open(T+"/calls","a").write(f"{s.command} {s.path}\n")
         if g.get("down"): return s.out(503,{"error":{"message":"down"}})
         m=re.search(r"/tracks/(\w+)/releases$",s.path)
-        if m: return s.out(200,{"releases":[{"releaseLifecycleState":"RELEASE_LIFECYCLE_STATE_"+st,"activeArtifacts":[{"versionCode":int(c)}]} for c,st in g.get(m.group(1),{}).items()]})
+        e=re.search(r"/edits/e1/tracks/(\w+)$",s.path)
+        if e and s.command=="GET": return s.out(200,{"track":e.group(1),"releases":[{"versionCodes":[c],"status":"completed"} for c in g.get(e.group(1),{})]})
+        if s.command=="DELETE": return s.out(200,{})
+        if m and m.group(1) in g.get("quota",[]): return s.out(403,{"error":{"message":"Listing releases quota exceeded."}})
+        if m: return s.out(200,{"releases":[{"releaseLifecycleState":"RELEASE_LIFECYCLE_STATE_"+st,"activeArtifacts":[{"versionCode":int(c)}]} for c,sts in g.get(m.group(1),{}).items() for st in sts.split()]})
         if s.path.endswith("/edits"): return s.out(200,{"id":"e1"})
         if "/bundles" in s.path: return s.out(200,{"versionCode":g["uploads_as"]})
         if s.command=="PUT": open(T+"/put","wb").write(body); return s.out(200,{})
@@ -115,7 +131,7 @@ class H(http.server.BaseHTTPRequestHandler):
             if g.get("refuse"): return s.out(g["refuse"],{"error":{"message":"a release is in review"}})
             g.setdefault("internal",{})[str(g["uploads_as"])]="PUBLISHED"; json.dump(g,open(T+"/google.json","w")); return s.out(200,{})
         s.out(404,{"error":{"message":"no such path"}})
-    do_GET=do_POST=do_PUT=go
+    do_GET=do_POST=do_PUT=do_DELETE=go
 srv=http.server.HTTPServer(("127.0.0.1",0),H); open(T+"/port","w").write(str(srv.server_port)); srv.serve_forever()
 E
 echo '{}' > "$T/google.json"; python3 "$T/google.py" "$T" & SRV=$!
@@ -169,6 +185,7 @@ E
 if [ "${P1925_PART:-a}" = a ]; then
 echo "1. what counts as an app change"
 reset; quiet "nothing changed"
+is "one question to Google per check when nothing is owed" 2 "$(grep -c "" "$T/calls")"
 echo "// new" >> src/app/page.tsx; land src/app/page.tsx; quiet "website-only change"
 echo x >> android/app/README.md; land android/app/README.md; quiet "README"
 put android/app/package-lock.json '"lockfileVersion"' '"_x": 1, "lockfileVersion"'; land android/app/package-lock.json; quiet "lock file"
@@ -188,6 +205,9 @@ E
 land "$RULES"; owed "a link rule the app is built with"
 reset; put "$G" 'firebase-bom:' 'firebase-bom:9'; land "$G"; owed "a library in build.gradle"
 
+reset; put "$G" 'apptest {' 'apptest { /* { */'; land "$G"; quiet "a block comment inside the test app's part"
+put "$G" 'firebase-bom:' 'firebase-bom:9'; land "$G"; owed "a library after that comment"
+
 echo "2. owed until Google has published it"
 reset; echo "// code" >> "$JAVA"; put "$G" 'versionCode 2' 'versionCode 3'; land "$G" "$JAVA"; B3=$(git rev-parse HEAD)
 python3 - "$REC" "$B3" <<'E'
@@ -200,9 +220,16 @@ google '{"production":{"2":"PUBLISHED","3":"IN_REVIEW"},"internal":{"3":"PUBLISH
 google '{"production":{"2":"PUBLISHED","3":"QUEUED"}}'; owed "queued for review" "in review at Google" in-review
 google '{"production":{"2":"PUBLISHED","3":"APPROVED_NOT_PUBLISHED"}}'; owed "approved, not published" "waits to be published" approved
 google '{"production":{"2":"PUBLISHED","3":"NOT_APPROVED"}}'; owed "refused" "Google refused version 3" refused
-google '{"down":true}'; owed "Google unreadable after an upload" "Google not readable now" unknown
+google '{"production":{"2":"PUBLISHED","3":"NOT_APPROVED IN_REVIEW DRAFT"}}'; owed "refused, then sent again" "in review at Google" in-review
+google '{"production":{"2":"PUBLISHED"},"internal":{"3":"PUBLISHED"},"quota":["production"]}'; owed "no more state reads, not sent yet" "waits for your yes" waiting
+google '{"production":{"2":"PUBLISHED","3":"IN_REVIEW"},"internal":{"3":"PUBLISHED"},"quota":["production"]}'; owed "no more state reads, sent already" "on its way to everyone" unknown
+: > "$T/calls"; google '{"production":{"2":"PUBLISHED"},"internal":{"3":"PUBLISHED"}}'; push_says > /dev/null
+is "every draft is thrown away" "$(grep -c "^POST .*/edits$" "$T/calls")" "$(grep -c "^DELETE" "$T/calls")"
+google '{"down":true}'; owed "Google unreadable after an upload" "Google not fully readable now" unknown
 google '{"production":{"3":"PUBLISHED"},"internal":{"3":"PUBLISHED"}}'; quiet "published"
 google '{"down":true}'; unproven "Google unreadable, nothing changed since" "last one seen live"
+google '{"production":{"3":"PUBLISHED"}}'; git show "$BASE:$JAVA" > "$JAVA"; land "$JAVA"; owed "code taken back to an older version" "no version with it has been built" "not-built"
+git show "$B3:$JAVA" > "$JAVA"; land "$JAVA"; google '{"down":true}'
 echo "// more" >> "$JAVA"; land "$JAVA"; owed "Google unreadable, app code changed since" "no version with it" unknown
 rm -f "$COMMON"/cp-android-live.json; unproven "Google never answered"
 google '{"production":{"9":"PUBLISHED"}}'; unproven "a live version nobody recorded" "version 9 is live"
@@ -219,7 +246,7 @@ git remote set-url origin "$T/nowhere"; unproven "the live main unreadable" "liv
 fi
 if [ "${P1925_PART:-b}" = b ]; then
 echo "3. the version code travels in the push"
-reset; OUT="$(bash "$T/push-prepare.sh")"; has "no app change: nothing raised" "$OUT" "nothing to raise"; is "no commit" "$BASE" "$(git rev-parse HEAD)"
+reset; OUT="$(bash "$T/push-prepare.sh")"; has "no app change: nothing raised" "$OUT" "nothing to raise"; is "Google is not asked" "" "$(cat "$T/calls" 2>/dev/null)"; is "no commit" "$BASE" "$(git rev-parse HEAD)"
 echo "// code" >> "$JAVA"; git commit -qam "app change"; OUT="$(bash "$T/push-prepare.sh")"; has "app change: raised" "$OUT" "raised the version code to 3"
 has "the commit holds it" "$(git show "HEAD:$G")" "versionCode 3"; is "and nothing else" "$G" "$(git show --name-only --format= HEAD)"; is "the tree is clean" "" "$(git status --porcelain)"
 K=$(git rev-parse HEAD); echo "// open" >> "$G"; echo "// c" >> "$JAVA"; git add "$JAVA"; git commit -q -m two; google '{"production":{"2":"PUBLISHED"},"internal":{"3":"PUBLISHED"}}'
@@ -239,7 +266,7 @@ E
 export CP_ANDROID_TEST_BUNDLE="$T/b.aab"
 up() { ./scripts/android-release.sh --upload --sha "$1" 2>&1; echo "rc=$?"; }
 google '{"production":{"2":"PUBLISHED"},"uploads_as":3}'
-mkbundle "no firebase here"; OUT="$(up "$UP")"; has "a bundle that could not ring is refused" "$OUT" "could not ring"; hasnt "nothing reached Google" "$(cat "$T/calls")" "/edits"
+mkbundle "no firebase here"; OUT="$(up "$UP")"; has "a bundle that could not ring is refused" "$OUT" "could not ring"; hasnt "nothing reached Google" "$(cat "$T/calls")" "/bundles"
 note() { if [ -e "$COMMON/cp-android-pending.json" ]; then echo kept; else echo gone; fi; }
 mkbundle "id 1:42:android:prod" 1; has "a bundle without the app files is refused" "$(up "$UP")" "the bundle lacks"
 mkbundle "id 1:42:android:prod"
@@ -252,10 +279,14 @@ echo "// local" >> "$JAVA"; git commit -qam "not pushed"; OUT="$(up "$(git rev-p
 OUT="$(up "$BASE")"; has "an older commit is refused when main has newer app code" "$OUT" "newer app code"
 google '{"production":{"2":"PUBLISHED"},"uploads_as":4}'; OUT="$(up "$UP")"; has "a bundle of another version is refused" "$OUT" "nothing was released"
 google '{"production":{"2":"PUBLISHED"},"uploads_as":3}'; : > "$T/calls"; touch "$COMMON/refuse-commit"
-OUT="$(up "$UP")"; has "the record commit fails after the upload" "$OUT" "did not land"; has "/push still knows the build" "$(push_says)" "state=waiting"
+OUT="$(up "$UP")"; has "the record commit fails after the upload" "$OUT" "the record is not committed yet"; has "which is still an upload" "$OUT" "rc=0"; has "/push still knows the build" "$(push_says)" "state=waiting"
 has "only internal testing is written" "$(cat "$T/put")" '"track": "internal"'; hasnt "production is never written" "$(grep -v '^GET' "$T/calls")" "production"
 has "a review in progress is never cancelled" "$(cat "$T/calls")" "changesInReviewBehavior=ERROR_IF_IN_REVIEW"
-rm "$COMMON/refuse-commit"; bash "$T/push-prepare.sh" > /dev/null; has "the next push finishes the record" "$(git show "HEAD:$REC")" "$UP"
+python3 -c "import fcntl,sys,time; f=open(sys.argv[1],'w'); fcntl.flock(f,fcntl.LOCK_EX); print('held',flush=True); time.sleep(20)" "$COMMON/cp-android-upload.lock" > "$T/held" & HOLD=$!
+for _ in $(seq 50); do [ -s "$T/held" ] && break; sleep 0.1; done
+has "a check beside a running upload opens no draft" "$(: > "$T/calls"; push_says; grep -c "^POST" "$T/calls")" "another session is uploading"; is "none at all" 0 "$(grep -c "^POST" "$T/calls")"
+rm "$COMMON/refuse-commit"; bash "$T/push-prepare.sh" > /dev/null; is "another session's upload note is left alone" kept "$(note)"; kill "$HOLD"; wait "$HOLD" 2>/dev/null
+bash "$T/push-prepare.sh" > /dev/null; has "the next push finishes the record" "$(git show "HEAD:$REC")" "$UP"
 is "and raises nothing" "3" "$(sed -nE 's/^ *versionCode ([0-9]+)$/\1/p' "$G")"
 git push -q origin main; owed "after not now, the next push" "waits for your yes" waiting; has "without a new build" "$(up "$UP")" "already used"
 OUT="$(./scripts/android-release.sh --prepare --again)"; has "after a refusal a fresh code can be raised" "$OUT" "raised the version code to 4"
@@ -268,12 +299,13 @@ sys.path.insert(0,sys.argv[1]); import android_release as a
 want=json.loads(a.git("show","HEAD:android/app/package-lock.json"))["packages"]; have=dict(want); k=[x for x in want if x][0]
 if sys.argv[2]=="changed": have[k]={**have[k],"integrity":"sha512-other"}
 if sys.argv[2]=="missing": del have[k]
+if sys.argv[2]=="extra": have["node_modules/stray"]={"integrity":"sha512-x"}
 d=a.MAIN+"/android/app/node_modules"; os.makedirs(d,exist_ok=True); json.dump({"packages":have},open(d+"/.package-lock.json","w"))
 try: a.packages_match("HEAD"); print("match")
 except a.Refused as e: print("refused",e)
 E
 }
-is "the locked packages pass" "match" "$(pk same)"; has "a changed one is refused" "$(pk changed)" "do not match"; has "a missing one is refused" "$(pk missing)" "do not match"
+is "the locked packages pass" "match" "$(pk same)"; has "a changed one is refused" "$(pk changed)" "do not match"; has "a missing one is refused" "$(pk missing)" "do not match"; has "an extra one is refused" "$(pk extra)" "do not match"
 
 echo "6. the real record"
 if git -C "$SRC" cat-file -e 0fe92d5ef 2>/dev/null; then

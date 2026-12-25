@@ -35,6 +35,7 @@ RULE_LISTS = ("paths", "prefixes", "fileExtensions", "withParam")  # what build.
 SCOPE = "https://www.googleapis.com/auth/androidpublisher"
 INTERNAL, PRODUCTION = "internal", "production"
 IN_REVIEW = ("IN_REVIEW", "QUEUED")
+FURTHEST = ("PUBLISHED", "APPROVED_NOT_PUBLISHED") + IN_REVIEW + ("NOT_APPROVED", "NOT_SENT_FOR_REVIEW", "DRAFT", "UNSPECIFIED")
 
 
 class Unproven(Exception):
@@ -99,6 +100,10 @@ def drop_block(text, name):
                 quote = None
         elif c in "'\"":
             quote = c
+        elif text.startswith("/*", i):
+            end = text.find("*/", i)
+            i = end + 2 if end >= 0 else len(text)
+            continue
         elif text.startswith("//", i):
             i = text.find("\n", i) if "\n" in text[i:] else len(text)
             continue
@@ -142,10 +147,10 @@ def changed(a, b):
 
 
 def version_code(commit):
-    m = re.search(r"^\s*versionCode\s+(\d+)\s*$", git("show", f"{commit}:{GRADLE}"), re.M)
-    if not m:
-        raise Unproven(f"no versionCode at {commit[:9]}")
-    return int(m.group(1))
+    found = re.findall(r"^[ \t]*versionCode[ \t]+(\d+)[ \t]*$", git("show", f"{commit}:{GRADLE}"), re.M)
+    if len(found) != 1:
+        raise Unproven(f"{len(found)} versionCode lines at {commit[:9]}, wanted one")
+    return int(found[0])
 
 
 # --- the record ---------------------------------------------------------------------------------------
@@ -201,28 +206,38 @@ def save_release(code, commit):
     commit_to_main(f"chore(android): record Google Play version {code}", RECORD, json.dumps(data, indent=2) + "\n")
 
 
-def releases_known(google):
+def held(tracks):
+    """Every version code on the tracks we read."""
+    return {c for t in tracks.values() for c in t} if tracks else set()
+
+
+def releases_known(tracks):
     """The record, plus an upload whose record commit is still owed. Google decides whether it happened;
-    unreadable Google keeps it, because a code that may be used is used."""
+    unreadable tracks (None) keep it, because a code that may be used is used."""
     rec, pend = committed_record(), read_json(PENDING)
-    if pend and pend["versionCode"] not in rec:
-        if google is None or any(pend["versionCode"] in g for g in google.values()):
-            rec[pend["versionCode"]] = pend["commit"]
+    if pend and pend["versionCode"] not in rec and (tracks is None or pend["versionCode"] in held(tracks)):
+        rec[pend["versionCode"]] = pend["commit"]
     return rec
 
 
-def settle(google):
+def settle(tracks):
     """Finish the record commit of an upload that Google holds, or drop the note of one it does not."""
     pend = read_json(PENDING)
-    if not pend:
+    if not pend or tracks is None:
         return
-    if pend["versionCode"] in committed_record():
-        os.unlink(PENDING)
-    elif google and any(pend["versionCode"] in g for g in google.values()):
+    if pend["versionCode"] in held(tracks):
         save_release(pend["versionCode"], pend["commit"])
-        os.unlink(PENDING)
-    elif google:  # Google answers and does not hold it: that upload never happened
-        os.unlink(PENDING)
+    os.unlink(PENDING)
+
+
+def upload_lock():
+    """The open lock, or None while another session uploads."""
+    lock = open(os.path.join(COMMON, "cp-android-upload.lock"), "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return None
+    return lock
 
 
 # --- Google -------------------------------------------------------------------------------------------
@@ -287,24 +302,57 @@ class Google:
         except (urllib.error.URLError, OSError, ValueError):
             raise Unproven("Google Play could not be reached")
 
-    def track(self, name):
-        """version code -> state on one track (READY_STATE names without their long prefix)."""
-        d = self.call("GET", f"/androidpublisher/v3/applications/{PACKAGE}/tracks/{name}/releases")
+    def states(self):
+        """version code -> review state on production, without the long prefix. A code in two releases: the
+        furthest one. Only this read tells "in review" from "live", and Google allows few of them ("Listing
+        releases quota exceeded", seen 2026-12-25, limit undocumented): --check asks once, nothing else does."""
+        d = self.call("GET", f"/androidpublisher/v3/applications/{PACKAGE}/tracks/{PRODUCTION}/releases")
         out = {}
         for r in d.get("releases", []):
             state = r.get("releaseLifecycleState", "").replace("RELEASE_LIFECYCLE_STATE_", "")
+            state = state if state in FURTHEST else "UNSPECIFIED"
             for a in r.get("activeArtifacts", []):
-                out[int(a["versionCode"])] = state
+                code = int(a["versionCode"])
+                if code not in out or FURTHEST.index(state) < FURTHEST.index(out[code]):
+                    out[code] = state
         return out
 
+    def tracks(self):
+        """track -> {version code: status}, read through a draft that is thrown away. It shows what was sent,
+        never whether Google has approved it."""
+        app = f"/androidpublisher/v3/applications/{PACKAGE}/edits"
+        edit = self.call("POST", app, body={})["id"]
+        try:
+            return {t: {int(c): r.get("status", "") for r in self.call("GET", f"{app}/{edit}/tracks/{t}").get("releases", [])
+                        for c in r.get("versionCodes", [])} for t in (INTERNAL, PRODUCTION)}
+        finally:
+            try:
+                self.call("DELETE", f"{app}/{edit}")
+            except Unproven:
+                pass  # an abandoned draft changes nothing
 
-def ask_google():
-    """(states per track, None) or (None, why not)."""
+
+def ask_states():
+    """(states, None) or (None, why not)."""
     try:
-        g = Google()
-        return {PRODUCTION: g.track(PRODUCTION), INTERNAL: g.track(INTERNAL)}, None
+        return Google().states(), None
     except Unproven as e:
         return None, str(e)
+
+
+def ask_tracks(lock=None):
+    """(tracks, None) or (None, why not). A new draft cancels an open one of the same account, so this
+    needs the upload lock: the caller's, or its own."""
+    mine = None if lock else upload_lock()
+    if not lock and not mine:
+        return None, "another session is uploading the app right now"
+    try:
+        return Google().tracks(), None
+    except Unproven as e:
+        return None, str(e)
+    finally:
+        if mine:
+            mine.close()
 
 
 # --- commands -------------------------------------------------------------------------------------------
@@ -319,17 +367,16 @@ def tip_of_main():
     return sha
 
 
-def standing(tip, rec, google):
+def standing(tip, rec, states, tracks, live):
     """Where the newest upload with main's app code is. (state word, version code or 0, sentence)"""
-    same = [c for c in sorted(rec, reverse=True) if not changed(rec[c], tip)]
-    if not same and google is None:
+    # Only versions above the live one: Google cannot go back, so reverted code needs a new version.
+    same = [c for c in sorted(rec, reverse=True) if c > live and not changed(rec[c], tip)]
+    if not same and tracks is None:
         return "unknown", 0, "no version with it has been built"
     if not same:
         return "not-built", 0, "no version with it has been built; the next /push builds one"
     code = same[0]
-    if google is None:
-        return "unknown", code, f"version {code} was uploaded, where it stands is unknown"
-    prod, internal = google[PRODUCTION].get(code), google[INTERNAL].get(code)
+    prod = (states or {}).get(code)
     if prod in IN_REVIEW:
         return "in-review", code, f"version {code} is in review at Google"
     if prod == "NOT_APPROVED":
@@ -338,19 +385,24 @@ def standing(tip, rec, google):
         return "approved", code, f"version {code} is approved and waits to be published in Play Console"
     if prod in ("DRAFT", "NOT_SENT_FOR_REVIEW"):
         return "waiting", code, f"version {code} is prepared in Play Console and not sent to Google"
-    if internal == "PUBLISHED":
+    if tracks is None:
+        return "unknown", code, f"version {code} was uploaded, where it stands is unknown"
+    if code in tracks[PRODUCTION]:
+        return "unknown", code, f"version {code} is on its way to everyone; how far is in Play Console"
+    internal = tracks[INTERNAL].get(code)
+    if internal == "completed":
         return "waiting", code, f"version {code} is in internal testing and waits for your yes"
-    if internal or prod:
-        return "unknown", code, f"Google shows version {code} as {(prod or internal).lower().replace('_', ' ')}; look in Play Console"
+    if internal:
+        return "unknown", code, f"version {code} is in internal testing as {internal}; look in Play Console"
     return "unknown", code, f"version {code} was uploaded, but Google does not list it"
 
 
 def check():
     tip = tip_of_main()
-    google, why = ask_google()
-    if google is not None:
+    states, why = ask_states()
+    if states is not None:
         # R2: only what Google calls PUBLISHED on production is live.
-        live = max((c for c, s in google[PRODUCTION].items() if s == "PUBLISHED"), default=None)
+        live = max((c for c, s in states.items() if s == "PUBLISHED"), default=None)
         if live is None:
             raise Unproven("Google lists no published version")
         write_json(CACHE, {"live": live})
@@ -358,18 +410,20 @@ def check():
         live = (read_json(CACHE) or {}).get("live")
         if live is None:
             raise Unproven(why)
-    rec = releases_known(google)
+    rec = releases_known(None)
     if live not in rec:  # R4
         raise Unproven(f"version {live} is live, but {RECORD} does not say which commit it is")
     diff = changed(rec[live], tip)
     if not diff:
-        if google is None:  # R3
+        if why:  # R3
             raise Unproven(f"{why}; app code matches version {live}, the last one seen live")
         print(f"cp.android: ok version {live} is live and has all app code of {tip[:9]}")
         return 0
-    state, code, words = standing(tip, rec, google)
+    tracks, why_tracks = ask_tracks()
+    state, code, words = standing(tip, releases_known(tracks), states, tracks, live)
     n = len(diff)
-    tail = f" (Google not readable now: {why})" if google is None else ""
+    why = why or why_tracks
+    tail = f" (Google not fully readable now: {why})" if why else ""
     print(f"cp.android: Android release owed: {n} app file{'s' if n > 1 else ''} changed since live version {live}; {words}{tail}")
     print(f"state={state} version={code} live={live} tip={tip}")
     return 1
@@ -379,7 +433,7 @@ def changes():
     """What a release of main would bring to people: the commits behind the owed line."""
     tip = tip_of_main()
     live = (read_json(CACHE) or {}).get("live")
-    rec = releases_known(None)
+    rec = committed_record()
     if live not in rec:
         raise Unproven("run --check first")
     diff = changed(rec[live], tip)
@@ -395,22 +449,40 @@ def changes():
 
 
 def prepare(again):
-    google, _ = ask_google()
-    settle(google)
-    rec = releases_known(google)
-    newest, cur = max(rec), version_code("HEAD")
-    used = max([newest] + [c for g in (google or {}).values() for c in g])  # Google may know one we never recorded
-    if cur > used and not again:
-        print(f"android prepare: version {cur} is not used yet, nothing to raise")
+    rec, cur = committed_record(), version_code("HEAD")
+    if not again and not read_json(PENDING) and cur <= max(rec) and not changed(rec[max(rec)], "HEAD"):
+        print(f"android prepare: no app change since version {max(rec)}, nothing to raise")
         return 0
-    if not changed(rec[newest], "HEAD") and not again:  # R5: the newest upload, never the live version
-        print(f"android prepare: no app change since version {newest}, nothing to raise")
+    owed_record = None
+    lock = upload_lock()
+    tracks, why = ask_tracks(lock)
+    if lock:  # while another session uploads, the note is that session's
+        try:
+            settle(tracks)
+        except Refused as e:  # the record can wait for the next run, a version code cannot
+            owed_record = e
+        lock.close()
+    rec = releases_known(tracks)
+    newest = max(rec)
+    used = max({newest} | held(tracks))  # Google may know one we never recorded
+    if cur > used and not again:
+        known = f"nothing to raise, but Google could not say whether version {cur} is used ({why})" if why else f"version {cur} is not used yet, nothing to raise"
+    elif not changed(rec[newest], "HEAD") and not again:  # R5: the newest upload, never the live version
+        known = f"no app change since version {newest}, nothing to raise"
+    else:
+        known = None
+    if known:
+        print(f"android prepare: {known}")
+        if owed_record:
+            raise owed_record
         return 0
     new = max(used, cur) + 1
     if git("status", "--porcelain", "--", GRADLE).strip():
         raise Refused("build.gradle has uncommitted edits; the version code was not raised")
     before = git("show", f"HEAD:{GRADLE}")
     text = re.sub(r"^([ \t]*versionCode[ \t]+)\d+[ \t]*$", rf"\g<1>{new}", before, count=1, flags=re.M)
+    if text == before:
+        raise Refused("the versionCode line could not be changed")
     commit_to_main(f"chore(android): versionCode {new}, app code changed since {newest}", GRADLE, text)
     disk = os.path.join(MAIN, GRADLE)
     with open(disk) as f:
@@ -419,6 +491,8 @@ def prepare(again):
         with open(disk, "w") as f:
             f.write(text)
     print(f"android prepare: raised the version code to {new}")
+    if owed_record:
+        raise owed_record
     return 0
 
 
@@ -429,6 +503,7 @@ def packages_match(sha):
         raise Refused("the app's build packages are not installed (android/app: npm ci, after the founder's ok)")
     have = have["packages"]
     bad = [k for k, v in want.items() if k and not v.get("optional") and (k not in have or have.get(k, {}).get("integrity") != v.get("integrity"))]
+    bad += [k for k in have if k and k not in want]
     if bad:
         raise Refused(f"the installed build packages do not match the lock file ({len(bad)}, first: {bad[0]}); ask before npm ci")
 
@@ -490,10 +565,8 @@ def build(sha, services):
 
 
 def upload(sha):
-    lock = open(os.path.join(COMMON, "cp-android-upload.lock"), "w")
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
+    lock = upload_lock()
+    if lock is None:
         raise Refused("another session is uploading the app right now")
     tip = tip_of_main()
     if run(["git", "merge-base", "--is-ancestor", sha, tip], cwd=MAIN, check=False).returncode != 0:  # R7
@@ -501,12 +574,12 @@ def upload(sha):
     sha = git("rev-parse", "--verify", f"{sha}^{{commit}}").strip()
     if changed(sha, tip):
         raise Refused(f"origin/main has newer app code than {sha[:9]}; run --check and use its tip")
-    google, why = ask_google()
-    if google is None:
+    tracks, why = ask_tracks(lock)
+    if why:
         raise Unproven(why)
-    settle(google)
+    settle(tracks)
     code = version_code(sha)
-    if code in releases_known(google) or any(code in g for g in google.values()):
+    if code in releases_known(tracks) or code in held(tracks):
         raise Refused(f"version code {code} is already used; run --prepare, push, then upload")
     services = os.path.join(MAIN, ".private/android/google-services.json")
     app_id = firebase_app_id(services)
@@ -533,8 +606,11 @@ def upload(sha):
     finally:
         cleanup()
     print(f"android upload: version {code} from {sha[:9]} is in internal testing")
-    save_release(code, sha)
-    os.unlink(PENDING)
+    try:
+        save_release(code, sha)
+        os.unlink(PENDING)
+    except Refused as e:  # the upload stands; the note stays and the next --prepare finishes the record
+        print(f"android upload: the record is not committed yet, the next run finishes it: {e}")
     return 0
 
 
@@ -557,6 +633,9 @@ def main(argv):
         return 1
     except (Unproven, subprocess.TimeoutExpired) as e:
         print(f"{tag}: unproven ({e})")
+        return 2
+    except Exception as e:  # never a bare traceback: its exit 1 would read as "owed"
+        print(f"{tag}: unproven (unexpected {type(e).__name__}: {last_line(str(e))})")
         return 2
 
 
