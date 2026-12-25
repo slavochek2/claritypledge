@@ -8,6 +8,7 @@ import { backPlan, chatNav, HOME, leavePlan, routeLevel, type NavIntent, type Na
 import { DICTATION_BODY_MAX, dictationAt, mergeDictation } from './dictation-text';
 import { joinTagged, pillsReserve, splitTagged } from './composer-tags';
 import { clearPendingExcept } from './pending-dictation';
+import { appFloating, subscribeAppFloating } from '@/lib/store-app-call-view';
 
 /**
  * While `on`, a press outside every given ref and the Escape key both call `onClose`.
@@ -38,16 +39,23 @@ export function useDismiss(onClose: () => void, on: boolean, refs: RefObject<HTM
   }, [on]);
 }
 
-/** True while the tab is in front. Read the live value; nothing else re-renders on a flip. */
+const inFrontNow = () => typeof document === 'undefined' || (document.visibilityState !== 'hidden' && !appFloating());
+
+/**
+ * True while the tab is in front. Read the live value; nothing else re-renders on a flip. P1910: not while the Android app is
+ * its small floating call window: the page is drawn there, but only the call's picture is seen.
+ */
 export function usePageVisible(): boolean {
-  const [visible, setVisible] = useState(() => typeof document === 'undefined' || document.visibilityState !== 'hidden');
+  const [visible, setVisible] = useState(inFrontNow);
   useEffect(() => {
-    const update = () => setVisible(document.visibilityState !== 'hidden');
+    const update = () => setVisible(inFrontNow());
     document.addEventListener('visibilitychange', update);
     window.addEventListener('focus', update);
+    const unfollow = subscribeAppFloating(update);
     return () => {
       document.removeEventListener('visibilitychange', update);
       window.removeEventListener('focus', update);
+      unfollow();
     };
   }, []);
   return visible;

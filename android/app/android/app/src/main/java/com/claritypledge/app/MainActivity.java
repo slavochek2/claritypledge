@@ -16,6 +16,7 @@ import android.webkit.WebView;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.lifecycle.Lifecycle;
 import java.util.Locale;
 import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeActivity;
@@ -138,10 +139,24 @@ public class MainActivity extends BridgeActivity {
         super.onDestroy();
     }
 
-    /** P1910: the page draws one picture while the window is small, and the call again after it. */
+    /**
+     * P1910: the page draws one picture while the window is small, and the call again after it. A window that was closed is
+     * not enlarged: the app is off the screen then, and "not floating" would reach the page a moment before it is hidden,
+     * as if the person were back in it. onStart says so once they are.
+     */
     @Override
     public void onPictureInPictureModeChanged(boolean floating, Configuration config) {
         super.onPictureInPictureModeChanged(floating, config);
+        if (floating || getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED)) tellFloating(floating);
+    }
+
+    @Override
+    public void onStart() {
+        super.onStart();
+        tellFloating(isInPictureInPictureMode()); // still small after the phone was locked and unlocked over the window
+    }
+
+    private static void tellFloating(boolean floating) {
         StoreShellPlugin.emitCallFloating(floating);
     }
 

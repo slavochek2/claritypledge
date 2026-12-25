@@ -23,6 +23,7 @@ import { appCallWindow } from '@/app/components/calls/app-call-window-model';
 import { EMPTY_SPEAKER_MEMORY, rememberSpeakers } from '@/app/components/calls/floating-window-model';
 import { useAppStatusBar } from '@/app/components/calls/room/use-app-status-bar';
 import { useCameraOffWhileAway } from '@/app/components/calls/use-camera-off-while-away';
+import { usePageVisible } from '@/app/pages/chat/chat-hooks';
 import { useRingSignals } from '@/app/contexts/use-ring-signals';
 import { __resetStoreAppForTests } from '@/lib/store-app';
 import { appFloating, watchAppFloating } from '@/lib/store-app-call-view';
@@ -216,6 +217,37 @@ describe('the small window', () => {
     expect(app.setCallFloat.mock.lastCall).toEqual([{ on: false, wide: false }]);
     tell('callFloating', { floating: false });
     expect(small()).toBeNull();
+  });
+});
+
+describe('what follows the page being in front', () => {
+  it('counts as away while the call floats, so nothing is read or polled for a person who is in another app', async () => {
+    installApp();
+    const stop = watchAppFloating();
+    await settle();
+    const view = renderHook(() => usePageVisible());
+    expect(view.result.current).toBe(true);
+    tell('callFloating', { floating: true });
+    expect(view.result.current).toBe(false);
+    tell('callFloating', { floating: false });
+    expect(view.result.current).toBe(true);
+    act(() => stop());
+  });
+
+  it('closed by its cross, the page never counts as in front until the app is back and says so', async () => {
+    installApp();
+    const stop = watchAppFloating();
+    await settle();
+    const seen: boolean[] = [];
+    renderHook(() => { seen.push(usePageVisible()); });
+    tell('callFloating', { floating: true });
+    seen.length = 0;
+    setPage('hidden'); // closed: the app says nothing (MainActivity.onPictureInPictureModeChanged)
+    setPage('visible'); // the app is opened again; the page is told in the same moment (onStart)
+    expect(seen).not.toContain(true);
+    tell('callFloating', { floating: false });
+    expect(seen.at(-1)).toBe(true);
+    act(() => stop());
   });
 });
 

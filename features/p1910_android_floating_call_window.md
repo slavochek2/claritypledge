@@ -148,6 +148,7 @@ A throwaway build of the test app and the current website, in a real one-on-one 
 
 - A page input that opens the camera directly (`capture`) after a permission question could let the window open over the camera. The site has no such input; one that is added needs the app's picker mark to wait for a real pause.
 - While someone's shared screen is in the small window, the sharing person's muted mark is not shown; the call screen shows it.
+- While the call floats, the page does not count as in front: a chat behind it is not marked read, and a meeting host's waiting list is not read, so a knock shows once the host is back in the app.
 
 **Non-Goals**
 
