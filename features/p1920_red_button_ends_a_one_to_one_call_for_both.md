@@ -301,14 +301,14 @@ Verdict: fits; no new recurring request. Per e2e run: about 18 requests typical,
       call ends for both, the other person reading "The call has ended." within 10 seconds, and the end sound
       plays on both sides. The other person never reads "{name} left the call" on the way (the browser test
       watches their page for it from the press until the end), and a transcript running in the call stops.
-      Evidence: e2e on TEST at 98b80a673 (29 of 30; the one failure is p1847:156, INBOX-589, not this change): "P1920: A presses End call" passed, B read the end 781 ms after the press and never read the left line; the P1863 bar case checked no transcript is still capturing (server view). End tone: `p1920-end-call-for-both` hang-up test (presser) and `p1711-founder-1126:574` (the other person).
+      Evidence: e2e on TEST at 86c19cc88, rebased onto P1918 (29 of 30; the one failure is p1847:156, INBOX-589, not this change): "P1920: A presses End call" passed, B read the end 1080 ms after the press and never read the left line; the P1863 bar case checked no transcript is still capturing (server view). End tone: `p1920-end-call-for-both` hang-up test (presser) and `p1711-founder-1126:574` (the other person).
 - [x] The person who pressed is not offered Rejoin, and a new Call from the chat rings the other person
       (it does not join a call left running).
-      Evidence: e2e on TEST at 98b80a673 (29 of 30; the one failure is p1847:156, INBOX-589, not this change): the same test asserts no leave screen and no Rejoin on A, and `callAgainFromChat` shows B's incoming card.
+      Evidence: e2e on TEST at 86c19cc88, rebased onto P1918 (29 of 30; the one failure is p1847:156, INBOX-589, not this change): the same test asserts no leave screen and no Rejoin on A, and `callAgainFromChat` shows B's incoming card.
 - [ ] The same holds from the call bar and from the floating call window: the call ends for both, the presser
       is offered no Rejoin, and the other person reads "The call has ended." within 10 seconds.
       Open (code review round 6, Codex 1, fb996832): the floating window's press sends its hang-up while the main tab
-      is hidden, which metered-services rule 3 does not allow; founder decision pending. The bar: e2e P1863 case, 846 ms.
+      is hidden, which metered-services rule 3 does not allow; founder decision pending. The bar: e2e P1863 case, 727 ms.
 - [x] A press while this tab's own Rejoin is still connecting drops that join and sends one hang-up for the
       old call, with no leave screen. A press while a D8 takeover join is still connecting drops that join
       and sends none.
@@ -318,11 +318,11 @@ Verdict: fits; no new recurring request. Per e2e run: about 18 requests typical,
       Evidence: `p1920-end-call-for-both` 'decline' test and `p1711-call-provider-room-start` (no `leaveDirect`, no hang-up).
 - [x] When one person's connection drops by itself, the call does not end for the other; the person whose
       connection dropped is offered Rejoin and it brings them back, as before.
-      Evidence: e2e on TEST at 98b80a673 (29 of 30; the one failure is p1847:156, INBOX-589, not this change): "P1793: A's tab drops" (B stays past a minute, Call brings A back) and "A goes offline while minimised" (Rejoin brings A back) passed.
+      Evidence: e2e on TEST at 86c19cc88, rebased onto P1918 (29 of 30; the one failure is p1847:156, INBOX-589, not this change): "P1793: A's tab drops" (B stays past a minute, Call brings A back) and "A goes offline while minimised" (Rejoin brings A back) passed.
 - [x] Group chat calls, meeting links and events still leave with Rejoin (their tests stay green).
       Evidence: unit suites p1793/p1711/p1777/p1796/p1799/p1847/p1920: 87 files, all pass; `p1711-call-screen` group Leave test.
 - [x] Ringing behaves as before.
-      Evidence: e2e on TEST at 98b80a673 (29 of 30; the one failure is p1847:156, INBOX-589, not this change): the ring, decline, cancel and no-answer tests in p1711 and p1847 passed.
+      Evidence: e2e on TEST at 86c19cc88, rebased onto P1918 (29 of 30; the one failure is p1847:156, INBOX-589, not this change): the ring, decline, cancel and no-answer tests in p1711 and p1847 passed.
 - [x] D1: a one-to-one's red button is named "End call" on the call screen, the call bar and the floating
       window, and every other call's "Leave" (unit-tested per surface, both branches).
       Evidence: `p1711-call-screen`, `p1711-call-bar-strip`, `p1796-floating-window` (both branches each).
@@ -332,7 +332,7 @@ Verdict: fits; no new recurring request. Per e2e run: about 18 requests typical,
       Evidence: `p1711-call-screen` ("connected group call: the red button is Leave" and the one-to-one case).
 - [x] D2: a reload in the call with the other person still there does not end it (the page-close tests stay
       green untouched).
-      Evidence: e2e on TEST at 98b80a673 (29 of 30; the one failure is p1847:156, INBOX-589, not this change): "P1793: A reloads the page" passed (it failed once in four branch runs, B leaving with no notice; unexplained, filed as INBOX-643); `p1920` page-close test.
+      Evidence: e2e on TEST at 86c19cc88, rebased onto P1918 (29 of 30; the one failure is p1847:156, INBOX-589, not this change): "P1793: A reloads the page" passed (it failed once in four branch runs, B leaving with no notice; unexplained, filed as INBOX-643); `p1920` page-close test.
 - [x] D3: starting or joining a group or event call from inside a one-to-one ends the one-to-one for both.
       Evidence: `p1920-end-call-for-both` (a confirmed start sends one hang-up, then starts; a recording notice's Join sends it after the answer).
 - [x] D3: a switch after a lost connection sends no hang-up, and declining the other call's recording notice
@@ -341,18 +341,18 @@ Verdict: fits; no new recurring request. Per e2e run: about 18 requests typical,
 - [x] Surfaces not in scope are unchanged: the group-call and ringing label tests pass untouched, and the
       call screen at 320 px has no horizontal overflow, with the red button named "End call" (P1918's dock: no word
       under it on a phone; on a desktop the word reads "End call" and is not cut off).
-      Evidence: e2e on TEST at 98b80a673 (29 of 30; the one failure is p1847:156, INBOX-589, not this change): the 320 px screenshot test measures the caption span inside the window; visual QA subagent PASS at 1280, 375 and 320 px.
+      Evidence: e2e on TEST at 86c19cc88, rebased onto P1918 (29 of 30; the one failure is p1847:156, INBOX-589, not this change): the screenshot test checks End call as the button's name at 1280, 375 and 320 px, measures its word at 1280 and finds none in the phone dock (P1918); visual QA subagent PASS on the rebased screenshots at 1280, 375 and 320 px.
 - [x] The P1793, P1711, P1777 and P1796 call suites pass; each test rewritten for this spec names it.
       Evidence: 87 files, 1637+ tests pass (exit 0); each changed test carries a P1920 comment.
 - [x] Regression check for the failure being corrected: a two-person browser test on TEST presses the red
       button in a one-to-one and finds no running call in that chat afterwards.
-      Evidence: e2e on TEST at 98b80a673 (29 of 30; the one failure is p1847:156, INBOX-589, not this change): `expectNoRunningCall` after End call on the screen and on the bar.
+      Evidence: e2e on TEST at 86c19cc88, rebased onto P1918 (29 of 30; the one failure is p1847:156, INBOX-589, not this change): `expectNoRunningCall` after End call on the screen and on the bar.
 
 ## Done-When
 
 - [ ] Every Acceptance Criterion above is ticked with its evidence.
 - [x] The two-person browser test passes on TEST.
-      Evidence: e2e on TEST at 98b80a673 (29 of 30; the one failure is p1847:156, INBOX-589, not this change).
+      Evidence: e2e on TEST at 86c19cc88, rebased onto P1918 (29 of 30; the one failure is p1847:156, INBOX-589, not this change).
 - [x] The Android store app follow-up (system or headset hang-up only leaves) is filed in the task inbox.
       Evidence: INBOX-633 (local main 6fae58f7a).
 

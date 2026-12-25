@@ -15,6 +15,7 @@ import { createTestUser, deleteTestUser, setTestSession, type TestUser } from '.
 import { isTestProjectUrl } from './helpers/e2e-namespace';
 import { createTestOrganization, createTestMembership, type TestOrganization } from './helpers/test-organization';
 import { signIn, RUN } from './helpers/test-chat';
+import { CALL_SCREEN_COPY } from '../src/app/pages/chat/call/call-screen-copy';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? '';
 const PROD_REF = 'besjtuodziykmjidubzw';
@@ -358,7 +359,8 @@ test('a desktop in the call: the tray with words and arrows', async () => {
   await shot(pageA, 'desktop-1024-in-call');
   await pageA.setViewportSize({ width: 1440, height: 900 });
   await shot(pageA, 'desktop-1440-in-call');
-  await expect(tray).toContainText('Leave');
+  // Changed (P1920 D1): this is a one-on-one call, whose red button reads End call.
+  await expect(tray).toContainText(CALL_SCREEN_COPY.endCall);
   expect(crashes).toEqual([]);
 });
 

@@ -147,9 +147,12 @@ describe('P1918 the connected sound, in the real ringing flow', () => {
     expect(played()).toBe(1);
   });
 
+  // Changed (P1920, review round 7, Codex 2): End call now ends a one-on-one for both, so there is no Rejoin after it.
+  // The leave that still offers Rejoin with the other person here is declining a recording notice ('decline').
   it('not on a Rejoin', async () => {
     const s = await connectedAsCaller();
-    act(() => { s.flow().leaveDirect(); });
+    act(() => { s.flow().leaveDirect('decline'); });
+    expect(h.respondCall).not.toHaveBeenCalledWith('call1', 'hang_up');
     s.engine('leaving', true);
     s.engine('idle');
     expect(s.flow().directCallId).toBeNull();
