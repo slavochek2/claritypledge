@@ -228,30 +228,28 @@ async function skipIfTooLate(supabase: SupabaseClient, rsvp: RsvpRow, now: Date)
 }
 
 /**
- * P1922: the last check before a LATE send (its time already passed on the wall clock), under our claim.
- *
- * 1. Still the day before the event, re-checked now: the reads before the send take time.
- * 2. Never a second reminder. Writers clear a reminder id when they believe its email was withdrawn
- *    (edit, uncancel, turning reminders back on), and the cancel can race the delivery or fail. Before
- *    the late grace a cleared id with a passed time was never selected again; now it is. So the send
- *    log decides: a reminder Mailgun accepted for this person and event means they were reminded, and
- *    that id goes back on the row. This holds whatever any writer's clock said.
- *
- * Null = send. On any outcome the claim is released or replaced; an unreadable log sends nothing.
+ * P1922: a reminder time this close ahead is treated as late. lateSendBlocked and the deliverAt decision
+ * read the clock at different moments, so a time a few ms ahead at the check would otherwise pass
+ * before the send and go out at once, unguarded.
  */
-async function lateSendBlocked(
+const LATE_CHECK_MARGIN_MS = 60 * 1000;
+
+/** Release our claim (empty key) without sending; a failed release is a database error, counted. */
+async function releaseClaim(supabase: SupabaseClient, rsvp: RsvpRow, token: string): Promise<boolean> {
+  return (await writeBackMessage(supabase, rsvp.id, 'reminder', token, { reminder: null })) !== 'error';
+}
+
+/**
+ * The id of a reminder Mailgun accepted for this person and event for THIS reminder time, null if
+ * none, 'error' if the log cannot be read. A reminder is never claimed earlier than DISPATCH_WINDOW_MS
+ * before its time (dueKinds), so an entry logged before that belongs to a schedule moved since.
+ */
+async function loggedReminder(
   supabase: SupabaseClient,
   rsvp: RsvpRow,
   profileId: string,
-  token: string,
-): Promise<DispatchOutcome | null> {
-  const scheduled = rsvp.reminder_scheduled_at;
-  const now = new Date();
-  if (!scheduled || new Date(scheduled).getTime() > now.getTime()) return null;
-  if (lateReminderTooLate(scheduled, rsvp.events.datetime, rsvp.events.timezone, now)) {
-    await writeBackMessage(supabase, rsvp.id, 'reminder', token, { reminder: null });
-    return clearPassedSchedule(supabase, rsvp);
-  }
+  scheduledMs: number,
+): Promise<string | null | 'error'> {
   const { data, error } = await supabase
     .from('email_send_log')
     .select('mailgun_message_id')
@@ -260,18 +258,54 @@ async function lateSendBlocked(
     .eq('email_type', 'reminder')
     .eq('status', 'sent')
     .not('mailgun_message_id', 'is', null)
+    .gte('created_at', new Date(scheduledMs - DISPATCH_WINDOW_MS).toISOString())
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle();
   if (error) {
     console.error(`send-log read failed for late reminder, rsvp ${rsvp.id}: ${error.message}`);
-    await writeBackMessage(supabase, rsvp.id, 'reminder', token, { reminder: null });
+    return 'error';
+  }
+  return (data?.mailgun_message_id as string | null | undefined) ?? null;
+}
+
+/**
+ * P1922: the last check before a LATE send (its time passed, or within LATE_CHECK_MARGIN_MS), under our claim.
+ *
+ * 1. Never a second reminder. Writers clear a reminder id when they believe its email was withdrawn
+ *    (edit, uncancel, turning reminders back on), and the cancel can race the delivery or fail. Before
+ *    the late grace a cleared id with a passed time was never selected again; now it is. So the send
+ *    log decides: a reminder Mailgun accepted for this person and event for this reminder time means
+ *    they were reminded, and that id goes back on the row. This holds whatever any writer's clock said.
+ * 2. Still the day before the event, re-checked on the wall clock after the log read, as close to the
+ *    send as this function can be (the reads before it take time).
+ *
+ * Null = send. Every other outcome releases or replaces our claim; an unreadable log sends nothing.
+ */
+async function lateSendBlocked(
+  supabase: SupabaseClient,
+  rsvp: RsvpRow,
+  profileId: string,
+  token: string,
+): Promise<DispatchOutcome | null> {
+  const scheduled = rsvp.reminder_scheduled_at;
+  if (!scheduled) return null;
+  const scheduledMs = new Date(scheduled).getTime();
+  if (scheduledMs > Date.now() + LATE_CHECK_MARGIN_MS) return null;
+  const logged = await loggedReminder(supabase, rsvp, profileId, scheduledMs);
+  if (logged === 'error') {
+    await releaseClaim(supabase, rsvp, token);
     return 'error:db'; // never send on a guess; the next tick retries
   }
-  const loggedId = data?.mailgun_message_id as string | null | undefined;
-  if (!loggedId) return null;
-  const r = await writeBackMessage(supabase, rsvp.id, 'reminder', token, { reminder: loggedId });
-  return r === 'error' ? 'error:writeback' : 'skipped:already-sent';
+  if (logged) {
+    const r = await writeBackMessage(supabase, rsvp.id, 'reminder', token, { reminder: logged });
+    return r === 'error' ? 'error:db' : 'skipped:already-sent';
+  }
+  if (lateReminderTooLate(scheduled, rsvp.events.datetime, rsvp.events.timezone, new Date())) {
+    if (!(await releaseClaim(supabase, rsvp, token))) return 'error:db';
+    return clearPassedSchedule(supabase, rsvp);
+  }
+  return null;
 }
 
 /** The reminder email for this person: preparation state, series block, hike lines. */
@@ -350,12 +384,9 @@ export async function dispatchReminder(
   }
   const messageId = sent;
 
-  // Write the real id over OUR claim only (PENDING + our token). If handleUpdate reset the row
-  // between claim and write-back, this matches nothing and the id is not stored: the old Mailgun
-  // send fires at the old time (accepted race; P947 arch decision 5) and the new time re-queues on
-  // the next tick. On a Mailgun failure the key is removed, so the next tick retries.
-  const stored = await writeBackMessage(supabase, rsvp.id, 'reminder', claim.token, { reminder: messageId ?? null });
-
+  // P1922: logged BEFORE the write-back. A late send trusts the log (lateSendBlocked), so the log
+  // must hold this send before the row can show it: a writer that clears the row meanwhile finds our
+  // PENDING claim, our write-back then lands nowhere, and the next late tick finds this log entry.
   await logEmailSend(supabase, {
     eventId: rsvp.event_id,
     profileId,
@@ -364,6 +395,12 @@ export async function dispatchReminder(
     messageId,
     errorMessage: messageId ? undefined : 'Mailgun returned null message ID',
   });
+
+  // Write the real id over OUR claim only (PENDING + our token). If handleUpdate reset the row
+  // between claim and write-back, this matches nothing and the id is not stored: the old Mailgun
+  // send fires at the old time (accepted race; P947 arch decision 5) and the new time re-queues on
+  // the next tick. On a Mailgun failure the key is removed, so the next tick retries.
+  const stored = await writeBackMessage(supabase, rsvp.id, 'reminder', claim.token, { reminder: messageId ?? null });
 
   if (!messageId) return 'failed:mailgun';
   // P1815: stopped after the provider accepted the queued email: withdraw it (the stop's own sweep

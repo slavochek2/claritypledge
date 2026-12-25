@@ -182,11 +182,12 @@ live('live P1922: reminder time 100 min past and it is already the event day the
 });
 
 /** A reminder Mailgun accepted earlier for this person and event (optionally under a given claim). */
-async function logSent(sb: SupabaseClient, rsvpId: string, id: string, claimToken?: string) {
+async function logSent(sb: SupabaseClient, rsvpId: string, id: string, claimToken?: string, createdAt?: string) {
   const { data: r } = await sb.from('event_rsvps').select('event_id, profile_id').eq('id', rsvpId).single();
   const { error } = await sb.from('email_send_log').insert({
     event_id: r!.event_id, profile_id: r!.profile_id, email_type: 'reminder', status: 'sent', mailgun_message_id: id,
     ...(claimToken ? { claim_token: claimToken } : {}),
+    ...(createdAt ? { created_at: createdAt } : {}),
   });
   if (error) throw error;
 }
@@ -200,6 +201,28 @@ live('live P1922: reminder already delivered, then a writer cleared its id (edit
       assertEquals(mg.sent.length, 0, `re-sent: ${JSON.stringify(mg.sent)}`);
       assertEquals(await storedReminder(sb, rsvpId), '<delivered-earlier@stub>');
       assertEquals(await tick(sb, rsvpId), [], 'restored id: the cron no longer selects the row');
+    });
+  } finally { mg.restore(); }
+});
+
+live('live P1922: a reminder logged for a schedule moved since (logged over 72 h before this reminder time) does not block the late send', async () => {
+  const mg = stubMailgun();
+  try {
+    await withEvent(-3, {}, async (sb, rsvpId) => {
+      await logSent(sb, rsvpId, '<old-schedule@stub>', undefined, new Date(Date.now() - 80 * HOUR).toISOString());
+      assertEquals(await tick(sb, rsvpId), ['sent']);
+      assertEquals(mg.sent.length, 1);
+    });
+  } finally { mg.restore(); }
+});
+
+live('live P1922: reminder time 30 s ahead with a reminder already logged → treated as late: not sent again, id restored', async () => {
+  const mg = stubMailgun();
+  try {
+    await withEvent(0.5, {}, async (sb, rsvpId) => {
+      await logSent(sb, rsvpId, '<delivered-earlier@stub>');
+      assertEquals(await tick(sb, rsvpId), ['skipped:already-sent']);
+      assertEquals(mg.sent.length, 0);
     });
   } finally { mg.restore(); }
 });

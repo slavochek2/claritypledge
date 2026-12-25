@@ -106,7 +106,7 @@ describe('P1771: no event schedules or sends a feedback email (source; supersede
     const writes = s.send.match(/feedback_scheduled_at\s*[:=][^\n]*/g) ?? [];
     if (writes.length !== 1 || !/= null;/.test(writes[0])) failed.push('only write clears the time');
     // P1922: the cron's query lives in event-dispatch.ts (reminderCandidates); index.ts calls it.
-    const cronQuery = s.row.match(/export function reminderCandidates[\s\S]*?\n}\n/)?.[0] ?? '';
+    const cronQuery = s.row.split('export function reminderCandidates')[1]?.split('\nexport ')[0] ?? '';
     if (!cronQuery.includes(".from('event_rsvps')") || !s.dispatch.includes('await reminderCandidates(supabase, now)')) failed.push('cron query located');
     if (/feedback_scheduled_at/.test(s.dispatch + cronQuery)) failed.push('cron never selects feedback');
     if (/dispatchFeedback|due\.feedback/.test(s.row)) failed.push('dispatcher never sends feedback');
