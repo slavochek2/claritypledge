@@ -35,11 +35,14 @@ export function useRegistrationReturn(a: {
   meeting?: ReturnType<typeof useMeetingRegistration>;
   /** P1927: the page's one full state (host excluded; a hidden event's count read by link). */
   full: boolean;
+  /** P1927: false while a hidden event's places are still being read; the return waits, so `full` is the real answer. */
+  fullKnown?: boolean;
 }) {
   const { searchParams, setSearchParams, isLoggedIn, event, loading, asksBeforeSeat, isRsvpd, isHostOfEvent, registration, meeting, full } = a;
+  const fullKnown = a.fullKnown ?? true;
   // It waits for the event, so the flow is known, and for the registration read, so someone already registered is not asked again.
   useEffect(() => {
-    if (searchParams.get('action') !== 'rsvp' || !isLoggedIn || !event || loading) return;
+    if (searchParams.get('action') !== 'rsvp' || !isLoggedIn || !event || loading || !fullKnown) return;
     searchParams.delete('action');
     setSearchParams(searchParams, { replace: true });
     const open = asksBeforeSeat && !isRsvpd && !isHostOfEvent && event.status !== 'cancelled' && Date.now() < new Date(event.datetime).getTime() + EVENT_GRACE_HOURS * 60 * 60 * 1000;
@@ -81,5 +84,5 @@ export function useRegistrationReturn(a: {
     else registration.ask(draft.answers, prep);
     // `registration` is a fresh object each render and its members only set state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams, setSearchParams, isLoggedIn, event, loading, asksBeforeSeat, isRsvpd, isHostOfEvent, full]);
+  }, [searchParams, setSearchParams, isLoggedIn, event, loading, asksBeforeSeat, isRsvpd, isHostOfEvent, full, fullKnown]);
 }

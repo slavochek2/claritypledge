@@ -92,6 +92,9 @@ export function useRegistrationStep(opts: {
         const next = joinOutcome(await joinWaitlist(slug, opts.userId, answers), opts);
         if (next === 'listed') {
           waitlist.setOnList(true);
+          // P1927: the answers just sent fill "Change my answers" in this visit (the entry read is from page load).
+          setPrefill(answers);
+          setPrefillPrep(extra?.prep ?? null);
           clearRegistrationDraft(slug);
           setAsking(false);
           return true;

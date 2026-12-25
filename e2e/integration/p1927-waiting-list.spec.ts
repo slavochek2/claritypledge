@@ -449,8 +449,11 @@ test('the deployed function: a page poke delivers the owed email through the con
   await line(ev, [W1]);
   await cancel(ev, A);
   expect(await registeredIds(ev)).toEqual([W1.id]);
-  const { error } = await A.c.functions.invoke('send-event-emails', { body: { action: 'promotions', eventId: ev.id } });
+  const { data: answer, error } = await A.c.functions.invoke('send-event-emails', { body: { action: 'promotions', eventId: ev.id } });
   expect(error, 'the poke is accepted from any signed-in page').toBeNull();
+  expect(answer, 'a page learns nothing about the event\'s promotions').toEqual({ ok: true });
+  const all = await A.c.functions.invoke('send-event-emails', { body: { action: 'promotions' } });
+  expect((all.error as { context?: Response } | null)?.context?.status, 'every event at once is the tick\'s, never a page\'s').toBe(400);
   await expect.poll(async () => (await owed(ev)).map((r) => r.status), { timeout: 20_000 }).toEqual(['sent']);
   const { data: row } = await supabaseAdmin.from('event_rsvps').select('reminder_scheduled_at').eq('event_id', ev.id).eq('profile_id', W1.id).single();
   expect(row?.reminder_scheduled_at, 'the reminder is scheduled, as for any registration').not.toBeNull();
@@ -508,4 +511,124 @@ test('limit set while a one-tap registration waits on the lock: the registration
     await dropHeld(app);
   }
   expect(await registeredIds(ev)).toEqual([A.id]);
+});
+
+// ---- /finish review round 1 fixes (migration 20261225191138) ----
+
+test('a join in flight when a place frees: the cancellation waits for it and promotes the joiner', async () => {
+  test.skip(!HELD_LOCK_ENABLED, HELD_LOCK_SKIP_REASON);
+  const [A, W1] = people;
+  const ev = await mkEvent('one_tap', { max: 1 });
+  await fill(ev, [A]);
+  const app = `p1927_join_${Date.now()}`;
+  // W1's join as W1 (the way PostgREST runs it), held open after its full count and its insert.
+  const s = psql(`SET application_name = '${app}'; BEGIN; SET LOCAL ROLE authenticated;
+    SELECT set_config('request.jwt.claims', '{"sub":"${W1.id}","role":"authenticated"}', true);
+    SELECT 'P1927_JOINED:' || public.join_waiting_list('${ev.slug}', '{}'::jsonb); SELECT pg_sleep(8); COMMIT;`);
+  try {
+    await s.seen('P1927_JOINED:ok');
+    const { error } = await cancel(ev, A); // its promotion waits on the event lock until the join commits
+    expect(error).toBeNull();
+    await s.done;
+  } finally {
+    await dropHeld(app);
+  }
+  expect(await registeredIds(ev), 'the place went to the person who was joining, not to the next stranger').toEqual([W1.id]);
+  expect((await owed(ev)).map((r) => r.profile_id)).toEqual([W1.id]);
+});
+
+test('a restricted canceller: the first in line\'s written answers are copied and the cancellation commits', async () => {
+  const [A, W1] = people;
+  const ev = await mkEvent('mastermind', { max: 1 });
+  await fill(ev, [A]);
+  expect(await join(ev, W1, { ...mastermindAnswers, hope: 'p1927 a hope in words' })).toBe('ok');
+  expect((await supabaseAdmin.from('account_restrictions').insert({ profile_id: A.id })).error).toBeNull();
+  try {
+    const { error } = await cancel(ev, A);
+    expect(error, 'a restricted person can still cancel their own place').toBeNull();
+  } finally {
+    expect((await supabaseAdmin.from('account_restrictions').delete().eq('profile_id', A.id)).error).toBeNull();
+  }
+  expect(await registeredIds(ev)).toEqual([W1.id]);
+  const { data } = await supabaseAdmin.from('event_registration_answers').select('hope').eq('event_id', ev.id).eq('profile_id', W1.id).single();
+  expect(data?.hope, 'the promoted person\'s own words are kept').toBe('p1927 a hope in words');
+});
+
+test('register_for_event: the host is never refused as full; someone registered on a cancelled event hears already', async () => {
+  const [A] = people;
+  const mm = await mkEvent('mastermind', { max: 1 });
+  await fill(mm, [A]);
+  expect(await register(mm, host), 'the host registers on their own full mastermind').toBe('ok');
+  expect((await supabaseAdmin.from('events').update({ status: 'cancelled' }).eq('id', mm.id)).error).toBeNull();
+  expect(await register(mm, A), 'already registered comes before cancelled').toBe('already');
+});
+
+test('the old six-argument join follows the one order: removed before cancelled, and the past cutoff', async () => {
+  const [A, W1] = people;
+  const oldJoin = (p: P, ev: Ev) => p.c.rpc('join_event_waitlist', { p_slug: ev.slug, p_participation: 'canvas_before', p_observer_prep: null, p_phone: 'usbc', p_hope: null, p_recording_accepted: true });
+  const mm = await mkEvent('mastermind', { max: 1 });
+  await fill(mm, [A]);
+  expect((await host.c.rpc('remove_event_attendee', { p_event: mm.id, p_user: W1.id })).error).toBeNull();
+  expect((await supabaseAdmin.from('events').update({ status: 'cancelled' }).eq('id', mm.id)).error).toBeNull();
+  const removed = await oldJoin(W1, mm);
+  expect(removed.error?.code, 'a removed person is told so, also on a cancelled event').toBe('42501');
+  const over = await mkEvent('mastermind', { max: 1, startsInMs: -13 * HOUR });
+  await fill(over, [A]);
+  const late = await oldJoin(W1, over);
+  expect(late.error?.hint, 'no joining once the event is over').toBe('past');
+  expect(await listed(over)).toEqual([]);
+});
+
+test('owed emails: none once the event started (void, not sent); a claim stuck over an hour closes as sent; a throw counts as sent', async () => {
+  const [A, B, C, W1, W2, W3] = people;
+  const promoted = async (from: P, to: P) => {
+    const ev = await mkEvent('one_tap', { max: 1 });
+    await fill(ev, [from]);
+    await line(ev, [to]);
+    await cancel(ev, from);
+    expect(await registeredIds(ev)).toEqual([to.id]);
+    return ev;
+  };
+  const db = supabaseAdmin as unknown as Parameters<typeof processPromotions>[0];
+  const calls: string[] = [];
+  const row = async (ev: Ev) => (await supabaseAdmin.from('event_promotion_emails').select('status, last_error').eq('event_id', ev.id).single()).data;
+
+  // Promoted inside the grace hours: the start has passed by the time the sender runs.
+  const started = await promoted(A, W1);
+  expect((await supabaseAdmin.from('events').update({ datetime: new Date(Date.now() - HOUR).toISOString() }).eq('id', started.id)).error).toBeNull();
+  expect(await processPromotions(db, started.id, async (_e, u) => { calls.push(u); return 'msg-id'; })).toEqual({ sent: 0, failed: 0, void: 0 });
+  expect(await row(started)).toEqual({ status: 'void', last_error: 'event already started' });
+
+  // A sender that died mid-send left the row claimed: after an hour it is closed, never sent again.
+  const stuck = await promoted(B, W2);
+  expect((await supabaseAdmin.from('event_promotion_emails').update({ status: 'sending', claimed_at: new Date(Date.now() - 2 * HOUR).toISOString() }).eq('event_id', stuck.id)).error).toBeNull();
+  expect(await processPromotions(db, stuck.id, async (_e, u) => { calls.push(u); return 'msg-id'; })).toEqual({ sent: 0, failed: 0, void: 0 });
+  expect(await row(stuck)).toEqual({ status: 'sent', last_error: 'result unknown (claim expired)' });
+
+  // A send that throws may have reached the provider: counted as sent, not retried.
+  const threw = await promoted(C, W3);
+  expect(await processPromotions(db, threw.id, async (_e, u) => { calls.push(u); throw new Error('connection reset'); })).toEqual({ sent: 1, failed: 0, void: 0 });
+  expect(await row(threw)).toEqual({ status: 'sent', last_error: 'result unknown: connection reset' });
+  expect(calls, 'only the throwing send was attempted').toEqual([W3.id]);
+  expect(await processPromotions(db, threw.id, async (_e, u) => { calls.push(u); return 'msg-id'; })).toEqual({ sent: 0, failed: 0, void: 0 });
+  expect(calls).toEqual([W3.id]);
+});
+
+test('a claim for one owed email claims exactly one, however many are owed (migration 20261225193107)', async () => {
+  // Found by the full run of this file: `WHERE id IN (SELECT ... LIMIT 1 FOR UPDATE SKIP LOCKED)` set two rows to
+  // 'sending' when the planner re-ran the subquery. Every row claimed must be a row the caller was handed.
+  const ps = people.slice(0, 5);
+  const ev = await mkEvent('one_tap', { max: ps.length });
+  await fill(ev, ps);
+  expect((await supabaseAdmin.from('event_promotion_emails').insert(ps.map((p) => ({ event_id: ev.id, profile_id: p.id })))).error).toBeNull();
+  let after = 0;
+  for (let i = 0; i < ps.length; i++) {
+    const { data, error } = await supabaseAdmin.rpc('claim_promotion_emails', { p_event: ev.id, p_limit: 1, p_after: after });
+    expect(error).toBeNull();
+    const claimed = (data ?? []) as Array<{ id: number }>;
+    expect(claimed, `claim ${i + 1} returns one row`).toHaveLength(1);
+    const sending = (await owed(ev)).filter((r) => r.status === 'sending');
+    expect(sending, `claim ${i + 1}: only the returned row is sending`).toHaveLength(i + 1);
+    after = claimed[0].id;
+  }
 });

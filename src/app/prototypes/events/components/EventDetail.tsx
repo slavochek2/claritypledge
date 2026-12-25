@@ -530,7 +530,7 @@ export function EventDetail() {
   });
   const meetingAnswers = useMeetingAnswersForHost(event?.id, !!isHost && asksMeeting, event?.attendees?.map(a => a.profileId).sort().join(','));
   // Just signed up and sent back here: saved answers register them, or the form opens (use-registration-return.ts).
-  useRegistrationReturn({ searchParams, setSearchParams, isLoggedIn: isLoggedIn && !!user, event, loading, asksBeforeSeat, isRsvpd, isHostOfEvent, registration, meeting, full: fullState.full });
+  useRegistrationReturn({ searchParams, setSearchParams, isLoggedIn: isLoggedIn && !!user, event, loading, asksBeforeSeat, isRsvpd, isHostOfEvent, registration, meeting, full: fullState.full, fullKnown: fullState.placesLeft !== 'unknown' });
 
   if (loading) return <ClarityPageLoader />;
 

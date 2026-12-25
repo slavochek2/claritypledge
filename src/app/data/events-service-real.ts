@@ -17,6 +17,7 @@ import { columnsWithValuesBefore, limitChanged, updateNeedsEmail } from './event
 import { eventFlowFields, type EventFlowRow } from './event-flow-row';
 import { eventOptionalCreateColumns } from './event-create-columns';
 import { canvasTimingOf } from '@/app/types/event-fields';
+import { cancelOwnRsvp } from './rsvp-delete';
 import { attachRsvpCounts, failListRead, fetchMyEvents, fetchViewerRsvpEventIds, selectPastEventRows, type ListReadOptions } from './event-list-reads';
 
 // `status` is NOT auto-managed (no trigger, no cron — intentional).
@@ -832,18 +833,8 @@ export const realEventsService: EventsService = {
     // RLS filters it to zero rows — so the old code returned true while the seat stayed booked.
     if (!(await guardSeatWrite(profileId))) return false;
 
-    let deleted;
-    try {
-      deleted = await supabase
-        .from('event_rsvps')
-        .delete()
-        .eq('event_id', eventId)
-        .eq('profile_id', profileId)
-        .select('id');
-    } finally {
-      clearListReturnCache(); // P1515: admission to a canvas follows this row; Back must not serve a canvas read under the old one (success or failure)
-    }
-    const { data, error, status } = deleted;
+    // P1927: retried once on a deadlock with the host's removal; clears the Back cache either way (P1515).
+    const { data, error, status } = await cancelOwnRsvp(eventId, profileId);
 
     // Same server verdict as rsvpToEvent. Today anon holds DELETE, so an anonymous cancel shows
     // up as zero rows (below); this keeps it right if that grant is ever revoked.

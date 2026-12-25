@@ -62,6 +62,16 @@ describe('P1927: the answer checks moved into helpers and none was dropped', () 
     expect(latestBody(caller, real)).toContain(`public.${helper}(`);
   });
 
+  // P1927 /finish review: the old six-argument join_event_waitlist became a wrapper, and the two mastermind refusals it used to
+  // raise now live in join_waiting_list only (sd-guard-completeness lists them as moved for join_event_waitlist).
+  it.each([
+    'accepting transcription is a condition of this event',
+    'choose where you will prepare',
+  ])('join_waiting_list keeps the mastermind refusal "%s", and the old join hands its answers to it', (m) => {
+    expect(latestBody('join_waiting_list', real)).toContain(`RAISE EXCEPTION '${m}'`);
+    expect(latestBody('join_event_waitlist', real)).toContain('public.join_waiting_list(');
+  });
+
   it('control: a later definition that drops a refusal is caught', () => {
     const latest = latestBody('_hike_answers_check', real);
     const dropped = latest.replace("RAISE EXCEPTION 'unknown way to help'", "RAISE NOTICE 'gone'");

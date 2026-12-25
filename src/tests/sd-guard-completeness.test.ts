@@ -83,6 +83,12 @@ const KNOWN_INTENTIONAL_REMOVALS = new Set<string>([
   'register_with_meeting_answers:enter a LinkedIn profile link (linkedin.com/in/...)',
   'register_with_meeting_answers:choose how often you lead high-stakes meetings',
   'register_with_meeting_answers:choose at least one meeting you lead, or add your own',
+  // P1927 /finish review (20261225191138_p1927_review_fixes.sql): the old six-argument join_event_waitlist is now a wrapper
+  // that keeps only its sign-in and mastermind-only checks and hands the answers to join_waiting_list, which raises both
+  // messages for the sales mastermind. Moved, not removed. This test only compares a function's later definitions with its
+  // earlier ones, so the messages in join_waiting_list are pinned by src/tests/p1927-moved-answer-checks.test.ts.
+  'join_event_waitlist:accepting transcription is a condition of this event',
+  'join_event_waitlist:choose where you will prepare',
   // P1858 (20261216062359_p1858_high_stakes_questions_own_meetings.sql), founder 2026-12-16: the form asks about high-stakes
   // meetings with no limit of three. Both refusals stay, reworded, with the same 22023 code and hints; answers to the earlier
   // question still need one to three meetings (_meeting_answers_fit). Pinned by e2e/p1858-meeting-registration-form.spec.ts.

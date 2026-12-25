@@ -61,6 +61,9 @@ type Claimed = { id: number; event_id: string; profile_id: string; attempts: num
 /** What the confirmation send returned: a message id, SENT_NO_ID, a stop marker, or null (failed, may retry). */
 export type SendResult = unknown;
 
+const CLAIMS_PER_CALL = 100;
+const CLAIM_BUDGET_MS = 40_000;
+
 /**
  * Deliver owed promotion emails for one event (a client's poke after a cancellation or a limit change) or for every
  * event (the 5-minute tick). Any caller is safe: only owed rows are sent, each at most once.
@@ -71,36 +74,58 @@ export async function processPromotions(
   send: (eventId: string, userId: string) => Promise<SendResult>,
 ): Promise<{ sent: number; failed: number; void: number }> {
   const counts = { sent: 0, failed: 0, void: 0 };
-  const { data, error } = await supabase.rpc('claim_promotion_emails', { p_event: eventId, p_limit: 25 });
-  if (error) {
-    console.error(`promotions: claim failed (${error.message})`);
-    return counts;
-  }
-  for (const row of (data ?? []) as Claimed[]) {
-    let outcome: 'sent' | 'void' | 'failed' = 'failed';
-    let note: string | null = null;
-    try {
-      const { data: still } = await supabase
-        .from('event_rsvps')
-        .select('id')
-        .eq('event_id', row.event_id)
-        .eq('profile_id', row.profile_id)
-        .maybeSingle();
-      if (!still) {
-        outcome = 'void';
-        note = 'no longer registered';
-      } else {
-        const result = await send(row.event_id, row.profile_id);
-        // null = the provider refused or failed: retried. Anything else (an id, SENT_NO_ID, a stop, no address) is final.
-        if (result === null) note = 'send returned null';
-        else outcome = 'sent';
-      }
-    } catch (e) {
-      note = e instanceof Error ? e.message : String(e);
+  // One row claimed at a time, so a sender that dies mid-run leaves only the row in flight unfinished (its result is
+  // unknown; the claim closes it as sent after an hour). `after` moves past each row, so one that just failed waits for
+  // the next call instead of being retried at once. A time budget keeps the call inside the function's limit; the tick
+  // picks up the rest.
+  const started = Date.now();
+  let after = 0;
+  for (let i = 0; i < CLAIMS_PER_CALL && Date.now() - started < CLAIM_BUDGET_MS; i++) {
+    const { data, error } = await supabase.rpc('claim_promotion_emails', { p_event: eventId, p_limit: 1, p_after: after });
+    if (error) {
+      console.error(`promotions: claim failed (${error.message})`);
+      break;
     }
-    const { error: finishError } = await supabase.rpc('finish_promotion_email', { p_id: row.id, p_outcome: outcome, p_error: note });
-    if (finishError) console.error(`promotions: could not record outcome for ${row.id} (${finishError.message})`);
-    counts[outcome] += 1;
+    const rows = (data ?? []) as Claimed[];
+    if (rows.length === 0) break;
+    // Every row a claim returns is now 'sending' and handled here, even if the claim returned more than asked for:
+    // one left behind would close as sent after an hour with no email.
+    for (const row of rows) {
+      after = Math.max(after, row.id);
+      const { outcome, note } = await deliverOne(supabase, row, send);
+      const { error: finishError } = await supabase.rpc('finish_promotion_email', { p_id: row.id, p_outcome: outcome, p_error: note });
+      if (finishError) console.error(`promotions: could not record outcome for ${row.id} (${finishError.message})`);
+      counts[outcome] += 1;
+    }
   }
   return counts;
+}
+
+/** One owed email: void if the person is no longer registered, else sent through the confirmation path. */
+async function deliverOne(
+  supabase: SupabaseClient,
+  row: Claimed,
+  send: (eventId: string, userId: string) => Promise<SendResult>,
+): Promise<{ outcome: 'sent' | 'void' | 'failed'; note: string | null }> {
+  let still;
+  try {
+    ({ data: still } = await supabase
+      .from('event_rsvps')
+      .select('id')
+      .eq('event_id', row.event_id)
+      .eq('profile_id', row.profile_id)
+      .maybeSingle());
+  } catch (e) {
+    return { outcome: 'failed', note: e instanceof Error ? e.message : String(e) }; // nothing sent yet: retried
+  }
+  if (!still) return { outcome: 'void', note: 'no longer registered' };
+  try {
+    const result = await send(row.event_id, row.profile_id);
+    // null = the provider refused or failed: retried. Anything else (an id, SENT_NO_ID, a stop, no address) is final.
+    return result === null ? { outcome: 'failed', note: 'send returned null' } : { outcome: 'sent', note: null };
+  } catch (e) {
+    // Thrown once the send began: the provider may have accepted it, so the result is unknown and it counts as sent
+    // (at most one email per promotion).
+    return { outcome: 'sent', note: `result unknown: ${e instanceof Error ? e.message : String(e)}` };
+  }
 }

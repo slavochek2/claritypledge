@@ -29,7 +29,9 @@ export async function promotionsResponse(
   db: SupabaseClient, eventId: string | null, confirm: ConfirmPromoted, headers: Record<string, string>,
 ): Promise<Response> {
   const counts = await processPromotions(db, eventId, (e, u) => confirm(db, e, u));
-  return new Response(JSON.stringify({ ok: true, ...counts }), { headers: { 'Content-Type': 'application/json', ...headers } });
+  // The counts go to the tick only: a signed-in page learns nothing about an event's promotions (any event id is accepted).
+  const body = eventId === null ? { ok: true, ...counts } : { ok: true };
+  return new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json', ...headers } });
 }
 
 /** Signed-in actions that answer for themselves: promotions, and P1700's removal email (400 / 403 / 502 / 200). Null for
@@ -37,7 +39,13 @@ export async function promotionsResponse(
 export async function selfAnsweringAction(
   db: SupabaseClient, body: EmailRequest, caller: string, confirm: ConfirmPromoted, headers: Record<string, string>,
 ): Promise<Response | null> {
-  if (body.action === 'promotions') return await promotionsResponse(db, body.eventId, confirm, headers);
+  if (body.action === 'promotions') {
+    // A page asks for one event; every event at once is the tick's (a missing id would read as "all" in the claim).
+    if (typeof body.eventId !== 'string' || !body.eventId) {
+      return new Response(JSON.stringify({ error: 'eventId required' }), { status: 400, headers: { 'Content-Type': 'application/json', ...headers } });
+    }
+    return await promotionsResponse(db, body.eventId, confirm, headers);
+  }
   if (body.action === 'removed') return await removedResponse(db, body.eventId, caller, body.userId, headers);
   return null;
 }

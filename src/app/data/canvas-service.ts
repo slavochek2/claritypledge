@@ -22,6 +22,7 @@ import { throwDbError } from './db-error-logger';
 import { mapPointFromDb, mapPositionFromDb, mapPositionWithUserFromDb } from './points-service-real';
 import { mapStoryFromDb } from './stories-service-real';
 import { getSharePeople, listAttachableCanvases, type ShareSkipped } from './canvas-share-reads';
+import { retryOnDeadlock } from './rsvp-delete';
 import { listMyCanvases, listSharedWithMe, listSharedWithEvent, markCanvasRead, getChatArtifact, renameCanvas } from './canvas-artifacts';
 import type {
   PointPositionWithUser,
@@ -355,7 +356,8 @@ async function setGeneralAccess(name: string, access: CanvasGeneralAccess): Prom
  *  or failure, like every write that changes what a canvas shows. */
 async function removeEventAttendee(eventId: string, userId: string): Promise<void> {
   try {
-    const { error } = await supabase.rpc('remove_event_attendee', { p_event: eventId, p_user: userId });
+    // P1927: a removal racing the person's own cancellation can deadlock; the aborted side is sent once more.
+    const { error } = await retryOnDeadlock(() => supabase.rpc('remove_event_attendee', { p_event: eventId, p_user: userId }));
     if (error) throwDbError('canvas.removeEventAttendee', error, `Could not remove this person: ${error.message}`);
     // P1700: tell the removed person once. Fire-and-forget; a failed email never fails the removal.
     void invokeEventEmails('removed', eventId, userId);
