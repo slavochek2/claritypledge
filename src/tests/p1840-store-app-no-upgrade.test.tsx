@@ -1,4 +1,5 @@
-// P1840: the Android store app shows no upgrade button and no upgrade wording; browsers keep both. A new file that
+// P1840, P1899: the Android store app shows no upgrade button, and no upgrade wording but the one approved line; browsers
+// keep both and never show that line. A new file that
 // links to a payment page or uses the upgrade label must carry the store-app check (P1738 D7, D20).
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -18,6 +19,7 @@ vi.mock('@/app/pages/chat/mirror-state', () => ({
 }));
 
 import { CallPlanBanner } from '@/app/components/calls/CallPlanBanner';
+import { STORE_APP_PLAN_LINE } from '../../supabase/functions/_shared/store-app-plan-line';
 import { MirrorReplyState } from '@/app/pages/chat/MirrorReplyState';
 
 const wrap = (ui: React.ReactElement) => render(<MemoryRouter>{ui}</MemoryRouter>);
@@ -61,7 +63,8 @@ describe('the call lines together, and the third person\'s own line', () => {
   it('host with both lines: no link or upgrade wording in the app, one button in a browser', async () => {
     store.inApp = true;
     await showCall(true, true);
-    expect(screen.getByTestId('call-plan-banner').textContent).toBe('This call ends in 9:00. Free calls end after 45\u00a0minutes.The call will end for Ben in 5:00. ');
+    expect(screen.getByTestId('call-plan-banner').textContent).toBe(`This call ends in 9:00. Free calls end after 45\u00a0minutes.The call will end for Ben in 5:00. ${STORE_APP_PLAN_LINE}`);
+    expect(screen.queryAllByRole('link')).toEqual([]);
     cleanup();
     store.inApp = false;
     await showCall(true, true);
@@ -76,16 +79,18 @@ describe('the call lines together, and the third person\'s own line', () => {
 });
 
 describe.each(SURFACES)('$name', ({ show, appText, browserText }) => {
-  it('store app: says the limit, with no link and no upgrade or Premium wording', async () => {
+  it('store app: says the limit and the approved line once, with no link and no other upgrade wording', async () => {
     store.inApp = true;
     await show();
     expect(screen.getByText(says(appText))).toBeTruthy();
     expect(screen.queryAllByRole('link')).toEqual([]);
-    expect(document.body.textContent).not.toMatch(/upgrad|premium/i);
+    expect(screen.getAllByText(STORE_APP_PLAN_LINE)).toHaveLength(1);
+    expect(document.body.textContent!.replace(STORE_APP_PLAN_LINE, '')).not.toMatch(/upgrad|premium|pricing|website/i);
   });
   it('browser: with the Upgrade to Premium button (P1894)', async () => {
     await show();
     expect(screen.getByText(says(browserText))).toBeTruthy();
+    expect(screen.queryByText(STORE_APP_PLAN_LINE)).toBeNull();
     expect(screen.getByRole('link', { name: 'Upgrade to Premium' }).getAttribute('href')).toBe('/pricing?period=yearly');
   });
 });
@@ -106,7 +111,7 @@ const PAYMENT = new RegExp([
 ].join('|'));
 const CHECK = /\bisStoreApp\(\)/;
 const NO_CHECK_NEEDED: Record<string, string> = {
-  'src/App.tsx': 'route table only; each payment page redirects itself home in the app',
+  'src/App.tsx': 'route table only; each payment page checks for the app itself',
   'src/app/components/landing/checkout-cta.tsx': 'buy button used only by the plans on the guarded pricing page',
   'src/app/components/landing/manage-subscription.tsx': 'subscription page button used only by the plans on the guarded pricing page',
   'src/app/components/landing/plans-config.ts': 'addresses only; shown by PlansSection on the guarded pricing page',

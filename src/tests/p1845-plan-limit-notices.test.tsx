@@ -1,4 +1,5 @@
 // P1845: one early Mirror warning a month; no upgrade for Premium or for an unknown plan. P1892 removed transcription's.
+import { STORE_APP_PLAN_LINE } from '../../supabase/functions/_shared/store-app-plan-line';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -108,7 +109,8 @@ describe('the early warning', () => {
     wrap(<PlanUsageWarning />);
     await check('u1');
     expect(screen.getByRole('button', { name: 'OK' })).toBeTruthy();
-    expect(document.body.textContent).not.toMatch(/upgrad|premium|\bteam\b/i);
+    expect(document.body.textContent).toContain(STORE_APP_PLAN_LINE); // P1899: the one approved line, and no other upgrade wording
+    expect(document.body.textContent!.replace(STORE_APP_PLAN_LINE, '')).not.toMatch(/upgrad|premium|\bteam\b/i);
   });
 
   it('another account in the same tab does not see it', async () => {

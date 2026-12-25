@@ -11,6 +11,7 @@ import { costUsd, estimateTokens, quoteData, type GeminiRequest } from './mirror
 import type { RawGeminiResponse } from './raw-gemini-response.ts';
 import { SUPPORT_GUIDE } from './support-guide.generated.ts';
 import { SUPPORT_LINKS } from './support-links.generated.ts';
+import { isStoreAppPlanLine } from './store-app-plan-line.ts';
 import { appGuide, forStoreApp, STORE_APP_PLAN_LINE, STORE_APP_RULES, speaksOfPlans } from './support-store-app.ts';
 
 export const SUPPORT_MODEL = 'gemini-3.8-flash';
@@ -82,7 +83,7 @@ export function buildSupportRequest(run: SupportRun, guide: string = SUPPORT_GUI
   const rules = run.inApp ? `${SUPPORT_RULES}\n\n${STORE_APP_RULES}` : SUPPORT_RULES;
   const shownGuide = run.inApp ? appGuide(guide) : guide;
   const history = run.inApp ? run.history.map((m) => (m.role === 'agent' && speaksOfPlans(m.body) ? { ...m, body: STORE_APP_PLAN_LINE } : m))
-    : run.history.filter((m) => m.role !== 'agent' || m.body !== STORE_APP_PLAN_LINE); // said only because it was the app
+    : run.history.filter((m) => m.role !== 'agent' || !isStoreAppPlanLine(m.body)); // said only because it was the app
   // The estimate counts high (mirror-agent.ts). Over the limit, the oldest chat goes first, then the request is refused.
   for (let chars = MAX_HISTORY_CHARS; ; chars = Math.floor(chars / 2)) {
     const chat = trimHistory(history, chars);

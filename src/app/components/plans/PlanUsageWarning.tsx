@@ -20,11 +20,11 @@ function WarningCard({ warnings }: { warnings: UsageWarning[] }) {
   const { user } = useAuth();
   const warning = warnings.find((w) => w.userId === user?.id);
   if (!warning) return null;
-  const offer = warning.plan === 'free' && !isStoreApp();
+  const helps = warning.plan === 'free';
   const dismiss = () => dismissUsageWarning(warning);
   return (
-    <PlanNoticeCard testId="plan-usage-warning" place="top" dismissLabel={offer ? 'Not now' : 'OK'} onDismiss={dismiss}>
-      <UpgradePrompt testId="mirror-plan-near" message={warningMessage(new Date())} showButton={offer} buttonVariant="outline" onUpgrade={dismiss} />
+    <PlanNoticeCard testId="plan-usage-warning" place="top" dismissLabel={helps && !isStoreApp() ? 'Not now' : 'OK'} onDismiss={dismiss}>
+      <UpgradePrompt testId="mirror-plan-near" message={warningMessage(new Date())} showButton={helps} buttonVariant="outline" onUpgrade={dismiss} />
     </PlanNoticeCard>
   );
 }

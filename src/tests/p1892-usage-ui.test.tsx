@@ -2,6 +2,7 @@
  * @file p1892-usage-ui.test.tsx
  * @description P1892: why a meeting could not start (MeetingHoursUsed), and the Usage page.
  */
+import { STORE_APP_PLAN_LINE } from '../../supabase/functions/_shared/store-app-plan-line';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -82,7 +83,8 @@ describe('MeetingHoursUsed', () => {
     await show('own');
     expect(screen.getByRole('link', USAGE)).toBeTruthy();
     expect(screen.queryByRole('link', UPGRADE)).toBeNull();
-    expect(document.body.textContent).not.toMatch(/upgrad|premium/i);
+    expect(document.body.textContent).toContain(STORE_APP_PLAN_LINE); // P1899: the one approved line, and no other upgrade wording
+    expect(document.body.textContent!.replace(STORE_APP_PLAN_LINE, '')).not.toMatch(/upgrad|premium/i);
   });
 
   it("the host's: says only that, with no link, and reads nobody's plan", async () => {

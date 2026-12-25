@@ -7,8 +7,9 @@
  * The page uses the same check for answers that were written in a browser. Pure: loaded by the app, Deno and vitest.
  */
 
-/** Founder-approved, 2026-12-22. The only thing the app says about plans; never a link or an address. */
-export const STORE_APP_PLAN_LINE = "Plans can't be bought in the app. You can manage your plan on our website.";
+import { STORE_APP_PLAN_LINE } from './store-app-plan-line.ts';
+
+export { STORE_APP_PLAN_LINE };
 
 const PLAN_LINK = 'pricing';
 const NEAR = String.raw`[^.!?\n]{0,50}?`;

@@ -1,13 +1,14 @@
 /**
  * @file CallPlanLines.tsx
  * @description P1845: the in-call plan notice as drawn. One panel: what ends and when in bold, the reason under it, and
- * for the host one Upgrade button (beside the text on desktop, under it on a phone). No button in the Android app.
+ * for the host one Upgrade button (beside the text on desktop, under it on a phone). The Android app has no button: the approved line is under the text at every width (P1899).
  * Blue-bordered (P1857, D19): the filled button is the call's own next step.
  */
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { isStoreApp } from '@/lib/store-app';
+import { StoreAppPlanLine } from '@/app/components/plans/StoreAppPlanLine';
 import { UPGRADE_LABEL, upgradeHref } from '@/app/components/plans/upgrade-prompt-model';
 import type { PlanBannerLine } from './call-plan-banner-model';
 import { DARK_OUTLINE } from './room/room-style';
@@ -19,12 +20,13 @@ function Message({ text }: { text: string }) {
 }
 
 export function CallPlanLines({ lines }: { lines: PlanBannerLine[] }) {
-  const offer = lines.some((l) => l.showUpgrade) && !isStoreApp();
+  const helps = lines.some((l) => l.showUpgrade);
+  const offer = helps && !isStoreApp();
   return (
     <div className="px-3">
       <div
         data-testid="call-plan-banner"
-        className="mx-auto flex w-full max-w-xl flex-col gap-3 rounded-lg bg-neutral-800 p-3 text-left text-white sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-4"
+        className={cn('mx-auto flex w-full max-w-xl flex-col gap-3 rounded-lg bg-neutral-800 p-3 text-left text-white sm:px-4', offer && 'sm:flex-row sm:items-center sm:justify-between sm:gap-6')}
       >
         {/* Many extra people on a short phone: the list scrolls, the button stays. */}
         <div className="flex max-h-[40dvh] min-w-0 flex-col gap-2 overflow-y-auto">
@@ -40,6 +42,7 @@ export function CallPlanLines({ lines }: { lines: PlanBannerLine[] }) {
             <Link to={upgradeHref()} data-testid="call-plan-upgrade">{UPGRADE_LABEL}</Link>
           </Button>
         )}
+        {helps && <StoreAppPlanLine className="text-pretty text-sm text-neutral-300" />}
       </div>
     </div>
   );

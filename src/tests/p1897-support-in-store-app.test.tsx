@@ -15,7 +15,8 @@ import { SUPPORT_GUIDE } from '../../supabase/functions/_shared/support-guide.ge
 import { appGuide, speaksOfPlans, STORE_APP_PLAN_LINE } from '../../supabase/functions/_shared/support-store-app';
 
 const APP = { question: 'Hi', inApp: true };
-const LINE = "Plans can't be bought in the app. You can manage your plan on our website.";
+const EARLIER = "Plans can't be bought in the app. You can manage your plan on our website."; // still in saved chats
+const LINE = "Plans can't be bought in the app. To upgrade or manage your plan, open the Pricing page on claritypledge.com in your browser and log in.";
 const reply = (answer: string, links: string[] = []) => ({ candidates: [{ content: { parts: [{ text: JSON.stringify({ answer, links, offer_team: true }) }] } }] });
 const BUYING = [
   'To buy it, open the plans page and press "Work with the founder".', 'Group calls need Premium.', 'Um Guided start zu kaufen, öffne die Seite.',
@@ -81,8 +82,8 @@ describe('the server', () => {
     expect(lines(appGuide(SUPPORT_GUIDE))).toEqual([]);
     expect(appGuide(SUPPORT_GUIDE)).not.toMatch(/\bPricing\b/);
   });
-  it('a browser question does not carry the line the app was given', () => {
-    const history = [{ role: 'agent' as const, body: LINE }, { role: 'member' as const, body: 'kept' }];
+  it.each([LINE, EARLIER])('a browser question does not carry the line the app was given: %s', (line) => {
+    const history = [{ role: 'agent' as const, body: line }, { role: 'member' as const, body: 'kept' }];
     const text = buildSupportRequest({ question: 'Hi', name: null, history }).contents[0]!.parts[0]!.text;
     expect(text).not.toContain("bought in the app");
     expect(text).toContain('kept');
@@ -118,6 +119,12 @@ describe('the page', () => {
     show(cleanAnswer(s)); // as it was saved, and no link to give it away
     expect(screen.getByText(LINE)).toBeTruthy();
     expect(screen.queryByText(s)).toBeNull();
+    expect(screen.queryAllByRole('link')).toEqual([]);
+  });
+  it.each([EARLIER, LINE])('store app: a saved plan line reads as the current one, with nothing to tap (P1899): %s', (s) => {
+    h.store = true;
+    show(s);
+    expect(screen.getByText(LINE)).toBeTruthy();
     expect(screen.queryAllByRole('link')).toEqual([]);
   });
   it('store app keeps other answers, a browser keeps all', () => {

@@ -1,24 +1,25 @@
 ---
-status: blocked
+status: in-progress
 type: story
 rank: 1
 workstream: growth
 created_date: '2026-12-22'
 tags: [android, pricing, plan-limits, google-play]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: sonnet
 exec_effort: medium
 driver: heuristic
 related: [p1738, p1840, p1892, p1894, p1897]
-blocked_by: [p1892, p1894]
 ---
 
 # P1899: The Android app's pricing page and plan notices say where plans are managed
 
-Split from P1897 on 2026-12-22, so its finished Support part could ship. The text and the scope are the founder's decisions recorded there. Build after P1892 and P1894 ship: P1892 replaces the notices and adds the Usage page, P1894 renames the plan.
+Split from P1897 on 2026-12-22, so its finished Support part could ship. The text and the scope are the founder's decisions recorded there. P1892 (the notices, the Usage page) and P1894 (the plan) have shipped.
+
+**Text changed 2026-12-26 (founder):** the sentence of 2026-12-22 said "You can manage your plan on our website", which tells nobody that upgrading is possible or where. Founder: *"maybe we should say open the clartiyplege.com and login in your browser rather then on our webiste? - more straighforard"*. A new text was approved the same day and replaces the old one everywhere, Support included. During the build the founder asked to name the page too: *"or we say open pricing page on clarityplege.ocm ?"*. The text below does; the founder sees it in the pictures before it goes live. The full address `claritypledge.com/pricing` was considered and left out: it is no link, but it names the page where people pay, and none of Google's examples does that.
 
 ## Problem
 
@@ -42,25 +43,27 @@ Blast radius: normal (one page state and the plan notices, in the Android app on
 
 ## Solution
 
-The approved text, used word for word everywhere. It is the constant `STORE_APP_PLAN_LINE` that P1897 added:
+The approved text, used word for word everywhere, Support in the app included. It is the constant `STORE_APP_PLAN_LINE` that P1897 added:
 
-> Plans can't be bought in the app. You can manage your plan on our website.
+> Plans can't be bought in the app. To upgrade or manage your plan, open the Pricing page on claritypledge.com in your browser and log in.
 
 1. **`/pricing` in the app** (`/program` and `/offers` already redirect to it) shows the text under the title "Pricing". The page keeps its present header and menu. The browser page's description, which names prices, is not used.
 2. **One rule for everything else:** wherever a browser shows this person an Upgrade button, the app shows the text instead. That includes the early warning, the recording panel, and the Usage page if it offers Upgrade in a browser. Where a browser shows no Upgrade (a paid member, a guest who cannot act, a plan that could not be read), the app adds nothing.
 3. **In a call notice** the text appears once, below all lines and outside their scrolling area, at every width.
 
-"Our website" is plain text: no address, not tappable.
+The address is plain text and never tappable: no link, and no full address of the pricing page. On Android a tapped link to our site can open the app again, so the text says "in your browser".
 
-**Policy basis** (read 2026-12-22, [Google's payments FAQ](https://support.google.com/googleplay/android-developer/answer/10281818)): apps that sell nothing inside "may choose to provide additional information about purchasing options without direct links", with the example "Go to our website to upgrade your subscription to Premium". Read it again when building.
+**4. Support** uses the new text through the same constant. An answer saved with the old text is shown with the new one in the app, and is still left out of what the model reads in a browser.
+
+**Policy basis** (read 2026-12-22 and again 2026-12-26, [Google's payments FAQ](https://support.google.com/googleplay/android-developer/answer/10281818)): apps that sell nothing inside "may choose to provide additional information about purchasing options without direct links", with the example "Go to our website to upgrade your subscription to Premium". Another of its examples names the site: "any movie you rent through our website.com will be immediately available". "Directly linking to a webpage that could lead to an alternate payment method" is forbidden, also in the phone's browser. The US and EEA exceptions need Google's programmes.
 
 ## Risks / Non-Goals
 
 | Risk | Label | Note |
 |---|---|---|
-| Google reads the text as a call to action | MITIGATE | It is milder than Google's own example, with no link, address or price |
+| Google reads the text as a call to action | MITIGATE | It says what Google's own examples say ("Go to our website to upgrade"), with no link and no price. "Open the Pricing page ... in your browser and log in" is our addition, not one of the examples |
 | P1840's guard misses wording such as "Buy a plan on our website", and a second link in a file that already has the check | MITIGATE | Tests render each place in the app and compare its full text |
-| Some people will not find the website by themselves | ACCEPT | A link is not allowed under the general rule. Regional exceptions need Google's programmes |
+| Some people will not type the address | ACCEPT | A link is not allowed under the general rule. Regional exceptions need Google's programmes |
 
 **Non-Goals**
 - Do NOT add Google Play billing. Reconsider when people who reach a limit in the app regularly do not upgrade on the website.
@@ -71,6 +74,7 @@ The approved text, used word for word everywhere. It is the constant `STORE_APP_
 
 - [ ] In the app, opening `/pricing`, `/program` or `/offers` shows the approved text, with no price and no link or button to a payment, and the menu works.
 - [ ] In the app, a Free member at each limit or warning where a browser offers Upgrade sees the message and the approved text, with nothing to tap in the text.
+- [ ] In the app, Support answers a question about plans with the new text, also where an older answer holds the old one, and the address in it cannot be tapped.
 - [ ] In the app, a paid member and a guest who cannot act on the limit do not see the text.
 - [ ] In a browser, the pricing page and every notice are the same as on main just before this change.
 

@@ -50,7 +50,7 @@ Deno.test('ask: one question, one model call, one saved answer', async () => {
 
 Deno.test('ask: in the store app a buying answer is saved as the approved line; elsewhere as written (P1897)', async () => {
   const buying = 'Open the plans page and press "Work with the founder".';
-  for (const [flag, want, links] of [[true, "Plans can't be bought in the app. You can manage your plan on our website.", []], [undefined, buying, ['pricing']], ['yes', buying, ['pricing']]] as const) {
+  for (const [flag, want, links] of [[true, "Plans can't be bought in the app. To upgrade or manage your plan, open the Pricing page on claritypledge.com in your browser and log in.", []], [undefined, buying, ['pricing']], ['yes', buying, ['pricing']]] as const) {
     let told = '';
     const { d, log } = deps({ callModel: async (r) => { told = r.systemInstruction.parts[0].text; return model({ answer: buying, links: ['pricing'], offer_team: false }); } });
     await handleSupport(post({ ask: { client_id: CLIENT, text: 'How do I buy it?' }, in_app: flag }), d);

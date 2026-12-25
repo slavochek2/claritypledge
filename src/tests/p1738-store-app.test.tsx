@@ -35,6 +35,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/compon
 import { DonatePage } from '@/app/pages/donate-page';
 import { PricingPage } from '@/app/pages/pricing-page';
 import { OffersPage } from '@/app/pages/offers-page';
+import { STORE_APP_PLAN_LINE } from '../../supabase/functions/_shared/store-app-plan-line';
 import { BottomNav } from '@/app/components/layout/bottom-nav';
 import { PwaInstallProvider } from '@/hooks/use-pwa-install';
 
@@ -253,10 +254,13 @@ describe('P1738 pricing page (D15)', () => {
     expect(screen.getByRole('heading', { level: 1, name: "Keep your high-stakes meetings from getting stuck" })).toBeInTheDocument();
   });
 
-  it('store app: the pricing page goes to the home route', () => {
+  it('store app: the pricing page says only where plans are managed (P1899, was: goes home)', () => {
     stageTwa();
-    renderPricing();
-    expect(screen.getByText('home')).toBeInTheDocument();
+    const { container } = renderPricing();
+    expect(screen.queryByText('home')).toBeNull();
+    expect(container.textContent).toBe(`Pricing${STORE_APP_PLAN_LINE}`);
+    expect(container.querySelectorAll('a, button')).toHaveLength(0);
+    expect(document.querySelector('meta[name="description"]')?.getAttribute('content') ?? '').not.toMatch(/\$|\d/);
     expect(screen.queryByRole('heading', { level: 1, name: "Keep your high-stakes meetings from getting stuck" })).toBeNull();
   });
 

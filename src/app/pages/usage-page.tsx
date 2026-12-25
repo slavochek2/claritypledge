@@ -13,6 +13,7 @@ import { ClarityPageLoader } from '@/components/ui/clarity-loader';
 import { isStoreApp } from '@/lib/store-app';
 import { FocusHeader } from '@/app/components/layout/focus-header';
 import { PageFrame, PageHeader } from '@/app/components/layout/page-header';
+import { StoreAppPlanLine } from '@/app/components/plans/StoreAppPlanLine';
 import { billingLine, hoursText, renewsOn, upgradeHelps, usedPercent } from '@/app/components/plans/plan-usage-model';
 import { UPGRADE_LABEL, upgradeHref } from '@/app/components/plans/upgrade-prompt-model';
 import { fetchBilling, fetchMyPlan, type Billing, type MyPlan } from '@/app/data/plan-service';
@@ -50,7 +51,7 @@ const reportRead = (error: unknown) => {
 
 function Usage({ plan, billing }: { plan: MyPlan; billing: Billing | null }) {
   const name = billing?.guided ? 'Guided start' : `${plan.plan === 'premium' ? 'Premium' : 'Free'} plan`;
-  const offer = (upgradeHelps(plan, 'meeting') || upgradeHelps(plan, 'mirror')) && !isStoreApp();
+  const helps = upgradeHelps(plan, 'meeting') || upgradeHelps(plan, 'mirror');
   return (
     <div className="space-y-8" data-testid="usage">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4">
@@ -58,7 +59,8 @@ function Usage({ plan, billing }: { plan: MyPlan; billing: Billing | null }) {
           <p className="text-lg font-semibold" data-testid="usage-plan">{name}</p>
           {billing && <p className="text-sm text-muted-foreground" data-testid="usage-billing">{billingLine(billing)}</p>}
         </div>
-        {offer && <Button asChild className="min-h-10"><Link to={upgradeHref()} data-testid="usage-upgrade">{UPGRADE_LABEL}</Link></Button>}
+        {helps && !isStoreApp() && <Button asChild className="min-h-10"><Link to={upgradeHref()} data-testid="usage-upgrade">{UPGRADE_LABEL}</Link></Button>}
+        {helps && <StoreAppPlanLine className="text-pretty text-sm text-muted-foreground" />}
       </div>
       <UsageRow testId="usage-meetings" label="Meetings you host" used={plan.meeting_minutes_used} limit={plan.meeting_minutes_limit} text={hoursText} unlimited={plan.meeting_unlimited} note={MEETINGS_NOTE} />
       <UsageRow testId="usage-mirror" label="Mirror messages" used={plan.mirror_used} limit={plan.mirror_limit} text={(n) => n.toLocaleString('en-US')} unlimited={plan.mirror_unlimited} />

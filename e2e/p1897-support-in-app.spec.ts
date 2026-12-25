@@ -6,7 +6,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { createTestUser, deleteTestUser, setTestSession, type TestUser } from './helpers/test-user';
 
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
-const LINE = "Plans can't be bought in the app. You can manage your plan on our website.";
+const LINE = "Plans can't be bought in the app. To upgrade or manage your plan, open the Pricing page on claritypledge.com in your browser and log in.";
 const BUYING = 'Guided start is six sessions with the founder. To buy it, open the plans page and press "Work with the founder".';
 const OTHER = 'Open a chat and press "Call" at the top.';
 const row = (id: string, role: string, body: string, minute: number, links: string[] = []) => ({

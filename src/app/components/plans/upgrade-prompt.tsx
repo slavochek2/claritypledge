@@ -2,11 +2,12 @@
  * @file upgrade-prompt.tsx
  * @description P1822 D6: a small inline line for a plan limit: what ends, when, and one Upgrade action that goes to
  * /pricing (the period kept). Plain wording only; the caller supplies the message.
- * P1840: the Android store app shows the message without the button (P1738 D7: no payment offer inside the app).
+ * P1840, P1899: in the Android store app the approved line stands in for the button (P1738 D7: no payment offer inside the app).
  */
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { isStoreApp } from '@/lib/store-app';
+import { StoreAppPlanLine } from './StoreAppPlanLine';
 import { UPGRADE_LABEL, upgradeHref } from './upgrade-prompt-model';
 
 export function UpgradePrompt({
@@ -44,6 +45,7 @@ export function UpgradePrompt({
           <Link to={upgradeHref(period)} onClick={onUpgrade} data-testid={`${testId}-upgrade`}>{UPGRADE_LABEL}</Link>
         </Button>
       )}
+      {showButton && <StoreAppPlanLine className="text-balance" />}
     </div>
   );
 }
