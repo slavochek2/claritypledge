@@ -115,8 +115,9 @@ describe('P1918 how loud they are', () => {
     expect(loudest(ring, 2.8) - loudest(TODAY.ring, 2.6)).toBeGreaterThanOrEqual(4);
     expect(loudest(ringback, 3.6) - loudest(TODAY.ringback, 5)).toBeGreaterThanOrEqual(6);
   });
-  it('the measure can fail: today\'s ring is not 4 dB above itself, and a ring at full level passes the ceiling', () => {
-    expect(loudest(TODAY.ring, 2.6) - loudest(TODAY.ring, 2.6)).toBeLessThan(4);
+  it('the measure can fail: the new ring at half its level is not 4 dB above today\'s, and a ring at full level passes the ceiling', () => {
+    const half = partsOf(CALL_SOUNDS.ring.notes.map((n) => ({ ...n, level: n.level / 2 })));
+    expect(loudest(half, 2.8) - loudest(TODAY.ring, 2.6)).toBeLessThan(4);
     expect(peak(partsOf(CALL_SOUNDS.ring.notes.map((n) => ({ ...n, level: 1 }))), 2.8)).toBeGreaterThan(0.6);
   });
 });

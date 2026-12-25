@@ -8,38 +8,39 @@
  */
 import { useEffect } from 'react';
 import { playConnectedTone } from '@/lib/calls/call-sounds';
-import type { DirectFlow } from './direct-call-shared';
 
 /** The calls this tab rang or answered, the ones seen before they connected, and the ones whose sound has played. Kept
  *  for the tab's life: a handful of ids. */
-const mine = new Set<string>();
+const own = new Set<string>();
 const waited = new Set<string>();
 const played = new Set<string>();
 
-export function useConnectedSound(direct: Pick<DirectFlow, 'outgoing' | 'incoming' | 'directCallId'>, inCall: boolean, othersHere: boolean): void {
-  const rang = direct.outgoing?.callId ?? null;
-  const answered = direct.incoming?.answering ? direct.incoming.callId : null;
-  const id = direct.directCallId;
+/** The ringing flow joins a call this tab rang or answered (not a rejoin, not a call answered on another device). Said by
+ *  the flow, because when both people press Call the joined call can be one that was never on this tab's screen. */
+export function noteOwnCall(callId: string): void {
+  own.add(callId);
+}
+
+export function useConnectedSound(directCallId: string | null, inCall: boolean, othersHere: boolean): void {
   useEffect(() => {
-    if (rang) mine.add(rang);
-    if (answered) mine.add(answered);
-    if (!id || !mine.has(id) || played.has(id)) return;
+    const id = directCallId;
+    if (!id || !own.has(id) || played.has(id)) return;
     // A call that replaces another (End and accept, a call back while in one) becomes the direct call while the old
     // call's people are still on screen. So this call must first be seen not yet connected; only then is "in the call
-    // with someone" about this call.
-    if (!inCall || !othersHere) {
+    // with someone" about this call. An empty call is not that: it would play when someone comes back.
+    if (!inCall) {
       waited.add(id);
       return;
     }
-    if (!waited.has(id)) return;
+    if (!othersHere || !waited.has(id)) return;
     played.add(id);
     playConnectedTone();
-  }, [rang, answered, id, inCall, othersHere]);
+  }, [directCallId, inCall, othersHere]);
 }
 
 /** Tests only: forget every call. */
 export function resetConnectedSound(): void {
-  mine.clear();
+  own.clear();
   waited.clear();
   played.clear();
 }

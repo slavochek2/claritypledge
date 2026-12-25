@@ -23,7 +23,7 @@ export function useCallSignals(
   leaveCall: () => unknown,
 ) {
   useRingSignals(direct.incoming, direct.outgoing);
-  useConnectedSound(direct, call.status === 'in-call', call.tiles.some((t) => !t.isLocal));
+  useConnectedSound(direct.directCallId, call.status === 'in-call', call.tiles.some((t) => !t.isLocal));
   useStoreAppCallFor(direct, call, conversationId, leaveCall);
 }
 

@@ -145,7 +145,7 @@ Each note is a sine at its level with two overtones: twice the frequency at 0.28
 | Connected | E5 for 0.25 s, then 0.13 s later B5 for 0.5 s (659.25, 987.77 Hz), level 0.26 |
 | Ended | E5 for 0.3 s, then 0.2 s later B4 for 0.55 s (659.25, 493.88 Hz), level 0.26 |
 
-Computed from these numbers: the ring peaks at 0.58, the ringback at 0.35, each short sound at 0.29. The ring's loudest eighth of a second is 4.4 dB above today's, the ringback's 7.1 dB, the end sound's 3.2 dB (A-weighted). The ring and the ringback can sound together, when someone is called while calling: their peaks add to 0.93. The ring with a short sound adds to 0.87.
+Computed from these numbers: the ring peaks at 0.58, the ringback at 0.35, each short sound at 0.29. The ring's loudest eighth of a second is 4.4 dB above today's, the ringback's 7.1 dB, the end sound's 2.9 dB (A-weighted). The ring and the ringback can sound together, when someone is called while calling: their peaks add to 0.93. The ring with a short sound adds to 0.87.
 
 When each plays:
 
@@ -237,11 +237,32 @@ not see the code (two rounds, 34 pictures): ringing at 320 x 568, 360, 375, 384 
 incoming at 390, 320, sideways and a desktop; the call at every width above and a desktop at 1024, 1280 and
 1440; More open in the call; and, on the call fixture at 320 and 390, unread chat with its count, a
 six-person round above the dock, and the controls hidden. Not pictured: "End and accept", the
-blocked-microphone line, a lost microphone, and joining on a phone (measured in the browser test at the
-dock's first appearance on the callee's phone: five buttons of 48 px, row 86 px, the call still joining).
+blocked-microphone line and a lost microphone. Joining was added after review round 1: the browser test now
+holds both phones there, measures the dock (five buttons of 48 px, row 86 px) and takes a picture of each.
 The reviewer's two findings were not caused by this change and are for the real-phone check: a desktop
 browser at phone width shows the page's scrollbar beside the full-screen incoming card, and a name of 22
 letters pushes "Calling…" out of the top pill at 320 px.
+
+## Cost Budget
+
+Tests count as traffic (metered-services rule 6). The app adds no request, timer or metered call: the dock, the fades and
+the sounds are made in the browser. What is new is one browser suite, `e2e/p1918-call-dock.spec.ts` (`retries: 0`).
+
+| Measure | Per user | Per hour | Per test run |
+|---|---|---|---|
+| Requests | 0 new | 0 new | 149 from the pages, counted in one run + about 30 for set-up and clean-up (2 users x 10, 1 organisation, 1 chat) = about 180 |
+| Egress (bytes) | 0 new | 0 new | 51 KB of response bodies and headers from the TEST server, counted in the same run |
+| Log lines | 0 new | 0 new | 1 per request = about 180 |
+| Users created and deleted | 0 | 0 | 2 created, 2 deleted (the run's own ledger) |
+| Call minutes | 0 new | 0 new | 2 people x about 1 minute = about 2, on our own server (P1882), so no charge per minute |
+| Realtime connections | 0 new | 0 new | at most 2 signed-in pages x 1 = 2 at once |
+
+- **Fits the plan limit today?** Yes. The target is the self-hosted TEST server, a fixed-price machine in the registry, so a
+  run adds no per-request charge. Runs are by hand on changes to the call screen: `runs per month` x 180 requests, x 51 KB,
+  x 2 users. At 25 runs a month that is 4,500 requests, 1.3 MB and 50 users.
+- **Fits at 10x?** Yes: 250 runs is 45,000 requests, 13 MB and 500 users. If TEST were switched back to hosted, 500 users is
+  1% of the free plan's 50,000 and 13 MB is 0.3% of its 5 GB of egress.
+- **Upgrade:** none needed.
 
 ## Related
 

@@ -4,22 +4,18 @@
  *   opens the device lists in its own popover and goes with the ringing row;
  * - a desktop: the tray with words and arrows, while ringing too, and no More there;
  * - the buttons' size comes from the window's width only, the same class while ringing and in the call;
- * - a lost microphone leaves no empty place in a phone's dock;
- * - the connected sound plays once per call in a tab that rang or answered it.
+ * - a lost microphone leaves no empty place in a phone's dock.
+ * The connected sound has its own file (p1918-connected-sound.test.tsx).
  */
-import { cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatSummary } from '@/app/data/chat-service';
-import type { Incoming, Outgoing } from '@/app/contexts/use-direct-call-flow';
+import type { Outgoing } from '@/app/contexts/use-direct-call-flow';
 import type { CallTile } from '@/lib/calls/use-call';
-
-const playConnectedTone = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/calls/call-sounds', async (orig) => ({ ...(await orig<typeof import('@/lib/calls/call-sounds')>()), playConnectedTone }));
 
 import { screenModel } from '@/app/components/calls/call-screen-model';
 import { CallControls } from '@/app/components/calls/CallControls';
 import { CallStage } from '@/app/components/calls/CallStage';
-import { resetConnectedSound, useConnectedSound } from '@/app/contexts/use-connected-sound';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { fakeCall, fakeCtx, fakeDirect } from './helpers/p1711-call-fakes';
 
@@ -155,57 +151,5 @@ describe('P1918 the rings around the picture', () => {
     const model = stage(fakeCtx({ screenOpen: true, conversationId: 'c1', call: fakeCall({ status: 'joining' }) }));
     expect(model.mode).toBe('connecting');
     expect(screen.queryByTestId('call-rings')).toBeNull();
-  });
-});
-
-describe('P1918 the connected sound', () => {
-  const answering: Incoming = { callId: 'call-2', conversationId: 'c1', video: false, callerName: 'Alex', callerAvatarUrl: null, noticeOnly: false, answering: true, micBlocked: false };
-  type Args = { direct: Parameters<typeof useConnectedSound>[0]; inCall: boolean; others: boolean };
-  const run = (first: Args) => renderHook((a: Args) => useConnectedSound(a.direct, a.inCall, a.others), { initialProps: first });
-  beforeEach(() => {
-    playConnectedTone.mockClear();
-    resetConnectedSound();
-  });
-
-  it('the caller: once, when the other person is first seen', () => {
-    const h = run({ direct: { outgoing: ringing, incoming: null, directCallId: null }, inCall: false, others: false });
-    h.rerender({ direct: { outgoing: null, incoming: null, directCallId: 'call-1' }, inCall: false, others: false });
-    h.rerender({ direct: { outgoing: null, incoming: null, directCallId: 'call-1' }, inCall: true, others: false });
-    expect(playConnectedTone).not.toHaveBeenCalled();
-    h.rerender({ direct: { outgoing: null, incoming: null, directCallId: 'call-1' }, inCall: true, others: true });
-    expect(playConnectedTone).toHaveBeenCalledTimes(1);
-  });
-  it('the person called: once', () => {
-    const h = run({ direct: { outgoing: null, incoming: answering, directCallId: null }, inCall: false, others: false });
-    h.rerender({ direct: { outgoing: null, incoming: null, directCallId: 'call-2' }, inCall: false, others: false });
-    h.rerender({ direct: { outgoing: null, incoming: null, directCallId: 'call-2' }, inCall: true, others: true });
-    expect(playConnectedTone).toHaveBeenCalledTimes(1);
-  });
-  it('End and accept: not while the old call\'s people are still on screen, once when the new call connects', () => {
-    // In a call with someone (a call this tab did not ring or answer here), a second call is answered.
-    const h = run({ direct: { outgoing: null, incoming: answering, directCallId: 'call-old' }, inCall: true, others: true });
-    h.rerender({ direct: { outgoing: null, incoming: null, directCallId: 'call-2' }, inCall: true, others: true });
-    expect(playConnectedTone).not.toHaveBeenCalled();
-    h.rerender({ direct: { outgoing: null, incoming: null, directCallId: 'call-2' }, inCall: false, others: false });
-    h.rerender({ direct: { outgoing: null, incoming: null, directCallId: 'call-2' }, inCall: true, others: true });
-    expect(playConnectedTone).toHaveBeenCalledTimes(1);
-  });
-  it('not again when the other person leaves and comes back, on a reconnect, or on a rejoin', () => {
-    const h = run({ direct: { outgoing: ringing, incoming: null, directCallId: null }, inCall: false, others: false });
-    const at = (inCall: boolean, others: boolean, id: string | null = 'call-1') => h.rerender({ direct: { outgoing: null, incoming: null, directCallId: id }, inCall, others });
-    at(true, true);
-    at(true, false);
-    at(true, true);
-    at(false, false);
-    at(true, true);
-    at(false, false, null);
-    at(true, true);
-    expect(playConnectedTone).toHaveBeenCalledTimes(1);
-  });
-  it('not for a call this tab neither rang nor answered (a reload, another device) and not without a direct call (a group, a meeting)', () => {
-    const h = run({ direct: { outgoing: null, incoming: { ...answering, answering: false }, directCallId: null }, inCall: false, others: false });
-    h.rerender({ direct: { outgoing: null, incoming: null, directCallId: 'call-2' }, inCall: true, others: true });
-    h.rerender({ direct: { outgoing: null, incoming: null, directCallId: null }, inCall: true, others: true });
-    expect(playConnectedTone).not.toHaveBeenCalled();
   });
 });

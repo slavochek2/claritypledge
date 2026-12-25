@@ -252,22 +252,36 @@ test('D6: answered, the buttons keep their size and their row, Chat arrives, and
   // More's lists are still open on the caller's screen when the call is answered.
   await expect(pageA.getByTestId('device-menu')).toBeVisible();
   await pageB.setViewportSize(PHONES[4]);
-  await pageB.getByTestId('incoming-accept').click();
-  // The dock at its first appearance on the callee's phone, before the other person's picture is there (the call is
-  // still joining when `joining` is true; the run's log says which it caught).
-  const first = await pageB.waitForFunction(() => {
-    const row = document.querySelector('[data-testid="call-controls-bar"]');
-    const dock = row?.querySelector('[data-testid="call-dock"]');
-    if (!row || !dock) return null;
-    return {
-      buttons: [...dock.querySelectorAll('button')].map((b) => Math.round(b.getBoundingClientRect().width)),
-      row: Math.round(row.getBoundingClientRect().height),
-      joining: document.querySelectorAll('[data-testid="call-tile"]').length < 2,
-    };
-  }, undefined, { timeout: 60_000, polling: 'raf' }).then((h) => h.jsonValue());
-  console.log(`[p1918] dock at its first appearance on the callee's phone: ${JSON.stringify(first)}`);
-  expect(first!.row).toBe(PHONES[4].row);
-  expect([...new Set(first!.buttons)]).toEqual([PHONES[4].button]);
+  // Both phones are held at joining (the pass each needs to connect waits), so the dock is measured there and not by luck.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  const waiting = new Set<Page>();
+  for (const p of [pageA, pageB]) {
+    await p.route('**/functions/v1/call-pass', async (route) => {
+      if (route.request().method() === 'POST') {
+        waiting.add(p);
+        await held;
+      }
+      await route.continue();
+    });
+  }
+  try {
+    await pageB.getByTestId('incoming-accept').click();
+    for (const [name, p] of [['caller', pageA], ['callee', pageB]] as const) {
+      await expect.poll(() => waiting.has(p), { timeout: 60_000, message: `${name} asked for its pass` }).toBe(true);
+      await expect(screen(p), name).toHaveAttribute('data-mode', 'connecting', { timeout: STEP });
+      const m = await measure(p, 'call-controls-bar');
+      expect(m.ids, name).toEqual(['chat-call-mute', 'chat-call-camera', 'call-chat', 'call-more', 'chat-call-leave']);
+      expect(m.buttons, name).toEqual(Array(5).fill(PHONES[4].button));
+      expect(m.row, name).toBe(PHONES[4].row);
+      expect(m.under, name).toBe(12);
+      expect(m.words, name).toBe('');
+      await shot(p, `phone-390x844-joining-${name}`);
+      await expect(screen(p), name).toHaveAttribute('data-mode', 'connecting'); // still joining after the picture
+    }
+  } finally {
+    release();
+  }
   for (const p of [pageA, pageB]) {
     await expect(screen(p)).toHaveAttribute('data-mode', 'direct', { timeout: 60_000 });
     await expect(p.getByTestId('call-tile')).toHaveCount(2, { timeout: 60_000 });

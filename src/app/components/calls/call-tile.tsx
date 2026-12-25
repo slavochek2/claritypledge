@@ -18,6 +18,7 @@ import { OptInMark } from './call-tile-principle';
 import { CallRoleCard } from './call-role-card';
 import { ConnectionBars, CornerBars } from './ConnectionBars';
 import { phoneCameraRatio, useVideoRatio } from './picture-fit';
+import { usePictureFade } from './use-picture-fade';
 import { PictureRoom } from './PictureRoom';
 import { CORNER_UNDER_BAR } from './room/room-style';
 import { MutedMark } from './MutedMark';
@@ -90,6 +91,7 @@ function Picture({ tile, small, inCorner, ownOnPhone, author, onRatio }: { tile:
   const ratio = useVideoRatio(ref, tile.video ?? null, ownOnPhone ? phoneCameraRatio() : inCorner ? null : undefined);
   useEffect(() => onRatio(ratio), [ratio, onRatio]);
   useDrawn('picture', Boolean(tile.video));
+  usePictureFade(ref, tile.video ?? null);
   useEffect(() => {
     const el = ref.current;
     const track = tile.video;

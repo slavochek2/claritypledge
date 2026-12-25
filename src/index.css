@@ -384,7 +384,8 @@ body {
 
 .call-ring {
   opacity: 0.18;
-  animation: call-ring-breathe 1.8s ease-in-out infinite alternate;
+  /* `backwards`: a ring that starts later waits at the breath's first strength, so it does not drop when it starts. */
+  animation: call-ring-breathe 1.8s ease-in-out infinite alternate backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

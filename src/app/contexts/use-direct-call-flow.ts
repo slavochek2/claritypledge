@@ -19,6 +19,7 @@ import { whenVisible } from '@/lib/visible-poll';
 import { ringCall, type ChatCall } from '@/app/data/chat-calls';
 import { signOutUnderWay } from '@/app/data/before-sign-out';
 import { useDirectCalls } from './use-direct-calls';
+import { noteOwnCall } from './use-connected-sound';
 import {
   hangUpOwed,
   ringLive,
@@ -250,6 +251,7 @@ export function useDirectCallFlow(d: DirectFlowDeps): DirectFlow {
   /** `video`: the caller's own choice (an Accept's, review round 5c Opus L-1); otherwise the held media's. */
   const connectTo = useCallback((callId: string, conversationId: string, video?: boolean, rejoin = false, waits = rejoin) => {
     rejoined.current = rejoin ? callId : null;
+    if (!rejoin) noteOwnCall(callId); // P1918 D5: rung or answered in this tab, so its connected sound plays here
     // Switching from another direct call (End and accept, or a call back while in one): that one ends for both (D21).
     const old = directRef.current;
     if (old && old !== callId) void hangUpOwed(owed, old);
