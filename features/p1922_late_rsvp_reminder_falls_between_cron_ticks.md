@@ -1,10 +1,12 @@
 ---
-status: in-progress
+status: qa
 type: bug
 rank: 454
 severity: low
 workstream: events
 date_reported: 2026-12-25
+date_resolved: 2026-12-25
+resolution: "the dispatcher takes a reminder time up to 2 h past and sends it at once while it is still the day before the event locally, unless the send log shows that reminder was already accepted"
 created_date: 2026-12-25
 drafted_by: opus
 exec_model: opus
@@ -117,17 +119,17 @@ Not in scope: the one existing prod row (identified in the 2026-12-25 `/day` rep
 
 ## Acceptance Criteria
 
-- [ ] A registration made 10 minutes before start − 24 h gets its reminder from the first tick after start − 24 h, at most 30 minutes late (Deno canary, every 10 s offset in the last hour).
-- [ ] A registration made 2 hours before start − 24 h is unchanged: a tick before the reminder time hands it to Mailgun for delivery at start − 24 h.
-- [ ] A registration after start − 24 h is unchanged: no reminder.
-- [ ] Late reminder, live on TEST through the cron's own query with Mailgun stubbed: sent once with no delivery time, the id is stored, and two more ticks send nothing.
-- [ ] Two ticks at the same moment on a late row send exactly one reminder (live on TEST).
-- [ ] A reminder time 3 hours past is not selected; a cancelled event's late reminder is not sent; a claim stuck PENDING 25 min past a reminder time 5 min gone is taken over and sent once (live on TEST).
-- [ ] A send that fails at the reminder time is retried by the next tick after it and sent once (live on TEST, Mailgun failing once).
-- [ ] A late reminder that would arrive on the event's own local day is not sent and its schedule is cleared (pure, 23:30 Bangkok event; live on TEST).
-- [ ] A late reminder whose person already has a reminder logged as sent for the event (delivered, then an edit, uncancel or re-enable cleared its id) is not sent again; the logged id is restored and the row is no longer selected (live on TEST).
-- [ ] A claim stuck PENDING on the event day is repaired from the send log when its send was logged, and otherwise taken over, not sent, released, with its schedule cleared; it is not left PENDING unless the release itself fails, which counts as an error (live on TEST).
-- [ ] The cron query's 2 h floor and window end, in both branches, are checked without a database (a recording stub), so they hold even where the live lanes skip.
-- [ ] A send logged 73 h before this reminder time (a schedule moved since) does not block the late send, while one logged 72 h 10 min before (inside the clock-skew slack) does; with the guard's clock pinned, a reminder time 4 s ahead with a reminder already logged is treated as late and not sent again, and one 6 s ahead is queued on time; a reminder time 10 min ahead with an earlier withdrawn reminder logged is still queued for exactly that time (live on TEST).
-- [ ] Known-bad controls fail: the query's old `> now` bound, the send-log check removed, the event-day skip applied to stuck claims, the event-day re-check at the send removed, the 72 h log window removed, its 30 min slack removed, a zero, 3 s, 7 s, 65 s and 15-minute late margin, and a delivery time an hour early.
-- [ ] The existing event-email Deno tests pass (P1425 dispatch, P1815 stops, P1380 emails) and the P1771 source contract passes with a mutation per check, with live lanes counted as run, not skipped; the function that imports the dispatcher (`dispatch-event-emails`) and `send-event-emails` type-check.
+- [x] A registration made 10 minutes before start − 24 h gets its reminder from the first tick after start − 24 h, at most 30 minutes late (Deno canary, every 10 s offset in the last hour).
+- [x] A registration made 2 hours before start − 24 h is unchanged: a tick before the reminder time hands it to Mailgun for delivery at start − 24 h.
+- [x] A registration after start − 24 h is unchanged: no reminder.
+- [x] Late reminder, live on TEST through the cron's own query with Mailgun stubbed: sent once with no delivery time, the id is stored, and two more ticks send nothing.
+- [x] Two ticks at the same moment on a late row send exactly one reminder (live on TEST).
+- [x] A reminder time 3 hours past is not selected; a cancelled event's late reminder is not sent; a claim stuck PENDING 25 min past a reminder time 5 min gone is taken over and sent once (live on TEST).
+- [x] A send that fails at the reminder time is retried by the next tick after it and sent once (live on TEST, Mailgun failing once).
+- [x] A late reminder that would arrive on the event's own local day is not sent and its schedule is cleared (pure, 23:30 Bangkok event; live on TEST).
+- [x] A late reminder whose person already has a reminder logged as sent for the event (delivered, then an edit, uncancel or re-enable cleared its id) is not sent again; the logged id is restored and the row is no longer selected (live on TEST).
+- [x] A claim stuck PENDING on the event day is repaired from the send log when its send was logged, and otherwise taken over, not sent, released, with its schedule cleared; it is not left PENDING unless the release itself fails, which counts as an error (live on TEST).
+- [x] The cron query's 2 h floor and window end, in both branches, are checked without a database (a recording stub), so they hold even where the live lanes skip.
+- [x] A send logged 73 h before this reminder time (a schedule moved since) does not block the late send, while one logged 72 h 10 min before (inside the clock-skew slack) does; with the guard's clock pinned, a reminder time 4 s ahead with a reminder already logged is treated as late and not sent again, and one 6 s ahead is queued on time; a reminder time 10 min ahead with an earlier withdrawn reminder logged is still queued for exactly that time (live on TEST).
+- [x] Known-bad controls fail: the query's old `> now` bound, the send-log check removed, the event-day skip applied to stuck claims, the event-day re-check at the send removed, the 72 h log window removed, its 30 min slack removed, a zero, 3 s, 7 s, 65 s and 15-minute late margin, and a delivery time an hour early.
+- [x] The existing event-email Deno tests pass (P1425 dispatch, P1815 stops, P1380 emails) and the P1771 source contract passes with a mutation per check, with live lanes counted as run, not skipped; the function that imports the dispatcher (`dispatch-event-emails`) and `send-event-emails` type-check.
