@@ -429,6 +429,11 @@
       "at": "6a6fb02d4e40",
       "guide": "no change",
       "why": "An analytics event now reads the room's real start time, a shape check moved into its own file, and a typecheck script was added; no step, wording or limit a member sees changed."
+    },
+    "P1918": {
+      "at": "16fbe13b0ec6",
+      "guide": "changed",
+      "why": "The Calls section now describes a phone's button bar without words, the buttons while calling someone, and the four call sounds."
     }
   }
 }

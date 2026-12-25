@@ -6,6 +6,22 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-25 [product]: The call's buttons are one dock from ringing to the call, and the sounds are louder (P1918, founder-tested)
+
+**Context:** Ringing, the incoming screen and the call each drew their own buttons, the caller's tone was very quiet, and nothing sounded when a call connected. The design was approved from mockups; four points could not be built as drawn, and nobody had heard the sounds in a real call.
+**Decision:** After test calls of their own the founder kept everything as built: on a phone the call's buttons carry no words; the new ring, ringback, connected and end sounds stay; buttons keep the call's own sizes (48 px on most phones) in their own dark row; the caller's camera still fills the ringing screen. Two things they asked to change: the rings around a caller's picture are waves that fade out before the name, and picking up never shows the chat before the call screen.
+**Alternatives rejected:** The mockup's 56 px buttons and dock over the picture (they move every sheet above the row and cover the person's own picture). Three still rings that fade in place (they crossed the name and did not read as motion).
+**Consequences:** A phone in Chrome cannot share its screen: Chrome on Android gives a page no `getDisplayMedia` (read on the founder's phone), so the button stays hidden there. In the installed app it would need native code and a spec.
+**References:** P1918 spec in `features/done/`
+
+## 2026-12-25 [technical]: A gap between two full-screen states is tested frame by frame, not by waiting for the second state (P1918)
+
+**Context:** After an answer the app asks whether the call is recorded before it joins (P1799). The ring's screen had closed and the call's had not opened, so the chat showed for the length of that request. Every browser test passed, because each waited for the call screen and it did come.
+**Decision:** The provider names the call it is opening (`opening`), and the call screen shows Connecting… from the answer on, with a Mute that belongs to the coming join. The incoming card stays when the live "answered" event beats the reply to Accept, and its Decline then drops that Accept. The browser test holds the recording read for a second and counts animation frames in which neither screen is in the page: 68 on the old code, 0 now.
+**Alternatives rejected:** Skipping the recording question for a call just answered. It would close the gap and save a request, but a tab that wakes late could then join a recorded call without being asked.
+**Consequences:** Any screen shown early must own its controls for that time: the first version of this fix showed a dead Mute, a dead Decline and a Camera button that read off while the camera was about to turn on, and it kept the card up when the call was answered on another device before this Accept was sent. All four were found in review, not by the author; the camera one was first rated low because main did the same, and that rating was wrong. A new wait added between answer and join has to stay covered by `opening`.
+**References:** `src/app/contexts/use-direct-connect.ts`, `src/app/contexts/use-incoming-call.ts`, `e2e/p1918-call-dock.spec.ts`
+
 ## 2026-12-25 [technical]: The recording bar and the call bar load after opening; the microphone waits for the bar (P1917)
 
 **Context:** The production build of fadee147d failed the P1587 budget by 0.1 KB (480.1 of 480.0 KB). The last commit added only 0.1 KB; the 2.9 KB before it came in the pushes around P1892 and P1912. The staging preview had passed, because a build without a Sentry token skipped the debug ids and measured about 0.7 KB less than production.

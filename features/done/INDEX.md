@@ -6,6 +6,7 @@ Last updated: 2026-12-25
 ---
 
 ## Live Session / Real-time
+- **P1918** (Dec 25) One call dock from ringing to the call, audible call sounds — a gap between two screens is caught by counting frames, not by waiting for the second
 - **P1909** (Dec 26) On a phone, tap the picture in a call to hide the controls — test real full screen with nothing attached to Chrome; hidden parts stay mounted
 - **P1892** (Dec 26) Monthly meeting hours per host, call-end warnings, Usage page, hidden cameras not received — decide why someone left once, from their own join; never guess it later from a countdown
 - **P1907** (Dec 26) Output limit on every transcription request — search the whole repo by model name; the first audit missed the worker in services/
