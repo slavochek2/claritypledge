@@ -1,5 +1,5 @@
 ---
-status: week
+status: in-progress
 type: change-request
 drafted_by: fable
 exec_model: opus
@@ -14,9 +14,11 @@ tags:
   - direct-call
 created_date: '2026-12-25'
 disclosure: public
-delivery_stage: change-request
-pipeline_ran: [change-request]
+delivery_stage: dev
+pipeline_ran: [change-request, dev]
 driver: anomaly
+spec_review_hash: 10e0b0d55757ecfb3a43246a2cdf148b84b298bfc0c538efdec63a6a26c471d6
+spec_review_vendors: [codex, gemini, openrouter]
 ---
 
 # P1920: The red button ends a one-to-one call for both people
@@ -69,8 +71,12 @@ call window) reads **Leave**.
   call" with **Rejoin** and a way back to the chat (`use-after-leave.ts`).
 - The person who stays sees the other person's name, the timer still running and "{name} left the call.
   You're the only one here." The server sweep ends the call after 5 minutes alone (5 to 6 in practice).
-- Alone in the call, or before this tab's join has finished, the same button already ends the call for both
-  (`leaveDirect`: `hangUpDirect()` when `leavesOnly()` is false).
+- Alone in the call, or before this tab's first join into the call has finished, the same button already ends
+  the call for both (`leaveDirect`: `hangUpDirect()` when `leavesOnly()` is false). A join back into a call
+  already answered (a Rejoin, or Call in the chat joining a call answered on another device of mine, D8) is the
+  exception: `leaveDirect` checks `rejoined` first and drops that join with no hang-up (spec review, 2026-12-25).
+- Only the call screen shows the leave screen: the call bar and the floating window call `ctx.leave()` without
+  `afterLeave`, so a press there closes the call with no message and no Rejoin (spec review, GLM 3).
 
 Seen in a two-person browser test on TEST on 2026-12-25: one person pressed Leave and saw "You left the
 call" with Rejoin; the other stayed in the call alone; a new Call from the chat then went from ringing to
@@ -81,13 +87,25 @@ call" with Rejoin; the other stayed in the call alone; a new Call from the chat 
 P1793 unified the red button's meaning across call kinds ("one red button that means leave, everywhere").
 The rule fits a meeting, where the people who stay still have each other. In a one-to-one call the person
 who stays has nobody, so "leave" there produces a call with one person in it. The mechanism is the
-`leavesOnly()` test in `use-direct-leave.ts`: it answers "is the other person here?", and when they are, a
-press only takes this tab out.
+`leavesOnly()` test in `use-direct-leave.ts`: it answers whether this departure is only a Leave (chiefly: the
+other person is in the call; also a connection already lost or taken over), and when it is, a press only takes
+this tab out.
 
-`leaveDirect` and `leavesOnly` are shared. The same functions serve starting or joining a group or event
-call from inside a one-to-one (`use-start-room.ts`), declining a join notice (`call-provider.tsx`) and a
-page close or reload (`use-call-unload.ts`). Changing them changes those paths too, so each path is decided
-below and not left to follow the red button by accident.
+`leaveDirect` and `leavesOnly` are shared. Their callers, each decided below (spec review, 2026-12-25):
+
+| Caller | Reaches | Kind of departure |
+|---|---|---|
+| Call screen red button (`use-call-screen-actions.ts`, `ctx.leave({ afterLeave: true })`) | `leaveDirect` | red-button press |
+| Call bar red button (`CallBar.tsx`, `ctx.leave()`) | `leaveDirect` | red-button press |
+| Floating window red button (`CallFloatingWindowHost.tsx`, the screen's End or `ctx.leave()`) | `leaveDirect` | red-button press |
+| Alone check (`AloneCheckDialog`, `onLeave={leave}`) | `leaveDirect` | runs only in event meetings and meeting chats (`alone-check-model.ts:21`), never in a one-to-one: unaffected |
+| Starting or joining a group, event or meeting call (`use-start-room.ts`) | `leaveDirect` | another call (D3) |
+| Leave in a direct call's recording join notice, and a connect overtaken while it asks (`call-provider.tsx` `declineJoin`, `use-direct-connect.ts`) | `leaveDirect` | declined join: unchanged |
+| Page close or reload (`use-call-unload.ts`) | `leavesOnly` | unchanged (D2) |
+| Android store app: a headset button or the system call screen (`use-store-app-call.ts`) | the engine's own `leave`, not `leaveDirect` | unchanged here, follow-up filed |
+
+A DM chat's Call and "Switch to this call" go through `ring` (`CallControl.tsx`), never `use-start-room.ts`:
+switching into another one-to-one already ends the old one for both (P1711 D21).
 
 ## Redesign
 
@@ -96,14 +114,20 @@ below and not left to follow the red button by accident.
 | Path | Today (P1793) | After this spec |
 |---|---|---|
 | Red button on the call screen, the call bar or the floating call window, any time in an answered one-to-one | leaves when the other person is there; ends for both when alone or still connecting | **ends for both, always** |
-| What the person who pressed sees | "You left the call" with Rejoin | what a hang-up shows today when the last one out ends the call: back to the chat, no Rejoin |
-| What the other person sees | "{name} left the call. You're the only one here." and a 5-minute wait | "The call has ended." with the end sound, at once (P1711 D23, unchanged wording) |
-| A connection lost by itself (the engine gave up reconnecting) | a Leave: "The call connection was lost." with Rejoin; the other waits up to 5 minutes | **unchanged** |
+| What the person who pressed sees | from the call screen, "You left the call" with Rejoin; from the bar or the window, the call closes | what a hang-up shows today when the last one out ends the call: the call screen closes with the end sound, no message, no Rejoin |
+| What the other person sees | "{name} left the call. You're the only one here." and a 5-minute wait | "The call has ended." with the end sound, as soon as the server's end reaches them (P1711 D23, unchanged wording) |
+| A connection lost by itself (the engine gave up reconnecting) | a Leave: "The call connection was lost." with Rejoin; no hang-up is sent and the server's sweep rules decide the end | **unchanged** |
 | The same person joins from another tab or device | the old tab lets go | **unchanged** |
-| Page close or reload while in the call with the other person | leaves | **unchanged** (D2) |
-| Starting or joining a group or event call from inside a one-to-one | leaves | **ends the one-to-one for both** (D3) |
-| Red button while a Rejoin after a lost connection is still connecting | leaves, the other keeps the call | ends for both (it is the red button) |
-| Sign-out, switching account, "End and accept", a join that never connected | ends for both | unchanged |
+| Page close or reload | leaves while this tab is in the call with the other person; ends for both when it is alone or its first join is still connecting | **unchanged** (D2) |
+| Starting or joining a group, event or meeting call from inside a one-to-one, once its recording notice (if any) is passed and the press is still current | leaves | **ends the one-to-one for both** (D3) |
+| The same, after this tab's connection was lost or taken over (the call already let go) | nothing to end | unchanged: no hang-up, even in the render before the let-go effect |
+| Declining the other call's recording notice | the one-to-one goes on | unchanged |
+| Red button while this tab's own Rejoin (from the leave screen or the call bar) is still connecting | drops that join and leaves, the other keeps the call | **ends for both** (it is the red button) |
+| Red button while a join into a call already answered on another device of mine (D8), or Call in the chat after leaving, is still connecting | drops that join and leaves | **unchanged**: that call belongs to the other device, as page close and sign-out already treat it |
+| Leave in a direct call's recording join notice, and a connect overtaken while it asks | ends for both on an Accept or Call; leaves on a Rejoin or takeover | **unchanged** |
+| Android store app: a hang-up from a headset button or the system call screen | the engine leaves, no hang-up | **unchanged in this spec**; follow-up filed (Risks) |
+| Sign-out, switching account | ends for both, except a takeover still connecting, which is left alone | unchanged |
+| "End and accept", a first join that never connected | ends for both | unchanged |
 | Ringing (Cancel, Decline, timeouts) | as today | unchanged |
 | Group chat calls, meeting links, events | Leave with Rejoin | unchanged |
 
@@ -112,12 +136,20 @@ below and not left to follow the red button by accident.
 - **D1, the word on the button:** a one-to-one call reads **"End call"** (P1711 D23's word, added back to the
   app's copy). Group calls, meeting links and events keep **"Leave"**. A phone shows no word under the button
   after P1918, so there this is the name a screen reader and the tooltip give. Rejected: "Leave" everywhere.
-- **D2, page close:** a closed tab and a reload both stay a Leave, as today, because a browser cannot tell
-  them apart. A reload does not end the call. After a closed tab the other person reads the "left the call"
+  Per surface (spec review, 2026-12-25): the call screen's `chat-call-leave` takes "End call" as its accessible
+  name and, wherever a caption shows under it, as its caption (every width until P1918 ships, desktop only
+  after); the call bar's `call-bar-end` and the floating window's `floating-call-end` take it as their
+  accessible name. Ringing keeps "Cancel". A one-to-one is the chat's kind (`model.direct`, a `dm` chat), as
+  before P1793.
+- **D2, page close:** a closed tab and a reload both stay as today, because a browser cannot tell them
+  apart: in the call with the other person, a reload does not end the call (alone, or with the first join
+  still connecting, they end it for both as before). After a closed tab the other person reads the "left the call"
   line and presses the red button, or waits 5 minutes. Rejected: ending for both, because an accidental
   reload would cost the call.
 - **D3, another call:** starting or joining a group or event call from inside a one-to-one ends the
-  one-to-one for both, because it is a deliberate departure. Rejected: a Leave, as today.
+  one-to-one for both, because it is a deliberate departure. Rejected: a Leave, as today. It ends only once
+  the switch goes ahead (after the other call's recording notice, if any, and only while the press is still
+  current), as the code already orders it; the one-to-one's end sound plays then.
 
 ## Predecessor Sections Superseded
 
@@ -141,13 +173,19 @@ Solution 8, the "dropped" line, and every non-goal except the one this spec is a
 
 1. In an answered one-to-one call, the red button on the call screen, the call bar and the floating call
    window sends the hang-up for both, whether or not the other person is connected at that moment.
-2. The person who pressed is taken out as a hang-up does today (no leave screen, no Rejoin). The other
-   person gets today's end: "The call has ended." and the end sound.
+2. The person who pressed is taken out as a hang-up does today: the call screen closes with the end sound
+   (`hangUpDirect` already plays it), no leave screen, no Rejoin. The other person gets today's end: "The
+   call has ended." and the end sound.
 3. A lost connection, a takeover from another tab, and the 5-minute alone rule behave as P1793 built them.
-4. Page close and reload stay a Leave (D2). Starting or joining another call ends the one-to-one for both
-   (D3). The button in a one-to-one reads "End call" (D1).
-5. The change is made where the red button's press is handled, or by giving the shared functions a named
-   reason for the departure. It must not change a path this spec lists as unchanged.
+   A press, or a switch to another call, in the render after a lost or taken-over connection and before
+   the let-go effect has run sends no hang-up.
+4. Page close and reload keep today's decision (D2). Starting or joining a group, event or meeting call ends
+   the one-to-one for both (D3). The button in a one-to-one reads "End call" (D1).
+5. `leaveDirect` takes the departure's reason as a required argument at every call site (Root Cause's
+   table): a red-button press (`ctx.leave`, from all three red buttons), another call (`use-start-room.ts`)
+   and a declined join (`declineJoin`). Only the first two end the call for both. Telling this tab's own
+   Rejoin apart from a D8 takeover needs a marker that only Rejoin sets: `rejoined` alone cannot. It must not
+   change a path this spec lists as unchanged.
 6. No server change: the hang-up call exists, and the sweep is not edited.
 
 ## Invariants
@@ -161,13 +199,14 @@ Carried forward from P1793 in full:
   "The call has ended." with the end tone, and a transcript started in it stops. Only who ends it
   changes, not how the end is shown.
 - The leave screen holds no connection, microphone or camera (P1777 D3).
-- `chat_call_sweep_call` is replaced from its latest definition on main. P1825 replaces it again and
-  must start from this spec's migration. (This spec does not replace it.)
+- `chat_call_sweep_call` is not touched by this spec (no migration); whoever replaces it next starts from
+  its latest definition on main.
 
 Added:
 
-- A connection that drops by itself never ends a one-to-one call for the other person before the alone
-  time has passed (P1793 Solution 6, the founder's evidence of 2026-12-10).
+- A connection that drops by itself never sends a hang-up from the client: the call goes on for the other
+  person until the server's existing rules end it (the 5-minute alone rule with its pass grace, or the
+  call's own expiry), as P1793 built (Solution 6, the founder's evidence of 2026-12-10).
 
 ## What Stays the Same
 
@@ -183,17 +222,22 @@ Added:
 **In scope:**
 - `src/app/contexts/use-direct-leave.ts` (`leaveDirect`, `leavesOnly`) and whatever calls the red button's
   press (`use-after-leave.ts`, the call bar and the floating window through the same end handler).
-- `src/app/contexts/use-start-room.ts`, `call-provider.tsx` (the join notice's decline) and
+- `src/app/contexts/use-start-room.ts`, `call-provider.tsx` (the join notice's decline, given its reason) and
   `use-call-unload.ts`, only as far as the founder's decisions say.
-- The button's word in a one-to-one: "End call" (D1).
+- The button's word in a one-to-one: "End call" (D1): `call-screen-copy.ts` (`endCall` back),
+  `CallControls.tsx`, `CallBar.tsx`, `CallFloatingWindowHost.tsx` and `CallFloatingWindow.tsx` (the window
+  gets `direct` back from its host, as before P1793).
 - Tests that describe the one-to-one Leave: `src/tests/p1793-direct-leave.test.tsx`,
   `p1793-after-leave-direct.test.tsx`, `p1711-call-bar-strip.test.tsx`, `p1711-call-screen.test.tsx`,
-  `p1711-call-ui.test.tsx`, `p1711-call-provider-room-start.test.tsx`, `p1796-floating-window.test.tsx`,
-  and the Leave and Rejoin cases of `e2e/p1711-chat-calls.spec.ts`. Each changed test names this spec.
+  `p1711-call-ui.test.tsx`, `p1711-call-provider-room-start.test.tsx`, `p1796-floating-window.test.tsx`;
+  `e2e/p1711-chat-calls.spec.ts` (the first call's label check, the P1863 call-bar case, the P1793 Leave and
+  Rejoin case and "B leaves last") and `e2e/p1847-hidden-window-call.spec.ts` ("one leaves, then the other").
+  The D3 test runs the real `useDirectEnd`, not a mocked `leaveDirect`. Each changed test names this spec.
 
 **Out of scope:**
 - The server (`hang_up`, the sweep, the alone time).
-- `call-screen-model.ts`'s lines for the person who stays, the leave screen itself, and Rejoin's own path.
+- `call-screen-model.ts`'s lines for the person who stays, the leave screen itself, and Rejoin's own join
+  (only a press while it connects is in scope, above).
 - Group and meeting calls, the top bar, the dock's look.
 - `docs/support-guide.md` beyond the sentences that describe leaving a one-to-one call.
 
@@ -204,7 +248,12 @@ Added:
 | A press by mistake ends the call for both; the way back is to call again. | ACCEPT | This is the founder's choice of 2026-12-25 and how a phone call works. P1793 was built to avoid it, so the founder has now seen both. |
 | `leaveDirect` and `leavesOnly` are shared with three other paths; a change to them silently changes a page reload or a switch to a meeting. | MITIGATE | Requirement 5: the reason for the departure is named at each call site, and each path in the Redesign table has its own test. |
 | P1865 (host mutes and removes people, open branch) changes `call-provider.tsx`. | MITIGATE | Read that branch's list of changed files before building; whichever ships second rebases. |
+| P1918 (the dock, open branch) changes the same red-button line in `CallControls.tsx` (it adds `showLabel={isDesktop}`) and `p1711-call-screen.test.tsx`. | MITIGATE | Checked 2026-12-25 before building: a one-line overlap; whichever ships second rebases and keeps both changes. |
 | About a dozen tests and several browser cases assert the Leave this spec removes. | MITIGATE | Each is rewritten to the new rule and names this spec; none is deleted. The lost-connection and reload cases stay as they are (D2). |
+| The person who stays may read "{name} left the call" for a moment before "The call has ended.": the presser's media leave can reach them before the server's end (spec review, Codex 8). | MITIGATE | Measured in the two-person browser test (an AC below). If it shows, the presser waits for the hang-up's answer, bounded, before leaving the media room. |
+| End then Call at once: a Call that reaches the server before the hang-up joins the old call (spec review, Opus L3). | ACCEPT | The hang-up is sent at the press, before any Call is possible; the browser test presses Call only after the end shows. |
+| A press while this tab is offline: the hang-up is retried (`hangUpOwed`); if it never lands, the server's alone rule ends the call. | ACCEPT | As every hang-up today. |
+| The Android store app's system or headset hang-up still only leaves (it calls the engine's leave, not `leaveDirect`), and leaves the direct flow holding the call. | DEFER | Not the red button; the system may also end a call for reasons that are not the person's. Filed as a follow-up for the founder to decide. |
 
 **Non-Goals**
 
@@ -217,26 +266,29 @@ Added:
 ## Acceptance Criteria
 
 - [ ] In an answered one-to-one call with both people connected, one person presses the red button: the
-      call ends for both at once. The other person reads "The call has ended." and hears the end sound.
+      call ends for both, the other person reading "The call has ended." within 10 seconds, and the end sound
+      plays on both sides. The other person never reads "{name} left the call" on the way.
 - [ ] The person who pressed is not offered Rejoin, and a new Call from the chat rings the other person
       (it does not join a call left running).
 - [ ] The same holds from the call bar and from the floating call window.
+- [ ] A press while this tab's own Rejoin is still connecting drops that join and sends one hang-up for the
+      old call, with no leave screen. A press while a D8 takeover join is still connecting drops that join
+      and sends none.
+- [ ] Declining a direct call's recording join notice does what it did before (unit-tested: a decline on a
+      Rejoin sends no hang-up).
 - [ ] When one person's connection drops by itself, the call does not end for the other; the person whose
       connection dropped is offered Rejoin and it brings them back, as before.
 - [ ] Group chat calls, meeting links and events still leave with Rejoin (their tests stay green).
 - [ ] Ringing behaves as before.
-- [ ] D1, D2 and D3 are each built and tested: a one-to-one reads "End call" and every other call "Leave";
-      a reload does not end the call; starting or joining another call ends the one-to-one for both.
-- [ ] Surfaces not in scope are visually unchanged.
+- [ ] D1, D2 and D3 are each built and tested: a one-to-one's red button is named "End call" on the call
+      screen, the call bar and the floating window, and every other call's "Leave"; a reload in the call with
+      the other person does not end it; starting or joining a group or event call ends the one-to-one for both,
+      a switch after a lost connection sends no hang-up, and declining the other call's notice keeps it.
+- [ ] Surfaces not in scope are unchanged: the group-call and ringing label tests pass untouched, and the
+      call screen at 320 px with "End call" under the button has no horizontal overflow.
 - [ ] The P1793, P1711, P1777 and P1796 call suites pass; each test rewritten for this spec names it.
 - [ ] Regression check for the failure being corrected: a two-person browser test on TEST presses the red
       button in a one-to-one and finds no running call in that chat afterwards.
-
-## Next Steps
-
-`/dev p1920`, in its own worktree. The spec review runs on its entry (no stamp exists yet). Not blocked by
-P1918: on 2026-12-25 the two shared only `src/tests/p1711-call-screen.test.tsx` and the support guide, and
-P1918 does not rename the button. Whichever ships second rebases.
 
 ## Related
 
