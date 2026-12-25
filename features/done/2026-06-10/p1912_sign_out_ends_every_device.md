@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 448
 severity: high
@@ -11,7 +11,6 @@ exec_model: opus
 exec_effort: medium
 tags: [auth, mobile, sign-out, analytics]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-bug, reproduce, fix, ship]
 reproduce_artifact:
   test_file: src/tests/p1912-reproduce.test.tsx
@@ -19,6 +18,7 @@ reproduce_artifact:
   confidence: high
   surfaces_in_scope: [shell-nav, simple-navigation, terms-acceptance-gate, live-session-banner, letter-reading-page]
   reproduced_at: 2026-12-24
+completed_at: 2026-12-25
 ---
 
 # P1912: Signing out on one device signs the person out on every device
