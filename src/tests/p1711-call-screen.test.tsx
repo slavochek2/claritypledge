@@ -261,7 +261,9 @@ describe('P1711 CallScreen', () => {
     expect(ctx.leave).toHaveBeenCalledTimes(1);
   });
   // New (P1920 D1, review round 1, Gemini 4): the other branch: a group call's red button keeps Leave, name and caption.
+  // Changed (P1918 D2, on rebase): the word under the button shows on a desktop only, so the caption is read there.
   it('connected group call: the red button is Leave', () => {
+    h.desktop.value = true;
     h.ctx.value = connected();
     const group = { conversationId: 'c1', kind: 'group', org: { name: 'Book club' }, unreadCount: 0 } as unknown as ChatSummary;
     render(tree([group]));

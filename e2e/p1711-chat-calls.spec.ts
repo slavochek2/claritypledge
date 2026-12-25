@@ -373,9 +373,16 @@ test('screenshots at 1280, 375 and 320 widths with no horizontal overflow', asyn
       const r = span.getBoundingClientRect();
       return { text: span.textContent, left: r.left, right: r.right, clipped: span.scrollWidth > span.clientWidth };
     });
-    expect(caption, `the red button's caption at ${width}`).toEqual(expect.objectContaining({ text: CALL_SCREEN_COPY.endCall, clipped: false }));
-    expect(caption!.left, `caption left edge at ${width}`).toBeGreaterThanOrEqual(0);
-    expect(caption!.right, `caption right edge at ${width}`).toBeLessThanOrEqual(width + 0.5);
+    // Changed (P1918 D2, on rebase): a phone's dock has no words under its buttons, so there the button's own name is what
+    // reads End call; the caption is measured where it is drawn, on a desktop.
+    await expect(pageA.getByTestId('chat-call-leave'), `the red button's name at ${width}`).toHaveAccessibleName(CALL_SCREEN_COPY.endCall);
+    if (width >= 1024) {
+      expect(caption, `the red button's caption at ${width}`).toEqual(expect.objectContaining({ text: CALL_SCREEN_COPY.endCall, clipped: false }));
+      expect(caption!.left, `caption left edge at ${width}`).toBeGreaterThanOrEqual(0);
+      expect(caption!.right, `caption right edge at ${width}`).toBeLessThanOrEqual(width + 0.5);
+    } else {
+      expect(caption, `no word under the red button on a phone at ${width}`).toBeNull();
+    }
     const box = await screen(pageA).boundingBox();
     expect(box).not.toBeNull();
     expect(box!.x, 'screen left edge').toBeGreaterThanOrEqual(0);

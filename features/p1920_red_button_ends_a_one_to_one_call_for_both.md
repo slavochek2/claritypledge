@@ -327,7 +327,8 @@ Verdict: fits; no new recurring request. Per e2e run: about 18 requests typical,
       window, and every other call's "Leave" (unit-tested per surface, both branches).
       Evidence: `p1711-call-screen`, `p1711-call-bar-strip`, `p1796-floating-window` (both branches each).
 - [x] D1: the caption under the call screen's red button reads "End call" in a one-to-one and "Leave" in a group
-      call (unit-tested).
+      call (unit-tested). Since P1918 (rebased onto it) the words show on a desktop only; a phone's dock has none, and
+      there the button's name carries it.
       Evidence: `p1711-call-screen` ("connected group call: the red button is Leave" and the one-to-one case).
 - [x] D2: a reload in the call with the other person still there does not end it (the page-close tests stay
       green untouched).
@@ -338,7 +339,8 @@ Verdict: fits; no new recurring request. Per e2e run: about 18 requests typical,
       keeps the one-to-one.
       Evidence: `p1920-end-call-for-both` (lost connection; declined confirm).
 - [x] Surfaces not in scope are unchanged: the group-call and ringing label tests pass untouched, and the
-      call screen at 320 px with "End call" under the button has no horizontal overflow.
+      call screen at 320 px has no horizontal overflow, with the red button named "End call" (P1918's dock: no word
+      under it on a phone; on a desktop the word reads "End call" and is not cut off).
       Evidence: e2e on TEST at 98b80a673 (29 of 30; the one failure is p1847:156, INBOX-589, not this change): the 320 px screenshot test measures the caption span inside the window; visual QA subagent PASS at 1280, 375 and 320 px.
 - [x] The P1793, P1711, P1777 and P1796 call suites pass; each test rewritten for this spec names it.
       Evidence: 87 files, 1637+ tests pass (exit 0); each changed test carries a P1920 comment.

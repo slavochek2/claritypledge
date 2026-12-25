@@ -125,7 +125,8 @@ describe('P1918 a desktop', () => {
     const tray = screen.getByTestId('call-controls-bar');
     expect(tray.className).toContain('rounded-3xl');
     expect(tray.textContent).toContain(CALL_SCREEN_COPY.chat);
-    expect(tray.textContent).toContain(CALL_SCREEN_COPY.leave);
+    // Changed (P1920 D1): this is a one-on-one call, whose red button reads End call; every other call's reads Leave.
+    expect(tray.textContent).toContain(CALL_SCREEN_COPY.endCall);
   });
   it('while the call joins: the arrows keep their place, so the tray is as wide as before and after', () => {
     show(fakeCtx({ screenOpen: true, conversationId: 'c1', call: fakeCall({ status: 'joining' }) }), true);
