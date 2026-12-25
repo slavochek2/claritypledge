@@ -11,8 +11,8 @@ exec_model: opus
 exec_effort: medium
 tags: [auth, mobile, sign-out, analytics]
 disclosure: public
-delivery_stage: fix
-pipeline_ran: [create-bug, reproduce, fix]
+delivery_stage: ship
+pipeline_ran: [create-bug, reproduce, fix, ship]
 reproduce_artifact:
   test_file: src/tests/p1912-reproduce.test.tsx
   root_cause: "sign-out.ts passes no scope; auth-js defaults to global and revokes every session"
@@ -84,7 +84,7 @@ As built: Settings asks about an unsent recording first, then ends the other ses
 
 Known and accepted: a phone ended by "Log out everywhere" records a `refresh_refused` loss, because it cannot tell why the server refused.
 
-Copy: `[FOUNDER DECISION: draft wording in src/app/components/settings/log-out-everywhere.tsx; the app says "Log out", so the button is "Log out everywhere"]`
+Copy and behaviour, settled 2026-12-25 (the founder delegated these choices to the agent): the drafted wording stays, one press with no "Are you sure?" because a mistake only costs a new log-in, and the messages show for 10 seconds instead of the app's usual 3.
 
 ## Cost Budget
 

@@ -12,10 +12,11 @@ import { endOtherSessions } from '@/app/data/sign-out';
 import { hasStoredAuthToken } from '@/auth/stored-session';
 import { Button } from '@/components/ui/button';
 
-// [FOUNDER DECISION: copy — draft]
 const UNCONFIRMED = "We couldn't confirm it. You're still logged in here, and maybe on your other devices. Please try again. "
   + 'If it keeps failing, log out, log in and try once more.';
 const ENDED_HERE = "You're logged out here, but we couldn't confirm it for your other devices. Log in and press Log out everywhere again.";
+/** The messages are too long for the app's usual 3 seconds. */
+const READABLE = { duration: 10_000 };
 
 export function LogOutEverywhere({ userId }: { userId: string }) {
   const { signOut } = useAuth();
@@ -29,19 +30,18 @@ export function LogOutEverywhere({ userId }: { userId: string }) {
       if (!(await signOutAgreed())) return;
       if (!(await endOtherSessions(userId))) {
         // Without a stored login the server had already ended this session, and the app leaves Settings.
-        toast.error(hasStoredAuthToken() ? UNCONFIRMED : ENDED_HERE);
+        toast.error(hasStoredAuthToken() ? UNCONFIRMED : ENDED_HERE, READABLE);
         return;
       }
       await signOut({ agreed: true });
       navigate('/');
     } catch {
-      toast.error(UNCONFIRMED);
+      toast.error(UNCONFIRMED, READABLE);
     } finally {
       setBusy(false);
     }
   };
 
-  // [FOUNDER DECISION: copy — draft]
   return (
     <section className="mt-12 border-t border-border pt-8" aria-labelledby="devices-heading">
       <h2 id="devices-heading" className="mb-3 text-sm font-medium text-muted-foreground">Your devices</h2>

@@ -41,6 +41,7 @@ describe('P1912 Log out everywhere', () => {
     press();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Log out everywhere' })).toBeEnabled());
     expect(h.error).toHaveBeenCalledTimes(1);
+    expect(h.error.mock.calls[0]![1]).toEqual({ duration: 10_000 });
     expect(h.error.mock.calls[0]![0]).toMatch(/logged out here.*other devices/);
   });
   it('says so when this device could not be logged out', async () => {
@@ -48,12 +49,14 @@ describe('P1912 Log out everywhere', () => {
     h.signOut.mockRejectedValue(new Error('storage'));
     press();
     await waitFor(() => expect(h.error).toHaveBeenCalledTimes(1));
+    expect(h.error.mock.calls[0]![1]).toEqual({ duration: 10_000 });
     expect(h.error.mock.calls[0]![0]).toMatch(/still logged in here/);
   });
   it('unconfirmed: says so, keeps this device signed in, and can be pressed again', async () => {
     h.others.mockResolvedValue(false);
     press();
     await waitFor(() => expect(h.error).toHaveBeenCalledTimes(1));
+    expect(h.error.mock.calls[0]![1]).toEqual({ duration: 10_000 });
     expect(h.error.mock.calls[0]![0]).toMatch(/still logged in here/);
     expect(h.signOut).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Log out everywhere' })).toBeEnabled();
