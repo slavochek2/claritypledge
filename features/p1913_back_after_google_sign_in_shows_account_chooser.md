@@ -81,7 +81,7 @@ The website and the app add no Supabase request: a sign-in loads our own page on
 
 | Measure | Per user | Per hour | Per test run |
 |---|---|---|---|
-| Requests | 1 page x 1 load per Google sign-in = 1 (Vercel); 0 Supabase | sign-ins per hour x 1 | 172 from the browser (155 REST + 8 auth + 6 functions + 3 realtime) + 21 from the test itself (4 users x 3 calls to create, fill in and delete = 12; 3 password grants; 3 for the event: create, one RSVP read, delete; 3 for clean-up) = 193 |
+| Requests | 1 page x 1 load per Google sign-in = 1 (Vercel), at most 2 when the address reaches the first page late and it reloads once, also in a hidden tab; 0 Supabase | sign-ins per hour x 1 | 172 from the browser (155 REST + 8 auth + 6 functions + 3 realtime) + 21 from the test itself (4 users x 3 calls to create, fill in and delete = 12; 3 password grants; 3 for the event: create, one RSVP read, delete; 3 for clean-up) = 193 |
 | Egress (bytes) | 1 load x size of `index.html` (36,008) = 36,008 uncompressed | sign-ins per hour x 36,008 |  49,726 REST + 7,667 auth + 936 functions + 10,090 realtime = 68,419 measured; the test's own 21 calls are outside the trace, counted at 5,000 each (one user or event record is under 2,000) = 105,000; total 173,419 |
 | Log lines | 0 | 0 | 0 failures provoked; at most 1 access line per request = 193 |
 | Service unit | none | none | none |
