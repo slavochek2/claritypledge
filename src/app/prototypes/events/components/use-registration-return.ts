@@ -9,7 +9,6 @@
 import { useEffect } from 'react';
 import type { SetURLSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { eventsService } from '@/app/data/events-service';
 import { EVENT_GRACE_HOURS } from '@/app/data/events-service-real';
 import { readHikeDraft, readRegistrationDraft } from '@/app/data/registration-draft';
 import { hikeAsksOf } from '@/app/data/hike-answer-model';
@@ -34,8 +33,10 @@ export function useRegistrationReturn(a: {
   registration: Registration;
   /** P1819: the meeting questions' step; absent on pages that have none. */
   meeting?: ReturnType<typeof useMeetingRegistration>;
+  /** P1927: the page's one full state (host excluded; a hidden event's count read by link). */
+  full: boolean;
 }) {
-  const { searchParams, setSearchParams, isLoggedIn, event, loading, asksBeforeSeat, isRsvpd, isHostOfEvent, registration, meeting } = a;
+  const { searchParams, setSearchParams, isLoggedIn, event, loading, asksBeforeSeat, isRsvpd, isHostOfEvent, registration, meeting, full } = a;
   // It waits for the event, so the flow is known, and for the registration read, so someone already registered is not asked again.
   useEffect(() => {
     if (searchParams.get('action') !== 'rsvp' || !isLoggedIn || !event || loading) return;
@@ -45,22 +46,24 @@ export function useRegistrationReturn(a: {
     if (asksBeforeSeat && isRsvpd) return; // already registered: nothing to ask, nothing to announce
     if (!open) { toast.success('Account created! Click "Reserve a seat" to confirm your spot.'); return; }
     if (meeting && meetingAsksBeforeSeat(event)) {
-      // P1819: no waiting list either. Saved answers register without asking again; a refusal reopens the form with them.
+      // P1819: saved answers register without asking again; a refusal reopens the form with them.
+      // P1927: full now: the answers are kept and the page offers the waiting list ("This event just filled up."), one tap away.
       const saved = readMeetingDraft(event.slug);
+      if (full) { if (saved) meeting.keep(saved); registration.markFilled(); return; }
       if (!saved) { void meeting.ask(); return; }
       meeting.keep(saved);
       void meeting.submit(saved).then(sent => { if (!sent) void meeting.ask(saved); });
       return;
     }
     if (hikeAsksBeforeSeat(event)) {
-      // P1675: a hike has no waiting list. Saved answers register without asking again (a retry reopens the form with them).
+      // P1675: saved answers register without asking again (a retry reopens the form with them). P1927: full, as above.
       const saved = readHikeDraft(event.slug, hikeAsksOf(event));
+      if (full) { if (saved) registration.keepHikeAnswers(saved); registration.markFilled(); return; }
       if (!saved) { registration.askHike(); return; }
       registration.keepHikeAnswers(saved);
       void registration.submitHike(saved).then(sent => { if (!sent) registration.askHike(saved); });
       return;
     }
-    const full = eventsService.isEventFull(event);
     const draft = readRegistrationDraft(event.slug);
     if (!draft) { registration.ask(); return; }
     // R20: a kept "later" past the cutoff is dropped before the automatic submit, so the form asks again.
@@ -78,5 +81,5 @@ export function useRegistrationReturn(a: {
     else registration.ask(draft.answers, prep);
     // `registration` is a fresh object each render and its members only set state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams, setSearchParams, isLoggedIn, event, loading, asksBeforeSeat, isRsvpd, isHostOfEvent]);
+  }, [searchParams, setSearchParams, isLoggedIn, event, loading, asksBeforeSeat, isRsvpd, isHostOfEvent, full]);
 }

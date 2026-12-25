@@ -97,6 +97,7 @@ export async function hostSetObserver(eventId: string, profileId: string, isObse
 
 export async function hostSetEventFlow(eventId: string, flow: string): Promise<void> {
   const { error } = await supabase.rpc('host_set_event_flow', { p_event: eventId, p_flow: flow });
+  clearListReturnCache(); // P1364: events writes count as cached since P1927 (a limit or status change can register people); before any exit.
   // The server refusing because guests have not answered yet is the rule working: the host reads it on the page
   // (EventFlowRow), so it is not reported as an error. Every other failure still is (JAVASCRIPT-REACT-4G).
   if (error?.hint === 'unanswered_registrations') throw new Error(error.message);

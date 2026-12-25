@@ -83,6 +83,25 @@ export const WAITLIST_TITLE = 'Join the waiting list';
 export const WAITLIST_BUTTON = 'Join the waiting list';
 export const WAITLIST_SIGN_IN_LINE = 'Next, sign in to join the waiting list';
 export const WAITLIST_CLOSED_UNFINISHED = "You're not on the waiting list yet.";
-export const WAITLIST_JOINED = "You're on the waiting list. If a place opens and the host adds you, you'll get an email.";
+// [FOUNDER DECISION: copy] P1927 decision 1 (the first in line gets a freed place) replaced P1529's "If a place opens and the
+// host adds you, you'll get an email." This is the proposed draft, shown at UAT for the founder to change.
+export const WAITLIST_JOINED = "You're on the waiting list. If a place opens, the next person in line gets it, and we'll email you if it's you.";
+// [FOUNDER DECISION: copy] P1927: the way to change the answers given while listed. Proposed draft.
+export const WAITLIST_CHANGE_ANSWERS = 'Change my answers';
+// [FOUNDER DECISION: copy] P1927: the same form reopened by someone already on the list saves their answers (their place in
+// line is kept). Proposed draft.
+export const WAITLIST_SAVE_ANSWERS = 'Save my answers';
 export const WAITLIST_LEAVE = 'Leave the waiting list';
+
+/** P1927: a questions form's title and button, in one place for the three forms (mastermind, meeting, hike). */
+export function questionsFormWords(o: { waitlist: boolean; listed: boolean; busy: boolean; signedIn: boolean; registerTitle: string }) {
+  if (o.waitlist && o.listed) {
+    return { title: WAITLIST_CHANGE_ANSWERS, button: !o.signedIn ? CONTINUE_LABEL : o.busy ? 'Saving...' : WAITLIST_SAVE_ANSWERS };
+  }
+  const button = !o.signedIn ? CONTINUE_LABEL : o.busy ? (o.waitlist ? 'Joining...' : 'Registering...') : o.waitlist ? WAITLIST_BUTTON : o.registerTitle;
+  return { title: o.waitlist ? WAITLIST_TITLE : o.registerTitle, button };
+}
 export const JUST_FILLED = 'This event just filled up.';
+
+/** P1700: the host removed this person; moved here from EventDetail (P1927) so the close page says the same. */
+export const REMOVED_NOTICE = 'The host cancelled your registration for this event.';

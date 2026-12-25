@@ -36,6 +36,8 @@ import { ClarityPageLoader } from '@/components/ui/clarity-loader';
 import { GravatarAvatar } from '@/components/ui/gravatar-avatar';
 import { LetterPrimaryCta } from '@/app/components/letters/letter-primary-cta';
 import { NameShownLine } from '@/app/prototypes/events/components/RsvpButton';
+import { JUST_FILLED, REMOVED_NOTICE, WAITLIST_BUTTON } from '@/app/prototypes/events/components/registration-copy';
+import { isSeated, type RsvpResult } from '@/app/data/rsvp-result';
 import { LetterProgressBar } from '@/app/components/letters/letter-progress-bar';
 import { ComprehensionRatingCard } from '@/app/components/shared/comprehension-rating-card';
 import { BAR_INNER_CLASS } from '@/app/components/agreements/meeting-principle-view';
@@ -269,6 +271,7 @@ export function CloseFlow({ event, initial, viewerId, room }: { event: EventWith
   const asksKey = asks.join(',');
   // Set when they reserve inside the close: the thank-you shows the reserved event.
   const [reserved, setReserved] = useState(false);
+  const [nextFilled, setNextFilled] = useState(false); // P1927: the next event filled; its page has the waiting list
   // Set when they join the community inside the close: the thank-you says so.
   const [joined, setJoined] = useState<string | null>(null);
   // P1542 founder round 3: after a hike people coordinate (travel, photos) in the event's group chat. Only a
@@ -934,22 +937,30 @@ export function CloseFlow({ event, initial, viewerId, room }: { event: EventWith
                       // P1675 section 4b: an event that asks before the seat (a hike, the mastermind) is registered for on its own
                       // page, where the form is; a one-tap seat here would be refused by the server.
                       if (eventAsksBeforeSeatSync(nextEvent)) return navigate(`/events/${nextEvent.slug}?action=rsvp`); // the page opens the form for a signed-in person
-                      let ok: boolean | undefined;
+                      let result: RsvpResult | undefined;
                       try {
-                        ok = await once(() => eventsService.rsvpToEvent(nextEvent.id, viewerId, nextEvent.slug));
+                        result = await once(() => eventsService.rsvpToEvent(nextEvent.id, viewerId, nextEvent.slug));
                       } catch (err) {
                         // P1441: the client could not act as this person, so nothing was sent.
                         if (isSessionMismatch(err)) return signInAgain(nextEvent.slug);
                         throw err;
                       }
-                      if (ok === undefined) return;
-                      if (!ok) return toast.error('Could not register. Please try again.');
-                      trackRsvpCompleted(nextEvent, 'close_page');
+                      if (result === undefined) return;
+                      if (result === 'full') return setNextFilled(true); // P1927: the line below links to the list
+                      if (result === 'closed') return toast.error(REMOVED_NOTICE); // P1700, P1927: removed, never "full"
+                      if (!isSeated(result)) return toast.error('Could not register. Please try again.');
+                      if (result === 'ok') trackRsvpCompleted(nextEvent, 'close_page');
                       setReserved(true);
                       setNextRegistered(true);
                     }}
                   />
                   <NameShownLine />
+                  {nextFilled && (
+                    <p className="mt-2 text-center text-sm" role="status" data-testid="end-next-filled">
+                      {JUST_FILLED}{' '}
+                      <Link to={`/events/${nextEvent.slug}`} className="text-blue-600 underline" data-testid="end-next-waitlist-link">{WAITLIST_BUTTON}</Link>
+                    </p>
+                  )}
                 </div>
               </div>
             )}

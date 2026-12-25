@@ -63,9 +63,11 @@ describe('P1640 RSVP analytics helper', () => {
 import { readFileSync } from 'node:fs';
 describe('P1640 callers fire only on success', () => {
   const read = (p: string) => readFileSync(p, 'utf8');
-  it('EventDetail: inside `if (success)`', () => {
+  // P1927: the seat answer is typed; only a new registration ('ok') is tracked, never 'already' or a refusal.
+  it("EventDetail: only on result === 'ok'", () => {
     const s = read('src/app/prototypes/events/components/EventDetail.tsx');
-    expect(s).toMatch(/if \(success\) \{\s*trackRsvpCompleted\(event, 'signed_in'\);/);
+    expect(s).toMatch(/if \(result === 'ok'\) trackRsvpCompleted\(event, 'signed_in'\);/);
+    expect(s.match(/trackRsvpCompleted\(event, 'signed_in'\)/g)?.length).toBe(1);
   });
   // P1529 moved the post-signup seat into autoRsvpDestination; its behaviour is pinned in p1529-auto-rsvp-destination.test.ts.
   // P1855 moved the callback's event step into finish-event-rsvp.ts.
@@ -76,9 +78,9 @@ describe('P1640 callers fire only on success', () => {
     expect(page).toMatch(/await finishEventRsvp\(/);
     expect(step).toMatch(/await autoRsvpDestination\(\s*slug,\s*registrationSource/);
   });
-  it('EventClosePage: after the `!ok` return', () => {
-    expect(read('src/app/prototypes/events/close/EventClosePage.tsx')).toMatch(
-      /if \(!ok\) return toast\.error\([^\n]*\n\s*trackRsvpCompleted\(nextEvent, 'close_page'\);/,
-    );
+  it("EventClosePage: only on result === 'ok', after the not-seated return", () => {
+    const s = read('src/app/prototypes/events/close/EventClosePage.tsx');
+    expect(s).toMatch(/if \(!isSeated\(result\)\) return toast\.error\([^\n]*\n\s*if \(result === 'ok'\) trackRsvpCompleted\(nextEvent, 'close_page'\);/);
+    expect(s.match(/trackRsvpCompleted\(nextEvent, 'close_page'\)/g)?.length).toBe(1);
   });
 });

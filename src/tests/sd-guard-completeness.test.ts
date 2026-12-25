@@ -67,6 +67,22 @@ const KNOWN_INTENTIONAL_REMOVALS = new Set<string>([
   // _chat_call_check_access (tracked by this test from now on), which chat_call_check_join PERFORMs as its first statement
   // and chat_call_offered / _chat_call_may call directly. Not a removal. Pinned by src/tests/p1865-access-rule-moved.test.ts.
   'chat_call_check_join:chat: calls are not available',
+  // P1927 (20261225170353_p1927_waiting_list_every_limited_event.sql): the answer checks MOVED, not removed. Registering and
+  // joining the waiting list must refuse the same answers, so both RPCs now call one helper: register_for_hike and
+  // join_waiting_list call _hike_answers_check, register_with_meeting_answers and join_waiting_list call
+  // _meeting_answers_check. Each message is in its helper exactly once. This guard tracks only SECURITY DEFINER functions and
+  // _hike_answers_check is IMMUTABLE, so src/tests/p1927-moved-answer-checks.test.ts pins every message in its helper and
+  // every caller's call to it.
+  'register_for_hike:choose when you will do the introduction',
+  'register_for_hike:choose how you are coming',
+  'register_for_hike:unknown way to help',
+  'register_for_hike:transport lead is for people who need a ride',
+  'register_for_hike:free seats must be a whole number from 0 to 20',
+  'register_for_hike:say in a few words how you would like to help (up to 280 characters)',
+  'register_with_meeting_answers:add your LinkedIn profile',
+  'register_with_meeting_answers:enter a LinkedIn profile link (linkedin.com/in/...)',
+  'register_with_meeting_answers:choose how often you lead high-stakes meetings',
+  'register_with_meeting_answers:choose at least one meeting you lead, or add your own',
   // P1858 (20261216062359_p1858_high_stakes_questions_own_meetings.sql), founder 2026-12-16: the form asks about high-stakes
   // meetings with no limit of three. Both refusals stay, reworded, with the same 22023 code and hints; answers to the earlier
   // question still need one to three meetings (_meeting_answers_fit). Pinned by e2e/p1858-meeting-registration-form.spec.ts.

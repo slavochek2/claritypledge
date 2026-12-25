@@ -115,6 +115,7 @@ import { fireEvent } from '@testing-library/react';
 import { readRegistrationDraft, saveRegistrationDraft } from '@/app/data/registration-draft';
 import type { RegistrationAnswers } from '@/app/data/registration-answer-model';
 import { EventDetail } from '@/app/prototypes/events/components/EventDetail';
+import { WAITLIST_JOINED } from '@/app/prototypes/events/components/registration-copy';
 
 const FUTURE = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
 const makeEvent = (over: Partial<EventWithHost> = {}): EventWithHost => ({
@@ -198,7 +199,7 @@ describe('P1529 D24: saved answers on the way back from sign-up', () => {
     mockJoin.mockResolvedValue('ok');
     mockOnList.mockResolvedValue(null);
     localStorage.clear();
-    mockGetEventBySlug.mockResolvedValue(makeEvent({ flow: 'sales-mastermind' }));
+    mockGetEventBySlug.mockResolvedValue(makeEvent({ flow: 'sales-mastermind', maxAttendees: 8 }));
   });
 
   it('registers with the saved answers, clears them, and lands on the confirm screen', async () => {
@@ -260,7 +261,7 @@ describe('P1529 D24: saved answers on the way back from sign-up', () => {
     mockIsFull.mockReturnValue(true);
     saveRegistrationDraft('test-event', 'waitlist', SAVED);
     renderAt('?action=rsvp');
-    expect((await screen.findAllByTestId('waitlist-joined'))[0]!.textContent).toContain("You're on the waiting list. If a place opens and the host adds you, you'll get an email.");
+    expect((await screen.findAllByTestId('waitlist-joined'))[0]!.textContent).toContain(WAITLIST_JOINED);
     expect(mockJoin).toHaveBeenCalledTimes(1);
     expect(mockRegister).not.toHaveBeenCalled();
     expect(readRegistrationDraft('test-event')).toBeNull();
@@ -283,7 +284,7 @@ describe('P1529 D24: the page for a flow that asks', () => {
     mockRegister.mockResolvedValue('ok');
     mockOnList.mockResolvedValue(null);
     localStorage.clear();
-    mockGetEventBySlug.mockResolvedValue(makeEvent({ flow: 'sales-mastermind' }));
+    mockGetEventBySlug.mockResolvedValue(makeEvent({ flow: 'sales-mastermind', maxAttendees: 8 }));
   });
   const fill = () => {
     fireEvent.click(screen.getByTestId('join-improve'));
@@ -342,28 +343,30 @@ describe('P1529 D24: the page for a flow that asks', () => {
   it('someone already on the waiting list sees the line and a quiet Leave link, not the button', async () => {
     mockUseAuth.mockReturnValue({ user: { id: 'u1' }, session: { user: { id: 'u1' } } });
     mockIsFull.mockReturnValue(true);
-    mockOnList.mockResolvedValue(SAVED);
+    mockOnList.mockResolvedValue({ mastermind: SAVED, meeting: null, hike: null }); // P1927: the entry carries every flow's answers
     renderAt('');
-    expect((await screen.findAllByTestId('waitlist-joined'))[0]!.textContent).toContain("You're on the waiting list. If a place opens and the host adds you, you'll get an email.");
+    expect((await screen.findAllByTestId('waitlist-joined'))[0]!.textContent).toContain(WAITLIST_JOINED);
     expect(screen.getAllByTestId('waitlist-leave')[0]!.textContent).toBe('Leave the waiting list');
     expect(screen.queryByTestId('rsvp-button')).toBeNull();
   });
 
-  it('Clarity Night and Social Hike keep Reserve a seat, and a full one stays disabled with no waiting list', async () => {
+  it('Clarity Night and Social Hike keep Reserve a seat', async () => {
     mockUseAuth.mockReturnValue({ user: { id: 'u1' }, session: { user: { id: 'u1' } } });
     mockGetEventBySlug.mockResolvedValue(makeEvent());
     renderAt('');
     expect((await screen.findAllByTestId('rsvp-button'))[0]!.textContent).toBe('Reserve a seat');
   });
 
-  it('a full Clarity Night is still the disabled Event Full button', async () => {
+  // P1927 (founder decision 2026-12-25: every event with a limit has a waiting list) replaces P1529's "a full Clarity Night
+  // is still the disabled Event Full button".
+  it('a full Clarity Night with a limit offers the waiting list in one tap, not a dead Event Full button', async () => {
     mockUseAuth.mockReturnValue({ user: { id: 'u1' }, session: { user: { id: 'u1' } } });
     mockIsFull.mockReturnValue(true);
-    mockGetEventBySlug.mockResolvedValue(makeEvent());
+    mockGetEventBySlug.mockResolvedValue(makeEvent({ maxAttendees: 12 }));
     renderAt('');
     const button = (await screen.findAllByTestId('rsvp-button'))[0] as HTMLButtonElement;
-    expect(button.textContent).toBe('Event Full');
-    expect(button.disabled).toBe(true);
+    expect(button.textContent).toBe('Join the waiting list');
+    expect(button.disabled).toBe(false);
     expect(screen.queryByTestId('waitlist-joined')).toBeNull();
   });
 });
@@ -377,7 +380,7 @@ describe('P1529 D24 review fixes', () => {
     mockRegister.mockResolvedValue('ok');
     mockOnList.mockResolvedValue(null);
     localStorage.clear();
-    mockGetEventBySlug.mockResolvedValue(makeEvent({ flow: 'sales-mastermind' }));
+    mockGetEventBySlug.mockResolvedValue(makeEvent({ flow: 'sales-mastermind', maxAttendees: 8 }));
   });
 
   it('a failed registration with saved answers reopens the form with them, so there is a way to retry', async () => {
@@ -393,7 +396,7 @@ describe('P1529 D24 review fixes', () => {
   });
 
   it('after the limit is raised, a listed person sees Register with their answers filled in, plus Leave; registering sends them to confirm', async () => {
-    mockOnList.mockResolvedValue(SAVED);
+    mockOnList.mockResolvedValue({ mastermind: SAVED, meeting: null, hike: null }); // P1927: the entry carries every flow's answers
     renderAt('');
     const button = (await screen.findAllByTestId('rsvp-button'))[0]!;
     expect(button.textContent).toBe('Register');

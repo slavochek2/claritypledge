@@ -16,7 +16,7 @@ import {
   DEFAULT_HIKE_ASKS, drivesCar, HIKE_HELP_OTHER_MAX, HIKE_MAX_FREE_SEATS, isValidHikeAnswers, laterAllowed, normalizeHikeAnswers,
   type HikeAnswers, type HikeAsks, type HikeHelp, type HikeTransport, type HikeWhen,
 } from '@/app/data/hike-answer-model';
-import { CONTINUE_LABEL, SIGN_IN_LINE } from './registration-copy';
+import { SIGN_IN_LINE, WAITLIST_SIGN_IN_LINE, questionsFormWords } from './registration-copy';
 import * as copy from './hike-copy';
 import { IntroductionFilm } from './IntroductionFilm';
 import { RIDE_FORM_NEED_LINE, RIDE_FORM_SEATS_LINE } from '../rides/ride-offer';
@@ -78,10 +78,14 @@ export function hikeMissingKeys(
 }
 
 export function HikeRegistrationQuestions({
-  open, datetime, minutes, busy, onCancel, onSubmit, signedIn = true, initial = null, nowOnly = false, asks = DEFAULT_HIKE_ASKS,
+  open, datetime, minutes, busy, onCancel, onSubmit, signedIn = true, initial = null, nowOnly = false, asks = DEFAULT_HIKE_ASKS, mode = 'register', listed = false,
 }: {
   /** UAT round 1 R6: which optional questions this event asks (both by default). */
   asks?: HikeAsks;
+  /** P1927: the event is full; the same form joins the waiting list. */
+  mode?: 'register' | 'waitlist';
+  /** P1927: already on the waiting list: the form changes the answers (title and button say so). */
+  listed?: boolean;
   open: boolean;
   datetime: string;
   /** The introduction's computed length; null while it is being read (the number then shows as "…", never a guess). */
@@ -175,13 +179,15 @@ export function HikeRegistrationQuestions({
 
   const n = minutes === null ? '…' : String(minutes);
   const seats = seatsOf(seatsText);
-  const buttonLabel = !signedIn ? CONTINUE_LABEL : busy ? 'Registering...' : FORM_TITLE;
+  const waitlist = mode === 'waitlist';
+  const words = questionsFormWords({ waitlist, listed, busy, signedIn, registerTitle: FORM_TITLE });
+  const buttonLabel = words.button;
 
   return (
     <Dialog open={open} onOpenChange={next => { if (!next) close(); }}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto" data-testid="hike-registration-questions">
         <DialogHeader>
-          <DialogTitle>{FORM_TITLE}</DialogTitle>
+          <DialogTitle>{words.title}</DialogTitle>
           <IntroductionFilm cut="event" location="hike_form" className="!mt-4">
             <DialogDescription data-testid="hike-lead-line">
               {copy.HIKE_LEAD_LINE}
@@ -279,7 +285,7 @@ export function HikeRegistrationQuestions({
           <Button className="w-full" size="lg" onClick={submit} disabled={busy} data-testid="hike-registration-submit">
             {buttonLabel}
           </Button>
-          {!signedIn && <p className="-mt-2 text-center text-sm text-muted-foreground" data-testid="sign-in-line">{SIGN_IN_LINE}</p>}
+          {!signedIn && <p className="-mt-2 text-center text-sm text-muted-foreground" data-testid="sign-in-line">{waitlist ? WAITLIST_SIGN_IN_LINE : SIGN_IN_LINE}</p>}
           <p className="text-center text-sm text-muted-foreground" data-testid="hike-privacy-line">{copy.HIKE_PRIVACY_LINE}</p>
         </div>
       </DialogContent>

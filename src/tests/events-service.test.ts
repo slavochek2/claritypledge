@@ -284,8 +284,9 @@ describe('Events Service - Mutations', () => {
       const wasRsvpd = await eventsService.isUserRsvpd('evt-9', mockCurrentUser.id);
       expect(wasRsvpd).toBe(false);
 
+      // P1927: rsvpToEvent returns a typed result (was boolean)
       const result = await eventsService.rsvpToEvent('evt-9', mockCurrentUser.id);
-      expect(result).toBe(true);
+      expect(result).toBe('ok');
 
       const isNowRsvpd = await eventsService.isUserRsvpd('evt-9', mockCurrentUser.id);
       expect(isNowRsvpd).toBe(true);
@@ -294,16 +295,16 @@ describe('Events Service - Mutations', () => {
       await eventsService.cancelRsvp('evt-9', mockCurrentUser.id);
     });
 
-    it('returns false for cancelled event', async () => {
+    it('returns cancelled for cancelled event', async () => {
       // evt-8 is a cancelled event
       const result = await eventsService.rsvpToEvent('evt-8', mockCurrentUser.id);
-      expect(result).toBe(false);
+      expect(result).toBe('cancelled');
     });
 
-    it('returns false if already RSVP\'d', async () => {
+    it('returns already if already RSVP\'d', async () => {
       // evt-4 is already in rsvpdEventIds
       const result = await eventsService.rsvpToEvent('evt-4', mockCurrentUser.id);
-      expect(result).toBe(false);
+      expect(result).toBe('already');
     });
   });
 

@@ -149,7 +149,8 @@ describe('P1441: auth callback', () => {
       .mockResolvedValue({ success: true, data: newProfile });
     mockGetProfile.mockResolvedValue(null);
     mockGetEventBySlug.mockResolvedValue({ id: 'evt-1', slug: 'hike-1' });
-    mockRsvpToEvent.mockResolvedValue(true);
+    // P1927: rsvpToEvent returns a typed result (was boolean)
+    mockRsvpToEvent.mockResolvedValue('ok');
     sessionStorage.clear();
   });
 

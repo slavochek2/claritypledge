@@ -69,7 +69,8 @@ vi.mock('@/app/data/api', async (orig) => ({
   replayLetterPositions: async () => ({ replayed: 0, error: null }),
   getEventBySlug: async (slug: string) => (slug === db.event.slug ? db.event : null),
   isUserRsvpd: async () => db.place,
-  rsvpToEvent: async () => db.seat() === 'ok',
+// P1927: rsvpToEvent returns a typed result (was boolean)
+  rsvpToEvent: async () => db.seat(),
 }));
 vi.mock('@/app/data/events-service', () => {
   const org = { id: 'org-id-1234', name: 'Test Community', slug: 'test-community' };
@@ -84,7 +85,8 @@ vi.mock('@/app/data/events-service', () => {
     getEventGroupChatUrl: async () => 'https://chat.whatsapp.com/test',
     isEventFull: () => db.full,
     getSpotsRemaining: () => null,
-    rsvpToEvent: async () => db.seat() === 'ok',
+    // P1927: rsvpToEvent returns a typed result (was boolean)
+    rsvpToEvent: async () => db.seat(),
     getEventOrganizer: async () => org,
     getEventOrganizerOrThrow: async () => org,
     getOrganizationByIdOrThrow: async () => org,

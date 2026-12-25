@@ -167,40 +167,41 @@ describe('readRsvpGate', () => {
   });
 });
 
+// P1927: rsvpToEvent returns a typed result (was boolean)
 describe('rsvpToHiddenEvent — registering through the link', () => {
   it('without the slug it refuses and sends nothing', async () => {
     const { rsvpToHiddenEvent } = await import('@/app/data/event-hidden-rsvp');
-    expect(await rsvpToHiddenEvent('e1', 'u1', undefined, true)).toBe(false);
+    expect(await rsvpToHiddenEvent('e1', 'u1', undefined, true)).toBe('not_found');
     expect(rpcCalls).toHaveLength(0);
   });
 
-  it('ok -> true, and the confirmation email goes only when asked', async () => {
+  it('ok -> ok, and the confirmation email goes only when asked', async () => {
     mockRpc.mockReturnValue({ data: 'ok', error: null, status: 200 });
     const { rsvpToHiddenEvent } = await import('@/app/data/event-hidden-rsvp');
-    expect(await rsvpToHiddenEvent('e1', 'u1', 'secret', true)).toBe(true);
+    expect(await rsvpToHiddenEvent('e1', 'u1', 'secret', true)).toBe('ok');
     expect(rpcCalls[0]).toMatchObject({ fn: 'rsvp_to_event_by_slug', args: { p_slug: 'secret' } });
     expect(mockInvokeEmails).toHaveBeenCalledWith('rsvp', 'e1', 'u1');
     mockInvokeEmails.mockClear();
-    expect(await rsvpToHiddenEvent('e1', 'u1', 'secret', false)).toBe(true);
+    expect(await rsvpToHiddenEvent('e1', 'u1', 'secret', false)).toBe('ok');
     expect(mockInvokeEmails).not.toHaveBeenCalled();
   });
 
-  it('already registered -> true with no second email; full, cancelled and not_found -> false', async () => {
+  it('already registered -> already with no second email; full, cancelled and not_found are returned as themselves', async () => {
     const { rsvpToHiddenEvent } = await import('@/app/data/event-hidden-rsvp');
     mockRpc.mockReturnValue({ data: 'already', error: null, status: 200 });
-    expect(await rsvpToHiddenEvent('e1', 'u1', 's', true)).toBe(true);
+    expect(await rsvpToHiddenEvent('e1', 'u1', 's', true)).toBe('already');
     expect(mockInvokeEmails).not.toHaveBeenCalled();
     for (const refusal of ['full', 'cancelled', 'not_found']) {
       mockRpc.mockReturnValue({ data: refusal, error: null, status: 200 });
-      expect(await rsvpToHiddenEvent('e1', 'u1', 's', true), refusal).toBe(false);
+      expect(await rsvpToHiddenEvent('e1', 'u1', 's', true), refusal).toBe(refusal);
     }
   });
 
-  it('an error from the server -> false; the anonymous-session denial -> SessionMismatchError', async () => {
+  it('an error from the server -> failed; the anonymous-session denial -> SessionMismatchError', async () => {
     const { rsvpToHiddenEvent } = await import('@/app/data/event-hidden-rsvp');
     const { SessionMismatchError } = await import('@/lib/session-guard');
     mockRpc.mockReturnValue({ data: null, error: { code: '42501', message: 'removed' }, status: 403 });
-    expect(await rsvpToHiddenEvent('e1', 'u1', 's', true)).toBe(false);
+    expect(await rsvpToHiddenEvent('e1', 'u1', 's', true)).toBe('failed');
     mockRpc.mockReturnValue({ data: null, error: { code: '42501', message: 'denied' }, status: 401 });
     await expect(rsvpToHiddenEvent('e1', 'u1', 's', true)).rejects.toBeInstanceOf(SessionMismatchError);
   });
@@ -208,7 +209,7 @@ describe('rsvpToHiddenEvent — registering through the link', () => {
   it('a client that does not hold the user sends nothing', async () => {
     mockGuard.mockResolvedValue(false);
     const { rsvpToHiddenEvent } = await import('@/app/data/event-hidden-rsvp');
-    expect(await rsvpToHiddenEvent('e1', 'u1', 's', true)).toBe(false);
+    expect(await rsvpToHiddenEvent('e1', 'u1', 's', true)).toBe('failed');
     expect(rpcCalls).toHaveLength(0);
   });
 });
@@ -218,29 +219,25 @@ describe('realEventsService.rsvpToEvent routes a hidden event through the link',
     mockSingle.mockResolvedValue({ data: { id: 'e1', max_attendees: 2, status: 'upcoming', is_hidden: true }, error: null });
     mockRpc.mockReturnValue({ data: 'ok', error: null, status: 200 });
     const { realEventsService } = await import('@/app/data/events-service-real');
-    expect(await realEventsService.rsvpToEvent('e1', 'u1', 'the-link')).toBe(true);
+    expect(await realEventsService.rsvpToEvent('e1', 'u1', 'the-link')).toBe('ok');
     expect(rpcCalls.map(c => c.fn)).toEqual(['rsvp_to_event_by_slug']);
     expect(fromCalls.some(c => c.table === 'event_rsvps')).toBe(false);
   });
 });
 
 describe('rsvpToHiddenEvent — why a link holder was refused (P1603 review round)', () => {
-  it('full and cancelled leave a reason the page reads once; other outcomes leave none', async () => {
-    const { rsvpToHiddenEvent, takeHiddenRsvpRefusal } = await import('@/app/data/event-hidden-rsvp');
+  it('full and cancelled are the return value itself (no side channel); other outcomes carry their own result', async () => {
+    const { rsvpToHiddenEvent } = await import('@/app/data/event-hidden-rsvp');
     for (const reason of ['full', 'cancelled'] as const) {
       mockRpc.mockReturnValue({ data: reason, error: null, status: 200 });
-      expect(await rsvpToHiddenEvent('e1', 'u1', 's', true)).toBe(false);
-      expect(takeHiddenRsvpRefusal()).toBe(reason);
-      expect(takeHiddenRsvpRefusal(), 'read-and-clear').toBeNull();
+      expect(await rsvpToHiddenEvent('e1', 'u1', 's', true)).toBe(reason);
     }
     mockRpc.mockReturnValue({ data: 'not_found', error: null, status: 200 });
-    await rsvpToHiddenEvent('e1', 'u1', 's', true);
-    expect(takeHiddenRsvpRefusal()).toBeNull();
+    expect(await rsvpToHiddenEvent('e1', 'u1', 's', true)).toBe('not_found');
     mockRpc.mockReturnValue({ data: 'full', error: null, status: 200 });
-    await rsvpToHiddenEvent('e1', 'u1', 's', true);
+    expect(await rsvpToHiddenEvent('e1', 'u1', 's', true)).toBe('full');
     mockRpc.mockReturnValue({ data: 'ok', error: null, status: 200 });
-    await rsvpToHiddenEvent('e1', 'u1', 's', true);
-    expect(takeHiddenRsvpRefusal(), 'a later success clears an earlier refusal').toBeNull();
+    expect(await rsvpToHiddenEvent('e1', 'u1', 's', true), 'a later success is not tainted by an earlier refusal').toBe('ok');
   });
 
   it('the sign-up auto-RSVP passes the link (slug) to rsvpToEvent, which reaches the door with it', async () => {
@@ -250,7 +247,7 @@ describe('rsvpToHiddenEvent — why a link holder was refused (P1603 review roun
     mockMaybeSingle.mockResolvedValue({ data: { id: 'h1', max_attendees: null, status: 'upcoming', is_hidden: true }, error: null });
     mockRpc.mockReturnValue({ data: 'ok', error: null, status: 200 });
     const { realEventsService } = await import('@/app/data/events-service-real');
-    expect(await realEventsService.rsvpToEvent('h1', 'u1', 'secret-slug')).toBe(true);
+    expect(await realEventsService.rsvpToEvent('h1', 'u1', 'secret-slug')).toBe('ok');
     expect(rpcCalls.some(c => c.fn === 'rsvp_to_event_by_slug' && (c.args as { p_slug: string }).p_slug === 'secret-slug')).toBe(true);
   });
 });

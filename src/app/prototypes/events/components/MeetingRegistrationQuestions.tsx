@@ -15,7 +15,7 @@ import {
   addOwnMeeting, FORM_MEETING_KINDS, HIGH_STAKES_FREQUENCIES, MAX_OWN_MEETING_LENGTH, MAX_OWN_MEETINGS, formMeetingLabel,
   meetingMissingKeys, normalizeLinkedinUrl, type HighStakesFrequency, type MeetingAnswers, type MeetingQuestionKey,
 } from '@/app/data/meeting-question-model';
-import { CONTINUE_LABEL, NAME_SHOWN_LINE, SIGN_IN_LINE } from './registration-copy';
+import { NAME_SHOWN_LINE, SIGN_IN_LINE, WAITLIST_SIGN_IN_LINE, questionsFormWords } from './registration-copy';
 
 /** The page button's own words, as on a hike's form. */
 const FORM_TITLE = 'Reserve a seat';
@@ -60,10 +60,14 @@ const TickBox = () => (
 );
 
 export function MeetingRegistrationQuestions({
-  open, busy, asksLinkedin, onCancel, onSubmit, signedIn = true, initial = null, serverInvalid = null,
+  open, busy, asksLinkedin, onCancel, onSubmit, signedIn = true, initial = null, serverInvalid = null, mode = 'register', listed = false,
 }: {
   open: boolean;
   busy: boolean;
+  /** P1927: the event is full; the same form joins the waiting list (the list is not a place, so no name line). */
+  mode?: 'register' | 'waitlist';
+  /** P1927: already on the waiting list: the form changes the answers (title and button say so). */
+  listed?: boolean;
   /** The profile has no LinkedIn (or the person is signed out): the field is shown and required. */
   asksLinkedin: boolean;
   onCancel: () => void;
@@ -150,7 +154,12 @@ export function MeetingRegistrationQuestions({
   // An answer kept from elsewhere may name a meeting the form does not offer; it is shown, so it can be taken out.
   const offered = [...FORM_MEETING_KINDS,
     ...meetings.kinds.filter((k) => !FORM_MEETING_KINDS.some((f) => f.key === k)).map((k) => ({ key: k, label: formMeetingLabel(k) }))];
-  const buttonLabel = !signedIn ? CONTINUE_LABEL : busy ? 'Registering...' : FORM_TITLE;
+  const waitlist = mode === 'waitlist';
+  // The list is not a place, so no name line there; the LinkedIn-on-file note stays in both modes.
+  const onFile = asksLinkedin ? null : MEETING_COPY.linkedinOnFile;
+  const privacyLine = waitlist ? onFile : onFile ? `${NAME_SHOWN_LINE} ${onFile}` : NAME_SHOWN_LINE;
+  const words = questionsFormWords({ waitlist, listed, busy, signedIn, registerTitle: FORM_TITLE });
+  const buttonLabel = words.button;
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onCancel(); }}>
@@ -161,7 +170,7 @@ export function MeetingRegistrationQuestions({
         aria-describedby={undefined}
       >
         <DialogHeader className="text-left">
-          <DialogTitle>{FORM_TITLE}</DialogTitle>
+          <DialogTitle>{words.title}</DialogTitle>
         </DialogHeader>
         <div className="min-w-0 space-y-6" ref={form}>
           <fieldset className="min-w-0" data-question="frequency">
@@ -246,8 +255,8 @@ export function MeetingRegistrationQuestions({
             {buttonLabel}
           </Button>
           <div className="!mt-2 text-balance text-center text-xs text-muted-foreground">
-            {!signedIn && <p data-testid="sign-in-line">{SIGN_IN_LINE}</p>}
-            <p data-testid="meeting-privacy-line">{NAME_SHOWN_LINE}{asksLinkedin ? '' : ` ${MEETING_COPY.linkedinOnFile}`}</p>
+            {!signedIn && <p data-testid="sign-in-line">{waitlist ? WAITLIST_SIGN_IN_LINE : SIGN_IN_LINE}</p>}
+            {privacyLine && <p data-testid="meeting-privacy-line">{privacyLine}</p>}
           </div>
         </div>
       </DialogContent>

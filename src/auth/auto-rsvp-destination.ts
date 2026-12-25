@@ -15,16 +15,19 @@ import type { RegistrationAnswers } from "@/app/data/registration-answer-model";
 import { keptLaterDropped } from "@/app/prototypes/events/kept-later";
 import { registrationContinues, registrationLanding } from "@/app/prototypes/events/registration-landing";
 import { trackPostSignupRsvp } from "@/app/prototypes/events/rsvp-analytics";
+import { isSeated, type RsvpResult } from "@/app/data/rsvp-result";
 
 export async function autoRsvpDestination(
   eventSlug: string,
   registrationSource: unknown,
-  seat: (event: { id: string }) => Promise<boolean>,
+  seat: (event: { id: string }) => Promise<RsvpResult>,
   /** Registers this person for the event with the answers they saved before signing up. */
   registerWith: (event: { id: string; slug: string }, answers: RegistrationAnswers) => Promise<RegisterResult>,
   userId?: string,
   /** P1855: the room the person came from; it stays with them to the confirmation, also when the event page finishes the registration. */
   returnTo?: string | null,
+  /** P1927: the event was full; joins the waiting list when this person asked for it before signing in. */
+  onFull?: (event: { id: string; slug: string }) => Promise<void>,
 ): Promise<string | null> {
   const event = await getEventBySlug(eventSlug);
   if (!event) return null;
@@ -48,8 +51,9 @@ export async function autoRsvpDestination(
     if (result === 'ok') void trackPostSignupRsvp(event.id, eventSlug, registrationSource).catch(() => {}); // never holds the redirect (P1640)
     return confirmed; // P1855: a kept "now" too, the preparation is one tap below
   }
-  const seated = await seat(event);
-  if (!seated) return toPage; // the page shows why (the event may be full)
+  const result = await seat(event);
+  if (result === 'full' && onFull) await onFull(event); // P1927: the page then shows the joined line
+  if (!isSeated(result)) return toPage; // the page shows why (full, cancelled, removed)
   void trackPostSignupRsvp(event.id, eventSlug, registrationSource).catch(() => {}); // never holds the redirect (P1640)
   return confirmed;
 }

@@ -8,7 +8,6 @@ import { renderHook } from '@testing-library/react';
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const h = vi.hoisted(() => ({ full: false }));
-vi.mock('@/app/data/events-service', () => ({ eventsService: { isEventFull: () => h.full } }));
 vi.mock('@/app/data/events-service-real', () => ({ EVENT_GRACE_HOURS: 12 }));
 vi.mock('@/app/prototypes/events/form-first', () => ({ hikeAsksBeforeSeat: () => false }));
 
@@ -27,6 +26,7 @@ function run(ev: never = event) {
   renderHook(() => useRegistrationReturn({
     searchParams: new URLSearchParams('action=rsvp'), setSearchParams: vi.fn(), isLoggedIn: true, event: ev, loading: false,
     asksBeforeSeat: true, isRsvpd: false, isHostOfEvent: false, registration: registration as never,
+    full: h.full, // P1927: the page's full state is passed in (it was read from eventsService.isEventFull inside the hook)
   }));
   return registration;
 }

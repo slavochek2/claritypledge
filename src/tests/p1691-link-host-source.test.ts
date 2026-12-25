@@ -46,6 +46,8 @@ const BODY_ORIGIN = [
   // body.origin / payload['origin'] / (await req.json()).origin
   /\b(?:body|payload|json|data|input|params)\s*(?:\.\s*origin\b|\[\s*['"`]origin['"`]\s*\])/,
   /req\s*\.\s*json\s*\(\s*\)\s*\)\s*\.\s*origin\b/,
+  // const { ..., origin } = body  (P1927: send-event-emails parses the body once, before auth, then destructures it)
+  /\{[^}]*\borigin\b[^}]*\}\s*=\s*(?:body|payload|json|data|input|params)\b/,
 ];
 const HOST_IS_LOCALHOST_A = /\.hostname\b/;
 const HOST_IS_LOCALHOST_B = /['"`](?:localhost|127\.0\.0\.1)['"`]/;
@@ -281,11 +283,15 @@ describe('P1691/P1705: one rule decides the host of a mailed link', () => {
     });
 
     it("a body origin read is caught (P1675's destructure shape)", () => {
-      const parse = /const \{ action, eventId, userId: targetUserId \} = await req\.json\(\)/;
+      // P1927: the function parses the body once, before auth (the cron path reads it first), then destructures it. Both the
+      // current shape and P1675's original one-step shape must be caught when an origin field is added.
+      const parse = /const \{ action, eventId, userId: targetUserId \} = body;/;
       expect(events).toMatch(parse);
-      const seeded = events.replace(parse, 'const { action, eventId, userId: targetUserId, origin } = await req.json()');
+      const seeded = events.replace(parse, 'const { action, eventId, userId: targetUserId, origin } = body;');
       expect(ownHostRules(seeded)).toContain('reads an origin field from the request body');
-      expect(ownHostRules(events.replace(parse, 'const body = await req.json(); const o = body.origin'))).toContain('reads an origin field from the request body');
+      expect(ownHostRules(events.replace(parse, 'const { action, eventId, userId: targetUserId, origin } = await req.json();')))
+        .toContain('reads an origin field from the request body');
+      expect(ownHostRules(events.replace(parse, 'const o = body.origin;'))).toContain('reads an origin field from the request body');
     });
 
     it("an origin-host localhost comparison is caught (P1675's localOrigin, verbatim from its branch)", () => {

@@ -12,16 +12,18 @@ export function placesLeft(limit: number | null | undefined, attendees: Readonly
   return Math.max(0, limit - taken);
 }
 
-export function PlainPlacesLeftLine({ limit, attendees, hostId, suffix, className = 'mt-2 text-center text-sm text-muted-foreground' }: {
+export function PlainPlacesLeftLine({ limit, left: given, attendees, hostId, suffix, className = 'mt-2 text-center text-sm text-muted-foreground' }: {
   limit: number | null;
-  attendees: ReadonlyArray<{ profileId: string }> | undefined;
-  hostId: string | undefined;
+  /** P1927: places left already counted (event-places.ts), e.g. a hidden event's count read by link. Else from `attendees`. */
+  left?: number | null | 'unknown';
+  attendees?: ReadonlyArray<{ profileId: string }>;
+  hostId?: string;
   /** Text joined after the count on the same line (the phone bar keeps to one line). */
   suffix?: string;
   className?: string;
 }) {
-  const left = placesLeft(limit, attendees, hostId);
-  if (left === null || left <= 0 || !limit) return null;
+  const left = given !== undefined ? given : placesLeft(limit, attendees, hostId);
+  if (typeof left !== 'number' || left <= 0 || !limit) return null;
   return (
     <p className={className} data-testid="plain-places-left">
       {left} of {limit} {left === 1 ? 'place' : 'places'} left{suffix ? ` · ${suffix}` : ''}

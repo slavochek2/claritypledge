@@ -6,11 +6,14 @@
  * P1529 D18, D24: a flow that asks before the seat says "Register" and adds "N places left"; when full its button is "Join the waiting list"
  * (or, once joined, the quiet line and "Leave the waiting list"). A listed person who finds a place free sees Register (their
  * answers filled in) and the same Leave. Joining the list is not a seat.
+ * P1927: every limited event has the list (`waitlistOpen`, separate from `asksBeforeSeat`, which keeps the label and the
+ * mastermind's places line): full shows "Join the waiting list" in the card and the phone bar, never "Event Full". Once
+ * joined, an event that asked questions also offers "Change my answers".
  */
 import { Button } from '@/components/ui/button';
 import { RSVP_REPEAT_LABEL, RSVP_REPEAT_LOADING_LABEL, type RsvpTrigger } from '../rsvp-repeat';
 import { PlacesLeftLine } from './RegistrationQuestions';
-import { FORM_TITLE as REGISTER_LABEL, JUST_FILLED, NAME_SHOWN_LINE, WAITLIST_BUTTON, WAITLIST_JOINED, WAITLIST_LEAVE } from './registration-copy';
+import { FORM_TITLE as REGISTER_LABEL, JUST_FILLED, NAME_SHOWN_LINE, WAITLIST_BUTTON, WAITLIST_CHANGE_ANSWERS, WAITLIST_JOINED, WAITLIST_LEAVE } from './registration-copy';
 
 /** In-flight label of a Register button in the asking flow, top and repeat alike. */
 const REGISTERING_LABEL = 'Registering...';
@@ -24,6 +27,15 @@ function LeaveLink({ leaving, onLeave }: { leaving: boolean; onLeave: () => void
   );
 }
 
+/** P1927: reopens the form with the answers given; the place in line is kept. Same quiet style as Leave. */
+function ChangeAnswersLink({ onChange, disabled }: { onChange: () => void; disabled: boolean }) {
+  return (
+    <Button type="button" variant="ghost" size="sm" className="mt-2 min-h-10 text-muted-foreground underline" onClick={onChange} disabled={disabled} data-testid="waitlist-change-answers">
+      {WAITLIST_CHANGE_ANSWERS}
+    </Button>
+  );
+}
+
 /** Says, before the tap, that the name will show. Not on the waiting list: that is not a place. */
 export function NameShownLine() {
   return <p className="mt-2 text-center text-sm text-muted-foreground" data-testid="name-shown-line">{NAME_SHOWN_LINE}</p>;
@@ -31,7 +43,10 @@ export function NameShownLine() {
 
 export function RsvpButton({
   trigger, isPast, isFull, loading, onRsvp, asksBeforeSeat, placesLeft, placesLimit = null, waitlist, hideNameLine = false,
+  waitlistOpen = asksBeforeSeat,
 }: {
+  /** P1927: the event has a limit, so a full event offers the waiting list (any flow). Defaults to `asksBeforeSeat`. */
+  waitlistOpen?: boolean;
   /** P1819: the meeting form says it in its own dialog, so the page keeps one line under the button. */
   hideNameLine?: boolean;
   trigger: RsvpTrigger;
@@ -43,8 +58,8 @@ export function RsvpButton({
   placesLeft: number | null;
   /** The event's limit (y of "x of y seats left"); null when none is set. */
   placesLimit?: number | null;
-  /** Only in a flow that asks: the waiting list's state. */
-  waitlist?: { onList: boolean; filled: boolean; leaving: boolean; onLeave: () => void };
+  /** On a limited event: the waiting list's state. `onChange` only on an event that asked questions. */
+  waitlist?: { onList: boolean; filled: boolean; leaving: boolean; onLeave: () => void; onChange?: () => void };
 }) {
   if (trigger === 'card_bottom' && asksBeforeSeat && isPast) return null;
   if (trigger === 'card_bottom' && asksBeforeSeat) {
@@ -88,12 +103,15 @@ export function RsvpButton({
   if (isPast) {
     return <Button disabled className="w-full" size="lg" data-testid="rsvp-button">Event Ended</Button>;
   }
-  if (isFull && asksBeforeSeat) {
+  if (isFull && waitlistOpen) {
     if (waitlist?.onList) {
       return (
         <div className="text-center text-sm" data-testid="waitlist-joined">
           <p>{WAITLIST_JOINED}</p>
-          <LeaveLink leaving={waitlist.leaving} onLeave={waitlist.onLeave} />
+          <div className="flex flex-wrap justify-center gap-x-2">
+            {waitlist.onChange && <ChangeAnswersLink onChange={waitlist.onChange} disabled={waitlist.leaving} />}
+            <LeaveLink leaving={waitlist.leaving} onLeave={waitlist.onLeave} />
+          </div>
         </div>
       );
     }
@@ -122,7 +140,7 @@ export function RsvpButton({
       </Button>
       {!hideNameLine && <NameShownLine />}
       {asksBeforeSeat && <PlacesLeftLine left={placesLeft} limit={placesLimit} />}
-      {asksBeforeSeat && waitlist?.onList && <div className="text-center"><LeaveLink leaving={waitlist.leaving} onLeave={waitlist.onLeave} /></div>}
+      {waitlistOpen && waitlist?.onList && <div className="text-center"><LeaveLink leaving={waitlist.leaving} onLeave={waitlist.onLeave} /></div>}
     </>
   );
 }

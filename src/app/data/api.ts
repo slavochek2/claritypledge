@@ -26,6 +26,7 @@ import { logDbError } from './db-error-logger';
 import { clientHasSession, clientHoldsUser, guardSeatWrite, isAnonymousRlsDenial, SessionMismatchError } from '@/lib/session-guard';
 import { readRsvpGate, selectEventRowBySlugWith } from './event-slug-and-group-reads';
 import { rsvpToHiddenEvent } from './event-hidden-rsvp';
+import { rsvpErrorResult, type RsvpResult } from './rsvp-result';
 import { getSeatSecret, setSeatSecret, clearSeatSecret, restoreSeatSecret } from './seat-secret';
 import { mapApiEventFromDb, buildApiEventInsert, buildApiEventUpdate, type ApiCreateEventInput, type ApiUpdateEventInput } from './event-api-mapping';
 import type { AuthError } from '@supabase/supabase-js';
@@ -4027,6 +4028,7 @@ export async function createEvent(input: ApiCreateEventInput): Promise<Event | n
       .insert(buildApiEventInsert(slug, input))
       .select()
       .single();
+    clearListReturnCache(); // P1364: events writes count as cached since P1927 (a limit or status change can register people); before any exit.
 
     if (error) {
       // Slug conflict - add timestamp and retry
@@ -4047,68 +4049,36 @@ export async function createEvent(input: ApiCreateEventInput): Promise<Event | n
 }
 
 /**
- * RSVPs a user to an event
- * Checks capacity before inserting
- * Returns false if event is full or already RSVP'd
+ * RSVPs a user to an event (the sign-in return's one-tap seat). P1927: the database enforces the limit, host excluded;
+ * this maps its answer (rsvp-result.ts). Already registered is 'already'.
  */
-export async function rsvpToEvent(eventId: string, profileId: string, slug?: string): Promise<boolean> {
-
-  // Check if already RSVP'd
-  const alreadyRsvpd = await isUserRsvpd(eventId, profileId);
-  if (alreadyRsvpd) {
-    return true;
-  }
-
-  // Check capacity
+export async function rsvpToEvent(eventId: string, profileId: string, slug?: string): Promise<RsvpResult> {
+  if (await isUserRsvpd(eventId, profileId)) return 'already';
   const event = await readRsvpGate(eventId, slug); // P1603: a hidden event is read through its slug until the first RSVP
-
   if (!event) {
     console.error('[Events API] Event not found:', eventId);
-    return false;
+    return 'not_found';
   }
   if (event.is_hidden) return rsvpToHiddenEvent(eventId, profileId, slug, false); // P1603: the link is the proof
+  if (event.status !== 'upcoming') return 'cancelled';
 
-  if (event.status !== 'upcoming') {
-    return false;
-  }
-
-  if (event.max_attendees) {
-    const currentCount = await getEventAttendeeCount(eventId);
-    if (currentCount >= event.max_attendees) {
-      return false;
-    }
-  }
-
-  // P1441: never insert as anyone but `profileId` — an anonymous insert fails RLS and reads to
-  // the person as "event full". Checked right before the insert (not before the reads above),
-  // and the server's 401 answer is mapped too, since the session can still vanish in between.
-  // The caller turns SessionMismatchError into "please sign in again".
-  if (!(await guardSeatWrite(profileId))) return false;
-
-  // Insert RSVP
+  // P1441: never insert as anyone but `profileId`; the caller turns SessionMismatchError into "please sign in again".
+  if (!(await guardSeatWrite(profileId))) return 'failed';
   let inserted;
   try {
-    inserted = await supabase
-      .from('event_rsvps')
-      .insert({
-        event_id: eventId,
-        profile_id: profileId,
-      });
+    inserted = await supabase.from('event_rsvps').insert({ event_id: eventId, profile_id: profileId });
   } finally {
     clearListReturnCache(); // P1515: admission to a canvas follows this row; Back must not serve a canvas read under the old one (success or failure)
   }
   const { error, status } = inserted;
-
   if (isAnonymousRlsDenial(error, status)) throw new SessionMismatchError(profileId);
-
   if (error) {
-    // P1441: reported like the manual path (events-service-real) — a failed auto-RSVP used to
-    // reach only the console. 23505 (already RSVP'd) stays quiet, as there (P897).
-    if (error.code !== '23505') logDbError('rsvpToEvent', error);
-    return false;
+    // P1441, P897: reported like the manual path; the expected answers (duplicate, full, removed) stay quiet.
+    const result = rsvpErrorResult(error);
+    if (result === 'failed') logDbError('rsvpToEvent', error);
+    return result;
   }
-
-  return true;
+  return 'ok';
 }
 
 /**
@@ -4198,6 +4168,7 @@ export async function updateEvent(eventId: string, input: ApiUpdateEventInput): 
     .eq('id', eventId)
     .select()
     .single();
+  clearListReturnCache(); // P1364: events writes count as cached since P1927 (a limit or status change can register people); before any exit.
 
   if (error) {
     console.error('[Events API] Error updating event:', error);

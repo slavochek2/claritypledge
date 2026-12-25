@@ -47,6 +47,7 @@ describe('P1283 — expected jobs derived from migrations', () => {
     // P1822: 20261211101351 adds plan_reconcile, the daily Stripe plan reconcile.
     // P1813: 20261209102654 adds chat_media_sweep, the 10-minute photo sweep (stale uploads, purge queue).
     // P1812: 20261214161348 adds message_push, the every-minute check for phone alerts (a request only when one is due).
+    // P1927: 20261225170353 adds send_promotion_emails, the 5-minute delivery of owed "you got a place" emails (no request while none is owed).
     expect(Object.keys(jobs).sort()).toEqual([
       'call_recording_tick',
       'canvas_draft_material_expire',
@@ -66,6 +67,7 @@ describe('P1283 — expected jobs derived from migrations', () => {
       'push_registrations_sweep',
       'reports_daily',
       'send_message_alerts',
+      'send_promotion_emails',
       'support_daily',
       'transcribe_room_sweep',
       'transcribe_round_clean',
@@ -91,6 +93,7 @@ describe('P1283 — expected jobs derived from migrations', () => {
     expect(jobs.push_registrations_sweep).toBe('41 3 * * *');
     // P1799: 20261209093802 adds call_recording_tick, the studio-recording minute check (gated in SQL: no work, no call).
     expect(jobs.call_recording_tick).toBe('* * * * *');
+    expect(jobs.send_promotion_emails).toBe('*/5 * * * *');
   });
 
   // P1283's repair migration is the one file in the tree that both unschedules and
@@ -424,6 +427,7 @@ describe('P1283 — defects found by adversarial review (codex, 2026-09-09)', ()
       'push_registrations_sweep',
       'reports_daily',
       'send_message_alerts',
+      'send_promotion_emails',
       'support_daily',
       'transcribe_room_sweep',
       'transcribe_round_clean',
@@ -535,6 +539,7 @@ describe('P1283 — non-executable SQL must never create an expectation', () => 
       push_registrations_sweep: '41 3 * * *',
       reports_daily: '23 3 * * *',
       send_message_alerts: '*/5 * * * *',
+      send_promotion_emails: '*/5 * * * *', // P1927: owed "you got a place" emails
       support_daily: '47 3 * * *', // P1555: the 12-month limit on the record of who opened a support chat
       p1762_demo_daily_wipe: '17 3 * * *',
       p1762_demo_off_sweep: '* * * * *',

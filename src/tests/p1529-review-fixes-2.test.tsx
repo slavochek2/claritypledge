@@ -10,6 +10,8 @@ const h = vi.hoisted(() => ({ waitlist: vi.fn(), add: vi.fn() }));
 vi.mock('@/app/data/event-waitlist', () => ({
   getWaitlistPublic: (...a: unknown[]) => h.waitlist(...a),
   hostAddFromWaitlist: (...a: unknown[]) => h.add(...a),
+  // P1927: the host's answers read; failing here, so these tests also prove a failed answers read never hides the list.
+  getWaitlistAnswersForHost: () => Promise.reject(new Error('answers read down')),
 }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('@/app/components/shared/PersonRow', () => ({

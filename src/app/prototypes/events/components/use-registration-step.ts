@@ -10,7 +10,7 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { registerForEvent } from '@/app/data/event-registration';
-import { joinWaitlist } from '@/app/data/event-waitlist';
+import { hikeWaitAnswers, joinWaitingList, joinWaitlist, type WaitlistResult } from '@/app/data/event-waitlist';
 import { registerForHike } from '@/app/data/hike-registration';
 import { DEFAULT_HIKE_ASKS, type HikeAnswers, type HikeAsks, type HikeWhen } from '@/app/data/hike-answer-model';
 import { HIKE_NOW_ONLY_NOTICE } from './hike-copy';
@@ -23,6 +23,26 @@ export type RsvpRefusal = 'full' | 'cancelled' | null;
 
 export function refusalMessage(refusal: 'full' | 'cancelled'): string {
   return refusal === 'full' ? 'This event is full.' : 'This event has been cancelled.';
+}
+
+/** P1927: a join answered 'past' (the event started more than the grace period ago). */
+export const PAST_JOIN_MESSAGE = 'This event is over.';
+/** P1927: a join that could not be sent or was refused for a reason the page has no state for. */
+export const JOIN_FAILED_MESSAGE = "Couldn't join the waiting list. Please try again.";
+
+/**
+ * P1927: what the page does with a join's answer, shared by every flow. 'listed': on the list. 'register': a place is free
+ * (or the person already has one), so register instead. 'done': the page now shows why (closed, cancelled, past).
+ * 'retry': failed, keep the form. A meeting answer the server refused is handled by the meeting step before this.
+ */
+export function joinOutcome(r: WaitlistResult, page: { onClosed?: () => void; onRefused: (r: 'cancelled') => void }): 'listed' | 'register' | 'done' | 'retry' {
+  if (r === 'ok' || r === 'already') return 'listed';
+  if (r === 'not_full' || r === 'registered') return 'register';
+  if (r === 'closed') { page.onClosed?.(); return 'done'; }
+  if (r === 'cancelled') { page.onRefused('cancelled'); return 'done'; }
+  if (r === 'past') { toast.error(PAST_JOIN_MESSAGE); return 'done'; }
+  toast.error(JOIN_FAILED_MESSAGE);
+  return 'retry';
 }
 
 export function useRegistrationStep(opts: {
@@ -69,17 +89,16 @@ export function useRegistrationStep(opts: {
     setBusy(true);
     try {
       if (opts.full) {
-        const listed = await joinWaitlist(slug, opts.userId, answers);
-        if (listed === 'ok' || listed === 'already') {
+        const next = joinOutcome(await joinWaitlist(slug, opts.userId, answers), opts);
+        if (next === 'listed') {
           waitlist.setOnList(true);
           clearRegistrationDraft(slug);
           setAsking(false);
           return true;
         }
-        if (listed === 'closed') { setAsking(false); opts.onClosed?.(); return true; }
-        if (listed === 'cancelled') { setAsking(false); opts.onRefused('cancelled'); return true; }
-        if (listed !== 'not_full' && listed !== 'registered') { toast.error("Couldn't join the waiting list. Please try again."); return false; }
-        // 'not_full' or 'registered': a place is free after all, so register below
+        if (next === 'done') { setAsking(false); return true; }
+        if (next === 'retry') return false;
+        // 'register': a place is free after all (or they already have one), so register below
       }
       const result = await registerForEvent(opts.event, opts.userId, answers);
       if (result === 'ok' || result === 'already') {
@@ -128,6 +147,22 @@ export function useRegistrationStep(opts: {
     }
     setBusy(true);
     try {
+      if (opts.full) {
+        // P1927: full: the same form joins the waiting list with these answers, checked as a registration would.
+        const listed = await joinWaitingList(slug, opts.userId, hikeWaitAnswers(answers, hikeAsks));
+        if (listed === 'now_only') {
+          setHikePrefill(answers);
+          setNowOnly(true);
+          setAsking(true);
+          toast(HIKE_NOW_ONLY_NOTICE);
+          return true;
+        }
+        const next = joinOutcome(listed, opts);
+        if (next === 'listed') { waitlist.setOnList(true); waitlist.keepHike(answers); clearRegistrationDraft(slug); setAsking(false); return true; }
+        if (next === 'done') { setAsking(false); return true; }
+        if (next === 'retry') return false;
+        // 'register': a place is free after all
+      }
       const result = await registerForHike(opts.event, opts.userId, answers, hikeAsks);
       if (result === 'ok' || result === 'already') {
         clearRegistrationDraft(slug);
@@ -145,6 +180,7 @@ export function useRegistrationStep(opts: {
         return true;
       }
       if (result === 'full' || result === 'cancelled') {
+        if (result === 'full') { setHikePrefill(answers); setFilled(true); } // P1927: the answers stay for the waiting list
         setAsking(false);
         opts.onRefused(result);
         return true;
@@ -165,7 +201,7 @@ export function useRegistrationStep(opts: {
     hikePrefill,
     nowOnly,
     keepHikeAnswers: (saved: HikeAnswers) => setHikePrefill(saved),
-    askHike: (saved?: HikeAnswers | null) => { if (saved) setHikePrefill(saved); setAsking(true); },
+    askHike: (saved?: HikeAnswers | null) => { const s = saved ?? hikePrefill ?? waitlist.hikeEntry; if (s) setHikePrefill(s); setAsking(true); },
     asking, busy, submit,
     /** Answers saved before sign-up, filling the form. */
     prefill: prefill ?? waitlist.entry,
@@ -180,5 +216,9 @@ export function useRegistrationStep(opts: {
     onWaitlist: waitlist.onList,
     leaveWaitlist: waitlist.leave,
     leaving: waitlist.leaving,
+    /** P1927: the list state for the flows outside this step (one tap, the meeting step). */
+    setOnWaitlist: waitlist.setOnList,
+    meetingEntry: waitlist.meetingEntry,
+    keepMeetingEntry: waitlist.keepMeeting,
   };
 }

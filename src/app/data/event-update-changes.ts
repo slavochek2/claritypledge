@@ -52,3 +52,10 @@ export function updateNeedsEmail(updateData: Record<string, unknown>, before: Re
   if (!before) return true;
   return keys.some((k) => !sameValue(k, before[k], updateData[k]));
 }
+
+/** P1927: whether the write changed the limit (raised, lowered or removed): the database promotes the first in line in the same
+ *  write, so the service sends their owed emails now. The Edit form resends the limit unchanged on every save. */
+export function limitChanged(updateData: Record<string, unknown>, before: Record<string, unknown> | null): boolean {
+  if (!('max_attendees' in updateData)) return false;
+  return !before || !sameValue('max_attendees', before.max_attendees, updateData.max_attendees);
+}

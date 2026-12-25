@@ -145,7 +145,7 @@ describe('the waiting list (D24)', () => {
   });
 
   it('reads whether this person is already on the list only where the page asks for it, and leaving takes them off', async () => {
-    h.onList.mockResolvedValue(ANSWERS);
+    h.onList.mockResolvedValue({ mastermind: ANSWERS, meeting: null, hike: null }); // P1927: the entry carries every flow's answers
     h.leave.mockResolvedValue(undefined);
     const listed = mount({ full: true, readsWaitlist: true });
     await waitFor(() => expect(listed.result.current.onWaitlist).toBe(true));
@@ -158,14 +158,14 @@ describe('the waiting list (D24)', () => {
   });
 
   it('a listed person is still listed after the limit is raised, and the form is filled with their stored answers', async () => {
-    h.onList.mockResolvedValue(ANSWERS);
+    h.onList.mockResolvedValue({ mastermind: ANSWERS, meeting: null, hike: null }); // P1927: the entry carries every flow's answers
     const { result } = mount({ full: false, readsWaitlist: true });
     await waitFor(() => expect(result.current.onWaitlist).toBe(true));
     expect(result.current.prefill).toEqual(ANSWERS);
   });
 
   it('Leave is disabled while the request is out, and a failed leave keeps them listed with a toast', async () => {
-    h.onList.mockResolvedValue(ANSWERS);
+    h.onList.mockResolvedValue({ mastermind: ANSWERS, meeting: null, hike: null }); // P1927: the entry carries every flow's answers
     let finish: (v?: unknown) => void = () => {};
     h.leave.mockImplementationOnce(() => new Promise(r => { finish = r; }));
     const { result } = mount({ full: true, readsWaitlist: true });
@@ -179,7 +179,7 @@ describe('the waiting list (D24)', () => {
   });
 
   it('a failed leave keeps them listed, says so, and enables the link again', async () => {
-    h.onList.mockResolvedValue(ANSWERS);
+    h.onList.mockResolvedValue({ mastermind: ANSWERS, meeting: null, hike: null }); // P1927: the entry carries every flow's answers
     h.leave.mockRejectedValueOnce(new Error('x'));
     const { result } = mount({ full: true, readsWaitlist: true });
     await waitFor(() => expect(result.current.onWaitlist).toBe(true));

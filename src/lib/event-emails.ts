@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 
-type EmailAction = 'rsvp' | 'cancel' | 'uncancel' | 'update' | 'removed';
+/** P1927: 'promotions' asks for the event's owed "you got a place" emails after an action that may have promoted someone. */
+type EmailAction = 'rsvp' | 'cancel' | 'uncancel' | 'update' | 'removed' | 'promotions';
 
 /**
  * Invoke the send-event-emails Edge Function.

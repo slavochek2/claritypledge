@@ -56,27 +56,27 @@ describe('autoRsvpDestination', () => {
 
   describe('one-tap path', () => {
     it('seat false: page, no tracking', async () => {
-      expect(await autoRsvpDestination(SLUG, SRC, async () => false, vi.fn())).toBe(PAGE);
+      expect(await autoRsvpDestination(SLUG, SRC, async () => 'full' as const, vi.fn())).toBe(PAGE);
       expect(trackPostSignupRsvp).not.toHaveBeenCalled();
     });
     it('seat true: confirm, tracked once', async () => {
-      expect(await autoRsvpDestination(SLUG, SRC, async () => true, vi.fn())).toBe(CONFIRM);
+      expect(await autoRsvpDestination(SLUG, SRC, async () => 'ok' as const, vi.fn())).toBe(CONFIRM);
       expect(trackPostSignupRsvp).toHaveBeenCalledTimes(1);
       expect(trackPostSignupRsvp).toHaveBeenCalledWith('e1', SLUG, SRC);
     });
     it('does not track before the seat resolves', async () => {
-      let resolve!: (v: boolean) => void;
-      const seat = () => new Promise<boolean>((r) => { resolve = r; });
+      let resolve!: (v: 'ok') => void;
+      const seat = () => new Promise<'ok'>((r) => { resolve = r; });
       const p = autoRsvpDestination(SLUG, SRC, seat, vi.fn());
       await flush();
       expect(trackPostSignupRsvp).not.toHaveBeenCalled();
-      resolve(true);
+      resolve('ok');
       expect(await p).toBe(CONFIRM);
       expect(trackPostSignupRsvp).toHaveBeenCalledTimes(1);
     });
     it('tracking never blocks the redirect', async () => {
       trackPostSignupRsvp.mockReturnValue(hangs());
-      expect(await within(autoRsvpDestination(SLUG, SRC, async () => true, vi.fn()))).toBe(CONFIRM);
+      expect(await within(autoRsvpDestination(SLUG, SRC, async () => 'ok' as const, vi.fn()))).toBe(CONFIRM);
     });
     it('a rejecting tracker: confirm, no unhandled rejection', async () => {
       const seen = vi.fn();
@@ -85,7 +85,7 @@ describe('autoRsvpDestination', () => {
         const rejected = Promise.reject(new Error('analytics down'));
         const then = vi.spyOn(rejected, 'then'); // the process listener is not reliable under this env, so also prove a rejection handler was attached
         rawTrack.fn = () => rejected;
-        expect(await autoRsvpDestination(SLUG, SRC, async () => true, vi.fn())).toBe(CONFIRM);
+        expect(await autoRsvpDestination(SLUG, SRC, async () => 'ok' as const, vi.fn())).toBe(CONFIRM);
         await flush(); await flush();
         expect(seen).not.toHaveBeenCalled();
         expect(then.mock.calls.some((c) => typeof c[1] === 'function')).toBe(true);
@@ -98,7 +98,7 @@ describe('autoRsvpDestination', () => {
     });
     it('eventAsksBeforeSeat rejecting is treated as false', async () => {
       eventAsksBeforeSeat.mockRejectedValue(new Error('boom'));
-      const seat = vi.fn().mockResolvedValue(true);
+      const seat = vi.fn().mockResolvedValue('ok');
       expect(await autoRsvpDestination(SLUG, SRC, seat, vi.fn())).toBe(CONFIRM);
       expect(seat).toHaveBeenCalledTimes(1);
     });

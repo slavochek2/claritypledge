@@ -9,8 +9,8 @@
  * code's own inline comment already called expected.
  *
  * Expected after fix: no logDbError for 23505, logDbError still called for any
- * other insert error, and the boolean return value unchanged in both cases
- * (`false`), which is what events-service-real.test.ts already pins.
+ * other insert error. P1927: rsvpToEvent returns a typed result (was boolean):
+ * 'already' for the 23505, 'failed' for the unexpected error.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -54,7 +54,7 @@ vi.mock('@/lib/event-emails', () => ({
   invokeEventEmails: vi.fn(),
 }));
 
-/** Capacity check passes: upcoming event, 5 of 10 seats taken. */
+/** The event gate passes: an upcoming event. P1927: the client-side seat count is gone (the database enforces the limit), so only the gate read remains. */
 function mockCapacityCheckOk() {
   mockSelect.mockReturnValueOnce({
     eq: vi.fn().mockReturnValue({
@@ -63,9 +63,6 @@ function mockCapacityCheckOk() {
         error: null,
       }),
     }),
-  });
-  mockSelect.mockReturnValueOnce({
-    eq: vi.fn().mockResolvedValue({ count: 5, error: null }),
   });
 }
 
@@ -83,11 +80,11 @@ describe('P897: duplicate RSVP is not reported to Sentry', () => {
     mockCapacityCheckOk();
     mockInsert.mockResolvedValue({ data: null, error: { code: '23505', message: 'duplicate key value' } });
 
-    const success = await realEventsService.rsvpToEvent('evt-1', 'user-1');
+    // P1927: rsvpToEvent returns a typed result (was boolean)
+    const result = await realEventsService.rsvpToEvent('evt-1', 'user-1');
 
     expect(logDbError).not.toHaveBeenCalled();
-    // Return semantics unchanged — events-service-real.test.ts pins `false` here.
-    expect(success).toBe(false);
+    expect(result).toBe('already');
   });
 
   it('still calls logDbError for an unexpected insert error', async () => {
@@ -95,11 +92,11 @@ describe('P897: duplicate RSVP is not reported to Sentry', () => {
     const error = { code: '42501', message: 'permission denied for table event_rsvps' };
     mockInsert.mockResolvedValue({ data: null, error });
 
-    const success = await realEventsService.rsvpToEvent('evt-1', 'user-1');
+    const result = await realEventsService.rsvpToEvent('evt-1', 'user-1');
 
     expect(logDbError).toHaveBeenCalledTimes(1);
     expect(logDbError).toHaveBeenCalledWith('rsvpToEvent', error);
-    expect(success).toBe(false);
+    expect(result).toBe('failed');
   });
 
   it('still calls logDbError for an insert error carrying no code at all', async () => {

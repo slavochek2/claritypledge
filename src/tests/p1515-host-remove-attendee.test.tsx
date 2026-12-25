@@ -34,6 +34,15 @@ const removeEventAttendee = vi.fn();
 vi.mock('@/app/data/canvas-service', () => ({
   canvasService: { listSharedWithEvent: vi.fn().mockResolvedValue([]), removeEventAttendee: (...a: unknown[]) => removeEventAttendee(...a) },
 }));
+// P1927: the host's page now reads the waiting list on every event (people a promotion passed over can remain once a limit
+// is removed). No network in this test: nobody is waiting, nobody was removed, owed emails are not this test's subject.
+vi.mock('@/app/data/event-waitlist', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/app/data/event-waitlist')>()),
+  getWaitlistPublic: async () => [],
+  getWaitlistAnswersForHost: async () => ({}),
+  getMyEventRemoval: async () => false,
+  sendOwedPromotionEmails: () => {},
+}));
 vi.mock('@/lib/mixpanel', () => ({ analytics: { track: vi.fn(), identify: vi.fn() } }));
 vi.mock('@/lib/markdown', () => ({ renderMarkdownSafe: (s: string) => s, renderEventDescription: (s: string) => s }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));

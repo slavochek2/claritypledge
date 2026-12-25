@@ -68,7 +68,7 @@ function useFocusFirstMissing(form: React.RefObject<HTMLElement | null>, attempt
 }
 
 export function RegistrationQuestions({
-  open, datetime, timezone, canvasTiming = 'at_event', busy, onCancel, onSubmit, mode = 'register', signedIn = true, initial = null, initialPrep = null,
+  open, datetime, timezone, canvasTiming = 'at_event', busy, onCancel, onSubmit, mode = 'register', listed = false, signedIn = true, initial = null, initialPrep = null,
 }: {
   open: boolean;
   datetime: string;
@@ -81,6 +81,8 @@ export function RegistrationQuestions({
   onSubmit: (answers: RegistrationAnswers, extra?: { prep: PrepChoice }) => void;
   /** The waiting list uses the same form; only its title, button and closing line change. */
   mode?: 'register' | 'waitlist';
+  /** P1927: already on the waiting list: the form changes the answers (title and button say so). */
+  listed?: boolean;
   /** Signed out: the form ends in Continue and the sign-in line, and nothing is sent. */
   signedIn?: boolean;
   /** Answers saved before sign-up: they fill the form. */
@@ -156,13 +158,14 @@ export function RegistrationQuestions({
   };
 
   const doors = formatDoorsTime(datetime, timezone, 30);
-  const buttonLabel = !signedIn ? copy.CONTINUE_LABEL : busy ? (waitlist ? 'Joining...' : 'Registering...') : waitlist ? copy.WAITLIST_BUTTON : copy.FORM_TITLE;
+  const words = copy.questionsFormWords({ waitlist, listed, busy, signedIn, registerTitle: copy.FORM_TITLE });
+  const buttonLabel = words.button;
 
   return (
     <Dialog open={open} onOpenChange={next => { if (!next) close(); }}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto" data-testid="registration-questions">
         <DialogHeader>
-          <DialogTitle>{waitlist ? copy.WAITLIST_TITLE : copy.FORM_TITLE}</DialogTitle>
+          <DialogTitle>{words.title}</DialogTitle>
           <DialogDescription>{copy.FORM_LINE}</DialogDescription>
         </DialogHeader>
         <div className="space-y-5" ref={form}>

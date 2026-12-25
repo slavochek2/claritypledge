@@ -155,7 +155,8 @@ describe('P1529: the sign-up return for a flow that asks', () => {
       .mockResolvedValue({ success: true, data: newProfile });
     mockGetProfile.mockResolvedValue(null);
     mockGetEventBySlug.mockResolvedValue({ id: 'evt-1', slug: 'night-1', title: 'Night', datetime: '2026-11-14T11:30:00+00:00' });
-    mockRsvpToEvent.mockResolvedValue(true);
+    // P1927: rsvpToEvent returns a typed result (was boolean)
+    mockRsvpToEvent.mockResolvedValue('ok');
     mockAsksBeforeSeat.mockResolvedValue(false);
     mockRegisterFor.mockResolvedValue('ok');
     sessionStorage.clear();

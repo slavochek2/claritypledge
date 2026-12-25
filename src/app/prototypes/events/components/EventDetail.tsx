@@ -7,7 +7,6 @@ import { renderEventDescription } from '@/lib/markdown';
 import { shouldShowRsvpRepeat, type RsvpTrigger } from '../rsvp-repeat';
 import { profilePath } from '@/lib/utils';
 import { toast } from 'sonner';
-import { takeHiddenRsvpRefusal } from '@/app/data/event-hidden-rsvp';
 import { isSessionMismatch } from '@/lib/session-guard';
 import { useSignInAgain } from '@/app/hooks/useSignInAgain';
 import {
@@ -38,7 +37,10 @@ import { EventShareRow } from './EventShareRow';
 import { Button } from '@/components/ui/button';
 import { eventsService } from '@/app/data/events-service';
 import { canvasService } from '@/app/data/canvas-service';
-import { getMyEventRemoval } from '@/app/data/event-waitlist';
+import { getMyEventRemoval, joinWaitingList, sendOwedPromotionEmails } from '@/app/data/event-waitlist';
+import { saveWaitlistIntent } from '@/app/data/waitlist-intent';
+import { isSeated } from '@/app/data/rsvp-result';
+import { useEventFullState } from './use-event-full-state'; // P1927
 import { REMOVE_ATTENDEE_COPY } from '../remove-attendee-copy';
 import { EVENT_GRACE_HOURS } from '@/app/data/events-service-real';
 import { useAuth } from '@/auth';
@@ -69,9 +71,10 @@ import { useMeetingRegistration } from './use-meeting-registration'; // P1819
 import { meetingHostLine, useMeetingAnswersForHost } from './use-meeting-answers-for-host'; // P1819
 import { EventDemoFilm } from './EventDemoFilm'; // P1819
 import { MeetingKindsBlock, splitAfterWhyList } from './MeetingKindsBlock'; // P1819
-import { PlainPlacesLeftLine, placesLeft } from './PlainPlacesLeftLine'; // P1819
+import { PlainPlacesLeftLine } from './PlainPlacesLeftLine'; // P1819
 import { safeLinkHref } from '../location-utils';
-import { refusalMessage, useRegistrationStep } from './use-registration-step';
+import { joinOutcome, refusalMessage, useRegistrationStep } from './use-registration-step';
+import { REMOVED_NOTICE } from './registration-copy';
 import { useRegistrationReturn } from './use-registration-return';
 import { showsTopicVote } from '../topic-vote';
 import { TopicsPage } from '@/app/pages/topics-page';
@@ -101,7 +104,6 @@ import { BridgeGapGraphic } from './BridgeGapGraphic';
 const ROOM_JOIN_WINDOW_MS = 60 * 60 * 1000;
 
 /** P1700: shown in place of the Register / waiting-list action to a person the host removed. */
-const REMOVED_NOTICE = 'The host cancelled your registration for this event.';
 
 export function EventDetail() {
   const { slug } = useParams<{ slug: string }>();
@@ -443,13 +445,18 @@ export function EventDetail() {
   const registrationKind = recipeForEvent(event).registration;
   const asksBeforeSeat = eventAsksBeforeSeatSync(event); // P1675 R18: an optional hike is one tap, like Clarity Night
   const asksMastermind = registrationKind === 'mastermind';
+  // P1927: every limited event has a waiting list; this is the one full state of the page (host excluded, hidden events read by link).
+  const fullState = useEventFullState(event, { isRsvpd, isHostOfEvent });
+  const limited = fullState.limited;
   const hikeMinutes = hikeStatedMinutes(event, registrationKind === 'hike');
   const myArrival = useMyRegistrationArrival(event, user?.id);
   // P1586: nothing of the page is drawn yet, so the one page loader.
   const showRefusal = (refusal: 'full' | 'cancelled') => {
-    setEvent(e => (e ? (refusal === 'full' ? { ...e, attendeeCount: e.maxAttendees ?? e.attendeeCount } : { ...e, status: 'cancelled' }) : e));
-    // D24: in a flow that asks, "full" is the page's own line with the waiting list under it, not a toast.
-    if (!(refusal === 'full' && asksMastermind)) toast.error(refusalMessage(refusal));
+    // P1927: a 'full' refusal is held as its own state ("This event just filled up." with the waiting list, no toast), on
+    // every limited event; it no longer fakes the count.
+    if (refusal === 'full') fullState.markRefusedFull();
+    else setEvent(e => (e ? { ...e, status: 'cancelled' } : e));
+    if (!(refusal === 'full' && limited)) toast.error(refusalMessage(refusal));
   };
   // P1700: the host removed this signed-in, unregistered viewer. Read once per event; the notice replaces the Register action.
   // The result is keyed by (event, viewer): a different viewer's answer is never read as this viewer's.
@@ -474,7 +481,7 @@ export function EventDetail() {
     if (v) setRemovalRead({ key: removalKey, removed: true });
     return v;
   };
-  const registrationFull = asksMastermind && !!event && !isRsvpd && eventsService.isEventFull(event);
+  const registrationFull = limited && !isRsvpd && fullState.full;
   // P1855: every successful registration ends here, whatever the flow, the answer or the link: "You're registered" comes first.
   const eventReturnTo = safeRedirectOrNull(searchParams.get('returnTo'));
   const landRegistered = () => {
@@ -495,7 +502,7 @@ export function EventDetail() {
     hikeAsks: hikeAsksOf(event), // P1675 R18 (the preset's asks)
     // D24: full means the same form joins the waiting list; signed out, the form ends in Continue and sign-up comes next.
     full: registrationFull,
-    readsWaitlist: asksMastermind && !isRsvpd,
+    readsWaitlist: limited && !isRsvpd && !isHostOfEvent,
     onSignIn: () => {
       const returnTo = safeRedirectOrNull(searchParams.get('returnTo'));
       const target = returnTo ? `/events/${slug}?returnTo=${encodeURIComponent(returnTo)}` : `/events/${slug}`;
@@ -508,6 +515,9 @@ export function EventDetail() {
   const meeting = useMeetingRegistration({
     event: event ? { id: event.id, slug: event.slug } : null,
     userId: user?.id,
+    full: registrationFull, // P1927: the meeting form joins the waiting list with its answers
+    onListed: (a) => { registration.setOnWaitlist(true); registration.keepMeetingEntry(a); },
+    listedAnswers: registration.meetingEntry,
     onRegistered: landRegistered,
     onRefused: showRefusal,
     onClosed: () => { void checkRemovedAfterRefusal().then(v => { if (!v) toast.error("Couldn't register you. Please try again."); }); },
@@ -520,7 +530,7 @@ export function EventDetail() {
   });
   const meetingAnswers = useMeetingAnswersForHost(event?.id, !!isHost && asksMeeting, event?.attendees?.map(a => a.profileId).sort().join(','));
   // Just signed up and sent back here: saved answers register them, or the form opens (use-registration-return.ts).
-  useRegistrationReturn({ searchParams, setSearchParams, isLoggedIn: isLoggedIn && !!user, event, loading, asksBeforeSeat, isRsvpd, isHostOfEvent, registration, meeting });
+  useRegistrationReturn({ searchParams, setSearchParams, isLoggedIn: isLoggedIn && !!user, event, loading, asksBeforeSeat, isRsvpd, isHostOfEvent, registration, meeting, full: fullState.full });
 
   if (loading) return <ClarityPageLoader />;
 
@@ -587,11 +597,59 @@ export function EventDetail() {
   // with no timezone arithmetic — `event.timezone` is display-only.
   const roomRowLabel =
     !isPast && Date.now() >= eventDate.getTime() - ROOM_JOIN_WINDOW_MS ? 'Join now' : 'Event Room';
-  const isFull = eventsService.isEventFull(event);
+  const isFull = fullState.full;
 
   const askForm = () => (asksMeeting ? void meeting.ask() : registrationKind === 'hike' ? registration.askHike() : registration.ask());
+  /** P1927: a one-tap registration (no questions), typed by the server's answer. */
+  const seatOneTap = async (signedInUser: { id: string }) => {
+    if (!event) return;
+    setIsActionLoading(true);
+    const sentAt = networkMark();
+    let result;
+    try {
+      result = await eventsService.rsvpToEvent(event.id, signedInUser.id, event.slug);
+    } catch (err) {
+      setIsActionLoading(false);
+      // P1441: the client could not act as this person, so nothing was sent.
+      if (isSessionMismatch(err)) return signInAgain(event.slug, 'rsvp', eventReturnTo);
+      throw err;
+    }
+    setIsActionLoading(false);
+    if (isSeated(result)) {
+      if (result === 'ok') trackRsvpCompleted(event, 'signed_in');
+      landRegistered();
+    } else if (result === 'full' || result === 'cancelled') {
+      // P1603, P1927: the page's own state: the waiting list ("This event just filled up."), or the cancelled banner.
+      showRefusal(result);
+    } else if (await checkRemovedAfterRefusal()) {
+      // P1700: the host closed this person's registration; the page now shows its notice instead of an error.
+    } else {
+      // P1369: a request that never got through, or an unknown refusal.
+      toast.error(writeFailureMessage(null, 'Couldn\'t sign you up. Please try again.', sentAt));
+    }
+  };
+  /** P1927: a one-tap event that is full: the tap joins the waiting list (no answers). A free place registers instead. */
+  const joinOneTap = async (signedInUser: { id: string }) => {
+    if (!event) return;
+    setIsActionLoading(true);
+    let listed;
+    try {
+      listed = await joinWaitingList(event.slug, signedInUser.id);
+    } catch (err) {
+      setIsActionLoading(false);
+      if (isSessionMismatch(err)) return signInAgain(event.slug, 'rsvp', eventReturnTo);
+      throw err;
+    }
+    setIsActionLoading(false);
+    const next = joinOutcome(typeof listed === 'object' ? 'failed' : listed, {
+      onClosed: () => { void checkRemovedAfterRefusal(); },
+      onRefused: showRefusal,
+    });
+    if (next === 'listed') registration.setOnWaitlist(true);
+    else if (next === 'register') await seatOneTap(signedInUser); // not_full, or a place already held: 'already' lands registered
+  };
   const handleRsvp = async (trigger: RsvpTrigger) => {
-    if (!event || isPast || (isFull && !isRsvpd && !asksMastermind)) return;
+    if (!event || isPast) return;
     if (profilePending) return; // P1819: signed in, profile not read yet: never the signed-out path
     if (isLoggedIn && !user) { // P1819 review: the profile read failed; sign-up would only bounce them back here
       toast.error("Couldn't load your profile. Please reload the page and try again.");
@@ -601,6 +659,8 @@ export function EventDetail() {
 
     if (!isLoggedIn || !user) {
       if (asksBeforeSeat) return askForm(); // D24: the form first, sign-up after it
+      // P1927: a full one-tap event: sign-up first, and the sign-in return joins the list (or registers if a place is free).
+      if (isFull) saveWaitlistIntent(event.slug);
       const returnTo = safeRedirectOrNull(searchParams.get('returnTo'));
       const target = returnTo ? `/events/${slug}?returnTo=${encodeURIComponent(returnTo)}` : `/events/${slug}`;
       navigate(`/signup?redirect=${returnTo ? encodeURIComponent(target) : target}&action=rsvp`);
@@ -608,33 +668,8 @@ export function EventDetail() {
     }
     if (!canWrite()) return;
     if (asksBeforeSeat) return askForm();
-
-    setIsActionLoading(true);
-    const sentAt = networkMark();
-    let success: boolean;
-    try {
-      success = await eventsService.rsvpToEvent(event.id, user.id, event.slug);
-    } catch (err) {
-      setIsActionLoading(false);
-      // P1441: the client could not act as this person, so nothing was sent.
-      if (isSessionMismatch(err)) return signInAgain(event.slug, 'rsvp', eventReturnTo);
-      throw err;
-    }
-    setIsActionLoading(false);
-    const refusal = success ? null : takeHiddenRsvpRefusal();
-    if (success) {
-      trackRsvpCompleted(event, 'signed_in');
-      landRegistered();
-    } else if (refusal) {
-      // P1603: the link door said why. Show the state the page already has a message for: the "Event Full" button,
-      // or the cancelled banner, instead of the generic failure.
-      showRefusal(refusal);
-    } else if (await checkRemovedAfterRefusal()) {
-      // P1700: the host closed this person's registration; the page now shows its notice instead of an error.
-    } else {
-      // P1369: the service returns false for "full" AND for a request that never got through.
-      toast.error(writeFailureMessage(null, 'Couldn\'t sign you up. The event may be full or no longer available.', sentAt));
-    }
+    if (isFull && !isRsvpd) return joinOneTap(user);
+    return seatOneTap(user);
   };
 
   const handleCancelRsvp = () => {
@@ -659,6 +694,7 @@ export function EventDetail() {
     setIsActionLoading(false);
     if (success) {
       setIsRsvpd(false);
+      if (limited) sendOwedPromotionEmails(event.id); // P1927: the first in line may just have got this place
       // P1441 (UAT): the list came from the page load, so drop the canceller now — otherwise the
       // page shows "Reserve a seat" with them still listed under Participants.
       const me = user.id;
@@ -692,6 +728,7 @@ export function EventDetail() {
       return;
     }
     const gone = removeTarget.profileId;
+    if (limited) sendOwedPromotionEmails(event.id); // P1927: the removal may have promoted the first in line
     setEvent((prev) => (prev ? { ...prev, attendees: (prev.attendees ?? []).filter((a) => a.profileId !== gone) } : prev));
     // Re-read the list so the page shows what the server holds (the local filter above already took the person off).
     try {
@@ -755,23 +792,30 @@ export function EventDetail() {
       loading={isActionLoading}
       onRsvp={handleRsvp}
       asksBeforeSeat={asksMastermind}
-      placesLeft={asksMastermind ? eventsService.getSpotsRemaining(event) : null}
+      waitlistOpen={limited}
+      placesLeft={asksMastermind && typeof fullState.placesLeft === 'number' ? fullState.placesLeft : null}
       placesLimit={asksMastermind ? (event.maxAttendees ?? null) : null}
       hideNameLine={asksMeeting}
-      waitlist={asksMastermind ? { onList: registration.onWaitlist, filled: registration.filled, leaving: registration.leaving, onLeave: registration.leaveWaitlist } : undefined}
+      waitlist={limited ? {
+        onList: registration.onWaitlist,
+        filled: registration.filled || fullState.refusedFull,
+        leaving: registration.leaving,
+        onLeave: registration.leaveWaitlist,
+        onChange: asksBeforeSeat ? askForm : undefined, // P1927: an event that asked questions
+      } : undefined}
     />
   );
   // P1819: under the button, any limited event that is not a mastermind says how many places are left (the mastermind keeps its own line).
   const renderRsvpAction = (trigger: RsvpTrigger) => {
     const open = !removed && !removalPending && !isPast && !isFull;
-    const showPlaces = open && !asksMastermind && placesLeft(event.maxAttendees, event.attendees, event.hostId) !== null;
+    const showPlaces = open && !asksMastermind && typeof fullState.placesLeft === 'number';
     const showLink = open && isOnlineEvent;
     // P1819 (founder 2026-12-10): one quiet line under the button, phone bar and card alike: "20 of 20 places left · link line".
     const small = trigger === 'sticky_bar' ? 'text-xs' : 'text-sm';
     return (
       <>
         {renderRsvpButton(trigger)}
-        {showPlaces && <PlainPlacesLeftLine limit={event.maxAttendees ?? null} attendees={event.attendees} hostId={event.hostId} suffix={showLink ? ONLINE_LINK_AFTER_REGISTER_SHORT : undefined} className={`mt-1 text-center ${small} text-muted-foreground`} />}
+        {showPlaces && <PlainPlacesLeftLine limit={event.maxAttendees ?? null} left={fullState.placesLeft} suffix={showLink ? ONLINE_LINK_AFTER_REGISTER_SHORT : undefined} className={`mt-1 text-center ${small} text-muted-foreground`} />}
         {showLink && !showPlaces && <p className={`mt-1 text-center ${small} text-muted-foreground`} data-testid="online-link-after-register">{ONLINE_LINK_AFTER_REGISTER}</p>}
       </>
     );
@@ -1463,8 +1507,9 @@ export function EventDetail() {
                 );
               })()}
             </div>
-            {/* P1529 (founder, UAT round 1): the waiting list just below the participants, to the same people; the host adds with one tap. */}
-            {asksMastermind && (isHost || isRsvpd) && (
+            {/* P1529 (founder, UAT round 1): the waiting list just below the participants, to the same people; the host adds with one tap.
+                P1927: on every limited event; without a limit only the host reads it (people a promotion passed over can remain). */}
+            {((limited && isRsvpd) || isHost) && (
               <EventWaitlistList
                 eventId={event.id}
                 isHost={!!isHost}
@@ -1509,6 +1554,8 @@ export function EventDetail() {
           minutes={hikeMinutes}
           busy={registration.busy}
           signedIn={isLoggedIn}
+          mode={registrationFull ? 'waitlist' : 'register'}
+          listed={registration.onWaitlist}
           initial={registration.hikePrefill}
           nowOnly={registration.nowOnly}
           asks={hikeAsksOf(event)}
@@ -1521,6 +1568,8 @@ export function EventDetail() {
           key={event.id}
           open={meeting.asking}
           busy={meeting.busy}
+          mode={registrationFull ? 'waitlist' : 'register'}
+          listed={registration.onWaitlist}
           asksLinkedin={meeting.asksLinkedin}
           signedIn={isLoggedIn && !!user}
           initial={meeting.prefill}
@@ -1537,6 +1586,7 @@ export function EventDetail() {
           canvasTiming={event.canvasTiming}
           busy={registration.busy}
           mode={isFull && !isRsvpd ? 'waitlist' : 'register'}
+          listed={registration.onWaitlist}
           signedIn={isLoggedIn}
           initial={registration.prefill}
           initialPrep={registration.prefillPrep}

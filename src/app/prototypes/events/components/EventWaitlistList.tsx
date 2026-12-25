@@ -3,13 +3,21 @@
  * @description P1529 D24: the waiting list of a full mastermind event, shown just below Participants to the host and to registered
  * attendees. The host adds a person with one tap (host_add_from_waitlist registers them with their stored answers and the normal
  * confirmation email goes out). Renders nothing when the list is empty or unreadable. Same card and PersonRow as Participants.
+ * P1927: every limited event has it. The host also reads each waiting person's answers (one line, as for a registered person)
+ * and, when the automatic promotion passed someone over, why. Registered attendees see names and places in line only.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Loader2, UserPlus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PersonRow } from '@/app/components/shared/PersonRow';
-import { getWaitlistPublic, hostAddFromWaitlist, type WaitlistEntry } from '@/app/data/event-waitlist';
+import { getWaitlistAnswersForHost, getWaitlistPublic, hostAddFromWaitlist, waitlistReasonText, type WaitlistEntry, type WaitlistHostAnswers } from '@/app/data/event-waitlist';
+import { meetingHostLine } from './use-meeting-answers-for-host';
+import { hikeHostLine } from './hike-host-line';
+import { safeLinkHref } from '../location-utils';
+
+// [FOUNDER DECISION: copy] P1927: the host's line under a person the automatic promotion passed over. Proposed draft.
+const SKIPPED_PREFIX = 'Not added automatically: ';
 import { whenVisible } from '../when-visible';
 
 export interface EventWaitlistListProps {
@@ -35,22 +43,28 @@ export function EventWaitlistList({ eventId, isHost, onAdded, excludeProfileId, 
 
   // The exclude filter is applied at render, so reads depend only on eventId and refreshKey.
   const [allEntries, setAllEntries] = useState<WaitlistEntry[]>([]);
+  const [answers, setAnswers] = useState<Record<string, WaitlistHostAnswers>>({});
   const entries = excludeProfileId ? allEntries.filter((p) => p.profileId !== excludeProfileId) : allEntries;
   const setEntries = setAllEntries;
 
   const load = useCallback(async () => {
     const mine = ++generation.current;
     try {
-      const all = await getWaitlistPublic(eventId);
+      const [all, theirAnswers] = await Promise.all([
+        getWaitlistPublic(eventId),
+        // The answers are extra: a failed answers read never hides the list or its Add buttons.
+        isHost ? getWaitlistAnswersForHost(eventId).catch(() => ({})) : Promise.resolve({}),
+      ]);
       if (mine !== generation.current) return;
       setEntries(all);
+      setAnswers(theirAnswers);
       setReadFailed(false);
     } catch {
       if (mine !== generation.current) return;
       // The last list stays on screen, and the failure is said: an unreadable list is not an empty one.
       setReadFailed(true);
     }
-  }, [eventId, setEntries]);
+  }, [eventId, isHost, setEntries]);
 
   const retry = async () => {
     setRetrying(true);
@@ -96,8 +110,8 @@ export function EventWaitlistList({ eventId, isHost, onAdded, excludeProfileId, 
       <h2 className="font-semibold text-sm text-muted-foreground mb-4">Waiting list ({entries.length})</h2>
       <div className="space-y-2">
         {entries.map((entry) => (
+          <div key={entry.profileId} className="space-y-1">
           <PersonRow
-            key={entry.profileId}
             profileId={entry.profileId}
             slug={entry.slug}
             name={entry.name}
@@ -129,6 +143,8 @@ export function EventWaitlistList({ eventId, isHost, onAdded, excludeProfileId, 
               )
             }
           />
+          {isHost && <HostAnswerLines a={answers[entry.profileId]} />}
+          </div>
         ))}
       </div>
       {readFailed && (
@@ -138,5 +154,30 @@ export function EventWaitlistList({ eventId, isHost, onAdded, excludeProfileId, 
       )}
       {error && <p className="mt-3 text-sm text-destructive" role="alert" data-testid="event-waitlist-error">{error}</p>}
     </div>
+  );
+}
+
+/** P1927: the host's lines under a waiting person: their answers, and why the automatic promotion passed them over. */
+function HostAnswerLines({ a }: { a: WaitlistHostAnswers | undefined }) {
+  if (!a) return null;
+  const reason = a.skipReason ? (waitlistReasonText(a.skipReason) ?? a.skipReason) : null;
+  const link = a.meeting?.linkedin ? safeLinkHref(a.meeting.linkedin) : undefined;
+  return (
+    <>
+      {a.meeting && (
+        <p className="break-words [overflow-wrap:anywhere] px-1 text-xs text-muted-foreground" data-testid="waitlist-meeting-answers">
+          {meetingHostLine({ profileId: '', linkedinUrl: a.meeting.linkedin ?? '', frequency: a.meeting.frequency, kinds: a.meeting.kinds, own: a.meeting.own })}
+          {link && <>{' · '}<a href={link} target="_blank" rel="noopener noreferrer" className="text-blue-600 underline">LinkedIn</a></>}
+        </p>
+      )}
+      {a.hike && (
+        <p className="break-words [overflow-wrap:anywhere] px-1 text-xs text-muted-foreground" data-testid="waitlist-hike-answers">
+          {hikeHostLine({ profileId: '', ...a.hike })}
+        </p>
+      )}
+      {reason && (
+        <p className="px-1 text-xs text-destructive" data-testid="waitlist-skip-reason">{SKIPPED_PREFIX}{reason}</p>
+      )}
+    </>
   );
 }

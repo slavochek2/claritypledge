@@ -358,9 +358,14 @@ describe('realEventsService', () => {
         hostName: 'Host',
         hostSlug: 'host',
         attendeeCount: 5,
+        hostHasRsvp: false, // P1927: the count is known only with the host's own registration known (event-places.ts)
       };
 
       expect(realEventsService.isEventFull(event)).toBe(true);
+      // P1927: the host's own registration is not a place (the server's rule); 5 rows with the host's is 4 places taken.
+      expect(realEventsService.isEventFull({ ...event, hostHasRsvp: true })).toBe(false);
+      // Registrations not read: never claimed full.
+      expect(realEventsService.isEventFull({ ...event, hostHasRsvp: undefined })).toBe(false);
     });
   });
 
@@ -402,9 +407,11 @@ describe('realEventsService', () => {
         hostName: 'Host',
         hostSlug: 'host',
         attendeeCount: 3,
+        hostHasRsvp: false, // P1927: see isEventFull
       };
 
       expect(realEventsService.getSpotsRemaining(event)).toBe(7);
+      expect(realEventsService.getSpotsRemaining({ ...event, hostHasRsvp: true })).toBe(8);
     });
   });
 
@@ -472,85 +479,38 @@ describe('realEventsService', () => {
     });
   });
 
+  // P1927: the database enforces the limit (host excluded) under the event row lock, so the client no longer counts places;
+  // the result is typed (was a boolean: a duplicate and a full event were both `false`).
   describe('rsvpToEvent', () => {
-    it('returns true on successful RSVP', async () => {
-      // Mock the event lookup (capacity check)
-      mockSelect.mockReturnValueOnce({
-        eq: vi.fn().mockReturnValue({
-          single: vi.fn().mockResolvedValue({
-            data: { id: 'evt-1', max_attendees: 10, status: 'upcoming' },
-            error: null,
-          }),
-        }),
-      });
-      // Mock the attendee count check
-      mockSelect.mockReturnValueOnce({
-        eq: vi.fn().mockResolvedValue({ count: 5, error: null }),
-      });
-      // Mock the RSVP insert
+    const gate = (status: string) => mockSelect.mockReturnValueOnce({
+      eq: vi.fn().mockReturnValue({
+        single: vi.fn().mockResolvedValue({ data: { id: 'evt-1', max_attendees: 10, status }, error: null }),
+      }),
+    });
+
+    it("returns 'ok' on a new registration, with one read (the gate) and no client count", async () => {
+      gate('upcoming');
       mockInsert.mockResolvedValue({ data: { id: 'rsvp-1' }, error: null });
-
-      const success = await realEventsService.rsvpToEvent('evt-1', 'user-1');
-
-      expect(success).toBe(true);
+      expect(await realEventsService.rsvpToEvent('evt-1', 'user-1')).toBe('ok');
+      expect(mockSelect).toHaveBeenCalledTimes(1);
     });
 
-    it('returns false on duplicate RSVP', async () => {
-      // Mock the event lookup (capacity check)
-      mockSelect.mockReturnValueOnce({
-        eq: vi.fn().mockReturnValue({
-          single: vi.fn().mockResolvedValue({
-            data: { id: 'evt-1', max_attendees: 10, status: 'upcoming' },
-            error: null,
-          }),
-        }),
-      });
-      // Mock the attendee count check
-      mockSelect.mockReturnValueOnce({
-        eq: vi.fn().mockResolvedValue({ count: 5, error: null }),
-      });
-      // Mock duplicate RSVP error
+    it("returns 'already' on a duplicate registration (23505)", async () => {
+      gate('upcoming');
       mockInsert.mockResolvedValue({ data: null, error: { code: '23505' } });
-
-      const success = await realEventsService.rsvpToEvent('evt-1', 'user-1');
-
-      expect(success).toBe(false);
+      expect(await realEventsService.rsvpToEvent('evt-1', 'user-1')).toBe('already');
     });
 
-    it('returns false when event is full', async () => {
-      // Mock the event lookup (capacity check)
-      mockSelect.mockReturnValueOnce({
-        eq: vi.fn().mockReturnValue({
-          single: vi.fn().mockResolvedValue({
-            data: { id: 'evt-1', max_attendees: 10, status: 'upcoming' },
-            error: null,
-          }),
-        }),
-      });
-      // Mock the attendee count at capacity
-      mockSelect.mockReturnValueOnce({
-        eq: vi.fn().mockResolvedValue({ count: 10, error: null }),
-      });
-
-      const success = await realEventsService.rsvpToEvent('evt-1', 'user-1');
-
-      expect(success).toBe(false);
+    it("returns 'full' when the server refuses the insert as full", async () => {
+      gate('upcoming');
+      mockInsert.mockResolvedValue({ data: null, error: { code: 'P0001', message: 'this event is full', hint: 'full' } });
+      expect(await realEventsService.rsvpToEvent('evt-1', 'user-1')).toBe('full');
     });
 
-    it('returns false for cancelled event', async () => {
-      // Mock cancelled event lookup
-      mockSelect.mockReturnValueOnce({
-        eq: vi.fn().mockReturnValue({
-          single: vi.fn().mockResolvedValue({
-            data: { id: 'evt-1', max_attendees: 10, status: 'cancelled' },
-            error: null,
-          }),
-        }),
-      });
-
-      const success = await realEventsService.rsvpToEvent('evt-1', 'user-1');
-
-      expect(success).toBe(false);
+    it("returns 'cancelled' for a cancelled event, without trying the insert", async () => {
+      gate('cancelled');
+      expect(await realEventsService.rsvpToEvent('evt-1', 'user-1')).toBe('cancelled');
+      expect(mockInsert).not.toHaveBeenCalled();
     });
   });
 

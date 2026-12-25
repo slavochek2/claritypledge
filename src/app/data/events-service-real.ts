@@ -11,7 +11,9 @@ import { slugifyName } from './api';
 import { orgIdOf, readEventOrganizer, readEventOrgFooterNote, readOrganizationById, readRsvpGate, selectEventRowBySlug } from './event-slug-and-group-reads';
 import { hiddenSlugEnding } from './event-hidden-slug';
 import { rsvpToHiddenEvent } from './event-hidden-rsvp';
-import { columnsWithValuesBefore, updateNeedsEmail } from './event-update-changes';
+import { rsvpErrorResult, type RsvpResult } from './rsvp-result';
+import { eventIsFull, eventPlacesLeft } from '@/app/utils/event-places';
+import { columnsWithValuesBefore, limitChanged, updateNeedsEmail } from './event-update-changes';
 import { eventFlowFields, type EventFlowRow } from './event-flow-row';
 import { eventOptionalCreateColumns } from './event-create-columns';
 import { canvasTimingOf } from '@/app/types/event-fields';
@@ -141,6 +143,7 @@ async function upsertGroupChatUrl(eventId: string, url: string | null | undefine
       .from('event_private_info')
       .delete()
       .eq('event_id', eventId);
+    clearListReturnCache(); // P1364: events writes count as cached since P1927 (a limit or status change can register people); before any exit.
     if (error) {
       logDbError('upsertGroupChatUrl:delete', error);
       return false;
@@ -151,6 +154,7 @@ async function upsertGroupChatUrl(eventId: string, url: string | null | undefine
   const { error } = await supabase
     .from('event_private_info')
     .upsert({ event_id: eventId, group_chat_url: value, updated_at: new Date().toISOString() }, { onConflict: 'event_id' });
+  clearListReturnCache(); // P1364: events writes count as cached since P1927 (a limit or status change can register people); before any exit.
 
   if (error) {
     logDbError('upsertGroupChatUrl:upsert', error);
@@ -513,14 +517,14 @@ export const realEventsService: EventsService = {
     };
   },
 
+  // P1927: the server's rule, host excluded (event-places.ts).
   isEventFull(event: EventWithHost): boolean {
-    if (!event.maxAttendees) return false;
-    return (event.attendeeCount ?? 0) >= event.maxAttendees;
+    return eventIsFull(event);
   },
 
   getSpotsRemaining(event: EventWithHost): number | null {
-    if (!event.maxAttendees) return null;
-    return Math.max(0, event.maxAttendees - (event.attendeeCount ?? 0));
+    const left = eventPlacesLeft(event);
+    return left === 'unknown' ? null : left;
   },
 
   async createEvent(data: CreateEventInput): Promise<EventWithHost | null> {
@@ -568,6 +572,7 @@ export const realEventsService: EventsService = {
         )
       `)
       .single();
+    clearListReturnCache(); // P1364: events writes count as cached since P1927 (a limit or status change can register people); before any exit.
 
     if (error || !created) {
       logDbError('createEvent', error);
@@ -615,6 +620,7 @@ export const realEventsService: EventsService = {
 
       if (bannerUrl) {
         await supabase.from('events').update({ banner_url: bannerUrl }).eq('id', event.id);
+        clearListReturnCache(); // P1364: events writes count as cached since P1927 (a limit or status change can register people); before any exit.
       }
     })();
 
@@ -640,6 +646,7 @@ export const realEventsService: EventsService = {
       .eq('id', eventId)
       .eq('host_id', user.id)
       .select('id');
+    clearListReturnCache(); // P1364: events writes count as cached since P1927 (a limit or status change can register people); before any exit.
 
     if (error) {
       logDbError('updateEvent', error);
@@ -656,6 +663,8 @@ export const realEventsService: EventsService = {
     // failed after this point, a retry would find the stored fields already equal and send nothing, so the change
     // (a new time, say) would never be announced (code review, Codex).
     if (updateNeedsEmail(updateData, before)) invokeEventEmails('update', eventId); // false when no told column is written
+    // P1927: a changed limit can promote the first in line in the same write; their emails are sent now (the tick is the fallback).
+    if (limitChanged(updateData, before)) invokeEventEmails('promotions', eventId);
 
     // P1194: the group chat link is not a column on events — write it separately,
     // and only after the host check above has passed. A failure here must NOT be
@@ -756,57 +765,35 @@ export const realEventsService: EventsService = {
 
     // Fire-and-forget: send re-announcement to all attendees
     invokeEventEmails('uncancel', eventId);
+    invokeEventEmails('promotions', eventId); // P1927: reinstating promotes into free places; their emails now
 
     return true;
   },
 
   // P1603: `slug` is the link the RSVP was offered on; a hidden event cannot be read by id before the first RSVP.
-  async rsvpToEvent(eventId: string, profileId: string, slug?: string): Promise<boolean> {
+  // P1927: the database enforces the limit (host excluded) under the event row lock, so this no longer counts places
+  // itself; it maps the server's answer to a typed result. A duplicate is 'already' (was `false`).
+  async rsvpToEvent(eventId: string, profileId: string, slug?: string): Promise<RsvpResult> {
     log(' rsvpToEvent:', { eventId, profileId });
-
-    // KNOWN LIMITATION: Capacity check is not fully atomic with insert.
-    // Under high concurrent load, it's possible for two RSVPs to both pass
-    // the capacity check and both insert, exceeding max_attendees by 1.
-    // For MVP traffic levels this is acceptable. For production scale,
-    // consider using a database trigger or stored procedure.
-    // See: code review 2026-01-19
     const event = await readRsvpGate(eventId, slug);
 
     if (!event) {
       log('ERROR: rsvpToEvent: Event not found');
-      return false;
+      return 'not_found';
     }
     if (event.is_hidden) return rsvpToHiddenEvent(eventId, profileId, slug, true); // P1603: the link is the proof
 
     // Don't allow RSVP to cancelled events
     if (event.status === 'cancelled') {
       log(' rsvpToEvent: Event is cancelled');
-      return false;
-    }
-
-    // Check capacity if max_attendees is set
-    if (event.max_attendees) {
-      const { count, error: countError } = await supabase
-        .from('event_rsvps')
-        .select('id', { count: 'exact', head: true })
-        .eq('event_id', eventId);
-
-      if (countError) {
-        logDbError('rsvpToEvent.count', countError);
-        return false;
-      }
-
-      if ((count ?? 0) >= event.max_attendees) {
-        log(' rsvpToEvent: Event is full');
-        return false;
-      }
+      return 'cancelled';
     }
 
     // P1441: never insert as anyone but `profileId` — an anonymous insert fails RLS and reads to
-    // the person as "event full". Checked right before the insert (not before the reads above),
-    // and the server's 401 answer is mapped too, since the session can still vanish in between.
+    // the person as "event full". Checked right before the insert, and the server's 401 answer is
+    // mapped too, since the session can still vanish in between.
     // The caller turns SessionMismatchError into "please sign in again".
-    if (!(await guardSeatWrite(profileId))) return false;
+    if (!(await guardSeatWrite(profileId))) return 'failed';
 
     // Insert RSVP
     let inserted;
@@ -825,23 +812,17 @@ export const realEventsService: EventsService = {
     if (isAnonymousRlsDenial(error, status)) throw new SessionMismatchError(profileId);
 
     if (error) {
-      // P897: 23505 = unique violation (already RSVP'd). That is an expected,
-      // user-recoverable case — a double-click race or a re-invoke on stale
-      // state — so it must be classified BEFORE logDbError, not after. Logging
-      // first shipped a Sentry error event for every duplicate. Mirrors the
-      // guards in badge-service-real.ts:62 and stories-service-real.ts:613.
-      // Return value stays `false` (pinned by events-service-real.test.ts);
-      // only the Sentry report is suppressed.
-      if (error.code !== '23505') {
-        logDbError('rsvpToEvent', error);
-      }
-      return false;
+      // P897: a duplicate (23505), a full event and a removal are expected answers, classified BEFORE logDbError so
+      // none of them ships a Sentry event. Only an unknown error is reported.
+      const result = rsvpErrorResult(error);
+      if (result === 'failed') logDbError('rsvpToEvent', error);
+      return result;
     }
 
     // Fire-and-forget: send confirmation + schedule the reminder email
     invokeEventEmails('rsvp', eventId, profileId);
 
-    return true;
+    return 'ok';
   },
 
   async cancelRsvp(eventId: string, profileId: string): Promise<boolean> {

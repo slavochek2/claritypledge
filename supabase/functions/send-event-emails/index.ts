@@ -1,6 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
 import { buildCorsHeaders, stdServe as serve } from '../_shared/members-only-serve.ts'; // P1809: refuses a guest
-import { removedResponse } from '../_shared/removal-email.ts';
 import {
   buildCancellation,
   buildConfirmation,
@@ -26,6 +25,8 @@ import {
 import { clearMessageIds } from '../_shared/rsvp-message-ids.ts';
 import { callerHasRsvp } from '../_shared/rsvp-guard.ts';
 import { hostAddRecipient } from '../_shared/host-add-recipient.ts';
+import { withPromotedIntro } from '../_shared/waitlist-emails.ts';
+import { configuredServiceKey, type ConfirmPromoted, type EmailRequest, isPromotionsTick, mailWaiting, promotionsResponse, selfAnsweringAction } from './routing.ts';
 
 /**
  * P1256: is this stored value an id Mailgun can actually be asked to cancel?
@@ -61,7 +62,9 @@ async function handleRsvpFor(supabase: SupabaseClient, eventId: string, caller: 
   if (recipient) await handleRsvpIfRegistered(supabase, eventId, recipient, req);
 }
 
-async function handleRsvp(supabase: SupabaseClient, eventId: string, userId: string, req: Request) {
+/** Sends the confirmation (P1927: with the promotion intro when the waiting list gave the place) and returns what the
+ *  send returned, or undefined when nothing was sent (no address, event already started). */
+async function handleRsvp(supabase: SupabaseClient, eventId: string, userId: string, req: Request, opts: { promoted?: boolean } = {}): Promise<unknown> {
   const { data: event } = await supabase
     .from('events')
     .select('id, title, datetime, duration_minutes, timezone, location, description, slug, host_id, status, preparation_enabled, series_slug, flow, canvas_timing, hike_registration')
@@ -77,7 +80,7 @@ async function handleRsvp(supabase: SupabaseClient, eventId: string, userId: str
     .single();
 
   // P1809: a person with no email (a guest) has nobody to mail: skipped, never an exception.
-  if (!profile?.email?.trim()) return;
+  if (!profile?.email?.trim()) return undefined;
 
   const email = profile.email;
   const profileName = profile.name as string | null;
@@ -113,7 +116,8 @@ async function handleRsvp(supabase: SupabaseClient, eventId: string, userId: str
       // P1675 R7: the group chat link, only after this person's active registration row is read (whatever the preparation flag).
       isHike(event) ? await loadGroupChatUrl(supabase, eventId, userId) : null,
     ), event, hikeAnswers);
-    const confirmationId = await sendEmail({ to: email, kind: 'event_confirmation', accountFooter: true, ...confirmation });
+    const sent = opts.promoted ? withPromotedIntro(confirmation, event.title) : confirmation; // P1927: "you got a place"
+    const confirmationId = await sendEmail({ to: email, kind: 'event_confirmation', accountFooter: true, ...sent });
     await logEmailSend(supabase, {
       eventId,
       profileId: userId,
@@ -145,6 +149,7 @@ async function handleRsvp(supabase: SupabaseClient, eventId: string, userId: str
         console.log(`starting-soon on rsvp ${rsvpId}: ${outcome}`);
       }
     }
+    return confirmationId;
   }
 }
 
@@ -191,6 +196,8 @@ async function handleCancel(supabase: SupabaseClient, eventId: string, req: Requ
       });
     }
   }));
+  await mailWaiting(supabase, eventId, 'cancellation', (to, name) =>
+    sendEmail({ to, kind: 'event_cancellation', accountFooter: true, ...buildCancellation(event, name, linkBaseFor(req)) }));
 }
 
 async function handleUncancel(supabase: SupabaseClient, eventId: string, req: Request) {
@@ -235,6 +242,8 @@ async function handleUncancel(supabase: SupabaseClient, eventId: string, req: Re
       });
     }
   }));
+  await mailWaiting(supabase, eventId, 'uncancel', (to, name) =>
+    sendEmail({ to, kind: 'event_uncancel', accountFooter: true, ...buildUncancel(event, name, linkBaseFor(req)) }));
 }
 
 /** An ISO time to store for a scheduled send, or null when that moment has already passed. */
@@ -364,12 +373,12 @@ async function handleUpdate(supabase: SupabaseClient, eventId: string, req: Requ
       console.error(`update: could not clear message ids for rsvp ${rsvp.id} (${cleared}) — rescheduled emails will not go out`);
     }
   }));
+  await mailWaiting(supabase, eventId, 'update', (to, name) =>
+    sendEmail({ to, kind: 'event_update', accountFooter: true, ...buildUpdate(event, name, linkBaseFor(req)) }));
 }
 
 // ── Entry point ───────────────────────────────────────────────────────────────
 
-/** The request body. `userId` names the rsvp recipient when the host adds someone from the waiting list (P1529 D24). */
-type EmailRequest = { action: 'rsvp' | 'cancel' | 'uncancel' | 'update' | 'removed'; eventId: string; userId?: string };
 
 /** cancel, uncancel and update are the event host's alone; every other action passes here (P1700: extracted unchanged from
  *  serve() so the entry point does not grow). */
@@ -387,22 +396,18 @@ serve(async (req: Request) => {
   }
 
   try {
-    const mailgunApiKey = Deno.env.get('MAILGUN_API_KEY');
-    const mailgunDomain = Deno.env.get('MAILGUN_DOMAIN');
-    if (!mailgunApiKey || !mailgunDomain) {
+    const serviceRoleKey = configuredServiceKey();
+    if (!serviceRoleKey) {
       return new Response(
         JSON.stringify({ error: 'Service temporarily unavailable' }),
         { status: 500, headers: { 'Content-Type': 'application/json', ...corsHeaders } },
       );
     }
 
-    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-    if (!SUPABASE_URL || !SUPABASE_ANON_KEY || !serviceRoleKey) {
-      return new Response(
-        JSON.stringify({ error: 'Service temporarily unavailable' }),
-        { status: 500, headers: { 'Content-Type': 'application/json', ...corsHeaders } },
-      );
-    }
+    const body = await req.json().catch(() => ({})) as EmailRequest;
+
+    const confirm: ConfirmPromoted = (db, e, u) => handleRsvp(db, e, u, req, { promoted: true });
+    if (isPromotionsTick(body, req)) return await promotionsResponse(createClient(SUPABASE_URL, serviceRoleKey), null, confirm, corsHeaders);
 
     const authHeader = req.headers.get('Authorization');
     if (!authHeader?.startsWith('Bearer ')) {
@@ -426,7 +431,7 @@ serve(async (req: Request) => {
     const authenticatedUserId = user.id;
     const supabaseClient = createClient(SUPABASE_URL, serviceRoleKey);
 
-    const { action, eventId, userId: targetUserId } = await req.json() as EmailRequest;
+    const { action, eventId, userId: targetUserId } = body;
 
     if (!action || !eventId) {
       return new Response(
@@ -435,8 +440,8 @@ serve(async (req: Request) => {
       );
     }
 
-    // P1700: the removal email (_shared/removal-email.ts) answers for itself: 400 / 403 / 502 / 200.
-    if (action === 'removed') return await removedResponse(supabaseClient, eventId, authenticatedUserId, targetUserId, corsHeaders);
+    const own = await selfAnsweringAction(supabaseClient, body, authenticatedUserId, confirm, corsHeaders);
+    if (own) return own;
 
     if (!(await hostMayRun(supabaseClient, action, eventId, authenticatedUserId))) {
       return new Response(

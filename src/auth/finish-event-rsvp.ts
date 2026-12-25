@@ -7,6 +7,8 @@
 import type { NavigateFunction } from "react-router-dom";
 import { rsvpToEvent } from "@/app/data/api";
 import { registerForEvent } from "@/app/data/event-registration";
+import { joinWaitingList } from "@/app/data/event-waitlist";
+import { takeWaitlistIntent } from "@/app/data/waitlist-intent";
 import { eventRedirectParts, JUST_REGISTERED, registrationLanding } from "@/app/prototypes/events/registration-landing";
 import { isSessionMismatch, type SeatAction } from "@/lib/session-guard";
 import { autoRsvpDestination } from "./auto-rsvp-destination";
@@ -29,6 +31,8 @@ export async function finishEventRsvp({ redirectPath, registrationSource, userId
       (event, answers) => registerForEvent(event, userId, answers), // P1529 D24: the answers saved before sign-up
       userId,
       returnTo,
+      // P1927: a one-tap event that is full: a person who asked for the list before signing in joins it (no answers).
+      async (event) => { if (takeWaitlistIntent(event.slug)) await joinWaitingList(event.slug, userId); },
     );
     if (!destination) return false;
     const landed = destination === registrationLanding(slug, returnTo);

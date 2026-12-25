@@ -1,4 +1,5 @@
 import type { ListReadOptions, MyEvents } from './event-list-reads';
+import type { RsvpResult } from './rsvp-result';
 import type { EventWithHost, EventAttendee, EventPracticeRoom, SeriesContent, EventMeetingMode } from '@/app/types';
 
 export interface EventsService {
@@ -67,7 +68,8 @@ export interface EventsService {
   cancelEvent(eventId: string): Promise<boolean>;
   uncancelEvent(eventId: string): Promise<boolean>;
   /** P1603: `slug` is the link the RSVP was offered on; it lets a link holder RSVP to a hidden event they cannot yet read by id. */
-  rsvpToEvent(eventId: string, profileId: string, slug?: string): Promise<boolean>;
+  /** P1927: the server's answer; 'ok' and 'already' mean the person holds a place. */
+  rsvpToEvent(eventId: string, profileId: string, slug?: string): Promise<RsvpResult>;
   cancelRsvp(eventId: string, profileId: string): Promise<boolean>;
 
   // P406: Practice Rooms

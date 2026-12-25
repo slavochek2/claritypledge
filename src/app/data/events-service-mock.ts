@@ -1,5 +1,6 @@
 import type { EventsService, CreateEventInput, UpdateEventInput } from './events-service.interface';
 import type { MyEvents } from './event-list-reads';
+import type { RsvpResult } from './rsvp-result';
 import type { EventWithHost, EventAttendee, EventPracticeRoom, SeriesContent, EventMeetingMode } from '@/app/types';
 import { hikeRegistrationOf, type HikeRegistration } from './hike-answer-model';
 // Mock data archived after P61.1 production backend implementation
@@ -236,12 +237,12 @@ export const mockEventsService: EventsService = {
     return true;
   },
 
-  async rsvpToEvent(eventId: string, _profileId: string): Promise<boolean> {
+  async rsvpToEvent(eventId: string, _profileId: string): Promise<RsvpResult> {
     const event = mockEvents.find(e => e.id === eventId);
-    if (!event) return false;
-    if (event.status === 'cancelled') return false;
-    if (mockIsFull(event)) return false;
-    if (mockIsRsvpd(eventId)) return false;
+    if (!event) return 'not_found';
+    if (event.status === 'cancelled') return 'cancelled';
+    if (mockIsRsvpd(eventId)) return 'already'; // P1927: removed and already-registered come before full
+    if (mockIsFull(event)) return 'full';
 
     mockCurrentUser.rsvpdEventIds.push(eventId);
     // Also add to attendees list
@@ -251,7 +252,7 @@ export const mockEventsService: EventsService = {
       slug: mockCurrentUser.slug,
       avatarColor: mockCurrentUser.avatarColor,
     });
-    return true;
+    return 'ok';
   },
 
   async cancelRsvp(eventId: string, _profileId: string): Promise<boolean> {

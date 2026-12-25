@@ -230,10 +230,11 @@ describe.each([
     expect(logDbError).not.toHaveBeenCalled();
   });
 
-  it('an unreachable auth server is a network failure (false), never "sign in again", and sends nothing (/finish review)', async () => {
+  it('an unreachable auth server is a network failure (failed), never "sign in again", and sends nothing (/finish review)', async () => {
     const rsvp = await getRsvp();
     mockGetSession.mockResolvedValue({ data: { session: null }, error: { name: 'AuthRetryableFetchError', status: 0 } });
-    await expect(rsvp('evt-1', USER)).resolves.toBe(false);
+    // P1927: rsvpToEvent returns a typed result (was boolean)
+    await expect(rsvp('evt-1', USER)).resolves.toBe('failed');
     expect(mockInsert).not.toHaveBeenCalled();
   });
 
@@ -245,14 +246,14 @@ describe.each([
       .mockResolvedValueOnce({ data: { session: null } })
       .mockResolvedValueOnce({ data: { session: null } })
       .mockResolvedValue({ data: { session: sessionOf(USER) } });
-    await expect(rsvp('evt-1', USER)).resolves.toBe(true);
+    await expect(rsvp('evt-1', USER)).resolves.toBe('ok');
     expect(mockInsert).toHaveBeenCalledWith({ event_id: 'evt-1', profile_id: USER });
   });
 
   it('inserts unchanged when the client session matches', async () => {
     const rsvp = await getRsvp();
     mockGetSession.mockResolvedValue({ data: { session: sessionOf(USER) } });
-    await expect(rsvp('evt-1', USER)).resolves.toBe(true);
+    await expect(rsvp('evt-1', USER)).resolves.toBe('ok');
     expect(mockInsert).toHaveBeenCalledTimes(1);
   });
 
@@ -260,7 +261,7 @@ describe.each([
     const rsvp = await getRsvp();
     mockGetSession.mockResolvedValue({ data: { session: sessionOf(USER) } });
     mockInsert.mockResolvedValue({ data: null, status: 403, error: { code: '42501', message: 'new row violates row-level security policy' } });
-    await expect(rsvp('evt-1', USER)).resolves.toBe(false);
+    await expect(rsvp('evt-1', USER)).resolves.toBe('failed');
     expect(logDbError).toHaveBeenCalledWith('rsvpToEvent', expect.objectContaining({ code: '42501' }));
   });
 });
