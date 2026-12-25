@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 635
+**Next ID:** 637
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6047,5 +6047,27 @@ On the Android store app, a one-to-one call ended from the system or a headset b
 The fix for Back after Google sign-in (P1913, commit 05d099e7a) is on main but not in the Play Store app, which is still build 2. Nothing tells the founder when app code is merged but not released: /push and /day do not look at `android/app/`. Founder asked for both on 2026-12-25: publish it, and fix the procedure so it cannot be forgotten.
 
 Proposed: record the commit of each Play release; /push compares `android/app/` with it, builds and uploads a new version, and asks once before it goes to everyone; /day keeps showing a release that is owed until Google has published it. Done when build 3 is live on Google Play and a test shows /push and /day both report an unreleased app change.
+
+---
+
+## Run the two call tests changed by P1894 on the shared TEST server
+
+**ID:** INBOX-635
+**Date:** 2026-12-25
+**Status:** proposed
+**due:** week
+
+`e2e/p1822-call-prompts.spec.ts` and `e2e/p1892-meeting-hours.spec.ts` expect the Upgrade link to name the billing period since P1894. They need the call server, so they could not run on a private lane, and on 2026-12-25 the shared server had no free slot for over 20 minutes. The public live-site test (`npm run smoke:prod`) waited in the same queue and did not run either; ten public pages answered 200, and the signed-in live test and a real purchase passed. Done when all three have run and pass, or a failure is filed as a bug. Droppable once a full end-to-end run on main covers both files.
+
+---
+
+## Add the current plans and prices to the lean canvas through /docs-strategy-update
+
+**ID:** INBOX-636
+**Date:** 2026-12-25
+**Status:** proposed
+**due:** week
+
+docs/lean-canvas.md does not name the plans sold since P1894 (2026-12-25): Premium at $83 a month paid yearly or $119 monthly, per host, and Guided start at $1,800 for three months, continuing as Premium. The decisions are in docs/decisions.md, 2026-12-22 and 2026-12-24 (P1894). Done when the revenue part of the canvas agrees with them, or the founder decides that prices live only in the decision log.
 
 ---
