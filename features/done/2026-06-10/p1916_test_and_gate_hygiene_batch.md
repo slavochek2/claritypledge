@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: task
 rank: 450
 workstream: infrastructure
@@ -7,13 +7,13 @@ created_date: '2026-12-25'
 tags: [tests, typecheck, analytics, hygiene]
 disclosure: public
 intent: cold-start
-delivery_stage: dev
 pipeline_ran: [create-spec, dev]
 exec_model: opus
 exec_effort: high
 driver: anomaly
 spec_review_hash: 79d3019f35a491819f9b6fc95ce12b24195622a86aec0552194256f8cfaa04ca
 spec_review_vendors: [codex, gemini, openrouter]
+completed_at: 2026-12-25
 ---
 
 # P1916: Test and gate hygiene batch: NaN in an analytics event, one flaky test, long-skipped tests
