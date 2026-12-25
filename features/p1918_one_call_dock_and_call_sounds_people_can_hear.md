@@ -243,6 +243,15 @@ The reviewer's two findings were not caused by this change and are for the real-
 browser at phone width shows the page's scrollbar beside the full-screen incoming card, and a name of 22
 letters pushes "Calling…" out of the top pill at 320 px.
 
+**After the review (three rounds, finished).** Only what is new fades in, and once: the other person's picture stays as it is
+when the call is answered or declined, Chat does not fade again when a tap brings the buttons back, and nothing fades when a
+call is opened again from its strip. A camera turned on during the call fades in at its first frame. Left as they are, all
+small: a camera turned on also fades in inside the floating window; Chat fades once more when a browser window is resized
+across 1024 px; on a desktop the person called sees Share appear without a fade; keyboard focus is lost when the call is
+answered (as before this change); the connected sound can be missed when the second press of Call and a late server reply
+cross. To check on the installed Android app: Accept on the phone's own call screen, then the connected sound plays at
+once and not at the first tap.
+
 ## Cost Budget
 
 Tests count as traffic (metered-services rule 6). The app adds no request, timer or metered call: the dock, the fades and
@@ -252,6 +261,7 @@ the sounds are made in the browser. What is new is one browser suite, `e2e/p1918
 |---|---|---|---|
 | Requests | 0 new | 0 new | 149 from the pages, counted in one run + about 30 for set-up and clean-up (2 users x 10, 1 organisation, 1 chat) = about 180 |
 | Egress (bytes) | 0 new | 0 new | 51 KB of response bodies and headers from the TEST server, counted in the same run |
+| Gemini input (the support guide is 554 characters longer and goes into each support answer) | 554 characters = at most 265 tokens an answer by the app's estimate x $0.75 per million = $0.0002 | answers per hour x $0.0002 | 0 |
 | Log lines | 0 new | 0 new | 1 per request = about 180 |
 | Users created and deleted | 0 | 0 | 2 created, 2 deleted (the run's own ledger) |
 | Call minutes | 0 new | 0 new | 2 people x about 1 minute = about 2, on our own server (P1882), so no charge per minute |
@@ -260,7 +270,8 @@ the sounds are made in the browser. What is new is one browser suite, `e2e/p1918
 - **Fits the plan limit today?** Yes. The target is the self-hosted TEST server, a fixed-price machine in the registry, so a
   run adds no per-request charge. Runs are by hand on changes to the call screen: `runs per month` x 180 requests, x 51 KB,
   x 2 users. At 25 runs a month that is 4,500 requests, 1.3 MB and 50 users.
-- **Fits at 10x?** Yes: 250 runs is 45,000 requests, 13 MB and 500 users. If TEST were switched back to hosted, 500 users is
+  Support answers stay under the support key's own limit of $3.00 a day in total, which this does not change.
+- **Fits at 10x?** Yes: ten times the answers still stops at that limit; 250 runs is 45,000 requests, 13 MB and 500 users. If TEST were switched back to hosted, 500 users is
   1% of the free plan's 50,000 and 13 MB is 0.3% of its 5 GB of egress.
 - **Upgrade:** none needed.
 
