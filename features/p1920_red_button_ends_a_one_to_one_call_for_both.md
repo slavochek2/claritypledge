@@ -288,7 +288,7 @@ Added at code review round 3 (Codex 1).
 
 | Path | Requests per occurrence | Note |
 |---|---|---|
-| End call in a one-to-one (screen, bar, window) | 1 `hang_up` RPC + 1 engine disconnect; when that try fails, 1 retry (after 0.5 to 1.5 s, and only once the tab is shown; a page close or sign-out meanwhile sends it once more, as P1793 does for every call) and the failed try's server log line (rules 4 and 5, code review round 6, Codex 3) | Replaces P1793's leave (1 engine disconnect + 1 chat read). The other person no longer sits alone for up to 5 participant-minutes (P1793's alone tail), and a running transcript stops with the call: a saving. |
+| End call in a one-to-one (screen, bar, window) | 1 `hang_up` RPC + 1 engine disconnect; when that try fails, 1 retry (after 0.5 to 1.5 s, and only once the tab is shown); while it is owed (until the retry settles), a page close or sign-out sends it once more (P1793's owed-request takeover). At most 3 `hang_up` per press and the failed try's server log line (rules 4 and 5, code review round 6, Codex 3) | Replaces P1793's leave (1 engine disconnect + 1 chat read). The other person no longer sits alone for up to 5 participant-minutes (P1793's alone tail), and a running transcript stops with the call: a saving. |
 | Starting or joining a group or event call from a one-to-one (D3) | +1 `hang_up` RPC, +1 retry when it fails (as above) | Before, the one-to-one was left with an alone tail. |
 | The held "left the call" line | 0 | A local wait; the screen already ticks once a second. |
 | The floating window's clock | 0 | A 1 s local re-render while a one-to-one departure is held (at most 5 s); no request. |
@@ -311,11 +311,12 @@ Verdict: fits; no new recurring request. Per e2e run: about 22 requests typical,
 - [x] The person who pressed is not offered Rejoin, and a new Call from the chat rings the other person
       (it does not join a call left running).
       Evidence: e2e on TEST at 86c19cc88, rebased onto P1918 (29 of 30; the one failure is p1847:156, INBOX-589, not this change): the same test asserts no leave screen and no Rejoin on A, and `callAgainFromChat` shows B's incoming card.
-- [ ] The same holds from the call bar and from the floating call window: the call ends for both, the presser
+- [x] The same holds from the call bar and from the floating call window: the call ends for both, the presser
       is offered no Rejoin, and the other person reads "The call has ended." within 10 seconds.
-      Evidence: the bar: e2e P1863 case, 727 ms. The window: e2e "A presses End call in the floating window" on
-      TEST (E2E_WINDOW_RESULT); its press sending the hang-up at once from a hidden tab (D4):
-      p1920-end-call-for-both.test.tsx, failing when the first send waits for the tab (exit 1).
+      Evidence: e2e/p1711-chat-calls.spec.ts on TEST at 44cfc4802's content, 19 of 19: the bar 643 ms; the window, a
+      pointer click on End call in the floating window, 499 ms, with no Rejoin and no running call after. Its press
+      sending the hang-up at once from a hidden tab (D4), and a failed try retried only once shown:
+      p1920-end-call-for-both.test.tsx, each failing on its mutant (exit 1).
 - [x] A press while this tab's own Rejoin is still connecting drops that join and sends one hang-up for the
       old call, with no leave screen. A press while a D8 takeover join is still connecting drops that join
       and sends none.
@@ -357,9 +358,12 @@ Verdict: fits; no new recurring request. Per e2e run: about 22 requests typical,
 
 ## Done-When
 
-- [ ] Every Acceptance Criterion above is ticked with its evidence.
+- [x] Every Acceptance Criterion above is ticked with its evidence.
 - [x] The two-person browser test passes on TEST.
       Evidence: e2e on TEST at 86c19cc88, rebased onto P1918 (29 of 30; the one failure is p1847:156, INBOX-589, not this change).
+      Latest: e2e/p1711-chat-calls.spec.ts at 44cfc4802's content, 19 of 19 (the window site added), and P1918's
+      e2e/p1918-call-dock.spec.ts 6 of 6. One earlier run of the same suite failed on B's LiveKit console errors as the
+      call ended (1 in about 10 runs), filed as INBOX-646.
 - [x] The Android store app follow-up (system or headset hang-up only leaves) is filed in the task inbox.
       Evidence: INBOX-633 (local main 6fae58f7a).
 

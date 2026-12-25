@@ -1094,17 +1094,19 @@ test('P1920: A presses End call in the floating window: the call ends for both; 
   await expect.poll(windowEnd, { message: "the window's red button", timeout: 15_000 }).toBe(CALL_SCREEN_COPY.endCall);
   // Review round 9 (Codex 4): a real pointer click on the window's own page (as P1796's share test does), so a covered
   // or offscreen button fails; the press time is taken inside the window when the click lands.
+  // Review round 10 (Gemini 1, 2; Codex 3): End call closes the window, so the listener is installed from the call's
+  // page on the window's document and keeps the time on the call's page; it records only the first press on End call.
   const pip = await floatingWindowPage(pageA);
-  await pip.evaluate(() => {
-    const w = window as unknown as { __p1920PressedAt: number | null };
+  await pageA.evaluate(() => {
+    const w = window as unknown as { __p1920PressedAt: number | null; documentPictureInPicture: { window: Window | null } };
     w.__p1920PressedAt = null;
-    document.addEventListener('click', (e) => {
+    w.documentPictureInPicture.window?.document.addEventListener('click', (e) => {
       if (w.__p1920PressedAt === null && (e.target as Element | null)?.closest?.('[data-testid="floating-call-end"]')) w.__p1920PressedAt = Date.now();
-    }, { capture: true, once: true });
+    }, true);
   });
   await watchEndOnB();
   await pip.getByTestId('floating-call-end').click({ timeout: 15_000 });
-  const pressedAt = await pip.evaluate(() => (window as unknown as { __p1920PressedAt: number | null }).__p1920PressedAt).catch(() => null);
+  const pressedAt = await pageA.evaluate(() => (window as unknown as { __p1920PressedAt: number | null }).__p1920PressedAt);
   expect(pressedAt, 'the press in the floating window reached it').not.toBeNull();
   await expectEndOnB(pressedAt!, 'End call in the floating window');
   await expect(pageA.getByTestId('call-rejoin')).toHaveCount(0);

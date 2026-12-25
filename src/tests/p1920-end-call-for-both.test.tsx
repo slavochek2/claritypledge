@@ -134,7 +134,8 @@ describe('P1920 reason per caller, through the real useDirectEnd', () => {
       state = 'visible';
       await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
       await waitFor(() => expect(h.respondCall).toHaveBeenCalledTimes(2));
-      expect(h.respondCall).toHaveBeenLastCalledWith('d1', 'hang_up');
+      await act(async () => { await new Promise((r) => setTimeout(r, 1800)); }); // review round 10 (Codex 4): nothing more follows
+      expect(h.respondCall.mock.calls).toEqual([['d1', 'hang_up'], ['d1', 'hang_up']]);
     } finally {
       if (was) Object.defineProperty(document, 'visibilityState', was);
       else delete (document as unknown as Record<string, unknown>).visibilityState;
