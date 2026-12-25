@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 631
+**Next ID:** 633
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -5914,16 +5914,7 @@ Decided in P1742 on 2026-12-23: send only the voiced parts of each microphone, b
 
 ---
 
-## Give p1809-kept-chat.test.tsx a fake meeting read, it can fail a whole commit
-
-**ID:** INBOX-622
-**Date:** 2026-12-24
-**Status:** proposed
-**due:** week
-
-`src/tests/p1809-kept-chat.test.tsx` renders a chat without replacing `getMeetingInfo`, so `use-meeting-info.ts` starts a real read. On a busy machine that read fails after the test's page is gone ("window is not defined"), and the unit step is marked failed with all 13,323 tests passed (2026-12-24, load above 20; the file alone passed 3 of 3). Done when the test replaces that read, or droppable if it does not come back within a month.
-
----
+<!-- Resolved 2026-12-25: "Give p1809-kept-chat.test.tsx a fake meeting read" — done in P1916 (e2b0a2034), the test mocks getMeetingInfo -->
 
 ## Check the LiveKit allowance on 12 January, before the online event
 
@@ -6010,5 +6001,27 @@ P1909 was rebased onto a main where P1892 had changed a type it used. Git merged
 **due:** week
 
 Regenerating it with `scripts/gen-ui-gate-manifest.sh` during P1917 (2026-12-25) added 1,144 files that have nothing to do with that change, so the P955 UI gate may not look at many newer screens. P1917 left the file alone. Regenerate it in a commit of its own and look at what the gate then reports; consider a check that fails when the list is stale. Drop if the gate is retired.
+
+---
+
+## Add an unmount guard to use-meeting-info.ts, the second half of the P1916 test fix
+
+**ID:** INBOX-631
+**Date:** 2026-12-25
+**Status:** proposed
+**due:** month
+
+P1916 gave one test a fake meeting read. Any other test that mounts the hook without a fake can still fail after its page is gone. Done when the hook ignores an answer that arrives after unmount and a browser check of the call screen passes. Droppable if no such failure comes back within two months.
+
+---
+
+## Add a test that notices the auth context's useMemo being removed
+
+**ID:** INBOX-632
+**Date:** 2026-12-25
+**Status:** proposed
+**due:** month
+
+None of the four tests in p537-useauth-reference-stability.test.tsx fails when the useMemo around the context value in AuthContext.tsx is removed (found in P1916). Done when one test fails without it.
 
 ---
