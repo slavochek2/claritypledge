@@ -550,6 +550,7 @@ Last updated: 2026-12-25
 
 ## Infrastructure / Process
 
+- **P1925** (Dec 25) An Android app release cannot be forgotten — read "published" from Google, never from your own record of sending it.
 - **P1898** (Dec 26) LiveKit usage check reads split amounts — A test can pass through an earlier guard; assert the reason, not only not-run- **P1882** (Dec 19) TEST calls run on our own LiveKit server — LiveKit Cloud's room list is about 3.5 s late, ours is instant; keep one release check on LiveKit Cloud
 - **P1884** (Dec 26) What gets an AI review, by which model, with how much text — state how repeated runs are counted before fixing a pass mark
 - **P1885** (Dec 18) The promote to main waits on Vercel's build of the same commit — gate on the signal that decides prod, not a check beside it.
