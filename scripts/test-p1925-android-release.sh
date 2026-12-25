@@ -33,7 +33,7 @@ muts={
  "R3-debt-forgotten":('        live = (read_json(CACHE) or {}).get("live")\n        if live is None:\n            raise Unproven(why)\n','        raise Unproven(why)\n'),
  "R4-unknown-live-version":('        raise Unproven(f"version {live} is live, but {RECORD} does not say which commit it is")\n','        live = max(rec)\n'),
  "R5-compared-with-live":('newest, cur = max(rec), version_code("HEAD")','newest, cur = min(rec), version_code("HEAD")'),
- "R5-never-raised":('    if cur > newest:\n','    if True:\n'),
+ "R5-never-raised":('    if cur > used and not again:\n','    if True:\n'),
  "R6-no-bundle-check":('        if app_id.encode() not in z.read("base/resources.pb"):\n','        if False:\n'),
  "R7-unpushed-commit":('cwd=MAIN, check=False).returncode != 0:  # R7','cwd=MAIN, check=False).returncode == 99:'),
  "R6-no-app-files-check":('            if need not in names:\n','            if False:\n'),
@@ -52,7 +52,8 @@ for n,(a,b) in muts.items():
     open(f"{sys.argv[2]}/{n}.py","w").write(src.replace(a,b))
 E
   for f in "$M"/*.py; do
-    ( P1925_STOP_AT_FIRST=1 P1925_SCRIPT_UNDER_TEST="$f" bash "${BASH_SOURCE[0]}" > "$f.log" 2>&1; echo $? > "$f.rc" ) &
+    case "$(basename "$f")" in R[1-4]-*|changes-*) part=a ;; *) part=b ;; esac
+    ( P1925_PART="$part" P1925_STOP_AT_FIRST=1 P1925_SCRIPT_UNDER_TEST="$f" bash "${BASH_SOURCE[0]}" > "$f.log" 2>&1; echo $? > "$f.rc" ) &
     while [ "$(jobs -rp | wc -l)" -ge 8 ]; do sleep 0.2; done
   done
   wait
@@ -164,6 +165,8 @@ f,a,b=sys.argv[1:]; s=open(f).read(); assert s.count(a)>=1,(f,a); open(f,"w").wr
 E
 }
 
+# P1925_PART (used by --mutants): "a" = sections 1 and 2, "b" = the rest; unset = everything.
+if [ "${P1925_PART:-a}" = a ]; then
 echo "1. what counts as an app change"
 reset; quiet "nothing changed"
 echo "// new" >> src/app/page.tsx; land src/app/page.tsx; quiet "website-only change"
@@ -213,6 +216,8 @@ land "$RULES"
 OUT="$(./scripts/android-release.sh --changes)"; has "the change list has the rule change" "$OUT" "change app-link-rules.json"; hasnt "and not the website edit of the same file" "$OUT" "change page.tsx"; has "the change list names the commits" "$OUT" "change MainActivity.java"; hasnt "and leaves out released ones" "$OUT" "change build.gradle"
 git remote set-url origin "$T/nowhere"; unproven "the live main unreadable" "live main could not be read"; git remote set-url origin "$T/origin.git"
 
+fi
+if [ "${P1925_PART:-b}" = b ]; then
 echo "3. the version code travels in the push"
 reset; OUT="$(bash "$T/push-prepare.sh")"; has "no app change: nothing raised" "$OUT" "nothing to raise"; is "no commit" "$BASE" "$(git rev-parse HEAD)"
 echo "// code" >> "$JAVA"; git commit -qam "app change"; OUT="$(bash "$T/push-prepare.sh")"; has "app change: raised" "$OUT" "raised the version code to 3"
@@ -280,6 +285,8 @@ for r in json.load(open(sys.argv[1]+"/android/play-releases.json"))["releases"]:
 E
 else echo "  SKIP the recorded commits are not in this clone"; fi
 is "git records the script as executable" "100755" "$(git -C "$SRC" ls-files -s -- scripts/android-release.sh | cut -d' ' -f1)"
+
+fi
 
 echo "p1925: $PASS passed, $FAIL failed"
 [ "$FAIL" = 0 ]
