@@ -424,6 +424,11 @@
       "at": "972c613b1a95",
       "guide": "no change",
       "why": "Server-side checks only; the guide describes no step a member would do differently."
+    },
+    "P1916": {
+      "at": "6a6fb02d4e40",
+      "guide": "no change",
+      "why": "An analytics event now reads the room's real start time, a shape check moved into its own file, and a typecheck script was added; no step, wording or limit a member sees changed."
     }
   }
 }
