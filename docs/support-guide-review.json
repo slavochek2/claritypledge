@@ -449,6 +449,11 @@
       "at": "f44e6e5070cd",
       "guide": "no change",
       "why": "The guide does not describe what the sign-in callback finishes or how a letter reply is confirmed; it only says a sign-in link works once."
+    },
+    "P1922": {
+      "at": "143075caf12f",
+      "guide": "no change",
+      "why": "A late registration now gets its event reminder; the guide never described reminder timing, only that reminders can be turned off."
     }
   }
 }
