@@ -12,10 +12,16 @@ import { useRoomCall } from '@/app/contexts/call-context';
 import { useOfflineStripShown } from '@/app/contexts/offline-status-context';
 import { useRoomCapture } from '@/app/contexts/room-capture-context';
 import { barStickyTop, type BarTopNav } from '@/app/components/session/bar-sticky-top';
-import { RoomCaptureBar } from '@/app/components/session/room-capture-bar';
-import { CallBar } from './CallBar';
-import { RecordingUploadBar } from './RecordingUploadNotice';
+import { captureBarPart } from '@/app/components/session/capture-bar-part';
+import { useDeferredPart } from '@/app/hooks/use-deferred-component';
+import { callBarsPart } from './call-bars-part';
 import { useCaptureInCallBar } from './use-capture-in-call-bar';
+
+/** The bars themselves (call-bars.tsx), loaded at once, in the call screen's own file (call-bars-part.ts). */
+function Bars() {
+  const CallBars = useDeferredPart(callBarsPart, { now: true });
+  return CallBars && <CallBars />;
+}
 
 /** In the layout's column, stuck under the fixed top nav; draws nothing while a page slot is mounted. */
 export function CallBarSlot({ topNav = 'all' }: { topNav?: BarTopNav }) {
@@ -26,8 +32,7 @@ export function CallBarSlot({ topNav = 'all' }: { topNav?: BarTopNav }) {
   if (!ctx || ctx.barSlots.page > 0) return null;
   return (
     <div data-testid="call-bar-slot" className={`sticky z-30 shrink-0 ${barStickyTop(topNav, offline)}`}>
-      <CallBar />
-      <RecordingUploadBar />
+      <Bars />
     </div>
   );
 }
@@ -40,8 +45,7 @@ export function CallBarPageSlot() {
   if (!ctx) return null;
   return (
     <div data-testid="call-bar-slot" className="shrink-0">
-      <CallBar />
-      <RecordingUploadBar />
+      <Bars />
     </div>
   );
 }
@@ -64,11 +68,12 @@ function FallbackStack() {
   const { registerBarSlot, barVisible, barSlotCount } = useRoomCapture();
   useLayoutEffect(() => registerBarSlot(), [registerBarSlot]);
   const inCallBar = useCaptureInCallBar();
+  const drawn = barVisible && barSlotCount <= 1 && !inCallBar;
+  const CaptureBar = useDeferredPart(captureBarPart, { now: drawn });
   return (
     <div data-testid="call-bar-fallback" className="sticky top-0 z-[45]">
-      {barVisible && barSlotCount <= 1 && !inCallBar && <RoomCaptureBar />}
-      <CallBar />
-      <RecordingUploadBar />
+      {drawn && CaptureBar && <CaptureBar />}
+      <Bars />
     </div>
   );
 }

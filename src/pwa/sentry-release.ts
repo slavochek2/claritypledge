@@ -11,6 +11,8 @@
  *
  * Inject-only mode (`SENTRY_INJECT_ONLY=1`): a local build runs the plugin's per-file injection exactly as production
  * does, and never talks to Sentry. Used to check that file names stay the same across releases (P1870 Done-When).
+ * A Vercel preview without a token builds this way too (P1917): the injection adds about 0.7 KB to the opening, so a preview
+ * without it passed the size limit for a commit whose production build then failed.
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -53,7 +55,7 @@ export function assertInjectOnlyHasNoToken(env: Env, cwd: string): void {
 
 /** Options for sentryVitePlugin: production uploads as before; inject-only injects and sends nothing. */
 export function sentryPluginOptions(env: Env, cwd: string) {
-  const injectOnly = env.SENTRY_INJECT_ONLY === '1';
+  const injectOnly = env.SENTRY_INJECT_ONLY === '1' || (env.VERCEL_ENV === 'preview' && !env.SENTRY_AUTH_TOKEN);
   if (injectOnly) assertInjectOnlyHasNoToken(env, cwd);
   const active = injectOnly || Boolean(env.SENTRY_AUTH_TOKEN);
   const release = resolveSentryRelease(env, active);

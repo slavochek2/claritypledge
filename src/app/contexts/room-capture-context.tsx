@@ -29,7 +29,6 @@
  * No client ends a room for anyone else: End calls end_transcribe_room_capture for THIS
  * person only. The pure state machine, predicates and lock live in room-capture-core.ts.
  */
-import { acquireMic } from '@/lib/audio/mic-owner';
 import {
   createContext,
   useCallback,
@@ -74,7 +73,7 @@ import {
 } from './room-capture-storage';
 import { openCapturedRoom } from '@/app/data/event-chat-path';
 import { endGraceMs } from '@/lib/audio-upload-budget';
-import { loadSliceRecorder, startTapWithRetry, stillResuming } from './room-capture-tap';
+import { loadSliceRecorder, openMicWithBar, startTapWithRetry, stillResuming } from './room-capture-tap';
 import { useFollowMicSwitch } from './room-capture-switch';
 import { emptyHandles, releaseDeadStream, type MediaHandles } from './room-capture-handles';
 import { useSpeakingCue } from './room-capture-speaking';
@@ -347,12 +346,12 @@ export function RoomCaptureProvider({ children }: { children: ReactNode }) {
     // stale, and the OS default (the built-in mic, or the next plugged-in one) is what we want.
     const gen = genRef.current;
     // P1688: through the tab's one microphone owner, so a call in the same tab shares this opening.
-    const stream = await acquireMic();
-    if (genRef.current !== gen || h.stream) {
+    const stream = await openMicWithBar(() => genRef.current === gen);   // P1917: null when stopped first
+    if (!stream || genRef.current !== gen || h.stream) {
       // The capture ended (Stop, sign-out, a hard stop) while the mic was being opened — or a
       // concurrent start already installed a stream. Never install a second one: the first
       // would be orphaned, and nothing would ever stop it (adversarial review, BLOCKER).
-      stream.getTracks().forEach((t) => t.stop());
+      stream?.getTracks().forEach((t) => t.stop());
       return;
     }
     h.stream = stream;

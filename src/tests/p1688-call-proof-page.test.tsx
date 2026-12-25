@@ -19,7 +19,7 @@ const h = vi.hoisted(() => {
 vi.mock('@/lib/calls/use-call', () => ({ useCall: () => h.call }));
 vi.mock('@/auth', () => ({ useAuth: () => h.auth }));
 vi.mock('@/app/contexts/room-capture-context', () => ({ useRoomCapture: () => h.capture }));
-vi.mock('@/app/components/session/room-capture-bar', () => ({ RoomCaptureBarSlot: () => null }));
+vi.mock('@/app/components/session/room-capture-bar-slot', () => ({ RoomCaptureBarSlot: () => null }));
 
 import { CallProofPage } from '@/app/tree/calls/CallProofPage';
 import { CALL_COPY } from '@/app/tree/calls/call-copy';

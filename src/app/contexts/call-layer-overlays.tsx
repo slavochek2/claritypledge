@@ -5,6 +5,8 @@
  * after the app opens, not with it, so opening the app does not wait for the call code. The providers they read
  * (ChatProvider, CallProvider) stay in the main file, so call state and the ring exist from the first render; this
  * file only draws them.
+ * P1917: the call bar comes in this same file (call-bars-part.ts): a call that can be minimised always has its way back, and
+ * answering a call never waits for a second download.
  */
 import { CallScreen } from '@/app/components/calls/CallScreen';
 import { CallFloatingWindowHost } from '@/app/components/calls/CallFloatingWindowHost';
@@ -33,3 +35,5 @@ export default function CallLayerOverlays() {
     </>
   );
 }
+
+export { default as CallBars } from '@/app/components/calls/call-bars';

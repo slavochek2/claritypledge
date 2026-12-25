@@ -11,9 +11,7 @@
  * lives here, and the recorder must see it is paused); an automatic pause (/live, letters) still
  * renders nothing, as D3/D13 asked.
  */
-import { HoursRefusedNotice } from '@/app/components/plans/HoursRefusedNotice';
-import { PlanUsageWarning } from '@/app/components/plans/PlanUsageWarning';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, Mic, Pause, Play, Square } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { useRoomCapture } from '@/app/contexts/room-capture-context';
@@ -24,17 +22,13 @@ import type { SliceDestination } from '@/app/data/transcribe-slice-destination';
 import { EVENT_IDLE_INFO, EVENT_TEXT_ARRIVES_SHORT, EVENT_TRANSCRIBE_FIRST_SENTENCE, liveSessionLine, NOT_TRANSCRIBING, ROUND_UPDATE_CONSENT, START_TRANSCRIBING } from './capture-copy';
 import { LiveSessionText } from './LiveSessionText';
 import { CaptureChatLink } from './capture-chat-link';
-import { TranscriptReadyWatcher } from './transcript-ready-watcher';
 import { SessionBar } from './session-bar';
 import { CaptureInfoButton, OpenRoomButton, PauseResumeButton, StopCaptureButton } from './capture-controls';
 import { ConfirmStopDialog } from './confirm-stop-dialog';
 import { useStopQuestion } from './confirm-stop';
 import { SHORT, useCaptureStatus } from './capture-status';
 import { CaptureLevelMeter } from './capture-level-meter';
-import { useConnectivity, useOfflineStripShown } from '@/app/contexts/offline-status-context';
-import { useRoomBarClaimed } from './room-bar-owner';
-import { useCaptureInCallBar } from '@/app/components/calls/use-capture-in-call-bar';
-import { barStickyTop, type BarTopNav } from './bar-sticky-top';
+import { useConnectivity } from '@/app/contexts/offline-status-context';
 import { useStartRoomCapture } from './use-start-room-capture';
 import { isRoundEvent } from '@/lib/round-event-registry';
 import { useClarifyDraftAvailability } from '@/app/pages/chat/use-clarify-availability';
@@ -327,82 +321,6 @@ export function RoomCaptureBar({ short = false, roomEventId, roundEvent = false 
       }
     />
   );
-}
-
-/**
- * An in-flow place for the bar, where the page's own chrome leaves room for one — the landing
- * layout under its nav, the room page under its header. While at least one slot is mounted the
- * App-level fallback stays out of the way, so the bar is never drawn twice.
- */
-export function RoomCaptureBarSlot({ topNav = 'all' }: {
-  /**
-   * P1512: which widths have a fixed top nav for the bar to stick under. `all` is every page with
-   * the top nav; the signed-in shell has none on desktop (`phone`: only below lg, on focus pages)
-   * or none anywhere (`none`: the bottom bar carries the phone).
-   */
-  topNav?: BarTopNav;
-} = {}) {
-  const { registerBarSlot, barVisible } = useRoomCapture();
-  // The nav moves down exactly when the offline STRIP shows — read the same signal it reads.
-  const offline = useOfflineStripShown();
-  // The event room draws the bar itself, under its tabs row; the slot stays registered (no fallback) but draws nothing.
-  const claimed = useRoomBarClaimed();
-  const inCallBar = useCaptureInCallBar();
-  useLayoutEffect(() => registerBarSlot(), [registerBarSlot]);
-  // P1388 (founder, 2026-10-02): the short bar, stuck under the fixed nav — so a recorder
-  // browsing the feed always sees that capture is running (D9) and can pause it.
-  // Offline, the nav sits 1.75rem lower under the offline strip (simple-navigation.tsx).
-  return barVisible && !claimed && !inCallBar ? (
-    // data-testid: the event room measures this slot (any form of the bar) to pin its own head below it (P1429 A4).
-    <div data-testid="room-capture-slot" className={`sticky z-30 ${barStickyTop(topNav, offline)}`}>
-      <RoomCaptureBar short />
-    </div>
-  ) : null;
-}
-
-/**
- * P1323 R6: CLAIM the slot and draw NOTHING.
- *
- * `/transcribe/:code`'s running-room view already carries its own "End Session" in the page
- * header, its own listening indicator and the live transcript. The bar underneath it was a
- * second end-control plus an "Open" button pointing at the page it was drawn on.
- *
- * DELETING the page's slot does the OPPOSITE of what it looks like, and this is the whole
- * reason this component exists. `RoomCaptureBarFallback` is mounted app-wide (App.tsx) and
- * fires whenever `barSlotCount === 0`. The layout's own slot is already gated off for this
- * route (`clarity-landing-layout.tsx`, `!isLivePage`, and `isLivePage` covers
- * `/transcribe/`), so the page's slot is the ONLY one here. Remove it and the count drops to
- * zero, the fallback fires, and the same bar comes back as a `sticky top-0 z-[45]` overlay —
- * the duplicate relocated, not removed.
- *
- * So: keep the registration, drop the render. D9 ("capture never runs with no indicator") is
- * SATISFIED, not weakened — the room page's own indicator is a stronger signal than the bar.
- * And D9 stays a RULE rather than a route list: nothing here knows which route it is on. A
- * route check inside the fallback was the rejected alternative, because the next page with
- * its own header would reproduce this bug.
- */
-export function RoomCaptureBarClaimSilent() {
-  const { registerBarSlot } = useRoomCapture();
-  useLayoutEffect(() => registerBarSlot(), [registerBarSlot]);
-  return null;
-}
-
-/**
- * D9 as a rule, not a route list: on any route that mounts no slot — chrome-free letter pages,
- * ?embed=true, routes outside the layout — the bar still renders, in flow at the top of the
- * document, above the page's own content.
- */
-export function RoomCaptureBarFallback() {
-  const { barSlotCount, barVisible } = useRoomCapture();
-  const inCallBar = useCaptureInCallBar();
-  const bar = barSlotCount > 0 || !barVisible || inCallBar ? null : (
-    <div className="sticky top-0 z-[45]">
-      <RoomCaptureBar />
-    </div>
-  );
-  // Mounted once at the app level next to the bar: the "Transcript ready" toast (it needs the router, the provider and
-  // no slot), and P1845's early Mirror warning and P1892's refused start.
-  return <><TranscriptReadyWatcher /><HoursRefusedNotice /><PlanUsageWarning />{bar}</>;
 }
 
 /**

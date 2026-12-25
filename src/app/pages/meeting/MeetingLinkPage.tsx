@@ -32,7 +32,7 @@ import { rememberGuestCode } from '@/app/data/guest-scope';
 import { useHoldGuestSession } from '@/app/data/guest-session-in-use';
 import { ensureChatListed } from '@/app/pages/chat/ensure-chat-listed';
 import { useRoomCall } from '@/app/contexts/call-context';
-import { RoomCaptureBarClaimSilent } from '@/app/components/session/room-capture-bar';
+import { RoomCaptureBarClaimSilent } from '@/app/components/session/room-capture-bar-slot';
 import { AFTER_LEAVE_COPY } from '@/app/components/calls/call-screen-model';
 import { PRIMARY_ACTION_ATTR, usePrimaryActionWatch } from '@/lib/offscreen-action-detector';
 import { DARK_BACK_SCOPE, DARK_ERROR, DARK_MUTED, DARK_PRIMARY } from './meeting-dark';

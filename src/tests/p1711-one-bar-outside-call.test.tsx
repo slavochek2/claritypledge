@@ -7,7 +7,7 @@
  * transcription bar). One assertion per branch, at each of the three places the bar draws outside the call screen.
  * Changed (P1863, founder): one bar from the transcript's first second to its last, through a mute, a stop and the hang-up.
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { act, cleanup, render, renderHook, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -20,8 +20,12 @@ vi.mock('@/app/contexts/call-auto-transcribe', () => ({ useAutoJoinedBy: () => n
 vi.mock('@/app/data/room-transcription-state', () => ({ getMyRoomStates: vi.fn(async () => new Map()) }));
 vi.mock('@/app/contexts/offline-status-context', () => ({ useConnectivity: () => ({ offline: net.offline }), useOfflineStripShown: () => false }));
 vi.mock('@/app/components/session/transcript-ready-watcher', () => ({ TranscriptReadyWatcher: () => null }));
+// P1917: the bars come in the call screen's file; only the real bars are loaded here, not the whole call screen.
+vi.mock('@/app/contexts/call-layer-overlays', async () => ({ CallBars: (await import('@/app/components/calls/call-bars')).default }));
 
-import { RoomCaptureBarFallback, RoomCaptureBarSlot } from '@/app/components/session/room-capture-bar';
+import { RoomCaptureBarFallback, RoomCaptureBarSlot } from '@/app/components/session/room-capture-bar-slot';
+import { captureBarPart, captureNoticesPart } from '@/app/components/session/capture-bar-part';
+import { callBarsPart } from '@/app/components/calls/call-bars-part';
 import { CallBarFallback } from '@/app/components/calls/call-bar-slot';
 import { END_GRACE_MS, useCallBarTranscribing } from '@/app/components/calls/use-capture-in-call-bar';
 import type { CallContextValue } from '@/app/contexts/call-context';
@@ -38,6 +42,9 @@ const drawn = (el: React.ReactElement) => {
   // Offline, the bar renders as its offline form, under its own test id (session-bar.tsx).
   return !!screen.queryByTestId('room-capture-bar') || !!screen.queryByTestId('room-capture-bar-offline');
 };
+
+// P1917: the bars load after opening; here they have.
+beforeAll(async () => { await Promise.all([captureBarPart.load(), captureNoticesPart.load(), callBarsPart.load()]); });
 
 beforeEach(() => {
   cap.value = capture;

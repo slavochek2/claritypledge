@@ -17,7 +17,7 @@ import { codeRoutes } from "@/app/routes/code-routes";
 import { accountRoutes } from "@/app/routes/account-routes";
 import { templateRoutes } from "@/app/routes/template-routes";
 import { ChunkErrorBoundary } from "@/components/chunk-error-boundary";
-import { RoomCaptureBarFallback } from "@/app/components/session/room-capture-bar";
+import { RoomCaptureBarFallback } from "@/app/components/session/room-capture-bar-slot";
 import { ScrollToTop } from "@/app/components/scroll-to-top";
 import { useClearListReturnCacheOnAuthChange } from "@/lib/list-return-cache";
 import { useClearLinkTokensOnAuthChange } from "@/lib/canvas-link-token";

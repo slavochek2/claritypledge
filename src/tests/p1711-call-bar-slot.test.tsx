@@ -6,7 +6,7 @@
  * removing the page slot hands it back to the layout.
  */
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/app/components/calls/CallBar', () => ({ CallBar: () => <span data-testid="bar-marker" /> }));
 vi.mock('@/app/contexts/offline-status-context', () => ({ useOfflineStripShown: () => false, useConnectivity: () => ({ offline: false, reconnectTick: 0 }) }));
@@ -34,11 +34,18 @@ vi.mock('@/app/contexts/room-capture-context', async (importActual) => {
   return { ...real, useRoomCapture: () => ({ ...real.useRoomCapture(), ...capture }) };
 });
 vi.mock('@/app/data/chat-live-transcription', () => ({ getChatLiveTranscription: vi.fn().mockResolvedValue(null) }));
+// P1917: the bars come in the call screen's file; only the real bars are loaded here, not the whole call screen.
+vi.mock('@/app/contexts/call-layer-overlays', async () => ({ CallBars: (await import('@/app/components/calls/call-bars')).default }));
 
 import { CallProvider } from '@/app/contexts/call-provider';
 import { CallBarFallback, CallBarPageSlot, CallBarSlot } from '@/app/components/calls/call-bar-slot';
+import { callBarsPart } from '@/app/components/calls/call-bars-part';
+import { captureBarPart } from '@/app/components/session/capture-bar-part';
 
 const markers = () => screen.queryAllByTestId('bar-marker');
+// P1917: the bars load after opening; here they have.
+beforeAll(async () => { await Promise.all([callBarsPart.load(), captureBarPart.load()]); });
+
 const slotOf = (el: HTMLElement | undefined) => el?.closest('[data-testid="call-bar-slot"]') ?? null;
 
 describe('P1711 where the call bar draws', () => {

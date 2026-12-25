@@ -263,6 +263,8 @@ export const FRAME_PART_MODULES = [
   'src/app/components/layout/event-links-sheet.tsx',
   'src/app/components/pwa/ios-install-drawer.tsx',
   'src/app/content/terms-prompt.ts',
+  'src/app/components/session/room-capture-bar.tsx',
+  'src/app/components/session/capture-notices.tsx',
 ] as const;
 
 export function createShellPrecache(): { plugin: Plugin; manifestTransform: ManifestTransform } {

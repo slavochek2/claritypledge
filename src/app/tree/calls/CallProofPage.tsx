@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { useRoomCapture } from '@/app/contexts/room-capture-context';
-import { RoomCaptureBarSlot } from '@/app/components/session/room-capture-bar';
+import { RoomCaptureBarSlot } from '@/app/components/session/room-capture-bar-slot';
 import { CallTileView } from '@/app/components/calls/call-tile';
 import { useCall, type UseCall } from '@/lib/calls/use-call';
 import { CALL_COPY } from './call-copy';

@@ -19,7 +19,7 @@ const room = vi.hoisted(() => ({ value: { start: vi.fn(() => Promise.resolve()),
 vi.mock('@/app/contexts/call-context', async (orig) => ({ ...(await orig<object>()), useRoomCall: () => room.value }));
 
 const bar = vi.hoisted(() => ({ claims: 0 }));
-vi.mock('@/app/components/session/room-capture-bar', async (orig) => ({ ...(await orig<object>()), RoomCaptureBarClaimSilent: () => { bar.claims += 1; return null; } }));
+vi.mock('@/app/components/session/room-capture-bar-slot', async (orig) => ({ ...(await orig<object>()), RoomCaptureBarClaimSilent: () => { bar.claims += 1; return null; } }));
 
 import { MeetingLinkPage } from '@/app/pages/meeting/MeetingLinkPage';
 import { SignUpToContinue } from '@/app/components/guest/SignUpToContinue';

@@ -4,10 +4,17 @@
  * The wait is short and jittered (it is a one-off setup, not a polling loop: at most 2 extra attempts per start).
  */
 
+import { captureBarPart } from '@/app/components/session/capture-bar-part';
+import { acquireMic } from '@/lib/audio/mic-owner';
 import { withDeadline } from '@/lib/load-with-deadline';
 
-/** P1587: the recorder loads when a capture starts, bounded so a stalled download fails into the retry above. */
-export const loadSliceRecorder = () => withDeadline(import('@/lib/audio/slice-recorder'));
+/**
+ * P1587: the recorder loads when a capture starts, bounded so a stalled download fails into the retry below. P1917: the bar
+ * loads after opening too, and recording waits for it: with no bar there is no recorder, so nothing is ever recorded
+ * without the sign that says so (P1307 D9).
+ */
+export const loadSliceRecorder = () =>
+  withDeadline(Promise.all([import('@/lib/audio/slice-recorder'), captureBarPart.load()]).then(([recorder]) => recorder));
 
 export const TAP_START_ATTEMPTS = 3;
 const TAP_BACKOFF_MS = [500, 1_500];
@@ -38,4 +45,18 @@ export async function startTapWithRetry(
 export function stillResuming(gen: { current: number }, paused: { current: boolean }): () => boolean {
   const at = gen.current;
   return () => !paused.current && gen.current === at;
+}
+
+/**
+ * P1917: the microphone opens only once the bar is here. The bar is what says "Not recording" and holds Stop, so without it a
+ * failed start would leave the microphone on with nothing on the page. The bar is tried like the tap; if it cannot load, this
+ * fails as a microphone that did not open, which every caller already handles. Null when the capture ended meanwhile.
+ */
+export async function openMicWithBar(stillWanted: () => boolean): Promise<MediaStream | null> {
+  if (!captureBarPart.loaded) {
+    const here = await startTapWithRetry(() => withDeadline(captureBarPart.load()).then(() => undefined), stillWanted);
+    if (!here) throw new Error('the recording bar could not load');
+    if (!stillWanted()) return null;
+  }
+  return acquireMic();
 }

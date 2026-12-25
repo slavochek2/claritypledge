@@ -13,7 +13,7 @@ vi.mock('@/auth', () => ({ useAuth: () => ({ user: { id: 'u1', name: 'Ada', emai
 vi.mock('@/lib/mixpanel', () => ({ analytics: { track: vi.fn(), stopSessionRecording: vi.fn() } }));
 vi.mock('@/lib/supabase', () => ({ supabase: { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }) } }));
 vi.mock('@/app/contexts/room-capture-context', () => ({ useRoomCapture: () => cap.value }));
-vi.mock('@/app/components/session/room-capture-bar', () => ({ RoomCaptureBarClaimSilent: () => null }));
+vi.mock('@/app/components/session/room-capture-bar-slot', () => ({ RoomCaptureBarClaimSilent: () => null }));
 vi.mock('@/app/hooks/use-tonights-event', () => ({ useTonightsEvent: () => null }));
 vi.mock('@/app/data/room-transcription-state', () => ({ getMyRoomStates: vi.fn(async () => new Map([['r1', { state: 'none', chatName: 'Bo' }]])) }));
 vi.mock('@/app/data/transcribe-service', () => ({

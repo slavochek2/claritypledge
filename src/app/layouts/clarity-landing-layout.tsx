@@ -17,7 +17,7 @@ import { ClarityFooter } from "@/app/components/layout/clarity-footer";
 import { OfflineStrip } from "@/app/components/offline/offline-strip";
 import { useOfflineStripShown } from "@/app/contexts/offline-status-context";
 import { ActiveSessionBanner } from "@/app/components/session/active-session-banner";
-import { RoomCaptureBarSlot } from "@/app/components/session/room-capture-bar";
+import { RoomCaptureBarSlot } from "@/app/components/session/room-capture-bar-slot";
 import { CallBarSlot } from "@/app/components/calls/call-bar-slot";
 import { barStickyTop } from "@/app/components/session/bar-sticky-top";
 import { Toaster } from "@/components/ui/sonner";

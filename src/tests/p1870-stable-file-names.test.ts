@@ -71,6 +71,16 @@ describe('B1: the release is named in index.html', () => {
     rmSync(dir, { recursive: true });
   });
 
+  it('P1917: a Vercel preview injects what production injects, so both measure the same opening; one with a token uploads as before', () => {
+    const dir = emptyDir();
+    expect(sentryPluginOptions({ VERCEL_ENV: 'preview', VERCEL_GIT_COMMIT_SHA: 's' }, dir).options)
+      .toMatchObject({ authToken: undefined, disable: false, telemetry: false, release: { create: false, finalize: false } });
+    expect(sentryPluginOptions({ VERCEL_ENV: 'preview', SENTRY_AUTH_TOKEN: 't' }, dir).options).toMatchObject({ authToken: 't', disable: false });
+    // Production that lost its token stays off rather than quietly injecting without an upload.
+    expect(sentryPluginOptions({ VERCEL_ENV: 'production' }, dir).options.disable).toBe(true);
+    rmSync(dir, { recursive: true });
+  });
+
   it('inject-only refuses a token in the environment or in .env.sentry-build-plugin', () => {
     const dir = emptyDir();
     expect(() => sentryPluginOptions({ SENTRY_INJECT_ONLY: '1', SENTRY_AUTH_TOKEN: 'real' }, dir)).toThrow(/SENTRY_AUTH_TOKEN/);

@@ -16,7 +16,7 @@
  * (APP_STALE_FILE_EVENT in src/lib/app-update-check.ts).
  */
 import { withDeadline } from '@/lib/load-with-deadline';
-import { useEffect, useState, type ComponentType } from 'react';
+import { useEffect, useState, useSyncExternalStore, type ComponentType } from 'react';
 import { APP_STALE_FILE_EVENT } from '@/lib/app-update-check';
 
 type Loader<P> = () => Promise<{ default: ComponentType<P> }>;
@@ -44,8 +44,45 @@ function afterOpening(fn: () => void): () => void {
   };
 }
 
-export function useDeferredComponent<P>(load: Loader<P>, { now = false }: { now?: boolean } = {}): ComponentType<P> | null {
-  const [Component, setComponent] = useState<ComponentType<P> | null>(null);
+/** A deferred component that remembers it was loaded, for a part whose place is mounted again on every page. */
+export interface DeferredPart<P> {
+  load: Loader<P>;
+  loaded: ComponentType<P> | null;
+  subscribe: (changed: () => void) => () => void;
+}
+
+/**
+ * P1917: the page layout mounts again on every route change. A part that waited for its file each time would vanish and
+ * come back on every navigation, so once loaded it is drawn in the first render of every later mount. Whoever loads it
+ * (a place it draws in, or the recorder that must not run without it), every place shows it at that moment, not at its
+ * own next retry.
+ */
+export function deferredPart<P>(load: Loader<P>): DeferredPart<P> {
+  const listeners = new Set<() => void>();
+  const part: DeferredPart<P> = {
+    loaded: null,
+    load: () => load().then((m) => {
+      part.loaded = m.default;
+      listeners.forEach((changed) => changed());
+      return m;
+    }),
+    subscribe: (changed) => {
+      listeners.add(changed);
+      return () => { listeners.delete(changed); };
+    },
+  };
+  return part;
+}
+
+export function useDeferredPart<P>(part: DeferredPart<P>, options: { now?: boolean } = {}): ComponentType<P> | null {
+  const loaded = useSyncExternalStore(part.subscribe, () => part.loaded);
+  return useDeferredComponent(part.load, { ...options, loaded });
+}
+
+export function useDeferredComponent<P>(load: Loader<P>, { now = false, loaded = null }: { now?: boolean; loaded?: ComponentType<P> | null } = {}): ComponentType<P> | null {
+  const [own, setComponent] = useState<ComponentType<P> | null>(null);
+  // Loaded by another place: drawn now, and this place's own tries below end.
+  const Component = loaded ?? own;
   const [wanted, setWanted] = useState(now);
   if (now && !wanted) setWanted(true);
 

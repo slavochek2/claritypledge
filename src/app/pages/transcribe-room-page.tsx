@@ -43,7 +43,7 @@ import {
 } from '@/app/data/transcribe-service';
 import { ROOM_NOT_FOUND } from '@/app/components/session/capture-copy';
 import { useRoomCapture, type CapturePhase } from '@/app/contexts/room-capture-context';
-import { RoomCaptureBarClaimSilent } from '@/app/components/session/room-capture-bar';
+import { RoomCaptureBarClaimSilent } from '@/app/components/session/room-capture-bar-slot';
 import { useLinksTriggerOverride } from '@/app/components/layout/event-links-context';
 import { mergeConsecutiveSpeakerRows } from '@/app/components/session/transcript-merge';
 
