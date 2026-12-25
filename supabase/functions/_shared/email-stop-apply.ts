@@ -212,11 +212,6 @@ export async function clearStops(db: SupabaseClient, profileId: string, preferen
   let failed = false;
   for (const rsvp of await futureRsvps(db, profileId)) {
     for (const key of keys) {
-      const now = Date.now(); // read per row: a reminder time can pass while this loop runs
-      // P1922: a reminder whose time has passed keeps its STOPPED marker. The cron now sends a
-      // reminder up to two hours late, and STOPPED may sit over one already delivered (a cancel that
-      // found it gone), so clearing it here would send that reminder a second time.
-      if (key === 'reminder' && rsvp.reminderScheduledAt && new Date(rsvp.reminderScheduledAt).getTime() <= now) continue;
       const ok = await casLoop(db, rsvp, key, async (current) =>
         current === STOPPED_MARKER ? { expected: STOPPED_MARKER, to: null } : null);
       if (!ok) failed = true;

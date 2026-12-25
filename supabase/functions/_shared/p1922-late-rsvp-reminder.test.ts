@@ -10,8 +10,8 @@
 // ahead, as send-event-emails does), then every cron tick follows. The question is whether any
 // tick sends it, and how late.
 import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
-import { dueKinds, lateReminderTooLate } from './event-dispatch.ts';
-import { uncancelClearKeys } from './rsvp-message-ids.ts';
+import type { SupabaseClient } from './email-helpers.ts';
+import { DISPATCH_WINDOW_MS, dueKinds, lateReminderTooLate, REMINDER_LATE_GRACE_MS, reminderCandidates } from './event-dispatch.ts';
 
 const MIN = 60 * 1000;
 const HOUR = 60 * MIN;
@@ -82,9 +82,27 @@ Deno.test('P1922: a late reminder is sent only while it is still the day before 
   assert(lateReminderTooLate(reminder, start, 'Not/AZone', new Date('2026-12-26T00:10:00Z')), 'an unknown zone reads as UTC');
 });
 
-Deno.test('P1922: uncancel clears the reminder id only while the reminder time is ahead (a passed one may be delivered)', () => {
-  const now = new Date('2026-12-25T02:10:00Z');
-  assertEquals(uncancelClearKeys('2026-12-25T03:00:00Z', now), ['reminder', 'feedback', 'starting_soon']);
-  assertEquals(uncancelClearKeys('2026-12-25T02:00:00Z', now), ['feedback', 'starting_soon']);
-  assertEquals(uncancelClearKeys(null, now), ['feedback', 'starting_soon']);
+/** A client that records the query the cron builds, so its bounds are checked without a database. */
+function recordingClient(): { client: SupabaseClient; calls: Array<[string, unknown[]]> } {
+  const calls: Array<[string, unknown[]]> = [];
+  const builder: unknown = new Proxy({}, {
+    get: (_t, prop) => (...args: unknown[]) => { calls.push([String(prop), args]); return builder; },
+  });
+  return { client: { from: (t: string) => { calls.push(['from', [t]]); return builder; } } as unknown as SupabaseClient, calls };
+}
+
+Deno.test('P1922: the cron query itself takes a reminder time up to 2 h past (both the unsent and the stuck branch), never cancelled events', () => {
+  const now = new Date('2026-12-25T02:00:04Z');
+  const { client, calls } = recordingClient();
+  reminderCandidates(client, now);
+  assertEquals(calls[0], ['from', ['event_rsvps']]);
+  assert(calls.some(([m, a]) => m === 'neq' && a[0] === 'events.status' && a[1] === 'cancelled'), 'cancelled events excluded');
+  const or = calls.filter(([m]) => m === 'or');
+  assertEquals(or.length, 1);
+  const filter = String(or[0][1][0]);
+  const floor = new Date(now.getTime() - REMINDER_LATE_GRACE_MS).toISOString();
+  const end = new Date(now.getTime() + DISPATCH_WINDOW_MS).toISOString();
+  assertEquals(filter.split(`reminder_scheduled_at.gt.${floor}`).length - 1, 2, `late floor in both branches: ${filter}`);
+  assertEquals(filter.split(`reminder_scheduled_at.lte.${end}`).length - 1, 2, `window end in both branches: ${filter}`);
+  assert(!filter.includes(`reminder_scheduled_at.gt.${now.toISOString()}`), 'the old > now bound would never take the 02:00 reminder at 02:00:04');
 });

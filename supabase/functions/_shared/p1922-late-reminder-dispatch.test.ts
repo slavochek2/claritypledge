@@ -147,7 +147,7 @@ live('live P1922: reminder time 3 h past → not sent (past the grace)', async (
   } finally { mg.restore(); }
 });
 
-live('live P1922: cancelled event, reminder 3 min past → not sent (the claim refuses it)', async () => {
+live('live P1922: cancelled event, reminder 3 min past → not selected by the cron query, nothing sent', async () => {
   const mg = stubMailgun();
   try {
     await withEvent(-3, { status: 'cancelled' }, async (sb, rsvpId) => {
@@ -177,6 +177,55 @@ live('live P1922: reminder time 100 min past and it is already the event day the
       assertEquals(mg.sent.length, 0);
       const { data } = await sb.from('event_rsvps').select('reminder_scheduled_at').eq('id', rsvpId).single();
       assertEquals(data?.reminder_scheduled_at, null);
+    });
+  } finally { mg.restore(); }
+});
+
+/** A reminder Mailgun accepted earlier for this person and event (optionally under a given claim). */
+async function logSent(sb: SupabaseClient, rsvpId: string, id: string, claimToken?: string) {
+  const { data: r } = await sb.from('event_rsvps').select('event_id, profile_id').eq('id', rsvpId).single();
+  const { error } = await sb.from('email_send_log').insert({
+    event_id: r!.event_id, profile_id: r!.profile_id, email_type: 'reminder', status: 'sent', mailgun_message_id: id,
+    ...(claimToken ? { claim_token: claimToken } : {}),
+  });
+  if (error) throw error;
+}
+
+live('live P1922: reminder already delivered, then a writer cleared its id (edit, uncancel, reminders back on) with the time 3 min past → not sent again, the logged id restored', async () => {
+  const mg = stubMailgun();
+  try {
+    await withEvent(-3, {}, async (sb, rsvpId) => {
+      await logSent(sb, rsvpId, '<delivered-earlier@stub>');
+      assertEquals(await tick(sb, rsvpId), ['skipped:already-sent']);
+      assertEquals(mg.sent.length, 0, `re-sent: ${JSON.stringify(mg.sent)}`);
+      assertEquals(await storedReminder(sb, rsvpId), '<delivered-earlier@stub>');
+      assertEquals(await tick(sb, rsvpId), [], 'restored id: the cron no longer selects the row');
+    });
+  } finally { mg.restore(); }
+});
+
+live('live P1922: a claim stuck PENDING on the event day whose send WAS logged → repaired from the log, not left PENDING', async () => {
+  const mg = stubMailgun();
+  try {
+    await withEvent(-100, { ids: { reminder: 'PENDING' }, attemptedAgoMin: 25, timezone: zoneAtLocalHour(0) }, async (sb, rsvpId) => {
+      const { data: r } = await sb.from('event_rsvps').select('reminder_attempted_at').eq('id', rsvpId).single();
+      await logSent(sb, rsvpId, '<stuck-but-sent@stub>', r!.reminder_attempted_at);
+      assertEquals(await tick(sb, rsvpId), ['skipped:already-sent']);
+      assertEquals(mg.sent.length, 0);
+      assertEquals(await storedReminder(sb, rsvpId), '<stuck-but-sent@stub>');
+    });
+  } finally { mg.restore(); }
+});
+
+live('live P1922: a claim stuck PENDING on the event day, send never logged → taken over, not sent, schedule cleared and claim released', async () => {
+  const mg = stubMailgun();
+  try {
+    await withEvent(-100, { ids: { reminder: 'PENDING' }, attemptedAgoMin: 25, timezone: zoneAtLocalHour(0) }, async (sb, rsvpId) => {
+      assertEquals(await tick(sb, rsvpId), ['skipped:too-late']);
+      assertEquals(mg.sent.length, 0);
+      const { data } = await sb.from('event_rsvps').select('reminder_scheduled_at, mailgun_message_ids').eq('id', rsvpId).single();
+      assertEquals(data?.reminder_scheduled_at, null);
+      assertEquals((data?.mailgun_message_ids as Record<string, string> | null)?.reminder ?? null, null);
     });
   } finally { mg.restore(); }
 });

@@ -80,7 +80,7 @@ export type DispatchOutcome =
   | 'skipped:not-scheduled'
   | 'skipped:time-drift'
   | 'skipped:already-claimed'
-  | 'skipped:already-sent' // a stuck claim whose send WAS recorded: id repaired, nothing re-sent
+  | 'skipped:already-sent' // a stuck claim whose send WAS recorded, or (P1922) a late reminder already sent: id restored, nothing re-sent
   | 'skipped:stopped' // P1815: the person stopped this kind; STOPPED marker left, nothing (or the queued email withdrawn)
   | 'skipped:too-late' // P1922: a late reminder would arrive on the event's own day ("tomorrow" would be wrong); schedule cleared
   | 'error:db' // the claim RPC or send-log read failed — counted as an error, never as a skip
@@ -206,19 +206,91 @@ async function preClaimStopOutcome(
 }
 
 /**
- * P1922: too late to say "tomorrow" (lateReminderTooLate). The schedule is cleared, only while it is
- * unchanged and unsent, as a handler does for a time that has passed, so the daily overdue check does
- * not count it forever. Null when the reminder may still be sent.
+ * P1922: clear a passed reminder time, only while it is unchanged and unsent, as a handler does for a
+ * time that has passed, so the daily overdue check does not count it forever.
+ */
+async function clearPassedSchedule(supabase: SupabaseClient, rsvp: RsvpRow): Promise<DispatchOutcome> {
+  const { error } = await supabase.from('event_rsvps').update({ reminder_scheduled_at: null })
+    .eq('id', rsvp.id).eq('reminder_scheduled_at', rsvp.reminder_scheduled_at).is('mailgun_message_ids->>reminder', null);
+  return error ? 'error:db' : 'skipped:too-late';
+}
+
+/**
+ * P1922: too late to say "tomorrow" (lateReminderTooLate) for an unsent row: schedule cleared, nothing
+ * claimed. A stuck PENDING row goes on to the claim, whose send-log repair must run first; the same
+ * check is repeated at the send (lateSendBlocked). Null when the reminder may still be sent.
  */
 async function skipIfTooLate(supabase: SupabaseClient, rsvp: RsvpRow, now: Date): Promise<DispatchOutcome | null> {
   const scheduled = rsvp.reminder_scheduled_at;
-  if (!scheduled || !lateReminderTooLate(scheduled, rsvp.events.datetime, rsvp.events.timezone, now)) return null;
-  if (rsvp.mailgun_message_ids?.reminder == null) {
-    const { error } = await supabase.from('event_rsvps').update({ reminder_scheduled_at: null })
-      .eq('id', rsvp.id).eq('reminder_scheduled_at', scheduled).is('mailgun_message_ids->>reminder', null);
-    if (error) return 'error:db';
+  if (!scheduled || rsvp.mailgun_message_ids?.reminder != null) return null;
+  if (!lateReminderTooLate(scheduled, rsvp.events.datetime, rsvp.events.timezone, now)) return null;
+  return clearPassedSchedule(supabase, rsvp);
+}
+
+/**
+ * P1922: the last check before a LATE send (its time already passed on the wall clock), under our claim.
+ *
+ * 1. Still the day before the event, re-checked now: the reads before the send take time.
+ * 2. Never a second reminder. Writers clear a reminder id when they believe its email was withdrawn
+ *    (edit, uncancel, turning reminders back on), and the cancel can race the delivery or fail. Before
+ *    the late grace a cleared id with a passed time was never selected again; now it is. So the send
+ *    log decides: a reminder Mailgun accepted for this person and event means they were reminded, and
+ *    that id goes back on the row. This holds whatever any writer's clock said.
+ *
+ * Null = send. On any outcome the claim is released or replaced; an unreadable log sends nothing.
+ */
+async function lateSendBlocked(
+  supabase: SupabaseClient,
+  rsvp: RsvpRow,
+  profileId: string,
+  token: string,
+): Promise<DispatchOutcome | null> {
+  const scheduled = rsvp.reminder_scheduled_at;
+  const now = new Date();
+  if (!scheduled || new Date(scheduled).getTime() > now.getTime()) return null;
+  if (lateReminderTooLate(scheduled, rsvp.events.datetime, rsvp.events.timezone, now)) {
+    await writeBackMessage(supabase, rsvp.id, 'reminder', token, { reminder: null });
+    return clearPassedSchedule(supabase, rsvp);
   }
-  return 'skipped:too-late';
+  const { data, error } = await supabase
+    .from('email_send_log')
+    .select('mailgun_message_id')
+    .eq('event_id', rsvp.event_id)
+    .eq('profile_id', profileId)
+    .eq('email_type', 'reminder')
+    .eq('status', 'sent')
+    .not('mailgun_message_id', 'is', null)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) {
+    console.error(`send-log read failed for late reminder, rsvp ${rsvp.id}: ${error.message}`);
+    await writeBackMessage(supabase, rsvp.id, 'reminder', token, { reminder: null });
+    return 'error:db'; // never send on a guess; the next tick retries
+  }
+  const loggedId = data?.mailgun_message_id as string | null | undefined;
+  if (!loggedId) return null;
+  const r = await writeBackMessage(supabase, rsvp.id, 'reminder', token, { reminder: loggedId });
+  return r === 'error' ? 'error:writeback' : 'skipped:already-sent';
+}
+
+/** The reminder email for this person: preparation state, series block, hike lines. */
+async function reminderContent(supabase: SupabaseClient, rsvp: RsvpRow, profileId: string) {
+  const event = rsvp.events;
+  // P1380: on a Preparation-on event the reminder is about the preparation if it is not done.
+  // A failed read degrades to today's reminder rather than skipping the send.
+  // P1675 3c: a hike offers preparation without the stored flag (a copy; the flag is never written).
+  const offered = withPreparationOffered(event);
+  const { prep, prepareUrl } = await readReminderPrep(supabase, rsvp, offered.preparation_enabled, profileId);
+  // P1529: the series block; an observer gets no laptop line. Other series: byte-identical.
+  // P1675 R7: a hike's reminder carries the group chat line + link (read after this person's registration row is read).
+  // Only the group chat is added here; the answer-driven lines stay confirmation-only. Other flows: unchanged.
+  return withHikeArrival(withHikeBlock(
+    withSeriesBlock(buildReminder(offered, rsvp.profiles?.name, { prep, prepareUrl }), event, { observer: await choseToObserve(supabase, rsvp.event_id, profileId) }),
+    event,
+    null,
+    isHike(event) ? await loadGroupChatUrl(supabase, rsvp.event_id, profileId) : null,
+  ), event, isHike(event) ? await loadHikeAnswers(supabase, rsvp.event_id, profileId) : null, 'reminder');
 }
 
 export async function dispatchReminder(
@@ -257,24 +329,13 @@ export async function dispatchReminder(
   if (claim.status !== 'claimed') return claimOutcome(claim.status);
 
   const scheduledAt = new Date(rsvp.reminder_scheduled_at);
-  // P1380: on a Preparation-on event the reminder is about the preparation if it is not done.
-  // A failed read degrades to today's reminder rather than skipping the send.
-  // P1675 3c: a hike offers preparation without the stored flag (a copy; the flag is never written).
-  const offered = withPreparationOffered(event);
-  const { prep, prepareUrl } = await readReminderPrep(supabase, rsvp, offered.preparation_enabled, profileId);
-  // P1529: the series block; an observer gets no laptop line. Other series: byte-identical.
-  // P1675 R7: a hike's reminder carries the group chat line + link (read after this person's registration row is read).
-  // Only the group chat is added here; the answer-driven lines stay confirmation-only. Other flows: unchanged.
-  const reminder = withHikeArrival(withHikeBlock(
-    withSeriesBlock(buildReminder(offered, profileData?.name, { prep, prepareUrl }), event, { observer: await choseToObserve(supabase, rsvp.event_id, profileId) }),
-    event,
-    null,
-    isHike(event) ? await loadGroupChatUrl(supabase, rsvp.event_id, profileId) : null,
-  ), event, isHike(event) ? await loadHikeAnswers(supabase, rsvp.event_id, profileId) : null, 'reminder');
+  const reminder = await reminderContent(supabase, rsvp, profileId);
+  const blocked = await lateSendBlocked(supabase, rsvp, profileId, claim.token);
+  if (blocked) return blocked;
   const sent = await sendEmail({
     to: email, kind: 'event_reminder', accountFooter: true, stopCheck: { supabase, profileId }, ...reminder,
-    // P1922: a reminder sent late (inside REMINDER_LATE_GRACE_MS) goes out now. Decided here, after
-    // the reads above, so Mailgun is never handed a delivery time that passed while they ran.
+    // P1922: a reminder sent late (inside REMINDER_LATE_GRACE_MS) goes out now. Decided after the
+    // reads above; sendEmail's own footer read can still let a time this close to now pass before the POST.
     deliverAt: futureOrUndefined(scheduledAt),
   });
   // P1815: stopped between the pre-claim check and the send: leave STOPPED over our claim, log nothing as failed.

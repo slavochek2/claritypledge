@@ -98,7 +98,6 @@ describe('P1771: no event schedules or sends a feedback email (source; supersede
     dispatch: readFileSync(join(ROOT, 'supabase', 'functions', 'dispatch-event-emails', 'index.ts'), 'utf8'),
     row: shared('event-dispatch.ts'),
     helpers: shared('email-helpers.ts'),
-    ids: shared('rsvp-message-ids.ts'),
   };
   type Sources = typeof sources;
 
@@ -108,7 +107,7 @@ describe('P1771: no event schedules or sends a feedback email (source; supersede
     if (writes.length !== 1 || !/= null;/.test(writes[0])) failed.push('only write clears the time');
     // P1922: the cron's query lives in event-dispatch.ts (reminderCandidates); index.ts calls it.
     const cronQuery = s.row.match(/export function reminderCandidates[\s\S]*?\n}\n/)?.[0] ?? '';
-    if (!cronQuery.includes(".from('event_rsvps')") || !s.dispatch.includes('reminderCandidates(')) failed.push('cron query located');
+    if (!cronQuery.includes(".from('event_rsvps')") || !s.dispatch.includes('await reminderCandidates(supabase, now)')) failed.push('cron query located');
     if (/feedback_scheduled_at/.test(s.dispatch + cronQuery)) failed.push('cron never selects feedback');
     if (/dispatchFeedback|due\.feedback/.test(s.row)) failed.push('dispatcher never sends feedback');
     if (/tally|buildFeedback/i.test(s.helpers + s.send + s.dispatch + s.row)) failed.push('no Tally link or builder');
@@ -116,12 +115,7 @@ describe('P1771: no event schedules or sends a feedback email (source; supersede
     if (s.dispatch.indexOf("'backfill_event_id' in body") > s.dispatch.indexOf('await runDispatch(')) failed.push('refused before the run');
     if (!/\.select\('id, title, datetime, duration_minutes, timezone, location, description, slug, host_id, series_slug, flow'\)/.test(s.send)) failed.push('edit reads flow');
     if ((s.send.match(/if \(isCancellableId\(feedbackId\)\) await cancelScheduledEmail\(feedbackId\)/g) ?? []).length !== 2) failed.push('cancel and edit withdraw');
-    // P1922: the edit clears all three in index.ts; uncancel takes its keys from uncancelClearKeys, whose every list keeps 'feedback'.
-    const uncancelKeys = s.ids.match(/export function uncancelClearKeys[\s\S]*?\n}\n/)?.[0] ?? '';
-    const keyLists = uncancelKeys.match(/\['[^\]]*\]/g) ?? [];
-    if ((s.send.match(/\['reminder', 'feedback', 'starting_soon'\]/g) ?? []).length !== 1
-      || !s.send.includes('uncancelClearKeys(rsvp.reminder_scheduled_at')
-      || keyLists.length < 2 || !keyLists.every((l) => l.includes("'feedback'"))) failed.push('uncancel and edit clear');
+    if ((s.send.match(/\['reminder', 'feedback', 'starting_soon'\]/g) ?? []).length !== 2) failed.push('uncancel and edit clear');
     return failed;
   }
 
@@ -133,7 +127,8 @@ describe('P1771: no event schedules or sends a feedback email (source; supersede
     const mutations: Array<[string, keyof Sources, (t: string) => string]> = [
       ['only write clears the time', 'send', (t) => t.replace('feedback_scheduled_at = null;', 'feedback_scheduled_at = isoIfFuture(reminderScheduledAt, now);')],
       ['cron never selects feedback', 'row', (t) => t.replace('reminder_scheduled_at, reminder', 'reminder_scheduled_at, feedback_scheduled_at, reminder')],
-      ['cron query located', 'dispatch', (t) => t.replace('reminderCandidates(supabase, now)', 'supabase.from(EVENT_RSVPS)')],
+      ['cron never selects feedback', 'dispatch', (t) => t.replace('reminderCandidates(supabase, now)', "supabase.from('event_rsvps').select('feedback_scheduled_at')")],
+      ['cron query located', 'dispatch', (t) => t.replace('await reminderCandidates(supabase, now)', 'await otherSelector(supabase, now)')],
       ['dispatcher never sends feedback', 'row', (t) => t.replace('if (due.reminder)', 'if (due.feedback)')],
       ['no Tally link or builder', 'helpers', (t) => `${t}\nconst u = 'https://tally.so/r/x';`],
       ['backfill refused', 'dispatch', (t) => t.replace('status: 400', 'status: 200')],
@@ -144,8 +139,6 @@ describe('P1771: no event schedules or sends a feedback email (source; supersede
       ['refused before the run', 'dispatch', (t) => t.replace("'backfill_event_id' in body", 'false') + "\n// 'backfill_event_id' in body"],
       ['cancel and edit withdraw', 'send', (t) => t.replace('await cancelScheduledEmail(feedbackId)', '')],
       ['uncancel and edit clear', 'send', (t) => t.replace("['reminder', 'feedback', 'starting_soon']", "['reminder', 'starting_soon']")],
-      ['uncancel and edit clear', 'ids', (t) => t.replace(": ['feedback', 'starting_soon'];", ": ['starting_soon'];")],
-      ['uncancel and edit clear', 'send', (t) => t.replace('uncancelClearKeys(rsvp.reminder_scheduled_at', 'uncancelClearKeysOld(rsvp.reminder_scheduled_at')],
     ];
     for (const [name, key, mutate] of mutations) {
       const mutated = mutate(sources[key]);

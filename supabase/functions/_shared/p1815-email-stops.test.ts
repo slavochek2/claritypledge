@@ -193,21 +193,6 @@ Deno.test({ name: 'a stop cancels a queued reminder, leaves STOPPED, and turning
   assertEquals(idsOf(db, 'r-past').reminder, '<old@mg.p1815.example.com>');
 } });
 
-Deno.test({ name: 'P1922: turning reminders back on after the reminder time leaves STOPPED (the cron sends late reminders, so clearing it could send a delivered one again)', ...opts, fn: async () => {
-  const db = setup(
-    [
-      // Delivered at its reminder time 30 min ago (inside the late-send grace); the stop's cancel found it gone and left STOPPED.
-      { id: 'r-passed', event_id: 'e-tomorrow', profile_id: PERSON, reminder_scheduled_at: future(-0.5), mailgun_message_ids: { reminder: 'STOPPED' } },
-      { id: 'r-ahead', event_id: 'e-later', profile_id: PERSON, reminder_scheduled_at: future(10), mailgun_message_ids: { reminder: 'STOPPED' } },
-    ],
-    [eventRow('e-tomorrow', 22), eventRow('e-later', 34)],
-    { email_kind_stops: [{ profile_id: PERSON, preference: 'event_reminders' }] },
-  );
-  await clearStops(db_(db), PERSON, 'event_reminders');
-  assertEquals(idsOf(db, 'r-passed').reminder, 'STOPPED', 'reminder time passed: left as it is');
-  assertEquals(idsOf(db, 'r-ahead').reminder, undefined, 'reminder still ahead: back on, the cron sends it');
-} });
-
 Deno.test({ name: 'a stop whose provider cancel fails keeps the real id and fails the stop, so it can be retried', ...opts, fn: async () => {
   const db = setup(
     [{ id: 'r-future', event_id: 'e-future', profile_id: PERSON, reminder_scheduled_at: future(30), mailgun_message_ids: { reminder: '<queued1@mg.p1815.example.com>' } }],

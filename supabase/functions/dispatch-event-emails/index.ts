@@ -54,7 +54,7 @@ async function runDispatch(supabase: SupabaseClient): Promise<{ dispatched: numb
   await Promise.all((rows as unknown as RsvpRow[]).map(async (rsvp) => {
     try {
       // P1425: the query returns a row when ANY kind is due; dispatchRsvp sends only the kinds
-      // whose own time is inside [now, windowEnd]. Counts emails Mailgun accepted.
+      // whose own time is inside (now − 2 h late grace, windowEnd] (P1922). Counts emails Mailgun accepted.
       for (const outcome of await dispatchRsvp(supabase, rsvp, now, windowEnd)) {
         if (outcome === 'sent') dispatched++;
         else if (isErrorOutcome(outcome)) errors++;

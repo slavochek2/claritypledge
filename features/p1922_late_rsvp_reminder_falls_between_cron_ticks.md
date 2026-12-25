@@ -57,6 +57,7 @@ Rate: 1 such row in the last 120 days. The 8 other overdue-and-unsent rows in th
 - The reminder still arrives at start − 24 h, not at registration time (Mailgun `deliverAt`, as the cron path already does).
   - Amended 2026-12-25 (P1922 fix): when the reminder time is reached by no tick ahead of it, the first tick after it sends at once, so it can arrive up to 30 minutes late, and less than 2 hours late after failed sends, and only while it is still the day before the event in the event's time zone (the reminder says "tomorrow"). It is never sent before start − 24 h.
 - One reminder per RSVP also holds for a late send: once a reminder's time has passed, no writer clears its id or marker (an uncancel, turning reminders back on) and no edit re-stores that time, because the id may belong to a reminder already delivered.
+  - Amended 2026-12-25 (code review, all four reviewers): writer-side clock checks cannot hold this, because each reads the clock and then awaits a Mailgun cancel, and delivery can land in between. The invariant is enforced at the one place that sends: a late reminder is never sent when the send log already holds a reminder Mailgun accepted for that person and event, and that id is restored to the row. Writers keep main's behaviour.
 
 ## Reproduction Steps
 
@@ -83,8 +84,7 @@ No reminder, no error anywhere. The row's past `reminder_scheduled_at` with no m
 - `supabase/functions/send-event-emails/index.ts` — `handleRsvp` reminder scheduling (~line 126–134; the host adding someone from the waiting list goes through it too); `handleUpdate` (~line 313); `handleUncancel` (~line 196: clears the reminder id and leaves the resend to the cron, so an uncancel inside the band hits the same gap)
 - `supabase/functions/dispatch-event-emails/index.ts` — reminder query, lines 50–53
 - `supabase/functions/_shared/event-dispatch.ts` — `dueKinds`, `dispatchReminder`, `DISPATCH_WINDOW_MS`
-- `supabase/functions/_shared/email-stop-apply.ts` — `clearStops` (turning reminders back on)
-- `supabase/functions/_shared/rsvp-message-ids.ts` — `uncancelClearKeys` (new, used by `handleUncancel`)
+- `src/tests/p1675-r1-migration.test.ts` — the P1771 source contract reads the cron query where it now lives
 
 ## Severity
 
@@ -92,15 +92,15 @@ No reminder, no error anywhere. The row's past `reminder_scheduled_at` with no m
 
 ## Fix Approach
 
-The dispatcher takes a reminder time less than 2 hours in the past (`REMINDER_LATE_GRACE_MS`, next to `DISPATCH_WINDOW_MS`) and sends a late one at once. Every writer that could expose an already-delivered reminder to that grace is closed.
+The dispatcher takes a reminder time less than 2 hours in the past (`REMINDER_LATE_GRACE_MS`, next to `DISPATCH_WINDOW_MS`) and sends a late one at once, unless the send log shows this person was already reminded.
 
 1. `reminderCandidates` (in `_shared/event-dispatch.ts`, used by `dispatch-event-emails`) is the cron's query, moved beside `dueKinds` so a test runs it. The lower bound of both reminder clauses (unsent, and stuck PENDING) moves from `now` to `now − REMINDER_LATE_GRACE_MS`. `dueKinds` uses the same bound; it applies to the reminder only.
 2. `dispatchReminder`: a late reminder is sent only while it is still the day before the event in the event's time zone (`lateReminderTooLate`); otherwise it is skipped and its schedule cleared, so the daily check does not count it forever. Mailgun gets `deliverAt = reminder_scheduled_at` only when that time is still ahead at the send itself; otherwise the email goes out now.
-3. `handleUncancel` clears the reminder id only while the reminder time is ahead (`uncancelClearKeys`). After it, the stored id may be a reminder already delivered before the cancel, and the uncancel email carries the event's details.
-4. `handleUpdate` judges whether the reminder time is still ahead by the clock at the write, after that attendee's cancel, not the handler's start. A time that passed while the handler ran stores nothing.
-5. `clearStops`: when reminders are turned back on, a STOPPED marker on a reminder whose time has passed stays (clock read per row). A stop that found the reminder already delivered leaves STOPPED, and clearing it would send it twice.
+3. `lateSendBlocked`, the last step before a late send, under the claim: it repeats the event-day check on the wall clock (the reads before the send take time), and it reads the send log. A reminder Mailgun accepted for this person and event means they were reminded: that id goes back on the row and nothing is sent. This is what makes a late send safe whatever a writer did: an edit, uncancel or re-enable that cleared a delivered reminder's id, a cancel that failed, or a writer whose clock check raced the delivery. An unreadable log sends nothing and releases the claim.
+4. The event-day skip before the claim applies only to an unsent row. A claim stuck PENDING goes through `claimMessage` first, whose send-log repair restores a send that went out; a takeover on the event day is then released at step 3 and its schedule cleared.
+5. Writers are unchanged (`send-event-emails`, `clearStops`). A first version guarded each writer with its own clock check; the code review showed each check reads the clock and then awaits a Mailgun cancel, so delivery can land in between, and the wiring had no behavioural test. Step 3 replaced it.
 
-What this covers: the late RSVP, an edit or uncancel inside the last half hour before the reminder time, a failed send, and a stuck claim. What it deliberately does not: an edit, uncancel or re-enable after the reminder time sends no reminder (the update or uncancel email carries the details; a person who stopped reminders asked for none), and stores nothing the daily check would count. The writers keep their behaviour otherwise; the existing atomic claim still refuses a second send and a cancelled event.
+What this covers: the late RSVP, an edit or uncancel inside the last half hour before the reminder time, a failed send, and a stuck claim. What it deliberately does not: a person reminded once is not reminded again by a late send, even when an earlier queued reminder was withdrawn by a cancel (the log records what Mailgun accepted, not what it delivered); the update or uncancel email carries the details. The existing atomic claim still refuses a second concurrent send and a cancelled event.
 
 Why 2 hours: the longest legitimate delay is three failed-send retries, or a stuck-claim takeover (20 min) plus one tick. A longer miss is an outage. It stays unsent and shows in the daily overdue check, as P1256 intends ("a reminder for an event that already happened is worse than silence").
 
@@ -122,7 +122,8 @@ Not in scope: the one existing prod row (identified in the 2026-12-25 `/day` rep
 - [ ] A reminder time 3 hours past is not selected; a cancelled event's late reminder is not sent; a claim stuck PENDING 25 min past a reminder time 5 min gone is taken over and sent once (live on TEST).
 - [ ] A send that fails at the reminder time is retried by the next tick after it and sent once (live on TEST, Mailgun failing once).
 - [ ] A late reminder that would arrive on the event's own local day is not sent and its schedule is cleared (pure, 23:30 Bangkok event; live on TEST).
-- [ ] An uncancel after the reminder time leaves the reminder id; before it, clears it as before.
-- [ ] Turning reminders back on after the reminder time leaves STOPPED; before it, clears STOPPED as before.
-- [ ] Known-bad controls fail: the query's old `> now` bound, the event-day guard removed, and uncancel always clearing the reminder.
-- [ ] The existing event-email Deno tests pass (P1425 dispatch, P1815 stops, P1380 emails), with live lanes counted as run, not skipped; the three changed functions type-check.
+- [ ] A late reminder whose person already has a reminder logged as sent for the event (delivered, then an edit, uncancel or re-enable cleared its id) is not sent again; the logged id is restored and the row is no longer selected (live on TEST).
+- [ ] A claim stuck PENDING on the event day is repaired from the send log when its send was logged, and otherwise taken over, not sent, released, with its schedule cleared; it is never left PENDING (live on TEST).
+- [ ] The cron query's 2 h floor and window end, in both branches, are checked without a database (pure test), so they hold even where the live lanes skip.
+- [ ] Known-bad controls fail: the query's old `> now` bound, the send-log check removed, the event-day skip applied to stuck claims, and the event-day re-check at the send removed.
+- [ ] The existing event-email Deno tests pass (P1425 dispatch, P1815 stops, P1380 emails) and the P1771 source contract passes with a mutation per check, with live lanes counted as run, not skipped; the three functions that import the dispatcher type-check.
