@@ -57,6 +57,7 @@ import { useStoreAppCall } from '@/app/contexts/use-store-app-call';
 import { __resetStoreAppForTests } from '@/lib/store-app';
 import { confirmHandover, endHandover, handedOverCall, takeAnswerMarker, __resetHandoverForTests } from '@/lib/store-app-calls';
 import { chatCallRow, fakeCtx, fakeDirect } from './helpers/p1711-call-fakes';
+import { runBeforeSignOut } from '@/app/data/before-sign-out';
 
 const CALL = '11111111-1111-4111-8111-111111111111';
 const CONV = '33333333-3333-4333-8333-333333333333';
@@ -125,6 +126,28 @@ describe('P1921 IncomingCall rendering', () => {
     const card = screen.getByTestId('incoming-connecting');
     expect(card.textContent).toContain('Ann');
     expect(card.textContent).toContain(CALL_SCREEN_COPY.connecting);
+  });
+
+  it('with neither the call nor the chat list knowing the caller, a neutral name shows', () => {
+    h.ctx.value = fakeCtx({ direct: fakeDirect({ handover: handoverView({ callerName: null, conversationId: null }) }) });
+    render(<IncomingCall />);
+    const card = screen.getByTestId('incoming-connecting');
+    expect(card.textContent).toContain(INCOMING_COPY.who(null));
+    expect(card.textContent).toContain(CALL_SCREEN_COPY.connecting);
+  });
+
+  it('review: while the app has not confirmed the hand-over, that call shows no Accept at all', () => {
+    h.ctx.value = fakeCtx({ direct: fakeDirect({ incoming: incoming({ answering: true }), handoverPending: 'call1' }) });
+    render(<IncomingCall />);
+    expect(screen.queryByTestId('incoming-accept')).toBeNull();
+    expect(screen.queryByText(INCOMING_COPY.audio)).toBeNull();
+    expect(screen.queryByTestId('incoming-connecting')).toBeNull();
+  });
+
+  it('control: a pending hand-over of another call leaves this call its Accept', () => {
+    h.ctx.value = fakeCtx({ direct: fakeDirect({ incoming: incoming(), handoverPending: 'callOther' }) });
+    render(<IncomingCall />);
+    expect(screen.getByTestId('incoming-accept')).toBeTruthy();
   });
 
   it('a different call ringing in keeps its own Accept and Decline', () => {
@@ -305,6 +328,62 @@ describe('P1921 the flow shows a handed-over call as connecting', () => {
     expect(s.flow().handover).toBeNull();
     expect(s.flow().incomingClosed).toBeNull();
     expect(s.flow().incoming?.callId).toBe(CALL);
+  });
+
+  it('review: the handed-over call waiting behind an older ringing call lapses with no false end note', async () => {
+    const OLDER = '44444444-4444-4444-8444-444444444444';
+    const s = setup();
+    await handOver();
+    await emit(ringingRow({ id: OLDER, startedAt: iso(T0 - 5000) }));
+    await emit(ringingRow({ startedAt: iso(T0) }));
+    expect(s.flow().incoming?.callId).toBe(OLDER);
+    await advance(20_000);
+    expect(s.flow().handover).toBeNull();
+    expect(s.flow().incomingClosed).toBeNull();
+  });
+
+  it('review: a call the list already holds is not read again', async () => {
+    const s = setup();
+    await emit(ringingRow());
+    await handOver();
+    await flush();
+    expect(h.getCall).not.toHaveBeenCalled();
+    expect(s.flow().handover).not.toBeNull();
+  });
+
+  it('review: signing out ends a confirmed hand-over at once, before any Accept', async () => {
+    const s = setup();
+    await handOver();
+    expect(s.flow().handover).not.toBeNull();
+    await act(async () => { await runBeforeSignOut(1000); await vi.advanceTimersByTimeAsync(0); });
+    expect(handedOverCall()).toBeNull();
+    expect(s.flow().handover).toBeNull();
+  });
+
+  it('review: the pending id names an unconfirmed hand-over and clears on confirmation', async () => {
+    const s = setup();
+    installApp();
+    openAnswer();
+    expect(takeAnswerMarker()).toBe(CALL);
+    await flush();
+    expect(s.flow().handoverPending).toBe(CALL);
+    confirmHandover(CALL);
+    await flush();
+    expect(s.flow().handoverPending).toBeNull();
+    expect(s.flow().handover).not.toBeNull();
+  });
+
+  it('review: an Accept pressed before the app confirmed leaves the hand-over to end by itself', async () => {
+    holdMic();
+    const s = setup();
+    installApp();
+    openAnswer();
+    expect(takeAnswerMarker()).toBe(CALL);
+    await emit(ringingRow());
+    act(() => s.flow().accept());
+    await flush();
+    await advance(20_000);
+    expect(handedOverCall()).toBeNull();
   });
 
   it('giving up before the list has the call declines it', async () => {

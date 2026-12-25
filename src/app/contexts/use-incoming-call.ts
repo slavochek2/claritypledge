@@ -6,7 +6,7 @@
  * in the same order as before.
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { handedOverCall, holdHandover, subscribeHandover } from '@/lib/store-app-calls';
+import { currentHandover, endHandover, handedOverCall, holdHandover, subscribeHandover } from '@/lib/store-app-calls';
 import { useCallHandover } from './use-call-handover';
 import { isIOSDevice } from '@/lib/device/is-ios';
 import { primeCallSound } from '@/lib/calls/call-sounds';
@@ -212,9 +212,12 @@ export function useIncomingCall(a: Args) {
   // moment an Accept's late reply or a hang-up's retry is stale too, rather than only once the account has changed.
   // Review round 5k (Codex 2, Gemini 4): an Accept the sign-out made stale no longer shows as answering, so if the
   // sign-out itself fails the still-ringing card can be accepted again.
+  // P1921 review: a hand-over belongs to the account signing out; left in place it would show to the next one.
   useEffect(() => onBeforeSignOut(() => {
     endAccount();
     setAnswering(null);
+    const h = currentHandover();
+    if (h) endHandover(h.id);
   }), [endAccount, setAnswering]);
   /** Ends a call an Accept of mine may have answered, while its account is still the one here. The server ends it for the
    *  person called only from the login session that answered (review round 5g, Codex 1): an Accept that lost to another of
@@ -296,7 +299,9 @@ export function useIncomingCall(a: Args) {
     joinMedia.current = false;
     primeCallSound();
     // P1921: a call the phone handed over stays shown as connecting until this Accept resolves (use-call-handover.ts).
-    if (handedOverCall() === id) {
+    // Only once the app confirmed it: an unconfirmed hand-over keeps its timer, so it still ends by itself.
+    const h = currentHandover();
+    if (h?.id === id && h.confirmed) {
       holdHandover(id);
       handoverStarted.current = id;
     }
@@ -401,9 +406,9 @@ export function useIncomingCall(a: Args) {
   const shown = ringingIn ?? taken; // a call ringing now is the one to answer
   const incoming = shown ? incomingCard(shown, answering, handedOver, shown === taken, ios) : null;
   // P1921: and drawn as connecting, with its own way out, until this tab's Accept hands it to the call screen.
-  const { handover, giveUpHandover } = useCallHandover({
-    calls, endedCall, answering, started: handoverStarted, ringingId: inId, setIncomingClosed, declineCall,
+  const { handover, handoverPending, giveUpHandover } = useCallHandover({
+    calls, endedCall, answering, started: handoverStarted, setIncomingClosed, declineCall,
   });
 
-  return { incoming, accept, decline, dismissIncoming, handover, giveUpHandover };
+  return { incoming, accept, decline, dismissIncoming, handover, handoverPending, giveUpHandover };
 }

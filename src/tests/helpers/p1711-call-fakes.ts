@@ -16,6 +16,7 @@ export function fakeDirect(over: Partial<DirectFlow> = {}): DirectFlow {
     incoming: null,
     incomingClosed: null,
     handover: null,
+    handoverPending: null,
     giveUpHandover: vi.fn(),
     directCallId: null,
     preview: null,

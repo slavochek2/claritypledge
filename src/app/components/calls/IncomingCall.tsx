@@ -185,13 +185,15 @@ export function IncomingCall() {
   // Its closed note too (review round 4, Codex 4): a ring cancelled before its card drew still shows a call surface.
   const recordingOff = useRecordingOff(!!ctx?.direct.incoming || !!ctx?.direct.incomingClosed || !!ctx?.direct.handover);
   if (!ctx) return null;
-  const { incoming, incomingClosed, handover } = ctx.direct;
+  const { incoming, incomingClosed, handover, handoverPending } = ctx.direct;
   if (!recordingOff) return null;
   // P1921: a different call ringing in keeps its own Decline and Accept; the handed-over call shows connecting.
   const otherRinging = !!incoming && incoming.callId !== handover?.callId;
   if (handover && !otherRinging) {
     return createPortal(<Connecting handover={handover} ctx={ctx} />, document.body);
   }
+  // P1921 review: accepted on the phone and waiting for the app to confirm it: never its Accept, for that moment.
+  if (incoming && incoming.callId === handoverPending) return null;
   if (incoming) {
     return createPortal(incoming.noticeOnly ? <NoticeOnly incoming={incoming} ctx={ctx} /> : <Ringing incoming={incoming} ctx={ctx} />, document.body);
   }

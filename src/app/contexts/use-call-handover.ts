@@ -10,9 +10,11 @@
  * - the call ended, or was answered on another device, before the page's Accept started: the short note (from the call
  *   list, or from the hand-over's own read and row events when the list never held the call);
  * - it lapsed before the page's Accept started (the call never showed): the end note, unless the call now rings.
+ * While the app has not yet confirmed the hand-over (`handoverPending`), the call's ordinary card is not drawn either, so
+ * Accept never flashes up on a page that already held the call; a refusal ends the hand-over and the card returns.
  */
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
-import { currentHandover, endHandover, onHandoverLapse, subscribeHandover } from '@/lib/store-app-calls';
+import { currentHandover, endHandover, onHandoverLapse, subscribeHandover, type Handover } from '@/lib/store-app-calls';
 import type { Answering, IncomingClosed, Ref } from './direct-call-shared';
 import type { KnownCall } from './use-direct-calls';
 import { getCall, onChatCall, type ChatCall } from '@/app/data/chat-calls';
@@ -32,8 +34,6 @@ interface Args {
   answering: Answering | null;
   /** The call the page's own Accept started for while it was handed over (set by accept, use-incoming-call.ts). */
   started: Ref<string | null>;
-  /** The call that rings here now, read when a hand-over lapses. */
-  ringingId: string | null;
   setIncomingClosed: (note: IncomingClosed) => void;
   declineCall: (id: string) => void;
 }
@@ -45,7 +45,23 @@ function goneNote(id: string, calls: ReadonlyMap<string, KnownCall>, endedCall: 
   return k?.call.answeredAt ? 'elsewhere' : null;
 }
 
-export function useCallHandover({ calls, endedCall, answering, started, ringingId, setIncomingClosed, declineCall }: Args) {
+/** The call still rings for this person (it may wait behind an older one, so it need not be the one shown). */
+function stillRings(k: KnownCall | undefined): boolean {
+  return !!k?.call.ringUntil && !k.call.answeredAt && !k.call.endedAt;
+}
+
+/** The connecting screen's view of a hand-over: the caller once the call list holds the call, the marker before. */
+function viewOf(live: Handover, k: KnownCall | undefined): HandoverView {
+  return {
+    callId: live.id,
+    conversationId: k?.call.conversationId ?? live.conversationId,
+    video: k?.call.video ?? false,
+    callerName: k?.callerName ?? null,
+    callerAvatarUrl: k?.callerAvatarUrl ?? null,
+  };
+}
+
+export function useCallHandover({ calls, endedCall, answering, started, setIncomingClosed, declineCall }: Args) {
   const h = useSyncExternalStore(subscribeHandover, currentHandover, () => null);
   const live = h?.confirmed ? h : null;
   const mine = live && answering?.callId === live.id ? answering : null;
@@ -72,8 +88,8 @@ export function useCallHandover({ calls, endedCall, answering, started, ringingI
 
   // The call list may never hold the call: the caller hung up before this page loaded (no event will come), or its end
   // arrived before the list held it (the list ignores an end for a call it never had). So the hand-over reads its own
-  // call once and hears its own row events, until it ends. Read-only.
-  const watched = live && !started.current ? live.id : null;
+  // call once and hears its own row events, until it ends. Read-only, and only while the list does not hold the call.
+  const watched = live && !started.current && !calls.has(live.id) ? live.id : null;
   useEffect(() => {
     if (!watched) return;
     let on = true;
@@ -94,10 +110,10 @@ export function useCallHandover({ calls, endedCall, answering, started, ringingI
     };
   }, [watched, started, setIncomingClosed]);
 
-  const ringingRef = useRef(ringingId);
-  ringingRef.current = ringingId;
+  const callsRef = useRef(calls);
+  callsRef.current = calls;
   useEffect(() => onHandoverLapse((lapsed) => {
-    if (ringingRef.current !== lapsed.id) setIncomingClosed('ended');
+    if (!stillRings(callsRef.current.get(lapsed.id))) setIncomingClosed('ended');
   }), [setIncomingClosed]);
 
   const giveUpHandover = useCallback(() => {
@@ -107,13 +123,7 @@ export function useCallHandover({ calls, endedCall, answering, started, ringingI
     declineCall(cur.id);
   }, [declineCall]);
 
-  const k = live ? calls.get(live.id) : undefined;
-  const handover: HandoverView | null = live && !mine?.micBlocked ? {
-    callId: live.id,
-    conversationId: k?.call.conversationId ?? live.conversationId,
-    video: k?.call.video ?? false,
-    callerName: k?.callerName ?? null,
-    callerAvatarUrl: k?.callerAvatarUrl ?? null,
-  } : null;
-  return { handover, giveUpHandover };
+  const handover = live && !mine?.micBlocked ? viewOf(live, calls.get(live.id)) : null;
+  const handoverPending = h && !h.confirmed ? h.id : null;
+  return { handover, handoverPending, giveUpHandover };
 }

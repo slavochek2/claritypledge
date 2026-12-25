@@ -149,7 +149,15 @@ Treat a handed-over call as a call that is joining, not as one that is ringing i
    microphone is refused: the hand-over ends and the ordinary card shows with its microphone help, so the
    person can allow it and press Accept (Invariants 2 and 3). The call never shows within 20 seconds: the
    hand-over ends with "The call has ended." unless the call is ringing, in which case the ordinary card shows.
-   A different call ringing in meanwhile gets its own ordinary card (AC 5).
+   A different call that was already ringing keeps its own ordinary card (AC 5); the handed-over call waits
+   behind it, and if the hand-over lapses meanwhile it ends with no note, since that call still rings (review
+   round 1). A call that rings in after the hand-over waits behind it, as any second call waits today: the page
+   shows one incoming call at a time.
+
+   **Known limitation (review round 1):** with two calls ringing for the same person at once and the newer one
+   accepted on the phone, the page answers it only if the older call ends within the 20 seconds; otherwise it
+   shows the ordinary card again once the older one is gone. Same as before this fix (the old marker waited the
+   same way); two direct calls ringing for one person at once is rare.
 6. **The red button** declines the handed-over call (D2). It works before the call list has loaded, and
    ending the hand-over disarms the marker, so the call can no longer answer itself afterwards.
 7. Tests: unit tests for the page half (each ending above, the red button before and after the list loads,

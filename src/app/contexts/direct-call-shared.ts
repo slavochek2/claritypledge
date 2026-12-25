@@ -76,6 +76,8 @@ export interface DirectFlow {
    *  call screen (use-call-handover.ts); null otherwise. */
   handover: HandoverView | null;
   /** P1921: the connecting screen's red button: declines the handed-over call, even before the call list has it. */
+  /** The call whose hand-over the app has not confirmed yet: its ordinary card is not drawn meanwhile (P1921). */
+  handoverPending: string | null;
   giveUpHandover: () => void;
   clearIncomingClosed: () => void;
   /** Ends the direct call for both (D23); a no-op when not in one. Returns once the request is sent. */
