@@ -13,6 +13,8 @@ exec_model: sonnet
 exec_effort: medium
 driver: heuristic
 related: [p1738, p1840, p1892, p1894, p1897]
+spec_review_hash: ea0427d5115755c2db1dd93768209c7ef5ec82c0e8b3ae152c687caa545f8837
+spec_review_vendors: [gemini, openrouter]
 ---
 
 # P1899: The Android app's pricing page and plan notices say where plans are managed
@@ -73,18 +75,18 @@ The address is plain text and never tappable: no link, and no full address of th
 
 ## Acceptance Criteria
 
-- [ ] In the app, opening `/pricing`, `/program` or `/offers` shows the approved text, with no price and no link or button to a payment, and the menu works.
-- [ ] In the app, a Free member at each limit or warning where a browser offers Upgrade sees the message and the approved text, with nothing to tap in the text.
-- [ ] In the app, Support answers a question about plans with the new text, also where an older answer holds the old one, and the address in it cannot be tapped.
-- [ ] In the app, a paid member and a guest who cannot act on the limit do not see the text.
-- [ ] In a browser, the pricing page and every notice are the same as on main just before this change.
+- [x] In the app, opening `/pricing`, `/program` or `/offers` shows the approved text, with no price and no link or button to a payment, and the menu works. (e2e/p1899 at 320, 360 and 375 px, all three addresses, and the menu opened to Usage)
+- [x] In the app, a Free member at each limit or warning where a browser offers Upgrade sees the message and the approved text, with nothing to tap in the text. (src/tests/p1899 and p1840, whole text compared in each place)
+- [x] In the app, Support answers a question about plans with the new text, also where an older answer holds the old one, and the address in it cannot be tapped. (src/tests/p1897, handler.test.ts, e2e/p1897)
+- [x] In the app, a paid member and a guest who cannot act on the limit do not see the text. (src/tests/p1899, p1840)
+- [x] In a browser, the pricing page and every notice are the same as on main just before this change. (the browser cases of the same tests; a notice keeps its row layout)
 
 ## Done-When
 
-- [ ] Tests render the pricing page and every place that offers Upgrade in a browser, in the app and in a browser. In the app they compare the full text and find no payment link.
-- [ ] Those tests are seen to fail when a payment link, "Buy a plan on our website" or "Get Team" is added to a place that already has the app check.
-- [ ] The P1738 test that expects the pricing page to go home in the app is changed to expect the text, naming this spec.
-- [ ] Pictures at 320 and 375 px of the page, and of a call notice with two lines at 360x643, show the text covering no call control.
+- [x] Tests render the pricing page and every place that offers Upgrade in a browser, in the app and in a browser. In the app they compare the full text and find no payment link. (360 unit tests passed)
+- [x] Those tests are seen to fail when a payment link, "Buy a plan on our website" or "Get Team" is added to a place that already has the app check. (three changes at once, 5 tests failed; the early warning card is now compared whole as well)
+- [x] The P1738 test that expects the pricing page to go home in the app is changed to expect the text, naming this spec. (done, names P1899)
+- [x] Pictures at 320 and 375 px of the page, and of a call notice with two lines at 360x643, show the text covering no call control. (e2e/p1899 measures the notice against every call control; sideways 740x340 measured by hand)
 - [ ] On a real Android phone: a shared `/pricing` link opens the text and the menu leads away; a Free host at a limit sees the text; a paid member does not. This uses a test build. `[post-deploy]` repeat the first check in the store app.
 
 ## Related
