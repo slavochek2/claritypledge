@@ -4,7 +4,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeCall } from './helpers/p1711-call-fakes';
 
-const h = vi.hoisted(() => ({ ctx: null as unknown, message: null as string | null, direct: false }));
+const h = vi.hoisted(() => ({ ctx: null as unknown, message: null as string | null, direct: false, from: null as number | null }));
 
 vi.mock('@/app/contexts/call-context', async (orig) => ({ ...(await orig<object>()), useRoomCall: () => h.ctx }));
 vi.mock('@/app/components/calls/floating-window-store', async (orig) => ({
@@ -14,7 +14,8 @@ vi.mock('@/app/components/calls/floating-window-store', async (orig) => ({
 }));
 vi.mock('@/app/components/calls/call-screen-model', async (orig) => ({
   ...(await orig<object>()),
-  screenModel: () => ({ message: h.message, direct: h.direct }),
+  // `from`: the line shows only once the model is asked at that time or later (P1920: a held left line).
+  screenModel: (_ctx: unknown, _chats: unknown, now: number) => ({ message: h.from === null || now >= h.from ? h.message : null, direct: h.direct }),
 }));
 vi.mock('@/app/components/calls/CallFloatingWindow', () => ({
   default: ({ notice, direct }: { notice?: string | null; direct?: boolean }) => (
@@ -48,5 +49,17 @@ describe('P1793 CallFloatingWindowHost', () => {
     h.direct = false;
     render(<CallFloatingWindowHost />);
     expect((await screen.findByTestId('window-notice')).getAttribute('data-direct')).toBe('false');
+  });
+  // New (P1920): a held "left the call" line reaches the window once its wait is over, with nothing else re-rendering
+  // the host: the host keeps its own clock while the call is live (before, it read the time only when re-rendered).
+  it('P1920: the window shows a held line once the clock passes its wait', async () => {
+    h.ctx = { call: fakeCall({ status: 'in-call' }), conversationId: 'c1', leave: vi.fn() };
+    h.direct = true;
+    h.message = "Ada left the call. You're the only one here.";
+    h.from = Date.now() + 300;
+    render(<CallFloatingWindowHost />);
+    expect((await screen.findByTestId('window-notice')).textContent).toBe('none');
+    expect(await screen.findByText(h.message, {}, { timeout: 2500 })).toBeTruthy();
+    h.from = null;
   });
 });

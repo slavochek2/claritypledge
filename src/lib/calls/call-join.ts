@@ -42,8 +42,8 @@ export interface JoinHooks {
 
 /** P1793: a person who pressed Leave or closed their page is reported as the client's own disconnect; anything else
  *  (a lost connection timed out by the server, or no reason given) reads as dropped, so the one who stays waits. */
-export function remoteGoneOf(identity: string, reason: DisconnectReason | undefined): RemoteGone {
-  return { identity, dropped: reason !== DisconnectReason.CLIENT_INITIATED };
+export function remoteGoneOf(identity: string, reason: DisconnectReason | undefined, at = Date.now()): RemoteGone {
+  return { identity, dropped: reason !== DisconnectReason.CLIENT_INITIATED, at };
 }
 
 /** The limits the hook last rendered with. Read at the moment each is needed, never captured earlier. */

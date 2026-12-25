@@ -905,6 +905,8 @@ test('P1863: minimised while transcribing, only the call bar ever shows, hang-up
   await pageA.waitForTimeout(2_000);   // long enough for the capture to pause and draw what it would
   await pageA.getByTestId('call-bar-mute').click();
   await expect(pageA.getByTestId('call-bar-live')).toBeVisible({ timeout: 15_000 });
+  await watchEndOnB(); // P1920 (review round 3, Codex 2): B's end is timed from the press, from the bar too
+  const pressedAt = Date.now();
   await pageA.getByTestId('call-bar-end').click();
   await expect(pageA.getByTestId('call-bar')).toHaveCount(0, { timeout: 30_000 });
   await pageA.waitForTimeout(8_000);   // past the last words being saved
@@ -916,9 +918,11 @@ test('P1863: minimised while transcribing, only the call bar ever shows, hang-up
   expect(seen, 'the transcription bar showed beside the call bar or after hanging up').toEqual([]);
   // P1920: End call on the bar ended the call for both: B reads the end, the transcript stopped with the call, and no call
   // is running. (Before, B stopped the transcript by hand in the call A had only left.)
+  await expectEndOnB(pressedAt, 'End call on the call bar');
   await expectLeftCall(pageB, 'B, after A ended the call from the bar');
-  // Review round 1 (GLM 3): the transcript B was running stops with the call (P1711 D23), with nobody pressing Stop.
-  await expect(pageB.getByTestId('call-transcribe-pill')).toHaveCount(0, { timeout: 45_000 });
+  // Review round 1 (GLM 3), changed in round 3 (Codex 3): the transcript stops with the call (P1711 D23), with nobody
+  // pressing Stop. Read from the server, since the pill goes with B's call screen whatever the transcript does.
+  await expectNoLiveTranscript();
   await expectNoRunningCall();
   // A goes back in from the chat: a new Call that rings B, who accepts, to give the next test two people in a call.
   await pageA.goto(`/chats/c/${conv}`);
@@ -944,6 +948,46 @@ async function expectBothInCall(label: string) {
 }
 
 /** The chat has no call running (the last call's row is ended), read from the database as p1847 does. */
+/** P1920: watches B's page from before A's press. A MutationObserver sees every change (review round 1, GLM 1: sampling
+ *  every 100 ms could miss a flash) and records when B first reads that A left and when B first reads the end. The end
+ *  is the watch's control: it proves the watch sees the text B does read. */
+async function watchEndOnB() {
+  await pageB.evaluate(([left, ended]) => {
+    const w = window as unknown as { __p1920: { left: number | null; ended: number | null }; __p1920Watch?: MutationObserver };
+    w.__p1920Watch?.disconnect();
+    w.__p1920 = { left: null, ended: null };
+    const look = () => {
+      const text = document.body.innerText;
+      if (w.__p1920.left === null && text.includes(left)) w.__p1920.left = Date.now();
+      if (w.__p1920.ended === null && text.includes(ended)) w.__p1920.ended = Date.now();
+    };
+    w.__p1920Watch = new MutationObserver(look);
+    w.__p1920Watch.observe(document.body, { subtree: true, childList: true, characterData: true });
+    look();
+  }, [CALL_SCREEN_COPY.otherLeft(A.name), INCOMING_COPY.ended] as const);
+}
+/** P1920: B read the end within 10 seconds of the press (review round 3, Codex 2: the AC's bound, not the poll's), and
+ *  never read that A left. Both pages run on this machine, so their clocks are the same clock. */
+async function expectEndOnB(pressedAt: number, label: string) {
+  const read = () => pageB.evaluate(() => (window as unknown as { __p1920: { left: number | null; ended: number | null } }).__p1920);
+  await expect.poll(async () => (await read()).ended !== null, { message: `${label}: B read "${INCOMING_COPY.ended}"`, timeout: 15_000 }).toBe(true);
+  const seen = await read();
+  await pageB.evaluate(() => (window as unknown as { __p1920Watch: MutationObserver }).__p1920Watch.disconnect());
+  expect(seen.ended! - pressedAt, `${label}: B read the end within 10 seconds of the press`).toBeLessThanOrEqual(10_000);
+  expect(seen.left, `${label}: B never reads that A left`).toBeNull();
+}
+/** P1920 (review round 3, Codex 3): no transcript is still capturing in this chat (the server's own view: a room not
+ *  ended with a member still capturing, as get_chat_live_transcription reads it). */
+async function expectNoLiveTranscript() {
+  await expect.poll(async () => {
+    const { data: rooms } = await supabaseAdmin.from('transcribe_rooms').select('id').eq('conversation_id', conv).is('ended_at', null);
+    if (!rooms) return -1;
+    if (rooms.length === 0) return 0;
+    const { data: members } = await supabaseAdmin.from('transcribe_room_members').select('id')
+      .in('room_id', rooms.map((r) => r.id)).is('capture_ended_at', null);
+    return members?.length ?? -1;
+  }, { message: 'no transcript is still capturing in the chat', timeout: 45_000 }).toBe(0);
+}
 async function expectNoRunningCall() {
   await expect.poll(async () => {
     const { data } = await supabaseAdmin.from('chat_calls').select('id').eq('conversation_id', conv).is('ended_at', null);
@@ -965,32 +1009,12 @@ test('P1920: A presses End call: the call ends for both, A gets no leave screen 
   await openScreen(pageA);
   await openScreen(pageB);
   await expect(pageA.getByTestId('chat-call-leave')).toHaveAccessibleName(CALL_SCREEN_COPY.endCall);
-  // B's page is watched from before the press until B reads the end: it must never say A left the call, not even for a
-  // moment. Review round 1 (GLM 1): a MutationObserver sees every change, where sampling every 100 ms could miss a flash.
-  // The end notice is recorded by the same observer, as its control: it proves the watch sees the text B does read.
-  const otherLeft = CALL_SCREEN_COPY.otherLeft(A.name);
-  await pageB.evaluate(([left, ended]) => {
-    const w = window as unknown as { __p1920Seen: Set<string>; __p1920Watch: MutationObserver };
-    w.__p1920Seen = new Set();
-    const look = () => {
-      const text = document.body.innerText;
-      if (text.includes(left)) w.__p1920Seen.add('left');
-      if (text.includes(ended)) w.__p1920Seen.add('ended');
-    };
-    w.__p1920Watch = new MutationObserver(look);
-    w.__p1920Watch.observe(document.body, { subtree: true, childList: true, characterData: true });
-    look();
-  }, [otherLeft, INCOMING_COPY.ended] as const);
+  // B's page is watched from before the press until B reads the end: within 10 seconds, and never saying A left the
+  // call on the way, not even for a moment (watchEndOnB).
+  await watchEndOnB();
+  const pressedAt = Date.now();
   await pageA.getByTestId('chat-call-leave').click({ timeout: 15_000 });
-  await expect.poll(() => pageB.evaluate(() => (window as unknown as { __p1920Seen: Set<string> }).__p1920Seen.has('ended')), {
-    message: `B read "${INCOMING_COPY.ended}"`, timeout: 40_000,
-  }).toBe(true);
-  const seenByB = await pageB.evaluate(() => {
-    const w = window as unknown as { __p1920Seen: Set<string>; __p1920Watch: MutationObserver };
-    w.__p1920Watch.disconnect();
-    return [...w.__p1920Seen];
-  });
-  expect(seenByB, 'B never reads that A left').not.toContain('left');
+  await expectEndOnB(pressedAt, 'End call on the call screen');
   // A: the screen closes, with no leave screen and no Rejoin; B: the call is over on its side too.
   await expect(screen(pageA)).toHaveCount(0, { timeout: 30_000 });
   await expect(pageA.getByTestId('call-rejoin')).toHaveCount(0);

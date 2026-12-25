@@ -139,24 +139,36 @@ export function screenModel(ctx: CallContextValue, chats: readonly ChatSummary[]
   return inCallModel(ctx, base, now);
 }
 
+/** P1920: how long the line for a one-on-one the other person left waits for the call's end to arrive. The end comes by
+ *  the call row's realtime change, which can land after the media room's leave; the two-person browser test on TEST
+ *  checks that it lands inside this wait. A page reload (D2) shows the line this much later. */
+export const LEFT_HOLD_MS = 5000;
+
 /** P1793: the line for the person who stays in a one-on-one the other person had joined (the timer started): they left
  *  or dropped, and the call goes on. Null otherwise. Review round 1 (Opus 1, Opus 3): only a departure this join saw
  *  (a join back into a call nobody is in says nothing of why), and never while this tab is the one reconnecting (the
  *  engine unwinds everyone else until it is back). */
-function stayerLine(ctx: CallContextValue, direct: boolean, others: number, name: string): string | null {
+function stayerLine(ctx: CallContextValue, direct: boolean, others: number, name: string, now: number): string | null | 'held' {
   const { call } = ctx;
   const gone = call.remoteGone;
   const directId = ctx.direct.directCallId;
   if (!direct || others > 0 || !gone || call.status !== 'in-call' || directId === null || !connectedAt.has(directId)) return null;
+  // P1920: a one-on-one the other person left on purpose has almost always been ended by them, and that end reaches this
+  // tab by another road (the call row) a moment after the media room says they left. Their leaving is held back until
+  // then, so the end is read first and "left the call" never shows on the way. A dropped connection is not held.
+  if (!gone.dropped && now - gone.at < LEFT_HOLD_MS) return 'held';
   return (gone.dropped ? CALL_SCREEN_COPY.otherDropped : CALL_SCREEN_COPY.otherLeft)(name);
 }
+
 
 /** In the call (or joining it): connecting, or the call with its timer. Split from screenModel (quality ratchet). */
 function inCallModel(ctx: CallContextValue, base: Omit<ScreenModel, 'mode' | 'status' | 'message'>, now: number): ScreenModel {
   const { call } = ctx;
   const others = call.tiles.filter((t) => !t.isLocal).length;
-  const message = stayerLine(ctx, base.direct, others, base.name);
-  if (call.status === 'joining' || (base.direct && others === 0 && call.status !== 'leaving' && message === null)) {
+  const line = stayerLine(ctx, base.direct, others, base.name, now);
+  // P1920: while a departure is held, the call stays as it was (timer, no line), not "Connecting".
+  const message = line === 'held' ? null : line;
+  if (call.status === 'joining' || (base.direct && others === 0 && call.status !== 'leaving' && line === null)) {
     return { ...base, mode: 'connecting', status: CALL_SCREEN_COPY.connecting, message: null };
   }
   const start = timerStart(ctx, base.conversationId, others > 0, now);

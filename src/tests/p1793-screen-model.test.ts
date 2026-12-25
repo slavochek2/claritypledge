@@ -1,7 +1,7 @@
 /** P1793: what the person who stays sees when the other left or dropped, the lost-connection screen, and the copy. */
 import { describe, expect, it } from 'vitest';
 import type { ChatSummary } from '@/app/data/chat-service';
-import { screenModel } from '@/app/components/calls/call-screen-model';
+import { LEFT_HOLD_MS, screenModel } from '@/app/components/calls/call-screen-model';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { chatCallRow, fakeCall, fakeCtx, fakeDirect } from './helpers/p1711-call-fakes';
 
@@ -12,12 +12,13 @@ const local = { isLocal: true } as never;
 let n = 0;
 
 /** A direct call answered, with a fresh id (the model remembers when each id's other person was seen). */
-function direct(tiles: never[], remoteGone: { identity: string; dropped: boolean } | null) {
+type Gone = { identity: string; dropped: boolean; at: number };
+function direct(tiles: never[], remoteGone: Gone | null) {
   const id = `p1793-call-${++n}`;
   const calls = new Map([[id, { call: chatCallRow({ id, answeredAt: '2026-12-01T10:00:00.000Z' }) }]]) as never;
   return fakeCtx({ conversationId: 'c1', direct: fakeDirect({ directCallId: id, calls }), call: fakeCall({ status: 'in-call', tiles, remoteGone }) });
 }
-const seenThen = (gone: { identity: string; dropped: boolean } | null) => {
+const seenThen = (gone: Gone | null) => {
   const ctx = direct([local, remote], null);
   screenModel(ctx, [dm], 1000);
   return { ...ctx, call: fakeCall({ status: 'in-call', tiles: [local], remoteGone: gone }) };
@@ -32,18 +33,27 @@ describe('P1793 the one who stays', () => {
     expect(m.message).toBeNull();
   });
   it('this tab reconnecting (the engine unwound the other person): no line (review round 1, Opus 1)', () => {
-    const ctx = seenThen({ identity: 'u2', dropped: true });
-    const m = screenModel({ ...ctx, call: fakeCall({ status: 'reconnecting', tiles: [local], remoteGone: { identity: 'u2', dropped: true } }) }, [dm], 5000)!;
+    const ctx = seenThen({ identity: 'u2', dropped: true, at: 4000 });
+    const m = screenModel({ ...ctx, call: fakeCall({ status: 'reconnecting', tiles: [local], remoteGone: { identity: 'u2', dropped: true, at: 4000 } }) }, [dm], 5000)!;
     expect(m.message).toBeNull();
   });
-  it('the other dropped (remoteGone dropped): the dropped line', () => {
-    const m = screenModel(seenThen({ identity: 'u2', dropped: true }), [dm], 5000)!;
+  // Test changed (P1920): the dropped line shows at once, the moment the other person drops (not held).
+  it('the other dropped (remoteGone dropped): the dropped line at once', () => {
+    const m = screenModel(seenThen({ identity: 'u2', dropped: true, at: 5000 }), [dm], 5000)!;
     expect(m.message).toBe(CALL_SCREEN_COPY.otherDropped(m.name));
   });
-  it('the other left: the left line', () => {
-    const m = screenModel(seenThen({ identity: 'u2', dropped: false }), [dm], 5000)!;
+  // Test changed (P1920): the left line waits LEFT_HOLD_MS for the call's end, which the other person's End call sends.
+  it('the other left, and the call has not ended by the end of the wait: the left line', () => {
+    const m = screenModel(seenThen({ identity: 'u2', dropped: false, at: 1000 }), [dm], 1000 + LEFT_HOLD_MS)!;
     expect(m.mode).toBe('direct');
     expect(m.message).toBe(CALL_SCREEN_COPY.otherLeft(m.name));
+  });
+  // New (P1920): inside the wait, the call stays as it was: the call view and its timer, no line, not "Connecting".
+  it('the other left a moment ago: no line yet, and the call view stays (not connecting)', () => {
+    const m = screenModel(seenThen({ identity: 'u2', dropped: false, at: 1000 }), [dm], 1000 + LEFT_HOLD_MS - 1)!;
+    expect(m.mode).toBe('direct');
+    expect(m.message).toBeNull();
+    expect(m.status).not.toBe(CALL_SCREEN_COPY.connecting);
   });
   it('control: the other never seen is still connecting, with no message', () => {
     const m = screenModel(direct([local], null), [dm], 5000)!;

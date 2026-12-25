@@ -18,14 +18,15 @@ const ref = <T,>(current: T) => ({ current });
 
 describe('P1793 remoteGoneOf', () => {
   it('the other pressed Leave or closed the page: not dropped, identity kept', () => {
-    expect(remoteGoneOf('u2', DisconnectReason.CLIENT_INITIATED)).toEqual({ identity: 'u2', dropped: false });
+    // Test changed (P1920): the departure carries when it was seen.
+    expect(remoteGoneOf('u2', DisconnectReason.CLIENT_INITIATED, 7)).toEqual({ identity: 'u2', dropped: false, at: 7 });
   });
   it('any other reason reads as dropped', () => {
-    expect(remoteGoneOf('u2', DisconnectReason.SERVER_SHUTDOWN)).toEqual({ identity: 'u2', dropped: true });
+    expect(remoteGoneOf('u2', DisconnectReason.SERVER_SHUTDOWN, 7)).toEqual({ identity: 'u2', dropped: true, at: 7 });
     expect(remoteGoneOf('u2', DisconnectReason.PARTICIPANT_REMOVED).dropped).toBe(true);
   });
   it('no reason reads as dropped', () => {
-    expect(remoteGoneOf('u2', undefined)).toEqual({ identity: 'u2', dropped: true });
+    expect(remoteGoneOf('u2', undefined, 7)).toEqual({ identity: 'u2', dropped: true, at: 7 });
   });
 });
 

@@ -11,6 +11,7 @@ import { ChatContext } from '@/app/pages/chat/chat-state';
 import { useHostWaiting } from '@/app/pages/chat/meeting/use-host-waiting';
 import { requestPeopleOpen } from './call-people-intent';
 import { screenModel } from './call-screen-model';
+import { useNow } from './call-ui-kit';
 import { CallPartBoundary } from './call-part-boundary';
 import { currentScreenEnd, floatingWindowSupported } from './floating-window-store';
 
@@ -23,6 +24,8 @@ export function CallFloatingWindowHost() {
   const live = status === 'in-call' || status === 'reconnecting' || status === 'leaving';
   const conversationId = ctx?.conversationId ?? null;
   const leave = ctx?.leave;
+  // P1920: ticks while the call is live, so a held "left the call" line reaches the window when its wait is over.
+  const now = useNow(live);
   // The call screen's own End when it is up (it also closes a listening round); minimised, leave as the call bar does.
   const onEnd = useCallback(() => {
     const screenEnd = currentScreenEnd();
@@ -45,7 +48,7 @@ export function CallFloatingWindowHost() {
     }
   }, [setScreenOpen]);
   if (!ctx || !live || !conversationId || !floatingWindowSupported()) return null;
-  const model = screenModel(ctx, chat?.chats ?? [], Date.now());
+  const model = screenModel(ctx, chat?.chats ?? [], now);
   const notice = model?.message ?? null;
   const direct = model?.direct ?? false; // P1920 D1: "End call" in a one-on-one
   return (

@@ -233,11 +233,16 @@ Added:
   `e2e/p1711-chat-calls.spec.ts` (the first call's label check, the P1863 call-bar case, the P1793 Leave and
   Rejoin case and "B leaves last") and `e2e/p1847-hidden-window-call.spec.ts` ("one leaves, then the other").
   The D3 test runs the real `useDirectEnd`, not a mocked `leaveDirect`. Each changed test names this spec.
+- Moved into scope at code review round 3 (the first AC failed on TEST without it): the "left the call" line in
+  `call-screen-model.ts` waits `LEFT_HOLD_MS` for the call's end after a one-to-one departure the media room
+  reports as the person's own; `call-join.ts` and `call-config.ts` stamp when the departure was seen;
+  `CallFloatingWindowHost.tsx` keeps its own clock so the window shows the line when the wait is over. Tests:
+  `p1793-screen-model.test.ts`, `p1793-floating-notice.test.tsx`.
 
 **Out of scope:**
 - The server (`hang_up`, the sweep, the alone time).
-- `call-screen-model.ts`'s lines for the person who stays, the leave screen itself, and Rejoin's own join
-  (only a press while it connects is in scope, above).
+- The words of the lines for the person who stays, the dropped-connection line's timing, the leave screen itself,
+  and Rejoin's own join (only a press while it connects is in scope, above).
 - Group and meeting calls, the top bar, the dock's look.
 - `docs/support-guide.md` beyond the sentences that describe leaving a one-to-one call.
 
@@ -250,7 +255,7 @@ Added:
 | P1865 (host mutes and removes people, open branch) changes `call-provider.tsx`. | MITIGATE | Checked 2026-12-25 before building, and again at review (branch tip `59de117a0`): three files overlap. `CallBar.tsx` hunks are apart; `CallFloatingWindow.tsx` both change the `FloatingCallView` signature (P1865 adds a prop, this spec adds `direct`), and `call-provider.tsx` hunks sit about 20 lines apart. A textual conflict is possible in those two; whichever ships second rebases and keeps both props. No P1865 hunk touches `leaveDirect` or `declineJoin`. |
 | P1918 (the dock, open branch) changes the same red-button line in `CallControls.tsx` (it adds `showLabel={isDesktop}`) and `p1711-call-screen.test.tsx`. | MITIGATE | Checked 2026-12-25 before building: a one-line overlap; whichever ships second rebases and keeps both changes. |
 | About a dozen tests and several browser cases assert the Leave this spec removes. | MITIGATE | Each is rewritten to the new rule and names this spec; none is deleted. The lost-connection and reload cases stay as they are (D2). |
-| The person who stays may read "{name} left the call" for a moment before "The call has ended.": the presser's media leave can reach them before the server's end (spec review, Codex 8). | MITIGATE | The first AC forbids it, and the two-person browser test watches the other person's page with a MutationObserver from the press until the end, so a flash of any length fails it. If it fails, the presser waits for the hang-up's answer, bounded, before leaving the media room. |
+| The person who stays may read "{name} left the call" for a moment before "The call has ended.": the presser's media leave can reach them before the server's end (spec review, Codex 8). | MITIGATE | Confirmed by the two-person browser test on TEST (code review round 3): B's page showed the line before the end. The presser waiting for the hang-up's answer cannot fix it, because B learns of the end by the call row's realtime change and of the leave by the media room, two roads whose order the presser does not control. Built instead: in a one-to-one, a departure the media room reports as the person's own (not a dropped connection) holds the line for `LEFT_HOLD_MS` (5 s) while the call view stays; the end arriving inside that wait closes the call with no line. A dropped connection shows its line at once, as before. Cost: after a page reload (D2) the other person reads "left the call" 5 s later. The browser test watches B's page with a MutationObserver from the press until the end. |
 | End then Call at once: a Call that reaches the server before the hang-up joins the old call (spec review, Opus L3). | ACCEPT | The hang-up is sent at the press, before any Call is possible; the browser test presses Call only after the end shows. |
 | A press while this tab is offline: the hang-up is retried (`hangUpOwed`); if it never lands, the server's alone rule ends the call. | ACCEPT | As every hang-up today. |
 | The Android store app's system or headset hang-up still only leaves (it calls the engine's leave, not `leaveDirect`), and leaves the direct flow holding the call. | DEFER | Not the red button; the system may also end a call for reasons that are not the person's. Filed as a follow-up for the founder to decide. |
@@ -262,6 +267,25 @@ Added:
 - Do NOT add a second button ("end for everyone" beside "leave").
 - Do NOT change the server.
 - Do NOT change ringing.
+
+## Cost Budget
+
+Per `docs/technical/metered-services.md`: this changes what a press sends and adds e2e test-helper reads (rule 6).
+Added at code review round 3 (Codex 1).
+
+| Path | Requests per occurrence | Note |
+|---|---|---|
+| End call in a one-to-one (screen, bar, window) | 1 `hang_up` RPC + 1 engine disconnect | Replaces P1793's leave (1 engine disconnect + 1 chat read). The other person no longer sits alone for up to 5 participant-minutes (P1793's alone tail), and a running transcript stops with the call: a saving. |
+| Starting or joining a group or event call from a one-to-one (D3) | +1 `hang_up` RPC | Before, the one-to-one was left with an alone tail. |
+| The held "left the call" line | 0 | A local wait; the screen already ticks once a second. |
+| The floating window's clock | 0 | A 1 s local timer while a call is live; no request. |
+| e2e: `expectNoRunningCall` (3 sites) | 1 REST read each when the call has ended; at most 34 over its 30 s poll (Playwright's 100, 250, 500, 1000 ms steps, then 1 s) | Per run: 3 typical, 102 at worst. |
+| e2e: `expectNoLiveTranscript` (1 site) | 1 or 2 REST reads per poll, at most 49 polls over 45 s | Per run: 2 typical, 98 at worst. |
+| e2e: `callAgainFromChat` (2 sites) | 1 ring + 1 accept + 2 call passes, and about 1 minute of two people in the media room | Per run: 8 requests and about 4 participant-minutes. |
+| e2e: test users | 0 new | The suite's existing two users. |
+
+Verdict: fits; no new recurring request. Per e2e run: about 15 requests typical, about 210 at worst, and about
+4 participant-minutes.
 
 ## Acceptance Criteria
 

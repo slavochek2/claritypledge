@@ -173,6 +173,8 @@ export type CallStatus = 'idle' | 'joining' | 'in-call' | 'reconnecting' | 'leav
 export interface RemoteGone {
   identity: string;
   dropped: boolean;
+  /** P1920: when this tab saw them go (Date.now()), so a left line can wait for the call's end to arrive. */
+  at: number;
 }
 
 export interface CallTile {
