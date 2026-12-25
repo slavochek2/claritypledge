@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-25 [technical]: The recording bar and the call bar load after opening; the microphone waits for the bar (P1917)
+
+**Context:** The production build of fadee147d failed the P1587 budget by 0.1 KB (480.1 of 480.0 KB). The last commit added only 0.1 KB; the 2.9 KB before it came in the pushes around P1892 and P1912. The staging preview had passed, because a build without a Sentry token skipped the debug ids and measured about 0.7 KB less than production.
+**Decision:** Parts that only matter during a recording or a call leave the opening download: the recording bar, its notices, the call bar. A part that has loaded once is remembered for the whole tab (`deferredPart` in `use-deferred-component.ts`), so a later page shows it in its first render. The microphone and the recorder wait for the recording bar, because P1307 allows no recording without its sign. A preview build without a token now writes the same debug ids, so it measures what production measures. The limit was not raised.
+**Alternatives rejected:** Raising the limit (the founder's number, and it hides the growth). Moving the terms dialog too: built, then put back; it saved 2.6 KB and gave a failed download a way to skip the consent question. Letting the recording start and the bar arrive later: recording without the sign.
+**Consequences:** The opening went from 478.9 to 453.1 KB (local builds, which read about 1.2 KB under Vercel's production). A new part that must work offline goes into `FRAME_PART_MODULES`; the build fails if it has no file of its own. If the bar's file cannot be downloaded in three tries, nothing is recorded, but the message names the microphone; better wording is a [FOUNDER DECISION]. P1854 still owns the larger cut. **Falsifier:** Vercel's production build of this commit logs more than 460 KB, or its size differs from the staging preview's by more than 0.2 KB.
+**References:** [P1917](../features/p1917_entry_bundle_headroom.md) · `src/app/contexts/room-capture-tap.ts` · `src/pwa/entry-size-budget.ts` · 2026-12-15 (P1587) · 2026-12-18 (P1885)
+
 ## 2026-12-25 [process]: Task-inbox census: 85 public entries closed as already done, each checked twice against the code
 
 **Context:** The inbox held 517 public and 286 private open entries, and nobody had checked them against

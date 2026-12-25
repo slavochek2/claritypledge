@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: bug
 rank: 451
 severity: high
@@ -8,8 +8,8 @@ date_reported: '2026-12-25'
 created_date: '2026-12-25'
 tags: [bundle, deploy, performance]
 disclosure: public
-delivery_stage: fix
-pipeline_ran: [create-spec, reproduce, fix]
+delivery_stage: ship
+pipeline_ran: [create-spec, reproduce, fix, finish, kdd, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -58,7 +58,7 @@ Parts that show only in certain states leave the opening and load right after it
 
 The terms dialog was moved out too, then put back after review: it saved 2.6 KB and gave a failed download a new way to skip the consent question.
 
-**Measured, same machine and method (Sentry injection on, nothing uploaded):** 478.9 KB at `fadee147d`, **452.9 KB** with this fix, **453.2 KB** with P1913 merged in as well. Local builds read about 1.2 KB under Vercel production, so production should land near 454.5 KB; that is an estimate until the push.
+**Measured, same machine and method (Sentry injection on, nothing uploaded):** 478.9 KB at `fadee147d`, **453.1 KB** with this fix on the main it ships on (P1913 included). Local builds read about 1.2 KB under Vercel production, so production should land near 454.5 KB; that is an estimate until the push.
 
 The places these draw in stay in the opening. Each part joins the installed app's precache (`FRAME_PART_MODULES`).
 
@@ -96,13 +96,13 @@ A Vercel preview without a Sentry token now runs the same per-file injection pro
 
 ## Done-When
 
-- [ ] A local production-equivalent build passes the budget with clear room; before and after sizes recorded here.
-- [ ] A test shows the recorder is not handed out while the bar cannot load, and fails without the change.
-- [ ] A test shows a loaded bar is in the first render of a later mount.
-- [ ] A test shows a preview without a token injects, one with a token uploads as before, and production without a token stays off.
-- [ ] The full unit suite passes with no expectation changed.
-- [ ] The offline suite passes on the new build.
-- [ ] In a browser, the call bar and the capture bar appear and look as before.
+- [x] A local production-equivalent build passes the budget with clear room; before and after sizes recorded here. *478.9 KB before, 453.1 KB after, on the main it ships on; debug ids in 396 of 396 files.*
+- [x] A test shows the recorder is not handed out while the bar cannot load, and fails without the change. *`src/tests/p1917-bars-after-opening.test.tsx`; it fails with the wait taken out.*
+- [x] A test shows a loaded bar is in the first render of a later mount. *Same file.*
+- [x] A test shows a preview without a token injects, one with a token uploads as before, and production without a token stays off. *`src/tests/p1870-stable-file-names.test.ts`.*
+- [x] The full unit suite passes with no expectation changed. *Ran in the commit's own check. Three mocks follow the moved files and two suites load the bars first; no expectation changed.*
+- [x] The offline suite passes on the new build. *All 61 tests passed on the final build, not in one run: three (4a, the 5.5 s case, AC8) failed once on a busy machine and then passed 3 of 3, 3 of 3 and 5 of 5.*
+- [x] In a browser, the call bar and the capture bar appear and look as before. *Chromium, TEST server: every test in `p1307-event-transcription` and `p1711-chat-calls` passed; `p1388-capture-controls` passed at 1280, 375 and 320 px. Screenshots at those widths looked at. Two tests failed on the way: the automatic join once (then 3 of 3; INBOX-449), and the level-meter check, which misses a moving meter on the old code too (INBOX-629). Not tried on a real phone.*
 
 **After the push** (not a condition of closing): read the size Vercel's production build logs and check that the site serves the new version.
 
