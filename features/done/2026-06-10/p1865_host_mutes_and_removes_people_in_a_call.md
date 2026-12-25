@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 426
 workstream: live
@@ -8,7 +8,6 @@ tags: [calls, meetings, events, host]
 disclosure: public
 depends_on: [p1857, p1809]
 related: [p1777, p1780, p1802, p1809, p1825, p1857]
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -16,6 +15,7 @@ exec_effort: high
 driver: heuristic
 spec_review_hash: 668627ffd6c5dbb617e58c05dbdbc381d28645a4da01f613a61f7b0fcf7515bc
 spec_review_vendors: [gemini]
+completed_at: 2026-12-25
 ---
 
 # P1865: A host can mute people and remove someone from the call
