@@ -254,14 +254,16 @@ live('live P1922: reminder time 4 s ahead with a reminder already logged → tre
   try {
     await withEvent(0, {}, async (sb, rsvpId) => {
       await logSent(sb, rsvpId, '<delivered-earlier@stub>');
-      // Set after setup, so the time is still ahead when the guard runs (setup alone can take seconds).
-      const ahead = new Date(Date.now() + 4000).toISOString();
-      const { error } = await sb.from('event_rsvps').update({ reminder_scheduled_at: ahead }).eq('id', rsvpId);
+      const ahead = Date.now() + 60_000;
+      const { error } = await sb.from('event_rsvps').update({ reminder_scheduled_at: new Date(ahead).toISOString() }).eq('id', rsvpId);
       if (error) throw error;
-      assertEquals(await tick(sb, rsvpId), ['skipped:already-sent']);
-      // The tick finished before that time, so the guard saw it still ahead; otherwise this run proves
-      // nothing about the margin (a zero margin would pass too), so fail rather than pass falsely.
-      assert(Date.now() < new Date(ahead).getTime(), 'inconclusive: the tick ran past the reminder time (database too slow)');
+      // The guard reads Date.now(): pin it to exactly 4 s before the reminder time for the tick, so the
+      // margin is tested whatever the database latency (a real clock let a slow run see a passed time).
+      const realNow = Date.now;
+      Date.now = () => ahead - 4000;
+      let outcome: string[];
+      try { outcome = await tick(sb, rsvpId); } finally { Date.now = realNow; }
+      assertEquals(outcome, ['skipped:already-sent']);
       assertEquals(mg.sent.length, 0);
       assertEquals(await storedReminder(sb, rsvpId), '<delivered-earlier@stub>');
     });
