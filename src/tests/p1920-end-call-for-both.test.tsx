@@ -18,6 +18,7 @@ import { useDirectEnd } from '@/app/contexts/use-direct-leave';
 import { useStartRoom } from '@/app/contexts/use-start-room';
 import type { DirectFlowDeps } from '@/app/contexts/direct-call-shared';
 import type { HeldMedia } from '@/app/contexts/use-held-media';
+import { playEndTone } from '@/lib/calls/call-sounds';
 import type { CallFailure, CallStatus } from '@/lib/calls/use-call';
 
 const ref = <T,>(current: T) => ({ current });
@@ -42,6 +43,7 @@ function mount(o: { status?: CallStatus; failure?: CallFailure | null; others?: 
 beforeEach(() => {
   h.respondCall.mockReset().mockResolvedValue({ ok: true, state: { id: 'd1' } });
   h.getLiveRecording.mockReset().mockResolvedValue(null);
+  vi.mocked(playEndTone).mockClear();
 });
 
 describe('P1920 D3: starting another call ends the one-on-one for both', () => {
@@ -98,6 +100,7 @@ describe('P1920 reason per caller, through the real useDirectEnd', () => {
     expect(r).toBe('ended');
     expect(h.respondCall).toHaveBeenCalledTimes(1);
     expect(h.respondCall).toHaveBeenCalledWith('d1', 'hang_up');
+    expect(vi.mocked(playEndTone)).toHaveBeenCalledTimes(1); // AC 1: the end sound on the presser's side too
   });
   it("'decline' with the other person here: this tab only leaves, no hang-up", async () => {
     const { hook, directRef } = mount();
