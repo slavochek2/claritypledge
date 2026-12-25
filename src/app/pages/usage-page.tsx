@@ -1,7 +1,7 @@
 /**
  * @file usage-page.tsx
  * @description P1892: this person's plan and what they used of it this month: hours of meetings they hosted, and Mirror
- * messages. Opened from the account menu and from the notices about hours. One read per visit; the server decides every number.
+ * messages, and when a paid plan renews. Opened from the account menu and from the notices about hours. One read per visit; the server decides every number.
  */
 import { useCallback, useEffect, useId, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
@@ -13,9 +13,9 @@ import { ClarityPageLoader } from '@/components/ui/clarity-loader';
 import { isStoreApp } from '@/lib/store-app';
 import { FocusHeader } from '@/app/components/layout/focus-header';
 import { PageFrame, PageHeader } from '@/app/components/layout/page-header';
-import { hoursText, renewsOn, upgradeHelps, usedPercent } from '@/app/components/plans/plan-usage-model';
+import { billingLine, hoursText, renewsOn, upgradeHelps, usedPercent } from '@/app/components/plans/plan-usage-model';
 import { UPGRADE_LABEL, upgradeHref } from '@/app/components/plans/upgrade-prompt-model';
-import { fetchMyPlan, type MyPlan } from '@/app/data/plan-service';
+import { fetchBilling, fetchMyPlan, type Billing, type MyPlan } from '@/app/data/plan-service';
 
 // [FOUNDER DECISION: copy] drafts. The label says whose meetings count, so the line under it adds only what it does not say.
 const NO_LIMIT = 'No monthly limit';
@@ -43,12 +43,21 @@ function UsageRow({ testId, label, used, limit, text, unlimited, note }: {
   );
 }
 
-function Usage({ plan }: { plan: MyPlan }) {
+const reportRead = (error: unknown) => {
+  Sentry.captureException(error, { level: 'warning', tags: { feature: 'plan-read' } });
+  return null;
+};
+
+function Usage({ plan, billing }: { plan: MyPlan; billing: Billing | null }) {
+  const name = billing?.guided ? 'Guided start' : `${plan.plan === 'premium' ? 'Premium' : 'Free'} plan`;
   const offer = (upgradeHelps(plan, 'meeting') || upgradeHelps(plan, 'mirror')) && !isStoreApp();
   return (
     <div className="space-y-8" data-testid="usage">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4">
-        <p className="text-lg font-semibold" data-testid="usage-plan">{plan.plan === 'premium' ? 'Premium' : 'Free'} plan</p>
+        <div className="space-y-1">
+          <p className="text-lg font-semibold" data-testid="usage-plan">{name}</p>
+          {billing && <p className="text-sm text-muted-foreground" data-testid="usage-billing">{billingLine(billing)}</p>}
+        </div>
         {offer && <Button asChild className="min-h-10"><Link to={upgradeHref()} data-testid="usage-upgrade">{UPGRADE_LABEL}</Link></Button>}
       </div>
       <UsageRow testId="usage-meetings" label="Meetings you host" used={plan.meeting_minutes_used} limit={plan.meeting_minutes_limit} text={hoursText} unlimited={plan.meeting_unlimited} note={MEETINGS_NOTE} />
@@ -60,17 +69,18 @@ function Usage({ plan }: { plan: MyPlan }) {
 export function UsagePage() {
   const { session, isLoading } = useAuth();
   const userId = session?.user.id; // not the profile's: its read can fail, and this page does not need it
-  const [read, setRead] = useState<{ userId: string; plan: MyPlan | null } | null>(null);
+  const [read, setRead] = useState<{ userId: string; plan: MyPlan | null; billing: Billing | null } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => { setRead(null); setAttempt((n) => n + 1); }, []);
 
   useEffect(() => {
     if (!userId) return;
     let active = true;
-    fetchMyPlan().catch((error: unknown) => {
-      Sentry.captureException(error, { level: 'warning', tags: { feature: 'plan-read' } });
-      return null;
-    }).then((plan) => { if (active) setRead({ userId, plan }); });
+    void (async () => {
+      const plan = await fetchMyPlan().catch(reportRead);
+      const billing = plan?.plan === 'premium' ? await fetchBilling(userId).catch(reportRead) : null;
+      if (active) setRead({ userId, plan, billing });
+    })();
     return () => { active = false; };
   }, [userId, attempt]);
 
@@ -81,7 +91,7 @@ export function UsagePage() {
   return (
     <PageFrame size="reading">
       <FocusHeader fallback="/settings" parentName="Settings" />
-      <PageHeader title="Usage" description={known?.plan && <span data-testid="usage-renews">Renews {renewsOn(known.plan, new Date())}</span>} />
+      <PageHeader title="Usage" description={known?.plan && <span data-testid="usage-renews">Monthly limits reset {renewsOn(known.plan, new Date())}</span>} />
       {!known && (
         <div role="status" aria-label="Loading your usage" className="space-y-3">
           <Skeleton className="h-6 w-40" />
@@ -94,7 +104,7 @@ export function UsagePage() {
           <Button className="min-h-10" onClick={retry}>Try again</Button>
         </div>
       )}
-      {known?.plan && <Usage plan={known.plan} />}
+      {known?.plan && <Usage plan={known.plan} billing={known.billing} />}
     </PageFrame>
   );
 }

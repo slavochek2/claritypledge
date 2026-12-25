@@ -3,7 +3,7 @@
  * @description P1845, P1892: how close a person is to a monthly allowance, and what the notices and the Usage page say. Pure.
  * The numbers come from the server's answer; none is written here.
  */
-import type { MyPlan } from '@/app/data/plan-service';
+import type { Billing, MyPlan } from '@/app/data/plan-service';
 
 /** The one early Mirror warning appears once this share of the allowance is used. */
 export const WARN_SHARE = 0.8;
@@ -25,13 +25,13 @@ export function usedPercent(used: number, limit: number): number {
   return limit > 0 ? Math.min(100, Math.floor((used * 100) / limit)) : 100;
 }
 
-/** The menu's "96% · renews Jan 1": the limit closest to its end. Null when none applies to this account. */
+/** The menu's "96% · resets Jan 1": the limit closest to its end. Null when none applies to this account. */
 export function usageSummary(plan: MyPlan, now: Date): string | null {
   const used = [
     ...(plan.meeting_unlimited ? [] : [usedPercent(plan.meeting_minutes_used, plan.meeting_minutes_limit)]),
     ...(plan.mirror_unlimited ? [] : [usedPercent(plan.mirror_used, plan.mirror_limit)]),
   ];
-  return used.length ? `${Math.max(...used)}% · renews ${renewsOn(plan, now, 'short')}` : null;
+  return used.length ? `${Math.max(...used)}% · resets ${renewsOn(plan, now, 'short')}` : null;
 }
 
 /** The month the server counts in (UTC), as `2026-12`. */
@@ -49,6 +49,18 @@ export function renewalDay(now: Date, month: 'long' | 'short' = 'long'): string 
 export function renewsOn(plan: Pick<MyPlan, 'renews_at'> | null, now: Date, month: 'long' | 'short' = 'long'): string {
   const at = plan?.renews_at ? new Date(plan.renews_at) : null;
   return at && !Number.isNaN(at.getTime()) ? at.toLocaleDateString('en-US', { month, day: 'numeric', timeZone: 'UTC' }) : renewalDay(now, month);
+}
+
+/** "March 24, 2027": a day in the subscription, as Stripe counts it (UTC). */
+export function billingDay(billing: Billing): string {
+  return new Date(billing.until).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+}
+
+/** When the subscription renews or ends. No price: the Usage page is also shown in the store app. [FOUNDER DECISION: copy] draft */
+export function billingLine(billing: Billing): string {
+  const day = billingDay(billing);
+  if (billing.guided) return `Premium is included until ${day}${billing.continues ? `, then renews ${billing.period}` : '. It then ends.'}`;
+  return `${billing.continues ? 'Renews' : 'Ends'} ${day}`;
 }
 
 const resetLine = (now: Date) => `Your allowance starts again on ${renewalDay(now)}.`;

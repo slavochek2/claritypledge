@@ -6971,7 +6971,7 @@ The free LiveKit plan resets on 1 January and gives 5,000 participant-minutes an
 **Status:** proposed
 **due:** month
 
-Moved here from P1892's checklist (it was marked "not before this ships"). A Premium host may hold 30 hours of meetings a month, more than the free LiveKit plan carries for a group. Before P1894 sells the first plan: switch LiveKit to the paid plan and raise `month_minutes` and `month_mb` in `_chat_call_limits()`. Done when both are live.
+Moved here from P1892's checklist (it was marked "not before this ships"). A Premium host may hold 30 hours of meetings a month, more than the free LiveKit plan carries for a group. Not needed to go live (founder, 2026-12-24); on the day of the first sale: switch LiveKit to the paid plan and raise `month_minutes` and `month_mb` in `_chat_call_limits()`. Done when both are live.
 
 ---
 

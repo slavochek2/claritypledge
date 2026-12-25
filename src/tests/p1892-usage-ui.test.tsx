@@ -2,7 +2,7 @@
  * @file p1892-usage-ui.test.tsx
  * @description P1892: why a meeting could not start (MeetingHoursUsed), and the Usage page.
  */
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -10,11 +10,12 @@ const h = vi.hoisted(() => ({
   inApp: false,
   auth: { user: null as { id: string } | null, session: null as object | null, isLoading: false },
   fetchMyPlan: vi.fn(),
+  fetchBilling: vi.fn(),
   captureException: vi.fn(),
 }));
 vi.mock('@sentry/react', () => ({ captureException: h.captureException }));
 vi.mock('@/auth', () => ({ useAuth: () => h.auth }));
-vi.mock('@/app/data/plan-service', () => ({ fetchMyPlan: () => h.fetchMyPlan() }));
+vi.mock('@/app/data/plan-service', () => ({ fetchMyPlan: () => h.fetchMyPlan(), fetchBilling: (id: string) => h.fetchBilling(id) }));
 vi.mock('@/lib/store-app', async (orig) => ({ ...(await orig<typeof import('@/lib/store-app')>()), isStoreApp: () => h.inApp }));
 
 import type { MyPlan } from '@/app/data/plan-service';
@@ -37,6 +38,8 @@ beforeEach(() => {
   h.inApp = false;
   h.auth = { user: { id: 'u1' }, session: { user: { id: 'u1' } }, isLoading: false };
   h.fetchMyPlan.mockReset();
+  h.fetchBilling.mockReset();
+  h.fetchBilling.mockResolvedValue(null);
   h.captureException.mockReset();
 });
 afterEach(() => { vi.useRealTimers(); });
@@ -52,7 +55,7 @@ describe('MeetingHoursUsed', () => {
     await show('own', onFollow);
     expect(screen.getByRole('alert').textContent).toBe("You've used this month's 5 hours of meetings. They renew on January 1.");
     expect(screen.getByRole('link', USAGE).getAttribute('href')).toBe('/settings/usage');
-    expect(screen.getByRole('link', UPGRADE).getAttribute('href')).toBe('/pricing');
+    expect(screen.getByRole('link', UPGRADE).getAttribute('href')).toBe('/pricing?period=yearly');
     fireEvent.click(screen.getByRole('link', USAGE));
     expect(onFollow).toHaveBeenCalledTimes(1);
   });
@@ -124,8 +127,8 @@ describe('UsagePage', () => {
     expect(mirror().getByText('12 of 50 used')).toBeTruthy();
     expect(bar(mirror())).toBe('24');
     expect(meetings().getByText('Transcription included')).toBeTruthy();
-    expect(screen.getByTestId('usage-renews').textContent).toBe('Renews January 1');
-    expect(screen.getByTestId('usage-upgrade').getAttribute('href')).toBe('/pricing');
+    expect(screen.getByTestId('usage-renews').textContent).toBe('Monthly limits reset January 1');
+    expect(screen.getByTestId('usage-upgrade').getAttribute('href')).toBe('/pricing?period=yearly');
     expect(screen.queryByText('No monthly limit')).toBeNull();
     expect(h.fetchMyPlan).toHaveBeenCalledTimes(1);
   });
@@ -139,6 +142,35 @@ describe('UsagePage', () => {
     expect(mirror().getByText('250 of 500 used')).toBeTruthy();
     expect(bar(mirror())).toBe('50');
     expect(screen.queryByTestId('usage-upgrade')).toBeNull();
+  });
+
+  // P1894: the day the subscription renews, apart from the day the monthly limits reset.
+  it.each([
+    ['Premium plan', 'Renews January 24, 2027', { continues: true, guided: false }],
+    ['Premium plan', 'Ends January 24, 2027', { continues: false, guided: false }],
+    ['Guided start', 'Premium is included until January 24, 2027, then renews monthly', { continues: true, guided: true }],
+    ['Guided start', 'Premium is included until January 24, 2027. It then ends.', { continues: false, guided: true }],
+  ])('%s: "%s"', async (name, line, over) => {
+    h.fetchMyPlan.mockResolvedValue(premium());
+    h.fetchBilling.mockResolvedValue({ until: '2027-01-24T11:00:00Z', period: 'monthly', ...over });
+    await openUsage();
+    expect(h.fetchBilling).toHaveBeenCalledWith('u1');
+    expect(screen.getByTestId('usage-plan').textContent).toBe(name);
+    expect(screen.getByTestId('usage-billing').textContent).toBe(line);
+    expect(screen.getByTestId('usage-renews').textContent).toBe('Monthly limits reset January 1');
+  });
+
+  it('no billing day: Free does not ask for one, and a failed read still shows the usage', async () => {
+    h.fetchMyPlan.mockResolvedValueOnce(plan());
+    await openUsage();
+    expect(h.fetchBilling).not.toHaveBeenCalled();
+    cleanup();
+    h.fetchMyPlan.mockResolvedValueOnce(premium());
+    h.fetchBilling.mockRejectedValue(new Error('down'));
+    await openUsage();
+    expect(screen.getByTestId('usage-plan').textContent).toBe('Premium plan');
+    expect(screen.queryByTestId('usage-billing')).toBeNull();
+    expect(h.captureException).toHaveBeenCalledTimes(1);
   });
 
   it('past the limit: the bar stays full', async () => {
@@ -156,7 +188,7 @@ describe('UsagePage', () => {
     expect(meetings().queryByRole('progressbar')).toBeNull();
     expect(mirror().queryByText('No monthly limit')).toBeNull();
     expect(bar(mirror())).toBe('24');
-    expect(screen.getByTestId('usage-renews').textContent).toBe('Renews January 1');
+    expect(screen.getByTestId('usage-renews').textContent).toBe('Monthly limits reset January 1');
     expect(screen.getByTestId('usage-upgrade')).toBeTruthy(); // Premium still raises the Mirror's limit
   });
 
@@ -177,7 +209,7 @@ describe('UsagePage', () => {
     expect(screen.getAllByText('No monthly limit')).toHaveLength(2);
     expect(screen.queryByRole('progressbar')).toBeNull();
     expect(screen.queryByTestId('usage-upgrade')).toBeNull();
-    expect(screen.getByTestId('usage-renews').textContent).toBe('Renews January 1');
+    expect(screen.getByTestId('usage-renews').textContent).toBe('Monthly limits reset January 1');
   });
 
   it('the store app: no Upgrade, the usage as anywhere', async () => {

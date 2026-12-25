@@ -47,6 +47,32 @@ export async function fetchMyPlan(): Promise<MyPlan | null> {
   return (data as MyPlan | null) ?? null;
 }
 
+/** P1894: the subscription behind Premium. `until` is the end of what is paid; `continues` is false once the person cancelled. */
+export interface Billing {
+  until: string;
+  continues: boolean;
+  /** The three months of Guided start: its Premium is the only subscription Stripe reports as a trial. */
+  guided: boolean;
+  period: 'monthly' | 'yearly';
+}
+
+/** The person's paid-up subscription, or null: none, Premium given by hand, or a payment that is overdue (no day to promise). */
+export async function fetchBilling(userId: string): Promise<Billing | null> {
+  const { data, error } = await supabase
+    .from('user_plans')
+    .select('status, billing_interval, current_period_end, cancel_at_period_end')
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data?.current_period_end || (data.status !== 'trialing' && data.status !== 'active')) return null;
+  return {
+    until: data.current_period_end,
+    continues: !data.cancel_at_period_end,
+    guided: data.status === 'trialing',
+    period: data.billing_interval === 'year' ? 'yearly' : 'monthly',
+  };
+}
+
 export async function fetchCallPlanState(conversationId: string): Promise<CallPlanState> {
   const { data, error } = await supabase.rpc('chat_call_plan_state', { p_conversation: conversationId });
   if (error) throw new Error(error.message);

@@ -319,7 +319,7 @@ legally binding. They are not part of these terms.
 
 ## Donations and Paid Offers
 
-Donations, memberships and partnerships are paid through Stripe payment links. Your payment
+Donations, memberships, partnerships and plans are paid through Stripe. Your payment
 details are entered on Stripe's pages and are subject to Stripe's terms; we never see your
 card number. Donations are voluntary gifts to support the project and are not payments for
 goods or services.
@@ -330,7 +330,17 @@ further charge, and if the first two sessions are not for you we refund month on
 
 For Guided start, the six sessions can be used within three months of purchase. If it is not for
 you, you can ask for a full refund any time before your second session and within three months of
-purchase. A refund also ends the Premium included with Guided start.
+purchase. A refund also ends the Premium plan included with Guided start. Guided start includes
+Premium for three months from the day of purchase. After that, Premium continues at $119 a month,
+plus VAT where it applies, until you cancel. If you cancel before the three months end, you are not
+charged for Premium.
+
+Premium is a subscription priced per host: the host subscribes, and guests join the host's calls
+free. It costs $83 a month when paid yearly, charged as $996 once a year, or $119 when paid
+monthly, in US dollars, plus VAT where it applies. It renews for the same period, at the end of
+each one, until you cancel. You can cancel any time with "Manage subscription" on the pricing
+page: your plan runs to the end of the period you have paid for, and you are not charged again.
+We do not refund the rest of a period you have paid for, unless the law gives you that right.
 
 Nothing here limits your statutory rights as a consumer.
 

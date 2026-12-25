@@ -206,3 +206,22 @@ Deno.test('reconcile needs its secret and repairs only placeable subscriptions',
   assertEquals(applied.map((a) => a.p_subscription), ['sub_1', 'sub_3']);
   assertEquals(applied[1].p_ref, PROFILE);
 });
+
+Deno.test('P1894: Guided start grants Premium until its three months end, and not before its first invoice is paid', async () => {
+  const applied: PlanRecordArgs[] = [];
+  const end = NOW + 90 * 86400;
+  const ev = { id: 'evt_g', type: 'customer.subscription.created', data: { object: { id: 'sub_1' } } };
+  const withInvoice = (status: string) => deps({ 'subscriptions/sub_1': sub('trialing', end, { latest_invoice: { id: 'in_1', billing_reason: 'subscription_create', status } }) }, applied);
+  await handleStripeWebhook(await signed(ev), withInvoice('open'));
+  await handleStripeWebhook(await signed(ev), withInvoice('paid'));
+  assertEquals(applied.map((a) => a.p_status), ['incomplete', 'trialing']);
+  assertEquals([applied[1].p_ref, applied[1].p_period_end, applied[1].p_cancel_at_period_end], [PROFILE, new Date(end * 1000).toISOString(), false]);
+});
+
+Deno.test('P1894: a cancellation that names the day of the period end counts as cancelling at its end', async () => {
+  const applied: PlanRecordArgs[] = [];
+  const end = NOW + 90 * 86400;
+  const ev = { id: 'evt_c', type: 'customer.subscription.updated', data: { object: { id: 'sub_1' } } };
+  for (const cancel_at of [end, null]) await handleStripeWebhook(await signed(ev), deps({ 'subscriptions/sub_1': sub('trialing', end, { cancel_at }) }, applied));
+  assertEquals(applied.map((a) => a.p_cancel_at_period_end), [true, false]);
+});

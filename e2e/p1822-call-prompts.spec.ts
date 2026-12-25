@@ -2,7 +2,7 @@
  * @file p1822-call-prompts.spec.ts
  * @description P1822 item 6, browser half, in real Chromium against TEST: a Free host (no plan row, not exempt, enforce on) is in
  * a circle call with person A; person B joins as the third person and is admitted (not refused). B sees their own grace line
- * counting down; the host sees B listed as graced with an Upgrade link to /pricing; A sees no grace line. Optionally the host's
+ * counting down; the host sees B listed as graced with an Upgrade link to /pricing?period=yearly (P1894); A sees no grace line. Optionally the host's
  * 45-minute notice appears once the call's ends_at is within 10 minutes. P1892: everyone else reads the end 5 minutes before it, a
  * Premium host included, and the third person is told why they were taken out (their start is moved back, so nobody waits
  * 5 minutes; the rule itself is proven by scripts/test-p1822-grace.sh). Screenshots: test-results/p1822-call-shots (git-ignored).
@@ -162,7 +162,7 @@ test('B sees their own grace line counting down, with no Upgrade link', async ()
   await shoot(pageB, 'person-b');
 });
 
-test('the host sees B listed as graced, with Upgrade to Premium linking to /pricing', async () => {
+test('the host sees B listed as graced, with Upgrade to Premium linking to /pricing?period=yearly (P1894)', async () => {
   const line = pageH.getByTestId(`call-plan-grace-${B.user.id}`);
   await expect(line).toBeVisible({ timeout: 45_000 });
   await expect(line).toContainText(/^The call will end for Bobby .+ in [0-5]:\d{2}\. To keep them in group calls, upgrade to Premium\./);
@@ -173,7 +173,7 @@ test('the host sees B listed as graced, with Upgrade to Premium linking to /pric
   const link = pageH.getByTestId('call-plan-upgrade');
   await expect(link).toBeVisible();
   await expect(link).toHaveText('Upgrade to Premium');
-  await expect(link).toHaveAttribute('href', '/pricing');
+  await expect(link).toHaveAttribute('href', '/pricing?period=yearly');
   // Only B is marked: the host sees no grace line for A or for themself.
   await expect(pageH.getByTestId(`call-plan-grace-${A.user.id}`)).toHaveCount(0);
   await expect(pageH.getByTestId(`call-plan-grace-${H.user.id}`)).toHaveCount(0);
@@ -212,7 +212,7 @@ test('P1845, P1892: a card about the plan shows over the call screen and can be 
   }, H.user.id);
   const refused = pageH.getByTestId('hours-refused-notice');
   await expect(refused).toContainText("You've used this month's 5 hours of meetings.");
-  await expect(refused.getByTestId('meeting-hours-upgrade')).toHaveAttribute('href', '/pricing');
+  await expect(refused.getByTestId('meeting-hours-upgrade')).toHaveAttribute('href', '/pricing?period=yearly');
   await shoot(pageH, 'host-hours-refused');
   const [card, banner] = [await refused.boundingBox(), await pageH.getByTestId('call-plan-banner').boundingBox()];
   expect((card?.y ?? 0) + (card?.height ?? 0), "clear of the call's own plan notice and buttons").toBeLessThanOrEqual(banner?.y ?? 0);
@@ -287,7 +287,7 @@ test('the host sees the 45-minute notice once the call ends within 10 minutes', 
   await pageA.waitForTimeout(20_000);
   await expect(pageA.getByTestId('call-plan-call-end')).toHaveCount(0);
   await expect(pageB.getByTestId('call-plan-call-end')).toHaveCount(0);
-  await expect(up).toHaveAttribute('href', '/pricing');
+  await expect(up).toHaveAttribute('href', '/pricing?period=yearly');
 });
 
 /** Moves the running call's end; the sweep may move it back, so again on every pass until `seen`. */

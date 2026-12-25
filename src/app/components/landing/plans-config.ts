@@ -1,33 +1,30 @@
-// Live links are pasted here before deploy (spec Pre-deploy Checklist); the env vars are the
-// test-mode override only (P954). Live Premium links created 2026-12-10.
-export const SUBSCRIPTION_MONTHLY_URL: string = import.meta.env.VITE_STRIPE_SUBSCRIPTION_MONTHLY_URL ?? "https://buy.stripe.com/6oU28r81r2OjefVaGo1Jm0b";
-export const SUBSCRIPTION_YEARLY_URL: string = import.meta.env.VITE_STRIPE_SUBSCRIPTION_YEARLY_URL ?? "https://buy.stripe.com/4gMfZh3Lb9cHefVaGo1Jm0c";
+import { SUPPORT_EMAIL } from "@/app/data/support";
 
 /** Stripe customer portal: subscribers sign in with their email to manage or cancel. */
 export const CUSTOMER_PORTAL_URL = "https://billing.stripe.com/p/login/aFafZh2H7ex1go3g0I1Jm00";
 
+/** Someone already on Premium asks for Guided start by email: buying it would charge them for Premium twice (P1894 D12). */
+export const ASK_GUIDED_START_HREF = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Guided start")}`;
+
 export type BillingPeriod = "monthly" | "yearly";
 
-/** "yearly" only when the address says `?period=yearly`; anything else is monthly. */
+/** Yearly unless the address says `?period=monthly` (P1894 D3); every link of ours names its period. */
 export function periodFromSearch(search: string): BillingPeriod {
-  return new URLSearchParams(search).get("period") === "yearly" ? "yearly" : "monthly";
+  return new URLSearchParams(search).get("period") === "monthly" ? "monthly" : "yearly";
 }
 
-/**
- * The Stripe link for a signed-in buyer, carrying their profile id as `client_reference_id`.
- * Nothing reads it yet (no webhook until the enforcement spec); the founder matches payments by hand.
- */
-export function checkoutHref(base: string, profileId: string | null): string {
-  if (!profileId) return base;
-  const url = new URL(base);
-  url.searchParams.set("client_reference_id", profileId);
-  return url.toString();
+/** Marks a return from sign-in: the buyer already pressed the button, so its checkout opens by itself (P1894). */
+export const OPEN_CHECKOUT_PARAM = "checkout";
+/** Which plan's checkout the mark opens. */
+export type CheckoutMark = "1" | "guided_start";
+
+/** Sign-in that returns to /pricing with the chosen period kept and opens checkout. */
+export function signInHref(period: BillingPeriod, mark: CheckoutMark): string {
+  return "/login?redirect=" + encodeURIComponent(`/pricing?period=${period}&${OPEN_CHECKOUT_PARAM}=${mark}`);
 }
 
-/** Sign-in that returns to /pricing with the chosen period kept. */
-export function signInHref(period: BillingPeriod): string {
-  return "/login?redirect=" + encodeURIComponent(period === "yearly" ? "/pricing?period=yearly" : "/pricing");
-}
+/** Size of every plan button; colour and focus ring come from the Button variant (P1568). */
+export const PLAN_BUTTON = "h-12 w-full px-6 font-semibold";
 
 /** One comparison row. Free and Premium list the same rows in the same order. */
 export interface PlanRow {
@@ -40,12 +37,12 @@ export interface PlanRow {
   note?: string;
 }
 
-// Founder-approved copy (P1794, P1841). One group-call limit (P1827); calls capped at the server's 3 hours (P1787).
+// Founder-approved copy (P1794, P1841). The limits are P1892's: hours per host, transcription inside them, 14 people in a call.
 export const PLAN_ROWS: PlanRow[] = [
+  { label: "Meetings each month", free: "5 hours", subscription: "30 hours", footnote: true },
   { label: "Meeting duration", free: "up to 45 min", subscription: "up to 3 hours" },
-  { label: "Group calls", free: false, subscription: "up to 30 people" },
+  { label: "Group calls", free: false, subscription: "up to 14 people" },
   { label: "Video recording", free: false, subscription: true },
-  { label: "Audio transcription", free: "2 h/mo", subscription: "20 h/mo", footnote: true },
   {
     label: "Mirror agent messages",
     free: "50/mo",
@@ -58,22 +55,38 @@ export const PLAN_ROWS: PlanRow[] = [
 
 export const FREE_PLAN = {
   name: "Free",
-  audience: "For short one-on-one calls",
+  audience: "Try it in your next one-on-one",
   price: "$0",
 };
 
+/**
+ * Premium, priced per host (P1894 D1, D2). `cents` is what one charge costs before VAT: checkout sends it and the server
+ * refuses unless Stripe's price is the same. Stripe shows the yearly charge before payment.
+ */
+export const CURRENCY = "usd";
 export const SUBSCRIPTION_PLAN: {
   name: string;
   audience: string;
-  prices: Record<BillingPeriod, { amount: string; unit: string; note?: string }>;
+  prices: Record<BillingPeriod, { cents: number; amount: string; billed: string; switchTo: string }>;
 } = {
   name: "Premium",
-  audience: "Keep going after Guided start",
+  audience: "For hosts of group meetings",
   prices: {
-    monthly: { amount: "$29", unit: "/month" },
-    yearly: { amount: "$290", unit: "/year", note: "about $24 a month" },
+    yearly: {
+      cents: 99_600,
+      amount: "$83",
+      billed: "billed annually",
+      switchTo: "Switch to annual billing ($83\u00a0/\u00a0month)",
+    },
+    monthly: {
+      cents: 11_900,
+      amount: "$119",
+      billed: "billed monthly",
+      switchTo: "Switch to monthly billing ($119\u00a0/\u00a0month)",
+    },
   },
 };
+export const PRICE_UNIT = "/ month";
 
 export const CUSTOM_PLAN = {
   name: "Custom",
@@ -81,37 +94,38 @@ export const CUSTOM_PLAN = {
   items: ["Training", "Coaching", "Custom features and integrations", "Certification"],
 };
 
-// Live link created 2026-12-17; the env var is the test-mode override (P954).
-export const GUIDED_START_URL: string = import.meta.env.VITE_STRIPE_GUIDED_START_URL ?? "https://buy.stripe.com/14A3cv3Lb88D0p55m41Jm0d";
-
 // Founder-approved copy (P1866; sessions and refund rule changed by P1878; what you get, P1881).
 export const GUIDED_START = {
   name: "Guided start",
-  audience: "For leaders of high-stakes meetings",
-  price: "$1,200",
-  duration: "for 3 months",
+  audience: "Make it normal in your team to admit “I don’t understand”",
+  /** The one charge before VAT; checked against Stripe like Premium's. */
+  cents: 180_000,
+  price: "$600",
+  unit: "/ month",
+  /** How it is paid, directly under the price and as readable as it (P1894 D4). */
+  charge: "paid upfront for 3 months,",
+  /** Continues the line above, as readable: it is charged later without another click (P1894 D12). [FOUNDER DECISION: copy] draft */
+  then: `then Premium at ${SUBSCRIPTION_PLAN.prices.monthly.amount}\u00a0/\u00a0month until you cancel`,
   /** Not a feature row: the plan it contains, said once above the rows. */
-  includes: "Everything in Premium included",
+  includes: "Premium for you included",
   rows: [
     {
-      label: "Sessions with the founder",
+      label: "Coaching sessions",
       value: "6 x 60 min",
-      note: "For you and your team (up to 6 people), to use within 3 months. Make checking understanding your team's habit: get past the awkward start, and see why it pays off for each of you and for the team.",
+      note: "For you and your team (up to 6 people). Spread them over the 3 months as you like.",
       wideNote: true,
     },
-    { label: "All course material", value: true, note: "to read before and after" },
+    { label: "All course material", value: true },
     { label: "Questions by text between sessions", value: true },
   ],
   cta: "Work with the founder",
   guarantee: "100% money-back guarantee",
 };
 
-/** The guarantee's conditions, under the plans. The page marks them † because * already marks the transcription note (P1881). */
+/** The guarantee's conditions, under the plans. Marked **; the meeting hours note is *, as its card is read first (founder). */
 export const GUARANTEE_FOOTNOTE = "Full refund if you ask before your second session, within 3 months of purchase.";
 
-export const YEARLY_BADGE = "2 months free";
-export const TRANSCRIPTION_FOOTNOTE =
-  "Transcription is counted per microphone: a one-hour call with four microphones uses four hours.";
-export const SUBSCRIBE_NOTE = "Cancel any time. Your guests join free, up to 30.";
+export const HOURS_FOOTNOTE =
+  "Only the host's hours are used. Transcription is included.";
 export const VAT_NOTE =
-  "Prices exclude VAT. VAT is calculated at checkout based on your location; EU businesses can enter a VAT ID for reverse charge.";
+  "Prices exclude VAT. EU businesses can enter a VAT ID at checkout.";

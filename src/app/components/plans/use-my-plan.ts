@@ -1,13 +1,13 @@
 /**
  * @file use-my-plan.ts
- * @description The signed-in person's plan and usage, read once per mount (P1841, shared since P1845). `null` means
+ * @description The signed-in person's plan and usage, read once per mount and again when `attempt` changes (P1841, shared since P1845). `null` means
  * "not known": signed out, still loading, or the read failed. Callers never treat null as a plan.
  */
 import { useEffect, useState } from 'react';
 import * as Sentry from '@sentry/react';
 import { fetchMyPlan, type MyPlan } from '@/app/data/plan-service';
 
-export function useMyPlan(userId: string | undefined): MyPlan | null {
+export function useMyPlan(userId: string | undefined, attempt = 0): MyPlan | null {
   // The answer is stored with the account it belongs to, so switching account never shows the previous one's plan.
   const [known, setKnown] = useState<{ userId: string; plan: MyPlan | null } | null>(null);
 
@@ -25,7 +25,7 @@ export function useMyPlan(userId: string | undefined): MyPlan | null {
     return () => {
       active = false;
     };
-  }, [userId]);
+  }, [userId, attempt]);
 
   return userId && known?.userId === userId ? known.plan : null;
 }

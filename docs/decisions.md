@@ -30,6 +30,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Consequences:** Any new "Continue with Google" must leave through `leaveForGoogle(url)`, or Back shows Google again. The script must stay above every script in `index.html` that reads the address. A tab with 50 or more history entries behaves as before, because browsers stop counting there. The Android part reaches people only with a new Google Play release. **Proven:** real Google on a real Galaxy S22 Ultra, in Chrome and in the test app, where the old build showed the bug (2026-12-25); Chromium and iPhone Safari (Simulator) with a stand-in for Google. **UNTESTED:** a browser without Custom Tabs, and a call that starts during an app sign-in. Falsifier: Back after a sign-in still shows a Google page, or a finished Google sign-in lands on the login page.
 **References:** [P1913](../features/done/2026-06-10/p1913_back_after_google_sign_in_shows_account_chooser.md) · `e2e/p1913-back-after-google.spec.ts` · [authentication.md](technical/authentication.md)
 
+## 2026-12-25 [product]: A subscription's next day stands where its price is, and Manage subscription opens without an email (P1894). Founder decision
+
+**Context:** The founder bought Guided start in test mode and could not find the end date or what follows it: both stood in small grey text or at the bottom of the card. "Manage subscription" opened Stripe's general login page, which asked a signed-in person for their email and a code.
+**Decision:** (founder) What follows the three months, and the buyer's own day, stand directly under the price. The Usage page shows the same day, without a price because the store app shows that page. Monthly limits "reset"; only a subscription "renews". Our server opens the person's own page at Stripe from their login; Stripe's email login stays as the way out when that fails. Guided start continues at $119 a month, and the buyer can switch to yearly at Stripe.
+**Alternatives rejected:** Continuing at the yearly price: it would take $996 at once from someone who chose no such charge. A separate edge function for the portal: the checkout function already knows the login, the customer and the key.
+**Consequences:** The live Stripe key needs the customer portal permission, and the live portal needs `trial_update_behavior: continue_trial`: without it Stripe ends the included months when someone switches. Proven on Stripe's test page: switching to yearly cost $0 that day and kept the months; cancelling ended Premium on the same day with nothing charged.
+**References:** [P1894](../features/p1894_team_plan_per_host_and_price_display.md) (D13, D14) · `src/app/components/landing/manage-subscription.tsx` · `supabase/functions/stripe-checkout/handler.ts`
+
 ## 2026-12-25 [product]: Log out ends this device only; "Log out everywhere" is a separate press in Settings (P1912)
 
 **Context:** The founder asked that a phone never needs a new log-in every day or two. Our log-out passed no scope, and auth-js then uses `global`, so logging out on a laptop also ended the phone's session within an hour. No entry here had chosen that; it was the library default. Production has no session time limit (checked 2026-12-24).
@@ -146,6 +154,31 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **References:** `scripts/built-not-live.py` · `scripts/day-kdd-capture.sh` · 2026-12-18 (P1806 closes unshipped)
 
 ---
+
+## 2026-12-24 [product]: Buying Guided start switches Premium on for three months, then it continues at $119 a month (P1894). Founder decision, UNTESTED
+
+**Context:** Testing the page, the founder bought Guided start and nothing changed: Premium did not start, the card did not say "Your plan", and it could be bought again. The plan was to start each buyer by hand with a personal code.
+**Decision:** One Stripe checkout takes $1,800 now and starts monthly Premium as a trial of three calendar months; the first $119 follows by itself. The card, Stripe's page (with the day) and the Terms say so before payment. The buyer can cancel before that day and pays nothing more. Someone already on Premium writes to us, because the checkout would bill them twice.
+**Alternatives rejected:** Starting it by hand (a buyer pays $1,800 and sees nothing happen). Continuing on the yearly price ($996 in one charge nobody pressed a button for). Ending after three months (the buyer has to act to keep what they have).
+**Consequences:** Only Guided start may create a trial: the page and the cost report recognise it by Stripe's `trialing` status, so a free trial of Premium would need its own mark first. A refund is two steps in Stripe: refund the payment and cancel the subscription. Falsifier: buyers dispute the first $119 or say they did not expect it.
+**References:** [P1894](../features/p1894_team_plan_per_host_and_price_display.md) (D12) · `supabase/functions/stripe-checkout/handler.ts`
+
+## 2026-12-22 [product]: The paid plan stays "Premium" at $83 a month paid yearly, Free has 5 hours, Guided start is $1,800 and comes last (P1894). Founder decision, UNTESTED
+
+**Context:** The founder read the built page the same day the "Team" entry below was made. The cards said the same things several times (VAT, cancelling, yearly totals, guests), "Team" was wrong for a plan one person, the host, pays for, and $1,200 felt too low for six sessions with the founder.
+**Decision:** The name stays Premium. $83 a month per host when paid yearly ($996, under $1,000), or $119 when paid monthly. Free has 5 hours of meetings a month (was 7.5), Premium 30. Guided start is $1,800, shown as "$600 / month" with "paid upfront for 3 months"; a code can take 20% off. Card order: Free, Premium, Guided start, so the price grows; Guided start keeps the highlight. Each fact is said once. The page does not show the yearly total; the Terms and Stripe do. The line under the headline is "Reveal gaps in understanding before they turn into rework, mistakes or mistrust." Someone signed out who presses Subscribe goes straight to payment after signing in.
+**Alternatives rejected:** "Make sure everyone is understood the way they mean it" (promises that gaps are always bridged; the product shows them). $590 instead of $600 (looks like a discount price). "Cancel any time" under Subscribe (unclear for a yearly plan). "An hour is an hour" (answers a question no visitor has).
+**Consequences:** The limits on the page are true only once P1892 enforces them, so P1892 goes live first. The lean canvas price needs an update through `/docs-strategy-update` when this ships. Falsifiers: buyers are surprised by the $996 at Stripe or ask for it back; hosts on Free do not notice the 5 hours, or leave because of them; people finish Guided start and do not continue because of the price.
+**References:** [P1894](../features/p1894_team_plan_per_host_and_price_display.md) (D6 to D10) · [P1892](../features/done/2026-06-10/p1892_call_minutes_warn_explain_and_show_usage.md)
+
+## 2026-12-22 [technical]: Checkout compares the price the page showed with Stripe's, and refuses on any difference (P1894)
+
+**Context:** The price stands in two places, the page's code and Stripe. A page left open during a price change, or a release in the wrong order, could show one amount and charge another.
+**Decision:** The page sends the amount, currency and period it showed. The `stripe-checkout` function reads the Stripe price and opens checkout only if all three match, the price is active, and VAT is added on top. Otherwise the buyer is told the price has changed and can reload. What the page sends is compared, never charged.
+**Added 2026-12-24:** For Guided start the page also sends the monthly price that follows, and it is compared the same way.
+**Alternatives rejected:** a payment link for Guided start (see Consequences). Reading the page's price from Stripe (the pricing page would then depend on Stripe being reachable). Trusting the release order alone.
+**Consequences:** Changing a price takes both the code and the Stripe price setting; between the two, checkout refuses instead of charging a wrong amount. The function is deployed before the page, because the old function does not compare. Guided start is sold the same way (founder), so its buyer now signs in first; a payment link would show some buyers their local currency with a conversion fee, which Stripe does not let a link switch off. Falsifier: a buyer is charged an amount the page did not show.
+**References:** [P1894](../features/p1894_team_plan_per_host_and_price_display.md) · `supabase/functions/stripe-checkout/handler.ts`
 
 ## 2026-12-22 [product]: The Google Play trailer preview is a few big words on a flat background, and only one short film stays listed
 
@@ -281,6 +314,8 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ## 2026-12-22 [product]: Group chats have no size limit, only calls do; Guided start reads "$400 / month", "paid upfront for 3 months ($1,200 total)" (P1892, P1894). Founder decision
 
+**Reversed in part 2026-12-22, see "The paid plan stays "Premium" at $83 a month paid yearly, Free has 5 hours, Guided start is $1,800 and comes last (P1894)". Still in force: everything about group chats and the 14-person call.**
+
 **Context:** Two points of today's two entries below, changed after the founder read them. Group chats people make themselves were limited to the size of a call (P1800), so a call limit of 14 would have closed groups too. And "$400 a month for 3 months" with "$1,200 paid once upfront" and "to use within 3 months" said the same thing three times and could read as monthly payment.
 **Decision:** Any number of people can be in a group chat. Only the call is limited, to 14, and the fifteenth person is told it is full and can still write in the chat. Guided start shows "$400 / month" and directly under it "paid upfront for 3 months ($1,200 total)"; the sessions line says the buyer spreads the six sessions over the three months as they like.
 **Alternatives rejected:** keeping groups at 30 (a chat needs no limit because a call does; community groups and event chats never had one).
@@ -288,6 +323,8 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **References:** [P1892](../features/p1892_call_minutes_warn_explain_and_show_usage.md) · [P1894](../features/p1894_team_plan_per_host_and_price_display.md)
 
 ## 2026-12-22 [product]: A plan is hours of meetings per host, transcription included, and a running call is never cut for them (P1892). Founder decision, UNTESTED
+
+**Reversed in part 2026-12-22, see "The paid plan stays "Premium" at $83 a month paid yearly, Free has 5 hours, Guided start is $1,800 and comes last (P1894)". Still in force: everything except the 7.5 hours on Free, now 5.**
 
 **Reversed in part 2026-12-22, see "Free is 5 hours of meetings a month, not 7.5 (P1892)". Still in force: everything except the Free number.**
 
@@ -298,6 +335,8 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **References:** [P1892](../features/p1892_call_minutes_warn_explain_and_show_usage.md) (current text on `feature/p1892-call-minutes` until it ships) · [P1742](../features/p1742_cheaper_call_transcription.md) · 2026-12-12 (P1822)
 
 ## 2026-12-22 [product]: The paid plan becomes "Team", $99 per host a month on yearly payment, and Guided start is shown per month (P1894). Founder decision, UNTESTED
+
+**Reversed in part 2026-12-22, see "The paid plan stays "Premium" at $83 a month paid yearly, Free has 5 hours, Guided start is $1,800 and comes last (P1894)". Still in force: priced per host, guests free, $119 monthly, the annual price shown first.**
 
 **Context:** $29 per host does not carry 30 transcribed hours. A flat price for a team was considered: with ten members who all hold meetings it loses money, and one person alone would never buy it.
 **Decision:** The plan is called Team and priced per host: $99 a month when paid yearly ($1,188 a year), or $119 when paid monthly. The annual price, shown per month, comes first, with a link under it to change to monthly. Guests join free. Guided start stays in the middle and reads "$400 a month for 3 months", with "$1,200 paid once upfront" in small type under it. Lines under the names: Free "Try it in your next high-stakes one-on-one", Guided start "Get past the awkward start, with the founder", Team "For hosts of high-stakes meetings".
@@ -314,6 +353,8 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **References:** [P1892](../features/p1892_call_minutes_warn_explain_and_show_usage.md) · `src/lib/calls/call-config.ts`
 
 ## 2026-12-22 [product]: The pricing page leads with meetings that get stuck, then how, then the founder
+
+**Reversed in part 2026-12-22, see "The paid plan stays "Premium" at $83 a month paid yearly, Free has 5 hours, Guided start is $1,800 and comes last (P1894)". Still in force: the headline and the plan rows.**
 
 **Context:** The headline "Make sure you understood each other" gave the method before the visitor knew what problem it solves, and most people assume they already understand each other. The plan rows opened with "Letters, canvas, groups, events", names a newcomer does not know, and "One-on-one calls" carried a length limit that also applies to group calls.
 **Decision:** Headline: "Keep your high-stakes meetings from getting stuck". One line below: "Make sure everyone is understood the way they mean it. Start with the founder as your guide, then carry on by yourself." The row "One-on-one calls" is now "Meeting duration" (45 min on Free, 3 hours on Premium). "Letters, canvas, groups, events" goes last, because both plans have it. "Priority support" is a new Premium row, a dash on Free.

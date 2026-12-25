@@ -131,7 +131,8 @@ export function recordFromSubscription(sub: StripeObject, eventId: string | null
     p_price: idOf(item?.price),
     p_interval: item?.price?.recurring?.interval ?? null,
     p_period_end: typeof periodEnd === 'number' ? new Date(periodEnd * 1000).toISOString() : null,
-    p_cancel_at_period_end: sub.cancel_at_period_end === true,
+    // Stripe's portal may name the day instead of the period (P1894).
+    p_cancel_at_period_end: sub.cancel_at_period_end === true || (typeof sub.cancel_at === 'number' && typeof periodEnd === 'number' && sub.cancel_at <= periodEnd),
     p_flag: flag,
   };
 }

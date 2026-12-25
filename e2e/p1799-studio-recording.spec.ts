@@ -177,7 +177,7 @@ test('A records a call with B: both see it, B rejoins through the notice, Stop a
     await p.getByTestId('call-more-record').click();
     const limit = p.getByTestId('record-panel-plan');
     await expect(limit).toContainText(text, { timeout: 15_000 });
-    await expect(limit.getByRole('link', { name: 'Upgrade to Premium' })).toHaveCount(upgrade);
+    await expect(limit.getByRole('link', { name: 'Upgrade to Premium' })).toHaveCount(upgrade); // P1894 label
     await expect(p.getByTestId('record-panel-start')).toHaveCount(0);
     await p.screenshot({ path: `${OUT_DIR}/plan-${upgrade ? 'host' : 'other'}.png` });
     await p.getByTestId('record-panel-close').click();

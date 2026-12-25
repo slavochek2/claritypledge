@@ -184,7 +184,7 @@ test('once that call is over: the host reads their own limit and when it renews,
   await pageH.goto(`/events/${slug}/room`);
   await joinEvent(pageH);
   await expect(pageH.getByTestId('meeting-hours-own')).toHaveText(`You've used this month's 5 hours of meetings. They renew on ${renewal()}.`, { timeout: 30_000 });
-  await expect(pageH.getByTestId('meeting-hours-upgrade')).toHaveAttribute('href', '/pricing');
+  await expect(pageH.getByTestId('meeting-hours-upgrade')).toHaveAttribute('href', '/pricing?period=yearly');
   await expect(pageH.getByTestId('meeting-join')).toBeEnabled();
   await shoot(pageH, 'host-refused-event');
 
@@ -261,7 +261,7 @@ test('the Usage page shows the seeded numbers, and "No monthly limit" on exactly
   await expect(page.getByTestId('usage-plan')).toHaveText('Free plan', { timeout: 30_000 });
   await expect(meetings).toContainText('1 hour 30 minutes of 5 hours used');
   await expect(mirror).toContainText('0 of 50 used');
-  await expect(page.getByTestId('usage-renews')).toHaveText(`Renews ${renewal()}`);
+  await expect(page.getByTestId('usage-renews')).toHaveText(`Monthly limits reset ${renewal()}`);
   await expect(page.getByTestId('usage-upgrade')).toBeVisible();
   await shoot(page, 'usage-free');
 

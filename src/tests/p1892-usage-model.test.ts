@@ -94,12 +94,12 @@ describe('upgradeHelps', () => {
 describe('the menu\'s Usage row', () => {
   const at = { renews_at: '2027-01-01T00:00:00Z' };
   it('names the limit closest to its end, and when both renew', () => {
-    expect(usageSummary(plan({ ...at, meeting_minutes_used: 290, meeting_minutes_limit: 300, mirror_used: 5, mirror_limit: 50 }), DECEMBER)).toBe('96% · renews Jan 1');
-    expect(usageSummary(plan({ ...at, meeting_minutes_used: 0, meeting_minutes_limit: 300, mirror_used: 40, mirror_limit: 50 }), DECEMBER)).toBe('80% · renews Jan 1');
+    expect(usageSummary(plan({ ...at, meeting_minutes_used: 290, meeting_minutes_limit: 300, mirror_used: 5, mirror_limit: 50 }), DECEMBER)).toBe('96% · resets Jan 1');
+    expect(usageSummary(plan({ ...at, meeting_minutes_used: 0, meeting_minutes_limit: 300, mirror_used: 40, mirror_limit: 50 }), DECEMBER)).toBe('80% · resets Jan 1');
   });
   it('counts only the limits that apply to this account, and says nothing when none does', () => {
     const used = { ...at, meeting_minutes_used: 290, meeting_minutes_limit: 300, mirror_used: 5, mirror_limit: 50 };
-    expect(usageSummary(plan({ ...used, meeting_unlimited: true }), DECEMBER)).toBe('10% · renews Jan 1');
+    expect(usageSummary(plan({ ...used, meeting_unlimited: true }), DECEMBER)).toBe('10% · resets Jan 1');
     expect(usageSummary(plan({ ...used, meeting_unlimited: true, mirror_unlimited: true }), DECEMBER)).toBeNull();
   });
   it('reads 100% only once the limit is used up', () => {

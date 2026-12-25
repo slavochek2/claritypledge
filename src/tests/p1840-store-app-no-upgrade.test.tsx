@@ -83,10 +83,10 @@ describe.each(SURFACES)('$name', ({ show, appText, browserText }) => {
     expect(screen.queryAllByRole('link')).toEqual([]);
     expect(document.body.textContent).not.toMatch(/upgrad|premium/i);
   });
-  it('browser: unchanged, with the Upgrade button', async () => {
+  it('browser: with the Upgrade to Premium button (P1894)', async () => {
     await show();
     expect(screen.getByText(says(browserText))).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Upgrade to Premium' }).getAttribute('href')).toBe('/pricing');
+    expect(screen.getByRole('link', { name: 'Upgrade to Premium' }).getAttribute('href')).toBe('/pricing?period=yearly');
   });
 });
 
@@ -107,6 +107,8 @@ const PAYMENT = new RegExp([
 const CHECK = /\bisStoreApp\(\)/;
 const NO_CHECK_NEEDED: Record<string, string> = {
   'src/App.tsx': 'route table only; each payment page redirects itself home in the app',
+  'src/app/components/landing/checkout-cta.tsx': 'buy button used only by the plans on the guarded pricing page',
+  'src/app/components/landing/manage-subscription.tsx': 'subscription page button used only by the plans on the guarded pricing page',
   'src/app/components/landing/plans-config.ts': 'addresses only; shown by PlansSection on the guarded pricing page',
   'src/app/components/landing/plans-section.tsx': 'shown only by PricingPage, which checks',
   'src/app/components/plans/upgrade-prompt-model.ts': 'label and address only; shown by UpgradePrompt, which checks',

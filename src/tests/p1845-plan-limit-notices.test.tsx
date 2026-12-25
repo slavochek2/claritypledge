@@ -60,7 +60,7 @@ describe('the early warning', () => {
     wrap(<PlanUsageWarning />);
     await check('u1');
     expect(screen.getByText(MIRROR_NEAR)).toBeTruthy();
-    expect(screen.getByRole('link', UPGRADE).getAttribute('href')).toBe('/pricing');
+    expect(screen.getByRole('link', UPGRADE).getAttribute('href')).toBe('/pricing?period=yearly');
     fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
     expect(screen.queryByTestId('plan-usage-warning')).toBeNull();
     __resetUsageWarningsForTests(); // a reload: memory gone, storage kept
@@ -94,12 +94,12 @@ describe('the early warning', () => {
     expect(screen.queryByTestId('plan-usage-warning')).toBeNull();
   });
 
-  it('a Premium member is warned with OK and no upgrade', async () => {
+  it('a Premium member (P1894) is warned with OK and no upgrade', async () => {
     fetchMyPlan.mockResolvedValue(plan({ plan: 'premium', mirror_used: 900, mirror_limit: 1000 }));
     wrap(<PlanUsageWarning />);
     await check('u1');
     expect(screen.getByRole('button', { name: 'OK' })).toBeTruthy();
-    expect(document.body.textContent).not.toMatch(/upgrad|premium/i);
+    expect(document.body.textContent).not.toMatch(/upgrad|premium|\bteam\b/i);
   });
 
   it('the Android app says no upgrade', async () => {
@@ -108,7 +108,7 @@ describe('the early warning', () => {
     wrap(<PlanUsageWarning />);
     await check('u1');
     expect(screen.getByRole('button', { name: 'OK' })).toBeTruthy();
-    expect(document.body.textContent).not.toMatch(/upgrad|premium/i);
+    expect(document.body.textContent).not.toMatch(/upgrad|premium|\bteam\b/i);
   });
 
   it('another account in the same tab does not see it', async () => {

@@ -37,7 +37,7 @@ describe.each(['dropdown', 'sheet'] as const)('the %s menu', (variant) => {
     await open(variant);
     const row = screen.getByTestId('menu-usage');
     expect(row.getAttribute('href')).toBe('/settings/usage');
-    expect(row.textContent).toBe('Usage 96% · renews Jan 1');
+    expect(row.textContent).toBe('Usage 96% · resets Jan 1');
     const settings = screen.getByText('Settings');
     expect(row.compareDocumentPosition(settings) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(h.fetchMyPlan).toHaveBeenCalledTimes(1);

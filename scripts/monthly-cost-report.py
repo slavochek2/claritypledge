@@ -11,7 +11,8 @@ drafts and calls cost, in total and per active user, against P1794's Cost Budget
 Sources, all read-only:
   * prod database through scripts/supabase-readonly-sql.py (read-only token, never a write key):
     mirror_ai_spend (settled actual_usd per owner, buckets reply / portrait / canvas),
-    chat_messages.audio_duration_ms (chat voice minutes per author), active users.
+    chat_messages.audio_duration_ms (chat voice minutes per author), active users, and per paying
+    host (P1894) plan_usage's meeting and microphone seconds with user_plans' billing period.
   * Google billing export (BigQuery, dataset from ~/.agents/ai-keys/config.env) for the product
     keys in ~/.agents/ai-keys/registry.json, by invoice month, gross cost before credits.
   * LiveKit participant minutes: passed in (the Billing page has no API on the free plan,
@@ -41,8 +42,9 @@ EST = {
     "mirror_reply": 0.0033,
     "calls_per_participant_min": 0.0005,  # LiveKit Ship plan rate; the project is on free Build
 }
-PRICE_MONTHLY = 29.0
-PRICE_YEARLY_PER_MONTH = round(290.0 / 12, 2)  # 24.17
+PRICE_MONTHLY = 119.0  # P1894
+PRICE_YEARLY_PER_MONTH = 83.0
+PEOPLE_PER_CALL = 14  # _chat_call_limits(): the most a call holds (P1892)
 MARGIN_TARGET = 0.30
 
 # Registry key name -> what it pays for. cp-batch also carries agent tooling, so it overstates.
@@ -109,7 +111,16 @@ def read_db(start: str, end: str) -> dict:
         f"UNION SELECT owner_id FROM public.mirror_ai_spend WHERE {w()}"
         f") a LEFT JOIN public.profiles p ON p.id = a.u WHERE {NOT_USER_SQL}"
     )
-    return {"spend": spend, "voice": voice, "active_users": (active[0]["n"] if active else 0) or 0}
+    # Paying: _plan_is_premium()'s rule without its exempt accounts, and a period that reached into the month.
+    hosts = ro_sql(
+        "SELECT up.user_id::text AS owner, up.billing_interval AS period, (up.status = 'trialing') AS guided, "
+        "COALESCE(u.meeting_seconds, 0)::int AS meeting_s, COALESCE(u.transcription_seconds, 0)::int AS mic_s "
+        "FROM public.user_plans up JOIN public.profiles p ON p.id = up.user_id "
+        f"LEFT JOIN public.plan_usage u ON u.user_id = up.user_id AND u.month = '{start}' "
+        f"WHERE up.status IN ('active', 'trialing', 'past_due') AND up.flag IS NULL "
+        f"AND (up.current_period_end IS NULL OR up.current_period_end >= '{start} 00:00:00+00') AND {NOT_USER_SQL}"
+    )
+    return {"spend": spend, "voice": voice, "active_users": (active[0]["n"] if active else 0) or 0, "hosts": hosts}
 
 
 def read_billing(month: str) -> dict:
@@ -184,6 +195,36 @@ def fmt(x, digits=4):
     return "UNKNOWN" if x is None else f"{x:.{digits}f}"
 
 
+def host_costs(hosts: list[dict], mirror: dict[str, float]) -> list[str]:
+    """P1894: what each paying host's month cost against what they pay. Names every host above their price.
+    A host in Guided start's three months (a Stripe trial, which nothing else makes) is listed apart."""
+    L = ["## Paying hosts (P1894, USD)", "",
+         f"Meeting time x {PEOPLE_PER_CALL} people x USD {EST['calls_per_participant_min']} a minute (the most it can be: who was in a call is not kept), "
+         f"plus microphone time x USD {EST['transcription_per_min']} a minute, plus Mirror and Clarify.", ""]
+    rows = []
+    for h in hosts:
+        calls = h["meeting_s"] / 60 * PEOPLE_PER_CALL * EST["calls_per_participant_min"]
+        heard = h["mic_s"] / 60 * EST["transcription_per_min"]
+        ai = mirror.get(h["owner"], 0.0)
+        cost = calls + heard + ai
+        text = (f"{h['owner'][:8]}: USD {fmt(cost, 2)} (calls {fmt(calls, 2)}, transcription {fmt(heard, 2)}, "
+                f"Mirror {fmt(ai, 2)}; {h['meeting_s'] / 3600:.1f} h)")
+        # An unknown period is held to the lower price, and says so.
+        price = PRICE_MONTHLY if h["period"] == "month" else PRICE_YEARLY_PER_MONTH
+        plan = {"month": "monthly", "year": "yearly"}.get(h["period"], "period unknown, held to yearly")
+        rows.append((cost, h["owner"], text, price, plan, h["guided"]))
+    rows.sort(key=lambda r: (-r[0], r[1]))
+    own = [r for r in rows if not r[5]]
+    above = [r for r in own if r[0] > r[3]]
+    L += [f"- **ABOVE THEIR PRICE** {text}, pays USD {price:g} a month ({plan})" for _, _, text, price, plan, _ in above]
+    if not above:
+        L.append("- none above their price")
+    L.append(f"- {len(own)} paying host{'' if len(own) == 1 else 's'} checked, {len(above)} above.")
+    L += ["", "Guided start hosts (Premium included in what they paid, so no comparison):", ""]
+    L += [f"- {r[2]}" for r in rows if r[5]] or ["- none"]
+    return L + [""]
+
+
 def build(month: str, db: dict | None, bill: dict | None, eur_usd: float | None,
           lk_minutes: float | None, lk_source: str | None, errors: list[str]) -> tuple[str, list[str]]:
     L: list[str] = []
@@ -196,7 +237,7 @@ def build(month: str, db: dict | None, bill: dict | None, eur_usd: float | None,
     L += [f"# Monthly cost report, {month} (P1823)", "",
           f"Generated {dt.datetime.now(dt.timezone.utc):%Y-%m-%d %H:%M} UTC by scripts/monthly-cost-report.py. Private: account usage and spend.", "",
           f"**Active users:** {active if active is not None else 'UNKNOWN'} (people who sent a chat message or used Mirror or Clarify this month; @claritypledge.com test and agent accounts excluded). "
-          "No plan record exists yet (P1822), so every figure is all users, not split free and paying.", ""]
+          "Figures are all users, not split free and paying, except under Paying hosts.", ""]
 
     # Mirror ledger (USD, exact per owner)
     buckets: dict[str, dict] = {}
@@ -230,10 +271,11 @@ def build(month: str, db: dict | None, bill: dict | None, eur_usd: float | None,
              f"Measured per minute: EUR {fmt(cv_eur)} / {fmt(voice_min, 2)} min = EUR {fmt(unit_eur)} "
              f"= USD {fmt(to_usd(unit_eur))} against the estimate USD {EST['transcription_per_min']}.")
     L.append(f"- Live transcription: billed EUR {fmt(batch_eur)} (key also used by agent tooling, so this overstates). "
-             "Minutes are not recorded per user or in total, so no per-minute figure.")
+             "Its microphone minutes are counted per host (Paying hosts), not compared with this shared bill.")
     if voice_min == 0:
         gaps.append("No chat voice minutes this month: no measured transcription rate.")
-    gaps.append("Live-room transcription minutes are not recorded anywhere (no per-user or total audio length); only its bill is known, and that key also pays for agent tooling, so its user share is UNKNOWN.")
+    gaps.append("Live transcription's bill also pays for agent tooling, so its user share is UNKNOWN; Paying hosts uses stored microphone time at the estimated rate instead.")
+    gaps.append("Paying hosts leaves out video data and chat voice. A plan that was cancelled or refunded since the month is left out, and a changed one is judged by today's price.")
     gaps.append("Chat voice minutes count posted messages only; a clip transcribed and then discarded is billed but not counted, so the measured per-minute rate can overstate.")
     gaps.append("Deleted accounts lose their id: all of them together count as one active user and appear as one line, \"erased accounts\".")
     gaps.append("People who only transcribed a clip, without sending a message or using Mirror, are not counted as active (that record is deleted within an hour).")
@@ -301,9 +343,14 @@ def build(month: str, db: dict | None, bill: dict | None, eur_usd: float | None,
                  + (" (a floor: the true share can only be higher)" if at_least else ""))
     L.append("")
 
+    if db is None or "hosts" not in db:
+        L += ["## Paying hosts (P1894, USD)", "", "- UNKNOWN (database not read)", ""]
+    else:
+        L += host_costs(db["hosts"], per_owner)
+
     # Heaviest users
     L += ["## Heaviest users (attributable cost, USD)", "",
-          "Ledger cost plus chat voice minutes at the measured rate. Live transcription and calls cannot be attributed and are left out. Ids are truncated.", ""]
+          "Ledger cost plus chat voice minutes at the measured rate. Live transcription and calls are left out here; Paying hosts has them. Ids are truncated.", ""]
     rate_usd = to_usd(unit_eur)
     heavy = {}
     voice_unpriced = set()

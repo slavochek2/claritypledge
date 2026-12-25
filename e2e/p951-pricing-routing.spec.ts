@@ -9,7 +9,7 @@
  *   3. The landing ("/") still renders no pricing cards.
  */
 
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 
 test('smoke: /pricing loads with the three plans and no console errors', async ({ page }) => {
   const consoleErrors: string[] = [];
@@ -24,16 +24,11 @@ test('smoke: /pricing loads with the three plans and no console errors', async (
   await expect(page.getByRole('heading', { name: 'Free', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Premium', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Custom', exact: true })).toBeVisible();
-  await expect(page.getByText('$29').first()).toBeVisible();
-  // The dev server may have no payment link set: the CTA is either a Stripe link (signed
-  // out it routes through sign-in first) or the fail-loud notice, never anything else.
-  const cta = page.getByTestId('plan-subscription-cta');
-  const text = (await cta.textContent())?.trim() ?? '';
-  if (text === 'Checkout temporarily unavailable') {
-    await expect(cta).toHaveAttribute('aria-disabled', 'true');
-  } else {
-    await expect(cta).toHaveAttribute('href', /^(https:\/\/buy\.stripe\.com\/|\/login\?redirect=)/);
-  }
+  await expect(page.getByText('$83', { exact: true })).toBeVisible();
+  // P1894: signed out, the Premium button always leads through sign-in and names its period.
+  await expect(page.getByTestId('plan-subscription-cta')).toHaveAttribute('href', '/login?redirect=%2Fpricing%3Fperiod%3Dyearly%26checkout%3D1');
+  // Guided start is sold the same way.
+  await expect(page.getByTestId('guided-start-cta')).toHaveAttribute('href', '/login?redirect=%2Fpricing%3Fperiod%3Dyearly%26checkout%3Dguided_start');
 });
 
 test('/program redirects to /pricing', async ({ page }) => {
@@ -81,13 +76,17 @@ test('the nav collapses the audience landings under "Use cases" and lists ALL of
   await expect(page.getByRole('menuitem', { name: 'For hiring' })).toBeVisible();
 });
 
+// The header's blue button: the call link or, while an event is on, "Today's event" (P1433), which pricing hides too (P1351).
+// The Custom plan's text link has the same words as the call link but no title, and belongs on the page.
+const navCta = (page: Page) => page.getByTitle('Book a 15-min call').or(page.getByRole('link', { name: "Today's event" }));
+
 test('the nav CTA is hidden on /pricing so it does not undercut the paid action', async ({ page }) => {
   await page.goto('/pricing');
   await page.waitForLoadState('networkidle');
 
   // A free-call CTA in the header directly above a page selling €295/month competes with
   // the thing the page exists to sell (same reasoning as P844 on event detail pages).
-  await expect(page.getByRole('link', { name: /Book a 15-min call/i })).toHaveCount(0);
+  await expect(navCta(page)).toHaveCount(0);
 
   // MOBILE too — a desktop-only assertion passed here while the mobile sandwich still
   // rendered the CTA as its FIRST item, which is exactly where it does the most damage.
@@ -97,14 +96,14 @@ test('the nav CTA is hidden on /pricing so it does not undercut the paid action'
   await page.waitForLoadState('networkidle');
   await page.getByRole('button', { name: /menu/i }).first().click();
   await expect(page.locator('#mobile-navigation-menu')).toBeVisible();
-  await expect(page.getByRole('link', { name: /Book a 15-min call/i })).toHaveCount(0);
+  await expect(navCta(page)).toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 800 });
 
   // Control: it IS present on a page that is not selling anything, so this test fails if
   // the CTA disappears globally rather than just here.
   await page.goto('/manifesto');
   await page.waitForLoadState('networkidle');
-  await expect(page.getByRole('link', { name: /Book a 15-min call/i }).first()).toBeVisible();
+  await expect(navCta(page).first()).toBeVisible();
 });
 
 test('the mobile menu renders every public link under a labelled group, Use cases first', async ({ page }) => {

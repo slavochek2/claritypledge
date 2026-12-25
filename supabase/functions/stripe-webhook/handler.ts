@@ -72,6 +72,9 @@ function isPremium(sub: StripeObject, prices: Set<string>): boolean {
   return items.length === 0 ? prices.has(priceOf(sub) ?? '') : items.every((it) => prices.has(idOf(it.price) ?? ''));
 }
 
+/** Statuses Stripe can show before the first invoice is paid. Guided start's Premium is a trial with a paid first invoice (P1894). */
+const grantsAtOnce = (sub: StripeObject) => sub.status === 'active' || sub.status === 'trialing';
+
 /**
  * The status to record. Another product never grants Premium: recorded as ended, so a Premium subscription moved to
  * another price loses Premium. A new subscription whose first invoice is not paid yet is recorded as incomplete even
@@ -81,13 +84,13 @@ function isPremium(sub: StripeObject, prices: Set<string>): boolean {
 function statusFor(sub: StripeObject, prices: Set<string>, firstInvoice: StripeObject | null): string | null {
   if (!isPremium(sub, prices)) return 'canceled';
   const pending = firstInvoice?.billing_reason === 'subscription_create' && firstInvoice.status !== 'paid';
-  return pending && sub.status === 'active' ? 'incomplete' : (sub.status ?? null);
+  return pending && grantsAtOnce(sub) ? 'incomplete' : (sub.status ?? null);
 }
 
 /** statusFor, reading the latest invoice when the subscription carries only its id. Undefined when that read failed. */
 async function recordedStatus(stripe: StripeApi, sub: StripeObject, prices: Set<string>): Promise<string | null | undefined> {
   const li = sub.latest_invoice;
-  if (!isPremium(sub, prices) || sub.status !== 'active' || !li) return statusFor(sub, prices, null);
+  if (!isPremium(sub, prices) || !grantsAtOnce(sub) || !li) return statusFor(sub, prices, null);
   const invoice = typeof li === 'object' ? li : await stripe.get(`invoices/${encodeURIComponent(li)}`);
   return invoice ? statusFor(sub, prices, invoice) : undefined;
 }

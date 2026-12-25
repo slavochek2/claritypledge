@@ -757,7 +757,8 @@ describe('Record panel: recording is part of Premium, by the host of the call (f
     panel();
     expect(screen.queryByTestId('record-panel-start')).toBeNull(); // never flashes up while the plan is being read
     expect(await screen.findByText('Video recording is part of Premium.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Upgrade to Premium' })).toHaveAttribute('href', '/pricing');
+    // P1894: the button names Premium and the link names its period.
+    expect(screen.getByRole('link', { name: 'Upgrade to Premium' })).toHaveAttribute('href', '/pricing?period=yearly');
     expect(screen.queryByTestId('record-panel-start')).toBeNull();
   });
 

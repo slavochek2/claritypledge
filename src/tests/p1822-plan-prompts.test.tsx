@@ -21,15 +21,16 @@ import { MirrorReplyState } from '@/app/pages/chat/MirrorReplyState';
 const wrap = (ui: React.ReactElement) => render(<MemoryRouter>{ui}</MemoryRouter>);
 
 describe('UpgradePrompt', () => {
-  it('shows the message and one Upgrade link to /pricing', () => {
+  it('shows the message and one Upgrade to Premium link that names yearly by default (P1894)', () => {
     wrap(<UpgradePrompt message="Hello" />);
     expect(screen.getByText('Hello')).toBeTruthy();
     const link = screen.getByRole('link', { name: 'Upgrade to Premium' });
-    expect(link.getAttribute('href')).toBe('/pricing');
+    expect(link.getAttribute('href')).toBe('/pricing?period=yearly');
+    expect(screen.getAllByRole('link')).toHaveLength(1);
   });
-  it('keeps the period', () => {
-    wrap(<UpgradePrompt message="Hello" period="yearly" />);
-    expect(screen.getByRole('link', { name: 'Upgrade to Premium' }).getAttribute('href')).toBe('/pricing?period=yearly');
+  it.each(['monthly', 'yearly'] as const)('keeps the period: %s (P1894)', (period) => {
+    wrap(<UpgradePrompt message="Hello" period={period} />);
+    expect(screen.getByRole('link', { name: 'Upgrade to Premium' }).getAttribute('href')).toBe(`/pricing?period=${period}`);
   });
 });
 
@@ -104,7 +105,7 @@ describe('Mirror plan_limit', () => {
     mirrorStatus = 'plan_limit';
     wrap(<MirrorReplyState messageId="m1" name="Mirror" />);
     expect(screen.getByText("You've used this month's Mirror messages.")).toBeTruthy();
-    expect((await screen.findByRole('link', { name: 'Upgrade to Premium' })).getAttribute('href')).toBe('/pricing');
+    expect((await screen.findByRole('link', { name: 'Upgrade to Premium' })).getAttribute('href')).toBe('/pricing?period=yearly');
   });
   it('control: capped still shows its own line, no Upgrade', () => {
     mirrorStatus = 'capped';

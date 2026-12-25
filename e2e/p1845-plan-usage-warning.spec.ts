@@ -2,7 +2,7 @@
  * @file p1845-plan-usage-warning.spec.ts
  * @description P1845 in the real app on TEST: a message to the mirror, with the mirror's answer and `my_plan()` stubbed in the
  * browser (no AI call, no plan rows). The early warning appears once and stays away after "Not now" and a reload; at the limit
- * Free is offered Premium and a Premium member is not. Screenshots: test-results/p1845/.
+ * Free is offered Premium and a Premium member is not (P1894; the stored plan value stays 'premium'). Screenshots: test-results/p1845/.
  */
 import { test, expect as baseExpect, type Browser, type Page } from '@playwright/test';
 import { createTestUser, deleteTestUser, setTestSession, type TestUser } from './helpers/test-user';
@@ -77,7 +77,7 @@ test('Free: one warning, gone after Not now, and not back after a reload', async
   const warning = page.getByTestId('plan-usage-warning');
   await send(page, `Nearly out ${RUN}`);
   await expect(warning).toContainText("You've used most of this month's Mirror messages.");
-  await expect(warning.getByRole('link', { name: 'Upgrade to Premium' })).toHaveAttribute('href', '/pricing');
+  await expect(warning.getByRole('link', { name: 'Upgrade to Premium' })).toHaveAttribute('href', '/pricing?period=yearly');
   await shoot(page, 'warning-free');
   await warning.getByRole('button', { name: 'Not now' }).click();
   await expect(warning).toHaveCount(0);
@@ -96,12 +96,12 @@ test('Premium: warned with OK and no upgrade', async ({ browser }) => {
   const warning = page.getByTestId('plan-usage-warning');
   await send(page, `Premium nearly out ${RUN}`);
   await expect(warning.getByRole('button', { name: 'OK' })).toBeVisible();
-  await expect(warning).not.toContainText(/upgrad|premium/i);
+  await expect(warning).not.toContainText(/upgrad|premium|\bteam\b/i);
   await shoot(page, 'warning-premium');
   await close();
 });
 
-test('at the limit: Free is offered Premium, a Premium member is not', async ({ browser }) => {
+test('at the limit: Free is offered Premium, a Premium member is not (P1894)', async ({ browser }) => {
   for (const plan of ['free', 'premium'] as const) {
     const { page, close } = await openMirror(browser, plan, MIRROR[plan], 'plan_limit'); // P1892: at the plan's own limit
     await send(page, `Out on ${plan} ${RUN}`);
