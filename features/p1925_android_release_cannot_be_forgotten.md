@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: task
 rank: 454
 workstream: infrastructure
@@ -106,7 +106,7 @@ Revert the skill edits and the script; releases go back to being made by hand. A
 
 - [x] Founder approved the access; API switched on, service account created without a key, invited in Play Console for this app only
 - [x] `.private/docs/accounts.md` names the account, its rights and how to remove it
-- [ ] The founder saw the changes to `/push` and `/day` before they were applied
+- [x] The founder saw the changes to `/push` and `/day` before they were applied (2026-12-25)
 
 ## Done-When
 
@@ -116,10 +116,10 @@ Revert the skill edits and the script; releases go back to being made by hand. A
 - [x] These trigger neither: a website-only change, any other part of that rules file, the README, the lock file, the test app's block, and the real version commit `0af6e790b` (version code and comment)
 - [x] Waiting, in review, approved but not published, and refused each still read as owed; published reads as ok
 - [x] Google unreadable right after an upload still reads as owed; with no earlier answer it reads as unproven; a live version missing from the record reads as unproven
-- [ ] After "not now", the next `/push` asks again and builds nothing; with nothing to push it still checks
+- [x] After "not now", the next `/push` asks again and builds nothing; with nothing to push it still checks
 - [x] A bundle without the production Firebase app id is refused before upload (also with the real build 3 bundle and a wrong id)
 - [x] Each rule the script enforces (app-code list, release states, unreadable Google, version bump, bundle check) was seen to fail its test when removed from the script (36 of 36, `--mutants`)
-- [ ] `--check` against the real Google Play names the same live version as Play Console
+- [x] `--check` against the real Google Play names the same live version as Play Console (2, read fresh from Google on 2026-12-25; version 3 in internal testing in both)
 
 ## Known small gaps (review, 2026-12-25; not fixed)
 
