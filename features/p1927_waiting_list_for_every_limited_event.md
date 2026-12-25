@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: story
 rank: 455
 workstream: events
@@ -352,30 +352,35 @@ list". Two lines need founder copy because decision 1 changed what happens:
 Database criteria are proven by database tests on TEST. Page criteria are proven by component or e2e tests and by a
 browser check at 375 px, 320 px and desktop (`.claude/rules/visual-qa.md`).
 
-- [ ] **Full event, every path.**
+- [x] **Full event, every path.**
   - **Shown:** on a full event of each kind (one tap; hidden by link, one tap and with meeting questions; meeting
     questions; hike with questions; mastermind), a person with no place sees "Join the waiting list" in the card and
     the phone bar. No "Event Full" anywhere.
   - **Joining:** puts them on the list and gives them no place.
   - **Hidden events:** show this on page load, before any tap.
-- [ ] **Meeting answers kept.**
+  - **Evidence:** integration `e2e/integration/p1927-waiting-list.spec.ts` "full on every path"; browser `e2e/p1927-waiting-list.spec.ts` (roundtable, one tap, hidden by link, hike with questions, at 375/320/1280; visual QA: the waiting-list state passes on all; an older date-line overflow at 320 is outside P1927, INBOX-656); `p1927-waiting-list-client` RsvpButton and useEventFullState (hidden: one count read on load). The mastermind full state is the P1529 one, unchanged.
+- [x] **Meeting answers kept.**
   - **Joining:** on a clarity-night, meeting-questions, limited event, a person who finds it full joins the list with the
     answers they gave, checked like a registration.
   - **The host's Add:** registers them with those answers, and they are never asked again.
   - **Signed out:** answers saved, then sign-in, then full: the person gets the waiting list with their answers. If the
     browser refused to store the draft, they are told, as today.
-- [ ] **Last place, two people at once.**
+  - **Evidence:** integration `e2e/integration/p1927-waiting-list.spec.ts` "host Add registers with the stored meeting answers"; browser "signed in: the roundtable form opens as the waiting list, and joining keeps the answers"; `p1927-review-fixes-client` "sign-up return on a hidden limited event" (saved draft kept, filled line, no registration attempt); the draft-refused notice is P1819's, unchanged.
+- [x] **Last place, two people at once.**
   - **Database:** two concurrent sessions race for one place on each path (one-tap insert, hidden RPC, meeting RPC, hike
     RPC, mastermind RPC). Exactly one registration commits, and the other gets `full`.
   - **Page:** the loser sees "This event just filled up." and "Join the waiting list", answers kept, no toast.
   - **Second race:** a join returns `not_full`, someone else takes the place, and the fallback registration returns
     `full`. The page offers the list again with the same answers.
-- [ ] **Registering clears the list.** A listed person who registers themselves, through any path, is no longer on the
+  - **Evidence:** integration `e2e/integration/p1927-waiting-list.spec.ts` "race for the last place, every path"; `p1927-second-race` (mastermind, hike, meeting: join not_full then full keeps the answers and offers the list, no toast; control fails); `p1529-registration-step-hook` full keeps the answers and marks filled.
+- [x] **Registering clears the list.** A listed person who registers themselves, through any path, is no longer on the
       list in the same transaction. Self-registration racing the host's Add ends in exactly one registration, and leave
       racing Add ends in either a registration or no entry, never both.
-- [ ] **Updating answers while listed.** A listed person reopens the form, changes their answers and keeps their place
+  - **Evidence:** integration `e2e/integration/p1927-waiting-list.spec.ts` "races: self-registration vs the host Add, leave vs Add, removal vs join" and "updated answers" (registering takes them off the list).
+- [x] **Updating answers while listed.** A listed person reopens the form, changes their answers and keeps their place
       in line. After a refused Add, the updated answers let the host's next Add succeed.
-- [ ] **Someone cancels: the first in line gets the place.**
+  - **Evidence:** integration `e2e/integration/p1927-waiting-list.spec.ts` "updated answers: after a refused Add the host's next Add succeeds" (place in line kept, asserted).
+- [x] **Someone cancels: the first in line gets the place.**
   - **Promotion:** on a full limited event with three people waiting, one registered person cancels. In the same
     transaction, the first in line is registered with their stored answers and leaves the list, and the second becomes
     first. A stranger opening the page right after still sees "Join the waiting list".
@@ -396,49 +401,60 @@ browser check at 375 px, 320 px and desktop (`.claude/rules/visual-qa.md`).
     duplicate promotion; a deadlock, if PostgreSQL reports one, is retried by the page (concurrent database test).
   - **Failure boundary:** an unexpected error inside the promotion aborts the cancellation; an invalid first entry does
     not (database test that injects each).
-- [ ] **Limit raised or removed.**
+  - **Evidence:** integration `e2e/integration/p1927-waiting-list.spec.ts`: "a cancellation gives the place to the first in line", "two cancellations at once", "at or above the limit", "skipped with its reason", "past and cancelled ... reinstating promotes", "updated answers ... registers at once", "a cancellation racing the host removing the same person" (with `P1592_INTERLEAVING=1`), "failure boundary", "owed emails" (once, retried, voided), "the deployed function ... schedules the reminder", "removal: promotes the first in line"; page retry of 40P01 in `p1927-deadlock-retry` and `p1927-removal-deadlock-retry` (controls fail).
+- [x] **Limit raised or removed.**
   - **Raised:** raising the limit from 12 to 14 with three waiting promotes the first two, in order, each emailed.
   - **Removed:** removing the limit promotes everyone waiting whose answers pass, in order. Skipped people stay listed
     with their reason; the host still sees them and can Add them, and they can change their answers or leave.
   - **In flight:** the host setting a limit while a one-tap registration is uncommitted ends with the limit respected
     (concurrent database test).
   - **Lowered:** lowering the limit promotes nobody and removes nobody.
-- [ ] **No limit.** An event with no limit shows no list and no new button. A viewer other than the host makes no
+  - **Evidence:** integration `e2e/integration/p1927-waiting-list.spec.ts` "limit raised promotes in order, lowered changes nothing, removed promotes everyone eligible" and "limit set while a one-tap registration waits on the lock".
+- [x] **No limit.** An event with no limit shows no list and no new button. A viewer other than the host makes no
       waiting-list read and no count-only read. Registrations on it still succeed concurrently (the event row lock is
       held only for the insert).
-- [ ] **Past and cancelled.**
+  - **Evidence:** integration `e2e/integration/p1927-waiting-list.spec.ts` "no limit: no list, and registrations still succeed at the same time"; browser "an event without a limit is unchanged"; `p1927-waiting-list-client` useEventFullState "no limit: ... no server read".
+- [x] **Past and cancelled.**
   - **Page:** no join button.
   - **Join:** returns `past` after start + grace, and `cancelled` on a cancelled event, on every flow. A hike `'later'`
     inside the reminder window returns `now_only`, and the form shows its now-only state.
   - **The host's Add:** refuses both.
-- [ ] **Host count.** A host registered for their own limited event does not make it full one place early on any path:
+  - **Evidence:** integration `e2e/integration/p1927-waiting-list.spec.ts` "past and cancelled: joins refused, the host Add refused" and "the old six-argument join follows the one order"; `p1927-waiting-list-client` joinOutcome past/cancelled; hike now_only in the hike step tests.
+- [x] **Host count.** A host registered for their own limited event does not make it full one place early on any path:
       the detail page, list cards, both one-tap services, the hidden RPC, or the server. A `'full'` refusal still shows
       full after the count fix.
-- [ ] **Removed person.**
+  - **Evidence:** integration `e2e/integration/p1927-waiting-list.spec.ts` "full on every path: the host is not counted" and "register_for_event: the host is never refused as full"; `p1927-waiting-list-client` eventPlacesLeft/eventIsFull host cases.
+- [x] **Removed person.**
   - Registering on a full event tells them they were removed, not "full", on every path, the sign-in return and the
     close page included. A person already registered who taps again is told "already", not "full".
   - Joining is refused.
   - Removing a listed person deletes their entry.
   - A removal racing a join leaves no entry (concurrent database test).
-- [ ] **Who sees what**, checked by database reads as the entry's owner, the host, a registered attendee, an unrelated
+  - **Evidence:** integration `e2e/integration/p1927-waiting-list.spec.ts` "removal: ... deletes a listed person's entry, and is told before full", "races: ... removal vs join", "the old six-argument join follows the one order"; `p1927-waiting-list-client` rsvpErrorResult removal is closed.
+- [x] **Who sees what**, checked by database reads as the entry's owner, the host, a registered attendee, an unrelated
       signed-in viewer and an anonymous viewer:
   - names and position: host and registered attendees only;
   - raw answers: owner and host only.
-- [ ] **Host view.** The host of a meeting-questions limited event sees the list in order below Participants, sees the
+  - **Evidence:** integration `e2e/integration/p1927-waiting-list.spec.ts` "who sees what: names for the host and registered; raw answers for the owner and the host only".
+- [x] **Host view.** The host of a meeting-questions limited event sees the list in order below Participants, sees the
       waiting person's answers (per decision 3), and adds with one tap. The person gets the confirmation email, and the
       host's view shows them as registered. A refused Add names its reason.
-- [ ] **Emails.**
+  - **Evidence:** browser "the host sees who waits, in order, with their answers and an Add button"; `p1529-waitlist-promote` hostAddFromWaitlist (one confirmation on ok, none on already); refused Add names its reason (`waitlistReasonText`, integration "updated answers").
+- [x] **Emails.**
   - Joining sends nothing.
   - An `'ok'` Add sends one confirmation; `'already'` sends none.
   - An automatic promotion sends one "you got a place" email.
   - Cancel, reinstate and change go to the registered and the listed, minus removed people, one each.
-- [ ] **No regression.** The P1529, P1675, P1819, P1855 and P1365 (bottom repeat) unit and e2e suites pass. The only
+  - **Evidence:** integration `e2e/integration/p1927-waiting-list.spec.ts` "owed emails", "the deployed function", "event-wide emails reach the listed too"; joining sends nothing (no email call in `joinWaitlist`/`joinWaitingList`; the only owed-email insert in the migration is in the promotion); `p1529-waitlist-promote` Add ok/already.
+- [x] **No regression.** The P1529, P1675, P1819, P1855 and P1365 (bottom repeat) unit and e2e suites pass. The only
       assertions that change are these named contracts, each listed in the commit message: the reversed "no waiting
       list" rulings, a duplicate one-tap registration returning `'already'` instead of `false`, the refusal precedence
       (removed and already-registered before cancelled and full) on the meeting, hike, hidden and join paths, and the
       one-tap duplicate at capacity returning `'already'` (its own concurrent test).
-- [ ] **Old page, new database.** A page opened before the deploy still registers where a place is free and still
+  - **Evidence:** P1365, P1819, P1855, P1858 e2e and `p1529-db-schema` (16/16), `p1529-reserve-after-gap`, the P1529 mastermind registration, seat-guard and sign-up tests pass on TEST lane1; full vitest suite in pre-commit. One P1529 assertion changed (limit raise now promotes), proof in commit eadcb3366. `p1529-publish-return` fails for a reason outside P1927 (preparation steps changed on main; INBOX-655).
+- [x] **Old page, new database.** A page opened before the deploy still registers where a place is free and still
       joins a mastermind list. On a full event it shows its old refusal toast (accepted in Risks).
+  - **Evidence:** integration `e2e/integration/p1927-waiting-list.spec.ts` "the old six-argument join still works" and "follows the one order"; registration RPC signatures unchanged; the P1529/P1819/P1855 page suites register on the new database.
 
 ## Rollback Strategy
 
@@ -483,14 +499,22 @@ Applies because the work changes a per-row trigger, adds page reads, a server se
 
 ## Pre-deploy Checklist
 
-- [ ] Migration applied to TEST and recorded. The prod migration runs only at `/push`, with the founder's OK.
-- [ ] The changed email edge functions (event-wide emails to the list, the "you got a place" email) are deployed to
+- [x] Migration applied to TEST and recorded. The prod migration runs only at `/push`, with the founder's OK.
+- [x] The changed email edge functions (event-wide emails to the list, the "you got a place" email) are deployed to
       prod with or before the migration that starts promoting (P1529's deploy-order rule for `send-event-emails`), and
       `/push` step 7 reports them as not stale.
-- [ ] If the send path uses a `pg_cron` tick: the job exists on prod and reads its vault secrets (the existing
+- [x] If the send path uses a `pg_cron` tick: the job exists on prod and reads its vault secrets (the existing
       `dispatch_event_emails_cron_secret` and `dispatch_event_emails_anon_key`, or a named new one created on each
       environment first). A missing secret logs a warning and sends nothing, so `/push` checks the first owed send went
       out.
+
+Evidence (TEST lane1, 2026-12-26): migrations 20261225170353, 20261225191138 and 20261225193107 applied and listed under
+`test.migrations` in `supabase/deploy-manifest.json`. `send-event-emails` deployed with the branch's `_shared` (every
+integration run reports `FUNCTIONS: trusted`; the deployed-function test sends an owed email through it). The
+`send_promotion_emails` job exists (`*/5 * * * *`, active) and both vault secrets it reads exist. `[post-deploy]` on prod:
+`/push` applies the migrations, deploys `send-event-emails` before or with them (step 7 reports it not stale), and confirms
+the job, the two secrets and the first owed send — only with the founder's OK.
+
 
 ## Related
 
