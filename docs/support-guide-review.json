@@ -409,6 +409,21 @@
       "at": "3364b643a182",
       "guide": "no change",
       "why": "Back after a Google sign-in now returns to the app instead of Google; the guide does not describe that step."
+    },
+    "P1915": {
+      "at": "2c628686524e",
+      "guide": "no change",
+      "why": "Letters already says you add your own stories and send; writing and sending a letter work the same for a member."
+    },
+    "P1917": {
+      "at": "d440bbc11ec1",
+      "guide": "no change",
+      "why": "The call bar and the recording bar look and behave as before; only when their code loads changed."
+    },
+    "P1914": {
+      "at": "972c613b1a95",
+      "guide": "no change",
+      "why": "Server-side checks only; the guide describes no step a member would do differently."
     }
   }
 }
