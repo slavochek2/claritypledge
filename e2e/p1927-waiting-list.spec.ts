@@ -169,6 +169,25 @@ test.describe('P1927: a waiting list on every event with a limit', () => {
     expect(data).toEqual([{ profile_id: tapper.user.id }]);
   });
 
+  test('a full hidden event (by link) and a full hike with questions: the waiting list on page load, before any tap', async ({ page }) => {
+    const at = new Date(Date.now() + 9 * DAY);
+    const hidden = await createTestEvent(host.user.id, at, { title: 'P1927 Hidden Night', durationMinutes: 90, location: 'Somewhere in town', isHidden: true });
+    const hike = await createTestEvent(host.user.id, at, { title: 'P1927 Full Hike', durationMinutes: 180, location: 'Somewhere in the hills' });
+    events.push(hidden, hike);
+    // Seated before the hike asks its questions and before either has a limit (the seat check runs on insert only).
+    await register(hidden, a, false);
+    await register(hike, a, false);
+    expect((await supabaseAdmin.from('events').update({ max_attendees: 1 }).eq('id', hidden.id)).error).toBeNull();
+    expect((await supabaseAdmin.from('events').update({ series_slug: 'social-hike', hike_registration: 'all', max_attendees: 1 }).eq('id', hike.id)).error).toBeNull();
+    await setTestSession(page, visitor.email);
+    for (const [ev, name] of [[hidden, 'hidden-full'], [hike, 'hike-full']] as const) {
+      await go(page, ev);
+      await expect(button(page), `${name}: no tap needed to learn it is full`).toHaveText(WAITLIST_BUTTON, { timeout: 15_000 });
+      await expect(page.getByText('Event Full')).toHaveCount(0);
+      await atWidths(page, name, () => button(page));
+    }
+  });
+
   test('an event without a limit is unchanged: Reserve a seat, no waiting list', async ({ page }) => {
     await setTestSession(page, tapper.email);
     await go(page, open);

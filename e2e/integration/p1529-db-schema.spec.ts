@@ -519,10 +519,11 @@ test('waiting list: only when full; not a seat; once; the host reads it in order
   expect(own.data!.map((r) => r.profile_id), 'a person reads only their own row').toEqual([X.user.user.id]);
   expect((await X.client.rpc('leave_event_waitlist', { p_slug: W.slug })).error).toBeNull();
   expect(await waitingOf(host.client)).toEqual([Z.user.name]);
-  // a place opens and the person on the list registers: they leave the list by registering
+  // a place opens: P1927 (Decision 1, reversing D24) registers the first in line at once, with their answers
   await supabaseAdmin.from('events').update({ max_attendees: 2 }).eq('id', W.id);
-  expect(await register(Z, W.slug)).toBe('ok');
-  expect((await supabaseAdmin.from('event_waitlist').select('*', { count: 'exact', head: true }).eq('event_id', W.id)).count, 'registering takes them off the list').toBe(0);
+  expect((await supabaseAdmin.from('event_rsvps').select('*', { count: 'exact', head: true }).eq('event_id', W.id).eq('profile_id', Z.user.user.id)).count, 'the first in line is registered').toBe(1);
+  expect(await register(Z, W.slug), 'their own tap finds the place already theirs').toBe('already');
+  expect((await supabaseAdmin.from('event_waitlist').select('*', { count: 'exact', head: true }).eq('event_id', W.id)).count, 'promotion takes them off the list').toBe(0);
 });
 
 test('waiting list promote: host only; registers with the stored answers past the limit; attendees read the list, outsiders do not', async () => {

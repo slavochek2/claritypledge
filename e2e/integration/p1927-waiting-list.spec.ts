@@ -260,6 +260,34 @@ test('a first in line whose answers no longer pass is skipped with its reason; t
   expect(await registeredIds(ev)).toEqual([W1.id]);
 });
 
+test('updated answers: after a refused Add the host\'s next Add succeeds; a skipped person with a place free registers at once', async () => {
+  const [A, W1, W2] = people;
+  const ev = await mkEvent('meeting', { max: 1 });
+  await fill(ev, [A]);
+  await line(ev, [W1, W2]);
+  const breakAnswers = async (p: P) => {
+    const { data: entry } = await supabaseAdmin.from('event_waitlist').select('answers').eq('event_id', ev.id).eq('profile_id', p.id).single();
+    expect((await supabaseAdmin.from('event_waitlist').update({ answers: { ...(entry!.answers as Record<string, unknown>), frequency: 'not_a_frequency' } }).eq('event_id', ev.id).eq('profile_id', p.id)).error).toBeNull();
+  };
+  // The host's Add is refused for answers that no longer pass, and names the reason.
+  await breakAnswers(W1);
+  const refused = await host.c.rpc('host_add_from_waitlist', { p_event: ev.id, p_user: W1.id });
+  expect(refused.error?.hint, 'the refusal names its reason').toBe('frequency');
+  expect(await registeredIds(ev)).toEqual([A.id]);
+  // The person changes their answers (the event is full: their place in line is kept), and the next Add succeeds.
+  expect(await join(ev, W1)).toBe('already');
+  expect((await host.c.rpc('host_add_from_waitlist', { p_event: ev.id, p_user: W1.id })).data).toBe('ok');
+  expect((await registeredIds(ev)).sort()).toEqual([A.id, W1.id].sort());
+  // A skipped first in line stays listed while a place is free; updating the answers registers them at once.
+  await breakAnswers(W2);
+  expect((await host.c.from('events').update({ max_attendees: 3 }).eq('id', ev.id)).error).toBeNull();
+  expect(await listed(ev)).toEqual([expect.objectContaining({ profile_id: W2.id, skip_reason: 'frequency' })]);
+  expect(await join(ev, W2), 'with a place free the join says register').toBe('not_full');
+  expect(await register(ev, W2)).toBe('ok');
+  expect(await listed(ev), 'registering takes them off the list').toEqual([]);
+  expect((await registeredIds(ev)).sort()).toEqual([A.id, W1.id, W2.id].sort());
+});
+
 test('limit raised promotes in order, lowered changes nothing, removed promotes everyone eligible', async () => {
   const [A, B, W1, W2, W3, W4] = people;
   const ev = await mkEvent('one_tap', { max: 2 });
