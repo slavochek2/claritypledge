@@ -137,7 +137,9 @@ live('live P1922: reminder time 10 min ahead → still handed to Mailgun for del
     await withEvent(10, {}, async (sb, rsvpId) => {
       assertEquals(await tick(sb, rsvpId), ['sent']);
       assertEquals(mg.sent.length, 1);
-      assert(mg.sent[0].deliverAt && new Date(mg.sent[0].deliverAt).getTime() > Date.now());
+      const at = await reminderAt(sb, rsvpId);
+      assert(mg.sent[0].deliverAt !== null && Math.abs(new Date(mg.sent[0].deliverAt).getTime() - at) < 1000,
+        `delivery at the reminder time ${new Date(at).toISOString()}, got ${mg.sent[0].deliverAt}`);
     });
   } finally { mg.restore(); }
 });
@@ -257,6 +259,9 @@ live('live P1922: reminder time 4 s ahead with a reminder already logged → tre
       const { error } = await sb.from('event_rsvps').update({ reminder_scheduled_at: ahead }).eq('id', rsvpId);
       if (error) throw error;
       assertEquals(await tick(sb, rsvpId), ['skipped:already-sent']);
+      // The tick finished before that time, so the guard saw it still ahead; otherwise this run proves
+      // nothing about the margin (a zero margin would pass too), so fail rather than pass falsely.
+      assert(Date.now() < new Date(ahead).getTime(), 'inconclusive: the tick ran past the reminder time (database too slow)');
       assertEquals(mg.sent.length, 0);
       assertEquals(await storedReminder(sb, rsvpId), '<delivered-earlier@stub>');
     });
