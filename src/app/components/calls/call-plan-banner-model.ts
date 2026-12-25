@@ -30,7 +30,7 @@ export function formatCountdown(ms: number): string {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
 
-/** P1840: in the Android store app the host's line says what ends and when, and never mentions upgrading (P1738 D7). */
+/** P1840: in the Android store app the host's line says what ends and when, and never mentions upgrading (P1738 D7); CallPlanLines adds the one approved line under it (P1899). */
 export function planBannerLines(
   state: CallPlanState,
   userId: string | null,

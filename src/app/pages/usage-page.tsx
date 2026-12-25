@@ -60,7 +60,7 @@ function Usage({ plan, billing }: { plan: MyPlan; billing: Billing | null }) {
           {billing && <p className="text-sm text-muted-foreground" data-testid="usage-billing">{billingLine(billing)}</p>}
         </div>
         {helps && !isStoreApp() && <Button asChild className="min-h-10"><Link to={upgradeHref()} data-testid="usage-upgrade">{UPGRADE_LABEL}</Link></Button>}
-        {helps && <StoreAppPlanLine className="text-pretty text-sm text-muted-foreground" />}
+        {helps && <StoreAppPlanLine className="w-full text-pretty text-sm text-muted-foreground" />}
       </div>
       <UsageRow testId="usage-meetings" label="Meetings you host" used={plan.meeting_minutes_used} limit={plan.meeting_minutes_limit} text={hoursText} unlimited={plan.meeting_unlimited} note={MEETINGS_NOTE} />
       <UsageRow testId="usage-mirror" label="Mirror messages" used={plan.mirror_used} limit={plan.mirror_limit} text={(n) => n.toLocaleString('en-US')} unlimited={plan.mirror_unlimited} />

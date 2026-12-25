@@ -6,9 +6,9 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { MyPlan } from '@/app/data/plan-service';
 
-const h = vi.hoisted(() => ({ inApp: false, plan: null as unknown }));
+const h = vi.hoisted(() => ({ inApp: false, plan: null as unknown, isHost: true }));
 vi.mock('@/lib/store-app', async (orig) => ({ ...(await orig<typeof import('@/lib/store-app')>()), isStoreApp: () => h.inApp }));
-vi.mock('@/app/data/plan-service', () => ({ fetchMyPlan: () => Promise.resolve(h.plan), fetchBilling: () => Promise.resolve(null) }));
+vi.mock('@/app/data/plan-service', () => ({ fetchMyPlan: () => Promise.resolve(h.plan), fetchBilling: () => Promise.resolve(null), fetchCallPlanState: () => Promise.resolve({ host_limited: true, is_host: h.isHost }) }));
 vi.mock('@/auth', () => ({ useAuth: () => ({ user: { id: 'a' }, session: { user: { id: 'a' } }, isLoading: false }) }));
 vi.mock('@/app/components/plans/plan-usage-warning', () => ({
   dismissUsageWarning: vi.fn(), withdrawUsageWarning: vi.fn(),
@@ -16,10 +16,12 @@ vi.mock('@/app/components/plans/plan-usage-warning', () => ({
 }));
 
 import { CallPlanLines } from '@/app/components/calls/CallPlanLines';
+import { CallRecordPanel } from '@/app/components/calls/CallRecordPanel';
+import type { CallRecording } from '@/app/contexts/use-call-recording';
 import { MeetingHoursUsed } from '@/app/components/plans/MeetingHoursUsed';
 import { PlanLimitPrompt } from '@/app/components/plans/PlanLimitPrompt';
 import { PlanUsageWarning } from '@/app/components/plans/PlanUsageWarning';
-import { UpgradePrompt } from '@/app/components/plans/upgrade-prompt';
+import { warningMessage } from '@/app/components/plans/plan-usage-model';
 import { RECORDING_COPY } from '@/app/components/calls/recording-copy';
 import { UsagePage } from '@/app/pages/usage-page';
 
@@ -39,7 +41,7 @@ const PLACES: { name: string; ui: () => React.ReactElement; text: string }[] = [
   { name: 'Usage page', ui: () => <UsagePage />, text: `Free plan${LINE}Meetings you host5 hours of 5 hours usedTranscription includedMirror messages50 of 50 used` },
 ];
 
-beforeEach(() => { h.inApp = true; h.plan = plan('free'); });
+beforeEach(() => { h.inApp = true; h.isHost = true; h.plan = plan('free'); });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe.each(PLACES)('$name', ({ name, ui, text }) => {
@@ -71,6 +73,8 @@ describe('early Mirror warning', () => {
     expect(screen.queryAllByText(LINE)).toHaveLength(lines);
     expect(payLinks()).toHaveLength(links);
     expect(screen.getByRole('button').textContent).toBe(button);
+    // The whole card, so no other word about buying can join it unseen.
+    if (inApp) expect(screen.getByTestId('plan-usage-warning').textContent).toBe(`${warningMessage(new Date())}${lines ? LINE : ''}OK`);
   });
 });
 
@@ -81,13 +85,29 @@ it('a plan that could not be read: the app adds nothing', async () => {
 });
 
 it('a guest who cannot act reads no line', async () => {
-  await show(<><MeetingHoursUsed who="host" /><UpgradePrompt message={RECORDING_COPY.planOther} showButton={false} /><CallPlanLines lines={[{ key: 'call-end', message: 'This call ends in 4:00.', showUpgrade: false }]} /></>);
+  await show(<><MeetingHoursUsed who="host" /><CallPlanLines lines={[{ key: 'call-end', message: 'This call ends in 4:00.', showUpgrade: false }]} /></>);
   expect(screen.queryByText(LINE)).toBeNull();
 });
 
-it('the recording panel tells the host the line', async () => {
-  await show(<UpgradePrompt message={RECORDING_COPY.planHost} showButton />);
-  expect(document.body.textContent).toBe(`${RECORDING_COPY.planHost}${LINE}`);
+describe('the recording panel', () => {
+  const recording: CallRecording = { snapshot: { live: null, mine: { kind: 'off' } }, canRecord: true, onPhone: false, start: vi.fn(), stop: vi.fn() };
+  const panel = () => show(<CallRecordPanel recording={recording} transcribe={null} conversationId="c1" onClose={vi.fn()} asDialog={false} />);
+  it('app, host: what the plan lacks and the line', async () => {
+    await panel();
+    expect(screen.getByTestId('record-panel-plan').textContent).toBe(`${RECORDING_COPY.planHost}${LINE}`);
+    expect(payLinks()).toEqual([]);
+  });
+  it('app, guest: no line', async () => {
+    h.isHost = false;
+    await panel();
+    expect(screen.getByTestId('record-panel-plan').textContent).toBe(RECORDING_COPY.planOther);
+  });
+  it('browser, host: the button, no line', async () => {
+    h.inApp = false;
+    await panel();
+    expect(screen.queryByText(LINE)).toBeNull();
+    expect(payLinks()).toEqual(['/pricing?period=yearly']);
+  });
 });
 
 it('in a call the line is said once, below the lines and outside their scrolling area', async () => {
@@ -96,4 +116,22 @@ it('in a call the line is said once, below the lines and outside their scrolling
   expect(line.closest('.overflow-y-auto')).toBeNull();
   expect(line.previousElementSibling?.classList.contains('overflow-y-auto')).toBe(true);
   expect(payLinks()).toEqual([]);
+});
+
+it('only the line under a call notice changes its layout: every other notice keeps the browser row', async () => {
+  const row = () => screen.getByTestId('call-plan-banner').className.includes('sm:flex-row');
+  const notice = (showUpgrade: boolean) => <CallPlanLines lines={[{ key: 'call-end', message: 'This call ends in 4:00.', showUpgrade }]} />;
+  await show(notice(true));
+  expect(row()).toBe(false);
+  for (const [inApp, showUpgrade] of [[true, false], [false, true], [false, false]] as const) {
+    cleanup();
+    h.inApp = inApp;
+    await show(notice(showUpgrade));
+    expect(row()).toBe(true);
+  }
+});
+
+it.each([['call notice', () => <CallPlanLines lines={[{ key: 'call-end', message: 'This call ends in 4:00.', showUpgrade: true }]} />], ['hours used up', () => <MeetingHoursUsed who="own" />], ['Mirror limit', () => <PlanLimitPrompt />]] as const)('the line is read out when it appears: %s', async (_, ui) => {
+  await show(ui());
+  expect(screen.getByText(LINE).closest('[role="status"]')).not.toBeNull();
 });

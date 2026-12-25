@@ -43,7 +43,7 @@ Blast radius: normal (one page state and the plan notices, in the Android app on
 
 ## Solution
 
-The approved text, used word for word everywhere, Support in the app included. It is the constant `STORE_APP_PLAN_LINE` that P1897 added:
+The approved text, used word for word everywhere, Support in the app included. It is the constant `STORE_APP_PLAN_LINE` that P1897 added, now in `supabase/functions/_shared/store-app-plan-line.ts`:
 
 > Plans can't be bought in the app. To upgrade or manage your plan, open the Pricing page on claritypledge.com in your browser and log in.
 
@@ -63,6 +63,7 @@ The address is plain text and never tappable: no link, and no full address of th
 |---|---|---|
 | Google reads the text as a call to action | MITIGATE | It says what Google's own examples say ("Go to our website to upgrade"), with no link and no price. "Open the Pricing page ... in your browser and log in" is our addition, not one of the examples |
 | P1840's guard misses wording such as "Buy a plan on our website", and a second link in a file that already has the check | MITIGATE | Tests render each place in the app and compare its full text |
+| A notice about one more person in a call says when it ends for them, not that the plan is the reason (the browser's reason says "upgrade to Premium") | ACCEPT | Changing it needs new wording from the founder |
 | Some people will not type the address | ACCEPT | A link is not allowed under the general rule. Regional exceptions need Google's programmes |
 
 **Non-Goals**

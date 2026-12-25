@@ -6,6 +6,7 @@
 import { SEO } from "@/app/components/seo";
 import { PlansSection } from "@/app/components/landing/plans-section";
 import { StoreAppPlanLine } from "@/app/components/plans/StoreAppPlanLine";
+import { STORE_APP_PLAN_LINE } from "../../../supabase/functions/_shared/store-app-plan-line.ts";
 import { isStoreApp } from "@/lib/store-app";
 
 export function PricingPage() {
@@ -13,7 +14,7 @@ export function PricingPage() {
   if (isStoreApp()) {
     return (
       <div className="bg-background px-4 pt-20 pb-10 text-center text-foreground">
-        <SEO title="Pricing" url="/pricing" description="Plans on ClarityPledge" />
+        <SEO title="Pricing" url="/pricing" description={STORE_APP_PLAN_LINE} />
         <h1 className="text-3xl font-bold tracking-tight">Pricing</h1>
         <StoreAppPlanLine className="mx-auto mt-4 max-w-md text-balance text-lg text-muted-foreground" />
       </div>

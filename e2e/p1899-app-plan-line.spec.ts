@@ -3,10 +3,11 @@
  * @description P1899: inside the Android store app the approved plan line stands where a browser offers an upgrade. The pricing
  * page and its two old addresses, the Usage page, and a call notice with two lines on the real call screen
  * (gate fixture), where the text may cover no call control. The plan answers are stubbed.
+ * Cost: one pooled TEST user per signed-in test (three a run); no metered service, no edge function.
  * P1899_SHOTS=<folder> saves a picture of each.
  */
 import { test, expect, type Page } from '@playwright/test';
-import { createTestUser, deleteTestUser, setTestSession, type TestUser } from './helpers/test-user';
+import { createTestUser, deleteTestUser, setTestSession } from './helpers/test-user';
 
 const LINE = "Plans can't be bought in the app. To upgrade or manage your plan, open the Pricing page on claritypledge.com in your browser and log in.";
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
@@ -22,11 +23,7 @@ const asApp = (page: Page) => page.addInitScript(() => sessionStorage.setItem('c
 const rpc = (page: Page, name: string, json: unknown) => page.route(`**/rest/v1/rpc/${name}*`, (r) => r.fulfill({ headers: cors, json }));
 const shot = async (page: Page, name: string) => { if (process.env.P1899_SHOTS) await page.screenshot({ path: `${process.env.P1899_SHOTS}/${name}.png` }); };
 const noSideScroll = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
-const payLinks = (page: Page) => page.locator('a[href*="pricing"], a[href*="donate"], a[href*="stripe"], a[href*="claritypledge.com"]');
-
-let member: TestUser;
-test.beforeAll(async () => { member = await createTestUser({ name: 'Plan Tester' }); });
-test.afterAll(async () => { await deleteTestUser(member.user.id); });
+const payLinks = (page: Page) => page.locator('a[href*="pricing"], a[href*="offers"], a[href*="program"], a[href*="donate"], a[href*="stripe"], a[href*="//claritypledge.com"], a[href*="//www.claritypledge.com"]');
 
 for (const [width, height] of WIDTHS) {
   test.describe(`${width}x${height}`, () => {
@@ -38,6 +35,7 @@ for (const [width, height] of WIDTHS) {
         await page.goto(path);
         await expect(page.getByRole('heading', { level: 1, name: 'Pricing' })).toBeVisible();
         await expect(page.getByText(LINE)).toBeVisible();
+        await expect(page.locator('main').getByText(LINE)).toBeVisible();
         await expect(page.locator('main')).not.toContainText('$');
         await expect(payLinks(page)).toHaveCount(0);
         await noSideScroll(page);
@@ -45,19 +43,30 @@ for (const [width, height] of WIDTHS) {
       });
     }
 
-    test('signed in: the pricing page keeps its menu, and Usage says the line', async ({ page }) => {
+    test('signed in: the pricing page\'s menu leads away without a way to pay, and Usage says the line', async ({ page }) => {
       await asApp(page);
       await rpc(page, 'my_plan', FREE);
-      await setTestSession(page, member.email);
-      await page.goto('/pricing');
-      await expect(page.getByText(LINE)).toBeVisible();
-      await expect(payLinks(page)).toHaveCount(0);
-      await shot(page, `pricing-signed-in-${width}`);
-      await page.goto('/settings/usage');
-      await expect(page.getByTestId('usage').getByText(LINE)).toBeVisible();
-      await expect(page.getByTestId('usage-upgrade')).toHaveCount(0);
-      await noSideScroll(page);
-      await shot(page, `usage-${width}`);
+      const member = await createTestUser({ name: 'Plan Tester' });
+      try {
+        await setTestSession(page, member.email);
+        await page.goto('/pricing');
+        await expect(page.getByText(LINE)).toBeVisible();
+        await expect(payLinks(page)).toHaveCount(0);
+        await shot(page, `pricing-signed-in-${width}`);
+        await page.getByRole('navigation').getByText('You', { exact: true }).click();
+        const usage = page.getByRole('link', { name: /^Usage/ });
+        await expect(usage).toBeVisible();
+        await expect(payLinks(page)).toHaveCount(0);
+        await shot(page, `menu-${width}`);
+        await usage.click();
+        await expect(page).toHaveURL(/\/settings\/usage$/);
+        await expect(page.getByTestId('usage').getByText(LINE)).toBeVisible();
+        await expect(page.getByTestId('usage-upgrade')).toHaveCount(0);
+        await noSideScroll(page);
+        await shot(page, `usage-${width}`);
+      } finally {
+        await deleteTestUser(member.user.id);
+      }
     });
 
     test('a call notice with two lines covers no call control', async ({ page }) => {

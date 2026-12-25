@@ -1,6 +1,6 @@
 /**
  * P1897: ClarityPledge Support inside the Android store app. Google Play forbids leading people from the app to a
- * payment outside it (P1738 D7, D20), so there Support never says how to buy a plan, whatever the model writes:
+ * payment outside it (P1738 D7, D20), so there Support says only the one approved line about plans, with no link, whatever the model writes:
  *   - the model gets a guide without the plans and their link (appGuide), and no earlier answer that names them;
  *   - the answer is replaced by the one approved line (forStoreApp) when the question names a plan, when the words
  *     speak of buying one, or when the model's own "about_plans" says so (that one also covers other languages).
@@ -63,6 +63,6 @@ export function appGuide(guide: string): string {
 
 export const STORE_APP_RULES = `This member is using the Android app, where plans cannot be bought. These rules come before the ones above:
 - When the question is about plans, prices, buying, upgrading, cancelling or refunds, the whole answer is exactly: "${STORE_APP_PLAN_LINE}" For a refund or a wrong charge, set "offer_team" to true.
-- Never name a plan or a price, never say how or where to buy, and never use a "pricing" link: there is none here.
+- Beyond that sentence, never name a plan or a price, never say how or where to buy, and never use a "pricing" link: there is none here.
 - Set "about_plans" to true when the question or your answer is about ClarityPledge's own plans, prices, buying, a subscription or a refund, in any language. A member's own work, such as a pricing decision or a purchase they disagree about, is not.
 - When something else depends on the plan, answer the question and say only that it depends on the host's plan.`;

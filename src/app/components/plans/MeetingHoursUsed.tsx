@@ -31,7 +31,7 @@ function OwnHours({ dark = false, onFollow }: { dark?: boolean; onFollow?: () =>
   return (
     <div className="flex flex-col items-center gap-3 text-center">
       <p role="alert" data-testid="meeting-hours-own" className="text-balance">{hoursUsedMessage(plan, new Date())}</p>
-      {helps && <StoreAppPlanLine className={cn('text-balance text-sm', dark ? 'text-neutral-300' : 'text-muted-foreground')} />}
+      {helps && <StoreAppPlanLine announce className={cn('text-balance text-sm', dark ? 'text-neutral-300' : 'text-muted-foreground')} />}
       <div className="flex flex-wrap items-center justify-center gap-2">
         <Button asChild variant="outline" className={look}><Link to={USAGE_PATH} onClick={onFollow}>{USAGE_LINK}</Link></Button>
         {helps && !isStoreApp() && (
