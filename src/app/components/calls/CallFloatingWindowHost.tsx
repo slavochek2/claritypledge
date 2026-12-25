@@ -10,7 +10,7 @@ import { useRoomCall } from '@/app/contexts/call-context';
 import { ChatContext } from '@/app/pages/chat/chat-state';
 import { useHostWaiting } from '@/app/pages/chat/meeting/use-host-waiting';
 import { requestPeopleOpen } from './call-people-intent';
-import { screenModel } from './call-screen-model';
+import { LEFT_HOLD_MS, screenModel } from './call-screen-model';
 import { useNow } from './call-ui-kit';
 import { CallPartBoundary } from './call-part-boundary';
 import { currentScreenEnd, floatingWindowSupported } from './floating-window-store';
@@ -19,13 +19,17 @@ const CallFloatingWindow = lazy(() => import('./CallFloatingWindow'));
 
 /** What the window shows from the screen model: the line for the person who stays (P1793 review round 10: the same line
  *  as on the call screen; the chat list names the other person) and whether the call is a one-on-one (P1920 D1). P1920:
- *  ticks while a one-on-one departure may be held (review round 4, Gemini 2: only then, and only where the window exists),
- *  so a held "left the call" line reaches the window when its wait is over; while it is held the window says nothing, not
- *  "Waiting for others to join" (review round 4, Gemini 1, Codex 2: an empty notice replaces the waiting line). */
+ *  re-renders each second while a departure the person made themselves may still be held (review rounds 4 and 5, Gemini:
+ *  only then, only where the window exists, and no longer once the wait is over), so a held "left the call" line reaches
+ *  the window when its wait ends; while it is held the window says nothing, not "Waiting for others to join" (review
+ *  round 4, Gemini 1, Codex 2: an empty notice replaces the waiting line). The model always gets the time now (review
+ *  round 5, Codex 1): the call timer keeps the first time it is given, so a clock stopped since the page loaded would
+ *  backdate it. */
 function useWindowModel(ctx: ReturnType<typeof useRoomCall>, live: boolean): { notice: string | null; direct: boolean } {
   const chat = useContext(ChatContext);
   const gone = ctx?.call.remoteGone;
-  const now = useNow(live && !!gone && !gone.dropped && floatingWindowSupported());
+  const now = Date.now();
+  useNow(live && !!gone && !gone.dropped && now - gone.at <= LEFT_HOLD_MS && floatingWindowSupported());
   const model = ctx && live ? screenModel(ctx, chat?.chats ?? [], now) : null;
   if (!model) return { notice: null, direct: false };
   return { notice: model.held ? '' : model.message, direct: model.direct };

@@ -951,18 +951,17 @@ async function expectBothInCall(label: string) {
  *  every 100 ms could miss a flash) and records when B first reads that A left and when B first reads the end. The end
  *  is the watch's control: it proves the watch sees the text B does read. */
 async function watchEndOnB() {
+  // Review rounds 4 and 5 (Codex): an end notice left on screen by an earlier call must not count, and the notice keeps
+  // one id, so a new end could replace it without the text ever going away. Wait for it to go before watching.
+  await expect(pageB.getByText(INCOMING_COPY.ended)).toHaveCount(0, { timeout: 15_000 });
   await pageB.evaluate(([left, ended]) => {
     const w = window as unknown as { __p1920: { left: number | null; ended: number | null }; __p1920Watch?: MutationObserver };
     w.__p1920Watch?.disconnect();
     w.__p1920 = { left: null, ended: null };
-    // Review round 4 (Codex 4): an end notice already on screen from an earlier call does not count; only one that
-    // appears after it has gone (or after the watch starts, when there was none) does.
-    let stale = document.body.innerText.includes(ended);
     const look = () => {
       const text = document.body.innerText;
       if (w.__p1920.left === null && text.includes(left)) w.__p1920.left = Date.now();
-      if (stale && !text.includes(ended)) stale = false;
-      if (!stale && w.__p1920.ended === null && text.includes(ended)) w.__p1920.ended = Date.now();
+      if (w.__p1920.ended === null && text.includes(ended)) w.__p1920.ended = Date.now();
     };
     w.__p1920Watch = new MutationObserver(look);
     w.__p1920Watch.observe(document.body, { subtree: true, childList: true, characterData: true });
@@ -984,16 +983,26 @@ async function expectEndOnB(pressedAt: number, label: string) {
   expect(seen.left, `${label}: B never reads that A left`).toBeNull();
 }
 /** P1920 (review round 4, Gemini 3, Codex 3): presses A's button and returns when the press landed, read inside A's page
- *  (a capture listener), so Playwright's wait for the button to be ready is not counted as the end's delay. */
+ *  (a capture listener), so Playwright's wait for the button to be ready is not counted as the end's delay. The listener
+ *  is on the document, filtered by the button's test id (review round 5, Gemini 2, Codex 3: React may replace the button
+ *  between the listener and the click). */
 async function pressTimed(testId: string): Promise<number> {
-  await expect(pageA.getByTestId(testId)).toBeVisible({ timeout: 15_000 });
   await pageA.evaluate((id) => {
-    const w = window as unknown as { __p1920PressedAt: number | null };
+    const w = window as unknown as { __p1920PressedAt: number | null; __p1920Press?: (e: Event) => void };
+    if (w.__p1920Press) document.removeEventListener('click', w.__p1920Press, true);
     w.__p1920PressedAt = null;
-    document.querySelector(`[data-testid="${id}"]`)!.addEventListener('click', () => { w.__p1920PressedAt = Date.now(); }, { capture: true, once: true });
+    w.__p1920Press = (e: Event) => {
+      if (w.__p1920PressedAt === null && (e.target as Element | null)?.closest?.(`[data-testid="${id}"]`)) w.__p1920PressedAt = Date.now();
+    };
+    document.addEventListener('click', w.__p1920Press, true);
   }, testId);
   await pageA.getByTestId(testId).click({ timeout: 15_000 });
-  const at = await pageA.evaluate(() => (window as unknown as { __p1920PressedAt: number | null }).__p1920PressedAt);
+  const at = await pageA.evaluate(() => {
+    const w = window as unknown as { __p1920PressedAt: number | null; __p1920Press?: (e: Event) => void };
+    if (w.__p1920Press) document.removeEventListener('click', w.__p1920Press, true);
+    delete w.__p1920Press;
+    return w.__p1920PressedAt;
+  });
   expect(at, `the press on ${testId} reached the page`).not.toBeNull();
   return at!;
 }

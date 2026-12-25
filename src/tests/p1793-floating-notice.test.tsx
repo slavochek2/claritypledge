@@ -4,7 +4,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeCall } from './helpers/p1711-call-fakes';
 
-const h = vi.hoisted(() => ({ ctx: null as unknown, message: null as string | null, direct: false, from: null as number | null, held: false }));
+const h = vi.hoisted(() => ({ ctx: null as unknown, message: null as string | null, direct: false, from: null as number | null, held: false, lastNow: 0 }));
 
 vi.mock('@/app/contexts/call-context', async (orig) => ({ ...(await orig<object>()), useRoomCall: () => h.ctx }));
 vi.mock('@/app/components/calls/floating-window-store', async (orig) => ({
@@ -16,6 +16,7 @@ vi.mock('@/app/components/calls/call-screen-model', async (orig) => ({
   ...(await orig<object>()),
   // `from`: the line shows only once the model is asked at that time or later (P1920: a held left line).
   screenModel: (_ctx: unknown, _chats: unknown, now: number) => {
+    h.lastNow = now;
     const shows = h.from === null || now >= h.from;
     return { message: shows ? h.message : null, direct: h.direct, held: h.held && !shows };
   },
@@ -31,6 +32,24 @@ import { CallFloatingWindowHost } from '@/app/components/calls/CallFloatingWindo
 afterEach(cleanup);
 
 describe('P1793 CallFloatingWindowHost', () => {
+  // New (P1920, review round 5, Codex 1): the model is given the time now, never a clock stopped when the host mounted;
+  // the call timer keeps the first time it is given, so a stale one would backdate it.
+  it('P1920: with no departure held, the model gets the current time, not the time the host mounted', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(1_000_000);
+      h.ctx = { call: fakeCall({ status: 'in-call' }), conversationId: 'c1', leave: vi.fn() };
+      h.message = null;
+      const { rerender } = render(<CallFloatingWindowHost />);
+      vi.setSystemTime(1_000_000 + 20 * 60_000);
+      h.ctx = { call: fakeCall({ status: 'in-call' }), conversationId: 'c1', leave: vi.fn() };
+      rerender(<CallFloatingWindowHost />);
+      expect(h.lastNow).toBe(1_000_000 + 20 * 60_000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("passes the screen model's line to the window; none when the model has none (control)", async () => {
     h.ctx = { call: fakeCall({ status: 'in-call' }), conversationId: 'c1', leave: vi.fn() };
     h.message = "Ada left the call. You're the only one here.";
