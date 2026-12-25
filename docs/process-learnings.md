@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 628
+**Next ID:** 629
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -7005,5 +7005,16 @@ On 23 Dec 2026 a hike email run got "Queued" for 48 sends (tag event_invitation)
 **due:** week
 
 P1909 was rebased onto a main where P1892 had changed a type it used. Git merged it without a word; 24,171 unit tests, three outside reviews and pre-commit passed, and only P1909's own browser test failed. `tsc -p tsconfig.app.json` did show both errors, but the typecheck gate blocks only a few error codes. Compare the errors on main and on the updated branch without line numbers and list the new ones outside tests. Prove it on `9952cdac9~1`: it must list both. Drop this if the standing type errors get cleaned up and tsc becomes a full gate.
+
+---
+
+## Android app: adding Google to a guest account may finish in Chrome instead of the app
+
+**ID:** INBOX-628
+**Date:** 2026-12-25
+**Status:** proposed
+**due:** week
+
+`linkGoogleToHeld` (src/app/data/guest-account.ts) sends Google back to `/auth/callback`, while normal sign-in in the Android app returns through `/auth/app-return`. A meeting guest in the app who presses the Google button may therefore end up in Chrome, not back in their call. Older than P1913, found in its review by reading the code; not tried on a phone. Done when it is tried on an Android phone and either works or has a bug spec.
 
 ---
