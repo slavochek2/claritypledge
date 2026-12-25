@@ -20,7 +20,7 @@ reproduce_artifact:
   surfaces_in_scope: [gate-notice, gate-popup, letter-stale-terms, live-join]
   surfaces_deferred: []
   reproduced_at: 2026-12-25
-spec_review_hash: b1a4212b5869cf15307b110434d8108bde93b06f0b70ad83ca5cc3b32a87bf7c
+spec_review_hash: 179512035569c872a4e8b23c910a7ec438df2676ac23ecd61ee7770c50c790c4
 spec_review_vendors: [codex, gemini, openrouter]
 ---
 
@@ -65,7 +65,7 @@ One tap on Continue under the terms notice is not enough when the save does not 
 - An acceptance is saved only for the person who gave it, for the current version, on the device where they gave it. A remembered answer never counts for another account or another version, and is never made up (P1781: no record of an agreement nobody was asked for). Another account using the same device neither uses nor wipes it.
 - A save the person was told failed ("Could not save your acceptance") is never saved later without them: the remembered answer ends with the failure, and they are asked again. A failure nobody is shown (the notice hides either way; a finishing save on a later opening) does not end it.
 - A `terms_acceptances` record is kept for every saved acceptance, and the profile never says "accepted" without one (P1768).
-- "Decline and log out" outweighs that account's remembered answer, whichever build wrote it (as `forgetSignupTick` does today), and leaves every other account's alone.
+- "Decline and log out" outweighs that account's remembered answer, whichever build wrote it and whatever its date (one dated ahead of the device clock is otherwise ignored, and would come back once the clock is put right), as `forgetSignupTick` does today, and leaves every other account's alone.
 - With device storage unavailable, the tap saves exactly as before this fix.
 
 ## Reproduction Steps
@@ -142,7 +142,7 @@ This follows the P1781 pattern (decisions.md 2026-12-04: "Pressing a sign-up but
 
 ## Acceptance Criteria
 
-- [x] Tapping Continue on the notice and closing the app at once (cut off before or after the record; closing modelled as an unmount, the real swipe is the owed phone check below): the next opening does not show the notice, not even after the save is through, and the account has one `notice` record for the current version and the current version on its profile. Evidence: `src/tests/p1926-reproduce.test.tsx`, failing before the fix (3 failed, 2 passed), 31/31 after, with the existing terms suites (p1768, notice banner, p832) at 84/84 together.
+- [x] Tapping Continue on the notice and closing the app at once (cut off before or after the record; closing modelled as an unmount, the real swipe is the owed phone check below): the next opening does not show the notice, not even after the save is through, and the account has one `notice` record for the current version and the current version on its profile. Evidence: `src/tests/p1926-reproduce.test.tsx`, failing before the fix (3 failed, 2 passed), 32/32 after, with the existing terms suites (p1768, notice banner, p832) at 85/85 together.
 - [x] The same for Agree on the blocking popup, with the record saved as `explicit`, and the popup never flashing up on the finishing opening (watched for 150 ms, not sampled once).
 - [x] Signed out mid-save (the profile update changes nothing): the account's next opening finishes the answer and does not ask (C).
 - [x] Not tapping (closing the app with the notice open): the next opening asks again, and no record is saved.
@@ -151,7 +151,7 @@ This follows the P1781 pattern (decisions.md 2026-12-04: "Pressing a sign-up but
 - [x] A finishing save that leaves the profile behind does not count: the person is asked and the tap is kept, for the notice and for the blocking popup (whose answer no longer closes the popup before it is confirmed).
 - [x] An older tap's failed save never removes a newer tap of the same account; an older build keeps a newer build's entry, for another account and for the same one; a tap older than 7 days, or dated ahead of the device clock, is not saved, and the person is asked.
 - [x] A remembered answer for an older terms version is not saved under the current version; the person is asked.
-- [x] "Decline and log out" leaves nothing remembered for that account, a newer build's answer included, and another account's remembered answer stays.
+- [x] "Decline and log out" leaves nothing remembered for that account, a newer build's answer and one dated ahead of the device clock included, and another account's remembered answer stays.
 - [x] With storage unavailable (reads and writes both throwing), the tap still saves.
 - [x] The tap is remembered before anything awaits; `recordTermsAcceptance`, which the P1781 sign-up line calls, remembers nothing.
 - [x] The letter page's check and the live join's check finish a cut-off answer instead of asking; the letter's own Agree is on the device before its save, and a failed one ends that answer (tested through the letter hook itself). With no tap to finish, the P1781 sign-up line is still saved. The live page's own Agree handler is not tested (see Untested).

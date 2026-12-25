@@ -469,6 +469,19 @@ describe('P1926: one tap is enough, even if the app closes right away', () => {
     expect(remembered()[A]).toBeUndefined();
   });
 
+  it('"Decline and log out" also forgets a tap dated ahead of this device clock, so a later clock fix cannot bring it back', async () => {
+    server.saved.set(A, NONE);
+    await openApp();
+    await waitFor(() => expect(asked()).not.toBeNull());
+    localStorage.setItem(KEY, JSON.stringify({
+      [A]: { version: CURRENT_TERMS_VERSION, mode: 'notice', token: 'ahead', at: Date.now() + 60 * 60 * 1000 },
+      [B]: { version: CURRENT_TERMS_VERSION, mode: 'notice', token: 'other', at: Date.now() },
+    }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /decline/i })); });
+    expect(remembered()[A]).toBeUndefined();
+    expect(remembered()[B]).toMatchObject({ token: 'other' });
+  });
+
   it('a tap dated ahead of this device clock is not used: the person is asked', async () => {
     localStorage.setItem(KEY, JSON.stringify({
       [A]: { version: CURRENT_TERMS_VERSION, mode: 'notice', token: 'ahead', at: Date.now() + 30 * 24 * 60 * 60 * 1000 },

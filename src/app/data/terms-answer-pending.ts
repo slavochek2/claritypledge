@@ -37,19 +37,23 @@ function isRecent(at: number): boolean {
   return age > -CLOCK_SLACK_MS && age < MAX_AGE_MS;
 }
 
-/** Everything stored that is still worth keeping: well-formed, recent, and not for older terms than this build's. */
-function readStored(): Stored {
+/** Everything stored, unchecked; empty when storage is off or unreadable. */
+function readRaw(): Record<string, unknown> {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(KEY) ?? '{}');
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
-    return Object.fromEntries(
-      Object.entries(parsed as Record<string, unknown>).filter(
-        (e): e is [string, PendingTermsAnswer] => isEntry(e[1]) && isRecent(e[1].at) && !isTermsBehind(e[1].version),
-      ),
-    );
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
   } catch {
-    return {}; // storage off or unreadable: nothing remembered, so the popup asks
+    return {}; // nothing remembered, so the popup asks
   }
+}
+
+/** Everything stored that is still worth keeping: well-formed, recent, and not for older terms than this build's. */
+function readStored(): Stored {
+  return Object.fromEntries(
+    Object.entries(readRaw()).filter(
+      (e): e is [string, PendingTermsAnswer] => isEntry(e[1]) && isRecent(e[1].at) && !isTermsBehind(e[1].version),
+    ),
+  );
 }
 
 function writeStored(all: Stored): void {
@@ -86,10 +90,10 @@ export function forgetTermsAnswer(userId: string, token?: string): void {
   writeStored(without(all, userId));
 }
 
-/** "Decline and log out": this account's remembered answer, whatever build wrote it. */
+/** "Decline and log out": this account's remembered answer, whatever build wrote it and whatever its date, so a clock put right later cannot revive it. */
 export function forgetEveryTermsAnswer(userId: string): void {
-  const all = readStored();
-  if (all[userId]) writeStored(without(all, userId));
+  const all = readRaw();
+  if (userId in all) writeStored(without(readStored(), userId));
 }
 
 /** The answer this account gave on this device to the current terms whose save may not have finished, or null. */
