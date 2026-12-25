@@ -47,12 +47,14 @@ describe('P1793 the one who stays', () => {
     const m = screenModel(seenThen({ identity: 'u2', dropped: false, at: 1000 }), [dm], 1000 + LEFT_HOLD_MS)!;
     expect(m.mode).toBe('direct');
     expect(m.message).toBe(CALL_SCREEN_COPY.otherLeft(m.name));
+    expect(m.held).toBeUndefined();
   });
   // New (P1920): inside the wait, the call stays as it was: the call view and its timer, no line, not "Connecting".
   it('the other left a moment ago: no line yet, and the call view stays (not connecting)', () => {
     const m = screenModel(seenThen({ identity: 'u2', dropped: false, at: 1000 }), [dm], 1000 + LEFT_HOLD_MS - 1)!;
     expect(m.mode).toBe('direct');
     expect(m.message).toBeNull();
+    expect(m.held).toBe(true); // review round 4: the floating window reads it to show no waiting line
     expect(m.status).not.toBe(CALL_SCREEN_COPY.connecting);
   });
   it('control: the other never seen is still connecting, with no message', () => {

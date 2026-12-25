@@ -17,6 +17,20 @@ import { currentScreenEnd, floatingWindowSupported } from './floating-window-sto
 
 const CallFloatingWindow = lazy(() => import('./CallFloatingWindow'));
 
+/** What the window shows from the screen model: the line for the person who stays (P1793 review round 10: the same line
+ *  as on the call screen; the chat list names the other person) and whether the call is a one-on-one (P1920 D1). P1920:
+ *  ticks while a one-on-one departure may be held (review round 4, Gemini 2: only then, and only where the window exists),
+ *  so a held "left the call" line reaches the window when its wait is over; while it is held the window says nothing, not
+ *  "Waiting for others to join" (review round 4, Gemini 1, Codex 2: an empty notice replaces the waiting line). */
+function useWindowModel(ctx: ReturnType<typeof useRoomCall>, live: boolean): { notice: string | null; direct: boolean } {
+  const chat = useContext(ChatContext);
+  const gone = ctx?.call.remoteGone;
+  const now = useNow(live && !!gone && !gone.dropped && floatingWindowSupported());
+  const model = ctx && live ? screenModel(ctx, chat?.chats ?? [], now) : null;
+  if (!model) return { notice: null, direct: false };
+  return { notice: model.held ? '' : model.message, direct: model.direct };
+}
+
 export function CallFloatingWindowHost() {
   const ctx = useRoomCall();
   const status = ctx?.call.status;
@@ -24,17 +38,13 @@ export function CallFloatingWindowHost() {
   const live = status === 'in-call' || status === 'reconnecting' || status === 'leaving';
   const conversationId = ctx?.conversationId ?? null;
   const leave = ctx?.leave;
-  // P1920: ticks while the call is live, so a held "left the call" line reaches the window when its wait is over.
-  const now = useNow(live);
+  const { notice, direct } = useWindowModel(ctx, live);
   // The call screen's own End when it is up (it also closes a listening round); minimised, leave as the call bar does.
   const onEnd = useCallback(() => {
     const screenEnd = currentScreenEnd();
     if (screenEnd) screenEnd();
     else void leave?.();
   }, [leave]);
-  // P1793 (review round 10): the person who stays reads the same line in the window as on the call screen. The chat
-  // list names the other person; it is null signed out, where the window has no call anyway.
-  const chat = useContext(ChatContext);
   // P1825 §5: the host's chip in the window brings the full call back on People (best effort for the tab to come forward).
   const waiting = useHostWaiting().count;
   const setScreenOpen = ctx?.setScreenOpen;
@@ -48,9 +58,6 @@ export function CallFloatingWindowHost() {
     }
   }, [setScreenOpen]);
   if (!ctx || !live || !conversationId || !floatingWindowSupported()) return null;
-  const model = screenModel(ctx, chat?.chats ?? [], now);
-  const notice = model?.message ?? null;
-  const direct = model?.direct ?? false; // P1920 D1: "End call" in a one-on-one
   return (
     <CallPartBoundary key={conversationId} part="call-floating-window">
       <Suspense fallback={null}>

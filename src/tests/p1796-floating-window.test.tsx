@@ -98,6 +98,12 @@ describe('P1796 FloatingCallView', () => {
     expect(screen.getByTestId('floating-call-waiting').textContent).toBe("Ada left the call. You're the only one here.");
     expect(screen.queryByText(CALL_SCREEN_COPY.waitingForOthers)).toBeNull();
   });
+  // New (P1920, review round 4): while the host holds a one-on-one departure it passes an empty notice: no waiting line.
+  it('alone while a departure is held (empty notice): no waiting line and no other line', () => {
+    view({ tiles: [tile('me', { isLocal: true })] }, { notice: '' });
+    expect(screen.getByTestId('floating-call-waiting').textContent).toBe('');
+    expect(screen.queryByText(CALL_SCREEN_COPY.waitingForOthers)).toBeNull();
+  });
 
   it('remote camera off: name and initial', () => {
     view({ tiles: [tile('u1', { name: 'ada' })] });

@@ -45,6 +45,8 @@ export interface ScreenModel {
   status: string;
   /** The message of `refused` and `ended`. */
   message: string | null;
+  /** P1920: a one-on-one departure is being held back for the call's end (`LEFT_HOLD_MS`): show no line, not a wait. */
+  held?: boolean;
   /** `refused` only (P1805 S4): the refusal's wait is over, so Call again is offered next to Close. */
   canCallAgain?: boolean;
   /** `refused` only (P1805 S4): the countdown after the message, shown as a timer (not announced each second). */
@@ -173,5 +175,5 @@ function inCallModel(ctx: CallContextValue, base: Omit<ScreenModel, 'mode' | 'st
   }
   const start = timerStart(ctx, base.conversationId, others > 0, now);
   const status = call.status === 'reconnecting' ? CALL_SCREEN_COPY.reconnecting : start !== null ? formatCallTimer(now - start) : '';
-  return { ...base, mode: base.direct ? 'direct' : 'group', status, message };
+  return { ...base, mode: base.direct ? 'direct' : 'group', status, message, ...(line === 'held' && { held: true }) };
 }

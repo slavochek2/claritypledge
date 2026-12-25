@@ -260,6 +260,13 @@ Added:
 | A press while this tab is offline: the hang-up is retried (`hangUpOwed`); if it never lands, the server's alone rule ends the call. | ACCEPT | As every hang-up today. |
 | The Android store app's system or headset hang-up still only leaves (it calls the engine's leave, not `leaveDirect`), and leaves the direct flow holding the call. | DEFER | Not the red button; the system may also end a call for reasons that are not the person's. Filed as a follow-up for the founder to decide. |
 
+**Known limitation** (code review round 4, Codex 1): the hold is a bound, not a guarantee. If the call's end reaches the
+other person more than `LEFT_HOLD_MS` (5 s) after the media room reports the leave (a realtime channel reconnecting,
+a very slow network), they read "{name} left the call" before "The call has ended.", which is what every one-to-one
+showed under P1793. Not fixed: a read of the call row when the hold runs out would add a request per departure and a
+failure mode of its own, for a case the browser test has not produced. The test records how long the end took
+(`p1920-end-ms`); raise `LEFT_HOLD_MS` if real calls come close to it.
+
 **Non-Goals**
 
 - Do NOT change group calls, meetings or events.

@@ -906,8 +906,7 @@ test('P1863: minimised while transcribing, only the call bar ever shows, hang-up
   await pageA.getByTestId('call-bar-mute').click();
   await expect(pageA.getByTestId('call-bar-live')).toBeVisible({ timeout: 15_000 });
   await watchEndOnB(); // P1920 (review round 3, Codex 2): B's end is timed from the press, from the bar too
-  const pressedAt = Date.now();
-  await pageA.getByTestId('call-bar-end').click();
+  const pressedAt = await pressTimed('call-bar-end');
   await expect(pageA.getByTestId('call-bar')).toHaveCount(0, { timeout: 30_000 });
   await pageA.waitForTimeout(8_000);   // past the last words being saved
   const seen = await pageA.evaluate(() => {
@@ -956,10 +955,14 @@ async function watchEndOnB() {
     const w = window as unknown as { __p1920: { left: number | null; ended: number | null }; __p1920Watch?: MutationObserver };
     w.__p1920Watch?.disconnect();
     w.__p1920 = { left: null, ended: null };
+    // Review round 4 (Codex 4): an end notice already on screen from an earlier call does not count; only one that
+    // appears after it has gone (or after the watch starts, when there was none) does.
+    let stale = document.body.innerText.includes(ended);
     const look = () => {
       const text = document.body.innerText;
       if (w.__p1920.left === null && text.includes(left)) w.__p1920.left = Date.now();
-      if (w.__p1920.ended === null && text.includes(ended)) w.__p1920.ended = Date.now();
+      if (stale && !text.includes(ended)) stale = false;
+      if (!stale && w.__p1920.ended === null && text.includes(ended)) w.__p1920.ended = Date.now();
     };
     w.__p1920Watch = new MutationObserver(look);
     w.__p1920Watch.observe(document.body, { subtree: true, childList: true, characterData: true });
@@ -973,8 +976,26 @@ async function expectEndOnB(pressedAt: number, label: string) {
   await expect.poll(async () => (await read()).ended !== null, { message: `${label}: B read "${INCOMING_COPY.ended}"`, timeout: 15_000 }).toBe(true);
   const seen = await read();
   await pageB.evaluate(() => (window as unknown as { __p1920Watch: MutationObserver }).__p1920Watch.disconnect());
-  expect(seen.ended! - pressedAt, `${label}: B read the end within 10 seconds of the press`).toBeLessThanOrEqual(10_000);
+  const took = seen.ended! - pressedAt;
+  // Recorded for the spec's known limitation: how long the end took to reach B (the left line is held 5 s).
+  test.info().annotations.push({ type: 'p1920-end-ms', description: `${label}: ${took} ms` });
+  expect(took, `${label}: B read the end after the press`).toBeGreaterThanOrEqual(0);
+  expect(took, `${label}: B read the end within 10 seconds of the press`).toBeLessThanOrEqual(10_000);
   expect(seen.left, `${label}: B never reads that A left`).toBeNull();
+}
+/** P1920 (review round 4, Gemini 3, Codex 3): presses A's button and returns when the press landed, read inside A's page
+ *  (a capture listener), so Playwright's wait for the button to be ready is not counted as the end's delay. */
+async function pressTimed(testId: string): Promise<number> {
+  await expect(pageA.getByTestId(testId)).toBeVisible({ timeout: 15_000 });
+  await pageA.evaluate((id) => {
+    const w = window as unknown as { __p1920PressedAt: number | null };
+    w.__p1920PressedAt = null;
+    document.querySelector(`[data-testid="${id}"]`)!.addEventListener('click', () => { w.__p1920PressedAt = Date.now(); }, { capture: true, once: true });
+  }, testId);
+  await pageA.getByTestId(testId).click({ timeout: 15_000 });
+  const at = await pageA.evaluate(() => (window as unknown as { __p1920PressedAt: number | null }).__p1920PressedAt);
+  expect(at, `the press on ${testId} reached the page`).not.toBeNull();
+  return at!;
 }
 /** P1920 (review round 3, Codex 3): no transcript is still capturing in this chat (the server's own view: a room not
  *  ended with a member still capturing, as get_chat_live_transcription reads it). */
@@ -1012,8 +1033,7 @@ test('P1920: A presses End call: the call ends for both, A gets no leave screen 
   // B's page is watched from before the press until B reads the end: within 10 seconds, and never saying A left the
   // call on the way, not even for a moment (watchEndOnB).
   await watchEndOnB();
-  const pressedAt = Date.now();
-  await pageA.getByTestId('chat-call-leave').click({ timeout: 15_000 });
+  const pressedAt = await pressTimed('chat-call-leave');
   await expectEndOnB(pressedAt, 'End call on the call screen');
   // A: the screen closes, with no leave screen and no Rejoin; B: the call is over on its side too.
   await expect(screen(pageA)).toHaveCount(0, { timeout: 30_000 });
