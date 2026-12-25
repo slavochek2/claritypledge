@@ -1,13 +1,13 @@
 ---
-status: week
+status: qa
 type: story
 rank: 457
 workstream: chat
 created_date: '2026-12-26'
 tags: [chat, ui, archive]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: medium
@@ -72,12 +72,19 @@ Follow WhatsApp: one slim, quiet row above the first chat. Telegram's version is
 
 ## Done-When
 
-- [ ] With archived and active chats, the Archived row comes before the first active chat; the test for it fails on the current code
-- [ ] Opening shows the archived chats between the row and the first active chat; closing hides them
-- [ ] A tab with no archived chats shows no Archived row
-- [ ] A tab whose only chats are archived shows the row, then its empty line; opened, the archived chats come between the two
-- [ ] The existing archive and unarchive tests pass unedited
-- [ ] In a real browser at 320px, 375px and 1280px: the icon's centre is within 1px of the avatars' centre and the label starts within 1px of the chat names; with 20 archived chats open, the row stays at the top of the list while they scroll, and closing it there returns the list to the top
+- [x] With archived and active chats, the Archived row comes before the first active chat; the test for it fails on the current code
+- [x] Opening shows the archived chats between the row and the first active chat; closing hides them
+- [x] A tab with no archived chats shows no Archived row
+- [x] A tab whose only chats are archived shows the row, then its empty line; opened, the archived chats come between the two
+- [x] The existing archive and unarchive tests pass unedited
+- [x] In a real browser at 320px, 375px and 1280px: the icon's centre is within 1px of the avatars' centre and the label starts within 1px of the chat names; with 20 archived chats open, the row stays at the top of the list while they scroll, and closing it there returns the list to the top
+
+## Evidence (2026-12-26)
+
+- `src/tests/p1929-archived-row-at-top.test.tsx`: 5 of the first 6 tests failed on the old code; all 7 pass now. `src/tests/p1512-chat-ui.test.tsx` passes unedited.
+- `e2e/p1929-archived-row-at-top.spec.ts`: 3 of 3 (320, 375, 1280), with the chat list's answer replaced by 20 archived and 12 active chats.
+- Separate visual review of the screenshots: no defect in the Archived row. The edge between the last archived and the first active chat was then looked at in its own screenshots (320, 375).
+- Known limitation (code review, LOW, not fixed): with the archive open, a tab without archived chats keeps 44px of keyboard-scroll margin at the top.
 
 ## Related
 
