@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 634
+**Next ID:** 635
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6034,5 +6034,18 @@ None of the four tests in p537-useauth-reference-stability.test.tsx fails when t
 **due:** month
 
 On the Android store app, a one-to-one call ended from the system or a headset button (use-store-app-call.ts, onCallEndedBySystem, which calls the engine's leave) only leaves: no hang-up is sent and the direct flow keeps the call, so the other person stays alone until the server's alone rule ends it. Since P1920 the red button ends the call for both. Founder decision: make the system hang-up end for both too (leaveDirect('hang-up')), or keep it a leave because the system may end a call for reasons that are not the person's (an incoming phone call). Done when decided and, if changed, built; droppable if the store app stops handling system hang-ups.
+
+---
+
+## Publish Android app build 3 on Google Play, and make /push notice when an app release is owed
+
+**ID:** INBOX-634
+**Date:** 2026-12-25
+**Status:** proposed
+**due:** week
+
+The fix for Back after Google sign-in (P1913, commit 05d099e7a) is on main but not in the Play Store app, which is still build 2. Nothing tells the founder when app code is merged but not released: /push and /day do not look at `android/app/`. Founder asked for both on 2026-12-25: publish it, and fix the procedure so it cannot be forgotten.
+
+Proposed: record the commit of each Play release; /push compares `android/app/` with it, builds and uploads a new version, and asks once before it goes to everyone; /day keeps showing a release that is owed until Google has published it. Done when build 3 is live on Google Play and a test shows /push and /day both report an unreleased app change.
 
 ---
