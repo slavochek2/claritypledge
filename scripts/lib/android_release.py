@@ -1,0 +1,541 @@
+"""scripts/lib/android_release.py: is a Google Play release of the Android app owed? (P1925)
+
+Run through scripts/android-release.sh, which documents the commands and exit codes.
+
+Terms. "App code" is the explicit list in app_code(): what ends up in the installed app, compared by
+content between two commits. The record (android/play-releases.json, read from the main checkout's
+HEAD) maps an uploaded version code to the commit it was built from, and nothing else: whether a
+version is live is only ever Google's answer.
+
+Rules that the canary (scripts/test-p1925-android-release.sh) removes one by one:
+  R1 app-code list   R2 only PUBLISHED is live   R3 an unreadable Google is never "ok"
+  R4 a live version missing from the record is unproven   R5 version bump against the newest upload
+  R6 the finished bundle carries the production Firebase app id   R7 only commits on origin/main
+Output contract (shell-safety.md): status lines carry no redirect or pipe tokens.
+"""
+import fcntl
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.error
+import urllib.request
+import zipfile
+
+PACKAGE = "com.claritypledge.app"
+RECORD = "android/play-releases.json"
+GRADLE = "android/app/android/app/build.gradle"
+RULES = "src/lib/app-link-rules.json"
+RULE_LISTS = ("paths", "prefixes", "fileExtensions", "withParam")  # what build.gradle reads
+SCOPE = "https://www.googleapis.com/auth/androidpublisher"
+INTERNAL, PRODUCTION = "internal", "production"
+IN_REVIEW = ("IN_REVIEW", "QUEUED")
+
+
+class Unproven(Exception):
+    """The question could not be answered. Exit 2, never read as fine."""
+
+
+class Refused(Exception):
+    """The command must not go on. Exit 1."""
+
+
+def run(args, cwd=None, check=True, **kw):
+    p = subprocess.run(args, cwd=cwd, capture_output=True, text=True, **kw)
+    if check and p.returncode != 0:
+        raise Unproven(f"{args[0]} {args[1] if len(args) > 1 else ''} failed: {last_line(p.stderr or p.stdout)}")
+    return p
+
+
+def last_line(text):
+    lines = [x for x in (text or "").strip().splitlines() if x.strip()]
+    return re.sub(r"[<>|]", "", lines[-1])[:160] if lines else "no message"
+
+
+COMMON = run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"]).stdout.strip()
+MAIN = os.path.dirname(COMMON)  # the main checkout: the record and the signing files live there
+CACHE = os.path.join(COMMON, "cp-android-live.json")
+PENDING = os.path.join(COMMON, "cp-android-pending.json")
+
+
+def git(*args, check=True):
+    return run(["git", *args], cwd=MAIN, check=check).stdout
+
+
+# --- app code (R1) ----------------------------------------------------------------------------------
+
+def ships(path):
+    if path == RULES:
+        return True
+    if not path.startswith("android/app/"):
+        return False
+    name = os.path.basename(path)
+    if name in (".gitignore", ".npmrc", "README.md", "package-lock.json", "gradlew", "gradlew.bat"):
+        return False
+    return not re.search(r"/gradle/wrapper/|/src/(test|androidTest|apptest)/", path)
+
+
+def drop_block(text, name):
+    """Remove `name { ... }`, braces counted outside quotes."""
+    m = re.search(r"^[ \t]*" + name + r"[ \t]*\{", text, re.M)
+    if not m:
+        return text
+    depth, i, quote = 1, m.end(), None
+    while i < len(text) and depth:
+        c = text[i]
+        if quote:
+            if c == "\\":
+                i += 1
+            elif c == quote:
+                quote = None
+        elif c in "'\"":
+            quote = c
+        elif text.startswith("//", i):
+            i = text.find("\n", i) if "\n" in text[i:] else len(text)
+            continue
+        elif c in "{}":
+            depth += 1 if c == "{" else -1
+        i += 1
+    if depth:
+        raise Unproven(f"could not read the {name} block of build.gradle")
+    return text[: m.start()] + text[i:]
+
+
+def normal_gradle(text):
+    text = drop_block(text, "apptest")
+    keep = [x.rstrip() for x in text.splitlines()
+            if x.strip() and not x.strip().startswith("//") and not re.match(r"\s*versionCode\s+\d+\s*$", x)]
+    return "\n".join(keep)
+
+
+def app_code(commit):
+    """path -> content identity, for everything that ships."""
+    out = {}
+    for line in git("ls-tree", "-r", commit, "--", "android/app", RULES).splitlines():
+        meta, path = line.split("\t", 1)
+        if not ships(path):
+            continue
+        if path == GRADLE:
+            out[path] = normal_gradle(git("show", f"{commit}:{path}"))
+        elif path == RULES:
+            hand_back = json.loads(git("show", f"{commit}:{path}")).get("handBack", {})
+            out[path] = json.dumps([hand_back.get(k) for k in RULE_LISTS])
+        else:
+            out[path] = meta
+    if GRADLE not in out:
+        raise Unproven(f"commit {commit[:9]} has no app code to compare")
+    return out
+
+
+def changed(a, b):
+    x, y = app_code(a), app_code(b)
+    return sorted(p for p in set(x) | set(y) if x.get(p) != y.get(p))
+
+
+def version_code(commit):
+    m = re.search(r"^\s*versionCode\s+(\d+)\s*$", git("show", f"{commit}:{GRADLE}"), re.M)
+    if not m:
+        raise Unproven(f"no versionCode at {commit[:9]}")
+    return int(m.group(1))
+
+
+# --- the record ---------------------------------------------------------------------------------------
+
+def read_json(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return None
+    except ValueError:
+        raise Unproven(f"{os.path.basename(path)} is not readable")
+
+
+def write_json(path, data):
+    with open(path + ".tmp", "w") as f:
+        json.dump(data, f)
+    os.replace(path + ".tmp", path)
+
+
+def committed_record():
+    p = run(["git", "show", f"HEAD:{RECORD}"], cwd=MAIN, check=False)
+    if p.returncode != 0:
+        raise Unproven(f"no {RECORD} in the main checkout")
+    try:
+        return {int(r["versionCode"]): r["commit"] for r in json.loads(p.stdout)["releases"]}
+    except (ValueError, KeyError, TypeError):
+        raise Unproven(f"{RECORD} is not readable")
+
+
+def commit_to_main(message, path, content):
+    """Through the locked path, by content: the shared working file is not what gets committed."""
+    blob = run(["git", "rev-parse", "-q", "--verify", f"HEAD:{path}"], cwd=MAIN, check=False).stdout.strip() or "none"
+    with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as f:
+        f.write(content)
+    try:
+        p = run([os.path.join(MAIN, "scripts/git-ops.sh"), "commit-to-main", "--message", message, "--files", path,
+                 "--content-file", f.name, "--expect-head-blob", blob], cwd=MAIN, check=False)
+    finally:
+        os.unlink(f.name)
+    sys.stdout.write(p.stdout)
+    sys.stderr.write(p.stderr)
+    if p.returncode != 0 or git("show", f"HEAD:{path}") != content:
+        raise Refused(f"the commit of {path} did not land (exit {p.returncode}); read the lines above")
+
+
+def save_release(code, commit):
+    rec = committed_record()
+    if code in rec:
+        return
+    data = json.loads(git("show", f"HEAD:{RECORD}"))
+    data["releases"].append({"versionCode": code, "commit": commit})
+    commit_to_main(f"chore(android): record Google Play version {code}", RECORD, json.dumps(data, indent=2) + "\n")
+
+
+def releases_known(google):
+    """The record, plus an upload whose record commit is still owed. Google decides whether it happened;
+    unreadable Google keeps it, because a code that may be used is used."""
+    rec, pend = committed_record(), read_json(PENDING)
+    if pend and pend["versionCode"] not in rec:
+        if google is None or any(pend["versionCode"] in g for g in google.values()):
+            rec[pend["versionCode"]] = pend["commit"]
+    return rec
+
+
+def settle(google):
+    """Finish the record commit of an upload that Google holds."""
+    pend = read_json(PENDING)
+    if not pend:
+        return
+    if pend["versionCode"] in committed_record():
+        os.unlink(PENDING)
+    elif google and any(pend["versionCode"] in g for g in google.values()):
+        save_release(pend["versionCode"], pend["commit"])
+        os.unlink(PENDING)
+
+
+# --- Google -------------------------------------------------------------------------------------------
+
+def test_base():
+    """A fake Google, for the canary only: honoured for this Mac's own address and nothing else."""
+    base = os.environ.get("CP_PLAY_API_BASE", "")
+    if base and not re.match(r"^http://127\.0\.0\.1:\d+$", base):
+        raise Refused("CP_PLAY_API_BASE may only name 127.0.0.1")
+    return base
+
+
+def service_account():
+    v = os.environ.get("PLAY_RELEASE_SERVICE_ACCOUNT", "")
+    if not v:
+        try:
+            with open(os.path.join(MAIN, ".env.local")) as f:
+                for line in f:
+                    m = re.match(r"\s*PLAY_RELEASE_SERVICE_ACCOUNT\s*=\s*[\"']?([^\"'\s]+)", line)
+                    v = m.group(1) if m else v
+        except FileNotFoundError:
+            pass
+    if not v:
+        raise Unproven("Google Play access is not set up")
+    return v
+
+
+class Google:
+    def __init__(self):
+        self.base = test_base() or "https://androidpublisher.googleapis.com"
+        if test_base():
+            self.token = "fake"
+            return
+        try:
+            p = run(["gcloud", "auth", "print-access-token", f"--impersonate-service-account={service_account()}",
+                     f"--scopes={SCOPE}"], check=False, timeout=60, stdin=subprocess.DEVNULL)
+        except (FileNotFoundError, subprocess.TimeoutExpired):
+            raise Unproven("gcloud did not answer")
+        self.token = p.stdout.strip()
+        if p.returncode != 0 or not self.token:
+            raise Unproven("the gcloud login could not borrow the Play access (try: gcloud auth login)")
+
+    def call(self, method, path, body=None, data=None):
+        headers = {"Authorization": f"Bearer {self.token}"}
+        if body is not None:
+            data, headers["Content-Type"] = json.dumps(body).encode(), "application/json"
+        elif data is not None:
+            headers["Content-Type"] = "application/octet-stream"
+        elif method == "POST":
+            data = b""
+        req = urllib.request.Request(self.base + path, method=method, data=data, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=300 if data else 30) as r:
+                raw = r.read()
+            return json.loads(raw) if raw else {}
+        except urllib.error.HTTPError as e:
+            try:
+                why = json.loads(e.read())["error"]["message"]
+            except (ValueError, KeyError, TypeError):
+                why = ""
+            raise Unproven(f"Google answered {e.code} {last_line(why) if why else ''}".strip())
+        except (urllib.error.URLError, OSError, ValueError):
+            raise Unproven("Google Play could not be reached")
+
+    def track(self, name):
+        """version code -> state on one track (READY_STATE names without their long prefix)."""
+        d = self.call("GET", f"/androidpublisher/v3/applications/{PACKAGE}/tracks/{name}/releases")
+        out = {}
+        for r in d.get("releases", []):
+            state = r.get("releaseLifecycleState", "").replace("RELEASE_LIFECYCLE_STATE_", "")
+            for a in r.get("activeArtifacts", []):
+                out[int(a["versionCode"])] = state
+        return out
+
+
+def ask_google():
+    """(states per track, None) or (None, why not)."""
+    try:
+        g = Google()
+        return {PRODUCTION: g.track(PRODUCTION), INTERNAL: g.track(INTERNAL)}, None
+    except Unproven as e:
+        return None, str(e)
+
+
+# --- commands -------------------------------------------------------------------------------------------
+
+def tip_of_main():
+    p = run(["git", "ls-remote", "origin", "refs/heads/main"], cwd=MAIN, check=False, timeout=60)
+    sha = p.stdout.split("\t")[0].strip()
+    if p.returncode != 0 or not re.match(r"^[0-9a-f]{40}$", sha):
+        raise Unproven("the live main could not be read")
+    if run(["git", "cat-file", "-e", f"{sha}^{{commit}}"], cwd=MAIN, check=False).returncode != 0:
+        git("fetch", "-q", "origin", "main")
+    return sha
+
+
+def standing(tip, rec, google):
+    """Where the newest upload with main's app code is. (state word, sentence)"""
+    same = [c for c in sorted(rec, reverse=True) if not changed(rec[c], tip)]
+    if not same:
+        return "not-built", "no version with it has been built; the next /push builds one"
+    code = same[0]
+    if google is None:
+        return "unknown", f"version {code} was uploaded, where it stands is unknown"
+    prod, internal = google[PRODUCTION].get(code), google[INTERNAL].get(code)
+    if prod in IN_REVIEW:
+        return "in-review", f"version {code} is in review at Google"
+    if prod == "NOT_APPROVED":
+        return "refused", f"Google refused version {code}; the reason is in Play Console"
+    if prod == "APPROVED_NOT_PUBLISHED":
+        return "approved", f"version {code} is approved and waits to be published in Play Console"
+    if prod in ("DRAFT", "NOT_SENT_FOR_REVIEW"):
+        return "waiting", f"version {code} is prepared in Play Console and not sent to Google"
+    if internal == "PUBLISHED":
+        return "waiting", f"version {code} is in internal testing and waits for your yes"
+    return "unknown", f"version {code} was uploaded, but Google does not list it"
+
+
+def check():
+    tip = tip_of_main()
+    google, why = ask_google()
+    if google is not None:
+        # R2: only what Google calls PUBLISHED on production is live.
+        live = max((c for c, s in google[PRODUCTION].items() if s == "PUBLISHED"), default=None)
+        if live is None:
+            raise Unproven("Google lists no published version")
+        write_json(CACHE, {"live": live})
+    else:
+        live = (read_json(CACHE) or {}).get("live")
+        if live is None:
+            raise Unproven(why)
+    rec = releases_known(google)
+    if live not in rec:  # R4
+        raise Unproven(f"version {live} is live, but {RECORD} does not say which commit it is")
+    diff = changed(rec[live], tip)
+    if not diff:
+        if google is None:  # R3
+            raise Unproven(f"{why}; app code matches version {live}, the last one seen live")
+        print(f"cp.android: ok version {live} is live and has all app code of {tip[:9]}")
+        return 0
+    state, words = standing(tip, rec, google)
+    n = len(diff)
+    tail = f" (Google not readable now: {why})" if google is None else ""
+    print(f"cp.android: Android release owed: {n} app file{'s' if n > 1 else ''} changed since live version {live}; {words}{tail}")
+    print(f"state={state} live={live} tip={tip}")
+    return 1
+
+
+def changes():
+    """What a release of main would bring to people: the commits behind the owed line."""
+    tip = tip_of_main()
+    live = (read_json(CACHE) or {}).get("live")
+    rec = releases_known(None)
+    if live not in rec:
+        raise Unproven("run --check first")
+    diff = changed(rec[live], tip)
+    print(f"App changes since live version {live}:")
+    for line in git("log", "--no-merges", "--format=%h %cs %s", f"{rec[live]}..{tip}", "--", *diff).splitlines() if diff else []:
+        print("  " + line)
+    print("Files:")
+    for p in diff:
+        print("  " + p)
+    return 0
+
+
+def prepare(again):
+    google, _ = ask_google()
+    settle(google)
+    rec = releases_known(google)
+    newest, cur = max(rec), version_code("HEAD")
+    if cur > newest:
+        print(f"android prepare: version {cur} is not used yet, nothing to raise")
+        return 0
+    if not changed(rec[newest], "HEAD") and not again:  # R5: the newest upload, never the live version
+        print(f"android prepare: no app change since version {newest}, nothing to raise")
+        return 0
+    new = max(newest, cur) + 1
+    if git("status", "--porcelain", "--", GRADLE).strip():
+        raise Refused("build.gradle has uncommitted edits; the version code was not raised")
+    before = git("show", f"HEAD:{GRADLE}")
+    text = re.sub(r"^([ \t]*versionCode[ \t]+)\d+[ \t]*$", rf"\g<1>{new}", before, count=1, flags=re.M)
+    commit_to_main(f"chore(android): versionCode {new}, app code changed since {newest}", GRADLE, text)
+    disk = os.path.join(MAIN, GRADLE)
+    with open(disk) as f:
+        untouched = f.read() == before
+    if untouched:  # bring the committed line to disk, but never over an edit made meanwhile
+        with open(disk, "w") as f:
+            f.write(text)
+    print(f"android prepare: raised the version code to {new}")
+    return 0
+
+
+def packages_match(sha):
+    want = json.loads(git("show", f"{sha}:android/app/package-lock.json"))["packages"]
+    have = read_json(os.path.join(MAIN, "android/app/node_modules/.package-lock.json"))
+    if not have:
+        raise Refused("the app's build packages are not installed (android/app: npm ci, after the founder's ok)")
+    have = have["packages"]
+    bad = [k for k, v in want.items() if k and not v.get("optional") and have.get(k, {}).get("integrity") != v.get("integrity")]
+    if bad:
+        raise Refused(f"the installed build packages do not match the lock file ({len(bad)}, first: {bad[0]}); ask before npm ci")
+
+
+def firebase_app_id(path):
+    d = read_json(path)
+    for c in (d or {}).get("client", []):
+        info = c["client_info"]
+        if info["android_client_info"]["package_name"] == PACKAGE:
+            return info["mobilesdk_app_id"]
+    raise Refused(f"no Firebase settings for {PACKAGE} at .private/android/google-services.json")
+
+
+def verify_bundle(aab, app_id):
+    """R6: a bundle without these builds and signs without an error, and never rings."""
+    with zipfile.ZipFile(aab) as z:
+        names = set(z.namelist())
+        for need in ("base/assets/capacitor.config.json", "base/assets/capacitor.plugins.json", "base/assets/native-bridge.js",
+                     "base/assets/public/index.html", "base/resources.pb"):
+            if need not in names:
+                raise Refused(f"the bundle lacks {need}; nothing was uploaded")
+        if app_id.encode() not in z.read("base/resources.pb"):
+            raise Refused("the bundle does not carry the production Firebase settings, so it could not ring; nothing was uploaded")
+
+
+def build(sha, services):
+    """A signed bundle from a clean checkout of sha. Returns (path, cleanup)."""
+    fake = os.environ.get("CP_ANDROID_TEST_BUNDLE")
+    if test_base():
+        if not fake:
+            raise Refused("the canary must name a bundle")
+        return fake, lambda: None
+    packages_match(sha)
+    tree = os.path.join(tempfile.mkdtemp(prefix="cp-android-"), "src")
+
+    def cleanup():
+        run(["git", "worktree", "remove", "--force", tree], cwd=MAIN, check=False)
+        shutil.rmtree(os.path.dirname(tree), ignore_errors=True)
+
+    try:
+        git("-c", "core.hooksPath=/dev/null", "worktree", "add", "-q", "--detach", tree, sha)
+        app = os.path.join(tree, "android/app")
+        os.symlink(os.path.join(MAIN, "android/app/node_modules"), os.path.join(app, "node_modules"))
+        shutil.copy(services, os.path.join(app, "android/app/google-services.json"))
+        env = {**os.environ, "CI": "1"}
+        env.setdefault("JAVA_HOME", "/opt/homebrew/opt/openjdk@21")
+        env.setdefault("ANDROID_SDK_ROOT", "/opt/homebrew/share/android-commandlinetools")
+        steps = [(["npx", "--no-install", "cap", "sync", "android"], app, "generating the app files"),
+                 (["./gradlew", "-q", "--no-daemon", ":app:testStoreReleaseUnitTest"], os.path.join(app, "android"), "the app's unit tests"),
+                 (["bash", "android/proof/build-store-bundle.sh"], tree, "building and signing")]
+        for args, cwd, name in steps:
+            print(f"android upload: {name}", flush=True)
+            if subprocess.run(args, cwd=cwd, env=env).returncode != 0:
+                raise Refused(f"{name} failed; nothing was uploaded")
+        return os.path.join(app, "android/app/build/outputs/bundle/storeRelease/app-store-release.aab"), cleanup
+    except BaseException:
+        cleanup()
+        raise
+
+
+def upload(sha):
+    lock = open(os.path.join(COMMON, "cp-android-upload.lock"), "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        raise Refused("another session is uploading the app right now")
+    tip = tip_of_main()
+    if run(["git", "merge-base", "--is-ancestor", sha, tip], cwd=MAIN, check=False).returncode != 0:  # R7
+        raise Refused(f"{sha[:9]} is not on origin/main; only pushed code is released")
+    sha = git("rev-parse", "--verify", f"{sha}^{{commit}}").strip()
+    google, why = ask_google()
+    if google is None:
+        raise Unproven(why)
+    settle(google)
+    code = version_code(sha)
+    if code in releases_known(google) or any(code in g for g in google.values()):
+        raise Refused(f"version code {code} is already used; run --prepare, push, then upload")
+    services = os.path.join(MAIN, ".private/android/google-services.json")
+    app_id = firebase_app_id(services)
+    aab, cleanup = build(sha, services)
+    try:
+        verify_bundle(aab, app_id)
+        with open(aab, "rb") as f:
+            data = f.read()
+        g, app = Google(), f"/androidpublisher/v3/applications/{PACKAGE}"
+        edit = g.call("POST", f"{app}/edits", body={})["id"]
+        got = g.call("POST", f"/upload{app}/edits/{edit}/bundles?uploadType=media", data=data).get("versionCode")
+        if got != code:
+            raise Refused(f"Google read version code {got}, the commit says {code}; nothing was released")
+        g.call("PUT", f"{app}/edits/{edit}/tracks/{INTERNAL}",
+               body={"track": INTERNAL, "releases": [{"versionCodes": [str(code)], "status": "completed"}]})
+        write_json(PENDING, {"versionCode": code, "commit": sha})  # before the one call that cannot be undone
+        g.call("POST", f"{app}/edits/{edit}:commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW")
+    finally:
+        cleanup()
+    print(f"android upload: version {code} from {sha[:9]} is in internal testing")
+    save_release(code, sha)
+    os.unlink(PENDING)
+    return 0
+
+
+def main(argv):
+    mode = argv[0] if argv else ""
+    tag = "cp.android" if mode == "--check" else f"android {mode.lstrip('-') or 'release'}"
+    try:
+        if argv == ["--check"]:
+            return check()
+        if argv == ["--changes"]:
+            return changes()
+        if argv in (["--prepare"], ["--prepare", "--again"]):
+            return prepare("--again" in argv)
+        if len(argv) == 3 and argv[:2] == ["--upload", "--sha"] and re.match(r"^[0-9a-f]{40}$", argv[2]):
+            return upload(argv[2])
+        print("usage: android-release.sh --check, --changes, --prepare [--again], or --upload --sha (full commit)", file=sys.stderr)
+        return 2
+    except Refused as e:
+        print(f"{tag}: refused: {e}")
+        return 1
+    except (Unproven, subprocess.TimeoutExpired) as e:
+        print(f"{tag}: unproven ({e})")
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

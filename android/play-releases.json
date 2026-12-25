@@ -1,0 +1,13 @@
+{
+  "_about": "Which commit each Google Play version was built from (P1925). Written by scripts/android-release.sh. Whether a version is live is not recorded here: only Google knows.",
+  "releases": [
+    {
+      "versionCode": 2,
+      "commit": "0fe92d5ef0e6fcf8118448200e005cf02fba56c1"
+    },
+    {
+      "versionCode": 3,
+      "commit": "0af6e790b22e3e63b78be7e7b031a766f41527c2"
+    }
+  ]
+}
