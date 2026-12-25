@@ -194,7 +194,7 @@ What the founder saw at the unlock: "for a second it just goes like smaller than
 
 ## Acceptance Criteria
 
-Tested on the Galaxy S22 Ultra (founder, 2026-12-25); the S25 check comes before the release, see the Pre-deploy Checklist. Evidence: the table "Phone test of the real build".
+Tested on the Galaxy S22 Ultra (founder, 2026-12-25); the S25 check comes before the release, see "Release of version 4". Evidence: the table "Phone test of the real build".
 
 - [x] In a video call in the app, pressing Home leaves a small window with the other person moving in it, on top of the home screen and of other apps, and it can be dragged.
 - [x] The conversation goes on both ways for five minutes while using another app.
@@ -232,11 +232,17 @@ These are upper bounds: 5.6 MB per minute is the metered-services registry's fig
 
 ## Pre-deploy Checklist
 
-- [ ] Founder approves the production release on Google Play in the session that sends it.
-- [ ] The website half is live before the app's release is sent.
-- [ ] Version 3 is published on Google Play, and the forced-update work, which gives each build its own version name, is on `main`, before version 4 is built (founder's request, 2026-12-25). `/push` then builds and uploads it (P1925).
-- [ ] The new version runs on the S25 from Google Play's internal track: Home during a video call, the enlarge button, the cross, and lock and unlock.
-- [ ] After the production release, the same version runs from Google Play.
+N/A for the website half: no secret, migration or function comes with it. The steps for the app come after the merge and are listed below.
+
+## Release of version 4 (after the merge)
+
+Tracked in the task inbox (INBOX-648) and by the "Android release owed" check (P1925), because a closed spec is not read again. In this order:
+
+1. The website half is live.
+2. Version 3 is published on Google Play, and P1928, which gives each build its own version name, is on `main` (founder's request, 2026-12-25). Only then is version 4 built; `/push` builds and uploads it.
+3. The new version runs on the S25 from Google Play's internal track: Home during a video call, the enlarge button, the cross, and lock and unlock.
+4. The founder approves the production release in the session that sends it.
+5. After the release, the same version runs from Google Play.
 
 ## Alternatives Considered
 
