@@ -158,6 +158,16 @@ Treat a handed-over call as a call that is joining, not as one that is ringing i
    accepted on the phone, the page answers it only if the older call ends within the 20 seconds; otherwise it
    shows the ordinary card again once the older one is gone. Same as before this fix (the old marker waited the
    same way); two direct calls ringing for one person at once is rare.
+
+   **Written down at review round 2 (verdict FINISH, so recorded, not fixed):**
+   - Accept pressed on the page, the microphone refused, then the phone locked and the same call accepted on
+     its call screen: the hand-over ends at once and the microphone-help card shows, so Accept is pressed
+     again (MEDIUM, reproduced in a test, rare; nothing is lost).
+   - A session that expires without the sign-out step leaves a confirmed hand-over up to its 20 s lapse;
+     a lapse while the call waits behind an older one and its ring deadline has passed ends with no note;
+     the recording gate does not yet count the pending hand-over (all LOW).
+   - The connecting screen does not move focus into itself, says "Incoming call from" to a screen reader
+     (new wording is a founder decision), and carries an unused `video` field (all LOW).
 6. **The red button** declines the handed-over call (D2). It works before the call list has loaded, and
    ending the hand-over disarms the marker, so the call can no longer answer itself afterwards.
 7. Tests: unit tests for the page half (each ending above, the red button before and after the list loads,
@@ -187,14 +197,22 @@ returned no ruling on what the page shows during a hand-over (both logs searched
       an Accept button or "is calling you..." in the app afterwards, unless the hand-over failed (AC 4).
 - [ ] From the first screen after unlocking, the app shows the call connecting, not the chat.
 - [ ] The call connects as before, with the microphone asked first when it was not yet allowed.
-- [ ] If the hand-over fails (the caller cancelled meanwhile, or the microphone is refused), the person
+- [x] If the hand-over fails (the caller cancelled meanwhile, or the microphone is refused), the person
       sees what happened and is not left on a connecting screen: the end note for a call that is gone or
       was answered elsewhere, the ordinary card with its microphone help for a refused microphone.
-- [ ] A call that rings in while the app is open and on screen still shows Decline and Accept as today.
-- [ ] In a browser (no app), an incoming call is unchanged, and a link with `#answer=` answers nothing.
-- [ ] While the call connects, the red button is there and gives up on the call (D1).
-- [ ] Regression test passes for the page half (hand-over set: no Accept in the page).
+      (`p1921-handover-connecting.test.tsx`: ended, ended before load, elsewhere, lapse, mic refused.)
+- [x] A call that rings in while the app is open and on screen still shows Decline and Accept as today.
+      (Controls in the same file, and the unchanged p1711 incoming-call suites.)
+- [x] In a browser (no app), an incoming call is unchanged, and a link with `#answer=` answers nothing.
+      (`takeAnswerMarker` is gated on the app; p1738-part-b-page suite passes; unconfirmed test.)
+- [x] While the call connects, the red button is there and gives up on the call (D1). (Rendering test
+      clicks Leave; flow test: giving up before the list loads sends the decline.)
+- [x] Regression test passes for the page half (hand-over set: no Accept in the page). (THE REGRESSION
+      test: Accept pressed while the microphone is asked keeps the connecting view.)
 - [ ] No console errors during the flow.
+- [ ] Browser check owed: `/chats/c/<chat>` in the Android app, right after Accept on the locked phone's
+      own call screen — the connecting screen (caller name and picture, "Connecting…", one red Leave, no
+      Accept, no rings), then the call screen; and Leave on it declines the call.
 
 ## Related
 
