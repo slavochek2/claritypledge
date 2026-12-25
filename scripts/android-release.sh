@@ -5,8 +5,12 @@
 #                          Google calls live with the live origin/main.
 #                          Exit 0 nothing owed · 1 "Android release owed" · 2 unproven, never "ok".
 #   --changes              the commits and files behind an owed release (after --check).
-#   --prepare [--again]    raises versionCode when app code changed since the newest upload, as one commit
-#                          on local main. --again: also for unchanged code, after Google refused a build.
+#   --prepare [--again]    raises versionCode, and versionName with it, when app code changed since the newest
+#                          upload, as one commit on local main. --again: also for unchanged code, after Google
+#                          refused a build. First, a waiting forced update takes effect if Google has published it.
+#   --force-update <code>  the founder's decision that versions older than this one must update (P1928). Recorded
+#                          only; --prepare raises the site's minimum later. none: takes back what is not live yet.
+#                          off: lifts a live one, with the next push.
 #   --upload --sha <sha>   builds, signs and checks a bundle from a clean checkout of a pushed commit and
 #                          puts it in internal testing. The signing key raises a password dialog.
 #                          Exit 0 done · 1 refused, nothing released · 2 unproven, read the line.

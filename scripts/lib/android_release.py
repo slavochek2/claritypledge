@@ -13,6 +13,7 @@ Rules that the canary (scripts/test-p1925-android-release.sh) removes one by one
   R6 the finished bundle carries the generated app files and the production Firebase app id
   R7 only commits on origin/main, with its newest app code   R8 an upload note ends as Google says
   R9 the build packages match the lock file
+  R10 each version has its own name (P1928)   R11 a forced update waits for Google, and can be taken back
 Output contract (shell-safety.md): status lines carry no redirect or pipe tokens.
 """
 import fcntl
@@ -30,6 +31,7 @@ import zipfile
 PACKAGE = "com.claritypledge.app"
 RECORD = "android/play-releases.json"
 GRADLE = "android/app/android/app/build.gradle"
+MINIMUM = "src/lib/store-app-minimum.json"  # P1928: the oldest version the site accepts, and one that waits
 RULES = "src/lib/app-link-rules.json"
 RULE_LISTS = ("paths", "prefixes", "fileExtensions", "withParam")  # what build.gradle reads
 SCOPE = "https://www.googleapis.com/auth/androidpublisher"
@@ -122,7 +124,8 @@ def drop_block(text, name):
 def normal_gradle(text):
     text = drop_block(text, "apptest")
     keep = [x.rstrip() for x in text.splitlines()
-            if x.strip() and not x.strip().startswith("//") and not re.match(r"\s*versionCode\s+\d+\s*(//.*)?$", x)]
+            if x.strip() and not x.strip().startswith("//") and not re.match(r"\s*versionCode\s+\d+\s*(//.*)?$", x)
+            and not re.match(r'\s*versionName\s+"[^"]*"\s*(//.*)?$', x)]
     return "\n".join(keep)
 
 
@@ -157,6 +160,55 @@ def version_code(commit):
     return int(found[0])
 
 
+# --- version names and the site's minimum (P1928) ------------------------------------------------------
+
+def name_for(code):
+    """What the app calls itself; the site knows an installed app by this name only."""
+    return f"1.{code}"
+
+
+def version_name(commit):
+    found = re.findall(r'^[ \t]*versionName[ \t]+"([^"]*)"[ \t]*(?://.*)?$', git("show", f"{commit}:{GRADLE}"), re.M)
+    if len(found) != 1 or not re.match(r"^\d+(\.\d+){0,3}$", found[0]):
+        raise Unproven(f"no single readable versionName at {commit[:9]}")
+    return found[0]
+
+
+def below(a, b):
+    """Is version name a older than b? Part by part, a missing part is 0, as the site compares (store-app.ts)."""
+    x, y = [int(p) for p in a.split(".")], [int(p) for p in b.split(".")]
+    n = max(len(x), len(y))
+    return x + [0] * (n - len(x)) < y + [0] * (n - len(y))
+
+
+def minimum_at(commit):
+    """(the oldest version name the site accepts, the version code a forced update waits for or None)"""
+    p = run(["git", "show", f"{commit}:{MINIMUM}"], cwd=MAIN, check=False)
+    if p.returncode != 0:
+        if git("ls-tree", commit, "--", MINIMUM).strip():
+            raise Unproven(f"{MINIMUM} could not be read")
+        return "1", None  # a commit from before the file
+    try:
+        d = json.loads(p.stdout)
+        low, waiting = d["minimum"], d["waiting"]
+    except (ValueError, KeyError, TypeError):
+        raise Unproven(f"{MINIMUM} is not readable")
+    if not isinstance(low, str) or not re.match(r"^\d+(\.\d+){0,3}$", low) or not (waiting is None or type(waiting) is int):
+        raise Unproven(f"{MINIMUM} is not readable")
+    return low, waiting
+
+
+def head_blob(path):
+    return run(["git", "rev-parse", "-q", "--verify", f"HEAD:{path}"], cwd=MAIN, check=False).stdout.strip() or "none"
+
+
+def save_minimum(low, waiting, message, blob):
+    """blob: the file as the caller read it, so a decision taken meanwhile is never overwritten."""
+    if git("status", "--porcelain", "--", MINIMUM).strip():
+        raise Refused(f"{MINIMUM} has uncommitted edits; nothing was changed")
+    commit_to_main(message, MINIMUM, json.dumps({"minimum": low, "waiting": waiting}, indent=2) + "\n", blob)
+
+
 # --- the record ---------------------------------------------------------------------------------------
 
 def read_json(path):
@@ -186,11 +238,11 @@ def committed_record():
         raise Unproven(f"{RECORD} is not readable")
 
 
-def commit_to_main(message, path, content):
+def commit_to_main(message, path, content, blob=None):
     """Through the locked path, by content: the shared working file is not what gets committed. That file is
     then brought up to the commit, or the next ordinary commit would undo it, but never over someone's edit."""
     before = git("show", f"HEAD:{path}")
-    blob = run(["git", "rev-parse", "-q", "--verify", f"HEAD:{path}"], cwd=MAIN, check=False).stdout.strip() or "none"
+    blob = blob or head_blob(path)
     with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as f:
         f.write(content)
     try:
@@ -318,7 +370,8 @@ class Google:
     def states(self):
         """version code -> review state on production, without the long prefix. A code in two releases: the
         furthest one. Only this read tells "in review" from "live", and Google allows few of them ("Listing
-        releases quota exceeded", seen 2026-12-25, limit undocumented): --check asks once, nothing else does."""
+        releases quota exceeded", seen 2026-12-25, limit undocumented): --check asks once,
+        --prepare once and only while a forced update waits or is not pushed yet."""
         d = self.call("GET", f"/androidpublisher/v3/applications/{PACKAGE}/tracks/{PRODUCTION}/releases")
         out = {}
         for r in d.get("releases", []):
@@ -371,7 +424,10 @@ def ask_tracks(lock=None):
 # --- commands -------------------------------------------------------------------------------------------
 
 def tip_of_main():
-    p = run(["git", "ls-remote", "origin", "refs/heads/main"], cwd=MAIN, check=False, timeout=60)
+    try:
+        p = run(["git", "ls-remote", "origin", "refs/heads/main"], cwd=MAIN, check=False, timeout=60)
+    except subprocess.TimeoutExpired:
+        raise Unproven("the live main could not be read in time")
     sha = p.stdout.split("\t")[0].strip()
     if p.returncode != 0 or not re.match(r"^[0-9a-f]{40}$", sha):
         raise Unproven("the live main could not be read")
@@ -412,15 +468,65 @@ def standing(tip, rec, states, tracks, live):
     return "unknown", code, f"version {code} was uploaded, but Google does not list it"
 
 
+def live_version(states):
+    """R2: only what Google calls PUBLISHED on production is live. Kept, for when Google cannot be read."""
+    live = max((c for c, s in states.items() if s == "PUBLISHED"), default=None)
+    if live is None:
+        raise Unproven("Google lists no published version")
+    write_json(CACHE, {"live": live})
+    return live
+
+
+def force_waits(tip):
+    """(version, what a forced update or its lifting still waits for), or None. The decision is read from the main checkout (it is made
+    after a push), whether it is done from origin/main."""
+    (low, waiting), (tip_low, _) = minimum_at("HEAD"), minimum_at(tip)
+    if below(low, tip_low):
+        return int(tip_low.split(".")[-1]), f"Forced update to version {tip_low} is lifted here, but people are still asked to update until the next /push"
+    if waiting is not None and below(tip_low, name_for(waiting)):
+        return waiting, f"Forced update waiting for version {waiting}: it takes effect with the first /push after Google has published it to everyone"
+    if below(tip_low, low):
+        return int(low.split(".")[-1]), f"Forced update waiting for version {low.split('.')[-1]}: the minimum is raised here and goes out with the next /push"
+    return None
+
+
 def check():
     tip = tip_of_main()
+    waits = force_waits(tip)
+    seen, failed = {}, None  # seen: the live version, only when Google named it just now
+    try:
+        rc, words, state = owed(tip, seen)
+    except Unproven as e:
+        failed = e
+        rc, words, state = 2, f"unproven ({e})", None
+    low, stuck = minimum_at(tip)[0], False
+    if seen:
+        rec = releases_known(None)
+        stuck = below(version_name(rec[seen["live"]]) if seen["live"] in rec else name_for(seen["live"]), low)
+    if failed and not waits and not stuck:
+        raise failed
+    if stuck:
+        force = f"PEOPLE ARE STUCK: the site asks for version {low}, Google's live version {seen['live']} is older"
+        state = f"state=stuck version={seen['live']} live={seen['live']} tip={tip}"
+    elif waits:
+        force = waits[1]
+        state = state or f"state=force-waiting version={waits[0]} live={seen.get('live', 0)} tip={tip}"
+    else:
+        print(f"cp.android: {'ok ' if rc == 0 else ''}{words}")
+        if state:
+            print(state)
+        return rc
+    print(f"cp.android: {force}; {words}")  # first, because /day cuts the line off
+    print(state)
+    return 1
+
+
+def owed(tip, seen):
+    """(exit code, sentence, state line for /push or None)"""
     states, why = ask_states()
     if states is not None:
-        # R2: only what Google calls PUBLISHED on production is live.
-        live = max((c for c, s in states.items() if s == "PUBLISHED"), default=None)
-        if live is None:
-            raise Unproven("Google lists no published version")
-        write_json(CACHE, {"live": live})
+        live = live_version(states)
+        seen["live"] = live
     else:
         live = (read_json(CACHE) or {}).get("live")
         if live is None:
@@ -432,8 +538,7 @@ def check():
     if not diff:
         if why:  # R3
             raise Unproven(f"{why}; app code matches version {live}, the last one seen live")
-        print(f"cp.android: ok version {live} is live and has all app code of {tip[:9]}")
-        return 0
+        return 0, f"version {live} is live and has all app code of {tip[:9]}", None
     why_tracks = None
     state, code, words = standing(tip, rec, states, None, live)
     if state == "unknown":  # a draft is opened only when the review states leave the question open
@@ -442,9 +547,7 @@ def check():
     n = len(diff)
     why = why or why_tracks
     tail = f" (Google not fully readable now: {why})" if why else ""
-    print(f"cp.android: Android release owed: {n} app file{'s' if n > 1 else ''} changed since live version {live}; {words}{tail}")
-    print(f"state={state} version={code} live={live} tip={tip}")
-    return 1
+    return 1, f"Android release owed: {n} app file{'s' if n > 1 else ''} changed since live version {live}; {words}{tail}", f"state={state} version={code} live={live} tip={tip}"
 
 
 def changes():
@@ -466,7 +569,117 @@ def changes():
     return 0
 
 
+def not_yet(waiting):
+    """Why a forced update to this version cannot take effect now, or None: nobody may be stuck behind it (R11)."""
+    live = live_version(Google().states())
+    if live < waiting:
+        return f"Google has not published version {waiting} yet, live is {live}"
+    rec, name = releases_known(None), name_for(waiting)
+    if live not in rec:
+        raise Unproven(f"version {live} is live, but {RECORD} does not say which commit it is")
+    if below(version_name(rec[live]), name):
+        raise Refused(f"live version {live} calls itself {version_name(rec[live])}, so a minimum of {name} would lock out everyone")
+    tracks, why = ask_tracks()
+    if why:
+        raise Unproven(why)
+    if tracks[PRODUCTION].get(live) != "completed":  # a release to a percentage is published too
+        return f"version {live} is not available to everyone yet"
+    return None
+
+
+def raise_minimum():
+    """A waiting forced update takes effect. One raised by an earlier run whose push failed is checked again, and
+    waits again if Google no longer backs it."""
+    blob = head_blob(MINIMUM)
+    low, waiting = minimum_at("HEAD")
+    try:
+        tip = "HEAD" if low == "1" else tip_of_main()
+    except Unproven:
+        tip = "refs/remotes/origin/main"  # as last seen: a raise nobody could re-check must not stay
+    tip_low = minimum_at(tip)[0]
+    raised = below(tip_low, low)
+    if waiting is None and not raised:
+        return
+    target = int(low.split(".")[-1]) if waiting is None else waiting
+    name, failed = name_for(target), None
+    try:
+        reason = not_yet(target)
+    except (Refused, Unproven) as e:
+        reason, failed = str(e), e
+    if reason:
+        if raised:
+            save_minimum(tip_low, target, f"fix(android): version {target} is not required yet", blob)
+        if failed:
+            raise failed
+        print(f"android prepare: Forced update waiting: {reason}")
+        return
+    if waiting is not None:
+        save_minimum(low if below(name, low) else name, None, f"feat(android): the site asks for app version {name} or newer", blob)
+    print(f"android prepare: FORCED UPDATE: version {target} is published, this push makes older versions than {name} update")
+
+
+def force_update(what):
+    """The founder's decision, recorded. Nobody notices anything until raise_minimum() and a push."""
+    blob = head_blob(MINIMUM)
+    low, waiting = minimum_at("HEAD")
+    if what == "off":
+        if (low, waiting) == ("1", None):
+            print("android force-update: nobody is forced and nothing waits")
+            return 0
+        save_minimum("1", None, "fix(android): no app version is forced to update", blob)
+        print("android force-update: lifted; it reaches people with the next push")
+        return 0
+    if what == "none":
+        tip_low = minimum_at(tip_of_main())[0]
+        if waiting is None and not below(tip_low, low):
+            print("android force-update: nothing waits (--force-update off lifts one that is live)")
+            return 0
+        save_minimum(tip_low if below(tip_low, low) else low, None, "chore(android): the waiting forced update is taken back", blob)
+        print("android force-update: taken back, older versions can stay")
+        return 0
+    code, rec = int(what), releases_known(None)
+    if code not in rec:
+        raise Refused(f"version {code} was never uploaded")
+    if version_name(rec[code]) != name_for(code):
+        raise Refused(f"version {code} calls itself {version_name(rec[code])}; the site cannot tell it from older ones")
+    if not below(low, name_for(code)):
+        raise Refused(f"the minimum is already {low}")
+    if waiting is not None and waiting >= code:
+        raise Refused(f"version {waiting} already waits" + ("" if waiting == code else "; take it back first with --force-update none"))
+    save_minimum(low, code, f"chore(android): version {code} will be required once Google has published it", blob)
+    print(f"android force-update: recorded for version {code}{f', instead of version {waiting}' if waiting else ''}; nothing changes for anyone until Google has published it and a push follows")
+    return 0
+
+
+def set_version(code, message):
+    """The version code and its name (R10), in one commit."""
+    if git("status", "--porcelain", "--", GRADLE).strip():
+        raise Refused("build.gradle has uncommitted edits; the version code was not raised")
+    blob = head_blob(GRADLE)  # before reading it, so a version another session commits meanwhile stays
+    if version_code("HEAD") > code:
+        raise Refused(f"another session raised the version code to {version_code('HEAD')} meanwhile; nothing was changed")
+    text = git("show", f"HEAD:{GRADLE}")
+    text, n = re.subn(r"^([ \t]*versionCode[ \t]+)\d+(?=[ \t]*(?://.*)?$)", rf"\g<1>{code}", text, flags=re.M)
+    text, m = re.subn(r'^([ \t]*versionName[ \t]+)"[^"]*"(?=[ \t]*(?://.*)?$)', rf'\g<1>"{name_for(code)}"', text, flags=re.M)
+    if (n, m) != (1, 1):
+        raise Refused("the versionCode and versionName lines could not be changed")
+    commit_to_main(message, GRADLE, text, blob)
+
+
 def prepare(again):
+    failed = None
+    try:
+        raise_minimum()
+    except (Refused, Unproven) as e:  # never in the way of the version code
+        print(f"android prepare: Forced update still waiting: {e}")
+        failed = e if isinstance(e, Refused) else None
+    rc = prepare_version(again)
+    if failed:
+        raise failed
+    return rc
+
+
+def prepare_version(again):
     rec, cur = committed_record(), version_code("HEAD")
     if not again and not read_json(PENDING) and cur <= max(rec) and not changed(rec[max(rec)], "HEAD"):
         print(f"android prepare: no app change since version {max(rec)}, nothing to raise")
@@ -491,18 +704,15 @@ def prepare(again):
         known = None
     if known:
         print(f"android prepare: {known}")
+        if cur > used and version_name("HEAD") != name_for(cur):  # raised by hand; harmless should Google know the code
+            set_version(cur, f"chore(android): version {cur} is named {name_for(cur)}")
+            print(f"android prepare: version {cur} is now named {name_for(cur)}")
         if owed_record:
             raise owed_record
         return 0
     new = max(used, cur) + 1
-    if git("status", "--porcelain", "--", GRADLE).strip():
-        raise Refused("build.gradle has uncommitted edits; the version code was not raised")
-    before = git("show", f"HEAD:{GRADLE}")
-    text = re.sub(r"^([ \t]*versionCode[ \t]+)\d+(?=[ \t]*(?://.*)?$)", rf"\g<1>{new}", before, count=1, flags=re.M)
-    if text == before:
-        raise Refused("the versionCode line could not be changed")
-    commit_to_main(f"chore(android): versionCode {new}, app code changed since {newest}", GRADLE, text)
-    print(f"android prepare: raised the version code to {new}")
+    set_version(new, f"chore(android): versionCode {new}, app code changed since {newest}")
+    print(f"android prepare: raised the version code to {new}, named {name_for(new)}")
     if owed_record:
         raise owed_record
     return 0
@@ -593,6 +803,8 @@ def upload(sha):
     code = version_code(sha)
     if code in releases_known(tracks) or code in held(tracks):
         raise Refused(f"version code {code} is already used; run --prepare (--again when the app code is unchanged), push, then upload")
+    if version_name(sha) != name_for(code):  # R10
+        raise Refused(f"version {code} calls itself {version_name(sha)} instead of {name_for(code)}; run --prepare, push, then upload")
     services = os.path.join(MAIN, ".private/android/google-services.json")
     app_id = firebase_app_id(services)
     aab, cleanup = build(sha, services)
@@ -636,9 +848,11 @@ def main(argv):
             return changes()
         if argv in (["--prepare"], ["--prepare", "--again"]):
             return prepare("--again" in argv)
+        if len(argv) == 2 and argv[0] == "--force-update" and re.match(r"^(none|off|[1-9]\d{0,5})$", argv[1]):
+            return force_update(argv[1])
         if len(argv) == 3 and argv[:2] == ["--upload", "--sha"] and re.match(r"^[0-9a-f]{40}$", argv[2]):
             return upload(argv[2])
-        print("usage: android-release.sh --check, --changes, --prepare [--again], or --upload --sha (full commit)", file=sys.stderr)
+        print("usage: android-release.sh --check, --changes, --prepare [--again], --force-update (version code, none or off), or --upload --sha (full commit)", file=sys.stderr)
         return 2
     except Refused as e:
         print(f"{tag}: refused: {e}")

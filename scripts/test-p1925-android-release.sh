@@ -56,15 +56,44 @@ muts={
  "R5-open-edits-overwritten":('    if git("status", "--porcelain", "--", GRADLE).strip():\n','    if False:\n'),
  "R5-google-codes-ignored":('used = max({newest} | held(tracks))','used = newest'),
  "changes-lists-website-edits":('        if changed(f"{sha}^", sha):','        if True:'),
+ "R10-name-counted":("            and not re.match(r'\\s*versionName\\s+\"[^\"]*\"\\s*(//.*)?$', x)]\n","            ]\n"),
+ "R10-name-not-raised":('rf\'\\g<1>"{name_for(code)}"\'','rf\'\\g<1>"1.0"\''),
+ "R10-hand-raised-left":('        if cur > used and version_name("HEAD")','        if False and version_name("HEAD")'),
+ "R10-wrong-name-uploaded":('    if version_name(sha) != name_for(code):  # R10\n','    if False:\n'),
+ "R11-raised-early":('    if live < waiting:\n','    if False:\n'),
+ "R11-percentage-is-enough":('    if tracks[PRODUCTION].get(live) != "completed":','    if False:'),
+ "R11-live-name-unchecked":('    if below(version_name(rec[live]), name):\n','    if False:\n'),
+ "R11-unrecorded-live":('    if live not in rec:\n        raise Unproven(f"version {live} is live, but {RECORD} does not say which commit it is")\n','    if live not in rec:\n        rec[live] = "HEAD"\n'),
+ "R11-wait-kept-after-raise":('else name, None, f"feat','else name, waiting, f"feat'),
+ "R11-blocks-the-version-code":('        failed = e if isinstance(e, Refused) else None\n','        raise\n'),
+ "R11-old-names-forced":('    if version_name(rec[code]) != name_for(code):\n','    if False:\n'),
+ "R11-never-uploaded-forced":('    if code not in rec:\n        raise Refused(f"version {code} was never','    if False:\n        raise Refused(f"version {code} was never'),
+ "R11-minimum-lowered":('    if not below(low, name_for(code)):\n','    if False:\n'),
+ "R11-older-replaces-newer":('    if waiting is not None and waiting >= code:\n','    if False:\n'),
+ "R11-unpushed-raise-kept":('save_minimum(tip_low if below(tip_low, low) else low, None','save_minimum(low, None'),
+ "R11-wait-not-shown":('    if waiting is not None and below(tip_low, name_for(waiting)):\n','    if False:\n'),
+ "R11-unpushed-raise-not-shown":('    if below(tip_low, low):\n        return int(low','    if False:\n        return int(low'),
+ "R11-wait-lost-when-unproven":('    if failed and not waits and not stuck:\n','    if failed:\n'),
+ "R11-stuck-not-shown":('        stuck = below(','        stuck = False and below('),
+ "R11-stuck-from-an-old-answer":('        seen["live"] = live\n    else:\n        live = (read_json(CACHE) or {}).get("live")\n','    else:\n        live = seen["live"] = (read_json(CACHE) or {}).get("live")\n'),
+ "R11-stuck-unrecorded":('in rec else name_for(seen["live"]), low)','in rec else low, low)'),
+ "R11-unpushed-raise-unchecked":('    raised = below(tip_low, low)\n','    raised = False\n'),
+ "R11-unpushed-raise-stays":('        if raised:\n            save_minimum(tip_low, target','        if False:\n            save_minimum(tip_low, target'),
+ "R11-late-raise-overwrites-off":('or newer", blob)','or newer", None)'),
+ "R11-unpushed-raise-stays-offline":('        tip = "refs/remotes/origin/main"  #','        raise  #'),
+ "R11-lift-not-shown":('    if below(low, tip_low):\n','    if False:\n'),
+ "R11-hanging-origin":('    except subprocess.TimeoutExpired:\n        raise Unproven("the live main','    except ZeroDivisionError:\n        raise Unproven("the live main'),
+ "R10-newer-code-overwritten":('    if version_code("HEAD") > code:\n','    if False:\n'),
+ "R11-open-edits-overwritten":('    if git("status", "--porcelain", "--", MINIMUM).strip():\n','    if False:\n'),
  "review-cancelled":('?changesInReviewBehavior=ERROR_IF_IN_REVIEW',''),
 }
-for part in "ab": open(f"{sys.argv[2]}/control-{part}.py","w").write(src)  # untouched: must pass, or "caught" means nothing
+for part in "abc": open(f"{sys.argv[2]}/control-{part}.py","w").write(src)  # untouched: must pass, or "caught" means nothing
 for n,(a,b) in muts.items():
     if src.count(a)!=1: print("no single match:",n); sys.exit(1)
     open(f"{sys.argv[2]}/{n}.py","w").write(src.replace(a,b))
 E
   for f in "$M"/*.py; do
-    case "$(basename "$f")" in control-a.py|R[1-4]-*|changes-*|R8-sent*|R8-draft*) part=a ;; *) part=b ;; esac
+    case "$(basename "$f")" in control-a.py|R[1-4]-*|changes-*|R8-sent*|R8-draft*) part=a ;; control-c.py|R1[01]-*) part=c ;; *) part=b ;; esac
     ( P1925_PART="$part" P1925_STOP_AT_FIRST=1 P1925_SCRIPT_UNDER_TEST="$f" bash "${BASH_SOURCE[0]}" > "$f.log" 2>&1; echo $? > "$f.rc" ) &
     while [ "$(jobs -rp | wc -l)" -ge 8 ]; do sleep 0.2; done
   done
@@ -109,7 +138,7 @@ E
 
 # --- fake Google --------------------------------------------------------------------------------------
 cat > "$T/google.py" <<'E'
-import http.server,json,re,sys
+import http.server,json,re,subprocess,sys
 T=sys.argv[1]
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(s,*a): pass
@@ -119,10 +148,12 @@ class H(http.server.BaseHTTPRequestHandler):
         n=int(s.headers.get("Content-Length") or 0); body=s.rfile.read(n)
         g=json.load(open(T+"/google.json"))
         open(T+"/calls","a").write(f"{s.command} {s.path}\n")
+        if g.get("meanwhile"): # another session does this while the script waits for Google, once
+            do=g.pop("meanwhile"); json.dump(g,open(T+"/google.json","w")); subprocess.run(do,shell=True,cwd=T+"/repo",check=True)
         if g.get("down"): return s.out(503,{"error":{"message":"down"}})
         m=re.search(r"/tracks/(\w+)/releases$",s.path)
         e=re.search(r"/edits/e1/tracks/(\w+)$",s.path)
-        if e and s.command=="GET": return s.out(200,{"track":e.group(1),"releases":[{"versionCodes":[c],"status":"completed"} for c in g.get(e.group(1),{})]})
+        if e and s.command=="GET": return s.out(200,{"track":e.group(1),"releases":[{"versionCodes":[c],"status":"inProgress" if c in g.get("partial",[]) else "completed"} for c in g.get(e.group(1),{})]})
         if s.command=="DELETE": return s.out(200,{})
         if m and m.group(1) in g.get("quota",[]): return s.out(403,{"error":{"message":"Listing releases quota exceeded."}})
         if m: return s.out(200,{"releases":[{"releaseLifecycleState":"RELEASE_LIFECYCLE_STATE_"+st,"activeArtifacts":[{"versionCode":int(c)}]} for c,sts in g.get(m.group(1),{}).items() for st in sts.split()]})
@@ -149,6 +180,8 @@ git init -q --bare "$T/origin.git"; git init -q "$R"; cd "$R" || broken "no repo
 ( cd "$SRC" && git archive HEAD android/app "$RULES" ) | tar x -C "$R" || broken "the app files could not be read"
 mkdir -p scripts/lib .private/android src/app
 sed -i.bak -E 's/^( *versionCode )[0-9]+$/\12/' "$G" && rm "$G.bak"
+sed -i.bak -E 's/^( *versionName )"[^"]*"$/\1"1.0"/' "$G" && rm "$G.bak"
+MIN=src/lib/store-app-minimum.json; printf '{\n  "minimum": "1",\n  "waiting": null\n}\n' > "$MIN"
 cp "$PY" scripts/lib/android_release.py; cp "$SRC/scripts/android-release.sh" scripts/; chmod +x scripts/android-release.sh
 cat > scripts/git-ops.sh <<'E'
 #!/usr/bin/env bash
@@ -183,7 +216,7 @@ f,a,b=sys.argv[1:]; s=open(f).read(); assert s.count(a)>=1,(f,a); open(f,"w").wr
 E
 }
 
-# P1925_PART (used by --mutants): "a" = sections 1 and 2, "b" = the rest; unset = everything.
+# P1925_PART (used by --mutants): "a" = sections 1 and 2, "b" = 3 to 6, "c" = 7 and 8 (P1928); unset = everything.
 if [ "${P1925_PART:-a}" = a ]; then
 echo "1. what counts as an app change"
 reset; quiet "nothing changed"
@@ -214,7 +247,7 @@ is "a comment behind the version code" "7 [] versionCode 8 // note" "$(python3 -
 import sys,re; sys.path.insert(0,"scripts/lib"); import android_release as a
 g=a.git; body="  versionCode 7 // note\n"
 a.git=lambda *x: body if x[0]=="show" else g(*x)
-src=open("scripts/lib/android_release.py").read(); pat=re.search(r're\.sub\(r"(\^\(\[ .*?)", rf',src).group(1)
+src=open("scripts/lib/android_release.py").read(); pat=re.search(r're\.subn\(r"(\^\(\[ .*?)", rf',src).group(1)
 print(a.version_code("HEAD"), [l for l in a.normal_gradle(body).split("\n") if l.strip()], re.sub(pat, r"\g<1>8", body, flags=re.M).strip())
 PY
 )"
@@ -340,6 +373,68 @@ for r in json.load(open(sys.argv[1]+"/android/play-releases.json"))["releases"]:
 E
 else echo "  SKIP the recorded commits are not in this clone"; fi
 is "git records the script as executable" "100755" "$(git -C "$SRC" ls-files -s -- scripts/android-release.sh | cut -d' ' -f1)"
+
+fi
+if [ "${P1925_PART:-c}" = c ]; then
+echo "7. a name per version (P1928)"
+names() { git show "${1:-HEAD}:$G" | sed -nE 's/^ *version(Code|Name) "?([0-9.]+)"?$/\2/p' | tr '\n' ' '; }
+reset; put "$G" 'versionName "1.0"' 'versionName "1.7"'; land "$G"; quiet "only another version name"
+reset; echo "// code" >> "$JAVA"; git commit -qam "app change"; OUT="$(bash "$T/push-prepare.sh")"; is "code and name are raised together" "3 1.3 " "$(names)"; is "in one commit" "2 1.0 " "$(names HEAD^)"
+reset; echo "// code" >> "$JAVA"; put "$G" 'versionCode 2' 'versionCode 4'; git commit -qam "raised by hand"; OUT="$(bash "$T/push-prepare.sh")"; is "a code raised by hand gets its name" "4 1.4 " "$(names)"
+H=$(git rev-parse HEAD)
+reset; echo "// code" >> "$JAVA"; git commit -qam "app change"; google '{"production":{"2":"PUBLISHED"},"meanwhile":"sed -i.bak s/versionCode\\ 2/versionCode\\ 5/ '"$G"' && git commit -qam newer"}'; bash "$T/push-prepare.sh" > /dev/null 2>&1; is "a newer code landed meanwhile stays" "5" "$(names | cut -d' ' -f1)"
+git reset -q --hard "$H"; bash "$T/push-prepare.sh" > /dev/null; is "and only once" "$H" "$(git rev-parse HEAD)"
+git reset -q --hard HEAD^; google '{"down":true}'; bash "$T/push-prepare.sh" > /dev/null; is "also with Google unreadable" "4 1.4 " "$(names)"
+reset; echo "// code" >> "$JAVA"; put "$G" 'versionCode 2' 'versionCode 4'; land "$G" "$JAVA"; OUT="$(CP_ANDROID_TEST_BUNDLE=/dev/null ./scripts/android-release.sh --upload --sha "$(git rev-parse HEAD)")"; has "an upload under an old name is refused" "$OUT" "calls itself 1.0 instead of 1.4"
+
+echo "8. a forced update (P1928)"
+low() { git show "${1:-HEAD}:$MIN" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["minimum"],d["waiting"])'; }
+force() { ./scripts/android-release.sh --force-update "$1" 2>&1; echo "rc=$?"; }
+prep() { bash "$T/push-prepare.sh" 2>&1; }
+record() { python3 - "$REC" "$1" "$2" <<'E'
+import json,sys
+d=json.load(open(sys.argv[1])); d["releases"].append({"versionCode":int(sys.argv[2]),"commit":sys.argv[3]}); json.dump(d,open(sys.argv[1],"w"))
+E
+land "$REC"; }
+version() { echo "// v$1" >> "$JAVA"; sed -i.bak -E "s/^( *versionCode )[0-9]+$/\1$1/; s/^( *versionName )\"[^\"]*\"$/\1\"$2\"/" "$G"; rm "$G.bak"; land "$G" "$JAVA"; record "$1" "$(git rev-parse HEAD)"; }
+waits() { local p d; p="$(push_says)"; d="$(day_says)"; has "$1: /day shows it as a problem" "$d" "CHECK cp.android problem Forced update waiting for version 4"; has "$1: /push gets exit 1" "$p" "rc=1"; has "$1: state for /push" "$p" "state=$2"; }
+reset; version 4 1.4; V4=$(git rev-parse HEAD)
+google '{"production":{"2":"PUBLISHED"},"internal":{"4":"PUBLISHED"}}'
+has "version 2 cannot be required" "$(force 2)" "calls itself 1.0"; has "nor one never uploaded" "$(force 7)" "never uploaded"; is "nothing was written" "$V4" "$(git rev-parse HEAD)"
+echo " " >> "$MIN"; has "open edits are left alone" "$(force 4)" "uncommitted edits"; git show "HEAD:$MIN" > "$MIN"
+has "version 4 is recorded" "$(force 4)" "rc=0"; is "and the minimum stays" "1 4" "$(low)"; is "in the one file" "$MIN" "$(git show --name-only --format= HEAD)"; is "the tree is clean" "" "$(git status --porcelain)"
+has "twice is refused" "$(force 4)" "already waits"; waits "just decided, not pushed" waiting
+git push -q origin main; W=$(git rev-parse HEAD); waits "decided and pushed" waiting
+for st in IN_REVIEW APPROVED_NOT_PUBLISHED NOT_APPROVED DRAFT; do google "{\"production\":{\"2\":\"PUBLISHED\",\"4\":\"$st\"}}"; OUT="$(prep)"; is "$st: not raised" "1 4" "$(low)"; has "$st: and it says why" "$OUT" "has not published version 4 yet"; has "$st: which is no failure" "$OUT" "rc=0"; done
+waits "a draft at Google" prepared
+google '{"down":true}'; OUT="$(prep)"; is "Google unreadable: not raised" "1 4" "$(low)"; has "and it says why" "$OUT" "still waiting"
+waits "Google unreadable" unknown
+google '{"production":{"4":"PUBLISHED"},"partial":["4"]}'; prep > /dev/null; is "published to a percentage: not raised" "1 4" "$(low)"
+waits "published, nothing owed" force-waiting
+google '{"production":{"9":"PUBLISHED"}}'; prep > /dev/null; is "a live version nobody recorded: not raised" "1 4" "$(low)"; waits "and the wait is still shown" force-waiting
+google '{"production":{"4":"PUBLISHED"}}'; OUT="$(prep)"; is "published: raised, with no app change" "1.4 None" "$(low)"; has "and the push says so" "$OUT" "FORCED UPDATE"
+waits "raised, not pushed" force-waiting
+H=$(git rev-parse HEAD); has "none takes back an unpushed raise" "$(force none)" "taken back"; is "to what is live" "1 None" "$(low)"; git reset -q --hard "$H"
+google '{"down":true}'; prep > /dev/null; is "the push failed, now Google is unreadable: it waits again" "1 4" "$(low)"; git reset -q --hard "$H"
+google '{"production":{"4":"PUBLISHED"},"partial":["4"]}'; prep > /dev/null; is "the push failed, now only a percentage has it: it waits again" "1 4" "$(low)"; git reset -q --hard "$H"
+git remote set-url origin "$T/nowhere"; prep > /dev/null; is "the same with the live main unreadable" "1 4" "$(low)"; git reset -q --hard "$H"
+sed -i.bak 's/"refs\/heads\/main"\], cwd=MAIN, check=False, timeout=60/"refs\/heads\/main"], cwd=MAIN, check=False, timeout=0.000001/' scripts/lib/android_release.py; prep > /dev/null; is "the same when it hangs" "1 4" "$(low)"; git reset -q --hard "$H"; rm -f scripts/lib/android_release.py.bak; git remote set-url origin "$T/origin.git"; git reset -q --hard "$H"
+google '{"production":{"4":"PUBLISHED"}}'; OUT="$(prep)"; is "the push failed, Google still has it: it stays raised" "$H" "$(git rev-parse HEAD)"; has "and the report still says so" "$OUT" "FORCED UPDATE"
+git push -q origin main; quiet "on the live main it is done"
+google '{"production":{"2":"PUBLISHED"}}'; has "a minimum above the live version is loud" "$(day_says)" "CHECK cp.android problem PEOPLE ARE STUCK"; has "and /push gets its state" "$(push_says)" "state=stuck"
+google '{"production":{"3":"PUBLISHED"}}'; has "also when our record does not know the live version" "$(day_says)" "PEOPLE ARE STUCK"
+google '{"production":{"4":"PUBLISHED"}}'; has "none does not lift a live one" "$(force none)" "nothing waits"; is "it stays" "1.4 None" "$(low)"
+rm -f "$COMMON"/cp-android-live.json; echo '{"live": 2}' > "$COMMON/cp-android-live.json"; google '{"down":true}'; hasnt "an old answer never says stuck" "$(day_says)" "STUCK"
+google '{"production":{"4":"PUBLISHED"}}'; has "off lifts it" "$(force off)" "lifted"; has "until it is pushed /day says so" "$(day_says)" "CHECK cp.android problem Forced update to version 1.4 is lifted here"; prep > /dev/null; is "and the same push raises nothing" "1 None" "$(low)"; git push -q origin main; quiet "lifted"
+has "off again has nothing to do" "$(force off)" "nobody is forced"
+git reset -q --hard "$W"; git push -qf origin main; has "none takes back a waiting one" "$(force none)" "taken back"; is "and nothing waits" "1 None" "$(low)"
+git reset -q --hard "$W"; version 5 1.5; google '{"production":{"4":"PUBLISHED"}}'; has "a newer one replaces it, and says so" "$(force 5)" "instead of version 4"; has "an older one does not" "$(force 4)" "version 5 already waits"
+git reset -q --hard "$W"; version 5 1.5; google '{"production":{"5":"PUBLISHED"}}'; prep > /dev/null; is "a newer live version: the named one is required" "1.4 None" "$(low)"; has "a lower or equal one is refused" "$(force 4)" "the minimum is already 1.4"
+git reset -q --hard "$W"; version 5 1.0; google '{"production":{"5":"PUBLISHED"}}'; OUT="$(prep)"; is "the live version has an old name: not raised" "1 4" "$(low)"; has "and it says why" "$OUT" "would lock out everyone"
+echo "// next" >> "$JAVA"; git commit -qam "app change"; OUT="$(prep)"; is "and it does not stop the version code" "6 1.6 " "$(names)"; has "but the push reports it" "$OUT" "rc=1"
+git reset -q --hard "$W"; google '{"production":{"4":"PUBLISHED"},"meanwhile":"./scripts/android-release.sh --force-update off"}'; prep > /dev/null 2>&1; is "off while a push waits for Google wins" "1 None" "$(low)"
+git reset -q --hard "$W"; echo "// next" >> "$JAVA"; git commit -qam "app change"; google '{"production":{"4":"PUBLISHED"}}'; touch "$COMMON/refuse-commit"; prep > /dev/null; rm "$COMMON/refuse-commit"
+google '{"down":true}'; prep > /dev/null; is "a wait that cannot be settled does not stop the version code" "5 1.5 " "$(names)"
 
 fi
 

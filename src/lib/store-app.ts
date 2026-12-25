@@ -8,6 +8,8 @@
  * doing it.
  */
 
+import storeAppMinimum from './store-app-minimum.json';
+
 export const STORE_APP_PACKAGE: string = import.meta.env.VITE_STORE_APP_PACKAGE || 'com.claritypledge.app';
 const STORAGE_KEY = 'cp_store_app';
 
@@ -15,10 +17,11 @@ export type StoreAppInfo = { shell: 'twa' | 'capacitor'; version: string | null 
 
 const VERSION_RE = /^[0-9]+(\.[0-9]+){0,3}$/;
 
-/** P1738 Solution 7: the oldest shell the site supports. Bump VITE_STORE_APP_MIN_VERSION to force an update. */
-export const MIN_STORE_APP_VERSION: string = VERSION_RE.test(import.meta.env.VITE_STORE_APP_MIN_VERSION ?? '')
-  ? (import.meta.env.VITE_STORE_APP_MIN_VERSION as string)
-  : '1';
+/**
+ * P1738 Solution 7: the oldest shell the site supports. Never edit the file by hand: `scripts/android-release.sh`
+ * raises it once Google has published the newer version, or people are stuck with nothing to update to (P1928).
+ */
+export const MIN_STORE_APP_VERSION: string = storeAppMinimum.minimum;
 
 /** Numeric per-part compare; a missing part is 0 ("1.2" equals "1.2.0"). Returns -1, 0 or 1. */
 export function compareVersions(a: string, b: string): number {

@@ -1,17 +1,24 @@
 /**
  * @file store-app-update-gate.tsx
  * @description P1738 Solution 7: inside the Android store app, a shell older than the site supports
- * gets a full-screen "please update" screen with the Google Play link. It never shows while a call
- * is on (useCallPresent): it disappears when a call starts and comes back when the call ends.
+ * gets a full-screen "please update" screen with the Google Play link. It never covers a call (P1928): it is away
+ * from the first ring until the call screen is closed, and it lies under the incoming call card (z-[80]), so a call
+ * the page learns about late still shows. It stays off /live and /transcribe, as the site's own update notice does.
  * [DRAFT COPY: awaiting founder approval.]
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useLocation } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
-import { useCallPresent } from '@/app/contexts/call-presence';
+import { useCallPresent, useCallShown } from '@/app/contexts/call-presence';
 import { isStoreAppTooOld, refreshStoreAppVersion, storeListingUrl } from '@/lib/store-app';
+import { handedOverCall, subscribeHandover } from '@/lib/store-app-calls';
 
 export function StoreAppUpdateGate() {
   const inCall = useCallPresent();
+  const callShown = useCallShown();
+  // Accepted on the phone's own call screen while the page still loads: the page has no call yet.
+  const handedOver = useSyncExternalStore(subscribeHandover, handedOverCall, () => null);
+  const { pathname } = useLocation();
   // The Capacitor app reports its version only when asked; redraw once the answer is in.
   const [, setAsked] = useState(false);
   useEffect(() => {
@@ -19,13 +26,14 @@ export function StoreAppUpdateGate() {
     void refreshStoreAppVersion().then(() => { if (live) setAsked(true); });
     return () => { live = false; };
   }, []);
-  if (inCall || !isStoreAppTooOld()) return null;
+  if (inCall || callShown || handedOver !== null || /^\/(live|transcribe)(\/|$)/.test(pathname)) return null;
+  if (!isStoreAppTooOld()) return null;
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="store-app-update-title"
-      className="fixed inset-0 z-[10000] flex flex-col items-center justify-center gap-6 bg-white px-6 text-center"
+      className="fixed inset-0 z-[70] flex flex-col items-center justify-center gap-6 bg-white px-6 text-center"
     >
       <h1 id="store-app-update-title" className="text-2xl font-semibold text-gray-900">
         Update the app

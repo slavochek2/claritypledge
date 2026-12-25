@@ -11,6 +11,7 @@ import {
   compareVersions,
   isStoreAppTooOld,
   storeListingUrl,
+  MIN_STORE_APP_VERSION,
   __resetStoreAppForTests,
 } from '@/lib/store-app';
 import { StoreAppUpdateGate } from '@/app/components/pwa/store-app-update-gate';
@@ -61,9 +62,10 @@ describe('isStoreAppTooOld', () => {
     expect(isStoreAppTooOld({ shell: 'twa', version: '3.0' }, '3')).toBe(false);
     expect(isStoreAppTooOld({ shell: 'capacitor', version: '4' }, '3')).toBe(false);
   });
-  it('uses the default minimum of 1 from the environment-less build', () => {
+  // Test changed (P1928, review round 3): the minimum is raised for real now, so "current" is whatever the site asks for.
+  it('uses the minimum of the build', () => {
     expect(isStoreAppTooOld({ shell: 'twa', version: '0.9' })).toBe(true);
-    expect(isStoreAppTooOld({ shell: 'twa', version: '1' })).toBe(false);
+    expect(isStoreAppTooOld({ shell: 'twa', version: MIN_STORE_APP_VERSION })).toBe(false);
   });
   it('builds the Play listing url', () => {
     expect(storeListingUrl()).toBe('https://play.google.com/store/apps/details?id=com.claritypledge.app');
@@ -73,20 +75,20 @@ describe('isStoreAppTooOld', () => {
 describe('StoreAppUpdateGate', () => {
   it('shows in an old TWA with the Play link', () => {
     stageTwa('0.5');
-    render(<StoreAppUpdateGate />);
+    render(<StoreAppUpdateGate />, { wrapper: MemoryRouter });
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Update in Google Play' })).toHaveAttribute('href', storeListingUrl());
   });
   it('is absent in a browser and when the version is current', () => {
-    const { container, rerender } = render(<StoreAppUpdateGate />);
+    const { container, rerender } = render(<StoreAppUpdateGate />, { wrapper: MemoryRouter });
     expect(container).toBeEmptyDOMElement();
-    stageTwa('1.0');
-    rerender(<StoreAppUpdateGate />);
+    stageTwa(MIN_STORE_APP_VERSION);
+    rerender(<StoreAppUpdateGate />, { wrapper: MemoryRouter });
     expect(container).toBeEmptyDOMElement();
   });
   it('hides while a call is present and returns after', () => {
     stageTwa('0.5');
-    render(<StoreAppUpdateGate />);
+    render(<StoreAppUpdateGate />, { wrapper: MemoryRouter });
     act(() => setCallPresent(true));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     act(() => setCallPresent(false));

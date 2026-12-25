@@ -4,8 +4,9 @@
  * reports a version that is too old (the app only answers when asked).
  */
 import { render, screen, cleanup } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it } from 'vitest';
-import { __resetStoreAppForTests } from '@/lib/store-app';
+import { __resetStoreAppForTests, MIN_STORE_APP_VERSION } from '@/lib/store-app';
 import { StoreAppUpdateGate } from '@/app/components/pwa/store-app-update-gate';
 
 type W = { Capacitor?: unknown };
@@ -19,12 +20,12 @@ function app(version: string) {
 describe('StoreAppUpdateGate in the Capacitor app', () => {
   it('shows "Update the app" once the app reports a too-old version', async () => {
     app('0.5');
-    render(<StoreAppUpdateGate />);
+    render(<StoreAppUpdateGate />, { wrapper: MemoryRouter });
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
   });
   it('stays hidden for a current version', async () => {
-    app('1.0');
-    const { container } = render(<StoreAppUpdateGate />);
+    app(MIN_STORE_APP_VERSION);
+    const { container } = render(<StoreAppUpdateGate />, { wrapper: MemoryRouter });
     await new Promise((r) => setTimeout(r, 0));
     expect(container).toBeEmptyDOMElement();
   });

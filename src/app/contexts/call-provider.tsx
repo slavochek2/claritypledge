@@ -17,7 +17,7 @@ import { getChatLiveTranscription, type ChatLiveTranscription } from '@/app/data
 import { primeCallSound } from '@/lib/calls/call-sounds';
 import { isIOSDevice } from '@/lib/device/is-ios';
 import { CallContext, callBusy, type CallContextValue } from './call-context';
-import { useReportCallPresent } from './call-presence';
+import { useReportCallPresent, useReportCallShown } from './call-presence';
 import { useServerEndReason } from './use-server-end-reason';
 import { useConfirmRemoval } from './use-removed-by-host';
 import { ringLive } from './direct-call-shared';
@@ -367,6 +367,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
   // The screen closes once nothing is open any more (ended, left, declined and closed).
   // D24: an abnormal end shows on the call screen with OK, so the screen stays open until it is dismissed.
+  useReportCallShown(busy, ringingOut, direct.incoming !== null, opening !== null, screenOpen, leftCall !== null); // P1928
   useCloseScreenWhenShut(busy || ringingOut || (call.status === 'failed' && !!call.failure && !dismissed) || leftCall !== null, setScreenOpen);
   const live = useBarLive(conversationId, call.status === 'in-call' || call.status === 'reconnecting', panelShown);
 
