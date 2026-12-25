@@ -49,6 +49,6 @@ export function whatBegins(now: CallNow, warning: string | null, limits: readonl
     ...(snapshot?.mine.kind === 'countdown' ? ['countdown'] : []),
     ...(warning ? [`transcript:${warning}`] : []),
     ...(now.model.mode === 'direct' && now.model.message ? ['alone'] : []),
-    ...limits.filter((l) => l.userId === now.userId).map((l) => `limit:${l.kind}`),
+    ...(limits.some((l) => l.userId === now.userId) ? ['limit'] : []),
   ];
 }

@@ -138,6 +138,9 @@ function columnClass(topLines: string | undefined, roundLine: boolean, isDesktop
   return cn('relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden', topLines, roundLine && ROUND_LINE_SPACE, pairRoom, bare && cn(BARE_COLUMN, !joinLine && BARE_MARKS));
 }
 
+/** OK on a call that did not start or is over: a refused one is still outgoing, so it is closed there. */
+const okPress = (ctx: Props['ctx'], model: ScreenModel) => (model.mode === 'refused' ? ctx.direct.closeOutgoing : ctx.dismiss);
+
 /** P1909: what hides with a phone's controls. Not drawn, never unmounted; shown, the box is not there for the layout. */
 function Hides({ away, children }: { away: boolean; children: ReactNode }) {
   return <div className={away ? 'hidden' : 'contents'}>{children}</div>;
@@ -179,7 +182,7 @@ export function RoomColumn(p: Props) {
                 model={model}
                 call={ctx.call}
                 preview={ctx.direct.preview}
-                onOk={model.mode === 'refused' ? ctx.direct.closeOutgoing : ctx.dismiss}
+                onOk={okPress(ctx, model)}
                 pinnedParticipantIds={game.pinnedIds}
                 listening={listening.enabled ? listening : undefined}
                 userId={userId}

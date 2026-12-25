@@ -77,7 +77,7 @@ const BEGINS: { name: string; query?: string; before?: (page: Page) => Promise<u
   { name: 'the call is about to end (plan)', before: (p) => answer(p, 'chat_call_plan_state', { host_limited: true, is_host: true, ends_at: inMinutes(5) }), event: { plan: true }, stays: '[data-testid="call-plan-banner"]' },
   { name: 'the call is about to end, for a guest (P1892)', before: (p) => answer(p, 'chat_call_plan_state', { host_limited: false, is_host: false, ends_at: inMinutes(4) }), event: { plan: true }, stays: '[data-testid="call-plan-banner"]' },
   // Its card is drawn by the app over the call (PlanUsageWarning.tsx), not by the call screen, so nothing stays here.
-  { name: 'the month is nearly used up (plan)', before: (p) => answer(p, 'my_plan', { plan: 'free', enforced: true, transcription_minutes_used: 95, transcription_minutes_limit: 100, mirror_used: 0, mirror_limit: 10 }), event: { usage: true } },
+  { name: 'the month is nearly used up (plan)', before: (p) => answer(p, 'my_plan', { plan: 'free', enforced: true, mirror_used: 45, mirror_limit: 50, mirror_unlimited: false }), event: { usage: true } },
   { name: 'recording starts', event: { recording: true }, stays: '[data-testid="call-activity-labels"]' },
   { name: 'someone else starts transcribing', event: { recordingIds: ['user-id-2'] }, stays: '[data-testid="call-live-session"]' },
 ];

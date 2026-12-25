@@ -69,7 +69,7 @@ export function useFixtureHappenings(ctx: CallContextValue, events: FixtureEvent
     setHostCall('conv-id-1');
     return () => setHostCall(null);
   }, [waiting]);
-  useEffect(() => { if (usage) void checkPlanUsage('transcription', viewerId); }, [usage, viewerId]);
+  useEffect(() => { if (usage) void checkPlanUsage(viewerId); }, [usage, viewerId]);
   return useMemo(() => ({
     ...ctx,
     call: { ...ctx.call, ...call },
