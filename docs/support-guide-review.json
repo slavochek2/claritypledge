@@ -459,6 +459,16 @@
       "at": "d11424b86ab9",
       "guide": "changed",
       "why": "Calls now says that in the Android app the camera switches off while you are away and comes back by itself. The small floating window is not promised: it needs app version 4, which is not released."
+    },
+    "2026-12-26 [product]: A host's Remove takes a person out of this call only; the registration and the chat stay, and only the host lets them back in (P1865)": {
+      "at": "a62a3deffa3e",
+      "guide": "changed",
+      "why": "The guide had no host controls; it now says the host can mute, mute all and remove, that only the person can unmute, and that a removed person stays registered and in the chat."
+    },
+    "P1865": {
+      "at": "6f568160b128",
+      "guide": "changed",
+      "why": "One sentence added to Calls: host mute, Mute all and Remove, unmute is the person's own, and only the host lets a removed person back in. Kept short: the guide is sent whole with every support request."
     }
   }
 }
