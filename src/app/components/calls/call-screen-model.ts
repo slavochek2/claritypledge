@@ -118,6 +118,11 @@ export function screenModel(ctx: CallContextValue, chats: readonly ChatSummary[]
   // Review round 4 (quality ratchet): the outgoing branch is its own helper.
   if (out) return outgoingModel(out, chats, now);
   const { call } = ctx;
+  // P1918: answered, and asking whether the call is recorded before it joins: the same screen as while it joins.
+  if (ctx.opening && !callBusy(call.status)) {
+    const chat = chats.find((c) => c.conversationId === ctx.opening);
+    return { conversationId: ctx.opening, chat, name: chatName(chat), direct: true, mode: 'connecting', status: CALL_SCREEN_COPY.connecting, message: null };
+  }
   // P1777 D3: after Leave, until the person acts. A Rejoin that failed lands on the end message below instead.
   if (ctx.left && !callBusy(call.status)) return leftModel(ctx.left, chats, ctx.held === true);
   const id = ctx.conversationId ?? (call.status === 'failed' ? ctx.lastConversationId : null);

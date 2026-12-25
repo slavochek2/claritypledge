@@ -332,7 +332,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const { endedByServer, quietEnd, dismiss } = useServerEndReason({ call, callIdRef, targetCallRef, account, setEndReason, setDismissed, put });
 
   // D16-D23: a direct call rings first and connects only after the answer.
-  const { direct, askJoin, declineJoin } = useDirectWiring(call, start, setScreenOpen, attempt, { account, accessToken: session?.access_token ?? null, busy, endedByServer, quietEnd });
+  const { direct, askJoin, declineJoin, opening, shownCall } = useDirectWiring(call, start, setScreenOpen, attempt, { account, accessToken: session?.access_token ?? null, busy, endedByServer, quietEnd });
   useCallSignals(direct, call, conversationId, call.leave);
   const { ring: ringDirect, closeOutgoing, leaveDirect } = direct;
   const ring = useRing(busy, conversationId, call.status, direct.outgoing, ringDirect, setScreenOpen, attempt);
@@ -364,8 +364,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
   const upload = useUploadView(uploads.progress, busy, recording.snapshot.mine.kind === 'recording');
   const value = useMemo<CallContextValue>(
-    () => ({ call, account, held, conversationId, lastConversationId: target, endReason, running, readChat, start: startRoom, leave, left: leftCall, rejoin, closeLeft, panelShown, showPanel, barSlots, registerBarSlot, dismissed, dismiss, live, direct, ring, screenOpen, setScreenOpen, recording, uploads: uploads.progress, upload }),
-    [call, account, held, conversationId, target, endReason, running, readChat, startRoom, leave, leftCall, rejoin, closeLeft, panelShown, showPanel, barSlots, registerBarSlot, dismissed, dismiss, live, direct, ring, screenOpen, recording, uploads.progress, upload],
+    () => ({ call: shownCall, account, held, conversationId, lastConversationId: target, endReason, running, readChat, start: startRoom, leave, left: leftCall, rejoin, closeLeft, panelShown, showPanel, barSlots, registerBarSlot, dismissed, dismiss, live, direct, ring, screenOpen: screenOpen || opening !== null, opening, setScreenOpen, recording, uploads: uploads.progress, upload }),
+    [shownCall, account, held, conversationId, target, endReason, running, readChat, startRoom, leave, leftCall, rejoin, closeLeft, panelShown, showPanel, barSlots, registerBarSlot, dismissed, dismiss, live, direct, ring, screenOpen, opening, recording, uploads.progress, upload],
   );
   return (
     <CallContext.Provider value={value}>

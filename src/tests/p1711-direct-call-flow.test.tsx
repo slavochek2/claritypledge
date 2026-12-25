@@ -335,6 +335,62 @@ describe('P1711 the person called', () => {
     expect(s.flow().incomingClosed).toBe('ended');
   });
 
+  it("P1918: the server's answered row before the Accept's own reply keeps the card, no longer ringing, until the call connects", async () => {
+    const s = setup();
+    await emit(incomingRow());
+    let reply: (v: unknown) => void = () => {};
+    const answered = incomingRow({ answeredAt: iso(T0 + 2000) });
+    h.respondCall.mockImplementation((_id: string, action: string) =>
+      (action === 'accept' ? new Promise((r) => { reply = r; }) : Promise.resolve({ ok: true, status: 'ringing', state: state(incomingRow()) })));
+    act(() => s.flow().accept());
+    await flush();
+    await emit(answered);
+    expect(s.flow().incoming).toMatchObject({ callId: 'call1', answering: true, answered: true });
+    await act(async () => { reply({ ok: true, status: 'answered', state: state(answered) }); await vi.advanceTimersByTimeAsync(0); });
+    expect(s.flow().incoming).toBeNull();
+    expect(s.d.connect).toHaveBeenCalledTimes(1);
+  });
+
+  it('P1918: Decline in that moment drops the Accept: the call is hung up, never joined', async () => {
+    const s = setup();
+    await emit(incomingRow());
+    let reply: (v: unknown) => void = () => {};
+    const answered = incomingRow({ answeredAt: iso(T0 + 2000) });
+    h.respondCall.mockImplementation((_id: string, action: string) => {
+      if (action === 'accept') return new Promise((r) => { reply = r; });
+      if (action === 'decline') return Promise.resolve({ ok: true, status: 'answered', state: state(answered) }); // refused: it is answered
+      return Promise.resolve({ ok: true, status: 'ringing', state: state(incomingRow()) });
+    });
+    act(() => s.flow().accept());
+    await flush();
+    await emit(answered);
+    act(() => s.flow().decline());
+    await flush();
+    expect(s.flow().incoming).toBeNull();
+    expect(h.respondCall).toHaveBeenCalledWith('call1', 'hang_up');
+    await act(async () => { reply({ ok: true, status: 'answered', state: state(answered) }); await vi.advanceTimersByTimeAsync(0); });
+    expect(s.d.connect).not.toHaveBeenCalled();
+  });
+
+  it('P1918: answered on another device while Accept here still waits for the microphone: the card closes at once', async () => {
+    const s = setup();
+    await emit(incomingRow());
+    h.acquireMic.mockImplementation(() => new Promise(() => {})); // the browser's question is still open
+    act(() => s.flow().accept());
+    await flush();
+    expect(s.flow().incoming).toMatchObject({ callId: 'call1', answering: true });
+    await emit(incomingRow({ answeredAt: iso(T0 + 2000) }));
+    expect(h.respondCall).not.toHaveBeenCalledWith('call1', 'accept');
+    expect(s.flow().incoming).toBeNull();
+  });
+
+  it('P1918 control: a call answered on another device, with no Accept here, closes the card at once', async () => {
+    const s = setup();
+    await emit(incomingRow());
+    await emit(incomingRow({ answeredAt: iso(T0 + 2000) }));
+    expect(s.flow().incoming).toBeNull();
+  });
+
   it('accept that wins connects to the call', async () => {
     const s = setup();
     await emit(incomingRow());

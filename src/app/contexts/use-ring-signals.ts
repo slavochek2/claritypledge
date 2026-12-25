@@ -24,7 +24,7 @@ const TITLE_EVERY_MS = 1000;
 export function useRingSignals(incoming: Incoming | null, outgoing: Outgoing | null): void {
   // A call already accepted on the phone's call screen does not ring again on the page while it is being answered.
   const handedOver = useSyncExternalStore(subscribeHandover, handedOverCall, () => null);
-  const ringId = incoming && !incoming.noticeOnly && incoming.callId !== handedOver ? incoming.callId : null;
+  const ringId = incoming && !incoming.noticeOnly && !incoming.answered && incoming.callId !== handedOver ? incoming.callId : null;
   const name = incoming?.callerName ?? null;
   const conversationId = incoming?.conversationId ?? null;
   // Review round 2 (Codex 11): the caller's name often arrives after ringing starts. It is read through a ref, so its

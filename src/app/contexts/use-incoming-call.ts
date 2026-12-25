@@ -142,6 +142,33 @@ function oldestRinging(account: string | null, calls: ReadonlyMap<string, KnownC
   return best;
 }
 
+/** P1918: the call the server shows answered while the reply to this tab's Accept is still out. Its card stays, still
+ *  answering, until that reply opens the call, or the page under it would show in between. An Accept not sent yet (the
+ *  browser still asks for the microphone) took nothing: the call was answered on another device, and the card closes. */
+function takenCall(answering: Answering | null, accept: InMedia | null, calls: ReadonlyMap<string, KnownCall>, gone: ReadonlySet<string>): KnownCall | undefined {
+  if (!answering || answering.micBlocked || gone.has(answering.callId)) return undefined;
+  if (accept?.callId !== answering.callId || !accept.sent) return undefined;
+  const k = calls.get(answering.callId);
+  return k?.call.answeredAt && !k.call.endedAt ? k : undefined;
+}
+
+/** What the card shows of a call: ringing, or `answered` with this tab's Accept still out (takenCall). */
+function incomingCard(k: KnownCall, answering: Answering | null, handedOver: string | null, answered: boolean, noticeOnly: boolean): Incoming {
+  const { id, conversationId, video } = k.call;
+  const mine = answering?.callId === id ? answering : null;
+  return {
+    callId: id,
+    conversationId,
+    video,
+    callerName: k.callerName,
+    callerAvatarUrl: k.callerAvatarUrl,
+    noticeOnly,
+    answering: (!!mine && !mine.micBlocked) || handedOver === id,
+    ...(answered && { answered: true }),
+    micBlocked: !!mine && mine.micBlocked,
+  };
+}
+
 export function useIncomingCall(a: Args) {
   const { calls, merge, endedCall, dRef, inSeq, media } = a;
   const { gone, hide, answering, setAnswering, incomingClosed, setIncomingClosed } = a.state;
@@ -317,8 +344,13 @@ export function useIncomingCall(a: Args) {
     })();
   }, [ringingIn, answering, wantVideo, setCameraRefused, clearPreMute, takeMedia, merge, endedCall, releaseForIncoming, hide, setIncomingClosed, connectTo, dRef, inSeq, outRef, inMedia, joinMedia, callsRef, setAnswering, abandonAccept, endIfTaken, timers, hangUpMine, owed]);
 
+  const taken = takenCall(answering, inMedia.current, calls, gone);
+  const takenId = taken?.call.id ?? null;
+
   const decline = useCallback(() => {
-    if (!inId) return;
+    // P1918: once the server has answered my Accept (its reply still out) the call no longer rings, but its card is up.
+    const id = inId ?? takenId;
+    if (!id) return;
     // Review round 2 (Codex 3): the microphone and camera held for a call of mine still going out stay with it.
     // Review round 5g (Codex 1): an Accept of this call still out is dropped as at its deadline. The server refuses a decline
     // of a call it has answered, so one it took is hung up instead.
@@ -328,24 +360,24 @@ export function useIncomingCall(a: Args) {
     // the Accept, or the decline failed). Sent first, the hang-up would end a call still ringing as missed, so the caller
     // would read "No answer" for a call the person declined.
     const m = inMedia.current;
-    const sentEpoch = m?.callId === inId && m.sent ? m.epoch : null;
-    if (m?.callId === inId) abandonAccept(inId, false);
+    const sentEpoch = m?.callId === id && m.sent ? m.epoch : null;
+    if (m?.callId === id) abandonAccept(id, false);
     else if (!m) {
       ++inSeq.current;
       releaseForIncoming();
     }
-    hide(inId);
-    setAnswering((s) => (s?.callId === inId ? null : s));
+    hide(id);
+    setAnswering((s) => (s?.callId === id ? null : s));
     // Review round 5o (Gemini 1): owed while the decline is out, as the Accept was, so a page close or a sign-out before its
     // reply still hangs up a call the server may have taken (the Accept's own hold ends with its reply).
-    const release = sentEpoch !== null ? owe(owed, inId) : null;
+    const release = sentEpoch !== null ? owe(owed, id) : null;
     // Review round 5o (Gemini 3): its retry belongs to the account that pressed Decline; an account change stops it.
     const e = epoch.current;
-    void sendWithRetry(inId, 'decline', () => epoch.current === e).then((r) => {
+    void sendWithRetry(id, 'decline', () => epoch.current === e).then((r) => {
       if (r.ok) merge(r.state);
-      if (sentEpoch !== null && !(r.ok && r.status === 'ended')) hangUpMine(inId, sentEpoch);
+      if (sentEpoch !== null && !(r.ok && r.status === 'ended')) hangUpMine(id, sentEpoch);
     }).finally(() => release?.());
-  }, [inId, hide, merge, releaseForIncoming, inSeq, inMedia, setAnswering, abandonAccept, hangUpMine, owed]);
+  }, [inId, takenId, hide, merge, releaseForIncoming, inSeq, inMedia, setAnswering, abandonAccept, hangUpMine, owed]);
 
   const dismissIncoming = useCallback(() => {
     if (inId) hide(inId);
@@ -353,18 +385,8 @@ export function useIncomingCall(a: Args) {
 
   // P1738: accepted on the phone's own call screen and being answered here: shown as answering, never as a new ring.
   const handedOver = useSyncExternalStore(subscribeHandover, handedOverCall, () => null);
-  const incoming: Incoming | null = ringingIn
-    ? {
-        callId: ringingIn.call.id,
-        conversationId: ringingIn.call.conversationId,
-        video: ringingIn.call.video,
-        callerName: ringingIn.callerName,
-        callerAvatarUrl: ringingIn.callerAvatarUrl,
-        noticeOnly: ios,
-        answering: (answering?.callId === ringingIn.call.id && !answering.micBlocked) || handedOver === ringingIn.call.id,
-        micBlocked: answering?.callId === ringingIn.call.id && answering.micBlocked,
-      }
-    : null;
+  const shown = ringingIn ?? taken; // a call ringing now is the one to answer
+  const incoming = shown ? incomingCard(shown, answering, handedOver, shown === taken, ios) : null;
 
   return { incoming, accept, decline, dismissIncoming };
 }

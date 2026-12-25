@@ -4,9 +4,11 @@
  * (review round 5h, quality ratchet; moved to its own file in P1793 for the same reason).
  */
 import { useCallback, useRef } from 'react';
-import type { Ref } from './direct-call-shared';
+import type { HeldMedia } from './use-held-media';
+import { useJoinCamera } from './use-join-camera';
 
-export function useJoinState(wantVideo: Ref<boolean>, clearPreMute: () => void) {
+export function useJoinState(media: Pick<HeldMedia, 'wantVideo' | 'clearPreMute' | 'heldCam' | 'setPreview'>) {
+  const { wantVideo, clearPreMute } = media;
   // 'started' until the engine reports joining, then 'joining' until it settles.
   const awaiting = useRef<'no' | 'started' | 'joining'>('no');
   // Review round 5 (Gemini delta 4): the join's own video choice, fixed when it starts, so an Accept or a ring that takes
@@ -33,5 +35,6 @@ export function useJoinState(wantVideo: Ref<boolean>, clearPreMute: () => void) 
     }
     return owned;
   }, [wantVideo, clearPreMute]);
-  return { awaiting, joinVideo, joinMedia, rejoined, dropJoin };
+  const joinCamera = useJoinCamera(joinVideo, joinMedia, media);
+  return { awaiting, joinVideo, joinMedia, rejoined, dropJoin, joinCamera };
 }

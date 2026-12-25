@@ -68,6 +68,8 @@ export interface CallContextValue {
   /** D24: the call screen covers the window (true) or is minimised to the strip (false). */
   screenOpen: boolean;
   setScreenOpen: (open: boolean) => void;
+  /** P1918: the chat of an answered direct call about to join (asking whether it is recorded): Connecting… already shows. */
+  opening?: string | null;
   /** P1799: this device's part in the call's studio recording. */
   recording: CallRecording;
   /** P1799: what is left to upload after a call; null in a call and when nothing is left. */

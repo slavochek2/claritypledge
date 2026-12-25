@@ -37,6 +37,8 @@ export interface Incoming {
   /** iPhone or iPad (D13): a notice only, no sound, no ringing report. */
   noticeOnly: boolean;
   answering: boolean;
+  /** P1918: the server has answered it for this Accept, whose own reply is still out: the card stays, the ring stops. */
+  answered?: boolean;
   /** The microphone was refused on Accept: the card shows help and keeps ringing to the deadline. */
   micBlocked: boolean;
 }
@@ -81,6 +83,9 @@ export interface DirectFlow {
   togglePreMute: () => void;
   /** The caller's camera is on while ringing (a video call, or turned on while ringing). */
   preCameraOn: boolean;
+  /** P1918: whether an answered call not connected yet will turn the camera on, and the press that changes it. */
+  joinCameraOn: boolean;
+  toggleJoinCamera: () => Promise<void>;
   togglePreCamera: () => void;
   /** P1777 D1: a camera chosen on the ringing screen. On: the preview moves to it (the old one stays if it fails). Off:
    *  remembered only, and it stays off. */

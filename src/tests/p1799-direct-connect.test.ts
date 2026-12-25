@@ -73,6 +73,35 @@ describe('useDirectConnect (P1799 review r1)', () => {
     expect(h.hangUp).not.toHaveBeenCalled();
   });
 
+  it('P1918: names the chat while it asks, and no longer once it goes on or is refused', async () => {
+    for (const join of [true, false]) {
+      const h = setup(true);
+      let answer: (v: boolean) => void = () => {};
+      h.confirm.mockImplementationOnce(() => new Promise((r) => { answer = r; }));
+      let connecting: Promise<void> | undefined;
+      act(() => { connecting = h.result.current.connect('conv-1'); });
+      expect(h.result.current.opening).toEqual({ id: 'conv-1', muted: false });
+      await act(async () => { answer(join); await connecting; });
+      expect(h.result.current.opening).toBeNull();
+    }
+  });
+
+  it('P1918: while it asks, Mute shows the choice made while ringing, and a press goes to the join', async () => {
+    const h = setup(true);
+    let answer: (v: boolean) => void = () => {};
+    h.confirm.mockImplementation(() => new Promise((r) => { answer = r; }));
+    let connecting: Promise<void> | undefined;
+    act(() => { connecting = h.result.current.connect('conv-1', { callId: 'call-1', muted: true }); });
+    expect(h.result.current.opening?.muted).toBe(true);
+    await act(async () => { answer(true); await connecting; });
+    expect(h.start).toHaveBeenLastCalledWith('conv-1', { callId: 'call-1', muted: true });
+    act(() => { connecting = h.result.current.connect('conv-1', { callId: 'call-1', muted: false }); });
+    await act(() => h.result.current.toggleOpeningMute());
+    expect(h.result.current.opening?.muted).toBe(true);
+    await act(async () => { answer(true); await connecting; });
+    expect(h.start).toHaveBeenLastCalledWith('conv-1', { callId: 'call-1', muted: true });
+  });
+
   it('before the notice exists it connects as before', async () => {
     const h = setup(null);
     await act(() => h.result.current.connect('conv-1'));

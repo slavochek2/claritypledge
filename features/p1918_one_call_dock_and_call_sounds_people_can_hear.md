@@ -118,7 +118,7 @@ No new words. Every string exists today.
 - Three thin waves (`blue-300`, 1.5 px) grow one after another, 1 s apart, from the edge of the other person's picture to 1.5 times its size, over 3 s, fading from 40% to nothing on the way. They end above the name, which on a phone's incoming screen stands 28 px under the picture. They take no room and take no presses. The picture keeps its size. With reduced motion one still ring is left. (Changed after the founder's test: the first version's three still rings, up to 2 times the picture, faded in place and crossed the name.)
 - Where: the caller's ringing screen while the caller's camera is off (with it on there is no picture, as today), and a phone's incoming call held upright.
 - Not on a desktop's incoming card, and not when the screen is 500 px high or less.
-- With reduced motion they stand still at 18%.
+- With reduced motion that one ring stands still at 18%.
 
 **Incoming on a phone**
 
@@ -254,7 +254,12 @@ once and not at the first tap.
 
 **Founder's test (2026-12-25).** Asked about D2 (no words), D5 (the sounds) and the four differences from the board, the founder
 answered "rest ok": all kept as built. One change asked for: the rings, which crossed the name and did not read as an
-animation, are now waves that end above it (UI Contract). Still to be seen again by the founder.
+animation, are now waves that end above it (UI Contract). Seen again: "works better". Then: picking up showed the chat for a
+moment. Between the answer and the join, the app asks the server whether the call is recorded, and in that time the ring's
+screen was closed and the call's was not yet open. The call screen now shows Connecting… from the answer on, and the incoming
+screen stays when the server's "answered" arrives before the reply to Accept. Mute works in that time: it shows the choice
+made while ringing, and a press goes to the join. Camera does the same until the call connects: turned off there,
+the camera stops at once and the call does not turn it on. The Android app's own call screen (locked phone) is P1921, not this.
 
 ## Cost Budget
 

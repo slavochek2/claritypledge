@@ -39,6 +39,7 @@ import {
 import { endMineOnUnload, endPendingRings, takeDirectToEnd, trackRing, useCallEnds, useUnloadState } from './use-call-unload';
 import { useHeldMedia, type HeldMedia } from './use-held-media';
 import { useOutgoingTimers } from './use-outgoing-timers';
+import type { JoinCamera } from './use-join-camera';
 import { useJoinState } from './use-join-state';
 import { useDirectEnd } from './use-direct-leave';
 import { useIncomingCall, useIncomingState } from './use-incoming-call';
@@ -77,7 +78,7 @@ export function useDirectCallFlow(d: DirectFlowDeps): DirectFlow {
   const { heldMic, heldCam, camSwitch, wantVideo, preMutedRef, setPreMuted, clearPreMute, setPreview, releaseHeld, takeMedia } = media;
   const dRef = useRef(d);
   dRef.current = d;
-  const { awaiting, joinVideo, joinMedia, rejoined, dropJoin } = useJoinState(wantVideo, clearPreMute);
+  const { awaiting, joinVideo, joinMedia, rejoined, dropJoin, joinCamera } = useJoinState(media);
   const { tokenRef, leftToRing, ending, owed, pendingRings } = useUnloadState(d.accessToken, d.account);
 
   /** An incoming answer that did not go ahead lets go of the media it took, unless a call of mine is still going out with
@@ -396,7 +397,7 @@ export function useDirectCallFlow(d: DirectFlowDeps): DirectFlow {
     ...incomingApi,
     incomingClosed: inState.incomingClosed,
     directCallId,
-    ...mediaApi(media, outgoing !== null || directCallId !== null),
+    ...mediaApi(media, outgoing !== null || directCallId !== null, joinCamera),
     ring,
     closeOutgoing,
     clearIncomingClosed: inState.clearClosed,
@@ -406,8 +407,9 @@ export function useDirectCallFlow(d: DirectFlowDeps): DirectFlow {
 
 /** What the screens read from the held media: the preview, the camera note and the controls before the call connects.
  *  Split from useDirectCallFlow (review round 5h, quality ratchet). */
-function mediaApi(media: HeldMedia, directOnScreen: boolean) {
+function mediaApi(media: HeldMedia, directOnScreen: boolean, joinCamera: JoinCamera) {
   return {
+    ...joinCamera,
     preview: media.preview,
     // Review round 5 (Gemini 2): the note belongs to a direct call on screen, never to a group call joined later.
     cameraRefused: media.cameraRefused && directOnScreen,

@@ -274,6 +274,24 @@ test('D6: answered, the buttons keep their size and their row, Chat arrives, and
       await route.continue();
     });
   }
+  // The question "is it being recorded" is held too, for a second: no frame may show the page under the call meanwhile.
+  for (const p of [pageA, pageB]) {
+    await p.route('**/rpc/get_call_recording_live*', async (route) => {
+      await new Promise((r) => { setTimeout(r, 1000); });
+      await route.continue().catch(() => undefined); // the page may be done with it
+    });
+    await p.evaluate(() => {
+      const w = window as unknown as { bareFrames: number; frames: number };
+      w.bareFrames = 0;
+      w.frames = 0;
+      const look = () => {
+        w.frames += 1;
+        if (!document.querySelector('[data-testid="incoming-call"], [data-testid="call-screen"]')) w.bareFrames += 1;
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+  }
   try {
     await pageB.getByTestId('incoming-accept').click();
     for (const [name, p] of [['caller', pageA], ['callee', pageB]] as const) {
@@ -295,6 +313,12 @@ test('D6: answered, the buttons keep their size and their row, Chat arrives, and
     await expect(screen(p)).toHaveAttribute('data-mode', 'direct', { timeout: 60_000 });
     await expect(p.getByTestId('call-tile')).toHaveCount(2, { timeout: 60_000 });
     await p.unroute('**/functions/v1/call-pass');
+  }
+  for (const [name, p] of [['caller', pageA], ['callee', pageB]] as const) {
+    const seen = await p.evaluate(() => { const w = window as unknown as { bareFrames: number; frames: number }; return { bare: w.bareFrames, frames: w.frames }; });
+    expect(seen.frames, `${name}: frames were watched`).toBeGreaterThan(30);
+    expect(seen.bare, `${name}: frames with the chat showing between the ring and the call`).toBe(0);
+    await p.unroute('**/rpc/get_call_recording_live*');
   }
   await expect(pageA.getByTestId('device-menu')).toHaveCount(0);
   await expect(pageA.getByTestId('call-sheet-more')).toHaveCount(0);

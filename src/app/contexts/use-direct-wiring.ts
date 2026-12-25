@@ -3,7 +3,7 @@
  * @description The direct call's wiring (ring first, connect on the answer, the P1799 recording join notice) and the call's
  * signals (ring sound and title, P1738's store-app ongoing-call service). Split from call-provider.tsx (quality ratchet).
  */
-import { useRef, type MutableRefObject } from 'react';
+import { useMemo, useRef, type MutableRefObject } from 'react';
 import type { JoinOptions, UseCall } from '@/lib/calls/use-call';
 import { useDirectConnect } from './use-direct-connect';
 import { useDirectCallFlow } from './use-direct-call-flow';
@@ -36,7 +36,7 @@ export function useDirectWiring(
 ) {
   const askJoin = useRef<((id: string, current?: () => boolean) => Promise<boolean>) | null>(null);
   const declineJoin = useRef<(() => void) | null>(null);
-  const { turnCameraOn, connect } = useDirectConnect(call.cameraOn, call.toggleCamera, start, setScreenOpen, askJoin, declineJoin, attempt);
+  const { turnCameraOn, connect, opening, toggleOpeningMute } = useDirectConnect(call.cameraOn, call.toggleCamera, start, setScreenOpen, askJoin, declineJoin, attempt);
   const direct = useDirectCallFlow({
     ...o,
     connect,
@@ -49,5 +49,16 @@ export function useDirectWiring(
     muted: call.muted,
     toggleMute: call.toggleMute,
   });
-  return { direct, askJoin, declineJoin };
+  // Only while the call is still this tab's: Leave, or the other person hanging up, closes the screen at once.
+  const now = direct.directCallId === null || o.busy ? null : opening;
+  // Before the engine has a join its Mute is the coming join's, and until the call connects so is its Camera.
+  const connecting = now !== null || (direct.directCallId !== null && call.status === 'joining');
+  const { joinCameraOn, toggleJoinCamera } = direct;
+  const shownCall = useMemo(() => (connecting ? {
+    ...call,
+    ...(now && { muted: now.muted, toggleMute: toggleOpeningMute }),
+    cameraOn: joinCameraOn,
+    toggleCamera: toggleJoinCamera,
+  } : call), [connecting, call, now, toggleOpeningMute, joinCameraOn, toggleJoinCamera]);
+  return { direct, askJoin, declineJoin, opening: now?.id ?? null, shownCall };
 }
