@@ -45,6 +45,8 @@ export const THIS_CHAT = 'this chat';
 
 /** [FOUNDER DECISION: copy, proposed] The one status line on the room page while all is well. */
 export const LISTENING_LINE = 'Listening. Your words appear here in a few seconds.';
+/** The recording bar's file did not download, so the microphone was never asked for (P1924, founder 2026-12-25). */
+export const START_CONNECTION_FAILED = 'Could not start transcribing. Check your connection and try again.';
 
 /** [FOUNDER DECISION: copy, proposed] The three-dot menu item. */
 export const TRANSCRIBE_MENU_LABEL = 'Transcribe';

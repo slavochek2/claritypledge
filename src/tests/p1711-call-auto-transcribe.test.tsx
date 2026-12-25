@@ -298,6 +298,8 @@ describe('P1711 joining a call transcript automatically', () => {
     expect(startFailureMessage(true, undefined)).toBeNull();
     expect(startFailureMessage(false, 'join')).toMatch(/Could not start transcribing/);
     expect(startFailureMessage(false, 'microphone')).toMatch(/microphone could not be opened/);
+    // P1924: the recording bar did not download; the microphone is not to blame, and it is told like a microphone failure.
+    for (const auto of [true, false]) expect(startFailureMessage(auto, 'connection')).toBe('Could not start transcribing. Check your connection and try again.');
   });
 
   // Added (round 120, Codex 2): reconnecting, the people are those from before, so a departed recorder's tile cannot start

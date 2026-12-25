@@ -47,15 +47,21 @@ export function stillResuming(gen: { current: number }, paused: { current: boole
   return () => !paused.current && gen.current === at;
 }
 
+/** The recording bar's file did not download, so the microphone was never asked for (P1924). */
+export class BarNotLoadedError extends Error {}
+
+/** Why a start failed after the join, for the message the person sees. */
+export const failedStartReason = (err: unknown) => (err instanceof BarNotLoadedError ? 'connection' as const : 'microphone' as const);
+
 /**
  * P1917: the microphone opens only once the bar is here. The bar is what says "Not recording" and holds Stop, so without it a
  * failed start would leave the microphone on with nothing on the page. The bar is tried like the tap; if it cannot load, this
- * fails as a microphone that did not open, which every caller already handles. Null when the capture ended meanwhile.
+ * throws BarNotLoadedError, and the person is told to check the connection (P1924). Null when the capture ended meanwhile.
  */
 export async function openMicWithBar(stillWanted: () => boolean): Promise<MediaStream | null> {
   if (!captureBarPart.loaded) {
     const here = await startTapWithRetry(() => withDeadline(captureBarPart.load()).then(() => undefined), stillWanted);
-    if (!here) throw new Error('the recording bar could not load');
+    if (!here) throw new BarNotLoadedError('the recording bar could not load');
     if (!stillWanted()) return null;
   }
   return acquireMic();

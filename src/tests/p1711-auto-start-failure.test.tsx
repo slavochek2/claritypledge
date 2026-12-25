@@ -64,6 +64,12 @@ describe('P1711 a failed automatic join, at the caller (round 121, Codex 5)', ()
     expect(warn).toHaveBeenCalledWith('[calls] joining the call transcript did not start:', 'the start failed');
   });
 
+  it('a join whose recording bar did not download is told to check the connection (P1924)', async () => {
+    h.startCapture.mockResolvedValue({ started: false, reason: 'connection' });
+    await run(auto);
+    expect(toast.error).toHaveBeenCalledWith('Could not start transcribing. Check your connection and try again.');
+  });
+
   it('control: a join whose microphone will not open is told', async () => {
     h.startCapture.mockResolvedValue({ started: false, reason: 'microphone' });
     await run(auto);

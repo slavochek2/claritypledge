@@ -73,7 +73,7 @@ import {
 } from './room-capture-storage';
 import { openCapturedRoom } from '@/app/data/event-chat-path';
 import { endGraceMs } from '@/lib/audio-upload-budget';
-import { loadSliceRecorder, openMicWithBar, startTapWithRetry, stillResuming } from './room-capture-tap';
+import { failedStartReason, loadSliceRecorder, openMicWithBar, startTapWithRetry, stillResuming } from './room-capture-tap';
 import { useFollowMicSwitch } from './room-capture-switch';
 import { emptyHandles, releaseDeadStream, type MediaHandles } from './room-capture-handles';
 import { useSpeakingCue } from './room-capture-speaking';
@@ -541,9 +541,9 @@ export function RoomCaptureProvider({ children }: { children: ReactNode }) {
     } catch (err) {
       // Joined, but nothing can be captured. Record the end so the server does not wait for
       // a device that will never send, and let the caller say so.
-      console.error('[room-capture] microphone could not start:', err);
+      console.error('[room-capture] could not start:', failedStartReason(err), err);
       await endMyCapture(room.id);
-      return { started: false, room: roomInfo, reason: 'microphone' };
+      return { started: false, room: roomInfo, reason: failedStartReason(err) };
     }
     return { started: true, room: roomInfo };
   }, [startMedia, endMyCapture]);

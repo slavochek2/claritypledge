@@ -31,8 +31,9 @@ export interface CaptureStartResult {
   started: boolean;
   /** Set when the person joined, whether or not capture started. */
   room?: CaptureRoomView;
-  /** `hours` (P1892): the month's hours are used up; HoursRefusedNotice says so, the caller shows nothing. */
-  reason?: 'join' | 'microphone' | 'hours';
+  /** `hours` (P1892): the month's hours are used up; HoursRefusedNotice says so, the caller shows nothing.
+   *  `connection` (P1924): the recording bar's file did not download, so the microphone was never asked for. */
+  reason?: 'join' | 'microphone' | 'hours' | 'connection';
 }
 
 /** A new start takes the last refusal's notice away. */

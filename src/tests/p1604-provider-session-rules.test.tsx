@@ -55,6 +55,7 @@ vi.mock('@/app/contexts/room-capture-core', async (importOriginal) => ({
   acquireCaptureLock: vi.fn().mockResolvedValue({ acquired: true, release: vi.fn() }),
 }));
 
+import { captureBarPart } from '@/app/components/session/capture-bar-part';
 import { RoomCaptureProvider, useRoomCapture } from '@/app/contexts/room-capture-context';
 import { SliceRefusedError } from '@/app/data/transcribe-slice-destination';
 import { STOPPED_ELSEWHERE_NOTICE, ROOM_ENDED_NOTICE } from '@/app/components/session/capture-copy';
@@ -266,5 +267,27 @@ describe('P1711: the provider passes a Stop on, and a plain end stays one argume
     await act(async () => { deny(new Error('NotAllowedError')); result = await pending; });
     expect(result).toMatchObject({ started: false, reason: 'microphone' });
     expect(endRpc.mock.calls).toEqual([['r1']]);
+  });
+
+  // Added (P1924): the bar's file is what failed, so the reason must not blame the microphone, which was never asked for.
+  it('a join whose recording bar will not download says connection, asks for no microphone and ends the seat', async () => {
+    createRoom.mockResolvedValueOnce(roomFor(1, 'chat-1'));
+    const loaded = captureBarPart.loaded;
+    captureBarPart.loaded = null;
+    const load = vi.spyOn(captureBarPart, 'load').mockRejectedValue(new Error('dropped'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.useFakeTimers();
+    try {
+      render(tree());
+      const mic = navigator.mediaDevices.getUserMedia as ReturnType<typeof vi.fn>;
+      mic.mockClear();
+      let pending: ReturnType<typeof ctx.startCapture> | undefined;
+      await act(async () => { pending = ctx.startCapture({ eventId: null, conversationId: 'chat-1', displayName: 'A' }); });
+      let result: Awaited<ReturnType<typeof ctx.startCapture>> | undefined;
+      await act(async () => { await vi.advanceTimersByTimeAsync(10_000); result = await pending; });
+      expect(result).toMatchObject({ started: false, reason: 'connection' });
+      expect(mic).not.toHaveBeenCalled();
+      expect(endRpc.mock.calls).toEqual([['r1']]);
+    } finally { vi.useRealTimers(); load.mockRestore(); captureBarPart.loaded = loaded; }
   });
 });

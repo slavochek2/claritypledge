@@ -18,6 +18,7 @@ import { RoomCaptureBarSlot } from '@/app/components/session/room-capture-bar-sl
 import { CallTileView } from '@/app/components/calls/call-tile';
 import { useCall, type UseCall } from '@/lib/calls/use-call';
 import { CALL_COPY } from './call-copy';
+import { START_CONNECTION_FAILED } from '@/app/components/session/capture-copy';
 
 type Capture = ReturnType<typeof useRoomCapture>;
 type PageUser = ReturnType<typeof useAuth>['user'];
@@ -37,7 +38,7 @@ function useTranscriptStart(capture: Capture, chatId: string, user: PageUser) {
         conversationId: chatId,
         displayName: user?.name || user?.email || 'Participant',
       });
-      if (!result.started) setStartError(result.reason === 'microphone' ? CALL_COPY.startMicFailed : CALL_COPY.startFailed);
+      if (!result.started) setStartError(result.reason === 'connection' ? START_CONNECTION_FAILED : result.reason === 'microphone' ? CALL_COPY.startMicFailed : CALL_COPY.startFailed);
     } catch {
       setStartError(CALL_COPY.startFailed);
     } finally {

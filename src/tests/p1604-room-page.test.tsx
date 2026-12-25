@@ -3,7 +3,7 @@
  * meter and faces under it, a link to the chat by name for a chat's room, one listening line, no bottom "Go back", and the phone's
  * bottom menu shown (the route leaves the hidden list).
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, within, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 
@@ -23,6 +23,7 @@ vi.mock('@/app/data/transcribe-service', () => ({
   fetchRoomPeople: vi.fn(async () => ({})),
 }));
 
+import { getRoomByCode } from '@/app/data/transcribe-service';
 import { TranscribeRoomPage } from '@/app/pages/transcribe-room-page';
 import { LISTENING_LINE } from '@/app/components/session/capture-copy';
 import { isBottomNavHiddenRoute } from '@/app/components/layout/bottom-nav-routes';
@@ -193,4 +194,18 @@ describe('Stop never navigates: the ended view is the room, in place (founder)',
     await screen.findByTestId('transcribe-room-header');
     expect(containerOf().className, 'the running room\'s container is the join view\'s').toBe(joinClass);
   });
+});
+
+describe('P1924 joined, but nothing records: the page says why', () => {
+  it.each([
+    ['connection', 'Could not start transcribing. Check your connection and try again. You can still read the chat.'],
+    ['microphone', 'Could not access your microphone. You can still read the chat.'],
+  ])('%s', async (reason, words) => {
+    vi.mocked(getRoomByCode).mockResolvedValue({ id: 'r1', code: 'ABC234', eventId: null } as never);
+    const startCapture = vi.fn(async () => ({ started: false, reason, room: { id: 'r1' } }));
+    show({ phase: 'idle', roomId: null, roomCode: null, conversationId: null, startCapture });
+    fireEvent.click(await screen.findByTestId('transcribe-join-button'));
+    expect((await screen.findByTestId('transcribe-mic-error')).textContent?.trim()).toBe(words);
+  });
+  afterEach(() => { vi.mocked(getRoomByCode).mockResolvedValue(null); });
 });

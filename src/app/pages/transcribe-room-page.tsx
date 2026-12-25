@@ -41,7 +41,7 @@ import {
   type TranscribeRoomMember,
   type TranscribeMessage,
 } from '@/app/data/transcribe-service';
-import { ROOM_NOT_FOUND } from '@/app/components/session/capture-copy';
+import { ROOM_NOT_FOUND, START_CONNECTION_FAILED } from '@/app/components/session/capture-copy';
 import { useRoomCapture, type CapturePhase } from '@/app/contexts/room-capture-context';
 import { RoomCaptureBarClaimSilent } from '@/app/components/session/room-capture-bar-slot';
 import { useLinksTriggerOverride } from '@/app/components/layout/event-links-context';
@@ -72,6 +72,7 @@ export function TranscribeRoomPage() {
   // Joined, but the microphone could not open: the room is still readable, as it always was
   // on this page. Nothing is captured, and the server has recorded this person's end.
   const [readOnlyRoomId, setReadOnlyRoomId] = useState<string | null>(null);
+  const [readOnlyWhy, setReadOnlyWhy] = useState(''); // P1924: why nothing records, set with readOnlyRoomId
   // The room as it was when the session ended: the text stays on screen and the banner can link to the chat.
   const lastRoom = useRef<{ roomId: string; conversationId: string | null } | null>(null);
   const [endedRoom, setEndedRoom] = useState<{ roomId: string; conversationId: string | null } | null>(null);
@@ -183,10 +184,12 @@ export function TranscribeRoomPage() {
       } else {
         result = await capture.startCapture({ eventId: null, displayName });
       }
-      if (!result.started && result.reason === 'microphone' && result.room) {
+      if (!result.started && (result.reason === 'microphone' || result.reason === 'connection') && result.room) {
         // The pre-P1307 page behaved exactly this way: in the room, reading, not recorded.
         wasInRoomRef.current = false;
         setReadOnlyRoomId(result.room.id);
+        // [FOUNDER DECISION: copy] — the microphone line is the page's existing placeholder, unchanged.
+        setReadOnlyWhy(result.reason === 'connection' ? START_CONNECTION_FAILED : 'Could not access your microphone.');
         setView('room');
         return;
       }
@@ -274,8 +277,7 @@ export function TranscribeRoomPage() {
             data-testid="transcribe-mic-error"
             role="status"
           >
-            {/* [FOUNDER DECISION: copy] — the page's existing placeholder, unchanged. */}
-            Could not access your microphone. You can still read the chat.
+            {readOnlyWhy} You can still read the chat.
           </p>
         </>
       ) : (

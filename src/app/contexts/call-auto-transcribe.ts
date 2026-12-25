@@ -26,6 +26,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import type { ChatLiveTranscription } from '@/app/data/chat-live-transcription';
+import { START_CONNECTION_FAILED } from '@/app/components/session/capture-copy';
 import { recorderInCall, recorderName } from './who-transcribes';
 
 const joined = new Map<string, string>();      // room id → the starter's name
@@ -139,9 +140,11 @@ export interface AutoJoinRoom {
 
 /** What a failed start tells this person: a message to show, or null when it is only logged. An automatic join that failed
  *  for a reason other than the microphone is not retried and not shown, since this person pressed nothing (review round 114,
- *  GLM 7; round 118, GLM 6); a microphone that would not open is always told. */
+ *  GLM 7; round 118, GLM 6); a microphone that would not open is always told, and so is a recording bar that would not
+ *  download (P1924, founder's wording 2026-12-25). */
 export function startFailureMessage(auto: boolean, reason: string | undefined): string | null {
   if (reason === 'microphone') return 'The microphone could not be opened, so nothing is being transcribed.';
+  if (reason === 'connection') return START_CONNECTION_FAILED;
   if (reason === 'hours') return null;   // P1892: HoursRefusedNotice says it
   return auto ? null : 'Could not start transcribing. Please try again.';
 }
