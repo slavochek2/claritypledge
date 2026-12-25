@@ -23,7 +23,7 @@ import {
   startingSoonEligible,
   type StartingSoonRsvp,
 } from '../_shared/starting-soon.ts';
-import { clearMessageIds } from '../_shared/rsvp-message-ids.ts';
+import { clearMessageIds, uncancelClearKeys } from '../_shared/rsvp-message-ids.ts';
 import { callerHasRsvp } from '../_shared/rsvp-guard.ts';
 import { hostAddRecipient } from '../_shared/host-add-recipient.ts';
 
@@ -204,7 +204,7 @@ async function handleUncancel(supabase: SupabaseClient, eventId: string, req: Re
 
   const { data: rsvps } = await supabase
     .from('event_rsvps')
-    .select('id, profile_id, mailgun_message_ids, profiles(email, name)')
+    .select('id, profile_id, mailgun_message_ids, reminder_scheduled_at, profiles(email, name)')
     .eq('event_id', eventId);
 
   if (!rsvps) return;
@@ -215,7 +215,8 @@ async function handleUncancel(supabase: SupabaseClient, eventId: string, req: Re
     // P1425: the reminder and feedback were withdrawn too, and their ids were left stored — so after
     // an uncancel the cron (which only sends a kind whose id is absent) never sent them again.
     // Cleared per key against a fresh read; anything still scheduled at Mailgun is cancelled first.
-    const cleared = await clearMessageIds(supabase, rsvp.id, ['reminder', 'feedback', 'starting_soon'], cancelIfReal);
+    // P1922: the reminder only while its time is still ahead (uncancelClearKeys says why).
+    const cleared = await clearMessageIds(supabase, rsvp.id, uncancelClearKeys(rsvp.reminder_scheduled_at, new Date()), cancelIfReal);
     if (cleared !== 'ok') {
       // The withdrawn ids are still stored, so the cron will NOT re-send these emails. Loud on purpose.
       console.error(`uncancel: could not clear message ids for rsvp ${rsvp.id} (${cleared}) — reminders will not be re-sent`);
@@ -310,7 +311,10 @@ async function handleUpdate(supabase: SupabaseClient, eventId: string, req: Requ
     // under the old times, and once they are cleared it schedules the new ones.
     const updatePayload: Record<string, unknown> = {};
 
-    updatePayload.reminder_scheduled_at = isoIfFuture(reminderScheduledAt, now);
+    // P1922: judged by the clock now, after this attendee's cancel, not the handler's start. The cron
+    // sends a reminder up to two hours late, so a time that passed while the handler ran — the old
+    // reminder possibly delivered and its cancel 'gone' — must store nothing, or it is sent again.
+    updatePayload.reminder_scheduled_at = isoIfFuture(reminderScheduledAt, new Date());
     // P1771: no event sends a feedback email; a time stored before that change is cleared.
     updatePayload.feedback_scheduled_at = null;
 

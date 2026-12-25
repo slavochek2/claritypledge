@@ -46,6 +46,18 @@ export const STUCK_PENDING_THRESHOLD_MS = 20 * 60 * 1000;
 /** Mailgun EU rejects an `o:deliverytime` further ahead than this. */
 export const DISPATCH_WINDOW_MS = 72 * 60 * 60 * 1000;
 
+/**
+ * P1922: how late the cron may still send a reminder. Without it the cron took only reminder times
+ * still in the future, so a time stored between two ticks (someone registering minutes before
+ * start − 24 h), a send that failed in the last half hour, or a claim stuck past the reminder time was never sent
+ * and never retried. Two hours covers those (one tick late, a stuck-claim takeover, three retries of
+ * a failed send). It is kept short because the reminder says "tomorrow": sent two hours late, that
+ * is wrong only for an event starting at 22:00 or later. A longer miss is an outage, stays unsent,
+ * and shows in the daily overdue check (P1256: a reminder for an event already under way is worse
+ * than silence).
+ */
+export const REMINDER_LATE_GRACE_MS = 2 * 60 * 60 * 1000;
+
 export interface RsvpRow {
   id: string;
   event_id: string;
@@ -70,9 +82,58 @@ export type DispatchOutcome =
   | 'skipped:already-claimed'
   | 'skipped:already-sent' // a stuck claim whose send WAS recorded: id repaired, nothing re-sent
   | 'skipped:stopped' // P1815: the person stopped this kind; STOPPED marker left, nothing (or the queued email withdrawn)
+  | 'skipped:too-late' // P1922: a late reminder would arrive on the event's own day ("tomorrow" would be wrong); schedule cleared
   | 'error:db' // the claim RPC or send-log read failed — counted as an error, never as a skip
   | 'error:writeback' // SENT, but the id could not be stored; the stuck path repairs it from the log
   | 'error:threw';
+
+/**
+ * P1922: the rows the cron considers for a reminder — the dispatcher's query, shared so a test runs the
+ * real selector. Unsent or stuck-PENDING, event not cancelled, reminder time in
+ * (now − REMINDER_LATE_GRACE_MS, now + DISPATCH_WINDOW_MS]. Returned unawaited, so a caller may add filters.
+ */
+export function reminderCandidates(supabase: SupabaseClient, now: Date) {
+  const windowEnd = new Date(now.getTime() + DISPATCH_WINDOW_MS).toISOString();
+  const lateFloor = new Date(now.getTime() - REMINDER_LATE_GRACE_MS).toISOString();
+  const stuckThreshold = new Date(now.getTime() - STUCK_PENDING_THRESHOLD_MS).toISOString();
+  return supabase
+    .from('event_rsvps')
+    .select(`
+      id, event_id, profile_id,
+      reminder_scheduled_at, reminder_attempted_at,
+      mailgun_message_ids,
+      profiles(email, name),
+      events!inner(id, title, datetime, duration_minutes, timezone, location, description, slug, host_id, status, preparation_enabled, series_slug, flow, canvas_timing)
+    `)
+    .neq('events.status', 'cancelled')
+    .or(
+      `and(reminder_scheduled_at.lte.${windowEnd},reminder_scheduled_at.gt.${lateFloor},mailgun_message_ids->>reminder.is.null),` +
+      `and(reminder_scheduled_at.lte.${windowEnd},reminder_scheduled_at.gt.${lateFloor},mailgun_message_ids->>reminder.eq.PENDING,reminder_attempted_at.lt.${stuckThreshold})`,
+    );
+}
+
+/** `at` when it is still ahead of the wall clock, else undefined (send now). */
+function futureOrUndefined(at: Date): Date | undefined {
+  return at.getTime() > Date.now() ? at : undefined;
+}
+
+/** The calendar date of `at` in `timeZone` (YYYY-MM-DD); an unknown or missing zone reads as UTC. Pure. */
+function localDate(at: Date, timeZone: string | null | undefined): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: timeZone || 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
+  } catch {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
+  }
+}
+
+/**
+ * P1922: a reminder whose time has passed is sent late only while it is still the day before the event
+ * where the event happens; the reminder says "tomorrow". Pure.
+ */
+export function lateReminderTooLate(scheduledAt: string, eventDatetime: string, timeZone: string | null | undefined, now: Date): boolean {
+  if (new Date(scheduledAt).getTime() > now.getTime()) return false;
+  return localDate(now, timeZone) >= localDate(new Date(eventDatetime), timeZone);
+}
 
 export function isStuckPending(attemptedAt: string | null, now: Date = new Date()): boolean {
   if (!attemptedAt) return false;
@@ -85,7 +146,7 @@ function withinDrift(stored: string, expected: Date): boolean {
 
 /**
  * P1425: which kinds THIS row should send on THIS tick. A kind is due only when its own scheduled
- * time is in (now, windowEnd] and it is unsent (or its claim is stuck). Pure.
+ * time is in (now − REMINDER_LATE_GRACE_MS, windowEnd] and it is unsent (or its claim is stuck). Pure.
  */
 export function dueKinds(
   rsvp: Omit<RsvpRow, 'id' | 'event_id' | 'profile_id' | 'profiles' | 'events'>,
@@ -96,7 +157,7 @@ export function dueKinds(
   const inWindow = (t: string | null) => {
     if (!t) return false;
     const ms = new Date(t).getTime();
-    return ms > now.getTime() && ms <= windowEnd.getTime();
+    return ms > now.getTime() - REMINDER_LATE_GRACE_MS && ms <= windowEnd.getTime(); // P1922: late but recent is still due
   };
   const unsent = (v: string | undefined, attemptedAt: string | null) =>
     v == null || (v === 'PENDING' && isStuckPending(attemptedAt, now));
@@ -144,6 +205,22 @@ async function preClaimStopOutcome(
   return 'skipped:stopped';
 }
 
+/**
+ * P1922: too late to say "tomorrow" (lateReminderTooLate). The schedule is cleared, only while it is
+ * unchanged and unsent, as a handler does for a time that has passed, so the daily overdue check does
+ * not count it forever. Null when the reminder may still be sent.
+ */
+async function skipIfTooLate(supabase: SupabaseClient, rsvp: RsvpRow, now: Date): Promise<DispatchOutcome | null> {
+  const scheduled = rsvp.reminder_scheduled_at;
+  if (!scheduled || !lateReminderTooLate(scheduled, rsvp.events.datetime, rsvp.events.timezone, now)) return null;
+  if (rsvp.mailgun_message_ids?.reminder == null) {
+    const { error } = await supabase.from('event_rsvps').update({ reminder_scheduled_at: null })
+      .eq('id', rsvp.id).eq('reminder_scheduled_at', scheduled).is('mailgun_message_ids->>reminder', null);
+    if (error) return 'error:db';
+  }
+  return 'skipped:too-late';
+}
+
 export async function dispatchReminder(
   supabase: SupabaseClient,
   rsvp: RsvpRow,
@@ -161,6 +238,9 @@ export async function dispatchReminder(
     return 'skipped:time-drift';
   }
 
+  const tooLate = await skipIfTooLate(supabase, rsvp, now);
+  if (tooLate) return tooLate;
+
   // P1815: a person who stopped event reminders is never claimed for. STOPPED (not an empty key) so
   // the "overdue and unsent" alarm and the cron's re-select ignore it. An unreadable stop sends
   // nothing and claims nothing: a stop must hold through a database hiccup; the next tick retries.
@@ -176,7 +256,7 @@ export async function dispatchReminder(
   );
   if (claim.status !== 'claimed') return claimOutcome(claim.status);
 
-  const deliverAt = new Date(rsvp.reminder_scheduled_at);
+  const scheduledAt = new Date(rsvp.reminder_scheduled_at);
   // P1380: on a Preparation-on event the reminder is about the preparation if it is not done.
   // A failed read degrades to today's reminder rather than skipping the send.
   // P1675 3c: a hike offers preparation without the stored flag (a copy; the flag is never written).
@@ -192,7 +272,10 @@ export async function dispatchReminder(
     isHike(event) ? await loadGroupChatUrl(supabase, rsvp.event_id, profileId) : null,
   ), event, isHike(event) ? await loadHikeAnswers(supabase, rsvp.event_id, profileId) : null, 'reminder');
   const sent = await sendEmail({
-    to: email, kind: 'event_reminder', accountFooter: true, stopCheck: { supabase, profileId }, ...reminder, deliverAt,
+    to: email, kind: 'event_reminder', accountFooter: true, stopCheck: { supabase, profileId }, ...reminder,
+    // P1922: a reminder sent late (inside REMINDER_LATE_GRACE_MS) goes out now. Decided here, after
+    // the reads above, so Mailgun is never handed a delivery time that passed while they ran.
+    deliverAt: futureOrUndefined(scheduledAt),
   });
   // P1815: stopped between the pre-claim check and the send: leave STOPPED over our claim, log nothing as failed.
   if (sent === EMAIL_STOPPED) {

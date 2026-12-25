@@ -20,6 +20,17 @@ import { type SupabaseClient } from './email-helpers.ts';
 import { STOPPED_MARKER } from './email-stops.ts';
 
 export type MessageKind = 'reminder' | 'feedback' | 'starting_soon';
+
+/**
+ * P1922: the ids an uncancel clears so the cron sends them again. The reminder only while its time is
+ * still ahead: once it has passed, the stored id may be a reminder already delivered (a cancel leaves it
+ * stored), and the cron now sends a reminder up to two hours late, so clearing it would send it twice.
+ * The uncancel email itself carries the event's details. Pure.
+ */
+export function uncancelClearKeys(reminderScheduledAt: string | null, now: Date): MessageKind[] {
+  const reminderAhead = !!reminderScheduledAt && new Date(reminderScheduledAt).getTime() > now.getTime();
+  return reminderAhead ? ['reminder', 'feedback', 'starting_soon'] : ['feedback', 'starting_soon'];
+}
 type MessageKey = MessageKind | 'starting_soon_for';
 type Patch = Partial<Record<MessageKey, string | null>>;
 

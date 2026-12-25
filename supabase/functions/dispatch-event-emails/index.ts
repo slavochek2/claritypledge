@@ -15,7 +15,7 @@ import {
   DISPATCH_WINDOW_MS,
   dispatchRsvp,
   isErrorOutcome,
-  STUCK_PENDING_THRESHOLD_MS,
+  reminderCandidates,
   type RsvpRow,
 } from '../_shared/event-dispatch.ts';
 import {
@@ -33,24 +33,8 @@ const CRON_SECRET = Deno.env.get('CRON_SECRET') ?? '';
 async function runDispatch(supabase: SupabaseClient): Promise<{ dispatched: number; errors: number }> {
   const now = new Date();
   const windowEnd = new Date(now.getTime() + DISPATCH_WINDOW_MS);
-  const stuckThreshold = new Date(now.getTime() - STUCK_PENDING_THRESHOLD_MS);
-
-  // Query rows eligible for reminder dispatch
-  // Includes stuck PENDING rows (attempted_at older than threshold)
-  const { data: rows, error } = await supabase
-    .from('event_rsvps')
-    .select(`
-      id, event_id, profile_id,
-      reminder_scheduled_at, reminder_attempted_at,
-      mailgun_message_ids,
-      profiles(email, name),
-      events!inner(id, title, datetime, duration_minutes, timezone, location, description, slug, host_id, status, preparation_enabled, series_slug, flow, canvas_timing)
-    `)
-    .neq('events.status', 'cancelled')
-    .or(
-      `and(reminder_scheduled_at.lte.${windowEnd.toISOString()},reminder_scheduled_at.gt.${now.toISOString()},mailgun_message_ids->>reminder.is.null),` +
-      `and(reminder_scheduled_at.lte.${windowEnd.toISOString()},reminder_scheduled_at.gt.${now.toISOString()},mailgun_message_ids->>reminder.eq.PENDING,reminder_attempted_at.lt.${stuckThreshold.toISOString()})`
-    );
+  // P1922: the query lives beside dueKinds, with the late-send floor (REMINDER_LATE_GRACE_MS).
+  const { data: rows, error } = await reminderCandidates(supabase, now);
 
   if (error) {
     console.error('dispatch query error:', error.message);

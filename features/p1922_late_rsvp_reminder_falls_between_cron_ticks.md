@@ -11,15 +11,17 @@ exec_model: opus
 exec_effort: high
 tags: [event-emails, reminder, cron, dispatch]
 disclosure: public
-delivery_stage: reproduce
-pipeline_ran: [create-bug, reproduce]
+delivery_stage: fix
+pipeline_ran: [create-bug, reproduce, fix]
 reproduce_artifact:
   test_file: supabase/functions/_shared/p1922-late-rsvp-reminder.test.ts
-  root_cause: "send-event-emails stores reminder_scheduled_at less than one */30 tick away and leaves sending to the cron, whose query and dueKinds take only times > now; RSVP, event move and uncancel all hit it"
+  root_cause: "the */30 dispatcher's query and dueKinds take only reminder times > now, so a time stored less than one tick away (late RSVP, edit or uncancel in the band) or a send that failed or stuck in the last half hour is never sent and never retried"
   confidence: high
-  surfaces_in_scope: [send-event-emails handleRsvp (incl. host add from waiting list), handleUpdate, handleUncancel]
+  surfaces_in_scope: [dispatch-event-emails reminder query (reminderCandidates), event-dispatch dueKinds and dispatchReminder, send-event-emails handleUncancel and handleUpdate, email-stop-apply clearStops]
   surfaces_deferred: []
   reproduced_at: 2026-12-25
+spec_review_hash: 95149395facda4dd653ef493f809dc84e5f1376fb96e9deb36e9684407f91db5
+spec_review_vendors: [codex, gemini, openrouter]
 ---
 
 # P1922: An RSVP made in the last half hour before the reminder time never gets its reminder
@@ -37,6 +39,12 @@ Two halves that each look right on their own:
 
 An RSVP whose reminder time falls before the next tick is therefore never selected: the tick before it ran before the row existed, and every tick after it sees a time in the past.
 
+The spec review (2026-12-25) found the same cause behind other writers, all ending in an unsent reminder and a permanently raised alarm:
+
+- `handleUpdate` cancels and clears the reminder on **any** edit, not only a move (the client sends `update` for a title, place or link change), and rewrites the same time. An edit inside the last half hour drops every attendee's reminder.
+- `handleUncancel` clears the reminder id and leaves the time as it was, so an uncancel inside the band, or after the reminder time, is never re-sent.
+- A failed send (Mailgun failure, unknown stop state, database error) releases the claim "so the next tick retries", and a claim stuck as PENDING is taken over only while the time is still ahead. Inside the last half hour there is no next tick.
+
 Prod evidence (read-only, 2026-12-25): one registrant's RSVP for a hike starting 2026-12-26 02:00 UTC. `rsvped_at` 01:57:14Z, `reminder_scheduled_at` 02:00:00Z, no Mailgun ids. The 02:00:04Z tick no longer saw it. The confirmation email went out at 01:57:17Z (`email_send_log` status `sent`), so the person has the event's details; what they lost is the reminder the confirmation page promised.
 
 Rate: 1 such row in the last 120 days. The 8 other overdue-and-unsent rows in that window are the 2026-09-05 outage fixed by P1256, below the daily check's floor.
@@ -44,24 +52,27 @@ Rate: 1 such row in the last 120 days. The 8 other overdue-and-unsent rows in th
 ## Invariants
 
 - A registrant who is told "We'll remind you by email" (P1675 R14: before start − 24 h) gets the reminder. Dropping the reminder for late registrants instead would break that line on the confirmation page.
+  - Scope note (review M4): that line appears only on a hike's preparation room, for someone who chose neither "now" nor the meeting point. The fix covers every event anyway: every other registrant before start − 24 h gets a reminder, and the daily check alarms on any that does not.
 - One reminder per RSVP: whatever sends early must use the existing atomic claim (`claimMessage` via `dispatchReminder`), so a cron tick that races it cannot send a second copy.
 - The reminder still arrives at start − 24 h, not at registration time (Mailgun `deliverAt`, as the cron path already does).
+  - Amended 2026-12-25 (P1922 fix): when the reminder time is reached by no tick ahead of it, the first tick after it sends at once, so it can arrive up to 30 minutes late, and less than 2 hours late after failed sends, and only while it is still the day before the event in the event's time zone (the reminder says "tomorrow"). It is never sent before start − 24 h.
+- One reminder per RSVP also holds for a late send: once a reminder's time has passed, no writer clears its id or marker (an uncancel, turning reminders back on) and no edit re-stores that time, because the id may belong to a reminder already delivered.
 
 ## Reproduction Steps
 
 1. TEST stack with the `dispatch-event-emails` cron (or invoke the function by hand on a fixed clock).
 2. Create an event whose start is 24 h + 10 min from now.
-3. Register for it as a verified user (the confirmation page says "We'll remind you by email.").
+3. Register for it as a verified user.
 4. Wait for (or simulate) the next dispatcher tick after start − 24 h has passed.
 5. Observe: `event_rsvps.mailgun_message_ids->>'reminder'` stays null; no reminder is sent.
 
 **Reproduction rate:** 100% when the registration and the reminder time fall between the same two ticks.
 
-**Reproduced 2026-12-25** (pure Deno canary, `supabase/functions/_shared/p1922-late-rsvp-reminder.test.ts`, walks every cron tick after the write): registered 2 min 46 s before, 29 min before, and every 10 s step across the last 35 min before the reminder time, the reminder is sent by nobody (`AssertionError: registered 10s before the reminder time: nobody sends it`). Guards pass: 2 h before, the cron sends it; after the reminder time, nobody does.
+**Reproduced 2026-12-25** (pure Deno canary, `supabase/functions/_shared/p1922-late-rsvp-reminder.test.ts`, walks every cron tick after the write): registered 2 min 46 s before, 29 min before, and every 10 s step across the last hour before the reminder time, no tick sends the reminder (`AssertionError: registered 10s before the reminder time: no tick sends it`). The canary was first written against an early-dispatch fix and rewritten for the fix below; against the old `> now` bound (the grace set to 0) it fails 4 of 6, the 4th being the grace guard.
 
 ## Expected Behavior
 
-The reminder is delivered at start − 24 h, as it is for every earlier registrant, and the row carries a reminder message id.
+The reminder is delivered at start − 24 h, as it is for every earlier registrant, or, when no tick reaches the reminder time ahead of it, by the first tick after it. The row then carries a reminder message id and the daily check's alarm stays clear.
 
 ## Actual Behavior
 
@@ -72,6 +83,8 @@ No reminder, no error anywhere. The row's past `reminder_scheduled_at` with no m
 - `supabase/functions/send-event-emails/index.ts` — `handleRsvp` reminder scheduling (~line 126–134; the host adding someone from the waiting list goes through it too); `handleUpdate` (~line 313); `handleUncancel` (~line 196: clears the reminder id and leaves the resend to the cron, so an uncancel inside the band hits the same gap)
 - `supabase/functions/dispatch-event-emails/index.ts` — reminder query, lines 50–53
 - `supabase/functions/_shared/event-dispatch.ts` — `dueKinds`, `dispatchReminder`, `DISPATCH_WINDOW_MS`
+- `supabase/functions/_shared/email-stop-apply.ts` — `clearStops` (turning reminders back on)
+- `supabase/functions/_shared/rsvp-message-ids.ts` — `uncancelClearKeys` (new, used by `handleUncancel`)
 
 ## Severity
 
@@ -79,22 +92,37 @@ No reminder, no error anywhere. The row's past `reminder_scheduled_at` with no m
 
 ## Fix Approach
 
-Follow the precedent `handleRsvp` already has for the starting-soon email (P1380, ~line 135: "registered less than 45 min before start — the next cron tick may be after the start, so this RSVP's starting-soon email is dispatched now"):
+The dispatcher takes a reminder time less than 2 hours in the past (`REMINDER_LATE_GRACE_MS`, next to `DISPATCH_WINDOW_MS`) and sends a late one at once. Every writer that could expose an already-delivered reminder to that grace is closed.
 
-1. Add one exported constant next to `DISPATCH_WINDOW_MS`: the dispatcher's tick interval plus margin (35 min).
-2. In `handleRsvp`, after the reminder time is stored, when it is closer than that constant, read the row with the dispatcher's select and call `dispatchReminder` now. It claims atomically and hands Mailgun `deliverAt = reminder_scheduled_at`, so delivery is still at start − 24 h and a racing tick is refused by the claim.
-3. Apply the same to `handleUpdate` when a moved event's new reminder time is that close, and to `handleUncancel` after it clears the reminder id.
+1. `reminderCandidates` (in `_shared/event-dispatch.ts`, used by `dispatch-event-emails`) is the cron's query, moved beside `dueKinds` so a test runs it. The lower bound of both reminder clauses (unsent, and stuck PENDING) moves from `now` to `now − REMINDER_LATE_GRACE_MS`. `dueKinds` uses the same bound; it applies to the reminder only.
+2. `dispatchReminder`: a late reminder is sent only while it is still the day before the event in the event's time zone (`lateReminderTooLate`); otherwise it is skipped and its schedule cleared, so the daily check does not count it forever. Mailgun gets `deliverAt = reminder_scheduled_at` only when that time is still ahead at the send itself; otherwise the email goes out now.
+3. `handleUncancel` clears the reminder id only while the reminder time is ahead (`uncancelClearKeys`). After it, the stored id may be a reminder already delivered before the cancel, and the uncancel email carries the event's details.
+4. `handleUpdate` judges whether the reminder time is still ahead by the clock at the write, after that attendee's cancel, not the handler's start. A time that passed while the handler ran stores nothing.
+5. `clearStops`: when reminders are turned back on, a STOPPED marker on a reminder whose time has passed stays (clock read per row). A stop that found the reminder already delivered leaves STOPPED, and clearing it would send it twice.
 
-Rejected: shrinking the promise (store no reminder inside the band) contradicts P1675 R14's page copy. Widening the dispatcher's lower bound into the past would also send reminders for rows a tick legitimately missed during an outage, which the daily check's comments call worse than silence.
+What this covers: the late RSVP, an edit or uncancel inside the last half hour before the reminder time, a failed send, and a stuck claim. What it deliberately does not: an edit, uncancel or re-enable after the reminder time sends no reminder (the update or uncancel email carries the details; a person who stopped reminders asked for none), and stores nothing the daily check would count. The writers keep their behaviour otherwise; the existing atomic claim still refuses a second send and a cancelled event.
+
+Why 2 hours: the longest legitimate delay is three failed-send retries, or a stuck-claim takeover (20 min) plus one tick. A longer miss is an outage. It stays unsent and shows in the daily overdue check, as P1256 intends ("a reminder for an event that already happened is worse than silence").
+
+Known limits (pre-existing P1425 races, not widened here): a dispatcher that dies after Mailgun accepted a send and before the send log is written can be taken over and send again; a cancel or a host removal landing after the claim and before the send does not stop it.
+
+Rejected:
+- Early dispatch at write time for a reminder time less than 35 min ahead (the first version of this spec, built and then dropped after the review). It covered only the writers it was added to, needed a separate guard in each, and left failed sends and stuck claims inside the band with no retry. Unmoved edits, uncancel after the reminder time and turning reminders back on were all still lost. Four reviewers found these gaps independently.
+- Shrinking the promise (storing no reminder inside the band) contradicts P1675 R14's page copy.
 
 Not in scope: the one existing prod row (identified in the 2026-12-25 `/day` report). Clearing its `reminder_scheduled_at` is a prod write and waits for the founder.
 
 ## Acceptance Criteria
 
-- [ ] A registration made 10 minutes before start − 24 h gets a reminder scheduled for start − 24 h (row carries a reminder message id right after registration).
-- [ ] A registration made 2 hours before start − 24 h is unchanged: nothing is sent at registration, the cron sends it.
+- [ ] A registration made 10 minutes before start − 24 h gets its reminder from the first tick after start − 24 h, at most 30 minutes late (Deno canary, every 10 s offset in the last hour).
+- [ ] A registration made 2 hours before start − 24 h is unchanged: a tick before the reminder time hands it to Mailgun for delivery at start − 24 h.
 - [ ] A registration after start − 24 h is unchanged: no reminder.
-- [ ] A cron tick running at the same moment as the early dispatch does not send a second reminder (claim refuses it).
-- [ ] An event moved so its new reminder time is 10 minutes away gets the reminder at the new time.
-- [ ] An event uncancelled 10 minutes before its reminder time sends the reminder at that time.
-- [ ] Deno tests for the cases above pass, and the existing event-email Deno tests still pass.
+- [ ] Late reminder, live on TEST through the cron's own query with Mailgun stubbed: sent once with no delivery time, the id is stored, and two more ticks send nothing.
+- [ ] Two ticks at the same moment on a late row send exactly one reminder (live on TEST).
+- [ ] A reminder time 3 hours past is not selected; a cancelled event's late reminder is not sent; a claim stuck PENDING 25 min past a reminder time 5 min gone is taken over and sent once (live on TEST).
+- [ ] A send that fails at the reminder time is retried by the next tick after it and sent once (live on TEST, Mailgun failing once).
+- [ ] A late reminder that would arrive on the event's own local day is not sent and its schedule is cleared (pure, 23:30 Bangkok event; live on TEST).
+- [ ] An uncancel after the reminder time leaves the reminder id; before it, clears it as before.
+- [ ] Turning reminders back on after the reminder time leaves STOPPED; before it, clears STOPPED as before.
+- [ ] Known-bad controls fail: the query's old `> now` bound, the event-day guard removed, and uncancel always clearing the reminder.
+- [ ] The existing event-email Deno tests pass (P1425 dispatch, P1815 stops, P1380 emails), with live lanes counted as run, not skipped; the three changed functions type-check.

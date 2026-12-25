@@ -37,11 +37,12 @@ Deno.test('P1771 dueKinds: a due feedback time is ignored; the reminder on the s
   assertEquals(dueKinds(withFeedback(10, { reminder_scheduled_at: iso(5) }), NOW), { reminder: true });
   assertEquals(dueKinds(withFeedback(10), NOW), { reminder: false });
 });
-Deno.test('dueKinds: sent / fresh PENDING not due; stuck PENDING due; past not due', () => {
+Deno.test('dueKinds: sent / fresh PENDING not due; stuck PENDING due; up to 2 h past due, older not (P1922)', () => {
   assertFalse(dueKinds(row({ reminder_scheduled_at: iso(5), mailgun_message_ids: { reminder: '<x>' } }), NOW).reminder);
   assertFalse(dueKinds(row({ reminder_scheduled_at: iso(5), mailgun_message_ids: { reminder: 'PENDING' }, reminder_attempted_at: iso(-0.1) }), NOW).reminder);
   assert(dueKinds(row({ reminder_scheduled_at: iso(5), mailgun_message_ids: { reminder: 'PENDING' }, reminder_attempted_at: iso(-8) }), NOW).reminder);
-  assertFalse(dueKinds(row({ reminder_scheduled_at: iso(-1) }), NOW).reminder);
+  assert(dueKinds(row({ reminder_scheduled_at: iso(-1) }), NOW).reminder); // P1922: late but inside the grace
+  assertFalse(dueKinds(row({ reminder_scheduled_at: iso(-3) }), NOW).reminder); // P1922: past the 2 h grace
   assert(dueKinds(row({ reminder_scheduled_at: iso(72) }), NOW).reminder); // boundary is inclusive
   assertFalse(dueKinds(row({ reminder_scheduled_at: iso(72.5) }), NOW).reminder, 'Mailgun refuses more than 72h ahead');
 });
