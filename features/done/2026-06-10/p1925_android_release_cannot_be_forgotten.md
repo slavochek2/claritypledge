@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: task
 rank: 454
 workstream: infrastructure
 created_date: '2026-12-25'
 tags: [android, google-play, push, day]
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
@@ -15,6 +14,7 @@ driver: anomaly
 related: [p1738, p1732, p1913, p1910]
 spec_review_hash: a784071bddd0d9d79a955de0db4f934ca35ec1da0630c68aa3eb0c8f516326e1
 spec_review_vendors: [codex, gemini, openrouter]
+completed_at: 2026-12-25
 ---
 
 # P1925: An Android app release cannot be forgotten
@@ -132,7 +132,7 @@ Not tried for real yet: a signed build and upload through the script. The same b
 
 ## Related
 
-- [P1738](done/2026-06-10/p1738_android_app_with_ringing_calls.md): the app and its signing
-- [P1732](done/2026-06-10/p1732_push_deploys_stale_prod_functions.md): the same shape for server functions
-- [P1913](done/2026-06-10/p1913_back_after_google_sign_in_shows_account_chooser.md): the fix that waited
-- [P1910](p1910_android_floating_call_window.md): the next app release (its text says version 3; it takes the next free one)
+- [P1738](p1738_android_app_with_ringing_calls.md): the app and its signing
+- [P1732](p1732_push_deploys_stale_prod_functions.md): the same shape for server functions
+- [P1913](p1913_back_after_google_sign_in_shows_account_chooser.md): the fix that waited
+- [P1910](../../p1910_android_floating_call_window.md): the next app release (its text says version 3; it takes the next free one)
