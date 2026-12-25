@@ -155,6 +155,14 @@ What the founder saw at the unlock: "for a second it just goes like smaller than
 
 **Found in review, written down, not changed:** the test that compares the message names on both sides (app and website) does not check the word `floating` inside the `callFloating` message.
 
+### The same code on the Galaxy S25 Ultra (Android 17, 2026-12-26)
+
+Run with the test app, so this does not replace step 3 of "Release of version 4": the build from Google Play is still to be checked there.
+
+- Home during a call, the status bar with the controls, the cross, a minimised call, a call in the background, a second ring and the look of the window: passed.
+- The founder floated the call over another app, then locked the phone once from the call screen and twice while floating: the sound never stopped and the video was back within 3 seconds of unlocking.
+- The test app was removed afterwards; the real app (version 3) was not touched.
+
 ## Invariants
 
 - Leaving the app never ends, mutes or unmutes a call.

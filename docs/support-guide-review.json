@@ -454,6 +454,11 @@
       "at": "143075caf12f",
       "guide": "no change",
       "why": "A late registration now gets its event reminder; the guide never described reminder timing, only that reminders can be turned off."
+    },
+    "P1910": {
+      "at": "d11424b86ab9",
+      "guide": "changed",
+      "why": "Calls now says that in the Android app the camera switches off while you are away and comes back by itself. The small floating window is not promised: it needs app version 4, which is not released."
     }
   }
 }
