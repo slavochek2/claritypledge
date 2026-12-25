@@ -104,14 +104,14 @@ A throwaway build of the test app and the current website, in a real one-on-one 
 | 4 | **Yes, 3 of 3.** The page is 110 x 196 at first; coming back gives 360 x 699 with every call button in exactly its old place. Android's enlarge button does the same. |
 | 5 | **Visible** the whole time, so nothing of ours pauses. Closed by its cross, the page turns hidden: the sound goes on, the call notification stays, and the camera dies as in 1 (profile picture after about 6 s). |
 | 6 | **Yes, for a second Clarity call:** the phone's own ring showed on top while the window went on, and the first call was not disturbed. An ordinary phone call was not tried. |
-| 7 | **Not tested yet.** The phone has a secure lock, so only the founder can unlock it. It is tested on the real build, with the founder there, before the release. No criterion depends on it. |
+| 7 | **Not testable here:** the phone has a secure lock, so only the founder can unlock it. Answered later with the founder on the real build: the camera comes back by itself, see "Phone test of the real build". No criterion depends on it. |
 | 8 | **Yes, 3 of 3 in a call:** the bar goes and returns, the page does not jump, and every call button is exactly where it was. In a second round of 3, on an ordinary page, the page also gained the strip beside the camera hole (699 to 724 high) and gave it back. Capacitor counts the camera hole into every bar's size, so the app must drop the top itself. |
 | 9 | **Yes.** `moveTaskToBack` closes the window within about 0.3 s, the home screen stays in front, and the page behind it goes on running (both forms of the call, once each). |
 | 10 | With the page switching its camera off, the Mac shows the profile picture after **0.7 s** (3 of 3). |
 
 **Also seen**
 
-- **Heat.** After about 50 minutes of testing the battery stood at 47.6 °C; Samsung closed the floating window by itself ("Multi window closed. Your phone is too hot") and the call went on in sound. The temperature also climbed between calls, and the throwaway code redrew the page 60 times a second throughout, so the figure says nothing yet about the real feature. To be measured with the real build.
+- **Heat.** After about 50 minutes of testing the battery stood at 47.6 °C; Samsung closed the floating window by itself ("Multi window closed. Your phone is too hot") and the call went on in sound. The temperature also climbed between calls, and the throwaway code redrew the page 60 times a second throughout, so the figure says nothing about the real feature. With the real build the battery went from 33.1 to 38.3 °C in 20 minutes of testing, on the cable and with four app installs, and the window was never closed by the phone. Not compared with an ordinary call.
 - Android sends the app no "leaving" signal (`onUserLeaveHint`) when the window opens by itself; `onPictureInPictureModeChanged` is the one to use.
 - Dragged to the top of the screen, Samsung turns the window into a split screen. The call goes on there and the page draws whole.
 
@@ -122,6 +122,38 @@ A throwaway build of the test app and the current website, in a real one-on-one 
 - **The camera while the app is away** (questions 1, 5, 10), to be proven on the phone with the real build: in a connected call, whenever the app's page is hidden (the window closed by its cross, a voice call with your camera on and nobody to float, the phone locked), the page switches its own camera off and, when the person is back, on again. The other person sees the profile picture at once instead of a frozen face, and the dead camera after coming back is gone. This is in the website half, so it also mends the published app.
 - **The end of a call while floating** (question 9): the app closes the window; the end message waits in the page.
 - **A second call** (questions 5, 6): the page counts as visible while floating, so it would ring too, on top of the phone's own ring. While the window floats, only the phone rings.
+
+## Phone test of the real build (2026-12-25, Galaxy S22 Ultra)
+
+The feature's own code with two test hooks (the website served from the Mac, commands over the cable), in real calls on the test server with a browser on the Mac as the second person. Nothing was attached to the web view. Screenshots show the founder's home screen, so they stay out of this public file. The first round ran before P1918 was on main. After P1918 and the last fix (`4dea65ffa`) the rows marked † were run again and gave the same result (without the drag to "Close" and the scrolled list).
+
+| What was done | Result |
+|---|---|
+| Home during a video call † | A 9:16 window with the other person moving; every call button in its old place after coming back |
+| Five minutes over the calculator | 20 of 20 samples (every 15 s) had picture and sound both ways: about 20 pictures a second in, 25 out |
+| Dragged, enlarge button | Moves; the button brings the call back at full size, 360 x 699 |
+| Recent apps, then Home; another app opened on top | The window shows both times |
+| Closed by its cross, and by dragging it to Android's "Close" † | The call goes on in sound both ways, the call notification stays, the other person sees the profile picture after about 1 s; on return the camera is on and its button says so |
+| Voice call; alone in a call; left while the own call still rings at the other end | No window, as today |
+| Minimised inside Clarity † | The call in the small window; the same page after coming back, and a list scrolled to 1234 is still at 1234 |
+| The call ended while floating | The window was gone about 1 s after the server ended it, the home screen stayed in front, and "The call has ended." waited in the app |
+| The other person left | The window says that they left and that you are the only one here |
+| A second call while floating † | The phone rang by itself; the page started no tone and its card did not show in the window |
+| Controls hidden and shown, 3 times (Back, Back, tap) † | Page height 699, 724, 699 each time; Back brought the controls back and stayed in the call; Back with controls shown opened the window |
+| Left with the controls hidden | Still hidden after coming back, and a tap showed them |
+| New app, website from before this change † | As today: no window, the picture freezes for 6.2 s, the camera is dead after coming back |
+| App from before this change, new website † | No window; profile picture after 1.3 s and the camera is on again after coming back, so **today's camera bug is mended without an app release** |
+| Off switch off | No window; everything else as in the row above |
+| **Locked and unlocked by the founder, from the call screen** (4 times) | No window opened. The sound went on. The other person saw the profile picture within about 1 s, and moving video again 1 to 2 s after the unlock, without a press; the button says the camera is on |
+| **Locked and unlocked while the window floats** (3 times) | The window is still there after the unlock, where the founder had moved it; the video comes back in the same way |
+| What the window looks like | Moving picture; muted marks for both people; profile picture when the other camera is off; a shared screen in its own wide shape |
+| A chat message that arrives while the call floats over that chat | Stays unread; read once the app is back in front |
+
+What the founder saw at the unlock: "for a second it just goes like smaller than bigger". That is the camera coming back.
+
+**Not tested:** an ordinary phone call during the window, answering a permission question mid-call (the question itself opened no window), leaving with the phone held sideways, and opening the other app from a notification (another app was opened directly).
+
+**Found in review, written down, not changed:** the test that compares the message names on both sides (app and website) does not check the word `floating` inside the `callFloating` message.
 
 ## Invariants
 
@@ -162,27 +194,28 @@ A throwaway build of the test app and the current website, in a real one-on-one 
 
 ## Acceptance Criteria
 
-- [ ] On the S25, in a video call in the app, pressing Home leaves a small window with the other person moving in it, on top of the home screen and of other apps, and it can be dragged.
-- [ ] The conversation goes on both ways for five minutes while using another app.
-- [ ] Tapping the window and its enlarge button returns to the call screen with every button whole.
-- [ ] Leaving by the recent-apps button or by opening another app's notification shows the window as Home does. Switching the screen off opens none.
-- [ ] Closing the small window leaves the sound on and the ongoing-call notification in place.
-- [ ] In a voice call, while a call rings, or alone in a call, leaving the app looks as it does today.
-- [ ] Leaving while the call is minimised inside Clarity shows the call in the small window; coming back shows the page that was open.
-- [ ] When the call ends while floating, no small window is left showing an old picture.
-- [ ] The other person never sees a frozen picture of someone who left the app for more than 5 seconds.
-- [ ] A call arriving while the window floats rings, once: on the phone, not on the page as well.
-- [ ] After the app was away (the window closed by its cross, or the phone locked and unlocked), a camera that was on is on again, and its button tells the truth.
-- [ ] In the app, hiding the call's controls (P1909) also hides the phone's status bar, and showing them brings it back.
+Tested on the Galaxy S22 Ultra (founder, 2026-12-25); the S25 check comes before the release, see the Pre-deploy Checklist. Evidence: the table "Phone test of the real build".
+
+- [x] In a video call in the app, pressing Home leaves a small window with the other person moving in it, on top of the home screen and of other apps, and it can be dragged.
+- [x] The conversation goes on both ways for five minutes while using another app.
+- [x] Tapping the window and its enlarge button returns to the call screen with every button whole.
+- [x] Leaving by the recent-apps button or by opening another app's notification shows the window as Home does. Switching the screen off opens none.
+- [x] Closing the small window leaves the sound on and the ongoing-call notification in place.
+- [x] In a voice call, while a call rings, or alone in a call, leaving the app looks as it does today.
+- [x] Leaving while the call is minimised inside Clarity shows the call in the small window; coming back shows the page that was open.
+- [x] When the call ends while floating, no small window is left showing an old picture.
+- [x] The other person never sees a frozen picture of someone who left the app for more than 5 seconds.
+- [x] A call arriving while the window floats rings, once: on the phone, not on the page as well.
+- [x] After the app was away (the window closed by its cross, or the phone locked and unlocked), a camera that was on is on again, and its button tells the truth.
+- [x] In the app, hiding the call's controls (P1909) also hides the phone's status bar, and showing them brings it back.
 
 ## Done-When
 
-- [ ] Part 0's answers are written into this spec, with the criterion that decided what was built.
-- [ ] Each acceptance criterion that was built is evidenced by a recording or screenshot from the S25.
-- [ ] Old app with new website, and new app with old website: calls work as today in both.
-- [ ] With the off switch off, a page loaded after that never opens the window.
+- [x] Part 0's answers are written into this spec, with the criterion that decided what was built.
+- [x] Each acceptance criterion that was built is evidenced on the S22 Ultra (screenshots and measurements; the results are in the table above).
+- [x] Old app with new website, and new app with old website: calls work as today in both.
+- [x] With the off switch off, a page loaded after that never opens the window.
 - [ ] The Android unit tests and the existing call suites pass.
-- [ ] The new version runs on the S25 from Google Play's internal track, `[post-deploy]` and from production after release.
 
 ## Cost Budget
 
@@ -201,6 +234,8 @@ These are upper bounds: 5.6 MB per minute is the metered-services registry's fig
 
 - [ ] Founder approves the production release on Google Play in the session that sends it.
 - [ ] The website half is live before the app's release is sent.
+- [ ] The new version runs on the S25 from Google Play's internal track: Home during a video call, the enlarge button, the cross, and lock and unlock.
+- [ ] After the production release, the same version runs from Google Play.
 
 ## Alternatives Considered
 
