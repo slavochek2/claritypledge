@@ -55,7 +55,7 @@ function useCardTop() {
 function Caller({ incoming }: { incoming: Incoming }) {
   const name = INCOMING_COPY.who(incoming.callerName);
   return (
-    <div className="isolate flex flex-col items-center gap-3 text-center">
+    <div className="isolate flex flex-col items-center gap-7 text-center max-lg:[@media(max-height:500px)]:gap-3 lg:gap-3">
       {/* P1918: a phone held upright draws the rings around the caller; a desktop's card does not. */}
       <span className="relative flex rounded-full">
         <CallRings className="lg:hidden" />

@@ -363,16 +363,16 @@ body {
 }
 
 /* P1918: the call screen's own small motions. What arrives fades in (a picture over 300 ms; a button by script,
- * fade-in.ts), and the rings around a ringing person's picture breathe. With reduced motion nothing fades and the rings
- * stand still. */
+ * fade-in.ts), and waves grow out from a ringing person's picture. With reduced motion nothing fades and one still ring is
+ * left. */
 @keyframes call-appear {
   from { opacity: 0; }
   to { opacity: 1; }
 }
 
-@keyframes call-ring-breathe {
-  from { opacity: 0.07; }
-  to { opacity: 0.3; }
+@keyframes call-ring-wave {
+  from { transform: scale(1); opacity: 0.4; }
+  to { transform: scale(1.5); opacity: 0; }
 }
 
 .call-fade-in {
@@ -381,14 +381,19 @@ body {
 
 .call-ring {
   opacity: 0.18;
-  /* `backwards`: a ring that starts later waits at the breath's first strength, so it does not drop when it starts. */
-  animation: call-ring-breathe 1.8s ease-in-out infinite alternate backwards;
+  transform: scale(1.25);
+  /* `backwards`: a wave that starts later waits at the picture's edge. */
+  animation: call-ring-wave 3s ease-out infinite backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .call-fade-in,
   .call-ring {
     animation: none;
+  }
+
+  .call-ring + .call-ring {
+    display: none;
   }
 }
 

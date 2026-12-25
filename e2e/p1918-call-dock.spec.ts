@@ -175,7 +175,7 @@ test('smoke, D1 to D3: a phone\'s ringing screen has four buttons of the call\'s
   await expect.poll(() => ring.evaluate(drawn), { timeout: STEP }).toEqual({ animation: 'none', opacity: '0.18' });
   expect(await pageA.locator('.call-fade-in').first().evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
   await pageA.emulateMedia({ reducedMotion: 'no-preference' });
-  await expect.poll(async () => (await ring.evaluate(drawn)).animation, { timeout: STEP }).toBe('call-ring-breathe');
+  await expect.poll(async () => (await ring.evaluate(drawn)).animation, { timeout: STEP }).toBe('call-ring-wave');
 
   // Held sideways: no rings, a lower row, the same buttons.
   await pageA.setViewportSize(SIDEWAYS);
@@ -231,6 +231,15 @@ test('D4: a phone\'s incoming call has Decline and Accept in a dock near the bot
     }
     await expect(pageB.getByTestId('incoming-accept')).toHaveAttribute('data-primary-action', 'accept-call');
     await expect(card.getByTestId('call-rings')).toBeVisible();
+    // The waves grow to 1.5 times the picture and stop short of the name under it (founder's test: rings crossed it).
+    const picture = (await card.getByTestId('call-rings').boundingBox())!;
+    const nameTop = (await card.locator('#incoming-call-name').boundingBox())!.y;
+    const widest = await card.locator('.call-ring').first().evaluate((el) => {
+      const frames = (el.getAnimations()[0].effect as KeyframeEffect).getKeyframes();
+      return Math.max(...frames.map((f) => Number(/scale\(([\d.]+)\)/.exec(String(f.transform))?.[1])));
+    });
+    expect(widest, phone.name).toBe(1.5);
+    expect(picture.y + picture.height / 2 + (picture.height * widest) / 2, `${phone.name}: waves end above the name`).toBeLessThan(nameTop);
     await shot(pageB, `phone-${phone.name}-incoming`);
   }
   // Held sideways: one centred column with smaller buttons, everything inside the screen.

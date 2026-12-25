@@ -115,7 +115,7 @@ No new words. Every string exists today.
 
 **Rings around the picture**
 
-- Three thin rings (`blue-300`, 1.5 px) centred on the other person's picture, with diameters 1.3, 1.65 and 2 times the picture's. Each fades between 7% and 30% over 1.8 s, 0.3 s after the last. They are drawn behind the name, take no room and take no presses. The picture keeps its size.
+- Three thin waves (`blue-300`, 1.5 px) grow one after another, 1 s apart, from the edge of the other person's picture to 1.5 times its size, over 3 s, fading from 40% to nothing on the way. They end above the name, which on a phone's incoming screen stands 28 px under the picture. They take no room and take no presses. The picture keeps its size. With reduced motion one still ring is left. (Changed after the founder's test: the first version's three still rings, up to 2 times the picture, faded in place and crossed the name.)
 - Where: the caller's ringing screen while the caller's camera is off (with it on there is no picture, as today), and a phone's incoming call held upright.
 - Not on a desktop's incoming card, and not when the screen is 500 px high or less.
 - With reduced motion they stand still at 18%.
@@ -251,6 +251,10 @@ across 1024 px; on a desktop the person called sees Share appear without a fade;
 answered (as before this change); the connected sound can be missed when the second press of Call and a late server reply
 cross. To check on the installed Android app: Accept on the phone's own call screen, then the connected sound plays at
 once and not at the first tap.
+
+**Founder's test (2026-12-25).** Asked about D2 (no words), D5 (the sounds) and the four differences from the board, the founder
+answered "rest ok": all kept as built. One change asked for: the rings, which crossed the name and did not read as an
+animation, are now waves that end above it (UI Contract). Still to be seen again by the founder.
 
 ## Cost Budget
 
