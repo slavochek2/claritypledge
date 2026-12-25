@@ -28,6 +28,11 @@ describe('the names the app and the page share', () => {
     expect(read('src/lib/store-app-calls.ts')).toMatch(new RegExp(`setCallFloat\\?: \\(o: \\{[^}]*\\b${key}: boolean`));
   });
 
+  it('setStatusBar reads "hidden" as the page writes it', () => {
+    expect(plugin).toContain('call.getBoolean("hidden", false)');
+    expect(read('src/lib/store-app-calls.ts')).toMatch(/setStatusBar\?: \(o: \{[^}]*\bhidden: boolean/);
+  });
+
   it('the main screen may be made small, and is not started anew when it is', () => {
     const main = manifest.slice(manifest.indexOf('android:name=".MainActivity"') - 400, manifest.indexOf('<intent-filter>'));
     expect(main).toContain('android:supportsPictureInPicture="true"');
