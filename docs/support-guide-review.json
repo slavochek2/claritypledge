@@ -439,6 +439,11 @@
       "at": "97261017c544",
       "guide": "changed",
       "why": "The same change as P1918: the Calls section describes the phone's button bar and the four sounds. Sharing a screen from a phone is not promised there."
+    },
+    "P1924": {
+      "at": "17a43716889a",
+      "guide": "no change",
+      "why": "The guide lists Transcribe only as a tool and quotes no start-failure message, so the new wording (check your connection, not the microphone) leaves nothing in it wrong."
     }
   }
 }
