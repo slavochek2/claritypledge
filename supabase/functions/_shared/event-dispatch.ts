@@ -230,9 +230,10 @@ async function skipIfTooLate(supabase: SupabaseClient, rsvp: RsvpRow, now: Date)
 /**
  * P1922: a reminder time this close ahead is treated as late. lateSendBlocked and the deliverAt decision
  * read the clock at different moments, so a time a few ms ahead at the check would otherwise pass
- * before the send and go out at once, unguarded.
+ * before the send and go out at once, unguarded. Kept to seconds: a wider margin would let a
+ * withdrawn reminder's log entry suppress an on-time replacement (ticks run seconds after :00 and :30).
  */
-const LATE_CHECK_MARGIN_MS = 60 * 1000;
+const LATE_CHECK_MARGIN_MS = 5 * 1000;
 
 /** Release our claim (empty key) without sending; a failed release is a database error, counted. */
 async function releaseClaim(supabase: SupabaseClient, rsvp: RsvpRow, token: string): Promise<boolean> {
@@ -243,6 +244,7 @@ async function releaseClaim(supabase: SupabaseClient, rsvp: RsvpRow, token: stri
  * The id of a reminder Mailgun accepted for this person and event for THIS reminder time, null if
  * none, 'error' if the log cannot be read. A reminder is never claimed earlier than DISPATCH_WINDOW_MS
  * before its time (dueKinds), so an entry logged before that belongs to a schedule moved since.
+ * MAX_TIME_DRIFT_MS of slack: the window is judged on the edge clock, `created_at` on Postgres's.
  */
 async function loggedReminder(
   supabase: SupabaseClient,
@@ -258,7 +260,7 @@ async function loggedReminder(
     .eq('email_type', 'reminder')
     .eq('status', 'sent')
     .not('mailgun_message_id', 'is', null)
-    .gte('created_at', new Date(scheduledMs - DISPATCH_WINDOW_MS).toISOString())
+    .gte('created_at', new Date(scheduledMs - DISPATCH_WINDOW_MS - MAX_TIME_DRIFT_MS).toISOString())
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -270,7 +272,7 @@ async function loggedReminder(
 }
 
 /**
- * P1922: the last check before a LATE send (its time passed, or within LATE_CHECK_MARGIN_MS), under our claim.
+ * P1922: the last check before a LATE send (its time passed, or is seconds away: LATE_CHECK_MARGIN_MS), under our claim.
  *
  * 1. Never a second reminder. Writers clear a reminder id when they believe its email was withdrawn
  *    (edit, uncancel, turning reminders back on), and the cancel can race the delivery or fail. Before

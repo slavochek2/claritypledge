@@ -192,6 +192,18 @@ async function logSent(sb: SupabaseClient, rsvpId: string, id: string, claimToke
   if (error) throw error;
 }
 
+live('live P1922: a reminder time 10 min ahead whose earlier queued reminder was withdrawn (logged) → still queued on time; the late guard does not apply', async () => {
+  const mg = stubMailgun();
+  try {
+    await withEvent(10, {}, async (sb, rsvpId) => {
+      await logSent(sb, rsvpId, '<withdrawn-earlier@stub>');
+      assertEquals(await tick(sb, rsvpId), ['sent']);
+      assertEquals(mg.sent.length, 1);
+      assert(mg.sent[0].deliverAt !== null, 'queued for the reminder time');
+    });
+  } finally { mg.restore(); }
+});
+
 live('live P1922: reminder already delivered, then a writer cleared its id (edit, uncancel, reminders back on) with the time 3 min past → not sent again, the logged id restored', async () => {
   const mg = stubMailgun();
   try {
@@ -209,17 +221,17 @@ live('live P1922: a reminder logged for a schedule moved since (logged over 72 h
   const mg = stubMailgun();
   try {
     await withEvent(-3, {}, async (sb, rsvpId) => {
-      await logSent(sb, rsvpId, '<old-schedule@stub>', undefined, new Date(Date.now() - 80 * HOUR).toISOString());
+      await logSent(sb, rsvpId, '<old-schedule@stub>', undefined, new Date(Date.now() - 73 * HOUR).toISOString());
       assertEquals(await tick(sb, rsvpId), ['sent']);
       assertEquals(mg.sent.length, 1);
     });
   } finally { mg.restore(); }
 });
 
-live('live P1922: reminder time 30 s ahead with a reminder already logged → treated as late: not sent again, id restored', async () => {
+live('live P1922: reminder time 4 s ahead with a reminder already logged → treated as late: not sent again, id restored', async () => {
   const mg = stubMailgun();
   try {
-    await withEvent(0.5, {}, async (sb, rsvpId) => {
+    await withEvent(4 / 60, {}, async (sb, rsvpId) => {
       await logSent(sb, rsvpId, '<delivered-earlier@stub>');
       assertEquals(await tick(sb, rsvpId), ['skipped:already-sent']);
       assertEquals(mg.sent.length, 0);
