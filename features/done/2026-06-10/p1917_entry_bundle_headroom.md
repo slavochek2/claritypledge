@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 451
 severity: high
@@ -8,13 +8,13 @@ date_reported: '2026-12-25'
 created_date: '2026-12-25'
 tags: [bundle, deploy, performance]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, reproduce, fix, finish, kdd, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
 driver: anomaly
 reproduce_artifact: "vite build of fadee147d on Vercel production: P1587 entry size budget 480.1 KB, over the 480.0 KB limit"
+completed_at: 2026-12-25
 ---
 
 # P1917: The app's opening is back at its size limit, so production cannot update
