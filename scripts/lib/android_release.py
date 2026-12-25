@@ -122,7 +122,7 @@ def drop_block(text, name):
 def normal_gradle(text):
     text = drop_block(text, "apptest")
     keep = [x.rstrip() for x in text.splitlines()
-            if x.strip() and not x.strip().startswith("//") and not re.match(r"\s*versionCode\s+\d+\s*$", x)]
+            if x.strip() and not x.strip().startswith("//") and not re.match(r"\s*versionCode\s+\d+\s*(//.*)?$", x)]
     return "\n".join(keep)
 
 
@@ -151,7 +151,7 @@ def changed(a, b):
 
 
 def version_code(commit):
-    found = re.findall(r"^[ \t]*versionCode[ \t]+(\d+)[ \t]*$", git("show", f"{commit}:{GRADLE}"), re.M)
+    found = re.findall(r"^[ \t]*versionCode[ \t]+(\d+)[ \t]*(?://.*)?$", git("show", f"{commit}:{GRADLE}"), re.M)
     if len(found) != 1:
         raise Unproven(f"{len(found)} versionCode lines at {commit[:9]}, wanted one")
     return int(found[0])
@@ -170,9 +170,10 @@ def read_json(path):
 
 
 def write_json(path, data):
-    with open(path + ".tmp", "w") as f:
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "w") as f:
         json.dump(data, f)
-    os.replace(path + ".tmp", path)
+    os.replace(tmp, path)
 
 
 def committed_record():
@@ -402,7 +403,7 @@ def standing(tip, rec, states, tracks, live):
     if tracks is None:
         return "unknown", code, f"version {code} was uploaded, where it stands is unknown"
     if code in tracks[PRODUCTION]:
-        return "unknown", code, f"version {code} is on its way to everyone; how far is in Play Console"
+        return "unknown", code, f"version {code} was sent to production; how far it got is in Play Console"
     internal = tracks[INTERNAL].get(code)
     if internal == "completed":
         return "waiting", code, f"version {code} is in internal testing and waits for your yes"
@@ -426,15 +427,18 @@ def check():
             raise Unproven(why)
     rec = releases_known(None)
     if live not in rec:  # R4
-        raise Unproven(f"version {live} is live, but {RECORD} does not say which commit it is")
+        raise Unproven(f"version {live} is live, but {RECORD} does not say which commit it is; add it there if it was uploaded by hand")
     diff = changed(rec[live], tip)
     if not diff:
         if why:  # R3
             raise Unproven(f"{why}; app code matches version {live}, the last one seen live")
         print(f"cp.android: ok version {live} is live and has all app code of {tip[:9]}")
         return 0
-    tracks, why_tracks = ask_tracks()
-    state, code, words = standing(tip, releases_known(tracks), states, tracks, live)
+    why_tracks = None
+    state, code, words = standing(tip, rec, states, None, live)
+    if state == "unknown":  # a draft is opened only when the review states leave the question open
+        tracks, why_tracks = ask_tracks()
+        state, code, words = standing(tip, releases_known(tracks), states, tracks, live)
     n = len(diff)
     why = why or why_tracks
     tail = f" (Google not fully readable now: {why})" if why else ""
@@ -494,7 +498,7 @@ def prepare(again):
     if git("status", "--porcelain", "--", GRADLE).strip():
         raise Refused("build.gradle has uncommitted edits; the version code was not raised")
     before = git("show", f"HEAD:{GRADLE}")
-    text = re.sub(r"^([ \t]*versionCode[ \t]+)\d+[ \t]*$", rf"\g<1>{new}", before, count=1, flags=re.M)
+    text = re.sub(r"^([ \t]*versionCode[ \t]+)\d+(?=[ \t]*(?://.*)?$)", rf"\g<1>{new}", before, count=1, flags=re.M)
     if text == before:
         raise Refused("the versionCode line could not be changed")
     commit_to_main(f"chore(android): versionCode {new}, app code changed since {newest}", GRADLE, text)

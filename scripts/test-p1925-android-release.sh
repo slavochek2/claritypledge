@@ -26,12 +26,12 @@ muts={
  "R1-lock-file-counted":('"README.md", "package-lock.json"','"README.md"'),
  "R1-readme-counted":('"README.md", "package-lock.json"','"package-lock.json"'),
  "R1-test-app-counted":('    text = drop_block(text, "apptest")\n',''),
- "R1-version-code-counted":(' and not re.match(r"\\s*versionCode\\s+\\d+\\s*$", x)',''),
+ "R1-version-code-counted":(' and not re.match(r"\\s*versionCode\\s+\\d+\\s*(//.*)?$", x)',''),
  "R1-comments-counted":(' and not x.strip().startswith("//")',''),
  "R2-any-state-is-live":('if s == "PUBLISHED"), default=None)','if s), default=None)'),
  "R3-unreadable-is-ok":('        if why:  # R3\n','        if False:\n'),
  "R3-debt-forgotten":('        live = (read_json(CACHE) or {}).get("live")\n        if live is None:\n            raise Unproven(why)\n','        raise Unproven(why)\n'),
- "R4-unknown-live-version":('        raise Unproven(f"version {live} is live, but {RECORD} does not say which commit it is")\n','        live = max(rec)\n'),
+ "R4-unknown-live-version":('        raise Unproven(f"version {live} is live, but {RECORD} does not say which commit it is; add it there if it was uploaded by hand")\n','        live = max(rec)\n'),
  "R5-compared-with-live":('    newest = max(rec)\n','    newest = min(rec)\n'),
  "R5-never-raised":('    if cur > used and not again:\n','    if True:\n'),
  "R6-no-bundle-check":('        if app_id.encode() not in z.read("base/resources.pb"):\n','        if False:\n'),
@@ -210,6 +210,14 @@ reset; put "$G" 'firebase-bom:' 'firebase-bom:9'; land "$G"; owed "a library in 
 reset; put "$G" 'apptest {' 'apptest { /* { */'; land "$G"; quiet "a block comment inside the test app's part"
 printf '\nandroid.signingConfigs {\n    apptest { x = 1 }\n}\n' >> "$G"; land "$G"
 put "$G" 'apptest { x = 1 }' 'apptest { x = 2 }'; git add "$G"; git commit -q -m second; is "a second part for the test app" "[]" "$(python3 -c 'import sys; sys.path.insert(0,"scripts/lib"); import android_release as a; print(a.changed("HEAD^","HEAD"))')"
+is "a comment behind the version code" "7 [] versionCode 8 // note" "$(python3 - <<'PY'
+import sys,re; sys.path.insert(0,"scripts/lib"); import android_release as a
+g=a.git; body="  versionCode 7 // note\n"
+a.git=lambda *x: body if x[0]=="show" else g(*x)
+src=open("scripts/lib/android_release.py").read(); pat=re.search(r're\.sub\(r"(\^\(\[ .*?)", rf',src).group(1)
+print(a.version_code("HEAD"), [l for l in a.normal_gradle(body).split("\n") if l.strip()], re.sub(pat, r"\g<1>8", body, flags=re.M).strip())
+PY
+)"
 has "outside a checkout it is unproven" "$(cd "$T" && "$R/scripts/android-release.sh" --check; echo "rc=$?")" "rc=2"
 reset; put "$G" 'apptest {' 'apptest { /* { */'; put "$G" 'firebase-bom:' 'firebase-bom:9'; land "$G"; owed "a library after that comment"
 
@@ -227,7 +235,9 @@ google '{"production":{"2":"PUBLISHED","3":"APPROVED_NOT_PUBLISHED"}}'; owed "ap
 google '{"production":{"2":"PUBLISHED","3":"NOT_APPROVED"}}'; owed "refused" "Google refused version 3" refused
 google '{"production":{"2":"PUBLISHED","3":"NOT_APPROVED IN_REVIEW DRAFT"}}'; owed "refused, then sent again" "in review at Google" in-review
 google '{"production":{"2":"PUBLISHED"},"internal":{"3":"PUBLISHED"},"quota":["production"]}'; owed "no more state reads, not sent yet" "waits for your yes" waiting
-google '{"production":{"2":"PUBLISHED","3":"IN_REVIEW"},"internal":{"3":"PUBLISHED"},"quota":["production"]}'; owed "no more state reads, sent already" "on its way to everyone" unknown
+google '{"production":{"2":"PUBLISHED","3":"IN_REVIEW"},"internal":{"3":"PUBLISHED"},"quota":["production"]}'; owed "no more state reads, sent already" "was sent to production" unknown
+: > "$T/calls"; google '{"production":{"2":"PUBLISHED"},"internal":{"3":"PUBLISHED"}}'; push_says > /dev/null
+: > "$T/calls"; google '{"production":{"2":"PUBLISHED","3":"IN_REVIEW"},"internal":{"3":"PUBLISHED"}}'; has "in review" "$(push_says)" "state=in-review"; is "no draft when the review state answers it" 0 "$(grep -c "^POST" "$T/calls")"
 : > "$T/calls"; google '{"production":{"2":"PUBLISHED"},"internal":{"3":"PUBLISHED"}}'; push_says > /dev/null
 is "every draft is thrown away" "$(grep -c "^POST .*/edits$" "$T/calls")" "$(grep -c "^DELETE" "$T/calls")"
 google '{"production":{"2":"PUBLISHED","3":"DRAFT"}}'; owed "a draft nobody sent" "not sent to Google" prepared
