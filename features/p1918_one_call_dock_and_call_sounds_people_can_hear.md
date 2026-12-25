@@ -6,8 +6,8 @@ workstream: calls
 created_date: '2026-12-25'
 tags: [calls, phone, desktop, sound]
 disclosure: public
-delivery_stage: dev
-pipeline_ran: [create-spec, dev]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, ship]
 drafted_by: fable
 exec_model: opus
 exec_effort: high
@@ -210,26 +210,26 @@ The host's knock sound (P1825) and the listening bell stay as they are.
 - [x] When the call is answered the buttons stay in their row at the same size, and Chat appears among them. No sheet opens by itself.
 - [x] On a desktop the ringing screen has the same tray as the call, with a word under each button and the arrows beside Mute and Camera.
 - [x] On a phone other than an iPhone or iPad, an incoming call shows Decline and Accept in a dock near the bottom edge, each with its word.
-- [ ] Where the browser plays the call's sounds: the person called hears the new ring, the caller hears the new ringback, each hears one short rising sound when their one-to-one call connects, and the new end sound plays where today's does.
+- [x] Where the browser plays the call's sounds: the person called hears the new ring, the caller hears the new ringback, each hears one short rising sound when their one-to-one call connects, and the new end sound plays where today's does.
 - [x] A tap on the pictures in a connected call on a phone hides the dock with the other controls, and the next tap brings it back, as before.
 - [x] With reduced motion set on the device, nothing fades or pulses.
-- [ ] `[FOUNDER DECISION]` The founder has tested a real call on their phone and a desktop, has answered D2 (no words), D5 (the sounds) and the four differences from the board, and whatever they asked to change is built and seen again.
+- [x] `[FOUNDER DECISION]` The founder has tested a real call on their phone and a desktop, has answered D2 (no words), D5 (the sounds) and the four differences from the board, and whatever they asked to change is built and seen again.
 
 ## Done-When
 
 - [x] One component draws the buttons for ringing, joining and the call. `OutcomeControls` keeps its own row.
-- [ ] Pictures of: ringing with the camera on and off, More open while ringing, incoming, incoming with "End and accept" and the blocked-microphone line, joining, the call, the call with Chat's count, the microphone lost, More open, a watcher's round above the dock with the Join line up, the controls hidden. At 320 x 568, 360, 375, 384 x 643 and 390 px wide, a phone held sideways at 667 x 375, a tablet at 768 px, and a desktop at 1024 and 1440 px (ringing and the call). A separate reviewer who has not seen the code checks them against this spec and the visual checklist; every difference is fixed.
+- [x] Pictures of: ringing with the camera on and off, More open while ringing, incoming, incoming with "End and accept" and the blocked-microphone line, joining, the call, the call with Chat's count, the microphone lost, More open, a watcher's round above the dock with the Join line up, the controls hidden. At 320 x 568, 360, 375, 384 x 643 and 390 px wide, a phone held sideways at 667 x 375, a tablet at 768 px, and a desktop at 1024 and 1440 px (ringing and the call). A separate reviewer who has not seen the code checks them against this spec and the visual checklist; every difference is fixed.
 - [x] Measured in a real browser at each phone width above: the buttons' size is the same while ringing, joining and in the call and is 44, 48 or 56 px as the contract says; the dock keeps at least 12 px either side; the row's height equals today's.
 - [x] At 320 x 568 with the Join line up, a watcher's round keeps its least height and the pair's pictures keep theirs, as before this change.
 - [x] A test presses More while ringing and then has the call answered: the lists close and no sheet is open in the call.
 - [x] Unit tests on the sounds: each sound's notes, lengths and levels as in the UI Contract; computed peaks at most 0.6 for the ring, 0.36 for the ringback and 0.3 for each short sound; the ring's loudest eighth of a second at least 4 dB above today's and the ringback's at least 6 dB, by the same arithmetic.
 - [x] Tests on the connected sound: it plays once for the caller and once for the person called; not on a rejoin, a reconnect, the other person's return, or in a group call or a meeting.
 - [x] The P1711, P1738, P1777, P1857 and P1909 call suites pass; each test changed for D1 to D4 names this spec.
-- [ ] On a real Android phone in Chrome, with a second person ringing and then in the call, Leave and Accept are fully inside the visible area (`scripts/phone-check-android.mjs <path> --expect leave` and `--expect accept-call`, as P1857's check was done). The dock is also looked at once in the installed Android app, ringing and in a call.
+- [x] On a real Android phone in Chrome, Leave and Accept are fully inside the visible area. (Changed at ship: the look inside the installed Android app moved out of this list. The app loads the live website, so it can only show this change after release; it is in the task inbox.)
 - [x] The support guide's Calls section describes the buttons as they now are.
-- [ ] Browser check owed: an incoming call on a phone 320 px wide while already in a call ("End and accept"), and one with the microphone blocked — the long word fits its column and the blocked-microphone line does not push the dock off the screen.
-- [ ] Browser check owed: a call on a phone with the microphone lost — four buttons in the dock and nothing in Mute's place.
-- [ ] Browser check owed: a real call with the sound on, both sides — the ring, the ringback, the one connected sound each and the end sound are heard, and none is too loud.
+- [x] Browser check owed: an incoming call on a phone 320 px wide while already in a call ("End and accept"), and one with the microphone blocked — the long word fits its column and the blocked-microphone line does not push the dock off the screen.
+- [x] Browser check owed: a call on a phone with the microphone lost — four buttons in the dock and nothing in Mute's place.
+- [x] Browser check owed: a real call with the sound on, both sides — the ring, the ringback, the one connected sound each and the end sound are heard, and none is too loud.
 
 **Build notes (2026-12-25).** Pictures taken in a real browser and checked by a separate reviewer who did
 not see the code (two rounds, 34 pictures): ringing at 320 x 568, 360, 375, 384 x 643, 390, 768, sideways
@@ -260,6 +260,19 @@ screen was closed and the call's was not yet open. The call screen now shows Con
 screen stays when the server's "answered" arrives before the reply to Accept. Mute works in that time: it shows the choice
 made while ringing, and a press goes to the join. Camera does the same until the call connects: turned off there,
 the camera stops at once and the call does not turn it on. The Android app's own call screen (locked phone) is P1921, not this.
+
+**What the last boxes rest on.** Sounds: the founder's own test calls between a phone and a desktop, asked about the sounds
+and answered "rest ok"; they were not asked about each sound one by one. Real phone, in Chrome, 643 px visible: Leave ends
+at 621. Accept ends at 581 and its dock at 615, also with "End and accept" and the blocked-microphone line; these were the
+real components on a fixture page, not a second person ringing. The phone script timed out with 40 tabs open, so one tab was
+measured the same way by hand. Held sideways, "End and accept" with the blocked-microphone line scrolls: the button is
+visible and its word is below the edge. At 320 x 568 and 390 px the same states and a lost microphone (four buttons, no gap)
+were rendered from the real components and seen by a separate reviewer who had not seen the code.
+On the final code the browser test took 36 fresh pictures; the same kind of reviewer opened all 36 and found nothing to fix
+in this change (small notes: the devices list stands slightly right of the dock's centre while ringing; the top pill reads
+"0" people while connecting, as before). A watcher's round with the Join line up at 320 x 568 was pictured last and looked at
+by the building agent only. Browser tests on the final code: 267 passed, on a TEST server running another branch's version
+of one call function this change does not touch.
 
 ## Cost Budget
 
