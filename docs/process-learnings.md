@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 645
+**Next ID:** 652
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6158,5 +6158,16 @@ On the P1920 branch (two-person browser test on TEST, e2e/p1711-chat-calls.spec.
 **due:** week
 
 On a phone, when the other person leaves a video call and your own camera is on, "{name} left the call. You're the only one here." is drawn over the Undecided mark at the top left of your own large picture, and both are unreadable where they cross. Seen on a Galaxy S22 Ultra (360 px wide, long name) on 2026-12-25 while reviewing P1910's photos; P1910 did not touch this code. Done when both can be read at 320 and 360 px. Droppable if P1920 or a later change removes that line or moves the mark.
+
+---
+
+## A soft "update available" notice in the Android app
+
+**ID:** INBOX-645
+**Date:** 2026-12-25
+**Status:** proposed
+**due:** month
+
+A dismissible notice for people on an older app version, next to the blocking "Update the app" screen. Left out of the forced-update work on purpose (founder, 2026-12-25): worth building once the app has more users. Drop it if Google Play's automatic updates turn out to bring nearly everyone to the newest version within days.
 
 ---
