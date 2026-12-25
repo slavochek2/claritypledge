@@ -323,6 +323,23 @@ else
   esac
 fi
 
+echo "=== ANDROID APP RELEASE (P1925) ==="
+# Read-only: the app code of the version Google calls live against the live origin/main. "Owed" stays until
+# Google says a version with that code is published; our own record of an upload never clears it. It never
+# builds or uploads; /push step 7.5 does.
+ANDROID_SH="${TESTDB_ROOT:+$TESTDB_ROOT/scripts/android-release.sh}"
+if [ -z "$ANDROID_SH" ] || [ ! -x "$ANDROID_SH" ]; then echo "CHECK cp.android skipped the Android release check is not on main yet" | tee -a "${DAY_CHECK_FILE:-/dev/null}"
+else
+  ANDROID_RC=0; ANDROID_OUT="$(cd "$TESTDB_ROOT" && "$ANDROID_SH" --check 2>&1)" || ANDROID_RC=$?
+  echo "$ANDROID_OUT"
+  ANDROID_SUMMARY="$(printf '%s' "$ANDROID_OUT" | grep '^cp.android:' | tail -1 | sed 's/^cp.android: *//' | tr -d '<>|' | cut -c1-220)"; ANDROID_SUMMARY="${ANDROID_SUMMARY:-no output}"
+  case "$ANDROID_RC" in
+    0) echo "CHECK cp.android ok $ANDROID_SUMMARY" | tee -a "${DAY_CHECK_FILE:-/dev/null}" ;;
+    1) echo "CHECK cp.android problem $ANDROID_SUMMARY" | tee -a "${DAY_CHECK_FILE:-/dev/null}" ;;
+    *) echo "CHECK cp.android unproven $ANDROID_SUMMARY" | tee -a "${DAY_CHECK_FILE:-/dev/null}" ;;
+  esac
+fi
+
 echo "=== GEMINI PROD KEY (P1162) ==="
 # The DEPLOYED key, not an ambient one. `ai-keys --ping-prod` pings whatever $GEMINI_API_KEY is set
 # in the shell, which is no ClarityPledge secret — it has exited 2 since it shipped and its coverage

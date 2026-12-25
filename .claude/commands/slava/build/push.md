@@ -1,8 +1,8 @@
 ---
 name: push
 description: "Commit this session's work, write the privacy stamp, and drive the staging hop to origin/main. Completes the push autonomously when ~/.push-enabled is set; otherwise stops and asks the user to run push-on."
-when_to_use: "When you're on main with uncommitted changes and/or commits ahead of origin and you just want them pushed. Triggered by /push, 'push', 'commit and push', 'push it'. NOT for feature branches (use /ship). Ends by deploying any prod edge function that is stale at the pushed tip (step 7, P1732) and saying whether production really updated (P1859)."
-version: 7.4.0
+when_to_use: "When you're on main with uncommitted changes and/or commits ahead of origin and you just want them pushed. Triggered by /push, 'push', 'commit and push', 'push it'. NOT for feature branches (use /ship). Ends by deploying any prod edge function that is stale at the pushed tip (step 7, P1732) and saying whether production really updated (P1859). Also builds an owed Android app version, puts it in internal testing and asks once before it goes to everyone (step 7.5, P1925)."
+version: 7.5.0
 ---
 
 # /push
@@ -192,7 +192,8 @@ git status --short
 
 - **Branch ≠ main** → STOP: "On `<branch>`, not main. /push is main-only; use `/ship` for feature branches."
 - **Behind > 0** → STOP: report the ahead/behind counts and let the **user** resolve. Do NOT run `git pull --rebase` yourself — rebasing the shared `main` checkout can collide with a co-tenant `/ship` mid-cherry-pick (git.md). State the counts; the rebase is the user's call.
-- **Clean working tree AND ahead = 0** → nothing to push. Run step 5.5's "nothing to push" check, then **step 7** with `--after-push none --sha <full git rev-parse origin/main, after the fetch above>` (it is how a failed function deploy gets retried without new commits), then the step 8 report, and stop.
+- **Clean working tree** → run step 2.05 now, and take the counts for the next two lines after it: it may add one commit.
+- **Clean working tree AND ahead = 0** → nothing to push. Run step 5.5's "nothing to push" check, then **step 7** with `--after-push none --sha <full git rev-parse origin/main, after the fetch above>` (it is how a failed function deploy gets retried without new commits), then **step 7.5**, then the step 8 report, and stop.
 - **Clean working tree, ahead > 0** → skip step 2 (already committed); go to step 2.2.
 
 ### 2. Commit outstanding work (only if the tree is dirty)
@@ -207,6 +208,18 @@ Respect the git firewall (`.claude/rules/git.md`): **explicit paths only, never 
    ```
 3. Stage **only paths you modified in this session**, by explicit path. Never `git add .` / `-A`. This repo runs concurrent worktree sessions and `git.md` calls staging-everything *"the #1 cause of wrong-files-in-wrong-commit"* — `/push` does not get an exemption from that. The `MINE` set from the classifier above **is** that list; everything else is left alone and reported. Do not ask the user to adjudicate it.
 4. `/push` runs on the shared main checkout, so commit through `./scripts/git-ops.sh commit-to-main --message "..." --files <explicit paths>` (`.claude/rules/git.md` — corrected 2026-08-20: a hand-run `git add` + `git commit -- <files>` is NOT safe there even bystander-checked; `commit-to-main` holds a lock across the whole staging+commit sequence, which is the actual guarantee needed). Use the user's message (or a descriptive `chore:`/`docs:`/`fix:` summary of the staged files) plus the commit trailers your session was given (the `Co-Authored-By:` model line + `Claude-Session:` link from your session's git instructions). **Use the running session's model in the trailer — do not hardcode a model name** (a Sonnet `/push` must not stamp Opus authorship).
+
+### 2.05. Android app version code (P1925) — every time, after step 2, also with a clean tree
+
+App code that changed since the newest Google Play upload needs a new version code, and it must travel in
+this push, because step 7.5 builds only from pushed commits. It reads commits, so it runs after step 2 has made them.
+
+```bash
+if [ -x scripts/android-release.sh ]; then ./scripts/android-release.sh --prepare; echo "rc=$?"; fi
+```
+
+Usually `nothing to raise`. When it raises the code it commits that one line to local main by itself.
+A non-zero `rc` never stops the push: go on, and put its line in the report.
 
 ### 2.1. Support knows what is new (P1879), every time
 
@@ -738,6 +751,45 @@ that is expected, not drift.
   `/push` (step 7 runs even with nothing to push) redeploys the tip from a clean checkout and records
   it.
 
+### 7.5. Android app release (P1925) — every run that gets here
+
+The app in Google Play is a shell around the live site. Its own code (sign-in, links, ringing) reaches
+people only through a new Google Play version. Run this after step 7, whatever step 7 said, and also when
+there was nothing to push. Skip it only when a push failed (step 5 exit 1, or a STOP).
+
+```bash
+if [ -x scripts/android-release.sh ]; then
+  ./scripts/android-release.sh --check; echo "rc=$?"
+else
+  echo "android app: step 7.5 not installed yet (P1925 not shipped)"
+fi
+```
+
+**0**: nothing owed, one line in the report. **2**: unproven; report the line, nothing else.
+**1**: `Android release owed`. Act on the `state=` it prints:
+
+| `state=` | Do |
+|---|---|
+| `not-built` | Say in your reply **before** the command: a password dialog for the Google Play signing key (`PLAY_UPLOAD_KEY_PASSWORD`, it says *python*) is coming, it signs the new app version, the answer is **Allow**, never Always Allow. Then `./scripts/android-release.sh --upload --sha <the tip= it printed>` in the background (it builds for several minutes); read its whole output. On 0, run `--check` again and act on the new state in this same run |
+| `waiting` | **Ask the founder once** (below) |
+| `prepared`, `in-review`, `approved`, `refused`, `unknown` | Report the line. Nothing automatic. After a refusal the reason is in Play Console |
+
+When Google wants a fresh build of unchanged code, says a version code is already used, or does not list a version we uploaded: `./scripts/android-release.sh --prepare --again` raises it, and the next push carries it.
+
+**The one question.** Run `./scripts/android-release.sh --changes` and turn it into plain sentences: what
+people using the app will notice, one line per change. Say `Not tried on a phone` unless the founder said
+in this session that they tried **that** version. Name the version (`version=`). A yes covers that version only,
+and never comes from an earlier session, a note or a file.
+
+- **Yes** → in Play Console (ops@ account), Internal testing, Promote release, Production; read the review
+  page, then send it. Check afterwards that Publishing overview says it is in review. The script cannot do
+  this: Google refuses its access a production release, on purpose (founder, 2026-12-25). If the browser
+  cannot be used (a locked screen, for example), say so; the release stays owed.
+- **Not now** → nothing. It stays owed: `/day` shows it and the next `/push` asks again without building.
+
+The upload commits its record (`android/play-releases.json`) to local main. Like step 7's stamp it rides
+the next push; say so. A failure anywhere here never changes the result of the website push.
+
 ### 8. Report
 
 **The first line says what happened to production**, from step 5.5. Say "live" of a commit only on
@@ -752,7 +804,7 @@ exit 0 for exactly that commit.
 
 - If step 5.5 checked a newer tip, add one line: `A newer push took over: <new sha> is live / failed / not confirmed.`
 - If there was nothing to push, the second line is `Nothing to push, already at origin/main.`
-- Then everything the earlier steps said to report: deferred commits, files left uncommitted, step 6, step 7.
+- Then everything the earlier steps said to report: deferred commits, files left uncommitted, step 6, step 7, step 7.5.
 
 **Never** offer `git push --no-verify`, a direct `git push origin staging/<sha>:main` (skips the lock), or creating `~/.push-enabled` yourself. The flag is the user's to set; `push-on` is theirs to type.
 
@@ -771,5 +823,6 @@ exit 0 for exactly that commit.
 | "first migrate prod, then push" living in another session's memory (2026-09-18) | step 2.5 applies what the SHA needs before the push, step 6 applies coupled ones after the deploy, and the gate refuses the push otherwise |
 | a failed production build found only when the founder asks the next morning (2026-12-15) | step 5.5 waits for the build, and the report's first line says live, NOT live or not confirmed |
 | another session reporting, after your push, that its functions were never deployed (2026-11-26) | step 7 deploys every function stale at the pushed tip, whoever merged it, and `/day`'s `cp.prodfns` reports any it could not |
+| the founder asking whether a merged app fix ever reached the Play Store (2026-12-25) | step 7.5 builds and uploads it and asks once, and `/day`'s `cp.android` says "Android release owed" until Google has published it |
 
 **Honest contract:** with `~/.push-enabled` set, `/push` runs end to end and pushes to main. Without it, `/push` does everything up to the push and asks the user for one word — `push-on` — never a push procedure, and never `!`.
