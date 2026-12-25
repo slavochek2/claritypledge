@@ -73,3 +73,32 @@ describe('sign-up return on a hidden limited event waits for the places read', (
     expect(setSearchParams).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('sign-up return on a full one-tap event (P1927 Solution 4: the filled line, no toast)', () => {
+  const oneTap = () => ({
+    id: 'ev-2', slug: 'one-tap-1', flow: 'clarity-night', seriesSlug: null, asksMeetingQuestions: false,
+    status: 'published', datetime: new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString(),
+  });
+  function run(full: boolean) {
+    const registration = { ask: vi.fn(), askHike: vi.fn(), submit: vi.fn(), submitHike: vi.fn(), keepAnswers: vi.fn(), keepHikeAnswers: vi.fn(), markFilled: vi.fn() };
+    renderHook(() => useRegistrationReturn({
+      searchParams: new URLSearchParams('action=rsvp'), setSearchParams: vi.fn(), isLoggedIn: true, event: oneTap() as never,
+      loading: false, asksBeforeSeat: false, isRsvpd: false, isHostOfEvent: false, registration: registration as never, full,
+    }));
+    return registration;
+  }
+
+  it('full: marks the step filled and shows no "Reserve a seat" toast', async () => {
+    const { toast } = await import('sonner');
+    const registration = run(true);
+    expect(registration.markFilled).toHaveBeenCalledTimes(1);
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('not full: the existing "Reserve a seat" toast, nothing marked filled', async () => {
+    const { toast } = await import('sonner');
+    const registration = run(false);
+    expect(registration.markFilled).not.toHaveBeenCalled();
+    expect(toast.success).toHaveBeenCalledWith('Account created! Click "Reserve a seat" to confirm your spot.');
+  });
+});

@@ -45,8 +45,12 @@ export function useRegistrationReturn(a: {
     if (searchParams.get('action') !== 'rsvp' || !isLoggedIn || !event || loading || !fullKnown) return;
     searchParams.delete('action');
     setSearchParams(searchParams, { replace: true });
-    const open = asksBeforeSeat && !isRsvpd && !isHostOfEvent && event.status !== 'cancelled' && Date.now() < new Date(event.datetime).getTime() + EVENT_GRACE_HOURS * 60 * 60 * 1000;
+    const live = !isRsvpd && !isHostOfEvent && event.status !== 'cancelled' && Date.now() < new Date(event.datetime).getTime() + EVENT_GRACE_HOURS * 60 * 60 * 1000;
+    const open = asksBeforeSeat && live;
     if (asksBeforeSeat && isRsvpd) return; // already registered: nothing to ask, nothing to announce
+    // P1927: one tap, full (the sign-in step could not seat them): "This event just filled up." and the waiting list, no
+    // toast. Someone the sign-in step put on the list sees the joined line instead, which the button shows first.
+    if (!asksBeforeSeat && live && full) { registration.markFilled(); return; }
     if (!open) { toast.success('Account created! Click "Reserve a seat" to confirm your spot.'); return; }
     if (meeting && meetingAsksBeforeSeat(event)) {
       // P1819: saved answers register without asking again; a refusal reopens the form with them.

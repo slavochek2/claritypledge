@@ -176,6 +176,20 @@ test.describe('P1927: a waiting list on every event with a limit', () => {
     await expect(page.getByTestId('waitlist-joined')).toHaveCount(0);
   });
 
+  test('sign-up return to a full one-tap event: "This event just filled up." and the waiting list, no toast', async ({ page }) => {
+    // The sign-in step could not seat them (full) and they had not asked for the list: the page continues at ?action=rsvp.
+    await setTestSession(page, b.email);
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.goto(`/events/${oneTap.slug}?action=rsvp`);
+    await expect(page.getByRole('heading', { name: oneTap.title })).toBeVisible({ timeout: 20_000 });
+    const filled = page.getByTestId('just-filled').filter({ visible: true }).first();
+    await expect(filled).toBeVisible({ timeout: 15_000 });
+    await expect(button(page)).toHaveText(WAITLIST_BUTTON);
+    await expect(page.getByText('Account created!')).toHaveCount(0);
+    await expect(page).not.toHaveURL(/action=rsvp/);
+    await atWidths(page, 'one-tap-signin-return-full', () => filled);
+  });
+
   test('a place opens: the first in line is registered, and their page says so', async ({ page }) => {
     const { error } = await supabaseAdmin.from('event_rsvps').delete().eq('event_id', roundtable.id).eq('profile_id', b.user.id);
     expect(error).toBeNull();
