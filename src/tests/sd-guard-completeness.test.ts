@@ -242,6 +242,19 @@ const CRITICAL_PREDICATES: ReadonlyArray<CriticalPredicate> = [
       'absent feature.',
   },
   {
+    fn: 'seal_and_send_letter',
+    needle: 'WHERE id = p_letter_id FOR UPDATE;',
+    note: 'P1915: the seal holds its letter row from its first read, so the letter it checks is ' +
+      'the letter it seals. A rebuild from an older base drops the lock with no error.',
+  },
+  {
+    fn: 'seal_and_send_letter',
+    needle: 'OR (v_source_owner_id = v_sender_id AND EXISTS (SELECT 1 FROM public.agent_accounts a WHERE a.profile_id = s.author_id))',
+    note: 'P1915: a story is copied into a letter only when its sender may read it: a public ' +
+      "one, their own, or a registered agent's story in their own doc. Dropped or widened, the " +
+      'seal still succeeds and nothing reports it.',
+  },
+  {
     fn: 'get_letter_position_stories',
     needle: 'author_id IN (v_sender_id, v_receiver_id)',
     note: 'P977: two-participant author whitelist — without it, third-party-authored ' +
