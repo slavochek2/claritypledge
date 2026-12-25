@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 455
 severity: low
@@ -8,13 +8,13 @@ date_reported: '2026-12-25'
 created_date: '2026-12-25'
 tags: [transcription, copy]
 disclosure: public
-delivery_stage: fix
 pipeline_ran: [create-spec, reproduce, fix, finish, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
 driver: founder
 reproduce_artifact: "src/tests/p1604-provider-session-rules.test.tsx, 'a join whose recording bar will not download': reason was 'microphone'"
+completed_at: 2026-12-25
 ---
 
 # P1924: A recording bar that cannot download is blamed on the microphone
