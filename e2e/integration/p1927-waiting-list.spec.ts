@@ -632,3 +632,59 @@ test('a claim for one owed email claims exactly one, however many are owed (migr
     after = claimed[0].id;
   }
 });
+
+// /finish freshness round: a failed "still registered?" read is a failed attempt (retried), never "no longer registered".
+/** A recording send for the sender-only tests. */
+function sendSpy(result: unknown) {
+  const calls: Array<[string, string]> = [];
+  const fn = async (e: string, u: string) => { calls.push([e, u]); return result; };
+  return Object.assign(fn, { calls });
+}
+
+const ROW = { id: 7, event_id: 'event-id-1234', profile_id: 'user-id-1234', attempts: 1 };
+
+/** A fake client: one owed row is claimed, then none; the registration read answers `read`. */
+function fakeDb(read: { data: unknown; error: { message: string } | null }) {
+  const finished: Array<{ p_id: number; p_outcome: string; p_error: string | null }> = [];
+  let claimed = false;
+  const chain = { select: () => chain, eq: () => chain, maybeSingle: () => Promise.resolve(read) };
+  const db = {
+    from: () => chain,
+    rpc: async (name: string, args: Record<string, unknown>) => {
+      if (name === 'claim_promotion_emails') {
+        const data = claimed ? [] : [ROW];
+        claimed = true;
+        return { data, error: null };
+      }
+      finished.push(args as never);
+      return { data: null, error: null };
+    },
+  };
+  return { db: db as unknown as Parameters<typeof processPromotions>[0], finished };
+}
+
+test.describe('owed emails: the registration read before a send (sender only, no database)', () => {
+  test('a failed read is a failed attempt, retried later; nothing is sent', async () => {
+    const { db, finished } = fakeDb({ data: null, error: { message: 'upstream 503' } });
+    const send = sendSpy('msg-id');
+    expect(await processPromotions(db, 'event-id-1234', send)).toEqual({ sent: 0, failed: 1, void: 0 });
+    expect(send.calls).toEqual([]);
+    expect(finished).toEqual([{ p_id: 7, p_outcome: 'failed', p_error: 'registration read failed: upstream 503' }]);
+  });
+
+  test('no registration (and no error) is void: the person is no longer registered', async () => {
+    const { db, finished } = fakeDb({ data: null, error: null });
+    const send = sendSpy(undefined);
+    expect(await processPromotions(db, 'event-id-1234', send)).toEqual({ sent: 0, failed: 0, void: 1 });
+    expect(send.calls).toEqual([]);
+    expect(finished[0].p_outcome).toBe('void');
+  });
+
+  test('still registered: sent', async () => {
+    const { db, finished } = fakeDb({ data: { id: 'rsvp-id-1234' }, error: null });
+    const send = sendSpy('msg-id');
+    expect(await processPromotions(db, 'event-id-1234', send)).toEqual({ sent: 1, failed: 0, void: 0 });
+    expect(send.calls).toEqual([['event-id-1234', 'user-id-1234']]);
+    expect(finished[0].p_outcome).toBe('sent');
+  });
+});

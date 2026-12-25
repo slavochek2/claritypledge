@@ -109,12 +109,15 @@ async function deliverOne(
 ): Promise<{ outcome: 'sent' | 'void' | 'failed'; note: string | null }> {
   let still;
   try {
-    ({ data: still } = await supabase
+    const read = await supabase
       .from('event_rsvps')
       .select('id')
       .eq('event_id', row.event_id)
       .eq('profile_id', row.profile_id)
-      .maybeSingle());
+      .maybeSingle();
+    // A failed read answers { data: null, error } without throwing: it must not read as "no longer registered".
+    if (read.error) return { outcome: 'failed', note: `registration read failed: ${read.error.message}` }; // nothing sent: retried
+    still = read.data;
   } catch (e) {
     return { outcome: 'failed', note: e instanceof Error ? e.message : String(e) }; // nothing sent yet: retried
   }
