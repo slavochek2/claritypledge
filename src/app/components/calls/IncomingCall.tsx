@@ -5,8 +5,9 @@
  * Decline with green Accept ("End and accept" while already in a call). Accept takes the microphone first; a refusal
  * shows help here and the call keeps ringing to its deadline. On iPhone and iPad it is a notice only, with Dismiss.
  * After a refused accept (ended, answered on another device) a short note shows instead, for three seconds.
+ * P1921: a call accepted on the phone's own call screen shows here as "Connecting…" with one red Leave button, never as ringing again.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Phone, PhoneOff, Video } from 'lucide-react';
 import { PersonAvatar } from '@/components/ui/person-avatar';
@@ -14,7 +15,10 @@ import { Button } from '@/components/ui/button';
 import { useRoomCall, callBusy, type CallContextValue } from '@/app/contexts/call-context';
 import { useOfflineStripShown } from '@/app/contexts/offline-status-context';
 import type { Incoming, IncomingClosed } from '@/app/contexts/use-direct-call-flow';
-import { INCOMING_COPY } from '@/app/pages/chat/call/call-screen-copy';
+import type { HandoverView } from '@/app/contexts/use-call-handover';
+import { ChatContext } from '@/app/pages/chat/chat-state';
+import { CALL_SCREEN_COPY, INCOMING_COPY } from '@/app/pages/chat/call/call-screen-copy';
+import { chatName } from './call-ui-kit';
 import { useRecordingOff } from '@/app/pages/chat/use-chat-home';
 import { CallRings } from './CallRings';
 import { RoundButton } from './RoundButton';
@@ -52,20 +56,20 @@ function useCardTop() {
   return useOfflineStripShown() ? CARD_TOP.offline : CARD_TOP.online;
 }
 
-function Caller({ incoming }: { incoming: Incoming }) {
-  const name = INCOMING_COPY.who(incoming.callerName);
+/** The caller's picture and name with a status line. P1918: a ringing phone draws rings around the picture (`rings`); a
+ *  desktop's card never does. P1921: a handed-over call draws none and says "Connecting…". */
+function Caller({ name, avatarUrl, rings, video, status }: { name: string; avatarUrl: string | null; rings: boolean; video: boolean; status: string }) {
   return (
     <div className="isolate flex flex-col items-center gap-7 text-center max-lg:[@media(max-height:500px)]:gap-3 lg:gap-3">
-      {/* P1918: a phone held upright draws the rings around the caller; a desktop's card does not. */}
       <span className="relative flex rounded-full">
-        <CallRings className="lg:hidden" />
-        <PersonAvatar person={{ name, avatarUrl: incoming.callerAvatarUrl, hasPledged: false }} size="lg" className="!h-24 !w-24 !text-3xl lg:!h-16 lg:!w-16 lg:!text-xl" />
+        {rings && <CallRings className="lg:hidden" />}
+        <PersonAvatar person={{ name, avatarUrl, hasPledged: false }} size="lg" className="!h-24 !w-24 !text-3xl lg:!h-16 lg:!w-16 lg:!text-xl" />
       </span>
       <div className="min-w-0">
         <p id="incoming-call-name" className="max-w-[18rem] truncate text-xl font-semibold lg:text-lg">{name}</p>
         <p id="incoming-call-status" className="flex items-center justify-center gap-1.5 text-sm text-white/75">
-          {incoming.video && <Video className="h-4 w-4" aria-hidden="true" />}
-          {incoming.video ? INCOMING_COPY.video : INCOMING_COPY.audio}
+          {video && <Video className="h-4 w-4" aria-hidden="true" />}
+          {status}
         </p>
       </div>
     </div>
@@ -105,7 +109,7 @@ function Ringing({ incoming, ctx }: { incoming: Incoming; ctx: CallContextValue 
   return (
     <div ref={ref} tabIndex={-1} role="alertdialog" aria-modal="true" aria-label={INCOMING_COPY.label(incoming.callerName)} aria-describedby="incoming-call-status" data-testid="incoming-call" className={`${SHELL} ${top.desktop}`}>
       <div className={ABOVE}>
-        <Caller incoming={incoming} />
+        <Caller name={INCOMING_COPY.who(incoming.callerName)} avatarUrl={incoming.callerAvatarUrl} rings video={incoming.video} status={incoming.video ? INCOMING_COPY.video : INCOMING_COPY.audio} />
         {incoming.micBlocked && <p role="alert" className="text-center text-sm text-white">{INCOMING_COPY.micBlocked}</p>}
       </div>
       <div className={BUTTONS} data-testid="incoming-call-dock">
@@ -124,6 +128,30 @@ function Ringing({ incoming, ctx }: { incoming: Incoming; ctx: CallContextValue 
             icon={incoming.video ? <Video className="h-6 w-6" /> : <Phone className="h-6 w-6" />}
             onClick={ctx.direct.accept}
           />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** P1921: a call accepted on the phone's own call screen, shown connecting (no rings, no Accept) with one red button. */
+function Connecting({ handover, ctx }: { handover: HandoverView; ctx: CallContextValue }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const top = useCardTop();
+  const chats = useContext(ChatContext)?.chats;
+  const chat = handover.conversationId ? chats?.find((c) => c.conversationId === handover.conversationId) : undefined;
+  const name = handover.callerName || chatName(chat, '') || INCOMING_COPY.who(null);
+  const [returnTo] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
+  useAboveModal(ref);
+  useFocusTrap(ref, returnTo);
+  return (
+    <div ref={ref} tabIndex={-1} role="alertdialog" aria-modal="true" aria-label={INCOMING_COPY.label(name)} aria-describedby="incoming-call-status" data-testid="incoming-connecting" className={`${SHELL} ${top.desktop}`}>
+      <div className={ABOVE}>
+        <Caller name={name} avatarUrl={handover.callerAvatarUrl} rings={false} video={false} status={CALL_SCREEN_COPY.connecting} />
+      </div>
+      <div className={BUTTONS} data-testid="incoming-call-dock">
+        <div className={COLUMN}>
+          <RoundButton testId="incoming-connecting-leave" sizeClass={CIRCLE} label={CALL_SCREEN_COPY.leave} tone="end" icon={<PhoneOff className="h-6 w-6" />} onClick={ctx.direct.giveUpHandover} />
         </div>
       </div>
     </div>
@@ -155,10 +183,15 @@ export function IncomingCall() {
   const ctx = useRoomCall();
   // The card names and shows the caller: session recording is off before it mounts (privacy policy, as the chat pages).
   // Its closed note too (review round 4, Codex 4): a ring cancelled before its card drew still shows a call surface.
-  const recordingOff = useRecordingOff(!!ctx?.direct.incoming || !!ctx?.direct.incomingClosed);
+  const recordingOff = useRecordingOff(!!ctx?.direct.incoming || !!ctx?.direct.incomingClosed || !!ctx?.direct.handover);
   if (!ctx) return null;
-  const { incoming, incomingClosed } = ctx.direct;
+  const { incoming, incomingClosed, handover } = ctx.direct;
   if (!recordingOff) return null;
+  // P1921: a different call ringing in keeps its own Decline and Accept; the handed-over call shows connecting.
+  const otherRinging = !!incoming && incoming.callId !== handover?.callId;
+  if (handover && !otherRinging) {
+    return createPortal(<Connecting handover={handover} ctx={ctx} />, document.body);
+  }
   if (incoming) {
     return createPortal(incoming.noticeOnly ? <NoticeOnly incoming={incoming} ctx={ctx} /> : <Ringing incoming={incoming} ctx={ctx} />, document.body);
   }

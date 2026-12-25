@@ -1,14 +1,17 @@
 /**
  * @file use-store-app-call.ts
  * @description P1738 Part B, inside the store app only (every call below is a no-op elsewhere):
- * - Accept on the app's call screen opens the chat with `#answer=<call>`: once that call shows here as ringing, the
- *   page runs P1711's own Accept for exactly it (microphone first, then accept). A marker for any other call, or a call
- *   no longer ringing, does nothing; the card or the end message says what happened.
+ * - Accept on the app's call screen opens the chat with `#answer=<call>`: the app confirms it at once, and once that call
+ *   shows here as ringing the page runs P1711's own Accept for exactly it (microphone first, then accept). A marker for
+ *   any other call, or a call no longer ringing, does nothing; what the person sees meanwhile is use-call-handover.ts's.
  * - A connected call starts the app's ongoing-call service (kept alive with the screen locked); it stops at the end.
  * - A phone call answered meanwhile holds the Clarity call: the microphone and the sound go off, and come back after.
  */
-import { useEffect, useRef, useState } from 'react';
-import { onCallEndedBySystem, onCallHold, reportCallState, takeAnswerMarker, confirmAnswerWithApp, endHandover } from '@/lib/store-app-calls';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  onCallEndedBySystem, onCallHold, reportCallState, takeAnswerMarker, confirmAnswerWithApp, confirmHandover, currentHandover, endHandover,
+  subscribeHandover, type Handover,
+} from '@/lib/store-app-calls';
 
 interface Args {
   incomingCallId: string | null;
@@ -23,43 +26,39 @@ interface Args {
   leave?: () => unknown;
 }
 
-/** How long a marker waits for its call to show as ringing (the page is still loading its calls). */
-const MARKER_WAIT_MS = 20_000;
-
 export function useStoreAppCall({ incomingCallId, accept, connected, conversationId, muted, toggleMute, leave, answering }: Args): void {
-  // The call ringing now and the latest accept, read after the app's confirmation returns (security review round 1).
-  const ringingRef = useRef(incomingCallId);
-  ringingRef.current = incomingCallId;
   const acceptRef = useRef(accept);
   acceptRef.current = accept;
-  const [marker, setMarker] = useState<{ id: string; at: number } | null>(() => {
+  // A marker read, once per Accept: `n` tells a second Accept of the same call from a re-render.
+  const [marker, setMarker] = useState<{ id: string; n: number } | null>(() => {
     const id = takeAnswerMarker();
-    return id ? { id, at: Date.now() } : null;
+    return id ? { id, n: 0 } : null;
   });
   // The app reuses the page for a later Accept: the address changes by its fragment only.
   useEffect(() => {
     const read = () => {
       const id = takeAnswerMarker();
-      if (id) setMarker({ id, at: Date.now() });
+      if (id) setMarker((m) => ({ id, n: (m?.n ?? 0) + 1 }));
     };
     window.addEventListener('hashchange', read);
     return () => window.removeEventListener('hashchange', read);
   }, []);
+  // P1921: the app confirms the marker at once, not once the call shows, so the page can show the call connecting
+  // before its call list has loaded. A marker it refuses (a link in a chat) ends the hand-over and shows nothing.
   useEffect(() => {
     if (!marker) return;
-    if (incomingCallId === marker.id) {
-      setMarker(null);
-      // Answers only an Accept the app itself handed over, and only while that call still rings (security review).
-      const id = marker.id;
-      void confirmAnswerWithApp(id).then((ok) => {
-        if (ok && ringingRef.current === id) acceptRef.current();
-        endHandover(id); // answering is under way (Accept's own state now), or refused: either way not a hand-over
-      });
-      return;
-    }
-    const t = setTimeout(() => { setMarker(null); endHandover(marker.id); }, Math.max(0, marker.at + MARKER_WAIT_MS - Date.now()));
-    return () => clearTimeout(t);
-  }, [marker, incomingCallId]);
+    const { id } = marker;
+    void confirmAnswerWithApp(id).then((ok) => (ok ? confirmHandover(id) : endHandover(id)));
+  }, [marker]);
+  // Answers only an Accept the app itself handed over, and only while that call rings here (security review), once per
+  // hand-over. Ending the hand-over (the red button, the call gone) disarms it.
+  const handover = useSyncExternalStore(subscribeHandover, currentHandover, () => null);
+  const answered = useRef<Handover | null>(null);
+  useEffect(() => {
+    if (!handover?.confirmed || incomingCallId !== handover.id || answered.current === handover) return;
+    answered.current = handover;
+    acceptRef.current();
+  }, [handover, incomingCallId]);
 
   // The page's ring ended here (answered, declined, or gone): a ring the app held back must not ring natively when the
   // app is then put away (review round 2).

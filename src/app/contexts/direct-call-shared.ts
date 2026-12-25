@@ -11,6 +11,7 @@ import { respondCall, respondCallOnUnload, type CallState, type ChatCall, type R
 import { signOutsStarted, signOutUnderWay } from '@/app/data/before-sign-out';
 import { whenVisible } from '@/lib/visible-poll';
 import type { KnownCall } from './use-direct-calls';
+import type { HandoverView } from './use-call-handover';
 
 export type OutgoingPhase = 'starting' | 'calling' | 'ringing' | 'declined' | 'busy' | 'no_answer' | 'refused';
 
@@ -71,6 +72,11 @@ export interface DirectFlow {
   accept: () => void;
   decline: () => void;
   dismissIncoming: () => void;
+  /** P1921: a call accepted on the phone's own call screen, shown as connecting until this tab's Accept hands it to the
+   *  call screen (use-call-handover.ts); null otherwise. */
+  handover: HandoverView | null;
+  /** P1921: the connecting screen's red button: declines the handed-over call, even before the call list has it. */
+  giveUpHandover: () => void;
   clearIncomingClosed: () => void;
   /** Ends the direct call for both (D23); a no-op when not in one. Returns once the request is sent. */
   hangUpDirect: () => void;

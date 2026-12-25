@@ -6,7 +6,8 @@
  * in the same order as before.
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { handedOverCall, subscribeHandover } from '@/lib/store-app-calls';
+import { handedOverCall, holdHandover, subscribeHandover } from '@/lib/store-app-calls';
+import { useCallHandover } from './use-call-handover';
 import { isIOSDevice } from '@/lib/device/is-ios';
 import { primeCallSound } from '@/lib/calls/call-sounds';
 import { whenVisible } from '@/lib/visible-poll';
@@ -196,6 +197,8 @@ export function useIncomingCall(a: Args) {
   const epoch = useRef(0);
   const [timers] = useState(() => new Set<Timer>());
   const [waits] = useState(() => new Set<() => void>());
+  /** P1921: the handed-over call this tab's Accept started for (use-call-handover.ts ends the hand-over when it resolves). */
+  const handoverStarted = useRef<string | null>(null);
   const endAccount = useCallback(() => {
     // A counter, not a page element: bumping it here makes every Accept still out for this account stale.
     ++epoch.current;
@@ -292,6 +295,11 @@ export function useIncomingCall(a: Args) {
     inMedia.current = rec;
     joinMedia.current = false;
     primeCallSound();
+    // P1921: a call the phone handed over stays shown as connecting until this Accept resolves (use-call-handover.ts).
+    if (handedOverCall() === id) {
+      holdHandover(id);
+      handoverStarted.current = id;
+    }
     setAnswering({ callId: id, micBlocked: false, busy: wasBusy });
     watchAcceptDeadline(timers, k, callsRef, () => inMedia.current === rec, () => {
       if (abandonAccept(id, true)) setIncomingClosed('ended');
@@ -347,10 +355,9 @@ export function useIncomingCall(a: Args) {
   const taken = takenCall(answering, inMedia.current, calls, gone);
   const takenId = taken?.call.id ?? null;
 
-  const decline = useCallback(() => {
-    // P1918: once the server has answered my Accept (its reply still out) the call no longer rings, but its card is up.
-    const id = inId ?? takenId;
-    if (!id) return;
+  /** Declines one call by id: the card's Decline, and P1921's red button on a handed-over call, which may not be in the
+   *  call list yet. */
+  const declineCall = useCallback((id: string) => {
     // Review round 2 (Codex 3): the microphone and camera held for a call of mine still going out stay with it.
     // Review round 5g (Codex 1): an Accept of this call still out is dropped as at its deadline. The server refuses a decline
     // of a call it has answered, so one it took is hung up instead.
@@ -377,7 +384,13 @@ export function useIncomingCall(a: Args) {
       if (r.ok) merge(r.state);
       if (sentEpoch !== null && !(r.ok && r.status === 'ended')) hangUpMine(id, sentEpoch);
     }).finally(() => release?.());
-  }, [inId, takenId, hide, merge, releaseForIncoming, inSeq, inMedia, setAnswering, abandonAccept, hangUpMine, owed]);
+  }, [hide, merge, releaseForIncoming, inSeq, inMedia, setAnswering, abandonAccept, hangUpMine, owed]);
+
+  const decline = useCallback(() => {
+    // P1918: once the server has answered my Accept (its reply still out) the call no longer rings, but its card is up.
+    const id = inId ?? takenId;
+    if (id) declineCall(id);
+  }, [inId, takenId, declineCall]);
 
   const dismissIncoming = useCallback(() => {
     if (inId) hide(inId);
@@ -387,6 +400,10 @@ export function useIncomingCall(a: Args) {
   const handedOver = useSyncExternalStore(subscribeHandover, handedOverCall, () => null);
   const shown = ringingIn ?? taken; // a call ringing now is the one to answer
   const incoming = shown ? incomingCard(shown, answering, handedOver, shown === taken, ios) : null;
+  // P1921: and drawn as connecting, with its own way out, until this tab's Accept hands it to the call screen.
+  const { handover, giveUpHandover } = useCallHandover({
+    calls, endedCall, answering, started: handoverStarted, ringingId: inId, setIncomingClosed, declineCall,
+  });
 
-  return { incoming, accept, decline, dismissIncoming };
+  return { incoming, accept, decline, dismissIncoming, handover, giveUpHandover };
 }

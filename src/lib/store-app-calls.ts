@@ -135,33 +135,84 @@ export async function confirmAnswerWithApp(callId: string): Promise<boolean> {
   }
 }
 
-// The call just accepted on the phone's own call screen, while the page loads and confirms it: the page must not ring it a
-// second time (its ringtone and incoming card) in that gap. It lapses after HANDOVER_MS, so a hand-over the page never
-// completes leaves the call ringing as before.
+/**
+ * The call just accepted on the phone's own call screen, from the marker until the page's own Accept hands it to the call
+ * screen. The page never rings it a second time, and once the app confirms it (`confirmed`) the page shows it connecting
+ * instead of ringing in (P1921). It lapses HANDOVER_MS after the marker unless the page's Accept has started (`hold`), so
+ * a hand-over the page never completes leaves the call ringing as before. `conversationId` is the chat the app opened,
+ * known before the page's call list has loaded.
+ */
+export interface Handover { id: string; conversationId: string | null; confirmed: boolean }
 const HANDOVER_MS = 20_000;
-let handover: { id: string; timer: ReturnType<typeof setTimeout> } | null = null;
+let handover: Handover | null = null;
+let handoverTimer: ReturnType<typeof setTimeout> | null = null;
 const handoverListeners = new Set<() => void>();
-function setHandover(id: string | null): void {
-  if (handover) clearTimeout(handover.timer);
-  handover = id ? { id, timer: setTimeout(() => setHandover(null), HANDOVER_MS) } : null;
+const lapseListeners = new Set<(h: Handover) => void>();
+function stopHandoverTimer(): void {
+  if (handoverTimer) clearTimeout(handoverTimer);
+  handoverTimer = null;
+}
+function notifyHandover(): void {
   // Notified on a microtask: the marker is read during a render, and listeners re-render other components.
   queueMicrotask(() => handoverListeners.forEach((l) => l()));
 }
-/** The call the phone handed over by Accept and the page is still answering, or null. */
+function startHandover(h: Handover): void {
+  stopHandoverTimer();
+  handover = h;
+  handoverTimer = setTimeout(() => {
+    handoverTimer = null;
+    const lapsed = handover;
+    handover = null;
+    notifyHandover();
+    // Only a confirmed hand-over was shown as connecting: the page says what became of it.
+    if (lapsed?.confirmed) lapseListeners.forEach((l) => l(lapsed));
+  }, HANDOVER_MS);
+  notifyHandover();
+}
+/** The call the phone handed over by Accept and the page is still answering, or null (confirmed or not). */
 export function handedOverCall(): string | null {
   return handover?.id ?? null;
+}
+/** The whole hand-over, a new object on every change (for useSyncExternalStore). */
+export function currentHandover(): Handover | null {
+  return handover;
 }
 export function subscribeHandover(l: () => void): () => void {
   handoverListeners.add(l);
   return () => handoverListeners.delete(l);
 }
-/** The page finished with the hand-over (answered, or the app refused it): the call is ordinary again. */
+/** A confirmed hand-over that lapsed before the page's Accept started. */
+export function onHandoverLapse(l: (h: Handover) => void): () => void {
+  lapseListeners.add(l);
+  return () => lapseListeners.delete(l);
+}
+/** The app confirmed it handed this Accept over: from now on it shows as connecting. */
+export function confirmHandover(callId: string): void {
+  if (handover?.id !== callId || handover.confirmed) return;
+  handover = { ...handover, confirmed: true };
+  notifyHandover();
+}
+/** The page's own Accept has started: its own deadlines end it from now on, never the lapse. */
+export function holdHandover(callId: string): void {
+  if (handover?.id === callId) stopHandoverTimer();
+}
+/** The page finished with the hand-over (joined, refused, given up, gone): the call is ordinary again. */
 export function endHandover(callId: string): void {
-  if (handover?.id === callId) setHandover(null);
+  if (handover?.id !== callId) return;
+  stopHandoverTimer();
+  handover = null;
+  notifyHandover();
 }
 export function __resetHandoverForTests(): void {
-  if (handover) clearTimeout(handover.timer);
+  stopHandoverTimer();
   handover = null;
+  notifyHandover();
+}
+
+/** The chat the app opened with the marker: `/chats/c/<chat>`. */
+function chatOfPath(): string | null {
+  const id = /^\/chats\/c\/([0-9a-f-]{36})\/?$/.exec(window.location.pathname)?.[1];
+  return id && UUID.test(id) ? id : null;
 }
 
 /** Reads and removes `#answer=<call id>` from the address, so a reload does not answer again. Only inside the app
@@ -172,6 +223,6 @@ export function takeAnswerMarker(): string | null {
   const id = m?.[1];
   if (!id || !UUID.test(id)) return null;
   history.replaceState(history.state, '', window.location.pathname + window.location.search);
-  setHandover(id);
+  startHandover({ id, conversationId: chatOfPath(), confirmed: false });
   return id;
 }
