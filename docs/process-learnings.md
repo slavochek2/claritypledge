@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 633
+**Next ID:** 634
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6023,5 +6023,16 @@ P1916 gave one test a fake meeting read. Any other test that mounts the hook wit
 **due:** month
 
 None of the four tests in p537-useauth-reference-stability.test.tsx fails when the useMemo around the context value in AuthContext.tsx is removed (found in P1916). Done when one test fails without it.
+
+---
+
+## Decide whether an Android system or headset hang-up ends a one-to-one call for both (P1920 follow-up)
+
+**ID:** INBOX-633
+**Date:** 2026-12-25
+**Status:** proposed
+**due:** month
+
+On the Android store app, a one-to-one call ended from the system or a headset button (use-store-app-call.ts, onCallEndedBySystem, which calls the engine's leave) only leaves: no hang-up is sent and the direct flow keeps the call, so the other person stays alone until the server's alone rule ends it. Since P1920 the red button ends the call for both. Founder decision: make the system hang-up end for both too (leaveDirect('hang-up')), or keep it a leave because the system may end a call for reasons that are not the person's (an incoming phone call). Done when decided and, if changed, built; droppable if the store app stops handling system hang-ups.
 
 ---
