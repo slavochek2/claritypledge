@@ -520,8 +520,10 @@ test('waiting list: only when full; not a seat; once; the host reads it in order
   expect((await X.client.rpc('leave_event_waitlist', { p_slug: W.slug })).error).toBeNull();
   expect(await waitingOf(host.client)).toEqual([Z.user.name]);
   // a place opens: P1927 (Decision 1, reversing D24) registers the first in line at once, with their answers
-  await supabaseAdmin.from('events').update({ max_attendees: 2 }).eq('id', W.id);
+  expect((await supabaseAdmin.from('events').update({ max_attendees: 2 }).eq('id', W.id)).error).toBeNull();
   expect((await supabaseAdmin.from('event_rsvps').select('*', { count: 'exact', head: true }).eq('event_id', W.id).eq('profile_id', Z.user.user.id)).count, 'the first in line is registered').toBe(1);
+  const za = await supabaseAdmin.from('event_registration_answers').select('participation, phone, recording_accepted_at').eq('event_id', W.id).eq('profile_id', Z.user.user.id).single();
+  expect({ participation: za.data?.participation, phone: za.data?.phone, accepted: za.data?.recording_accepted_at !== null }, 'with the answers they gave').toEqual({ participation: 'canvas_before', phone: 'usbc', accepted: true });
   expect(await register(Z, W.slug), 'their own tap finds the place already theirs').toBe('already');
   expect((await supabaseAdmin.from('event_waitlist').select('*', { count: 'exact', head: true }).eq('event_id', W.id)).count, 'promotion takes them off the list').toBe(0);
 });

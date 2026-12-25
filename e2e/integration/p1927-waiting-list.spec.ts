@@ -276,6 +276,7 @@ test('updated answers: after a refused Add the host\'s next Add succeeds; a skip
   expect(await registeredIds(ev)).toEqual([A.id]);
   // The person changes their answers (the event is full: their place in line is kept), and the next Add succeeds.
   expect(await join(ev, W1)).toBe('already');
+  expect((await listed(ev)).map((r) => r.profile_id), 'the update keeps their place in line').toEqual([W1.id, W2.id]);
   expect((await host.c.rpc('host_add_from_waitlist', { p_event: ev.id, p_user: W1.id })).data).toBe('ok');
   expect((await registeredIds(ev)).sort()).toEqual([A.id, W1.id].sort());
   // A skipped first in line stays listed while a place is free; updating the answers registers them at once.
