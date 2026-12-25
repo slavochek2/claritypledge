@@ -2,9 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
 import { isTermsBehind } from '@/lib/terms-version';
-import { recordTermsAcceptance } from '@/app/data/api';
 import { logDbError } from '@/app/data/db-error-logger';
-import { saveSignupTick } from '@/app/data/signup-tick';
+import { answerTerms, saveAnswerGivenHere } from '@/app/data/terms-answer-given-here';
 import { useOnTermsAccepted } from '@/app/data/terms-accepted-event';
 
 /** P683: a signed-in reader whose terms are behind answers the letter's own popup before opening it. */
@@ -33,9 +32,9 @@ export function useLetterStaleTerms(reader: { id: string } | null, letter: unkno
           return;
         }
         if (isTermsBehind(data?.accepted_terms_version)) {
-          // Agreed at sign-up, a moment ago: save that instead of asking.
-          const saved = await saveSignupTick(userId).catch((err) => {
-            logDbError('letter-reading signup terms', err);
+          // Answered on this device already (P1926: cut off by closing the app; P1768: at sign-up): save that instead of asking.
+          const saved = await saveAnswerGivenHere(userId).catch((err) => {
+            logDbError('letter-reading terms answered here', err);
             return false;
           });
           if (cancelled) return;
@@ -63,7 +62,7 @@ export function useLetterStaleTerms(reader: { id: string } | null, letter: unkno
   const handleStaleTermsAccept = useCallback(async () => {
     if (!userId) return;
     try {
-      await recordTermsAcceptance(userId);
+      await answerTerms(userId);
       resolve();
     } catch (err) {
       console.error('[letter-reading] Stale terms accept failed:', err);

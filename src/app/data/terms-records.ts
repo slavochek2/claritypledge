@@ -37,10 +37,13 @@ export async function consumePendingTermsAcceptance(termsNonce: string): Promise
  * @param userId - The user's UUID
  * @param mode - 'explicit' (clicked Agree and continue on the blocking popup) or 'notice'
  *   (clicked Continue on the non-blocking banner; continued use is acceptance)
+ * @param announce - false when the caller announces itself, once it has seen the profile saved (P1926: a save
+ *   finished after the app closed must not close a popup before that)
  */
 export async function recordTermsAcceptance(
   userId: string,
-  mode: 'explicit' | 'notice' = 'explicit'
+  mode: 'explicit' | 'notice' = 'explicit',
+  announce = true
 ): Promise<void> {
   if (!isValidUUID(userId)) {
     throw new Error('Invalid userId format');
@@ -89,7 +92,7 @@ export async function recordTermsAcceptance(
       throw new Error('Failed to record terms acceptance');
     }
   }
-  if (mode === 'explicit') announceTermsAccepted(userId);
+  if (mode === 'explicit' && announce) announceTermsAccepted(userId);
 }
 
 /**

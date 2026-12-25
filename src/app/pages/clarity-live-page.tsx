@@ -35,7 +35,6 @@ import {
   MAX_NAME_LENGTH,
   SESSION_GRACE_PERIOD_SECONDS,
   type ClaritySession,
-  recordTermsAcceptance,
   recordSessionConsent,
   createTranscriptionJob,
   // P703: Letter-sourced session
@@ -46,7 +45,7 @@ import {
   completeClaritySessionKeepalive,
 } from '@/app/data/api';
 import { TermsUpdateDialog } from '@/app/components/live-meeting/terms-update-dialog';
-import { blockingTermsPrompt, useJoinTermsPopup } from '@/app/data/terms-accepted';
+import { answerTerms, blockingTermsPrompt, useJoinTermsPopup } from '@/app/data/terms-accepted';
 import { analytics } from '@/lib/mixpanel';
 import { trackSessionAbandoned } from './live/session-abandoned';
 import { useAuth } from '@/auth';
@@ -2984,7 +2983,7 @@ export function ClarityLivePage() {
 
     setConsentLoading(true);
     try {
-      await recordTermsAcceptance(user.id);
+      await answerTerms(user.id);
       await recordSessionConsent(pendingJoinRef.current.code, user.id);
 
       setMissedTerms(null);

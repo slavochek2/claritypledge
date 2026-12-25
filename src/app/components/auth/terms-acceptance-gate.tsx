@@ -4,10 +4,12 @@ import { reportUnlessBlip } from '@/lib/report-unless-blip';
 import { useAuth } from '@/auth/AuthContext';
 import { HeldSessionGate } from '@/app/components/guest/HeldSessionGate';
 import { isHeldSession } from '@/app/data/guest-account';
-import { needsTermsAcceptance, recordTermsAcceptance } from '@/app/data/api';
+import { needsTermsAcceptance } from '@/app/data/api';
 import { getAcceptedTermsVersion } from '@/app/data/terms-accepted';
 import { useOnTermsAccepted } from '@/app/data/terms-accepted-event';
-import { forgetSignupTick, saveSignupTick } from '@/app/data/signup-tick';
+import { forgetSignupTick } from '@/app/data/signup-tick';
+import { answerTerms, saveAnswerGivenHere } from '@/app/data/terms-answer-given-here';
+import { forgetEveryTermsAnswer, forgetTermsAnswer } from '@/app/data/terms-answer-pending';
 import { TermsUpdateDialog } from '@/app/components/live-meeting/terms-update-dialog';
 import { TermsNoticeBanner } from '@/app/components/legal/terms-notice-banner';
 import { CURRENT_TERMS_VERSION } from '@/lib/constants';
@@ -78,9 +80,9 @@ export function TermsAcceptanceGate({ children }: TermsAcceptanceGateProps) {
     let cancelled = false;
     answeredRef.current = false;
     needsTermsAcceptance(userId).then(async (needs) => {
-      if (!needs) return;
-      // P1768: they pressed a sign-up button under the terms line in this browser. Not saved? Then ask, below.
-      if (await saveSignupTick(userId).catch((err) => { reportAcceptFailure(err); return false; })) return;
+      if (!needs) return forgetTermsAnswer(userId); // saved: nothing left to finish
+      // P1926, P1768: they already answered on this device (a tap cut off by closing the app, or the sign-up line). Not saved? Then ask, below.
+      if (await saveAnswerGivenHere(userId).catch((err) => { reportAcceptFailure(err); return false; })) return;
       const accepted = await getAcceptedTermsVersion(userId);
       if (!isTermsBehind(accepted)) return; // accepted between the two reads
       // P1587: the terms history loads when a prompt is worked out, keeping it out of the file every opening downloads.
@@ -136,7 +138,7 @@ export function TermsAcceptanceGate({ children }: TermsAcceptanceGateProps) {
     setIsAccepting(true);
     setAcceptError(null);
     try {
-      await recordTermsAcceptance(user.id);
+      await answerTerms(user.id);
       analytics.track('tos_accepted', { terms_version: CURRENT_TERMS_VERSION, mode: prompt.mode });
       setShowDialog(false);
     } catch (err) {
@@ -150,13 +152,13 @@ export function TermsAcceptanceGate({ children }: TermsAcceptanceGateProps) {
   };
 
   // Notice mode: dismissing records acceptance (continued use). If saving fails,
-  // hide it anyway for this page load rather than trap the user in a banner; it
-  // returns on the next load because the stored version is still behind.
+  // hide it anyway for this page load rather than trap the user in a banner. The
+  // tap stays remembered on this device (P1926), so the next load finishes the save.
   const handleDismissNotice = async () => {
     if (!user) return;
     setIsAccepting(true);
     try {
-      await recordTermsAcceptance(user.id, 'notice');
+      await answerTerms(user.id, 'notice');
       analytics.track('tos_accepted', { terms_version: CURRENT_TERMS_VERSION, mode: prompt.mode });
     } catch (err) {
       reportAcceptFailure(err);
@@ -171,6 +173,7 @@ export function TermsAcceptanceGate({ children }: TermsAcceptanceGateProps) {
   // for the duration of the signOut round-trip.
   const handleCancel = async () => {
     forgetSignupTick(); // a "no" here outweighs an earlier tick
+    if (user) forgetEveryTermsAnswer(user.id); // and this account's answer remembered on this device (never another account's)
     await signOut();
   };
 

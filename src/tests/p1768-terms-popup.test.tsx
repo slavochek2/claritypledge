@@ -53,7 +53,8 @@ describe('P1768: popup for a person with no saved version', () => {
   it.each(['/feed', '/live', '/events/hike-1', '/me'])('blocks on %s, and accepting saves it and closes', async (path) => {
     open(path);
     fireEvent.click(await screen.findByRole('button', { name: 'Agree and continue' }));
-    await waitFor(() => expect(record).toHaveBeenCalledWith('u-1768'));
+    // The popup's answer is explicit (P1926 passes the mode the default used to supply).
+    await waitFor(() => expect(record).toHaveBeenCalledWith('u-1768', 'explicit'));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
