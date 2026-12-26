@@ -5,6 +5,9 @@ rank: 465
 severity: high
 workstream: calls
 date_reported: '2026-12-26'
+date_resolved: '2026-12-26'
+root_cause: "Not reproduced on TEST; the name was a new-tab link, so every click opened a second tab of the app during a call"
+resolution: "The name opens the profile in the same window: the list closes and the call screen gives way to the call bar (founder decision)"
 created_date: '2026-12-26'
 drafted_by: opus
 exec_model: opus
@@ -90,7 +93,16 @@ Assumption: the canary runs as part of the full e2e run, at most 30 full runs a 
 
 ## Acceptance Criteria
 
-- [ ] In a running call, clicking a name in People opens the profile in the same window; the clicker stays in the call under the call bar, the other person still has them in the call, and Return to call brings the call screen back
-- [ ] Opening any app page in a second tab of the same browser during a call does not end or take over the call in the first tab
-- [ ] Regression test passes: `e2e/p1937-reproduce.spec.ts` (circle meeting, both directions, plus a hidden second tab)
-- [ ] No console errors during the flow
+- [x] In a running call, clicking a name in People opens the profile in the same window; the clicker stays in the call under the call bar, the other person still has them in the call, and Return to call brings the call screen back. Evidence: live e2e on TEST against the real call engine, `e2e/p1937-reproduce.spec.ts` 4/4 (circle meeting, member clicks host and host clicks member: no new tab, the clicked person's profile heading shown, call bar present, the other person's list still has the clicker, Return to call shows the call screen with the list closed, clicking the same name again minimises again, no page reload) and `e2e/p1777-call-devices-people-left.spec.ts` 5/5 (group chat, same checks); unit `src/tests/p1777-call-people.test.tsx` (plain click minimises and closes the list, Ctrl/Cmd click left to the browser, a guest gets no link). Screenshots of the profile under the call bar at 1280, 375 and 320.
+- [x] Opening any app page in a second tab of the same browser during a call does not end or take over the call in the first tab. Evidence: canary test 4 (a second tab of the app open 15 s with the call's tab hidden): both still in the call, no reload. Limit: the prod drop was never reproduced, so this proves only what TEST shows (see Root Cause).
+- [x] Regression test passes: `e2e/p1937-reproduce.spec.ts` (circle meeting, both directions, plus a hidden second tab). Evidence: 4/4 on the fixed branch; before the fix test 2 failed at the URL check (the profile opened in a new tab) and, after round 1's test change, at the same-name-again step.
+- [x] No console errors during the flow. Evidence: each canary test and the P1777 profile test assert an empty console-error list after the profile and Return to call (passed). Two TEST 500s were seen once during setup in an earlier run and not since (known limitation below).
+
+## Known Limitations
+
+From review round 2 (recorded, not fixed, per `/finish`'s finish rule):
+- The click handler does not check `defaultPrevented`; nothing above the list cancels a click today.
+- The P1777 group test's new console check does not use that file's own filter for TEST's `fetch failed` and `favicon` noise, and the canary has no filter either: a passing 500 from TEST (seen once, during setup) would fail them.
+- The guest rule is read both from the `profileLinks` prop and from the call's `held` flag (deliberate, two guards).
+- Shift, Alt and middle-button clicks carry no unit assertion (Ctrl and Cmd do).
+- The link's accessible name ("Open X's profile") leaves out You, guest and microphone off, as the new-tab label did before.
