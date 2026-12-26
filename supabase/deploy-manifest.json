@@ -21,7 +21,7 @@
       "mirror-reply": "c61c1f384c17052c45033ba6a5d63afe7240b9542db38758e9a85ff3681781ad",
       "request-letter-response-signin": "a984e211ff388653daffb0a3fce1d78f731f2ba34a15c9a012443e66ff8941cd",
       "send-agreement-emails": "5fee07deca47100fb0cce1e9904bbc9952b71402d77a9a34ad8a7a025a3c397e",
-      "send-event-emails": "b984756a5c20f130b2a0ec201592e7fd69235f04a2a74ff29ee4526dc1590404",
+      "send-event-emails": "743aa51758b19080a7fceb6f7bd5f9b9ebd18594a67b77e8b299d7def8931230",
       "send-letter-emails": "0c4e99b9256ea5d850d1b2613998fd8d5d4ba3745c00af65e186ea794a3dbb31",
       "transcribe-clip": "630b70c7ec0c627d4fec6fbdaf417e64b8d27cd311dee24d0af9fa383f2a6e36",
       "transcribe-slice": "7cf816fe95587e6e2439814568e2527bb1ab396bf75c23ec75d6ebed1758717e",
@@ -39,9 +39,9 @@
       "stripe-webhook": "bb809d5c62b3aac5385336e0f40aba57aaa1b7c96e895236df6e9c4a75160464",
       "call-recording": "713abf222af607c5e9e5b192e192ddb7a346a5d2455b3e345ea006b64cef116d",
       "mail-counts": "d517d5f3d84c0db758663caf15947a1d5605e3d5f2150514649ea009f638572f",
-      "support-agent": "5a9fba8031ef60b1e3e9e5ebbfa0369782b7f44433d29faa6b0c872033634dab"
+      "support-agent": "f22eec3d6950827dc46408e0ed09d4816d53e091442d3e4d2fbdcc5484fbead9"
     },
-    "functions_deployed_at": "2026-12-26T15:09:08Z",
+    "functions_deployed_at": "2026-12-26T16:45:12Z",
     "migrations": [
       "20250101",
       "20250117",
