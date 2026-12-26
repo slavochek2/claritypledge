@@ -20,7 +20,7 @@ import {
 import { MenuIcon, XIcon, CalendarIcon, LandmarkIcon, UserIcon, NewspaperIcon, MessageSquareIcon, ShapesIcon, CalendarCheckIcon, UsersIcon, ChevronDownIcon } from "lucide-react";
 import { ClarityLogo } from "@/components/ui/clarity-logo";
 import { useChatUnreadCount } from "@/app/pages/chat/chat-state";
-import { CHATS_PATH, FEED_PATH } from "@/app/components/layout/app-shell/shell-nav";
+import { CHATS_PATH, FEED_PATH, isShellEntryActive } from "@/app/components/layout/app-shell/shell-nav";
 import { GravatarAvatar } from "@/components/ui/gravatar-avatar";
 // P1179/P1323: the Links trigger. Renders as a sibling of the avatar in EVERY right-hand group
 // so it holds the same position at every width. It returns null when the layout's `surface` is
@@ -667,13 +667,13 @@ export function SimpleNavigation({ compact, logoOnly, publicSite = false }: { co
                  (Partners, My Profile, avatar) are same-box inert placeholders until then. */
               <div className="flex items-center gap-3 transition-opacity duration-150">
                 {!compact && <StaticNavLinks partnersSlug={showUserMenu ? slug : null} reservePartners={isProfilePending} />}
-                {/* My Profile — /p/:slug/partners belongs to the Partners entry (P885), so exclude it here */}
+                {/* My Profile — lit on your own profile only, by the shell's rule (P1939; Partners stays its own entry, P885) */}
                 {!compact && isProfilePending && <NavSlotPlaceholder icon={UserIcon} label="My Profile" />}
                 {!compact && !isProfilePending && (
                   <Link
                     to={slug ? profilePath(slug) : "/me"}
                     className={`flex flex-col items-center justify-center px-4 py-2 min-w-[80px] rounded-md transition-colors ${
-                      (location.pathname.startsWith("/p/") && !location.pathname.endsWith("/partners")) || location.pathname === "/me"
+                      isShellEntryActive("profile", location.pathname, slug)
                         ? "text-primary"
                         : "text-muted-foreground hover:text-foreground hover:bg-accent"
                     }`}

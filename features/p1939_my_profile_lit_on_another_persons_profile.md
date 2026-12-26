@@ -1,5 +1,5 @@
 ---
-status: week
+status: in-progress
 type: bug
 rank: 466
 severity: low
@@ -10,8 +10,14 @@ exec_model: sonnet
 exec_effort: medium
 tags: [navigation, profile, shell]
 disclosure: public
-delivery_stage: create-bug
-pipeline_ran: [create-bug]
+delivery_stage: fix
+pipeline_ran: [create-bug, reproduce, fix]
+reproduce_artifact:
+  test_file: src/tests/p1939-reproduce.test.ts
+  root_cause: "isShellEntryActive('profile') lit every /p/ address and never compared it with the signed-in person's slug"
+  confidence: high
+  surfaces_in_scope: [app-shell-sidebar, bottom-nav-you, simple-navigation-my-profile]
+  reproduced_at: 2026-12-27
 ---
 
 # P1939: "My Profile" and "You" are lit while you look at someone else's profile

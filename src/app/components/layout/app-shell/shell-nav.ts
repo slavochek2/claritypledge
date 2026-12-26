@@ -81,8 +81,9 @@ export function isShellEntryActive(id: ShellEntryId, pathname: string, slug: str
     case 'partners':
       return !!slug && pathname === `${profilePath(slug)}/partners`;
     case 'profile':
-      // /p/:slug/partners belongs to the Partners entry and a canvas page to Artifacts; every other /p/ page is a profile.
-      return (pathname.startsWith('/p/') && !pathname.endsWith('/partners') && !isCanvasPathname(pathname)) || pathname === '/me';
+      // Your own profile only (P1939): another person's profile is no entry's page. /p/:slug/partners belongs to the
+      // Partners entry and a canvas page to Artifacts.
+      return pathname === '/me' || (!!slug && isUnder(pathname, profilePath(slug)) && !pathname.endsWith('/partners') && !isCanvasPathname(pathname));
   }
 }
 
