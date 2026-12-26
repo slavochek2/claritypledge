@@ -529,6 +529,21 @@
       "at": "ab32bcda382d",
       "guide": "changed",
       "why": "Covered by the Archived sentence in Chats."
+    },
+    "2026-12-26 [product]: A link to an app page from inside a call opens in the same window, under the call bar; links to other sites keep a new tab (P1937)": {
+      "at": "26a877715f50",
+      "guide": "changed",
+      "why": "Added that a name in a call's People list opens the profile while the call goes on; dropped the Calls paragraph's repeat of the iPhone limit, still said in Where to start and Fixing common problems, to stay in the support request's token budget."
+    },
+    "P1937": {
+      "at": "798f138eb865",
+      "guide": "changed",
+      "why": "Added that a name in a call's People list opens the profile while the call goes on; dropped the Calls paragraph's repeat of the iPhone limit, still said in Where to start and Fixing common problems, to stay in the support request's token budget."
+    },
+    "P1930": {
+      "at": "f8fa2b04881d",
+      "guide": "no change",
+      "why": "Message notifications need app version 4, which is not in Google Play yet; versions 1 to 3 keep email, so nothing a member sees changes after this push."
     }
   }
 }
