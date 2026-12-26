@@ -956,7 +956,8 @@ export function ProfilePageV2() {
             <div className="px-4 md:px-6 pb-6">
               {/* Overlap row: avatar + name beside it */}
               <div className="flex items-end">
-                <div className="flex items-center gap-4 mt-[-48px] relative z-10">
+                {/* P1938: min-w-0 lets this row shrink to the card, so a long name or handle wraps instead of being cut off. */}
+                <div className="flex min-w-0 items-center gap-4 mt-[-48px] relative z-10">
                   {/* Avatar - 96px, overlapping banner by 48px */}
                   {profile.avatarUrl ? (
                     <button
@@ -1018,7 +1019,7 @@ export function ProfilePageV2() {
                           <AgentByline name={profile.name} size="lg" />
                         </h2>
                       ) : (
-                        <h2 className="text-xl font-bold text-foreground">{profile.name}</h2>
+                        <h2 className="min-w-0 text-xl font-bold text-foreground [overflow-wrap:anywhere]">{profile.name}</h2>
                       )}
                       {/* P1104: an agent account holds no reputation count. */}
                       {!isAgent && !identityPending && (

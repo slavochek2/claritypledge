@@ -1,5 +1,5 @@
 ---
-status: week
+status: in-progress
 type: bug
 rank: 465
 severity: low
@@ -10,8 +10,14 @@ exec_model: sonnet
 exec_effort: medium
 tags: [profile, mobile, layout]
 disclosure: public
-delivery_stage: create-bug
-pipeline_ran: [create-bug]
+delivery_stage: fix
+pipeline_ran: [create-bug, reproduce, fix]
+reproduce_artifact:
+  test_file: e2e/p1938-reproduce.spec.ts
+  root_cause: "The header row holding the avatar and the text column was a flex row without min-w-0, so it never shrank to the card; the name and handle could not wrap"
+  confidence: high
+  surfaces_in_scope: [profile-header-name, profile-header-handle]
+  reproduced_at: 2026-12-27
 ---
 
 # P1938: A profile's name and handle run past the card edge on phones

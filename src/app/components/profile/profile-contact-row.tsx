@@ -112,10 +112,11 @@ export function ProfileContactRow({
           type="button"
           data-testid="profile-handle"
           onClick={() => void copyHandle()}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded px-1 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="inline-flex min-h-11 min-w-0 max-w-full items-center gap-1.5 rounded px-1 text-left text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          @{slug}
-          <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+          {/* P1938: a long handle wraps; the copy icon never shrinks away. */}
+          <span className="min-w-0 [overflow-wrap:anywhere]">@{slug}</span>
+          <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         </button>
       )}
       {isOwner && (
